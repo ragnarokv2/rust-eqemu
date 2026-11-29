@@ -133,7 +133,7 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 - Server forks: opcodes and handlers that a server fork adds live in that fork's own
   extension crate, which registers them through `eq_rof2::register`. None of them are in this crate.
 
-### world (`crates/world`, `rust-world`) - not live-tested
+### world (`crates/world`, `rust-world`) - live-tested 2026-11-29 (RoF2 login, character select, enter world into a C++ zone; with Rust loginserver, eqlaunch, queryserv, ucs and 5 C++ zones). Character creation and delete not live-tested yet
 Ported from the public NMS-Release tree (`origin/main`), including NMS's public world changes
 (multiclass via the `GestaltClasses` bucket with class stored as Bard, EoM character slot/set unlocks,
 character sets, seasonal characters). Struct layouts are generated from `world.pdb`/`zone.pdb`

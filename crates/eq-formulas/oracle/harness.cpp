@@ -46,6 +46,7 @@ static void kv(const std::string &k, long long v) { line += " " + k + "=" + std:
 static void kv(const std::string &k, float v) { line += " " + k + "=" + fbits(v); }
 static void kv(const std::string &k, double v) { line += " " + k + "=" + dbits(v); }
 static void kv(const std::string &k, bool v) { kv(k, (long long)v); }
+static void kv(const std::string &k, unsigned long long v) { line += " " + k + "=" + std::to_string(v); }
 static void kv(const std::string &k, int v) { kv(k, (long long)v); }
 static void kv(const std::string &k, unsigned v) { kv(k, (long long)v); }
 static void kv(const std::string &k, short v) { kv(k, (long long)v); }
@@ -913,6 +914,266 @@ static void spell_cases()
 	}
 }
 
+Database database;
+std::vector<CharacterDataEntry> CharacterDataRepository::rows;
+std::vector<AddExpCall> g_add_exp_calls;
+
+static const int con_pool[] = {2, 4, 6, 10, 13, 15, 18, 0xFF, 0, 20};
+
+// the zone and client inputs the exp formulas read
+static void gen_exp_client(Client &c)
+{
+	pre = "z.";
+	float zm = P(70) ? 1.0f : R(0, 300) / 100.0f;
+	if (P(10))
+		zm = -1.0f;
+	zone->newzone_data.zone_exp_multiplier = zm;
+	kv("z.zone_exp_multiplier", zm);
+	zone->hotzone = P(20);
+	kv("z.hotzone", zone->hotzone);
+	zone->level_exp_mod.clear();
+	if (P(40)) {
+		ZoneEXPModInfo i{P(20) ? 0.0f : R(0, 300) / 100.0f, R(0, 300) / 100.0f};
+		zone->level_exp_mod[c.level] = i;
+		kv("z.level_exp_mod", 1);
+		kv("z.exp_mod", i.ExpMod);
+		kv("z.aa_exp_mod", i.AAExpMod);
+	}
+	zone->exp_modifier = P(60) ? 1.0f : R(0, 400) / 100.0f;
+	zone->aa_exp_modifier = P(60) ? 1.0f : R(0, 400) / 100.0f;
+	kv("z.exp_modifier", zone->exp_modifier);
+	kv("z.aa_exp_modifier", zone->aa_exp_modifier);
+	pre = "a.";
+	c.XPRate = 100;
+	c.m_epp.perAA = 0;
+	c.m_pp.exp = 0;
+	c.base_race = 1;
+	put("XPRate", c.XPRate, P(50) ? 100 : R(0, 300));
+	put("per_aa", c.m_epp.perAA, (uint32)(P(30) ? 0 : R(0, 100)));
+	put("exp", c.m_pp.exp, (uint32)R(0, 2000000000));
+	put("base_race", c.base_race, (uint16)pick({1, 2, 3, 6, 9, 10, 11, 12, 128, R(1, 500)}));
+	pre = "";
+}
+
+static void exp_cases()
+{
+	CASES((RB(Character, UseOldRaceExpPenalties), RB(Character, UseOldClassExpPenalties), RB(Custom, MulticlassingEnabled))) {
+		begin("Client::GetEXPForLevel");
+		WANT("class_", "pp_classes", "is_client", "level", "XPRate", "per_aa", "exp", "base_race");
+		gen_mob(A, "a.");
+		gen_exp_client(A);
+		int l = R(1, 130);
+		kv("check_level", l);
+		outputs();
+		kv("ret", A.GetEXPForLevel(l));
+		end();
+	}
+	CASES((RF(Character, ExpMultiplier, -0.5f, 3.0f), RB(Character, UseRaceClassExpBonuses), RF(Zone, HotZoneBonus, 0.0f, 1.0f),
+		RB(Character, UseXPConScaling), RI(Character, GreenModifier, 0, 100), RI(Character, LightBlueModifier, 0, 100),
+		RI(Character, BlueModifier, 0, 100), RI(Character, WhiteModifier, 50, 150), RI(Character, YellowModifier, 50, 200),
+		RI(Character, RedModifier, 50, 200), RB(Zone, LevelBasedEXPMods), RF(Character, FinalExpMultiplier, -0.5f, 3.0f),
+		RB(Character, EnableCharacterEXPMods), RB(Custom, MulticlassingEnabled))) {
+		begin("Client::CalcEXP");
+		WANT("class_", "pp_classes", "is_client", "level", "XPRate", "per_aa", "exp", "base_race");
+		gen_mob(A, "a.");
+		gen_exp_client(A);
+		uint8 con = con_pool[R(0, 9)];
+		bool ign = P(20);
+		kv("consider_level", con);
+		kv("ignore_modifiers", ign);
+		outputs();
+		kv("ret", A.CalcEXP(con, ign));
+		end();
+	}
+	CASES(((void)0)) {
+		begin("Client::GetExperienceForKill");
+		WANT("is_npc", "level", "kill_exp_mod");
+		gen_mob(O, "o.");
+		{
+			pre = "o.";
+			Mob &m = O;
+			m.kill_exp_mod = 100;
+			S(kill_exp_mod, P(50) ? 100 : R(-10, 500));
+		}
+		pre = "";
+		bool against = P(95);
+		kv("against", against);
+		outputs();
+		kv("ret", A.GetExperienceForKill(against ? &O : nullptr));
+		end();
+	}
+	CASES((RI(AA, NormalizedAANumberOfWhiteConPerAA, 1, 50), RI(AA, ExpPerPoint, 1000, 50000000), RI(Character, GreenModifier, 0, 100),
+		RI(Character, LightBlueModifier, 0, 100), RI(Character, BlueModifier, 0, 100), RI(Character, WhiteModifier, 50, 150),
+		RI(Character, YellowModifier, 50, 200), RI(Character, RedModifier, 50, 200))) {
+		begin("Client::CalculateNormalizedAAExp");
+		WANT("level", "per_aa");
+		gen_mob(A, "a.");
+		gen_exp_client(A);
+		uint8 con = con_pool[R(0, 9)];
+		bool res = P(10);
+		uint64 aa = R(0, 100000);
+		kv("conlevel", con);
+		kv("resexp", res);
+		kv("add_aaxp", aa);
+		outputs();
+		A.CalculateNormalizedAAExp(aa, con, res);
+		kv("add_aaxp", aa);
+		end();
+	}
+	CASES((RB(Character, UseXPConScaling), RB(Character, UseRaceClassExpBonuses), RF(Zone, HotZoneBonus, 0.0f, 1.0f),
+		RB(Zone, LevelBasedEXPMods), RF(Character, FinalExpMultiplier, -0.5f, 3.0f), RB(Character, EnableCharacterEXPMods),
+		RF(Character, AAExpMultiplier, 0.0f, 3.0f), RI(Character, GreenModifier, 0, 100), RI(Character, RedModifier, 50, 200),
+		RB(Custom, MulticlassingEnabled))) {
+		begin("Client::CalculateStandardAAExp");
+		WANT("class_", "pp_classes", "is_client", "level", "XPRate", "per_aa", "exp", "base_race");
+		gen_mob(A, "a.");
+		gen_exp_client(A);
+		uint8 con = con_pool[R(0, 9)];
+		bool res = P(10);
+		uint64 aa = R(0, 2000000);
+		kv("conlevel", con);
+		kv("resexp", res);
+		kv("add_aaxp", aa);
+		outputs();
+		A.CalculateStandardAAExp(aa, con, res);
+		kv("add_aaxp", aa);
+		end();
+	}
+	CASES((RF(Character, ExpMultiplier, -0.5f, 3.0f), RB(Character, UseRaceClassExpBonuses), RF(Zone, HotZoneBonus, 0.0f, 1.0f),
+		RB(Character, UseXPConScaling), RI(Character, GreenModifier, 0, 100), RI(Character, WhiteModifier, 50, 150),
+		RI(Character, RedModifier, 50, 200), RB(Zone, LevelBasedEXPMods), RF(Character, FinalExpMultiplier, -0.5f, 3.0f),
+		RB(Character, EnableCharacterEXPMods), RI(Character, ExperiencePercentCapPerKill, -1, 30), RB(Custom, MulticlassingEnabled),
+		RB(Character, UseOldRaceExpPenalties), RB(Character, UseOldClassExpPenalties))) {
+		begin("Client::CalculateExp");
+		WANT("class_", "pp_classes", "is_client", "level", "XPRate", "per_aa", "exp", "base_race");
+		gen_mob(A, "a.");
+		gen_exp_client(A);
+		uint8 con = con_pool[R(0, 9)];
+		bool res = P(10);
+		uint64 in = P(50) ? R(0, 50000) : R(0, 50000000);
+		kv("in_add_exp", in);
+		kv("conlevel", con);
+		kv("resexp", res);
+		outputs();
+		uint64 add = 0, aa = 0;
+		A.CalculateExp(in, add, aa, con, res);
+		kv("add_exp", add);
+		kv("add_aaxp", aa);
+		end();
+	}
+	CASES((RF(AA, ModernAAScalingStartPercent, 50.0f, 1000.0f), RI(AA, ModernAAScalingAAMinimum, 0, 200),
+		RI(AA, ModernAAScalingAALimit, 0, 2000), RB(Custom, UseAAEXPVeterancy))) {
+		begin("ScaleAAXPBasedOnCurrentAATotal");
+		int earned = R(0, 2500);
+		uint64 add = R(0, 10000000);
+		kv("earned_aa", earned);
+		kv("add_aaxp", add);
+		CharacterDataRepository::rows.clear();
+		for (int k = R(0, 4); k > 0; --k) {
+			uint32 v = R(0, 4000);
+			CharacterDataRepository::rows.push_back({v});
+			kv("veteran_aa", v);
+		}
+		outputs();
+		kv("ret", ScaleAAXPBasedOnCurrentAATotal(earned, add, &A));
+		end();
+	}
+	CASES((RB(Character, UseOldConSystem))) {
+		begin("Mob::GetLevelCon");
+		int a = R(1, 120), b = P(80) ? std::clamp(a + R(-30, 8), 1, 255) : R(0, 255);
+		kv("mylevel", a);
+		kv("other", b);
+		outputs();
+		kv("ret", Mob::GetLevelCon(a, b));
+		kv("in_range", Mob::IsWithinRewardLevelRange(b, a));
+		end();
+	}
+	static Client MEM[6];
+	CASES((RB(Character, EnableGroupMemberEXPModifier), RF(Character, GroupMemberEXPModifier, 0.0f, 0.5f),
+		RF(Character, FullGroupEXPModifier, 1.0f, 3.0f), RB(Character, EnableGroupEXPModifier), RF(Character, GroupExpMultiplier, 0.0f, 2.0f),
+		RB(Character, UseOldConSystem))) {
+		begin("Group::SplitExp");
+		Group g;
+		g.count = R(0, 6);
+		int highest = 1;
+		for (int k = 0; k < 6; ++k) {
+			MEM[k] = Client{};
+			MEM[k].member_index = k;
+			MEM[k].level = R(1, 70);
+			MEM[k].is_client = P(85);
+			g.members[k] = P(85) ? &MEM[k] : nullptr;
+			if (g.members[k]) {
+				kv("m" + std::to_string(k) + ".level", MEM[k].level);
+				kv("m" + std::to_string(k) + ".is_client", MEM[k].is_client);
+				highest = std::max(highest, (int)MEM[k].level);
+			}
+		}
+		g.highest = P(90) ? highest : R(1, 70);
+		kv("count", g.count);
+		kv("highest", g.highest);
+		O = Client{};
+		O.level = std::clamp(g.highest + R(-25, 10), 1, 120);
+		O.MerchantType = P(5) ? 1 : 0;
+		bool oc = P(5);
+		O.owner = oc ? &OWN : nullptr;
+		OWN.is_client = true;
+		kv("o.level", O.level);
+		kv("o.MerchantType", O.MerchantType);
+		kv("owner_is_client", oc);
+		uint64 exp = R(0, 5000000);
+		kv("exp", exp);
+		outputs();
+		g_add_exp_calls.clear();
+		g.SplitExp(ExpSource::Kill, exp, &O);
+		for (auto &c : g_add_exp_calls) {
+			kv("add." + std::to_string(c.member), c.exp);
+			kv("con." + std::to_string(c.member), c.conlevel);
+		}
+		end();
+	}
+	CASES((RB(Character, EnableRaidEXPModifier), RF(Character, RaidExpMultiplier, 0.0f, 1.0f), RF(Character, FinalRaidExpMultiplier, 0.0f, 3.0f),
+		RB(Character, EnableRaidMemberEXPModifier), RB(Character, UseOldConSystem))) {
+		begin("Raid::SplitExp");
+		static Raid rd;
+		static Client RM[72];
+		rd = Raid{};
+		rd.count = R(0, 72);
+		int highest = 1, n = R(0, 24);
+		for (int k = 0; k < n; ++k) {
+			RM[k] = Client{};
+			RM[k].member_index = k;
+			RM[k].level = R(1, 70);
+			rd.members[k].member = &RM[k];
+			rd.members[k].is_bot = P(10);
+			kv("m" + std::to_string(k) + ".level", RM[k].level);
+			kv("m" + std::to_string(k) + ".is_bot", rd.members[k].is_bot);
+			highest = std::max(highest, (int)RM[k].level);
+		}
+		rd.highest = P(90) ? highest : R(1, 70);
+		kv("count", rd.count);
+		kv("highest", rd.highest);
+		O = Client{};
+		O.level = std::clamp(rd.highest + R(-25, 10), 1, 120);
+		O.MerchantType = P(5) ? 1 : 0;
+		bool oc = P(5);
+		O.owner = oc ? &OWN : nullptr;
+		OWN.is_client = true;
+		kv("o.level", O.level);
+		kv("o.MerchantType", O.MerchantType);
+		kv("owner_is_client", oc);
+		uint64 exp = R(0, 5000000);
+		kv("exp", exp);
+		outputs();
+		g_add_exp_calls.clear();
+		rd.SplitExp(ExpSource::Kill, exp, &O);
+		for (auto &c : g_add_exp_calls) {
+			kv("add." + std::to_string(c.member), c.exp);
+			kv("con." + std::to_string(c.member), c.conlevel);
+		}
+		end();
+	}
+}
+
 int main(int argc, char **argv)
 {
 	std::string dir = argc > 1 ? argv[1] : ".";
@@ -930,6 +1191,9 @@ int main(int argc, char **argv)
 	fclose(out);
 	out = fopen((dir + "/spells.txt").c_str(), "w");
 	spell_cases();
+	fclose(out);
+	out = fopen((dir + "/exp.txt").c_str(), "w");
+	exp_cases();
 	fclose(out);
 	return 0;
 }

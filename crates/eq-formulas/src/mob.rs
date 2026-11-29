@@ -230,6 +230,18 @@ input_struct! {
         "base_effect_focus" base_effect_focus: bool = false,
         /// `GetFocusEffect(type, spell)` by `focusType` (see `spells::focus`)
         "focus" focus: [i64; crate::spells::focus::HIGHEST + 1] = [0; crate::spells::focus::HIGHEST + 1],
+        /// `Client::XPRate`
+        "XPRate" xp_rate: i32 = 100,
+        /// `m_epp.perAA`: percent of exp going to AA
+        "per_aa" per_aa: u32 = 0,
+        /// `GetEXP()`
+        "exp" exp: u32 = 0,
+        /// `GetBaseRace()`
+        "base_race" base_race: u16 = 1,
+        /// `GetKillExpMod()`
+        "kill_exp_mod" kill_exp_mod: i32 = 100,
+        /// `NPC::MerchantType`
+        "MerchantType" merchant_type: u32 = 0,
         "itembonuses" itembonuses: StatBonuses = StatBonuses::default(),
         "aabonuses" aabonuses: StatBonuses = StatBonuses::default(),
         "spellbonuses" spellbonuses: StatBonuses = StatBonuses::default(),

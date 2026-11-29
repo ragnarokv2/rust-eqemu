@@ -84,6 +84,42 @@ struct RecRandom {
 		return 0;
 	}
 };
+
+// ---- experience collaborators
+#include "common/features.h" // EXP_FORMULA
+namespace fmt { template <class... A> std::string format(A...) { return ""; } } // only feeds Message()
+struct Database {
+	bool loot_buff = false;
+	bool LootBuffEnabled() { return loot_buff; }
+};
+extern Database database;
+struct CharacterDataEntry {
+	uint32_t aa_points_spent;
+};
+struct CharacterDataRepository { // the AA veterancy query: the other characters' spent AA, fed by the harness
+	static std::vector<CharacterDataEntry> rows;
+	static std::vector<CharacterDataEntry> GetWhere(Database &, const std::string &) { return rows; }
+};
+struct ZoneEXPModInfo { // zone/zone.h
+	float ExpMod;
+	float AAExpMod;
+};
+struct NewZoneData {
+	float zone_exp_multiplier = 1.0f;
+};
+struct EppStruct {
+	uint32 perAA = 0;
+};
+struct PpStruct {
+	uint32 exp = 0;
+};
+struct AddExpCall {
+	int member;
+	uint64 exp;
+	uint8 conlevel;
+};
+extern std::vector<AddExpCall> g_add_exp_calls;
+
 // Client::CheckDoubleAttack looks up the Speed of the Knight AA rank through the zone.
 struct AARank {
 	int rank = 0;
@@ -93,6 +129,13 @@ struct Zone {
 	RecRandom random;
 	AARank sotk;
 	AARank *GetAlternateAdvancementAbility(int) { return &sotk; }
+	NewZoneData newzone_data;
+	bool hotzone = false;
+	std::map<uint32, ZoneEXPModInfo> level_exp_mod;
+	float exp_modifier = 1.0f, aa_exp_modifier = 1.0f; // GetEXPModifier / GetAAEXPModifier (character_exp_modifiers)
+	bool IsHotzone() { return hotzone; }
+	template <class C> float GetEXPModifier(C *) { return exp_modifier; }
+	template <class C> float GetAAEXPModifier(C *) { return aa_exp_modifier; }
 };
 extern Zone *zone;
 
@@ -187,6 +230,11 @@ public:
 	int assassinate_damage = 0; // TryAssassinate()
 	bool currently_fleeing = false;
 	int stunned_ms = -1; // Stun() records here
+	int kill_exp_mod = 100; // GetKillExpMod()
+	int GetKillExpMod() const { return kill_exp_mod; }
+	uint32 MerchantType = 0;
+	static uint32 GetLevelCon(uint8 mylevel, uint8 iOtherLevel);
+	static bool IsWithinRewardLevelRange(int member_level, int reference_level);
 	// spell collaborators
 	int64 focus[HIGHEST_FOCUS + 1] = {}; // GetFocusEffect(type, spell)
 	int64 GetFocusEffect(focusType t, uint16, Mob * = nullptr, bool = false) { return focus[t]; }
@@ -386,9 +434,51 @@ constexpr int STAGGERS = 0, FINISHING_BLOW = 0; // zone/string_ids.h (messages o
 class Client : public Mob {
 public:
 	int Haste = 0;
+	int XPRate = 100;
+	EppStruct m_epp;
+	PpStruct m_pp;
+	uint16 base_race = 1;
+	int member_index = -1;
+	uint16 GetBaseRace() const { return base_race; }
+	uint32 GetEXP() const { return m_pp.exp; }
+	uint32 AccountID() const { return 0; }
+	uint32 CharacterID() const { return 0; }
+	// leadership points are not ported: with IsLeadershipEXPOn() false the C++ does nothing here either
+	void CalculateLeadershipExp(uint64 &, uint8) {}
+	void AddEXP(ExpSource, uint64 exp, uint8 conlevel, bool, NPC *) { g_add_exp_calls.push_back({member_index, exp, conlevel}); }
+	uint64 CalcEXP(uint8 consider_level, bool ignore_modifiers = false);
+	uint64 GetExperienceForKill(Mob *against);
+	void CalculateNormalizedAAExp(uint64 &add_aaxp, uint8 conlevel, bool resexp);
+	void CalculateStandardAAExp(uint64 &add_aaxp, uint8 conlevel, bool resexp);
+	void CalculateExp(uint64 in_add_exp, uint64 &add_exp, uint64 &add_aaxp, uint8 conlevel, bool resexp);
+	uint32 GetEXPForLevel(uint16 check_level);
+	uint32 GetRequiredAAExperience();
 	bool CheckDoubleAttack();
 	bool CheckTripleAttack();
 	bool CheckDualWield();
 	int CalcHaste();
 };
 
+
+class Group {
+public:
+	Mob *members[6] = {};
+	uint32 count = 0;
+	uint8 highest = 0;
+	uint32 GroupCount() { return count; }
+	uint8 GetHighestLevel() { return highest; }
+	void SplitExp(ExpSource exp_source, const uint64 exp, Mob *other);
+};
+struct RaidMember {
+	Client *member = nullptr;
+	bool is_bot = false;
+};
+class Raid {
+public:
+	RaidMember members[72];
+	uint32 count = 0;
+	uint8 highest = 0;
+	uint32 RaidCount() { return count; }
+	uint8 GetHighestLevel() { return highest; }
+	void SplitExp(ExpSource exp_source, const uint64 exp, Mob *other);
+};

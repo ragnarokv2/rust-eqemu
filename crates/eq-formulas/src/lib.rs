@@ -4,6 +4,7 @@
 //! `oracle/` produces by running the C++ functions themselves (see PORTING_STATUS.md).
 
 pub mod combat;
+pub mod exp;
 pub(crate) mod input;
 pub mod mob;
 pub mod rng;

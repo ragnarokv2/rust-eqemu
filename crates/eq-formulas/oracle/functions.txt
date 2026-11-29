@@ -76,3 +76,17 @@ zone/effects.cpp Mob::GetActSpellCost
 zone/effects.cpp Mob::GetActSpellDuration
 zone/mob.cpp Mob::GetActSpellCasttime
 zone/effects.cpp Mob::GetActSpellRange
+# experience
+zone/exp.cpp ScaleAAXPBasedOnCurrentAATotal
+zone/exp.cpp GetConLevelModifierPercent
+zone/exp.cpp Client::CalcEXP
+zone/exp.cpp Client::GetExperienceForKill
+zone/exp.cpp Client::CalculateNormalizedAAExp
+zone/exp.cpp Client::CalculateStandardAAExp
+zone/exp.cpp Client::CalculateExp
+zone/exp.cpp Client::GetEXPForLevel
+zone/exp.cpp Client::GetRequiredAAExperience
+zone/exp.cpp Group::SplitExp
+zone/exp.cpp Raid::SplitExp
+zone/mob_ai.cpp Mob::GetLevelCon
+zone/mob_ai.cpp Mob::IsWithinRewardLevelRange

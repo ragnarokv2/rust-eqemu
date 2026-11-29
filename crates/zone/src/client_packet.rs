@@ -286,7 +286,8 @@ impl Server {
         let loaded = db
             .load_character_data(&self.rules, cid, &mut pp, &mut epp)
             .await;
-        db.load_character_tables(cid, &self.spells, &mut pp).await;
+        let (currency_loaded, binds_loaded) =
+            db.load_character_tables(cid, &self.spells, &mut pp).await;
         let (mk, mk_full) = db.mail_key(cid).await;
         let entitled = db.time_entitled_on_account(auth.accid).await;
         let safe = self.safe_point();
@@ -298,6 +299,8 @@ impl Server {
         let spell_records = self.spells.records;
         let Some(c) = self.cl(id) else { return };
         c.ingame = true;
+        (c.data_loaded, c.currency_loaded, c.binds_loaded) =
+            (loaded, currency_loaded, binds_loaded);
         if !loaded {
             log!(
                 Error,

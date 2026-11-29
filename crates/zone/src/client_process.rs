@@ -48,15 +48,22 @@ impl Server {
             c.pp.thirst_level = 0;
         }
         let (cid, aid) = (c.character_id, c.account_id);
+        let loaded = (c.data_loaded, c.currency_loaded, c.binds_loaded);
         let mut pp = std::mem::replace(&mut c.pp, Box::new(pod::zeroed()));
         let epp = c.epp.clone();
         let (exp_enabled, mail, ib) = (c.exp_enabled, c.mail_key_full.clone(), c.illusion_block);
         let db = self.db.clone();
-        db.save_character_currency(cid, &mut pp).await;
-        db.save_character_binds(cid, &pp).await;
-        let ok = db
-            .save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
-            .await;
+        // Fixed vs C++: a table whose load failed is not saved (the C++ writes zeros over it)
+        if loaded.1 {
+            db.save_character_currency(cid, &mut pp).await;
+        }
+        if loaded.2 {
+            db.save_character_binds(cid, &pp).await;
+        }
+        let ok = loaded.0
+            && db
+                .save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
+                .await;
         if let Some(c) = self.cl(id) {
             c.pp = pp;
         }
@@ -66,6 +73,9 @@ impl Server {
     /// Client::SaveCharacterData (DoZoneSuccess): only the character_data row.
     pub async fn client_save_character_data(&mut self, id: u16) {
         let Some(c) = self.cl(id) else { return };
+        if !c.data_loaded {
+            return;
+        }
         let (cid, aid, pp, epp) = (c.character_id, c.account_id, c.pp.clone(), c.epp.clone());
         let (exp_enabled, mail, ib) = (c.exp_enabled, c.mail_key_full.clone(), c.illusion_block);
         self.db

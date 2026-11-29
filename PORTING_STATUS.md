@@ -308,7 +308,9 @@ material and leadership indexes from the DB are skipped (the C++ writes past the
 messages the C++ reads without a size check (ChannelMessage, EmoteMessage, KickPlayer, WhoAllReply,
 MultiLineMsg, CAuth) are dropped when short; KickPlayer with no name and no account kicks no one
 (the C++ reads an uninitialized pointer); a mail key under 8 chars gives an empty short key (the
-C++ substr throws); a CRC-only datagram is dropped.
+C++ substr throws); a CRC-only datagram is dropped. Data loss: Save skips character_currency,
+character_bind or character_data when that table's query failed at zone-in (the C++ saves the
+profile's zeros over the real row); each LoadCharacter* stays independent, as in the C++.
 
 Differences: deflate output is miniz_oxide's, not zlib's (see eq-stream); all client packets go
 reliable (the C++ sends a few unreliable); filters (`SetServerFilter`) are not applied; float to
@@ -510,6 +512,7 @@ zero when max HP is below 2; Rust returns 0 there.
   names from zone packets; GetAccountIDFromLSID pastes the loginserver name unescaped.
 - zone: ServerOP_KickPlayer with no name and no account id reads an uninitialized pointer;
   LoadCharacterSpellBook accepts slot 720 (past spell_book); GetMailKey throws on a short key;
-  GetClosestZonePoint mixes squared and unsquared distances.
+  GetClosestZonePoint mixes squared and unsquared distances; a character load query that fails at
+  zone-in (currency, binds, character data) leaves zeros in the profile that the next Save writes.
 - zone: PathfinderNavmesh::FindPath passes 2048 as the size of 256-entry stack arrays (overrun on long paths); LineIntersectsZoneNoZLeaps can loop forever (|coord| > 32768); water V1 and Map V2 loaders trust every count/index in the file.
 - zone formulas: `CalcSpellEffectValue_formula` 138 divides by zero; `Client::CheckDoubleAttack` reads the Speed of the Knight table out of bounds; `CheckTripleAttack` (classic) and `ResistSpell` (soft cap) read uninitialized locals.

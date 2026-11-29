@@ -407,3 +407,42 @@ async fn zone_data_from_the_database() {
     })
     .await;
 }
+
+/// Handle_Connect_OP_ZoneEntry calls each LoadCharacter* on its own: a failed potion belt (or any
+/// other) query does not stop the currency reaching the profile. And Save never writes a table
+/// whose load failed (fixed vs C++: the C++ would save zeros over it).
+#[tokio::test]
+async fn failed_character_loads_are_independent_and_never_saved() {
+    // only character_currency exists: every other zz_rustzone_ character table query fails
+    with_scratch(&[("character_currency", "")], |db| async move {
+        use mysql_async::prelude::Queryable;
+        const CID: u32 = 1_999_999;
+        let mut c = db.conn().await.unwrap();
+        c.query_drop(format!(
+            "INSERT INTO {PREFIX}character_currency (id, platinum) VALUES ({CID}, 123)"
+        ))
+        .await
+        .unwrap();
+        let mut pp: Box<PlayerProfile_Struct> = Box::new(pod::zeroed());
+        let loaded = db
+            .load_character_tables(CID, &Default::default(), &mut pp)
+            .await;
+        assert_eq!({ pp.platinum }, 123);
+        assert_eq!(loaded, (true, false));
+
+        // a client whose currency load failed: autosave/camp must not zero the row
+        let (mut s, _rx) = server(0, db.clone(), vec![]);
+        let mut cl = crate::client::Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        (cl.character_id, cl.account_id, cl.client_data_loaded) = (CID, 1, true);
+        let id = s.entity.add_client(cl);
+        assert!(!s.client_save(id, 0).await);
+        let plat: Option<u32> = c
+            .query_first(format!(
+                "SELECT platinum FROM {PREFIX}character_currency WHERE id = {CID}"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(plat, Some(123));
+    })
+    .await;
+}

@@ -11,7 +11,9 @@ pub fn opts(host: &str, port: u16, user: &str, pass: &str, db: &str) -> OptsBuil
         .pass(Some(pass))
         .db_name(Some(db))
         .client_found_rows(true)
-        .init(vec!["SET NAMES latin1"])
+        // setup, not init: init runs once per connection, and the pool's COM_RESET_CONNECTION
+        // on every check-in would put the charset back to utf8mb4
+        .setup(vec!["SET NAMES latin1"])
 }
 
 /// Options from `server.database` of an eqemu_config.json.

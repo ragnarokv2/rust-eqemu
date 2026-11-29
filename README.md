@@ -20,6 +20,7 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `common/patches/rof2.cpp` | `crates/eq-rof2` | Ported (113 encoders, 70 decoders); matches the C++ on 3,506 recorded vectors; not live-tested |
 | `world.exe` | `crates/world` (`rust-world`) | Ported: servertalk hub, loginserver link, RoF2 character select/create/enter world; live-tested 2026-11-29 (RoF2 client logged in through rust-login + rust-world and entered a C++ zone) |
 | `zone.exe` | `crates/zone` (`rust-zone`) | Core only: boot, zone-in, movement, camp, zoning, chat, /who all; no NPCs/items/spells; not live-tested |
+| zone game formulas | `crates/eq-formulas` (library) | Combat, spells, exp, faction, client stats; output identical to the C++ on 19,012 oracle cases |
 
 Shared libraries: `crates/eq-stream` (the EQ reliable-UDP client protocol), `crates/eq-servertalk`
 (the TCP link between the server programs) and `crates/eq-rof2` (RoF2 packet translation).

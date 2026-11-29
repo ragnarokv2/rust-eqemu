@@ -129,6 +129,11 @@ pub struct World {
     pub net: Option<Net>,
     pub create_hook: Box<dyn CreateHook>,
     pub char_create: crate::client::CharCreateData,
+    /// content_flags rows (flag_name, enabled) for ContentFilterCriteria
+    pub content_flags: Vec<(String, bool)>,
+    /// EnterWorld(false) / TellClientZoneUnavailable deferred from synchronous paths
+    pub clients_pending_enter: Vec<u64>,
+    pub clients_pending_unavail: Vec<u64>,
 
     // main loop timers
     pub purge_instance_timer: Timer,
@@ -178,6 +183,9 @@ impl World {
             net: None,
             create_hook: Box::new(crate::client::AllowAll),
             char_create: Default::default(),
+            content_flags: vec![],
+            clients_pending_enter: vec![],
+            clients_pending_unavail: vec![],
             purge_instance_timer: Timer::new(450000),
             eqtime_timer: Timer::new(600000),
             parcel_prune_timer: Timer::new(86400000),
@@ -633,6 +641,7 @@ pub async fn run(mut w: World, mut ev_rx: UnboundedReceiver<Ev>) -> World {
             _ = process.tick() => Box::pin(w.process()).await,
             _ = stream.tick() => w.net_tick(),
         }
+        Box::pin(w.clients_pending()).await;
         w.net_pump();
     }
     println!("[world] World main loop completed");

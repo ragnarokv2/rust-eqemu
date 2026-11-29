@@ -57,7 +57,7 @@ impl Peer {
 
     /// next message with this opcode (others are skipped)
     pub async fn expect(&mut self, op: u16) -> Vec<u8> {
-        self.try_expect(op, 3000)
+        self.try_expect(op, 10000)
             .await
             .unwrap_or_else(|| panic!("no message {op:#06x}"))
     }

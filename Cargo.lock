@@ -1171,8 +1171,11 @@ name = "rust-world"
 version = "0.1.0"
 dependencies = [
  "eq-db-repos",
+ "eq-rof2",
  "eq-servertalk",
+ "eq-stream",
  "mysql_async",
+ "rand 0.9.5",
  "serde_json",
  "tokio",
 ]

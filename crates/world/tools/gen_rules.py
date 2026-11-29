@@ -13,7 +13,7 @@ for line in src.split("\n"):
     if m:
         cat = m.group(1)
         continue
-    m = re.match(r'\s*RULE_(INT|REAL|BOOL|STRING)\(\s*(\w+)\s*,\s*(\w+)\s*,\s*("(?:[^"\\]|\\.)*"|[^,]+?)\s*,', line)
+    m = re.match(r'\s*RULE_(INT|REAL|BOOL|STRING)\s*\(\s*(\w+)\s*,\s*(\w+)\s*,\s*("(?:[^"\\]|\\.)*"|[^,]+?)\s*,', line)
     if not m:
         continue
     kind, c, name, val = m.groups()

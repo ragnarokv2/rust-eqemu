@@ -10,10 +10,13 @@
 //! zone.pdb with compile-time size/offset asserts), `ops.rs` (tools/gen_ops.py),
 //! `rule_defaults.rs` (tools/gen_rules.py).
 
+pub mod charcreate;
+pub mod charsel;
 pub mod cle;
 pub mod client;
 pub mod config;
 pub mod db;
+pub mod dbchar;
 pub mod dz;
 pub mod eqtime;
 pub mod guilds;

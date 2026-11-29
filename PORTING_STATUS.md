@@ -36,6 +36,9 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
   instead of read past the end; an auto-create insert that fails (a concurrent login for the same
   new name won it) only succeeds if this password verifies against the row in the database, so a
   login never writes its hash over another request's account (the C++ runs logins synchronously).
+- Login packet password: raw bytes as the C++ (offset after the username's bytes, hashed as sent).
+  Difference left: a non-ASCII username byte is looked up in MySQL as its UTF-8 form (the C++ sends
+  the raw byte).
 - Not live-tested: Titanium login, account auto-creation, password-hash upgrade, web API.
 - Least certain: nothing left after the RoF2 live test; Titanium/Larion byte layouts unverified.
 - **Live bug (2026-11-29), world link:** after an hour or two the C++ world's end of the 5998 link

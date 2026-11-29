@@ -125,7 +125,11 @@ pub fn login_accepted(header: [u8; 10], reply: &PlayerLoginReply) -> Vec<u8> {
 
 pub enum Creds {
     Token,
-    Password { user: String, pass: String },
+    /// the password is the raw bytes (hashed as sent, like the C++)
+    Password {
+        user: String,
+        pass: Vec<u8>,
+    },
 }
 
 /// Client::HandleLogin parsing. `payload` excludes the opcode. Err holds the C++ log reason.
@@ -140,8 +144,10 @@ pub fn parse_login(payload: &[u8]) -> Result<([u8; 10], Creds), &'static str> {
     }
     let out = crypto::des_decrypt(&payload[10..10 + data_size])
         .ok_or("Failed to decrypt eqcrypt block")?;
+    // offsets count bytes: cstr's String is longer than the bytes after a non-ASCII byte
+    let ulen = out.iter().position(|&c| c == 0).unwrap_or(out.len());
     let user = cstr(&out);
-    if user.len() >= out.len() {
+    if ulen >= out.len() {
         return Err("Corrupt buffer sent to server, preventing buffer overflow");
     }
     let mut header = [0u8; 10];
@@ -149,7 +155,8 @@ pub fn parse_login(payload: &[u8]) -> Result<([u8; 10], Creds), &'static str> {
     if out[0] == 0 && out[1] == 0 {
         return Ok((header, Creds::Token));
     }
-    let pass = cstr(&out[1 + user.len()..]);
+    let p = &out[1 + ulen..];
+    let pass = p[..p.iter().position(|&c| c == 0).unwrap_or(p.len())].to_vec();
     Ok((header, Creds::Password { user, pass }))
 }
 
@@ -328,12 +335,21 @@ mod tests {
     }
 
     #[test]
+    fn non_ascii_user_and_password_are_raw_bytes() {
+        // Client::HandleLogin: the password starts after the username's bytes and stays raw
+        let (_, c) = parse_login(&login_payload(b"\xe9\0secret\0", 0)).unwrap();
+        assert!(matches!(c, Creds::Password { ref pass, .. } if pass == b"secret"));
+        let (_, c) = parse_login(&login_payload(b"bob\0\xe9pw\0", 0)).unwrap();
+        assert!(matches!(c, Creds::Password { ref pass, .. } if pass == b"\xe9pw"));
+    }
+
+    #[test]
     fn login_parse_and_reject() {
         // C++ decrypts size - 12 bytes where size counts the 2 opcode bytes: exactly the bytes after the header
         let (h, c) = parse_login(&login_payload(b"bob\0pw\0", 0)).unwrap();
         assert_eq!(h[0], 3);
         assert!(
-            matches!(c, Creds::Password { ref user, ref pass } if user == "bob" && pass == "pw")
+            matches!(c, Creds::Password { ref user, ref pass } if user == "bob" && pass == b"pw")
         );
         assert!(matches!(
             parse_login(&login_payload(b"\0\0tok", 0)).unwrap().1,

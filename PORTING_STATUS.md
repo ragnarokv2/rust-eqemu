@@ -407,7 +407,8 @@ differs in headers/includes and two log lines):
   miniz_oxide level 1, a valid zlib stream that differs from zlib's bytes, so the "compressed is
   smaller" choice can differ by a byte or two from the C++.
   Fixed vs C++ (security, every caller): protocol packets nested deeper than Combined > Packet or
-  Fragment > AppCombined (3 levels) are dropped; the C++ ProcessDecodedPacket recurses without a
+  Fragment > AppCombined (3 levels, counted over every recursive path: Combined, AppCombined,
+  reliable Packet headers and reassembled fragments) are dropped; the C++ ProcessDecodedPacket recurses without a
   limit, so a nested payload in one fragmented packet could overflow the stack before login.
   The datagrams themselves are queued by each program: world and zone bound that queue (4096
   datagrams, the rest dropped and counted); loginserver and ucs are not changed.

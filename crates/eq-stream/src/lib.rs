@@ -1052,6 +1052,26 @@ mod tests {
     }
 
     #[test]
+    fn nested_reliable_packets_are_bounded() {
+        let now = Instant::now();
+        let mut c = server(now);
+        // Packet(seq 0) > Packet(seq 1) > app: within the limit
+        let mut p = vec![0, OP_PACKET, 0, 0, 0, OP_PACKET, 0, 1];
+        p.extend([3, 0]);
+        c.process_packet(&with_crc(p, 0xdeadbeef), now);
+        assert_eq!(c.incoming.drain(..).collect::<Vec<_>>(), vec![vec![3, 0]]);
+        // 200k nested headers, each with the next expected sequence: dropped, no stack overflow
+        let mut p = vec![];
+        for i in 0..200_000u32 {
+            p.extend([0, OP_PACKET]);
+            p.extend(((i + 2) as u16).to_be_bytes());
+        }
+        p.extend([1, 0]);
+        c.process_packet(&with_crc(p, 0xdeadbeef), now);
+        assert!(c.incoming.is_empty());
+    }
+
+    #[test]
     fn nesting_is_bounded() {
         let now = Instant::now();
         let mut c = server(now);

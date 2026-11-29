@@ -1174,6 +1174,209 @@ static void exp_cases()
 	}
 }
 
+ZoneDatabase content_db;
+std::vector<int32> g_faction_writes;
+
+static Faction g_faction;
+// one faction record (id fid) with a few mods, recorded under "f."
+static void gen_faction(int fid)
+{
+	content_db.max_faction = 5000;
+	content_db.faction_array.assign(5001, nullptr);
+	bool present = P(90);
+	kv("f.present", present);
+	if (!present)
+		return;
+	g_faction = Faction{};
+	g_faction.base = R(-1500, 1500);
+	g_faction.min = R(-3000, 0);
+	g_faction.max = R(0, 3000);
+	kv("f.base", g_faction.base);
+	kv("f.min", g_faction.min);
+	kv("f.max", g_faction.max);
+	for (int k = R(0, 8); k > 0; --k) {
+		char key[8];
+		snprintf(key, sizeof key, "%c%d", "crd"[R(0, 2)], R(1, 16));
+		int16 v = R(-1000, 1000);
+		g_faction.mods[key] = v;
+		kv(std::string("f.mod.") + key, v);
+	}
+	if (fid >= 0 && fid <= 5000)
+		content_db.faction_array[fid] = &g_faction;
+}
+
+static void faction_rules(RuleRnd &rr)
+{
+	RI(Faction, AllyFactionMinimum, 900, 1300);
+	RI(Faction, WarmlyFactionMinimum, 600, 899);
+	RI(Faction, KindlyFactionMinimum, 400, 599);
+	RI(Faction, AmiablyFactionMinimum, 50, 399);
+	RI(Faction, IndifferentlyFactionMinimum, -150, 49);
+	RI(Faction, ApprehensivelyFactionMinimum, -600, -151);
+	RI(Faction, DubiouslyFactionMinimum, -800, -601);
+	RI(Faction, ThreateninglyFactionMinimum, -1100, -801);
+}
+
+static void faction_cases()
+{
+	CASES(faction_rules(rr)) {
+		begin("CalculateFaction");
+		FactionMods fm{R(-1000, 1000), (int16)R(-2000, 0), (int16)R(0, 2000), R(-500, 500), R(-500, 500), R(-500, 500)};
+		bool has = P(90);
+		int32 v = R(-3000, 3000);
+		kv("fm", has);
+		kv("fm.base", fm.base);
+		kv("fm.class_mod", fm.class_mod);
+		kv("fm.race_mod", fm.race_mod);
+		kv("fm.deity_mod", fm.deity_mod);
+		kv("value", v);
+		outputs();
+		kv("ret", (int)CalculateFaction(has ? &fm : nullptr, v));
+		end();
+	}
+	CASES(((void)0)) {
+		begin("IsOfEqualRace");
+		int pool[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 77, 90, 128, 130, 330, 522};
+		int a = P(80) ? pool[R(0, 17)] : R(0, 800), b = P(80) ? pool[R(0, 17)] : R(0, 800);
+		kv("r1", a);
+		kv("r2", b);
+		outputs();
+		kv("equal", IsOfEqualRace(a, b));
+		kv("indiff", IsOfIndiffRace(a, b));
+		end();
+	}
+	CASES(((void)0)) {
+		begin("GetFactionData");
+		int fid = P(90) ? R(1, 5000) : pick({0, -1, 5001, 9999});
+		kv("faction_id", fid);
+		gen_faction(fid);
+		uint32 c = P(80) ? R(1, 16) : R(0, 30), rc = P(80) ? R(1, 16) : 0, d = P(80) ? R(1, 16) : 0;
+		kv("class", c);
+		kv("race", rc);
+		kv("deity", d);
+		outputs();
+		FactionMods fm{};
+		bool ok = content_db.GetFactionData(&fm, c, rc, d, fid);
+		kv("ret", ok);
+		if (ok) {
+			kv("base", fm.base);
+			kv("min", fm.min);
+			kv("max", fm.max);
+			kv("class_mod", fm.class_mod);
+			kv("race_mod", fm.race_mod);
+			kv("deity_mod", fm.deity_mod);
+		}
+		end();
+	}
+	CASES((RB(Character, UseOldConSystem))) {
+		begin("Mob::GetSpecialFactionCon");
+		pre = "";
+		A.ai_controlled = P(50);
+		A.primary_faction = P(70) ? R(-13, -1) : R(0, 500);
+		O.ai_controlled = P(50);
+		O.primary_faction = P(70) ? R(-13, -1) : R(0, 500);
+		bool other = P(95);
+		kv("a.ai_controlled", A.ai_controlled);
+		kv("a.primary_faction", A.primary_faction);
+		kv("o.ai_controlled", O.ai_controlled);
+		kv("o.primary_faction", O.primary_faction);
+		kv("other", other);
+		A.owner = O.owner = nullptr;
+		outputs();
+		kv("ret", (int)A.GetSpecialFactionCon(other ? &O : nullptr));
+		end();
+	}
+	CASESN(800, (faction_rules(rr), RB(Custom, MulticlassingEnabled))) {
+		begin("Client::GetFactionLevel");
+		WANT("class_", "pp_classes", "is_client", "is_npc", "MerchantType");
+		gen_mob(A, "a.");
+		gen_mob(O, "o.");
+		pre = "";
+		A.sneaking = P(10);
+		A.hidden = P(10);
+		A.feigned = P(5);
+		A.invisible_undead = P(10);
+		A.invisible = P(5);
+		A.char_id = R(1, 3);
+		A.char_faction = R(-2000, 2000);
+		A.faction_bonus = P(70) ? 0 : R(-200, 200);
+		A.item_faction_bonus = P(70) ? 0 : R(-200, 200);
+		zone->can_do_combat = P(95);
+		O.see_invis_undead = P(30);
+		O.check_aggro = P(10);
+		O.ai_controlled = P(50);
+		O.primary_faction = R(-13, 5);
+		O.owner = P(10) ? &OWN : nullptr;
+		OWN.is_client = P(80);
+		OWN.char_id = R(1, 3);
+		A.ai_controlled = P(10);
+		A.primary_faction = R(-13, 5);
+		A.owner = nullptr;
+		for (auto [k, v] : std::initializer_list<std::pair<const char *, long long>>{{"a.sneaking", A.sneaking}, {"a.hidden", A.hidden},
+			 {"a.feigned", A.feigned}, {"a.invisible_undead", A.invisible_undead}, {"a.invisible", A.invisible},
+			 {"a.char_id", A.char_id}, {"a.char_faction", A.char_faction}, {"a.faction_bonus", A.faction_bonus},
+			 {"a.item_faction_bonus", A.item_faction_bonus}, {"can_do_combat", zone->can_do_combat},
+			 {"o.see_invis_undead", O.see_invis_undead}, {"o.check_aggro", O.check_aggro}, {"o.ai_controlled", O.ai_controlled},
+			 {"o.primary_faction", O.primary_faction}, {"o.has_owner", O.owner != nullptr}, {"oo.is_client", OWN.is_client},
+			 {"oo.char_id", OWN.char_id}, {"a.ai_controlled", A.ai_controlled}, {"a.primary_faction", A.primary_faction}})
+			kv(k, v);
+		int fid = P(85) ? R(1, 5000) : R(-3, 0);
+		uint32 cid = R(1, 3), race = R(1, 16), cls = R(1, 16), deity = R(1, 16);
+		kv("faction_id", fid);
+		kv("char_id", cid);
+		kv("race", race);
+		kv("class", cls);
+		kv("deity", deity);
+		gen_faction(fid);
+		bool npc = P(97);
+		kv("npc", npc);
+		outputs();
+		kv("ret", (int)A.GetFactionLevel(cid, 0, race, cls, deity, fid, npc ? &O : nullptr));
+		end();
+	}
+	CASES(((void)0)) {
+		begin("Client::UpdatePersonalFaction");
+		pre = "";
+		A.itembonuses.HeroicCHA = P(50) ? 0 : R(0, 500);
+		A.m_pp.gm = P(5);
+		int32 npc_value = R(-50, 50), cur = R(-3000, 3000), mn = R(-2000, 0), mx = R(0, 2000);
+		kv("a.itembonuses.HeroicCHA", A.itembonuses.HeroicCHA);
+		kv("a.gm", A.m_pp.gm);
+		kv("npc_value", npc_value);
+		kv("current_value", cur);
+		kv("min", mn);
+		kv("max", mx);
+		outputs();
+		g_faction_writes.clear();
+		A.UpdatePersonalFaction(1, npc_value, 7, &cur, 0, mn, mx);
+		kv("current_value", cur);
+		kv("written", !g_faction_writes.empty());
+		end();
+	}
+	CASES(((void)0)) {
+		begin("Client::GetModCharacterFactionLevel");
+		WANT("class_");
+		gen_mob(A, "a.");
+		pre = "";
+		A.char_faction = R(-2000, 2000);
+		A.faction_bonus = P(70) ? 0 : R(-200, 200);
+		A.item_faction_bonus = P(70) ? 0 : R(-200, 200);
+		A.deity = R(0, 16);
+		A.faction_race = R(0, 16);
+		kv("a.char_faction", A.char_faction);
+		kv("a.faction_bonus", A.faction_bonus);
+		kv("a.item_faction_bonus", A.item_faction_bonus);
+		kv("a.deity", A.deity);
+		kv("a.faction_race", A.faction_race);
+		int fid = P(90) ? R(1, 5000) : 0;
+		kv("faction_id", fid);
+		gen_faction(fid);
+		outputs();
+		kv("ret", A.GetModCharacterFactionLevel(fid));
+		end();
+	}
+}
+
 int main(int argc, char **argv)
 {
 	std::string dir = argc > 1 ? argv[1] : ".";
@@ -1194,6 +1397,9 @@ int main(int argc, char **argv)
 	fclose(out);
 	out = fopen((dir + "/exp.txt").c_str(), "w");
 	exp_cases();
+	fclose(out);
+	out = fopen((dir + "/faction.txt").c_str(), "w");
+	faction_cases();
 	fclose(out);
 	return 0;
 }

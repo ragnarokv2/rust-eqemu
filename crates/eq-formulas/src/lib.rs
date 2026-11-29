@@ -5,6 +5,7 @@
 
 pub mod combat;
 pub mod exp;
+pub mod faction;
 pub(crate) mod input;
 pub mod mob;
 pub mod rng;

@@ -3,6 +3,7 @@
 
 use eq_formulas::combat::{self, ArmorPen, DamageHitInfo};
 use eq_formulas::exp::{self, ExpZone, GroupMember, RaidMember, SplitTarget};
+use eq_formulas::faction::{self, Faction, FactionMods, FactionTarget};
 use eq_formulas::spells::{self, EffectArgs, ResistOptions, Spell};
 use eq_formulas::{EqRandom, Field, Mob, Rules};
 use std::collections::HashMap;
@@ -68,6 +69,27 @@ impl Case {
             assert!(v.set("", s), "bad arg {k}={s}");
         }
         v
+    }
+    /// `faction_array[faction_id]` from the f. inputs (ids 1..=5000 exist in the harness table)
+    fn faction(&self) -> Option<Faction> {
+        let id: i32 = self.arg("faction_id");
+        if !self.arg::<bool>("f.present") || !(1..=5000).contains(&id) {
+            return None;
+        }
+        let mods = self
+            .args
+            .iter()
+            .filter_map(|(k, v)| {
+                k.strip_prefix("f.mod.")
+                    .map(|m| (m.to_string(), v.parse().unwrap()))
+            })
+            .collect();
+        Some(Faction {
+            base: self.arg("f.base"),
+            min: self.arg("f.min"),
+            max: self.arg("f.max"),
+            mods,
+        })
     }
     fn hit(&self) -> DamageHitInfo {
         DamageHitInfo {
@@ -384,6 +406,84 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
                 o!(format!("con.{m}"), con as i32);
             }
         }
+        "CalculateFaction" => {
+            let fm = FactionMods {
+                base: c.arg("fm.base"),
+                class_mod: c.arg("fm.class_mod"),
+                race_mod: c.arg("fm.race_mod"),
+                deity_mod: c.arg("fm.deity_mod"),
+                ..Default::default()
+            };
+            let has: bool = c.arg("fm");
+            o!(
+                "ret",
+                faction::calculate_faction(r, has.then_some(&fm), c.arg("value"))
+            );
+        }
+        "IsOfEqualRace" => {
+            let (a, b) = (c.arg("r1"), c.arg("r2"));
+            o!("equal", faction::is_of_equal_race(a, b));
+            o!("indiff", faction::is_of_indiff_race(a, b));
+        }
+        "GetFactionData" => {
+            let f = c.faction();
+            match faction::faction_data(f.as_ref(), c.arg("class"), c.arg("race"), c.arg("deity")) {
+                None => o!("ret", false),
+                Some(fm) => {
+                    o!("ret", true);
+                    o!("base", fm.base);
+                    o!("min", fm.min);
+                    o!("max", fm.max);
+                    o!("class_mod", fm.class_mod);
+                    o!("race_mod", fm.race_mod);
+                    o!("deity_mod", fm.deity_mod);
+                }
+            }
+        }
+        "Mob::GetSpecialFactionCon" => {
+            let other: bool = c.arg("other");
+            o!(
+                "ret",
+                faction::special_faction_con(&c.a, other.then_some(&c.o))
+            );
+        }
+        "Client::GetFactionLevel" => {
+            let f = c.faction();
+            let npc: bool = c.arg("npc");
+            let t = FactionTarget {
+                npc: &c.o,
+                owner: c.arg::<bool>("o.has_owner").then_some(&c.oo),
+            };
+            o!(
+                "ret",
+                c.a.faction_level(
+                    r,
+                    c.arg("char_id"),
+                    c.arg("race"),
+                    c.arg("class"),
+                    c.arg("deity"),
+                    c.arg("faction_id"),
+                    f.as_ref(),
+                    npc.then_some(t),
+                    c.arg("can_do_combat"),
+                )
+            );
+        }
+        "Client::UpdatePersonalFaction" => {
+            let (v, w) = c.a.update_personal_faction(
+                c.arg("npc_value"),
+                c.arg("current_value"),
+                c.arg("min"),
+                c.arg("max"),
+                rng,
+            );
+            o!("current_value", v);
+            o!("written", w);
+        }
+        "Client::GetModCharacterFactionLevel" => {
+            let f = c.faction();
+            o!("ret", c.a.mod_character_faction_level(f.as_ref()));
+        }
         _ => panic!("no port for {f}"),
     }
     out
@@ -423,7 +523,10 @@ fn replay(file: &str) -> usize {
         for kv in inputs {
             let (k, v) = kv.split_once('=').unwrap();
             let (p, field) = k.split_once('.').unwrap_or(("", k));
-            let ok = if k == "veteran_aa" {
+            let ok = if p == "f" || p == "fm" || k == "fm" || k == "can_do_combat" {
+                c.args.insert(k.to_string(), v.to_string());
+                true
+            } else if k == "veteran_aa" {
                 c.veteran_aa.push(v.parse().unwrap());
                 true
             } else if field == "has_owner" || (p.starts_with('m') && p[1..].parse::<u32>().is_ok())
@@ -502,6 +605,11 @@ fn rule_defaults_match_cpp() {
             "default of {name} differs from ruletypes.h"
         );
     }
+}
+
+#[test]
+fn faction_matches_cpp() {
+    println!("{} faction cases", replay("faction.txt"));
 }
 
 #[test]

@@ -90,3 +90,13 @@ zone/exp.cpp Group::SplitExp
 zone/exp.cpp Raid::SplitExp
 zone/mob_ai.cpp Mob::GetLevelCon
 zone/mob_ai.cpp Mob::IsWithinRewardLevelRange
+# faction
+common/faction.cpp CalculateFaction
+common/faction.cpp IsOfEqualRace
+common/faction.cpp IsOfIndiffRace
+zone/zonedb.cpp ZoneDatabase::GetFactionData
+zone/mob.cpp Mob::GetSpecialFactionCon
+zone/client.cpp Client::GetFactionLevel
+zone/client.cpp Client::_GetFactionLevel
+zone/client.cpp Client::UpdatePersonalFaction
+zone/client.cpp Client::GetModCharacterFactionLevel

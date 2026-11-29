@@ -30,6 +30,9 @@ macro_rules! rules {
 
 rules! {
     character_aa_exp_multiplier: f32 = 1.0_f64 as f32, "Character:AAExpMultiplier";
+    faction_ally_faction_minimum: i32 = 1100, "Faction:AllyFactionMinimum";
+    faction_amiably_faction_minimum: i32 = 100, "Faction:AmiablyFactionMinimum";
+    faction_apprehensively_faction_minimum: i32 = -100, "Faction:ApprehensivelyFactionMinimum";
     combat_archery_crit_difficulty: i32 = 2500, "Combat:ArcheryCritDifficulty";
     combat_archery_hit_penalty: f32 = 0.0000000000000_f64 as f32, "Combat:ArcheryHitPenalty";
     character_blue_modifier: i32 = 80, "Character:BlueModifier";
@@ -46,6 +49,7 @@ rules! {
     combat_classic_triple_attack_chance_warrior: i32 = 100, "Combat:ClassicTripleAttackChanceWarrior";
     range_critical_damage: i32 = 135, "Range:CriticalDamage";
     custom_devastating_frenzy_damage_multiplier: f32 = 1.0000000000000_f64 as f32, "Custom:DevastatingFrenzyDamageMultiplier";
+    faction_dubiously_faction_minimum: i32 = -500, "Faction:DubiouslyFactionMinimum";
     range_emote: i32 = 135, "Range:Emote";
     character_enable_character_exp_mods: bool = false, "Character:EnableCharacterEXPMods";
     character_enable_group_exp_modifier: bool = true, "Character:EnableGroupEXPModifier";
@@ -69,9 +73,11 @@ rules! {
     zone_hot_zone_bonus: f32 = 0.7500000000000_f64 as f32, "Zone:HotZoneBonus";
     character_ignore_level_based_haste_caps: bool = false, "Character:IgnoreLevelBasedHasteCaps";
     spells_illusions_always_persist: bool = false, "Spells:IllusionsAlwaysPersist";
+    faction_indifferently_faction_minimum: i32 = 0, "Faction:IndifferentlyFactionMinimum";
     spells_item_extra_spell_amt_calc_as_percent: bool = false, "Spells:ItemExtraSpellAmtCalcAsPercent";
     custom_item_extra_spell_amt_maximum_percentage: f32 = 0.0000000000000_f64 as f32, "Custom:ItemExtraSpellAmtMaximumPercentage";
     spells_july242002_pet_resists: bool = true, "Spells:July242002PetResists";
+    faction_kindly_faction_minimum: i32 = 500, "Faction:KindlyFactionMinimum";
     combat_legacy_compute_defense: bool = false, "Combat:LegacyComputeDefense";
     zone_level_based_exp_mods: bool = true, "Zone:LevelBasedEXPMods";
     combat_level_difference_roll_bonus: f32 = 0.5000000000000_f64 as f32, "Combat:LevelDifferenceRollBonus";
@@ -108,6 +114,7 @@ rules! {
     combat_slay_rate_multiplier: f32 = 0.75_f64 as f32, "Combat:SlayRateMultiplier";
     spells_spell_resist_soft_cap: i32 = 255, "Spells:SpellResistSoftCap";
     combat_stun_duration: i32 = 2000, "Combat:StunDuration";
+    faction_threateningly_faction_minimum: i32 = -750, "Faction:ThreateninglyFactionMinimum";
     combat_throwing_crit_difficulty: i32 = 1100, "Combat:ThrowingCritDifficulty";
     custom_use_aaexp_veterancy: bool = true, "Custom:UseAAEXPVeterancy";
     combat_use_enhanced_mob_static_weapon_skill: bool = false, "Combat:UseEnhancedMobStaticWeaponSkill";
@@ -118,6 +125,7 @@ rules! {
     character_use_old_race_exp_penalties: bool = false, "Character:UseOldRaceExpPenalties";
     character_use_race_class_exp_bonuses: bool = false, "Character:UseRaceClassExpBonuses";
     character_use_xp_con_scaling: bool = true, "Character:UseXPConScaling";
+    faction_warmly_faction_minimum: i32 = 750, "Faction:WarmlyFactionMinimum";
     character_white_modifier: i32 = 100, "Character:WhiteModifier";
     character_yellow_modifier: i32 = 125, "Character:YellowModifier";
 }

@@ -35,6 +35,7 @@ extern Rules g_rules;
 #include "common/races.h"
 #include "common/data_verification.h"
 #include "common/spdat.h" // also brings emu_constants.h, eq_constants.h, bodytypes.h
+#include "common/faction.h"
 #include "focus_type.inc" // the focusType enum, copied from zone/common.h by extract.py
 
 
@@ -88,10 +89,19 @@ struct RecRandom {
 // ---- experience collaborators
 #include "common/features.h" // EXP_FORMULA
 namespace fmt { template <class... A> std::string format(A...) { return ""; } } // only feeds Message()
+extern std::vector<int32> g_faction_writes;
 struct Database {
 	bool loot_buff = false;
 	bool LootBuffEnabled() { return loot_buff; }
+	template <class M> void SetCharacterFactionLevel(uint32, int32, int32 value, uint8, M &) { g_faction_writes.push_back(value); }
 };
+class ZoneDatabase { // the faction table (ZoneDatabase::GetFactionData is copied verbatim)
+public:
+	std::vector<Faction *> faction_array;
+	uint32 max_faction = 0;
+	bool GetFactionData(FactionMods *fm, uint32 class_mod, uint32 race_mod, uint32 deity_mod, int32 faction_id);
+};
+extern ZoneDatabase content_db;
 extern Database database;
 struct CharacterDataEntry {
 	uint32_t aa_points_spent;
@@ -112,6 +122,7 @@ struct EppStruct {
 };
 struct PpStruct {
 	uint32 exp = 0;
+	uint8 gm = 0;
 };
 struct AddExpCall {
 	int member;
@@ -134,6 +145,8 @@ struct Zone {
 	std::map<uint32, ZoneEXPModInfo> level_exp_mod;
 	float exp_modifier = 1.0f, aa_exp_modifier = 1.0f; // GetEXPModifier / GetAAEXPModifier (character_exp_modifiers)
 	bool IsHotzone() { return hotzone; }
+	bool can_do_combat = true;
+	bool CanDoCombat() { return can_do_combat; }
 	template <class C> float GetEXPModifier(C *) { return exp_modifier; }
 	template <class C> float GetAAEXPModifier(C *) { return aa_exp_modifier; }
 };
@@ -192,7 +205,7 @@ struct StatBonuses { // zone/common.h, the fields the ported formulas read (same
 	int IllusionPersistence;
 	int32 Pet_Crit_Melee_Damage_Pct_Owner;
 	int32 heroic_str_shield_ac, heroic_agi_avoidance;
-	int32 SEResist[MAX_RESISTABLE_EFFECTS * 2], Clairvoyance, FrenziedDevastation;
+	int32 SEResist[MAX_RESISTABLE_EFFECTS * 2], Clairvoyance, FrenziedDevastation, HeroicCHA;
 };
 
 class Client;
@@ -233,6 +246,16 @@ public:
 	int kill_exp_mod = 100; // GetKillExpMod()
 	int GetKillExpMod() const { return kill_exp_mod; }
 	uint32 MerchantType = 0;
+	// faction collaborators
+	bool ai_controlled = false, see_invis_undead = false, check_aggro = false;
+	bool sneaking = false, hidden = false, invisible_undead = false;
+	int primary_faction = 0;
+	bool IsAIControlled() const { return ai_controlled; }
+	int GetPrimaryFaction() const { return primary_faction; }
+	Mob *GetOwnerOrSelf() { return owner ? owner : this; }
+	bool SeeInvisibleUndead() { return see_invis_undead; }
+	bool CheckAggro(Mob *) { return check_aggro; }
+	FACTION_VALUE GetSpecialFactionCon(Mob *iOther);
 	static uint32 GetLevelCon(uint8 mylevel, uint8 iOtherLevel);
 	static bool IsWithinRewardLevelRange(int member_level, int reference_level);
 	// spell collaborators
@@ -442,7 +465,23 @@ public:
 	uint16 GetBaseRace() const { return base_race; }
 	uint32 GetEXP() const { return m_pp.exp; }
 	uint32 AccountID() const { return 0; }
-	uint32 CharacterID() const { return 0; }
+	uint32 char_id = 0;
+	uint32 CharacterID() const { return char_id; }
+	bool feigned = false, invisible = false;
+	int32 char_faction = 0, faction_bonus = 0, item_faction_bonus = 0;
+	uint32 deity = 0, faction_race = 0;
+	std::map<uint32, int16> factionvalues;
+	bool GetFeigned() const { return feigned; }
+	bool IsInvisible(Mob *) { return invisible; }
+	int32 GetCharacterFactionLevel(int32) { return char_faction; }
+	int32 GetFactionBonus(uint32) { return faction_bonus; }
+	int32 GetItemFactionBonus(uint32) { return item_faction_bonus; }
+	uint32 GetDeity() const { return deity; }
+	uint32 GetFactionRace() const { return faction_race; }
+	FACTION_VALUE GetFactionLevel(uint32 char_id, uint32 npc_id, uint32 p_race, uint32 p_class, uint32 p_deity, int32 pFaction, Mob *tnpc);
+	FACTION_VALUE _GetFactionLevel(uint32 char_id, uint32 npc_id, uint32 p_race, uint32 p_class, uint32 p_deity, int32 pFaction, Mob *tnpc);
+	void UpdatePersonalFaction(int32 char_id, int32 npc_value, int32 faction_id, int32 *current_value, int32 temp, int32 this_faction_min, int32 this_faction_max);
+	int32 GetModCharacterFactionLevel(int32 faction_id);
 	// leadership points are not ported: with IsLeadershipEXPOn() false the C++ does nothing here either
 	void CalculateLeadershipExp(uint64 &, uint8) {}
 	void AddEXP(ExpSource, uint64 exp, uint8 conlevel, bool, NPC *) { g_add_exp_calls.push_back({member_index, exp, conlevel}); }

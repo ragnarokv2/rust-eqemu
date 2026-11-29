@@ -127,6 +127,7 @@ input_struct! {
         "SEResist" se_resist: [i32; 24] = [0; 24],
         "Clairvoyance" clairvoyance: i32 = 0,
         "FrenziedDevastation" frenzied_devastation: i32 = 0,
+        "HeroicCHA" heroic_cha: i32 = 0,
     }
 }
 
@@ -242,6 +243,35 @@ input_struct! {
         "kill_exp_mod" kill_exp_mod: i32 = 100,
         /// `NPC::MerchantType`
         "MerchantType" merchant_type: u32 = 0,
+        /// `IsAIControlled()`
+        "ai_controlled" ai_controlled: bool = false,
+        /// `GetPrimaryFaction()`
+        "primary_faction" primary_faction: i32 = 0,
+        /// `SeeInvisibleUndead()`
+        "see_invis_undead" see_invis_undead: bool = false,
+        /// `NPC::CheckAggro(client)`
+        "check_aggro" check_aggro: bool = false,
+        "sneaking" sneaking: bool = false,
+        "hidden" hidden: bool = false,
+        "invisible_undead" invisible_undead: bool = false,
+        /// `GetFeigned()`
+        "feigned" feigned: bool = false,
+        /// `IsInvisible(npc)`
+        "invisible" invisible: bool = false,
+        /// `CharacterID()`
+        "char_id" char_id: u32 = 0,
+        /// `GetCharacterFactionLevel(faction)`
+        "char_faction" char_faction: i32 = 0,
+        /// `GetFactionBonus(faction)` (alliance spells)
+        "faction_bonus" faction_bonus: i32 = 0,
+        /// `GetItemFactionBonus(faction)`
+        "item_faction_bonus" item_faction_bonus: i32 = 0,
+        /// `GetDeity()`
+        "deity" deity: u32 = 0,
+        /// `GetFactionRace()`
+        "faction_race" faction_race: u32 = 0,
+        /// `m_pp.gm`
+        "gm" gm: u8 = 0,
         "itembonuses" itembonuses: StatBonuses = StatBonuses::default(),
         "aabonuses" aabonuses: StatBonuses = StatBonuses::default(),
         "spellbonuses" spellbonuses: StatBonuses = StatBonuses::default(),

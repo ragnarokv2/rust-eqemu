@@ -404,6 +404,9 @@ differs in headers/includes and two log lines):
   ucs and world unchanged; zone uses compression). Inflate is pinned to real zlib streams; deflate is
   miniz_oxide level 1, a valid zlib stream that differs from zlib's bytes, so the "compressed is
   smaller" choice can differ by a byte or two from the C++.
+  Fixed vs C++ (security, every caller): protocol packets nested deeper than Combined > Packet or
+  Fragment > AppCombined (3 levels) are dropped; the C++ ProcessDecodedPacket recurses without a
+  limit, so a nested payload in one fragmented packet could overflow the stack before login.
 - `eq-servertalk`: framing, handshake and hello only. No keepalives: the C++ world<->loginserver
   link and the C++ queryserv have none; ucs and eqlaunch handle ServerOP_KeepAlive in their own loops. The writer
   task returns its write error, so a caller can drop the peer as the C++ does. Each program keeps its own connection loop, config reader and database setup, because
@@ -507,6 +510,8 @@ zero when max HP is below 2; Rust returns 0 there.
 - ucs: mail status changes do not check ownership.
 - loginserver: password-hash upgrade is undone by a later save; the healthcheck never connects.
 - eqlaunch: a dead zone process can call into a deleted zone object.
+- common/net: DaybreakConnection::ProcessDecodedPacket recurses into Combined/AppCombined/Packet/
+  Fragment payloads without a depth limit (stack overflow from an unauthenticated peer).
 - world: hard character delete clears `guilds`/`instance_list_player` rows by the character id (fixed in the port: a delete could remove an unrelated guild);
   ghosted launchers are freed while their connection stays registered; unbounded `strcpy`s of
   names from zone packets; GetAccountIDFromLSID pastes the loginserver name unescaped.

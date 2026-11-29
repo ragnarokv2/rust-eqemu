@@ -1,0 +1,13 @@
+[package]
+name = "eq-db-repos"
+version = "0.1.0"
+edition = "2024"
+description = "Spike: EQEmu common/repositories (generated base repositories + some extensions) on mysql_async"
+publish = false
+
+[dependencies]
+mysql_async.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "eqdb-gen"
+version = "0.1.0"
+edition = "2024"
+description = "Generates eq-db-repos from information_schema, as utils/scripts/generators/repository-generator.pl does for C++"
+publish = false
+
+[dependencies]
+mysql_async.workspace = true
+tokio.workspace = true
+serde_json.workspace = true

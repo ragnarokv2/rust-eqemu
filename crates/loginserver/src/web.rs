@@ -60,7 +60,7 @@ fn deny(api: &Api, h: &HeaderMap, write: bool) -> Option<Response> {
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
     let what = if write { "write" } else { "read" };
-    println!(
+    log!(
         "[api] AuthCan{} access failure user_agent [{ua}]",
         if write { "Write" } else { "Read" }
     );
@@ -216,7 +216,7 @@ async fn healthcheck(State(api): S) -> Response {
     let mut v = json!({"status": status});
     if status == 0 {
         v["message"] = json!("Process unresponsive, exiting...");
-        println!("[api] probes healthcheck unresponsive, exiting...");
+        log!("[api] probes healthcheck unresponsive, exiting...");
     }
     let r = send(StatusCode::OK, v);
     if status == 0 {

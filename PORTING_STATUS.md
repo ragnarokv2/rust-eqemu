@@ -33,7 +33,29 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
   instead of read past the end.
 - Not live-tested: Titanium login, account auto-creation, password-hash upgrade, web API.
 - Least certain: nothing left after the RoF2 live test; Titanium/Larion byte layouts unverified.
-- **Live bug (2026-11-29):** after an hour or two the C++ world's side of the world link was gone, but the loginserver still listed the world and forwarded play requests into the dead connection, so the client got "unknown error". The loginserver does not notice a lost world connection; its logs also have no timestamps. Fix in progress (branch `fix/login-world-link`).
+- **Live bug (2026-11-29), world link:** after an hour or two the C++ world's end of the 5998 link
+  was gone (netstat: only the loginserver's half, still ESTABLISHED), world.exe did not reconnect, and
+  the loginserver kept the world listed and sent each play request (sequence 5..35) into the link with
+  no answer; the client showed "unknown error". Logs had no timestamps.
+  - Compared with the C++: world and loginserver send no keepalive on this link (no ServerOP_KeepAlive,
+    no SO_KEEPALIVE); the C++ removes a world only when its TCPConnection disconnects (EOF, read error
+    or a failed uv_write); a play request for a world that is not listed is only logged ("invalid id"),
+    and the client gets no reply. The Rust already removed a world on EOF and read errors, but a failed
+    write only stopped the writer task: the world stayed listed and later sends were dropped silently.
+    The world's first frames could also reach the event loop before its `TcpOpen` (and be dropped).
+  - Fixed: a write error now ends the connection and removes the world like the C++; dropping a world
+    closes its socket through the writer (no task abort); `TcpOpen` is queued before reading starts; the
+    removal log says why (closed by world, read/write error, duplicate, bad handshake); every log line
+    has a `[YYYY-MM-DD HH:MM:SS]` local-time stamp (UTC off Windows); each forwarded play request logs
+    how long ago that world last sent LSStatus (a C++ world sends it every 15 s). Tests: a fake world
+    that registers, then closes (FIN) or resets (linger 0), is removed and a following play request
+    sends nothing; a world the loginserver drops sees its socket close. The old build also handled
+    the FIN and reset cases, so the tests pin the C++ behavior but do not reproduce the live state.
+  - Still unexplained: why world.exe lost its end without reconnecting. An ESTABLISHED half on loopback
+    means no FIN or RST ever arrived, and 30 play requests got no RST, so a TCP endpoint was still
+    accepting the data. A dead world socket would have reset the link and removed the world (old build
+    included). The C++ loginserver would have shown the same silence here. The new status-age log line
+    tells next time whether world was still sending (link alive, world not answering) or had gone quiet.
 
 ### ucs (`crates/ucs`) - live tested 2026-11-29 (chat login, channel join and message)
 - Not ported: Discord (`ServerOP_PlayerEvent`, `ServerOP_DiscordWebhookMessage` logged and dropped);
@@ -114,8 +136,9 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 ### shared crates
 - `eq-stream`: no XOR or compression encode passes (the loginserver and ucs use none; world/zone
   will need them).
-- `eq-servertalk`: framing, handshake and hello only. No keepalives (none of the ported programs
-  sent them). Each program keeps its own connection loop, config reader and database setup, because
+- `eq-servertalk`: framing, handshake and hello only. No keepalives: the C++ world<->loginserver
+  link and the C++ queryserv have none; ucs and eqlaunch handle ServerOP_KeepAlive in their own loops. The writer
+  task returns its write error, so a caller can drop the peer as the C++ does. Each program keeps its own connection loop, config reader and database setup, because
   they differ.
 
 ## Upstream C++ bugs found while porting (worth reporting upstream)

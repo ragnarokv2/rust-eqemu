@@ -21,7 +21,7 @@ fn now() -> i64 {
 }
 
 fn log_err<T>(what: &str, r: Result<T, mysql_async::Error>) -> Option<T> {
-    r.map_err(|e| println!("[db] {what} failed: {e}")).ok()
+    r.map_err(|e| log!("[db] {what} failed: {e}")).ok()
 }
 
 #[derive(Debug, PartialEq)]
@@ -68,9 +68,7 @@ pub async fn password_login(
             if !(o.auto_create && loginserver == "local") {
                 return LoginOutcome::Failed;
             }
-            println!(
-                "[login] CanAutoCreateAccounts enabled, attempting to create account [{user}]"
-            );
+            log!("[login] CanAutoCreateAccounts enabled, attempting to create account [{user}]");
             match create_account_from_context(db, user, pass, loginserver, "", 0).await {
                 Some(a) => a,
                 None => return LoginOutcome::NoReply,
@@ -107,7 +105,7 @@ pub async fn verify_and_update_login_hash(
     if insecure == 0 {
         return false;
     }
-    println!(
+    log!(
         "[login] updated insecure password user [{}] from mode [{}] to [{}]",
         a.account_name,
         crypto::mode_name(insecure),
@@ -158,7 +156,7 @@ pub async fn create_account_from_context(
     )
     .flatten();
     check.is_some().then(|| {
-        println!(
+        log!(
             "[login] created account [{user}] id [{}] loginserver [{loginserver}]",
             a.id
         );
@@ -181,7 +179,7 @@ pub async fn create_login_server_account(
     )
     .flatten();
     if exists.is_some() {
-        println!("[api] attempting to create login account for user [{user}] but already exists");
+        log!("[api] attempting to create login account for user [{user}] but already exists");
         return -1;
     }
     create_account_from_context(db, user, pass, ls, email, id)
@@ -215,7 +213,7 @@ pub async fn update_credentials(db: &Db, user: &str, pass: &str, ls: &str) -> bo
         return false;
     };
     update_account_password(db, a, pass).await;
-    println!("[api] account [{user}] source_loginserver [{ls}] credentials updated");
+    log!("[api] account [{user}] source_loginserver [{ls}] credentials updated");
     true
 }
 
@@ -265,9 +263,11 @@ pub async fn register_world(db: &Db, o: &Opts, r: &NewLsInfo, remote_ip: &str) -
             && admin.id > 0
             && validate_admin(db, o, &r.account, &r.password, &admin).await
         {
-            println!(
+            log!(
                 "[world] authenticated world admin [{}] ({}) for [{}]",
-                r.account, admin.id, r.short_name
+                r.account,
+                admin.id,
+                r.short_name
             );
             admin_id = admin.id;
             reg.authorized = true;
@@ -282,13 +282,13 @@ pub async fn register_world(db: &Db, o: &Opts, r: &NewLsInfo, remote_ip: &str) -
     let mut world = match found {
         None => {
             if !o.unregistered_allowed {
-                println!(
+                log!(
                     "[world] [{}] is not registered, and unregistered servers are not allowed",
                     r.long_name
                 );
                 return reg;
             }
-            println!(
+            log!(
                 "[world] server [{}] is not registered, handling as unregistered",
                 r.long_name
             );
@@ -303,13 +303,13 @@ pub async fn register_world(db: &Db, o: &Opts, r: &NewLsInfo, remote_ip: &str) -
             };
             let id = log_err("world insert", db.insert_world(&w).await).unwrap_or(0);
             if id == 0 {
-                println!(
+                log!(
                     "[world] failed to auto-register world server [{}]",
                     r.long_name
                 );
                 return reg;
             }
-            println!(
+            log!(
                 "[world] auto-registered world server [{}] with ID [{id}]",
                 r.long_name
             );
@@ -322,9 +322,11 @@ pub async fn register_world(db: &Db, o: &Opts, r: &NewLsInfo, remote_ip: &str) -
             reg.trusted = w.is_server_trusted != 0;
             reg.list_type = w.login_server_list_type_id;
             reg.authorized = true;
-            println!(
+            log!(
                 "[world] server ID [{}] long_name [{}] short_name [{}] authenticated",
-                w.id, w.long_name, w.short_name
+                w.id,
+                w.long_name,
+                w.short_name
             );
             w
         }

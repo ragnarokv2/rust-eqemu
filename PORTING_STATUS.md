@@ -33,7 +33,9 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 - Token login: fails like the C++ (the C++ never implemented it).
 - Kept C++ bug: after an old password hash is upgraded, the account is saved again with the old hash.
 - Fixed vs C++: the healthcheck works (the C++ one never connects); malformed packets are dropped
-  instead of read past the end.
+  instead of read past the end; an auto-create insert that fails (a concurrent login for the same
+  new name won it) only succeeds if this password verifies against the row in the database, so a
+  login never writes its hash over another request's account (the C++ runs logins synchronously).
 - Not live-tested: Titanium login, account auto-creation, password-hash upgrade, web API.
 - Least certain: nothing left after the RoF2 live test; Titanium/Larion byte layouts unverified.
 - **Live bug (2026-11-29), world link:** after an hour or two the C++ world's end of the 5998 link

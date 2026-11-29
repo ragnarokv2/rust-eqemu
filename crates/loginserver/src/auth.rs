@@ -148,13 +148,20 @@ pub async fn create_account_from_context(
     a.last_ip_address = "127.0.0.1".into();
     a.last_login_date = now();
     a.created_at = now();
-    log_err("account insert", db.insert_account(&a).await);
+    let inserted = log_err("account insert", db.insert_account(&a).await).is_some();
     let check = log_err(
         "account lookup",
         db.account_from_context(user, loginserver, email, login_account_id)
             .await,
     )
     .flatten();
+    if !inserted {
+        // Fixed vs C++: the C++ runs synchronously; here a concurrent login for the same new name
+        // can win the insert. Only the row in the database counts, and only with this password,
+        // so the caller never writes this request's hash over another one's account.
+        return check
+            .filter(|c| crypto::verify(&c.account_name, pass, &c.account_password, MODE_SCRYPT));
+    }
     check.is_some().then(|| {
         log!(
             "[login] created account [{user}] id [{}] loginserver [{loginserver}]",
@@ -379,6 +386,36 @@ mod tests {
             .await
             .unwrap()
             .expect("row")
+    }
+
+    /// Two logins race to auto-create one name: the loser's insert fails. It must not come back
+    /// as a success with its own hash (the login then writes that hash over the winner's row).
+    #[tokio::test]
+    async fn auto_create_race_never_overwrites_the_winner() {
+        with_scratch(|db| async move {
+            let mut win = Account::new_entity();
+            win.id = 60;
+            win.account_name = "racer".into();
+            win.account_password = crypto::hash("racer", "win", MODE_SCRYPT);
+            win.source_loginserver = "local".into();
+            win.last_login_date = 1_700_000_000;
+            db.insert_account(&win).await.unwrap();
+            // the loser picked the same free id (60) before the winner's insert landed
+            assert!(
+                create_account_from_context(&db, "racer", "lose", "local", "", 60)
+                    .await
+                    .is_none()
+            );
+            let got = create_account_from_context(&db, "racer", "win", "local", "", 60)
+                .await
+                .expect("the winner's row, with the winner's password");
+            assert_eq!(got.account_password, win.account_password);
+            assert_eq!(
+                stored(&db, "racer").await.account_password,
+                win.account_password
+            );
+        })
+        .await;
     }
 
     #[tokio::test]

@@ -57,6 +57,13 @@ def main():
         if not line:
             continue
         path, name = line[0], line[1]
+        if name.startswith('@'):  # a typedef'd enum: "file @Name" copies "typedef enum {...} Name;" and the line after
+            text = open(f'{root}/{path}', encoding='latin-1').read()
+            end = text.index('} ' + name[1:] + ';')
+            start = text.rindex('typedef enum', 0, end)
+            stop = text.index(chr(10), text.index(chr(10), end) + 1)
+            open(line[2], 'w', encoding='latin-1').write(text[start:stop] + chr(10))
+            continue
         nth = int(line[2]) if len(line) > 2 else 1
         text = open(f'{root}/{path}', encoding='latin-1').read()
         defs = find_defs(text, name)

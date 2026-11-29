@@ -8,6 +8,7 @@ pub(crate) mod input;
 pub mod mob;
 pub mod rng;
 pub mod rules;
+pub mod spells;
 
 pub use input::Field;
 pub use mob::{Mob, StatBonuses};

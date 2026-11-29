@@ -123,6 +123,10 @@ input_struct! {
         "Pet_Crit_Melee_Damage_Pct_Owner" pet_crit_melee_damage_pct_owner: i32 = 0,
         "heroic_str_shield_ac" heroic_str_shield_ac: i32 = 0,
         "heroic_agi_avoidance" heroic_agi_avoidance: i32 = 0,
+        /// pairs of (spell effect id, resist chance)
+        "SEResist" se_resist: [i32; 24] = [0; 24],
+        "Clairvoyance" clairvoyance: i32 = 0,
+        "FrenziedDevastation" frenzied_devastation: i32 = 0,
     }
 }
 
@@ -207,6 +211,25 @@ input_struct! {
         "currently_fleeing" currently_fleeing: bool = false,
         "has_shield_item" has_shield_item: bool = false,
         "shield_item" shield_item: ShieldItem = ShieldItem::default(),
+        "FR" fr: i32 = 0,
+        "CR" cr: i32 = 0,
+        "MR" mr: i32 = 0,
+        "DR" dr: i32 = 0,
+        "PR" pr: i32 = 0,
+        "Corrup" corrup: i32 = 0,
+        "PhR" phr: i32 = 0,
+        /// `CombatRange(target)` as the caster sees it
+        "in_combat_range" in_combat_range: bool = false,
+        /// `FindBuff(DISC_UNHOLY_AURA)`
+        "unholy_aura" unholy_aura: bool = false,
+        "max_hp" max_hp: i64 = 0,
+        "cur_hp" cur_hp: i64 = 0,
+        /// `GetCasterLevel(spell)`
+        "caster_level" caster_level: i32 = 1,
+        /// `HasBaseEffectFocus()`
+        "base_effect_focus" base_effect_focus: bool = false,
+        /// `GetFocusEffect(type, spell)` by `focusType` (see `spells::focus`)
+        "focus" focus: [i64; crate::spells::focus::HIGHEST + 1] = [0; crate::spells::focus::HIGHEST + 1],
         "itembonuses" itembonuses: StatBonuses = StatBonuses::default(),
         "aabonuses" aabonuses: StatBonuses = StatBonuses::default(),
         "spellbonuses" spellbonuses: StatBonuses = StatBonuses::default(),

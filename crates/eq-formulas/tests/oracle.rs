@@ -2,6 +2,7 @@
 //! oracle/README.md): same inputs, same random draws, and every output must be identical.
 
 use eq_formulas::combat::{self, ArmorPen, DamageHitInfo};
+use eq_formulas::spells::{self, EffectArgs, ResistOptions, Spell};
 use eq_formulas::{EqRandom, Field, Mob, Rules};
 use std::collections::HashMap;
 
@@ -47,6 +48,12 @@ impl EqRandom for Replay {
 struct Case {
     a: Mob,
     o: Mob,
+    /// the owners of `o` and `a` (prefixes oo. and ao.)
+    oo: Mob,
+    ao: Mob,
+    /// `spells[spell_id]` and a second record (prefixes s. and s2.)
+    s: Spell,
+    s2: Spell,
     args: HashMap<String, String>,
 }
 
@@ -183,6 +190,95 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
             o!("str", combat::heroic_str_scale(r, v));
             o!("dex", combat::heroic_dex_scale(r, v));
         }
+        "CalcBuffDuration_formula" => o!(
+            "ret",
+            spells::calc_buff_duration_formula(c.arg("level"), c.arg("formula"), c.arg("duration"))
+        ),
+        "CalcSpellEffectValue_formula" => {
+            let v = c.a.calc_spell_effect_value_formula(
+                c.arg("formula"),
+                c.arg("base_value"),
+                c.arg("max_value"),
+                c.arg("caster_level"),
+                &c.s,
+                c.arg("ticsremaining"),
+                rng,
+            );
+            o!("ret", v.value);
+            o!("degenerating", v.degenerating);
+        }
+        "CalcSpellEffectValue" => {
+            let caster: bool = c.arg("caster");
+            let a = EffectArgs {
+                caster_level: c.arg("caster_level"),
+                instrument_mod: c.arg("instrument_mod"),
+                caster: caster.then_some(&c.o),
+                ticsremaining: c.arg("ticsremaining"),
+            };
+            o!(
+                "ret",
+                c.a.calc_spell_effect_value(r, c.arg("spell_id"), &c.s, c.arg("effect_id"), a, rng)
+            );
+        }
+        "CalcBuffDuration" => o!(
+            "ret",
+            spells::calc_buff_duration(
+                r,
+                c.arg("spell_id"),
+                &c.s,
+                &c.o,
+                &c.a,
+                c.arg("caster_level_override")
+            )
+        ),
+        "ResistSpell" => {
+            let opts = ResistOptions {
+                use_resist_override: c.arg("use_resist_override"),
+                resist_override: c.arg("resist_override"),
+                charisma_check: c.arg("CharismaCheck"),
+                charm_tick: c.arg("CharmTick"),
+                is_root: c.arg("IsRoot"),
+                level_override: c.arg("level_override"),
+            };
+            let no_caster: bool = c.arg("no_caster");
+            let oo = c.arg::<bool>("o.has_owner").then_some(&c.oo);
+            let ao = c.arg::<bool>("a.has_owner").then_some(&c.ao);
+            let caster = (!no_caster).then_some(&c.o);
+            o!(
+                "ret",
+                c.a.resist_spell(
+                    r,
+                    c.arg("resist_type"),
+                    c.arg("spell_id"),
+                    &c.s,
+                    caster,
+                    oo,
+                    ao,
+                    opts,
+                    rng
+                )
+            );
+        }
+        "GetActSpellCost" => o!(
+            "ret",
+            c.a.act_spell_cost(
+                c.arg("spell_id"),
+                &c.s,
+                c.arg("cost"),
+                c.arg("full_focus_buff"),
+                rng
+            )
+        ),
+        "GetActSpellDuration" => o!(
+            "ret",
+            c.a.act_spell_duration(c.arg("spell_id"), &c.s, c.arg("duration"))
+        ),
+        "GetActSpellCasttime" => o!("ret", c.a.act_spell_casttime(r, &c.s, c.arg("casttime"))),
+        "GetActSpellRange" => o!("ret", c.a.act_spell_range(c.arg("range"))),
+        "GetExtraSpellAmt" => o!(
+            "ret",
+            spells::extra_spell_amt(r, &c.s, c.arg("extra_spell_amt"), c.arg("base_spell_dmg"))
+        ),
         _ => panic!("no port for {f}"),
     }
     out
@@ -211,14 +307,30 @@ fn replay(file: &str) -> usize {
         let mut c = Case {
             a: Mob::default(),
             o: Mob::default(),
+            oo: Mob::default(),
+            ao: Mob::default(),
+            s: Spell::default(),
+            s2: Spell::default(),
             args: HashMap::new(),
         };
         for kv in inputs {
             let (k, v) = kv.split_once('=').unwrap();
-            let ok = if let Some(k) = k.strip_prefix("a.") {
-                c.a.set_by_name(k, v)
-            } else if let Some(k) = k.strip_prefix("o.") {
-                c.o.set_by_name(k, v)
+            let (p, field) = k.split_once('.').unwrap_or(("", k));
+            let ok = if field == "has_owner" {
+                c.args.insert(k.to_string(), v.to_string());
+                true
+            } else if p == "a" {
+                c.a.set_by_name(field, v)
+            } else if p == "o" {
+                c.o.set_by_name(field, v)
+            } else if p == "oo" {
+                c.oo.set_by_name(field, v)
+            } else if p == "ao" {
+                c.ao.set_by_name(field, v)
+            } else if p == "s" {
+                c.s.set_by_name(field, v)
+            } else if p == "s2" {
+                c.s2.set_by_name(field, v)
             } else {
                 c.args.insert(k.to_string(), v.to_string());
                 true
@@ -277,6 +389,11 @@ fn rule_defaults_match_cpp() {
             "default of {name} differs from ruletypes.h"
         );
     }
+}
+
+#[test]
+fn spells_match_cpp() {
+    println!("{} spell cases", replay("spells.txt"));
 }
 
 #[test]

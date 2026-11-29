@@ -4,18 +4,18 @@ import re, sys
 
 root, out, srcs = sys.argv[1], sys.argv[2], sys.argv[3:]
 text = ''.join(open(f, encoding='latin-1').read() for f in srcs)
-used = sorted(set(re.findall(r'Rule[BIR]\(\s*(\w+)\s*,\s*(\w+)\s*\)', text)))
+used = (set(re.findall(r'Rule[BIR]\(\s*(\w+)\s*,\s*(\w+)\s*\)', text)))
 decl = {}
 for m in re.finditer(r'RULE_(INT|REAL|BOOL)\(\s*(\w+)\s*,\s*(\w+)\s*,\s*([^,]+?)\s*,', open(f'{root}/common/ruletypes.h', encoding='latin-1').read()):
-    decl[(m.group(2), m.group(3))] = (m.group(1), m.group(4))
+    decl[m.group(3)] = (m.group(2), m.group(1), m.group(4))  # by name: RuleI(cat, name) ignores cat
 
 def snake(s):
     s = re.sub(r'([A-Z]+)([A-Z][a-z])', r'\1_\2', s)
     return re.sub(r'([a-z0-9])([A-Z])', r'\1_\2', s).lower()
 
 rows = []
-for cat, name in [u for u in used if u != ("cat", "name")]:  # skip the macro definitions in standin.h
-    kind, default = decl[(cat, name)]
+for name in sorted({n for c, n in used if c != 'cat'}):  # skip the macro definitions in standin.h
+    cat, kind, default = decl[name]
     ty = {'INT': 'i32', 'REAL': 'f32', 'BOOL': 'bool'}[kind]
     if kind == 'REAL':  # a C++ double literal converted to float: round through f64 the same way
         default = default.rstrip('fF')

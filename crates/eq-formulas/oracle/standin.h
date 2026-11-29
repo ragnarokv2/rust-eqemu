@@ -19,20 +19,23 @@
 #include "common/types.h"
 
 struct Rules {
-#define RULE_INT(cat, rule, def, notes) int cat##_##rule = def;
-#define RULE_REAL(cat, rule, def, notes) float cat##_##rule = def;
-#define RULE_BOOL(cat, rule, def, notes) bool cat##_##rule = def;
+// fields are named by rule name only: the real RuleI(cat, name) also ignores cat (RuleManager::Int__name)
+#define RULE_INT(cat, rule, def, notes) int rule = def;
+#define RULE_REAL(cat, rule, def, notes) float rule = def;
+#define RULE_BOOL(cat, rule, def, notes) bool rule = def;
 #include "common/ruletypes.h"
 };
 extern Rules g_rules;
-#define RuleI(cat, name) (g_rules.cat##_##name)
-#define RuleR(cat, name) (g_rules.cat##_##name)
-#define RuleB(cat, name) (g_rules.cat##_##name)
+#define RuleI(cat, name) (g_rules.name)
+#define RuleR(cat, name) (g_rules.name)
+#define RuleB(cat, name) (g_rules.name)
 
 #include "common/skills.h"
 #include "common/classes.h"
 #include "common/races.h"
 #include "common/data_verification.h"
+#include "common/spdat.h" // also brings emu_constants.h, eq_constants.h, bodytypes.h
+#include "focus_type.inc" // the focusType enum, copied from zone/common.h by extract.py
 
 
 
@@ -104,19 +107,9 @@ extern Zone *zone;
 #define DEADLY_STRIKE_MSG 4
 #define CLEAVING_BLOW_MSG 5
 
-namespace EQ { namespace invslot {
-constexpr int16 slotRange = 11, slotPrimary = 13, slotSecondary = 14;
-} }
-namespace SpecialAbility { // common/emu_constants.h
-constexpr int StunImmunity = 15, MagicImmunity = 20, CastingFromRangeImmunity = 26, CastingResistDifficulty = 43,
-	CounterAvoidDamage = 44, ModifyAvoidDamage = 51, Max = 58, MaxParameters = 9;
-}
 namespace SBIndex { // zone/common.h
 constexpr uint16 SLAYUNDEAD_DMG_MOD = 0, SLAYUNDEAD_RATE_MOD = 1, FINISHING_EFFECT_PROC_CHANCE = 0,
 	FINISHING_EFFECT_DMG = 1, FINISHING_EFFECT_LEVEL_MAX = 0, FINISHING_BLOW_LEVEL_HP_RATIO = 1;
-}
-namespace BodyType { // common/bodytypes.h
-constexpr uint8 Undead = 3, SummonedUndead = 8, Vampire = 12;
 }
 
 struct DamageTable { // zone/common.h
@@ -156,6 +149,7 @@ struct StatBonuses { // zone/common.h, the fields the ported formulas read (same
 	int IllusionPersistence;
 	int32 Pet_Crit_Melee_Damage_Pct_Owner;
 	int32 heroic_str_shield_ac, heroic_agi_avoidance;
+	int32 SEResist[MAX_RESISTABLE_EFFECTS * 2], Clairvoyance, FrenziedDevastation;
 };
 
 class Client;
@@ -193,6 +187,35 @@ public:
 	int assassinate_damage = 0; // TryAssassinate()
 	bool currently_fleeing = false;
 	int stunned_ms = -1; // Stun() records here
+	// spell collaborators
+	int64 focus[HIGHEST_FOCUS + 1] = {}; // GetFocusEffect(type, spell)
+	int64 GetFocusEffect(focusType t, uint16, Mob * = nullptr, bool = false) { return focus[t]; }
+	int32 FR = 0, CR = 0, MR = 0, DR = 0, PR = 0, Corrup = 0, PhR = 0;
+	int32 GetFR() const { return FR; }
+	int32 GetCR() const { return CR; }
+	int32 GetMR() const { return MR; }
+	int32 GetDR() const { return DR; }
+	int32 GetPR() const { return PR; }
+	int32 GetCorrup() const { return Corrup; }
+	int32 GetPhR() const { return PhR; }
+	bool in_combat_range = false; // CombatRange(target)
+	bool CombatRange(Mob *, float = 1.0f, bool = false) { return in_combat_range; }
+	template <class... A> void Message(A...) {}
+	bool unholy_aura = false; // FindBuff(DISC_UNHOLY_AURA)
+	bool FindBuff(uint16) { return unholy_aura; }
+	int64 max_hp = 0, cur_hp = 0;
+	int64 GetMaxHP() const { return max_hp; }
+	int64 GetHP() const { return cur_hp; }
+	bool degenerating_effects = false;
+	int caster_level = 1; // GetCasterLevel(spell)
+	int GetCasterLevel(uint16) { return caster_level; }
+	bool base_effect_focus = false;
+	bool HasBaseEffectFocus() { return base_effect_focus; }
+	struct BuffSlot { uint16 spellid; } buffs[1] = {};
+	int max_slots = 0;
+	int GetMaxTotalSlots() const { return max_slots; }
+	int64 calc_focus = 0; // CalcFocusEffect(type, buff spell, spell)
+	int64 CalcFocusEffect(focusType, uint16, uint16, bool = false) { return calc_focus; }
 	Mob *owner = nullptr; // GetOwner()
 	uint16 swarm_owner = 0; // NPC::GetSwarmOwner()
 	Mob *GetOwner() { return owner; }
@@ -308,6 +331,25 @@ public:
 	bool CheckDoubleAttack();
 	bool CheckDualWield();
 	int GetHaste();
+	int64 CalcSpellEffectValue(uint16 spell_id, int effect_id, int caster_level = 1, uint32 instrument_mod = 10,
+		Mob *caster = nullptr, int ticsremaining = 0, uint16 caster_id = 0);
+	int64 CalcSpellEffectValue_formula(uint32 formula, int64 base_value, int64 max_value, int caster_level,
+		uint16 spell_id, int ticsremaining = 0);
+	int CalcBuffDuration(Mob *caster, Mob *target, uint16 spell_id, int32 caster_level_override = -1);
+	int GetResist(uint8 resist_type);
+	float ResistSpell(uint8 resist_type, uint16 spell_id, Mob *caster, bool use_resist_override = false,
+		int resist_override = 0, bool CharismaCheck = false, bool CharmTick = false, bool IsRoot = false,
+		int level_override = -1);
+	int ResistPhysical(int level_diff, uint8 caster_level);
+	int16 CalcResistChanceBonus();
+	int16 CalcFearResistChance();
+	bool TrySpellEffectResist(uint16 spell_id);
+	uint16 GetSpecializeSkillValue(uint16 spell_id) const;
+	int64 GetExtraSpellAmt(uint16 spell_id, int64 extra_spell_amt, int64 base_spell_dmg);
+	int32 GetActSpellCost(uint16 spell_id, int32 cost);
+	int32 GetActSpellDuration(uint16 spell_id, int32 duration);
+	int32 GetActSpellCasttime(uint16 spell_id, int32 casttime, bool skip_display_message = false);
+	float GetActSpellRange(uint16 spell_id, float range);
 
 	// the shield AC path of ACSum needs the inventory; the harness feeds the item
 	struct Inst {
@@ -337,8 +379,9 @@ struct EntityList {
 	Mob *GetMobID(uint16) { return swarm_owner; }
 };
 extern EntityList entity_list;
-namespace Chat { constexpr int Emote = 0, MeleeCrit = 0; }
-constexpr int FilterMeleeCrits = 0, STAGGERS = 0, FINISHING_BLOW = 0;
+#include <cfloat>
+#define FCMP(a, b) (std::abs(a - b) < FLT_EPSILON) // common/misc_functions.h
+constexpr int STAGGERS = 0, FINISHING_BLOW = 0; // zone/string_ids.h (messages only)
 
 class Client : public Mob {
 public:

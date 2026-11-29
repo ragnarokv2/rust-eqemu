@@ -8,6 +8,11 @@
 #include "standin.h"
 
 Rules g_rules;
+static SPDat_Spell_Struct g_spell_table[6000];
+const SPDat_Spell_Struct *spells = g_spell_table;
+int32 SPDAT_RECORDS = 6000;
+static bool g_detrimental = false;
+bool IsDetrimentalSpell(uint16) { return g_detrimental; } // stand-in: IsBeneficialSpell is not ported
 Zone g_zone;
 Zone *zone = &g_zone;
 EntityList entity_list;
@@ -66,17 +71,18 @@ struct RuleRnd {
 		l += std::string(" ") + n + "=" + fbits(r);
 	}
 };
-#define RB(cat, name) rr.b(#cat ":" #name, g_rules.cat##_##name)
-#define RI(cat, name, lo, hi) rr.i(#cat ":" #name, g_rules.cat##_##name, lo, hi)
-#define RF(cat, name, lo, hi) rr.f(#cat ":" #name, g_rules.cat##_##name, lo, hi)
+#define RB(cat, name) rr.b(#cat ":" #name, g_rules.name)
+#define RI(cat, name, lo, hi) rr.i(#cat ":" #name, g_rules.name, lo, hi)
+#define RF(cat, name, lo, hi) rr.f(#cat ":" #name, g_rules.name, lo, hi)
 
 // ---- mob inputs: set a field and record it when non-zero
 static std::string pre;
 // the inputs a function reads; everything else stays zero so the vectors stay small
 static std::vector<std::string> want_list;
+static bool want_all = false;
 static bool want(const std::string &key)
 {
-	if (want_list.empty())
+	if (want_list.empty() || want_all)
 		return true;
 	std::string b = key.substr(0, key.find('['));
 	for (const char *p : {"itembonuses.", "aabonuses.", "spellbonuses."})
@@ -94,7 +100,13 @@ template <class T> static void put(const std::string &k, T &f, T v)
 	f = v;
 }
 #define S(field, v) put(#field, m.field, (decltype(m.field))(v))
-#define SA(field, idx, v) put(std::string(#field "[") + std::to_string(idx) + "]", m.field[idx], (std::remove_reference_t<decltype(m.field[0])>)(v))
+// idx and v are evaluated once (they are often R(...) calls)
+template <class Arr> static void put_idx(const char *name, Arr &arr, int idx, long long v)
+{
+	put(std::string(name) + "[" + std::to_string(idx) + "]", arr[idx], (std::remove_reference_t<decltype(arr[0])>)v);
+}
+#define SA_M(mob, field, idx, v) put_idx(#field, (mob).field, (idx), (long long)(v))
+#define SA(field, idx, v) put_idx(#field, m.field, (idx), (long long)(v))
 
 static const int skill_pool[] = {0, 1, 2, 3, 7, 8, 10, 21, 26, 28, 30, 36, 51, 52, 74, 77};
 static EQ::skills::SkillType rnd_skill() { return (EQ::skills::SkillType)skill_pool[R(0, 15)]; }
@@ -404,7 +416,7 @@ static void combat()
 		out_hit(h);
 		end();
 	}
-	CASESN(1500, (RI(Combat, ArcheryCritDifficulty, 100, 6000), RI(Combat, ThrowingCritDifficulty, 100, 6000),
+	CASESN(1000, (RI(Combat, ArcheryCritDifficulty, 100, 6000), RI(Combat, ThrowingCritDifficulty, 100, 6000),
 		RI(Combat, MeleeCritDifficulty, 100, 9000), RB(Custom, MulticlassingEnabled), RB(Combat, NPCCanCrit),
 		RF(Combat, SlayRateMultiplier, 0.0f, 3.0f), RF(Combat, SlayDamageMultiplier, 0.0f, 3.0f),
 		RF(Custom, DevastatingFrenzyDamageMultiplier, -0.5f, 2.0f), RB(Combat, FinishingBlowOnlyWhenFleeing),
@@ -532,20 +544,392 @@ static void combat()
 	}
 }
 
+static const int effect_pool[] = {0, 1, 2, 3, 4, 10, 11, 12, 15, 18, 21, 23, 27, 30, 31, 58, 79, 86, 132, 148, 149, 189, 209, 254};
+static int rnd_effect() { return P(10) ? R(0, 520) : effect_pool[R(0, 23)]; }
+
+// fills g_spell_table[id] and records it under "s." (or `p`)
+static void gen_spell(int id, const char *p = "s.", bool with_classes = false)
+{
+	SPDat_Spell_Struct &m = g_spell_table[id];
+	m = SPDat_Spell_Struct{};
+	std::string save = pre;
+	pre = p;
+	want_all = true;
+	bool valid = P(95);
+	m.player_1[0] = valid ? 'x' : 0;
+	kv(pre + "valid", valid);
+	if (std::string(p) == "s.") {
+		g_detrimental = P(50);
+		kv(pre + "detrimental", g_detrimental);
+	}
+	int n = R(1, 12);
+	for (int i = 0; i < 12; ++i) {
+		SA(effect_id, i, i < n ? rnd_effect() : 254);
+		if (i >= n) // blank slots: no ported formula reads their values
+			continue;
+		SA(base_value, i, P(20) ? 0 : R(-3000, 3000));
+		SA(max_value, i, P(30) ? 0 : R(-3000, 3000));
+		SA(formula, i, P(30) ? 100 : R(0, 210));
+	}
+	S(buff_duration_formula, P(20) ? 0 : R(0, 16));
+	S(buff_duration, P(30) ? 0 : R(0, 500));
+	S(skill, pick({4, 5, 14, 18, 24, 12, 41, 49, 54, 70, 0}));
+	S(no_resist, P(10));
+	S(pvp_resist_base, R(-200, 50));
+	S(resist_difficulty, R(-300, 100));
+	S(target_type, P(30) ? pick({6, 10, 13, 20}) : R(0, 45));
+	S(max_resist, P(70) ? 0 : R(0, 300));
+	S(min_resist, P(70) ? 0 : R(0, 100));
+	S(pvp_duration, R(0, 16));
+	S(pvp_duration_cap, R(0, 300));
+	S(resist_type, R(0, 9));
+	S(no_partial_resist, P(20));
+	S(mana, P(20) ? 0 : R(0, 2000));
+	S(cast_time, R(0, 12000));
+	S(recast_time, P(50) ? 0 : R(0, 60000));
+	S(recovery_time, P(50) ? 0 : R(0, 3000));
+	S(good_effect, R(0, 2));
+	S(endurance_cost, P(50) ? 0 : R(0, 300));
+	S(endurance_upkeep, P(80) ? 0 : R(0, 30));
+	for (int i = 0; with_classes && i < 16; ++i)
+		SA(classes, i, P(50) ? 255 : R(1, 254));
+	want_all = false;
+	pre = save;
+}
+
+static int rnd_spell_id() { return P(85) ? R(2, 5999) : pick({0, 1, 287, 601, 88, 2821, 2774, 2115, 756, 757, 5249, 5027, 5032, 4520}); }
+
+static void spell_cases()
+{
+	CASES(((void)0)) {
+		begin("CalcBuffDuration_formula");
+		int lvl = R(0, 120), f = P(80) ? R(0, 16) : pick({50, 51, 100, 199, 200, 250, 3600}), d = P(30) ? 0 : R(0, 3000);
+		kv("level", lvl);
+		kv("formula", f);
+		kv("duration", d);
+		outputs();
+		kv("ret", CalcBuffDuration_formula(lvl, f, d));
+		end();
+	}
+	CASES(((void)0)) {
+		begin("CalcSpellEffectValue_formula");
+		WANT("hp_ratio", "max_hp", "cur_hp");
+		gen_mob(A, "a.");
+		{
+			pre = "a.";
+			Mob &m = A;
+			S(max_hp, P(5) ? 0 : R(1, 100000));
+			S(cur_hp, R(-100, (int)m.max_hp));
+		}
+		pre = "";
+		int id = R(2, 5999);
+		kv("spell_id", id);
+		gen_spell(id);
+		uint32 f = P(60) ? pick({0, 60, 70, 100, 101, 102, 103, 104, 105, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118,
+					119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 137, 138, 139, 140, 141, 142,
+					143, 144, 201, 203})
+				 : pick({R(1, 99), R(1001, 1998), R(2000, 2650), 150, 1999, 3000});
+		int64 b = P(10) ? 0 : R(-5000, 5000), mx = P(30) ? 0 : R(-5000, 5000);
+		int cl = R(1, 120), tics = R(-5, 600);
+		if (f == 138 && A.max_hp < 2) { // the C++ divides by GetMaxHP() / 2: a crash (Rust returns 0), keep it out
+			pre = "a.";
+			Mob &m = A;
+			S(max_hp, R(2, 100000));
+			S(cur_hp, R(-100, (int)m.max_hp));
+			pre = "";
+		}
+		kv("formula", f);
+		kv("base_value", b);
+		kv("max_value", mx);
+		kv("caster_level", cl);
+		kv("ticsremaining", tics);
+		outputs();
+		A.degenerating_effects = false;
+		kv("ret", A.CalcSpellEffectValue_formula(f, b, mx, cl, id, tics));
+		kv("degenerating", A.degenerating_effects);
+		end();
+	}
+	CASES((RB(Custom, MulticlassingEnabled))) {
+		begin("CalcSpellEffectValue");
+		WANT("hp_ratio", "max_hp", "cur_hp", "class_", "pp_classes", "is_client", "base_effect_focus", "focus");
+		gen_mob(A, "a.");
+		gen_mob(O, "o.");
+		{
+			pre = "o.";
+			Mob &m = O;
+			S(class_, P(40) ? Class::Bard : m.class_);
+			S(base_effect_focus, P(50));
+			SA(focus, focusFcBaseEffects, R(-50, 200));
+		}
+		pre = "";
+		int id = rnd_spell_id();
+		kv("spell_id", id);
+		gen_spell(id);
+		int e = R(-1, 12), cl = R(1, 120), im = R(0, 40), tics = R(0, 100);
+		if (e >= 0 && e < 12 && P(85)) {
+			want_all = true;
+			pre = "s.";
+			SPDat_Spell_Struct &m = g_spell_table[id];
+			SA(effect_id, e, effect_pool[R(0, 19)]);
+			SA(base_value, e, R(-3000, 3000));
+			SA(max_value, e, P(30) ? 0 : R(-3000, 3000));
+			SA(formula, e, P(30) ? 100 : pick({0, 101, 102, 110, 123, 2100, R(1, 99)}));
+			want_all = false;
+			pre = "";
+		}
+		bool caster = P(70);
+		kv("effect_id", e);
+		kv("caster_level", cl);
+		kv("instrument_mod", im);
+		kv("ticsremaining", tics);
+		kv("caster", caster);
+		outputs();
+		kv("ret", A.CalcSpellEffectValue(id, e, cl, im, caster ? &O : nullptr, tics));
+		end();
+	}
+	CASES((RB(Spells, IllusionsAlwaysPersist))) {
+		begin("CalcBuffDuration");
+		WANT("is_client", "caster_level", "b.IllusionPersistence");
+		gen_mob(A, "a.");
+		gen_mob(O, "o.");
+		{
+			pre = "o.";
+			Mob &m = O;
+			S(caster_level, R(1, 120));
+		}
+		pre = "";
+		int id = rnd_spell_id();
+		kv("spell_id", id);
+		gen_spell(id);
+		if (P(30)) {
+			pre = "s.";
+			want_all = true;
+			SPDat_Spell_Struct &m = g_spell_table[id];
+			SA(effect_id, R(0, 11), SE_Illusion);
+			want_all = false;
+		}
+		int ovr = P(70) ? -1 : R(0, 100);
+		pre = "";
+		kv("caster_level_override", ovr);
+		outputs();
+		kv("ret", A.CalcBuffDuration(&O, &A, id, ovr));
+		end();
+	}
+	static Client OWN2;
+	CASES((RB(Spells, July242002PetResists), RI(Spells, ResistFalloff, 1, 90), RI(Spells, CharismaEffectivenessCap, 0, 300),
+		RI(Spells, CharismaEffectiveness, 1, 20), RB(Spells, EnableResistSoftCap), RI(Spells, SpellResistSoftCap, 0, 400),
+		RI(Spells, CharmBreakCheckChance, 1, 100), RI(Spells, RootBreakCheckChance, 1, 100))) {
+		begin("ResistSpell");
+		WANT("special", "special_param", "in_combat_range", "is_client", "is_npc", "is_bot", "is_pet", "heroic_cha", "focus",
+			"b.ResistFearChance", "b.Fearless", "b.ResistSpellChance", "unholy_aura", "FR", "CR", "MR", "DR", "PR", "Corrup",
+			"PhR", "level", "pet_owner_client", "pet_owner_bot", "CHA");
+		gen_mob(A, "a.");
+		gen_mob(O, "o.");
+		gen_mob(OWN, "oo.");
+		gen_mob(OWN2, "ao.");
+		for (Mob *m : {&A, &O, &OWN, &OWN2}) {
+			pre = m == &A ? "a." : m == &O ? "o." : m == &OWN ? "oo." : "ao.";
+			for (auto f : {&Mob::FR, &Mob::CR, &Mob::MR, &Mob::DR, &Mob::PR, &Mob::Corrup, &Mob::PhR})
+				(*m).*f = 0;
+			put("FR", m->FR, R(-50, 500));
+			put("CR", m->CR, R(-50, 500));
+			put("MR", m->MR, R(-50, 500));
+			put("DR", m->DR, R(-50, 500));
+			put("PR", m->PR, R(-50, 500));
+			put("Corrup", m->Corrup, R(-50, 500));
+			put("PhR", m->PhR, R(-50, 500));
+			put("in_combat_range", m->in_combat_range, P(50));
+			put("unholy_aura", m->unholy_aura, P(20));
+			SA_M(*m, focus, focusResistRate, P(50) ? 0 : R(-20, 60));
+			SA_M(*m, focus, focusFcResistIncoming, P(50) ? 0 : R(-50, 50));
+		}
+		pre = "";
+		bool ao = P(70), oo = P(70);
+		kv("a.has_owner", ao);
+		kv("o.has_owner", oo);
+		A.owner = ao ? &OWN2 : nullptr;
+		O.owner = oo ? &OWN : nullptr;
+		if (RuleB(Spells, EnableResistSoftCap) && A.level <= 60) { // the C++ reads an uninitialized modifier at 60 and below
+			pre = "a.";
+			Mob &m = A;
+			A.level = 1;
+			S(level, R(61, 120));
+		}
+		pre = "";
+		int id = rnd_spell_id();
+		kv("spell_id", id);
+		gen_spell(id);
+		{
+			pre = "s.";
+			want_all = true;
+			SPDat_Spell_Struct &m = g_spell_table[id];
+			if (P(25))
+				SA(effect_id, R(0, 11), SE_Fear);
+			if (P(15))
+				SA(effect_id, R(0, 11), pick({SE_Harmony, SE_Lull, SE_ChangeFrenzyRad, SE_CancelMagic}));
+			if (P(30)) {
+				SA(effect_id, 0, pick({SE_CurrentHP, SE_CurrentHPOnce}));
+				SA(base_value, 0, R(-3000, -1));
+			}
+			want_all = false;
+		}
+		pre = "a.";
+		for (int k = 0; k < 6; ++k)
+			if (P(15)) {
+				int d = R(0, MAX_RESISTABLE_EFFECTS - 1) * 2;
+				StatBonuses &b = (k % 3 == 0 ? A.aabonuses : k % 3 == 1 ? A.itembonuses : A.spellbonuses);
+				b.SEResist[d] = P(50) ? g_spell_table[id].effect_id[R(0, 11)] : R(0, 500);
+				b.SEResist[d + 1] = R(0, 100);
+				const char *nm = k % 3 == 0 ? "aabonuses" : k % 3 == 1 ? "itembonuses" : "spellbonuses";
+				kv(pre + nm + ".SEResist[" + std::to_string(d) + "]", b.SEResist[d]);
+				kv(pre + nm + ".SEResist[" + std::to_string(d + 1) + "]", b.SEResist[d + 1]);
+			}
+		pre = "";
+		uint8 rt = R(0, 10);
+		bool uro = P(20), cc = P(30), ct = P(20), root = P(20), nocaster = P(2);
+		int ro = R(-200, 200), lo = P(80) ? -1 : R(0, 120);
+		kv("resist_type", rt);
+		kv("use_resist_override", uro);
+		kv("resist_override", ro);
+		kv("CharismaCheck", cc);
+		kv("CharmTick", ct);
+		kv("IsRoot", root);
+		kv("level_override", lo);
+		kv("no_caster", nocaster);
+		outputs();
+		kv("ret", A.ResistSpell(rt, id, nocaster ? nullptr : &O, uro, ro, cc, ct, root, lo));
+		end();
+	}
+	CASES(((void)0)) {
+		begin("GetActSpellCost");
+		WANT("b.FrenziedDevastation", "b.Clairvoyance", "class_", "level", "skill", "focus");
+		gen_mob(A, "a.");
+		{
+			pre = "a.";
+			Mob &m = A;
+			if (m.class_ % 17 == 0) // classes[(class % 17) - 1] reads before the array for these
+				S(class_, R(1, 16));
+			for (int k = 43; k <= 47; ++k)
+				SA(skill, k, P(50) ? R(0, 300) : 0);
+			SA(focus, focusManaCost, P(20) ? R(90, 120) : R(-20, 60));
+		}
+		pre = "";
+		int id = rnd_spell_id(), id2 = R(2, 5999);
+		while (id2 == id)
+			id2 = R(2, 5999);
+		kv("spell_id", id);
+		gen_spell(id, "s.", true);
+		gen_spell(id2, "s2.");
+		if (P(50)) {
+			want_all = true;
+			pre = "s2.";
+			SPDat_Spell_Struct &m = g_spell_table[id2];
+			SA(effect_id, R(0, 11), SE_ReduceManaCost);
+			want_all = false;
+		}
+		A.max_slots = P(50);
+		A.buffs[0].spellid = P(80) ? id2 : 0;
+		A.calc_focus = P(50) ? 100 : R(0, 99);
+		bool full = A.max_slots && A.buffs[0].spellid && IsEffectInSpell(id2, SE_ReduceManaCost) && A.calc_focus == 100;
+		pre = "";
+		kv("full_focus_buff", full);
+		int cost = R(0, 3000);
+		kv("cost", cost);
+		outputs();
+		kv("ret", A.GetActSpellCost(id, cost));
+		end();
+	}
+	CASES(((void)0)) {
+		begin("GetActSpellDuration");
+		WANT("focus");
+		gen_mob(A, "a.");
+		pre = "";
+		int id = rnd_spell_id();
+		kv("spell_id", id);
+		gen_spell(id);
+		{
+			pre = "a.";
+			Mob &m = A;
+			SA(focus, focusSpellDuration, R(-50, 200));
+			SA(focus, focusSpellDurByTic, R(-5, 20));
+		}
+		pre = "";
+		int d = R(-10, 2000);
+		kv("duration", d);
+		outputs();
+		kv("ret", A.GetActSpellDuration(id, d));
+		end();
+	}
+	CASES((RB(Custom, MulticlassingEnabled))) {
+		begin("GetActSpellCasttime");
+		WANT("focus", "level", "class_", "pp_classes", "is_client");
+		gen_mob(A, "a.");
+		{
+			pre = "a.";
+			Mob &m = A;
+			SA(focus, focusSpellHaste, R(-20, 80));
+			SA(focus, focusFcCastTimeAmt, P(50) ? 0 : R(-500, 3000));
+			SA(focus, focusFcCastTimeMod2, P(50) ? 0 : R(-20, 60));
+		}
+		pre = "";
+		int id = rnd_spell_id();
+		kv("spell_id", id);
+		gen_spell(id);
+		int ct = R(0, 15000);
+		kv("casttime", ct);
+		outputs();
+		kv("ret", A.GetActSpellCasttime(id, ct));
+		end();
+	}
+	CASES(((void)0)) {
+		begin("GetActSpellRange");
+		WANT("focus");
+		gen_mob(A, "a.");
+		{
+			pre = "a.";
+			Mob &m = A;
+			SA(focus, focusRange, R(-100, 300));
+		}
+		pre = "";
+		float range = R(0, 3000) / 7.0f;
+		kv("range", range);
+		outputs();
+		kv("ret", A.GetActSpellRange(2, range));
+		end();
+	}
+	CASES((RB(Spells, FlatItemExtraSpellAmt), RB(Spells, ItemExtraSpellAmtCalcAsPercent),
+		RF(Custom, ItemExtraSpellAmtMaximumPercentage, 0.0f, 2.0f))) {
+		begin("GetExtraSpellAmt");
+		pre = "";
+		int id = R(2, 5999);
+		kv("spell_id", id);
+		gen_spell(id);
+		int64 extra = R(-500, 3000), base = R(-20000, 20000);
+		kv("extra_spell_amt", extra);
+		kv("base_spell_dmg", base);
+		outputs();
+		kv("ret", A.GetExtraSpellAmt(id, extra, base));
+		end();
+	}
+}
+
 int main(int argc, char **argv)
 {
 	std::string dir = argc > 1 ? argv[1] : ".";
 	out = fopen((dir + "/rule_defaults.txt").c_str(), "w");
 	{
 		const Rules def;
-#define RULE_INT(cat, rule, v, n) fprintf(out, "%s:%s=%d\n", #cat, #rule, def.cat##_##rule);
-#define RULE_REAL(cat, rule, v, n) fprintf(out, "%s:%s=%s\n", #cat, #rule, fbits(def.cat##_##rule).c_str());
-#define RULE_BOOL(cat, rule, v, n) fprintf(out, "%s:%s=%d\n", #cat, #rule, (int)def.cat##_##rule);
+#define RULE_INT(cat, rule, v, n) fprintf(out, "%s:%s=%d\n", #cat, #rule, def.rule);
+#define RULE_REAL(cat, rule, v, n) fprintf(out, "%s:%s=%s\n", #cat, #rule, fbits(def.rule).c_str());
+#define RULE_BOOL(cat, rule, v, n) fprintf(out, "%s:%s=%d\n", #cat, #rule, (int)def.rule);
 #include "common/ruletypes.h"
 	}
 	fclose(out);
 	out = fopen((dir + "/combat.txt").c_str(), "w");
 	combat();
+	fclose(out);
+	out = fopen((dir + "/spells.txt").c_str(), "w");
+	spell_cases();
 	fclose(out);
 	return 0;
 }

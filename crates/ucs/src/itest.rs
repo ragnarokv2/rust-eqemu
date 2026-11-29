@@ -31,9 +31,9 @@ const IGNORE: u8 = 0x15;
 
 const TABLES: [&str; 7] = ["account", "character_data", "mail", "chatchannels", "friends", "name_filter", "chatchannel_reserved_names"];
 
-fn pool() -> Pool {
-    let cfg: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(r"C:\eqdev\server\eqemu_config.json").expect("config")).expect("json");
+fn pool() -> Option<Pool> {
+    let dir = std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into());
+    let cfg: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{dir}/eqemu_config.json")).ok()?).ok()?;
     let d = &cfg["server"]["database"];
     let s = |k: &str| crate::jstr(d, &[k], "");
     let o = mysql_async::OptsBuilder::default()
@@ -42,7 +42,7 @@ fn pool() -> Pool {
         .user(Some(s("username")))
         .pass(Some(s("password")))
         .db_name(Some(s("db")));
-    Pool::new(o)
+    Some(Pool::new(o))
 }
 
 async fn q(pool: &Pool, sql: &str) -> Vec<Row> {
@@ -321,7 +321,14 @@ async fn body(pool: Pool) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn end_to_end_against_scratch_tables() {
-    let pool = pool();
+    let Some(pool) = pool() else {
+        eprintln!("no eqemu_config.json, skipping DB test");
+        return;
+    };
+    if pool.get_conn().await.is_err() {
+        eprintln!("database not reachable, skipping DB test");
+        return;
+    }
     let result = tokio::spawn(body(pool.clone())).await;
     teardown(&pool).await;
     let left = q(&pool, "SHOW TABLES LIKE 'zz_rustucs_%'").await;

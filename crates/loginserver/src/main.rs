@@ -573,7 +573,7 @@ async fn tcp_world(id: u64, stream: tokio::net::TcpStream, peer: SocketAddr, ev:
 
 #[tokio::main]
 async fn main() {
-    let dir = std::env::args().nth(1).unwrap_or_else(|| r"C:\eqdev\server".into());
+    let dir = std::env::args().nth(1).unwrap_or_else(|| ".".into());
     let read = |f: &str| std::fs::read_to_string(std::path::Path::new(&dir).join(f));
     let cfg = match read("login.json").map(|t| serde_json::from_str(&t)) {
         Ok(Ok(v)) => Config(v),

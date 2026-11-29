@@ -9,7 +9,9 @@ use eq_db_repos::{Entity, Repo, conn};
 use mysql_async::prelude::Queryable;
 use mysql_async::{Conn, Pool, Row, Value};
 
-const CONFIG: &str = r"C:\eqdev\server\eqemu_config.json";
+fn config() -> String {
+    format!("{}/eqemu_config.json", std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into()))
+}
 const PREFIX: &str = "zz_rusteqdb_";
 static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -18,8 +20,8 @@ fn zz(t: &str) -> String {
 }
 
 async fn pool() -> Option<Pool> {
-    let Ok(opts) = conn::opts_from_eqemu_config(CONFIG) else {
-        eprintln!("no {CONFIG}, skipping live test");
+    let Ok(opts) = conn::opts_from_eqemu_config(&config()) else {
+        eprintln!("no {}, skipping live test", config());
         return None;
     };
     let pool = Pool::new(opts);

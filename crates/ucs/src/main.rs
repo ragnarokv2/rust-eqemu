@@ -307,7 +307,7 @@ fn die(msg: &str) -> ! {
 
 #[tokio::main]
 async fn main() {
-    let mut config = r"C:\eqdev\server\eqemu_config.json".to_string();
+    let mut config = "eqemu_config.json".to_string();
     let mut opcodes: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {

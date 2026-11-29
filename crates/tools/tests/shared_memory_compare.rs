@@ -5,7 +5,9 @@ use std::io::Read;
 use std::path::Path;
 use std::process::Command;
 
-const SERVER: &str = "C:/eqdev/server";
+fn server() -> String {
+    std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into())
+}
 
 fn first_diff(a: &Path, b: &Path) -> Option<u64> {
     let (mut fa, mut fb) = (
@@ -43,8 +45,8 @@ fn first_diff(a: &Path, b: &Path) -> Option<u64> {
 
 #[test]
 fn output_is_byte_identical_to_cpp() {
-    if !Path::new(SERVER).join("eqemu_config.json").is_file() {
-        eprintln!("skipped: no local server at {SERVER}");
+    if !Path::new(&server()).join("eqemu_config.json").is_file() {
+        eprintln!("skipped: no local server at {}", server());
         return;
     }
     let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("shm-test");
@@ -53,7 +55,7 @@ fn output_is_byte_identical_to_cpp() {
         let _ = std::fs::remove_file(out.join(f));
     }
     let status = Command::new(env!("CARGO_BIN_EXE_shared_memory"))
-        .current_dir(SERVER) // for eqemu_config.json only; output goes to --shared-dir
+        .current_dir(&server()) // for eqemu_config.json only; output goes to --shared-dir
         // forward slashes: the dir is part of a kernel mutex name, where a backslash is invalid (C++ too)
         .arg(format!(
             "--shared-dir={}/",
@@ -63,7 +65,7 @@ fn output_is_byte_identical_to_cpp() {
         .unwrap();
     assert!(status.success());
     for f in ["spells", "items"] {
-        let d = first_diff(&Path::new(SERVER).join("shared").join(f), &out.join(f));
+        let d = first_diff(&Path::new(&server()).join("shared").join(f), &out.join(f));
         assert_eq!(d, None, "{f} differs from the C++ output at byte {d:?}");
     }
 }

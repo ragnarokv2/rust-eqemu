@@ -55,7 +55,7 @@ fn now() -> i64 {
 async fn main() {
     let dir = std::env::args()
         .nth(1)
-        .unwrap_or_else(|| r"C:\eqdev\server".into());
+        .unwrap_or_else(|| ".".into());
     log!("Starting EQEmu QueryServ (Rust)");
     let cfg = match config::load(std::path::Path::new(&dir)) {
         Ok(c) => c,

@@ -356,7 +356,7 @@ pub mod scratch {
     use std::future::Future;
 
     fn db_config() -> Option<(String, u16, String, String, String)> {
-        let dir = std::env::var("RUST_LOGIN_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into());
+        let dir = std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into());
         let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{dir}/login.json")).ok()?).ok()?;
         let d = &j["database"];
         let g = |k: &str| d[k].as_str().unwrap_or_default().to_string();

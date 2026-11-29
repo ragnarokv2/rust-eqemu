@@ -6,7 +6,11 @@
 use eq_db_repos::{Entity, Repo, Ty};
 use mysql_async::Value;
 
-const BASE: &str = r"C:\eqdev\NMS-Release\Release-NMS-Server\common\repositories\base";
+/// The C++ tree the server is built from (EQEMU_CPP_DIR); the test skips when it is absent.
+fn base() -> String {
+    let d = std::env::var("EQEMU_CPP_DIR").unwrap_or_else(|_| r"C:\eqdev\NMS-Release\Release-NMS-Server".into());
+    format!("{d}/common/repositories/base")
+}
 
 /// Live schema differs from the checked-in header (NMS migrations not regenerated); the Rust
 /// follows the live schema.
@@ -76,7 +80,7 @@ fn assigns(block: &str) -> Vec<(String, String)> {
 
 fn check<T: Entity>(errs: &mut Vec<String>) {
     let t = T::TABLE;
-    let Ok(h) = std::fs::read_to_string(format!(r"{BASE}\base_{t}_repository.h")) else {
+    let Ok(h) = std::fs::read_to_string(format!("{}/base_{t}_repository.h", base())) else {
         errs.push(format!("{t}: no header"));
         return;
     };
@@ -242,7 +246,7 @@ fn check<T: Entity>(errs: &mut Vec<String>) {
 
 #[test]
 fn every_table_matches_its_cpp_header() {
-    if !std::path::Path::new(BASE).exists() {
+    if !std::path::Path::new(&base()).exists() {
         eprintln!("no NMS-Release tree, skipping");
         return;
     }

@@ -19,7 +19,7 @@ use lfguild::LfGuild;
 use sql::Tables;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncReadExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use wire::*;
@@ -214,19 +214,6 @@ async fn serve(cfg: Config, t: Tables, rules: Rules, listener: TcpListener) -> R
     }
 }
 
-/// Write queued frames to the socket until the channel closes or the peer goes away.
-fn spawn_writer(mut w: tokio::net::tcp::OwnedWriteHalf) -> (Tx, tokio::task::JoinHandle<()>) {
-    let (tx, mut rx) = unbounded_channel::<Vec<u8>>();
-    let h = tokio::spawn(async move {
-        while let Some(b) = rx.recv().await {
-            if w.write_all(&b).await.is_err() {
-                break;
-            }
-        }
-    });
-    (tx, h)
-}
-
 /// WorldServer::Connect: ServertalkClient to world, reconnecting every 100 ms like the C++ timer.
 async fn world_client(addr: String, key: String, tx: UnboundedSender<Ev>) {
     let mut was_down_logged = false;
@@ -236,7 +223,7 @@ async fn world_client(addr: String, key: String, tx: UnboundedSender<Ev>) {
             was_down_logged = false;
             let (mut rd, w) = s.into_split();
             let (out, writer) = spawn_writer(w);
-            let _ = out.send(client_handshake("QueryServ", &key));
+            let _ = out.send(handshake("QueryServ", &key));
             let _ = tx.send(Ev::WorldUp(out.clone()));
             let mut fr = FrameReader::default();
             let mut buf = vec![0u8; 65536];
@@ -251,7 +238,7 @@ async fn world_client(addr: String, key: String, tx: UnboundedSender<Ev>) {
                 for (kind, p) in frames {
                     match kind {
                         SERVER_HELLO => {
-                            let _ = out.send(client_handshake("QueryServ", &key));
+                            let _ = out.send(handshake("QueryServ", &key));
                         }
                         MESSAGE => {
                             if let Some((op, d)) = parse_message(&p)
@@ -315,23 +302,25 @@ async fn zone_conn(
                 CLIENT_HELLO => {
                     let _ = out.send(server_hello());
                 }
-                CLIENT_HANDSHAKE | CLIENT_DOWNGRADE_HANDSHAKE if !identified => {
-                    let Some((ident, creds)) = parse_handshake(&p) else {
+                CLIENT_HANDSHAKE | CLIENT_DOWNGRADE_HANDSHAKE if !identified => match check_handshake(&p, key.as_bytes()) {
+                    Handshake::Malformed => {
                         log!("Error parsing handshake from {peer}, dropping connection");
                         break 'conn;
-                    };
-                    if creds != key.as_bytes() {
+                    }
+                    Handshake::BadCredentials => {
                         log!(
                             "Got incoming connection with invalid credentials during handshake, dropping connection."
                         );
                         break 'conn;
                     }
-                    identified = true;
-                    if ident == b"Zone" {
-                        zone = true;
-                        let _ = tx.send(Ev::ZoneUp(id, out.clone()));
+                    Handshake::Accepted(ident) => {
+                        identified = true;
+                        if ident == b"Zone" {
+                            zone = true;
+                            let _ = tx.send(Ev::ZoneUp(id, out.clone()));
+                        }
                     }
-                }
+                },
                 MESSAGE if zone => {
                     if let Some((op, d)) = parse_message(&p) {
                         let _ = tx.send(Ev::Zone(op, d.to_vec()));

@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncReadExt;
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::{mpsc, oneshot};
 
@@ -379,10 +379,10 @@ impl Server {
                         let _ = tx.send(world::server_hello());
                     }
                 }
-                world::CLIENT_HANDSHAKE | world::CLIENT_DOWNGRADE_HANDSHAKE => match world::parse_handshake(&p) {
+                world::CLIENT_HANDSHAKE | world::CLIENT_DOWNGRADE_HANDSHAKE => match world::check_handshake(&p, b"") {
                     // the loginserver's ServertalkServerOptions.credentials is never set, so it is ""
-                    Some((ident, cred)) if cred.is_empty() => {
-                        if ident == "World" {
+                    world::Handshake::Accepted(ident) => {
+                        if ident == b"World" {
                             println!("[world] new world server connection from {}", w.peer_ip);
                             w.identified = true;
                         }
@@ -553,15 +553,8 @@ impl Server {
 }
 
 async fn tcp_world(id: u64, stream: tokio::net::TcpStream, peer: SocketAddr, ev: mpsc::UnboundedSender<Ev>) {
-    let (mut rd, mut wr) = stream.into_split();
-    let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
-    tokio::spawn(async move {
-        while let Some(b) = rx.recv().await {
-            if wr.write_all(&b).await.is_err() {
-                break;
-            }
-        }
-    });
+    let (mut rd, wr) = stream.into_split();
+    let (tx, _) = world::spawn_writer(wr);
     let ev2 = ev.clone();
     let reader = tokio::spawn(async move {
         let mut buf = vec![0u8; 16384];

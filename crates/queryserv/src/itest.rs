@@ -6,6 +6,7 @@ use super::*;
 use mysql_async::prelude::*;
 use std::future::Future;
 use std::path::Path;
+use tokio::io::AsyncWriteExt;
 
 const TABLES: [&str; 15] = [
     "lfguild",

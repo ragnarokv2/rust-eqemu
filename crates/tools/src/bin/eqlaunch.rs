@@ -483,7 +483,7 @@ async fn main() -> ExitCode {
     let mut reconnect = tokio::time::interval(Duration::from_millis(100));
     let mut conn: Option<TcpStream> = None;
     let mut connecting: Option<tokio::task::JoinHandle<std::io::Result<TcpStream>>> = None;
-    let mut rbuf = Vec::new();
+    let mut rbuf = servertalk::FrameReader::default();
     let mut tmp = [0u8; 8192];
     let ctrl_c = tokio::signal::ctrl_c();
     tokio::pin!(ctrl_c);
@@ -505,7 +505,7 @@ async fn main() -> ExitCode {
                         log!("Connected to {}:{}", addr.0, addr.1);
                         let _ = s.set_nodelay(true);
                         conn = Some(s);
-                        rbuf.clear();
+                        rbuf = servertalk::FrameReader::default();
                         l.ctx.connected = true;
                         l.on_connected();
                     }
@@ -514,8 +514,7 @@ async fn main() -> ExitCode {
             }
             r = async { conn.as_mut().unwrap().read(&mut tmp).await }, if conn.is_some() => match r {
                 Ok(n) if n > 0 => {
-                    rbuf.extend_from_slice(&tmp[..n]);
-                    match servertalk::drain(&mut rbuf) {
+                    match servertalk::events(&mut rbuf, &tmp[..n]) {
                         Ok(events) => events.into_iter().for_each(|e| l.handle(e)),
                         Err(len) => { log!("Frame of {len} bytes from world, dropping connection"); drop_conn = true; }
                     }

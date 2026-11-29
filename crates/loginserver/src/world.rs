@@ -1,13 +1,8 @@
-//! Servertalk (non-legacy) TCP framing and the world<->login structs from common/servertalk.h.
-//! Ports servertalk_server_connection.cpp minus the legacy-protocol path.
+//! The world<->login structs from common/servertalk.h. The servertalk framing (the non-legacy
+//! servertalk_server_connection.cpp path) is the shared eq-servertalk crate, re-exported here.
 
 use crate::login::cstr;
-
-pub const CLIENT_HELLO: u8 = 1;
-pub const SERVER_HELLO: u8 = 2;
-pub const CLIENT_HANDSHAKE: u8 = 3;
-pub const CLIENT_DOWNGRADE_HANDSHAKE: u8 = 4;
-pub const MESSAGE: u8 = 5;
+pub use eq_servertalk::*;
 
 pub const OP_LS_STATUS: u16 = 0x1001;
 pub const OP_NEW_LS_INFO: u16 = 0x1008;
@@ -16,82 +11,6 @@ pub const OP_LS_CLIENT_AUTH: u16 = 0x100B;
 pub const OP_USER_TO_WORLD_RESP_LEG: u16 = 0xAB01;
 pub const OP_USER_TO_WORLD_REQ: u16 = 0xAB02;
 pub const OP_USER_TO_WORLD_RESP: u16 = 0xAB03;
-
-// shortcut: C++ buffers any frame length; we drop a peer that announces more than 16 MiB.
-const MAX_FRAME: usize = 16 << 20;
-
-#[derive(Default)]
-pub struct FrameReader {
-    buf: Vec<u8>,
-}
-
-impl FrameReader {
-    /// Append bytes; return complete (type, payload) frames. Err = oversized frame, drop the peer.
-    pub fn push(&mut self, data: &[u8]) -> Result<Vec<(u8, Vec<u8>)>, ()> {
-        self.buf.extend_from_slice(data);
-        let mut out = vec![];
-        let mut cur = 0;
-        while self.buf.len() - cur >= 5 {
-            let len = u32::from_le_bytes(self.buf[cur..cur + 4].try_into().unwrap_or_default()) as usize;
-            if len > MAX_FRAME {
-                return Err(());
-            }
-            if cur + 5 + len > self.buf.len() {
-                break;
-            }
-            out.push((self.buf[cur + 4], self.buf[cur + 5..cur + 5 + len].to_vec()));
-            cur += 5 + len;
-        }
-        self.buf.drain(..cur);
-        Ok(out)
-    }
-}
-
-pub fn frame(kind: u8, payload: &[u8]) -> Vec<u8> {
-    let mut v = (payload.len() as u32).to_le_bytes().to_vec();
-    v.push(kind);
-    v.extend_from_slice(payload);
-    v
-}
-
-pub fn server_hello() -> Vec<u8> {
-    frame(SERVER_HELLO, &[0])
-}
-
-/// ServertalkServerConnection::Send (non-legacy)
-pub fn message(opcode: u16, data: &[u8]) -> Vec<u8> {
-    let data: &[u8] = if data.is_empty() || data.len() == 43061256 { &[0] } else { data };
-    let mut p = (data.len() as u32).to_le_bytes().to_vec();
-    p.extend(opcode.to_le_bytes());
-    p.extend_from_slice(data);
-    frame(MESSAGE, &p)
-}
-
-/// ProcessMessage: (opcode, data). None for a zero length or truncated message.
-pub fn parse_message(p: &[u8]) -> Option<(u16, &[u8])> {
-    if p.len() < 6 {
-        return None;
-    }
-    let len = u32::from_le_bytes(p[..4].try_into().ok()?) as usize;
-    let op = u16::from_le_bytes([p[4], p[5]]);
-    if len == 0 || 6 + len > p.len() {
-        return None;
-    }
-    Some((op, &p[6..6 + len]))
-}
-
-/// ProcessHandshake: identifier and credentials. None means C++ would throw and disconnect.
-pub fn parse_handshake(p: &[u8]) -> Option<(String, String)> {
-    if p.is_empty() {
-        return None;
-    }
-    let ident = cstr(p);
-    let at = ident.len() + 1;
-    if p.len() < at + 1 {
-        return None;
-    }
-    Some((ident.clone(), cstr(&p[at..])))
-}
 
 pub const NEW_LS_INFO_SIZE: usize = 653;
 
@@ -243,32 +162,6 @@ pub fn format_world_name(name: &str, list_type: i32, dev_test_bottom: bool, spec
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn frames_split_and_join() {
-        let mut r = FrameReader::default();
-        let a = frame(4, b"World\0\0");
-        let b = message(OP_LS_STATUS, &[1; 12]);
-        let all = [a.clone(), b.clone()].concat();
-        assert!(r.push(&all[..3]).unwrap().is_empty());
-        let got = r.push(&all[3..]).unwrap();
-        assert_eq!(got.len(), 2);
-        assert_eq!(got[0], (4, b"World\0\0".to_vec()));
-        let (op, data) = parse_message(&got[1].1).unwrap();
-        assert_eq!((op, data.len()), (OP_LS_STATUS, 12));
-        assert!(r.push(&[0xff, 0xff, 0xff, 0x7f, 5]).is_err());
-        assert_eq!(message(1, &[]), vec![7, 0, 0, 0, 5, 1, 0, 0, 0, 1, 0, 0]);
-    }
-
-    #[test]
-    fn handshake_parse() {
-        // ServertalkClient::SendHandshake with identifier "World" and empty credentials
-        assert_eq!(parse_handshake(b"World\0\0"), Some(("World".into(), "".into())));
-        assert_eq!(parse_handshake(b"World\0key\0"), Some(("World".into(), "key".into())));
-        assert_eq!(parse_handshake(b"World"), None);
-        assert_eq!(parse_handshake(b""), None);
-        assert!(parse_message(&[5, 0, 0, 0, 1, 0, 1]).is_none());
-    }
 
     // Sizes from a g++ build of the structs as declared in common/servertalk.h (pack 1).
     #[test]

@@ -331,6 +331,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "eq-servertalk"
+version = "0.1.0"
+dependencies = [
+ "tokio",
+]
+
+[[package]]
 name = "eq-stream"
 version = "0.1.0"
 dependencies = [
@@ -342,6 +349,7 @@ dependencies = [
 name = "eqemu-tools"
 version = "0.1.0"
 dependencies = [
+ "eq-servertalk",
  "memmap2",
  "mysql_async",
  "serde_json",
@@ -1101,6 +1109,7 @@ dependencies = [
  "axum",
  "crc32fast",
  "des",
+ "eq-servertalk",
  "eq-stream",
  "md-5",
  "mysql_async",
@@ -1117,6 +1126,7 @@ dependencies = [
 name = "rust-queryserv"
 version = "0.1.0"
 dependencies = [
+ "eq-servertalk",
  "mysql_async",
  "serde_json",
  "tokio",
@@ -1126,6 +1136,7 @@ dependencies = [
 name = "rust-ucs"
 version = "0.1.0"
 dependencies = [
+ "eq-servertalk",
  "eq-stream",
  "mysql_async",
  "rand 0.9.5",

@@ -1,0 +1,10 @@
+[package]
+name = "eq-map"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Zone geometry: .map raycast meshes, .wtr water maps and .nav navmesh pathfinding (port of zone/map.cpp, water_map*.cpp, pathfinder_*.cpp, position.cpp and recastnavigation Detour)"
+publish = false
+
+[dependencies]
+flate2 = "1"

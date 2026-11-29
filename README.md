@@ -18,7 +18,7 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `shared_memory.exe` | `crates/tools` (`shared_memory`) | Ported; output byte-identical to the C++ |
 | `common/repositories` | `crates/eq-db-repos` + generator `crates/eqdb-gen` | 223 tables generated |
 | `world.exe` | - | Next |
-| `zone.exe` | - | Not started |
+| `zone.exe` | - | Not started; its geometry (`.map`, `.wtr`, `.nav`, pathfinders) is ported: `crates/eq-map`, bit-identical to a C++ oracle on 33 zones |
 
 Shared libraries: `crates/eq-stream` (the EQ reliable-UDP client protocol) and `crates/eq-servertalk`
 (the TCP link between the server programs).
@@ -40,7 +40,7 @@ an EQEmu server folder with a reachable MariaDB:
 
 | Variable | What it is | Used by |
 |---|---|---|
-| `EQEMU_SERVER_DIR` | the server folder (`eqemu_config.json`, `login.json`, `shared/`) | database tests, the shared_memory comparison, `eqdb-gen` |
+| `EQEMU_SERVER_DIR` | the server folder (`eqemu_config.json`, `login.json`, `shared/`, `maps/`) | database tests, the shared_memory comparison, `eqdb-gen`, the `eq-map` oracle and real-file fuzz tests |
 | `EQEMU_CPP_DIR` | the C++ source tree the server was built from | the `eq-db-repos` header comparison |
 
 Database tests never write to real tables: they create `zz_*` copies with `CREATE TABLE ... LIKE`, use

@@ -1,0 +1,23 @@
+[package]
+name = "rust-zone"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "EQEmu zone server (zone.exe) in Rust: the core (world link, zone boot, client zone-in, movement, camp, zoning)"
+publish = false
+
+[lib]
+name = "rust_zone"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rust-zone"
+path = "src/main.rs"
+
+[dependencies]
+eq-servertalk = { path = "../eq-servertalk" }
+eq-db-repos = { path = "../eq-db-repos" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "signal"] }
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
+serde_json = "1"
+rand = "0.9"

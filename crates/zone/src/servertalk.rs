@@ -1,0 +1,175 @@
+//! common/servertalk.h opcodes, and EQ::Net::ServertalkClient (common/net/servertalk_client_connection.cpp):
+//! the link zone keeps to world and to queryserv. Framing is the shared eq-servertalk crate.
+
+use std::time::Duration;
+use tokio::io::AsyncReadExt;
+use tokio::sync::mpsc::UnboundedSender;
+
+use eq_servertalk::{FrameReader, MESSAGE, SERVER_HELLO, handshake, parse_message, spawn_writer};
+
+use crate::log;
+
+pub const OP_KEEP_ALIVE: u16 = 0x0001;
+pub const OP_CHANNEL_MESSAGE: u16 = 0x0002;
+pub const OP_SET_ZONE: u16 = 0x0003;
+pub const OP_SHUTDOWN_ALL: u16 = 0x0004;
+pub const OP_ZONE_SHUTDOWN: u16 = 0x0005;
+pub const OP_ZONE_BOOTUP: u16 = 0x0006;
+pub const OP_SET_CONNECT_INFO: u16 = 0x0008;
+pub const OP_EMOTE_MESSAGE: u16 = 0x0009;
+pub const OP_CLIENT_LIST: u16 = 0x000A;
+pub const OP_ZONE_PLAYER: u16 = 0x000C;
+pub const OP_KICK_PLAYER: u16 = 0x000D;
+pub const OP_MULTI_LINE_MSG: u16 = 0x001A;
+pub const OP_MOTD: u16 = 0x001C;
+pub const OP_UPTIME: u16 = 0x001D;
+pub const OP_ZONE_REBOOT: u16 = 0x0022;
+pub const OP_ZONE_TO_ZONE_REQUEST: u16 = 0x0023;
+pub const OP_ACCEPT_WORLD_ENTRANCE: u16 = 0x0024;
+pub const OP_ZONE_INC_CLIENT: u16 = 0x0027;
+pub const OP_CLIENT_LIST_KA: u16 = 0x0028;
+pub const OP_CHANGE_WID: u16 = 0x0029;
+pub const OP_SET_LAUNCH_NAME: u16 = 0x0036;
+pub const OP_DROP_CLIENT: u16 = 0x0041;
+pub const OP_REQUEST_TELL_QUEUE: u16 = 0x0064;
+pub const OP_ADVENTURE_ZONE_DATA: u16 = 0x015f;
+pub const OP_WHO_ALL: u16 = 0x0210;
+pub const OP_GET_WORLD_TIME: u16 = 0x200C;
+pub const OP_SYNC_WORLD_TIME: u16 = 0x200E;
+pub const OP_WHO_ALL_REPLY: u16 = 0x2010;
+pub const OP_LS_ZONE_BOOT: u16 = 0x3003;
+pub const OP_UCS_SERVER_STATUS_REPLY: u16 = 0x4005;
+pub const OP_UCS_SERVER_STATUS_REQUEST: u16 = 0x4006;
+pub const OP_SERVER_RELOAD_REQUEST: u16 = 0x4100;
+pub const OP_QS_SEND_QUERY: u16 = 0x5000;
+pub const OP_PLAYER_EVENT: u16 = 0x5100;
+pub const OP_SEND_PLAYER_EVENT_SETTINGS: u16 = 0x5101;
+
+/// What a link reports to the main loop.
+#[derive(Debug)]
+pub enum LinkEvent {
+    /// TCP connected (or a server hello arrived) and the handshake was sent: the C++ calls the
+    /// OnConnect callback on both. Frames for the peer go to the sender.
+    Connected(UnboundedSender<Vec<u8>>),
+    Message(u16, Vec<u8>),
+    Disconnected,
+}
+
+/// ServertalkClient: connect, send the downgrade handshake, report messages; when down, try again
+/// every 100 ms (m_timer(100) calls Connect() whenever there is no connection).
+pub async fn run_link(
+    name: &'static str,
+    host: String,
+    port: u16,
+    identifier: &'static str,
+    credentials: String,
+    events: UnboundedSender<(&'static str, LinkEvent)>,
+) {
+    if host.is_empty() || port == 0 {
+        // Connect() returns at once when the address or port is empty
+        return;
+    }
+    let hs = handshake(identifier, &credentials);
+    loop {
+        let s = match tokio::net::TcpStream::connect((host.as_str(), port)).await {
+            Ok(s) => s,
+            Err(_) => {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                continue;
+            }
+        };
+        let _ = s.set_nodelay(true);
+        log!(NetTCP, "Connected to {host}:{port}");
+        let (mut r, w) = s.into_split();
+        let (tx, writer) = spawn_writer(w);
+        if tx.send(hs.clone()).is_err()
+            || events
+                .send((name, LinkEvent::Connected(tx.clone())))
+                .is_err()
+        {
+            return;
+        }
+        let mut rd = FrameReader::default();
+        let mut buf = vec![0u8; 65536];
+        'conn: loop {
+            let n = match r.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => n,
+            };
+            let Ok(frames) = rd.push(&buf[..n]) else {
+                log!(Error, "[{name}] oversized frame, dropping the link");
+                break;
+            };
+            for (kind, p) in frames {
+                match kind {
+                    SERVER_HELLO => {
+                        // ProcessHello: handshake again, then OnConnect again
+                        if tx.send(hs.clone()).is_err()
+                            || events
+                                .send((name, LinkEvent::Connected(tx.clone())))
+                                .is_err()
+                        {
+                            break 'conn;
+                        }
+                    }
+                    MESSAGE => match parse_message(&p) {
+                        Some((op, d)) => {
+                            if events
+                                .send((name, LinkEvent::Message(op, d.to_vec())))
+                                .is_err()
+                            {
+                                return;
+                            }
+                        }
+                        None => log!(Error, "Error parsing message from server"),
+                    },
+                    _ => {}
+                }
+            }
+        }
+        writer.abort();
+        log!(
+            NetTCP,
+            "Connection lost to {host}:{port}, attempting to reconnect..."
+        );
+        if events.send((name, LinkEvent::Disconnected)).is_err() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// The zone side of a link: Connected() and SendPacket().
+#[derive(Default)]
+pub struct Link {
+    tx: Option<UnboundedSender<Vec<u8>>>,
+}
+
+impl Link {
+    pub fn connected(&self) -> bool {
+        self.tx.as_ref().is_some_and(|t| !t.is_closed())
+    }
+
+    pub fn on_event(&mut self, e: &LinkEvent) {
+        match e {
+            LinkEvent::Connected(tx) => self.tx = Some(tx.clone()),
+            LinkEvent::Disconnected => self.tx = None,
+            LinkEvent::Message(..) => {}
+        }
+    }
+
+    /// ServertalkClient::SendPacket: dropped when there is no connection (InternalSend returns).
+    pub fn send(&self, opcode: u16, data: &[u8]) -> bool {
+        match &self.tx {
+            Some(t) => t.send(eq_servertalk::message(opcode, data)).is_ok(),
+            None => false,
+        }
+    }
+}
+
+/// A link for tests: frames written to it come out of the receiver.
+#[cfg(test)]
+pub fn test_link() -> (Link, tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>) {
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    (Link { tx: Some(tx) }, rx)
+}

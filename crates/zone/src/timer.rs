@@ -1,0 +1,165 @@
+//! common/timer.cpp: millisecond timers on a process-wide clock that advances once per loop
+//! (Timer::SetCurrentTime), so every timer checked in one frame sees the same time.
+
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Instant;
+
+static CURRENT: AtomicU32 = AtomicU32::new(0);
+
+/// Timer::SetCurrentTime: elapsed ms since `start` (the C++ starts at 0 on the first call).
+pub fn set_current_time(start: Instant) -> u32 {
+    let t = start.elapsed().as_millis() as u32;
+    CURRENT.store(t, Ordering::Relaxed);
+    t
+}
+
+/// Timer::GetCurrentTime
+pub fn current_time() -> u32 {
+    CURRENT.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+pub fn set_for_test(t: u32) {
+    CURRENT.store(t, Ordering::Relaxed);
+}
+
+#[derive(Clone, Debug)]
+pub struct Timer {
+    timer_time: u32,
+    start_time: u32,
+    set_at_trigger: u32,
+    accurate: bool,
+    enabled: bool,
+}
+
+impl Timer {
+    /// Timer(in_timer_time, iUseAcurateTiming): enabled unless the time is 0.
+    pub fn new(ms: u32) -> Timer {
+        Timer {
+            timer_time: ms,
+            start_time: current_time(),
+            set_at_trigger: ms,
+            accurate: false,
+            enabled: ms != 0,
+        }
+    }
+
+    pub fn new_accurate(ms: u32) -> Timer {
+        Timer {
+            accurate: true,
+            ..Timer::new(ms)
+        }
+    }
+
+    /// Timer(): disabled, time 0.
+    pub fn disabled() -> Timer {
+        Timer {
+            enabled: false,
+            ..Timer::new(0)
+        }
+    }
+
+    /// Check(true)
+    pub fn check(&mut self) -> bool {
+        self.check_reset(true)
+    }
+
+    pub fn check_reset(&mut self, reset: bool) -> bool {
+        let now = current_time();
+        if self.enabled && now.wrapping_sub(self.start_time) > self.timer_time {
+            if reset {
+                if self.accurate {
+                    self.start_time = self.start_time.wrapping_add(self.timer_time);
+                } else {
+                    self.start_time = now;
+                }
+                self.timer_time = self.set_at_trigger;
+            }
+            return true;
+        }
+        false
+    }
+
+    pub fn disable(&mut self) {
+        self.enabled = false;
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// Start(set_timer_time = 0, ChangeResetTimer = true)
+    pub fn start(&mut self, ms: u32) {
+        self.start_change(ms, true)
+    }
+
+    pub fn start_change(&mut self, ms: u32, change_reset_timer: bool) {
+        self.start_time = current_time();
+        self.enabled = true;
+        if ms != 0 {
+            self.timer_time = ms;
+            if change_reset_timer {
+                self.set_at_trigger = ms;
+            }
+        }
+    }
+
+    /// SetTimer: change the time without restarting (restarts only when disabled).
+    pub fn set_timer(&mut self, ms: u32) {
+        if !self.enabled {
+            self.start_time = current_time();
+            self.enabled = true;
+        }
+        if ms != 0 {
+            self.timer_time = ms;
+            self.set_at_trigger = ms;
+        }
+    }
+
+    pub fn duration(&self) -> u32 {
+        self.timer_time
+    }
+
+    pub fn remaining(&self) -> u32 {
+        let now = current_time();
+        if !self.enabled {
+            return u32::MAX;
+        }
+        if now.wrapping_sub(self.start_time) > self.timer_time {
+            0
+        } else {
+            self.start_time
+                .wrapping_add(self.timer_time)
+                .wrapping_sub(now)
+        }
+    }
+
+    /// Trigger: fire on the next Check.
+    pub fn trigger(&mut self) {
+        self.enabled = true;
+        self.timer_time = self.set_at_trigger;
+        self.start_time = current_time().wrapping_sub(self.timer_time).wrapping_sub(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_fires_after_strictly_more_than_the_time() {
+        set_for_test(1000);
+        let mut t = Timer::new(100);
+        set_for_test(1100);
+        assert!(!t.check());
+        set_for_test(1101);
+        assert!(t.check());
+        assert!(!t.check());
+        assert_eq!(t.remaining(), 100);
+        t.disable();
+        assert_eq!(t.remaining(), u32::MAX);
+        assert!(!Timer::new(0).enabled());
+        t.trigger();
+        assert!(t.check());
+    }
+}

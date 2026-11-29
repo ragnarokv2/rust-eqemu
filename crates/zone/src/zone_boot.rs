@@ -1,0 +1,499 @@
+//! The process-level half of zone/zone.cpp and zone/main.cpp: startup loads, RuleManager::LoadRules,
+//! Zone::Bootup / Init / Process / Shutdown, and the timers that talk to world.
+
+use eq_db_repos::Repo;
+use eq_db_repos::tables::instance_list::InstanceList;
+use eq_db_repos::tables::rule_sets::RuleSets;
+use eq_db_repos::tables::rule_values::RuleValues;
+use eq_db_repos::tables::variables::Variables;
+use eq_db_repos::tables::zone_points::ZonePoints as ZonePointRow;
+
+use crate::db::ok;
+use crate::pod;
+use crate::servertalk::*;
+use crate::structs::emu::UCSServerStatus_Struct;
+use crate::zone::{Zone, ZonePoint, parse_loglevel};
+use crate::zone_store::ZoneStore;
+use crate::{Server, log, unix_now};
+
+impl Server {
+    /// main.cpp from the rules load to the content flags (the parts this port has).
+    pub async fn startup(&mut self) -> bool {
+        // GetVariable("RuleSet") runs before LoadVariables fills the cache, so the zone always
+        // loads "default" here (kept C++ behavior).
+        match self.variable("RuleSet").map(str::to_string) {
+            Some(set) => {
+                log!(Info, "Loading rule set [{set}]");
+                if !self.load_rules(&set, false).await {
+                    log!(
+                        Error,
+                        "Failed to load ruleset [{set}], falling back to defaults"
+                    );
+                }
+            }
+            None => {
+                if !self.load_rules("default", false).await {
+                    log!(Info, "No rule set configured, using default rules");
+                }
+            }
+        }
+        self.vars = self.db.load_variables().await;
+        if let Some(h) = self.variable("hotfix_name")
+            && !h.is_empty()
+        {
+            log!(Info, "Current hotfix in use: [{h}]");
+        }
+        self.store = ZoneStore::load(&self.db).await;
+        if self.store.zones.is_empty() {
+            log!(
+                Error,
+                "Failed to load zones data, check your schema for possible errors"
+            );
+            return false;
+        }
+        // WorldContentService::SetExpansionContext reloads the "default" rule set first
+        self.load_rules("default", true).await;
+        self.content.set_expansion_context(&self.rules);
+        self.content.reload_content_flags(&self.db).await;
+        self.store = ZoneStore::load(&self.db).await;
+        true
+    }
+
+    /// RuleManager::LoadRules: the "default" set first unless loading it, then the named set.
+    pub async fn load_rules(&mut self, name: &str, reload: bool) -> bool {
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            let sets: Repo<RuleSets> = db.repo();
+            let id = sets.get_rule_set_id(&mut c, name).await?;
+            if id < 0 {
+                return Ok(None);
+            }
+            let def = if name != "default" {
+                let d = sets.get_rule_set_id(&mut c, "default").await?;
+                if d < 0 {
+                    return Ok(Some((id, None, vec![])));
+                }
+                let l = db
+                    .repo::<RuleValues>()
+                    .get_where(&mut c, &format!("ruleset_id = {d}"))
+                    .await?;
+                Some(l)
+            } else {
+                Some(vec![])
+            };
+            let l = db
+                .repo::<RuleValues>()
+                .get_where(&mut c, &format!("ruleset_id = {id}"))
+                .await?;
+            Ok(Some((id, def, l)))
+        }
+        .await;
+        let Some((id, def, l)) = ok(r, "LoadRules") else {
+            log!(
+                Rules,
+                "Failed to find Rule Set {name} for load operation. Canceling."
+            );
+            return false;
+        };
+        self.rules.active_ruleset = id;
+        self.rules.active_name = name.to_string();
+        let Some(def) = def else {
+            log!(
+                Rules,
+                "Failed to load default Rule Set default for load operation."
+            );
+            return false;
+        };
+        if name != "default" && def.is_empty() {
+            return false;
+        }
+        let skip = |n: &str| {
+            reload
+                && (n.eq_ignore_ascii_case("World:UseClientBasedExpansionSettings")
+                    || n.eq_ignore_ascii_case("World:ExpansionSettings"))
+        };
+        for e in def.iter().chain(l.iter()) {
+            if !skip(&e.rule_name) && !self.rules.set(&e.rule_name, &e.rule_value) {
+                log!(
+                    Rules,
+                    "Unable to interpret rule record for '{}'.",
+                    e.rule_name
+                );
+            }
+        }
+        if l.is_empty() {
+            return false;
+        }
+        log!(
+            Info,
+            "Loaded [{}] rules(s) in rule_set [{name}] id [{id}]",
+            l.len()
+        );
+        true
+    }
+
+    /// WorldServer::SetZoneData
+    pub fn set_zone_data(&self, zone_id: u32, instance_id: u32) {
+        let mut s: crate::structs::emu::SetZone_Struct = pod::zeroed();
+        s.zoneid = zone_id;
+        s.instanceid = instance_id as u16;
+        if let Some(z) = &self.zone {
+            s.staticzone = z.static_zone as u8;
+        }
+        self.world.send(OP_SET_ZONE, pod::bytes(&s));
+    }
+
+    /// Zone::Bootup
+    pub async fn zone_bootup(&mut self, zone_id: u32, instance_id: u32, is_static: bool) -> bool {
+        let Some(name) = self.store.zone_name(zone_id).map(str::to_string) else {
+            return false;
+        };
+        if zone_id == 0 {
+            return false;
+        }
+        if self.zone.is_some() {
+            log!(Error, "Error: Zone::Bootup call when zone already booted!");
+            self.set_zone_data(0, 0);
+            return false;
+        }
+        log!(Info, "Booting [{name}] ([{zone_id}]:[{instance_id}])");
+        self.numclients = 0;
+        let instance_version = self.instance_version(instance_id).await;
+        let server_type = self.server_type().await;
+        let z = Zone::new(
+            &self.store,
+            &self.rules,
+            zone_id,
+            instance_id,
+            instance_version,
+            &name,
+            server_type,
+            unix_now(),
+        );
+        self.zone = Some(z);
+        if !self.zone_init(is_static).await {
+            // safe_delete(zone): the destructor tells world, then Bootup tells it again
+            self.zone_destroy();
+            log!(Error, "Zone->Init failed");
+            self.set_zone_data(0, 0);
+            return false;
+        }
+        if let Some(v) = self.variable("loglevel") {
+            let l = parse_loglevel(v);
+            log!(Info, "General logging level: [{}]", l[0]);
+        }
+        self.set_zone_data(zone_id, instance_id);
+        if instance_id != 0 {
+            self.world
+                .send(OP_ADVENTURE_ZONE_DATA, &(instance_id as u16).to_le_bytes());
+        }
+        log!(
+            Info,
+            "Zone server [{name}] listening on port [{}]",
+            self.cfg.zone_port
+        );
+        log!(
+            Info,
+            "Zone bootup type [{}] short_name [{name}] zone_id [{zone_id}] instance_id [{instance_id}]",
+            if is_static { "Static" } else { "Dynamic" }
+        );
+        // dynamic zones sync time here; static ones when they connect to world
+        if !is_static {
+            self.get_time_sync();
+        }
+        self.request_ucs_server_status();
+        let d = self.rules.i("Zone:AutoShutdownDelay") as u32;
+        self.start_shutdown_timer(d);
+        true
+    }
+
+    /// Zone::Init (the loads this port has; see PORTING_STATUS.md for the rest).
+    pub async fn zone_init(&mut self, is_static: bool) -> bool {
+        let (short, file, version) = {
+            let Some(z) = self.zone.as_mut() else {
+                return false;
+            };
+            z.static_zone = is_static;
+            (
+                z.short_name.clone(),
+                z.file_name.clone(),
+                z.instance_version,
+            )
+        };
+        let (store, rules) = (&self.store, &self.rules);
+        if let Some(z) = self.zone.as_mut()
+            && !z.load_zone_cfg(store, rules, &short, version)
+        {
+            z.load_zone_cfg(store, rules, &file, version);
+        }
+        let default_ruleset = self.zone.as_ref().map_or(0, |z| z.default_ruleset);
+        if self.rules.active_ruleset != default_ruleset as i32 {
+            let db = self.db.clone();
+            let name = ok(
+                async {
+                    let mut c = db.conn().await?;
+                    db.repo::<RuleSets>()
+                        .get_rule_set_name(&mut c, default_ruleset as i32)
+                        .await
+                }
+                .await,
+                "GetRuleSetName",
+            );
+            if !name.is_empty() {
+                self.load_rules(&name, false).await;
+            }
+        }
+        if self.zone.as_ref().is_none_or(|z| z.map_name.is_none()) {
+            log!(Error, "No map name found for zone [{short}]");
+            return false;
+        }
+        log!(Info, "Loading timezone data");
+        let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+        let tz = self.zone_timezone(zone_id, version as u32).await;
+        let points = self.load_static_zone_points(&short, version as u32).await;
+        let Some(z) = self.zone.as_mut() else {
+            return false;
+        };
+        z.zone_time.timezone = tz as i32;
+        z.virtual_zone_point_list = points
+            .iter()
+            .filter(|p| p.is_virtual != 0)
+            .cloned()
+            .collect();
+        z.zone_point_list = points
+            .iter()
+            .filter(|p| p.is_virtual == 0)
+            .map(ZonePoint::from_row)
+            .collect();
+        log!(Info, "Loaded [{}] zone_points", points.len());
+        log!(
+            Info,
+            "Zone booted successfully zone_id [{zone_id}] time_offset [{}]",
+            z.zone_time.timezone
+        );
+        true
+    }
+
+    /// ZoneDatabase::LoadStaticZonePoints: every row, virtual ones included (the caller splits).
+    pub async fn load_static_zone_points(&self, zone: &str, mut version: u32) -> Vec<ZonePointRow> {
+        let r = &self.rules;
+        if r.i("Custom:StaticInstanceVersion") as u32 == version {
+            version = r.i("Custom:StaticInstanceTemplateVersion") as u32;
+        }
+        if r.i("Custom:FarmingInstanceVersion") as u32 == version {
+            version = r.i("Custom:FarmingInstanceTemplateVersion") as u32;
+        }
+        // the C++ pastes the short name unescaped; it comes from the zone table
+        let w = format!(
+            "zone = '{}' AND (version = {version} OR version = -1) {} ORDER BY number",
+            eq_db_repos::escape(zone),
+            self.content.filter_criteria()
+        );
+        let db = &self.db;
+        ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<ZonePointRow>().get_where(&mut c, &w).await
+            }
+            .await,
+            "LoadStaticZonePoints",
+        )
+    }
+
+    /// ZoneDatabase::GetZoneTimezone: the version's row, else version 0.
+    pub async fn zone_timezone(&self, zone_id: u32, version: u32) -> i32 {
+        let db = &self.db;
+        let l = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<eq_db_repos::tables::zone::Zone>()
+                    .get_where(
+                        &mut c,
+                        &format!(
+                            "`zoneidnumber` = {zone_id} AND (`version` = {version} OR `version` = 0) ORDER BY `version` DESC"
+                        ),
+                    )
+                    .await
+            }
+            .await,
+            "GetZoneTimezone",
+        );
+        l.first()
+            .map_or(0, |z| if z.id != 0 { z.timezone } else { 0 })
+    }
+
+    /// Database::GetInstanceVersion
+    pub async fn instance_version(&self, instance_id: u32) -> u16 {
+        if instance_id == 0 {
+            return 0;
+        }
+        let db = &self.db;
+        let i = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<InstanceList>()
+                    .find_one(&mut c, instance_id as i32)
+                    .await
+            }
+            .await,
+            "GetInstanceVersion",
+        );
+        if i.id == 0 { 0 } else { i.version as u16 }
+    }
+
+    /// Database::GetServerType
+    pub async fn server_type(&self) -> u32 {
+        let db = &self.db;
+        let l = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<Variables>()
+                    .get_where(&mut c, "`varname` = 'ServerType' LIMIT 1")
+                    .await
+            }
+            .await,
+            "GetServerType",
+        );
+        l.first()
+            .map_or(0, |e| crate::strings::to_unsigned_int(&e.value))
+    }
+
+    /// Zone::GetTimeSync
+    pub fn get_time_sync(&self) {
+        if let Some(z) = &self.zone
+            && !z.zone_has_current_time
+        {
+            log!(Info, "Requesting world time");
+            self.world.send(OP_GET_WORLD_TIME, &[0]);
+        }
+    }
+
+    /// Zone::RequestUCSServerStatus
+    pub fn request_ucs_server_status(&self) {
+        // available = 0, port = ZonePort, unused = 0: {port, unused} is a union with timestamp
+        let mut u: UCSServerStatus_Struct = pod::zeroed();
+        u.timestamp = self.cfg.zone_port as u32;
+        self.world
+            .send(OP_UCS_SERVER_STATUS_REQUEST, pod::bytes(&u));
+    }
+
+    /// Zone::StartShutdownTimer: the zone row's shutdowndelay replaces the rule default.
+    pub fn start_shutdown_timer(&mut self, mut set_time: u32) {
+        let rule = self.rules.i("Zone:AutoShutdownDelay") as u32;
+        let Some(z) = self.zone.as_ref() else { return };
+        if set_time == rule {
+            let delay = self
+                .store
+                .zone_with_fallback(&self.rules, z.zone_id, z.instance_version as i32)
+                .map_or(rule as i64, |r| r.shutdowndelay as i64) as u32;
+            if delay != rule {
+                set_time = delay;
+            }
+        }
+        if let Some(z) = self.zone.as_mut() {
+            if set_time != z.autoshutdown_timer.duration() {
+                log!(
+                    Info,
+                    "Reset to [{set_time}] ms from original remaining time [{}] duration [{}] zone [{}]",
+                    z.autoshutdown_timer.remaining(),
+                    z.autoshutdown_timer.duration(),
+                    z.description()
+                );
+            }
+            z.autoshutdown_timer.set_timer(set_time);
+        }
+    }
+
+    /// Zone::Process (the parts this port has). False = shut the zone down.
+    pub async fn zone_process(&mut self) -> bool {
+        let numclients = self.numclients;
+        let Some(z) = self.zone.as_mut() else {
+            return true;
+        };
+        if !z.static_zone && z.autoshutdown_timer.check() {
+            // ResetShutdownTimer
+            let d = z.autoshutdown_timer.duration();
+            z.autoshutdown_timer.start(d);
+            if numclients == 0 {
+                return false;
+            }
+        }
+        if z.weather_timer.check() {
+            z.weather_timer.disable();
+            let slot = rand::random_range(0..=3usize);
+            let roll = rand::random_range(0..=100u8);
+            let intensity = rand::random_range(1..=10u8);
+            if z.change_weather(&self.rules, slot, roll, intensity) {
+                let p = z.weather_packet();
+                self.queue_clients_weather(&p);
+                if let Some(z) = self.zone.as_mut() {
+                    z.after_weather_send();
+                }
+            }
+        }
+        if let Some(z) = self.zone.as_mut() {
+            z.process_auth();
+        }
+        true
+    }
+
+    /// Zone::Shutdown
+    pub async fn zone_shutdown(&mut self, quiet: bool) {
+        if self.zone.is_none() {
+            return;
+        }
+        self.save_and_world_kick_all().await;
+        if let Some(z) = &self.zone {
+            log!(
+                Info,
+                "Zone [{}] zone_id [{}] version [{}] instance_id [{}]",
+                z.short_name,
+                z.zone_id,
+                z.instance_version,
+                z.instance_id
+            );
+            if !quiet {
+                log!(
+                    Info,
+                    "Zone [{}] zone_id [{}] version [{}] instance_id [{}] Going to sleep",
+                    z.short_name,
+                    z.zone_id,
+                    z.instance_version,
+                    z.instance_id
+                );
+            }
+        }
+        self.zone_destroy();
+        if self.rules.b("Zone:KillProcessOnDynamicShutdown") {
+            log!(Info, "Shutting down");
+            self.running = false;
+        }
+    }
+
+    /// Zone::~Zone (safe_delete(zone)): world hears SetZoneData(0) while `zone` is still set.
+    pub fn zone_destroy(&mut self) {
+        if let Some(z) = &self.zone {
+            log!(Info, "Zone destructor called for zone [{}]", z.short_name);
+        }
+        if self.world.connected() {
+            self.set_zone_data(0, 0);
+        }
+        self.entity_clear();
+        self.zone = None;
+    }
+
+    /// ServerOP_ShutdownAll / CatchSignal: Shutdown()
+    pub async fn shutdown_process(&mut self) {
+        if self.zone.is_some() {
+            self.zone_shutdown(true).await;
+        }
+        log!(Info, "Shutting down...");
+        self.running = false;
+    }
+
+    /// Zone::GetSafePoint
+    pub fn safe_point(&self) -> [f32; 4] {
+        self.zone.as_ref().map_or([0.0; 4], |z| z.safe_points)
+    }
+}

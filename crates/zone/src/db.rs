@@ -1,0 +1,125 @@
+//! The zone's database (ZoneDatabase `database` and `content_db`). Queries go through the generated
+//! eq-db-repos tables. Like DBcore::QueryDatabase, a failed query never stops the zone: it is
+//! logged and the caller sees what the C++ sees for an empty result (NewEntity, an empty list, 0).
+
+use std::collections::HashMap;
+
+use eq_db_repos::repo::query_raw;
+use eq_db_repos::tables::variables::Variables;
+use eq_db_repos::{Entity, Repo};
+use mysql_async::{Conn, Pool};
+
+use crate::config::DbCfg;
+use crate::log;
+
+pub type R<T> = Result<T, mysql_async::Error>;
+
+#[derive(Clone)]
+pub struct Db {
+    /// None only in tests that run without a database: every query fails at once.
+    pub pool: Option<Pool>,
+    /// Table name prefix: empty in the server; the tests point every table at zz_rustzone_* copies.
+    prefix: String,
+}
+
+/// The Ok value, or (logged) the default the C++ gets from a failed query.
+pub fn ok<T: Default>(r: R<T>, what: &str) -> T {
+    r.unwrap_or_else(|e| {
+        log!(Error, "MySQL query failed ({what}): {e}");
+        T::default()
+    })
+}
+
+impl Db {
+    pub fn connect(c: &DbCfg) -> Db {
+        let opts =
+            eq_db_repos::conn::opts(&c.host, c.port, &c.user, &c.pass, &c.name).wait_timeout(None);
+        Db {
+            pool: Some(Pool::new(opts)),
+            prefix: String::new(),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn with_prefix(pool: Pool, prefix: &str) -> Db {
+        assert!(prefix.starts_with("zz_rustzone_"));
+        Db {
+            pool: Some(pool),
+            prefix: prefix.into(),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn none() -> Db {
+        Db {
+            pool: None,
+            prefix: "zz_rustzone_".into(),
+        }
+    }
+
+    /// The real name of a table (the scratch copy in tests).
+    pub fn t(&self, table: &str) -> String {
+        format!("{}{table}", self.prefix)
+    }
+
+    pub fn repo<T: Entity>(&self) -> Repo<T> {
+        Repo::with_table(self.t(T::TABLE))
+    }
+
+    pub async fn conn(&self) -> R<Conn> {
+        match &self.pool {
+            Some(p) => p.get_conn().await,
+            None => Err(mysql_async::DriverError::PoolDisconnected.into()),
+        }
+    }
+
+    /// Database::LoadVariables (first load: every row; the C++ keys them lower case).
+    pub async fn load_variables(&self) -> HashMap<String, String> {
+        let r: R<Vec<Variables>> = async {
+            let mut c = self.conn().await?;
+            self.repo::<Variables>()
+                .get_where(&mut c, "UNIX_TIMESTAMP(`ts`) >= 0")
+                .await
+        }
+        .await;
+        let l = ok(r, "LoadVariables");
+        log!(
+            Info,
+            "Loaded [{}] Variable{}",
+            l.len(),
+            if l.len() != 1 { "s" } else { "" }
+        );
+        l.into_iter()
+            .map(|e| (e.varname.to_lowercase(), e.value))
+            .collect()
+    }
+
+    /// One raw text-protocol query (rows as byte cells, NULL = None), logged on failure.
+    pub async fn raw(&self, sql: &str) -> Vec<Vec<Option<Vec<u8>>>> {
+        let r: R<Vec<mysql_async::Row>> = async {
+            let mut c = self.conn().await?;
+            query_raw(&mut c, sql).await
+        }
+        .await;
+        ok(r, sql)
+            .into_iter()
+            .map(|row| {
+                row.unwrap()
+                    .into_iter()
+                    .map(|v| match v {
+                        mysql_async::Value::NULL => None,
+                        mysql_async::Value::Bytes(b) => Some(b),
+                        other => Some(other.as_sql(true).into_bytes()),
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+}
+
+/// A text cell as the C++ sees `row[i]` (NULL = None).
+pub fn cell(row: &[Option<Vec<u8>>], i: usize) -> Option<String> {
+    row.get(i)
+        .and_then(|c| c.as_deref())
+        .map(eq_db_repos::latin1_decode)
+}

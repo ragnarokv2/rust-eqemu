@@ -280,6 +280,8 @@ pub async fn serve(sock: UdpSocket, mut ucs: Ucs, ops: Opcodes, world: World) {
         resend_delay_max: r.resend_delay_max_ms.max(0) as u64,
         stale_connection_ms: 600000,
         max_fragment_total: 64 * 1024,
+        // ucs leaves outgoing_data_rate at the manager default
+        outgoing_data_rate: 0.0,
     };
     let sock = Arc::new(sock);
     let (tx, mut udp_rx) = mpsc::unbounded_channel::<(SocketAddr, Vec<u8>)>();

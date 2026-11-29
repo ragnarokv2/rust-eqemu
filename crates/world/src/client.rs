@@ -1,0 +1,1607 @@
+//! Client (world/client.cpp): one RoF2 client from login to zone hand-off, and the UDP side
+//! (EQStreamManager on port 9000 + EQStreamIdentifier, RoF2 only).
+//!
+//! Packets are handled as emu opcode + emu struct bytes; eq-rof2 translates to and from the wire.
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Instant;
+
+use eq_rof2::{EmuOp, ops as op};
+use eq_stream::{Connection, Status as NetStatus};
+use tokio::net::UdpSocket;
+
+use crate::charsel::{self, EOM_CURRENCY_ID, MAX_CHARACTER_SETS, Sets};
+use crate::cle::Status;
+use crate::ops;
+use crate::pod::{cstr, read_padded, set_cstr, size, to_vec, zeroed};
+use crate::structs::emu::*;
+use crate::text::{bytes, cpy, long2ip, lossy};
+use crate::timer::Timer;
+use crate::world::{Ev, World};
+
+/// The character-creation check a server fork can add (for example to hold back races until an
+/// expansion is released). The default allows everything, as the public tree does.
+pub trait CreateHook: Send + Sync {
+    /// false refuses the creation (world answers OP_ApproveName 0, like any failed create)
+    fn allow(
+        &self,
+        _account_id: u32,
+        _race: u32,
+        _class: u32,
+        _deity: u32,
+        _start_zone: u32,
+    ) -> bool {
+        true
+    }
+}
+
+pub struct AllowAll;
+impl CreateHook for AllowAll {}
+
+/// character_create_allocations / combos and the level-1 skill caps (loaded at boot)
+#[derive(Default)]
+pub struct CharCreateData {
+    pub allocations: Vec<RaceClassAllocation>,
+    pub combos: Vec<RaceClassCombos>,
+    pub skill_caps: crate::charcreate::SkillCaps,
+}
+
+pub struct Client {
+    pub id: u64,
+    pub addr: SocketAddr,
+    /// GetIP(): inet_addr byte order
+    pub ip: u32,
+    pub port: u16,
+    pub cle: Option<u32>,
+    pub char_name: Vec<u8>,
+    pub charid: u32,
+    pub zone_id: u32,
+    pub instance_id: u32,
+    pub is_player_zoning: bool,
+    pub zone_waiting_for_bootup: u32,
+    pub enter_world_triggered: bool,
+    pub seen_character_select: bool,
+    pub start_in_tutorial: bool,
+    pub autobootup_timeout: Timer,
+    pub sets: Sets,
+    pub outbox: Vec<(EmuOp, Vec<u8>)>,
+    /// eqs->Close()
+    pub close: bool,
+}
+
+/// RoF2 OP_SendLoginInfo signature: sizeof(structs::LoginInfo_Struct)
+const LOGIN_INFO_SIZE: usize = 464;
+/// STREAM_IDENT_WAIT_MS
+const IDENT_WAIT_MS: u32 = 30000;
+
+struct Peer {
+    conn: Connection,
+    client: Option<u64>,
+    /// still being identified (EQStreamIdentifier Record)
+    ident: Option<Timer>,
+}
+
+/// EQStreamManager + EQStreamIdentifier: sessions by address, each bound to a Client once its
+/// first packet matches the RoF2 signature.
+pub struct Net {
+    sock: Arc<UdpSocket>,
+    peers: HashMap<SocketAddr, Peer>,
+    opts: eq_stream::Opts,
+}
+
+/// GetRemoteIP(): inet_addr of the peer (first octet in the low byte)
+fn cpp_ip(a: &SocketAddr) -> u32 {
+    match a {
+        SocketAddr::V4(v) => u32::from_le_bytes(v.ip().octets()),
+        SocketAddr::V6(_) => u32::MAX,
+    }
+}
+
+impl World {
+    pub fn client(&self, id: u64) -> Option<&Client> {
+        self.clients.iter().find(|c| c.id == id)
+    }
+    pub fn client_mut(&mut self, id: u64) -> Option<&mut Client> {
+        self.clients.iter_mut().find(|c| c.id == id)
+    }
+    pub fn client_cle(&self, id: u64) -> Option<&crate::cle::Cle> {
+        self.client(id)
+            .and_then(|c| c.cle)
+            .and_then(|c| self.cle(c))
+    }
+    pub fn client_account_id(&self, id: u64) -> u32 {
+        self.client_cle(id).map_or(0, |c| c.account_id)
+    }
+    pub fn client_admin(&self, id: u64) -> i16 {
+        self.client_cle(id).map_or(0, |c| c.admin)
+    }
+    fn client_ls_id(&self, id: u64) -> u32 {
+        self.client_cle(id).map_or(0, |c| c.ls_id)
+    }
+    fn client_ls_key(&self, id: u64) -> Vec<u8> {
+        self.client_cle(id)
+            .map_or(b"NOKEY".to_vec(), |c| c.key.clone())
+    }
+
+    fn queue(&mut self, id: u64, o: EmuOp, data: Vec<u8>) {
+        if let Some(c) = self.client_mut(id) {
+            c.outbox.push((o, data));
+        }
+    }
+
+    fn close_client(&mut self, id: u64) {
+        if let Some(c) = self.client_mut(id) {
+            c.close = true;
+        }
+    }
+
+    // ---- UDP ----
+
+    /// EQStreamManager(9000): bind and start reading datagrams into the event loop
+    pub async fn start_client_listener(&mut self, port: u16) {
+        let sock = match UdpSocket::bind(("0.0.0.0", port)).await {
+            Ok(s) => Arc::new(s),
+            Err(e) => {
+                println!("[client] cannot bind UDP {port}: {e}");
+                std::process::exit(1);
+            }
+        };
+        self.attach_client_socket(sock);
+    }
+
+    /// The UDP side on an already bound socket (tests bind an ephemeral port)
+    pub fn attach_client_socket(&mut self, sock: Arc<UdpSocket>) {
+        let r = &self.rules;
+        let opts = eq_stream::Opts {
+            resend_delay_ms: r.i("Network:ResendDelayBaseMS") as f64,
+            resend_delay_factor: r.r("Network:ResendDelayFactor") as f64,
+            resend_delay_min: r.i("Network:ResendDelayMinMS").max(0) as u64,
+            resend_delay_max: r.i("Network:ResendDelayMaxMS").max(0) as u64,
+            outgoing_data_rate: r.r("Network:ClientDataRate") as f64,
+            ..eq_stream::Opts::default()
+        };
+        let s2 = sock.clone();
+        let tx = self.ev_tx.clone();
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 65536];
+            loop {
+                if let Ok((n, addr)) = s2.recv_from(&mut buf).await
+                    && tx
+                        .send(Ev::Udp {
+                            addr,
+                            data: buf[..n].to_vec(),
+                        })
+                        .is_err()
+                {
+                    return;
+                }
+            }
+        });
+        self.net = Some(Net {
+            sock,
+            peers: HashMap::new(),
+            opts,
+        });
+    }
+
+    pub fn udp_in(&mut self, addr: SocketAddr, data: &[u8]) {
+        let Some(net) = self.net.as_mut() else { return };
+        if data.len() < 2 {
+            return;
+        }
+        let now = Instant::now();
+        if let Some(p) = net.peers.get_mut(&addr) {
+            p.conn.process_packet(data, now);
+        } else if data[0] == 0 && data[1] == eq_stream::OP_SESSION_REQUEST {
+            let Some(mut conn) = Connection::new_server(data, rand::random(), now, net.opts) else {
+                return;
+            };
+            conn.process_packet(data, now);
+            println!(
+                "[client] New [EverQuest Client] connection from IP [{}:{}]",
+                addr.ip(),
+                addr.port()
+            );
+            net.peers.insert(
+                addr,
+                Peer {
+                    conn,
+                    client: None,
+                    ident: Some(Timer::new(IDENT_WAIT_MS)),
+                },
+            );
+        } else if data[1] != eq_stream::OP_OUT_OF_SESSION {
+            let _ = net.sock.try_send_to(&eq_stream::out_of_session(), addr);
+        }
+    }
+
+    /// the stream manager tick (60 Hz)
+    pub fn net_tick(&mut self) {
+        let Some(net) = self.net.as_mut() else { return };
+        let now = Instant::now();
+        net.peers.retain(|_, p| p.conn.tick(now));
+        for (a, p) in net.peers.iter_mut() {
+            for d in p.conn.outgoing.drain(..) {
+                let _ = net.sock.try_send_to(&d, *a);
+            }
+        }
+    }
+
+    /// EQStreamIdentifier::Process: match the first packet against the RoF2 signature
+    async fn identify_streams(&mut self) {
+        let Some(net) = self.net.as_mut() else { return };
+        let wire = eq_rof2::opcodes().emu_to_eq(op::OP_SendLoginInfo);
+        let mut found = vec![];
+        let mut done = vec![];
+        for (a, p) in net.peers.iter_mut() {
+            let Some(t) = p.ident.as_mut() else { continue };
+            if t.check_no_reset() {
+                println!("[client] Unable to identify stream from [{a}] before timeout");
+                p.conn.close(Instant::now());
+                done.push(*a);
+                continue;
+            }
+            if p.conn.status != NetStatus::Connected {
+                done.push(*a);
+                continue;
+            }
+            let Some(first) = p.conn.incoming.front() else {
+                continue;
+            };
+            let opcode = if first.len() >= 2 {
+                u16::from_le_bytes([first[0], first[1]])
+            } else {
+                first.first().copied().unwrap_or(0) as u16
+            };
+            let len = first.len().saturating_sub(2);
+            if opcode == wire && (len == LOGIN_INFO_SIZE || len == 0) {
+                found.push(*a);
+            } else {
+                // MatchFailed for the only patch: the C++ releases the stream (it then times out)
+                println!("[client] Unable to identify stream from [{a}], no match found");
+                p.conn.close(Instant::now());
+                done.push(*a);
+            }
+        }
+        for a in done.iter().chain(found.iter()) {
+            if let Some(p) = self.net.as_mut().and_then(|n| n.peers.get_mut(a)) {
+                p.ident = None;
+            }
+        }
+        for a in found {
+            let ip = cpp_ip(&a);
+            if self.rules.b("World:UseBannedIPsTable") {
+                if self.db.check_banned_ip(&long2ip(ip)).await {
+                    println!(
+                        "[client] Connection from [{}] failed banned IPs check. Closing connection",
+                        long2ip(ip)
+                    );
+                    if let Some(p) = self.net.as_mut().and_then(|n| n.peers.get_mut(&a)) {
+                        p.conn.close(Instant::now());
+                    }
+                    continue;
+                }
+            } else {
+                println!(
+                    "[client] New connection from [{}]:[{}], processing connection",
+                    a.ip(),
+                    a.port()
+                );
+            }
+            let id = self.next_client_id;
+            self.next_client_id += 1;
+            let t = Timer::disabled(self.rules.i("World:ZoneAutobootTimeoutMS") as u32);
+            self.clients.insert(
+                0,
+                Client {
+                    id,
+                    addr: a,
+                    ip,
+                    port: a.port(),
+                    cle: None,
+                    char_name: vec![],
+                    charid: 0,
+                    zone_id: 0,
+                    instance_id: 0,
+                    is_player_zoning: false,
+                    zone_waiting_for_bootup: 0,
+                    enter_world_triggered: false,
+                    seen_character_select: false,
+                    start_in_tutorial: false,
+                    autobootup_timeout: t,
+                    sets: Sets::default(),
+                    outbox: vec![],
+                    close: false,
+                },
+            );
+            self.numclients += 1;
+            if let Some(p) = self.net.as_mut().and_then(|n| n.peers.get_mut(&a)) {
+                p.client = Some(id);
+            }
+        }
+    }
+
+    /// Move every client's queued packets onto its stream (through eq-rof2), close what asked to.
+    pub fn net_pump(&mut self) {
+        let Some(net) = self.net.as_mut() else { return };
+        let now = Instant::now();
+        let ctx = eq_rof2::Context {
+            now: eq_db_repos::now(),
+            items: None,
+        };
+        for c in self.clients.iter_mut() {
+            let Some(p) = net.peers.get_mut(&c.addr) else {
+                c.outbox.clear();
+                continue;
+            };
+            for (o, data) in c.outbox.drain(..) {
+                match eq_rof2::encode(&ctx, o, &data) {
+                    Ok(pk) => {
+                        for k in pk {
+                            let mut app = k.wire.to_le_bytes().to_vec();
+                            app.extend(k.data);
+                            p.conn.queue_packet(&app, now);
+                        }
+                    }
+                    Err(e) => println!("[client] encode {o:?} failed: {e}"),
+                }
+            }
+            if c.close {
+                p.conn.close(now);
+            }
+        }
+        for (a, p) in net.peers.iter_mut() {
+            for d in p.conn.outgoing.drain(..) {
+                let _ = net.sock.try_send_to(&d, *a);
+            }
+        }
+    }
+
+    fn pop_packet(&mut self, id: u64) -> Option<(EmuOp, Vec<u8>)> {
+        let addr = self.client(id)?.addr;
+        let p = self.net.as_mut()?.peers.get_mut(&addr)?;
+        let app = p.conn.incoming.pop_front()?;
+        if app.len() < 2 {
+            // the C++ reads a 2-byte opcode from it regardless (past the end)
+            return Some((EmuOp(0), vec![]));
+        }
+        let wire = u16::from_le_bytes([app[0], app[1]]);
+        Some(eq_rof2::decode(wire, &app[2..]).unwrap_or((EmuOp(0), vec![])))
+    }
+
+    fn client_established(&self, id: u64) -> bool {
+        let Some(c) = self.client(id) else {
+            return false;
+        };
+        self.net
+            .as_ref()
+            .and_then(|n| n.peers.get(&c.addr))
+            .is_some_and(|p| p.conn.status == NetStatus::Connected)
+    }
+
+    // ---- ClientList::Process ----
+
+    pub async fn clients_process(&mut self) {
+        self.identify_streams().await;
+        if self.stale_timer.check() {
+            self.cl_check_stale();
+        }
+        if self.poll_cache_timer.check() {
+            self.rebuild_zone_server_caches();
+        }
+        let ids: Vec<u64> = self.clients.iter().map(|c| c.id).collect();
+        for id in ids {
+            if !Box::pin(self.client_process(id)).await {
+                self.client_remove(id);
+            }
+        }
+    }
+
+    /// ~Client
+    fn client_remove(&mut self, id: u64) {
+        let Some(i) = self.clients.iter().position(|c| c.id == id) else {
+            return;
+        };
+        let c = self.clients.remove(i);
+        println!(
+            "[client] Removing client from [{}]:[{}]",
+            long2ip(c.ip),
+            c.port
+        );
+        if self.run
+            && c.zone_id == 0
+            && let Some(cle) = c.cle
+        {
+            self.cle_set_online(cle, Status::Offline);
+        }
+        self.numclients = self.numclients.saturating_sub(1);
+        if let Some(p) = self.net.as_mut().and_then(|n| n.peers.get_mut(&c.addr)) {
+            p.conn.close(Instant::now());
+            p.client = None;
+        }
+    }
+
+    /// Client::Process
+    async fn client_process(&mut self, id: u64) -> bool {
+        let timed_out = self
+            .client_mut(id)
+            .is_some_and(|c| c.autobootup_timeout.check());
+        if timed_out {
+            println!("[client] Zone bootup timer expired, bootup failed or too slow");
+            self.tell_client_zone_unavailable(id).await;
+        }
+        if let Some(cle) = self.client(id).and_then(|c| c.cle)
+            && let Some(c) = self.cle_mut(cle)
+        {
+            c.stale = 0;
+        }
+        let mut ret = true;
+        while ret {
+            if self.client(id).is_some_and(|c| c.close) {
+                break;
+            }
+            let Some((o, data)) = self.pop_packet(id) else {
+                break;
+            };
+            ret = Box::pin(self.client_handle_packet(id, o, data)).await;
+        }
+        if !self.client_established(id) || self.client(id).is_some_and(|c| c.close) {
+            if self.cfg.update_stats {
+                let mut p: ServerLSPlayerLeftWorld_Struct = zeroed();
+                set_cstr(&mut p.key, &self.client_ls_key(id));
+                p.lsaccount_id = self.client_ls_id(id);
+                self.ls_send_all(ops::LSPlayerLeftWorld, &to_vec(&p));
+            }
+            println!("[client] Client disconnected (not active in process)");
+            return false;
+        }
+        ret
+    }
+
+    /// Client::HandlePacket
+    async fn client_handle_packet(&mut self, id: u64, o: EmuOp, d: Vec<u8>) -> bool {
+        if !self.client_established(id) {
+            println!("[client] Client disconnected (net inactive on send)");
+            return false;
+        }
+        let account = self.client_account_id(id);
+        if self.rules.b("World:GMAccountIPList")
+            && self.client_admin(id) as i32 >= self.rules.i("World:MinGMAntiHackStatus")
+        {
+            let ip = long2ip(self.client(id).map_or(0, |c| c.ip));
+            if !self.db.check_gm_ip(&ip, account).await {
+                println!(
+                    "[client] GM Account not permited from source address [{ip}] and accountid [{account}]"
+                );
+                self.close_client(id);
+            }
+        }
+        if account == 0 && o != op::OP_SendLoginInfo {
+            println!("[client] Expecting OP_SendLoginInfo, got [{o:?}]");
+            return false;
+        }
+        if o == op::OP_AckPacket {
+            return true;
+        }
+        match o {
+            op::OP_World_Client_CRC1 | op::OP_World_Client_CRC2 | op::OP_World_Client_CRC3 => {
+                if let Some(c) = self.client_mut(id) {
+                    c.start_in_tutorial = false;
+                }
+                self.handle_checksum(id, o, &d).await
+            }
+            op::OP_SendLoginInfo => self.handle_login_info(id, &d).await,
+            op::OP_ApproveName => self.handle_name_approval(id, &d).await,
+            op::OP_RandomNameGenerator => self.handle_random_name(id, d).await,
+            op::OP_CharacterCreateRequest => {
+                let p = self.char_create_request_payload();
+                self.queue(id, op::OP_CharacterCreateRequest, p);
+                true
+            }
+            op::OP_CharacterCreate => self.handle_char_create(id, &d).await,
+            op::OP_EnterWorld => self.handle_enter_world(id, &d).await,
+            op::OP_DeleteCharacter => {
+                let name = lossy(crate::text::cstr_at(&d));
+                if self.db.account_id_by_char(&name).await == account {
+                    println!("[client] Delete character: [{name}]");
+                    self.db.delete_character(&name, &self.rules).await;
+                    if let Some(c) = self.client_mut(id) {
+                        c.sets.delete_character_by_name(&name);
+                    }
+                    let set = self.client(id).map_or(0, |c| c.sets.selected_set);
+                    self.send_char_info(id, set).await;
+                }
+                true
+            }
+            op::OP_WorldComplete => {
+                self.close_client(id);
+                true
+            }
+            op::OP_WorldLogout => {
+                self.close_client(id);
+                if let Some(c) = self.client(id).and_then(|c| c.cle) {
+                    self.cle_set_online(c, Status::Offline);
+                }
+                false
+            }
+            // RoF+ echo the zone change back
+            op::OP_ZoneChange => {
+                self.queue(id, op::OP_ZoneChange, d);
+                true
+            }
+            op::OP_CharacterSetRequest => self.handle_set_request(id, &d).await,
+            op::OP_CharacterSetCreateRequest => self.handle_set_create(id, &d).await,
+            op::OP_CharacterSetMoveRequest => self.handle_set_move(id, &d).await,
+            op::OP_CharacterSetUnlockRequest => self.handle_set_unlock(id, &d).await,
+            _ => true,
+        }
+    }
+
+    async fn handle_checksum(&mut self, id: u64, o: EmuOp, d: &[u8]) -> bool {
+        let cs: Checksum_Struct = read_padded(d);
+        let sum = cs.checksum;
+        let acct = self.client_account_id(id);
+        let field = match o {
+            op::OP_World_Client_CRC1 => "crc_eqgame",
+            op::OP_World_Client_CRC2 => "crc_skillcaps",
+            _ => "crc_basedata",
+        };
+        if o != op::OP_World_Client_CRC3 {
+            self.db.set_account_crc(acct, field, sum).await;
+        }
+        if !self.rules.b("World:EnableChecksumVerification") {
+            return true;
+        }
+        self.db.set_account_crc(acct, field, sum).await;
+        let ok = match self.variable(field) {
+            Some(v) => eq_db_repos::cparse::strtoull(v.as_bytes()) == sum,
+            None => true,
+        };
+        ok || self.client_admin(id) as i32
+            >= self.rules.i("GM:MinStatusToBypassCheckSumVerification")
+    }
+
+    /// HandleSendLoginInfoPacket
+    async fn handle_login_info(&mut self, id: u64, d: &[u8]) -> bool {
+        if d.len() != size::<LoginInfo>() {
+            return false;
+        }
+        let r: LoginInfo = read_padded(d);
+        let raw: Vec<u8> = r.login_info.iter().map(|&c| c as u8).collect();
+        let name = cpy(&raw, 18);
+        let password = cpy(raw.get(name.len() + 1..).unwrap_or(&[]), 15);
+        if password.len() <= 1 {
+            println!("[client] Login without a password");
+            return false;
+        }
+        let zoning = r.zoning == 1;
+        if let Some(c) = self.client_mut(id) {
+            c.is_player_zoning = zoning;
+        }
+        let ls_id = eq_db_repos::ext::to_int(&lossy(&name)) as u32;
+        if ls_id == 0 {
+            println!(
+                "[client] Receiving login info packet from client | account_id is 0 - disconnecting"
+            );
+            return false;
+        }
+        let Some(cle) = self.cl_check_auth(ls_id, &password).await else {
+            println!("[client] Bad/Expired session key [{}]", lossy(&name));
+            return false;
+        };
+        if let Some(c) = self.client_mut(id) {
+            c.cle = Some(cle);
+        }
+        if !zoning {
+            let first = self.cle(cle).is_some_and(|c| c.online == Status::Never);
+            self.cle_set_online(cle, Status::CharSelect);
+            self.populate_character_data_cache(id).await;
+            let c = self.cle(cle);
+            println!(
+                "[client] Account ({}) Logging ({}) to character select :: LSID [{}]",
+                lossy(&c.map_or(vec![], |c| c.account_name.clone())),
+                if first { "in" } else { "out" },
+                c.map_or(0, |c| c.ls_id)
+            );
+        } else {
+            self.cle_set_online(cle, Status::Online);
+        }
+        if self.cfg.update_stats {
+            let mut p: ServerLSPlayerJoinWorld_Struct = zeroed();
+            set_cstr(&mut p.key, &self.client_ls_key(id));
+            p.lsaccount_id = self.client_ls_id(id);
+            self.ls_send_all(ops::LSPlayerJoinWorld, &to_vec(&p));
+        }
+        if !zoning {
+            let g = self.guilds.make_guild_list();
+            self.queue(id, op::OP_GuildsList, g);
+        }
+        self.send_log_server(id);
+        self.queue(id, op::OP_ApproveWorld, charsel::approve_world());
+        self.send_enter_world(id).await;
+        // OP_PostEnterWorld: allocated with 1 byte, sent with size 0
+        self.queue(id, op::OP_PostEnterWorld, vec![]);
+        if !zoning {
+            let mut skip = false;
+            let supported = self.rules.s("World:SupportedClients").to_string();
+            if !supported.is_empty() && !supported.split(',').any(|c| c == "RoF2") {
+                self.queue(
+                    id,
+                    op::OP_SendCharInfo,
+                    charsel::unsupported_client(&format!(
+                        "Client Not In Supported List [{supported}]"
+                    )),
+                );
+                skip = true;
+            }
+            let key = self.rules.s("World:CustomFilesKey").to_string();
+            if !skip
+                && !key.is_empty()
+                && (self.client_admin(id) as i32) < self.rules.i("World:CustomFilesAdminLevel")
+            {
+                let client_key = lossy(crate::text::cstr_at(&r.unknown064));
+                if client_key != key {
+                    let url = self.rules.s("World:CustomFilesUrl").to_string();
+                    self.queue(
+                        id,
+                        op::OP_SendCharInfo,
+                        charsel::unsupported_client(&format!("Missing Files [{url}]")),
+                    );
+                    skip = true;
+                }
+            }
+            if !skip {
+                self.send_expansion_info(id);
+                let set = self.client(id).map_or(0, |c| c.sets.default_set);
+                self.send_char_info(id, set).await;
+                let ip = long2ip(self.client(id).map_or(0, |c| c.ip));
+                let acct = self.client_account_id(id);
+                self.db.login_ip(acct, &ip).await;
+            }
+        }
+        let ip = self.client(id).map_or(0, |c| c.ip);
+        if let Some(c) = self.cle_mut(cle) {
+            c.ip = ip;
+        }
+        true
+    }
+
+    /// PopulateCharacterDataCache
+    async fn populate_character_data_cache(&mut self, id: u64) {
+        let acct = self.client_account_id(id);
+        let chars = self.db.characters_for_account(acct).await;
+        let eom = self.db.account_alt_currency(acct, EOM_CURRENCY_ID).await;
+        let Some(c) = self.client_mut(id) else { return };
+        let s = &mut c.sets;
+        s.characters = chars;
+        s.sets = vec![charsel::CharSet {
+            set_id: 1,
+            name: "Default".into(),
+        }];
+        s.members = s.characters.iter().map(|ch| (1, ch.id)).collect();
+        s.meta = charsel::SetMeta {
+            default_set: 1,
+            ..Default::default()
+        };
+        s.default_set = 1;
+        s.selected_set = 1;
+        s.eom_available = eom;
+    }
+
+    fn send_log_server(&mut self, id: u64) {
+        let admin = self.client_admin(id);
+        let fv = match self.rules.i("World:FVNoDropFlag") {
+            0 => false,
+            1 => true,
+            2 => admin as i32 >= self.rules.i("Character:MinStatusForNoDropExemptions"),
+            n => {
+                println!("[client] Invalid value {n} set for FVNoDropFlag");
+                false
+            }
+        };
+        let p = charsel::log_server(
+            &self.cfg.short_name,
+            self.rules.b("Mail:EnableMailSystem"),
+            self.rules.b("Chat:EnableVoiceMacros"),
+            self.rules.i("World:PVPSettings"),
+            self.rules.b("World:IsGMPetitionWindowEnabled"),
+            fv,
+        );
+        self.queue(id, op::OP_LogServer, p);
+    }
+
+    /// SendEnterWorld: the character to log straight in with (zoning or auto login)
+    async fn send_enter_world(&mut self, id: u64) {
+        let acct = self.client_account_id(id);
+        let zoning = self.client(id).is_some_and(|c| c.is_player_zoning);
+        let mut live = String::new();
+        if zoning {
+            live = self.db.live_char(acct).await;
+            if self.db.account_id_by_char(&live).await != acct {
+                self.close_client(id);
+                return;
+            }
+            println!("[client] Zoning with live_name [{live}] account_id [{acct}]");
+        }
+        if !zoning && self.rules.b("World:EnableAutoLogin") {
+            live = self.db.auto_login_char(acct).await;
+        }
+        let mut b = bytes(&live);
+        b.push(0);
+        self.queue(id, op::OP_EnterWorld, b);
+    }
+
+    fn send_expansion_info(&mut self, id: u64) {
+        let mut e: ExpansionInfo_Struct = zeroed();
+        let cs = self.rules.i("World:CharacterSelectExpansionSettings");
+        e.Expansions = if cs != -1 {
+            cs as u32
+        } else if self.rules.b("World:UseClientBasedExpansionSettings") {
+            // ConvertClientVersionToExpansionsMask(RoF2) = maskRoF2
+            0x000F_FFFF
+        } else {
+            self.rules.i("World:ExpansionSettings") as u32
+        };
+        self.queue(id, op::OP_ExpansionInfo, to_vec(&e));
+    }
+
+    /// Client::SendCharInfo(set)
+    pub async fn send_char_info(&mut self, id: u64, mut set: u32) {
+        if let Some(cle) = self.client(id).and_then(|c| c.cle) {
+            self.cle_set_online(cle, Status::CharSelect);
+        }
+        // RoF and later
+        let mut mc: MaxCharacters_Struct = zeroed();
+        mc.max_chars = charsel::CHARACTER_CREATION_LIMIT as u32;
+        self.queue(id, op::OP_SendMaxCharacters, to_vec(&mc));
+        self.queue(id, op::OP_SendMembership, charsel::membership());
+        self.queue(
+            id,
+            op::OP_SendMembershipDetails,
+            charsel::membership_details(),
+        );
+        let Some(c) = self.client_mut(id) else { return };
+        c.seen_character_select = true;
+        if set == 0 {
+            let s = &mut c.sets;
+            if s.meta.default_set != 0 {
+                set = s.meta.default_set;
+            } else if let Some(f) = s.sets.first() {
+                set = f.set_id;
+            } else {
+                // a fresh Default set with every character (the C++ re-reads them; the cache holds them)
+                let d = s.create_set("Default");
+                set = d.set_id;
+                let ids: Vec<u32> = s.characters.iter().map(|ch| ch.id).collect();
+                for i in ids {
+                    s.add_to_set(set, i);
+                }
+            }
+            s.meta.default_set = set;
+            s.default_set = set;
+        }
+        c.sets.selected_set = set;
+        let mut sets = std::mem::take(&mut c.sets);
+        let info = self.character_set_info(&mut sets).await;
+        let chars = sets.characters_for_set(set);
+        if let Some(c) = self.client_mut(id) {
+            c.sets = sets;
+        }
+        self.queue(id, op::OP_SendCharacterSets, info);
+        let p = self.char_select_info(&chars).await;
+        self.queue(id, op::OP_SendCharInfo, p);
+    }
+
+    /// HandleNameApprovalPacket
+    async fn handle_name_approval(&mut self, id: u64, d: &[u8]) -> bool {
+        let acct = self.client_account_id(id);
+        if acct == 0 {
+            return false;
+        }
+        let n: NameApproval_Struct = read_padded(d);
+        let name = cpy(&cstr(&n.name), 64);
+        if let Some(c) = self.client_mut(id) {
+            c.char_name = name.clone();
+        }
+        let length = cstr(&n.name).len();
+        if !crate::charcreate::is_player_race(n.race_id) {
+            println!("[client] Invalid Race ID.");
+            return false;
+        }
+        if !(1..=16).contains(&{ n.class_id }) {
+            println!("[client] Invalid Class ID.");
+            return false;
+        }
+        let s = lossy(&name);
+        let mut ok = (4..=15).contains(&length)
+            && !name.first().is_some_and(|c| c.is_ascii_lowercase())
+            && !name.contains(&b' ')
+            && self.db.check_name_filter(&s).await
+            && !name.iter().skip(1).any(|c| c.is_ascii_uppercase());
+        if ok {
+            ok = self.db.reserve_name(acct, &s, &self.rules).await;
+        }
+        self.queue(id, op::OP_ApproveName, vec![ok as u8]);
+        if !ok && let Some(c) = self.client_mut(id) {
+            c.char_name.clear();
+        }
+        true
+    }
+
+    /// HandleGenerateRandomNamePacket: a free, filter-clean name written into the request
+    async fn handle_random_name(&mut self, id: u64, mut d: Vec<u8>) -> bool {
+        use rand::Rng;
+        let cons = b"bcdfghjklmnpqrstvwxyz";
+        let vows = b"aeou";
+        let all = b"aeiou";
+        let end: [&[u8]; 15] = [
+            b"a", b"e", b"i", b"o", b"u", b"os", b"as", b"us", b"is", b"y", b"an", b"en", b"in",
+            b"on", b"un",
+        ];
+        let name = loop {
+            let n = {
+                let mut r = rand::rng();
+                let mut n: Vec<u8> = vec![];
+                if r.random_range(0..=1) == 0 {
+                    n.push(vows[r.random_range(0..vows.len())]);
+                    n.push(cons[r.random_range(0..cons.len())]);
+                } else {
+                    n.push(cons[r.random_range(0..cons.len())]);
+                    n.push(all[r.random_range(0..all.len())]);
+                }
+                n[0] = n[0].to_ascii_uppercase();
+                // `len < lenDist(gen) - 1` draws a new length on every test (kept)
+                while (n.len() as i32) < r.random_range(5..=10) - 1 {
+                    if n.len().is_multiple_of(2) {
+                        n.push(cons[r.random_range(0..cons.len())]);
+                    } else {
+                        n.push(all[r.random_range(0..all.len())]);
+                    }
+                }
+                for &c in end[r.random_range(0..end.len())] {
+                    if n.len() < 10 {
+                        n.push(c);
+                    }
+                }
+                n
+            };
+            let s = lossy(&n);
+            if self.db.check_name_filter(&s).await
+                && self
+                    .db
+                    .rows(&format!(
+                        "SELECT `name` FROM `{}` WHERE `name` = '{}'",
+                        self.db.t("character_data"),
+                        s
+                    ))
+                    .await
+                    .is_empty()
+            {
+                break n;
+            }
+            if self.db.pool.is_none() {
+                break n;
+            }
+        };
+        // NameGeneration_Struct: name[64] first; the C++ writes into the client's packet
+        if d.len() < 64 {
+            d.resize(64, 0);
+        }
+        d[..64].fill(0);
+        d[..name.len()].copy_from_slice(&name);
+        self.queue(id, op::OP_RandomNameGenerator, d);
+        true
+    }
+
+    /// HandleCharacterCreatePacket
+    async fn handle_char_create(&mut self, id: u64, d: &[u8]) -> bool {
+        if self.client_account_id(id) == 0 {
+            println!("[client] Account ID not set; unable to create character");
+            return false;
+        }
+        if d.len() != size::<CharCreate_Struct>() {
+            println!(
+                "[client] Wrong size on OP_CharacterCreate. Got: [{}], Expected: [{}]",
+                d.len(),
+                size::<CharCreate_Struct>()
+            );
+            return true;
+        }
+        let cc: CharCreate_Struct = read_padded(d);
+        let name = lossy(&self.client(id).map_or(vec![], |c| c.char_name.clone()));
+        if !self.op_char_create(id, &name, cc).await {
+            self.db.delete_character(&name, &self.rules).await;
+            if let Some(c) = self.client_mut(id) {
+                c.sets.delete_character_by_name(&name);
+            }
+            self.queue(id, op::OP_ApproveName, vec![0]);
+        } else {
+            let acct = self.client_account_id(id);
+            let chars = self.db.characters_for_account(acct).await;
+            let set = match self.client_mut(id) {
+                Some(c) => {
+                    c.sets.characters = chars;
+                    c.sets.selected_set
+                }
+                None => return true,
+            };
+            self.send_char_info(id, set).await;
+        }
+        true
+    }
+
+    /// HandleEnterWorldPacket
+    async fn handle_enter_world(&mut self, id: u64, d: &[u8]) -> bool {
+        let acct = self.client_account_id(id);
+        if acct == 0 {
+            println!("[client] Enter world with no logged in account.");
+            self.close_client(id);
+            return true;
+        }
+        if self.client_admin(id) < 0 {
+            println!("[client] Account [{acct}] is banned or suspended.");
+            self.close_client(id);
+            return true;
+        }
+        if (self.rules.b("World:EnableIPExemptions") || self.rules.i("World:MaxClientsPerIP") > 0)
+            && self
+                .client(id)
+                .is_some_and(|c| c.zone_id != crate::zones::ZONE_BAZAAR)
+        {
+            let ip = self.client(id).map_or(0, |c| c.ip);
+            self.cl_check_ip_limits(ip).await;
+        }
+        let ew: EnterWorld_Struct = read_padded(d);
+        let name = cpy(&cstr(&ew.name), 64);
+        if let Some(c) = self.client_mut(id) {
+            c.char_name = name.clone();
+        }
+        let sname = lossy(&name);
+        let Some(e) = self.db.character_by_name(&sname).await else {
+            println!("[client] Could not get CharInfo for [{sname}]");
+            self.close_client(id);
+            return true;
+        };
+        // WorldContentService::FindZone remapping (static global instances): not ported
+        if e.account_id as u32 != acct {
+            println!(
+                "[client] Account [{acct}] does not own the character named [{sname}] from account [{}]",
+                e.account_id
+            );
+            self.close_client(id);
+            return true;
+        }
+        let (charid, mut zone_id, mut instance_id) = (e.id, e.zone_id, e.zone_instance);
+        let zoning = self.client(id).is_some_and(|c| c.is_player_zoning);
+        if !zoning {
+            let roster = self
+                .db
+                .account_roster(acct, charsel::CHARACTER_CREATION_LIMIT)
+                .await;
+            let me = roster.iter().find(|r| r.0.eq_ignore_ascii_case(&sname));
+            if ew.return_home != 0 && ew.tutorial == 0 {
+                let now = eq_db_repos::now() as i32;
+                let home = self.rules.b("World:EnableReturnHomeButton")
+                    && me.is_some_and(|r| {
+                        now.wrapping_sub(r.2) >= self.rules.i("World:MinOfflineTimeToReturnHome")
+                    });
+                if home {
+                    zone_id = self.db.move_character_to_bind(charid, 4).await;
+                } else {
+                    println!("[client] [{sname}] is trying to go home before they're able.");
+                    self.record_possible_hack(
+                        id,
+                        charid,
+                        "[MQGoHome] player tried to go home before they were able",
+                    )
+                    .await;
+                    self.close_client(id);
+                    return true;
+                }
+            }
+            let tut = self.client(id).is_some_and(|c| c.start_in_tutorial);
+            if self.rules.b("World:EnableTutorialButton") && (ew.tutorial != 0 || tut) {
+                if me.is_some_and(|r| r.1 <= self.rules.i("World:MaxLevelForTutorial")) {
+                    zone_id = self.rules.i("World:TutorialZoneID") as u32;
+                    self.db.move_character_to_zone(charid, zone_id).await;
+                } else {
+                    println!(
+                        "[client] [{sname}] is trying to go to the Tutorial but they are not allowed."
+                    );
+                    self.record_possible_hack(
+                        id,
+                        charid,
+                        "[MQTutorial] player tried to enter the tutorial without having tutorial enabled for this character",
+                    )
+                    .await;
+                    self.close_client(id);
+                    return true;
+                }
+            }
+        }
+        if zone_id == 0 || self.zone_name(zone_id).is_none() {
+            // the C++ moves the character in the database but keeps zone_id (kept)
+            let arena = self.zone_id_by_name(b"arena");
+            self.db.move_character_to_zone(charid, arena).await;
+            println!("[client] Zone [{zone_id}] not found, moving [{sname}] to Arena.");
+        }
+        if instance_id != 0
+            && (!self.db.verify_instance_alive(instance_id, charid).await
+                || !self.db.verify_zone_instance(zone_id, instance_id).await)
+        {
+            zone_id = self
+                .db
+                .move_character_to_instance_safe_return(charid, zone_id, instance_id)
+                .await;
+            instance_id = 0;
+        }
+        if let Some(c) = self.client_mut(id) {
+            c.charid = charid;
+            c.zone_id = zone_id;
+            c.instance_id = instance_id;
+        }
+        if !zoning {
+            self.db.set_login_flags(charid, 1).await;
+        }
+        if let Some(leader) = self.db.group_leader_for_login(&sname).await {
+            let mut gj: GroupJoin_Struct = zeroed();
+            gj.action = 8;
+            set_cstr(&mut gj.yourname, &name);
+            set_cstr(&mut gj.membername, &bytes(&leader));
+            self.queue(id, op::OP_GroupUpdate, to_vec(&gj));
+        }
+        let mut motd = self.rules.s("World:MOTD").to_string();
+        if motd.is_empty() {
+            motd = self.variable("MOTD").unwrap_or_default();
+        }
+        let mut m = bytes(&motd);
+        m.push(0);
+        self.queue(id, op::OP_MOTD, m);
+        let mail_key: i32 = rand::Rng::random_range(&mut rand::rng(), 1..=i32::MAX);
+        let ip = self.client(id).map_or(0, |c| c.ip);
+        self.db
+            .set_mail_key(
+                charid,
+                ip,
+                mail_key,
+                self.rules.b("Chat:EnableMailKeyIPVerification"),
+            )
+            .await;
+        if self.ucs_available {
+            // ucsRoF2Combined = 'G' for both
+            let b = format!(
+                "{},{},{}.{},G{:08X}",
+                self.cfg.ucs_host, self.cfg.ucs_port, self.cfg.short_name, sname, mail_key as u32
+            );
+            let mut p = bytes(&b);
+            p.push(0);
+            self.queue(id, op::OP_SetChatServer, p.clone());
+            self.queue(id, op::OP_SetChatServer2, p);
+        }
+        self.client_enter_world(id, true).await;
+        true
+    }
+
+    async fn record_possible_hack(&mut self, id: u64, charid: u32, message: &str) {
+        // PlayerEventLogs::IsEventEnabled(POSSIBLE_HACK = 20): player_event_log_settings
+        let on = self
+            .db
+            .rows(&format!(
+                "SELECT event_enabled FROM {} WHERE id = 20",
+                self.db.t("player_event_log_settings")
+            ))
+            .await
+            .first()
+            .is_some_and(|r| eq_db_repos::Cells(r).i32(0, 0) != 0);
+        if !on {
+            return;
+        }
+        let data = serde_json::json!({ "message": message }).to_string();
+        let acct = self.client_account_id(id);
+        self.db
+            .exec(&format!(
+                "INSERT INTO {} (account_id, character_id, event_type_id, event_type_name, event_data, created_at) VALUES ({}, {}, 20, 'Possible Hack', '{}', FROM_UNIXTIME({}))",
+                self.db.t("player_event_logs"),
+                acct,
+                charid,
+                eq_db_repos::escape(&data),
+                eq_db_repos::now()
+            ))
+            .await;
+    }
+
+    /// Client::EnterWorld(TryBootup)
+    pub async fn client_enter_world(&mut self, id: u64, try_bootup: bool) {
+        let Some(c) = self.client(id) else { return };
+        let (zone_id, instance_id, charid) = (c.zone_id, c.instance_id, c.charid);
+        if zone_id == 0 {
+            return;
+        }
+        let zs = if instance_id > 0 {
+            if !self.db.verify_instance_alive(instance_id, charid).await
+                || !self.db.verify_zone_instance(zone_id, instance_id).await
+            {
+                if let Some(c) = self.client_mut(id) {
+                    c.instance_id = 0;
+                }
+                // the C++ passes the already-zeroed instance id (kept)
+                self.db
+                    .move_character_to_instance_safe_return(charid, zone_id, 0)
+                    .await;
+                self.tell_client_zone_unavailable(id).await;
+                return;
+            }
+            self.find_zone_by_instance_id(instance_id)
+        } else {
+            self.find_zone_by_zone_id(zone_id)
+        };
+        let zname = lossy(&self.zone_name_or_unknown(zone_id));
+        let Some(zs) = zs else {
+            if try_bootup {
+                println!("[client] Attempting autobootup of [{zname}] [{zone_id}] [{instance_id}]");
+                if let Some(c) = self.client_mut(id) {
+                    c.autobootup_timeout.restart();
+                }
+                let w = self.zones_trigger_bootup(zone_id, instance_id);
+                if let Some(c) = self.client_mut(id) {
+                    c.zone_waiting_for_bootup = w;
+                }
+                if w == 0 {
+                    println!("[client] No zoneserver available to boot up");
+                    self.tell_client_zone_unavailable(id).await;
+                }
+            } else {
+                println!("[client] Requested zone [{zname}] is not running");
+                self.tell_client_zone_unavailable(id).await;
+            }
+            return;
+        };
+        if self.client(id).is_some_and(|c| !c.enter_world_triggered) {
+            let ls = self.client_ls_id(id);
+            self.zones_drop_client(ls, zs);
+            self.zone_incoming_client(zs, id);
+            if let Some(c) = self.client_mut(id) {
+                c.enter_world_triggered = true;
+            }
+        }
+        if let Some(c) = self.client_mut(id) {
+            c.zone_waiting_for_bootup = 0;
+        }
+        if self.client_admin(id) < 80 && self.is_zone_locked(zone_id as u16) {
+            println!("[client] Enter world failed. Zone is locked");
+            self.tell_client_zone_unavailable(id).await;
+            return;
+        }
+        let Some(cle) = self.client(id).and_then(|c| c.cle) else {
+            self.tell_client_zone_unavailable(id).await;
+            return;
+        };
+        let name = self.client(id).map_or(vec![], |c| c.char_name.clone());
+        if let Some(c) = self.cle_mut(cle) {
+            c.char_id = charid;
+            c.name = cpy(&name, 64);
+        }
+        let acct = self.client_account_id(id);
+        self.db.update_live_char(&lossy(&name), acct).await;
+        let seen = self.client(id).is_some_and(|c| c.seen_character_select);
+        println!(
+            "[client] ({}) [{}] [{zname}] (Zone ID [{zone_id}]: Instance ID: [{instance_id}])",
+            lossy(&name),
+            if seen {
+                "Zoning from character select"
+            } else {
+                "Zoning to"
+            }
+        );
+        if seen {
+            let w = WorldToZone_Struct {
+                account_id: acct,
+                response: 0,
+            };
+            self.zone_send(zs, ops::AcceptWorldEntrance, &to_vec(&w));
+        } else {
+            self.client_clearance(id, 1);
+        }
+    }
+
+    /// ZoneServer::IncomingClient
+    fn zone_incoming_client(&mut self, zs: u32, id: u64) {
+        let Some(c) = self.client(id) else { return };
+        let cle = self.client_cle(id);
+        let Some(z) = self.zone(zs) else { return };
+        let mut s: ServerZoneIncomingClient_Struct = zeroed();
+        s.zoneid = z.zone_id;
+        s.instanceid = z.instance_id as u16;
+        s.wid = c.cle.unwrap_or(0);
+        s.ip = c.ip;
+        s.accid = cle.map_or(0, |c| c.account_id);
+        s.admin = cle.map_or(0, |c| c.admin);
+        s.charid = c.charid;
+        s.lsid = cle.map_or(0, |c| c.ls_id);
+        s.tellsoff = cle.map_or(0, |c| c.tells_off);
+        set_cstr(&mut s.charname, &c.char_name);
+        set_cstr(
+            &mut s.lskey,
+            &cle.map_or(b"NOKEY".to_vec(), |c| c.key.clone()),
+        );
+        let b = to_vec(&s);
+        if let Some(z) = self.zone_mut(zs) {
+            z.is_booting_up = true;
+        }
+        self.zone_send(zs, ops::ZoneIncClient, &b);
+    }
+
+    /// Client::Clearance: the zone accepted (or refused) the character; tell the client where to go
+    pub fn client_clearance(&mut self, id: u64, response: i8) {
+        let Some(c) = self.client(id) else { return };
+        let (zone_id, instance_id) = (c.zone_id, c.instance_id);
+        let zs = if instance_id > 0 {
+            self.find_zone_by_instance_id(instance_id)
+        } else {
+            self.find_zone_by_zone_id(zone_id)
+        };
+        let Some(zs) = zs.filter(|_| response != -1 && response != 0) else {
+            if zs.is_none() {
+                println!("[client] Unable to find zoneserver in Client::Clearance!!");
+            } else {
+                println!("[client] Invalid response [{response}] in Client::Clearance");
+            }
+            self.clients_pending_unavail.push(id);
+            return;
+        };
+        if zone_id == 0 || self.zone_name(zone_id).is_none() {
+            println!("[client] zonename is nullptr in Client::Clearance!!");
+            self.clients_pending_unavail.push(id);
+            return;
+        }
+        let Some(z) = self.zone(zs) else { return };
+        let local = self.client_cle(id).is_some_and(|c| c.is_local);
+        let addr = if local {
+            if !z.client_local_address.is_empty() {
+                lossy(&z.client_local_address)
+            } else {
+                let mut a = self.conn_ip(z.conn);
+                if a.is_empty() || a == "127.0.0.1" {
+                    a = self.cfg.local_address.clone();
+                }
+                a
+            }
+        } else if !z.client_address.is_empty() {
+            lossy(&z.client_address)
+        } else {
+            self.cfg.world_address.clone()
+        };
+        let mut zsi: ZoneServerInfo_Struct = zeroed();
+        set_cstr(&mut zsi.ip, &bytes(&addr));
+        zsi.port = z.client_port;
+        println!(
+            "[client] Sending client to zone [{}] ([{zone_id}]:[{instance_id}]) at [{addr}]:[{}]",
+            lossy(&z.zone_name),
+            { zsi.port }
+        );
+        self.queue(id, op::OP_ZoneServerInfo, to_vec(&zsi));
+        if let Some(cle) = self.client(id).and_then(|c| c.cle) {
+            self.cle_set_online(cle, Status::Zoning);
+        }
+    }
+
+    /// TellClientZoneUnavailable
+    pub async fn tell_client_zone_unavailable(&mut self, id: u64) {
+        let zone = self.client(id).map_or(0, |c| c.zone_id);
+        let mut ua: ZoneUnavail_Struct = zeroed();
+        if let Some(n) = self.zone_name(zone) {
+            set_cstr(&mut ua.zonename, n);
+        }
+        self.queue(id, op::OP_ZoneUnavail, to_vec(&ua));
+        if let Some(c) = self.client_mut(id) {
+            c.zone_id = 0;
+            c.zone_waiting_for_bootup = 0;
+            c.enter_world_triggered = false;
+            c.autobootup_timeout.disable();
+        }
+        let acct = self.client_account_id(id);
+        let chars = self.db.characters_for_account(acct).await;
+        let set = match self.client_mut(id) {
+            Some(c) => {
+                c.sets.characters = chars;
+                c.sets.selected_set
+            }
+            None => return,
+        };
+        self.send_char_info(id, set).await;
+    }
+
+    /// ClientList::ZoneBootup: clients waiting for this zone enter, others waiting on it give up
+    /// (run from the main loop right after, because both need the database)
+    pub fn clients_zone_bootup(&mut self, zs: u32) {
+        let Some(z) = self.zone(zs) else { return };
+        let (zid, inst) = (z.zone_id, z.instance_id);
+        let ids: Vec<(u64, bool, u32)> = self
+            .clients
+            .iter()
+            .filter(|c| c.zone_waiting_for_bootup != 0)
+            .map(|c| {
+                (
+                    c.id,
+                    c.zone_id == zid && c.instance_id == inst,
+                    c.zone_waiting_for_bootup,
+                )
+            })
+            .collect();
+        for (id, ready, waiting) in ids {
+            if ready {
+                self.clients_pending_enter.push(id);
+            } else if waiting == zs {
+                self.clients_pending_unavail.push(id);
+            }
+        }
+    }
+
+    /// The deferred EnterWorld(false) / TellClientZoneUnavailable calls
+    pub async fn clients_pending(&mut self) {
+        for id in std::mem::take(&mut self.clients_pending_enter) {
+            self.client_enter_world(id, false).await;
+        }
+        for id in std::mem::take(&mut self.clients_pending_unavail) {
+            self.tell_client_zone_unavailable(id).await;
+        }
+    }
+
+    pub fn find_client_by_account_id(&self, account_id: u32) -> Option<u64> {
+        self.clients
+            .iter()
+            .find(|c| c.cle.and_then(|x| self.cle(x)).map_or(0, |x| x.account_id) == account_id)
+            .map(|c| c.id)
+    }
+
+    // ---- character sets (NMS) ----
+
+    async fn send_set_info_only(&mut self, id: u64) {
+        let Some(c) = self.client_mut(id) else { return };
+        let mut s = std::mem::take(&mut c.sets);
+        let info = self.character_set_info(&mut s).await;
+        if let Some(c) = self.client_mut(id) {
+            c.sets = s;
+        }
+        self.queue(id, op::OP_SendCharacterSets, info);
+    }
+
+    async fn handle_set_request(&mut self, id: u64, d: &[u8]) -> bool {
+        if d.len() != size::<CharacterSetRequest_Struct>() {
+            println!("[client] Error: Malformed OP_CharacterSetRequest");
+            return false;
+        }
+        let r: CharacterSetRequest_Struct = read_padded(d);
+        let Some(c) = self.client_mut(id) else {
+            return false;
+        };
+        let set = r.requested_set;
+        c.sets.selected_set = set;
+        if c.sets.meta.default_set != set {
+            c.sets.meta.default_set = set;
+            c.sets.default_set = set;
+        }
+        if r.update_default == 0 {
+            self.send_char_info(id, set).await;
+            return true;
+        }
+        self.send_set_info_only(id).await;
+        true
+    }
+
+    async fn handle_set_create(&mut self, id: u64, d: &[u8]) -> bool {
+        if d.len() != size::<CharacterSetCreateRequest_Struct>() {
+            println!("[client] Error: Malformed OP_CharacterSetCreateRequest");
+            return false;
+        }
+        let p: CharacterSetCreateRequest_Struct = read_padded(d);
+        let name = lossy(&cstr(&p.name));
+        let base = self.rules.i("Custom:BaseCharacterSets");
+        let Some(c) = self.client_mut(id) else {
+            return false;
+        };
+        let (set_id, s) = (p.set_id, &mut c.sets);
+        if set_id == 0 {
+            if s.sets.len() as u32 >= s.max_sets(base) || name.is_empty() {
+                return false;
+            }
+            let n = s.create_set(&name);
+            self.send_char_info(id, n.set_id).await;
+            return true;
+        }
+        if name.is_empty() {
+            if !s.delete_set(set_id) {
+                return false;
+            }
+            if set_id == s.selected_set
+                && let Some(f) = s.sets.first().map(|f| f.set_id)
+            {
+                s.selected_set = f;
+                s.default_set = f;
+                s.meta.default_set = f;
+            }
+            let sel = s.selected_set;
+            self.send_char_info(id, sel).await;
+            return true;
+        }
+        if s.rename_set(set_id, &name) {
+            let sel = s.selected_set;
+            self.send_char_info(id, sel).await;
+            return true;
+        }
+        false
+    }
+
+    async fn handle_set_move(&mut self, id: u64, d: &[u8]) -> bool {
+        if d.len() != size::<CharacterSetMoveRequest_Struct>() {
+            println!("[client] Error: Malformed OP_CharacterSetMoveRequest");
+            return false;
+        }
+        let p: CharacterSetMoveRequest_Struct = read_padded(d);
+        let name = lossy(&cstr(&p.character_name));
+        let Some(c) = self.client_mut(id) else {
+            return false;
+        };
+        let Some(cid) = c
+            .sets
+            .characters
+            .iter()
+            .find(|ch| ch.name == name)
+            .map(|ch| ch.id)
+        else {
+            println!("[client] Character [{name}] not found");
+            return false;
+        };
+        let set = p.set_id;
+        if p.assign_to_set != 0 {
+            c.sets.add_to_set(set, cid);
+        } else {
+            c.sets.members.retain(|m| !(m.1 == cid && m.0 == set));
+        }
+        let sel = c.sets.selected_set;
+        self.send_char_info(id, sel).await;
+        true
+    }
+
+    async fn handle_set_unlock(&mut self, id: u64, d: &[u8]) -> bool {
+        if d.len() != size::<CharacterSetUnlockRequest_Struct>() {
+            println!("[client] Error: Malformed OP_CharacterSetUnlockRequest");
+            return false;
+        }
+        let r: CharacterSetUnlockRequest_Struct = read_padded(d);
+        let q = r.quantity;
+        let acct = self.client_account_id(id);
+        let base_sets = self.rules.i("Custom:BaseCharacterSets");
+        let eom_sets = self.rules.i("Custom:EoMUnlockCharacterSets");
+        let eom_slots = self.rules.i("Custom:EoMUnlockCharacterSlots");
+        let set_cost = self.rules.i("Custom:EoMUnlockCharacterSetCost") as u32;
+        let slot_cost = self.rules.i("Custom:EoMUnlockCharacterSlotCost") as u32;
+        let Some(c) = self.client_mut(id) else {
+            return false;
+        };
+        let s = &mut c.sets;
+        // CharacterSetUnlockAction: CHARACTER_SET = 0, CHARACTER_SLOT = 1
+        let ok = match r.r#type {
+            0 => {
+                if s.max_sets(base_sets) >= MAX_CHARACTER_SETS
+                    || (eom_sets != -1 && s.available_set_unlocks(eom_sets, base_sets) < q)
+                    || s.eom_available < q.wrapping_mul(set_cost)
+                {
+                    false
+                } else {
+                    s.eom_available -= q.wrapping_mul(set_cost);
+                    s.meta.eom_sets = s.meta.eom_sets.wrapping_add(q);
+                    true
+                }
+            }
+            1 => {
+                if (eom_slots != -1 && s.available_slot_unlocks(eom_slots) < q)
+                    || s.eom_available < q.wrapping_mul(slot_cost)
+                {
+                    false
+                } else {
+                    s.eom_available -= q.wrapping_mul(slot_cost);
+                    s.meta.eom_slots = s.meta.eom_slots.wrapping_add(q);
+                    true
+                }
+            }
+            t => {
+                println!("[client] Account [{acct}] sent invalid unlock type [{t}]");
+                return false;
+            }
+        };
+        if ok {
+            let left = s.eom_available;
+            self.db
+                .set_account_alt_currency(acct, EOM_CURRENCY_ID, left)
+                .await;
+            self.send_set_info_only(id).await;
+        }
+        ok
+    }
+
+    /// ClientList::GetCLEIP: the per-IP limits (MaxClientsPerIP, exemptions)
+    pub async fn cl_check_ip_limits(&mut self, ip: u32) {
+        let exempt = self.rules.i("World:ExemptMaxClientsStatus");
+        let max = self.rules.i("World:MaxClientsPerIP");
+        let add_status = self.rules.i("World:AddMaxClientsStatus");
+        let add_max = self.rules.i("World:AddMaxClientsPerIP");
+        let disconnect_all = self.rules.b("World:IPLimitDisconnectAll");
+        let exemptions = self.rules.b("World:EnableIPExemptions");
+        let by_status = self.rules.b("World:MaxClientsSetByStatus");
+        let ip_s = long2ip(ip);
+        let mut count = 0;
+        let ids: Vec<u32> = self.cles.iter().map(|c| c.id).collect();
+        for cid in ids {
+            let Some(c) = self.cle(cid) else { continue };
+            if c.zone == crate::zones::ZONE_BAZAAR || c.zone == 0 || c.zone > 999 {
+                continue;
+            }
+            if c.ip != ip || !((c.admin as i32) < exempt || exempt < 0) {
+                continue;
+            }
+            count += 1;
+            let admin = c.admin as i32;
+            let over = if exemptions {
+                let ex = self.ip_exemption(&ip_s, max).await;
+                ex > 0 && count > ex
+            } else if max > 0 && count >= max {
+                if by_status {
+                    count > admin
+                } else if admin < add_status || add_status < 0 {
+                    true
+                } else {
+                    add_max > 0 && count >= add_max
+                }
+            } else {
+                false
+            };
+            if over {
+                if disconnect_all {
+                    self.disconnect_by_ip(ip);
+                    return;
+                }
+                self.cle_set_online(cid, Status::Offline);
+                self.cle_remove(cid);
+            }
+        }
+    }
+
+    /// GetIPExemption: the row's amount, else MaxClientsPerIP
+    async fn ip_exemption(&self, ip: &str, max: i32) -> i32 {
+        self.db
+            .rows(&format!(
+                "SELECT exemption_amount FROM {} WHERE `exemption_ip` = '{}'",
+                self.db.t("ip_exemptions"),
+                eq_db_repos::escape(ip)
+            ))
+            .await
+            .first()
+            .map_or(max, |r| eq_db_repos::Cells(r).i32(0, 0))
+    }
+
+    /// DisconnectByIP: kick the characters on it, drop their entries
+    fn disconnect_by_ip(&mut self, ip: u32) {
+        let ids: Vec<u32> = self
+            .cles
+            .iter()
+            .filter(|c| c.ip == ip)
+            .map(|c| c.id)
+            .collect();
+        for cid in ids {
+            if let Some(name) = self.cle(cid).map(|c| c.name.clone())
+                && !name.is_empty()
+            {
+                let mut k: ServerKickPlayer_Struct = zeroed();
+                set_cstr(&mut k.adminname, b"SessionLimit");
+                set_cstr(&mut k.name, &name);
+                k.adminrank = 255;
+                self.zones_send_all(ops::KickPlayer, &to_vec(&k));
+            }
+            self.cle_set_online(cid, Status::Offline);
+            self.cle_remove(cid);
+        }
+    }
+}

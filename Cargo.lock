@@ -340,6 +340,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "eq-map"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+]
+
+[[package]]
 name = "eq-rof2"
 version = "0.1.0"
 

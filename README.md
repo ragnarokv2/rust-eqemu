@@ -41,7 +41,7 @@ an EQEmu server folder with a reachable MariaDB:
 
 | Variable | What it is | Used by |
 |---|---|---|
-| `EQEMU_SERVER_DIR` | the server folder (`eqemu_config.json`, `login.json`, `shared/`) | database tests, the shared_memory comparison, `eqdb-gen` |
+| `EQEMU_SERVER_DIR` | the server folder (`eqemu_config.json`, `login.json`, `shared/`, `maps/`) | database tests, the shared_memory comparison, `eqdb-gen`, the `eq-map` oracle and real-file fuzz tests |
 | `EQEMU_CPP_DIR` | the C++ source tree the server was built from | the `eq-db-repos` header comparison |
 
 Database tests never write to real tables: they create `zz_*` copies with `CREATE TABLE ... LIKE`, use

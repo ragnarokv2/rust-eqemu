@@ -8,11 +8,10 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 
 | Component | C++ size | State |
 |---|---|---|
-| world | 23k lines | Next. Needs the RoF2 packet layer and the database layer. |
+| world | 23k lines | Next. The RoF2 packet layer and the database layer it needs are ported. |
 | zone (the game) | 350k lines | Not started. Includes the Perl (30k) and Lua (41k) quest engines. |
 | Perl quest engine | 30k lines + 4,106 quest files | No good Rust embedding: Perl quests need converting to Lua, or a C bridge. |
 | Lua quest engine | 41k lines + 3,997 quest files | Not started; `mlua` with LuaJIT is the planned route. |
-| RoF2 packet layer (`common/patches/rof2.cpp`) | about 6k of 68k patch lines | In progress (`C:\eqdev\rust-rof2`). |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
 | Database tables missing from the local schema | 41 C++ headers | Not generated: 26 `bot_*`, 12 `merc_*`, 3 `account_character_set*` (not in `peq`); `launcher` has no integer key (the C++ skips it too). The other 223 are ported (`crates/eq-db-repos`). |
 | Hand-written repository extensions | 71 files, 235 methods | 9 files / 29 methods ported (the tables the ports use); 62 files / about 206 methods remain. |
@@ -90,6 +89,26 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 - `bugs` and `login_server_admins` cannot be inserted with default values (the C++ fails the same way).
 - The existing ports (loginserver, ucs, queryserv, tools) still use their own hand-written SQL; switching
   them to this layer is not done.
+
+### RoF2 packet layer (`crates/eq-rof2`) - not live-tested
+- Ported from the public NMS-Release `common/patches/rof2.cpp` (with `rof2_ops.h`, `rof2_structs.h`,
+  `eq_packet_structs.h`, `emu_oplist.h`, `utils/patches/patch_RoF2.conf`). All 113 ENCODEs and 70 DECODEs,
+  `SerializeItem`, and the slot converters are ported. Struct layouts come from `zone.pdb`: 349 structs, with
+  sizes and 2,803 field offsets checked against an MSVC compile of the public headers.
+- Tested: 3,506 vectors recorded by a C++ oracle (the real rof2.cpp, linked against the server's
+  `common.lib`) match byte for byte; random and truncated input never panics.
+- Item packets carry `EQ::ItemInstance*` pointers, not bytes. The caller passes an `ItemResolver` in
+  `Context` that maps those pointer values to `ItemInstance`s. A Rust world or zone has to supply it.
+- Evolving items: the C++ sends 4 uninitialised stack bytes in `EvolvingItem_Struct`, and the Rust sends
+  zeros. The oracle generates no evolving items, so that path has no vectors.
+- `bool` fields of the emu structs are read and copied as `u8`. The vectors only use 0 and 1 (other values
+  are undefined behaviour in the C++).
+- `Context::now` stands in for `time(nullptr)` (OP_TaskDescription). The caller sets it, and the default is 0.
+- An opcode with no `patch_RoF2.conf` line gets wire opcode 0, which is what the C++ stream sends.
+- Not ported: `RoF2::Register` / `Reload` (stream identification and opcode-file reload) and the opcode
+  bypass. Those belong to the stream layer that world and zone will need.
+- Server forks: opcodes and handlers that a server fork adds live in that fork's own
+  extension crate, which registers them through `eq_rof2::register`. None of them are in this crate.
 
 ### shared crates
 - `eq-stream`: no XOR or compression encode passes (the loginserver and ucs use none; world/zone

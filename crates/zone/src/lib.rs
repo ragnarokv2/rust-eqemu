@@ -222,6 +222,13 @@ impl Server {
         }
     }
 
+    /// new Client(eqsi) + entity_list.AddClient: Client::Client counts it (numclients++), once.
+    pub fn client_new(&mut self, addr: std::net::SocketAddr) -> u16 {
+        let c = client::Client::new(addr, net::cpp_ip(&addr), &self.rules);
+        self.numclients += 1;
+        self.entity.add_client(c)
+    }
+
     /// The body of main.cpp's 32 ms loop_fn.
     pub async fn process(&mut self) {
         self.open_net().await;
@@ -234,11 +241,8 @@ impl Server {
             None => vec![],
         };
         for addr in identified {
-            let ip = net::cpp_ip(&addr);
             log!(Info, "New client from [{}]:[{}]", addr.ip(), addr.port());
-            let c = client::Client::new(addr, ip, &self.rules);
-            self.entity.add_client(c);
-            self.numclients += 1;
+            self.client_new(addr);
         }
         if self.world.connected() {
             self.world_was_connected = true;

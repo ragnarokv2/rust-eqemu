@@ -342,15 +342,10 @@ impl Server {
         }
         self.client_update_who(id, 2);
         self.client_save(id, 2).await;
-        let in_zone = self
-            .cl(id)
-            .is_some_and(|c| c.client_data_loaded || c.spawned);
         let Some(c) = self.entity.remove_client(id) else {
             return;
         };
-        if in_zone {
-            self.numclients = self.numclients.saturating_sub(1);
-        }
+        self.numclients = self.numclients.saturating_sub(1);
         if let Some(z) = self.zone.as_mut() {
             // RemoveAuth(GetName(), lskey)
             z.client_auth_list.retain(|a| {

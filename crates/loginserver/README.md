@@ -7,10 +7,14 @@ comments point at the C++ function that each piece ports.
 ## Run it in place of loginserver.exe
 
 ```
-cargo build --release
+cd C:\eqdev\rust-eqemu
+cargo build --release -p rust-login
 # stop loginserver.exe first: this binds the same ports
 target\release\rust-login.exe C:\eqdev\server
 ```
+
+This crate is part of the `rust-eqemu` workspace: the reliable-UDP stream (`proto.rs` below) is now the
+shared `eq-stream` crate and the servertalk framing is `eq-servertalk` (see the workspace README).
 
 The only argument is the server folder. It defaults to `C:\eqdev\server`. The binary reads
 `login.json`, `login_opcodes.conf`, `login_opcodes_sod.conf` and `login_opcodes_larion.conf` from
@@ -139,7 +143,9 @@ the writes:
 
 ## Tests
 
-`cargo test` runs 39 unit tests and 1 e2e test. `cargo clippy --all-targets` is clean.
+`cargo test -p rust-login` runs 22 unit tests and 1 e2e test. The 15 reliable-UDP tests and the 2 servertalk
+framing tests that used to be here moved with their code to `eq-stream` and `eq-servertalk`.
+`cargo clippy --workspace --all-targets` is clean.
 
 - **CRC**: the vectors come from a g++ build of EQEmu's real `common/net/crc32.cpp` (Strawberry
   g++, `-include cstdint`).

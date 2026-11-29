@@ -8,7 +8,7 @@ rewritten in Rust as a drop-in for `ucs.exe`. The C++ under `ucs/` (EQEmu main, 
 Stop `ucs.exe` first (both bind UDP `server.ucs.port`, 7778 here), then:
 
 ```
-C:\eqdev\rust-ucs\target\release\rust-ucs.exe --config C:\eqdev\server\eqemu_config.json
+C:\eqdev\rust-eqemu\target\release\rust-ucs.exe --config C:\eqdev\server\eqemu_config.json
 ```
 
 Optional: `--opcodes <file>`. By default the C++ path `<server dir>/<files.mail_opcodes>` is used; this
@@ -26,21 +26,20 @@ variable or `default`), expires mail, loads chat channels, reserved names and th
 | `src/ucs.rs` | `clientlist.cpp`, `chatchannel.cpp`, the packet writers of `database.cpp` (sans-IO core) |
 | `src/db.rs` | `database.cpp` queries, rule loading |
 | `src/main.rs` | `ucs.cpp` main loop, `Clientlist::Process`, `worldserver.cpp` dispatch, config, opcode file |
-| `src/servertalk.rs` | `servertalk_client_connection.cpp` (non-legacy framing, downgrade handshake, reconnect) |
-| `src/proto.rs` | `reliable_stream_connection.cpp` (copied, see below) |
+| `src/servertalk.rs` | `servertalk_client_connection.cpp` (the world link and reconnect; framing and handshake are the shared `eq-servertalk` crate) |
+| `../eq-stream` | `reliable_stream_connection.cpp` (shared with the loginserver, see below) |
 | `src/text.rs` | std::string / `Strings::` semantics over bytes, saylink conversions |
 | `src/rules.rs` | the rules ucs reads, with `ruletypes.h` defaults |
 | `src/itest.rs` | end-to-end test |
 
-## proto.rs provenance
+## The stream (eq-stream)
 
-Copied from `C:\eqdev\rust-login\src\proto.rs` (uncommitted in that repo; file mtime 2026-11-29 14:38,
-sha256 `9a08a0db698261560bf2f0f82d9965d232a2f95d3a4518e0b70695054839a938`). Changes:
+ucs used to carry a copy of the loginserver's `proto.rs` (sha256 `9a08a0db...a938`). That copy is now the
+shared `eq-stream` crate; what ucs changed is passed as `eq_stream::Opts`:
 
-- resend delay / factor / min / max and the stale timeout are a runtime `Opts`
+- resend delay / factor / min / max and the stale timeout
   (ucs sets them from `Network:*` rules and `stale_connection_ms = 600000`, as `Clientlist::Clientlist` does);
-- the fragment total cap is 64 KiB instead of 1 MiB;
-- `new_client` is test-only (the fake client uses it).
+- `max_fragment_total: 64 * 1024` (the loginserver keeps the 1 MiB default).
 
 ## Implemented
 

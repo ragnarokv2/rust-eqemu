@@ -50,8 +50,9 @@ The SQL is built as text, exactly as the C++ repositories build it (`Strings::Es
 ## Run it in place of queryserv.exe
 
 ```
-cargo build --release
-C:\eqdev\rust-queryserv\target\release\rust-queryserv.exe C:\eqdev\server
+cd C:\eqdev\rust-eqemu
+cargo build --release -p rust-queryserv
+C:\eqdev\rust-eqemu\target\release\rust-queryserv.exe C:\eqdev\server
 ```
 
 The argument is the server directory or the `eqemu_config.json` path. It defaults to `C:\eqdev\server`.
@@ -66,5 +67,7 @@ overrides exist only under `cfg(test)`.
 
 ## Borrowed code
 
-The servertalk framing (`FrameReader`, `frame`, `message`, `parse_message`, `parse_handshake`) and the
-scratch-table test harness pattern were copied from `C:\eqdev\rust-login\src\world.rs` and `src\db.rs`.
+The servertalk framing (`FrameReader`, `frame`, `message`, `parse_message`, `parse_handshake`), first copied
+from the loginserver, is now the shared `eq-servertalk` crate (re-exported by `src/wire.rs`), together with
+the handshake credential check and the socket writer task. The scratch-table test harness pattern was copied
+from the loginserver's `src/db.rs` and stays here.

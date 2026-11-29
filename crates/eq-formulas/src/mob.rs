@@ -1,0 +1,329 @@
+//! The inputs a formula reads from a mob: the values of its getters (`GetLevel()`, `GetSTR()`, ...) and
+//! its three `StatBonuses` (zone/common.h). The zone fills one of these from its entity; the formulas
+//! never reach back into the zone.
+
+use crate::input::input_struct;
+
+/// `EQ::skills::SkillCount`
+pub const SKILL_COUNT: usize = 78;
+/// `EQ::skills::HIGHEST_SKILL`; bonus arrays have `HIGHEST_SKILL + 2` slots, the last one is "all skills".
+pub const HIGHEST_SKILL: usize = 77;
+/// The "all skills" slot of a bonus array (`HIGHEST_SKILL + 1`).
+pub const ALL_SKILLS: usize = HIGHEST_SKILL + 1;
+const SK: usize = HIGHEST_SKILL + 2;
+
+/// `EQ::skills::SkillType` values (common/skills.h) the formulas name.
+pub mod skill {
+    pub const ONE_HAND_BLUNT: usize = 0;
+    pub const ONE_HAND_SLASHING: usize = 1;
+    pub const TWO_HAND_BLUNT: usize = 2;
+    pub const TWO_HAND_SLASHING: usize = 3;
+    pub const ARCHERY: usize = 7;
+    pub const BLOCK: usize = 11;
+    pub const DEFENSE: usize = 15;
+    pub const DODGE: usize = 19;
+    pub const DOUBLE_ATTACK: usize = 20;
+    pub const DUAL_WIELD: usize = 22;
+    pub const HAND_TO_HAND: usize = 28;
+    pub const OFFENSE: usize = 33;
+    pub const PARRY: usize = 34;
+    pub const ONE_HAND_PIERCING: usize = 36;
+    pub const RIPOSTE: usize = 37;
+    pub const THROWING: usize = 51;
+    pub const FRENZY: usize = 74;
+    pub const TRIPLE_ATTACK: usize = 76;
+    pub const TWO_HAND_PIERCING: usize = 77;
+}
+
+/// `Class::` ids (common/classes.h).
+pub mod class {
+    pub const NONE: u8 = 0;
+    pub const WARRIOR: u8 = 1;
+    pub const CLERIC: u8 = 2;
+    pub const PALADIN: u8 = 3;
+    pub const RANGER: u8 = 4;
+    pub const SHADOW_KNIGHT: u8 = 5;
+    pub const DRUID: u8 = 6;
+    pub const MONK: u8 = 7;
+    pub const BARD: u8 = 8;
+    pub const ROGUE: u8 = 9;
+    pub const SHAMAN: u8 = 10;
+    pub const NECROMANCER: u8 = 11;
+    pub const WIZARD: u8 = 12;
+    pub const MAGICIAN: u8 = 13;
+    pub const ENCHANTER: u8 = 14;
+    pub const BEASTLORD: u8 = 15;
+    pub const BERSERKER: u8 = 16;
+}
+
+/// `SpecialAbility::` ids (common/emu_constants.h).
+pub mod special {
+    pub const STUN_IMMUNITY: usize = 15;
+    pub const MAGIC_IMMUNITY: usize = 20;
+    pub const CASTING_FROM_RANGE_IMMUNITY: usize = 26;
+    pub const CASTING_RESIST_DIFFICULTY: usize = 43;
+    pub const COUNTER_AVOID_DAMAGE: usize = 44;
+    pub const MODIFY_AVOID_DAMAGE: usize = 51;
+    /// `SpecialAbility::Max`
+    pub const MAX: usize = 58;
+    /// `SpecialAbility::MaxParameters`
+    pub const MAX_PARAMETERS: usize = 9;
+}
+
+input_struct! {
+    /// `StatBonuses` (zone/common.h): the fields the ported formulas read, same types.
+    pub struct StatBonuses {
+        "AC" ac: i32 = 0,
+        "ATK" atk: i32 = 0,
+        "HeroicDEX" heroic_dex: i32 = 0,
+        "HeroicAGI" heroic_agi: i32 = 0,
+        "haste" haste: i32 = 0,
+        "hastetype2" hastetype2: i32 = 0,
+        "hastetype3" hastetype3: i32 = 0,
+        "inhibitmelee" inhibitmelee: i32 = 0,
+        "increase_archery" increase_archery: i32 = 0,
+        "StrikeThrough" strike_through: i32 = 0,
+        "CriticalHitChance" critical_hit_chance: [i32; SK] = [0; SK],
+        "CrippBlowChance" cripp_blow_chance: i32 = 0,
+        "AvoidMeleeChance" avoid_melee_chance: i32 = 0,
+        "AvoidMeleeChanceEffect" avoid_melee_chance_effect: i32 = 0,
+        "RiposteChance" riposte_chance: i32 = 0,
+        "DodgeChance" dodge_chance: i32 = 0,
+        "ParryChance" parry_chance: i32 = 0,
+        "DualWieldChance" dual_wield_chance: i32 = 0,
+        "DoubleAttackChance" double_attack_chance: i32 = 0,
+        "TripleAttackChance" triple_attack_chance: i32 = 0,
+        "ResistSpellChance" resist_spell_chance: i32 = 0,
+        "ResistFearChance" resist_fear_chance: i32 = 0,
+        "Fearless" fearless: bool = false,
+        "HitChance" hit_chance: i32 = 0,
+        "HitChanceEffect" hit_chance_effect: [i32; SK] = [0; SK],
+        "Accuracy" accuracy: [i32; SK] = [0; SK],
+        "CritDmgMod" crit_dmg_mod: [i32; SK] = [0; SK],
+        "CritDmgModNoStack" crit_dmg_mod_no_stack: [i32; SK] = [0; SK],
+        "TwoHandBluntBlock" two_hand_blunt_block: i32 = 0,
+        "IncreaseBlockChance" increase_block_chance: i32 = 0,
+        "ShieldBlock" shield_block: i32 = 0,
+        "BlockBehind" block_behind: i32 = 0,
+        "BerserkSPA" berserk_spa: bool = false,
+        "Attack_Accuracy_Max_Percent" attack_accuracy_max_percent: i32 = 0,
+        "AC_Mitigation_Max_Percent" ac_mitigation_max_percent: i32 = 0,
+        "AC_Avoidance_Max_Percent" ac_avoidance_max_percent: i32 = 0,
+        "GiveDoubleAttack" give_double_attack: u32 = 0,
+        /// `[SLAYUNDEAD_DMG_MOD, SLAYUNDEAD_RATE_MOD]`
+        "SlayUndead" slay_undead: [i32; 2] = [0; 2],
+        "CombatStability" combat_stability: i32 = 0,
+        "Ambidexterity" ambidexterity: i32 = 0,
+        "OffhandRiposteFail" offhand_riposte_fail: i32 = 0,
+        /// `[FINISHING_EFFECT_PROC_CHANCE, FINISHING_EFFECT_DMG]`
+        "FinishingBlow" finishing_blow: [i32; 2] = [0; 2],
+        /// `[FINISHING_EFFECT_LEVEL_MAX, FINISHING_BLOW_LEVEL_HP_RATIO]`
+        "FinishingBlowLvl" finishing_blow_lvl: [u32; 2] = [0; 2],
+        "IllusionPersistence" illusion_persistence: i32 = 0,
+        "Pet_Crit_Melee_Damage_Pct_Owner" pet_crit_melee_damage_pct_owner: i32 = 0,
+        "heroic_str_shield_ac" heroic_str_shield_ac: i32 = 0,
+        "heroic_agi_avoidance" heroic_agi_avoidance: i32 = 0,
+    }
+}
+
+input_struct! {
+    /// The equipped shield as ACSum reads it (`GetItemRecommendedLevel(true)`, `GetItemArmorClass(true)`).
+    pub struct ShieldItem {
+        "rec_level" rec_level: i32 = 0,
+        "ac" ac: i32 = 0,
+    }
+}
+
+input_struct! {
+    /// One mob as the formulas see it. Values are what the zone's getters return for it.
+    pub struct Mob {
+        "level" level: u8 = 1,
+        "class_" class: u8 = 1,
+        /// `m_pp.classes`, the NMS multiclass bitmask (read when `Custom:MulticlassingEnabled`).
+        "pp_classes" pp_classes: u32 = 0,
+        "race" race: u16 = 1,
+        "bodytype" bodytype: u8 = 1,
+        "is_client" is_client: bool = false,
+        "is_npc" is_npc: bool = false,
+        "is_bot" is_bot: bool = false,
+        "is_merc" is_merc: bool = false,
+        "is_pet" is_pet: bool = false,
+        "is_temp_pet" is_temp_pet: bool = false,
+        /// `IsPetOwnerClient()`
+        "pet_owner_client" pet_owner_client: bool = false,
+        /// `IsPetOwnerBot()`
+        "pet_owner_bot" pet_owner_bot: bool = false,
+        /// `GetSkill(n)`
+        "skill" skill: [u16; SKILL_COUNT + 1] = [0; SKILL_COUNT + 1],
+        /// `Client::HasSkill(n)`
+        "has_skill" has_skill: [bool; SKILL_COUNT + 1] = [false; SKILL_COUNT + 1],
+        "STR" str: i32 = 0,
+        "STA" sta: i32 = 0,
+        "DEX" dex: i32 = 0,
+        "AGI" agi: i32 = 0,
+        "INT" int: i32 = 0,
+        "WIS" wis: i32 = 0,
+        "CHA" cha: i32 = 0,
+        /// `GetATK()`
+        "ATK" atk: i32 = 0,
+        "heroic_str" heroic_str: i32 = 0,
+        "heroic_agi" heroic_agi: i32 = 0,
+        "heroic_dex" heroic_dex: i32 = 0,
+        "heroic_cha" heroic_cha: i32 = 0,
+        "intoxication" intoxication: i32 = 0,
+        "berserk" berserk: bool = false,
+        "sitting" sitting: bool = false,
+        "enraged" enraged: bool = false,
+        "m_has_riposted" has_riposted: bool = false,
+        /// `GetSpecialAbility(n)`
+        "special" special: [i32; special::MAX] = [0; special::MAX],
+        /// `GetSpecialAbilityParam(n, p)`
+        "special_param" special_param: [[i32; special::MAX_PARAMETERS]; special::MAX] = [[0; special::MAX_PARAMETERS]; special::MAX],
+        "accuracy_rating" accuracy_rating: i32 = 0,
+        "avoidance_rating" avoidance_rating: i32 = 0,
+        "mitigation_ac" mitigation_ac: i32 = 0,
+        "heroic_strikethrough" heroic_strikethrough: i32 = 0,
+        /// `GetAC()` (the NPC's own AC)
+        "AC" ac: i32 = 0,
+        /// `GetPetAvoidanceBonusFromOwner()`
+        "pet_avoidance_bonus" pet_avoidance_bonus: i32 = 0,
+        /// `GetPetACBonusFromOwner()`
+        "pet_ac_bonus" pet_ac_bonus: i32 = 0,
+        /// `GetPetATKBonusFromOwner()`
+        "pet_atk_bonus" pet_atk_bonus: i32 = 0,
+        "shield" shield: bool = false,
+        "two_hand_blunt" two_hand_blunt: bool = false,
+        "two_hander" two_hander: bool = false,
+        "hp_ratio" hp_ratio: f32 = 100.0,
+        "extra_haste" extra_haste: i32 = 0,
+        /// `Client::CalcCurrentWeight()`
+        "weight" weight: i32 = 0,
+        /// `NPC::GetSwarmOwner()`
+        "swarm_owner" swarm_owner: u16 = 0,
+        /// `BehindMob(defender)` as this mob sees it
+        "behind" behind: bool = false,
+        /// `TryAssassinate()` result
+        "assassinate_damage" assassinate_damage: i32 = 0,
+        "currently_fleeing" currently_fleeing: bool = false,
+        "has_shield_item" has_shield_item: bool = false,
+        "shield_item" shield_item: ShieldItem = ShieldItem::default(),
+        "itembonuses" itembonuses: StatBonuses = StatBonuses::default(),
+        "aabonuses" aabonuses: StatBonuses = StatBonuses::default(),
+        "spellbonuses" spellbonuses: StatBonuses = StatBonuses::default(),
+    }
+}
+
+/// `IsPlayerClass` (common/classes.cpp)
+pub fn is_player_class(class_id: u8) -> bool {
+    (class::WARRIOR..=class::BERSERKER).contains(&class_id)
+}
+
+/// `GetPlayerClassBit` (common/classes.cpp)
+pub fn player_class_bit(class_id: u8) -> u32 {
+    if is_player_class(class_id) {
+        1 << (class_id - 1)
+    } else {
+        0
+    }
+}
+
+impl Mob {
+    pub fn get_skill(&self, s: usize) -> i32 {
+        self.skill[s] as i32
+    }
+    pub fn is_of_client_bot(&self) -> bool {
+        self.is_client || self.is_bot
+    }
+    pub fn is_of_client_bot_merc(&self) -> bool {
+        self.is_client || self.is_bot || self.is_merc
+    }
+    pub fn is_pet_owner_of_client_bot(&self) -> bool {
+        self.pet_owner_client || self.pet_owner_bot
+    }
+    /// `GetSpecialAbility` (abilities out of range read 0)
+    pub fn special_ability(&self, a: usize) -> i32 {
+        self.special.get(a).copied().unwrap_or(0)
+    }
+
+    /// `Client::GetClassesBits` / `Mob::GetClassesBits` (NMS multiclass)
+    pub fn classes_bits(&self, r: &crate::Rules) -> u32 {
+        if self.is_client {
+            if r.custom_multiclassing_enabled {
+                self.pp_classes
+            } else {
+                player_class_bit(self.class)
+            }
+        } else if is_player_class(self.class) {
+            player_class_bit(self.class)
+        } else {
+            0
+        }
+    }
+    /// `Mob::HasClass` with the default bitmask
+    pub fn has_class(&self, r: &crate::Rules, c: u8) -> bool {
+        has_class_in(c, self.classes_bits(r))
+    }
+    /// `Mob::IsWarriorClass()` (any melee class in the bitmask)
+    pub fn is_warrior_class(&self, r: &crate::Rules) -> bool {
+        let bits = self.classes_bits(r);
+        [
+            class::WARRIOR,
+            class::PALADIN,
+            class::RANGER,
+            class::SHADOW_KNIGHT,
+            class::MONK,
+            class::BARD,
+            class::ROGUE,
+            class::BEASTLORD,
+            class::BERSERKER,
+        ]
+        .iter()
+        .any(|&c| has_class_in(c, bits))
+    }
+    /// `Mob::CanThisClassDoubleAttack`
+    pub fn can_this_class_double_attack(&self) -> bool {
+        if !self.is_client {
+            self.get_skill(skill::DOUBLE_ATTACK) > 0
+        } else if self.aabonuses.give_double_attack != 0
+            || self.itembonuses.give_double_attack != 0
+            || self.spellbonuses.give_double_attack != 0
+        {
+            true
+        } else {
+            self.has_skill[skill::DOUBLE_ATTACK]
+        }
+    }
+    fn can_this_class(&self, s: usize) -> bool {
+        if !self.is_client {
+            self.get_skill(s) > 0
+        } else {
+            self.has_skill[s]
+        }
+    }
+    /// `Mob::CanThisClassParry`
+    pub fn can_this_class_parry(&self) -> bool {
+        self.can_this_class(skill::PARRY)
+    }
+    /// `Mob::CanThisClassDodge`
+    pub fn can_this_class_dodge(&self) -> bool {
+        self.can_this_class(skill::DODGE)
+    }
+    /// `Mob::CanThisClassRiposte`
+    pub fn can_this_class_riposte(&self) -> bool {
+        self.can_this_class(skill::RIPOSTE)
+    }
+    /// `Mob::CanThisClassBlock`
+    pub fn can_this_class_block(&self) -> bool {
+        self.can_this_class(skill::BLOCK)
+    }
+}
+
+/// `Mob::HasClass(player_class, bitmask)` with an explicit bitmask
+pub fn has_class_in(player_class: u8, bitmask: u32) -> bool {
+    is_player_class(player_class) && player_class_bit(player_class) & bitmask != 0
+}
+
+/// The three bonus sets summed, as the C++ writes `itembonuses.X + aabonuses.X + spellbonuses.X`.
+pub(crate) fn sum3(m: &Mob, f: impl Fn(&StatBonuses) -> i32) -> i32 {
+    f(&m.itembonuses) + f(&m.aabonuses) + f(&m.spellbonuses)
+}

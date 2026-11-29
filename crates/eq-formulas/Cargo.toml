@@ -1,0 +1,9 @@
+[package]
+name = "eq-formulas"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "EQEmu zone game formulas (combat, spells, experience, faction, stats) as pure functions, checked against the C++"
+publish = false
+
+[dependencies]

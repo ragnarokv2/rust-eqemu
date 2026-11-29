@@ -1,0 +1,351 @@
+// Stand-in objects for the oracle. The formula functions are copied verbatim from the C++ tree
+// (extract.py); they compile against these classes, whose accessors return plain fields the harness
+// fills from generated inputs. Each accessor below is the one-line getter the zone code calls; where
+// the real getter is itself logic (GetClassesBits, HasClass, CanThisClass*), that logic is copied here
+// unchanged and named in the comment.
+#pragma once
+#define RULESYS_H_ // keep the real rule manager out; RuleB/RuleI/RuleR read g_rules below
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "common/types.h"
+
+struct Rules {
+#define RULE_INT(cat, rule, def, notes) int cat##_##rule = def;
+#define RULE_REAL(cat, rule, def, notes) float cat##_##rule = def;
+#define RULE_BOOL(cat, rule, def, notes) bool cat##_##rule = def;
+#include "common/ruletypes.h"
+};
+extern Rules g_rules;
+#define RuleI(cat, name) (g_rules.cat##_##name)
+#define RuleR(cat, name) (g_rules.cat##_##name)
+#define RuleB(cat, name) (g_rules.cat##_##name)
+
+#include "common/skills.h"
+#include "common/classes.h"
+#include "common/races.h"
+#include "common/data_verification.h"
+
+
+
+#define Log(...) ((void)0)
+#define LogCombat(...) ((void)0)
+#define LogCombatDetail(...) ((void)0)
+#define LogSpells(...) ((void)0)
+#define LogDebug(...) ((void)0)
+#define LogError(...) ((void)0)
+
+// EQ::Random with every Int/Real draw recorded, so the Rust side can replay the same stream.
+struct RecRandom {
+	std::mt19937 gen{12345};
+	std::string log;
+	int Int(int low, int high)
+	{
+		if (low > high)
+			std::swap(low, high);
+		int r = std::uniform_int_distribution<int>(low, high)(gen);
+		char b[64];
+		snprintf(b, sizeof b, " I %d %d %d", low, high, r);
+		log += b;
+		return r;
+	}
+	double Real(double low, double high)
+	{
+		if (low > high)
+			std::swap(low, high);
+		double r = std::uniform_real_distribution<double>(low, high)(gen);
+		uint64_t a, c, d;
+		memcpy(&a, &low, 8);
+		memcpy(&c, &high, 8);
+		memcpy(&d, &r, 8);
+		char b[96];
+		snprintf(b, sizeof b, " R %llx %llx %llx", (unsigned long long)a, (unsigned long long)c, (unsigned long long)d);
+		log += b;
+		return r;
+	}
+	// below: verbatim from common/random.h
+	bool Roll(const int required) { return Int(0, 99) < required; }
+	bool Roll(const double required) { return Real(0.0, 1.0) <= required; }
+	int Roll0(int max)
+	{
+		if (max - 1 > 0)
+			return Int(0, max - 1);
+		return 0;
+	}
+};
+// Client::CheckDoubleAttack looks up the Speed of the Knight AA rank through the zone.
+struct AARank {
+	int rank = 0;
+	int GetMaxLevel(void *) { return rank; }
+};
+struct Zone {
+	RecRandom random;
+	AARank sotk;
+	AARank *GetAlternateAdvancementAbility(int) { return &sotk; }
+};
+extern Zone *zone;
+
+#define DMG_BLOCKED -1
+#define DMG_PARRIED -2
+#define DMG_RIPOSTED -3
+#define DMG_DODGED -4
+#define DMG_INVULNERABLE -5
+#define CRITICAL_HIT_MSG 1
+#define CRIPPLING_STRIKE_MSG 2
+#define SLAY_UNDEAD_MSG 3
+#define DEADLY_STRIKE_MSG 4
+#define CLEAVING_BLOW_MSG 5
+
+namespace EQ { namespace invslot {
+constexpr int16 slotRange = 11, slotPrimary = 13, slotSecondary = 14;
+} }
+namespace SpecialAbility { // common/emu_constants.h
+constexpr int StunImmunity = 15, MagicImmunity = 20, CastingFromRangeImmunity = 26, CastingResistDifficulty = 43,
+	CounterAvoidDamage = 44, ModifyAvoidDamage = 51, Max = 58, MaxParameters = 9;
+}
+namespace SBIndex { // zone/common.h
+constexpr uint16 SLAYUNDEAD_DMG_MOD = 0, SLAYUNDEAD_RATE_MOD = 1, FINISHING_EFFECT_PROC_CHANCE = 0,
+	FINISHING_EFFECT_DMG = 1, FINISHING_EFFECT_LEVEL_MAX = 0, FINISHING_BLOW_LEVEL_HP_RATIO = 1;
+}
+namespace BodyType { // common/bodytypes.h
+constexpr uint8 Undead = 3, SummonedUndead = 8, Vampire = 12;
+}
+
+struct DamageTable { // zone/common.h
+	int32 max_extra;
+	int32 chance;
+	int32 minusfactor;
+};
+struct DamageHitInfo { // zone/common.h
+	int64 base_damage;
+	int64 min_damage;
+	int64 damage_done;
+	int offense;
+	int tohit;
+	int hand;
+	EQ::skills::SkillType skill;
+	int critical_type = 0;
+};
+struct ExtraAttackOptions { // zone/common.h (the fields the formulas read)
+	float armor_pen_percent = 0.0f;
+	int armor_pen_flat = 0;
+};
+
+constexpr int SK = EQ::skills::HIGHEST_SKILL + 2;
+struct StatBonuses { // zone/common.h, the fields the ported formulas read (same types)
+	int32 AC, ATK, HeroicDEX, HeroicAGI, haste, hastetype2, hastetype3, inhibitmelee, increase_archery;
+	int32 StrikeThrough, CriticalHitChance[SK], CrippBlowChance, AvoidMeleeChance, AvoidMeleeChanceEffect;
+	int32 RiposteChance, DodgeChance, ParryChance, DualWieldChance, DoubleAttackChance, TripleAttackChance;
+	int32 ResistSpellChance, ResistFearChance;
+	bool Fearless;
+	int32 HitChance, HitChanceEffect[SK], Accuracy[SK], CritDmgMod[SK], CritDmgModNoStack[SK];
+	int32 TwoHandBluntBlock, IncreaseBlockChance, ShieldBlock, BlockBehind;
+	bool BerserkSPA;
+	int32 Attack_Accuracy_Max_Percent, AC_Mitigation_Max_Percent, AC_Avoidance_Max_Percent;
+	uint32 GiveDoubleAttack;
+	int32 SlayUndead[2], CombatStability, Ambidexterity, OffhandRiposteFail, FinishingBlow[2];
+	uint32 FinishingBlowLvl[2];
+	int IllusionPersistence;
+	int32 Pet_Crit_Melee_Damage_Pct_Owner;
+	int32 heroic_str_shield_ac, heroic_agi_avoidance;
+};
+
+class Client;
+class NPC;
+class Mob {
+public:
+	// ---- inputs (getter results)
+	uint8 level = 1, class_ = 1, bodytype = 1;
+	uint32 pp_classes = 0; // Client m_pp.classes (NMS multiclass bitmask)
+	uint16 race = 1;
+	bool is_client = false, is_npc = false, is_bot = false, is_merc = false, is_pet = false, is_temp_pet = false;
+	bool pet_owner_client = false, pet_owner_bot = false;
+	uint16 skill[EQ::skills::SkillCount + 1] = {};
+	bool has_skill[EQ::skills::SkillCount + 1] = {}; // Client::HasSkill
+	int32 STR = 0, STA = 0, DEX = 0, AGI = 0, INT = 0, WIS = 0, CHA = 0, ATK = 0; // GetSTR() etc.
+	int32 heroic_str = 0, heroic_agi = 0, heroic_dex = 0, heroic_cha = 0; // GetHeroicSTR() etc.
+	int32 intoxication = 0;
+	bool berserk = false, sitting = false, enraged = false, m_has_riposted = false;
+	int special[SpecialAbility::Max] = {};
+	int special_param[SpecialAbility::Max][SpecialAbility::MaxParameters] = {};
+	int accuracy_rating = 0, avoidance_rating = 0, mitigation_ac = 0, heroic_strikethrough = 0;
+	int32 AC = 0; // GetAC()
+	int pet_avoidance_bonus = 0, pet_ac_bonus = 0, pet_atk_bonus = 0; // Get*BonusFromOwner()
+	bool shield = false, two_hand_blunt = false, two_hander = false; // Has*Equipped()
+	float hp_ratio = 100.0f;
+	int extra_haste = 0;
+	int32 weight = 0; // Client::CalcCurrentWeight()
+	int32 CalcCurrentWeight() { return weight; }
+	bool has_owner = false;
+	uint8 owner_level = 0;
+	StatBonuses itembonuses = {}, aabonuses = {}, spellbonuses = {};
+	// TryCriticalHit collaborators, fed by the harness
+	bool behind = false; // BehindMob(defender, ...)
+	int finishing_blow_ret = -1; // unused: TryFinishingBlow is copied verbatim
+	int assassinate_damage = 0; // TryAssassinate()
+	bool currently_fleeing = false;
+	int stunned_ms = -1; // Stun() records here
+	Mob *owner = nullptr; // GetOwner()
+	uint16 swarm_owner = 0; // NPC::GetSwarmOwner()
+	Mob *GetOwner() { return owner; }
+	uint16 GetSwarmOwner() { return swarm_owner; }
+	void TryPetCriticalHit(Mob *, DamageHitInfo &) { abort(); } // not ported: the harness never takes this branch
+	const char *GetCleanName() const { return ""; }
+
+	// ---- getters (zone/mob.h one-liners)
+	uint8 GetLevel() const { return level; }
+	uint8 GetClass() const { return class_; }
+	uint16 GetRace() const { return race; }
+	uint8 GetBodyType() const { return bodytype; }
+	uint16 GetSkill(EQ::skills::SkillType s) const { return skill[s]; }
+	int32 GetSTR() const { return STR; }
+	int32 GetSTA() const { return STA; }
+	int32 GetDEX() const { return DEX; }
+	int32 GetAGI() const { return AGI; }
+	int32 GetCHA() const { return CHA; }
+	int32 GetATK() const { return ATK; }
+	int32 GetAC() const { return AC; }
+	int32 GetHeroicSTR() const { return heroic_str; }
+	int32 GetHeroicAGI() const { return heroic_agi; }
+	int32 GetHeroicDEX() const { return heroic_dex; }
+	int32 GetHeroicCHA() const { return heroic_cha; }
+	int32 GetHeroicStrikethrough() const { return heroic_strikethrough; }
+	int GetMitigationAC() { return mitigation_ac; }
+	int32 GetIntoxication() const { return intoxication; }
+	bool IsBerserk() { return berserk; }
+	bool IsSitting() const { return sitting; }
+	bool IsEnraged() { return enraged; }
+	float GetHPRatio() const { return hp_ratio; }
+	bool IsClient() const { return is_client; }
+	bool IsNPC() const { return is_npc; }
+	bool IsBot() const { return is_bot; }
+	bool IsMerc() const { return is_merc; }
+	bool IsPet() const { return is_pet; }
+	bool IsTempPet() const { return is_temp_pet; }
+	bool IsOfClientBot() const { return is_client || is_bot; }
+	bool IsOfClientBotMerc() const { return is_client || is_bot || is_merc; }
+	bool IsPetOwnerOfClientBot() const { return pet_owner_client || pet_owner_bot; }
+	int GetSpecialAbility(int a) { return (a >= 0 && a < SpecialAbility::Max) ? special[a] : 0; }
+	int GetSpecialAbilityParam(int a, int p) { return special_param[a][p]; }
+	int GetAccuracyRating() const { return accuracy_rating; }
+	int GetAvoidanceRating() const { return avoidance_rating; }
+	int GetPetAvoidanceBonusFromOwner() { return pet_avoidance_bonus; }
+	int GetPetACBonusFromOwner() { return pet_ac_bonus; }
+	int GetPetATKBonusFromOwner() { return pet_atk_bonus; }
+	bool HasShieldEquipped() const { return shield; }
+	bool HasTwoHandBluntEquipped() const { return two_hand_blunt; }
+	bool HasTwoHanderEquipped() const { return two_hander; }
+	bool HasSkill(EQ::skills::SkillType s) const { return has_skill[s]; }
+	bool BehindMob(Mob *, float, float) { return behind; }
+	float GetX() const { return 0; }
+	float GetY() const { return 0; }
+	int TryAssassinate(Mob *, EQ::skills::SkillType) { return assassinate_damage; }
+	void Stun(int ms) { stunned_ms = ms; }
+	const char *GetName() const { return ""; }
+	void CheckIncreaseSkill(EQ::skills::SkillType, Mob *, int) {} // skill-up: not a formula
+	Client *CastToClient() { return reinterpret_cast<Client *>(this); }
+	NPC *CastToNPC() { return reinterpret_cast<NPC *>(this); }
+	const Client *CastToClient() const { return reinterpret_cast<const Client *>(this); }
+
+	// verbatim from zone/client.cpp Client::GetClassesBits and zone/mob.cpp Mob::GetClassesBits
+	uint32 GetClassesBits() const
+	{
+		if (IsClient()) {
+			if (RuleB(Custom, MulticlassingEnabled)) {
+				return pp_classes;
+			} else {
+				return GetPlayerClassBit(class_);
+			}
+		} else {
+			if (IsPlayerClass(GetClass())) {
+				return GetPlayerClassBit(GetClass());
+			} else {
+				return 0;
+			}
+		}
+	}
+	bool HasClass(uint8 player_class, uint32 bitmask = 0) const;
+	bool IsWarriorClass(uint8 class_id = Class::None) const;
+	bool CanThisClassDoubleAttack() const;
+	bool CanThisClassParry() const;
+	bool CanThisClassDodge() const;
+	bool CanThisClassRiposte() const;
+	bool CanThisClassBlock() const;
+
+	// ---- copied verbatim (extract.py)
+	int compute_tohit(EQ::skills::SkillType skillinuse);
+	int GetTotalToHit(EQ::skills::SkillType skill, int chance_mod);
+	int compute_defense();
+	int GetTotalDefense();
+	bool CheckHitChance(Mob *other, DamageHitInfo &hit);
+	bool AvoidDamage(Mob *other, DamageHitInfo &hit);
+	int GetACSoftcap();
+	double GetSoftcapReturns();
+	int GetClassRaceACBonus();
+	int ACSum(bool skip_caps = false);
+	int GetBestMeleeSkill();
+	int offense(EQ::skills::SkillType skill);
+	double RollD20(int offense, int mitigation);
+	void MeleeMitigation(Mob *attacker, DamageHitInfo &hit, ExtraAttackOptions *opts = nullptr);
+	const DamageTable &GetDamageTable() const;
+	int GetMobFixedOffenseSkill();
+	int GetMobFixedWeaponSkill();
+	void ApplyDamageTable(DamageHitInfo &hit);
+	int GetBaseCriticalHitChance(EQ::skills::SkillType skill);
+	int GetCriticalChanceBonus(uint16 skill);
+	int16 GetCritDmgMod(uint16 skill, Mob *owner = nullptr);
+	int16 GetCrippBlowChance();
+	bool TryFinishingBlow(Mob *defender, int64 &damage);
+	void TryCriticalHit(Mob *defender, DamageHitInfo &hit, ExtraAttackOptions *opts = nullptr);
+	bool CheckDoubleAttack();
+	bool CheckDualWield();
+	int GetHaste();
+
+	// the shield AC path of ACSum needs the inventory; the harness feeds the item
+	struct Inst {
+		int rec_level, ac;
+		int GetItemRecommendedLevel(bool) const { return rec_level; }
+		int GetItemArmorClass(bool) const { return ac; }
+	};
+	bool has_shield_item = false;
+	Inst shield_item = {};
+	struct Inv {
+		Mob *m;
+		const Inst *GetItem(int) const { return m->has_shield_item ? &m->shield_item : nullptr; }
+	};
+	Inv GetInv() { return Inv{this}; }
+	Mob *CastToBot() { return this; }
+	const Inst *GetBotItem(int) { return has_shield_item ? &shield_item : nullptr; }
+	int CalcRecommendedLevelBonus(uint8 current_level, uint8 recommended_level, int base_stat);
+};
+
+class NPC : public Mob {};
+
+// messages are not formulas; the swarm-owner lookup returns what the harness set
+struct EntityList {
+	Mob *swarm_owner = nullptr;
+	template <class... A> void MessageCloseString(A...) {}
+	template <class... A> void FilteredMessageCloseString(A...) {}
+	Mob *GetMobID(uint16) { return swarm_owner; }
+};
+extern EntityList entity_list;
+namespace Chat { constexpr int Emote = 0, MeleeCrit = 0; }
+constexpr int FilterMeleeCrits = 0, STAGGERS = 0, FINISHING_BLOW = 0;
+
+class Client : public Mob {
+public:
+	int Haste = 0;
+	bool CheckDoubleAttack();
+	bool CheckTripleAttack();
+	bool CheckDualWield();
+	int CalcHaste();
+};
+

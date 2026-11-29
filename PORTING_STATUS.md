@@ -181,8 +181,7 @@ headers with `tools/check_structs.py`); rule defaults from the public `ruletypes
 - Kept C++ bugs: `LSBootUpdate(zone, true)` sends ServerOP_LSZoneBoot with instance 1 (boot timer and
   SendLSZones); `ServerOP_Motd` saves nothing (`SetRule("MOTD")` is not a rule); AcceptWorldEntrance
   falls through to ZoneToZone; BuyerMessaging falls into the unknown-opcode log; LFG matches' second
-  pass skips the match filter; LFP matches copy 384 of 432 member bytes; hard character delete also
-  deletes `guilds` and `instance_list_player` rows whose id equals the character id; char select
+  pass skips the match filter; LFP matches copy 384 of 432 member bytes; char select
   rewrites binds 1-3 from home whenever there are fewer than 5; tint `UseTint` is the top byte of the
   colour; the zone-not-found path moves the character to arena but keeps its zone id; the random-name
   loop draws a new length each test; `BootDynamics(0)` stops every zone and keeps the count;
@@ -506,7 +505,7 @@ zero when max HP is below 2; Rust returns 0 there.
 - ucs: mail status changes do not check ownership.
 - loginserver: password-hash upgrade is undone by a later save; the healthcheck never connects.
 - eqlaunch: a dead zone process can call into a deleted zone object.
-- world: hard character delete clears `guilds`/`instance_list_player` rows by the character id;
+- world: hard character delete clears `guilds`/`instance_list_player` rows by the character id (fixed in the port: a delete could remove an unrelated guild);
   ghosted launchers are freed while their connection stays registered; unbounded `strcpy`s of
   names from zone packets; GetAccountIDFromLSID pastes the loginserver name unescaped.
 - zone: ServerOP_KickPlayer with no name and no account id reads an uninitialized pointer;

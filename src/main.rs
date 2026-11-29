@@ -1,0 +1,821 @@
+//! Throwaway spike: EQEmu's loginserver in Rust. See README.md.
+//! main.rs is the event loop (main.cpp, client_manager.cpp, client.cpp, world_server*.cpp glue).
+
+mod auth;
+mod crypto;
+mod db;
+mod login;
+mod proto;
+mod web;
+mod world;
+
+use auth::{LoginOutcome, Opts, WorldReg};
+use login::{Creds, Opcodes, Version};
+use proto::Connection;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, UdpSocket};
+use tokio::sync::{mpsc, oneshot};
+
+/// EQ::JsonConfigFile semantics: a value of the wrong JSON type falls back to the default (jsoncpp throws).
+struct Config(Value);
+
+impl Config {
+    fn v(&self, s: &str, k: &str) -> Option<&Value> {
+        self.0.get(s)?.get(k)
+    }
+    fn int(&self, s: &str, k: &str, d: i64) -> i64 {
+        match self.v(s, k) {
+            Some(Value::Number(n)) => n.as_i64().unwrap_or(d),
+            Some(Value::Bool(b)) => *b as i64,
+            _ => d,
+        }
+    }
+    fn bool(&self, s: &str, k: &str, d: bool) -> bool {
+        match self.v(s, k) {
+            Some(Value::Bool(b)) => *b,
+            Some(Value::Number(n)) => n.as_f64().is_some_and(|x| x != 0.0),
+            _ => d,
+        }
+    }
+    fn str(&self, s: &str, k: &str, d: &str) -> String {
+        match self.v(s, k) {
+            Some(Value::String(x)) => x.clone(),
+            Some(Value::Number(n)) => n.to_string(),
+            Some(Value::Bool(b)) => b.to_string(),
+            _ => d.to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum CStatus {
+    NotSentSessionReady,
+    WaitingForLogin,
+    /// waiting for the DB task (C++ does this synchronously; packets stay queued meanwhile)
+    Checking,
+    CreatingAccount,
+    FailedToLogin,
+    LoggedIn,
+}
+
+struct Client {
+    conn: Connection,
+    port: usize,
+    status: CStatus,
+    base: [u8; 10],
+    account_id: u32,
+    account_name: String,
+    loginserver: String,
+    key: String,
+    play_seq: u32,
+    play_server: u32,
+}
+
+#[derive(Default)]
+struct WorldConn {
+    tx: Option<mpsc::UnboundedSender<Vec<u8>>>,
+    abort: Option<tokio::task::AbortHandle>,
+    peer_ip: String,
+    reader: world::FrameReader,
+    identified: bool,
+    logged_in: bool,
+    long_name: String,
+    short_name: String,
+    local_ip: String,
+    remote_ip: String,
+    reg: WorldReg,
+    status: i32,
+    players: i32,
+    zones: i32,
+}
+
+impl WorldConn {
+    fn send(&self, op: u16, data: &[u8]) {
+        if let Some(tx) = &self.tx {
+            let _ = tx.send(world::message(op, data));
+        }
+    }
+    fn disconnect(&mut self) {
+        self.tx = None;
+        if let Some(a) = self.abort.take() {
+            a.abort();
+        }
+    }
+}
+
+enum Ev {
+    Udp(usize, SocketAddr, Vec<u8>),
+    TcpOpen(u64, SocketAddr, mpsc::UnboundedSender<Vec<u8>>, tokio::task::AbortHandle),
+    TcpData(u64, Vec<u8>),
+    TcpClosed(u64),
+    LoginDone((usize, SocketAddr), LoginOutcome),
+    WorldRegistered(u64, WorldReg),
+    ApiServerList(oneshot::Sender<Value>),
+}
+
+struct Port {
+    sock: Arc<UdpSocket>,
+    version: Version,
+    ops: Opcodes,
+}
+
+struct Server {
+    ports: Vec<Port>,
+    clients: HashMap<(usize, SocketAddr), Client>,
+    worlds: BTreeMap<u64, WorldConn>,
+    db: db::Db,
+    opts: Opts,
+    show_player_count: bool,
+    display_expansions: bool,
+    max_expansions: i32,
+    allow_token_login: bool,
+    reject_duplicates: bool,
+    ev: mpsc::UnboundedSender<Ev>,
+}
+
+impl Server {
+    fn send_app(&mut self, key: (usize, SocketAddr), name: &str, payload: &[u8]) {
+        let op = self.ports[key.0].ops.op(name);
+        if let Some(c) = self.clients.get_mut(&key) {
+            c.conn.queue_packet(&login::app(op, payload), Instant::now());
+        }
+    }
+
+    fn flush_udp(&mut self) {
+        for ((port, addr), c) in self.clients.iter_mut() {
+            for d in c.conn.outgoing.drain(..) {
+                let _ = self.ports[*port].sock.try_send_to(&d, *addr);
+            }
+        }
+    }
+
+    fn on_udp(&mut self, port: usize, addr: SocketAddr, data: &[u8]) {
+        if data.len() < 2 {
+            return;
+        }
+        let now = Instant::now();
+        let key = (port, addr);
+        if let Some(c) = self.clients.get_mut(&key) {
+            c.conn.process_packet(data, now);
+        } else if data[0] == 0 && data[1] == proto::OP_SESSION_REQUEST {
+            let Some(mut conn) = Connection::new_server(data, rand::random(), now) else { return };
+            println!("[client] new {:?} session from {addr}", self.ports[port].version);
+            conn.process_packet(data, now);
+            self.clients.insert(
+                key,
+                Client {
+                    conn,
+                    port,
+                    status: CStatus::NotSentSessionReady,
+                    base: [0; 10],
+                    account_id: 0,
+                    account_name: String::new(),
+                    loginserver: String::new(),
+                    key: String::new(),
+                    play_seq: 0,
+                    play_server: 0,
+                },
+            );
+        } else if data[1] != proto::OP_OUT_OF_SESSION {
+            let _ = self.ports[port].sock.try_send_to(&proto::out_of_session(), addr);
+        }
+        self.process_client(key);
+    }
+
+    /// Client::Process: handle queued app packets unless a DB check is pending.
+    fn process_client(&mut self, key: (usize, SocketAddr)) {
+        loop {
+            let Some(c) = self.clients.get_mut(&key) else { return };
+            if c.status == CStatus::Checking {
+                return;
+            }
+            let Some(p) = c.conn.incoming.pop_front() else { return };
+            if c.status == CStatus::FailedToLogin || p.len() < 2 {
+                continue;
+            }
+            let op = u16::from_le_bytes([p[0], p[1]]);
+            let name = self.ports[key.0].ops.name(op).unwrap_or("").to_string();
+            self.on_app(key, &name, &p[2..]);
+        }
+    }
+
+    fn on_app(&mut self, key: (usize, SocketAddr), name: &str, payload: &[u8]) {
+        let size = payload.len() + 2; // EQApplicationPacket::Size()
+        let ip = key.1.ip().to_string();
+        let Some(c) = self.clients.get_mut(&key) else { return };
+        match name {
+            "OP_SessionReady" => {
+                if c.status != CStatus::NotSentSessionReady {
+                    println!("[client] session ready received again after already being received");
+                    return;
+                }
+                if size < 4 {
+                    return;
+                }
+                println!("[client] session ready from {ip}");
+                c.status = CStatus::WaitingForLogin;
+                self.send_app(key, "OP_ChatMessage", &login::handshake_reply());
+            }
+            "OP_Login" => {
+                if c.status != CStatus::WaitingForLogin {
+                    println!("[client] login received after already having logged in");
+                    return;
+                }
+                let (header, creds) = match login::parse_login(payload) {
+                    Ok(x) => x,
+                    Err(e) => return println!("[client] {e}"),
+                };
+                c.base = header;
+                match creds {
+                    Creds::Token => {
+                        // C++: token login is a TODO that always fails when allowed, and is ignored otherwise
+                        if self.allow_token_login {
+                            println!("[client] token login attempt (not implemented in C++ either), failing");
+                            self.send_failed_login(key);
+                        }
+                    }
+                    Creds::Password { user, pass } => {
+                        let (mut ls, mut user) = ("local".to_string(), user);
+                        let parts: Vec<&str> = user.split(':').collect();
+                        if parts.len() == 2 {
+                            (ls, user) = (parts[0].to_string(), parts[1].to_string());
+                        }
+                        if user == "healthcheckuser" {
+                            self.send_failed_login(key);
+                            return;
+                        }
+                        println!("[client] attempting password login user [{user}] loginserver [{ls}] from {ip}");
+                        c.status = CStatus::Checking;
+                        let (db, o, ev) = (self.db.clone(), self.opts.clone(), self.ev.clone());
+                        tokio::spawn(async move {
+                            let r = auth::password_login(&db, &o, &user, &pass, &ls, &ip).await;
+                            let _ = ev.send(Ev::LoginDone(key, r));
+                        });
+                    }
+                }
+            }
+            "OP_ServerListRequest" => {
+                if size < 4 {
+                    return println!("[client] server list request too small, discarding");
+                }
+                let seq = login::le32_lossy(payload, 0);
+                let version = self.ports[key.0].version;
+                let entries: Vec<_> = self
+                    .worlds
+                    .values()
+                    .filter(|w| w.identified && w.reg.authorized)
+                    .map(|w| {
+                        let local = w.peer_ip == ip || login::is_rfc1918(&ip);
+                        login::ServerEntry {
+                            ip: if local { w.local_ip.clone() } else { w.remote_ip.clone() },
+                            list_type: w.reg.list_type,
+                            id: w.reg.id,
+                            long_name: w.reg.long_name.clone(),
+                            status: w.status,
+                            zones: w.zones,
+                            players: w.players as u32,
+                        }
+                    })
+                    .collect();
+                println!("[client] server list sent to {ip} ({} servers)", entries.len());
+                let pkt = login::server_list(seq, &entries, version);
+                self.send_app(key, "OP_ServerListResponse", &pkt);
+            }
+            "OP_PlayEverquestRequest" => {
+                if size < 14 {
+                    return println!("[client] play received but it is too small, discarding");
+                }
+                if c.status != CStatus::LoggedIn {
+                    return println!("[client] play request when not logged in, discarding");
+                }
+                c.play_seq = login::le32_lossy(payload, 0);
+                c.play_server = login::le32_lossy(payload, 10);
+                println!("[client] play request from [{}] server [{}] sequence [{}]", c.account_name, c.play_server, c.play_seq);
+                let req = world::user_to_world_request(c.account_id, c.play_server, &c.loginserver);
+                let sid = c.play_server;
+                match self.worlds.values().find(|w| w.identified && w.reg.id == sid) {
+                    Some(w) => w.send(world::OP_USER_TO_WORLD_REQ, &req),
+                    None => println!("[client] user to world request for invalid server id {sid}"),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn send_failed_login(&mut self, key: (usize, SocketAddr)) {
+        let Some(c) = self.clients.get_mut(&key) else { return };
+        let h = login::base_header(i32::from_le_bytes([c.base[0], c.base[1], c.base[2], c.base[3]]), 0, c.base[5], [0; 4]);
+        c.status = CStatus::FailedToLogin;
+        let r = login::PlayerLoginReply { error_str_id: login::ERROR_BAD_CREDENTIALS, ..Default::default() };
+        self.send_app(key, "OP_LoginAccepted", &login::login_accepted(h, &r));
+    }
+
+    fn on_login_done(&mut self, key: (usize, SocketAddr), r: LoginOutcome) {
+        let Some(c) = self.clients.get_mut(&key) else { return };
+        c.status = CStatus::WaitingForLogin;
+        match r {
+            LoginOutcome::Failed => {
+                println!("[client] login failed from {}", key.1);
+                self.send_failed_login(key);
+            }
+            LoginOutcome::NoReply => c.status = CStatus::CreatingAccount,
+            LoginOutcome::Success(a) => {
+                println!("[client] login ok user [{}] id [{}] loginserver [{}]", a.account_name, a.id, a.source_loginserver);
+                // ClientManager::RemoveExistingClient
+                self.clients.retain(|k, o| {
+                    *k == key || !(o.account_id == a.id && o.loginserver == a.source_loginserver)
+                });
+                let Some(c) = self.clients.get_mut(&key) else { return };
+                c.key = login::random_key();
+                c.account_id = a.id;
+                c.account_name = a.account_name.clone();
+                c.loginserver = a.source_loginserver.clone();
+                let mut r = login::PlayerLoginReply {
+                    success: true,
+                    error_str_id: login::ERROR_NONE,
+                    lsid: a.id as i32,
+                    key: c.key.clone(),
+                    show_player_count: self.show_player_count,
+                    offer_min_days: 99,
+                    offer_min_views: -1,
+                    web_offer_min_days: 99,
+                    web_offer_min_views: -1,
+                };
+                let b = c.base;
+                let h = login::base_header(i32::from_le_bytes([b[0], b[1], b[2], b[3]]), 0, b[5], [b[6], b[7], b[8], b[9]]);
+                c.status = CStatus::LoggedIn;
+                if self.display_expansions {
+                    match self.ports[c.port].version {
+                        Version::Sod => {
+                            let e = login::expansion_packet(self.max_expansions);
+                            self.send_app(key, "OP_LoginExpansionPacketData", &e);
+                        }
+                        Version::Titanium => login::titanium_expansion_fields(&mut r, self.max_expansions),
+                        Version::Larion => {}
+                    }
+                }
+                self.send_app(key, "OP_LoginAccepted", &login::login_accepted(h, &r));
+            }
+        }
+        self.process_client(key);
+    }
+
+    fn on_tcp(&mut self, id: u64, data: &[u8]) {
+        let Some(w) = self.worlds.get_mut(&id) else { return };
+        let Ok(frames) = w.reader.push(data) else {
+            println!("[world] oversized servertalk frame, dropping connection");
+            return self.drop_world(id);
+        };
+        for (kind, p) in frames {
+            let Some(w) = self.worlds.get_mut(&id) else { return };
+            match kind {
+                world::CLIENT_HELLO => {
+                    if let Some(tx) = &w.tx {
+                        let _ = tx.send(world::server_hello());
+                    }
+                }
+                world::CLIENT_HANDSHAKE | world::CLIENT_DOWNGRADE_HANDSHAKE => match world::parse_handshake(&p) {
+                    // the loginserver's ServertalkServerOptions.credentials is never set, so it is ""
+                    Some((ident, cred)) if cred.is_empty() => {
+                        if ident == "World" {
+                            println!("[world] new world server connection from {}", w.peer_ip);
+                            w.identified = true;
+                        }
+                    }
+                    _ => {
+                        println!("[world] invalid servertalk handshake, dropping connection");
+                        return self.drop_world(id);
+                    }
+                },
+                world::MESSAGE if w.identified => {
+                    if let Some((op, d)) = world::parse_message(&p) {
+                        let d = d.to_vec();
+                        self.on_world_message(id, op, &d);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn on_world_message(&mut self, id: u64, op: u16, d: &[u8]) {
+        let Some(w) = self.worlds.get_mut(&id) else { return };
+        match op {
+            world::OP_NEW_LS_INFO => {
+                let Some(mut r) = world::parse_new_ls_info(d) else {
+                    return println!("[world] NewLSInfo too small, discarded");
+                };
+                println!(
+                    "[world] new world server info name [{}] shortname [{}] remote [{}] local [{}] account [{}] server_type [{}]",
+                    r.long_name, r.short_name, r.remote_ip, r.local_ip, r.account, r.process_type
+                );
+                if w.logged_in {
+                    return println!("[world] already marked as logged in, returning");
+                }
+                // HandleNewWorldserverValidation
+                let too_long = r.account.len() >= 30
+                    || r.password.len() >= 30
+                    || r.long_name.len() >= 200
+                    || r.short_name.len() >= 50
+                    || r.server_version.len() >= 64
+                    || r.protocol_version.len() >= 25
+                    || r.local_ip.len() > 125;
+                if too_long {
+                    return println!("[world] failed validation rules");
+                }
+                w.local_ip = if r.local_ip.is_empty() { "127.0.0.1".into() } else { r.local_ip.clone() };
+                w.remote_ip = if r.remote_ip.is_empty() || r.remote_ip.len() > 125 { w.peer_ip.clone() } else { r.remote_ip.clone() };
+                r.long_name = world::sanitize_world_name(&r.long_name);
+                w.long_name = r.long_name.clone();
+                w.short_name = r.short_name.clone();
+                w.logged_in = true;
+                w.reg.long_name = r.long_name.clone();
+                let (long, short) = (r.long_name.clone(), r.short_name.clone());
+                let remote = w.remote_ip.clone();
+                let dup: Vec<u64> = self
+                    .worlds
+                    .iter()
+                    .filter(|(k, o)| **k != id && o.identified && o.long_name == long && o.short_name == short)
+                    .map(|(k, _)| *k)
+                    .collect();
+                if !dup.is_empty() {
+                    if self.reject_duplicates {
+                        return println!("[world] tried to login but a server with that name already exists");
+                    }
+                    for k in dup {
+                        println!("[world] removing duplicate world server [{long}]");
+                        self.drop_world(k);
+                    }
+                }
+                let (db, o, ev) = (self.db.clone(), self.opts.clone(), self.ev.clone());
+                tokio::spawn(async move {
+                    let reg = auth::register_world(&db, &o, &r, &remote).await;
+                    let _ = ev.send(Ev::WorldRegistered(id, reg));
+                });
+            }
+            world::OP_LS_STATUS => {
+                if let Some((s, p, z)) = world::parse_status(d) {
+                    (w.status, w.players, w.zones) = (s, p, z);
+                }
+            }
+            world::OP_USER_TO_WORLD_RESP | world::OP_USER_TO_WORLD_RESP_LEG => {
+                let parsed = if op == world::OP_USER_TO_WORLD_RESP {
+                    world::parse_user_to_world_response(d)
+                } else {
+                    (d.len() >= 17).then(|| (u32::from_le_bytes([d[0], d[1], d[2], d[3]]), d[8] as i8, "local".to_string()))
+                };
+                let Some((acct, response, ls)) = parsed else {
+                    return println!("[world] UsertoWorldResp too small, discarded");
+                };
+                println!("[world] user to world response account [{acct}] response [{response}]");
+                let world_ip = w.peer_ip.clone();
+                let Some((&key, c)) = self.clients.iter().find(|(_, c)| c.account_id == acct && c.loginserver == ls) else {
+                    return println!("[world] user to world response for [{acct}] but the client is gone");
+                };
+                if response > 0 {
+                    let client_ip = key.1.ip().to_string();
+                    let local = client_ip == world_ip || login::is_rfc1918(&client_ip);
+                    let octets = match key.1.ip() {
+                        std::net::IpAddr::V4(v) => v.octets(),
+                        _ => [0; 4],
+                    };
+                    let auth = world::client_auth(c.account_id, &c.loginserver, &c.account_name, &c.key, octets, local);
+                    println!("[world] sending client auth for [{}] (local network {local})", c.account_name);
+                    if let Some(w) = self.worlds.get(&id) {
+                        w.send(world::OP_LS_CLIENT_AUTH, &auth);
+                    }
+                }
+                let pkt = login::play_response(c.play_seq, response, c.play_server);
+                println!("[client] play response sent to [{}]", c.account_name);
+                self.send_app(key, "OP_PlayEverquestResponse", &pkt);
+            }
+            world::OP_LS_ACCOUNT_UPDATE => {
+                if let Some((user, pass, email)) = world::parse_account_update(d)
+                    && w.reg.trusted
+                {
+                    let db = self.db.clone();
+                    tokio::spawn(async move { auth::account_update(&db, &user, &pass, &email).await });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn drop_world(&mut self, id: u64) {
+        if let Some(mut w) = self.worlds.remove(&id) {
+            if w.identified {
+                println!("[world] world server id [{}] [{}] disconnected, removing", w.reg.id, w.long_name);
+            }
+            w.disconnect();
+        }
+    }
+
+    fn api_server_list(&self) -> Value {
+        let rows: Vec<Value> = self
+            .worlds
+            .values()
+            .filter(|w| w.identified)
+            .map(|w| {
+                serde_json::json!({
+                    "server_long_name": w.reg.long_name, "server_short_name": w.short_name,
+                    "server_list_type_id": w.reg.list_type, "server_status": w.status, "zones_booted": w.zones,
+                    "local_ip": w.local_ip, "remote_ip": w.remote_ip, "players_online": w.players, "world_id": w.reg.id,
+                })
+            })
+            .collect();
+        Value::Array(rows)
+    }
+
+    fn tick(&mut self) {
+        let now = Instant::now();
+        let mut gone = vec![];
+        for (k, c) in self.clients.iter_mut() {
+            if !c.conn.tick(now) {
+                gone.push(*k);
+            }
+        }
+        self.flush_udp();
+        for k in gone {
+            if self.clients.remove(&k).is_some() {
+                println!("[client] {} disconnected, removing client", k.1);
+            }
+        }
+        let keys: Vec<_> = self.clients.keys().copied().collect();
+        for k in keys {
+            self.process_client(k);
+        }
+    }
+}
+
+async fn tcp_world(id: u64, stream: tokio::net::TcpStream, peer: SocketAddr, ev: mpsc::UnboundedSender<Ev>) {
+    let (mut rd, mut wr) = stream.into_split();
+    let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
+    tokio::spawn(async move {
+        while let Some(b) = rx.recv().await {
+            if wr.write_all(&b).await.is_err() {
+                break;
+            }
+        }
+    });
+    let ev2 = ev.clone();
+    let reader = tokio::spawn(async move {
+        let mut buf = vec![0u8; 16384];
+        loop {
+            match rd.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    let _ = ev2.send(Ev::TcpData(id, buf[..n].to_vec()));
+                }
+            }
+        }
+        let _ = ev2.send(Ev::TcpClosed(id));
+    });
+    let _ = ev.send(Ev::TcpOpen(id, peer, tx, reader.abort_handle()));
+}
+
+#[tokio::main]
+async fn main() {
+    let dir = std::env::args().nth(1).unwrap_or_else(|| r"C:\eqdev\server".into());
+    let read = |f: &str| std::fs::read_to_string(std::path::Path::new(&dir).join(f));
+    let cfg = match read("login.json").map(|t| serde_json::from_str(&t)) {
+        Ok(Ok(v)) => Config(v),
+        _ => {
+            eprintln!("cannot read {dir}/login.json");
+            std::process::exit(1);
+        }
+    };
+    let db = db::Db::connect(
+        &cfg.str("database", "host", "localhost"),
+        cfg.int("database", "port", 3306) as u16,
+        &cfg.str("database", "user", "root"),
+        &cfg.str("database", "password", ""),
+        &cfg.str("database", "db", "peq"),
+        db::Tables::real(),
+    );
+    let opts = Opts {
+        mode: cfg.int("security", "mode", 13) as i32,
+        auto_create: cfg.bool("account", "auto_create_accounts", true),
+        unregistered_allowed: cfg.bool("worldservers", "unregistered_allowed", true),
+        dev_test_bottom: cfg.bool("worldservers", "dev_test_servers_list_bottom", false),
+        special_bottom: cfg.bool("worldservers", "special_character_start_list_bottom", false),
+    };
+    println!(
+        "[config] security mode [{}] auto create [{}] unregistered allowed [{}] token login [{}]",
+        opts.mode,
+        opts.auto_create,
+        opts.unregistered_allowed,
+        cfg.bool("security", "allow_token_login", false)
+    );
+
+    let (ev_tx, mut ev_rx) = mpsc::unbounded_channel::<Ev>();
+    let mut ports = vec![];
+    let specs = [
+        (Version::Titanium, cfg.int("client_configuration", "titanium_port", 5998), "login_opcodes.conf"),
+        (Version::Sod, cfg.int("client_configuration", "sod_port", 5999), "login_opcodes_sod.conf"),
+        (Version::Larion, cfg.int("client_configuration", "larion_port", 15900), "login_opcodes_larion.conf"),
+    ];
+    for (i, (version, port, file)) in specs.iter().enumerate() {
+        // C++ writes a default opcode file when one is missing; we only read
+        let Ok(text) = read(file) else {
+            eprintln!("cannot load opcodes {dir}/{file}");
+            std::process::exit(1);
+        };
+        let sock = match UdpSocket::bind(("0.0.0.0", *port as u16)).await {
+            Ok(s) => Arc::new(s),
+            Err(e) => {
+                eprintln!("cannot bind UDP {port}: {e}");
+                std::process::exit(1);
+            }
+        };
+        println!("[net] {version:?} clients on UDP {port} ({file})");
+        let (s2, tx) = (sock.clone(), ev_tx.clone());
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 65536];
+            loop {
+                if let Ok((n, addr)) = s2.recv_from(&mut buf).await {
+                    let _ = tx.send(Ev::Udp(i, addr, buf[..n].to_vec()));
+                }
+            }
+        });
+        ports.push(Port { sock, version: *version, ops: Opcodes::parse(&text) });
+    }
+
+    let listen_port = cfg.int("general", "listen_port", 5998);
+    let listener = match TcpListener::bind(("0.0.0.0", listen_port as u16)).await {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("cannot bind TCP {listen_port}: {e}");
+            std::process::exit(1);
+        }
+    };
+    println!("[world] loginserver listening for world servers on TCP {listen_port}");
+    let tx = ev_tx.clone();
+    tokio::spawn(async move {
+        let mut next = 1u64;
+        while let Ok((s, peer)) = listener.accept().await {
+            tcp_world(next, s, peer, tx.clone()).await;
+            next += 1;
+        }
+    });
+
+    if cfg.bool("web_api", "enabled", true) {
+        let web_port = cfg.int("web_api", "port", 6000) as u16;
+        let tokens = match db.api_tokens().await {
+            Ok(t) => t.into_iter().map(|t| (t.token.clone(), t)).collect(),
+            Err(e) => {
+                println!("[api] could not load api tokens: {e}");
+                HashMap::new()
+            }
+        };
+        println!("[api] loaded [{}] API token(s); web API on port {web_port}", tokens.len());
+        let (sl_tx, mut sl_rx) = mpsc::unbounded_channel::<oneshot::Sender<Value>>();
+        let tx = ev_tx.clone();
+        tokio::spawn(async move {
+            while let Some(r) = sl_rx.recv().await {
+                let _ = tx.send(Ev::ApiServerList(r));
+            }
+        });
+        let api = Arc::new(web::Api {
+            db: db.clone(),
+            opts: opts.clone(),
+            tokens,
+            sod_port: cfg.int("client_configuration", "sod_port", 5999) as u16,
+            server_list: sl_tx,
+        });
+        match tokio::net::TcpListener::bind(("0.0.0.0", web_port)).await {
+            Ok(l) => {
+                tokio::spawn(async move {
+                    let _ = axum::serve(l, web::router(api)).await;
+                });
+            }
+            Err(e) => println!("[api] cannot bind web API port {web_port}: {e}"),
+        }
+    }
+
+    let mut s = Server {
+        ports,
+        clients: HashMap::new(),
+        worlds: BTreeMap::new(),
+        db,
+        opts,
+        show_player_count: cfg.bool("worldservers", "show_player_count", false),
+        display_expansions: cfg.bool("client_configuration", "display_expansions", false),
+        max_expansions: cfg.int("client_configuration", "max_expansions_mask", 67108863) as i32,
+        allow_token_login: cfg.bool("security", "allow_token_login", false),
+        reject_duplicates: cfg.bool("worldservers", "reject_duplicate_servers", false),
+        ev: ev_tx,
+    };
+    println!("[main] server started");
+    // the reliable stream manager ticks at 60 Hz
+    let mut tick = tokio::time::interval(Duration::from_micros(16_667));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tokio::select! {
+            _ = tick.tick() => s.tick(),
+            Some(e) = ev_rx.recv() => {
+                match e {
+                    Ev::Udp(p, a, d) => s.on_udp(p, a, &d),
+                    Ev::TcpOpen(id, peer, tx, abort) => {
+                        s.worlds.insert(id, WorldConn {
+                            tx: Some(tx), abort: Some(abort), peer_ip: peer.ip().to_string(), ..Default::default()
+                        });
+                    }
+                    Ev::TcpData(id, d) => s.on_tcp(id, &d),
+                    Ev::TcpClosed(id) => s.drop_world(id),
+                    Ev::LoginDone(k, r) => s.on_login_done(k, r),
+                    Ev::WorldRegistered(id, reg) => {
+                        if let Some(w) = s.worlds.get_mut(&id) {
+                            println!("[world] world registered id [{}] name [{}] authorized [{}]", reg.id, reg.long_name, reg.authorized);
+                            w.reg = reg;
+                        }
+                    }
+                    Ev::ApiServerList(r) => { let _ = r.send(s.api_server_list()); }
+                }
+                s.flush_udp();
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// PlayEverquestRequest -> UsertoWorldReq to world -> UsertoWorldResp -> ClientAuth + PlayEverquestResponse
+    #[tokio::test]
+    async fn play_request_round_trip_through_world() {
+        let sock = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let ops = Opcodes::parse(include_str!("../tests/sod_opcodes.conf"));
+        let (ev, _rx) = mpsc::unbounded_channel();
+        let opts = Opts { mode: 14, auto_create: false, unregistered_allowed: true, dev_test_bottom: false, special_bottom: false };
+        let db = db::Db::connect("127.0.0.1", 1, "x", "x", "x", db::Tables::real()); // never queried here
+        let mut s = Server {
+            ports: vec![Port { sock, version: Version::Sod, ops }],
+            clients: HashMap::new(),
+            worlds: BTreeMap::new(),
+            db,
+            opts,
+            show_player_count: false,
+            display_expansions: true,
+            max_expansions: 0,
+            allow_token_login: false,
+            reject_duplicates: false,
+            ev,
+        };
+        let (wtx, mut wrx) = mpsc::unbounded_channel();
+        let reg = WorldReg { authorized: true, id: 2, list_type: 3, long_name: "W".into(), ..Default::default() };
+        s.worlds.insert(1, WorldConn { tx: Some(wtx), peer_ip: "127.0.0.1".into(), identified: true, reg, ..Default::default() });
+        let addr: SocketAddr = "192.168.1.50:4000".parse().unwrap();
+        let key = (0, addr);
+        let mut req = proto::tests::session_request(1, 512);
+        let conn = Connection::new_server(&req, 9, Instant::now()).unwrap();
+        req.clear();
+        s.clients.insert(
+            key,
+            Client {
+                conn,
+                port: 0,
+                status: CStatus::LoggedIn,
+                base: [0; 10],
+                account_id: 7,
+                account_name: "bob".into(),
+                loginserver: "local".into(),
+                key: "ABCDEFGHIJ".into(),
+                play_seq: 0,
+                play_server: 0,
+            },
+        );
+        let mut play = 5u32.to_le_bytes().to_vec();
+        play.extend([0; 6]);
+        play.extend(2u32.to_le_bytes());
+        s.on_app(key, "OP_PlayEverquestRequest", &play);
+        let sent = wrx.try_recv().expect("UsertoWorldReq");
+        let (op, d) = world::parse_message(&sent[5..]).unwrap();
+        assert_eq!(op, world::OP_USER_TO_WORLD_REQ);
+        assert_eq!(d, &world::user_to_world_request(7, 2, "local")[..]);
+
+        let mut resp = 7u32.to_le_bytes().to_vec();
+        resp.extend(2u32.to_le_bytes());
+        resp.push(1);
+        resp.extend([0; 8]);
+        resp.extend(b"local");
+        resp.resize(81, 0);
+        s.on_world_message(1, world::OP_USER_TO_WORLD_RESP, &resp);
+        let auth = wrx.try_recv().expect("ClientAuth");
+        let (op, d) = world::parse_message(&auth[5..]).unwrap();
+        assert_eq!(op, world::OP_LS_CLIENT_AUTH);
+        assert_eq!(d, &world::client_auth(7, "local", "bob", "ABCDEFGHIJ", [192, 168, 1, 50], true)[..]);
+        // the play response is queued on the client's stream (opcode 0x0022, 20 byte payload)
+        let c = s.clients.get_mut(&key).unwrap();
+        c.conn.tick(Instant::now());
+        let d = c.conn.outgoing.pop().unwrap();
+        assert_eq!(&d[..4], &[0, 9, 0, 0]);
+        assert_eq!(&d[4..6], &0x22u16.to_le_bytes());
+        assert_eq!(&d[6..d.len() - 2], &login::play_response(5, 1, 2)[..]);
+    }
+}

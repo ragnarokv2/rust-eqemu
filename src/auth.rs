@@ -1,0 +1,379 @@
+//! The database-backed decisions from client.cpp, world_server.cpp and account_management.cpp.
+
+use crate::crypto::{self, MD5_LEN, MODE_ARGON2, MODE_SCRYPT, SHA1_LEN, SHA512_LEN};
+use crate::db::{Account, Admin, Db, World};
+use crate::world::NewLsInfo;
+
+#[derive(Clone)]
+pub struct Opts {
+    pub mode: i32,
+    pub auto_create: bool,
+    pub unregistered_allowed: bool,
+    pub dev_test_bottom: bool,
+    pub special_bottom: bool,
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+fn log_err<T>(what: &str, r: Result<T, mysql_async::Error>) -> Option<T> {
+    r.map_err(|e| println!("[db] {what} failed: {e}")).ok()
+}
+
+#[derive(Debug, PartialEq)]
+pub enum LoginOutcome {
+    Success(Account),
+    Failed,
+    /// auto-create insert failed: C++ returns without replying to the client
+    NoReply,
+}
+
+/// Which legacy modes a stored hash of this length could be (VerifyAndUpdateLoginHash / ValidateWorldServerAdminLogin).
+fn legacy_range(len: usize) -> Option<std::ops::RangeInclusive<i32>> {
+    match len {
+        MD5_LEN => Some(1..=4),
+        SHA1_LEN => Some(5..=8),
+        SHA512_LEN => Some(9..=12),
+        _ => None,
+    }
+}
+
+/// Client::HandleLogin from the account lookup on, plus AttemptLoginAccountCreation and the DB half of DoSuccessfulLogin.
+pub async fn password_login(db: &Db, o: &Opts, user: &str, pass: &str, loginserver: &str, client_ip: &str) -> LoginOutcome {
+    let found = log_err("account lookup", db.account_from_context(user, loginserver, "", 0).await).flatten();
+    let account = match found {
+        Some(a) => {
+            if !verify_and_update_login_hash(db, o, user, pass, &a).await {
+                return LoginOutcome::Failed;
+            }
+            a
+        }
+        None => {
+            // AttemptLoginAccountCreation (the LSPX branch is not ported)
+            if !(o.auto_create && loginserver == "local") {
+                return LoginOutcome::Failed;
+            }
+            println!("[login] CanAutoCreateAccounts enabled, attempting to create account [{user}]");
+            match create_account_from_context(db, user, pass, loginserver, "", 0).await {
+                Some(a) => a,
+                None => return LoginOutcome::NoReply,
+            }
+        }
+    };
+    let mut a = account;
+    a.last_ip_address = client_ip.to_string();
+    log_err("last_ip_address update", db.update_account(&a).await);
+    LoginOutcome::Success(a)
+}
+
+/// Client::VerifyAndUpdateLoginHash
+pub async fn verify_and_update_login_hash(db: &Db, o: &Opts, user: &str, pass: &str, a: &Account) -> bool {
+    let _ = user; // C++ hashes with the stored account_name, not the typed one
+    if crypto::verify(&a.account_name, pass, &a.account_password, o.mode) {
+        return true;
+    }
+    let mode = o.mode.max(MODE_ARGON2);
+    let mut insecure = 0;
+    if let Some(r) = legacy_range(a.account_password.len()) {
+        for i in r {
+            if i != mode && crypto::verify(&a.account_name, pass, &a.account_password, i) {
+                insecure = i;
+            }
+        }
+    }
+    if insecure == 0 {
+        return false;
+    }
+    println!(
+        "[login] updated insecure password user [{}] from mode [{}] to [{}]",
+        a.account_name,
+        crypto::mode_name(insecure),
+        crypto::mode_name(mode)
+    );
+    update_account_password(db, a.clone(), pass).await;
+    true
+}
+
+/// LoginAccountsRepository::UpdateAccountPassword (EncryptPasswordFromContext defaults to SCrypt whatever the config says)
+pub async fn update_account_password(db: &Db, mut a: Account, pass: &str) -> Option<Account> {
+    a.account_password = crypto::hash(&a.account_name, pass, MODE_SCRYPT);
+    let n = log_err("password update", db.update_account(&a).await)?;
+    (n > 0).then_some(a)
+}
+
+/// LoginAccountsRepository::CreateAccountFromContext
+pub async fn create_account_from_context(
+    db: &Db,
+    user: &str,
+    pass: &str,
+    loginserver: &str,
+    email: &str,
+    login_account_id: u32,
+) -> Option<Account> {
+    let mut a = Account::new_entity();
+    a.account_password = crypto::hash(user, pass, MODE_SCRYPT);
+    a.id = if login_account_id > 0 {
+        login_account_id
+    } else {
+        log_err("free id", db.free_account_id(loginserver).await).unwrap_or(0)
+    };
+    a.account_name = user.to_string();
+    a.account_email = if email.is_empty() { "local_creation".into() } else { email.to_string() };
+    a.source_loginserver = loginserver.to_string();
+    a.last_ip_address = "127.0.0.1".into();
+    a.last_login_date = now();
+    a.created_at = now();
+    log_err("account insert", db.insert_account(&a).await);
+    let check = log_err("account lookup", db.account_from_context(user, loginserver, email, login_account_id).await).flatten();
+    check.is_some().then(|| {
+        println!("[login] created account [{user}] id [{}] loginserver [{loginserver}]", a.id);
+        a
+    })
+}
+
+/// AccountManagement::CreateLoginServerAccount: id, -1 if it exists, 0 on failure.
+pub async fn create_login_server_account(db: &Db, user: &str, pass: &str, email: &str, ls: &str, id: u32) -> i64 {
+    let exists = log_err("account lookup", db.account_from_context(user, ls, email, id).await).flatten();
+    if exists.is_some() {
+        println!("[api] attempting to create login account for user [{user}] but already exists");
+        return -1;
+    }
+    create_account_from_context(db, user, pass, ls, email, id).await.map_or(0, |a| a.id as i64)
+}
+
+/// AccountManagement::CheckLoginserverUserCredentials
+pub async fn check_credentials(db: &Db, o: &Opts, user: &str, pass: &str) -> u32 {
+    let Some(a) = log_err("account lookup", db.account_from_context(user, "local", "", 0).await).flatten() else {
+        return 0;
+    };
+    if crypto::verify(user, pass, &a.account_password, o.mode) { a.id } else { 0 }
+}
+
+/// AccountManagement::UpdateLoginserverUserCredentials
+pub async fn update_credentials(db: &Db, user: &str, pass: &str, ls: &str) -> bool {
+    let Some(a) = log_err("account lookup", db.account_from_context(user, ls, "", 0).await).flatten() else {
+        return false;
+    };
+    update_account_password(db, a, pass).await;
+    println!("[api] account [{user}] source_loginserver [{ls}] credentials updated");
+    true
+}
+
+/// WorldServer::ValidateWorldServerAdminLogin
+pub async fn validate_admin(db: &Db, o: &Opts, user: &str, pass: &str, admin: &Admin) -> bool {
+    if crypto::verify(user, pass, &admin.account_password, o.mode) {
+        return true;
+    }
+    let mode = o.mode.max(MODE_ARGON2);
+    let mut insecure = 0;
+    if let Some(r) = legacy_range(admin.account_password.len()) {
+        for i in r {
+            if i != mode && crypto::verify(user, pass, &admin.account_password, i) {
+                insecure = i;
+            }
+        }
+    }
+    if insecure == 0 {
+        return false;
+    }
+    let mut a = admin.clone();
+    a.account_password = crypto::hash(user, pass, mode);
+    log_err("admin password update", db.update_admin(&a).await);
+    true
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WorldReg {
+    pub authorized: bool,
+    pub id: u32,
+    pub list_type: i32,
+    pub trusted: bool,
+    pub description: String,
+    pub long_name: String,
+}
+
+/// The DB part of WorldServer::HandleNewWorldserver (after validation, sanitizing and the duplicate check).
+pub async fn register_world(db: &Db, o: &Opts, r: &NewLsInfo, remote_ip: &str) -> WorldReg {
+    let mut reg = WorldReg { long_name: r.long_name.clone(), ..Default::default() };
+    let mut admin_id = 0;
+    if !r.account.is_empty() && !r.password.is_empty() {
+        let admin = log_err("admin lookup", db.admin_by_name(&r.account).await).flatten();
+        if let Some(admin) = admin
+            && admin.id > 0
+            && validate_admin(db, o, &r.account, &r.password, &admin).await
+        {
+            println!("[world] authenticated world admin [{}] ({}) for [{}]", r.account, admin.id, r.short_name);
+            admin_id = admin.id;
+            reg.authorized = true;
+        }
+    }
+    let found = log_err("world lookup", db.world_from_context(&r.long_name, &r.short_name, admin_id).await).flatten();
+    let mut world = match found {
+        None => {
+            if !o.unregistered_allowed {
+                println!("[world] [{}] is not registered, and unregistered servers are not allowed", r.long_name);
+                return reg;
+            }
+            println!("[world] server [{}] is not registered, handling as unregistered", r.long_name);
+            reg.authorized = true;
+            let w = World {
+                long_name: r.long_name.clone(),
+                short_name: r.short_name.clone(),
+                last_ip_address: remote_ip.to_string(),
+                login_server_list_type_id: 3,
+                last_login_date: now(),
+                ..Default::default()
+            };
+            let id = log_err("world insert", db.insert_world(&w).await).unwrap_or(0);
+            if id == 0 {
+                println!("[world] failed to auto-register world server [{}]", r.long_name);
+                return reg;
+            }
+            println!("[world] auto-registered world server [{}] with ID [{id}]", r.long_name);
+            // as in C++, this session keeps id 0 and the empty entity below (its UPDATE matches no row)
+            World::default()
+        }
+        Some(w) => {
+            reg.description = w.tag_description.clone();
+            reg.id = w.id;
+            reg.trusted = w.is_server_trusted != 0;
+            reg.list_type = w.login_server_list_type_id;
+            reg.authorized = true;
+            println!("[world] server ID [{}] long_name [{}] short_name [{}] authenticated", w.id, w.long_name, w.short_name);
+            w
+        }
+    };
+    world.last_login_date = now();
+    world.last_ip_address = remote_ip.to_string();
+    log_err("world update", db.update_world(&world).await);
+    reg.long_name = crate::world::format_world_name(&r.long_name, reg.list_type, o.dev_test_bottom, o.special_bottom);
+    reg
+}
+
+/// WorldServer::ProcessLSAccountUpdate (trusted worlds only; checked by the caller)
+pub async fn account_update(db: &Db, user: &str, pass: &str, email: &str) {
+    if let Some(mut a) = log_err("account lookup", db.account_from_context(user, "local", "", 0).await).flatten() {
+        a.account_email = email.to_string();
+        a.account_password = pass.to_string();
+        a.last_ip_address = "0.0.0.0".into();
+        log_err("account update", db.update_account(&a).await);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::scratch::with_scratch;
+    use mysql_async::prelude::*;
+
+    fn opts() -> Opts {
+        Opts { mode: 14, auto_create: true, unregistered_allowed: true, dev_test_bottom: false, special_bottom: false }
+    }
+
+    async fn stored(db: &Db, user: &str) -> Account {
+        db.account_from_context(user, "local", "", 0).await.unwrap().expect("row")
+    }
+
+    #[tokio::test]
+    async fn login_paths_against_scratch_tables() {
+        with_scratch(|db| async move {
+            let o = opts();
+            // auto create on first login, then the last_ip update
+            let LoginOutcome::Success(a) = password_login(&db, &o, "newbie", "pw1", "local", "10.1.2.3").await else {
+                panic!("auto create")
+            };
+            assert_eq!(a.id, 1);
+            let row = stored(&db, "newbie").await;
+            assert_eq!(row.last_ip_address, "10.1.2.3");
+            assert_eq!(row.account_email, "local_creation");
+            assert!(row.account_password.starts_with("$7$C6..../...."));
+            assert!(row.created_at > 0 && row.last_login_date > 0);
+            // correct and wrong password
+            assert!(matches!(password_login(&db, &o, "newbie", "pw1", "local", "10.9.9.9").await, LoginOutcome::Success(_)));
+            assert_eq!(stored(&db, "newbie").await.last_ip_address, "10.9.9.9");
+            assert_eq!(password_login(&db, &o, "newbie", "bad", "local", "1.1.1.1").await, LoginOutcome::Failed);
+            // auto create off, or a non-local loginserver: unknown accounts fail
+            let off = Opts { auto_create: false, ..o.clone() };
+            assert_eq!(password_login(&db, &off, "ghost", "x", "local", "1.1.1.1").await, LoginOutcome::Failed);
+            assert_eq!(password_login(&db, &o, "ghost", "x", "eqemu", "1.1.1.1").await, LoginOutcome::Failed);
+            // legacy md5 hash is accepted and upgraded to scrypt
+            let mut old = Account::new_entity();
+            old.id = 50;
+            old.account_name = "oldie".into();
+            old.account_password = crypto::hash("oldie", "pw", 3);
+            old.source_loginserver = "local".into();
+            old.last_login_date = 1_700_000_000;
+            db.insert_account(&old).await.unwrap();
+            assert!(matches!(password_login(&db, &o, "oldie", "pw", "local", "2.2.2.2").await, LoginOutcome::Success(_)));
+            // C++ quirk kept: DoSuccessfulLogin then UpdateOne's the account as loaded, writing the old hash back
+            let up = stored(&db, "oldie").await;
+            assert_eq!(up.account_password, old.account_password);
+            assert_eq!(up.last_ip_address, "2.2.2.2");
+            // the upgrade write itself (UpdateAccountPassword) stores scrypt
+            let upgraded = update_account_password(&db, up.clone(), "pw").await.unwrap();
+            assert!(stored(&db, "oldie").await.account_password.starts_with("$7$"));
+            assert!(crypto::verify("oldie", "pw", &upgraded.account_password, 14));
+            assert_eq!(up.last_login_date, 1_700_000_000, "C++ writes the loaded last_login_date back unchanged");
+            // next free id follows MAX(id)
+            assert_eq!(db.free_account_id("local").await.unwrap(), 51);
+            // account management used by the web API
+            assert_eq!(create_login_server_account(&db, "newbie", "x", "", "local", 0).await, -1);
+            assert_eq!(create_login_server_account(&db, "webby", "pw", "w@x", "local", 0).await, 51);
+            assert_eq!(check_credentials(&db, &o, "webby", "pw").await, 51);
+            assert_eq!(check_credentials(&db, &o, "webby", "no").await, 0);
+            assert!(update_credentials(&db, "webby", "pw2", "local").await);
+            assert_eq!(check_credentials(&db, &o, "webby", "pw2").await, 51);
+            assert!(!update_credentials(&db, "nobody", "pw2", "local").await);
+            // LSAccountUpdate writes the raw values
+            account_update(&db, "webby", "rawpw", "e@x").await;
+            let w = stored(&db, "webby").await;
+            assert_eq!((w.account_password.as_str(), w.account_email.as_str(), w.last_ip_address.as_str()), ("rawpw", "e@x", "0.0.0.0"));
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn world_registration_against_scratch_tables() {
+        with_scratch(|db| async move {
+            let o = opts();
+            let info = NewLsInfo { long_name: "My Dev".into(), short_name: "mydev".into(), ..Default::default() };
+            // unregistered: inserted, but this session stays id 0 (as C++)
+            let r = register_world(&db, &o, &info, "10.0.0.5").await;
+            assert!(r.authorized);
+            assert_eq!(r.id, 0);
+            let w = db.world_from_context("My Dev", "mydev", 0).await.unwrap().unwrap();
+            assert_eq!((w.last_ip_address.as_str(), w.login_server_list_type_id), ("10.0.0.5", 3));
+            // second time it is registered: id, list type, last ip updated
+            let r = register_world(&db, &o, &info, "10.0.0.6").await;
+            assert_eq!(r.id, w.id);
+            assert_eq!(r.list_type, 3);
+            assert_eq!(db.world_from_context("My Dev", "mydev", 0).await.unwrap().unwrap().last_ip_address, "10.0.0.6");
+            // dev/test option formats the name for registered standard servers
+            let o2 = Opts { dev_test_bottom: true, ..o.clone() };
+            assert_eq!(register_world(&db, &o2, &info, "x").await.long_name, "|D| My Dev");
+            // unregistered not allowed: rejected, nothing inserted
+            let strict = Opts { unregistered_allowed: false, ..o.clone() };
+            let other = NewLsInfo { long_name: "Other".into(), short_name: "o".into(), ..Default::default() };
+            assert!(!register_world(&db, &strict, &other, "x").await.authorized);
+            assert!(db.world_from_context("Other", "o", 0).await.unwrap().is_none());
+            // world admin with a legacy sha1 hash: authenticated and upgraded with the configured mode
+            let mut c = db.pool.get_conn().await.unwrap();
+            c.exec_drop(
+                format!("INSERT INTO {} (account_name, account_password, first_name, last_name, email, registration_date, registration_ip_address) VALUES ('wadmin', ?, '', '', '', NOW(), '')", db.t.admins),
+                (crypto::hash("wadmin", "apw", 5),),
+            )
+            .await
+            .unwrap();
+            let with_admin = NewLsInfo { account: "wadmin".into(), password: "apw".into(), ..other.clone() };
+            assert!(register_world(&db, &strict, &with_admin, "x").await.authorized);
+            let admin = db.admin_by_name("wadmin").await.unwrap().unwrap();
+            assert!(admin.account_password.starts_with("$7$"));
+            assert!(!validate_admin(&db, &o, "wadmin", "wrong", &admin).await);
+            // api tokens
+            c.query_drop(format!("INSERT INTO {} (token, can_read, can_write) VALUES ('t1', 1, 0)", db.t.tokens)).await.unwrap();
+            assert_eq!(db.api_tokens().await.unwrap()[0].token, "t1");
+        })
+        .await;
+    }
+}

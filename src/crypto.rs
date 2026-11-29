@@ -1,0 +1,201 @@
+//! loginserver/encryption.cpp: eqcrypt_block (DES-CBC, zero key/IV) and the password hash modes.
+
+use des::Des;
+use des::cipher::generic_array::GenericArray;
+use des::cipher::{BlockDecrypt, BlockEncrypt, KeyInit};
+use md5::Md5;
+use sha1::Sha1;
+use sha2::{Digest, Sha512};
+
+pub const MODE_ARGON2: i32 = 13;
+pub const MODE_SCRYPT: i32 = 14;
+pub const MD5_LEN: usize = 32;
+pub const SHA1_LEN: usize = 40;
+pub const SHA512_LEN: usize = 128;
+
+pub fn mode_name(mode: i32) -> &'static str {
+    const NAMES: [&str; 14] = [
+        "MD5", "MD5PassUser", "MD5UserPass", "MD5Triple", "SHA", "SHAPassUser", "SHAUserPass",
+        "SHATriple", "SHA512", "SHA512PassUser", "SHA512UserPass", "SHA512Triple", "Argon2", "SCrypt",
+    ];
+    usize::try_from(mode - 1).ok().and_then(|i| NAMES.get(i)).copied().unwrap_or("")
+}
+
+/// eqcrypt_block encrypt: a trailing partial block is zero padded.
+pub fn des_encrypt(input: &[u8]) -> Vec<u8> {
+    let cipher = Des::new(&GenericArray::from([0u8; 8]));
+    let mut buf = input.to_vec();
+    buf.resize(input.len().div_ceil(8) * 8, 0);
+    let mut prev = [0u8; 8];
+    for chunk in buf.chunks_mut(8) {
+        for (b, p) in chunk.iter_mut().zip(prev) {
+            *b ^= p;
+        }
+        let block = GenericArray::from_mut_slice(chunk);
+        cipher.encrypt_block(block);
+        prev.copy_from_slice(chunk);
+    }
+    buf
+}
+
+/// eqcrypt_block decrypt: None unless the input is a whole number of blocks.
+pub fn des_decrypt(input: &[u8]) -> Option<Vec<u8>> {
+    if !input.len().is_multiple_of(8) {
+        return None;
+    }
+    let cipher = Des::new(&GenericArray::from([0u8; 8]));
+    let mut out = input.to_vec();
+    let mut prev = [0u8; 8];
+    for (chunk, orig) in out.chunks_mut(8).zip(input.chunks(8)) {
+        cipher.decrypt_block(GenericArray::from_mut_slice(chunk));
+        for (b, p) in chunk.iter_mut().zip(prev) {
+            *b ^= p;
+        }
+        prev.copy_from_slice(orig);
+    }
+    Some(out)
+}
+
+fn hex(d: &[u8]) -> String {
+    d.iter().map(|b| format!("{b:02x}")).collect()
+}
+fn md5(s: &str) -> String {
+    hex(&Md5::digest(s.as_bytes()))
+}
+fn sha1(s: &str) -> String {
+    hex(&Sha1::digest(s.as_bytes()))
+}
+fn sha512(s: &str) -> String {
+    hex(&Sha512::digest(s.as_bytes()))
+}
+
+/// eqcrypt_hash. Modes 13/14 produce the same string formats as libsodium's crypto_pwhash_str
+/// (argon2id, OPSLIMIT/MEMLIMIT_INTERACTIVE) and crypto_pwhash_scryptsalsa208sha256_str ($7$, N=2^14 r=8 p=1).
+pub fn hash(user: &str, pass: &str, mode: i32) -> String {
+    match mode {
+        1 => md5(pass),
+        2 => md5(&format!("{pass}:{user}")),
+        3 => md5(&format!("{user}:{pass}")),
+        4 => md5(&(md5(user) + &md5(pass))),
+        5 => sha1(pass),
+        6 => sha1(&format!("{pass}:{user}")),
+        7 => sha1(&format!("{user}:{pass}")),
+        8 => sha1(&(sha1(user) + &sha1(pass))),
+        9 => sha512(pass),
+        10 => sha512(&format!("{pass}:{user}")),
+        11 => sha512(&format!("{user}:{pass}")),
+        12 => sha512(&(sha512(user) + &sha512(pass))),
+        MODE_ARGON2 => {
+            use argon2::password_hash::{PasswordHasher, SaltString};
+            let params = argon2::Params::new(65536, 2, 1, Some(32)).expect("static params");
+            let a = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
+            let salt: [u8; 16] = rand::random();
+            SaltString::encode_b64(&salt)
+                .and_then(|s| a.hash_password(pass.as_bytes(), &s).map(|h| h.to_string()))
+                .unwrap_or_default()
+        }
+        MODE_SCRYPT => {
+            use scrypt::password_hash::CustomizedPasswordHasher;
+            let salt: [u8; 32] = rand::random();
+            let params = scrypt::Params::new(14, 8, 1).expect("static params");
+            let h: Result<scrypt::mcf::PasswordHash, _> =
+                scrypt::Scrypt::default().hash_password_customized(pass.as_bytes(), &salt, None, None, params);
+            h.map(|h| h.to_string())
+                .unwrap_or_default()
+        }
+        _ => String::new(),
+    }
+}
+
+/// eqcrypt_verify_hash
+pub fn verify(user: &str, pass: &str, pwhash: &str, mode: i32) -> bool {
+    match mode {
+        MODE_ARGON2 => {
+            use argon2::password_hash::{PasswordHash, PasswordVerifier};
+            PasswordHash::new(pwhash)
+                .is_ok_and(|h| argon2::Argon2::default().verify_password(pass.as_bytes(), &h).is_ok())
+        }
+        MODE_SCRYPT => {
+            use scrypt::password_hash::PasswordVerifier;
+            let Ok(h) = scrypt::mcf::PasswordHashRef::new(pwhash) else { return false };
+            // shortcut: libsodium has no cap; we refuse N > 2^20 (1 GiB at r=8) rather than hang on a bad row.
+            if pwhash.as_bytes().get(3).is_none_or(|&c| c > b'I') {
+                return false;
+            }
+            scrypt::Scrypt::default().verify_password(pass.as_bytes(), h).is_ok()
+        }
+        _ => {
+            let h = hash(user, pass, mode);
+            // C++ compares "" == "" as a match for unknown modes too
+            h == pwhash
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn des_known_vectors() {
+        // classic DES vector: zero key, zero block
+        assert_eq!(des_encrypt(&[0; 8]), [0x8c, 0xa6, 0x4d, 0xe9, 0xc1, 0xb1, 0x23, 0xa7]);
+        // openssl enc -des-cbc -K 0 -iv 0 -nopad of "testuser\0secret12\0" zero padded to 24
+        let plain = b"testuser\0secret12\0";
+        let enc = des_encrypt(plain);
+        assert_eq!(
+            enc,
+            [
+                0x45, 0x51, 0x18, 0xb1, 0xa1, 0x49, 0x4e, 0x8e, 0x74, 0xe1, 0xce, 0xac, 0x5b, 0xfc,
+                0xe9, 0x88, 0x5a, 0x96, 0x26, 0xb6, 0xda, 0xf7, 0xde, 0x96
+            ]
+        );
+        let dec = des_decrypt(&enc).unwrap();
+        assert_eq!(&dec[..plain.len()], plain);
+        assert!(dec[plain.len()..].iter().all(|&b| b == 0));
+        assert!(des_decrypt(&enc[..7]).is_none());
+    }
+
+    #[test]
+    fn scrypt_verifies_libsodium_hash() {
+        // made with libsodium's crypto_pwhash_scryptsalsa208sha256_str (the server's libsodium.dll)
+        let h = "$7$C6..../....3zplS4NvcYBDISG7QT3ku/jC32gzmdA6ZwFTBRcw9R2$NQauy6rbcbHH1Sjl.Kdew.mRv3BRk6oIhcU85etUX66";
+        assert!(verify("x", "hunter2", h, MODE_SCRYPT));
+        assert!(!verify("x", "hunter3", h, MODE_SCRYPT));
+        assert!(!verify("x", "hunter2", "garbage", MODE_SCRYPT));
+        assert!(!verify("x", "hunter2", "$7$", MODE_SCRYPT));
+        assert!(!verify("x", "hunter2", "$7$z", MODE_SCRYPT));
+    }
+
+    #[test]
+    fn scrypt_hash_has_libsodium_shape_and_verifies() {
+        let h = hash("u", "pw", MODE_SCRYPT);
+        eprintln!("generated scrypt: {h}");
+        assert!(h.starts_with("$7$C6..../....") && h.len() == 101, "{h}");
+        assert!(verify("u", "pw", &h, MODE_SCRYPT));
+    }
+
+    #[test]
+    fn argon2_verifies_libsodium_hash() {
+        // made with libsodium's crypto_pwhash_str (OPSLIMIT/MEMLIMIT_INTERACTIVE)
+        let h = "$argon2id$v=19$m=65536,t=2,p=1$GC7K/Q487zot4wOP+f5f6g$qULZQ603c0eFz1fxHrPmbIVNE1BCXOOLLrx2ztofSAw";
+        assert!(verify("x", "hunter2", h, MODE_ARGON2));
+        assert!(!verify("x", "nope", h, MODE_ARGON2));
+        let mine = hash("x", "pw", MODE_ARGON2);
+        eprintln!("generated argon2: {mine}");
+        assert!(mine.starts_with("$argon2id$v=19$m=65536,t=2,p=1$"));
+        assert!(verify("x", "pw", &mine, MODE_ARGON2));
+    }
+
+    #[test]
+    fn legacy_modes() {
+        assert_eq!(hash("u", "p", 1), "83878c91171338902e0fe0fb97a8c47a");
+        assert_eq!(hash("u", "p", 3), md5("u:p"));
+        assert_eq!(hash("u", "p", 5).len(), SHA1_LEN);
+        assert_eq!(hash("u", "p", 9).len(), SHA512_LEN);
+        assert_eq!(hash("u", "p", 4), md5(&(md5("u") + &md5("p"))));
+        assert!(verify("u", "p", &hash("u", "p", 7), 7));
+        assert_eq!(mode_name(14), "SCrypt");
+        assert_eq!(mode_name(0), "");
+    }
+}

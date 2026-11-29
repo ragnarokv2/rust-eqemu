@@ -1,0 +1,5 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# pdbdump is its own workspace (it only regenerates crates/tools/src/layout.rs from zone.pdb)
+exclude = ["crates/tools/tools/pdbdump"]

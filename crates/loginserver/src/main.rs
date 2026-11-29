@@ -5,7 +5,7 @@ mod auth;
 mod crypto;
 mod db;
 mod login;
-mod proto;
+use eq_stream as proto;
 mod web;
 mod world;
 
@@ -163,7 +163,7 @@ impl Server {
         if let Some(c) = self.clients.get_mut(&key) {
             c.conn.process_packet(data, now);
         } else if data[0] == 0 && data[1] == proto::OP_SESSION_REQUEST {
-            let Some(mut conn) = Connection::new_server(data, rand::random(), now) else { return };
+            let Some(mut conn) = Connection::new_server(data, rand::random(), now, proto::Opts::default()) else { return };
             println!("[client] new {:?} session from {addr}", self.ports[port].version);
             conn.process_packet(data, now);
             self.clients.insert(
@@ -772,8 +772,8 @@ mod tests {
         s.worlds.insert(1, WorldConn { tx: Some(wtx), peer_ip: "127.0.0.1".into(), identified: true, reg, ..Default::default() });
         let addr: SocketAddr = "192.168.1.50:4000".parse().unwrap();
         let key = (0, addr);
-        let mut req = proto::tests::session_request(1, 512);
-        let conn = Connection::new_server(&req, 9, Instant::now()).unwrap();
+        let mut req = proto::session_request(1, 512);
+        let conn = Connection::new_server(&req, 9, Instant::now(), proto::Opts::default()).unwrap();
         req.clear();
         s.clients.insert(
             key,

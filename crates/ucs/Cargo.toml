@@ -6,8 +6,8 @@ description = "Throwaway spike: EQEmu UCS (chat channels, tells, mail) in Rust"
 publish = false
 
 [dependencies]
+eq-stream = { path = "../eq-stream" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
-crc32fast = "1"
 rand = "0.9"
 serde_json = "1"

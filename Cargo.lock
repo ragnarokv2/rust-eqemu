@@ -331,6 +331,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "eq-stream"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "rand 0.9.5",
+]
+
+[[package]]
 name = "eqemu-tools"
 version = "0.1.0"
 dependencies = [
@@ -1093,6 +1101,7 @@ dependencies = [
  "axum",
  "crc32fast",
  "des",
+ "eq-stream",
  "md-5",
  "mysql_async",
  "rand 0.9.5",
@@ -1117,7 +1126,7 @@ dependencies = [
 name = "rust-ucs"
 version = "0.1.0"
 dependencies = [
- "crc32fast",
+ "eq-stream",
  "mysql_async",
  "rand 0.9.5",
  "serde_json",

@@ -1,7 +1,9 @@
 //! EQ reliable-UDP session layer, a port of common/net/reliable_stream_connection.cpp.
 //! Pure state machine: feed datagrams in, read `outgoing` datagrams and `incoming` app packets out.
-//! The loginserver runs with no encode passes (EQStreamManagerInterfaceOptions(port, false, false)),
+//! The loginserver and UCS both run with no encode passes (EQStreamManagerInterfaceOptions(port, false, false)),
 //! 2 CRC bytes and a 512 byte max packet, so XOR/compression passes are not implemented.
+//! `Opts::default()` is the loginserver's behaviour (C++ manager defaults, 1 MiB fragment cap);
+//! ucs passes its rule-driven resend/stale values and a 64 KiB fragment cap.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -22,15 +24,39 @@ pub const OP_APP_COMBINED: u8 = 0x19;
 pub const OP_OUTBOUND_PING: u8 = 0x1c;
 pub const OP_OUT_OF_SESSION: u8 = 0x1d;
 
-// ReliableStreamConnectionManagerOptions defaults (the loginserver changes none of them)
+// ReliableStreamConnectionManagerOptions defaults
 const KEEPALIVE_MS: u64 = 9000;
-const RESEND_DELAY_MS: f64 = 30.0;
-const RESEND_DELAY_FACTOR: f64 = 1.25;
-const RESEND_DELAY_MIN: u64 = 150;
-const RESEND_DELAY_MAX: u64 = 5000;
 const CONNECT_DELAY_MS: u64 = 500;
 const CONNECT_STALE_MS: u64 = 5000;
-const STALE_CONNECTION_MS: u64 = 60000;
+
+/// ReliableStreamConnectionManagerOptions the callers set. The defaults are the C++ defaults (the
+/// loginserver changes none); ucs's Clientlist::Clientlist overrides the resend delays from Network:*
+/// rules and sets stale 600000.
+#[derive(Clone, Copy, Debug)]
+pub struct Opts {
+    pub resend_delay_ms: f64,
+    pub resend_delay_factor: f64,
+    pub resend_delay_min: u64,
+    pub resend_delay_max: u64,
+    pub stale_connection_ms: u64,
+    /// shortcut: C++ trusts the fragment total_size; we cap it so a peer cannot make us reserve GBs.
+    /// Login packets are < 1 KB (1 MiB cap); ucs uses 64 KiB so a huge list cannot feed ParseRecipients'
+    /// quadratic rescan (chat and mail packets are a few KB; raise if mail bodies grow).
+    pub max_fragment_total: u32,
+}
+
+impl Default for Opts {
+    fn default() -> Self {
+        Opts {
+            resend_delay_ms: 30.0,
+            resend_delay_factor: 1.25,
+            resend_delay_min: 150,
+            resend_delay_max: 5000,
+            stale_connection_ms: 60000,
+            max_fragment_total: 1 << 20,
+        }
+    }
+}
 const CRC_BYTES: usize = 2;
 pub const MAX_PACKET_SIZE: u32 = 512;
 const HOLD_SIZE: usize = 512;
@@ -38,8 +64,6 @@ const RESEND_TIMEOUT_MS: u64 = 30000;
 const CONNECTION_CLOSE_MS: u64 = 2000;
 const MAX_RESEND_PACKETS: usize = 300;
 const MAX_RESEND_BYTES: usize = 140 * 1024;
-// shortcut: C++ trusts the fragment total_size; we cap it so a peer cannot make us reserve GBs. Login packets are < 1KB.
-const MAX_FRAGMENT_TOTAL: u32 = 1 << 20;
 // shortcut: C++ accepts any client max_packet_size and its unsigned math wraps below ~12; we floor it.
 const MIN_PACKET_SIZE: u32 = 64;
 
@@ -102,6 +126,7 @@ struct Stream {
 }
 
 pub struct Connection {
+    opts: Opts,
     pub connect_code: u32,
     pub encode_key: u32,
     max_packet_size: u32,
@@ -124,8 +149,9 @@ pub struct Connection {
 }
 
 impl Connection {
-    fn blank(now: Instant) -> Self {
+    fn blank(now: Instant, opts: Opts) -> Self {
         Connection {
+            opts,
             connect_code: 0,
             encode_key: 0,
             max_packet_size: MAX_PACKET_SIZE,
@@ -147,11 +173,11 @@ impl Connection {
     }
 
     /// Server side: a new session from an OP_SessionRequest. None if the request is malformed.
-    pub fn new_server(req: &[u8], encode_key: u32, now: Instant) -> Option<Self> {
+    pub fn new_server(req: &[u8], encode_key: u32, now: Instant, opts: Opts) -> Option<Self> {
         if req.len() < 14 || req[0] != 0 || req[1] != OP_SESSION_REQUEST {
             return None;
         }
-        let mut c = Self::blank(now);
+        let mut c = Self::blank(now, opts);
         c.status = Status::Connected;
         c.connect_code = be32(req, 6);
         c.encode_key = encode_key;
@@ -160,9 +186,10 @@ impl Connection {
         Some(c)
     }
 
-    /// Client side (used by the web API healthcheck, as AccountManagement::HealthCheckUserLogin).
+    /// Client side (the loginserver's web API healthcheck, as AccountManagement::HealthCheckUserLogin,
+    /// and the ucs integration test's fake EQ client).
     pub fn new_client(connect_code: u32, now: Instant) -> Self {
-        let mut c = Self::blank(now);
+        let mut c = Self::blank(now, Opts::default());
         c.connect_code = connect_code;
         c.send_connect(now);
         c
@@ -312,7 +339,7 @@ impl Connection {
                                 return;
                             }
                             let total = be32(p, 4);
-                            if total > MAX_FRAGMENT_TOTAL {
+                            if total > self.opts.max_fragment_total {
                                 println!("[net] fragment total {total} too large, closing");
                                 self.close(now);
                                 return;
@@ -461,8 +488,9 @@ impl Connection {
     }
 
     fn resend_delay(&self) -> u64 {
-        ((self.rolling_ping as f64 * RESEND_DELAY_FACTOR + RESEND_DELAY_MS) as u64)
-            .clamp(RESEND_DELAY_MIN, RESEND_DELAY_MAX)
+        let o = &self.opts;
+        ((self.rolling_ping as f64 * o.resend_delay_factor + o.resend_delay_ms) as u64)
+            .clamp(o.resend_delay_min, o.resend_delay_max.max(o.resend_delay_min))
     }
 
     fn track(&mut self, sid: usize, packet: Vec<u8>, now: Instant) {
@@ -575,7 +603,7 @@ impl Connection {
                 return true;
             }
             Status::Connected => {
-                if since(self.last_recv) > STALE_CONNECTION_MS {
+                if since(self.last_recv) > self.opts.stale_connection_ms {
                     self.status = Status::Disconnecting;
                     return false;
                 }
@@ -625,7 +653,8 @@ impl Connection {
                 n += 1;
                 bytes += sp.packet.len();
                 sp.last_sent = now;
-                sp.resend_delay = (sp.resend_delay * 2).clamp(RESEND_DELAY_MIN, RESEND_DELAY_MAX);
+                sp.resend_delay =
+                    (sp.resend_delay * 2).clamp(self.opts.resend_delay_min, self.opts.resend_delay_max.max(self.opts.resend_delay_min));
             }
             for p in again {
                 self.buffered_send(p, now);
@@ -647,17 +676,18 @@ pub fn out_of_session() -> Vec<u8> {
     vec![0, OP_OUT_OF_SESSION, 0, 0, 0, 0]
 }
 
-#[cfg(test)]
-pub mod tests {
-    use super::*;
+/// An OP_SessionRequest (protocol 3) as a client sends it; the callers' tests build sessions with it.
+pub fn session_request(code: u32, max: u32) -> Vec<u8> {
+    let mut p = vec![0, OP_SESSION_REQUEST];
+    p.extend(3u32.to_be_bytes());
+    p.extend(code.to_be_bytes());
+    p.extend(max.to_be_bytes());
+    p
+}
 
-    pub fn session_request(code: u32, max: u32) -> Vec<u8> {
-        let mut p = vec![0, OP_SESSION_REQUEST];
-        p.extend(3u32.to_be_bytes());
-        p.extend(code.to_be_bytes());
-        p.extend(max.to_be_bytes());
-        p
-    }
+#[cfg(test)]
+mod tests {
+    use super::*;
 
     pub fn with_crc(mut p: Vec<u8>, key: u32) -> Vec<u8> {
         let c = crc32_keyed(&p, key) as u16;
@@ -666,7 +696,7 @@ pub mod tests {
     }
 
     fn server(now: Instant) -> Connection {
-        let mut c = Connection::new_server(&session_request(0x01020304, 512), 0xdeadbeef, now).unwrap();
+        let mut c = Connection::new_server(&session_request(0x01020304, 512), 0xdeadbeef, now, Opts::default()).unwrap();
         c.process_packet(&session_request(0x01020304, 512), now);
         c
     }
@@ -729,9 +759,9 @@ pub mod tests {
         c.outgoing.clear();
         c.process_packet(&session_request(9, 512), now);
         assert!(c.outgoing.is_empty());
-        assert!(Connection::new_server(&[0, 1, 0], 1, now).is_none());
+        assert!(Connection::new_server(&[0, 1, 0], 1, now, Opts::default()).is_none());
         // client max packet size is honored (min with ours)
-        let c2 = Connection::new_server(&session_request(1, 300), 1, now).unwrap();
+        let c2 = Connection::new_server(&session_request(1, 300), 1, now, Opts::default()).unwrap();
         assert_eq!(c2.max_packet_size, 300);
     }
 
@@ -862,6 +892,45 @@ pub mod tests {
     }
 
     #[test]
+    fn fragment_cap_is_an_option() {
+        let now = Instant::now();
+        let first = |total: u32| {
+            let mut f = vec![0, OP_FRAGMENT, 0, 0];
+            f.extend(total.to_be_bytes());
+            f.extend([0u8; 8]);
+            with_crc(f, 0xdeadbeef)
+        };
+        let ucs = Opts { max_fragment_total: 64 * 1024, ..Opts::default() };
+        let mut c = Connection::new_server(&session_request(0x01020304, 512), 0xdeadbeef, now, ucs).unwrap();
+        c.process_packet(&session_request(0x01020304, 512), now);
+        c.process_packet(&first(64 * 1024 + 1), now);
+        assert_eq!(c.status, Status::Disconnecting);
+        // the loginserver default (1 MiB) takes the same fragment
+        let mut c = server(now);
+        c.process_packet(&first(64 * 1024 + 1), now);
+        assert_eq!(c.status, Status::Connected);
+    }
+
+    #[test]
+    fn resend_delays_are_options() {
+        let t0 = Instant::now();
+        // ucs's ruletypes.h defaults: base 100, factor 1.5, min 300, max 5000
+        let ucs = Opts { resend_delay_ms: 100.0, resend_delay_factor: 1.5, resend_delay_min: 300, resend_delay_max: 5000, ..Opts::default() };
+        let mut c = Connection::new_server(&session_request(0x01020304, 512), 0xdeadbeef, t0, ucs).unwrap();
+        c.process_packet(&session_request(0x01020304, 512), t0);
+        c.queue_packet(&[1, 0, 1], t0);
+        c.tick(t0);
+        c.outgoing.clear();
+        // clamp(500 * 1.5 + 100) = 850ms, where the default gives 655ms
+        c.tick(t0 + Duration::from_millis(800));
+        c.tick(t0 + Duration::from_millis(801));
+        assert!(c.outgoing.is_empty());
+        c.tick(t0 + Duration::from_millis(900));
+        c.tick(t0 + Duration::from_millis(901));
+        assert_eq!(unwrap_out(&mut c), vec![vec![0, 9, 0, 0, 1, 0, 1]]);
+    }
+
+    #[test]
     fn huge_fragment_total_closes() {
         let now = Instant::now();
         let mut c = server(now);
@@ -927,7 +996,7 @@ pub mod tests {
         let now = Instant::now();
         let mut cl = Connection::new_client(77, now);
         let req = cl.outgoing.pop().unwrap();
-        let mut sv = Connection::new_server(&req, 0x1234, now).unwrap();
+        let mut sv = Connection::new_server(&req, 0x1234, now, Opts::default()).unwrap();
         sv.process_packet(&req, now);
         cl.process_packet(&sv.outgoing.pop().unwrap(), now);
         assert_eq!(cl.status, Status::Connected);

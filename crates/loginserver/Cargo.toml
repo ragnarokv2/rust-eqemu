@@ -6,11 +6,11 @@ description = "Throwaway spike: EQEmu loginserver (RoF2/SoD port + servertalk) i
 publish = false
 
 [dependencies]
+eq-stream = { path = "../eq-stream" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
 des = "0.8"
 scrypt = { version = "0.12", default-features = false, features = ["mcf"] }
-crc32fast = "1"
 rand = "0.9"
 serde_json = "1"
 md-5 = "0.10"
@@ -20,4 +20,5 @@ argon2 = "0.5"
 axum = "0.8"
 
 [dev-dependencies]
+crc32fast = "1"
 tower = { version = "0.5", features = ["util"] }

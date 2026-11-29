@@ -1,0 +1,399 @@
+//! rust-ucs: a spike port of EQEmu's ucs.exe (ucs/ucs.cpp main loop + Clientlist::Process).
+
+mod db;
+#[cfg(test)]
+mod itest;
+mod proto;
+mod rules;
+mod servertalk;
+mod text;
+mod ucs;
+
+use proto::Connection;
+use rules::Rules;
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use text::latin1;
+use tokio::net::UdpSocket;
+use tokio::sync::mpsc;
+use ucs::{Timer, Ucs};
+
+/// mail_opcodes.conf (RegularOpcodeManager::LoadOpcodes): "OP_Name=0x.." lines; ucs uses 1 byte opcodes.
+#[derive(Default)]
+pub struct Opcodes {
+    by_name: HashMap<String, u16>,
+    by_op: HashMap<u16, String>,
+}
+
+impl Opcodes {
+    pub fn parse(text: &str) -> Opcodes {
+        let mut o = Opcodes::default();
+        for line in text.lines() {
+            let Some(rest) = line.strip_prefix("OP_") else { continue };
+            let Some((name, val)) = rest.split_once('=') else { continue };
+            let Some(hex) = val.trim().strip_prefix("0x") else { continue };
+            let digits: String = hex.chars().take_while(|c| c.is_ascii_hexdigit()).collect();
+            let Ok(v) = u16::from_str_radix(&digits, 16) else { continue };
+            let name = format!("OP_{}", name.trim());
+            o.by_op.insert(v, name.clone());
+            o.by_name.insert(name, v);
+        }
+        o
+    }
+    /// EmuToEQ: 0 for an opcode the file does not list (OP_SessionReady goes out as 0).
+    pub fn op(&self, name: &str) -> u8 {
+        self.by_name.get(name).copied().unwrap_or(0) as u8
+    }
+    pub fn name(&self, op: u16) -> &str {
+        self.by_op.get(&op).map_or("OP_Unknown", String::as_str)
+    }
+}
+
+struct Peer {
+    conn: Connection,
+    cid: Option<u64>,
+}
+
+/// EQStreamManager: reliable-UDP sessions keyed by peer address, each bound to a ucs Client.
+pub struct Net {
+    sock: Arc<UdpSocket>,
+    peers: HashMap<SocketAddr, Peer>,
+    by_cid: HashMap<u64, SocketAddr>,
+    opts: proto::Opts,
+    ops: Opcodes,
+}
+
+/// GetRemoteIP(): inet_addr() of the peer, the octets as a little endian u32 (INADDR_NONE for IPv6).
+fn cpp_ip(a: &SocketAddr) -> u32 {
+    match a {
+        SocketAddr::V4(v) => u32::from_le_bytes(v.ip().octets()),
+        SocketAddr::V6(_) => u32::MAX,
+    }
+}
+
+impl Net {
+    fn on_udp(&mut self, ucs: &mut Ucs, addr: SocketAddr, data: &[u8]) {
+        if data.len() < 2 {
+            return;
+        }
+        let now = Instant::now();
+        if let Some(p) = self.peers.get_mut(&addr) {
+            p.conn.process_packet(data, now);
+        } else if data[0] == 0 && data[1] == proto::OP_SESSION_REQUEST {
+            let Some(mut conn) = Connection::new_server(data, rand::random(), now, self.opts) else { return };
+            conn.process_packet(data, now);
+            let cid = ucs.new_client(cpp_ip(&addr));
+            println!("[client] New Client UDP connection from [{}] [{}]", addr.ip(), addr.port());
+            self.peers.insert(addr, Peer { conn, cid: Some(cid) });
+            self.by_cid.insert(cid, addr);
+        } else if data[1] != proto::OP_OUT_OF_SESSION {
+            let _ = self.sock.try_send_to(&proto::out_of_session(), addr);
+        }
+    }
+
+    fn tick(&mut self) {
+        let now = Instant::now();
+        let by_cid = &mut self.by_cid;
+        self.peers.retain(|_, p| {
+            let keep = p.conn.tick(now);
+            if !keep && let Some(id) = p.cid {
+                by_cid.remove(&id);
+            }
+            keep
+        });
+        self.flush();
+    }
+
+    fn flush(&mut self) {
+        for (addr, p) in self.peers.iter_mut() {
+            for d in p.conn.outgoing.drain(..) {
+                let _ = self.sock.try_send_to(&d, *addr);
+            }
+        }
+    }
+
+    /// Close streams whose Client is gone, then move every outbox onto its stream.
+    fn pump(&mut self, ucs: &mut Ucs) {
+        let now = Instant::now();
+        for p in self.peers.values_mut() {
+            if let Some(id) = p.cid
+                && ucs.client(id).is_none()
+            {
+                p.conn.close(now);
+                p.cid = None;
+                self.by_cid.remove(&id);
+            }
+        }
+        for c in ucs.clients.iter_mut() {
+            let addr = self.by_cid.get(&c.id);
+            for (op, payload) in c.outbox.drain(..) {
+                if let Some(p) = addr.and_then(|a| self.peers.get_mut(a)) {
+                    let mut app = vec![self.ops.op(op)];
+                    app.extend(payload);
+                    p.conn.queue_packet(&app, now);
+                }
+            }
+        }
+        // packets for a stream with no Client (closing) are dropped, as after ReleaseFromUse
+        for p in self.peers.values_mut().filter(|p| p.cid.is_none()) {
+            p.conn.incoming.clear();
+        }
+    }
+}
+
+/// Clientlist::Process
+async fn process_clients(ucs: &mut Ucs, net: &mut Net) {
+    let ids: Vec<u64> = ucs.clients.iter().map(|c| c.id).collect();
+    for id in ids {
+        if ucs.client(id).is_none() {
+            continue;
+        }
+        ucs.account_update(id).await;
+        let Some(addr) = net.by_cid.get(&id).copied().filter(|a| net.peers.contains_key(a)) else {
+            println!("[client] Client connection closed");
+            ucs.delete_client(id).await;
+            continue;
+        };
+        let mut valid = true;
+        while valid && ucs.client(id).is_some_and(|c| !c.force_disconnect) {
+            let Some(app) = net.peers.get_mut(&addr).and_then(|p| p.conn.incoming.pop_front()) else { break };
+            let Some((&op, payload)) = app.split_first() else { continue };
+            let name = net.ops.name(op as u16).to_string();
+            valid = ucs.handle_packet(id, &name, payload).await;
+        }
+        let force = ucs.client(id).is_some_and(|c| c.force_disconnect);
+        if ucs.client(id).is_some() && (!valid || force) {
+            println!("[client] Force disconnecting client: [{addr}], KeyValid=[{valid}], GetForceDisconnect()=[{force}]");
+            ucs.delete_client(id).await;
+        }
+        net.pump(ucs);
+    }
+}
+
+async fn on_world(ucs: &mut Ucs, op: u16, d: &[u8]) {
+    use servertalk::*;
+    match op {
+        0 | OP_KEEPALIVE => {}
+        OP_UCS_MESSAGE => ucs.world_ucs_message(d).await,
+        OP_UCS_MAIL_MESSAGE => ucs.world_mail_message(d).await,
+        OP_SERVER_RELOAD_REQUEST => {
+            // ServerReload::Type::Logs reloads DB log settings; this port logs to stdout only
+            let t = d.get(..4).map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+            println!("[world] ServerReloadRequest type [{t:?}] (nothing to reload)");
+        }
+        OP_PLAYER_EVENT | OP_DISCORD_WEBHOOK_MESSAGE => {
+            println!("[world] opcode {op:#06x} is for Discord webhooks, not ported; ignored");
+        }
+        _ => println!("[world] Received Opcode: {op:#06x}"),
+    }
+}
+
+/// UCSDatabase::LoadChatChannels (+ the name filter and reserved name lists).
+pub async fn load_chat_channels(ucs: &mut Ucs) -> bool {
+    fn uniq(v: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+        let mut out: Vec<Vec<u8>> = vec![];
+        for n in v.into_iter().filter(|n| !n.is_empty()) {
+            if !out.contains(&n) {
+                out.push(n);
+            }
+        }
+        out
+    }
+    if !ucs.rules.channels_ignore_name_filter {
+        ucs.filtered = uniq(ucs.db.names("name_filter").await);
+        println!("[channel] Loaded [{}] filtered channel name(s)", ucs.filtered.len());
+    }
+    ucs.blocked = uniq(ucs.db.names("chatchannel_reserved_names").await);
+    println!("[channel] Loaded [{}] reserved channel name(s)", ucs.blocked.len());
+    println!("[channel] Loading chat channels from the database");
+    let Some(rows) = ucs.db.chat_channels().await else { return false };
+    for (name, owner, pw, min_status) in rows {
+        if ucs.find_channel(&name).is_none() {
+            ucs.create_channel(&name, &owner, &pw, true, min_status, false).await;
+        }
+    }
+    true
+}
+
+pub struct World {
+    pub host: String,
+    pub port: u16,
+    pub key: String,
+}
+
+/// The ucs main loop: 60 Hz stream ticks, the 32 ms process timer, and the world link.
+pub async fn serve(sock: UdpSocket, mut ucs: Ucs, ops: Opcodes, world: World) {
+    let r = &ucs.rules;
+    let opts = proto::Opts {
+        resend_delay_ms: r.resend_delay_base_ms as f64,
+        resend_delay_factor: r.resend_delay_factor as f64,
+        resend_delay_min: r.resend_delay_min_ms.max(0) as u64,
+        resend_delay_max: r.resend_delay_max_ms.max(0) as u64,
+        stale_connection_ms: 600000,
+    };
+    let sock = Arc::new(sock);
+    let (tx, mut udp_rx) = mpsc::unbounded_channel::<(SocketAddr, Vec<u8>)>();
+    let s2 = sock.clone();
+    tokio::spawn(async move {
+        let mut buf = vec![0u8; 65536];
+        loop {
+            if let Ok((n, a)) = s2.recv_from(&mut buf).await
+                && tx.send((a, buf[..n].to_vec())).is_err()
+            {
+                return;
+            }
+        }
+    });
+    let (wtx, mut world_rx) = mpsc::unbounded_channel();
+    tokio::spawn(servertalk::run(world.host, world.port, world.key, wtx));
+
+    let mut net = Net { sock, peers: HashMap::new(), by_cid: HashMap::new(), opts, ops };
+    let start = Instant::now();
+    let mut channel_timer = Timer::new(60000, 0);
+    let mut prune_timer = Timer::new(60000, 0);
+    let mut ping_timer = Timer::new(10000, 0);
+    let mut stream_tick = tokio::time::interval(Duration::from_micros(16_667));
+    stream_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut process_tick = tokio::time::interval(Duration::from_millis(32));
+    process_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tokio::select! {
+            _ = stream_tick.tick() => net.tick(),
+            _ = process_tick.tick() => {
+                ucs.now = start.elapsed().as_millis() as u32;
+                if ping_timer.check(true, ucs.now) {
+                    ucs.db.ping().await;
+                }
+                process_clients(&mut ucs, &mut net).await;
+                if channel_timer.check(true, ucs.now) {
+                    ucs.process_channels();
+                }
+                if prune_timer.check(true, ucs.now) {
+                    let ids: Vec<u64> = ucs.clients.iter().map(|c| c.id).collect();
+                    for id in ids {
+                        ucs.send_keepalive(id);
+                    }
+                }
+            }
+            Some((a, d)) = udp_rx.recv() => net.on_udp(&mut ucs, a, &d),
+            Some((op, d)) = world_rx.recv() => on_world(&mut ucs, op, &d).await,
+        }
+        net.pump(&mut ucs);
+    }
+}
+
+fn jstr(v: &serde_json::Value, path: &[&str], default: &str) -> String {
+    let mut cur = v;
+    for p in path {
+        match cur.get(p) {
+            Some(n) => cur = n,
+            None => return default.to_string(),
+        }
+    }
+    match cur {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Null => default.to_string(),
+        other => other.to_string(),
+    }
+}
+
+fn die(msg: &str) -> ! {
+    eprintln!("{msg}");
+    std::process::exit(1);
+}
+
+#[tokio::main]
+async fn main() {
+    let mut config = r"C:\eqdev\server\eqemu_config.json".to_string();
+    let mut opcodes: Option<String> = None;
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--config" => config = args.next().unwrap_or_else(|| die("--config needs a path")),
+            "--opcodes" => opcodes = Some(args.next().unwrap_or_else(|| die("--opcodes needs a path"))),
+            _ => die("usage: rust-ucs [--config eqemu_config.json] [--opcodes mail_opcodes.conf]"),
+        }
+    }
+    println!("[main] Starting EQEmu Universal Chat Server (rust-ucs)");
+    let cfg: serde_json::Value = std::fs::read_to_string(&config)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| die(&format!("Loading server configuration failed ({config})")));
+    let server_dir = std::path::Path::new(&config).parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    let g = |p: &[&str], d: &str| jstr(&cfg, p, d);
+
+    println!("[main] Connecting to MySQL");
+    let db = db::Db::connect(
+        &g(&["server", "database", "host"], "localhost"),
+        text::to_int(g(&["server", "database", "port"], "3306").as_bytes()) as u16,
+        &g(&["server", "database", "username"], "eq"),
+        &g(&["server", "database", "password"], "eq"),
+        &g(&["server", "database", "db"], "eq"),
+    );
+    if !db.ping().await {
+        die("Cannot continue without a database connection");
+    }
+    let mut rules = Rules::default();
+    let set = db.get_variable("RuleSet").await;
+    let set = set.as_deref().unwrap_or("default");
+    if !db.load_rules(&mut rules, set).await {
+        println!("[rules] Failed to load ruleset [{set}], falling back to defaults");
+    }
+    db.expire_mail(&rules).await;
+
+    // C++: <server path>/<files.mail_opcodes>. This server leaves that key empty and keeps the file
+    // under directories.opcodes, so fall back there.
+    let opcodes = opcodes.unwrap_or_else(|| {
+        let f = g(&["server", "files", "mail_opcodes"], "mail_opcodes.conf");
+        let direct = server_dir.join(&f);
+        if !f.is_empty() && direct.is_file() {
+            return direct.to_string_lossy().into_owned();
+        }
+        let f = if f.is_empty() { "mail_opcodes.conf".to_string() } else { f };
+        server_dir.join(g(&["server", "directories", "opcodes"], "./")).join(f).to_string_lossy().into_owned()
+    });
+    println!("[main] Loading [{opcodes}]");
+    let ops = Opcodes::parse(&std::fs::read_to_string(&opcodes).unwrap_or_else(|_| die(&format!("cannot load {opcodes}"))));
+
+    let port = text::to_int(g(&["server", "ucs", "port"], "7778").as_bytes()) as u16;
+    let sock = UdpSocket::bind(("0.0.0.0", port)).await.unwrap_or_else(|e| die(&format!("cannot bind UDP {port}: {e}")));
+    println!("[main] chat and mail clients on UDP {port}");
+
+    let short = g(&["server", "world", "shortname"], "");
+    let mut u = Ucs::new(rules, db, &text::from_latin1(&short));
+    load_chat_channels(&mut u).await;
+    let world = World {
+        host: g(&["server", "world", "tcp", "ip"], "127.0.0.1"),
+        port: text::to_int(g(&["server", "world", "tcp", "port"], "9000").as_bytes()) as u16,
+        key: g(&["server", "world", "key"], ""),
+    };
+    println!("[main] world link to {}:{} as UCS, short name [{}]", world.host, world.port, latin1(&u.short_name));
+    serve(sock, u, ops, world).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opcodes_parse_mail_file() {
+        let o = Opcodes::parse("#Mail\nOP_MailLogin=0x01\nOP_Mail=0x02 # x\nbad line\nOP_Ignore=0x15\n");
+        assert_eq!(o.op("OP_MailLogin"), 1);
+        assert_eq!(o.op("OP_Mail"), 2);
+        assert_eq!(o.op("OP_SessionReady"), 0);
+        assert_eq!(o.name(0x15), "OP_Ignore");
+        assert_eq!(o.name(0x99), "OP_Unknown");
+        assert_eq!(cpp_ip(&"127.0.0.1:1".parse().unwrap()), 0x0100007f);
+        assert_eq!(format!("{:08X}", cpp_ip(&"192.168.1.20:1".parse().unwrap())), "1401A8C0");
+    }
+
+    #[test]
+    fn config_values() {
+        let v: serde_json::Value = serde_json::from_str(r#"{"server":{"ucs":{"port":7778},"world":{"shortname":"x"}}}"#).unwrap();
+        assert_eq!(jstr(&v, &["server", "ucs", "port"], "1"), "7778");
+        assert_eq!(jstr(&v, &["server", "world", "shortname"], ""), "x");
+        assert_eq!(jstr(&v, &["server", "files", "mail_opcodes"], "mail_opcodes.conf"), "mail_opcodes.conf");
+    }
+}

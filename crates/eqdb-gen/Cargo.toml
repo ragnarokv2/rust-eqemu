@@ -2,6 +2,7 @@
 name = "eqdb-gen"
 version = "0.1.0"
 edition = "2024"
+license = "GPL-3.0-or-later"
 description = "Generates eq-db-repos from information_schema, as utils/scripts/generators/repository-generator.pl does for C++"
 publish = false
 

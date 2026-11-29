@@ -2,6 +2,7 @@
 name = "eq-stream"
 version = "0.1.0"
 edition = "2024"
+license = "GPL-3.0-or-later"
 description = "EQ reliable-UDP stream (port of common/net/reliable_stream_connection.cpp), shared by the loginserver and UCS"
 publish = false
 

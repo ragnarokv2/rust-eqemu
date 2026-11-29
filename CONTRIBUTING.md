@@ -1,0 +1,54 @@
+# Contributing
+
+This project ports the EQEmu server to Rust one program at a time. The C++ is the spec: a port should
+behave exactly like the program it replaces, so it can be swapped in on a real server.
+
+## Before you start
+
+- Read [PORTING_STATUS.md](PORTING_STATUS.md): what is ported, what is not, and the known limits.
+- Pick an item from it, or open an issue describing what you want to port or fix, so work is not done twice.
+- The upstream C++ is at https://github.com/EQEmu/EQEmu. Name the commit or tree you ported from in
+  your pull request; servers built from forks (with their own item or servertalk changes) can differ.
+
+## Rules for a port
+
+1. **Keep the C++ behavior, bugs included.** Port a bug as it is and list it in PORTING_STATUS.md under
+   "Kept C++ bugs". Fix it in a separate pull request, so a port and a behavior change are never mixed.
+   Exceptions are crashes and security holes (out-of-bounds reads, SQL injection): fix those in the
+   port and list them under "Fixed vs C++".
+2. **Every network input is untrusted.** Clients and other servers can send anything: no `unwrap`,
+   indexing past a buffer or `panic!` on packet data. Malformed input is logged and dropped.
+3. **Pin behavior to the C++ in tests.** Packet layouts and sizes against the C++ structs, the exact
+   SQL a path writes, and the bytes a reply contains. Say in the test where the expected values came
+   from (the C++ source, a harness built from it, or captured traffic).
+4. **Database tests never write to real tables.** Create `zz_<crate>_*` copies (`CREATE TABLE ... LIKE`),
+   use them, and drop them even when the test fails. Table-name overrides are test-only.
+5. **Tests must pass without a server.** A test that needs `EQEMU_SERVER_DIR` or a database skips
+   itself with a message when they are missing, so CI and contributors without a server stay green.
+6. **Never bind the ports a server uses** in tests (5998, 5999, 6000, 7778, 9000, 9500, 15900): use
+   ephemeral ports.
+7. **Update PORTING_STATUS.md** in the same pull request: what you ported, what you skipped, where it
+   differs from the C++, and what is not live-tested yet.
+
+## Checks
+
+Run these before opening a pull request; CI runs the same:
+
+```
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+If you have an EQEmu server, also run the tests with `EQEMU_SERVER_DIR` set, and live-test your port
+in place of the C++ program (see the README). Say in the pull request what you tested live.
+
+## Shared code
+
+Reuse `eq-stream` (client UDP protocol), `eq-servertalk` (server-to-server TCP) and `eq-db-repos`
+(database tables) instead of copying them. If one does not fit, extend it with an option whose default
+keeps every existing caller's behavior.
+
+## Licence
+
+EQEmu is GPL-3.0, and this is a port of its code, so contributions are GPL-3.0-or-later.

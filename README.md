@@ -1,60 +1,69 @@
 # rust-eqemu
 
-One Cargo workspace for the Rust spike ports of the EQEmu server programs. It used to be four repos
-(`rust-login`, `rust-ucs`, `rust-queryserv`, `rust-tools`); each was imported with its history
-(`git subtree add`), then the code they had copied from each other was pulled into two shared crates.
-Each binary keeps its exe name and its behaviour.
+A port of the [EQEmu](https://github.com/EQEmu/EQEmu) server to Rust, one program at a time. Each
+Rust binary is a drop-in for one C++ exe: same ports, same database, same config files, so it can run
+next to the C++ world and zone servers that are not ported yet.
 
-## Crates
+What is ported, what is not, and every known limit and difference from the C++ is in
+[PORTING_STATUS.md](PORTING_STATUS.md). Start there before picking something to work on.
 
-| crate | kind | what it is |
+## Status
+
+| C++ program | Rust | State |
 |---|---|---|
-| `crates/loginserver` | bin `rust-login` | replaces `loginserver.exe` (see its README) |
-| `crates/ucs` | bin `rust-ucs` | replaces `ucs.exe` (see its README) |
-| `crates/queryserv` | bin `rust-queryserv` | replaces `queryserv.exe` (see its README) |
-| `crates/tools` | bins `eqlaunch`, `shared_memory` + lib `eqemu_tools` | replace `eqlaunch.exe` and `shared_memory.exe` |
-| `crates/eq-stream` | lib | the EQ reliable-UDP stream (`reliable_stream_connection.cpp`), used by loginserver and ucs |
-| `crates/eq-servertalk` | lib | servertalk framing, handshake build/parse/check, socket writer task, used by all four |
+| `loginserver.exe` | `crates/loginserver` (`rust-login`) | Ported; live-tested with a RoF2 client |
+| `ucs.exe` | `crates/ucs` (`rust-ucs`) | Ported; live-tested (chat channels) |
+| `queryserv.exe` | `crates/queryserv` (`rust-queryserv`) | Ported; live-tested (player event rows) |
+| `eqlaunch.exe` | `crates/tools` (`eqlaunch`) | Ported; live-tested (starts the zones) |
+| `shared_memory.exe` | `crates/tools` (`shared_memory`) | Ported; output byte-identical to the C++ |
+| `common/repositories` | `crates/eq-db-repos` + generator `crates/eqdb-gen` | 223 tables generated |
+| `world.exe` | - | Next |
+| `zone.exe` | - | Not started |
 
-`crates/tools/tools/pdbdump` (with `genlayout.py`) regenerates `crates/tools/src/layout.rs` from
-`zone.pdb`. It is its own workspace and is not built by `cargo build --workspace`.
-
-`crates/tools` stays one package, not separate `eqlaunch` and `shared_memory` crates: both binaries use
-its `config.rs` and `strings.rs`, so a split would need a third library crate for them and would remove
-no duplicated code.
+Shared libraries: `crates/eq-stream` (the EQ reliable-UDP client protocol) and `crates/eq-servertalk`
+(the TCP link between the server programs).
 
 ## Build and test
 
+Needs Rust stable (`rust-toolchain.toml` pins it; install with [rustup](https://rustup.rs)). The code
+is developed and tested on Windows x64; `eqlaunch` and `shared_memory` use Windows APIs.
+
 ```
-export PATH="$HOME/.cargo/bin:$PATH"     # Git Bash
-cd /c/eqdev/rust-eqemu
 cargo build --release --workspace
 cargo test --workspace
-cargo clippy --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
 ```
 
-The DB tests use the local MariaDB from `C:\eqdev\server` (the loginserver and queryserv ones skip when it is unreachable; the ucs itest needs it). They write
-only to `zz_rustlogin_*`, `zz_rustucs_*` and `zz_rustqs_*` scratch tables, which they create with
-`CREATE TABLE ... LIKE` and drop afterwards. `shared_memory_compare` runs the Rust `shared_memory` with the
-server folder as its working directory (for `eqemu_config.json`), writes into the test target directory,
-and compares it with the files in `C:\eqdev\server\shared`, which it only reads. No test binds a port the
-live server uses: the e2e test uses 25996-26000 and the rest use ephemeral ports.
+The tests need no server: the ones that do are skipped (they print why). To run them too, point them at
+an EQEmu server folder with a reachable MariaDB:
+
+| Variable | What it is | Used by |
+|---|---|---|
+| `EQEMU_SERVER_DIR` | the server folder (`eqemu_config.json`, `login.json`, `shared/`) | database tests, the shared_memory comparison, `eqdb-gen` |
+| `EQEMU_CPP_DIR` | the C++ source tree the server was built from | the `eq-db-repos` header comparison |
+
+Database tests never write to real tables: they create `zz_*` copies with `CREATE TABLE ... LIKE`, use
+them, and drop them, even when the test fails. No test binds a port a running server uses.
 
 ## Run in place of the C++ programs
 
-Stop the C++ program first: each Rust binary binds the same ports.
+Stop the C++ program first: the Rust one binds the same ports. Run from the server folder, like the C++:
 
 | C++ | Rust |
 |---|---|
-| `loginserver.exe` | `C:\eqdev\rust-eqemu\target\release\rust-login.exe C:\eqdev\server` |
-| `ucs.exe` | `C:\eqdev\rust-eqemu\target\release\rust-ucs.exe --config C:\eqdev\server\eqemu_config.json` (optional `--opcodes <file>`) |
-| `queryserv.exe` | `C:\eqdev\rust-eqemu\target\release\rust-queryserv.exe C:\eqdev\server` (the server folder or the `eqemu_config.json` path) |
-| `eqlaunch.exe <name>` | from `C:\eqdev\server`: `C:\eqdev\rust-eqemu\target\release\eqlaunch.exe <launcher name>` |
-| `shared_memory.exe` | from `C:\eqdev\server`: `C:\eqdev\rust-eqemu\target\release\shared_memory.exe` (optional `items`, `spells`, `-hotfix=<name>`, and the Rust-only `--shared-dir=<path>`) |
+| `loginserver.exe` | `rust-login.exe [server folder]` |
+| `ucs.exe` | `rust-ucs.exe [--config eqemu_config.json] [--opcodes mail_opcodes.conf]` |
+| `queryserv.exe` | `rust-queryserv.exe [server folder]` |
+| `eqlaunch.exe <name>` | `eqlaunch.exe <launcher name>` |
+| `shared_memory.exe` | `shared_memory.exe [items] [spells] [-hotfix=<name>] [--shared-dir=<path>]` |
 
-`eqlaunch` and `shared_memory` look for `eqemu_config.json` in the current directory and then its parent,
-as the C++ does, so start them from the server folder. `eqlaunch` starts the zone exe named by `server.launcher.exe`
-(default `zone.exe`) relative to the current directory.
+The binaries are in `target/release/`. Each crate's README has the details.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Licence: GPL-3.0-or-later, the same as EQEmu, since this is a
+port of its code ([LICENSE.md](LICENSE.md)).
 
 ## What was deduplicated
 

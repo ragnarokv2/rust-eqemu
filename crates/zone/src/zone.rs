@@ -7,7 +7,7 @@ use eq_db_repos::tables::zone_points::ZonePoints as ZonePointRow;
 use crate::eqtime::EqTime;
 use crate::pod::{self, strcpy};
 use crate::rules::Rules;
-use crate::structs::emu::{NewZone_Struct, ServerZoneIncomingClient_Struct};
+use crate::structs::emu::{NewZone_Struct, ServerZoneIncomingClient_Struct, ZonePoint_Entry};
 use crate::timer::Timer;
 use crate::zone_store::ZoneStore;
 use crate::{log, strings};
@@ -326,6 +326,42 @@ impl Zone {
         true
     }
 
+    /// Handle_Connect_OP_ReqNewZone: OP_NewZone is newzone_data with the character's name.
+    pub fn new_zone_packet(&self, char_name: &[u8]) -> Vec<u8> {
+        let mut n = self.newzone_data;
+        strcpy(&mut n.char_name, char_name);
+        pod::to_vec(&n)
+    }
+
+    /// Client::SendZonePoints: OP_SendZonepoints, the points this client version can use, plus
+    /// one zeroed entry at the end (zpsize counts count + 1 entries).
+    pub fn zone_points_packet(&self, client_version_bit: u32) -> Vec<u8> {
+        let points: Vec<&ZonePoint> = self
+            .zone_point_list
+            .iter()
+            .filter(|p| client_version_bit & p.client_version_mask != 0)
+            .collect();
+        let mut out = (points.len() as u32).to_le_bytes().to_vec();
+        for p in &points {
+            let mut e: ZonePoint_Entry = pod::zeroed();
+            e.iterator = p.number as u32;
+            e.x = p.target_x;
+            e.y = p.target_y;
+            e.z = p.target_z;
+            e.heading = p.target_heading;
+            e.zoneid = p.target_zone_id;
+            // same zone, instance 0: the current instance, so the client does not zone
+            let mut target_instance = p.target_zone_instance;
+            if p.target_zone_id as u32 == self.zone_id && p.target_zone_instance == 0 {
+                target_instance = self.instance_id as i32;
+            }
+            e.zoneinstance = target_instance as u16;
+            out.extend_from_slice(pod::bytes(&e));
+        }
+        out.resize(4 + (points.len() + 1) * size_of::<ZonePoint_Entry>(), 0);
+        out
+    }
+
     /// AddAuth
     pub fn add_auth(&mut self, s: &ServerZoneIncomingClient_Struct) {
         self.client_auth_list.push(ClientAuth {
@@ -569,6 +605,52 @@ mod tests {
         z.weather_timer.start(1);
         assert!(!z.change_weather(&r, 0, 0, 1));
         assert!(!z.weather_timer.enabled());
+    }
+
+    #[test]
+    fn new_zone_and_zone_points_packets() {
+        let (s, r) = (store(), Rules::default());
+        let mut z = Zone::new(&s, &r, 2, 5, 0, "qeynos2", 0, 1000);
+        assert!(z.load_zone_cfg(&s, &r, "qeynos2", 0));
+        let nz = z.new_zone_packet(b"Testchar");
+        assert_eq!(nz.len(), 740); // sizeof(NewZone_Struct)
+        assert_eq!(&nz[..9], b"Testchar ");
+        assert_eq!(&nz[64..72], b"qeynos2 ");
+        z.zone_point_list = vec![
+            ZonePoint {
+                number: 1,
+                target_x: 1.5,
+                target_zone_id: 2,
+                client_version_mask: 0xFFFF_FFFF,
+                ..Default::default()
+            },
+            ZonePoint {
+                number: 2,
+                target_zone_id: 9,
+                target_zone_instance: 3,
+                client_version_mask: 0x20,
+                ..Default::default()
+            },
+            ZonePoint {
+                number: 3,
+                target_y: -2.0,
+                target_zone_id: 9,
+                client_version_mask: 0x40,
+                ..Default::default()
+            },
+        ];
+        // RoF2 = bitRoF2 0x40: points 1 and 3; size 4 + (2 + 1) * 24
+        let p = z.zone_points_packet(0x40);
+        assert_eq!(p.len(), 4 + 3 * 24);
+        assert_eq!(&p[..4], &2u32.to_le_bytes());
+        // entry: iterator, y, x, z, heading, zoneid, zoneinstance (same zone, instance 0 -> ours: 5)
+        assert_eq!(&p[4..8], &1u32.to_le_bytes());
+        assert_eq!(&p[12..16], &1.5f32.to_le_bytes());
+        assert_eq!(&p[24..28], &[2, 0, 5, 0]);
+        assert_eq!(&p[28..32], &3u32.to_le_bytes());
+        assert_eq!(&p[32..36], &(-2.0f32).to_le_bytes());
+        assert_eq!(&p[48..52], &[9, 0, 0, 0]);
+        assert_eq!(&p[52..], &[0u8; 24]);
     }
 
     #[test]

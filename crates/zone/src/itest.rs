@@ -257,3 +257,143 @@ async fn boot_lifecycle_against_a_fake_world() {
         .unwrap();
     assert_eq!(code, 0);
 }
+
+// ---- database-backed tests: scratch copies of the real tables -------------------------------
+
+pub const PREFIX: &str = "zz_rustzone_";
+static DB_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// The pool for EQEMU_SERVER_DIR's database, or None (the test then skips, saying why).
+pub async fn db_pool() -> Option<mysql_async::Pool> {
+    let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+        eprintln!("EQEMU_SERVER_DIR not set, skipping database test");
+        return None;
+    };
+    let cfg = match Config::load(std::path::Path::new(&dir)) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("{e}, skipping database test");
+            return None;
+        }
+    };
+    let pool = Db::connect(&cfg.db).pool?;
+    match pool.get_conn().await {
+        Ok(_) => Some(pool),
+        Err(e) => {
+            eprintln!("database not reachable ({e}), skipping database test");
+            None
+        }
+    }
+}
+
+/// Scratch copies `zz_rustzone_<table>` (CREATE TABLE ... LIKE), each filled from the real table
+/// with `INSERT ... SELECT * ... <filter>` (filter "" = empty copy, "*" = every row). The copies
+/// are dropped after `body`, even when it panics.
+pub async fn with_scratch<F, Fut>(tables: &[(&str, &str)], body: F)
+where
+    F: FnOnce(Db) -> Fut,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
+{
+    use mysql_async::prelude::Queryable;
+    let _g = DB_LOCK.lock().await;
+    let Some(pool) = db_pool().await else { return };
+    let mut c = pool.get_conn().await.unwrap();
+    for (t, filter) in tables {
+        let z = format!("{PREFIX}{t}");
+        c.query_drop(format!("DROP TABLE IF EXISTS {z}"))
+            .await
+            .unwrap();
+        c.query_drop(format!("CREATE TABLE {z} LIKE {t}"))
+            .await
+            .unwrap();
+        match *filter {
+            "" => {}
+            "*" => c
+                .query_drop(format!("INSERT INTO {z} SELECT * FROM {t}"))
+                .await
+                .unwrap(),
+            f => c
+                .query_drop(format!("INSERT INTO {z} SELECT * FROM {t} WHERE {f}"))
+                .await
+                .unwrap(),
+        }
+    }
+    let res = tokio::spawn(body(Db::with_prefix(pool.clone(), PREFIX))).await;
+    for (t, _) in tables {
+        let z = format!("{PREFIX}{t}");
+        assert!(z.starts_with(PREFIX));
+        c.query_drop(format!("DROP TABLE IF EXISTS {z}"))
+            .await
+            .expect("drop scratch table");
+    }
+    drop(c);
+    pool.disconnect().await.ok();
+    if let Err(e) = res {
+        std::panic::resume_unwind(e.into_panic());
+    }
+}
+
+/// The tables startup and Zone::Init read, copied whole (rules, variables, zones, content flags).
+pub const BOOT_TABLES: &[(&str, &str)] = &[
+    ("rule_sets", "*"),
+    ("rule_values", "*"),
+    ("variables", "*"),
+    ("zone", "*"),
+    ("zone_points", "*"),
+    ("content_flags", "*"),
+    ("instance_list", "never_expires = 1 AND is_global = 1"),
+];
+
+#[tokio::test]
+async fn zone_data_from_the_database() {
+    with_scratch(BOOT_TABLES, |db| async move {
+        use eq_db_repos::tables::zone_points::ZonePoints as Zp;
+        use mysql_async::prelude::Queryable;
+        let (mut s, _rx) = server(0, db.clone(), vec![]);
+        assert!(s.startup().await);
+        // the local server's rules come from the copy, not the ruletypes.h defaults
+        let mut c = db.conn().await.unwrap();
+        let v: Option<String> = c
+            .query_first(format!(
+                "SELECT rule_value FROM {PREFIX}rule_values WHERE ruleset_id = 1 AND rule_name = 'Zone:AutoShutdownDelay'"
+            ))
+            .await
+            .unwrap();
+        if let Some(v) = v {
+            assert_eq!(s.rules.i("Zone:AutoShutdownDelay"), crate::strings::to_int(&v));
+        }
+        // boot North Qeynos (a stock PEQ zone with zone points)
+        let zid = ("qeynos2".to_string(), s.store.zone_id("qeynos2"));
+        assert_ne!(zid.1, 0, "qeynos2 is in the zone table");
+        assert!(s.zone_bootup(zid.1, 0, false).await);
+        let z = s.zone.as_ref().unwrap();
+        let row = s.store.zone_with_fallback(&s.rules, zid.1, 0).unwrap().clone();
+        assert_eq!(z.short_name, zid.0);
+        assert_eq!(z.safe_points, [row.safe_x, row.safe_y, row.safe_z, row.safe_heading]);
+        let n = z.new_zone_packet(b"Tester");
+        assert_eq!(n.len(), 740);
+        let nz: NewZone_Struct = pod::read(&n).unwrap();
+        assert_eq!(({ nz.safe_x }, { nz.safe_y }, { nz.safe_z }), (row.safe_x, row.safe_y, row.safe_z));
+        assert_eq!({ nz.zone_id } as i32, row.zoneidnumber);
+        assert_eq!({ nz.gravity }, row.gravity);
+        assert_eq!(nz.ztype, row.ztype);
+        assert_eq!(pod::cstr(&nz.zone_long_name), eq_db_repos::latin1_encode(&row.long_name));
+        // the zone points the C++ query returns (non virtual), in `number` order
+        let crit = s.content.filter_criteria();
+        let rows: Vec<Zp> = db
+            .repo::<Zp>()
+            .get_where(&mut c, &format!("zone = '{}' AND (version = 0 OR version = -1) {crit} ORDER BY number", zid.0))
+            .await
+            .unwrap();
+        let real: Vec<_> = rows.iter().filter(|r| r.is_virtual == 0).collect();
+        assert_eq!(z.zone_point_list.len(), real.len());
+        assert!(!real.is_empty());
+        let zp = z.zone_points_packet(0x40);
+        let n_rof2 = real.iter().filter(|r| r.client_version_mask & 0x40 != 0).count();
+        assert_eq!(zp.len(), 4 + (n_rof2 + 1) * 24);
+        assert_eq!(&zp[..4], &(n_rof2 as u32).to_le_bytes());
+        s.zone_shutdown(true).await;
+        assert!(s.zone.is_none());
+    })
+    .await;
+}

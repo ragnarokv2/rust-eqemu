@@ -19,6 +19,7 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `common/repositories` | `crates/eq-db-repos` + generator `crates/eqdb-gen` | 223 tables generated |
 | `world.exe` | - | Next |
 | `zone.exe` | - | Not started |
+| zone game formulas | `crates/eq-formulas` (library) | Combat, spells, exp, faction, client stats; output identical to the C++ on 19,012 oracle cases |
 
 Shared libraries: `crates/eq-stream` (the EQ reliable-UDP client protocol) and `crates/eq-servertalk`
 (the TCP link between the server programs).

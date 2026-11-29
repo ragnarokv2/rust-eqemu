@@ -1,5 +1,5 @@
 //! Replays the vectors the C++ oracle wrote (oracle/harness.cpp running the real C++ functions, see
-//! oracle/README.md): same inputs, same random draws, and every output must be identical.
+//! PORTING_STATUS.md, eq-formulas): same inputs, same random draws, and every output must be identical.
 
 use eq_formulas::combat::{self, ArmorPen, DamageHitInfo};
 use eq_formulas::exp::{self, ExpZone, GroupMember, RaidMember, SplitTarget};

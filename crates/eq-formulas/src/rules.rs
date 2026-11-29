@@ -112,7 +112,9 @@ rules! {
     custom_scale_bow_h_dex_soft_cap: i32 = 100, "Custom:ScaleBowHDexSoftCap";
     combat_slay_damage_multiplier: f32 = 0.75_f64 as f32, "Combat:SlayDamageMultiplier";
     combat_slay_rate_multiplier: f32 = 0.75_f64 as f32, "Combat:SlayRateMultiplier";
+    character_so_d_client_use_so_dhp_mana_end: bool = true, "Character:SoDClientUseSoDHPManaEnd";
     spells_spell_resist_soft_cap: i32 = 255, "Spells:SpellResistSoftCap";
+    character_stat_cap: i32 = 0, "Character:StatCap";
     combat_stun_duration: i32 = 2000, "Combat:StunDuration";
     faction_threateningly_faction_minimum: i32 = -750, "Faction:ThreateninglyFactionMinimum";
     combat_throwing_crit_difficulty: i32 = 1100, "Combat:ThrowingCritDifficulty";

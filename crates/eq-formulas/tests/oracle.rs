@@ -5,6 +5,7 @@ use eq_formulas::combat::{self, ArmorPen, DamageHitInfo};
 use eq_formulas::exp::{self, ExpZone, GroupMember, RaidMember, SplitTarget};
 use eq_formulas::faction::{self, Faction, FactionMods, FactionTarget};
 use eq_formulas::spells::{self, EffectArgs, ResistOptions, Spell};
+use eq_formulas::stats::BaseData;
 use eq_formulas::{EqRandom, Field, Mob, Rules};
 use std::collections::HashMap;
 
@@ -484,6 +485,52 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
             let f = c.faction();
             o!("ret", c.a.mod_character_faction_level(f.as_ref()));
         }
+        "Client::stats" => {
+            let rows: Vec<BaseData> = (1..=16u8)
+                .filter(|k| c.args.contains_key(&format!("bd{k}.level")))
+                .map(|k| {
+                    let g = |f: &str| c.arg::<f64>(&format!("bd{k}.{f}"));
+                    BaseData {
+                        level: c.arg(&format!("bd{k}.level")),
+                        class: k,
+                        hp: g("hp"),
+                        mana: g("mana"),
+                        end: g("end"),
+                        hp_fac: g("hp_fac"),
+                        mana_fac: g("mana_fac"),
+                        end_fac: g("end_fac"),
+                    }
+                })
+                .collect();
+            let a = &mut c.a;
+            o!("max_stat", a.max_stat(r));
+            o!("max_resist", a.max_resist());
+            o!("level_factor", a.class_level_factor());
+            let hp = a.calc_max_hp(r, &rows);
+            o!("max_hp", hp.max);
+            o!("current_hp", hp.current);
+            let mana = a.calc_max_mana(r, &rows);
+            o!("max_mana", mana.max);
+            o!("current_mana", mana.current);
+            let end = a.calc_max_endurance(r, &rows);
+            o!("max_end", end.max);
+            o!("current_endurance", end.current);
+            // the C++ stores each stat as it goes (CalcAGI reads the new STR)
+            a.str = a.calc_str(r);
+            o!("STR", a.str);
+            a.sta = a.calc_sta(r);
+            o!("STA", a.sta);
+            a.agi = a.calc_agi(r);
+            o!("AGI", a.agi);
+            a.dex = a.calc_dex(r);
+            o!("DEX", a.dex);
+            a.int = a.calc_int(r);
+            o!("INT", a.int);
+            a.wis = a.calc_wis(r);
+            o!("WIS", a.wis);
+            a.cha = a.calc_cha(r);
+            o!("CHA", a.cha);
+        }
         _ => panic!("no port for {f}"),
     }
     out
@@ -523,7 +570,7 @@ fn replay(file: &str) -> usize {
         for kv in inputs {
             let (k, v) = kv.split_once('=').unwrap();
             let (p, field) = k.split_once('.').unwrap_or(("", k));
-            let ok = if p == "f" || p == "fm" || k == "fm" || k == "can_do_combat" {
+            let ok = if p.starts_with("bd") || p == "fm" || k == "fm" || k == "can_do_combat" {
                 c.args.insert(k.to_string(), v.to_string());
                 true
             } else if k == "veteran_aa" {
@@ -605,6 +652,11 @@ fn rule_defaults_match_cpp() {
             "default of {name} differs from ruletypes.h"
         );
     }
+}
+
+#[test]
+fn stats_match_cpp() {
+    println!("{} stats cases", replay("stats.txt"));
 }
 
 #[test]

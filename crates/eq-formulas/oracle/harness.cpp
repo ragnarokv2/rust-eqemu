@@ -614,13 +614,13 @@ static void spell_cases()
 	}
 	CASES(((void)0)) {
 		begin("CalcSpellEffectValue_formula");
-		WANT("hp_ratio", "max_hp", "cur_hp");
+		WANT("hp_ratio", "max_hp", "current_hp");
 		gen_mob(A, "a.");
 		{
 			pre = "a.";
 			Mob &m = A;
 			S(max_hp, P(5) ? 0 : R(1, 100000));
-			S(cur_hp, R(-100, (int)m.max_hp));
+			S(current_hp, R(-100, (int)m.max_hp));
 		}
 		pre = "";
 		int id = R(2, 5999);
@@ -636,7 +636,7 @@ static void spell_cases()
 			pre = "a.";
 			Mob &m = A;
 			S(max_hp, R(2, 100000));
-			S(cur_hp, R(-100, (int)m.max_hp));
+			S(current_hp, R(-100, (int)m.max_hp));
 			pre = "";
 		}
 		kv("formula", f);
@@ -652,7 +652,7 @@ static void spell_cases()
 	}
 	CASES((RB(Custom, MulticlassingEnabled))) {
 		begin("CalcSpellEffectValue");
-		WANT("hp_ratio", "max_hp", "cur_hp", "class_", "pp_classes", "is_client", "base_effect_focus", "focus");
+		WANT("hp_ratio", "max_hp", "current_hp", "class_", "pp_classes", "is_client", "base_effect_focus", "focus");
 		gen_mob(A, "a.");
 		gen_mob(O, "o.");
 		{
@@ -1377,6 +1377,128 @@ static void faction_cases()
 	}
 }
 
+// base_data rows for the client's level, one per class (recorded as bd<class>.*)
+static void gen_base_data(Client &c)
+{
+	zone->m_base_data.clear();
+	for (int k = 1; k <= 16; ++k) {
+		if (!P(80))
+			continue;
+		BaseDataRepository::BaseData b{};
+		b.level = P(95) ? c.level : (uint8)R(1, 100);
+		b.class_ = k;
+		b.hp = R(0, 30000) / 4.0;
+		b.mana = R(0, 20000) / 4.0;
+		b.end = R(0, 20000) / 4.0;
+		b.hp_fac = R(0, 200) / 8.0;
+		b.mana_fac = R(0, 200) / 8.0;
+		b.end_fac = R(0, 200) / 8.0;
+		zone->m_base_data.push_back(b);
+		std::string p = "bd" + std::to_string(k) + ".";
+		kv(p + "level", b.level);
+		kv(p + "hp", b.hp);
+		kv(p + "mana", b.mana);
+		kv(p + "end", b.end);
+		kv(p + "hp_fac", b.hp_fac);
+		kv(p + "mana_fac", b.mana_fac);
+		kv(p + "end_fac", b.end_fac);
+	}
+}
+
+static void gen_stat_client(Client &c)
+{
+	pre = "a.";
+	c.client_version = P(80) ? EQ::versions::ClientVersion::RoF2 : EQ::versions::ClientVersion::Titanium;
+	kv("a.client_version", (int)c.client_version);
+	for (auto f : {&PpStruct::STR, &PpStruct::STA, &PpStruct::DEX, &PpStruct::AGI, &PpStruct::INT, &PpStruct::WIS, &PpStruct::CHA})
+		c.m_pp.*f = 0;
+	put("pp.STR", c.m_pp.STR, (uint32)R(1, 400));
+	put("pp.STA", c.m_pp.STA, (uint32)R(1, 400));
+	put("pp.DEX", c.m_pp.DEX, (uint32)R(1, 400));
+	put("pp.AGI", c.m_pp.AGI, (uint32)R(1, 400));
+	put("pp.INT", c.m_pp.INT, (uint32)R(1, 400));
+	put("pp.WIS", c.m_pp.WIS, (uint32)R(1, 400));
+	put("pp.CHA", c.m_pp.CHA, (uint32)R(1, 400));
+	c.group_lead_hp = c.group_lead_mana = 0;
+	put("group_lead_hp", c.group_lead_hp, P(80) ? 0 : R(0, 300));
+	put("group_lead_mana", c.group_lead_mana, P(80) ? 0 : R(0, 300));
+	c.max_hp = c.current_hp = c.max_mana = c.current_mana = c.max_end = c.current_endurance = 0;
+	put("max_hp", c.max_hp, (int64)(P(10) ? 0 : R(1, 100000)));
+	put("current_hp", c.current_hp, (int64)R(-100, 120000));
+	put("current_mana", c.current_mana, (int64)R(0, 60000));
+	put("current_endurance", c.current_endurance, (int64)R(0, 60000));
+	// cap/pool bonuses
+	for (StatBonuses *b : {&c.itembonuses, &c.spellbonuses, &c.aabonuses}) {
+		std::string n = b == &c.itembonuses ? "itembonuses." : b == &c.spellbonuses ? "spellbonuses." : "aabonuses.";
+		auto pv = [&](const char *f, auto &v, int lo, int hi) {
+			v = 0;
+			if (P(40)) {
+				v = R(lo, hi);
+				kv(pre + n + f, (long long)v);
+			}
+		};
+		pv("STRCapMod", b->STRCapMod, -20, 100);
+		pv("STACapMod", b->STACapMod, -20, 100);
+		pv("DEXCapMod", b->DEXCapMod, -20, 100);
+		pv("AGICapMod", b->AGICapMod, -20, 100);
+		pv("INTCapMod", b->INTCapMod, -20, 100);
+		pv("WISCapMod", b->WISCapMod, -20, 100);
+		pv("CHACapMod", b->CHACapMod, -20, 100);
+		pv("STR", b->STR, -50, 300);
+		pv("STA", b->STA, -50, 300);
+		pv("DEX", b->DEX, -50, 300);
+		pv("AGI", b->AGI, -50, 300);
+		pv("INT", b->INT, -50, 300);
+		pv("WIS", b->WIS, -50, 300);
+		pv("CHA", b->CHA, -50, 300);
+		pv("HP", b->HP, -500, 40000);
+		pv("Mana", b->Mana, -500, 30000);
+		pv("Endurance", b->Endurance, -500, 30000);
+		pv("PercentMaxHPChange", b->PercentMaxHPChange, -2000, 5000);
+		pv("FlatMaxHPChange", b->FlatMaxHPChange, -500, 5000);
+		pv("heroic_max_hp", b->heroic_max_hp, 0, 5000);
+		pv("heroic_max_mana", b->heroic_max_mana, 0, 5000);
+		pv("heroic_max_end", b->heroic_max_end, 0, 5000);
+		for (int k = 0; k < 2; ++k) {
+			pv(k ? "HPPercCap[1]" : "HPPercCap[0]", b->HPPercCap[k], 0, k ? 50000 : 100);
+			pv(k ? "ManaPercCap[1]" : "ManaPercCap[0]", b->ManaPercCap[k], 0, k ? 50000 : 100);
+			pv(k ? "EndPercCap[1]" : "EndPercCap[0]", b->EndPercCap[k], 0, k ? 50000 : 100);
+		}
+	}
+	pre = "";
+}
+
+static void stats_cases()
+{
+	CASES((RI(Character, StatCap, 0, 400), RB(Custom, MulticlassingEnabled), RB(Character, SoDClientUseSoDHPManaEnd))) {
+		begin("Client::stats");
+		WANT("class_", "pp_classes", "is_client", "level", "intoxication", "weight", "STA", "STR", "DEX", "AGI", "INT", "WIS");
+		gen_mob(A, "a.");
+		gen_stat_client(A);
+		gen_base_data(A);
+		outputs();
+		Client &c = A;
+		kv("max_stat", c.GetMaxStat());
+		kv("max_resist", c.GetMaxResist());
+		kv("level_factor", c.GetClassLevelFactor());
+		kv("max_hp", c.CalcMaxHP());
+		kv("current_hp", c.current_hp);
+		kv("max_mana", c.CalcMaxMana());
+		kv("current_mana", c.current_mana);
+		c.CalcMaxEndurance();
+		kv("max_end", c.max_end);
+		kv("current_endurance", c.current_endurance);
+		kv("STR", c.CalcSTR());
+		kv("STA", c.CalcSTA());
+		kv("AGI", c.CalcAGI());
+		kv("DEX", c.CalcDEX());
+		kv("INT", c.CalcINT());
+		kv("WIS", c.CalcWIS());
+		kv("CHA", c.CalcCHA());
+		end();
+	}
+}
+
 int main(int argc, char **argv)
 {
 	std::string dir = argc > 1 ? argv[1] : ".";
@@ -1400,6 +1522,9 @@ int main(int argc, char **argv)
 	fclose(out);
 	out = fopen((dir + "/faction.txt").c_str(), "w");
 	faction_cases();
+	fclose(out);
+	out = fopen((dir + "/stats.txt").c_str(), "w");
+	stats_cases();
 	fclose(out);
 	return 0;
 }

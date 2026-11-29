@@ -11,6 +11,7 @@ pub mod mob;
 pub mod rng;
 pub mod rules;
 pub mod spells;
+pub mod stats;
 
 pub use input::Field;
 pub use mob::{Mob, StatBonuses};

@@ -399,12 +399,12 @@ impl Mob {
             137 => ubase - (ubase as f32 * (self.hp_ratio / 100.0)) as i32 as i64,
             138 => {
                 let maxhps = self.max_hp / 2;
-                if self.cur_hp <= maxhps {
+                if self.current_hp <= maxhps {
                     // fixed vs C++: GetMaxHP() < 2 divides by zero there (a crash); 0 here
                     if maxhps == 0 {
                         0
                     } else {
-                        -(ubase * self.cur_hp / maxhps)
+                        -(ubase * self.current_hp / maxhps)
                     }
                 } else {
                     -ubase

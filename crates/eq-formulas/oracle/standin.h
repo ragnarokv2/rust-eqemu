@@ -45,6 +45,7 @@ extern Rules g_rules;
 #define LogCombatDetail(...) ((void)0)
 #define LogSpells(...) ((void)0)
 #define LogDebug(...) ((void)0)
+#define LogSpellsDetail(...) ((void)0)
 #define LogError(...) ((void)0)
 
 // EQ::Random with every Int/Real draw recorded, so the Rust side can replay the same stream.
@@ -123,7 +124,16 @@ struct EppStruct {
 struct PpStruct {
 	uint32 exp = 0;
 	uint8 gm = 0;
+	uint32 STR = 0, STA = 0, DEX = 0, AGI = 0, INT = 0, WIS = 0, CHA = 0;
 };
+namespace BaseDataRepository { // common/repositories/base/base_base_data_repository.h (the row)
+struct BaseData {
+	uint8_t level;
+	uint8_t class_;
+	double hp, mana, end, hp_regen, end_regen, hp_fac, mana_fac, end_fac;
+};
+inline BaseData NewEntity() { return BaseData{}; }
+}
 struct AddExpCall {
 	int member;
 	uint64 exp;
@@ -145,6 +155,8 @@ struct Zone {
 	std::map<uint32, ZoneEXPModInfo> level_exp_mod;
 	float exp_modifier = 1.0f, aa_exp_modifier = 1.0f; // GetEXPModifier / GetAAEXPModifier (character_exp_modifiers)
 	bool IsHotzone() { return hotzone; }
+	std::vector<BaseDataRepository::BaseData> m_base_data;
+	BaseDataRepository::BaseData GetBaseData(uint8 level, uint8 class_id);
 	bool can_do_combat = true;
 	bool CanDoCombat() { return can_do_combat; }
 	template <class C> float GetEXPModifier(C *) { return exp_modifier; }
@@ -165,7 +177,8 @@ extern Zone *zone;
 
 namespace SBIndex { // zone/common.h
 constexpr uint16 SLAYUNDEAD_DMG_MOD = 0, SLAYUNDEAD_RATE_MOD = 1, FINISHING_EFFECT_PROC_CHANCE = 0,
-	FINISHING_EFFECT_DMG = 1, FINISHING_EFFECT_LEVEL_MAX = 0, FINISHING_BLOW_LEVEL_HP_RATIO = 1;
+	FINISHING_EFFECT_DMG = 1, FINISHING_EFFECT_LEVEL_MAX = 0, FINISHING_BLOW_LEVEL_HP_RATIO = 1, RESOURCE_PERCENT_CAP = 0,
+	RESOURCE_AMOUNT_CAP = 1;
 }
 
 struct DamageTable { // zone/common.h
@@ -206,6 +219,9 @@ struct StatBonuses { // zone/common.h, the fields the ported formulas read (same
 	int32 Pet_Crit_Melee_Damage_Pct_Owner;
 	int32 heroic_str_shield_ac, heroic_agi_avoidance;
 	int32 SEResist[MAX_RESISTABLE_EFFECTS * 2], Clairvoyance, FrenziedDevastation, HeroicCHA;
+	int32 STR, STA, DEX, AGI, INT, WIS, CHA, STRCapMod, STACapMod, DEXCapMod, AGICapMod, INTCapMod, WISCapMod, CHACapMod;
+	int64 HP, Mana, Endurance, PercentMaxHPChange, FlatMaxHPChange, heroic_max_hp, heroic_max_mana, heroic_max_end;
+	int HPPercCap[2], ManaPercCap[2], EndPercCap[2];
 };
 
 class Client;
@@ -256,6 +272,9 @@ public:
 	bool SeeInvisibleUndead() { return see_invis_undead; }
 	bool CheckAggro(Mob *) { return check_aggro; }
 	FACTION_VALUE GetSpecialFactionCon(Mob *iOther);
+	uint32 GetClassLevelFactor();
+	bool IsIntelligenceCasterClass(uint8 class_id = 0) const;
+	bool IsWisdomCasterClass(uint8 class_id = 0) const;
 	static uint32 GetLevelCon(uint8 mylevel, uint8 iOtherLevel);
 	static bool IsWithinRewardLevelRange(int member_level, int reference_level);
 	// spell collaborators
@@ -274,9 +293,9 @@ public:
 	template <class... A> void Message(A...) {}
 	bool unholy_aura = false; // FindBuff(DISC_UNHOLY_AURA)
 	bool FindBuff(uint16) { return unholy_aura; }
-	int64 max_hp = 0, cur_hp = 0;
+	int64 max_hp = 0, current_hp = 0;
 	int64 GetMaxHP() const { return max_hp; }
-	int64 GetHP() const { return cur_hp; }
+	int64 GetHP() const { return current_hp; }
 	bool degenerating_effects = false;
 	int caster_level = 1; // GetCasterLevel(spell)
 	int GetCasterLevel(uint16) { return caster_level; }
@@ -305,6 +324,8 @@ public:
 	int32 GetDEX() const { return DEX; }
 	int32 GetAGI() const { return AGI; }
 	int32 GetCHA() const { return CHA; }
+	int32 GetINT() const { return INT; }
+	int32 GetWIS() const { return WIS; }
 	int32 GetATK() const { return ATK; }
 	int32 GetAC() const { return AC; }
 	int32 GetHeroicSTR() const { return heroic_str; }
@@ -482,6 +503,39 @@ public:
 	FACTION_VALUE _GetFactionLevel(uint32 char_id, uint32 npc_id, uint32 p_race, uint32 p_class, uint32 p_deity, int32 pFaction, Mob *tnpc);
 	void UpdatePersonalFaction(int32 char_id, int32 npc_value, int32 faction_id, int32 *current_value, int32 temp, int32 this_faction_min, int32 this_faction_max);
 	int32 GetModCharacterFactionLevel(int32 faction_id);
+	// stats
+	EQ::versions::ClientVersion client_version = EQ::versions::ClientVersion::RoF2;
+	const EQ::versions::ClientVersion ClientVersion() const { return client_version; }
+	int64 base_hp = 0, max_mana = 0, current_mana = 0, max_end = 0, current_endurance = 0;
+	int group_lead_hp = 0, group_lead_mana = 0;
+	int GroupLeadershipAAHealthEnhancement() { return group_lead_hp; }
+	int GroupLeadershipAAManaEnhancement() { return group_lead_mana; }
+	int32 GetMaxStat() const;
+	int32 GetMaxResist() const;
+	int32 GetMaxSTR() const;
+	int32 GetMaxSTA() const;
+	int32 GetMaxDEX() const;
+	int32 GetMaxAGI() const;
+	int32 GetMaxINT() const;
+	int32 GetMaxWIS() const;
+	int32 GetMaxCHA() const;
+	int64 CalcMaxHP();
+	int64 CalcBaseHP();
+	int64 _CalcBaseHP(int class_id);
+	int64 CalcMaxMana();
+	int64 CalcBaseMana();
+	int64 _CalcBaseMana(uint8 class_id);
+	void CalcMaxEndurance();
+	int64 CalcBaseEndurance();
+	int64 _CalcBaseEndurance(int class_id);
+	int32 CalcAlcoholPhysicalEffect();
+	int32 CalcSTR();
+	int32 CalcSTA();
+	int32 CalcAGI();
+	int32 CalcDEX();
+	int32 CalcINT();
+	int32 CalcWIS();
+	int32 CalcCHA();
 	// leadership points are not ported: with IsLeadershipEXPOn() false the C++ does nothing here either
 	void CalculateLeadershipExp(uint64 &, uint8) {}
 	void AddEXP(ExpSource, uint64 exp, uint8 conlevel, bool, NPC *) { g_add_exp_calls.push_back({member_index, exp, conlevel}); }

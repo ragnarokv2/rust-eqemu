@@ -128,6 +128,32 @@ input_struct! {
         "Clairvoyance" clairvoyance: i32 = 0,
         "FrenziedDevastation" frenzied_devastation: i32 = 0,
         "HeroicCHA" heroic_cha: i32 = 0,
+        "STR" str: i32 = 0,
+        "STA" sta: i32 = 0,
+        "DEX" dex: i32 = 0,
+        "AGI" agi: i32 = 0,
+        "INT" int: i32 = 0,
+        "WIS" wis: i32 = 0,
+        "CHA" cha: i32 = 0,
+        "STRCapMod" str_cap_mod: i32 = 0,
+        "STACapMod" sta_cap_mod: i32 = 0,
+        "DEXCapMod" dex_cap_mod: i32 = 0,
+        "AGICapMod" agi_cap_mod: i32 = 0,
+        "INTCapMod" int_cap_mod: i32 = 0,
+        "WISCapMod" wis_cap_mod: i32 = 0,
+        "CHACapMod" cha_cap_mod: i32 = 0,
+        "HP" hp: i64 = 0,
+        "Mana" mana: i64 = 0,
+        "Endurance" endurance: i64 = 0,
+        "PercentMaxHPChange" percent_max_hp_change: i64 = 0,
+        "FlatMaxHPChange" flat_max_hp_change: i64 = 0,
+        "heroic_max_hp" heroic_max_hp: i64 = 0,
+        "heroic_max_mana" heroic_max_mana: i64 = 0,
+        "heroic_max_end" heroic_max_end: i64 = 0,
+        /// `[RESOURCE_PERCENT_CAP, RESOURCE_AMOUNT_CAP]`
+        "HPPercCap" hp_perc_cap: [i32; 2] = [0; 2],
+        "ManaPercCap" mana_perc_cap: [i32; 2] = [0; 2],
+        "EndPercCap" end_perc_cap: [i32; 2] = [0; 2],
     }
 }
 
@@ -136,6 +162,19 @@ input_struct! {
     pub struct ShieldItem {
         "rec_level" rec_level: i32 = 0,
         "ac" ac: i32 = 0,
+    }
+}
+
+input_struct! {
+    /// `m_pp` base stats (the player profile).
+    pub struct PpStats {
+        "STR" str: u32 = 0,
+        "STA" sta: u32 = 0,
+        "DEX" dex: u32 = 0,
+        "AGI" agi: u32 = 0,
+        "INT" int: u32 = 0,
+        "WIS" wis: u32 = 0,
+        "CHA" cha: u32 = 0,
     }
 }
 
@@ -224,7 +263,7 @@ input_struct! {
         /// `FindBuff(DISC_UNHOLY_AURA)`
         "unholy_aura" unholy_aura: bool = false,
         "max_hp" max_hp: i64 = 0,
-        "cur_hp" cur_hp: i64 = 0,
+        "current_hp" current_hp: i64 = 0,
         /// `GetCasterLevel(spell)`
         "caster_level" caster_level: i32 = 1,
         /// `HasBaseEffectFocus()`
@@ -272,6 +311,15 @@ input_struct! {
         "faction_race" faction_race: u32 = 0,
         /// `m_pp.gm`
         "gm" gm: u8 = 0,
+        /// `ClientVersion()` as the `EQ::versions::ClientVersion` value (RoF2 = 7)
+        "client_version" client_version: u32 = 7,
+        "pp" pp: PpStats = PpStats::default(),
+        /// `GroupLeadershipAAHealthEnhancement()`
+        "group_lead_hp" group_lead_hp: i32 = 0,
+        /// `GroupLeadershipAAManaEnhancement()`
+        "group_lead_mana" group_lead_mana: i32 = 0,
+        "current_mana" current_mana: i64 = 0,
+        "current_endurance" current_endurance: i64 = 0,
         "itembonuses" itembonuses: StatBonuses = StatBonuses::default(),
         "aabonuses" aabonuses: StatBonuses = StatBonuses::default(),
         "spellbonuses" spellbonuses: StatBonuses = StatBonuses::default(),

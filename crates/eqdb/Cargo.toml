@@ -1,0 +1,8 @@
+[workspace]
+resolver = "3"
+members = ["eq-db-repos", "eqdb-gen"]
+
+[workspace.dependencies]
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+serde_json = "1"

@@ -110,7 +110,12 @@ impl WorldConn {
 
 enum Ev {
     Udp(usize, SocketAddr, Vec<u8>),
-    TcpOpen(u64, SocketAddr, mpsc::UnboundedSender<Vec<u8>>, tokio::task::AbortHandle),
+    TcpOpen(
+        u64,
+        SocketAddr,
+        mpsc::UnboundedSender<Vec<u8>>,
+        tokio::task::AbortHandle,
+    ),
     TcpData(u64, Vec<u8>),
     TcpClosed(u64),
     LoginDone((usize, SocketAddr), LoginOutcome),
@@ -142,7 +147,8 @@ impl Server {
     fn send_app(&mut self, key: (usize, SocketAddr), name: &str, payload: &[u8]) {
         let op = self.ports[key.0].ops.op(name);
         if let Some(c) = self.clients.get_mut(&key) {
-            c.conn.queue_packet(&login::app(op, payload), Instant::now());
+            c.conn
+                .queue_packet(&login::app(op, payload), Instant::now());
         }
     }
 
@@ -163,8 +169,15 @@ impl Server {
         if let Some(c) = self.clients.get_mut(&key) {
             c.conn.process_packet(data, now);
         } else if data[0] == 0 && data[1] == proto::OP_SESSION_REQUEST {
-            let Some(mut conn) = Connection::new_server(data, rand::random(), now, proto::Opts::default()) else { return };
-            println!("[client] new {:?} session from {addr}", self.ports[port].version);
+            let Some(mut conn) =
+                Connection::new_server(data, rand::random(), now, proto::Opts::default())
+            else {
+                return;
+            };
+            println!(
+                "[client] new {:?} session from {addr}",
+                self.ports[port].version
+            );
             conn.process_packet(data, now);
             self.clients.insert(
                 key,
@@ -182,7 +195,9 @@ impl Server {
                 },
             );
         } else if data[1] != proto::OP_OUT_OF_SESSION {
-            let _ = self.ports[port].sock.try_send_to(&proto::out_of_session(), addr);
+            let _ = self.ports[port]
+                .sock
+                .try_send_to(&proto::out_of_session(), addr);
         }
         self.process_client(key);
     }
@@ -190,11 +205,15 @@ impl Server {
     /// Client::Process: handle queued app packets unless a DB check is pending.
     fn process_client(&mut self, key: (usize, SocketAddr)) {
         loop {
-            let Some(c) = self.clients.get_mut(&key) else { return };
+            let Some(c) = self.clients.get_mut(&key) else {
+                return;
+            };
             if c.status == CStatus::Checking {
                 return;
             }
-            let Some(p) = c.conn.incoming.pop_front() else { return };
+            let Some(p) = c.conn.incoming.pop_front() else {
+                return;
+            };
             if c.status == CStatus::FailedToLogin || p.len() < 2 {
                 continue;
             }
@@ -207,7 +226,9 @@ impl Server {
     fn on_app(&mut self, key: (usize, SocketAddr), name: &str, payload: &[u8]) {
         let size = payload.len() + 2; // EQApplicationPacket::Size()
         let ip = key.1.ip().to_string();
-        let Some(c) = self.clients.get_mut(&key) else { return };
+        let Some(c) = self.clients.get_mut(&key) else {
+            return;
+        };
         match name {
             "OP_SessionReady" => {
                 if c.status != CStatus::NotSentSessionReady {
@@ -235,7 +256,9 @@ impl Server {
                     Creds::Token => {
                         // C++: token login is a TODO that always fails when allowed, and is ignored otherwise
                         if self.allow_token_login {
-                            println!("[client] token login attempt (not implemented in C++ either), failing");
+                            println!(
+                                "[client] token login attempt (not implemented in C++ either), failing"
+                            );
                             self.send_failed_login(key);
                         }
                     }
@@ -249,7 +272,9 @@ impl Server {
                             self.send_failed_login(key);
                             return;
                         }
-                        println!("[client] attempting password login user [{user}] loginserver [{ls}] from {ip}");
+                        println!(
+                            "[client] attempting password login user [{user}] loginserver [{ls}] from {ip}"
+                        );
                         c.status = CStatus::Checking;
                         let (db, o, ev) = (self.db.clone(), self.opts.clone(), self.ev.clone());
                         tokio::spawn(async move {
@@ -272,7 +297,11 @@ impl Server {
                     .map(|w| {
                         let local = w.peer_ip == ip || login::is_rfc1918(&ip);
                         login::ServerEntry {
-                            ip: if local { w.local_ip.clone() } else { w.remote_ip.clone() },
+                            ip: if local {
+                                w.local_ip.clone()
+                            } else {
+                                w.remote_ip.clone()
+                            },
                             list_type: w.reg.list_type,
                             id: w.reg.id,
                             long_name: w.reg.long_name.clone(),
@@ -282,7 +311,10 @@ impl Server {
                         }
                     })
                     .collect();
-                println!("[client] server list sent to {ip} ({} servers)", entries.len());
+                println!(
+                    "[client] server list sent to {ip} ({} servers)",
+                    entries.len()
+                );
                 let pkt = login::server_list(seq, &entries, version);
                 self.send_app(key, "OP_ServerListResponse", &pkt);
             }
@@ -295,10 +327,17 @@ impl Server {
                 }
                 c.play_seq = login::le32_lossy(payload, 0);
                 c.play_server = login::le32_lossy(payload, 10);
-                println!("[client] play request from [{}] server [{}] sequence [{}]", c.account_name, c.play_server, c.play_seq);
+                println!(
+                    "[client] play request from [{}] server [{}] sequence [{}]",
+                    c.account_name, c.play_server, c.play_seq
+                );
                 let req = world::user_to_world_request(c.account_id, c.play_server, &c.loginserver);
                 let sid = c.play_server;
-                match self.worlds.values().find(|w| w.identified && w.reg.id == sid) {
+                match self
+                    .worlds
+                    .values()
+                    .find(|w| w.identified && w.reg.id == sid)
+                {
                     Some(w) => w.send(world::OP_USER_TO_WORLD_REQ, &req),
                     None => println!("[client] user to world request for invalid server id {sid}"),
                 }
@@ -308,15 +347,27 @@ impl Server {
     }
 
     fn send_failed_login(&mut self, key: (usize, SocketAddr)) {
-        let Some(c) = self.clients.get_mut(&key) else { return };
-        let h = login::base_header(i32::from_le_bytes([c.base[0], c.base[1], c.base[2], c.base[3]]), 0, c.base[5], [0; 4]);
+        let Some(c) = self.clients.get_mut(&key) else {
+            return;
+        };
+        let h = login::base_header(
+            i32::from_le_bytes([c.base[0], c.base[1], c.base[2], c.base[3]]),
+            0,
+            c.base[5],
+            [0; 4],
+        );
         c.status = CStatus::FailedToLogin;
-        let r = login::PlayerLoginReply { error_str_id: login::ERROR_BAD_CREDENTIALS, ..Default::default() };
+        let r = login::PlayerLoginReply {
+            error_str_id: login::ERROR_BAD_CREDENTIALS,
+            ..Default::default()
+        };
         self.send_app(key, "OP_LoginAccepted", &login::login_accepted(h, &r));
     }
 
     fn on_login_done(&mut self, key: (usize, SocketAddr), r: LoginOutcome) {
-        let Some(c) = self.clients.get_mut(&key) else { return };
+        let Some(c) = self.clients.get_mut(&key) else {
+            return;
+        };
         c.status = CStatus::WaitingForLogin;
         match r {
             LoginOutcome::Failed => {
@@ -325,12 +376,17 @@ impl Server {
             }
             LoginOutcome::NoReply => c.status = CStatus::CreatingAccount,
             LoginOutcome::Success(a) => {
-                println!("[client] login ok user [{}] id [{}] loginserver [{}]", a.account_name, a.id, a.source_loginserver);
+                println!(
+                    "[client] login ok user [{}] id [{}] loginserver [{}]",
+                    a.account_name, a.id, a.source_loginserver
+                );
                 // ClientManager::RemoveExistingClient
                 self.clients.retain(|k, o| {
                     *k == key || !(o.account_id == a.id && o.loginserver == a.source_loginserver)
                 });
-                let Some(c) = self.clients.get_mut(&key) else { return };
+                let Some(c) = self.clients.get_mut(&key) else {
+                    return;
+                };
                 c.key = login::random_key();
                 c.account_id = a.id;
                 c.account_name = a.account_name.clone();
@@ -347,7 +403,12 @@ impl Server {
                     web_offer_min_views: -1,
                 };
                 let b = c.base;
-                let h = login::base_header(i32::from_le_bytes([b[0], b[1], b[2], b[3]]), 0, b[5], [b[6], b[7], b[8], b[9]]);
+                let h = login::base_header(
+                    i32::from_le_bytes([b[0], b[1], b[2], b[3]]),
+                    0,
+                    b[5],
+                    [b[6], b[7], b[8], b[9]],
+                );
                 c.status = CStatus::LoggedIn;
                 if self.display_expansions {
                     match self.ports[c.port].version {
@@ -355,7 +416,9 @@ impl Server {
                             let e = login::expansion_packet(self.max_expansions);
                             self.send_app(key, "OP_LoginExpansionPacketData", &e);
                         }
-                        Version::Titanium => login::titanium_expansion_fields(&mut r, self.max_expansions),
+                        Version::Titanium => {
+                            login::titanium_expansion_fields(&mut r, self.max_expansions)
+                        }
                         Version::Larion => {}
                     }
                 }
@@ -366,32 +429,38 @@ impl Server {
     }
 
     fn on_tcp(&mut self, id: u64, data: &[u8]) {
-        let Some(w) = self.worlds.get_mut(&id) else { return };
+        let Some(w) = self.worlds.get_mut(&id) else {
+            return;
+        };
         let Ok(frames) = w.reader.push(data) else {
             println!("[world] oversized servertalk frame, dropping connection");
             return self.drop_world(id);
         };
         for (kind, p) in frames {
-            let Some(w) = self.worlds.get_mut(&id) else { return };
+            let Some(w) = self.worlds.get_mut(&id) else {
+                return;
+            };
             match kind {
                 world::CLIENT_HELLO => {
                     if let Some(tx) = &w.tx {
                         let _ = tx.send(world::server_hello());
                     }
                 }
-                world::CLIENT_HANDSHAKE | world::CLIENT_DOWNGRADE_HANDSHAKE => match world::check_handshake(&p, b"") {
-                    // the loginserver's ServertalkServerOptions.credentials is never set, so it is ""
-                    world::Handshake::Accepted(ident) => {
-                        if ident == b"World" {
-                            println!("[world] new world server connection from {}", w.peer_ip);
-                            w.identified = true;
+                world::CLIENT_HANDSHAKE | world::CLIENT_DOWNGRADE_HANDSHAKE => {
+                    match world::check_handshake(&p, b"") {
+                        // the loginserver's ServertalkServerOptions.credentials is never set, so it is ""
+                        world::Handshake::Accepted(ident) => {
+                            if ident == b"World" {
+                                println!("[world] new world server connection from {}", w.peer_ip);
+                                w.identified = true;
+                            }
+                        }
+                        _ => {
+                            println!("[world] invalid servertalk handshake, dropping connection");
+                            return self.drop_world(id);
                         }
                     }
-                    _ => {
-                        println!("[world] invalid servertalk handshake, dropping connection");
-                        return self.drop_world(id);
-                    }
-                },
+                }
                 world::MESSAGE if w.identified => {
                     if let Some((op, d)) = world::parse_message(&p) {
                         let d = d.to_vec();
@@ -404,7 +473,9 @@ impl Server {
     }
 
     fn on_world_message(&mut self, id: u64, op: u16, d: &[u8]) {
-        let Some(w) = self.worlds.get_mut(&id) else { return };
+        let Some(w) = self.worlds.get_mut(&id) else {
+            return;
+        };
         match op {
             world::OP_NEW_LS_INFO => {
                 let Some(mut r) = world::parse_new_ls_info(d) else {
@@ -428,8 +499,16 @@ impl Server {
                 if too_long {
                     return println!("[world] failed validation rules");
                 }
-                w.local_ip = if r.local_ip.is_empty() { "127.0.0.1".into() } else { r.local_ip.clone() };
-                w.remote_ip = if r.remote_ip.is_empty() || r.remote_ip.len() > 125 { w.peer_ip.clone() } else { r.remote_ip.clone() };
+                w.local_ip = if r.local_ip.is_empty() {
+                    "127.0.0.1".into()
+                } else {
+                    r.local_ip.clone()
+                };
+                w.remote_ip = if r.remote_ip.is_empty() || r.remote_ip.len() > 125 {
+                    w.peer_ip.clone()
+                } else {
+                    r.remote_ip.clone()
+                };
                 r.long_name = world::sanitize_world_name(&r.long_name);
                 w.long_name = r.long_name.clone();
                 w.short_name = r.short_name.clone();
@@ -440,12 +519,16 @@ impl Server {
                 let dup: Vec<u64> = self
                     .worlds
                     .iter()
-                    .filter(|(k, o)| **k != id && o.identified && o.long_name == long && o.short_name == short)
+                    .filter(|(k, o)| {
+                        **k != id && o.identified && o.long_name == long && o.short_name == short
+                    })
                     .map(|(k, _)| *k)
                     .collect();
                 if !dup.is_empty() {
                     if self.reject_duplicates {
-                        return println!("[world] tried to login but a server with that name already exists");
+                        return println!(
+                            "[world] tried to login but a server with that name already exists"
+                        );
                     }
                     for k in dup {
                         println!("[world] removing duplicate world server [{long}]");
@@ -467,15 +550,27 @@ impl Server {
                 let parsed = if op == world::OP_USER_TO_WORLD_RESP {
                     world::parse_user_to_world_response(d)
                 } else {
-                    (d.len() >= 17).then(|| (u32::from_le_bytes([d[0], d[1], d[2], d[3]]), d[8] as i8, "local".to_string()))
+                    (d.len() >= 17).then(|| {
+                        (
+                            u32::from_le_bytes([d[0], d[1], d[2], d[3]]),
+                            d[8] as i8,
+                            "local".to_string(),
+                        )
+                    })
                 };
                 let Some((acct, response, ls)) = parsed else {
                     return println!("[world] UsertoWorldResp too small, discarded");
                 };
                 println!("[world] user to world response account [{acct}] response [{response}]");
                 let world_ip = w.peer_ip.clone();
-                let Some((&key, c)) = self.clients.iter().find(|(_, c)| c.account_id == acct && c.loginserver == ls) else {
-                    return println!("[world] user to world response for [{acct}] but the client is gone");
+                let Some((&key, c)) = self
+                    .clients
+                    .iter()
+                    .find(|(_, c)| c.account_id == acct && c.loginserver == ls)
+                else {
+                    return println!(
+                        "[world] user to world response for [{acct}] but the client is gone"
+                    );
                 };
                 if response > 0 {
                     let client_ip = key.1.ip().to_string();
@@ -484,8 +579,18 @@ impl Server {
                         std::net::IpAddr::V4(v) => v.octets(),
                         _ => [0; 4],
                     };
-                    let auth = world::client_auth(c.account_id, &c.loginserver, &c.account_name, &c.key, octets, local);
-                    println!("[world] sending client auth for [{}] (local network {local})", c.account_name);
+                    let auth = world::client_auth(
+                        c.account_id,
+                        &c.loginserver,
+                        &c.account_name,
+                        &c.key,
+                        octets,
+                        local,
+                    );
+                    println!(
+                        "[world] sending client auth for [{}] (local network {local})",
+                        c.account_name
+                    );
                     if let Some(w) = self.worlds.get(&id) {
                         w.send(world::OP_LS_CLIENT_AUTH, &auth);
                     }
@@ -499,7 +604,9 @@ impl Server {
                     && w.reg.trusted
                 {
                     let db = self.db.clone();
-                    tokio::spawn(async move { auth::account_update(&db, &user, &pass, &email).await });
+                    tokio::spawn(
+                        async move { auth::account_update(&db, &user, &pass, &email).await },
+                    );
                 }
             }
             _ => {}
@@ -509,7 +616,10 @@ impl Server {
     fn drop_world(&mut self, id: u64) {
         if let Some(mut w) = self.worlds.remove(&id) {
             if w.identified {
-                println!("[world] world server id [{}] [{}] disconnected, removing", w.reg.id, w.long_name);
+                println!(
+                    "[world] world server id [{}] [{}] disconnected, removing",
+                    w.reg.id, w.long_name
+                );
             }
             w.disconnect();
         }
@@ -552,7 +662,12 @@ impl Server {
     }
 }
 
-async fn tcp_world(id: u64, stream: tokio::net::TcpStream, peer: SocketAddr, ev: mpsc::UnboundedSender<Ev>) {
+async fn tcp_world(
+    id: u64,
+    stream: tokio::net::TcpStream,
+    peer: SocketAddr,
+    ev: mpsc::UnboundedSender<Ev>,
+) {
     let (mut rd, wr) = stream.into_split();
     let (tx, _) = world::spawn_writer(wr);
     let ev2 = ev.clone();
@@ -608,9 +723,21 @@ async fn main() {
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel::<Ev>();
     let mut ports = vec![];
     let specs = [
-        (Version::Titanium, cfg.int("client_configuration", "titanium_port", 5998), "login_opcodes.conf"),
-        (Version::Sod, cfg.int("client_configuration", "sod_port", 5999), "login_opcodes_sod.conf"),
-        (Version::Larion, cfg.int("client_configuration", "larion_port", 15900), "login_opcodes_larion.conf"),
+        (
+            Version::Titanium,
+            cfg.int("client_configuration", "titanium_port", 5998),
+            "login_opcodes.conf",
+        ),
+        (
+            Version::Sod,
+            cfg.int("client_configuration", "sod_port", 5999),
+            "login_opcodes_sod.conf",
+        ),
+        (
+            Version::Larion,
+            cfg.int("client_configuration", "larion_port", 15900),
+            "login_opcodes_larion.conf",
+        ),
     ];
     for (i, (version, port, file)) in specs.iter().enumerate() {
         // C++ writes a default opcode file when one is missing; we only read
@@ -635,7 +762,11 @@ async fn main() {
                 }
             }
         });
-        ports.push(Port { sock, version: *version, ops: Opcodes::parse(&text) });
+        ports.push(Port {
+            sock,
+            version: *version,
+            ops: Opcodes::parse(&text),
+        });
     }
 
     let listen_port = cfg.int("general", "listen_port", 5998);
@@ -665,7 +796,10 @@ async fn main() {
                 HashMap::new()
             }
         };
-        println!("[api] loaded [{}] API token(s); web API on port {web_port}", tokens.len());
+        println!(
+            "[api] loaded [{}] API token(s); web API on port {web_port}",
+            tokens.len()
+        );
         let (sl_tx, mut sl_rx) = mpsc::unbounded_channel::<oneshot::Sender<Value>>();
         let tx = ev_tx.clone();
         tokio::spawn(async move {
@@ -745,10 +879,20 @@ mod tests {
         let sock = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
         let ops = Opcodes::parse(include_str!("../tests/sod_opcodes.conf"));
         let (ev, _rx) = mpsc::unbounded_channel();
-        let opts = Opts { mode: 14, auto_create: false, unregistered_allowed: true, dev_test_bottom: false, special_bottom: false };
+        let opts = Opts {
+            mode: 14,
+            auto_create: false,
+            unregistered_allowed: true,
+            dev_test_bottom: false,
+            special_bottom: false,
+        };
         let db = db::Db::connect("127.0.0.1", 1, "x", "x", "x", db::Tables::real()); // never queried here
         let mut s = Server {
-            ports: vec![Port { sock, version: Version::Sod, ops }],
+            ports: vec![Port {
+                sock,
+                version: Version::Sod,
+                ops,
+            }],
             clients: HashMap::new(),
             worlds: BTreeMap::new(),
             db,
@@ -761,8 +905,23 @@ mod tests {
             ev,
         };
         let (wtx, mut wrx) = mpsc::unbounded_channel();
-        let reg = WorldReg { authorized: true, id: 2, list_type: 3, long_name: "W".into(), ..Default::default() };
-        s.worlds.insert(1, WorldConn { tx: Some(wtx), peer_ip: "127.0.0.1".into(), identified: true, reg, ..Default::default() });
+        let reg = WorldReg {
+            authorized: true,
+            id: 2,
+            list_type: 3,
+            long_name: "W".into(),
+            ..Default::default()
+        };
+        s.worlds.insert(
+            1,
+            WorldConn {
+                tx: Some(wtx),
+                peer_ip: "127.0.0.1".into(),
+                identified: true,
+                reg,
+                ..Default::default()
+            },
+        );
         let addr: SocketAddr = "192.168.1.50:4000".parse().unwrap();
         let key = (0, addr);
         let mut req = proto::session_request(1, 512);
@@ -802,7 +961,10 @@ mod tests {
         let auth = wrx.try_recv().expect("ClientAuth");
         let (op, d) = world::parse_message(&auth[5..]).unwrap();
         assert_eq!(op, world::OP_LS_CLIENT_AUTH);
-        assert_eq!(d, &world::client_auth(7, "local", "bob", "ABCDEFGHIJ", [192, 168, 1, 50], true)[..]);
+        assert_eq!(
+            d,
+            &world::client_auth(7, "local", "bob", "ABCDEFGHIJ", [192, 168, 1, 50], true)[..]
+        );
         // the play response is queued on the client's stream (opcode 0x0022, 20 byte payload)
         let c = s.clients.get_mut(&key).unwrap();
         c.conn.tick(Instant::now());

@@ -43,7 +43,10 @@ mod tests {
         buf.extend_from_slice(&second[..4]); // partial second frame
         let ev = events(&mut r, &buf).unwrap();
         assert_eq!(ev, vec![Event::Message(0x3001, vec![1, 2, 3])]);
-        assert_eq!(events(&mut r, &second[4..]).unwrap(), vec![Event::Message(7, vec![0])]);
+        assert_eq!(
+            events(&mut r, &second[4..]).unwrap(),
+            vec![Event::Message(7, vec![0])]
+        );
         assert!(events(&mut r, &[]).unwrap().is_empty());
     }
 
@@ -59,6 +62,8 @@ mod tests {
         buf.extend(frame(99, &[1, 2]));
         assert_eq!(events(&mut r, &buf).unwrap(), vec![Event::Hello]);
         // a zero-length message is dropped silently, not reported as malformed
-        assert!(events(&mut r, &frame(MESSAGE, &[0, 0, 0, 0, 1, 0])).unwrap().is_empty());
+        assert!(events(&mut r, &frame(MESSAGE, &[0, 0, 0, 0, 1, 0]))
+            .unwrap()
+            .is_empty());
     }
 }

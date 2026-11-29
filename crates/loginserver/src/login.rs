@@ -33,7 +33,9 @@ impl Opcodes {
             }
             if let Some((k, v)) = line.split_once('=') {
                 let v = v.trim();
-                let n = v.strip_prefix("0x").map_or_else(|| v.parse().ok(), |h| u16::from_str_radix(h, 16).ok());
+                let n = v
+                    .strip_prefix("0x")
+                    .map_or_else(|| v.parse().ok(), |h| u16::from_str_radix(h, 16).ok());
                 if let Some(n) = n {
                     m.insert(k.trim().to_string(), n);
                 }
@@ -48,7 +50,10 @@ impl Opcodes {
         if op == 0 {
             return None;
         }
-        self.0.iter().find(|(_, v)| **v == op).map(|(k, _)| k.as_str())
+        self.0
+            .iter()
+            .find(|(_, v)| **v == op)
+            .map(|(k, _)| k.as_str())
     }
 }
 
@@ -133,7 +138,8 @@ pub fn parse_login(payload: &[u8]) -> Result<([u8; 10], Creds), &'static str> {
     if !data_size.is_multiple_of(8) {
         return Err("Login received packet that would cause a block corruption, discarding");
     }
-    let out = crypto::des_decrypt(&payload[10..10 + data_size]).ok_or("Failed to decrypt eqcrypt block")?;
+    let out = crypto::des_decrypt(&payload[10..10 + data_size])
+        .ok_or("Failed to decrypt eqcrypt block")?;
     let user = cstr(&out);
     if user.len() >= out.len() {
         return Err("Corrupt buffer sent to server, preventing buffer overflow");
@@ -185,7 +191,11 @@ pub fn titanium_expansion_fields(reply: &mut PlayerLoginReply, expansion: i32) {
     const BIT_DOD: i32 = 0x200;
     const BIT_POR: i32 = 0x400;
     let owned = (expansion << 1) | 1;
-    reply.offer_min_days = if expansion >= BIT_POR { ((BIT_DOD << 2) | 1) - 2 } else { owned };
+    reply.offer_min_days = if expansion >= BIT_POR {
+        ((BIT_DOD << 2) | 1) - 2
+    } else {
+        owned
+    };
     reply.web_offer_min_views = ((BIT_DOD << 2) | 1) - 2;
 }
 
@@ -231,7 +241,11 @@ pub fn server_list(sequence: u32, servers: &[ServerEntry], version: Version) -> 
         put_str(&mut b, &s.long_name);
         put_str(&mut b, "us");
         put_str(&mut b, "en");
-        let st: i32 = if s.status < 0 { if s.zones == 0 { 1 } else { 4 } } else { 0 };
+        let st: i32 = if s.status < 0 {
+            if s.zones == 0 { 1 } else { 4 }
+        } else {
+            0
+        };
         b.extend(st.to_le_bytes());
         b.extend(s.players.to_le_bytes());
     }
@@ -267,14 +281,17 @@ pub fn le32_lossy(p: &[u8], at: usize) -> u32 {
 }
 
 pub fn is_rfc1918(ip: &str) -> bool {
-    ip.parse::<std::net::Ipv4Addr>().is_ok_and(|a| a.is_private())
+    ip.parse::<std::net::Ipv4Addr>()
+        .is_ok_and(|a| a.is_private())
 }
 
 pub fn random_key() -> String {
     use rand::Rng;
     const SEL: &[u8; 36] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     let mut r = rand::rng();
-    (0..10).map(|_| SEL[r.random_range(0..36)] as char).collect()
+    (0..10)
+        .map(|_| SEL[r.random_range(0..36)] as char)
+        .collect()
 }
 
 #[cfg(test)]
@@ -288,13 +305,19 @@ mod tests {
         assert_eq!(handshake_reply().len(), 17); // LoginHandShakeReply
         assert_eq!(PlayerLoginReply::default().to_bytes().len(), 58); // PlayerLoginReply
         assert_eq!(play_response(0, 1, 0).len(), 20); // PlayEverquestResponse
-        assert_eq!(login_accepted([0; 10], &PlayerLoginReply::default()).len(), 90);
+        assert_eq!(
+            login_accepted([0; 10], &PlayerLoginReply::default()).len(),
+            90
+        );
         assert_eq!(expansion_packet(0).len(), 14 + 19 * 35);
     }
 
     #[test]
     fn handshake_bytes() {
-        assert_eq!(handshake_reply(), vec![2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 101, 0, 0, 0, 0, 0]);
+        assert_eq!(
+            handshake_reply(),
+            vec![2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 101, 0, 0, 0, 0, 0]
+        );
     }
 
     fn login_payload(plain: &[u8], extra: usize) -> Vec<u8> {
@@ -309,8 +332,13 @@ mod tests {
         // C++ decrypts size - 12 bytes where size counts the 2 opcode bytes: exactly the bytes after the header
         let (h, c) = parse_login(&login_payload(b"bob\0pw\0", 0)).unwrap();
         assert_eq!(h[0], 3);
-        assert!(matches!(c, Creds::Password { ref user, ref pass } if user == "bob" && pass == "pw"));
-        assert!(matches!(parse_login(&login_payload(b"\0\0tok", 0)).unwrap().1, Creds::Token));
+        assert!(
+            matches!(c, Creds::Password { ref user, ref pass } if user == "bob" && pass == "pw")
+        );
+        assert!(matches!(
+            parse_login(&login_payload(b"\0\0tok", 0)).unwrap().1,
+            Creds::Token
+        ));
         assert!(parse_login(&login_payload(b"bob\0pw\0", 3)).is_err()); // not block aligned
         assert!(parse_login(&[0; 17]).is_err()); // too small
         // user with no terminator fills the buffer
@@ -391,7 +419,11 @@ mod tests {
         assert!(is_rfc1918("192.168.1.5") && is_rfc1918("10.1.1.1") && is_rfc1918("172.20.0.1"));
         assert!(!is_rfc1918("127.0.0.1") && !is_rfc1918("8.8.8.8"));
         let k = random_key();
-        assert!(k.len() == 10 && k.bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()));
+        assert!(
+            k.len() == 10
+                && k.bytes()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        );
         assert_eq!(le32_lossy(&[1, 2], 0), 0x0201);
     }
 }

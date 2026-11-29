@@ -39,7 +39,12 @@ pub struct Timer {
 
 impl Timer {
     pub fn new(time: u32, now: u32) -> Self {
-        Timer { time, start: now, at_trigger: time, enabled: time != 0 }
+        Timer {
+            time,
+            start: now,
+            at_trigger: time,
+            enabled: time != 0,
+        }
     }
     pub fn check(&mut self, reset: bool, now: u32) -> bool {
         if self.enabled && now.wrapping_sub(self.start) > self.time {
@@ -67,7 +72,11 @@ impl Timer {
             return u32::MAX;
         }
         let el = now.wrapping_sub(self.start);
-        if el > self.time { 0 } else { self.start.wrapping_add(self.time).wrapping_sub(now) }
+        if el > self.time {
+            0
+        } else {
+            self.start.wrapping_add(self.time).wrapping_sub(now)
+        }
     }
 }
 
@@ -127,16 +136,25 @@ pub struct Client {
 
 impl Client {
     pub fn name(&self) -> B {
-        self.chars.first().map(|c| c.name.clone()).unwrap_or_default()
+        self.chars
+            .first()
+            .map(|c| c.name.clone())
+            .unwrap_or_default()
     }
     fn char_id(&self) -> i32 {
         self.chars.first().map_or(0, |c| c.id)
     }
     pub fn mailbox_name(&self) -> B {
-        self.chars.get(self.mailbox as usize).map(|c| c.name.clone()).unwrap_or_default()
+        self.chars
+            .get(self.mailbox as usize)
+            .map(|c| c.name.clone())
+            .unwrap_or_default()
     }
     fn mailbox_number_of(&self, name: &[u8]) -> i32 {
-        self.chars.iter().position(|c| c.name == name).map_or(-1, |i| i as i32)
+        self.chars
+            .iter()
+            .position(|c| c.name == name)
+            .map_or(-1, |i| i as i32)
     }
     fn is_mail_connection(&self) -> bool {
         matches!(self.conn_type, ConnType::Mail | ConnType::Combined)
@@ -243,7 +261,10 @@ pub fn pkt_channel_message(chan: &[u8], sender: &[u8], msg: &[u8], uf_or_later: 
     if uf_or_later {
         put(&mut v, b"SPAM:0:");
     }
-    sized(v, chan.len() + msg.len() + sender.len() + 3 + if uf_or_later { 8 } else { 0 })
+    sized(
+        v,
+        chan.len() + msg.len() + sender.len() + 3 + if uf_or_later { 8 } else { 0 },
+    )
 }
 
 pub fn pkt_announce(chan: &[u8], name: &[u8]) -> B {
@@ -343,14 +364,40 @@ pub fn pkt_body(mailbox: i32, row: &[B; 3]) -> B {
     v.extend_from_slice(b"TO:");
     v.extend_from_slice(cstr(&row[2]));
     v.push(0x0a);
-    sized(v, 12 + cstr(&row[0]).len() + cstr(&row[1]).len() + cstr(&row[2]).len())
+    sized(
+        v,
+        12 + cstr(&row[0]).len() + cstr(&row[1]).len() + cstr(&row[2]).len(),
+    )
 }
 
 /// The chat commands (CommandEntry table in clientlist.h).
 const COMMANDS: [&str; 26] = [
-    "join", "leaveall", "leave", "listall", "list", "set", "announce", "setowner", "oplist", "invite", "grant",
-    "moderate", "voice", "kick", "password", "toggleinvites", "afk", "uptime", "getheaders", "getbody", "mailto",
-    "setmessagestatus", "selectmailbox", "setmailforwarding", "buddy", "ignoreplayer",
+    "join",
+    "leaveall",
+    "leave",
+    "listall",
+    "list",
+    "set",
+    "announce",
+    "setowner",
+    "oplist",
+    "invite",
+    "grant",
+    "moderate",
+    "voice",
+    "kick",
+    "password",
+    "toggleinvites",
+    "afk",
+    "uptime",
+    "getheaders",
+    "getbody",
+    "mailto",
+    "setmessagestatus",
+    "selectmailbox",
+    "setmailforwarding",
+    "buddy",
+    "ignoreplayer",
 ];
 
 /// ParseRecipients (clientlist.cpp). None where the C++ substr would throw.
@@ -421,7 +468,12 @@ pub fn split_mail_to(m: &[u8]) -> Option<(B, B, B)> {
     // the C++ does this arithmetic on size_t, npos included
     let first = find_first_of(m, b"\"", 0);
     let next = find_first_of(m, b"\"", first.wrapping_add(1));
-    let recips = substr(m, first.wrapping_add(1), next.wrapping_sub(first).wrapping_sub(1))?.to_vec();
+    let recips = substr(
+        m,
+        first.wrapping_add(1),
+        next.wrapping_sub(first).wrapping_sub(1),
+    )?
+    .to_vec();
     let start = next.wrapping_add(2);
     let (subject, mut end);
     if substr(m, start, 1)? == b"\"" {
@@ -572,10 +624,15 @@ impl Ucs {
     /// SaveChatChannel, including its block list check.
     async fn save_chat_channel(&self, name: &[u8], owner: &[u8], password: &[u8], min_status: u16) {
         if self.is_blocked(name) {
-            println!("[channel] Channel [{}] already found on the block list, ignoring", latin1(name));
+            println!(
+                "[channel] Channel [{}] already found on the block list, ignoring",
+                latin1(name)
+            );
             return;
         }
-        self.db.save_chat_channel(name, owner, password, min_status).await;
+        self.db
+            .save_chat_channel(name, owner, password, min_status)
+            .await;
     }
 
     pub async fn create_channel(
@@ -588,11 +645,17 @@ impl Ucs {
         save: bool,
     ) -> Option<u64> {
         let max_perm = self.rules.max_permanent_player_channels as u8;
-        if !self.rules.channels_ignore_name_filter && !self.passes_name_filter(name) && owner != SYSTEM_OWNER {
+        if !self.rules.channels_ignore_name_filter
+            && !self.passes_name_filter(name)
+            && owner != SYSTEM_OWNER
+        {
             return None;
         }
         if self.is_blocked(name) && owner != SYSTEM_OWNER {
-            println!("[channel] Channel name [{}] is a reserved/blocked channel name. Channel creation canceled.", latin1(name));
+            println!(
+                "[channel] Channel name [{}] is a reserved/blocked channel name. Channel creation canceled.",
+                latin1(name)
+            );
             return None;
         }
         let id = self.next_id;
@@ -618,9 +681,14 @@ impl Ucs {
         if max_perm > 0 && owner != SYSTEM_OWNER && save {
             // C++: count + 1 <= max
             if self.db.current_player_channel_count(owner).await < max_perm as i32 {
-                self.db.save_chat_channel(&cname, owner, password, min_status as u16).await;
+                self.db
+                    .save_chat_channel(&cname, owner, password, min_status as u16)
+                    .await;
             } else {
-                println!("[channel] Maximum number of channels [{max_perm}] reached for player [{}]", latin1(owner));
+                println!(
+                    "[channel] Maximum number of channels [{max_perm}] reached for player [{}]",
+                    latin1(owner)
+                );
             }
         }
         Some(id)
@@ -653,7 +721,10 @@ impl Ucs {
             if n > 0 {
                 line.extend_from_slice(b", ");
             }
-            line.extend(cat(&[&c.name, format!("({})", self.member_count(c.id, status)).as_bytes()]));
+            line.extend(cat(&[
+                &c.name,
+                format!("({})", self.member_count(c.id, status)).as_bytes(),
+            ]));
             n += 1;
             if n == 6 {
                 lines.push(std::mem::take(&mut line));
@@ -743,14 +814,21 @@ impl Ucs {
             if c.password.is_empty() || delete_minutes == 0 {
                 return false;
             }
-            c.delete_timer.start((delete_minutes as u32).wrapping_mul(60000), now);
+            c.delete_timer
+                .start((delete_minutes as u32).wrapping_mul(60000), now);
         }
         true
     }
 
     fn send_op_list(&mut self, ch: u64, id: u64) {
         let Some(c) = self.chan(ch) else { return };
-        let mut lines = vec![cat(&[b"Channel ", &c.name, b" op-list: (Owner=", &c.owner, b")"])];
+        let mut lines = vec![cat(&[
+            b"Channel ",
+            &c.name,
+            b" op-list: (Owner=",
+            &c.owner,
+            b")",
+        ])];
         lines.extend(c.moderators.iter().cloned());
         for l in lines {
             self.general(id, &l);
@@ -761,7 +839,12 @@ impl Ucs {
     fn send_channel_members(&mut self, ch: u64, id: u64) {
         let status = self.status(id);
         let Some(c) = self.chan(ch) else { return };
-        let mut lines = vec![cat(&[b"Channel ", &c.name, format!("({})", self.member_count(ch, status)).as_bytes(), b" members:"])];
+        let mut lines = vec![cat(&[
+            b"Channel ",
+            &c.name,
+            format!("({})", self.member_count(ch, status)).as_bytes(),
+            b" members:",
+        ])];
         let (mut line, mut n) = (B::new(), 0);
         for m in c.members.iter().filter_map(|m| self.client(*m)) {
             // hidden members with status >= the asker's are not listed
@@ -804,7 +887,15 @@ impl Ucs {
     fn set_moderated(&mut self, ch: u64, on: bool) {
         let Some(c) = self.chm(ch) else { return };
         c.moderated = on;
-        let msg = cat(&[b"Channel ", &c.name, if on { b" is now moderated." } else { b" is no longer moderated." }]);
+        let msg = cat(&[
+            b"Channel ",
+            &c.name,
+            if on {
+                b" is now moderated."
+            } else {
+                b" is no longer moderated."
+            },
+        ]);
         for m in c.members.clone() {
             self.general(m, &msg);
         }
@@ -815,7 +906,12 @@ impl Ucs {
     }
 
     /// ChatChannelList::AddClientToChannel
-    pub async fn add_client_to_channel(&mut self, channel_name: &[u8], id: u64, directed: bool) -> Option<u64> {
+    pub async fn add_client_to_channel(
+        &mut self,
+        channel_name: &[u8],
+        id: u64,
+        directed: bool,
+    ) -> Option<u64> {
         if at(channel_name, 0).is_ascii_digit() {
             self.general(id, b"The channel name can not begin with a number.");
             return None;
@@ -827,10 +923,16 @@ impl Ucs {
         let (name, password) = if colon == NPOS {
             (capitalise(channel_name), B::new())
         } else {
-            (capitalise(&channel_name[..colon]), channel_name[colon + 1..].to_vec())
+            (
+                capitalise(&channel_name[..colon]),
+                channel_name[colon + 1..].to_vec(),
+            )
         };
         if name.len() > 64 || password.len() > 64 {
-            self.general(id, b"The channel name or password cannot exceed 64 characters.");
+            self.general(
+                id,
+                b"The channel name or password cannot exceed 64 characters.",
+            );
             return None;
         }
         let mut ch = self.find_channel(&name);
@@ -844,7 +946,9 @@ impl Ucs {
         let owner = self.name(id);
         let permanent = directed && self.rules.max_permanent_player_channels > 0;
         if ch.is_none() {
-            ch = self.create_channel(&name, &owner, &password, permanent, 0, directed).await;
+            ch = self
+                .create_channel(&name, &owner, &password, permanent, 0, directed)
+                .await;
             if ch.is_none() {
                 self.general(id, b"Failed to create new channel with provided name. Possible blocked or reserved channel name.");
                 return None;
@@ -853,8 +957,18 @@ impl Ucs {
         let ch = ch?;
         let c = self.chan(ch)?;
         if c.min_status > self.status(id) {
-            self.general(id, &cat(&[b"You do not have the required account status to join channel ", &name]));
-            println!("[channel] Client [{}] refused [{}]: insufficient status.", latin1(&owner), latin1(&name));
+            self.general(
+                id,
+                &cat(&[
+                    b"You do not have the required account status to join channel ",
+                    &name,
+                ]),
+            );
+            println!(
+                "[channel] Client [{}] refused [{}]: insufficient status.",
+                latin1(&owner),
+                latin1(&name)
+            );
             return None;
         }
         if c.members.contains(&id) {
@@ -867,7 +981,11 @@ impl Ucs {
             }
             return Some(ch);
         }
-        if c.check_password(&password) || c.is_owner(&owner) || c.is_moderator(&owner) || self.is_admin(id) {
+        if c.check_password(&password)
+            || c.is_owner(&owner)
+            || c.is_moderator(&owner)
+            || self.is_admin(id)
+        {
             self.channel_add_client(ch, id);
             return Some(ch);
         }
@@ -876,8 +994,17 @@ impl Ucs {
     }
 
     /// ChatChannelList::RemoveClientFromChannel
-    pub async fn remove_client_from_channel(&mut self, in_name: &[u8], id: u64, directed: bool) -> Option<u64> {
-        let name = if at(in_name, 0).is_ascii_digit() { self.slot_name(id, to_int(in_name)) } else { in_name.to_vec() };
+    pub async fn remove_client_from_channel(
+        &mut self,
+        in_name: &[u8],
+        id: u64,
+        directed: bool,
+    ) -> Option<u64> {
+        let name = if at(in_name, 0).is_ascii_digit() {
+            self.slot_name(id, to_int(in_name))
+        } else {
+            in_name.to_vec()
+        };
         let ch = self.find_channel(&name)?;
         if self.chan(ch)?.owner == self.name(id) && directed {
             self.db.delete_chat_channel(&name).await;
@@ -892,7 +1019,8 @@ impl Ucs {
     /// ChatChannelList::Process: drop empty password channels whose delete timer ran out.
     pub fn process_channels(&mut self) {
         let now = self.now;
-        self.channels.retain_mut(|c| !c.delete_timer.check(true, now));
+        self.channels
+            .retain_mut(|c| !c.delete_timer.check(true, now));
     }
 
     // ----- Client ------------------------------------------------------------------------------
@@ -901,7 +1029,10 @@ impl Ucs {
         if !(1..=MAX_JOINED_CHANNELS as i32).contains(&slot) {
             return B::new();
         }
-        self.client(id).and_then(|c| c.joined[slot as usize - 1]).map(|ch| self.chan_name(ch)).unwrap_or_default()
+        self.client(id)
+            .and_then(|c| c.joined[slot as usize - 1])
+            .map(|ch| self.chan_name(ch))
+            .unwrap_or_default()
     }
 
     fn add_to_channel_list(&mut self, id: u64, ch: u64) {
@@ -922,14 +1053,17 @@ impl Ucs {
     }
 
     fn channel_count(&self, id: u64) -> usize {
-        self.client(id).map_or(0, |c| c.joined.iter().flatten().count())
+        self.client(id)
+            .map_or(0, |c| c.joined.iter().flatten().count())
     }
 
     /// The "Channels: 1=Name(n),..." text and the comma list for OP_Mail.
     fn channel_lists(&self, id: u64) -> (B, B, usize) {
         let status = self.status(id);
         let (mut list, mut msg, mut n) = (B::new(), b"Channels: ".to_vec(), 0);
-        let Some(c) = self.client(id) else { return (list, msg, 0) };
+        let Some(c) = self.client(id) else {
+            return (list, msg, 0);
+        };
         for (i, ch) in c.joined.iter().enumerate() {
             let Some(ch) = ch else { continue };
             if n > 0 {
@@ -938,7 +1072,11 @@ impl Ucs {
             }
             let name = self.chan_name(*ch);
             list.extend_from_slice(&name);
-            msg.extend(cat(&[format!("{}=", i + 1).as_bytes(), &name, format!("({})", self.member_count(*ch, status)).as_bytes()]));
+            msg.extend(cat(&[
+                format!("{}=", i + 1).as_bytes(),
+                &name,
+                format!("({})", self.member_count(*ch, status)).as_bytes(),
+            ]));
             n += 1;
         }
         if n == 0 {
@@ -962,8 +1100,15 @@ impl Ucs {
 
     /// Client::JoinChannels
     pub async fn join_channels(&mut self, id: u64, names: &[u8], directed: bool) {
-        let names: B = names.iter().map(|&c| if c == b'%' { b'/' } else { c }).collect();
-        println!("[client] [{}] joining channels [{}]", latin1(&self.name(id)), latin1(&names));
+        let names: B = names
+            .iter()
+            .map(|&c| if c == b'%' { b'/' } else { c })
+            .collect();
+        println!(
+            "[client] [{}] joining channels [{}]",
+            latin1(&self.name(id)),
+            latin1(&names)
+        );
         let mut count = self.channel_count(id);
         let mut cur = find_first_not_of(&names, b" ", 0);
         while cur != NPOS {
@@ -973,12 +1118,18 @@ impl Ucs {
             }
             let comma = find_first_of(&names, b", ", cur);
             if comma == NPOS {
-                if let Some(ch) = self.add_client_to_channel(&names[cur..], id, directed).await {
+                if let Some(ch) = self
+                    .add_client_to_channel(&names[cur..], id, directed)
+                    .await
+                {
                     self.add_to_channel_list(id, ch);
                 }
                 break;
             }
-            if let Some(ch) = self.add_client_to_channel(&names[cur..comma], id, directed).await {
+            if let Some(ch) = self
+                .add_client_to_channel(&names[cur..comma], id, directed)
+                .await
+            {
                 self.add_to_channel_list(id, ch);
                 count += 1;
             }
@@ -989,11 +1140,19 @@ impl Ucs {
 
     /// Client::LeaveChannels
     pub async fn leave_channels(&mut self, id: u64, names: &[u8], directed: bool) {
-        println!("[client] [{}] leaving channels [{}]", latin1(&self.name(id)), latin1(names));
+        println!(
+            "[client] [{}] leaving channels [{}]",
+            latin1(&self.name(id)),
+            latin1(names)
+        );
         let mut cur = 0;
         while cur != NPOS {
             let comma = find_first_of(names, b", ", cur);
-            let piece = if comma == NPOS { &names[cur.min(names.len())..] } else { &names[cur..comma] };
+            let piece = if comma == NPOS {
+                &names[cur.min(names.len())..]
+            } else {
+                &names[cur..comma]
+            };
             if let Some(ch) = self.remove_client_from_channel(piece, id, directed).await {
                 self.remove_from_channel_list(id, ch);
             }
@@ -1028,7 +1187,11 @@ impl Ucs {
             self.send_channel_list(id);
             return;
         }
-        let name = if input[0].is_ascii_digit() { self.slot_name(id, to_int(input)) } else { input.to_vec() };
+        let name = if input[0].is_ascii_digit() {
+            self.slot_name(id, to_int(input))
+        } else {
+            input.to_vec()
+        };
         match self.find_channel(&name) {
             Some(ch) => self.send_channel_members(ch, id),
             None => self.general(id, &cat(&[b"Channel ", input, b" not found."])),
@@ -1037,14 +1200,18 @@ impl Ucs {
 
     /// Revoked / karma / level gates shared by both chat paths. True if the message may go on.
     fn may_talk(&mut self, id: u64, channel_name: &[u8]) -> bool {
-        let Some(c) = self.client(id) else { return false };
+        let Some(c) = self.client(id) else {
+            return false;
+        };
         if c.revoked {
             self.general(id, b"You are Revoked, you cannot chat in global channels.");
             return false;
         }
         if channel_name != b"Newplayers"
             && c.karma < self.rules.karma_global_chat_limit as u32
-            && c.chars.first().is_some_and(|e| e.level < self.rules.global_chat_level_limit)
+            && c.chars
+                .first()
+                .is_some_and(|e| e.level < self.rules.global_chat_level_limit)
         {
             self.general(id, b"You are either not high enough level or high enough karma to talk in this channel right now.");
             return false;
@@ -1063,7 +1230,14 @@ impl Ucs {
             || c.is_moderator(&name)
             || (admin_bypass && self.is_admin(id));
         if !allowed {
-            self.general(id, &cat(&[b"Channel ", shown, b" is moderated and you have not been granted a voice."]));
+            self.general(
+                id,
+                &cat(&[
+                    b"Channel ",
+                    shown,
+                    b" is moderated and you have not been granted a voice.",
+                ]),
+            );
             return;
         }
         if !self.rules.enable_anti_spam {
@@ -1121,7 +1295,9 @@ impl Ucs {
         }
         let n = to_int(&m[..start]);
         let ch = if (1..=MAX_JOINED_CHANNELS as i32).contains(&n) {
-            self.client(id).and_then(|c| c.joined[n as usize - 1]).filter(|ch| self.chan(*ch).is_some())
+            self.client(id)
+                .and_then(|c| c.joined[n as usize - 1])
+                .filter(|ch| self.chan(*ch).is_some())
         } else {
             None
         };
@@ -1143,7 +1319,11 @@ impl Ucs {
             b"on" => true,
             _ => false,
         };
-        let m = if c.announce { &b"Announcing now on"[..] } else { b"Announcing now off" };
+        let m = if c.announce {
+            &b"Announcing now on"[..]
+        } else {
+            b"Announcing now off"
+        };
         c.general(m);
     }
 
@@ -1151,8 +1331,16 @@ impl Ucs {
     /// Err(()) = the syntax message was sent.
     fn player_and_channel(&mut self, id: u64, s: &[u8], syntax: &[u8]) -> Result<(B, B), ()> {
         let ps = find_first_not_of(s, b" ", 0);
-        let sp = if ps == NPOS { NPOS } else { find_first_of(s, b" ", ps) };
-        let cs = if sp == NPOS { NPOS } else { find_first_not_of(s, b" ", sp) };
+        let sp = if ps == NPOS {
+            NPOS
+        } else {
+            find_first_of(s, b" ", ps)
+        };
+        let cs = if sp == NPOS {
+            NPOS
+        } else {
+            find_first_not_of(s, b" ", sp)
+        };
         if cs == NPOS {
             self.general(id, syntax);
             return Err(());
@@ -1194,8 +1382,16 @@ impl Ucs {
     async fn set_channel_password(&mut self, id: u64, s: &[u8]) {
         let syntax = b"Incorrect syntax: /chat password <new password> <channel name>";
         let ps = find_first_not_of(s, b" ", 0);
-        let sp = if ps == NPOS { NPOS } else { find_first_of(s, b" ", ps) };
-        let cs = if sp == NPOS { NPOS } else { find_first_not_of(s, b" ", sp) };
+        let sp = if ps == NPOS {
+            NPOS
+        } else {
+            find_first_of(s, b" ", ps)
+        };
+        let cs = if sp == NPOS {
+            NPOS
+        } else {
+            find_first_not_of(s, b" ", sp)
+        };
         if cs == NPOS {
             self.general(id, syntax);
             return;
@@ -1218,7 +1414,13 @@ impl Ucs {
         let name = self.name(id);
         let Some(c) = self.chan(ch) else { return };
         if !c.is_owner(&name) && !c.is_moderator(&name) && !self.is_admin(id) {
-            self.general(id, &cat(&[b"You do not own or have moderator rights on channel ", &chan]));
+            self.general(
+                id,
+                &cat(&[
+                    b"You do not own or have moderator rights on channel ",
+                    &chan,
+                ]),
+            );
             return;
         }
         self.channel_set_password(ch, &password).await;
@@ -1229,10 +1431,16 @@ impl Ucs {
     }
 
     async fn set_channel_owner(&mut self, id: u64, s: &[u8]) {
-        let Ok((owner, chan)) = self.player_and_channel(id, s, b"Incorrect syntax: /chat setowner <player> <channel>") else {
+        let Ok((owner, chan)) = self.player_and_channel(
+            id,
+            s,
+            b"Incorrect syntax: /chat setowner <player> <channel>",
+        ) else {
             return;
         };
-        let Some(ch) = self.find_or_say(id, &chan) else { return };
+        let Some(ch) = self.find_or_say(id, &chan) else {
+            return;
+        };
         let name = self.name(id);
         if !self.chan(ch).is_some_and(|c| c.is_owner(&name)) && !self.is_admin(id) {
             self.general(id, &cat(&[b"You do not own channel ", &chan]));
@@ -1253,14 +1461,19 @@ impl Ucs {
     }
 
     fn op_list(&mut self, id: u64, s: &[u8]) {
-        let Some(chan) = self.channel_only(id, s, b"Incorrect syntax: /chat oplist <channel>") else { return };
+        let Some(chan) = self.channel_only(id, s, b"Incorrect syntax: /chat oplist <channel>")
+        else {
+            return;
+        };
         if let Some(ch) = self.find_or_say(id, &chan) {
             self.send_op_list(ch, id);
         }
     }
 
     fn channel_invite(&mut self, id: u64, s: &[u8]) {
-        let Ok((invitee, chan)) = self.player_and_channel(id, s, b"Incorrect syntax: /chat invite <player> <channel>") else {
+        let Ok((invitee, chan)) =
+            self.player_and_channel(id, s, b"Incorrect syntax: /chat invite <player> <channel>")
+        else {
             return;
         };
         let Some(target) = self.online(&invitee) else {
@@ -1272,13 +1485,27 @@ impl Ucs {
             return;
         }
         if !self.client(target).is_some_and(|c| c.allow_invites) {
-            self.general(id, b"That player is not currently accepting channel invitations.");
+            self.general(
+                id,
+                b"That player is not currently accepting channel invitations.",
+            );
             return;
         }
-        let Some(ch) = self.find_or_say(id, &chan) else { return };
+        let Some(ch) = self.find_or_say(id, &chan) else {
+            return;
+        };
         let name = self.name(id);
-        if !self.chan(ch).is_some_and(|c| c.is_owner(&name) || c.is_moderator(&name)) {
-            self.general(id, &cat(&[b"You do not own or have moderator rights to channel ", &chan]));
+        if !self
+            .chan(ch)
+            .is_some_and(|c| c.is_owner(&name) || c.is_moderator(&name))
+        {
+            self.general(
+                id,
+                &cat(&[
+                    b"You do not own or have moderator rights to channel ",
+                    &chan,
+                ]),
+            );
             return;
         }
         if self.in_channel(ch, target) {
@@ -1288,28 +1515,60 @@ impl Ucs {
         if let Some(c) = self.chm(ch) {
             add_unique(&mut c.invitees, &invitee);
         }
-        self.general(target, &cat(&[&name, b" has invited you to join channel ", &chan]));
-        self.general(id, &cat(&[b"Invitation sent to ", &invitee, b" to join channel ", &chan]));
+        self.general(
+            target,
+            &cat(&[&name, b" has invited you to join channel ", &chan]),
+        );
+        self.general(
+            id,
+            &cat(&[
+                b"Invitation sent to ",
+                &invitee,
+                b" to join channel ",
+                &chan,
+            ]),
+        );
     }
 
     fn channel_moderate(&mut self, id: u64, s: &[u8]) {
-        let Some(chan) = self.channel_only(id, s, b"Incorrect syntax: /chat moderate <channel>") else { return };
-        let Some(ch) = self.find_or_say(id, &chan) else { return };
+        let Some(chan) = self.channel_only(id, s, b"Incorrect syntax: /chat moderate <channel>")
+        else {
+            return;
+        };
+        let Some(ch) = self.find_or_say(id, &chan) else {
+            return;
+        };
         let name = self.name(id);
-        if !self.chan(ch).is_some_and(|c| c.is_owner(&name) || c.is_moderator(&name)) && !self.is_admin(id) {
-            self.general(id, &cat(&[b"You do not own or have moderator rights to channel ", &chan]));
+        if !self
+            .chan(ch)
+            .is_some_and(|c| c.is_owner(&name) || c.is_moderator(&name))
+            && !self.is_admin(id)
+        {
+            self.general(
+                id,
+                &cat(&[
+                    b"You do not own or have moderator rights to channel ",
+                    &chan,
+                ]),
+            );
             return;
         }
         let on = !self.chan(ch).is_some_and(|c| c.moderated);
         self.set_moderated(ch, on);
         if !self.in_channel(ch, id) {
-            let m = if on { &b" is now moderated."[..] } else { b" is no longer moderated." };
+            let m = if on {
+                &b" is now moderated."[..]
+            } else {
+                b" is no longer moderated."
+            };
             self.general(id, &cat(&[b"Channel ", &chan, m]));
         }
     }
 
     async fn channel_grant_moderator(&mut self, id: u64, s: &[u8]) {
-        let Ok((who, chan)) = self.player_and_channel(id, s, b"Incorrect syntax: /chat grant <player> <channel>") else {
+        let Ok((who, chan)) =
+            self.player_and_channel(id, s, b"Incorrect syntax: /chat grant <player> <channel>")
+        else {
             return;
         };
         let target = self.online(&who);
@@ -1318,10 +1577,15 @@ impl Ucs {
             return;
         }
         if target == Some(id) {
-            self.general(id, b"You cannot grant yourself moderator rights to a channel.");
+            self.general(
+                id,
+                b"You cannot grant yourself moderator rights to a channel.",
+            );
             return;
         }
-        let Some(ch) = self.find_or_say(id, &chan) else { return };
+        let Some(ch) = self.find_or_say(id, &chan) else {
+            return;
+        };
         let name = self.name(id);
         if !self.chan(ch).is_some_and(|c| c.is_owner(&name)) && !self.is_admin(id) {
             self.general(id, &cat(&[b"You do not own channel ", &chan]));
@@ -1331,8 +1595,17 @@ impl Ucs {
         let (to_them, to_me) = if c.is_moderator(&who) {
             remove_one(&mut c.moderators, &who);
             (
-                cat(&[&name, b" has removed your moderator rights to channel ", &chan]),
-                cat(&[b"Removing moderator rights from ", &who, b" to channel ", &chan]),
+                cat(&[
+                    &name,
+                    b" has removed your moderator rights to channel ",
+                    &chan,
+                ]),
+                cat(&[
+                    b"Removing moderator rights from ",
+                    &who,
+                    b" to channel ",
+                    &chan,
+                ]),
             )
         } else {
             add_unique(&mut c.moderators, &who);
@@ -1348,7 +1621,9 @@ impl Ucs {
     }
 
     async fn channel_grant_voice(&mut self, id: u64, s: &[u8]) {
-        let Ok((who, chan)) = self.player_and_channel(id, s, b"Incorrect syntax: /chat voice <player> <channel>") else {
+        let Ok((who, chan)) =
+            self.player_and_channel(id, s, b"Incorrect syntax: /chat voice <player> <channel>")
+        else {
             return;
         };
         let target = self.online(&who);
@@ -1360,17 +1635,32 @@ impl Ucs {
             self.general(id, b"You cannot grant yourself voice to a channel.");
             return;
         }
-        let Some(ch) = self.find_or_say(id, &chan) else { return };
+        let Some(ch) = self.find_or_say(id, &chan) else {
+            return;
+        };
         let name = self.name(id);
-        if !self.chan(ch).is_some_and(|c| c.is_owner(&name) || c.is_moderator(&name)) && !self.is_admin(id) {
-            self.general(id, &cat(&[b"You do not own or have moderator rights to channel ", &chan]));
+        if !self
+            .chan(ch)
+            .is_some_and(|c| c.is_owner(&name) || c.is_moderator(&name))
+            && !self.is_admin(id)
+        {
+            self.general(
+                id,
+                &cat(&[
+                    b"You do not own or have moderator rights to channel ",
+                    &chan,
+                ]),
+            );
             return;
         }
         let tname = target.map(|t| self.name(t));
         if let (Some(t), Some(c)) = (&tname, self.chan(ch))
             && (c.is_owner(t) || c.is_moderator(t))
         {
-            self.general(id, b"The channel owner and moderators automatically have voice.");
+            self.general(
+                id,
+                b"The channel owner and moderators automatically have voice.",
+            );
             return;
         }
         let Some(c) = self.chm(ch) else { return };
@@ -1382,7 +1672,10 @@ impl Ucs {
             )
         } else {
             add_unique(&mut c.voiced, &who);
-            (cat(&[&name, b" has given you voice in channel ", &chan]), cat(&[&who, b" now has voice in channel ", &chan]))
+            (
+                cat(&[&name, b" has given you voice in channel ", &chan]),
+                cat(&[&who, b" now has voice in channel ", &chan]),
+            )
         };
         if let Some(t) = target {
             self.general(t, &to_them);
@@ -1391,7 +1684,9 @@ impl Ucs {
     }
 
     async fn channel_kick(&mut self, id: u64, s: &[u8]) {
-        let Ok((who, chan)) = self.player_and_channel(id, s, b"Incorrect syntax: /chat kick <player> <channel>") else {
+        let Ok((who, chan)) =
+            self.player_and_channel(id, s, b"Incorrect syntax: /chat kick <player> <channel>")
+        else {
             return;
         };
         let Some(target) = self.online(&who) else {
@@ -1402,11 +1697,19 @@ impl Ucs {
             self.general(id, b"You cannot kick yourself out of a channel.");
             return;
         }
-        let Some(ch) = self.find_or_say(id, &chan) else { return };
+        let Some(ch) = self.find_or_say(id, &chan) else {
+            return;
+        };
         let name = self.name(id);
         let Some(c) = self.chan(ch) else { return };
         if !c.is_owner(&name) && !c.is_moderator(&name) && !self.is_admin(id) {
-            self.general(id, &cat(&[b"You do not own or have moderator rights to channel ", &chan]));
+            self.general(
+                id,
+                &cat(&[
+                    b"You do not own or have moderator rights to channel ",
+                    &chan,
+                ]),
+            );
             return;
         }
         if c.is_owner(&self.name(target)) {
@@ -1414,17 +1717,38 @@ impl Ucs {
             return;
         }
         if c.is_moderator(&who) && !c.is_owner(&name) {
-            self.general(id, b"Only the channel owner can kick a moderator out of the channel.");
+            self.general(
+                id,
+                b"Only the channel owner can kick a moderator out of the channel.",
+            );
             return;
         }
         if c.is_moderator(&who) {
             if let Some(c) = self.chm(ch) {
                 remove_one(&mut c.moderators, &who);
             }
-            self.general(target, &cat(&[&name, b" has removed your moderator rights to channel ", &chan]));
-            self.general(id, &cat(&[b"Removing moderator rights from ", &who, b" to channel ", &chan]));
+            self.general(
+                target,
+                &cat(&[
+                    &name,
+                    b" has removed your moderator rights to channel ",
+                    &chan,
+                ]),
+            );
+            self.general(
+                id,
+                &cat(&[
+                    b"Removing moderator rights from ",
+                    &who,
+                    b" to channel ",
+                    &chan,
+                ]),
+            );
         }
-        self.general(target, &cat(&[&name, b" has kicked you from channel ", &chan]));
+        self.general(
+            target,
+            &cat(&[&name, b" has kicked you from channel ", &chan]),
+        );
         self.general(id, &cat(&[b"Kicked ", &who, b" from channel ", &chan]));
         self.leave_channels(target, &chan, false).await;
     }
@@ -1460,8 +1784,14 @@ impl Ucs {
         let m = ms / 60000;
         ms -= m * 60000;
         let s = ms / 1000;
-        self.general(id, format!("UCS has been up for {d:02}d {h:02}h {m:02}m {s:02}s").as_bytes());
-        let m = format!("Chat Messages Sent: {}, Mail Messages Sent: {}", self.chat_sent, self.mail_sent);
+        self.general(
+            id,
+            format!("UCS has been up for {d:02}d {h:02}h {m:02}m {s:02}s").as_bytes(),
+        );
+        let m = format!(
+            "Chat Messages Sent: {}, Mail Messages Sent: {}",
+            self.chat_sent, self.mail_sent
+        );
         self.general(id, m.as_bytes());
     }
 
@@ -1476,7 +1806,9 @@ impl Ucs {
     }
 
     async fn get_account_status(&mut self, id: u64) {
-        let Some(acc) = self.client(id).map(|c| c.account_id) else { return };
+        let Some(acc) = self.client(id).map(|c| c.account_id) else {
+            return;
+        };
         if let Some(st) = self.db.get_account_status(acc).await
             && let Some(c) = self.cm(id)
         {
@@ -1500,7 +1832,9 @@ impl Ucs {
     }
 
     async fn send_friends(&mut self, id: u64) {
-        let Some(char_id) = self.client(id).map(Client::char_id) else { return };
+        let Some(char_id) = self.client(id).map(Client::char_id) else {
+            return;
+        };
         let (friends, ignorees) = self.db.friends_and_ignore(char_id).await;
         let prefix = self.mail_prefix();
         let Some(c) = self.cm(id) else { return };
@@ -1537,7 +1871,12 @@ impl Ucs {
     async fn check_for_stale_connections(&mut self, id: u64) {
         let Some(c) = self.client(id) else { return };
         let (name, t) = (c.name(), c.conn_type);
-        let old: Vec<u64> = self.clients.iter().filter(|o| o.id != id && o.name() == name && o.conn_type == t).map(|o| o.id).collect();
+        let old: Vec<u64> = self
+            .clients
+            .iter()
+            .filter(|o| o.id != id && o.name() == name && o.conn_type == t)
+            .map(|o| o.id)
+            .collect();
         for o in old {
             println!("[client] Removing old connection for [{}]", latin1(&name));
             self.delete_client(o).await;
@@ -1553,7 +1892,9 @@ impl Ucs {
         if char_id <= 0 {
             return;
         }
-        let Some(rows) = self.db.mail_headers(char_id).await else { return };
+        let Some(rows) = self.db.mail_headers(char_id).await else {
+            return;
+        };
         let prefix = self.mail_prefix();
         let Some(c) = self.cm(id) else { return };
         c.send(OP_MAIL_HEADER_COUNT, pkt_header_count(mbn, rows.len()));
@@ -1575,22 +1916,45 @@ impl Ucs {
     }
 
     /// UCSDatabase::SendMail
-    pub async fn send_mail(&mut self, recipient: &[u8], from: &[u8], subject: &[u8], body: &[u8], to: &[u8]) -> bool {
+    pub async fn send_mail(
+        &mut self,
+        recipient: &[u8],
+        from: &[u8],
+        subject: &[u8],
+        body: &[u8],
+        to: &[u8],
+    ) -> bool {
         let p = find_last_of(recipient, b".");
-        let name = capitalise(if p == NPOS { recipient } else { &recipient[p + 1..] });
+        let name = capitalise(if p == NPOS {
+            recipient
+        } else {
+            &recipient[p + 1..]
+        });
         let char_id = self.db.find_character(&name).await;
-        println!("[mail] SendMail: CharacterID for recipient [{}] is [{char_id}]", latin1(&name));
+        println!(
+            "[mail] SendMail: CharacterID for recipient [{}] is [{char_id}]",
+            latin1(&name)
+        );
         if char_id <= 0 {
             return false;
         }
-        let Some(msg_id) = self.db.insert_mail(char_id, from, subject, body, to).await else { return false };
-        println!("[mail] MessageID [{msg_id}] generated, from [{}], to [{}]", latin1(from), latin1(recipient));
+        let Some(msg_id) = self.db.insert_mail(char_id, from, subject, body, to).await else {
+            return false;
+        };
+        println!(
+            "[mail] MessageID [{msg_id}] generated, from [{}], to [{}]",
+            latin1(from),
+            latin1(recipient)
+        );
         if let Some(cid) = self.mail_recipient_online(&name) {
             let fq = cat(&[&self.mail_prefix(), from]);
             let ts = crate::db::unix_now() as i32;
             if let Some(c) = self.cm(cid) {
                 let mbn = c.mailbox_number_of(&name);
-                c.send(OP_MAIL_NEW, pkt_mail_new(mbn, subject, &fq, msg_id as i32, ts));
+                c.send(
+                    OP_MAIL_NEW,
+                    pkt_mail_new(mbn, subject, &fq, msg_id as i32, ts),
+                );
             }
         }
         self.mail_sent = self.mail_sent.wrapping_add(1);
@@ -1599,8 +1963,12 @@ impl Ucs {
 
     /// ProcessMailTo (clientlist.cpp)
     async fn process_mail_to(&mut self, id: u64, m: &[u8]) {
-        let Some((recips, subject, body)) = split_mail_to(m) else { return };
-        let Some(mut list) = parse_recipients(&recips) else { return };
+        let Some((recips, subject, body)) = split_mail_to(m) else {
+            return;
+        };
+        let Some(mut list) = parse_recipients(&recips) else {
+            return;
+        };
         let prefix = self.mail_prefix();
         let (mut to, mut visible) = (B::new(), 0);
         for r in list.iter_mut() {
@@ -1617,12 +1985,24 @@ impl Ucs {
         if visible == 0 {
             to = b"<UNDISCLOSED RECIPIENTS>".to_vec();
         }
-        let from = self.client(id).map(Client::mailbox_name).unwrap_or_default();
+        let from = self
+            .client(id)
+            .map(Client::mailbox_name)
+            .unwrap_or_default();
         let mut ok = true;
         for r in &list {
             if !self.send_mail(r, &from, &subject, &body, &to).await {
-                println!("[mail] Failed in SendMail([{}], [{}], [{}])", latin1(r), latin1(&from), latin1(&subject));
-                self.send(id, OP_MAIL_DELIVERY_STATUS, pkt_delivery_failed(r, &subject));
+                println!(
+                    "[mail] Failed in SendMail([{}], [{}], [{}])",
+                    latin1(r),
+                    latin1(&from),
+                    latin1(&subject)
+                );
+                self.send(
+                    id,
+                    OP_MAIL_DELIVERY_STATUS,
+                    pkt_delivery_failed(r, &subject),
+                );
                 ok = false;
             }
         }
@@ -1642,10 +2022,14 @@ impl Ucs {
         while start != NPOS {
             let end = find_first_of(s, b" ", start);
             if end == NPOS {
-                self.db.set_message_status(to_int(&s[start..]), status).await;
+                self.db
+                    .set_message_status(to_int(&s[start..]), status)
+                    .await;
                 break;
             }
-            self.db.set_message_status(to_int(&s[start..end]), status).await;
+            self.db
+                .set_message_status(to_int(&s[start..end]), status)
+                .await;
             start = find_first_of(s, b"123456789", end);
         }
     }
@@ -1655,7 +2039,9 @@ impl Ucs {
         let char_id = self.client(id).map_or(0, Client::char_id);
         if at(buddy, 0) == b'-' && !buddy.is_empty() {
             self.send(id, OP_BUDDY, pkt_sub_name(0, &buddy[1..], buddy.len()));
-            self.db.remove_friend_or_ignore(char_id, 1, &buddy[1..]).await;
+            self.db
+                .remove_friend_or_ignore(char_id, 1, &buddy[1..])
+                .await;
         } else {
             self.send(id, OP_BUDDY, pkt_sub_name(1, buddy, buddy.len()));
             self.db.add_friend_or_ignore(char_id, 1, buddy).await;
@@ -1668,7 +2054,9 @@ impl Ucs {
         let (sub, name) = if at(ignoree, 0) == b'-' && !ignoree.is_empty() {
             let ig = &ignoree[1..];
             let p = find_last_of(ig, b".");
-            self.db.remove_friend_or_ignore(char_id, 0, if p == NPOS { ig } else { &ig[p + 1..] }).await;
+            self.db
+                .remove_friend_or_ignore(char_id, 0, if p == NPOS { ig } else { &ig[p + 1..] })
+                .await;
             (1, ig.to_vec())
         } else {
             self.db.add_friend_or_ignore(char_id, 0, ignoree).await;
@@ -1704,7 +2092,9 @@ impl Ucs {
         let mailbox = cstr(buf).to_vec();
         let rest = buf.get(mailbox.len() + 1..).unwrap_or_default();
         if cstr(rest).len() != 9 {
-            println!("[client] Mail key is the wrong size. Version of world incompatible with UCS.");
+            println!(
+                "[client] Mail key is the wrong size. Version of world incompatible with UCS."
+            );
             return false;
         }
         if let Some(c) = self.cm(id) {
@@ -1712,11 +2102,26 @@ impl Ucs {
         }
         let key = cstr(&rest[1..]).to_vec();
         let lp = find_last_of(&mailbox, b".");
-        let name = if lp == NPOS { mailbox.clone() } else { mailbox[lp + 1..].to_vec() };
-        println!("[client] Received login for user [{}] with key [{}]", latin1(&mailbox), latin1(&key));
+        let name = if lp == NPOS {
+            mailbox.clone()
+        } else {
+            mailbox[lp + 1..].to_vec()
+        };
+        println!(
+            "[client] Received login for user [{}] with key [{}]",
+            latin1(&mailbox),
+            latin1(&key)
+        );
         let ip = self.client(id).map_or(0, |c| c.ip);
-        if !self.db.verify_mail_key(&name, ip, &key, self.rules.enable_mail_key_ip_verification).await {
-            println!("[client] Chat Key for [{}] does not match, closing connection.", latin1(&mailbox));
+        if !self
+            .db
+            .verify_mail_key(&name, ip, &key, self.rules.enable_mail_key_ip_verification)
+            .await
+        {
+            println!(
+                "[client] Chat Key for [{}] does not match, closing connection.",
+                latin1(&mailbox)
+            );
             return false;
         }
         let (account, chars) = self.db.find_account(&name).await;
@@ -1725,7 +2130,10 @@ impl Ucs {
             c.account_id = account;
         }
         self.get_account_status(id).await;
-        if self.client(id).is_some_and(|c| c.conn_type == ConnType::Combined) {
+        if self
+            .client(id)
+            .is_some_and(|c| c.conn_type == ConnType::Combined)
+        {
             self.send_friends(id).await;
         }
         self.send_mailboxes(id);
@@ -1751,9 +2159,18 @@ impl Ucs {
             (cmd.to_vec(), B::new())
         } else {
             let ps = find_first_not_of(cmd, b" ", sp);
-            (cmd[..sp].to_vec(), if ps == NPOS { B::new() } else { cmd[ps..].to_vec() })
+            (
+                cmd[..sp].to_vec(),
+                if ps == NPOS {
+                    B::new()
+                } else {
+                    cmd[ps..].to_vec()
+                },
+            )
         };
-        let code = COMMANDS.iter().position(|c| c.as_bytes().eq_ignore_ascii_case(&command));
+        let code = COMMANDS
+            .iter()
+            .position(|c| c.as_bytes().eq_ignore_ascii_case(&command));
         match code.map(|i| COMMANDS[i]) {
             Some("join") => {
                 if !directed {
@@ -1812,7 +2229,11 @@ impl Ucs {
     pub async fn world_ucs_message(&mut self, p: &[u8]) {
         let from = cstr(p).to_vec();
         let msg = cstr(p.get(from.len() + 1..).unwrap_or_default()).to_vec();
-        println!("[world] Player: [{}], Sent Message: [{}]", latin1(&from), latin1(&msg));
+        println!(
+            "[world] Player: [{}], Sent Message: [{}]",
+            latin1(&from),
+            latin1(&msg)
+        );
         let c = self.online(&from);
         if msg.len() < 2 {
             return;
@@ -1833,10 +2254,18 @@ impl Ucs {
     /// ServerOP_UCSMailMessage from world: ServerMailMessageHeader_Struct {from[64], to[64], subject[128], message[]}
     pub async fn world_mail_message(&mut self, p: &[u8]) {
         if p.len() < 256 {
-            println!("[world] short ServerOP_UCSMailMessage ({} bytes), ignored", p.len());
+            println!(
+                "[world] short ServerOP_UCSMailMessage ({} bytes), ignored",
+                p.len()
+            );
             return;
         }
-        let (from, to, subject, msg) = (cstr(&p[..64]), cstr(&p[64..128]), cstr(&p[128..256]), cstr(&p[256..]));
+        let (from, to, subject, msg) = (
+            cstr(&p[..64]),
+            cstr(&p[64..128]),
+            cstr(&p[128..256]),
+            cstr(&p[256..]),
+        );
         let recipient = cat(&[b"SOE.EQ.", &self.short_name, b".", to]);
         self.send_mail(&recipient, from, subject, msg, b"").await;
     }
@@ -1853,7 +2282,11 @@ mod tests {
     fn login(u: &mut Ucs, name: &str, status: i32) -> u64 {
         let id = u.new_client(0x0100007f);
         let c = u.cm(id).unwrap();
-        c.chars = vec![CharEntry { id: 1, name: name.as_bytes().to_vec(), level: 50 }];
+        c.chars = vec![CharEntry {
+            id: 1,
+            name: name.as_bytes().to_vec(),
+            level: 50,
+        }];
         c.status = status;
         c.karma = 100;
         c.set_connection_type(b'G');
@@ -1906,9 +2339,21 @@ mod tests {
         assert_eq!(pkt_mail_new(100, b"S", b"F", 1, 1).len(), 8 + 1 + 1 + 1 + 1);
         assert_eq!(pkt_mailbox_change(3), b"3\0");
         assert_eq!(pkt_header_count(0, 2), b"0\x0025015275\x001\x002\0");
-        let row = [b"7".to_vec(), b"1700000000".to_vec(), b"Al".to_vec(), b"Hello".to_vec(), b"1".to_vec()];
-        assert_eq!(pkt_header(0, 0, &row, b"SOE.EQ.x."), b"0\x0025015275\x000\x007\x001700000000\x001\0SOE.EQ.x.Al\0Hello\0");
-        let body = pkt_body(0, &[b"7".to_vec(), b"text".to_vec(), b"SOE.EQ.x.Bo".to_vec()]);
+        let row = [
+            b"7".to_vec(),
+            b"1700000000".to_vec(),
+            b"Al".to_vec(),
+            b"Hello".to_vec(),
+            b"1".to_vec(),
+        ];
+        assert_eq!(
+            pkt_header(0, 0, &row, b"SOE.EQ.x."),
+            b"0\x0025015275\x000\x007\x001700000000\x001\0SOE.EQ.x.Al\0Hello\0"
+        );
+        let body = pkt_body(
+            0,
+            &[b"7".to_vec(), b"text".to_vec(), b"SOE.EQ.x.Bo".to_vec()],
+        );
         assert_eq!(body.len(), 12 + 1 + 4 + 11);
         assert_eq!(body, b"0\x007\0text\x001\0\0\x0aTO:SOE.EQ.x.Bo\x0a");
     }
@@ -1916,19 +2361,47 @@ mod tests {
     #[test]
     fn recipients_parse_like_cpp_comment() {
         let s = b"Baalinor <SOE.EQ.BTG2.Baalinor>, -Friends <SOE.EQ.BTG2.Playedtest SOE.EQ.BTG2.Dyetest>, Guild <SOE.EQ.BTG2.Dsfvxcbcx SOE.EQ.BTG2.Necronor>, SOE.EQ.BTG2.luccerathe, SOE.EQ.BTG2.codsas";
-        let r: Vec<String> = parse_recipients(s).unwrap().iter().map(|b| latin1(b)).collect();
-        assert_eq!(r, ["-Dyetest", "-Playedtest", "Baalinor", "Codsas", "Dsfvxcbcx", "Luccerathe", "Necronor"]);
+        let r: Vec<String> = parse_recipients(s)
+            .unwrap()
+            .iter()
+            .map(|b| latin1(b))
+            .collect();
+        assert_eq!(
+            r,
+            [
+                "-Dyetest",
+                "-Playedtest",
+                "Baalinor",
+                "Codsas",
+                "Dsfvxcbcx",
+                "Luccerathe",
+                "Necronor"
+            ]
+        );
         // duplicates collapse; names without a period are not capitalised
-        assert_eq!(parse_recipients(b"bob, SOE.EQ.x.BOB, SOE.EQ.x.bob").unwrap(), vec![b"Bob".to_vec(), b"bob".to_vec()]);
+        assert_eq!(
+            parse_recipients(b"bob, SOE.EQ.x.BOB, SOE.EQ.x.bob").unwrap(),
+            vec![b"Bob".to_vec(), b"bob".to_vec()]
+        );
         // a trailing comma makes the C++ substr throw
         assert_eq!(parse_recipients(b"a,"), None);
-        assert_eq!(parse_recipients(b"a, "), Some(vec![b"".to_vec(), b"a".to_vec()]));
+        assert_eq!(
+            parse_recipients(b"a, "),
+            Some(vec![b"".to_vec(), b"a".to_vec()])
+        );
     }
 
     #[test]
     fn mail_to_split() {
         let (r, s, b) = split_mail_to(b"\"SOE.EQ.x.Bob\" \"Two words\" the body").unwrap();
-        assert_eq!((r, s, b), (b"SOE.EQ.x.Bob".to_vec(), b"Two words".to_vec(), b"the body".to_vec()));
+        assert_eq!(
+            (r, s, b),
+            (
+                b"SOE.EQ.x.Bob".to_vec(),
+                b"Two words".to_vec(),
+                b"the body".to_vec()
+            )
+        );
         let (_, s, b) = split_mail_to(b"\"Bob\" Subj body text").unwrap();
         assert_eq!((s, b), (b"Subj".to_vec(), b"body text".to_vec()));
         // no space after the subject: SubjectEnd = npos + 1 = 0, so the body is the whole text
@@ -1953,9 +2426,18 @@ mod tests {
         u.process_command(a, b"join general, trade:pw", false).await;
         let out = drain(&mut u, a);
         assert_eq!(out[0], (OP_MAIL, b"General,Trade\0".to_vec()));
-        assert_eq!(latin1(cstr(&out[1].1[2..])), "Channels: 1=General(1),2=Trade(1)");
+        assert_eq!(
+            latin1(cstr(&out[1].1[2..])),
+            "Channels: 1=General(1),2=Trade(1)"
+        );
         // newest first in the channel list
-        assert_eq!(u.channels.iter().map(|c| latin1(&c.name)).collect::<Vec<_>>(), ["Trade", "General"]);
+        assert_eq!(
+            u.channels
+                .iter()
+                .map(|c| latin1(&c.name))
+                .collect::<Vec<_>>(),
+            ["Trade", "General"]
+        );
         // Bob needs the password
         u.process_command(b, b"join trade", false).await;
         assert!(texts(&mut u, b).contains(&"Incorrect password for channel Trade".to_string()));
@@ -1966,7 +2448,10 @@ mod tests {
         assert_eq!(texts(&mut u, a), ["Announcing now on"]);
         u.process_command(b, b"leave trade", true).await;
         let out = drain(&mut u, a);
-        assert_eq!(out, vec![(OP_CHANNEL_ANNOUNCE_LEAVE, b"Trade\0Bob\0".to_vec())]);
+        assert_eq!(
+            out,
+            vec![(OP_CHANNEL_ANNOUNCE_LEAVE, b"Trade\0Bob\0".to_vec())]
+        );
         // member listing by slot number
         u.process_command(a, b"list 1", false).await;
         assert_eq!(texts(&mut u, a), ["Channel General(1) members:", "Alice"]);
@@ -1989,28 +2474,51 @@ mod tests {
         let mut u = ucs();
         let a = login(&mut u, "Alice", 0);
         u.process_command(a, b"join 9lives", false).await;
-        assert!(texts(&mut u, a).contains(&"The channel name can not begin with a number.".to_string()));
+        assert!(
+            texts(&mut u, a).contains(&"The channel name can not begin with a number.".to_string())
+        );
         let long = "x".repeat(65);
-        u.process_command(a, format!("join {long}").as_bytes(), false).await;
-        assert!(texts(&mut u, a).contains(&"The channel name or password cannot exceed 64 characters.".to_string()));
+        u.process_command(a, format!("join {long}").as_bytes(), false)
+            .await;
+        assert!(
+            texts(&mut u, a)
+                .contains(&"The channel name or password cannot exceed 64 characters.".to_string())
+        );
         u.filtered = vec![b"badword".to_vec()];
         u.process_command(a, b"join myBADWORDchan", false).await;
-        assert!(texts(&mut u, a).iter().any(|t| t.starts_with("Failed to create new channel")));
+        assert!(
+            texts(&mut u, a)
+                .iter()
+                .any(|t| t.starts_with("Failed to create new channel"))
+        );
         u.blocked = vec![b"Reserved".to_vec()];
         u.process_command(a, b"join Reserved", false).await;
-        assert!(texts(&mut u, a).iter().any(|t| t.starts_with("Failed to create new channel")));
+        assert!(
+            texts(&mut u, a)
+                .iter()
+                .any(|t| t.starts_with("Failed to create new channel"))
+        );
         // a system channel with a blocked name can still be joined... unless the typed name is on the list
-        u.create_channel(b"Reserved", SYSTEM_OWNER, b"", true, 0, false).await;
+        u.create_channel(b"Reserved", SYSTEM_OWNER, b"", true, 0, false)
+            .await;
         u.process_command(a, b"join reserved", false).await;
         assert_eq!(texts(&mut u, a), ["Channels: 1=Reserved(1)"]);
-        u.create_channel(b"Staff", SYSTEM_OWNER, b"", true, 100, false).await;
+        u.create_channel(b"Staff", SYSTEM_OWNER, b"", true, 100, false)
+            .await;
         u.process_command(a, b"join staff", false).await;
-        assert!(texts(&mut u, a).contains(&"You do not have the required account status to join channel Staff".to_string()));
+        assert!(texts(&mut u, a).contains(
+            &"You do not have the required account status to join channel Staff".to_string()
+        ));
         for i in 0..12 {
-            u.process_command(a, format!("join c{i}").as_bytes(), false).await;
+            u.process_command(a, format!("join c{i}").as_bytes(), false)
+                .await;
         }
         assert_eq!(u.channel_count(a), MAX_JOINED_CHANNELS);
-        assert!(texts(&mut u, a).iter().any(|t| t.starts_with("You have joined the maximum number of channels.")));
+        assert!(
+            texts(&mut u, a)
+                .iter()
+                .any(|t| t.starts_with("You have joined the maximum number of channels."))
+        );
     }
 
     #[tokio::test]
@@ -2029,42 +2537,85 @@ mod tests {
         assert_eq!(texts(&mut u, b), ["Channel Club is now moderated."]);
         clear(&mut u, &[a, c]);
         u.process_command(b, b"#club hello", false).await;
-        assert_eq!(texts(&mut u, b), ["Channel club is moderated and you have not been granted a voice."]);
+        assert_eq!(
+            texts(&mut u, b),
+            ["Channel club is moderated and you have not been granted a voice."]
+        );
         u.process_command(a, b"voice bob club", false).await;
         assert_eq!(texts(&mut u, a), ["Bob now has voice in channel Club"]);
-        assert_eq!(texts(&mut u, b), ["Alice has given you voice in channel Club"]);
+        assert_eq!(
+            texts(&mut u, b),
+            ["Alice has given you voice in channel Club"]
+        );
         u.process_command(b, b"1 hello all", false).await;
         let got = drain(&mut u, c);
-        assert_eq!(got, vec![(OP_CHANNEL_MESSAGE, b"Club\0nmsdev.Bob\0hello all\0SPAM:0:\0".to_vec())]);
+        assert_eq!(
+            got,
+            vec![(
+                OP_CHANNEL_MESSAGE,
+                b"Club\0nmsdev.Bob\0hello all\0SPAM:0:\0".to_vec()
+            )]
+        );
         clear(&mut u, &[a, b]);
         // Carl cannot kick until Alice makes him a moderator; nobody kicks the owner
         u.process_command(c, b"kick bob club", false).await;
-        assert_eq!(texts(&mut u, c), ["You do not own or have moderator rights to channel Club"]);
+        assert_eq!(
+            texts(&mut u, c),
+            ["You do not own or have moderator rights to channel Club"]
+        );
         u.process_command(a, b"grant carl club", false).await;
-        assert_eq!(texts(&mut u, c), ["Alice has made you a moderator of channel Club"]);
+        assert_eq!(
+            texts(&mut u, c),
+            ["Alice has made you a moderator of channel Club"]
+        );
         clear(&mut u, &[a]);
         u.process_command(c, b"kick alice club", false).await;
-        assert_eq!(texts(&mut u, c), ["You cannot kick the owner out of the channel."]);
+        assert_eq!(
+            texts(&mut u, c),
+            ["You cannot kick the owner out of the channel."]
+        );
         u.process_command(c, b"kick bob club", false).await;
         assert_eq!(texts(&mut u, b)[0], "Carl has kicked you from channel Club");
         assert!(!u.in_channel(u.find_channel(b"club").unwrap(), b));
         clear(&mut u, &[a, c]);
         // invite lets Bob back in without the password, once
         u.process_command(c, b"invite bob club", false).await;
-        assert_eq!(texts(&mut u, b), ["Carl has invited you to join channel Club"]);
+        assert_eq!(
+            texts(&mut u, b),
+            ["Carl has invited you to join channel Club"]
+        );
         u.process_command(b, b"join club", false).await;
         assert!(u.in_channel(u.find_channel(b"club").unwrap(), b));
-        assert!(u.chan(u.find_channel(b"club").unwrap()).unwrap().invitees.is_empty());
+        assert!(
+            u.chan(u.find_channel(b"club").unwrap())
+                .unwrap()
+                .invitees
+                .is_empty()
+        );
         clear(&mut u, &[a, b, c]);
         u.process_command(a, b"oplist club", false).await;
-        assert_eq!(texts(&mut u, a), ["Channel Club op-list: (Owner=Alice)", "Carl"]);
+        assert_eq!(
+            texts(&mut u, a),
+            ["Channel Club op-list: (Owner=Alice)", "Carl"]
+        );
         u.process_command(a, b"kick", false).await;
-        assert_eq!(texts(&mut u, a), ["Incorrect syntax: /chat kick <player> <channel>"]);
+        assert_eq!(
+            texts(&mut u, a),
+            ["Incorrect syntax: /chat kick <player> <channel>"]
+        );
         u.process_command(b, b"password new club", false).await;
-        assert_eq!(texts(&mut u, b), ["You do not own or have moderator rights on channel club"]);
+        assert_eq!(
+            texts(&mut u, b),
+            ["You do not own or have moderator rights on channel club"]
+        );
         u.process_command(a, b"password REMOVE club", false).await;
         assert_eq!(texts(&mut u, a), ["Password REMOVED on channel club"]);
-        assert!(u.chan(u.find_channel(b"club").unwrap()).unwrap().password.is_empty());
+        assert!(
+            u.chan(u.find_channel(b"club").unwrap())
+                .unwrap()
+                .password
+                .is_empty()
+        );
     }
 
     #[tokio::test]
@@ -2088,7 +2639,9 @@ mod tests {
         }
         assert_eq!(drain(&mut u, a).len(), 3);
         u.process_command(a, b"2 hi", false).await;
-        assert!(texts(&mut u, a)[0].starts_with("You are currently rate limited, you cannot send more messages for 60 seconds"));
+        assert!(texts(&mut u, a)[0].starts_with(
+            "You are currently rate limited, you cannot send more messages for 60 seconds"
+        ));
         for _ in 0..16 {
             u.process_command(a, b"2 hi", false).await;
         }
@@ -2097,7 +2650,10 @@ mod tests {
         assert!(texts(&mut u, a).contains(&"Invalid channel name/number specified.".to_string()));
         u.cm(a).unwrap().revoked = true;
         u.process_command(a, b"#other hi", false).await;
-        assert_eq!(texts(&mut u, a), ["You are Revoked, you cannot chat in global channels."]);
+        assert_eq!(
+            texts(&mut u, a),
+            ["You are Revoked, you cannot chat in global channels."]
+        );
     }
 
     #[tokio::test]
@@ -2107,15 +2663,36 @@ mod tests {
         u.process_command(a, b"bogus", false).await;
         assert_eq!(texts(&mut u, a).len(), 4);
         u.process_command(a, b"listall", false).await;
-        assert_eq!(texts(&mut u, a), ["You do not have permission to list all the channels."]);
+        assert_eq!(
+            texts(&mut u, a),
+            ["You do not have permission to list all the channels."]
+        );
         u.cm(a).unwrap().status = 255;
         for i in 0..7 {
-            u.create_channel(format!("c{i}").as_bytes(), SYSTEM_OWNER, b"", true, 0, false).await;
+            u.create_channel(
+                format!("c{i}").as_bytes(),
+                SYSTEM_OWNER,
+                b"",
+                true,
+                0,
+                false,
+            )
+            .await;
         }
         u.process_command(a, b"listall", false).await;
-        assert_eq!(texts(&mut u, a), ["All current channels:", "C6(0), C5(0), C4(0), C3(0), C2(0), C1(0)", "C0(0)"]);
+        assert_eq!(
+            texts(&mut u, a),
+            [
+                "All current channels:",
+                "C6(0), C5(0), C4(0), C3(0), C2(0), C1(0)",
+                "C0(0)"
+            ]
+        );
         u.process_command(a, b"toggleinvites", false).await;
-        assert_eq!(texts(&mut u, a), ["You will no longer receive channel invitations."]);
+        assert_eq!(
+            texts(&mut u, a),
+            ["You will no longer receive channel invitations."]
+        );
         u.process_command(a, b"selectmailbox 2", false).await;
         assert_eq!(drain(&mut u, a), vec![(OP_MAILBOX_CHANGE, b"2\0".to_vec())]);
         assert_eq!(u.client(a).unwrap().mailbox_name(), b"");
@@ -2127,8 +2704,12 @@ mod tests {
         u.process_command(a, b"ignoreplayer zed", false).await;
         let out = drain(&mut u, a);
         assert_eq!(out[1], (OP_IGNORE, b"\0SOE.EQ.nmsdev.zed\0".to_vec()));
-        u.process_command(a, b"ignoreplayer -SOE.EQ.nmsdev.zed", false).await;
-        assert_eq!(drain(&mut u, a)[1], (OP_IGNORE, b"\x01SOE.EQ.nmsdev.zed\0".to_vec()));
+        u.process_command(a, b"ignoreplayer -SOE.EQ.nmsdev.zed", false)
+            .await;
+        assert_eq!(
+            drain(&mut u, a)[1],
+            (OP_IGNORE, b"\x01SOE.EQ.nmsdev.zed\0".to_vec())
+        );
         u.now = 90061000;
         u.process_command(a, b"uptime", false).await;
         assert_eq!(texts(&mut u, a)[0], "UCS has been up for 01d 01h 01m 01s");
@@ -2139,20 +2720,32 @@ mod tests {
         let mut u = ucs();
         let a = u.new_client(1);
         // wrong key size: drop
-        assert!(!u.handle_packet(a, OP_MAIL_LOGIN, b"\0SOE.EQ.x.Bob\0Gshort\0").await);
+        assert!(
+            !u.handle_packet(a, OP_MAIL_LOGIN, b"\0SOE.EQ.x.Bob\0Gshort\0")
+                .await
+        );
         // malformed: no panic
         for p in [&b""[..], b"\0", b"\0\0", b"\0abc"] {
             assert!(!u.handle_packet(a, OP_MAIL_LOGIN, p).await);
         }
         // right size but no database: key fails
-        assert!(!u.handle_packet(a, OP_MAIL_LOGIN, b"\0SOE.EQ.x.Bob\0G12345678\0").await);
+        assert!(
+            !u.handle_packet(a, OP_MAIL_LOGIN, b"\0SOE.EQ.x.Bob\0G12345678\0")
+                .await
+        );
         assert_eq!(u.client(a).unwrap().conn_type, ConnType::Combined);
         // world ;N message routes through the channel number path
         let b = login(&mut u, "Bob", 0);
         u.process_command(b, b"join hall", false).await;
         drain(&mut u, b);
         u.world_ucs_message(b"Bob\0;1 from world\0").await;
-        assert_eq!(drain(&mut u, b), vec![(OP_CHANNEL_MESSAGE, b"Hall\0nmsdev.Bob\0from world\0SPAM:0:\0".to_vec())]);
+        assert_eq!(
+            drain(&mut u, b),
+            vec![(
+                OP_CHANNEL_MESSAGE,
+                b"Hall\0nmsdev.Bob\0from world\0SPAM:0:\0".to_vec()
+            )]
+        );
         u.world_ucs_message(b"Bob\0[leave hall\0").await;
         assert!(u.find_channel(b"hall").is_none());
         u.world_ucs_message(b"Nobody\0;1 x").await;

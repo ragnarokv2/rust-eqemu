@@ -23,7 +23,9 @@ pub async fn run(host: String, port: u16, key: String, tx: UnboundedSender<(u16,
             Ok(s) => s,
             Err(e) => {
                 if !was_down_logged {
-                    println!("[world] Error connecting to {host}:{port} ({e}), attempting to reconnect...");
+                    println!(
+                        "[world] Error connecting to {host}:{port} ({e}), attempting to reconnect..."
+                    );
                     was_down_logged = true;
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;

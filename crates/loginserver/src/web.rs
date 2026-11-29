@@ -31,8 +31,17 @@ fn send(status: StatusCode, payload: Value) -> Response {
         Value::Object(o) => o.is_empty(),
         _ => false,
     };
-    let body = if empty { json!({"message": "There were no results found"}) } else { payload };
-    (status, [("content-type", "application/json")], serde_json::to_string_pretty(&body).unwrap_or_default()).into_response()
+    let body = if empty {
+        json!({"message": "There were no results found"})
+    } else {
+        payload
+    };
+    (
+        status,
+        [("content-type", "application/json")],
+        serde_json::to_string_pretty(&body).unwrap_or_default(),
+    )
+        .into_response()
 }
 
 /// TokenManager::CheckApiAuthorizationHeaders + AuthCanRead/AuthCanWrite. Some(response) = denied.
@@ -46,9 +55,15 @@ fn deny(api: &Api, h: &HeaderMap, write: bool) -> Option<Response> {
     if ok {
         return None;
     }
-    let ua = h.get("User-Agent").and_then(|v| v.to_str().ok()).unwrap_or("");
+    let ua = h
+        .get("User-Agent")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
     let what = if write { "write" } else { "read" };
-    println!("[api] AuthCan{} access failure user_agent [{ua}]", if write { "Write" } else { "Read" });
+    println!(
+        "[api] AuthCan{} access failure user_agent [{ua}]",
+        if write { "Write" } else { "Read" }
+    );
     Some(send(
         StatusCode::UNAUTHORIZED,
         json!({"message": format!("Authorization token is either invalid or cannot {what}!")}),
@@ -81,12 +96,24 @@ async fn create(api: &Api, b: &str, ls: &str) -> Response {
         return unset(StatusCode::BAD_REQUEST);
     }
     // jsoncpp asInt(); a non-number makes C++ throw, we read 0
-    let id = v.get("login_account_id").and_then(Value::as_i64).unwrap_or(0) as u32;
+    let id = v
+        .get("login_account_id")
+        .and_then(Value::as_i64)
+        .unwrap_or(0) as u32;
     let id = if ls == "local" { 0 } else { id };
     match auth::create_login_server_account(&api.db, &user, &pass, &email, ls, id).await {
-        n if n > 0 => send(StatusCode::OK, json!({"message": "Account created successfully!", "data": {"account_id": n}})),
-        -1 => send(StatusCode::BAD_REQUEST, json!({"error": "Account already exists!"})),
-        _ => send(StatusCode::BAD_REQUEST, json!({"error": "Account failed to create!"})),
+        n if n > 0 => send(
+            StatusCode::OK,
+            json!({"message": "Account created successfully!", "data": {"account_id": n}}),
+        ),
+        -1 => send(
+            StatusCode::BAD_REQUEST,
+            json!({"error": "Account already exists!"}),
+        ),
+        _ => send(
+            StatusCode::BAD_REQUEST,
+            json!({"error": "Account failed to create!"}),
+        ),
     }
 }
 
@@ -113,8 +140,14 @@ async fn validate_local(State(api): S, h: HeaderMap, b: String) -> Response {
         return unset(StatusCode::BAD_REQUEST);
     }
     match auth::check_credentials(&api.db, &api.opts, &user, &pass).await {
-        0 => send(StatusCode::BAD_REQUEST, json!({"error": "Credentials invalid!"})),
-        id => send(StatusCode::OK, json!({"message": "Credentials valid!", "data": {"account_id": id}})),
+        0 => send(
+            StatusCode::BAD_REQUEST,
+            json!({"error": "Credentials invalid!"}),
+        ),
+        id => send(
+            StatusCode::OK,
+            json!({"message": "Credentials valid!", "data": {"account_id": id}}),
+        ),
     }
 }
 
@@ -123,14 +156,28 @@ async fn update(api: &Api, b: &str, ls: &str, bad: StatusCode) -> Response {
     if user.is_empty() || pass.is_empty() {
         return unset(bad);
     }
-    let found = api.db.account_from_context(&user, ls, "", 0).await.ok().flatten();
+    let found = api
+        .db
+        .account_from_context(&user, ls, "", 0)
+        .await
+        .ok()
+        .flatten();
     if found.is_none() {
-        return send(bad, json!({"error": "Failed to find associated loginserver account!"}));
+        return send(
+            bad,
+            json!({"error": "Failed to find associated loginserver account!"}),
+        );
     }
     if auth::update_credentials(&api.db, &user, &pass, ls).await {
-        send(StatusCode::OK, json!({"message": "Loginserver account credentials updated!"}))
+        send(
+            StatusCode::OK,
+            json!({"message": "Loginserver account credentials updated!"}),
+        )
     } else {
-        send(bad, json!({"error": "Failed to update loginserver account credentials!"}))
+        send(
+            bad,
+            json!({"error": "Failed to update loginserver account credentials!"}),
+        )
     }
 }
 
@@ -158,7 +205,10 @@ async fn validate_external(State(api): S, h: HeaderMap, b: String) -> Response {
         return unset(StatusCode::OK);
     }
     // CheckExternalLoginserverUserCredentials (LSPX, login.eqemulator.net) is not ported: always "invalid"
-    send(StatusCode::BAD_REQUEST, json!({"error": "Credentials invalid!"}))
+    send(
+        StatusCode::BAD_REQUEST,
+        json!({"error": "Credentials invalid!"}),
+    )
 }
 
 async fn healthcheck(State(api): S) -> Response {
@@ -181,7 +231,9 @@ async fn healthcheck(State(api): S) -> Response {
 
 /// AccountManagement::HealthCheckUserLogin: log in as "healthcheckuser" over UDP and return the error string id.
 pub async fn health_check_user_login(port: u16) -> u32 {
-    let Ok(sock) = tokio::net::UdpSocket::bind("127.0.0.1:0").await else { return 0 };
+    let Ok(sock) = tokio::net::UdpSocket::bind("127.0.0.1:0").await else {
+        return 0;
+    };
     if sock.connect(("127.0.0.1", port)).await.is_err() {
         return 0;
     }
@@ -193,7 +245,9 @@ pub async fn health_check_user_login(port: u16) -> u32 {
         for d in c.outgoing.drain(..) {
             let _ = sock.send(&d).await;
         }
-        if let Ok(Ok(n)) = tokio::time::timeout(Duration::from_millis(16), sock.recv(&mut buf)).await {
+        if let Ok(Ok(n)) =
+            tokio::time::timeout(Duration::from_millis(16), sock.recv(&mut buf)).await
+        {
             c.process_packet(&buf[..n], Instant::now());
         }
         let now = Instant::now();
@@ -229,10 +283,19 @@ pub fn router(api: Arc<Api>) -> Router {
         .route("/v1/servers/list", get(servers_list))
         .route("/v1/account/create", post(account_create))
         .route("/v1/account/create/external", post(account_create_external))
-        .route("/v1/account/credentials/validate/local", post(validate_local))
+        .route(
+            "/v1/account/credentials/validate/local",
+            post(validate_local),
+        )
         .route("/v1/account/credentials/update/local", post(update_local))
-        .route("/v1/account/credentials/update/external", post(update_external))
-        .route("/v1/account/credentials/validate/external", post(validate_external))
+        .route(
+            "/v1/account/credentials/update/external",
+            post(update_external),
+        )
+        .route(
+            "/v1/account/credentials/validate/external",
+            post(validate_external),
+        )
         .route("/probes/healthcheck", get(healthcheck))
         .with_state(api)
 }
@@ -252,10 +315,36 @@ mod tests {
             }
         });
         let mut tokens = HashMap::new();
-        tokens.insert("r".into(), ApiToken { token: "r".into(), can_read: true, can_write: false });
-        tokens.insert("w".into(), ApiToken { token: "w".into(), can_read: true, can_write: true });
-        let opts = Opts { mode: 14, auto_create: true, unregistered_allowed: true, dev_test_bottom: false, special_bottom: false };
-        Arc::new(Api { db, opts, tokens, sod_port: 1, server_list: tx })
+        tokens.insert(
+            "r".into(),
+            ApiToken {
+                token: "r".into(),
+                can_read: true,
+                can_write: false,
+            },
+        );
+        tokens.insert(
+            "w".into(),
+            ApiToken {
+                token: "w".into(),
+                can_read: true,
+                can_write: true,
+            },
+        );
+        let opts = Opts {
+            mode: 14,
+            auto_create: true,
+            unregistered_allowed: true,
+            dev_test_bottom: false,
+            special_bottom: false,
+        };
+        Arc::new(Api {
+            db,
+            opts,
+            tokens,
+            sod_port: 1,
+            server_list: tx,
+        })
     }
 
     async fn call(a: &Arc<Api>, method: &str, uri: &str, token: &str, body: &str) -> (u16, Value) {
@@ -267,7 +356,9 @@ mod tests {
             .unwrap();
         let res = router(a.clone()).oneshot(req).await.unwrap();
         let st = res.status().as_u16();
-        let b = axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap();
+        let b = axum::body::to_bytes(res.into_body(), 1 << 20)
+            .await
+            .unwrap();
         (st, serde_json::from_slice(&b).unwrap())
     }
 
@@ -276,30 +367,69 @@ mod tests {
         crate::db::scratch::with_scratch(|db| async move {
             let a = api(db);
             let (st, v) = call(&a, "GET", "/v1/servers/list", "nope", "").await;
-            assert_eq!((st, v["message"].as_str()), (401, Some("Authorization token is either invalid or cannot read!")));
+            assert_eq!(
+                (st, v["message"].as_str()),
+                (
+                    401,
+                    Some("Authorization token is either invalid or cannot read!")
+                )
+            );
             let (st, v) = call(&a, "GET", "/v1/servers/list", "r", "").await;
-            assert_eq!((st, v["message"].as_str()), (200, Some("There were no results found")));
+            assert_eq!(
+                (st, v["message"].as_str()),
+                (200, Some("There were no results found"))
+            );
             let (st, _) = call(&a, "POST", "/v1/account/create", "r", "{}").await;
             assert_eq!(st, 401);
             let (st, v) = call(&a, "POST", "/v1/account/create", "w", "not json").await;
-            assert_eq!((st, v["error"].as_str()), (400, Some("Username or password not set")));
+            assert_eq!(
+                (st, v["error"].as_str()),
+                (400, Some("Username or password not set"))
+            );
             let mk = r#"{"username":"apiuser","password":"pw"}"#;
             let (st, v) = call(&a, "POST", "/v1/account/create", "w", mk).await;
             assert_eq!((st, v["data"]["account_id"].as_i64()), (200, Some(1)));
             let (st, v) = call(&a, "POST", "/v1/account/create", "w", mk).await;
-            assert_eq!((st, v["error"].as_str()), (400, Some("Account already exists!")));
-            let (st, v) = call(&a, "POST", "/v1/account/credentials/validate/local", "r", mk).await;
+            assert_eq!(
+                (st, v["error"].as_str()),
+                (400, Some("Account already exists!"))
+            );
+            let (st, v) = call(
+                &a,
+                "POST",
+                "/v1/account/credentials/validate/local",
+                "r",
+                mk,
+            )
+            .await;
             assert_eq!((st, v["data"]["account_id"].as_i64()), (200, Some(1)));
             let new = r#"{"username":"apiuser","password":"pw2"}"#;
             let (st, _) = call(&a, "POST", "/v1/account/credentials/update/local", "w", new).await;
             assert_eq!(st, 200);
-            let (st, _) = call(&a, "POST", "/v1/account/credentials/validate/local", "r", mk).await;
+            let (st, _) = call(
+                &a,
+                "POST",
+                "/v1/account/credentials/validate/local",
+                "r",
+                mk,
+            )
+            .await;
             assert_eq!(st, 400);
             let ext = r#"{"username":"extuser","password":"pw","login_account_id":77}"#;
             let (_, v) = call(&a, "POST", "/v1/account/create/external", "w", ext).await;
             assert_eq!(v["data"]["account_id"].as_i64(), Some(77));
-            let (st, v) = call(&a, "POST", "/v1/account/credentials/update/external", "w", r#"{"username":"x","password":"y"}"#).await;
-            assert_eq!((st, v["error"].as_str()), (200, Some("Failed to find associated loginserver account!")));
+            let (st, v) = call(
+                &a,
+                "POST",
+                "/v1/account/credentials/update/external",
+                "w",
+                r#"{"username":"x","password":"y"}"#,
+            )
+            .await;
+            assert_eq!(
+                (st, v["error"].as_str()),
+                (200, Some("Failed to find associated loginserver account!"))
+            );
         })
         .await;
     }

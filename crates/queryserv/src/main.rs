@@ -53,9 +53,7 @@ fn now() -> i64 {
 
 #[tokio::main]
 async fn main() {
-    let dir = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| ".".into());
+    let dir = std::env::args().nth(1).unwrap_or_else(|| ".".into());
     log!("Starting EQEmu QueryServ (Rust)");
     let cfg = match config::load(std::path::Path::new(&dir)) {
         Ok(c) => c,
@@ -302,25 +300,27 @@ async fn zone_conn(
                 CLIENT_HELLO => {
                     let _ = out.send(server_hello());
                 }
-                CLIENT_HANDSHAKE | CLIENT_DOWNGRADE_HANDSHAKE if !identified => match check_handshake(&p, key.as_bytes()) {
-                    Handshake::Malformed => {
-                        log!("Error parsing handshake from {peer}, dropping connection");
-                        break 'conn;
-                    }
-                    Handshake::BadCredentials => {
-                        log!(
-                            "Got incoming connection with invalid credentials during handshake, dropping connection."
-                        );
-                        break 'conn;
-                    }
-                    Handshake::Accepted(ident) => {
-                        identified = true;
-                        if ident == b"Zone" {
-                            zone = true;
-                            let _ = tx.send(Ev::ZoneUp(id, out.clone()));
+                CLIENT_HANDSHAKE | CLIENT_DOWNGRADE_HANDSHAKE if !identified => {
+                    match check_handshake(&p, key.as_bytes()) {
+                        Handshake::Malformed => {
+                            log!("Error parsing handshake from {peer}, dropping connection");
+                            break 'conn;
+                        }
+                        Handshake::BadCredentials => {
+                            log!(
+                                "Got incoming connection with invalid credentials during handshake, dropping connection."
+                            );
+                            break 'conn;
+                        }
+                        Handshake::Accepted(ident) => {
+                            identified = true;
+                            if ident == b"Zone" {
+                                zone = true;
+                                let _ = tx.send(Ev::ZoneUp(id, out.clone()));
+                            }
                         }
                     }
-                },
+                }
                 MESSAGE if zone => {
                     if let Some((op, d)) = parse_message(&p) {
                         let _ = tx.send(Ev::Zone(op, d.to_vec()));

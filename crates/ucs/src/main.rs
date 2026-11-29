@@ -31,11 +31,19 @@ impl Opcodes {
     pub fn parse(text: &str) -> Opcodes {
         let mut o = Opcodes::default();
         for line in text.lines() {
-            let Some(rest) = line.strip_prefix("OP_") else { continue };
-            let Some((name, val)) = rest.split_once('=') else { continue };
-            let Some(hex) = val.trim().strip_prefix("0x") else { continue };
+            let Some(rest) = line.strip_prefix("OP_") else {
+                continue;
+            };
+            let Some((name, val)) = rest.split_once('=') else {
+                continue;
+            };
+            let Some(hex) = val.trim().strip_prefix("0x") else {
+                continue;
+            };
             let digits: String = hex.chars().take_while(|c| c.is_ascii_hexdigit()).collect();
-            let Ok(v) = u16::from_str_radix(&digits, 16) else { continue };
+            let Ok(v) = u16::from_str_radix(&digits, 16) else {
+                continue;
+            };
             let name = format!("OP_{}", name.trim());
             o.by_op.insert(v, name.clone());
             o.by_name.insert(name, v);
@@ -82,11 +90,24 @@ impl Net {
         if let Some(p) = self.peers.get_mut(&addr) {
             p.conn.process_packet(data, now);
         } else if data[0] == 0 && data[1] == proto::OP_SESSION_REQUEST {
-            let Some(mut conn) = Connection::new_server(data, rand::random(), now, self.opts) else { return };
+            let Some(mut conn) = Connection::new_server(data, rand::random(), now, self.opts)
+            else {
+                return;
+            };
             conn.process_packet(data, now);
             let cid = ucs.new_client(cpp_ip(&addr));
-            println!("[client] New Client UDP connection from [{}] [{}]", addr.ip(), addr.port());
-            self.peers.insert(addr, Peer { conn, cid: Some(cid) });
+            println!(
+                "[client] New Client UDP connection from [{}] [{}]",
+                addr.ip(),
+                addr.port()
+            );
+            self.peers.insert(
+                addr,
+                Peer {
+                    conn,
+                    cid: Some(cid),
+                },
+            );
             self.by_cid.insert(cid, addr);
         } else if data[1] != proto::OP_OUT_OF_SESSION {
             let _ = self.sock.try_send_to(&proto::out_of_session(), addr);
@@ -151,21 +172,36 @@ async fn process_clients(ucs: &mut Ucs, net: &mut Net) {
             continue;
         }
         ucs.account_update(id).await;
-        let Some(addr) = net.by_cid.get(&id).copied().filter(|a| net.peers.contains_key(a)) else {
+        let Some(addr) = net
+            .by_cid
+            .get(&id)
+            .copied()
+            .filter(|a| net.peers.contains_key(a))
+        else {
             println!("[client] Client connection closed");
             ucs.delete_client(id).await;
             continue;
         };
         let mut valid = true;
         while valid && ucs.client(id).is_some_and(|c| !c.force_disconnect) {
-            let Some(app) = net.peers.get_mut(&addr).and_then(|p| p.conn.incoming.pop_front()) else { break };
-            let Some((&op, payload)) = app.split_first() else { continue };
+            let Some(app) = net
+                .peers
+                .get_mut(&addr)
+                .and_then(|p| p.conn.incoming.pop_front())
+            else {
+                break;
+            };
+            let Some((&op, payload)) = app.split_first() else {
+                continue;
+            };
             let name = net.ops.name(op as u16).to_string();
             valid = ucs.handle_packet(id, &name, payload).await;
         }
         let force = ucs.client(id).is_some_and(|c| c.force_disconnect);
         if ucs.client(id).is_some() && (!valid || force) {
-            println!("[client] Force disconnecting client: [{addr}], KeyValid=[{valid}], GetForceDisconnect()=[{force}]");
+            println!(
+                "[client] Force disconnecting client: [{addr}], KeyValid=[{valid}], GetForceDisconnect()=[{force}]"
+            );
             ucs.delete_client(id).await;
         }
         net.pump(ucs);
@@ -180,7 +216,9 @@ async fn on_world(ucs: &mut Ucs, op: u16, d: &[u8]) {
         OP_UCS_MAIL_MESSAGE => ucs.world_mail_message(d).await,
         OP_SERVER_RELOAD_REQUEST => {
             // ServerReload::Type::Logs reloads DB log settings; this port logs to stdout only
-            let t = d.get(..4).map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+            let t = d
+                .get(..4)
+                .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]));
             println!("[world] ServerReloadRequest type [{t:?}] (nothing to reload)");
         }
         OP_PLAYER_EVENT | OP_DISCORD_WEBHOOK_MESSAGE => {
@@ -203,15 +241,24 @@ pub async fn load_chat_channels(ucs: &mut Ucs) -> bool {
     }
     if !ucs.rules.channels_ignore_name_filter {
         ucs.filtered = uniq(ucs.db.names("name_filter").await);
-        println!("[channel] Loaded [{}] filtered channel name(s)", ucs.filtered.len());
+        println!(
+            "[channel] Loaded [{}] filtered channel name(s)",
+            ucs.filtered.len()
+        );
     }
     ucs.blocked = uniq(ucs.db.names("chatchannel_reserved_names").await);
-    println!("[channel] Loaded [{}] reserved channel name(s)", ucs.blocked.len());
+    println!(
+        "[channel] Loaded [{}] reserved channel name(s)",
+        ucs.blocked.len()
+    );
     println!("[channel] Loading chat channels from the database");
-    let Some(rows) = ucs.db.chat_channels().await else { return false };
+    let Some(rows) = ucs.db.chat_channels().await else {
+        return false;
+    };
     for (name, owner, pw, min_status) in rows {
         if ucs.find_channel(&name).is_none() {
-            ucs.create_channel(&name, &owner, &pw, true, min_status, false).await;
+            ucs.create_channel(&name, &owner, &pw, true, min_status, false)
+                .await;
         }
     }
     true
@@ -250,7 +297,13 @@ pub async fn serve(sock: UdpSocket, mut ucs: Ucs, ops: Opcodes, world: World) {
     let (wtx, mut world_rx) = mpsc::unbounded_channel();
     tokio::spawn(servertalk::run(world.host, world.port, world.key, wtx));
 
-    let mut net = Net { sock, peers: HashMap::new(), by_cid: HashMap::new(), opts, ops };
+    let mut net = Net {
+        sock,
+        peers: HashMap::new(),
+        by_cid: HashMap::new(),
+        opts,
+        ops,
+    };
     let start = Instant::now();
     let mut channel_timer = Timer::new(60000, 0);
     let mut prune_timer = Timer::new(60000, 0);
@@ -313,7 +366,9 @@ async fn main() {
     while let Some(a) = args.next() {
         match a.as_str() {
             "--config" => config = args.next().unwrap_or_else(|| die("--config needs a path")),
-            "--opcodes" => opcodes = Some(args.next().unwrap_or_else(|| die("--opcodes needs a path"))),
+            "--opcodes" => {
+                opcodes = Some(args.next().unwrap_or_else(|| die("--opcodes needs a path")))
+            }
             _ => die("usage: rust-ucs [--config eqemu_config.json] [--opcodes mail_opcodes.conf]"),
         }
     }
@@ -322,7 +377,10 @@ async fn main() {
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_else(|| die(&format!("Loading server configuration failed ({config})")));
-    let server_dir = std::path::Path::new(&config).parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    let server_dir = std::path::Path::new(&config)
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_default();
     let g = |p: &[&str], d: &str| jstr(&cfg, p, d);
 
     println!("[main] Connecting to MySQL");
@@ -352,14 +410,27 @@ async fn main() {
         if !f.is_empty() && direct.is_file() {
             return direct.to_string_lossy().into_owned();
         }
-        let f = if f.is_empty() { "mail_opcodes.conf".to_string() } else { f };
-        server_dir.join(g(&["server", "directories", "opcodes"], "./")).join(f).to_string_lossy().into_owned()
+        let f = if f.is_empty() {
+            "mail_opcodes.conf".to_string()
+        } else {
+            f
+        };
+        server_dir
+            .join(g(&["server", "directories", "opcodes"], "./"))
+            .join(f)
+            .to_string_lossy()
+            .into_owned()
     });
     println!("[main] Loading [{opcodes}]");
-    let ops = Opcodes::parse(&std::fs::read_to_string(&opcodes).unwrap_or_else(|_| die(&format!("cannot load {opcodes}"))));
+    let ops = Opcodes::parse(
+        &std::fs::read_to_string(&opcodes)
+            .unwrap_or_else(|_| die(&format!("cannot load {opcodes}"))),
+    );
 
     let port = text::to_int(g(&["server", "ucs", "port"], "7778").as_bytes()) as u16;
-    let sock = UdpSocket::bind(("0.0.0.0", port)).await.unwrap_or_else(|e| die(&format!("cannot bind UDP {port}: {e}")));
+    let sock = UdpSocket::bind(("0.0.0.0", port))
+        .await
+        .unwrap_or_else(|e| die(&format!("cannot bind UDP {port}: {e}")));
     println!("[main] chat and mail clients on UDP {port}");
 
     let short = g(&["server", "world", "shortname"], "");
@@ -370,7 +441,12 @@ async fn main() {
         port: text::to_int(g(&["server", "world", "tcp", "port"], "9000").as_bytes()) as u16,
         key: g(&["server", "world", "key"], ""),
     };
-    println!("[main] world link to {}:{} as UCS, short name [{}]", world.host, world.port, latin1(&u.short_name));
+    println!(
+        "[main] world link to {}:{} as UCS, short name [{}]",
+        world.host,
+        world.port,
+        latin1(&u.short_name)
+    );
     serve(sock, u, ops, world).await;
 }
 
@@ -380,21 +456,35 @@ mod tests {
 
     #[test]
     fn opcodes_parse_mail_file() {
-        let o = Opcodes::parse("#Mail\nOP_MailLogin=0x01\nOP_Mail=0x02 # x\nbad line\nOP_Ignore=0x15\n");
+        let o = Opcodes::parse(
+            "#Mail\nOP_MailLogin=0x01\nOP_Mail=0x02 # x\nbad line\nOP_Ignore=0x15\n",
+        );
         assert_eq!(o.op("OP_MailLogin"), 1);
         assert_eq!(o.op("OP_Mail"), 2);
         assert_eq!(o.op("OP_SessionReady"), 0);
         assert_eq!(o.name(0x15), "OP_Ignore");
         assert_eq!(o.name(0x99), "OP_Unknown");
         assert_eq!(cpp_ip(&"127.0.0.1:1".parse().unwrap()), 0x0100007f);
-        assert_eq!(format!("{:08X}", cpp_ip(&"192.168.1.20:1".parse().unwrap())), "1401A8C0");
+        assert_eq!(
+            format!("{:08X}", cpp_ip(&"192.168.1.20:1".parse().unwrap())),
+            "1401A8C0"
+        );
     }
 
     #[test]
     fn config_values() {
-        let v: serde_json::Value = serde_json::from_str(r#"{"server":{"ucs":{"port":7778},"world":{"shortname":"x"}}}"#).unwrap();
+        let v: serde_json::Value =
+            serde_json::from_str(r#"{"server":{"ucs":{"port":7778},"world":{"shortname":"x"}}}"#)
+                .unwrap();
         assert_eq!(jstr(&v, &["server", "ucs", "port"], "1"), "7778");
         assert_eq!(jstr(&v, &["server", "world", "shortname"], ""), "x");
-        assert_eq!(jstr(&v, &["server", "files", "mail_opcodes"], "mail_opcodes.conf"), "mail_opcodes.conf");
+        assert_eq!(
+            jstr(
+                &v,
+                &["server", "files", "mail_opcodes"],
+                "mail_opcodes.conf"
+            ),
+            "mail_opcodes.conf"
+        );
     }
 }

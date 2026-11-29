@@ -256,7 +256,13 @@ async fn main() {
             .and_then(|i| args.get(i + 1))
             .map_or(d.to_string(), Clone::clone)
     };
-    let config = arg("--config", &format!("{}/eqemu_config.json", std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into())));
+    let config = arg(
+        "--config",
+        &format!(
+            "{}/eqemu_config.json",
+            std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into())
+        ),
+    );
     let tables_file = arg("--tables", "crates/eqdb-gen/tables.txt");
     let out = arg("--out", "crates/eq-db-repos/src/tables");
 

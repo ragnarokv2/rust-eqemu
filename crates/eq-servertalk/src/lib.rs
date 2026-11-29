@@ -28,7 +28,8 @@ impl FrameReader {
         let mut out = vec![];
         let mut cur = 0;
         while self.buf.len() - cur >= 5 {
-            let len = u32::from_le_bytes(self.buf[cur..cur + 4].try_into().unwrap_or_default()) as usize;
+            let len =
+                u32::from_le_bytes(self.buf[cur..cur + 4].try_into().unwrap_or_default()) as usize;
             if len > MAX_FRAME {
                 return Err(len);
             }
@@ -64,7 +65,11 @@ pub fn handshake(ident: &str, credentials: &str) -> Vec<u8> {
 
 /// Servertalk{Client,ServerConnection}::Send: zero length (and the legacy-colliding length) is padded to one byte.
 pub fn message(opcode: u16, data: &[u8]) -> Vec<u8> {
-    let data: &[u8] = if data.is_empty() || data.len() == 43061256 { &[0] } else { data };
+    let data: &[u8] = if data.is_empty() || data.len() == 43061256 {
+        &[0]
+    } else {
+        data
+    };
     let mut p = (data.len() as u32).to_le_bytes().to_vec();
     p.extend(opcode.to_le_bytes());
     p.extend_from_slice(data);
@@ -119,7 +124,9 @@ pub fn check_handshake(p: &[u8], credentials: &[u8]) -> Handshake {
 }
 
 /// Write queued frames to the socket until the channel closes or the peer goes away.
-pub fn spawn_writer(mut w: tokio::net::tcp::OwnedWriteHalf) -> (UnboundedSender<Vec<u8>>, tokio::task::JoinHandle<()>) {
+pub fn spawn_writer(
+    mut w: tokio::net::tcp::OwnedWriteHalf,
+) -> (UnboundedSender<Vec<u8>>, tokio::task::JoinHandle<()>) {
     let (tx, mut rx) = unbounded_channel::<Vec<u8>>();
     let h = tokio::spawn(async move {
         while let Some(b) = rx.recv().await {
@@ -157,8 +164,14 @@ mod tests {
     #[test]
     fn login_handshake_parse() {
         // ServertalkClient::SendHandshake with identifier "World" and empty credentials
-        assert_eq!(parse_handshake(b"World\0\0"), Some((b"World".to_vec(), vec![])));
-        assert_eq!(parse_handshake(b"World\0key\0"), Some((b"World".to_vec(), b"key".to_vec())));
+        assert_eq!(
+            parse_handshake(b"World\0\0"),
+            Some((b"World".to_vec(), vec![]))
+        );
+        assert_eq!(
+            parse_handshake(b"World\0key\0"),
+            Some((b"World".to_vec(), b"key".to_vec()))
+        );
         assert_eq!(parse_handshake(b"World"), None);
         assert_eq!(parse_handshake(b""), None);
         assert!(parse_message(&[5, 0, 0, 0, 1, 0, 1]).is_none());
@@ -167,8 +180,14 @@ mod tests {
     #[test]
     fn ucs_handshake_layout_matches_cpp() {
         // PutString(0,"UCS"), PutString(4,key), PutUInt8(4+len,0): the gap byte is zero-filled
-        assert_eq!(handshake("UCS", "k3y"), [&8u32.to_le_bytes()[..], &[4], b"UCS\0k3y\0"].concat());
-        assert_eq!(handshake("UCS", ""), [&5u32.to_le_bytes()[..], &[4], b"UCS\0\0"].concat());
+        assert_eq!(
+            handshake("UCS", "k3y"),
+            [&8u32.to_le_bytes()[..], &[4], b"UCS\0k3y\0"].concat()
+        );
+        assert_eq!(
+            handshake("UCS", ""),
+            [&5u32.to_le_bytes()[..], &[4], b"UCS\0\0"].concat()
+        );
     }
 
     #[test]
@@ -182,7 +201,10 @@ mod tests {
         both.extend(message(OP_KEEPALIVE, &[]));
         let f = r.push(&both).unwrap();
         assert_eq!(f.len(), 2);
-        assert_eq!(parse_message(&f[0].1), Some((OP_UCS_MESSAGE, &b"Bob\0;1 hi\0"[..])));
+        assert_eq!(
+            parse_message(&f[0].1),
+            Some((OP_UCS_MESSAGE, &b"Bob\0;1 hi\0"[..]))
+        );
         assert_eq!(parse_message(&f[1].1), Some((OP_KEEPALIVE, &[0u8][..])));
         assert_eq!(parse_message(&[1, 0, 0, 0, 4, 0]), None);
         assert_eq!(parse_message(&[0xff, 0xff, 0xff, 0xff, 4, 0, 1]), None);
@@ -210,8 +232,14 @@ mod tests {
     fn qs_handshakes() {
         // ServertalkClient::SendHandshake("QueryServ", "key"): type 4, "QueryServ\0key\0"
         assert_eq!(handshake("QueryServ", "key"), frame(4, b"QueryServ\0key\0"));
-        assert_eq!(parse_handshake(b"Zone\0key\0"), Some((b"Zone".to_vec(), b"key".to_vec())));
-        assert_eq!(parse_handshake(b"Zone\0\0"), Some((b"Zone".to_vec(), vec![])));
+        assert_eq!(
+            parse_handshake(b"Zone\0key\0"),
+            Some((b"Zone".to_vec(), b"key".to_vec()))
+        );
+        assert_eq!(
+            parse_handshake(b"Zone\0\0"),
+            Some((b"Zone".to_vec(), vec![]))
+        );
         assert_eq!(parse_handshake(b"Zone"), None);
         assert_eq!(parse_handshake(b""), None);
         assert!(parse_message(&[5, 0, 0, 0, 1, 0, 1]).is_none());
@@ -219,17 +247,35 @@ mod tests {
 
     #[test]
     fn eqlaunch_handshake_bytes() {
-        assert_eq!(handshake("Launcher", "k"), b"\x0b\0\0\0\x04Launcher\0k\0".to_vec());
+        assert_eq!(
+            handshake("Launcher", "k"),
+            b"\x0b\0\0\0\x04Launcher\0k\0".to_vec()
+        );
     }
 
     #[test]
     fn check_handshake_outcomes() {
         // the loginserver expects empty credentials, queryserv the world key
-        assert_eq!(check_handshake(b"World\0\0", b""), Handshake::Accepted(b"World".to_vec()));
-        assert_eq!(check_handshake(b"World\0x\0", b""), Handshake::BadCredentials);
-        assert_eq!(check_handshake(b"Zone\0key\0", b"key"), Handshake::Accepted(b"Zone".to_vec()));
-        assert_eq!(check_handshake(b"Zone\0nope\0", b"key"), Handshake::BadCredentials);
+        assert_eq!(
+            check_handshake(b"World\0\0", b""),
+            Handshake::Accepted(b"World".to_vec())
+        );
+        assert_eq!(
+            check_handshake(b"World\0x\0", b""),
+            Handshake::BadCredentials
+        );
+        assert_eq!(
+            check_handshake(b"Zone\0key\0", b"key"),
+            Handshake::Accepted(b"Zone".to_vec())
+        );
+        assert_eq!(
+            check_handshake(b"Zone\0nope\0", b"key"),
+            Handshake::BadCredentials
+        );
         assert_eq!(check_handshake(b"Zone", b"key"), Handshake::Malformed);
-        assert_eq!(FrameReader::default().push(&[0xff, 0xff, 0xff, 0x7f, 5]), Err(0x7fffffff));
+        assert_eq!(
+            FrameReader::default().push(&[0xff, 0xff, 0xff, 0x7f, 5]),
+            Err(0x7fffffff)
+        );
     }
 }

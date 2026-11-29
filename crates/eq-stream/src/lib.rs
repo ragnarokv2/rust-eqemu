@@ -282,7 +282,10 @@ impl Connection {
                 }
             }
             OP_SESSION_REQUEST => {
-                if self.status == Status::Connected && p.len() >= 14 && be32(p, 6) == self.connect_code {
+                if self.status == Status::Connected
+                    && p.len() >= 14
+                    && be32(p, 6) == self.connect_code
+                {
                     let mut r = vec![0, OP_SESSION_RESPONSE];
                     r.extend(self.connect_code.to_be_bytes());
                     r.extend(self.encode_key.to_be_bytes());
@@ -300,7 +303,10 @@ impl Connection {
             OP_SESSION_RESPONSE => {
                 // C++ compares the raw (byte swapped) code here, so its client mode never connects.
                 // We compare in host order; see README.
-                if self.status == Status::Connecting && p.len() >= 17 && be32(p, 2) == self.connect_code {
+                if self.status == Status::Connecting
+                    && p.len() >= 17
+                    && be32(p, 2) == self.connect_code
+                {
                     self.encode_key = be32(p, 6);
                     self.crc_bytes = p[10] as usize;
                     self.max_packet_size = be32(p, 13).clamp(MIN_PACKET_SIZE, MAX_PACKET_SIZE);
@@ -322,7 +328,10 @@ impl Connection {
                 match compare_sequence(seq_in, seq) {
                     Order::Future => {
                         self.send_seq(OP_OUT_OF_ORDER_ACK, sid, seq, now);
-                        self.streams[sid].queue.entry(seq).or_insert_with(|| p.to_vec());
+                        self.streams[sid]
+                            .queue
+                            .entry(seq)
+                            .or_insert_with(|| p.to_vec());
                     }
                     Order::Past => self.send_seq(OP_ACK, sid, seq_in.wrapping_sub(1), now),
                     Order::Current => {
@@ -489,8 +498,10 @@ impl Connection {
 
     fn resend_delay(&self) -> u64 {
         let o = &self.opts;
-        ((self.rolling_ping as f64 * o.resend_delay_factor + o.resend_delay_ms) as u64)
-            .clamp(o.resend_delay_min, o.resend_delay_max.max(o.resend_delay_min))
+        ((self.rolling_ping as f64 * o.resend_delay_factor + o.resend_delay_ms) as u64).clamp(
+            o.resend_delay_min,
+            o.resend_delay_max.max(o.resend_delay_min),
+        )
     }
 
     fn track(&mut self, sid: usize, packet: Vec<u8>, now: Instant) {
@@ -498,7 +509,12 @@ impl Connection {
         let s = &mut self.streams[sid];
         s.sent.insert(
             s.seq_out,
-            Sent { packet: packet.clone(), last_sent: now, first_sent: now, resend_delay },
+            Sent {
+                packet: packet.clone(),
+                last_sent: now,
+                first_sent: now,
+                resend_delay,
+            },
         );
         s.seq_out = s.seq_out.wrapping_add(1);
         self.buffered_send(packet, now);
@@ -633,10 +649,15 @@ impl Connection {
                 return;
             }
             let s = &mut self.streams[sid];
-            let Some(first) = s.sent.values().next() else { continue };
+            let Some(first) = s.sent.values().next() else {
+                continue;
+            };
             let since_first = now.saturating_duration_since(first.first_sent).as_millis() as u64;
             if since_first >= RESEND_TIMEOUT_MS {
-                println!("[net] session {} resend timeout, closing", self.connect_code);
+                println!(
+                    "[net] session {} resend timeout, closing",
+                    self.connect_code
+                );
                 self.close(now);
                 return;
             }
@@ -653,8 +674,10 @@ impl Connection {
                 n += 1;
                 bytes += sp.packet.len();
                 sp.last_sent = now;
-                sp.resend_delay =
-                    (sp.resend_delay * 2).clamp(self.opts.resend_delay_min, self.opts.resend_delay_max.max(self.opts.resend_delay_min));
+                sp.resend_delay = (sp.resend_delay * 2).clamp(
+                    self.opts.resend_delay_min,
+                    self.opts.resend_delay_max.max(self.opts.resend_delay_min),
+                );
             }
             for p in again {
                 self.buffered_send(p, now);
@@ -668,7 +691,11 @@ fn can_be_encoded(p: &[u8]) -> bool {
     if p.len() < 2 {
         return false;
     }
-    p[0] != 0 || !matches!(p[1], OP_SESSION_REQUEST | OP_SESSION_RESPONSE | OP_OUT_OF_SESSION)
+    p[0] != 0
+        || !matches!(
+            p[1],
+            OP_SESSION_REQUEST | OP_SESSION_RESPONSE | OP_OUT_OF_SESSION
+        )
 }
 
 /// What the manager sends to an unknown endpoint that is not starting a session.
@@ -696,7 +723,13 @@ mod tests {
     }
 
     fn server(now: Instant) -> Connection {
-        let mut c = Connection::new_server(&session_request(0x01020304, 512), 0xdeadbeef, now, Opts::default()).unwrap();
+        let mut c = Connection::new_server(
+            &session_request(0x01020304, 512),
+            0xdeadbeef,
+            now,
+            Opts::default(),
+        )
+        .unwrap();
         c.process_packet(&session_request(0x01020304, 512), now);
         c
     }
@@ -707,7 +740,11 @@ mod tests {
         for d in c.outgoing.drain(..) {
             let body = if can_be_encoded(&d) {
                 let n = d.len() - 2;
-                assert_eq!(be16(&d, n), crc32_keyed(&d[..n], 0xdeadbeef) as u16, "bad crc");
+                assert_eq!(
+                    be16(&d, n),
+                    crc32_keyed(&d[..n], 0xdeadbeef) as u16,
+                    "bad crc"
+                );
                 d[..n].to_vec()
             } else {
                 d
@@ -738,7 +775,9 @@ mod tests {
         // values printed by a g++ build of EQEmu's common/net/crc32.cpp (see README)
         assert_eq!(crc32fast::hash(b"123456789"), 0xcbf43926);
         assert_eq!(crc32_keyed(b"123456789", 0x12345678), 0xaad05244);
-        let pkt = [0x00, 0x09, 0x00, 0x00, 0x01, 0x00, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let pkt = [
+            0x00, 0x09, 0x00, 0x00, 0x01, 0x00, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ];
         assert_eq!(crc32_keyed(&pkt, 0xdeadbeef), 0x540e0dd5);
         assert_eq!(crc32_keyed(&[], 0), 0x2144df1c);
     }
@@ -801,7 +840,10 @@ mod tests {
         c.tick(now);
         let got: Vec<_> = c.incoming.drain(..).collect();
         assert_eq!(got, vec![vec![1, 0], vec![2, 0]]);
-        assert_eq!(unwrap_out(&mut c), vec![vec![0, OP_ACK, 0, 0], vec![0, OP_ACK, 0, 1]]);
+        assert_eq!(
+            unwrap_out(&mut c),
+            vec![vec![0, OP_ACK, 0, 0], vec![0, OP_ACK, 0, 1]]
+        );
     }
 
     #[test]
@@ -822,11 +864,17 @@ mod tests {
         comb.extend_from_slice(a);
         comb.extend([3, 0x05, 0x00, 7]); // app packet without sequence (raw)
         c.process_packet(&with_crc(comb, 0xdeadbeef), now);
-        assert_eq!(c.incoming.drain(..).collect::<Vec<_>>(), vec![vec![1, 0], vec![5, 0, 7]]);
+        assert_eq!(
+            c.incoming.drain(..).collect::<Vec<_>>(),
+            vec![vec![1, 0], vec![5, 0, 7]]
+        );
         // app combined: 1 byte len, 3 byte len form
         let mut ac = vec![0, OP_APP_COMBINED, 2, 7, 0, 0xFF, 0x00, 0x03, 8, 0, 1];
         c.process_packet(&with_crc(ac.clone(), 0xdeadbeef), now);
-        assert_eq!(c.incoming.drain(..).collect::<Vec<_>>(), vec![vec![7, 0], vec![8, 0, 1]]);
+        assert_eq!(
+            c.incoming.drain(..).collect::<Vec<_>>(),
+            vec![vec![7, 0], vec![8, 0, 1]]
+        );
         // truncated sub packet: no panic, nothing past the end
         ac.truncate(9);
         c.process_packet(&with_crc(ac, 0xdeadbeef), now);
@@ -900,8 +948,12 @@ mod tests {
             f.extend([0u8; 8]);
             with_crc(f, 0xdeadbeef)
         };
-        let ucs = Opts { max_fragment_total: 64 * 1024, ..Opts::default() };
-        let mut c = Connection::new_server(&session_request(0x01020304, 512), 0xdeadbeef, now, ucs).unwrap();
+        let ucs = Opts {
+            max_fragment_total: 64 * 1024,
+            ..Opts::default()
+        };
+        let mut c = Connection::new_server(&session_request(0x01020304, 512), 0xdeadbeef, now, ucs)
+            .unwrap();
         c.process_packet(&session_request(0x01020304, 512), now);
         c.process_packet(&first(64 * 1024 + 1), now);
         assert_eq!(c.status, Status::Disconnecting);
@@ -915,8 +967,15 @@ mod tests {
     fn resend_delays_are_options() {
         let t0 = Instant::now();
         // ucs's ruletypes.h defaults: base 100, factor 1.5, min 300, max 5000
-        let ucs = Opts { resend_delay_ms: 100.0, resend_delay_factor: 1.5, resend_delay_min: 300, resend_delay_max: 5000, ..Opts::default() };
-        let mut c = Connection::new_server(&session_request(0x01020304, 512), 0xdeadbeef, t0, ucs).unwrap();
+        let ucs = Opts {
+            resend_delay_ms: 100.0,
+            resend_delay_factor: 1.5,
+            resend_delay_min: 300,
+            resend_delay_max: 5000,
+            ..Opts::default()
+        };
+        let mut c =
+            Connection::new_server(&session_request(0x01020304, 512), 0xdeadbeef, t0, ucs).unwrap();
         c.process_packet(&session_request(0x01020304, 512), t0);
         c.queue_packet(&[1, 0, 1], t0);
         c.tick(t0);
@@ -951,7 +1010,10 @@ mod tests {
         c.tick(now);
         assert_eq!(c.outgoing.len(), 1);
         assert_eq!(&c.outgoing[0][..2], &[0, OP_COMBINED]);
-        assert_eq!(unwrap_out(&mut c), vec![vec![0, 9, 0, 0, 1, 0, 1], vec![0, 9, 0, 1, 2, 0, 2]]);
+        assert_eq!(
+            unwrap_out(&mut c),
+            vec![vec![0, 9, 0, 0, 1, 0, 1], vec![0, 9, 0, 1, 2, 0, 2]]
+        );
     }
 
     #[test]
@@ -968,7 +1030,10 @@ mod tests {
         c.tick(t0 + Duration::from_millis(701)); // resends are buffered and flushed on the next tick
         assert_eq!(unwrap_out(&mut c), vec![vec![0, 9, 0, 0, 1, 0, 1]]);
         // ack removes it
-        c.process_packet(&with_crc(vec![0, OP_ACK, 0, 0], 0xdeadbeef), t0 + Duration::from_millis(710));
+        c.process_packet(
+            &with_crc(vec![0, OP_ACK, 0, 0], 0xdeadbeef),
+            t0 + Duration::from_millis(710),
+        );
         assert_eq!(c.unacked(), 0);
         // an unacked packet for 30s closes the session
         c.queue_packet(&[1, 0, 2], t0);
@@ -985,7 +1050,10 @@ mod tests {
         for i in 0..5u8 {
             c.queue_packet(&[1, 0, i], now);
         }
-        c.process_packet(&with_crc(vec![0, OP_OUT_OF_ORDER_ACK, 0, 4], 0xdeadbeef), now);
+        c.process_packet(
+            &with_crc(vec![0, OP_OUT_OF_ORDER_ACK, 0, 4], 0xdeadbeef),
+            now,
+        );
         assert_eq!(c.unacked(), 4);
         c.process_packet(&with_crc(vec![0, OP_ACK, 0, 2], 0xdeadbeef), now);
         assert_eq!(c.unacked(), 1);
@@ -1020,7 +1088,11 @@ mod tests {
                 d[0] = 0;
                 d[1] = rng.random_range(0..0x20);
             }
-            let d = if rng.random_bool(0.5) { with_crc(d, 0xdeadbeef) } else { d };
+            let d = if rng.random_bool(0.5) {
+                with_crc(d, 0xdeadbeef)
+            } else {
+                d
+            };
             c.process_packet(&d, now);
             c.tick(now);
         }

@@ -57,7 +57,10 @@ impl Default for Rules {
 
 /// Strings::ToBool
 fn to_bool(s: &str) -> bool {
-    ["true", "y", "yes", "on", "enable", "enabled"].iter().any(|w| s.contains(w)) || to_int(s.as_bytes()) != 0
+    ["true", "y", "yes", "on", "enable", "enabled"]
+        .iter()
+        .any(|w| s.contains(w))
+        || to_int(s.as_bytes()) != 0
 }
 
 /// Strings::ToFloat: whole string must parse, else 0.
@@ -109,7 +112,11 @@ mod tests {
         r.set("Network:ResendDelayFactor", "1.5000000000000");
         r.set("Chat:ChannelsIgnoreNameFilter", "yes");
         r.set("Bogus:Rule", "1");
-        assert!(!r.enable_anti_spam && !r.enable_mail_key_ip_verification && r.channels_ignore_name_filter);
+        assert!(
+            !r.enable_anti_spam
+                && !r.enable_mail_key_ip_verification
+                && r.channels_ignore_name_filter
+        );
         assert_eq!(r.min_status_to_bypass_anti_spam, 80);
         assert_eq!(r.resend_delay_factor, 1.5);
         assert!(to_bool("1") && !to_bool("") && !to_bool("false"));

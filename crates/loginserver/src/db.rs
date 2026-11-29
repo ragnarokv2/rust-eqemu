@@ -42,7 +42,10 @@ pub struct Db {
 pub type R<T> = Result<T, mysql_async::Error>;
 
 fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 // FROM_UNIXTIME(x > 0 ? x : null)
@@ -51,7 +54,10 @@ fn ts(x: i64) -> Option<i64> {
 }
 
 fn s(r: &Row, i: usize) -> String {
-    r.get_opt::<Option<String>, _>(i).and_then(Result::ok).flatten().unwrap_or_default()
+    r.get_opt::<Option<String>, _>(i)
+        .and_then(Result::ok)
+        .flatten()
+        .unwrap_or_default()
 }
 fn n(r: &Row, i: usize) -> i64 {
     // UNIX_TIMESTAMP() and ints may arrive as ints or decimal text; anything else (NULL) reads as 0
@@ -81,7 +87,10 @@ pub struct Account {
 impl Account {
     /// NewEntity()
     pub fn new_entity() -> Self {
-        Account { updated_at: now(), ..Default::default() }
+        Account {
+            updated_at: now(),
+            ..Default::default()
+        }
     }
 }
 
@@ -144,11 +153,20 @@ impl Db {
             .pass(Some(pass.to_string()))
             .db_name(Some(db.to_string()))
             .wait_timeout(None);
-        Db { pool: Pool::new(opts), t }
+        Db {
+            pool: Pool::new(opts),
+            t,
+        }
     }
 
     /// LoginAccountsRepository::GetAccountFromContext. Some(account) when exactly one row matched.
-    pub async fn account_from_context(&self, user: &str, loginserver: &str, email: &str, id: u32) -> R<Option<Account>> {
+    pub async fn account_from_context(
+        &self,
+        user: &str,
+        loginserver: &str,
+        email: &str,
+        id: u32,
+    ) -> R<Option<Account>> {
         let mut q = format!(
             "SELECT {ACCOUNT_COLS} FROM {} WHERE account_name = ? AND source_loginserver = ?",
             self.t.accounts
@@ -171,7 +189,10 @@ impl Db {
     /// LoginAccountsRepository::GetFreeID
     pub async fn free_account_id(&self, loginserver: &str) -> R<u32> {
         let mut c = self.pool.get_conn().await?;
-        let q = format!("SELECT IFNULL(MAX(id), 0) + 1 FROM {} WHERE source_loginserver = ?", self.t.accounts);
+        let q = format!(
+            "SELECT IFNULL(MAX(id), 0) + 1 FROM {} WHERE source_loginserver = ?",
+            self.t.accounts
+        );
         let row: Option<Row> = c.exec_first(q, (loginserver,)).await?;
         Ok(row.map_or(0, |r| n(&r, 0) as u32))
     }
@@ -224,7 +245,12 @@ impl Db {
     }
 
     /// LoginWorldServersRepository::GetFromWorldContext
-    pub async fn world_from_context(&self, long: &str, short: &str, admin_id: u32) -> R<Option<World>> {
+    pub async fn world_from_context(
+        &self,
+        long: &str,
+        short: &str,
+        admin_id: u32,
+    ) -> R<Option<World>> {
         let mut q = format!(
             "SELECT id, long_name, short_name, tag_description, login_server_list_type_id, UNIX_TIMESTAMP(last_login_date), \
              last_ip_address, login_server_admin_id, is_server_trusted, note FROM {} WHERE short_name = ? AND long_name = ?",
@@ -342,9 +368,19 @@ impl Db {
     /// TokenManager::LoadApiTokens
     pub async fn api_tokens(&self) -> R<Vec<ApiToken>> {
         let mut c = self.pool.get_conn().await?;
-        let q = format!("SELECT token, can_read, can_write FROM {} WHERE TRUE ORDER BY id ASC", self.t.tokens);
+        let q = format!(
+            "SELECT token, can_read, can_write FROM {} WHERE TRUE ORDER BY id ASC",
+            self.t.tokens
+        );
         let rows: Vec<Row> = c.query(q).await?;
-        Ok(rows.iter().map(|r| ApiToken { token: s(r, 0), can_read: n(r, 1) != 0, can_write: n(r, 2) != 0 }).collect())
+        Ok(rows
+            .iter()
+            .map(|r| ApiToken {
+                token: s(r, 0),
+                can_read: n(r, 1) != 0,
+                can_write: n(r, 2) != 0,
+            })
+            .collect())
     }
 }
 
@@ -357,7 +393,9 @@ pub mod scratch {
 
     fn db_config() -> Option<(String, u16, String, String, String)> {
         let dir = std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into());
-        let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{dir}/login.json")).ok()?).ok()?;
+        let j: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(format!("{dir}/login.json")).ok()?)
+                .ok()?;
         let d = &j["database"];
         let g = |k: &str| d[k].as_str().unwrap_or_default().to_string();
         Some((g("host"), 3306, g("user"), g("password"), g("db")))
@@ -382,10 +420,19 @@ pub mod scratch {
         };
         let real = Tables::real();
         let t = Tables::scratch();
-        let pairs = [(&t.accounts, &real.accounts), (&t.worlds, &real.worlds), (&t.admins, &real.admins), (&t.tokens, &real.tokens)];
+        let pairs = [
+            (&t.accounts, &real.accounts),
+            (&t.worlds, &real.worlds),
+            (&t.admins, &real.admins),
+            (&t.tokens, &real.tokens),
+        ];
         for (s, r) in pairs {
-            c.query_drop(format!("DROP TABLE IF EXISTS {s}")).await.expect("drop scratch");
-            c.query_drop(format!("CREATE TABLE {s} LIKE {r}")).await.expect("create scratch");
+            c.query_drop(format!("DROP TABLE IF EXISTS {s}"))
+                .await
+                .expect("drop scratch");
+            c.query_drop(format!("CREATE TABLE {s} LIKE {r}"))
+                .await
+                .expect("create scratch");
         }
         let res = tokio::spawn(body(db.clone())).await;
         for (s, _) in pairs {

@@ -15,10 +15,26 @@ pub const SHA512_LEN: usize = 128;
 
 pub fn mode_name(mode: i32) -> &'static str {
     const NAMES: [&str; 14] = [
-        "MD5", "MD5PassUser", "MD5UserPass", "MD5Triple", "SHA", "SHAPassUser", "SHAUserPass",
-        "SHATriple", "SHA512", "SHA512PassUser", "SHA512UserPass", "SHA512Triple", "Argon2", "SCrypt",
+        "MD5",
+        "MD5PassUser",
+        "MD5UserPass",
+        "MD5Triple",
+        "SHA",
+        "SHAPassUser",
+        "SHAUserPass",
+        "SHATriple",
+        "SHA512",
+        "SHA512PassUser",
+        "SHA512UserPass",
+        "SHA512Triple",
+        "Argon2",
+        "SCrypt",
     ];
-    usize::try_from(mode - 1).ok().and_then(|i| NAMES.get(i)).copied().unwrap_or("")
+    usize::try_from(mode - 1)
+        .ok()
+        .and_then(|i| NAMES.get(i))
+        .copied()
+        .unwrap_or("")
 }
 
 /// eqcrypt_block encrypt: a trailing partial block is zero padded.
@@ -88,7 +104,8 @@ pub fn hash(user: &str, pass: &str, mode: i32) -> String {
         MODE_ARGON2 => {
             use argon2::password_hash::{PasswordHasher, SaltString};
             let params = argon2::Params::new(65536, 2, 1, Some(32)).expect("static params");
-            let a = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
+            let a =
+                argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
             let salt: [u8; 16] = rand::random();
             SaltString::encode_b64(&salt)
                 .and_then(|s| a.hash_password(pass.as_bytes(), &s).map(|h| h.to_string()))
@@ -98,10 +115,9 @@ pub fn hash(user: &str, pass: &str, mode: i32) -> String {
             use scrypt::password_hash::CustomizedPasswordHasher;
             let salt: [u8; 32] = rand::random();
             let params = scrypt::Params::new(14, 8, 1).expect("static params");
-            let h: Result<scrypt::mcf::PasswordHash, _> =
-                scrypt::Scrypt::default().hash_password_customized(pass.as_bytes(), &salt, None, None, params);
-            h.map(|h| h.to_string())
-                .unwrap_or_default()
+            let h: Result<scrypt::mcf::PasswordHash, _> = scrypt::Scrypt::default()
+                .hash_password_customized(pass.as_bytes(), &salt, None, None, params);
+            h.map(|h| h.to_string()).unwrap_or_default()
         }
         _ => String::new(),
     }
@@ -112,17 +128,24 @@ pub fn verify(user: &str, pass: &str, pwhash: &str, mode: i32) -> bool {
     match mode {
         MODE_ARGON2 => {
             use argon2::password_hash::{PasswordHash, PasswordVerifier};
-            PasswordHash::new(pwhash)
-                .is_ok_and(|h| argon2::Argon2::default().verify_password(pass.as_bytes(), &h).is_ok())
+            PasswordHash::new(pwhash).is_ok_and(|h| {
+                argon2::Argon2::default()
+                    .verify_password(pass.as_bytes(), &h)
+                    .is_ok()
+            })
         }
         MODE_SCRYPT => {
             use scrypt::password_hash::PasswordVerifier;
-            let Ok(h) = scrypt::mcf::PasswordHashRef::new(pwhash) else { return false };
+            let Ok(h) = scrypt::mcf::PasswordHashRef::new(pwhash) else {
+                return false;
+            };
             // shortcut: libsodium has no cap; we refuse N > 2^20 (1 GiB at r=8) rather than hang on a bad row.
             if pwhash.as_bytes().get(3).is_none_or(|&c| c > b'I') {
                 return false;
             }
-            scrypt::Scrypt::default().verify_password(pass.as_bytes(), h).is_ok()
+            scrypt::Scrypt::default()
+                .verify_password(pass.as_bytes(), h)
+                .is_ok()
         }
         _ => {
             let h = hash(user, pass, mode);
@@ -139,7 +162,10 @@ mod tests {
     #[test]
     fn des_known_vectors() {
         // classic DES vector: zero key, zero block
-        assert_eq!(des_encrypt(&[0; 8]), [0x8c, 0xa6, 0x4d, 0xe9, 0xc1, 0xb1, 0x23, 0xa7]);
+        assert_eq!(
+            des_encrypt(&[0; 8]),
+            [0x8c, 0xa6, 0x4d, 0xe9, 0xc1, 0xb1, 0x23, 0xa7]
+        );
         // openssl enc -des-cbc -K 0 -iv 0 -nopad of "testuser\0secret12\0" zero padded to 24
         let plain = b"testuser\0secret12\0";
         let enc = des_encrypt(plain);

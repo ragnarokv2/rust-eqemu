@@ -10,7 +10,10 @@ use mysql_async::prelude::Queryable;
 use mysql_async::{Conn, Pool, Row, Value};
 
 fn config() -> String {
-    format!("{}/eqemu_config.json", std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into()))
+    format!(
+        "{}/eqemu_config.json",
+        std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into())
+    )
 }
 const PREFIX: &str = "zz_rusteqdb_";
 static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

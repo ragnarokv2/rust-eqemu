@@ -60,7 +60,8 @@ impl FakeClient {
     fn connect(port: u16) -> Self {
         let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
         sock.connect(("127.0.0.1", port)).unwrap();
-        sock.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+        sock.set_read_timeout(Some(Duration::from_millis(200)))
+            .unwrap();
         let mut req = vec![0, 1];
         req.extend(3u32.to_be_bytes());
         req.extend(0xCAFEu32.to_be_bytes());
@@ -72,7 +73,11 @@ impl FakeClient {
         assert_eq!(&b[..2], &[0, 2]);
         assert_eq!(u32::from_be_bytes(b[2..6].try_into().unwrap()), 0xCAFE);
         assert_eq!(b[10], 2, "crc bytes");
-        FakeClient { sock, key: u32::from_be_bytes(b[6..10].try_into().unwrap()), seq_out: 0 }
+        FakeClient {
+            sock,
+            key: u32::from_be_bytes(b[6..10].try_into().unwrap()),
+            seq_out: 0,
+        }
     }
 
     fn send_raw(&self, mut p: Vec<u8>) {
@@ -131,12 +136,21 @@ impl FakeClient {
         let (mut frag, mut total) = (vec![], 0);
         let mut b = [0u8; 2048];
         while Instant::now() < end {
-            let Ok(n) = self.sock.recv(&mut b) else { continue };
+            let Ok(n) = self.sock.recv(&mut b) else {
+                continue;
+            };
             let d = &b[..n];
-            assert_eq!(u16::from_be_bytes([d[n - 2], d[n - 1]]), crc(&d[..n - 2], self.key), "server crc");
+            assert_eq!(
+                u16::from_be_bytes([d[n - 2], d[n - 1]]),
+                crc(&d[..n - 2], self.key),
+                "server crc"
+            );
             let mut apps = vec![];
             self.unpack(&d[..n - 2], &mut apps, &mut frag, &mut total);
-            if let Some(a) = apps.into_iter().find(|a| u16::from_le_bytes([a[0], a[1]]) == op) {
+            if let Some(a) = apps
+                .into_iter()
+                .find(|a| u16::from_le_bytes([a[0], a[1]]) == op)
+            {
                 return a[2..].to_vec();
             }
         }
@@ -227,7 +241,10 @@ fn world_registers_and_client_logs_in_far_enough() {
     let mut c = FakeClient::connect(SOD);
     c.send_app(0x0001, &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     let hs = c.expect(0x0017, 5);
-    assert_eq!(hs, vec![2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 101, 0, 0, 0, 0, 0]);
+    assert_eq!(
+        hs,
+        vec![2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 101, 0, 0, 0, 0, 0]
+    );
 
     // server list shows the world with its local address (client is on the world's IP)
     let mut req = 4u32.to_le_bytes().to_vec();
@@ -235,11 +252,18 @@ fn world_registers_and_client_logs_in_far_enough() {
     c.send_app(0x0004, &req);
     let list = c.expect(0x0019, 5);
     assert_eq!(&list[..4], &4u32.to_le_bytes());
-    assert_eq!(u32::from_le_bytes(list[16..20].try_into().unwrap()), 1, "server count");
+    assert_eq!(
+        u32::from_le_bytes(list[16..20].try_into().unwrap()),
+        1,
+        "server count"
+    );
     let rest = &list[20..];
     assert!(rest.starts_with(b"127.0.0.1\0"));
     assert!(rest.windows(11).any(|x| x == b"Test World\0"));
-    assert!(rest.ends_with(&[0, 0, 0, 0, 5, 0, 0, 0]), "status up, 5 players");
+    assert!(
+        rest.ends_with(&[0, 0, 0, 0, 5, 0, 0, 0]),
+        "status up, 5 players"
+    );
 
     // login: DES-encrypted credentials; the DB is unreachable and auto create is off -> error 105
     let mut login = vec![3, 0, 0, 0, 0, 2, 0, 0, 0, 0];
@@ -258,7 +282,8 @@ fn world_registers_and_client_logs_in_far_enough() {
 
     // web API healthcheck logs in over UDP as healthcheckuser and reports the error id (105)
     let mut h = TcpStream::connect(("127.0.0.1", WEB)).unwrap();
-    h.write_all(b"GET /probes/healthcheck HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").unwrap();
+    h.write_all(b"GET /probes/healthcheck HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+        .unwrap();
     let mut resp = String::new();
     h.read_to_string(&mut resp).unwrap();
     assert!(resp.contains("\"status\": 105"), "{resp}");

@@ -13,14 +13,20 @@ pub fn find_first_of(s: &[u8], set: &[u8], from: usize) -> usize {
     if from >= s.len() {
         return NPOS;
     }
-    s[from..].iter().position(|c| set.contains(c)).map_or(NPOS, |i| i + from)
+    s[from..]
+        .iter()
+        .position(|c| set.contains(c))
+        .map_or(NPOS, |i| i + from)
 }
 
 pub fn find_first_not_of(s: &[u8], set: &[u8], from: usize) -> usize {
     if from >= s.len() {
         return NPOS;
     }
-    s[from..].iter().position(|c| !set.contains(c)).map_or(NPOS, |i| i + from)
+    s[from..]
+        .iter()
+        .position(|c| !set.contains(c))
+        .map_or(NPOS, |i| i + from)
 }
 
 pub fn find_last_of(s: &[u8], set: &[u8]) -> usize {
@@ -34,7 +40,10 @@ pub fn find(s: &[u8], needle: &[u8], from: usize) -> usize {
     if needle.is_empty() {
         return from;
     }
-    s[from..].windows(needle.len()).position(|w| w == needle).map_or(NPOS, |i| i + from)
+    s[from..]
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .map_or(NPOS, |i| i + from)
 }
 
 /// std::string::substr. None where C++ throws std::out_of_range (pos > size); callers stop there.
@@ -66,26 +75,40 @@ pub fn lower(s: &[u8]) -> B {
 pub fn capitalise(s: &[u8]) -> B {
     s.iter()
         .enumerate()
-        .map(|(i, c)| if i == 0 { c.to_ascii_uppercase() } else { c.to_ascii_lowercase() })
+        .map(|(i, c)| {
+            if i == 0 {
+                c.to_ascii_uppercase()
+            } else {
+                c.to_ascii_lowercase()
+            }
+        })
         .collect()
 }
 
 pub fn remove_apostrophes(s: &[u8]) -> B {
-    s.iter().map(|&c| if c == b'\'' { b'_' } else { c }).collect()
+    s.iter()
+        .map(|&c| if c == b'\'' { b'_' } else { c })
+        .collect()
 }
 
 /// Strings::ToInt: IsNumber() gate, then std::stoi; any failure gives 0.
 pub fn to_int(s: &[u8]) -> i32 {
     let first = s.first().copied();
     // IsNumber skips every char equal to s[0] when s[0] is '-', so "-5-" passes
-    if !s.iter().all(|&c| (first == Some(b'-') && c == b'-') || c.is_ascii_digit()) {
+    if !s
+        .iter()
+        .all(|&c| (first == Some(b'-') && c == b'-') || c.is_ascii_digit())
+    {
         return 0;
     }
     let (neg, rest) = match s.split_first() {
         Some((b'-', r)) => (true, r),
         _ => (false, s),
     };
-    let end = rest.iter().position(|c| !c.is_ascii_digit()).unwrap_or(rest.len());
+    let end = rest
+        .iter()
+        .position(|c| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
     if end == 0 {
         return 0;
     }
@@ -111,7 +134,9 @@ pub fn latin1(b: &[u8]) -> String {
 
 /// Database text back to bytes; characters outside latin1 become '?'.
 pub fn from_latin1(s: &str) -> B {
-    s.chars().map(|c| u8::try_from(c as u32).unwrap_or(b'?')).collect()
+    s.chars()
+        .map(|c| u8::try_from(c as u32).unwrap_or(b'?'))
+        .collect()
 }
 
 /// Strings::Split(str, char): a trailing empty piece is dropped.
@@ -256,7 +281,9 @@ mod tests {
     // A 56 char RoF2 link body, laid out per the index comments in chatchannel.cpp.
     fn rof2_body() -> B {
         let mut v = b"0".to_vec();
-        for f in [b"AAAAA", b"BBBBB", b"CCCCC", b"DDDDD", b"EEEEE", b"FFFFF", b"GGGGG"] {
+        for f in [
+            b"AAAAA", b"BBBBB", b"CCCCC", b"DDDDD", b"EEEEE", b"FFFFF", b"GGGGG",
+        ] {
             v.extend_from_slice(f);
         }
         v.extend_from_slice(b"1"); // 36
@@ -279,16 +306,42 @@ mod tests {
         let expect45 = cat(&[&body[..31], &body[36..41], b"3", &body[48..]]);
         assert_eq!(t, cat(&[b"see ", &[0x12], &expect45, &[0x12], b" ok"]));
         let t50 = server_to_client_links(LinkFormat::L50, &msg);
-        assert_eq!(t50, cat(&[b"see ", &[0x12], &body[..31], &body[36..41], b"3", &body[43..], &[0x12], b" ok"]));
+        assert_eq!(
+            t50,
+            cat(&[
+                b"see ",
+                &[0x12],
+                &body[..31],
+                &body[36..41],
+                b"3",
+                &body[43..],
+                &[0x12],
+                b" ok"
+            ])
+        );
         let t55 = server_to_client_links(LinkFormat::L55, &msg);
-        assert_eq!(t55, cat(&[b"see ", &[0x12], &body[..41], b"3", &body[43..], &[0x12], b" ok"]));
+        assert_eq!(
+            t55,
+            cat(&[
+                b"see ",
+                &[0x12],
+                &body[..41],
+                b"3",
+                &body[43..],
+                &[0x12],
+                b" ok"
+            ])
+        );
         // seg[41] != '0' becomes 'F'
         let mut b2 = body.clone();
         b2[41] = b'1';
         let m2 = cat(&[&[0x12], &b2, &[0x12]]);
         assert_eq!(server_to_client_links(LinkFormat::L55, &m2)[42], b'F');
         // short bodies and RoF2 pass through
-        assert_eq!(server_to_client_links(LinkFormat::L45, b"\x12short\x12"), b"short");
+        assert_eq!(
+            server_to_client_links(LinkFormat::L45, b"\x12short\x12"),
+            b"short"
+        );
         assert_eq!(server_to_client_links(LinkFormat::RoF2, &msg), msg);
         // client 55 -> server inserts a '0' at 41
         let c55 = cat(&[&[0x12], &t55[5..t55.len() - 4], &[0x12]]);
@@ -302,7 +355,17 @@ mod tests {
         let seg: B = (0..50u8).map(|i| b'a' + (i % 26)).collect();
         let m = cat(&[&[0x12], &seg, &[0x12]]);
         let out = client_to_server_links(LinkFormat::L45, &m);
-        let expect = cat(&[&[0x12], &seg[..31], b"00000", &seg[31..36], b"0", &seg[36..37], b"00000", &seg[37..], &[0x12]]);
+        let expect = cat(&[
+            &[0x12],
+            &seg[..31],
+            b"00000",
+            &seg[31..36],
+            b"0",
+            &seg[36..37],
+            b"00000",
+            &seg[37..],
+            &[0x12],
+        ]);
         assert_eq!(out, expect);
         let out50 = client_to_server_links(LinkFormat::L50, &cat(&[&[0x12], &seg, b"x", &[0x12]]));
         assert_eq!(out50.len(), 1 + 51 + 6 + 1);

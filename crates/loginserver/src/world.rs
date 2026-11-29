@@ -84,11 +84,22 @@ pub fn parse_user_to_world_response(p: &[u8]) -> Option<(u32, i8, String)> {
     if p.len() < 81 {
         return None;
     }
-    Some((u32::from_le_bytes(p[..4].try_into().ok()?), p[8] as i8, cstr(&p[17..81])))
+    Some((
+        u32::from_le_bytes(p[..4].try_into().ok()?),
+        p[8] as i8,
+        cstr(&p[17..81]),
+    ))
 }
 
 /// ClientAuth (136 bytes), cereal binary = packed field order
-pub fn client_auth(account_id: u32, loginserver: &str, account: &str, key: &str, ip: [u8; 4], local: bool) -> Vec<u8> {
+pub fn client_auth(
+    account_id: u32,
+    loginserver: &str,
+    account: &str,
+    key: &str,
+    ip: [u8; 4],
+    local: bool,
+) -> Vec<u8> {
     let mut b = account_id.to_le_bytes().to_vec();
     put_fixed(&mut b, loginserver, 64);
     put_fixed(&mut b, account, 30);
@@ -138,7 +149,12 @@ pub fn sanitize_world_name(name: &str) -> String {
 }
 
 /// FormatWorldServerName
-pub fn format_world_name(name: &str, list_type: i32, dev_test_bottom: bool, special_bottom: bool) -> String {
+pub fn format_world_name(
+    name: &str,
+    list_type: i32,
+    dev_test_bottom: bool,
+    special_bottom: bool,
+) -> String {
     let mut s = name.trim_matches(TRIM).to_string();
     let mut moved = false;
     if list_type == 3 {
@@ -152,7 +168,12 @@ pub fn format_world_name(name: &str, list_type: i32, dev_test_bottom: bool, spec
                 }
             }
         }
-        if special_bottom && !moved && s.chars().next().is_some_and(|c| ALLOWED.contains(c) && c != '|') {
+        if special_bottom
+            && !moved
+            && s.chars()
+                .next()
+                .is_some_and(|c| ALLOWED.contains(c) && c != '|')
+        {
             s = format!("|*| {s}");
         }
     }
@@ -167,7 +188,10 @@ mod tests {
     #[test]
     fn struct_sizes_match_cpp() {
         assert_eq!(user_to_world_request(1, 2, "local").len(), 144);
-        assert_eq!(client_auth(1, "local", "bob", "KEY", [127, 0, 0, 1], true).len(), 136);
+        assert_eq!(
+            client_auth(1, "local", "bob", "KEY", [127, 0, 0, 1], true).len(),
+            136
+        );
         assert!(parse_user_to_world_response(&[0; 80]).is_none());
         assert!(parse_user_to_world_response(&[0; 81]).is_some());
         assert!(parse_new_ls_info(&[0; 652]).is_none());
@@ -203,9 +227,15 @@ mod tests {
 
     #[test]
     fn names() {
-        assert_eq!(sanitize_world_name("  NMS ~Local~ Dev\u{7f} "), "NMS Local Dev");
+        assert_eq!(
+            sanitize_world_name("  NMS ~Local~ Dev\u{7f} "),
+            "NMS Local Dev"
+        );
         assert_eq!(sanitize_world_name("my ass server"), "my *** server");
-        assert_eq!(format_world_name(" NMS Dev ", 3, true, false), "|D| NMS Dev");
+        assert_eq!(
+            format_world_name(" NMS Dev ", 3, true, false),
+            "|D| NMS Dev"
+        );
         assert_eq!(format_world_name("[x]", 3, false, true), "|*| [x]");
         assert_eq!(format_world_name("NMS Dev", 1, true, true), "NMS Dev");
     }

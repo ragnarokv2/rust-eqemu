@@ -8,7 +8,8 @@ use mysql_async::Value;
 
 /// The C++ tree the server is built from (EQEMU_CPP_DIR); the test skips when it is absent.
 fn base() -> String {
-    let d = std::env::var("EQEMU_CPP_DIR").unwrap_or_else(|_| r"C:\eqdev\NMS-Release\Release-NMS-Server".into());
+    let d = std::env::var("EQEMU_CPP_DIR")
+        .unwrap_or_else(|_| r"C:\eqdev\NMS-Release\Release-NMS-Server".into());
     format!("{d}/common/repositories/base")
 }
 

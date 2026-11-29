@@ -41,7 +41,9 @@ pub mod zoning;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::{
+    Receiver, Sender, UnboundedReceiver, UnboundedSender, channel, unbounded_channel,
+};
 
 use crate::config::Config;
 use crate::content::WorldContent;
@@ -95,13 +97,13 @@ pub struct Server {
     pub spells: Spells,
     /// WorldServer::oocmuted
     pub ooc_muted: bool,
-    pub udp_tx: UnboundedSender<(std::net::SocketAddr, Vec<u8>)>,
-    pub udp_rx: Option<UnboundedReceiver<(std::net::SocketAddr, Vec<u8>)>>,
+    pub udp_tx: Sender<(std::net::SocketAddr, Vec<u8>)>,
+    pub udp_rx: Option<Receiver<(std::net::SocketAddr, Vec<u8>)>>,
 }
 
 impl Server {
     pub fn new(cfg: Config, db: Db, events: Events) -> Server {
-        let (udp_tx, udp_rx) = unbounded_channel();
+        let (udp_tx, udp_rx) = channel(UDP_QUEUE);
         Server {
             cfg,
             db,
@@ -314,22 +316,41 @@ impl Server {
         };
         let net = Net::new(sock, opts, ops);
         let sock = net.sock.clone();
-        let tx = self.udp_tx.clone();
-        tokio::spawn(async move {
-            let mut buf = vec![0u8; 65536];
-            loop {
-                match sock.recv_from(&mut buf).await {
-                    Ok((n, a)) => {
-                        if tx.send((a, buf[..n].to_vec())).is_err() {
-                            return;
-                        }
-                    }
-                    // Windows reports an ICMP port unreachable as an error on the next recv
-                    Err(_) => continue,
-                }
-            }
-        });
+        tokio::spawn(udp_reader(sock, self.udp_tx.clone()));
         self.net = Some(net);
+    }
+}
+
+/// Datagrams waiting for the main loop. The C++ handles each one in the receive callback; here a
+/// flood while the loop awaits the database is dropped once this many wait (bounded memory).
+const UDP_QUEUE: usize = 4096;
+
+/// The receive task: queues each datagram, dropping (and counting) them while the queue is full.
+async fn udp_reader(
+    sock: std::sync::Arc<tokio::net::UdpSocket>,
+    tx: Sender<(std::net::SocketAddr, Vec<u8>)>,
+) {
+    use tokio::sync::mpsc::error::TrySendError;
+    let mut buf = vec![0u8; 65536];
+    let mut dropped: u64 = 0;
+    loop {
+        match sock.recv_from(&mut buf).await {
+            Ok((n, a)) => match tx.try_send((a, buf[..n].to_vec())) {
+                Ok(()) => {}
+                Err(TrySendError::Full(_)) => {
+                    dropped += 1;
+                    if dropped.is_power_of_two() {
+                        log!(
+                            Netcode,
+                            "UDP queue full: {dropped} datagrams dropped so far"
+                        );
+                    }
+                }
+                Err(TrySendError::Closed(_)) => return,
+            },
+            // Windows reports an ICMP port unreachable as an error on the next recv
+            Err(_) => continue,
+        }
     }
 }
 
@@ -460,6 +481,24 @@ pub async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn udp_flood_is_dropped_when_the_queue_is_full() {
+        let sock = std::sync::Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let to = sock.local_addr().unwrap();
+        let (tx, mut rx) = channel(2);
+        tokio::spawn(udp_reader(sock, tx));
+        let peer = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        for i in 0..10u8 {
+            peer.send_to(&[0, i], to).await.unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let mut got = vec![];
+        while let Ok((_, d)) = rx.try_recv() {
+            got.push(d);
+        }
+        assert_eq!(got, vec![vec![0, 0], vec![0, 1]]);
+    }
 
     fn a(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()

@@ -192,7 +192,8 @@ headers with `tools/check_structs.py`); rule defaults from the public `ruletypes
   GetAccountIDFromLSID is escaped; `%` in names is not a format string; an empty `launcher` row does
   not read row[0]; a ghosted launcher's link is not deleted under its live connection; material slots
   above 8 are ignored; packets shorter than the opcode are dropped; who/friends reply sizes are kept
-  but never overrun.
+  but never overrun; at most 4096 client UDP datagrams wait for the main loop (more are dropped and
+  counted), so a flood while it awaits the database cannot exhaust memory.
 - Not live-tested: everything. Tested with fakes: zones/launcher/UCS/loginserver over localhost TCP
   (`tests/servertalk_hub.rs`) and a RoF2 client over UDP through login, char select, create and enter
   world (`tests/client_flow.rs`, needs `EQEMU_SERVER_DIR` and the database; writes only
@@ -310,7 +311,8 @@ MultiLineMsg, CAuth) are dropped when short; KickPlayer with no name and no acco
 (the C++ reads an uninitialized pointer); a mail key under 8 chars gives an empty short key (the
 C++ substr throws); a CRC-only datagram is dropped. Data loss: Save skips character_currency,
 character_bind or character_data when that table's query failed at zone-in (the C++ saves the
-profile's zeros over the real row); each LoadCharacter* stays independent, as in the C++.
+profile's zeros over the real row); each LoadCharacter* stays independent, as in the C++. At most
+4096 client UDP datagrams wait for the main loop; more are dropped and counted (memory bound).
 
 Differences: deflate output is miniz_oxide's, not zlib's (see eq-stream); all client packets go
 reliable (the C++ sends a few unreliable); filters (`SetServerFilter`) are not applied; float to
@@ -407,6 +409,8 @@ differs in headers/includes and two log lines):
   Fixed vs C++ (security, every caller): protocol packets nested deeper than Combined > Packet or
   Fragment > AppCombined (3 levels) are dropped; the C++ ProcessDecodedPacket recurses without a
   limit, so a nested payload in one fragmented packet could overflow the stack before login.
+  The datagrams themselves are queued by each program: world and zone bound that queue (4096
+  datagrams, the rest dropped and counted); loginserver and ucs are not changed.
 - `eq-servertalk`: framing, handshake and hello only. No keepalives: the C++ world<->loginserver
   link and the C++ queryserv have none; ucs and eqlaunch handle ServerOP_KeepAlive in their own loops. The writer
   task returns its write error, so a caller can drop the peer as the C++ does. Each program keeps its own connection loop, config reader and database setup, because

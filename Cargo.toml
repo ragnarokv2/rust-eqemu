@@ -1,5 +1,5 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# pdbdump is its own workspace (it only regenerates crates/tools/src/layout.rs from zone.pdb)
-exclude = ["crates/tools/tools/pdbdump"]
+# pdbdump and pdbgen are their own workspaces (they only regenerate layout.rs / eq-rof2 structs.rs from zone.pdb)
+exclude = ["crates/tools/tools/pdbdump", "crates/eq-rof2/tools/pdbgen"]

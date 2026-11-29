@@ -17,11 +17,12 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `eqlaunch.exe` | `crates/tools` (`eqlaunch`) | Ported; live-tested (starts the zones) |
 | `shared_memory.exe` | `crates/tools` (`shared_memory`) | Ported; output byte-identical to the C++ |
 | `common/repositories` | `crates/eq-db-repos` + generator `crates/eqdb-gen` | 223 tables generated |
+| `common/patches/rof2.cpp` | `crates/eq-rof2` | Ported (113 encoders, 70 decoders); matches the C++ on 3,506 recorded vectors; not live-tested |
 | `world.exe` | - | Next |
 | `zone.exe` | - | Not started |
 
-Shared libraries: `crates/eq-stream` (the EQ reliable-UDP client protocol) and `crates/eq-servertalk`
-(the TCP link between the server programs).
+Shared libraries: `crates/eq-stream` (the EQ reliable-UDP client protocol), `crates/eq-servertalk`
+(the TCP link between the server programs) and `crates/eq-rof2` (RoF2 packet translation).
 
 ## Build and test
 

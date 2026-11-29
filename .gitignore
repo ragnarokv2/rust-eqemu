@@ -1,2 +1,4 @@
 /target
 /crates/tools/tools/pdbdump/target
+/crates/eq-rof2/tools/pdbgen/target
+/crates/eq-rof2/harness/build

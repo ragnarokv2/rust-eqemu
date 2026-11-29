@@ -14,8 +14,8 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 | Lua quest engine | 41k lines + 3,997 quest files | Not started; `mlua` with LuaJIT is the planned route. |
 | RoF2 packet layer (`common/patches/rof2.cpp`) | about 6k of 68k patch lines | In progress (`C:\eqdev\rust-rof2`). |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
-| Generated database code (`common/repositories`) | 153k lines | In progress (`C:\eqdev\rust-eqdb`, 223 tables generated). |
-| Hand-written repository extensions | many | Only the ones the existing ports use are planned. |
+| Database tables missing from the local schema | 41 C++ headers | Not generated: 26 `bot_*`, 12 `merc_*`, 3 `account_character_set*` (not in `peq`); `launcher` has no integer key (the C++ skips it too). The other 223 are ported (`crates/eq-db-repos`). |
+| Hand-written repository extensions | 71 files, 235 methods | 9 files / 29 methods ported (the tables the ports use); 62 files / about 206 methods remain. |
 | EQEmu log system (`logsys_categories`, file logs, log reload) | - | Not ported anywhere: every Rust program logs to stdout. |
 | Discord webhooks + player event formatter | 1,374 lines | Not ported (queryserv, ucs). |
 | `utils/` (map tools, scripts, combat sim) | 28k lines | Not planned. |

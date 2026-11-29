@@ -1,0 +1,608 @@
+//! The Database / WorldDatabase / SharedDatabase calls world makes (common/database.cpp,
+//! world/worlddb.cpp, ...). As in the C++, a failed query is logged and treated as no rows.
+//!
+//! Every table name goes through [`Db::t`], so tests can point a whole flow at `zz_rustworld_*`
+//! copies ([`Db::with_scratch_prefix`]); the server never sets a prefix.
+
+use mysql_async::prelude::Queryable;
+use mysql_async::{Conn, Pool, Row};
+
+use eq_db_repos::repo::{query_affected, query_insert, query_raw};
+use eq_db_repos::tables::account::Account;
+use eq_db_repos::{Cells, Entity, Repo, escape, latin1_decode};
+
+use crate::launchers::EqlConfig;
+use crate::structs::emu::TimeOfDay_Struct;
+use crate::text::lossy;
+
+#[derive(Clone, Debug)]
+pub struct ZoneRow {
+    pub zoneidnumber: u32,
+    pub version: u8,
+    pub short_name: Vec<u8>,
+    pub long_name: Vec<u8>,
+    pub safe_x: f32,
+    pub safe_y: f32,
+    pub safe_z: f32,
+    pub safe_heading: f32,
+}
+
+#[derive(Clone)]
+pub struct Db {
+    /// None: no database (tests of the servertalk side); every query fails at once
+    pub pool: Option<Pool>,
+    prefix: Option<String>,
+}
+
+impl Db {
+    pub fn new(pool: Pool) -> Db {
+        Db {
+            pool: Some(pool),
+            prefix: None,
+        }
+    }
+
+    /// Tests only: no database at all (a failed query, like the C++ with the server down).
+    pub fn offline() -> Db {
+        Db {
+            pool: None,
+            prefix: None,
+        }
+    }
+
+    /// Tests only: every table becomes `<prefix><table>` (prefix must start with `zz_`).
+    pub fn with_scratch_prefix(pool: Pool, prefix: &str) -> Db {
+        assert!(
+            prefix.starts_with("zz_"),
+            "scratch tables must start with zz_"
+        );
+        Db {
+            pool: Some(pool),
+            prefix: Some(prefix.to_string()),
+        }
+    }
+
+    pub fn t(&self, table: &str) -> String {
+        match &self.prefix {
+            Some(p) => format!("{p}{table}"),
+            None => table.to_string(),
+        }
+    }
+
+    pub fn repo<T: Entity>(&self) -> Repo<T> {
+        Repo::with_table(self.t(T::TABLE))
+    }
+
+    pub async fn conn(&self) -> Option<Conn> {
+        let pool = self.pool.as_ref()?;
+        match pool.get_conn().await {
+            Ok(c) => Some(c),
+            Err(e) => {
+                println!("[db] connection failed: {e}");
+                None
+            }
+        }
+    }
+
+    pub async fn rows(&self, sql: &str) -> Vec<Row> {
+        let Some(mut c) = self.conn().await else {
+            return vec![];
+        };
+        match query_raw(&mut c, sql).await {
+            Ok(r) => r,
+            Err(e) => {
+                println!("[db] query failed [{sql}]: {e}");
+                vec![]
+            }
+        }
+    }
+
+    /// QueryDatabase for a write: rows affected (0 on error)
+    pub async fn exec(&self, sql: &str) -> u64 {
+        let Some(mut c) = self.conn().await else {
+            return 0;
+        };
+        match query_affected(&mut c, sql).await {
+            Ok(n) => n,
+            Err(e) => {
+                println!("[db] query failed [{sql}]: {e}");
+                0
+            }
+        }
+    }
+
+    pub async fn insert(&self, sql: &str) -> (u64, u64) {
+        let Some(mut c) = self.conn().await else {
+            return (0, 0);
+        };
+        match query_insert(&mut c, sql).await {
+            Ok(n) => n,
+            Err(e) => {
+                println!("[db] query failed [{sql}]: {e}");
+                (0, 0)
+            }
+        }
+    }
+
+    pub async fn ping(&self) -> bool {
+        match self.conn().await {
+            Some(mut c) => c.ping().await.is_ok(),
+            None => false,
+        }
+    }
+
+    /// GetWhere through the generated repository (empty on error)
+    pub async fn get_where<T: Entity>(&self, filter: &str) -> Vec<T> {
+        let Some(mut c) = self.conn().await else {
+            return vec![];
+        };
+        match self.repo::<T>().get_where(&mut c, filter).await {
+            Ok(v) => v,
+            Err(e) => {
+                println!("[db] {} GetWhere [{filter}] failed: {e}", T::TABLE);
+                vec![]
+            }
+        }
+    }
+
+    pub async fn delete_where<T: Entity>(&self, filter: &str) -> u64 {
+        let Some(mut c) = self.conn().await else {
+            return 0;
+        };
+        self.repo::<T>()
+            .delete_where(&mut c, filter)
+            .await
+            .unwrap_or(0)
+    }
+
+    // ---- accounts ----
+
+    /// GetAccountIDFromLSID: (id, name, status). The C++ pastes the loginserver name unescaped.
+    pub async fn account_from_lsid(
+        &self,
+        ls: &[u8],
+        ls_account_id: u32,
+    ) -> Option<(u32, Vec<u8>, i16)> {
+        let l: Vec<Account> = self
+            .get_where(&format!(
+                "`lsaccount_id` = {} AND `ls_id` = '{}'",
+                ls_account_id,
+                escape(&latin1_decode(ls))
+            ))
+            .await;
+        let e = l.first()?;
+        Some((e.id as u32, crate::text::bytes(&e.name), e.status as i16))
+    }
+
+    /// Database::GetAccountStatus: an expired suspension is cleared first.
+    pub async fn account_status(&self, account_id: u32) -> i16 {
+        let Some(mut c) = self.conn().await else {
+            return 0;
+        };
+        let r = self.repo::<Account>();
+        let Ok(mut e) = r.find_one(&mut c, account_id as i32).await else {
+            return 0;
+        };
+        if e.suspendeduntil > 0 && e.suspendeduntil < eq_db_repos::now() {
+            e.status = 0;
+            e.suspendeduntil = 0;
+            e.suspend_reason = String::new();
+            let _ = r.update_one(&mut c, &e).await;
+        }
+        e.status as i16
+    }
+
+    /// Database::CreateAccount (no password): the new id, 0 on failure.
+    pub async fn create_account(&self, name: &[u8], status: i16, ls: &[u8], ls_id: u32) -> u32 {
+        let Some(mut c) = self.conn().await else {
+            return 0;
+        };
+        let e = Account {
+            name: latin1_decode(name),
+            status: status as i32,
+            ls_id: latin1_decode(ls),
+            lsaccount_id: ls_id,
+            time_creation: eq_db_repos::now() as u32,
+            ..Default::default()
+        };
+        println!(
+            "[db] Account attempting to be created loginserver [{}] name [{}] status [{}]",
+            lossy(ls),
+            lossy(name),
+            status
+        );
+        match self.repo::<Account>().insert_one(&mut c, e).await {
+            Ok(e) => e.id as u32,
+            Err(e) => {
+                println!("[db] account insert failed: {e}");
+                0
+            }
+        }
+    }
+
+    // ---- boot ----
+
+    /// LoadVariables: varname (lower-cased) -> value
+    pub async fn variables(&self) -> Vec<(String, String)> {
+        self.rows(&format!(
+            "SELECT varname, value FROM {} WHERE UNIX_TIMESTAMP(`ts`) >= 0",
+            self.t("variables")
+        ))
+        .await
+        .iter()
+        .map(|r| {
+            let c = Cells(r);
+            (c.string(0, "").to_ascii_lowercase(), c.string(1, ""))
+        })
+        .collect()
+    }
+
+    /// ZoneStore::LoadZones (ZoneRepository::All)
+    pub async fn zones(&self) -> Vec<ZoneRow> {
+        self.rows(&format!(
+            "SELECT zoneidnumber, version, short_name, long_name, safe_x, safe_y, safe_z, safe_heading FROM {}",
+            self.t("zone")
+        ))
+        .await
+        .iter()
+        .map(|r| {
+            let c = Cells(r);
+            ZoneRow {
+                zoneidnumber: c.i32(0, 0) as u32,
+                version: c.u8(1, 0),
+                short_name: c.raw(2).unwrap_or_default().to_vec(),
+                long_name: c.raw(3).unwrap_or_default().to_vec(),
+                safe_x: c.f32(4, 0.0),
+                safe_y: c.f32(5, 0.0),
+                safe_z: c.f32(6, 0.0),
+                safe_heading: c.f32(7, 0.0),
+            }
+        })
+        .collect()
+    }
+
+    /// WorldDatabase::GetLauncherList
+    pub async fn launcher_names(&self) -> Vec<String> {
+        self.rows(&format!("SELECT name FROM {}", self.t("launcher")))
+            .await
+            .iter()
+            .map(|r| Cells(r).string(0, ""))
+            .collect()
+    }
+
+    /// EQLConfig::LoadSettings. The C++ escapes only `len & 0x3F` chars of the name (kept) and
+    /// reads row[0] even when there is no row (UB; here dynamics stays 0).
+    pub async fn launcher_config(&self, name: &str) -> EqlConfig {
+        let cut: String = name.chars().take(name.len() & 0x3F).collect();
+        let n = escape(&cut);
+        let mut cfg = EqlConfig::default();
+        if let Some(r) = self
+            .rows(&format!(
+                "SELECT dynamics FROM {} WHERE name = '{n}'",
+                self.t("launcher")
+            ))
+            .await
+            .first()
+        {
+            cfg.dynamics = eq_db_repos::ext::to_int(&Cells(r).string(0, ""));
+        }
+        for r in self
+            .rows(&format!(
+                "SELECT zone, port FROM {} WHERE launcher = '{n}'",
+                self.t("launcher_zones")
+            ))
+            .await
+        {
+            let c = Cells(&r);
+            cfg.zones.insert(
+                c.string(0, ""),
+                eq_db_repos::ext::to_int(&c.string(1, "")) as u16,
+            );
+        }
+        cfg
+    }
+
+    /// Database::LoadTime: (time of day, realtime); defaults when the table is empty.
+    pub async fn load_time(&self, boot_hour: i32) -> (TimeOfDay_Struct, i64) {
+        let rows = self
+            .rows(&format!(
+                "SELECT `minute`, `hour`, `day`, `month`, `year`, `realtime` FROM `{}` LIMIT 1",
+                self.t("eqtime")
+            ))
+            .await;
+        let mut t: TimeOfDay_Struct = crate::pod::zeroed();
+        let Some(r) = rows.first() else {
+            println!("[db] Loading EQ time of day failed. Using defaults");
+            t.hour = 9;
+            t.day = 1;
+            t.month = 1;
+            t.year = 3100;
+            return (t, eq_db_repos::now());
+        };
+        let c = Cells(r);
+        let u = |i| eq_db_repos::ext::to_uint(&c.string(i, ""));
+        let mut hour = u(1) as u8;
+        let mut real = eq_db_repos::cparse::strtoll(c.raw(5).unwrap_or_default());
+        if boot_hour > 0 && boot_hour <= 24 {
+            hour = boot_hour as u8;
+            real = eq_db_repos::now();
+        }
+        t.minute = u(0) as u8;
+        t.hour = hour;
+        t.day = u(2) as u8;
+        t.month = u(3) as u8;
+        t.year = u(4);
+        (t, real)
+    }
+
+    /// Database::SaveTime (int8 minute/hour/day/month, int16 year)
+    pub async fn save_time(&self, minute: u8, hour: u8, day: u8, month: u8, year: u16) -> bool {
+        let sql = format!(
+            "UPDATE `{}` SET `minute` = {}, `hour` = {}, `day` = {}, `month` = {}, `year` = {}, `realtime` = {} LIMIT 1",
+            self.t("eqtime"),
+            minute as i8,
+            hour as i8,
+            day as i8,
+            month as i8,
+            year as i16,
+            eq_db_repos::now()
+        );
+        let Some(mut c) = self.conn().await else {
+            return false;
+        };
+        query_affected(&mut c, &sql).await.is_ok()
+    }
+
+    /// The boot-time cleanup (WorldBoot::DatabaseLoadRoutines), in its order.
+    pub async fn boot_cleanup(&self, rules: &crate::rules::Rules) {
+        let t = |n| self.t(n);
+        println!("[db] Purging expired data buckets");
+        self.purge_deleted_data_buckets().await;
+        println!("[db] Clearing groups");
+        self.exec(&format!("DELETE FROM `{}`", t("group_leaders")))
+            .await;
+        self.exec(&format!("DELETE FROM `{}`", t("group_id"))).await;
+        println!("[db] Clearing raids");
+        self.exec(&format!("DELETE FROM `{}`", t("raid_members")))
+            .await;
+        self.exec(&format!("DELETE FROM `{}`", t("raid_details")))
+            .await;
+        self.exec(&format!("DELETE FROM `{}`", t("raid_leaders")))
+            .await;
+        println!("[db] Clearing guild online status");
+        self.exec(&format!(
+            "UPDATE {} SET `online` = 0 WHERE `online` = 1;",
+            t("guild_members")
+        ))
+        .await;
+        println!("[db] Clearing inventory snapshots");
+        let del = (eq_db_repos::now() as u32)
+            .wrapping_sub((rules.i("Character:InvSnapshotHistoryD") as u32).wrapping_mul(86400));
+        self.exec(&format!(
+            "DELETE FROM {} WHERE `time_index` <= {}",
+            t("inventory_snapshots"),
+            del
+        ))
+        .await;
+        println!("[db] Clearing trader table details");
+        self.exec(&format!("TRUNCATE TABLE {}", t("trader"))).await;
+        self.exec(&format!("TRUNCATE TABLE {}", t("buyer"))).await;
+        self.exec(&format!("TRUNCATE TABLE {}", t("buyer_buy_lines")))
+            .await;
+        self.exec(&format!("TRUNCATE TABLE {}", t("buyer_trade_items")))
+            .await;
+        println!("[db] Clearing buyer table details");
+        if rules.b("Bots:Enabled") {
+            self.exec("DELETE FROM bot_pet_buffs WHERE NOT EXISTS (SELECT * FROM bot_pets WHERE bot_pets.pets_index = bot_pet_buffs.pets_index)").await;
+        }
+    }
+
+    pub async fn purge_deleted_data_buckets(&self) {
+        self.exec(&format!(
+            "DELETE FROM {} WHERE (`expires` < {} AND `expires` > 0)",
+            self.t("data_buckets"),
+            eq_db_repos::now()
+        ))
+        .await;
+    }
+
+    pub async fn clear_merchant_temp(&self) {
+        self.exec(&format!("TRUNCATE {}", self.t("merchantlist_temp")))
+            .await;
+    }
+
+    /// SharedDatabase::DeleteStalePlayerCorpses
+    pub async fn delete_stale_player_corpses(&self, rules: &crate::rules::Rules) -> u64 {
+        let decay = rules.i("Character:CorpseDecayTime") / 1000;
+        let t = self.t("character_corpses");
+        if rules.b("Zone:EnableShadowrest") {
+            self.exec(&format!(
+                "UPDATE `{t}` SET `is_buried` = 1 WHERE `is_buried` = 0 AND (UNIX_TIMESTAMP() - UNIX_TIMESTAMP(time_of_death)) > {decay} AND time_of_death != 0"
+            ))
+            .await
+        } else {
+            self.exec(&format!(
+                "DELETE FROM {t} WHERE (UNIX_TIMESTAMP() - UNIX_TIMESTAMP(time_of_death)) > {decay} AND time_of_death != 0"
+            ))
+            .await
+        }
+    }
+
+    /// Database::PurgeExpiredInstances (one transaction, like the C++)
+    pub async fn purge_expired_instances(&self, rules: &crate::rules::Rules) {
+        let ids: Vec<String> = self
+            .rows(&format!(
+                "SELECT id FROM {} WHERE expire_at <= (UNIX_TIMESTAMP() - {}) and expire_at != 0 AND never_expires = 0",
+                self.t("instance_list"),
+                rules.i("Instances:ExpireOffsetTimeSeconds")
+            ))
+            .await
+            .iter()
+            .map(|r| Cells(r).i32(0, 0).to_string())
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
+        let ids = ids.join(",");
+        let t = |n| self.t(n);
+        let mut sql = vec![
+            format!("DELETE FROM {} WHERE id IN ({ids})", t("instance_list")),
+            format!(
+                "DELETE FROM {} WHERE id IN ({ids})",
+                t("instance_list_player")
+            ),
+            format!(
+                "DELETE FROM {} WHERE instance_id IN ({ids})",
+                t("respawn_times")
+            ),
+            format!(
+                "DELETE FROM {} WHERE instance_id IN ({ids})",
+                t("spawn_condition_values")
+            ),
+            format!(
+                "UPDATE `{}` SET is_buried = 1, instance_id = 0 WHERE instance_id IN ({ids})",
+                t("character_corpses")
+            ),
+            format!(
+                "DELETE {m} FROM {m} INNER JOIN {z} ON {m}.dynamic_zone_id = {z}.id WHERE {z}.instance_id IN ({ids})",
+                m = t("dynamic_zone_members"),
+                z = t("dynamic_zones")
+            ),
+            format!(
+                "DELETE FROM {} WHERE instance_id IN ({ids})",
+                t("dynamic_zones")
+            ),
+            format!(
+                "DELETE FROM {} WHERE instance_id IN ({ids})",
+                t("spawn2_disabled")
+            ),
+            format!(
+                "DELETE FROM {} WHERE instance_id != 0 and instance_id IN ({ids})",
+                t("data_buckets")
+            ),
+        ];
+        if rules.b("Zone:StateSavingOnShutdown") {
+            sql.push(format!(
+                "DELETE FROM {} WHERE `instance_id` IN ({ids})",
+                t("zone_state_spawns")
+            ));
+        }
+        let Some(mut c) = self.conn().await else {
+            return;
+        };
+        let _ = c.query_drop("START TRANSACTION").await;
+        for s in &sql {
+            if let Err(e) = c.query_drop(s).await {
+                println!("[db] query failed [{s}]: {e}");
+            }
+        }
+        let _ = c.query_drop("COMMIT").await;
+        println!("[db] Purged expired instances");
+    }
+
+    /// Database::CleanupInstanceCorpses
+    pub async fn cleanup_instance_corpses(&self) {
+        let ids: Vec<String> = self
+            .rows(&format!(
+                "SELECT id FROM {} WHERE never_expires = 0",
+                self.t("instance_list")
+            ))
+            .await
+            .iter()
+            .map(|r| Cells(r).i32(0, 0).to_string())
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
+        self.exec(&format!(
+            "UPDATE `{}` SET is_buried = 1, instance_id = 0 WHERE instance_id IN ({})",
+            self.t("character_corpses"),
+            ids.join(",")
+        ))
+        .await;
+    }
+
+    /// The hourly purge (main loop PurgeInstanceTimer, 450 s)
+    pub async fn purge_timers(&self) {
+        self.exec(&format!(
+            "DELETE FROM {} WHERE expire_time <= NOW()",
+            self.t("character_expedition_lockouts")
+        ))
+        .await;
+        self.exec(&format!(
+            "DELETE FROM {} WHERE expire_time <= NOW()",
+            self.t("character_task_timers")
+        ))
+        .await;
+    }
+
+    /// Database::PurgeCharacterParcels (the PARCEL_DELETE player events it queues are not written:
+    /// world's PlayerEventLogs is not ported)
+    pub async fn purge_character_parcels(&self, rules: &crate::rules::Rules) {
+        let n = self
+            .exec(&format!(
+                "DELETE FROM {} WHERE sent_date < (NOW() - INTERVAL {} DAY)",
+                self.t("character_parcels"),
+                rules.i("Parcel:ParcelPruneDelay")
+            ))
+            .await;
+        println!("[db] Purged [{n}] parcels");
+    }
+
+    /// ZoneServer::CheckToClearTraderAndBuyerTables (a Bazaar zone went away)
+    pub async fn clear_bazaar_zone(&self, zone_id: u32, instance: u32) {
+        self.exec(&format!(
+            "DELETE FROM {} WHERE `char_zone_id` = {} AND `char_zone_instance_id` = {}",
+            self.t("trader"),
+            zone_id,
+            instance
+        ))
+        .await;
+        // BuyerRepository::DeleteBuyers
+        let buyers: Vec<String> = self
+            .rows(&format!(
+                "SELECT id FROM {} WHERE `char_zone_id` = {} AND `char_zone_instance_id` = {}",
+                self.t("buyer"),
+                zone_id,
+                instance
+            ))
+            .await
+            .iter()
+            .map(|r| Cells(r).u64(0, 0).to_string())
+            .collect();
+        if buyers.is_empty() {
+            return;
+        }
+        let lines: Vec<String> = self
+            .rows(&format!(
+                "SELECT id FROM {} WHERE `buyer_id` IN({})",
+                self.t("buyer_buy_lines"),
+                buyers.join(", ")
+            ))
+            .await
+            .iter()
+            .map(|r| Cells(r).u64(0, 0).to_string())
+            .collect();
+        self.exec(&format!(
+            "DELETE FROM {} WHERE `id` IN({});",
+            self.t("buyer"),
+            buyers.join(", ")
+        ))
+        .await;
+        if lines.is_empty() {
+            return;
+        }
+        self.exec(&format!(
+            "DELETE FROM {} WHERE `id` IN({})",
+            self.t("buyer_buy_lines"),
+            lines.join(", ")
+        ))
+        .await;
+        self.exec(&format!(
+            "DELETE FROM {} WHERE `buyer_buy_lines_id` IN({})",
+            self.t("buyer_trade_items"),
+            lines.join(", ")
+        ))
+        .await;
+    }
+}

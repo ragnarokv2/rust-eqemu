@@ -47,6 +47,10 @@ pub struct Opts {
     /// DaybreakConnectionManagerOptions::encode_passes ([ENCODE_NONE; 2] for login/ucs). Zone uses
     /// [ENCODE_COMPRESSION, ENCODE_NONE]; [ENCODE_XOR, ENCODE_NONE] is the `encoded` option.
     pub encode_passes: [u8; 2],
+    /// outgoing_data_rate (KB/s): 0 (the C++ default) sends without a budget. world sets it from
+    /// Network:ClientDataRate; each tick adds 16 ms worth of budget (capped at the rate) and a
+    /// datagram that would take the budget to 0 or below is dropped (DaybreakConnection::InternalSend).
+    pub outgoing_data_rate: f64,
 }
 
 /// DaybreakEncodeType
@@ -64,6 +68,7 @@ impl Default for Opts {
             stale_connection_ms: 60000,
             max_fragment_total: 1 << 20,
             encode_passes: [ENCODE_NONE; 2],
+            outgoing_data_rate: 0.0,
         }
     }
 }
@@ -150,6 +155,7 @@ pub struct Connection {
     buffered_len: usize,
     streams: [Stream; 4],
     rolling_ping: u64,
+    outgoing_budget: f64,
     acked_since_last_resend: bool,
     sent_packets: u64,
     recv_packets: u64,
@@ -176,6 +182,7 @@ impl Connection {
             buffered_len: 0,
             streams: Default::default(),
             rolling_ping: 500,
+            outgoing_budget: opts.outgoing_data_rate,
             acked_since_last_resend: false,
             sent_packets: 0,
             recv_packets: 0,
@@ -450,6 +457,13 @@ impl Connection {
     }
 
     fn internal_send(&mut self, p: &[u8], now: Instant) {
+        if self.opts.outgoing_data_rate > 0.0 {
+            let budget = self.outgoing_budget - p.len() as f64 / 1024.0;
+            if budget <= 0.0 {
+                return;
+            }
+            self.outgoing_budget = budget;
+        }
         self.last_send = now;
         let mut out = p.to_vec();
         if can_be_encoded(p) {
@@ -632,6 +646,11 @@ impl Connection {
 
     /// One manager tick (Process + ProcessResend). Returns false when the session should be dropped.
     pub fn tick(&mut self, now: Instant) -> bool {
+        // DaybreakConnectionManager::UpdateDataBudget, before Process (update_rate 16 ms at 60 Hz)
+        let rate = self.opts.outgoing_data_rate;
+        if rate > 0.0 {
+            self.outgoing_budget = (self.outgoing_budget + 16.0 * rate / 1000.0).min(rate);
+        }
         let since = |t: Instant| now.saturating_duration_since(t).as_millis() as u64;
         match self.status {
             Status::Disconnecting => {
@@ -1120,6 +1139,37 @@ mod tests {
         c.tick(t0 + Duration::from_millis(900));
         c.tick(t0 + Duration::from_millis(901));
         assert_eq!(unwrap_out(&mut c), vec![vec![0, 9, 0, 0, 1, 0, 1]]);
+    }
+
+    #[test]
+    fn outgoing_data_rate_budget() {
+        // world: Network:ClientDataRate KB/s; 0 (every other caller) never drops
+        let t0 = Instant::now();
+        let opts = Opts {
+            outgoing_data_rate: 1.0,
+            ..Opts::default()
+        };
+        let mut c = Connection::new_server(&session_request(0x01020304, 512), 0xdeadbeef, t0, opts)
+            .unwrap();
+        c.process_packet(&session_request(0x01020304, 512), t0);
+        c.outgoing.clear();
+        // budget starts at 1.0 KB: three 304-byte datagrams fit (0.30 KB each), the fourth is dropped
+        for _ in 0..4 {
+            c.queue_packet(&[1; 300], t0);
+            c.flush(t0);
+        }
+        assert_eq!(c.outgoing.len(), 3);
+        c.outgoing.clear();
+        // one tick adds 16 ms worth (0.016 KB): not enough for another 300 bytes
+        c.tick(t0);
+        assert!(c.outgoing.iter().all(|p| p.len() < 300));
+        let mut d = server(t0);
+        d.outgoing.clear();
+        for _ in 0..4 {
+            d.queue_packet(&[1; 300], t0);
+            d.flush(t0);
+        }
+        assert_eq!(d.outgoing.len(), 4);
     }
 
     #[test]

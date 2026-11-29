@@ -123,17 +123,19 @@ pub fn check_handshake(p: &[u8], credentials: &[u8]) -> Handshake {
     }
 }
 
-/// Write queued frames to the socket until the channel closes or the peer goes away.
+/// Write queued frames to the socket until the channel closes (Ok) or a write fails (Err).
 pub fn spawn_writer(
     mut w: tokio::net::tcp::OwnedWriteHalf,
-) -> (UnboundedSender<Vec<u8>>, tokio::task::JoinHandle<()>) {
+) -> (
+    UnboundedSender<Vec<u8>>,
+    tokio::task::JoinHandle<std::io::Result<()>>,
+) {
     let (tx, mut rx) = unbounded_channel::<Vec<u8>>();
     let h = tokio::spawn(async move {
         while let Some(b) = rx.recv().await {
-            if w.write_all(&b).await.is_err() {
-                break;
-            }
+            w.write_all(&b).await?;
         }
+        Ok(())
     });
     (tx, h)
 }

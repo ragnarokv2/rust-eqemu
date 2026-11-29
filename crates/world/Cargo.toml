@@ -1,0 +1,22 @@
+[package]
+name = "rust-world"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "EQEmu world.exe in Rust: servertalk hub for zones/ucs/queryserv/launchers, loginserver link, RoF2 character select"
+publish = false
+
+[lib]
+name = "rust_world"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rust-world"
+path = "src/main.rs"
+
+[dependencies]
+eq-db-repos = { path = "../eq-db-repos" }
+eq-servertalk = { path = "../eq-servertalk" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "signal"] }
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
+serde_json = "1"

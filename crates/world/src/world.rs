@@ -1,0 +1,642 @@
+//! The world process state and its single-threaded event loop (world/main.cpp loop_fn): every
+//! socket is read by its own task, which hands parsed frames to this loop, so the state is only
+//! touched here, in order, like the C++ event loop.
+
+use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use eq_servertalk::{
+    CLIENT_DOWNGRADE_HANDSHAKE, CLIENT_HANDSHAKE, CLIENT_HELLO, FrameReader, Handshake, MESSAGE,
+    SERVER_HELLO, check_handshake, handshake, message, parse_message, server_hello, spawn_writer,
+};
+use tokio::io::AsyncReadExt;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio::sync::oneshot;
+
+use crate::cle::Cle;
+use crate::client::{Client, CreateHook, Net};
+use crate::config::Config;
+use crate::db::{Db, ZoneRow};
+use crate::eqtime::EqTime;
+use crate::guilds::Guilds;
+use crate::launchers::Launchers;
+use crate::lfp::LfpList;
+use crate::login::LoginServer;
+use crate::ops;
+use crate::rules::Rules;
+use crate::timer::Timer;
+use crate::zones::ZoneServer;
+
+pub type ConnId = u64;
+
+/// Something an IO task saw.
+pub enum Ev {
+    /// a servertalk peer connected (not identified yet)
+    TcpOpen {
+        id: ConnId,
+        peer: SocketAddr,
+        tx: UnboundedSender<Vec<u8>>,
+        kill: oneshot::Sender<()>,
+    },
+    /// handshake accepted: "Zone", "Launcher", "QueryServ", "UCS", "WebInterface", ...
+    TcpIdent {
+        id: ConnId,
+        ident: Vec<u8>,
+    },
+    TcpMsg {
+        id: ConnId,
+        op: u16,
+        data: Vec<u8>,
+    },
+    TcpClosed {
+        id: ConnId,
+    },
+    /// the loginserver link `idx` connected (or got a server hello)
+    LsUp {
+        idx: usize,
+        tx: UnboundedSender<Vec<u8>>,
+        local_ip: String,
+    },
+    LsMsg {
+        idx: usize,
+        op: u16,
+        data: Vec<u8>,
+    },
+    LsDown {
+        idx: usize,
+    },
+    Udp {
+        addr: SocketAddr,
+        data: Vec<u8>,
+    },
+    Shutdown,
+}
+
+pub struct Conn {
+    pub tx: UnboundedSender<Vec<u8>>,
+    pub kill: Option<oneshot::Sender<()>>,
+    pub ident: Option<Vec<u8>>,
+    pub peer: SocketAddr,
+}
+
+pub const MAX_LOCKED_ZONES: usize = 10;
+
+pub struct World {
+    pub cfg: Config,
+    pub rules: Rules,
+    pub db: Db,
+    pub variables: HashMap<String, String>,
+    pub zone_rows: Vec<ZoneRow>,
+    pub conns: HashMap<ConnId, Conn>,
+    pub ev_tx: UnboundedSender<Ev>,
+    pub run: bool,
+
+    // ZSList
+    pub zs: Vec<ZoneServer>,
+    pub next_zs_id: u32,
+    pub cur_group_id: u32,
+    pub locked_zones: [u16; MAX_LOCKED_ZONES],
+    pub ports_free: VecDeque<u16>,
+    pub shutdown_timer: Timer,
+    pub reminder: Timer,
+    pub worldclock: EqTime,
+    pub numzones: u32,
+
+    // UCS / QueryServ
+    pub ucs: Option<ConnId>,
+    pub ucs_available: bool,
+    pub qs: Vec<ConnId>,
+
+    pub launchers: Launchers,
+    pub ls: Vec<LoginServer>,
+
+    // ClientList
+    pub cles: Vec<Cle>,
+    pub next_cle_id: u32,
+    pub clients: Vec<Client>,
+    pub next_client_id: u64,
+    pub numplayers: u32,
+    pub numclients: u32,
+    pub stale_timer: Timer,
+    pub poll_cache_timer: Timer,
+    pub gm_zone_server_ids: BTreeSet<u32>,
+    pub guild_zone_server_ids: HashMap<u32, BTreeSet<u32>>,
+
+    pub guilds: Guilds,
+    pub lfp: LfpList,
+    pub net: Option<Net>,
+    pub create_hook: Box<dyn CreateHook>,
+    pub char_create: crate::client::CharCreateData,
+
+    // main loop timers
+    pub purge_instance_timer: Timer,
+    pub eqtime_timer: Timer,
+    pub parcel_prune_timer: Timer,
+    pub interserver_timer: Timer,
+}
+
+impl World {
+    pub fn new(cfg: Config, rules: Rules, db: Db, ev_tx: UnboundedSender<Ev>) -> World {
+        let ports_free = (cfg.zone_port_low..=cfg.zone_port_high).collect();
+        World {
+            ls: cfg.logins.iter().map(LoginServer::new).collect(),
+            cfg,
+            rules,
+            db,
+            variables: HashMap::new(),
+            zone_rows: vec![],
+            conns: HashMap::new(),
+            ev_tx,
+            run: true,
+            zs: vec![],
+            next_zs_id: 1,
+            cur_group_id: 1,
+            locked_zones: [0; MAX_LOCKED_ZONES],
+            ports_free,
+            shutdown_timer: Timer::disabled(60000),
+            reminder: Timer::disabled(20000),
+            worldclock: EqTime::new(eq_db_repos::now()),
+            numzones: 0,
+            ucs: None,
+            ucs_available: false,
+            qs: vec![],
+            launchers: Launchers::default(),
+            cles: vec![],
+            next_cle_id: 1,
+            clients: vec![],
+            next_client_id: 1,
+            numplayers: 0,
+            numclients: 0,
+            stale_timer: Timer::new(10000),
+            poll_cache_timer: Timer::new(6000),
+            gm_zone_server_ids: BTreeSet::new(),
+            guild_zone_server_ids: HashMap::new(),
+            guilds: Guilds::default(),
+            lfp: LfpList::default(),
+            net: None,
+            create_hook: Box::new(crate::client::AllowAll),
+            char_create: Default::default(),
+            purge_instance_timer: Timer::new(450000),
+            eqtime_timer: Timer::new(600000),
+            parcel_prune_timer: Timer::new(86400000),
+            interserver_timer: {
+                let mut t = Timer::new(10000);
+                t.trigger();
+                t
+            },
+        }
+    }
+
+    /// Database::GetVariable (the cache LoadVariables filled at boot; names are lower-cased)
+    pub fn variable(&self, name: &str) -> Option<String> {
+        if name.is_empty() {
+            return None;
+        }
+        self.variables.get(&name.to_ascii_lowercase()).cloned()
+    }
+
+    pub fn conn_send(&self, id: ConnId, op: u16, data: &[u8]) {
+        if let Some(c) = self.conns.get(&id) {
+            let _ = c.tx.send(message(op, data));
+        }
+    }
+
+    /// Handle()->Disconnect(): the reader task ends and reports TcpClosed.
+    pub fn conn_disconnect(&mut self, id: ConnId) {
+        if let Some(c) = self.conns.get_mut(&id) {
+            c.kill.take();
+        }
+    }
+
+    pub fn conn_ip(&self, id: ConnId) -> String {
+        self.conns
+            .get(&id)
+            .map_or(String::new(), |c| c.peer.ip().to_string())
+    }
+
+    // ---- UCS / QueryServ (world/ucs.cpp, world/queryserv.cpp) ----
+
+    pub fn ucs_send(&self, op: u16, data: &[u8]) {
+        if let Some(id) = self.ucs {
+            self.conn_send(id, op, data);
+        }
+    }
+
+    /// UCSConnection::SendMessage(from, message): two C strings
+    pub fn ucs_send_message(&self, from: &[u8], msg: &[u8]) {
+        let mut b = from.to_vec();
+        b.push(0);
+        b.extend_from_slice(msg);
+        b.push(0);
+        self.ucs_send(ops::UCSMessage, &b);
+    }
+
+    pub fn qs_send(&self, op: u16, data: &[u8]) {
+        for id in &self.qs {
+            self.conn_send(*id, op, data);
+        }
+    }
+
+    /// ZSList::UpdateUCSServerAvailable
+    pub fn update_ucs_available(&mut self, available: bool) {
+        self.ucs_available = available;
+        let mut p = vec![0u8; 5];
+        p[0] = available as u8;
+        p[1..5].copy_from_slice(&crate::timer::now_ms().to_le_bytes());
+        self.zones_send_all(ops::UCSServerStatusReply, &p);
+    }
+
+    async fn on_ident(&mut self, id: ConnId, ident: Vec<u8>) {
+        let peer = match self.conns.get_mut(&id) {
+            Some(c) => {
+                c.ident = Some(ident.clone());
+                c.peer
+            }
+            None => return,
+        };
+        match &ident[..] {
+            b"Zone" => {
+                self.numzones += 1;
+                println!(
+                    "[world] New Zone Server connection from [{}] at [{}] zone_count [{}]",
+                    peer.ip(),
+                    peer.port(),
+                    self.numzones
+                );
+                self.zones_add(id, peer);
+            }
+            b"Launcher" => {
+                println!(
+                    "[world] New Launcher connection from [{}] at [{}]",
+                    peer.ip(),
+                    peer.port()
+                );
+                self.launchers.add(id);
+            }
+            b"QueryServ" => {
+                println!(
+                    "[world] New Query Server connection from [{}] at [{}]",
+                    peer.ip(),
+                    peer.port()
+                );
+                self.qs.push(id);
+            }
+            b"UCS" => {
+                println!(
+                    "[world] New UCS Server connection from [{}] at [{}]",
+                    peer.ip(),
+                    peer.port()
+                );
+                if let Some(old) = self.ucs
+                    && old != id
+                {
+                    println!(
+                        "[world] Incoming UCS Connection while we were already connected to a UCS"
+                    );
+                    self.conn_disconnect(old);
+                }
+                self.ucs = Some(id);
+                self.update_ucs_available(true);
+            }
+            b"WebInterface" => {
+                // shortcut: the EQW/web interface is not ported; the connection stays idle
+                println!(
+                    "[world] WebInterface connection from [{}] (not ported)",
+                    peer.ip()
+                );
+            }
+            other => println!(
+                "[world] servertalk connection identified as [{}]; nothing handles it",
+                crate::text::lossy(other)
+            ),
+        }
+    }
+
+    async fn on_closed(&mut self, id: ConnId) {
+        let Some(c) = self.conns.remove(&id) else {
+            return;
+        };
+        match c.ident.as_deref() {
+            Some(b"Zone") => {
+                self.numzones = self.numzones.wrapping_sub(1);
+                self.zones_remove(id).await;
+                println!(
+                    "[world] Removed Zone Server connection total zone_count [{}]",
+                    self.numzones
+                );
+            }
+            Some(b"Launcher") => {
+                println!("[world] Removed Launcher connection");
+                self.launchers.remove(id);
+            }
+            Some(b"QueryServ") => {
+                println!("[world] Removed Query Server connection");
+                self.qs.retain(|q| *q != id);
+            }
+            Some(b"UCS") => {
+                println!("[world] Connection lost from UCS Server");
+                if self.ucs == Some(id) {
+                    println!("[world] Removing currently active UCS connection");
+                    self.ucs = None;
+                    self.update_ucs_available(false);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    async fn on_msg(&mut self, id: ConnId, op: u16, data: Vec<u8>) {
+        let Some(ident) = self.conns.get(&id).and_then(|c| c.ident.clone()) else {
+            return;
+        };
+        match &ident[..] {
+            b"Zone" => {
+                if let Some(zs) = self.zone_by_conn(id) {
+                    Box::pin(self.zone_handle_message(zs, op, &data)).await;
+                }
+            }
+            b"Launcher" => Box::pin(self.launcher_message(id, op, &data)).await,
+            b"QueryServ" => match op {
+                // HandleGenericMessage: zone id, instance id (GetUInt32 throws when short)
+                ops::QueryServGeneric if data.len() >= 8 => {
+                    let zone = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+                    let inst = u32::from_le_bytes([data[4], data[5], data[6], data[7]]) as u16;
+                    self.zones_send_to_zone_instance(zone, inst as u32, op, &data);
+                }
+                ops::LFGuildUpdate => self.zones_send_all(op, &data),
+                _ => {}
+            },
+            b"UCS" => match op {
+                0 | ops::KeepAlive => {}
+                ops::ZAAuth => {
+                    println!(
+                        "[world] Got authentication from UCS when they are already authenticated"
+                    )
+                }
+                _ => println!(
+                    "[world] Unknown ServerOPcode from UCS {op:#06x}, size [{}]",
+                    data.len()
+                ),
+            },
+            _ => {}
+        }
+    }
+
+    /// One event from an IO task.
+    pub async fn on_event(&mut self, ev: Ev) {
+        match ev {
+            Ev::TcpOpen { id, peer, tx, kill } => {
+                self.conns.insert(
+                    id,
+                    Conn {
+                        tx,
+                        kill: Some(kill),
+                        ident: None,
+                        peer,
+                    },
+                );
+            }
+            Ev::TcpIdent { id, ident } => self.on_ident(id, ident).await,
+            Ev::TcpMsg { id, op, data } => self.on_msg(id, op, data).await,
+            Ev::TcpClosed { id } => self.on_closed(id).await,
+            Ev::LsUp { idx, tx, local_ip } => self.ls_connected(idx, tx, local_ip),
+            Ev::LsMsg { idx, op, data } => Box::pin(self.ls_message(idx, op, &data)).await,
+            Ev::LsDown { idx } => self.ls_down(idx),
+            Ev::Udp { addr, data } => self.udp_in(addr, &data),
+            Ev::Shutdown => {
+                println!("[world] Caught signal");
+                self.run = false;
+            }
+        }
+    }
+
+    /// loop_fn: the 32 ms process timer, in the C++ order.
+    pub async fn process(&mut self) {
+        self.clients_process().await;
+        self.guilds_process().await;
+        if self.parcel_prune_timer.check()
+            && self.rules.b("Parcel:EnableParcelMerchants")
+            && self.rules.b("Parcel:EnablePruning")
+        {
+            self.zones_send_booted(ops::ParcelPrune, &[]);
+            self.db.purge_character_parcels(&self.rules).await;
+        }
+        if self.purge_instance_timer.check() {
+            self.db.purge_expired_instances(&self.rules).await;
+            self.db.purge_deleted_data_buckets().await;
+            self.db.purge_timers().await;
+        }
+        if self.eqtime_timer.check()
+            && let Some(t) = self.worldclock.at(eq_db_repos::now())
+            && !self
+                .db
+                .save_time(t.minute, t.hour, t.day, t.month, t.year as u16)
+                .await
+        {
+            println!("[eqtime] Failed to save eqtime");
+        }
+        self.zones_process();
+        self.launchers_process();
+        self.lfp_process();
+        // AdventureManager, SharedTaskManager, DynamicZoneManager::Process: not ported
+        if self.interserver_timer.check() {
+            self.db.ping().await;
+        }
+        // separate EQ::Timers in the C++ (loginserver status every 15 s)
+        self.ls_process();
+    }
+}
+
+// ---- IO tasks ----
+
+/// ServertalkServer: accept, answer hellos, check the handshake key, pass identified messages on.
+pub async fn servertalk_server(listener: TcpListener, key: Vec<u8>, ev: UnboundedSender<Ev>) {
+    let mut next: ConnId = 1;
+    loop {
+        let Ok((s, peer)) = listener.accept().await else {
+            continue;
+        };
+        let id = next;
+        next += 1;
+        tokio::spawn(servertalk_conn(id, s, peer, key.clone(), ev.clone()));
+    }
+}
+
+async fn servertalk_conn(
+    id: ConnId,
+    s: TcpStream,
+    peer: SocketAddr,
+    key: Vec<u8>,
+    ev: UnboundedSender<Ev>,
+) {
+    let _ = s.set_nodelay(true);
+    let (mut rd, wr) = s.into_split();
+    let (tx, writer) = spawn_writer(wr);
+    let (kill_tx, mut kill_rx) = oneshot::channel();
+    if ev
+        .send(Ev::TcpOpen {
+            id,
+            peer,
+            tx: tx.clone(),
+            kill: kill_tx,
+        })
+        .is_err()
+    {
+        return;
+    }
+    let mut fr = FrameReader::default();
+    let mut identified = false;
+    let mut buf = vec![0u8; 65536];
+    'conn: loop {
+        let n = tokio::select! {
+            _ = &mut kill_rx => break,
+            r = rd.read(&mut buf) => match r {
+                Ok(0) | Err(_) => break,
+                Ok(n) => n,
+            },
+        };
+        let Ok(frames) = fr.push(&buf[..n]) else {
+            println!("[servertalk] oversized frame from {peer}, dropping the connection");
+            break;
+        };
+        for (kind, p) in frames {
+            match kind {
+                CLIENT_HELLO => {
+                    let _ = tx.send(server_hello());
+                }
+                CLIENT_HANDSHAKE | CLIENT_DOWNGRADE_HANDSHAKE => match check_handshake(&p, &key) {
+                    Handshake::Accepted(ident) => {
+                        // shortcut: a second handshake is ignored (the C++ only renames the
+                        // connection's identifier; it stays registered under the first one)
+                        if !identified {
+                            identified = true;
+                            let _ = ev.send(Ev::TcpIdent { id, ident });
+                        }
+                    }
+                    Handshake::Malformed => {
+                        println!(
+                            "[servertalk] Error parsing handshake from client, dropping connection."
+                        );
+                        break 'conn;
+                    }
+                    Handshake::BadCredentials => {
+                        println!(
+                            "[servertalk] Got incoming connection with invalid credentials during handshake, dropping connection."
+                        );
+                        break 'conn;
+                    }
+                },
+                MESSAGE if identified => {
+                    if let Some((op, d)) = parse_message(&p) {
+                        let _ = ev.send(Ev::TcpMsg {
+                            id,
+                            op,
+                            data: d.to_vec(),
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    writer.abort();
+    let _ = ev.send(Ev::TcpClosed { id });
+}
+
+/// ServertalkClient("World", "") to a loginserver: connect, handshake, reconnect every 100 ms.
+pub async fn ls_client(idx: usize, host: String, port: u16, ev: UnboundedSender<Ev>) {
+    let mut logged = false;
+    loop {
+        let s = match TcpStream::connect((host.as_str(), port)).await {
+            Ok(s) => s,
+            Err(_) => {
+                if !logged {
+                    println!(
+                        "[login] Error connecting to {host}:{port}, attempting to reconnect..."
+                    );
+                    logged = true;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                continue;
+            }
+        };
+        logged = false;
+        let local_ip = s
+            .local_addr()
+            .map(|a| a.ip().to_string())
+            .unwrap_or_default();
+        let (mut rd, wr) = s.into_split();
+        let (tx, writer) = spawn_writer(wr);
+        let hs = handshake("World", "");
+        let _ = tx.send(hs.clone());
+        if ev
+            .send(Ev::LsUp {
+                idx,
+                tx: tx.clone(),
+                local_ip: local_ip.clone(),
+            })
+            .is_err()
+        {
+            return;
+        }
+        let mut fr = FrameReader::default();
+        let mut buf = vec![0u8; 65536];
+        loop {
+            let n = match rd.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => n,
+            };
+            let Ok(frames) = fr.push(&buf[..n]) else {
+                break;
+            };
+            for (kind, p) in frames {
+                match kind {
+                    SERVER_HELLO => {
+                        let _ = tx.send(hs.clone());
+                        let _ = ev.send(Ev::LsUp {
+                            idx,
+                            tx: tx.clone(),
+                            local_ip: local_ip.clone(),
+                        });
+                    }
+                    MESSAGE => {
+                        if let Some((op, d)) = parse_message(&p) {
+                            let _ = ev.send(Ev::LsMsg {
+                                idx,
+                                op,
+                                data: d.to_vec(),
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        writer.abort();
+        println!("[login] Connection lost to {host}:{port}, attempting to reconnect...");
+        let _ = ev.send(Ev::LsDown { idx });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// The main loop: IO events as they come, the 32 ms process tick, the 60 Hz stream tick.
+pub async fn run(mut w: World, mut ev_rx: UnboundedReceiver<Ev>) -> World {
+    let mut process = tokio::time::interval(Duration::from_millis(32));
+    process.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut stream = tokio::time::interval(Duration::from_micros(16_667));
+    stream.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    while w.run {
+        tokio::select! {
+            Some(ev) = ev_rx.recv() => Box::pin(w.on_event(ev)).await,
+            _ = process.tick() => Box::pin(w.process()).await,
+            _ = stream.tick() => w.net_tick(),
+        }
+        w.net_pump();
+    }
+    println!("[world] World main loop completed");
+    println!("[world] Shutting down zone connections (if any)");
+    w.zones_kill_all();
+    w
+}

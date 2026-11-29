@@ -1,0 +1,9 @@
+[package]
+name = "eq-rof2"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "EQEmu's RoF2 client patch layer (common/patches/rof2.cpp): emu <-> RoF2 wire packet translation"
+publish = false
+
+[dependencies]

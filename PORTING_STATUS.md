@@ -107,7 +107,7 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 - An opcode with no `patch_RoF2.conf` line gets wire opcode 0, which is what the C++ stream sends.
 - Not ported: `RoF2::Register` / `Reload` (stream identification and opcode-file reload) and the opcode
   bypass. Those belong to the stream layer that world and zone will need.
-- Server forks: opcodes and handlers that a fork adds (BFEvolved's, for example) live in a private
+- Server forks: opcodes and handlers that a server fork adds live in that fork's own
   extension crate, which registers them through `eq_rof2::register`. None of them are in this crate.
 
 ### shared crates

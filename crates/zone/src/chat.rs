@@ -31,9 +31,9 @@ pub const CHAN_EMOTES: u8 = 22;
 const LANG_COMMON: u8 = 0;
 const LANG_UNKNOWN27: u8 = 27;
 const LANG_MAX: u8 = 100;
-/// AccountStatus::QuestTroupe / GMAdmin
-const STATUS_QUEST_TROUPE: i16 = 50;
-const STATUS_GM_ADMIN: i16 = 150;
+/// AccountStatus::QuestTroupe / GMAdmin (common/emu_constants.h)
+const STATUS_QUEST_TROUPE: i16 = 80;
+pub const STATUS_GM_ADMIN: i16 = 100;
 /// string ids (zone/string_ids.h)
 const WHOALL_NO_RESULTS: u32 = 5029;
 const QUEUED_TELL: u32 = 2458;
@@ -764,5 +764,12 @@ mod tests {
     fn clean_mob_name_like_strings_legacy() {
         assert_eq!(clean_mob_name(b"a_rat01"), b"a rat");
         assert_eq!(clean_mob_name(b"Soandso`s#1"), b"Soandso`s");
+    }
+
+    #[test]
+    fn account_status_like_emu_constants() {
+        // common/emu_constants.h AccountStatus
+        assert_eq!(STATUS_QUEST_TROUPE, 80);
+        assert_eq!(STATUS_GM_ADMIN, 100);
     }
 }

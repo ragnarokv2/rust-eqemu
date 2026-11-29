@@ -266,8 +266,7 @@ impl Server {
             self.on_disconnect(id, true).await;
             log!(Info, "Client linkdead: {}", self.name_of(id));
             let ld_ms = self.rules.i("Zone:ClientLinkdeadMS") as u32;
-            if admin > 150 {
-                // AccountStatus::GMAdmin
+            if admin > crate::chat::STATUS_GM_ADMIN {
                 return false;
             }
             let Some(c) = self.cl(id) else { return false };

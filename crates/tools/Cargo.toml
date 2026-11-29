@@ -1,0 +1,21 @@
+[package]
+name = "eqemu-tools"
+version = "0.1.0"
+edition = "2021"
+description = "Spike: Rust ports of EQEmu eqlaunch and shared_memory"
+publish = false
+
+[[bin]]
+name = "eqlaunch"
+path = "src/bin/eqlaunch.rs"
+
+[[bin]]
+name = "shared_memory"
+path = "src/bin/shared_memory.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["rt", "macros", "net", "time", "io-util", "signal"] }
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
+serde_json = "1"
+memmap2 = "0.9"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }

@@ -19,7 +19,7 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `common/repositories` | `crates/eq-db-repos` + generator `crates/eqdb-gen` | 223 tables generated |
 | `common/patches/rof2.cpp` | `crates/eq-rof2` | Ported (113 encoders, 70 decoders); matches the C++ on 3,506 recorded vectors; not live-tested |
 | `world.exe` | `crates/world` (`rust-world`) | Ported: servertalk hub, loginserver link, RoF2 character select/create/enter world; live-tested 2026-11-29 (RoF2 client logged in through rust-login + rust-world and entered a C++ zone) |
-| `zone.exe` | - | Not started |
+| `zone.exe` | `crates/zone` (`rust-zone`) | Core only: boot, zone-in, movement, camp, zoning, chat, /who all; no NPCs/items/spells; not live-tested |
 
 Shared libraries: `crates/eq-stream` (the EQ reliable-UDP client protocol), `crates/eq-servertalk`
 (the TCP link between the server programs) and `crates/eq-rof2` (RoF2 packet translation).
@@ -58,6 +58,7 @@ Stop the C++ program first: the Rust one binds the same ports. Run from the serv
 | `queryserv.exe` | `rust-queryserv.exe [server folder]` |
 | `world.exe` | `rust-world.exe [server folder]` |
 | `eqlaunch.exe <name>` | `eqlaunch.exe <launcher name>` |
+| `zone.exe [zone[:port] [launcher [instance]]]` | `rust-zone.exe [zone[:port] [launcher [instance]]]` (`dynamic_<x>` or nothing = sleep until world boots one) |
 | `shared_memory.exe` | `shared_memory.exe [items] [spells] [-hotfix=<name>] [--shared-dir=<path>]` |
 
 The binaries are in `target/release/`. Each crate's README has the details.

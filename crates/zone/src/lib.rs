@@ -1,0 +1,499 @@
+#![allow(non_upper_case_globals)]
+//! rust-zone: a port of EQEmu's zone server (zone/main.cpp and the core it drives).
+//!
+//! The C++ keeps its state in globals (`zone`, `entity_list`, `worldserver`, `database`, ...).
+//! Here they are the fields of [`Server`], and each C++ file's functions are an `impl Server`
+//! block in the module of the same name (worldserver.rs, zone_boot.rs, ...). Everything runs on
+//! one task, like the C++ event loop: the 32 ms process timer, the world and queryserv links and
+//! the client UDP socket are polled by one `select!`.
+
+pub mod chat;
+pub mod client;
+pub mod client_packet;
+pub mod client_process;
+pub mod config;
+pub mod content;
+pub mod db;
+pub mod entity;
+pub mod eqtime;
+#[cfg(test)]
+mod itest;
+#[cfg(test)]
+mod itest_client;
+pub mod net;
+pub mod pod;
+#[rustfmt::skip]
+pub mod rule_defaults;
+pub mod rules;
+pub mod servertalk;
+pub mod strings;
+#[rustfmt::skip]
+#[allow(clippy::all)]
+pub mod structs;
+pub mod timer;
+pub mod worldserver;
+pub mod zone;
+pub mod zone_boot;
+pub mod zone_store;
+pub mod zonedb;
+pub mod zoning;
+
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+
+use crate::config::Config;
+use crate::content::WorldContent;
+use crate::db::Db;
+use crate::entity::EntityList;
+use crate::net::Net;
+use crate::rules::Rules;
+use crate::servertalk::{Link, LinkEvent};
+use crate::zone::Zone;
+use crate::zone_store::ZoneStore;
+use crate::zonedb::Spells;
+
+/// LogInfo/LogError/...: one line on stdout, `[Category] message`.
+#[macro_export]
+macro_rules! log {
+    ($cat:ident, $($a:tt)*) => {
+        println!("[{}] {}", stringify!($cat), format!($($a)*))
+    };
+}
+
+/// `std::time(nullptr)`
+pub fn unix_now() -> i64 {
+    eq_db_repos::now()
+}
+
+pub type Events = UnboundedSender<(&'static str, LinkEvent)>;
+
+/// The zone process: the C++ globals.
+pub struct Server {
+    pub cfg: Config,
+    pub db: Db,
+    pub rules: Rules,
+    pub vars: HashMap<String, String>,
+    pub store: ZoneStore,
+    pub content: WorldContent,
+    pub world: Link,
+    /// WorldServer::m_launcherName / m_launchedName
+    pub launcher_name: String,
+    pub launched_name: String,
+    pub qs: Link,
+    pub qs_started: bool,
+    pub zone: Option<Zone>,
+    pub numclients: u32,
+    pub events: Events,
+    pub running: bool,
+    pub world_was_connected: bool,
+    pub deferred: Vec<worldserver::Deferred>,
+    pub entity: EntityList,
+    /// the EQStreamManager, opened once the zone port is known
+    pub net: Option<Net>,
+    pub spells: Spells,
+    /// WorldServer::oocmuted
+    pub ooc_muted: bool,
+    pub udp_tx: UnboundedSender<(std::net::SocketAddr, Vec<u8>)>,
+    pub udp_rx: Option<UnboundedReceiver<(std::net::SocketAddr, Vec<u8>)>>,
+}
+
+impl Server {
+    pub fn new(cfg: Config, db: Db, events: Events) -> Server {
+        let (udp_tx, udp_rx) = unbounded_channel();
+        Server {
+            cfg,
+            db,
+            rules: Rules::default(),
+            vars: HashMap::new(),
+            store: ZoneStore::default(),
+            content: WorldContent::default(),
+            world: Link::default(),
+            launcher_name: String::new(),
+            launched_name: String::new(),
+            qs: Link::default(),
+            qs_started: false,
+            zone: None,
+            numclients: 0,
+            events,
+            running: true,
+            world_was_connected: false,
+            deferred: vec![],
+            entity: EntityList::default(),
+            net: None,
+            spells: Spells::default(),
+            ooc_muted: false,
+            udp_tx,
+            udp_rx: Some(udp_rx),
+        }
+    }
+
+    /// is_zone_loaded
+    pub fn is_zone_loaded(&self) -> bool {
+        self.zone.is_some()
+    }
+
+    /// Database::GetVariable (the varcache is keyed lower case).
+    pub fn variable(&self, name: &str) -> Option<&str> {
+        if name.is_empty() {
+            return None;
+        }
+        self.vars.get(&name.to_lowercase()).map(|s| s.as_str())
+    }
+
+    /// WorldServer::Connect
+    pub fn connect_world(&self) {
+        tokio::spawn(servertalk::run_link(
+            "world",
+            self.cfg.world_ip.clone(),
+            self.cfg.world_tcp_port,
+            "Zone",
+            self.cfg.shared_key.clone(),
+            self.events.clone(),
+        ));
+    }
+
+    /// QueryServ::CheckForConnectState: connect once when Logging:PlayerEventsQSProcess is on.
+    /// shortcut: turning the rule off at runtime does not drop an open queryserv link (rules are
+    /// not reloaded at runtime in this port yet).
+    pub fn qs_check_for_connect_state(&mut self) {
+        if self.rules.b("Logging:PlayerEventsQSProcess") && !self.qs_started {
+            self.qs_started = true;
+            log!(Info, "Starting QueryServ connection");
+            log!(
+                Info,
+                "New Query Server connection to [{}:{}]",
+                self.cfg.qs_host,
+                self.cfg.qs_port
+            );
+            tokio::spawn(servertalk::run_link(
+                "queryserv",
+                self.cfg.qs_host.clone(),
+                self.cfg.qs_port,
+                "Zone",
+                self.cfg.shared_key.clone(),
+                self.events.clone(),
+            ));
+        }
+    }
+
+    /// QueryServ::HandleMessage
+    pub fn qs_handle_message(&mut self, op: u16, d: &[u8]) {
+        match op {
+            servertalk::OP_SEND_PLAYER_EVENT_SETTINGS => {
+                // shortcut: the cereal PlayerEventLogSettings list is not decoded (player event
+                // logging is not ported yet); the C++ loads it into PlayerEventLogs.
+                log!(
+                    Info,
+                    "PlayerEventLogSettings from queryserv ({} bytes) not ported; ignored",
+                    d.len()
+                );
+            }
+            _ => log!(Info, "Unknown ServerOP Received [{op}]"),
+        }
+    }
+
+    pub fn on_link_event(&mut self, name: &str, e: LinkEvent) {
+        match name {
+            "world" => {
+                self.world.on_event(&e);
+                match e {
+                    LinkEvent::Connected(_) => self.world_on_connected(),
+                    LinkEvent::Message(op, d) => self.world_handle_message(op, &d),
+                    LinkEvent::Disconnected => {}
+                }
+            }
+            _ => {
+                self.qs.on_event(&e);
+                match e {
+                    LinkEvent::Connected(_) => log!(
+                        Info,
+                        "Query Server connection established to [{}] [{}]",
+                        self.cfg.qs_host,
+                        self.cfg.qs_port
+                    ),
+                    LinkEvent::Message(op, d) => self.qs_handle_message(op, &d),
+                    LinkEvent::Disconnected => {}
+                }
+            }
+        }
+    }
+
+    /// The body of main.cpp's 32 ms loop_fn.
+    pub async fn process(&mut self) {
+        self.open_net().await;
+        // stream_identifier.Process / PopIdentified: a Client per identified stream
+        let identified = match self.net.as_mut() {
+            Some(n) => {
+                n.identify();
+                std::mem::take(&mut n.identified)
+            }
+            None => vec![],
+        };
+        for addr in identified {
+            let ip = net::cpp_ip(&addr);
+            log!(Info, "New client from [{}]:[{}]", addr.ip(), addr.port());
+            let c = client::Client::new(addr, ip, &self.rules);
+            self.entity.add_client(c);
+            self.numclients += 1;
+        }
+        if self.world.connected() {
+            self.world_was_connected = true;
+        } else if self.world_was_connected && self.is_zone_loaded() {
+            for c in self.entity.clients.values_mut() {
+                c.channel_message_send(
+                    None,
+                    None,
+                    chat::CHAN_BROADCAST,
+                    0,
+                    100,
+                    b"WARNING: World server connection lost",
+                );
+            }
+            self.world_was_connected = false;
+        }
+        if self.is_zone_loaded() {
+            self.process_clients().await;
+            if !self.zone_process().await {
+                self.zone_shutdown(false).await;
+            }
+        }
+        self.qs_check_for_connect_state();
+        self.pump_all();
+        if let Some(n) = self.net.as_mut() {
+            n.flush();
+        }
+    }
+
+    /// The EQStreamManager is created on the first loop pass that has a zone port.
+    pub async fn open_net(&mut self) {
+        if self.net.is_some() || self.cfg.zone_port == 0 {
+            return;
+        }
+        log!(
+            Info,
+            "Starting EQ Network server on port [{}]",
+            self.cfg.zone_port
+        );
+        let sock = match tokio::net::UdpSocket::bind(("0.0.0.0", self.cfg.zone_port)).await {
+            Ok(s) => s,
+            Err(e) => {
+                log!(
+                    Error,
+                    "Unable to bind UDP port [{}]: {e}",
+                    self.cfg.zone_port
+                );
+                self.cfg.zone_port = 0;
+                return;
+            }
+        };
+        let r = &self.rules;
+        let opts = eq_stream::Opts {
+            resend_delay_ms: r.i("Network:ResendDelayBaseMS") as f64,
+            resend_delay_factor: r.r("Network:ResendDelayFactor") as f64,
+            resend_delay_min: r.i("Network:ResendDelayMinMS").max(0) as u64,
+            resend_delay_max: r.i("Network:ResendDelayMaxMS").max(0) as u64,
+            encode_passes: if r.b("Network:CompressZoneStream") {
+                [eq_stream::ENCODE_COMPRESSION, eq_stream::ENCODE_NONE]
+            } else {
+                [eq_stream::ENCODE_NONE; 2]
+            },
+            ..eq_stream::Opts::default()
+        };
+        let ops = match std::fs::read_to_string(self.cfg.rof2_opcodes_path()) {
+            Ok(t) => eq_rof2::OpcodeMap::parse(&t),
+            Err(e) => {
+                log!(
+                    Netcode,
+                    "[OPCODES] Error loading opcodes file [{}] ({e}); using eq-rof2's patch_RoF2.conf",
+                    self.cfg.rof2_opcodes_path().display()
+                );
+                eq_rof2::OpcodeMap::parse(include_str!("../../eq-rof2/data/patch_RoF2.conf"))
+            }
+        };
+        let net = Net::new(sock, opts, ops);
+        let sock = net.sock.clone();
+        let tx = self.udp_tx.clone();
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 65536];
+            loop {
+                match sock.recv_from(&mut buf).await {
+                    Ok((n, a)) => {
+                        if tx.send((a, buf[..n].to_vec())).is_err() {
+                            return;
+                        }
+                    }
+                    // Windows reports an ICMP port unreachable as an error on the next recv
+                    Err(_) => continue,
+                }
+            }
+        });
+        self.net = Some(net);
+    }
+}
+
+/// Startup as main.cpp: config, database, rules, zone store, then the world link and the loop.
+/// `args` are the command line arguments after the program name.
+pub async fn run(args: Vec<String>, cfg_path: &std::path::Path) -> i32 {
+    log!(Info, "Loading server configuration");
+    let mut cfg = match Config::load(cfg_path) {
+        Ok(c) => c,
+        Err(e) => {
+            log!(Error, "Loading server configuration failed: {e}");
+            return 1;
+        }
+    };
+    let (zone_name, instance_id, launcher, launched, port) = parse_args(&args);
+    if let Some(p) = port {
+        cfg.zone_port = p;
+    }
+    let db = Db::connect(&cfg.db);
+    if let Some(c) = &cfg.content_db {
+        // shortcut: no separate content database (multi-tenancy) yet; content is read from `database`
+        log!(
+            Warning,
+            "content_database [{}] is not supported yet; reading content from [{}]",
+            c.name,
+            cfg.db.name
+        );
+    }
+    log!(Info, "Connecting to MySQL");
+    if let Err(e) = db.conn().await {
+        log!(Error, "Cannot continue without a database connection: {e}");
+        return 1;
+    }
+    let (tx, rx) = unbounded_channel();
+    let mut s = Server::new(cfg, db, tx);
+    s.launcher_name = launcher;
+    s.launched_name = launched;
+    if !s.startup().await {
+        return 1;
+    }
+    serve(s, rx, zone_name, instance_id).await
+}
+
+/// main.cpp's argument handling: `[zone[:port] [launcher [instance]]]`; a "dynamic_" name or no
+/// name means sleep until world boots a zone. Returns (zone, instance, launcher, launched, port).
+pub fn parse_args(args: &[String]) -> (String, u32, String, String, Option<u16>) {
+    let mut instance_id = 0;
+    let mut launcher = "NONE".to_string();
+    if args.is_empty() {
+        return (".".into(), 0, launcher, ".".into(), None);
+    }
+    if args.len() >= 2 {
+        launcher = args[1].clone();
+    }
+    if args.len() >= 3 {
+        instance_id = strings::to_int(&args[2]) as u32;
+    }
+    let mut parts = args[0].split(':');
+    let z_name = parts.next().unwrap_or("").to_string();
+    let port = parts.next().map(|p| strings::to_int(p) as u16);
+    let zone = if z_name.starts_with("dynamic_") {
+        ".".to_string()
+    } else {
+        z_name.clone()
+    };
+    (zone, instance_id, launcher, z_name, port)
+}
+
+/// The event loop (EQ::EventLoop with the 32 ms process timer).
+pub async fn serve(
+    mut s: Server,
+    mut rx: UnboundedReceiver<(&'static str, LinkEvent)>,
+    zone_name: String,
+    instance_id: u32,
+) -> i32 {
+    s.qs_check_for_connect_state();
+    s.connect_world();
+    if zone_name.is_empty() || zone_name == "." {
+        log!(Info, "Entering sleep mode");
+    } else {
+        let id = s.store.zone_id(&zone_name);
+        if !s.zone_bootup(id, instance_id, true).await {
+            log!(Error, "Zone Bootup failed :: Zone::Bootup");
+        }
+    }
+    let start = Instant::now();
+    let mut tick = tokio::time::interval(Duration::from_millis(32));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // DaybreakConnectionManager's update timer (tic_rate_hertz 60): connection ticks, resends
+    let mut stream_tick = tokio::time::interval(Duration::from_micros(16_667));
+    stream_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let Some(mut udp_rx) = s.udp_rx.take() else {
+        return 1;
+    };
+    while s.running {
+        tokio::select! {
+            _ = tick.tick() => {
+                timer::set_current_time(start);
+                s.process().await;
+            }
+            _ = stream_tick.tick() => {
+                if let Some(n) = s.net.as_mut() {
+                    n.tick();
+                }
+            }
+            Some((a, d)) = udp_rx.recv() => {
+                if let Some(n) = s.net.as_mut() {
+                    n.on_udp(a, &d);
+                }
+            }
+            Some((name, e)) = rx.recv() => {
+                s.on_link_event(name, e);
+                s.run_deferred().await;
+            }
+            _ = tokio::signal::ctrl_c() => {
+                log!(Info, "Recieved signal: [2]");
+                s.running = false;
+            }
+        }
+    }
+    if s.is_zone_loaded() {
+        s.zone_shutdown(true).await;
+    }
+    log!(Info, "Proper zone shutdown complete.");
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn a(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn command_line_like_main_cpp() {
+        assert_eq!(
+            parse_args(&[]),
+            (".".into(), 0, "NONE".into(), ".".into(), None)
+        );
+        assert_eq!(
+            parse_args(&a(&["dynamic_01"])),
+            (".".into(), 0, "NONE".into(), "dynamic_01".into(), None)
+        );
+        assert_eq!(
+            parse_args(&a(&["qeynos2:7005", "zone"])),
+            (
+                "qeynos2".into(),
+                0,
+                "zone".into(),
+                "qeynos2".into(),
+                Some(7005)
+            )
+        );
+        assert_eq!(
+            parse_args(&a(&["dynamic_rust", "launcherx", "12"])),
+            (
+                ".".into(),
+                12,
+                "launcherx".into(),
+                "dynamic_rust".into(),
+                None
+            )
+        );
+    }
+}

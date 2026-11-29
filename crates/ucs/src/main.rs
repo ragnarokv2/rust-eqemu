@@ -282,6 +282,7 @@ pub async fn serve(sock: UdpSocket, mut ucs: Ucs, ops: Opcodes, world: World) {
         max_fragment_total: 64 * 1024,
         // ucs leaves outgoing_data_rate at the manager default
         outgoing_data_rate: 0.0,
+        ..proto::Opts::default()
     };
     let sock = Arc::new(sock);
     let (tx, mut udp_rx) = mpsc::unbounded_channel::<(SocketAddr, Vec<u8>)>();

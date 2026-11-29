@@ -1,0 +1,472 @@
+//! zone/worldserver.cpp: what zone tells world when the link comes up, and the world messages
+//! this port handles. Messages the C++ reads without a size check are dropped here when shorter
+//! than their struct (the C++ reads past the buffer).
+
+use crate::pod::{self, strn0cpy};
+use crate::servertalk::*;
+use crate::structs::emu::*;
+use crate::{Server, log};
+
+/// `Chat::` colours used here (common/eq_constants.h)
+pub mod chat {
+    pub const WHITE: u32 = 0;
+    pub const RED: u32 = 13;
+    pub const YELLOW: u32 = 15;
+    pub const EMOTE: u32 = 263;
+    pub const SHOUT: u32 = 262;
+    pub const DEFAULT_TEXT: u32 = 273;
+    pub const ECHO_TELL: u32 = 308;
+}
+
+/// The compile_time sent in ServerOP_LSZoneBoot (`LAST_MODIFIED` = `__TIMESTAMP__` in the C++).
+const COMPILE_TIME: &str = concat!("rust-zone ", env!("CARGO_PKG_VERSION"));
+
+impl Server {
+    /// WorldServer::OnConnected
+    pub fn world_on_connected(&mut self) {
+        let mut ln: LaunchName_Struct = pod::zeroed();
+        strn0cpy(&mut ln.launcher_name, self.launcher_name.as_bytes());
+        strn0cpy(&mut ln.zone_name, self.launched_name.as_bytes());
+        self.world.send(OP_SET_LAUNCH_NAME, pod::bytes(&ln));
+
+        let mut sci: ServerConnectInfo = pod::zeroed();
+        sci.port = self.cfg.zone_port;
+        if !self.cfg.world_address.is_empty() {
+            strn0cpy(&mut sci.address, self.cfg.world_address.as_bytes());
+        }
+        if !self.cfg.local_address.is_empty() {
+            strn0cpy(&mut sci.local_address, self.cfg.local_address.as_bytes());
+        }
+        sci.process_id = std::process::id();
+        self.world.send(OP_SET_CONNECT_INFO, pod::bytes(&sci));
+
+        if let Some(z) = &self.zone {
+            let (id, inst, desc) = (z.zone_id, z.instance_id, z.description());
+            self.set_zone_data(id, inst);
+            self.update_who_all(true);
+            self.send_emote_message(None, 0, chat::YELLOW, &format!("Zone Connected | {desc}"));
+            self.get_time_sync();
+        } else {
+            self.set_zone_data(0, 0);
+        }
+
+        let mut zb: ZoneBoot_Struct = pod::zeroed();
+        strn0cpy(&mut zb.compile_time, COMPILE_TIME.as_bytes());
+        self.world.send(OP_LS_ZONE_BOOT, pod::bytes(&zb));
+    }
+
+    /// WorldServer::SendEmoteMessage(to, guilddbid, minstatus = Player, type, message).
+    /// Without a world link and no `to`, the C++ shows it to this zone's clients instead.
+    pub fn send_emote_message(
+        &mut self,
+        to: Option<&[u8]>,
+        guilddbid: u32,
+        typ: u32,
+        msg: &str,
+    ) -> bool {
+        // vsnprintf into a 4096 byte buffer
+        let mut m = eq_db_repos::latin1_encode(msg);
+        m.truncate(4095);
+        if !self.world.connected() && to.is_none() {
+            self.message_status(guilddbid, 0, typ, &m);
+            return false;
+        }
+        let mut sem: ServerEmoteMessage_Struct = pod::zeroed();
+        sem.r#type = typ;
+        if let Some(t) = to {
+            strn0cpy(&mut sem.to, t);
+        }
+        sem.guilddbid = guilddbid;
+        sem.minstatus = 0;
+        let mut b = pod::to_vec(&sem);
+        // message[0] is the flexible tail: sizeof(struct) + strlen + 1
+        b.truncate(core::mem::offset_of!(ServerEmoteMessage_Struct, message));
+        b.extend_from_slice(&m);
+        b.push(0);
+        let want = size_of::<ServerEmoteMessage_Struct>() + m.len() + 1;
+        b.resize(want, 0);
+        self.world.send(OP_EMOTE_MESSAGE, &b)
+    }
+
+    /// WorldServer::HandleMessage
+    pub fn world_handle_message(&mut self, op: u16, d: &[u8]) {
+        match op {
+            0 | OP_KEEP_ALIVE => {}
+            OP_SET_CONNECT_INFO => {
+                let Some(sci) = exact::<ServerConnectInfo>(d) else {
+                    return;
+                };
+                if sci.port == 0 {
+                    log!(
+                        Error,
+                        "World did not have a port to assign from this server, the port range was not large enough."
+                    );
+                    self.running = false;
+                } else {
+                    log!(Info, "World assigned Port [{}] for this zone", { sci.port });
+                    self.cfg.zone_port = sci.port;
+                }
+            }
+            OP_ACCEPT_WORLD_ENTRANCE => {
+                let Some(mut wtz) = exact::<WorldToZone_Struct>(d) else {
+                    return;
+                };
+                let Some(z) = &self.zone else { return };
+                wtz.response = if z.is_full(self.numclients) { -1 } else { 1 };
+                self.world.send(op, pod::bytes(&wtz));
+            }
+            OP_ZONE_TO_ZONE_REQUEST => self.world_zone_to_zone(d),
+            OP_SHUTDOWN_ALL => {
+                self.defer(Deferred::ShutdownAll);
+            }
+            OP_ZONE_SHUTDOWN => {
+                let Some(s) = exact::<ServerZoneStateChange_Struct>(d) else {
+                    log!(
+                        Error,
+                        "Wrong size on ServerOP_ZoneShutdown. Got: [{}] Expected: [{}]",
+                        d.len(),
+                        size_of::<ServerZoneStateChange_Struct>()
+                    );
+                    return;
+                };
+                match &self.zone {
+                    None => self.set_zone_data(0, 0),
+                    Some(z) => {
+                        let desc = z.description();
+                        self.send_emote_message(
+                            None,
+                            0,
+                            chat::YELLOW,
+                            &format!("Zone Shutdown | {desc}"),
+                        );
+                        log!(
+                            Info,
+                            "Zone shutdown by {}.",
+                            String::from_utf8_lossy(&pod::cstr(&s.admin_name))
+                        );
+                        self.defer(Deferred::ZoneShutdown);
+                    }
+                }
+            }
+            OP_ZONE_BOOTUP => {
+                let Some(s) = exact::<ServerZoneStateChange_Struct>(d) else {
+                    log!(
+                        Error,
+                        "Wrong size on ServerOP_ZoneShutdown. Got: [{}] Expected: [{}]",
+                        d.len(),
+                        size_of::<ServerZoneStateChange_Struct>()
+                    );
+                    return;
+                };
+                if let Some(z) = &self.zone {
+                    let (id, inst, desc) = (z.zone_id, z.instance_id, z.description());
+                    self.set_zone_data(id, inst);
+                    if s.zone_id != id {
+                        let admin = pod::cstr(&s.admin_name);
+                        self.send_emote_message(
+                            Some(&admin),
+                            0,
+                            chat::WHITE,
+                            &format!("Zone Bootup Failed | {desc} Already running"),
+                        );
+                    }
+                    return;
+                }
+                if s.admin_name[0] != 0 {
+                    log!(
+                        Info,
+                        "Zone bootup by {}.",
+                        String::from_utf8_lossy(&pod::cstr(&s.admin_name))
+                    );
+                }
+                self.defer(Deferred::Bootup {
+                    zone_id: s.zone_id,
+                    instance_id: s.instance_id as u32,
+                    is_static: s.is_static != 0,
+                    zone_server_id: Some(s.zone_server_id),
+                    auth: None,
+                });
+            }
+            OP_ZONE_INC_CLIENT => {
+                let Some(szic) = exact::<ServerZoneIncomingClient_Struct>(d) else {
+                    log!(
+                        Error,
+                        "Wrong size on ServerOP_ZoneIncClient. Got: {}, Expected: {}",
+                        d.len(),
+                        size_of::<ServerZoneIncomingClient_Struct>()
+                    );
+                    return;
+                };
+                if let Some(z) = &self.zone {
+                    let (id, inst) = (z.zone_id, z.instance_id);
+                    self.set_zone_data(id, inst);
+                    if szic.zoneid == id {
+                        self.defer(Deferred::KickLsid(
+                            szic.lsid,
+                            "Dropped by world CLE subsystem",
+                        ));
+                        if let Some(z) = self.zone.as_mut() {
+                            z.remove_auth_lsid(szic.lsid);
+                            z.add_auth(&szic);
+                        }
+                    }
+                } else {
+                    self.defer(Deferred::Bootup {
+                        zone_id: szic.zoneid,
+                        instance_id: szic.instanceid as u32,
+                        is_static: false,
+                        zone_server_id: None,
+                        auth: Some(Box::new(szic)),
+                    });
+                }
+            }
+            OP_DROP_CLIENT => {
+                let Some(drop) = exact::<ServerZoneDropClient_Struct>(d) else {
+                    return;
+                };
+                if let Some(z) = self.zone.as_mut() {
+                    z.remove_auth_lsid(drop.lsid);
+                    self.defer(Deferred::KickLsid(
+                        drop.lsid,
+                        "Dropped by world CLE subsystem",
+                    ));
+                }
+            }
+            OP_UPTIME => {
+                let Some(sus) = exact::<ServerUptime_Struct>(d) else {
+                    log!(
+                        Error,
+                        "Wrong size on ServerOP_Uptime. Got: {}, Expected: {}",
+                        d.len(),
+                        size_of::<ServerUptime_Struct>()
+                    );
+                    return;
+                };
+                let ms = crate::timer::current_time();
+                let admin = pod::cstr(&sus.adminname);
+                self.send_emote_message(
+                    Some(&admin),
+                    0,
+                    chat::WHITE,
+                    &format!(
+                        "Zoneserver {} | Uptime: {}",
+                        { sus.zoneserverid },
+                        milliseconds_to_time(ms)
+                    ),
+                );
+                // the C++ case has no break and falls into ServerOP_Petition (petitions are not ported)
+                log!(Info, "Got Server Requested Petition List Refresh");
+            }
+            OP_ZONE_REBOOT => log!(Info, "Got Server Requested Zone reboot"),
+            OP_SYNC_WORLD_TIME => self.world_sync_time(d),
+            OP_CHANGE_WID => {
+                let Some(b) = d.get(..8).filter(|_| d.len() == 8) else {
+                    log!(
+                        Error,
+                        "Wrong size on ServerChangeWID_Struct. Got: {}, Expected: 8",
+                        d.len()
+                    );
+                    return;
+                };
+                let charid = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+                let newwid = u32::from_le_bytes([b[4], b[5], b[6], b[7]]);
+                self.set_client_wid(charid, newwid);
+            }
+            OP_OOC_MUTE => {
+                // ServerOP_OOCMute (ServerOOCMute_Struct { bool is_muted; })
+                if let Some(&m) = d.first() {
+                    self.ooc_muted = m != 0;
+                }
+            }
+            OP_UCS_SERVER_STATUS_REPLY => {
+                let Some(u) = pod::read::<UCSServerStatus_Struct>(d) else {
+                    return;
+                };
+                if let Some(z) = self.zone.as_mut() {
+                    if z.set_ucs_server_available(u.available != 0, u.timestamp) {
+                        self.request_ucs_server_status();
+                    }
+                    log!(
+                        Info,
+                        "UCS Server is now [{}]",
+                        if u.available == 1 {
+                            "online"
+                        } else {
+                            "offline"
+                        }
+                    );
+                }
+            }
+            _ => self.world_handle_client_message(op, d),
+        }
+    }
+
+    /// ServerOP_ZoneToZoneRequest: a request for this zone (answer full/ok) or world's answer to
+    /// one of our clients zoning out.
+    fn world_zone_to_zone(&mut self, d: &[u8]) {
+        let Some(mut ztz) = exact::<ZoneToZone_Struct>(d) else {
+            return;
+        };
+        let Some(z) = &self.zone else { return };
+        if ztz.current_zone_id == z.zone_id && ztz.current_instance_id == z.instance_id {
+            self.defer(Deferred::ZoneToZoneReply(Box::new(ztz)));
+        } else {
+            ztz.response = if z.is_full(self.numclients) { -1 } else { 1 };
+            self.world.send(OP_ZONE_TO_ZONE_REQUEST, pod::bytes(&ztz));
+        }
+    }
+
+    /// ServerOP_SyncWorldTime
+    fn world_sync_time(&mut self, d: &[u8]) {
+        let Some(z) = self.zone.as_mut() else { return };
+        if z.is_zone_time_localized {
+            log!(
+                Info,
+                "Received request to sync time from world, but our time is localized currently"
+            );
+            return;
+        }
+        let Some(t) = pod::read::<eqTimeOfDay>(d) else {
+            return;
+        };
+        log!(Info, "[HandleMessage] Received Message SyncWorldTime");
+        z.zone_time
+            .set_current_eq_time_of_day(t.start_eqtime, t.start_realtime);
+        let now = crate::unix_now();
+        let tod = z
+            .zone_time
+            .get_current_eq_time_of_day(now)
+            .unwrap_or(pod::zeroed());
+        z.zone_has_current_time = true;
+        let h = tod.hour as i32;
+        log!(
+            Info,
+            "Time Broadcast Packet: EQTime [{:02}:{}{} {}]",
+            if (h - 1) % 12 == 0 { 12 } else { (h - 1) % 12 },
+            if tod.minute < 10 { "0" } else { "" },
+            tod.minute,
+            if h >= 13 { "pm" } else { "am" }
+        );
+        self.queue_clients_time_of_day(&tod);
+    }
+}
+
+/// `pack->size == sizeof(T)` then the struct.
+pub fn exact<T: pod::Pod>(d: &[u8]) -> Option<T> {
+    if d.len() != size_of::<T>() {
+        return None;
+    }
+    pod::read(d)
+}
+
+/// Strings::MillisecondsToTime (SecondsToTime(ms, true))
+pub fn milliseconds_to_time(ms: u32) -> String {
+    let duration = ms as i32;
+    if duration <= 0 {
+        return "Unknown".into();
+    }
+    if duration < 1000 {
+        return format!(
+            "{duration} Millisecond{}",
+            if duration != 1 { "s" } else { "" }
+        );
+    }
+    let mut t = (duration as f32 / 1000.0).ceil() as i32;
+    let days = t / 86400;
+    t %= 86400;
+    let hours = t / 3600;
+    t %= 3600;
+    let minutes = t / 60;
+    let seconds = t % 60;
+    let p: Vec<String> = [
+        (days, "Day"),
+        (hours, "Hour"),
+        (minutes, "Minute"),
+        (seconds, "Second"),
+    ]
+    .into_iter()
+    .filter(|(v, _)| *v != 0)
+    .map(|(v, n)| format!("{v} {n}{}", if v == 1 { "" } else { "s" }))
+    .collect();
+    match p.len() {
+        0 => "Unknown".into(),
+        1 => p[0].clone(),
+        2 => format!("{} and {}", p[0], p[1]),
+        n => format!("{}, and {}", p[..n - 1].join(", "), p[n - 1]),
+    }
+}
+
+/// Work a world message asks for that needs the database or touches the whole zone: the C++ does
+/// it inside HandleMessage; here it runs right after, on the same task, in the same order.
+pub enum Deferred {
+    Bootup {
+        zone_id: u32,
+        instance_id: u32,
+        is_static: bool,
+        zone_server_id: Option<u32>,
+        auth: Option<Box<ServerZoneIncomingClient_Struct>>,
+    },
+    ZoneShutdown,
+    ShutdownAll,
+    KickLsid(u32, &'static str),
+    ZoneToZoneReply(Box<ZoneToZone_Struct>),
+}
+
+impl Server {
+    pub fn defer(&mut self, d: Deferred) {
+        self.deferred.push(d);
+    }
+
+    pub async fn run_deferred(&mut self) {
+        while !self.deferred.is_empty() {
+            let d = self.deferred.remove(0);
+            match d {
+                Deferred::Bootup {
+                    zone_id,
+                    instance_id,
+                    is_static,
+                    zone_server_id,
+                    auth,
+                } => {
+                    let ok = self.zone_bootup(zone_id, instance_id, is_static).await;
+                    if let Some(z) = self.zone.as_mut() {
+                        if let Some(id) = zone_server_id {
+                            z.zone_server_id = id;
+                        }
+                        if ok && let Some(a) = auth {
+                            z.add_auth(&a);
+                        }
+                    }
+                }
+                Deferred::ZoneShutdown => self.zone_shutdown(false).await,
+                Deferred::ShutdownAll => {
+                    self.save_all().await;
+                    self.shutdown_process().await;
+                }
+                Deferred::KickLsid(lsid, why) => self.kick_and_save_lsid(lsid, why).await,
+                Deferred::ZoneToZoneReply(z) => self.zone_to_zone_reply(&z).await,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uptime_text_like_strings_cpp() {
+        // the cases of Strings::SecondsToTime(duration, true)
+        assert_eq!(milliseconds_to_time(0), "Unknown");
+        assert_eq!(milliseconds_to_time(1), "1 Millisecond");
+        assert_eq!(milliseconds_to_time(999), "999 Milliseconds");
+        assert_eq!(milliseconds_to_time(1001), "2 Seconds");
+        assert_eq!(milliseconds_to_time(61_000), "1 Minute and 1 Second");
+        assert_eq!(milliseconds_to_time(120_000), "2 Minutes");
+        assert_eq!(
+            milliseconds_to_time(90_061_000),
+            "1 Day, 1 Hour, 1 Minute, and 1 Second"
+        );
+        assert_eq!(milliseconds_to_time(86_460_000), "1 Day and 1 Minute");
+    }
+}

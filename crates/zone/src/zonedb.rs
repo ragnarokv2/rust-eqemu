@@ -1,0 +1,838 @@
+//! The character loads and saves of zone/zonedb.cpp (ZoneDatabase::LoadCharacter*, SaveCharacterData,
+//! SaveCharacterCurrency, SaveCharacterBinds), common/database.cpp (SetIngame) and
+//! common/shareddb.cpp (GetMailKey, GetSharedPlatinum, GetTotalTimeEntitledOnAccount), on the
+//! generated eq-db-repos tables. Every index the C++ takes from a row is bounds-checked here (the
+//! C++ writes past the arrays for a bad row).
+
+use std::collections::HashMap;
+
+use eq_db_repos::Repo;
+use eq_db_repos::tables::account::Account;
+use eq_db_repos::tables::character_bandolier::CharacterBandolier;
+use eq_db_repos::tables::character_bind::CharacterBind;
+use eq_db_repos::tables::character_currency::CharacterCurrency;
+use eq_db_repos::tables::character_data::CharacterData;
+use eq_db_repos::tables::character_languages::CharacterLanguages;
+use eq_db_repos::tables::character_leadership_abilities::CharacterLeadershipAbilities;
+use eq_db_repos::tables::character_material::CharacterMaterial;
+use eq_db_repos::tables::character_memmed_spells::CharacterMemmedSpells;
+use eq_db_repos::tables::character_potionbelt::CharacterPotionbelt;
+use eq_db_repos::tables::character_skills::CharacterSkills;
+use eq_db_repos::tables::character_spells::CharacterSpells;
+use eq_db_repos::tables::zone_flags::ZoneFlags;
+use eq_db_repos::{latin1_encode, now};
+
+use crate::db::{Db, R, cell, ok};
+use crate::pod::{strcpy, strn0cpy};
+use crate::rules::Rules;
+use crate::structs::emu::{ExtendedProfile_Struct, PlayerProfile_Struct};
+use crate::{log, strings};
+
+/// EQ::spells::SPELL_GEM_COUNT, SPELLBOOK_SIZE, MAX_PP_SKILL, MAX_PP_LANGUAGE,
+/// EQ::profile::BANDOLIERS_SIZE / BANDOLIER_ITEM_COUNT / POTION_BELT_SIZE
+pub const SPELL_GEM_COUNT: usize = 12;
+pub const SPELLBOOK_SIZE: usize = 720;
+pub const MAX_PP_SKILL: usize = 100;
+pub const MAX_PP_LANGUAGE: usize = 28;
+pub const BANDOLIERS_SIZE: usize = 20;
+pub const BANDOLIER_ITEM_COUNT: usize = 4;
+pub const POTION_BELT_SIZE: usize = 5;
+
+/// IsValidSpell: SPDAT_RECORDS and which ids have a player_1 (the spells shared memory's data).
+/// shortcut: read from spells_new instead of the spells shared memory file (the file is built
+/// from that table); upgrade when the zone maps shared memory for items/spells.
+#[derive(Default, Clone)]
+pub struct Spells {
+    pub records: u32,
+    pub valid: Vec<bool>,
+}
+
+impl Spells {
+    pub async fn load(db: &Db) -> Spells {
+        let max = db
+            .raw(&format!("SELECT MAX(id) FROM {}", db.t("spells_new")))
+            .await;
+        let records = max
+            .first()
+            .and_then(|r| cell(r, 0))
+            .map_or(0, |v| strings::to_unsigned_int(&v).wrapping_add(1));
+        let rows = db
+            .raw(&format!(
+                "SELECT id FROM {} WHERE player_1 IS NOT NULL AND player_1 <> ''",
+                db.t("spells_new")
+            ))
+            .await;
+        let mut valid = vec![false; records as usize];
+        for r in rows {
+            let id = cell(&r, 0).map_or(0, |v| strings::to_unsigned_int(&v)) as usize;
+            if let Some(v) = valid.get_mut(id) {
+                *v = true;
+            }
+        }
+        log!(Info, "Loaded [{records}] spell records");
+        Spells { records, valid }
+    }
+
+    /// IsValidSpell
+    pub fn is_valid(&self, id: u32) -> bool {
+        self.records > 0
+            && id >= 2
+            && id != u32::MAX
+            && id < self.records
+            && self.valid.get(id as usize).copied().unwrap_or(false)
+    }
+}
+
+/// GetPlayerClassBit
+pub fn player_class_bit(class_id: u32) -> u32 {
+    if (1..=16).contains(&class_id) {
+        1 << (class_id - 1)
+    } else {
+        0
+    }
+}
+
+fn set_name(dst: &mut [i8], s: &str) {
+    strcpy(dst, &latin1_encode(s));
+}
+
+/// What OP_ZoneEntry loads besides the profile.
+#[derive(Default, Clone, Debug)]
+pub struct AccountInfo {
+    pub found: bool,
+    pub name: Vec<u8>,
+    pub ls_id: Vec<u8>,
+    pub status: i16,
+    pub lsaccount_id: u32,
+    pub gmspeed: bool,
+    pub revoked: bool,
+    pub hideme: bool,
+    pub time_creation: u32,
+    pub invulnerable: bool,
+    pub flymode: u8,
+    pub karma: u32,
+}
+
+/// The custom select of Handle_Connect_OP_ZoneEntry (character_data LEFT JOIN guild_members).
+#[derive(Default, Clone, Debug)]
+pub struct ZoneEntryRow {
+    pub lfp: i32,
+    pub lfg: i32,
+    pub first_login: Option<u32>,
+    pub guild: Option<(u32, Option<i32>, Option<bool>)>,
+    pub exp_enabled: bool,
+    pub extra_haste: i32,
+    pub illusion_block: bool,
+    pub ingame: Option<bool>,
+}
+
+impl Db {
+    fn rp<T: eq_db_repos::Entity>(&self) -> Repo<T> {
+        self.repo::<T>()
+    }
+
+    /// AccountRepository::FindOne for OP_ZoneEntry.
+    pub async fn load_account(&self, account_id: u32) -> AccountInfo {
+        let r: R<Account> = async {
+            let mut c = self.conn().await?;
+            self.rp::<Account>()
+                .find_one(&mut c, account_id as i32)
+                .await
+        }
+        .await;
+        let a = ok(r, "AccountRepository::FindOne");
+        AccountInfo {
+            found: a.id > 0,
+            name: latin1_encode(&a.name),
+            ls_id: latin1_encode(&a.ls_id),
+            status: a.status as i16,
+            lsaccount_id: a.lsaccount_id,
+            gmspeed: a.gmspeed != 0,
+            revoked: a.revoked != 0,
+            hideme: a.hideme != 0,
+            time_creation: a.time_creation,
+            invulnerable: a.invulnerable != 0,
+            flymode: a.flymode as u8,
+            karma: a.karma,
+        }
+    }
+
+    pub async fn zone_entry_row(&self, cid: u32) -> Vec<ZoneEntryRow> {
+        let sql = format!(
+            "SELECT `lfp`, `lfg`, `xtargets`, `first_login`, `guild_id`, `rank`, `exp_enabled`, `tribute_enable`, `extra_haste`, `illusion_block`, `ingame` FROM `{}` LEFT JOIN `{}` ON `id` = `char_id` WHERE `id` = {cid}",
+            self.t("character_data"),
+            self.t("guild_members")
+        );
+        self.raw(&sql)
+            .await
+            .iter()
+            .map(|row| {
+                let s = |i| cell(row, i);
+                let guild = s(4).filter(|g| strings::to_int(g) > 0).map(|g| {
+                    (
+                        strings::to_int(&g) as u32,
+                        s(5).map(|v| strings::to_int(&v)),
+                        s(7).map(|v| strings::to_bool(&v)),
+                    )
+                });
+                ZoneEntryRow {
+                    lfp: s(0).map_or(0, |v| strings::to_int(&v)),
+                    lfg: s(1).map_or(0, |v| strings::to_int(&v)),
+                    first_login: s(3).map(|v| strings::to_unsigned_int(&v)),
+                    guild,
+                    // Strings::ToBool(nullptr) would crash the C++; a NULL is false here
+                    exp_enabled: s(6).is_some_and(|v| strings::to_bool(&v)),
+                    extra_haste: s(8).map_or(0, |v| strings::to_int(&v)),
+                    illusion_block: s(9).is_some_and(|v| strings::to_bool(&v)),
+                    ingame: s(10).map(|v| strings::to_bool(&v)),
+                }
+            })
+            .collect()
+    }
+
+    /// Database::SetIngame: FindOne, set ingame, UpdateOne.
+    pub async fn set_ingame(&self, cid: u32, ingame: u8) {
+        let r: R<()> = async {
+            let mut c = self.conn().await?;
+            let repo = self.rp::<CharacterData>();
+            let mut e = repo.find_one(&mut c, cid).await?;
+            e.ingame = ingame;
+            repo.update_one(&mut c, &e).await?;
+            Ok(())
+        }
+        .await;
+        ok(r, "SetIngame");
+    }
+
+    /// SharedDatabase::GetSharedPlatinum
+    pub async fn shared_platinum(&self, account_id: u32) -> i32 {
+        let rows = self
+            .raw(&format!(
+                "SELECT sharedplat FROM {} WHERE id = {account_id}",
+                self.t("account")
+            ))
+            .await;
+        rows.first()
+            .and_then(|r| cell(r, 0))
+            .map_or(0, |v| strings::to_int(&v))
+    }
+
+    /// SharedDatabase::GetMailKey: (mail_key, mail_key_full). The C++ substr(8) throws on a key
+    /// shorter than 8; that gives an empty short key here.
+    pub async fn mail_key(&self, cid: u32) -> (String, String) {
+        let rows = self
+            .raw(&format!(
+                "SELECT `mailkey` FROM `{}` WHERE `id`='{cid}' LIMIT 1",
+                self.t("character_data")
+            ))
+            .await;
+        let Some(full) = rows.first().and_then(|r| cell(r, 0)) else {
+            return Default::default();
+        };
+        (full.get(8..).unwrap_or("").to_string(), full)
+    }
+
+    /// SharedDatabase::GetTotalTimeEntitledOnAccount (sum of time_played, wrapping as uint32)
+    pub async fn time_entitled_on_account(&self, account_id: u32) -> u32 {
+        self.raw(&format!(
+            "SELECT `time_played` FROM `{}` WHERE `account_id` = {account_id}",
+            self.t("character_data")
+        ))
+        .await
+        .iter()
+        .map(|r| cell(r, 0).map_or(0, |v| strings::to_unsigned_int(&v)))
+        .fold(0u32, |a, b| a.wrapping_add(b))
+    }
+
+    /// Item names for the bandolier and potion belt (database.GetItem(id)->Name).
+    /// shortcut: read from the items table instead of the items shared memory.
+    pub async fn item_names(&self, ids: &[u32]) -> HashMap<u32, Vec<u8>> {
+        if ids.is_empty() {
+            return HashMap::new();
+        }
+        let list: Vec<String> = ids.iter().map(|i| i.to_string()).collect();
+        self.raw(&format!(
+            "SELECT id, Name FROM {} WHERE id IN ({})",
+            self.t("items"),
+            list.join(",")
+        ))
+        .await
+        .iter()
+        .filter_map(|r| {
+            let id = strings::to_unsigned_int(&cell(r, 0)?);
+            Some((id, latin1_encode(&cell(r, 1).unwrap_or_default())))
+        })
+        .collect()
+    }
+
+    /// Client::LoadZoneFlags
+    pub async fn zone_flags(&self, cid: u32) -> Vec<u32> {
+        let r: R<Vec<ZoneFlags>> = async {
+            let mut c = self.conn().await?;
+            self.rp::<ZoneFlags>()
+                .get_where(&mut c, &format!("`charID` = {cid}"))
+                .await
+        }
+        .await;
+        ok(r, "LoadZoneFlags")
+            .iter()
+            .map(|f| f.zoneID as u32)
+            .collect()
+    }
+
+    /// The character_data value of a data bucket for this character (Mob::GetBucket).
+    /// shortcut: only the character scope and the expiry check of DataBucket::GetData, no
+    /// bucket cache.
+    pub async fn character_bucket(&self, cid: u32, key: &str) -> String {
+        let rows = self
+            .raw(&format!(
+                "SELECT `value` FROM {} WHERE `key` = '{}' AND `character_id` = {cid} AND (`expires` = 0 OR `expires` > {}) LIMIT 1",
+                self.t("data_buckets"),
+                eq_db_repos::escape(key),
+                now()
+            ))
+            .await;
+        rows.first().and_then(|r| cell(r, 0)).unwrap_or_default()
+    }
+
+    /// ZoneDatabase::LoadCharacterData. False when there is no such character.
+    pub async fn load_character_data(
+        &self,
+        rules: &Rules,
+        cid: u32,
+        pp: &mut PlayerProfile_Struct,
+        epp: &mut ExtendedProfile_Struct,
+    ) -> bool {
+        let r: R<CharacterData> = async {
+            let mut c = self.conn().await?;
+            self.rp::<CharacterData>().find_one(&mut c, cid).await
+        }
+        .await;
+        let e = ok(r, "CharacterDataRepository::FindOne");
+        if e.id == 0 {
+            return false;
+        }
+        set_name(&mut pp.name, &e.name);
+        set_name(&mut pp.last_name, &e.last_name);
+        set_name(&mut pp.title, &e.title);
+        set_name(&mut pp.suffix, &e.suffix);
+        pp.gender = e.gender as u32;
+        pp.race = e.race as u32;
+        pp.class_ = e.class_ as u32;
+        pp.level = e.level;
+        pp.deity = e.deity;
+        pp.birthday = e.birthday;
+        pp.lastlogin = e.last_login;
+        pp.timePlayedMin = e.time_played;
+        pp.pvp = e.pvp_status;
+        pp.level2 = e.level2;
+        pp.anon = e.anon;
+        pp.gm = e.gm;
+        pp.intoxication = e.intoxication;
+        pp.haircolor = e.hair_color;
+        pp.beardcolor = e.beard_color;
+        pp.eyecolor1 = e.eye_color_1;
+        pp.eyecolor2 = e.eye_color_2;
+        pp.hairstyle = e.hair_style;
+        pp.beard = e.beard;
+        pp.ability_time_seconds = e.ability_time_seconds;
+        pp.ability_number = e.ability_number;
+        pp.ability_time_minutes = e.ability_time_minutes;
+        pp.ability_time_hours = e.ability_time_hours;
+        pp.exp = e.exp;
+        pp.points = e.points;
+        pp.mana = e.mana;
+        pp.cur_hp = e.cur_hp;
+        pp.STR = e.str;
+        pp.STA = e.sta;
+        pp.CHA = e.cha;
+        pp.DEX = e.dex;
+        pp.INT = e.int_;
+        pp.AGI = e.agi;
+        pp.WIS = e.wis;
+        pp.face = e.face as u8;
+        pp.y = e.y;
+        pp.x = e.x;
+        pp.z = e.z;
+        pp.heading = e.heading;
+        pp.pvp2 = e.pvp2;
+        pp.pvptype = e.pvp_type;
+        pp.autosplit = e.autosplit_enabled;
+        pp.zone_change_count = e.zone_change_count;
+        pp.drakkin_heritage = e.drakkin_heritage;
+        pp.drakkin_tattoo = e.drakkin_tattoo;
+        pp.drakkin_details = e.drakkin_details;
+        pp.toxicity = e.toxicity as i32;
+        pp.hunger_level = e.hunger_level as i32;
+        pp.thirst_level = e.thirst_level as i32;
+        pp.ability_up = e.ability_up;
+        pp.zone_id = e.zone_id as u16;
+        pp.zoneInstance = e.zone_instance as u16;
+        pp.leadAAActive = e.leadership_exp_on as u32;
+        pp.ldon_points_guk = e.ldon_points_guk as i32;
+        pp.ldon_points_mir = e.ldon_points_mir as i32;
+        pp.ldon_points_mmc = e.ldon_points_mmc as i32;
+        pp.ldon_points_ruj = e.ldon_points_ruj as i32;
+        pp.ldon_points_tak = e.ldon_points_tak as i32;
+        pp.ldon_points_available = e.ldon_points_available as i32;
+        pp.tribute_time_remaining = e.tribute_time_remaining;
+        pp.showhelm = e.show_helm;
+        pp.career_tribute_points = e.career_tribute_points;
+        pp.tribute_points = e.tribute_points;
+        pp.tribute_active = e.tribute_active;
+        pp.endurance = e.endurance;
+        pp.group_leadership_exp = e.group_leadership_exp;
+        pp.raid_leadership_exp = e.raid_leadership_exp;
+        pp.group_leadership_points = e.group_leadership_points;
+        pp.raid_leadership_points = e.raid_leadership_points;
+        pp.air_remaining = e.air_remaining;
+        pp.PVPKills = e.pvp_kills;
+        pp.PVPDeaths = e.pvp_deaths;
+        pp.PVPCurrentPoints = e.pvp_current_points;
+        pp.PVPCareerPoints = e.pvp_career_points;
+        pp.PVPBestKillStreak = e.pvp_best_kill_streak;
+        pp.PVPWorstDeathStreak = e.pvp_worst_death_streak;
+        pp.PVPCurrentKillStreak = e.pvp_current_kill_streak;
+        pp.aapoints_spent = e.aa_points_spent;
+        pp.expAA = e.aa_exp;
+        pp.aapoints = e.aa_points;
+        pp.groupAutoconsent = e.group_auto_consent;
+        pp.raidAutoconsent = e.raid_auto_consent;
+        pp.guildAutoconsent = e.guild_auto_consent;
+        pp.RestTimer = e.RestTimer;
+        pp.char_id = e.id;
+        epp.aa_effects = e.e_aa_effects;
+        epp.perAA = e.e_percent_to_aa;
+        epp.expended_aa = e.e_expended_aa_spent;
+        epp.last_invsnapshot_time = e.e_last_invsnapshot;
+        epp.next_invsnapshot_time = e
+            .e_last_invsnapshot
+            .wrapping_add((rules.i("Character:InvSnapshotMinIntervalM") as u32).wrapping_mul(60));
+        if rules.b("Custom:MulticlassingEnabled") {
+            let rows = self
+                .raw(&format!(
+                    "SELECT `value` FROM `{}` WHERE `key` = 'GestaltClasses' AND `character_id` = {cid}",
+                    self.t("data_buckets")
+                ))
+                .await;
+            pp.classes = match rows.iter().find_map(|r| cell(r, 0)) {
+                Some(v) => strings::to_int(&v) as u32,
+                None => player_class_bit(pp.class_),
+            };
+        }
+        true
+    }
+
+    /// LoadCharacterMemmedSpells, SpellBook, Languages, LeadershipAbilities, Skills, Currency,
+    /// MaterialColor, Bandolier, PotionBelt, BindPoint: the rows OP_ZoneEntry reads into the PP.
+    pub async fn load_character_tables(
+        &self,
+        cid: u32,
+        spells: &Spells,
+        pp: &mut PlayerProfile_Struct,
+    ) {
+        let w = |extra: &str| format!("`id` = {cid}{extra}");
+        let r: R<_> = async {
+            let mut c = self.conn().await?;
+            let mem = self
+                .rp::<CharacterMemmedSpells>()
+                .get_where(&mut c, &w(" ORDER BY `slot_id`"))
+                .await?;
+            let book = self
+                .rp::<CharacterSpells>()
+                .get_where(&mut c, &w(" ORDER BY `slot_id`"))
+                .await?;
+            let langs = self
+                .rp::<CharacterLanguages>()
+                .get_where(&mut c, &w(" ORDER BY `lang_id`"))
+                .await?;
+            let lead = self
+                .rp::<CharacterLeadershipAbilities>()
+                .get_where(&mut c, &w(""))
+                .await?;
+            let skills = self
+                .rp::<CharacterSkills>()
+                .get_where(&mut c, &w(" ORDER BY `skill_id`"))
+                .await?;
+            let cur = self.rp::<CharacterCurrency>().find_one(&mut c, cid).await?;
+            let mat = self
+                .rp::<CharacterMaterial>()
+                .get_where(&mut c, &w(" LIMIT 9"))
+                .await?;
+            let band = self
+                .rp::<CharacterBandolier>()
+                .get_where(&mut c, &w(&format!(" LIMIT {BANDOLIERS_SIZE}")))
+                .await?;
+            let belt = self
+                .rp::<CharacterPotionbelt>()
+                .get_where(&mut c, &w(&format!(" LIMIT {POTION_BELT_SIZE}")))
+                .await?;
+            let binds = self
+                .rp::<CharacterBind>()
+                .get_where(&mut c, &w(" LIMIT 5"))
+                .await?;
+            Ok((mem, book, langs, lead, skills, cur, mat, band, belt, binds))
+        }
+        .await;
+        let Ok((mem, book, langs, lead, skills, cur, mat, band, belt, binds)) =
+            r.map_err(|e| log!(Error, "MySQL query failed (LoadCharacter*): {e}"))
+        else {
+            return;
+        };
+        // order as Handle_Connect_OP_ZoneEntry: bandolier, bind, material, potion belt, currency,
+        // (character data before this call), skills, spell book, memmed spells, languages, leadership
+        let mut ids: Vec<u32> = band.iter().map(|b| b.item_id).collect();
+        ids.extend(belt.iter().map(|b| b.item_id));
+        let names = self.item_names(&ids).await;
+
+        for b in pp.bandoliers.iter_mut() {
+            b.Name[0] = 0;
+            for it in b.Items.iter_mut() {
+                it.ID = 0;
+                it.Icon = 0;
+                it.Name[0] = 0;
+            }
+        }
+        for e in &band {
+            let (bi, si) = (e.bandolier_id as usize, e.bandolier_slot as usize);
+            if bi >= BANDOLIERS_SIZE || si >= BANDOLIER_ITEM_COUNT {
+                continue;
+            }
+            let item = &mut pp.bandoliers[bi].Items[si];
+            match names.get(&e.item_id) {
+                Some(n) => {
+                    item.ID = e.item_id;
+                    item.Icon = e.icon;
+                    strn0cpy(&mut item.Name, n);
+                }
+                None => {
+                    item.ID = 0;
+                    item.Icon = 0;
+                    item.Name[0] = 0;
+                }
+            }
+            // strncpy(Name, bandolier_name, 32)
+            set_name(&mut pp.bandoliers[bi].Name, &e.bandolier_name);
+        }
+        for e in &binds {
+            if !(0..=4).contains(&e.slot) {
+                continue;
+            }
+            let b = &mut pp.binds[e.slot as usize];
+            b.zone_id = e.zone_id as u32;
+            b.instance_id = e.instance_id;
+            b.x = e.x;
+            b.y = e.y;
+            b.z = e.z;
+            b.heading = e.heading;
+        }
+        for e in &mat {
+            let Some(t) = pp.item_tint.Slot.get_mut(e.slot as usize) else {
+                continue;
+            };
+            t.Color = u32::from_le_bytes([e.blue, e.green, e.red, e.use_tint]);
+        }
+        for it in pp.potionbelt.Items.iter_mut() {
+            it.Icon = 0;
+            it.ID = 0;
+            it.Name[0] = 0;
+        }
+        for e in &belt {
+            let Some(n) = names.get(&e.item_id) else {
+                continue;
+            };
+            let Some(it) = pp.potionbelt.Items.get_mut(e.potion_id as usize) else {
+                continue;
+            };
+            it.ID = e.item_id;
+            it.Icon = e.icon;
+            strn0cpy(&mut it.Name, n);
+        }
+        if cur.id != 0 {
+            pp.platinum = cur.platinum as i32;
+            pp.platinum_bank = cur.platinum_bank as i32;
+            pp.platinum_cursor = cur.platinum_cursor as i32;
+            pp.gold = cur.gold as i32;
+            pp.gold_bank = cur.gold_bank as i32;
+            pp.gold_cursor = cur.gold_cursor as i32;
+            pp.silver = cur.silver as i32;
+            pp.silver_bank = cur.silver_bank as i32;
+            pp.silver_cursor = cur.silver_cursor as i32;
+            pp.copper = cur.copper as i32;
+            pp.copper_bank = cur.copper_bank as i32;
+            pp.copper_cursor = cur.copper_cursor as i32;
+            pp.currentRadCrystals = cur.radiant_crystals;
+            pp.careerRadCrystals = cur.career_radiant_crystals;
+            pp.currentEbonCrystals = cur.ebon_crystals;
+            pp.careerEbonCrystals = cur.career_ebon_crystals;
+        }
+        pp.skills = [0; MAX_PP_SKILL];
+        for e in &skills {
+            if (e.skill_id as usize) < MAX_PP_SKILL {
+                pp.skills[e.skill_id as usize] = e.value as u32;
+            }
+        }
+        let mut book_ids = [u32::MAX; SPELLBOOK_SIZE];
+        for e in &book {
+            // the C++ accepts slot 720 (ValueWithin is inclusive) and writes past spell_book
+            if (e.slot_id as usize) < SPELLBOOK_SIZE && spells.is_valid(e.spell_id as u32) {
+                book_ids[e.slot_id as usize] = e.spell_id as u32;
+            }
+        }
+        pp.spell_book = book_ids;
+        let mut gems = [u32::MAX; SPELL_GEM_COUNT];
+        for e in &mem {
+            if (e.slot_id as usize) < SPELL_GEM_COUNT && spells.is_valid(e.spell_id as u32) {
+                gems[e.slot_id as usize] = e.spell_id as u32;
+            }
+        }
+        pp.mem_spells = gems;
+        // LoadCharacterLanguages returns early (keeping what was there) when there are no rows
+        if !langs.is_empty() {
+            pp.languages = [0; MAX_PP_LANGUAGE];
+            for e in &langs {
+                if (e.lang_id as usize) < MAX_PP_LANGUAGE {
+                    pp.languages[e.lang_id as usize] = e.value as u8;
+                }
+            }
+        }
+        for e in &lead {
+            let mut ranks = pp.leader_abilities.ranks;
+            if let Some(r) = ranks.get_mut(e.slot as usize) {
+                *r = e.rank_ as u32;
+            }
+            pp.leader_abilities.ranks = ranks;
+        }
+    }
+
+    /// ZoneDatabase::SaveCharacterData: FindOne, overwrite the profile fields, ReplaceOne.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn save_character_data(
+        &self,
+        cid: u32,
+        account_id: u32,
+        pp: &PlayerProfile_Struct,
+        epp: &ExtendedProfile_Struct,
+        exp_enabled: bool,
+        mail_key_full: &str,
+        illusion_block: bool,
+    ) -> bool {
+        // If this is ever zero - the client hasn't fully loaded and potentially crashed during zone
+        if account_id == 0 {
+            return false;
+        }
+        let s = |a: &[i8]| eq_db_repos::latin1_decode(&crate::pod::cstr(a));
+        let r: R<bool> = async {
+            let mut c = self.conn().await?;
+            let repo = self.rp::<CharacterData>();
+            let mut e = repo.find_one(&mut c, cid).await?;
+            if e.id == 0 {
+                return Ok(false);
+            }
+            e.id = cid;
+            e.account_id = account_id as i32;
+            e.name = s(&pp.name);
+            e.last_name = s(&pp.last_name);
+            e.gender = pp.gender as u8;
+            e.race = pp.race as u16;
+            e.class_ = pp.class_ as u8;
+            e.level = pp.level;
+            e.deity = pp.deity;
+            e.birthday = pp.birthday;
+            e.last_login = pp.lastlogin;
+            e.time_played = pp.timePlayedMin;
+            e.pvp_status = pp.pvp;
+            e.level2 = pp.level2;
+            e.anon = pp.anon;
+            e.gm = pp.gm;
+            e.intoxication = pp.intoxication;
+            e.hair_color = pp.haircolor;
+            e.beard_color = pp.beardcolor;
+            e.eye_color_1 = pp.eyecolor1;
+            e.eye_color_2 = pp.eyecolor2;
+            e.hair_style = pp.hairstyle;
+            e.beard = pp.beard;
+            e.ability_time_seconds = pp.ability_time_seconds;
+            e.ability_number = pp.ability_number;
+            e.ability_time_minutes = pp.ability_time_minutes;
+            e.ability_time_hours = pp.ability_time_hours;
+            e.title = s(&pp.title);
+            e.suffix = s(&pp.suffix);
+            e.exp = pp.exp;
+            e.exp_enabled = exp_enabled as u8;
+            e.points = pp.points;
+            e.mana = pp.mana;
+            e.cur_hp = pp.cur_hp;
+            e.str = pp.STR;
+            e.sta = pp.STA;
+            e.cha = pp.CHA;
+            e.dex = pp.DEX;
+            e.int_ = pp.INT;
+            e.agi = pp.AGI;
+            e.wis = pp.WIS;
+            e.face = pp.face as u32;
+            e.y = pp.y;
+            e.x = pp.x;
+            e.z = pp.z;
+            e.heading = pp.heading;
+            e.pvp2 = pp.pvp2;
+            e.pvp_type = pp.pvptype;
+            e.autosplit_enabled = pp.autosplit;
+            e.zone_change_count = pp.zone_change_count;
+            e.drakkin_heritage = pp.drakkin_heritage;
+            e.drakkin_tattoo = pp.drakkin_tattoo;
+            e.drakkin_details = pp.drakkin_details;
+            e.toxicity = pp.toxicity as u32;
+            e.hunger_level = pp.hunger_level as u32;
+            e.thirst_level = pp.thirst_level as u32;
+            e.ability_up = pp.ability_up;
+            e.zone_id = pp.zone_id as u32;
+            e.zone_instance = pp.zoneInstance as u32;
+            e.leadership_exp_on = pp.leadAAActive as u8;
+            e.ldon_points_guk = pp.ldon_points_guk as u32;
+            e.ldon_points_mir = pp.ldon_points_mir as u32;
+            e.ldon_points_mmc = pp.ldon_points_mmc as u32;
+            e.ldon_points_ruj = pp.ldon_points_ruj as u32;
+            e.ldon_points_tak = pp.ldon_points_tak as u32;
+            e.ldon_points_available = pp.ldon_points_available as u32;
+            e.tribute_time_remaining = pp.tribute_time_remaining;
+            e.show_helm = pp.showhelm;
+            e.career_tribute_points = pp.career_tribute_points;
+            e.tribute_points = pp.tribute_points;
+            e.tribute_active = pp.tribute_active;
+            e.endurance = pp.endurance;
+            e.group_leadership_exp = pp.group_leadership_exp;
+            e.raid_leadership_exp = pp.raid_leadership_exp;
+            e.group_leadership_points = pp.group_leadership_points;
+            e.raid_leadership_points = pp.raid_leadership_points;
+            e.air_remaining = pp.air_remaining;
+            e.pvp_kills = pp.PVPKills;
+            e.pvp_deaths = pp.PVPDeaths;
+            e.pvp_current_points = pp.PVPCurrentPoints;
+            e.pvp_career_points = pp.PVPCareerPoints;
+            e.pvp_best_kill_streak = pp.PVPBestKillStreak;
+            e.pvp_worst_death_streak = pp.PVPWorstDeathStreak;
+            e.pvp_current_kill_streak = pp.PVPCurrentKillStreak;
+            e.aa_points_spent = pp.aapoints_spent;
+            e.aa_exp = pp.expAA;
+            e.aa_points = pp.aapoints;
+            e.group_auto_consent = pp.groupAutoconsent;
+            e.raid_auto_consent = pp.raidAutoconsent;
+            e.guild_auto_consent = pp.guildAutoconsent;
+            e.RestTimer = pp.RestTimer;
+            e.e_aa_effects = epp.aa_effects;
+            e.e_percent_to_aa = epp.perAA;
+            e.e_expended_aa_spent = epp.expended_aa;
+            e.e_last_invsnapshot = epp.last_invsnapshot_time;
+            e.mailkey = mail_key_full.to_string();
+            e.illusion_block = illusion_block as u8;
+            Ok(repo.replace_one(&mut c, &e).await? != 0)
+        }
+        .await;
+        let done = ok(r, "SaveCharacterData");
+        if !done {
+            log!(Error, "Failed to save character data for ID [{cid}].");
+        }
+        done
+    }
+
+    /// ZoneDatabase::SaveCharacterCurrency (after ZeroPlayerProfileCurrency).
+    pub async fn save_character_currency(&self, cid: u32, pp: &mut PlayerProfile_Struct) {
+        macro_rules! zero_neg {
+            ($($f:ident),*) => { $( if pp.$f < 0 { pp.$f = 0; } )* };
+        }
+        zero_neg!(
+            copper,
+            silver,
+            gold,
+            platinum,
+            copper_bank,
+            silver_bank,
+            gold_bank,
+            platinum_bank,
+            platinum_cursor,
+            gold_cursor,
+            silver_cursor,
+            copper_cursor
+        );
+        let e = CharacterCurrency {
+            id: cid,
+            platinum: pp.platinum as u32,
+            gold: pp.gold as u32,
+            silver: pp.silver as u32,
+            copper: pp.copper as u32,
+            platinum_bank: pp.platinum_bank as u32,
+            gold_bank: pp.gold_bank as u32,
+            silver_bank: pp.silver_bank as u32,
+            copper_bank: pp.copper_bank as u32,
+            platinum_cursor: pp.platinum_cursor as u32,
+            gold_cursor: pp.gold_cursor as u32,
+            silver_cursor: pp.silver_cursor as u32,
+            copper_cursor: pp.copper_cursor as u32,
+            radiant_crystals: pp.currentRadCrystals,
+            career_radiant_crystals: pp.careerRadCrystals,
+            ebon_crystals: pp.currentEbonCrystals,
+            career_ebon_crystals: pp.careerEbonCrystals,
+        };
+        let r: R<u64> = async {
+            let mut c = self.conn().await?;
+            self.rp::<CharacterCurrency>().replace_one(&mut c, &e).await
+        }
+        .await;
+        ok(r, "SaveCharacterCurrency");
+    }
+
+    /// ZoneDatabase::SaveCharacterBinds: the set binds renumbered 0.. (kept C++ behavior).
+    pub async fn save_character_binds(&self, cid: u32, pp: &PlayerProfile_Struct) {
+        let v: Vec<CharacterBind> = pp
+            .binds
+            .iter()
+            .filter(|b| b.zone_id != 0)
+            .enumerate()
+            .map(|(slot, b)| CharacterBind {
+                id: cid,
+                slot: slot as i32,
+                zone_id: b.zone_id as u16,
+                instance_id: b.instance_id,
+                x: b.x,
+                y: b.y,
+                z: b.z,
+                heading: b.heading,
+            })
+            .collect();
+        if v.is_empty() {
+            return;
+        }
+        let r: R<u64> = async {
+            let mut c = self.conn().await?;
+            self.rp::<CharacterBind>().replace_many(&mut c, &v).await
+        }
+        .await;
+        ok(r, "SaveCharacterBinds");
+    }
+
+    /// CompleteConnect's first-login / last_login update of character_data.
+    pub async fn update_login_times(&self, cid: u32) -> (u32, u32, bool) {
+        let r: R<(u32, u32, bool)> = async {
+            let mut c = self.conn().await?;
+            let repo = self.rp::<CharacterData>();
+            let mut e = repo.find_one(&mut c, cid).await?;
+            let first = e.first_login == 0;
+            let last = e.last_login;
+            if first {
+                e.first_login = now() as u32;
+            }
+            e.last_login = now() as u32;
+            let n = repo.update_one(&mut c, &e).await?;
+            if n == 0 {
+                log!(
+                    Error,
+                    "Failed to update login time for character_id [{cid}]"
+                );
+            }
+            Ok((last, e.first_login, first))
+        }
+        .await;
+        ok(r, "CompleteConnect login times")
+    }
+}

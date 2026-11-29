@@ -1,0 +1,586 @@
+//! zone/zoning.cpp: Handle_OP_ZoneChange, DoZoneSuccess, SendZoneCancel, SendZoneError,
+//! CanEnterZone, and Zone::GetClosestZonePoint(WithoutZone) from zone/zone.cpp.
+
+use eq_rof2::ops::*;
+
+use crate::client::*;
+use crate::pod::{self, strcpy, strn0cpy};
+use crate::servertalk::OP_ZONE_TO_ZONE_REQUEST;
+use crate::structs::emu::*;
+use crate::worldserver::chat;
+use crate::zone::{Zone, ZonePoint};
+use crate::{Server, log};
+
+/// ZONEPOINT_NOZONE_RANGE / ZONEPOINT_ZONE_RANGE (zone/common.h)
+const ZONEPOINT_RANGE: f32 = 40000.0;
+
+/// ZoningMessage
+const ZONE_SUCCESS: i32 = 1;
+const ZONE_NO_EXPANSION: i32 = -6;
+const ZONE_NO_EXPERIENCE: i32 = -7;
+
+impl Zone {
+    /// Zone::GetClosestZonePointWithoutZone
+    pub fn closest_zone_point_without_zone(
+        &self,
+        x: f32,
+        y: f32,
+        bit: u32,
+        max_distance: f32,
+    ) -> Option<&ZonePoint> {
+        let max2 = max_distance * max_distance;
+        let mut best: Option<&ZonePoint> = None;
+        let mut best_d = f32::MAX;
+        for zp in &self.zone_point_list {
+            if zp.client_version_mask & bit == 0 {
+                continue;
+            }
+            let mut dx = zp.x - x;
+            let mut dy = zp.y - y;
+            if zp.x == 999999.0 || zp.x == -999999.0 {
+                dx = 0.0;
+            }
+            if zp.y == 999999.0 || zp.y == -999999.0 {
+                dy = 0.0;
+            }
+            let d = dx * dx + dy * dy;
+            if d < best_d {
+                best = Some(zp);
+                best_d = d;
+            }
+        }
+        if best_d > max2 { None } else { best }
+    }
+
+    /// Zone::GetClosestZonePoint(location, to). Kept C++ bug: the 2D distance (not squared) is
+    /// compared with max_distance squared.
+    pub fn closest_zone_point(
+        &self,
+        loc: [f32; 3],
+        to: u32,
+        bit: u32,
+        max_distance: f32,
+    ) -> Option<&ZonePoint> {
+        let max2 = max_distance * max_distance;
+        let mut best: Option<&ZonePoint> = None;
+        let mut best_d = f32::MAX;
+        for zp in &self.zone_point_list {
+            if zp.client_version_mask & bit == 0 {
+                continue;
+            }
+            if zp.target_zone_id as u32 == to {
+                let mut d = ((zp.x - loc[0]).powi(2) + (zp.y - loc[1]).powi(2)).sqrt();
+                if (zp.x == 999999.0 || zp.x == -999999.0)
+                    && (zp.y == 999999.0 || zp.y == -999999.0)
+                {
+                    d = 0.0;
+                }
+                if d < best_d {
+                    best = Some(zp);
+                    best_d = d;
+                }
+            }
+        }
+        // no water map here: the "really big zone line" warning
+        if best_d > 400.0 && best_d < max2 {
+            log!(
+                Info,
+                "WARNING: Closest zone point for zone id [{to}] is [{best_d}], you might need to update your zone_points table if you dont arrive at the right spot"
+            );
+        }
+        if best_d > max2 {
+            best = None;
+        }
+        best.or_else(|| self.closest_zone_point_without_zone(loc[0], loc[1], bit, max_distance))
+    }
+}
+
+impl Server {
+    /// Client::CanEnterZone(zone_short_name, instance_version)
+    pub fn can_enter_zone(&self, id: u16, short_name: &str, instance_version: i32) -> bool {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        if c.admin as i32 >= self.rules.i("GM:MinStatusToZoneAnywhere") {
+            return true;
+        }
+        let Some(zn) = self.zone.as_ref() else {
+            return false;
+        };
+        let zid = if short_name.is_empty() {
+            self.store.zone_id(&zn.short_name)
+        } else {
+            self.store.zone_id(short_name)
+        };
+        let v = if instance_version == -1 {
+            zn.instance_version as i32
+        } else {
+            instance_version
+        };
+        let Some(z) = self.store.zone_with_fallback(&self.rules, zid, v) else {
+            return false;
+        };
+        let gm = c.get_gm();
+        if !gm && c.level < z.min_level {
+            log!(
+                Info,
+                "Character [{}] does not meet minimum level requirement ([{}] < [{}])!",
+                String::from_utf8_lossy(&c.name),
+                c.level,
+                z.min_level
+            );
+            return false;
+        }
+        if !gm && c.level > z.max_level {
+            log!(
+                Info,
+                "Character [{}] does not meet maximum level requirement ([{}] > [{}])!",
+                String::from_utf8_lossy(&c.name),
+                c.level,
+                z.max_level
+            );
+            return false;
+        }
+        if (c.admin as i32) < z.min_status as i32 {
+            log!(
+                Info,
+                "Character [{}] does not meet minimum status requirement ([{}] < [{}])!",
+                String::from_utf8_lossy(&c.name),
+                c.admin,
+                z.min_status
+            );
+            return false;
+        }
+        if !gm
+            && !z.flag_needed.is_empty()
+            && crate::strings::is_number(&z.flag_needed)
+            && crate::strings::to_bool(&z.flag_needed)
+            && !c.zone_flags.contains(&(z.zoneidnumber as u32))
+        {
+            log!(
+                Info,
+                "Character [{}] does not have the flag to be in this zone [{}]!",
+                String::from_utf8_lossy(&c.name),
+                z.flag_needed
+            );
+            return false;
+        }
+        true
+    }
+
+    /// Handle_OP_ZoneChange
+    pub async fn handle_zone_change(&mut self, id: u16, d: &[u8]) {
+        if let Some(c) = self.cl(id) {
+            c.zoning = true;
+        }
+        if d.len() != size_of::<ZoneChange_Struct>() {
+            log!(
+                Debug,
+                "Wrong size: OP_ZoneChange, size=[{}], expected [{}]",
+                d.len(),
+                size_of::<ZoneChange_Struct>()
+            );
+            return;
+        }
+        let Some(mut zc) = pod::read::<ZoneChange_Struct>(d) else {
+            return;
+        };
+        let (cur_zone, _cur_inst) = match &self.zone {
+            Some(z) => (z.zone_id, z.instance_id),
+            None => return,
+        };
+        // WorldContentService::HandleZoneRoutingMiddleware
+        let routed =
+            self.content
+                .route_instance(&self.store.zones, zc.zoneID as u32, zc.instanceID as u32);
+        zc.instanceID = routed as u16;
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (mode, pos, binds0, summon_id) =
+            (c.zone_mode, c.position, c.pp.binds[0], c.zonesummon_id);
+        let mut target_zone_id: u32 = 0;
+        let mut target_instance_id: u32 = zc.instanceID as u32;
+        let mut zone_point: Option<ZonePoint> = None;
+        let z = self.zone.as_ref().expect("zone checked above");
+        if zc.zoneID == 0 {
+            match mode {
+                ZoneMode::EvacToSafeCoords | ZoneMode::ZoneToSafeCoords => {
+                    target_zone_id = cur_zone
+                }
+                ZoneMode::GMSummon | ZoneMode::GMHiddenSummon | ZoneMode::ZoneSolicited => {
+                    target_zone_id = summon_id as u32
+                }
+                ZoneMode::GateToBindPoint | ZoneMode::ZoneToBindPoint => {
+                    target_zone_id = binds0.zone_id;
+                    target_instance_id = binds0.instance_id;
+                }
+                ZoneMode::ZoneUnsolicited => {
+                    zone_point = z
+                        .closest_zone_point_without_zone(pos[0], pos[1], BIT_ROF2, ZONEPOINT_RANGE)
+                        .cloned();
+                    match &zone_point {
+                        Some(p) => {
+                            target_zone_id = p.target_zone_id as u32;
+                            target_instance_id = p.target_zone_instance as u32;
+                        }
+                        None => {
+                            if let Some(c) = self.cl(id) {
+                                c.message(chat::RED, "Invalid unsolicited zone request.");
+                            }
+                            log!(
+                                Error,
+                                "Zoning [{}]: Invalid unsolicited zone request to zone id [{target_zone_id}]",
+                                self.name_of(id)
+                            );
+                            self.send_zone_cancel(id, &zc);
+                            return;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        } else {
+            target_zone_id = if mode == ZoneMode::EvacToSafeCoords && summon_id != 0 {
+                summon_id as u32
+            } else {
+                zc.zoneID as u32
+            };
+            if mode == ZoneMode::ZoneUnsolicited {
+                if target_zone_id == cur_zone {
+                    self.send_zone_cancel(id, &zc);
+                    return;
+                }
+                zone_point = z
+                    .closest_zone_point(
+                        [pos[0], pos[1], pos[2]],
+                        target_zone_id,
+                        BIT_ROF2,
+                        ZONEPOINT_RANGE,
+                    )
+                    .cloned();
+                if zone_point
+                    .as_ref()
+                    .is_none_or(|p| p.target_zone_id as u32 != target_zone_id)
+                {
+                    log!(
+                        Error,
+                        "Zoning [{}]: Invalid unsolicited zone request to zone id [{target_zone_id}]",
+                        self.name_of(id)
+                    );
+                    self.send_zone_cancel(id, &zc);
+                    return;
+                }
+            }
+        }
+        if target_instance_id != 0 {
+            // VerifyInstanceAlive / VerifyZoneInstance: instances are not ported
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    &format!("Instance ID {target_instance_id} was expired or you were not a member of it."),
+                );
+            }
+            log!(
+                Zoning,
+                "Client [{}] Invalid zone instance request to zone id [{target_zone_id}] (instances not ported)",
+                self.name_of(id)
+            );
+            self.send_zone_cancel(id, &zc);
+            return;
+        }
+        let Some(target_name) = self.store.zone_name(target_zone_id).map(str::to_string) else {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Invalid target zone ID.");
+            }
+            log!(
+                Error,
+                "Zoning [{}]: Unable to get zone name for zone id [{target_zone_id}]",
+                self.name_of(id)
+            );
+            self.send_zone_cancel(id, &zc);
+            return;
+        };
+        let target_instance_version = self.instance_version(target_instance_id).await;
+        let zid = self.store.zone_id(&target_name);
+        let Some(zd) = self
+            .store
+            .zone_with_fallback(&self.rules, zid, target_instance_version as i32)
+            .cloned()
+        else {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Invalid target zone while getting safe points.");
+            }
+            self.send_zone_cancel(id, &zc);
+            return;
+        };
+        // EVENT_ZONE (quests) and the ZONING player event: not ported
+        let Some(c) = self.cl(id) else { return };
+        let mut ignore_restrictions = c.zonesummon_ignorerestrictions;
+        c.zonesummon_ignorerestrictions = 0;
+        let (sl, bind) = (c.zone_summon_location, c.pp.binds[0]);
+        let (mut tx, mut ty, mut tz, mut th) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+        match mode {
+            ZoneMode::EvacToSafeCoords | ZoneMode::ZoneToSafeCoords => {
+                (tx, ty, tz, th) = (zd.safe_x, zd.safe_y, zd.safe_z, zd.safe_heading);
+            }
+            ZoneMode::GMSummon | ZoneMode::GMHiddenSummon => {
+                (tx, ty, tz, th) = (sl[0], sl[1], sl[2], sl[3]);
+                ignore_restrictions = 1;
+            }
+            ZoneMode::GateToBindPoint => (tx, ty, tz, th) = (bind.x, bind.y, bind.z, bind.heading),
+            ZoneMode::ZoneToBindPoint => {
+                (tx, ty, tz, th) = (bind.x, bind.y, bind.z, bind.heading);
+                ignore_restrictions = 1;
+            }
+            ZoneMode::ZoneSolicited => (tx, ty, tz, th) = (sl[0], sl[1], sl[2], sl[3]),
+            ZoneMode::ZoneUnsolicited => match &zone_point {
+                Some(p) => {
+                    // 999999 means "same as where they were"
+                    tx = if p.target_x == 999999.0 {
+                        pos[0]
+                    } else {
+                        p.target_x
+                    };
+                    ty = if p.target_y == 999999.0 {
+                        pos[1]
+                    } else {
+                        p.target_y
+                    };
+                    tz = if p.target_z == 999999.0 {
+                        pos[2]
+                    } else {
+                        p.target_z
+                    };
+                    th = if p.target_heading == 999.0 {
+                        pos[3]
+                    } else {
+                        p.target_heading
+                    };
+                }
+                None => {
+                    log!(
+                        Error,
+                        "Zoning [{}]: Invalid unsolicited zone request to zone id [{target_name}]. Not near a zone point",
+                        self.name_of(id)
+                    );
+                    self.send_zone_cancel(id, &zc);
+                    return;
+                }
+            },
+            _ => {}
+        }
+        let mut zoning_message = ZONE_SUCCESS;
+        if ignore_restrictions == 0
+            && !self.can_enter_zone(id, &target_name, target_instance_version as i32)
+        {
+            zoning_message = ZONE_NO_EXPERIENCE;
+        }
+        let gm = self.cl(id).is_some_and(|c| c.get_gm());
+        let cur_exp = self.content.current_expansion;
+        if cur_exp >= 0 && !gm {
+            let z0 = self.store.zone_with_fallback(&self.rules, zid, 0);
+            let ok =
+                z0.is_some_and(|z| z.expansion as i32 <= cur_exp || z.bypass_expansion_check != 0);
+            if !ok {
+                zoning_message = ZONE_NO_EXPANSION;
+            }
+        }
+        if cur_exp >= 0
+            && gm
+            && let Some(c) = self.cl(id)
+        {
+            c.message(
+                chat::WHITE,
+                "Your GM flag allows you to bypass zone expansion checks.",
+            );
+        }
+        if zoning_message == ZONE_SUCCESS {
+            self.do_zone_success(
+                id,
+                &zc,
+                target_zone_id as u16,
+                target_instance_id,
+                [tx, ty, tz, th],
+                ignore_restrictions,
+            )
+            .await;
+        } else {
+            log!(
+                Debug,
+                "Zoning [{}]: Rules prevent this char from zoning into [{target_name}]",
+                self.name_of(id)
+            );
+            self.send_zone_error(id, &zc, zoning_message);
+        }
+    }
+
+    /// Client::SendZoneCancel: zone them back to their rewind point in this zone.
+    pub fn send_zone_cancel(&mut self, id: u16, zc: &ZoneChange_Struct) {
+        let (zid, inst) = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+        let Some(c) = self.cl(id) else { return };
+        let mut zc2: ZoneChange_Struct = pod::zeroed();
+        strn0cpy(&mut zc2.char_name, &pod::cstr(&zc.char_name));
+        zc2.zoneID = zid as u16;
+        zc2.success = 1;
+        zc2.instanceID = inst as u16;
+        c.position[0] = c.rewind[0];
+        c.position[1] = c.rewind[1];
+        c.position[2] = c.rewind[2];
+        zc2.x = c.position[0];
+        zc2.y = c.position[1];
+        zc2.z = c.position[2];
+        c.queue(OP_ZoneChange, pod::to_vec(&zc2));
+        c.zone_mode = ZoneMode::ZoneUnsolicited;
+        c.zoning = false;
+        c.lock_save_position = false;
+    }
+
+    /// Client::SendZoneError
+    pub fn send_zone_error(&mut self, id: u16, zc: &ZoneChange_Struct, err: i32) {
+        let Some(c) = self.cl(id) else { return };
+        let mut zc2: ZoneChange_Struct = pod::zeroed();
+        strcpy(&mut zc2.char_name, &pod::cstr(&zc.char_name));
+        zc2.zoneID = zc.zoneID;
+        zc2.success = err;
+        c.queue(OP_ZoneChange, pod::to_vec(&zc2));
+        c.zone_mode = ZoneMode::ZoneUnsolicited;
+        c.zoning = false;
+        c.lock_save_position = false;
+    }
+
+    /// Client::DoZoneSuccess
+    pub async fn do_zone_success(
+        &mut self,
+        id: u16,
+        zc: &ZoneChange_Struct,
+        zone_id: u16,
+        instance_id: u32,
+        dest: [f32; 4],
+        ignore_r: u8,
+    ) {
+        let (cur_zone, cur_inst) = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+        let Some(c) = self.cl(id) else { return };
+        c.send_logout_packets();
+        // hate lists, pets, pending expedition invites: not in this port
+        log!(
+            Zoning,
+            "Client [{}] char_name [{}] zoning to [{zone_id}] instance_id [{instance_id}] x [{}] y [{}] z [{}] zone_reason [{}] success [{}]",
+            String::from_utf8_lossy(&c.name),
+            String::from_utf8_lossy(&pod::cstr(&zc.char_name)),
+            dest[0],
+            dest[1],
+            dest[2],
+            { zc.zone_reason },
+            { zc.success }
+        );
+        c.position = dest;
+        c.pp.heading = dest[3];
+        c.pp.zone_id = zone_id;
+        c.pp.zoneInstance = instance_id as u16;
+        c.pp.x = dest[0];
+        c.pp.y = dest[1];
+        c.pp.z = dest[2];
+        c.pp.heading = dest[3];
+        self.client_save_character_data(id).await;
+        let Some(c) = self.cl(id) else { return };
+        c.lock_save_position = true;
+        if zone_id as u32 == cur_zone && instance_id == cur_inst {
+            // zoning to ourselves: no need to ask world
+            let mut zc2: ZoneChange_Struct = pod::zeroed();
+            strcpy(&mut zc2.char_name, &c.name);
+            zc2.zoneID = zone_id;
+            zc2.instanceID = instance_id as u16;
+            zc2.success = 1;
+            c.queue(OP_ZoneChange, pod::to_vec(&zc2));
+        } else {
+            let mut ztz: ZoneToZone_Struct = pod::zeroed();
+            ztz.response = 0;
+            ztz.current_zone_id = cur_zone;
+            ztz.current_instance_id = cur_inst;
+            ztz.requested_zone_id = zone_id as u32;
+            ztz.requested_instance_id = instance_id;
+            ztz.admin = c.admin;
+            ztz.ignorerestrictions = ignore_r;
+            strcpy(&mut ztz.name, &c.name);
+            ztz.guild_id = c.guild_id;
+            self.world.send(OP_ZONE_TO_ZONE_REQUEST, pod::bytes(&ztz));
+        }
+        let Some(c) = self.cl(id) else { return };
+        c.zone_mode = ZoneMode::ZoneUnsolicited;
+        c.zone_summon_location = [0.0; 4];
+        c.zonesummon_id = 0;
+        c.zonesummon_ignorerestrictions = 0;
+        // zone->ResetShutdownTimer()
+        if let Some(z) = self.zone.as_mut() {
+            let d = z.autoshutdown_timer.duration();
+            z.autoshutdown_timer.start(d);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rules::Rules;
+    use crate::zone_store::ZoneStore;
+
+    #[test]
+    fn closest_zone_points_like_zone_cpp() {
+        let s = ZoneStore::default();
+        let mut z = Zone::new(&s, &Rules::default(), 2, 0, 0, "qeynos2", 0, 0);
+        z.zone_point_list = vec![
+            ZonePoint {
+                number: 1,
+                x: 100.0,
+                y: 0.0,
+                target_zone_id: 1,
+                client_version_mask: u32::MAX,
+                ..Default::default()
+            },
+            ZonePoint {
+                number: 2,
+                x: 999999.0,
+                y: 999999.0,
+                target_zone_id: 9,
+                client_version_mask: u32::MAX,
+                ..Default::default()
+            },
+            ZonePoint {
+                number: 3,
+                x: 5.0,
+                y: 0.0,
+                target_zone_id: 1,
+                client_version_mask: 0x20,
+                ..Default::default()
+            },
+        ];
+        // the RoF-only point is skipped for RoF2
+        assert_eq!(
+            z.closest_zone_point([0.0, 0.0, 0.0], 1, BIT_ROF2, ZONEPOINT_RANGE)
+                .map(|p| p.number),
+            Some(1)
+        );
+        // 999999/999999 counts as distance 0
+        assert_eq!(
+            z.closest_zone_point([7000.0, 0.0, 0.0], 9, BIT_ROF2, ZONEPOINT_RANGE)
+                .map(|p| p.number),
+            Some(2)
+        );
+        assert_eq!(
+            z.closest_zone_point_without_zone(90.0, 0.0, BIT_ROF2, ZONEPOINT_RANGE)
+                .map(|p| p.number),
+            Some(2)
+        );
+        assert!(
+            z.closest_zone_point_without_zone(0.0, 0.0, BIT_ROF2, 0.0)
+                .is_some_and(|p| p.number == 2)
+        );
+    }
+}

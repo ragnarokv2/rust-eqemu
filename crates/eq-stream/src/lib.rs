@@ -1,6 +1,7 @@
 //! EQ reliable-UDP session layer, a port of common/net/reliable_stream_connection.cpp.
 //! Pure state machine: feed datagrams in, read `outgoing` datagrams and `incoming` app packets out.
-//! The loginserver and UCS both run with no encode passes (EQStreamManagerInterfaceOptions(port, false, false)),
+//! The loginserver and UCS both run with no encode passes (EQStreamManagerInterfaceOptions(port, false, false));
+//! zone sets `Opts::encode_passes` to compression (EQStreamManagerInterfaceOptions(port, false, true)).
 //! 2 CRC bytes and a 512 byte max packet, so XOR/compression passes are not implemented.
 //! `Opts::default()` is the loginserver's behaviour (C++ manager defaults, 1 MiB fragment cap);
 //! ucs passes its rule-driven resend/stale values and a 64 KiB fragment cap.
@@ -43,11 +44,19 @@ pub struct Opts {
     /// Login packets are < 1 KB (1 MiB cap); ucs uses 64 KiB so a huge list cannot feed ParseRecipients'
     /// quadratic rescan (chat and mail packets are a few KB; raise if mail bodies grow).
     pub max_fragment_total: u32,
+    /// DaybreakConnectionManagerOptions::encode_passes ([ENCODE_NONE; 2] for login/ucs). Zone uses
+    /// [ENCODE_COMPRESSION, ENCODE_NONE]; [ENCODE_XOR, ENCODE_NONE] is the `encoded` option.
+    pub encode_passes: [u8; 2],
     /// outgoing_data_rate (KB/s): 0 (the C++ default) sends without a budget. world sets it from
     /// Network:ClientDataRate; each tick adds 16 ms worth of budget (capped at the rate) and a
     /// datagram that would take the budget to 0 or below is dropped (DaybreakConnection::InternalSend).
     pub outgoing_data_rate: f64,
 }
+
+/// DaybreakEncodeType
+pub const ENCODE_NONE: u8 = 0;
+pub const ENCODE_COMPRESSION: u8 = 1;
+pub const ENCODE_XOR: u8 = 4;
 
 impl Default for Opts {
     fn default() -> Self {
@@ -58,6 +67,7 @@ impl Default for Opts {
             resend_delay_max: 5000,
             stale_connection_ms: 60000,
             max_fragment_total: 1 << 20,
+            encode_passes: [ENCODE_NONE; 2],
             outgoing_data_rate: 0.0,
         }
     }
@@ -136,6 +146,7 @@ pub struct Connection {
     pub encode_key: u32,
     max_packet_size: u32,
     crc_bytes: usize,
+    encode_passes: [u8; 2],
     pub status: Status,
     last_send: Instant,
     last_recv: Instant,
@@ -162,6 +173,7 @@ impl Connection {
             encode_key: 0,
             max_packet_size: MAX_PACKET_SIZE,
             crc_bytes: 0,
+            encode_passes: opts.encode_passes,
             status: Status::Connecting,
             last_send: now,
             last_recv: now,
@@ -216,8 +228,21 @@ impl Connection {
                 println!("[net] tossed packet that failed CRC of type {:#x}", p[1]);
                 return;
             }
-            let body = &p[..p.len() - self.crc_bytes];
-            self.decoded(body, now);
+            let mut body = p[..p.len() - self.crc_bytes].to_vec();
+            if body.is_empty() {
+                // nothing but a CRC: the C++ GetInt8(0) throws here; drop it
+                return;
+            }
+            // passes are undone last first; each looks at byte 0 again for the header size
+            for i in (0..2).rev() {
+                let off = if body[0] == 0 { 2 } else { 1 };
+                match self.encode_passes[i] {
+                    ENCODE_COMPRESSION => decompress(&mut body, off),
+                    ENCODE_XOR => xor_decode(&mut body, off, self.encode_key),
+                    _ => {}
+                }
+            }
+            self.decoded(&body, now);
         } else {
             self.decoded(p, now);
         }
@@ -297,8 +322,8 @@ impl Connection {
                     r.extend(self.connect_code.to_be_bytes());
                     r.extend(self.encode_key.to_be_bytes());
                     r.push(self.crc_bytes as u8);
-                    r.push(0); // encode pass 1: none
-                    r.push(0); // encode pass 2: none
+                    r.push(self.encode_passes[0]);
+                    r.push(self.encode_passes[1]);
                     r.extend(self.max_packet_size.to_be_bytes());
                     self.internal_send(&r, now);
                     println!(
@@ -316,6 +341,7 @@ impl Connection {
                 {
                     self.encode_key = be32(p, 6);
                     self.crc_bytes = p[10] as usize;
+                    self.encode_passes = [p[11], p[12]];
                     self.max_packet_size = be32(p, 13).clamp(MIN_PACKET_SIZE, MAX_PACKET_SIZE);
                     self.status = Status::Connected;
                 }
@@ -441,7 +467,15 @@ impl Connection {
         self.last_send = now;
         let mut out = p.to_vec();
         if can_be_encoded(p) {
-            let crc = crc32_keyed(p, self.encode_key);
+            for pass in self.encode_passes {
+                let off = if out[0] == 0 { 2 } else { 1 };
+                match pass {
+                    ENCODE_COMPRESSION => compress(&mut out, off),
+                    ENCODE_XOR => xor_encode(&mut out, off, self.encode_key),
+                    _ => {}
+                }
+            }
+            let crc = crc32_keyed(&out, self.encode_key);
             match self.crc_bytes {
                 2 => out.extend((crc as u16).to_be_bytes()),
                 4 => out.extend(crc.to_be_bytes()),
@@ -703,6 +737,105 @@ impl Connection {
             }
             self.acked_since_last_resend = false;
         }
+    }
+}
+
+/// DaybreakConnection::Decompress: 0x5a = zlib data, 0xa5 = stored as is, anything else is left
+/// alone. The C++ inflates into a 4096 byte buffer; a failed or larger inflate leaves only the
+/// header (new_length 0).
+pub fn decompress(p: &mut Vec<u8>, offset: usize) {
+    if p.len() < offset + 2 {
+        return;
+    }
+    let out = match p[offset] {
+        0x5a => inflate(&p[offset + 1..], 4096),
+        0xa5 => p[offset + 1..].to_vec(),
+        _ => return,
+    };
+    p.truncate(offset);
+    p.extend_from_slice(&out);
+}
+
+/// DaybreakConnection::Compress: deflate (zlib, level Z_BEST_SPEED) bodies over 30 bytes, unless
+/// that is not smaller; else the 0xa5 "uncompressed" flag.
+/// shortcut: the deflate bytes come from miniz_oxide, not zlib: the stream differs from the
+/// C++'s (any inflater reads both), and the "is it smaller" choice can differ by a byte or two.
+pub fn compress(p: &mut Vec<u8>, offset: usize) {
+    if p.len() < offset {
+        return;
+    }
+    let body = &p[offset..];
+    let mut out = vec![];
+    let mut send_uncompressed = true;
+    if body.len() > 30 {
+        let d = deflate(body, 2048);
+        // Deflate returns 0 when the 2048 byte buffer is too small; new_length is then 1
+        send_uncompressed = d.len() + 1 > body.len();
+        out.push(0x5a);
+        out.extend_from_slice(&d);
+    }
+    if send_uncompressed {
+        out.clear();
+        out.push(0xa5);
+        out.extend_from_slice(body);
+    }
+    p.truncate(offset);
+    p.extend_from_slice(&out);
+}
+
+/// zlib inflate with Z_FINISH into `cap` bytes; empty on any error (the C++ returns 0).
+fn inflate(input: &[u8], cap: usize) -> Vec<u8> {
+    let mut d = flate2::Decompress::new(true);
+    let mut out = Vec::with_capacity(cap);
+    match d.decompress_vec(input, &mut out, flate2::FlushDecompress::Finish) {
+        Ok(flate2::Status::StreamEnd) => out,
+        _ => vec![],
+    }
+}
+
+/// zlib deflate (level 1) with Z_FINISH into `cap` bytes; empty when it does not fit.
+fn deflate(input: &[u8], cap: usize) -> Vec<u8> {
+    let mut c = flate2::Compress::new(flate2::Compression::new(1), true);
+    let mut out = Vec::with_capacity(cap);
+    match c.compress_vec(input, &mut out, flate2::FlushCompress::Finish) {
+        Ok(flate2::Status::StreamEnd) => out,
+        _ => vec![],
+    }
+}
+
+/// DaybreakConnection::Encode: XOR with a running key (the previous output word), then the
+/// trailing bytes with the low key byte.
+pub fn xor_encode(p: &mut [u8], offset: usize, encode_key: u32) {
+    let Some(b) = p.get_mut(offset..) else { return };
+    let mut key = encode_key;
+    let mut i = 0;
+    while i + 4 <= b.len() {
+        let pt = u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]) ^ key;
+        key = pt;
+        b[i..i + 4].copy_from_slice(&pt.to_le_bytes());
+        i += 4;
+    }
+    let kc = key as u8;
+    for x in &mut b[i..] {
+        *x ^= kc;
+    }
+}
+
+/// DaybreakConnection::Decode: the inverse (the running key is the previous input word).
+pub fn xor_decode(p: &mut [u8], offset: usize, encode_key: u32) {
+    let Some(b) = p.get_mut(offset..) else { return };
+    let mut key = encode_key;
+    let mut i = 0;
+    while i + 4 <= b.len() {
+        let w = u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+        let pt = w ^ key;
+        key = w;
+        b[i..i + 4].copy_from_slice(&pt.to_le_bytes());
+        i += 4;
+    }
+    let kc = key as u8;
+    for x in &mut b[i..] {
+        *x ^= kc;
     }
 }
 
@@ -1146,5 +1279,127 @@ mod tests {
             c.process_packet(&d, now);
             c.tick(now);
         }
+    }
+
+    fn hex(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn inflate_reads_zlib_streams() {
+        // zlib.compress(data, 1): the zlib deflateInit(Z_BEST_SPEED) + deflate(Z_FINISH) the C++
+        // Deflate() runs (Python links the same zlib)
+        let cases: [(Vec<u8>, &str); 3] = [
+            (
+                (0..40u8).collect::<Vec<_>>().repeat(3),
+                "78016360646266616563e7e0e4e2e6e1e5e317101412161115139790949296919593575054525651555367a0b23a00eb130925",
+            ),
+            (vec![b'A'; 31], "78017374c40b007e0f07e0"),
+            (
+                b"hello world, this is a zone packet that is long enough".to_vec(),
+                "7801cb48cdc9c95728cf2fca49d15128c9c82c5600a24485aafcbc548582c4e4ecd412a06862094834273f2f5d21352fbf343d030017a01395",
+            ),
+        ];
+        for (plain, z) in cases {
+            let mut p = vec![0x00, 0x09, 0x5a];
+            p.extend(hex(z));
+            decompress(&mut p, 2);
+            assert_eq!(&p[..2], &[0x00, 0x09]);
+            assert_eq!(&p[2..], &plain[..]);
+            // what our deflate makes reads back to the same bytes; the flag follows the C++ rule
+            // (compressed only when 1 + deflate size <= body size)
+            let body = [&[0u8][..], &plain[..]].concat();
+            let mut q = [&[0x41u8][..], &body[..]].concat();
+            compress(&mut q, 1);
+            let smaller = deflate(&body, 2048).len() < body.len();
+            assert_eq!(q[1], if smaller { 0x5a } else { 0xa5 });
+            decompress(&mut q, 1);
+            assert_eq!(&q[1..], &body[..]);
+        }
+    }
+
+    #[test]
+    fn compress_framing_matches_the_cpp() {
+        // <= 30 bytes: 0xa5 + raw
+        let mut p = vec![0, 0x09, 1, 2, 3];
+        compress(&mut p, 2);
+        assert_eq!(p, vec![0, 0x09, 0xa5, 1, 2, 3]);
+        // incompressible (deflate not smaller): 0xa5 + raw
+        let noise: Vec<u8> = (0..200u32)
+            .map(|i| (i.wrapping_mul(2654435761) >> 13) as u8)
+            .collect();
+        let mut p = [vec![0x55], noise.clone()].concat();
+        compress(&mut p, 1);
+        assert_eq!(p[1], 0xa5);
+        assert_eq!(&p[2..], &noise[..]);
+        // decompress: unknown flag and short bodies are left alone; a bad stream keeps the header
+        let mut p = vec![0, 0x09, 0x33, 1];
+        decompress(&mut p, 2);
+        assert_eq!(p, vec![0, 0x09, 0x33, 1]);
+        let mut p = vec![0, 0x09, 0x5a];
+        decompress(&mut p, 2);
+        assert_eq!(p, vec![0, 0x09, 0x5a]);
+        let mut p = vec![0, 0x09, 0x5a, 0xde, 0xad];
+        decompress(&mut p, 2);
+        assert_eq!(p, vec![0, 0x09]);
+        let mut p = vec![0x12, 0xa5, 7, 8];
+        decompress(&mut p, 1);
+        assert_eq!(p, vec![0x12, 7, 8]);
+    }
+
+    #[test]
+    fn xor_passes_match_the_cpp() {
+        // DaybreakConnection::Encode on bytes 1..=11 with key 0x12345678 (computed with the C++
+        // algorithm: running key = previous output word, tail XORed with the key's low byte)
+        let mut b: Vec<u8> = (1..12).collect();
+        xor_encode(&mut b, 0, 0x12345678);
+        assert_eq!(b, hex("795437167c52301e757677"));
+        xor_decode(&mut b, 0, 0x12345678);
+        assert_eq!(b, (1..12).collect::<Vec<u8>>());
+        xor_encode(&mut b, 20, 1); // offset past the end: nothing
+    }
+
+    #[test]
+    fn compressed_session_round_trip() {
+        let now = Instant::now();
+        let opts = Opts {
+            encode_passes: [ENCODE_COMPRESSION, ENCODE_NONE],
+            ..Opts::default()
+        };
+        let mut srv = Connection::new_server(&session_request(7, 512), 0x1234, now, opts).unwrap();
+        srv.process_packet(&session_request(7, 512), now);
+        let resp = srv.outgoing.remove(0);
+        // OP_SessionResponse advertises encode pass 1 = compression
+        assert_eq!(&resp[..2], &[0, OP_SESSION_RESPONSE]);
+        assert_eq!((resp[11], resp[12]), (ENCODE_COMPRESSION, ENCODE_NONE));
+        let mut cli = Connection::new_client(7, now);
+        cli.outgoing.clear();
+        cli.process_packet(&resp, now);
+        assert_eq!(cli.status, Status::Connected);
+        // a big compressible app packet (fragmented) and a small one, both ways
+        let big: Vec<u8> = [vec![0x41, 0x42], vec![7u8; 3000]].concat();
+        srv.queue_packet(&big, now);
+        srv.queue_packet(&[0x10, 0x20, 1], now);
+        srv.tick(now);
+        for d in srv.outgoing.drain(..) {
+            if can_be_encoded(&d) && d[0] == 0 && d[1] == OP_PACKET {
+                assert!(
+                    d[2] == 0x5a || d[2] == 0xa5,
+                    "body carries the compression flag"
+                );
+            }
+            cli.process_packet(&d, now);
+        }
+        assert_eq!(cli.incoming.pop_front(), Some(big));
+        assert_eq!(cli.incoming.pop_front(), Some(vec![0x10, 0x20, 1]));
+        cli.queue_packet(&[0x33, 0x44, 9, 9, 9], now);
+        cli.tick(now);
+        for d in cli.outgoing.drain(..) {
+            srv.process_packet(&d, now);
+        }
+        assert_eq!(srv.incoming.pop_front(), Some(vec![0x33, 0x44, 9, 9, 9]));
     }
 }

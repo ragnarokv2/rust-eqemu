@@ -1,0 +1,128 @@
+//! ZoneConfig (zone/zone_config.h on EQEmuConfig, common/eqemu_config.cpp): the eqemu_config.json
+//! fields zone reads, with the same defaults.
+
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug, Default)]
+pub struct DbCfg {
+    pub host: String,
+    pub port: u16,
+    pub user: String,
+    pub pass: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Config {
+    pub dir: PathBuf,
+    pub shared_key: String,
+    pub world_ip: String,
+    pub world_tcp_port: u16,
+    /// server.world.address / localaddress (sent to world in ServerConnectInfo)
+    pub world_address: String,
+    pub local_address: String,
+    pub telnet_ip: String,
+    pub qs_host: String,
+    pub qs_port: u16,
+    pub db: DbCfg,
+    /// Multi-tenancy content database; `None` = the same database (content_db.SetMySQL(database)).
+    pub content_db: Option<DbCfg>,
+    pub patch_dir: String,
+    pub map_dir: String,
+    pub shared_mem_dir: String,
+    /// ZoneConfig::ZonePort: 0 until the command line or world sets it.
+    pub zone_port: u16,
+}
+
+/// jsoncpp `get(k, default).asString()`: numbers and bools are accepted as text too.
+fn g(v: &Value, k: &str, d: &str) -> String {
+    match &v[k] {
+        Value::String(s) => s.clone(),
+        Value::Number(x) => x.to_string(),
+        Value::Bool(b) => b.to_string(),
+        _ => d.into(),
+    }
+}
+
+/// Strings::ToUnsignedInt (0 on junk), narrowed to a port like the C++ uint16 members.
+fn port(v: &Value, k: &str, d: &str) -> u16 {
+    g(v, k, d).trim().parse::<u32>().unwrap_or(0) as u16
+}
+
+fn db(v: &Value, def: &str) -> DbCfg {
+    DbCfg {
+        host: g(v, "host", if def.is_empty() { "" } else { "localhost" }),
+        port: port(v, "port", if def.is_empty() { "0" } else { "3306" }),
+        user: g(v, "username", def),
+        pass: g(v, "password", def),
+        name: g(v, "db", def),
+    }
+}
+
+impl Config {
+    /// `path` is the server directory (eqemu_config.json inside it) or the file itself.
+    pub fn load(path: &Path) -> Result<Config, String> {
+        let file = if path.is_dir() {
+            path.join("eqemu_config.json")
+        } else {
+            path.to_path_buf()
+        };
+        let text =
+            std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let j: Value =
+            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+        Ok(Self::from_json(&j, file.parent().unwrap_or(Path::new("."))))
+    }
+
+    pub fn from_json(j: &Value, dir: &Path) -> Config {
+        let s = &j["server"];
+        let w = &s["world"];
+        let content = db(&s["content_database"], "");
+        let d = &s["directories"];
+        Config {
+            dir: dir.to_path_buf(),
+            shared_key: g(w, "key", ""),
+            world_ip: g(&w["tcp"], "ip", "127.0.0.1"),
+            world_tcp_port: port(&w["tcp"], "port", "9000"),
+            world_address: g(w, "address", ""),
+            local_address: g(w, "localaddress", ""),
+            telnet_ip: g(&w["telnet"], "ip", "127.0.0.1"),
+            qs_host: g(&s["queryserver"], "host", "localhost"),
+            qs_port: port(&s["queryserver"], "port", "9500"),
+            db: db(&s["database"], "eq"),
+            content_db: (!content.host.is_empty()).then_some(content),
+            patch_dir: g(d, "patches", "./"),
+            map_dir: g(d, "maps", "Maps/"),
+            shared_mem_dir: g(d, "shared_memory", "shared/"),
+            zone_port: 0,
+        }
+    }
+
+    /// The RoF2 opcode file: PatchDir + "patch_RoF2.conf" (RegisterRoF2 in common/patches/rof2.cpp).
+    pub fn rof2_opcodes_path(&self) -> PathBuf {
+        self.dir.join(&self.patch_dir).join("patch_RoF2.conf")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_match_eqemu_config_cpp() {
+        let c = Config::from_json(&serde_json::json!({}), Path::new("."));
+        assert_eq!((c.world_ip.as_str(), c.world_tcp_port), ("127.0.0.1", 9000));
+        assert_eq!((c.qs_host.as_str(), c.qs_port), ("localhost", 9500));
+        assert_eq!(c.db.host, "localhost");
+        assert_eq!((c.db.port, c.db.user.as_str()), (3306, "eq"));
+        assert!(c.content_db.is_none());
+        let c = Config::from_json(
+            &serde_json::json!({"server": {"world": {"tcp": {"port": 9123}, "key": "k"},
+                "content_database": {"host": "h", "port": "3307"}}}),
+            Path::new("."),
+        );
+        assert_eq!((c.world_tcp_port, c.shared_key.as_str()), (9123, "k"));
+        assert_eq!(c.content_db.map(|d| d.port), Some(3307));
+    }
+}

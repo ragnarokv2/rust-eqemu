@@ -10,3 +10,4 @@ emu:ApproveZone_Struct emu:SetServerFilter_Struct emu:ClientError_Struct emu:Del
 emu:ZoneInSendName_Struct emu:GMKick_Struct emu:CancelTrade_Struct emu:SpawnHPUpdate_Struct emu:Who_All_Struct
 emu:WhoAllReturnStruct emu:SpecialMesgHeader_Struct emu:AuthResponse_Struct emu:ZoneUnavail_Struct
 emu:RequestClientZoneChange_Struct
+rof2:LoginInfo_Struct rof2:ClientZoneEntry_Struct

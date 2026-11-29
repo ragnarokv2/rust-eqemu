@@ -1,0 +1,505 @@
+//! Client (zone/client.cpp, zone/client.h): one player in the zone, with the Mob state its spawn
+//! needs. Packet handlers are in client_packet.rs, Process in client_process.rs, the character
+//! load/save in zonedb.rs and zoning in zoning.rs.
+
+use std::collections::HashSet;
+use std::net::SocketAddr;
+
+use eq_rof2::EmuOp;
+use eq_rof2::ops::*;
+
+use crate::pod::{self, strcpy, strn0cpy};
+use crate::rules::Rules;
+use crate::structs::emu::*;
+use crate::timer::Timer;
+
+/// CLIENT_CONN_STATUS
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClientState {
+    Connecting,
+    Connected,
+    LinkDead,
+    Kicked,
+    Disconnected,
+    Error,
+}
+
+/// ClientConnectState (only reported in logs)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnState {
+    NoPacketsReceived,
+    ReceivedZoneEntry,
+    PlayerProfileLoaded,
+    ZoneInfoSent,
+    NewZoneRequested,
+    ClientSpawnRequested,
+    ZoneContentsSent,
+    ClientReadyReceived,
+    ClientConnectFinished,
+}
+
+/// ZoneMode
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZoneMode {
+    ZoneToSafeCoords,
+    GMSummon,
+    GMHiddenSummon,
+    ZoneToBindPoint,
+    ZoneSolicited,
+    ZoneUnsolicited,
+    GateToBindPoint,
+    SummonPC,
+    Rewind,
+    EvacToSafeCoords,
+}
+
+/// EQ::versions::ClientVersion::RoF2 and its bit
+pub const CLIENT_VERSION_ROF2: u8 = 7;
+pub const BIT_ROF2: u32 = 0x40;
+
+/// AppearanceType::SpawnID (common/emu_constants.h)
+pub const APPEARANCE_SPAWN_ID: u16 = 16;
+/// Animation::Standing as the spawn's StandState (GetAppearanceValue(eaStanding))
+pub const ANIM_STAND: u8 = 0x64;
+
+pub struct Client {
+    pub id: u16,
+    pub addr: SocketAddr,
+    pub ip: u32,
+    pub port: u16,
+    pub client_state: ClientState,
+    pub conn_state: ConnState,
+    pub pp: Box<PlayerProfile_Struct>,
+    pub epp: Box<ExtendedProfile_Struct>,
+    pub name: Vec<u8>,
+    pub lastname: Vec<u8>,
+    pub wid: u32,
+    pub account_id: u32,
+    pub character_id: u32,
+    pub admin: i16,
+    pub lskey: Vec<u8>,
+    pub tellsoff: bool,
+    pub lsaccountid: u32,
+    pub account_name: Vec<u8>,
+    pub loginserver: Vec<u8>,
+    pub gmspeed: bool,
+    pub revoked: bool,
+    pub gm_hide_me: bool,
+    pub gminvul: bool,
+    pub flymode: u8,
+    pub guild_id: u32,
+    pub guildrank: u8,
+    pub guild_tribute_opt_in: bool,
+    pub lfg: bool,
+    pub lfp: bool,
+    pub exp_enabled: bool,
+    pub illusion_block: bool,
+    pub first_login: u32,
+    pub ingame: bool,
+    pub is_afk: bool,
+    // Mob
+    pub position: [f32; 4],
+    pub delta: [f32; 4],
+    pub animation: i32,
+    pub rewind: [f32; 3],
+    pub moving: bool,
+    pub race: u16,
+    pub gender: u8,
+    pub class_: u8,
+    pub level: u8,
+    pub deity: u32,
+    pub size: f32,
+    pub runspeed: f32,
+    pub walkspeed: f32,
+    pub total_seconds_played: u32,
+    pub mail_key_full: String,
+    pub mail_key: String,
+    pub zone_mode: ZoneMode,
+    pub zonesummon_id: u16,
+    pub zonesummon_ignorerestrictions: u8,
+    pub zone_summon_location: [f32; 4],
+    pub zoning: bool,
+    pub lock_save_position: bool,
+    pub instalog: bool,
+    pub client_data_loaded: bool,
+    pub spawned: bool,
+    pub zone_flags: HashSet<u32>,
+    pub cauthorized: bool,
+    pub cunauth_tics: i32,
+    pub total_karma: u32,
+    pub attempted_messages: u32,
+    pub global_channel_timer: Timer,
+    pub global_chat_limiter: Timer,
+    pub hpupdate_timer: Timer,
+    pub camp_timer: Timer,
+    pub autosave_timer: Timer,
+    pub linkdead_timer: Timer,
+    pub zoneinpacket_timer: Timer,
+    pub position_update_timer: Timer,
+    pub tic_timer: Timer,
+    /// Client::AddPacket: packets queued while not CLIENT_CONNECTED (sent by SendAllPackets)
+    pub pending: Vec<(EmuOp, Vec<u8>)>,
+    /// what this client sends next: the server loop moves it onto the stream
+    pub outbox: Vec<(EmuOp, Vec<u8>)>,
+    /// close the stream once the outbox is flushed (eqs->Close)
+    pub close_stream: bool,
+}
+
+impl Client {
+    /// Client::Client(EQStreamInterface*): the state before OP_ZoneEntry.
+    pub fn new(addr: SocketAddr, ip: u32, rules: &Rules) -> Client {
+        let mut c = Client {
+            id: 0,
+            addr,
+            ip,
+            port: addr.port(),
+            client_state: ClientState::Connecting,
+            conn_state: ConnState::NoPacketsReceived,
+            pp: Box::new(pod::zeroed()),
+            epp: Box::new(pod::zeroed()),
+            name: b"No name".to_vec(),
+            lastname: vec![],
+            wid: 0,
+            account_id: 0,
+            character_id: 0,
+            admin: 0,
+            lskey: vec![],
+            tellsoff: false,
+            lsaccountid: 0,
+            account_name: vec![],
+            loginserver: vec![],
+            gmspeed: false,
+            revoked: false,
+            gm_hide_me: false,
+            gminvul: false,
+            flymode: 0,
+            guild_id: GUILD_NONE,
+            guildrank: 0,
+            guild_tribute_opt_in: false,
+            lfg: false,
+            lfp: false,
+            exp_enabled: true,
+            illusion_block: false,
+            first_login: 0,
+            ingame: false,
+            is_afk: false,
+            position: [0.0; 4],
+            delta: [0.0; 4],
+            animation: 0,
+            rewind: [0.0; 3],
+            moving: false,
+            race: 0,
+            gender: 0,
+            class_: 0,
+            level: 0,
+            deity: 0,
+            size: 0.0,
+            // Mob::Mob with in_runspeed 0.7: runspeed 0.7, walkspeed 0.3
+            runspeed: 0.7,
+            walkspeed: 0.3,
+            total_seconds_played: 0,
+            mail_key_full: String::new(),
+            mail_key: String::new(),
+            zone_mode: ZoneMode::ZoneUnsolicited,
+            zonesummon_id: 0,
+            zonesummon_ignorerestrictions: 0,
+            zone_summon_location: [-2.0; 4],
+            zoning: false,
+            lock_save_position: false,
+            instalog: false,
+            client_data_loaded: false,
+            spawned: false,
+            zone_flags: HashSet::new(),
+            cauthorized: false,
+            cunauth_tics: 0,
+            total_karma: 0,
+            attempted_messages: 0,
+            global_channel_timer: Timer::new(1000),
+            global_chat_limiter: Timer::new(rules.i("Chat:IntervalDurationMS") as u32),
+            hpupdate_timer: Timer::new(2000),
+            camp_timer: Timer::new(29000),
+            autosave_timer: Timer::new(
+                (rules.i("Character:AutosaveIntervalS") as u32).wrapping_mul(1000),
+            ),
+            linkdead_timer: Timer::new(rules.i("Zone:ClientLinkdeadMS") as u32),
+            zoneinpacket_timer: Timer::new(1000),
+            position_update_timer: Timer::new(10000),
+            tic_timer: Timer::new(6000),
+            pending: vec![],
+            outbox: vec![],
+            close_stream: false,
+        };
+        c.linkdead_timer.disable();
+        c.camp_timer.disable();
+        c.autosave_timer.disable();
+        c
+    }
+
+    pub fn get_gm(&self) -> bool {
+        self.pp.gm != 0
+    }
+
+    pub fn connected(&self) -> bool {
+        self.client_state == ClientState::Connected
+    }
+
+    pub fn is_ld(&self) -> bool {
+        self.client_state == ClientState::LinkDead
+    }
+
+    /// InZone: connected and done with the zone-in.
+    pub fn in_zone(&self) -> bool {
+        self.connected() && self.conn_state == ConnState::ClientConnectFinished
+    }
+
+    pub fn is_in_a_guild(&self) -> bool {
+        self.guild_id != GUILD_NONE && self.guild_id != 0
+    }
+
+    /// QueuePacket(app, ack_req, CLIENT_CONNECTINGALL): straight to the stream.
+    pub fn queue(&mut self, op: EmuOp, data: Vec<u8>) {
+        self.outbox.push((op, data));
+    }
+
+    /// QueuePacket(app, ack_req, CLIENT_CONNECTED): held until the client is connected.
+    pub fn queue_connected(&mut self, op: EmuOp, data: Vec<u8>) {
+        if self.client_state != ClientState::Connected {
+            self.pending.push((op, data));
+        } else {
+            self.outbox.push((op, data));
+        }
+    }
+
+    /// SendAllPackets: the held packets, in order.
+    pub fn send_all_packets(&mut self) {
+        let p = std::mem::take(&mut self.pending);
+        self.outbox.extend(p);
+    }
+
+    /// Client::Message: OP_SpecialMesg with SpeakMode::Raw (message cut at 4095 bytes).
+    pub fn message(&mut self, typ: u32, msg: &str) {
+        let mut m = eq_db_repos::latin1_encode(msg);
+        m.truncate(4095);
+        self.queue(OP_SpecialMesg, special_mesg(typ, &m));
+    }
+
+    /// Client::Kick
+    pub fn kick(&mut self, reason: &str) {
+        self.client_state = ClientState::Kicked;
+        crate::log!(
+            ClientLogin,
+            "Client [{}] kicked, reason [{reason}]",
+            String::from_utf8_lossy(&self.name)
+        );
+    }
+
+    /// Client::WorldKick: OP_GMKick then Kick.
+    pub fn world_kick(&mut self) {
+        let mut k: GMKick_Struct = pod::zeroed();
+        strcpy(&mut k.name, &self.name);
+        self.queue(OP_GMKick, pod::to_vec(&k));
+        self.kick("World kick issued");
+    }
+
+    /// Client::Disconnect: close the stream; Process sees it next tick.
+    pub fn disconnect(&mut self) {
+        self.close_stream = true;
+        self.client_state = ClientState::Disconnected;
+    }
+
+    /// FillSpawnStruct (Mob::FillSpawnStruct then Client::FillSpawnStruct).
+    pub fn fill_spawn_struct(&self, for_self: bool) -> NewSpawn_Struct {
+        let mut ns: NewSpawn_Struct = pod::zeroed();
+        let s = &mut ns.spawn;
+        strcpy(&mut s.name, &self.name);
+        strn0cpy(&mut s.lastName, &self.lastname);
+        s.set_heading(float_to_eq12(self.position[3]));
+        s.set_x(float_to_eq19(self.position[0]));
+        s.set_y(float_to_eq19(self.position[1]));
+        s.set_z(float_to_eq19(self.position[2]));
+        s.spawnId = self.id as u32;
+        // shortcut: GetHPRatio needs max HP (CalcMaxHP, not ported): a client shows as full
+        s.curHp = 100;
+        s.max_hp = 100;
+        s.race = self.race as u32;
+        s.runspeed = if !self.gmspeed { self.runspeed } else { 3.125 };
+        s.walkspeed = self.walkspeed;
+        s.class_ = self.class_;
+        s.gender = self.gender;
+        s.level = self.level;
+        s.PlayerState = 0;
+        s.deity = self.deity as u16;
+        s.set_animation(0);
+        s.findable = 0;
+        s.npc_tint_id = 0;
+        s.light = 0;
+        s.showhelm = (self.pp.showhelm != 0) as u8;
+        s.invis = 0;
+        s.IsMercenary = 0;
+        s.targetable_with_hotkey = 1;
+        s.untargetable = 1;
+        s.petOwnerId = 0;
+        s.haircolor = self.pp.haircolor;
+        s.beardcolor = self.pp.beardcolor;
+        s.eyecolor1 = self.pp.eyecolor1;
+        s.eyecolor2 = self.pp.eyecolor2;
+        s.hairstyle = self.pp.hairstyle;
+        s.face = self.pp.face;
+        s.beard = self.pp.beard;
+        s.StandState = ANIM_STAND;
+        s.drakkin_heritage = self.pp.drakkin_heritage;
+        s.drakkin_tattoo = self.pp.drakkin_tattoo;
+        s.drakkin_details = self.pp.drakkin_details;
+        // texture 0xFF for a client: equip_chest2 0xFF; helm 0 (helmtexture 0xFF)
+        s.set_to_0xFF = [0xFF; 8];
+        s.mount_color = 0xFF; // union with equip_chest2
+        s.helm = 0;
+        s.guildrank = 0xFF;
+        s.bodytype = 1; // BodyType::Humanoid
+        s.flymode = 0;
+        // Client::FillSpawnStruct
+        s.afk = self.is_afk as u8;
+        s.lfg = self.lfg as u8;
+        s.anon = self.pp.anon;
+        s.gm = self.get_gm() as u8;
+        s.guildID = self.guild_id;
+        s.trader = 0;
+        s.buyer = 0;
+        s.show_name = 1;
+        strcpy(&mut s.title, &pod::cstr(&self.pp.title));
+        strcpy(&mut s.suffix, &pod::cstr(&self.pp.suffix));
+        s.NPC = if for_self { 10 } else { 0 };
+        s.is_pet = 0;
+        s.size = 0.0;
+        ns
+    }
+
+    /// Mob::MakeSpawnUpdate
+    pub fn make_spawn_update(&self) -> PlayerPositionUpdateServer_Struct {
+        let mut u: PlayerPositionUpdateServer_Struct = pod::zeroed();
+        u.spawn_id = self.id;
+        u.set_x_pos(float_to_eq19(self.position[0]));
+        u.set_y_pos(float_to_eq19(self.position[1]));
+        u.set_z_pos(float_to_eq19(self.position[2]));
+        u.set_delta_x(float_to_eq13(self.delta[0]));
+        u.set_delta_y(float_to_eq13(self.delta[1]));
+        u.set_delta_z(float_to_eq13(self.delta[2]));
+        u.set_heading(float_to_eq12(self.position[3]));
+        u.set_animation(self.animation);
+        u.set_delta_heading(float_to_eq10(self.delta[3]));
+        u
+    }
+
+    /// The fields UpdateWho sends (ServerClientList_Struct).
+    pub fn who_struct(
+        &self,
+        remove: u8,
+        zone_id: u32,
+        instance_id: u32,
+    ) -> ServerClientList_Struct {
+        let mut s: ServerClientList_Struct = pod::zeroed();
+        s.remove = remove;
+        s.wid = self.wid;
+        s.IP = self.ip;
+        s.charid = self.character_id;
+        strcpy(&mut s.name, &self.name);
+        s.gm = self.get_gm() as u8;
+        s.Admin = self.admin;
+        s.AccountID = self.account_id;
+        strcpy(&mut s.AccountName, &self.account_name);
+        s.LSAccountID = self.lsaccountid;
+        strn0cpy(&mut s.lskey, &self.lskey);
+        s.zone = zone_id;
+        s.instance_id = instance_id as u16;
+        s.race = self.race;
+        s.class_ = self.class_;
+        s.level = self.level;
+        s.anon = match self.pp.anon {
+            0 => 0,
+            1 => 1,
+            _ => 2,
+        };
+        s.ClientVersion = CLIENT_VERSION_ROF2;
+        s.tellsoff = self.tellsoff as u8;
+        s.guild_id = self.guild_id;
+        s.guild_rank = self.guildrank as u32;
+        s.guild_tribute_opt_in = self.guild_tribute_opt_in as u8;
+        s.LFG = self.lfg as u8;
+        // LFGFromLevel/ToLevel/MatchFilter/Comments: LFG is not ported (always 0)
+        s
+    }
+}
+
+/// GUILD_NONE
+pub const GUILD_NONE: u32 = 0xFFFF_FFFF;
+
+/// The OP_SpecialMesg body of Client::Message (SpeakMode::Raw, Journal::Mode::None, language 0).
+pub fn special_mesg(typ: u32, msg: &[u8]) -> Vec<u8> {
+    let mut b = vec![0u8, 0, 0];
+    b.extend(typ.to_le_bytes());
+    b.extend(0u32.to_le_bytes());
+    b.push(0); // sender name ""
+    b.extend([0u8; 12]); // location
+    b.extend_from_slice(msg);
+    b.push(0);
+    b
+}
+
+/// FloatToEQ19: (int)(d * 8)
+pub fn float_to_eq19(d: f32) -> i32 {
+    (d * 8.0) as i32
+}
+
+/// FloatToEQ13: (int)(d * 64)
+pub fn float_to_eq13(d: f32) -> i32 {
+    (d * 64.0) as i32
+}
+
+/// FloatToEQ12: (int)((d + 2048) * 4) % 2048
+pub fn float_to_eq12(d: f32) -> i32 {
+    ((d + 2048.0) * 4.0) as i32 % 2048
+}
+
+/// FloatToEQ10: (int)(d * 20)
+pub fn float_to_eq10(d: f32) -> i32 {
+    (d * 20.0) as i32
+}
+
+/// EQ12toFloat: d / 4
+pub fn eq12_to_float(d: i32) -> f32 {
+    d as f32 / 4.0
+}
+
+/// EQ10toFloat: d / 20
+pub fn eq10_to_float(d: i32) -> f32 {
+    d as f32 / 20.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn position_conversions_match_misc_functions_cpp() {
+        assert_eq!(float_to_eq19(12.5), 100);
+        assert_eq!(float_to_eq19(-1.0), -8);
+        assert_eq!(float_to_eq12(0.0), 0);
+        assert_eq!(float_to_eq12(128.0), 512);
+        assert_eq!(float_to_eq12(-1.0), 2044);
+        assert_eq!(float_to_eq13(0.5), 32);
+        assert_eq!(float_to_eq10(1.0), 20);
+        assert_eq!(eq12_to_float(512), 128.0);
+    }
+
+    #[test]
+    fn special_mesg_layout() {
+        // SerializeBuffer: i8 speak mode, i8 journal mode, i8 language, u32 type, u32 target,
+        // string sender, 3 x i32 location, string message
+        let b = special_mesg(15, b"hi");
+        let mut want = vec![0u8, 0, 0];
+        want.extend(15u32.to_le_bytes());
+        want.extend([0u8; 4 + 1 + 12]);
+        want.extend(b"hi ");
+        assert_eq!(b, want);
+    }
+}

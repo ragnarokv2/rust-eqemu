@@ -1,0 +1,407 @@
+//! zone/client_process.cpp (Client::Process, OnDisconnect), Client::Save and ~Client, and the
+//! movement and camp handlers of client_packet.cpp.
+
+use eq_rof2::ops::*;
+
+use crate::client::*;
+use crate::pod;
+use crate::structs::emu::*;
+use crate::worldserver::chat;
+use crate::{Server, log, unix_now};
+
+/// Bazaar zone id (Zones::BAZAAR); camping there and in East Commonlands is instant
+const ZONE_BAZAAR: u32 = 151;
+const ZONE_ECOMMONS: u32 = 22;
+
+impl Server {
+    /// Client::Save(iCommitNow): position, time played and the character rows.
+    /// Writes character_currency, character_bind and character_data only: the C++ also writes
+    /// buffs, pets, tribute, timers, tasks and an inventory snapshot, which this port neither
+    /// loads nor writes (those rows are left as they are).
+    pub async fn client_save(&mut self, id: u16, _commit_now: u8) -> bool {
+        let Some(c) = self.cl(id) else { return false };
+        if !c.client_data_loaded {
+            return false;
+        }
+        if !c.lock_save_position {
+            c.pp.x = c.position[0];
+            c.pp.y = c.position[1];
+            c.pp.z = c.position[2];
+            c.pp.heading = c.position[3];
+        }
+        c.pp.guildrank = c.guildrank;
+        // cur_hp/mana/endurance: GetHP()/current_mana/current_endurance are the loaded values
+        let now = unix_now();
+        c.total_seconds_played = c
+            .total_seconds_played
+            .wrapping_add((now - c.pp.lastlogin as i64) as u32);
+        c.pp.timePlayedMin = c.total_seconds_played / 60;
+        // RestTimer: GetRestTimer() (rest state is not ported): unchanged
+        c.pp.lastlogin = now as u32;
+        // tribute_timer is never started here: Disabled -> 0xFFFFFFFF, tribute_active 0
+        c.pp.tribute_time_remaining = 0xFFFF_FFFF;
+        c.pp.tribute_active = 0;
+        if c.pp.hunger_level < 0 {
+            c.pp.hunger_level = 0;
+        }
+        if c.pp.thirst_level < 0 {
+            c.pp.thirst_level = 0;
+        }
+        let (cid, aid) = (c.character_id, c.account_id);
+        let mut pp = std::mem::replace(&mut c.pp, Box::new(pod::zeroed()));
+        let epp = c.epp.clone();
+        let (exp_enabled, mail, ib) = (c.exp_enabled, c.mail_key_full.clone(), c.illusion_block);
+        let db = self.db.clone();
+        db.save_character_currency(cid, &mut pp).await;
+        db.save_character_binds(cid, &pp).await;
+        let ok = db
+            .save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
+            .await;
+        if let Some(c) = self.cl(id) {
+            c.pp = pp;
+        }
+        ok
+    }
+
+    /// Client::SaveCharacterData (DoZoneSuccess): only the character_data row.
+    pub async fn client_save_character_data(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        let (cid, aid, pp, epp) = (c.character_id, c.account_id, c.pp.clone(), c.epp.clone());
+        let (exp_enabled, mail, ib) = (c.exp_enabled, c.mail_key_full.clone(), c.illusion_block);
+        self.db
+            .save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
+            .await;
+    }
+
+    /// Handle_OP_ClientUpdate (no boats, no client-controlled mobs, no maps/water in this port).
+    pub fn handle_client_update(&mut self, id: u16, d: &[u8]) {
+        let sz = size_of::<PlayerPositionUpdateClient_Struct>();
+        if d.len() != sz && d.len() != sz + 1 {
+            log!(
+                Error,
+                "OP size error: OP_ClientUpdate expected:[{sz}] got:[{}]",
+                d.len()
+            );
+            return;
+        }
+        let Some(ppu) = pod::read::<PlayerPositionUpdateClient_Struct>(d) else {
+            return;
+        };
+        let range = self.rules.i("Range:ClientPositionUpdates") as f32;
+        let Some(c) = self.cl(id) else { return };
+        if ppu.spawn_id != 0 && ppu.spawn_id != id {
+            // a boat or an Eye of Zomm: there are no such mobs here
+            return;
+        }
+        let (cx, cy, cz) = (ppu.x_pos, ppu.y_pos, ppu.z_pos);
+        let new_heading = eq12_to_float(ppu.heading() as i32);
+        // rewind point (for /rewind): stored on big moves
+        let rx = (cx - c.rewind[0]) * (cx - c.rewind[0]);
+        let ry = (cy - c.rewind[1]) * (cy - c.rewind[1]);
+        if rx > 750.0 || ry > 750.0 {
+            c.rewind = [c.position[0], c.position[1], c.position[2]];
+        }
+        if rx > 5000.0 || ry > 5000.0 {
+            c.rewind = [cx, cy, cz];
+        }
+        c.delta = [
+            ppu.delta_x,
+            ppu.delta_y,
+            ppu.delta_z,
+            eq10_to_float(ppu.delta_heading()),
+        ];
+        c.moving = !(cy == c.position[1] && cx == c.position[0]);
+        let new_animation = ppu.animation() as i32;
+        c.position[0] = cx;
+        c.position[1] = cy;
+        c.position[2] = cz;
+        if c.moving || new_heading != c.position[3] || new_animation != c.animation {
+            c.animation = new_animation;
+            c.position[3] = new_heading;
+            let u = c.make_spawn_update();
+            let hide = c.gm_hide_me;
+            let b = pod::to_vec(&u);
+            if hide {
+                // QueueClientsStatus(this, .., Admin(), Max): clients at or above our status
+                let admin = c.admin;
+                for o in self.entity.clients.values_mut() {
+                    if o.id != id && o.admin >= admin {
+                        o.queue_connected(OP_ClientUpdate, b.clone());
+                    }
+                }
+            } else {
+                self.entity
+                    .queue_close_clients(id, true, range, OP_ClientUpdate, &b);
+            }
+        }
+    }
+
+    /// Handle_OP_Camp
+    pub async fn handle_camp(&mut self, id: u16) {
+        let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+        let fast_gm = self.rules.b("Character:EnableHackedFastCampForGM");
+        let Some(c) = self.cl(id) else { return };
+        // RestTimer is not tracked (GetRestTimer() is 0 here)
+        if zone_id == ZONE_BAZAAR || zone_id == ZONE_ECOMMONS {
+            c.camp_timer.start(100);
+        } else if c.get_gm() {
+            if fast_gm {
+                c.camp_timer.start(100);
+            } else {
+                self.on_disconnect(id, true).await;
+            }
+        } else {
+            c.camp_timer.start(29000);
+        }
+    }
+
+    /// Client::OnDisconnect
+    pub async fn on_disconnect(&mut self, id: u16, _hard: bool) {
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        // auras, trades, proximities, raids, mercs: not in this port
+        self.db.set_ingame(cid, 0).await;
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_LogoutReply, vec![]);
+        }
+    }
+
+    /// Client::Process. False = remove the client (the caller then runs ~Client).
+    pub async fn client_process(&mut self, id: u16) -> bool {
+        let established = self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| self.net.as_ref().is_some_and(|n| n.established(&c.addr)));
+        let auth_rule = self.rules.b("Custom:ServerAuthStats");
+        let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+        let Some(c) = self.cl(id) else { return false };
+        if c.connected() || c.is_ld() {
+            if !c.is_ld() && c.zoneinpacket_timer.check() {
+                c.send_all_packets();
+            }
+            // hpupdate_timer: SendHPUpdate needs max HP (not ported)
+            if c.hpupdate_timer.check_reset(false) {
+                c.hpupdate_timer.start(0);
+            }
+            if !c.moving && c.position_update_timer.check() {
+                // BroadcastPositionUpdate: the position to everyone else
+                let b = pod::to_vec(&c.make_spawn_update());
+                self.entity
+                    .queue_clients(Some(id), true, OP_ClientUpdate, &b);
+            }
+            let Some(c) = self.cl(id) else { return false };
+            if c.linkdead_timer.check() {
+                self.client_save(id, 0).await;
+                return false;
+            }
+            if c.camp_timer.check() {
+                self.client_save(id, 0).await;
+                let Some(c) = self.cl(id) else { return false };
+                c.instalog = true;
+                c.camp_timer.disable();
+            }
+            let Some(c) = self.cl(id) else { return false };
+            if c.tic_timer.check() {
+                if c.autosave_timer.check() {
+                    self.client_save(id, 0).await;
+                }
+                let Some(c) = self.cl(id) else { return false };
+                if auth_rule && c.in_zone() && !c.cauthorized {
+                    if c.cunauth_tics > 1 {
+                        if zone_id != ZONE_BAZAAR {
+                            if c.cunauth_tics >= 11 {
+                                // shortcut: the C++ MovePCs the client to the Bazaar (ZonePC is not
+                                // ported); this port logs it and keeps warning
+                                log!(
+                                    Info,
+                                    "Moving [{}] to Bazaar. Unauthorized Client. (not ported: not moved)",
+                                    String::from_utf8_lossy(&c.name)
+                                );
+                            } else {
+                                let secs = (11 - c.cunauth_tics) * 6;
+                                c.message(chat::SHOUT, &format!("You are not using the latest New Multiclass Server client. Visit https://your-server-website.example/install-help for more information. Moving to the Bazaar in {secs} seconds."));
+                            }
+                        } else if c.cunauth_tics % 2 == 0 {
+                            c.message(chat::SHOUT, "You are not using the latest New Multiclass Server client. Visit https://your-server-website.example/install-help for more information. You will be disconnected if you leave the Bazaar.");
+                        }
+                    }
+                    c.cunauth_tics += 1;
+                }
+                // SendBulkStatsUpdate: the stat formulas are not ported
+            }
+        }
+        let Some(c) = self.cl(id) else { return false };
+        match c.client_state {
+            ClientState::Kicked => {
+                self.client_save(id, 0).await;
+                self.on_disconnect(id, true).await;
+                log!(Info, "Client disconnected (cs=k): {}", self.name_of(id));
+                return false;
+            }
+            ClientState::Disconnected => {
+                self.on_disconnect(id, true).await;
+                log!(Info, "Client disconnected (cs=d): {}", self.name_of(id));
+                return false;
+            }
+            ClientState::Error => {
+                self.on_disconnect(id, true).await;
+                log!(Info, "Client disconnected (cs=e): {}", self.name_of(id));
+                return false;
+            }
+            _ => {}
+        }
+        let Some(c) = self.cl(id) else { return false };
+        if c.client_state != ClientState::LinkDead && !established {
+            let admin = c.admin;
+            self.on_disconnect(id, true).await;
+            log!(Info, "Client linkdead: {}", self.name_of(id));
+            let ld_ms = self.rules.i("Zone:ClientLinkdeadMS") as u32;
+            if admin > 150 {
+                // AccountStatus::GMAdmin
+                return false;
+            }
+            let Some(c) = self.cl(id) else { return false };
+            if !c.linkdead_timer.enabled() {
+                c.linkdead_timer.start(ld_ms);
+                c.client_state = ClientState::LinkDead;
+                self.send_appearance(id, 18, 1, false); // AppearanceType::Linkdead
+            }
+        }
+        // the stream's packets
+        let addr = match self.cl(id) {
+            Some(c) => c.addr,
+            None => return false,
+        };
+        let mut valid = true;
+        loop {
+            let p = self.net.as_mut().and_then(|n| n.pop(&addr));
+            let Some((op, d, _wire)) = p else { break };
+            if !self.handle_packet(id, op, &d).await {
+                valid = false;
+                break;
+            }
+            self.pump_client(id);
+        }
+        let _ = valid;
+        let established = self.net.as_ref().is_some_and(|n| n.established(&addr));
+        let Some(c) = self.cl(id) else { return false };
+        if c.client_state != ClientState::LinkDead
+            && (matches!(
+                c.client_state,
+                ClientState::Error | ClientState::Disconnected | ClientState::Kicked
+            ) || !established)
+        {
+            let (kicked, zoning, instalog, gm) = (
+                c.client_state == ClientState::Kicked,
+                c.zoning,
+                c.instalog,
+                c.get_gm(),
+            );
+            if !kicked && !zoning && !instalog {
+                self.client_save(id, 0).await;
+            }
+            let Some(c) = self.cl(id) else { return false };
+            c.client_state = ClientState::LinkDead;
+            if zoning || instalog || gm {
+                self.on_disconnect(id, false).await;
+                return false;
+            }
+            // LinkDead()
+            let ld_ms = self.rules.i("Zone:ClientLinkdeadMS") as u32;
+            if let Some(c) = self.cl(id) {
+                c.linkdead_timer.start(ld_ms);
+                c.client_state = ClientState::LinkDead;
+            }
+            self.send_appearance(id, 18, 1, false);
+            self.on_disconnect(id, true).await;
+        }
+        true
+    }
+
+    /// Client::~Client (and EntityList::RemoveMob / Mob::~Mob): who-list removal, the final save,
+    /// the OP_DeleteSpawn to everyone else, the auth entry and the stream.
+    pub async fn client_destroy(&mut self, id: u16) {
+        if let Some(c) = self.cl(id)
+            && c.conn_state != ConnState::ClientConnectFinished
+        {
+            log!(
+                Debug,
+                "Client [{}] was destroyed before reaching the connected state: {:?}",
+                String::from_utf8_lossy(&c.name),
+                c.conn_state
+            );
+        }
+        self.client_update_who(id, 2);
+        self.client_save(id, 2).await;
+        let in_zone = self
+            .cl(id)
+            .is_some_and(|c| c.client_data_loaded || c.spawned);
+        let Some(c) = self.entity.remove_client(id) else {
+            return;
+        };
+        if in_zone {
+            self.numclients = self.numclients.saturating_sub(1);
+        }
+        if let Some(z) = self.zone.as_mut() {
+            // RemoveAuth(GetName(), lskey)
+            z.client_auth_list.retain(|a| {
+                !(a.charname.eq_ignore_ascii_case(&c.name)
+                    && a.lskey.eq_ignore_ascii_case(&c.lskey))
+            });
+        }
+        // Mob::~Mob: CreateDespawnPacket(Decay = !IsCorpse()) to everyone else
+        let mut ds: DeleteSpawn_Struct = pod::zeroed();
+        ds.spawn_id = id as u32;
+        ds.Decay = 1;
+        self.entity
+            .queue_clients(None, false, OP_DeleteSpawn, pod::bytes(&ds));
+        self.release_stream(&c);
+        log!(Info, "Dropping client: Process=false, port=[{}]", c.port);
+    }
+
+    /// eqs->Close(); ReleaseFromUse(): whatever is queued goes first.
+    pub fn release_stream(&mut self, c: &Client) {
+        if let Some(n) = self.net.as_mut() {
+            for (op, d) in &c.outbox {
+                n.send(&c.addr, *op, d);
+            }
+            n.close(&c.addr);
+        }
+    }
+
+    /// Move a client's outbox onto its stream (and close it when asked).
+    pub fn pump_client(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let out = std::mem::take(&mut c.outbox);
+        let close = std::mem::take(&mut c.close_stream);
+        let addr = c.addr;
+        if let Some(n) = self.net.as_mut() {
+            for (op, d) in out {
+                n.send(&addr, op, &d);
+            }
+            if close {
+                n.close(&addr);
+            }
+        }
+    }
+
+    pub fn pump_all(&mut self) {
+        let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+        for id in ids {
+            self.pump_client(id);
+        }
+    }
+
+    /// EntityList::MobProcess for the clients.
+    pub async fn process_clients(&mut self) {
+        let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+        for id in ids {
+            if !self.client_process(id).await {
+                self.client_destroy(id).await;
+            }
+        }
+        self.pump_all();
+    }
+}

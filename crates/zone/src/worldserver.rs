@@ -10,8 +10,12 @@ use crate::{Server, log};
 /// `Chat::` colours used here (common/eq_constants.h)
 pub mod chat {
     pub const WHITE: u32 = 0;
-    pub const YELLOW: u32 = 15;
     pub const RED: u32 = 13;
+    pub const YELLOW: u32 = 15;
+    pub const EMOTE: u32 = 263;
+    pub const SHOUT: u32 = 262;
+    pub const DEFAULT_TEXT: u32 = 273;
+    pub const ECHO_TELL: u32 = 308;
 }
 
 /// The compile_time sent in ServerOP_LSZoneBoot (`LAST_MODIFIED` = `__TIMESTAMP__` in the C++).
@@ -268,6 +272,12 @@ impl Server {
                 let newwid = u32::from_le_bytes([b[4], b[5], b[6], b[7]]);
                 self.set_client_wid(charid, newwid);
             }
+            OP_OOC_MUTE => {
+                // ServerOP_OOCMute (ServerOOCMute_Struct { bool is_muted; })
+                if let Some(&m) = d.first() {
+                    self.ooc_muted = m != 0;
+                }
+            }
             OP_UCS_SERVER_STATUS_REPLY => {
                 let Some(u) = pod::read::<UCSServerStatus_Struct>(d) else {
                     return;
@@ -299,7 +309,7 @@ impl Server {
         };
         let Some(z) = &self.zone else { return };
         if ztz.current_zone_id == z.zone_id && ztz.current_instance_id == z.instance_id {
-            self.zone_to_zone_reply(&ztz);
+            self.defer(Deferred::ZoneToZoneReply(Box::new(ztz)));
         } else {
             ztz.response = if z.is_full(self.numclients) { -1 } else { 1 };
             self.world.send(OP_ZONE_TO_ZONE_REQUEST, pod::bytes(&ztz));
@@ -399,6 +409,7 @@ pub enum Deferred {
     ZoneShutdown,
     ShutdownAll,
     KickLsid(u32, &'static str),
+    ZoneToZoneReply(Box<ZoneToZone_Struct>),
 }
 
 impl Server {
@@ -433,6 +444,7 @@ impl Server {
                     self.shutdown_process().await;
                 }
                 Deferred::KickLsid(lsid, why) => self.kick_and_save_lsid(lsid, why).await,
+                Deferred::ZoneToZoneReply(z) => self.zone_to_zone_reply(&z).await,
             }
         }
     }

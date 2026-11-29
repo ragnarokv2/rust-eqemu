@@ -2032,4 +2032,21 @@ pub mod emu {
 
 #[allow(non_camel_case_types, non_snake_case, dead_code, clippy::all)]
 pub mod rof2 {
+    /// `RoF2::structs::ClientZoneEntry_Struct` (76 bytes)
+    #[repr(C, packed)]
+    #[derive(Clone, Copy)]
+    pub struct ClientZoneEntry_Struct {
+        pub unknown00: u32,
+        pub char_name: [i8; 64],
+        pub unknown68: u32,
+        pub unknown72: u32,
+    }
+    const _: () = {
+        assert!(core::mem::size_of::<ClientZoneEntry_Struct>() == 76);
+        assert!(core::mem::offset_of!(ClientZoneEntry_Struct, unknown00) == 0);
+        assert!(core::mem::offset_of!(ClientZoneEntry_Struct, char_name) == 4);
+        assert!(core::mem::offset_of!(ClientZoneEntry_Struct, unknown68) == 68);
+        assert!(core::mem::offset_of!(ClientZoneEntry_Struct, unknown72) == 72);
+    };
+    unsafe impl crate::pod::Pod for ClientZoneEntry_Struct {}
 }

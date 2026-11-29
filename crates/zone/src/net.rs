@@ -1,0 +1,299 @@
+//! The client UDP side: EQ::Net::EQStreamManager (one eq-stream Connection per peer),
+//! EQStreamIdentifier (common/eq_stream_ident.cpp, with the RoF2 signatures of
+//! common/patches/rof2.cpp Register) and EQStreamProxy (RoF2 translation through eq-rof2).
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Instant;
+
+use eq_rof2::{EmuOp, OpcodeMap, ops};
+use eq_stream::{Connection, Opts, Status};
+use tokio::net::UdpSocket;
+
+use crate::log;
+use crate::timer::Timer;
+
+/// STREAM_IDENT_WAIT_MS
+const STREAM_IDENT_WAIT_MS: u32 = 30000;
+/// sizeof(RoF2::structs::LoginInfo_Struct) (rof2_structs.h: ends at 488)
+const ROF2_LOGIN_INFO_SIZE: usize = 488;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ident {
+    /// waiting for the first packet (EQStreamIdentifier::Record, expires after 30 s)
+    Waiting,
+    /// RoF2_zone or RoF2_world matched; the stream belongs to a Client
+    Identified,
+    /// no patch matched or it closed first: released, waiting for the stream to go away
+    Released,
+}
+
+pub struct Peer {
+    pub conn: Connection,
+    pub ident: Ident,
+    expire: Timer,
+    /// GetRemoteIP(): the IPv4 octets as a little-endian u32 (in_addr.s_addr)
+    pub ip: u32,
+    pub port: u16,
+}
+
+/// One translated packet from a client: (emu opcode, emu struct bytes, wire opcode).
+pub type AppIn = (EmuOp, Vec<u8>, u16);
+
+pub struct Net {
+    pub sock: Arc<UdpSocket>,
+    pub peers: HashMap<SocketAddr, Peer>,
+    pub opts: Opts,
+    pub ops: OpcodeMap,
+    /// streams identified since the last pop (EQStreamIdentifier::PopIdentified)
+    pub identified: Vec<SocketAddr>,
+}
+
+pub fn cpp_ip(a: &SocketAddr) -> u32 {
+    match a {
+        std::net::SocketAddr::V4(v) => u32::from_le_bytes(v.ip().octets()),
+        std::net::SocketAddr::V6(_) => u32::MAX,
+    }
+}
+
+impl Net {
+    pub fn new(sock: UdpSocket, opts: Opts, ops: OpcodeMap) -> Net {
+        Net {
+            sock: Arc::new(sock),
+            peers: HashMap::new(),
+            opts,
+            ops,
+            identified: vec![],
+        }
+    }
+
+    /// A datagram from the socket (DaybreakConnectionManager::ProcessPacket).
+    pub fn on_udp(&mut self, addr: SocketAddr, data: &[u8]) {
+        if data.len() < 2 {
+            return;
+        }
+        let now = Instant::now();
+        if let Some(p) = self.peers.get_mut(&addr) {
+            p.conn.process_packet(data, now);
+        } else if data[0] == 0 && data[1] == eq_stream::OP_SESSION_REQUEST {
+            let Some(mut conn) = Connection::new_server(data, rand::random(), now, self.opts)
+            else {
+                return;
+            };
+            conn.process_packet(data, now);
+            log!(
+                Info,
+                "New connection from address [{}] port [{}]",
+                addr.ip(),
+                addr.port()
+            );
+            self.peers.insert(
+                addr,
+                Peer {
+                    conn,
+                    ident: Ident::Waiting,
+                    expire: Timer::new(STREAM_IDENT_WAIT_MS),
+                    ip: cpp_ip(&addr),
+                    port: addr.port(),
+                },
+            );
+        } else if data[1] != eq_stream::OP_OUT_OF_SESSION {
+            let _ = self.sock.try_send_to(&eq_stream::out_of_session(), addr);
+        }
+    }
+
+    /// Stream ticks (resends, keepalives, timeouts); dead streams are dropped. Returns them so
+    /// the caller can tell their clients.
+    pub fn tick(&mut self) -> Vec<SocketAddr> {
+        let now = Instant::now();
+        let mut gone = vec![];
+        self.peers.retain(|a, p| {
+            let keep = p.conn.tick(now);
+            if !keep {
+                gone.push(*a);
+            }
+            keep
+        });
+        self.flush();
+        gone
+    }
+
+    pub fn flush(&mut self) {
+        for (addr, p) in self.peers.iter_mut() {
+            for d in p.conn.outgoing.drain(..) {
+                let _ = self.sock.try_send_to(&d, *addr);
+            }
+        }
+    }
+
+    /// EQStreamIdentifier::Process: match the first packet against the RoF2 signatures.
+    pub fn identify(&mut self) {
+        let ack = self.ops.emu_to_eq(ops::OP_AckPacket);
+        let zone_entry = self.ops.emu_to_eq(ops::OP_ZoneEntry);
+        let login_info = self.ops.emu_to_eq(ops::OP_SendLoginInfo);
+        let zone_entry_len = size_of::<crate::structs::rof2::ClientZoneEntry_Struct>();
+        for (addr, p) in self.peers.iter_mut() {
+            if p.ident != Ident::Waiting {
+                continue;
+            }
+            if p.expire.check_reset(false) {
+                log!(
+                    Netcode,
+                    "[StreamIdentify] Unable to identify stream from [{}:{}] before timeout",
+                    addr.ip(),
+                    addr.port()
+                );
+                p.conn.close(Instant::now());
+                p.ident = Ident::Released;
+                continue;
+            }
+            match p.conn.status {
+                Status::Connecting => continue,
+                Status::Connected => {}
+                _ => {
+                    log!(
+                        Netcode,
+                        "[StreamIdentify] Unable to identify stream from [{}:{}] before it closed",
+                        addr.ip(),
+                        addr.port()
+                    );
+                    p.ident = Ident::Released;
+                    continue;
+                }
+            }
+            // RoF2_world (OP_SendLoginInfo) then RoF2_zone (OP_ZoneEntry, skipping one OP_AckPacket)
+            let world = signature(&p.conn, 0, login_info, ROF2_LOGIN_INFO_SIZE);
+            let zone = signature(&p.conn, ack, zone_entry, zone_entry_len);
+            let name = match (world, zone) {
+                (Match::Yes, _) => Some("RoF2_world"),
+                (_, Match::Yes) => Some("RoF2_zone"),
+                (Match::NotReady, _) | (_, Match::NotReady) => continue,
+                _ => None,
+            };
+            match name {
+                Some(n) => {
+                    log!(
+                        Netcode,
+                        "[StreamIdentify] Identified stream [{}:{}] with signature [{n}]",
+                        addr.ip(),
+                        addr.port()
+                    );
+                    p.ident = Ident::Identified;
+                    self.identified.push(*addr);
+                }
+                None => {
+                    log!(
+                        Netcode,
+                        "[StreamIdentify] Unable to identify stream from [{}:{}], no match found",
+                        addr.ip(),
+                        addr.port()
+                    );
+                    // ReleaseFromUse: nobody owns the stream now; it idles out
+                    p.ident = Ident::Released;
+                }
+            }
+        }
+    }
+
+    /// EQStreamProxy::PopPacket: the next client packet, decoded to its emu form. A packet the
+    /// RoF2 decoder rejects comes out as OP_Unknown (the C++ invalidates it), with its raw bytes.
+    pub fn pop(&mut self, addr: &SocketAddr) -> Option<AppIn> {
+        let p = self.peers.get_mut(addr)?;
+        loop {
+            let app = p.conn.incoming.pop_front()?;
+            if app.len() < 2 {
+                continue;
+            }
+            let wire = u16::from_le_bytes([app[0], app[1]]);
+            let body = &app[2..];
+            let emu = self.ops.eq_to_emu(wire);
+            return Some(match eq_rof2::decode_emu(emu, body) {
+                Ok((op, d)) => (op, d, wire),
+                Err(e) => {
+                    log!(Netcode, "RoF2 decode of [{}] failed: {e}", emu.name());
+                    (ops::OP_Unknown, body.to_vec(), wire)
+                }
+            });
+        }
+    }
+
+    /// EQStreamProxy::QueuePacket: translate an emu packet and queue the result reliably.
+    pub fn send(&mut self, addr: &SocketAddr, op: EmuOp, data: &[u8]) {
+        let Some(p) = self.peers.get_mut(addr) else {
+            return;
+        };
+        if matches!(p.conn.status, Status::Disconnecting | Status::Disconnected) {
+            return;
+        }
+        let ctx = eq_rof2::Context {
+            now: crate::unix_now(),
+            items: None,
+        };
+        let out = match eq_rof2::encode(&ctx, op, data) {
+            Ok(v) => v,
+            Err(e) => {
+                log!(Netcode, "RoF2 encode of [{}] dropped: {e}", op.name());
+                return;
+            }
+        };
+        let now = Instant::now();
+        for pk in out {
+            let wire = self.ops.emu_to_eq(pk.emu);
+            if wire == 0 {
+                // no opcode in patch_RoF2.conf: the C++ sends opcode 0, which the client ignores
+                log!(Netcode, "No RoF2 opcode for [{}]; sent as 0", pk.emu.name());
+            }
+            let mut app = wire.to_le_bytes().to_vec();
+            app.extend_from_slice(&pk.data);
+            p.conn.queue_packet(&app, now);
+        }
+    }
+
+    pub fn close(&mut self, addr: &SocketAddr) {
+        if let Some(p) = self.peers.get_mut(addr) {
+            p.conn.close(Instant::now());
+        }
+    }
+
+    /// CheckState(ESTABLISHED)
+    pub fn established(&self, addr: &SocketAddr) -> bool {
+        self.peers
+            .get(addr)
+            .is_some_and(|p| p.conn.status == Status::Connected)
+    }
+}
+
+enum Match {
+    Yes,
+    No,
+    NotReady,
+}
+
+/// EQStream::CheckSignature on the first queued packet (the second when the first is the ignored
+/// opcode). The opcode is the first two bytes, little endian.
+fn signature(c: &Connection, ignore: u16, first: u16, len: usize) -> Match {
+    let head = |p: &Vec<u8>| -> (u16, usize) {
+        let op = if p.len() >= 2 {
+            u16::from_le_bytes([p[0], p[1]])
+        } else {
+            0
+        };
+        (op, p.len().saturating_sub(2))
+    };
+    let Some(p) = c.incoming.front() else {
+        return Match::NotReady;
+    };
+    let (mut op, mut l) = head(p);
+    if ignore != 0 && op == ignore {
+        match c.incoming.get(1) {
+            Some(q) => (op, l) = head(q),
+            None => return Match::NotReady,
+        }
+    }
+    if op == first && (l == len || l == 0) {
+        Match::Yes
+    } else {
+        Match::No
+    }
+}

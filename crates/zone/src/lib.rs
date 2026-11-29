@@ -1,3 +1,4 @@
+#![allow(non_upper_case_globals)]
 //! rust-zone: a port of EQEmu's zone server (zone/main.cpp and the core it drives).
 //!
 //! The C++ keeps its state in globals (`zone`, `entity_list`, `worldserver`, `database`, ...).
@@ -6,6 +7,10 @@
 //! one task, like the C++ event loop: the 32 ms process timer, the world and queryserv links and
 //! the client UDP socket are polled by one `select!`.
 
+pub mod chat;
+pub mod client;
+pub mod client_packet;
+pub mod client_process;
 pub mod config;
 pub mod content;
 pub mod db;
@@ -13,6 +18,9 @@ pub mod entity;
 pub mod eqtime;
 #[cfg(test)]
 mod itest;
+#[cfg(test)]
+mod itest_client;
+pub mod net;
 pub mod pod;
 #[rustfmt::skip]
 pub mod rule_defaults;
@@ -27,6 +35,8 @@ pub mod worldserver;
 pub mod zone;
 pub mod zone_boot;
 pub mod zone_store;
+pub mod zonedb;
+pub mod zoning;
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -36,10 +46,13 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use crate::config::Config;
 use crate::content::WorldContent;
 use crate::db::Db;
+use crate::entity::EntityList;
+use crate::net::Net;
 use crate::rules::Rules;
 use crate::servertalk::{Link, LinkEvent};
 use crate::zone::Zone;
 use crate::zone_store::ZoneStore;
+use crate::zonedb::Spells;
 
 /// LogInfo/LogError/...: one line on stdout, `[Category] message`.
 #[macro_export]
@@ -76,10 +89,19 @@ pub struct Server {
     pub running: bool,
     pub world_was_connected: bool,
     pub deferred: Vec<worldserver::Deferred>,
+    pub entity: EntityList,
+    /// the EQStreamManager, opened once the zone port is known
+    pub net: Option<Net>,
+    pub spells: Spells,
+    /// WorldServer::oocmuted
+    pub ooc_muted: bool,
+    pub udp_tx: UnboundedSender<(std::net::SocketAddr, Vec<u8>)>,
+    pub udp_rx: Option<UnboundedReceiver<(std::net::SocketAddr, Vec<u8>)>>,
 }
 
 impl Server {
     pub fn new(cfg: Config, db: Db, events: Events) -> Server {
+        let (udp_tx, udp_rx) = unbounded_channel();
         Server {
             cfg,
             db,
@@ -98,6 +120,12 @@ impl Server {
             running: true,
             world_was_connected: false,
             deferred: vec![],
+            entity: EntityList::default(),
+            net: None,
+            spells: Spells::default(),
+            ooc_muted: false,
+            udp_tx,
+            udp_rx: Some(udp_rx),
         }
     }
 
@@ -194,16 +222,114 @@ impl Server {
 
     /// The body of main.cpp's 32 ms loop_fn.
     pub async fn process(&mut self) {
+        self.open_net().await;
+        // stream_identifier.Process / PopIdentified: a Client per identified stream
+        let identified = match self.net.as_mut() {
+            Some(n) => {
+                n.identify();
+                std::mem::take(&mut n.identified)
+            }
+            None => vec![],
+        };
+        for addr in identified {
+            let ip = net::cpp_ip(&addr);
+            log!(Info, "New client from [{}]:[{}]", addr.ip(), addr.port());
+            let c = client::Client::new(addr, ip, &self.rules);
+            self.entity.add_client(c);
+            self.numclients += 1;
+        }
         if self.world.connected() {
             self.world_was_connected = true;
         } else if self.world_was_connected && self.is_zone_loaded() {
-            // entity_list.ChannelMessageFromWorld(... "WARNING: World server connection lost")
+            for c in self.entity.clients.values_mut() {
+                c.channel_message_send(
+                    None,
+                    None,
+                    chat::CHAN_BROADCAST,
+                    0,
+                    100,
+                    b"WARNING: World server connection lost",
+                );
+            }
             self.world_was_connected = false;
         }
-        if self.is_zone_loaded() && !self.zone_process().await {
-            self.zone_shutdown(false).await;
+        if self.is_zone_loaded() {
+            self.process_clients().await;
+            if !self.zone_process().await {
+                self.zone_shutdown(false).await;
+            }
         }
         self.qs_check_for_connect_state();
+        self.pump_all();
+        if let Some(n) = self.net.as_mut() {
+            n.flush();
+        }
+    }
+
+    /// The EQStreamManager is created on the first loop pass that has a zone port.
+    pub async fn open_net(&mut self) {
+        if self.net.is_some() || self.cfg.zone_port == 0 {
+            return;
+        }
+        log!(
+            Info,
+            "Starting EQ Network server on port [{}]",
+            self.cfg.zone_port
+        );
+        let sock = match tokio::net::UdpSocket::bind(("0.0.0.0", self.cfg.zone_port)).await {
+            Ok(s) => s,
+            Err(e) => {
+                log!(
+                    Error,
+                    "Unable to bind UDP port [{}]: {e}",
+                    self.cfg.zone_port
+                );
+                self.cfg.zone_port = 0;
+                return;
+            }
+        };
+        let r = &self.rules;
+        let opts = eq_stream::Opts {
+            resend_delay_ms: r.i("Network:ResendDelayBaseMS") as f64,
+            resend_delay_factor: r.r("Network:ResendDelayFactor") as f64,
+            resend_delay_min: r.i("Network:ResendDelayMinMS").max(0) as u64,
+            resend_delay_max: r.i("Network:ResendDelayMaxMS").max(0) as u64,
+            encode_passes: if r.b("Network:CompressZoneStream") {
+                [eq_stream::ENCODE_COMPRESSION, eq_stream::ENCODE_NONE]
+            } else {
+                [eq_stream::ENCODE_NONE; 2]
+            },
+            ..eq_stream::Opts::default()
+        };
+        let ops = match std::fs::read_to_string(self.cfg.rof2_opcodes_path()) {
+            Ok(t) => eq_rof2::OpcodeMap::parse(&t),
+            Err(e) => {
+                log!(
+                    Netcode,
+                    "[OPCODES] Error loading opcodes file [{}] ({e}); using eq-rof2's patch_RoF2.conf",
+                    self.cfg.rof2_opcodes_path().display()
+                );
+                eq_rof2::OpcodeMap::parse(include_str!("../../eq-rof2/data/patch_RoF2.conf"))
+            }
+        };
+        let net = Net::new(sock, opts, ops);
+        let sock = net.sock.clone();
+        let tx = self.udp_tx.clone();
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 65536];
+            loop {
+                match sock.recv_from(&mut buf).await {
+                    Ok((n, a)) => {
+                        if tx.send((a, buf[..n].to_vec())).is_err() {
+                            return;
+                        }
+                    }
+                    // Windows reports an ICMP port unreachable as an error on the next recv
+                    Err(_) => continue,
+                }
+            }
+        });
+        self.net = Some(net);
     }
 }
 
@@ -292,11 +418,27 @@ pub async fn serve(
     let start = Instant::now();
     let mut tick = tokio::time::interval(Duration::from_millis(32));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // DaybreakConnectionManager's update timer (tic_rate_hertz 60): connection ticks, resends
+    let mut stream_tick = tokio::time::interval(Duration::from_micros(16_667));
+    stream_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let Some(mut udp_rx) = s.udp_rx.take() else {
+        return 1;
+    };
     while s.running {
         tokio::select! {
             _ = tick.tick() => {
                 timer::set_current_time(start);
                 s.process().await;
+            }
+            _ = stream_tick.tick() => {
+                if let Some(n) = s.net.as_mut() {
+                    n.tick();
+                }
+            }
+            Some((a, d)) = udp_rx.recv() => {
+                if let Some(n) = s.net.as_mut() {
+                    n.on_udp(a, &d);
+                }
             }
             Some((name, e)) = rx.recv() => {
                 s.on_link_event(name, e);

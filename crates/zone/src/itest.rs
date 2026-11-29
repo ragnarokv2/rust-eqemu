@@ -71,6 +71,16 @@ impl FakeWorld {
     pub async fn send(&mut self, op: u16, d: &[u8]) {
         self.sock.write_all(&message(op, d)).await.unwrap();
     }
+
+    /// The next message with this opcode, skipping the others.
+    pub async fn expect_any(&mut self, op: u16) -> Vec<u8> {
+        loop {
+            let (got, d) = self.msg().await;
+            if got == op {
+                return d;
+            }
+        }
+    }
 }
 
 /// A Db whose every query fails at once: the zone sees empty results, as the C++ does when a

@@ -40,6 +40,11 @@ pub fn cstr(a: &[i8]) -> Vec<u8> {
         .collect()
 }
 
+/// A C string in a byte buffer: up to the first NUL, or all of it.
+pub fn cstr_u8(a: &[u8]) -> Vec<u8> {
+    a.iter().take_while(|&&c| c != 0).copied().collect()
+}
+
 /// `strn0cpy(dst, src, sizeof(dst))`: copy at most len-1 bytes and always NUL terminate.
 pub fn strn0cpy(dst: &mut [i8], src: &[u8]) {
     if dst.is_empty() {

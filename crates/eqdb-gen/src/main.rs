@@ -1,7 +1,7 @@
 //! eqdb-gen: writes eq-db-repos/src/tables from information_schema, with the rules of
 //! utils/scripts/generators/repository-generator.pl (types, defaults, primary key, column quoting).
 //!
-//! usage: eqdb-gen [--config eqemu_config.json] [--tables tables.txt] [--out eq-db-repos/src/tables]
+//! usage: eqdb-gen [--config eqemu_config.json] [--tables crates/eqdb-gen/tables.txt] [--out crates/eq-db-repos/src/tables] (run from the workspace root)
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -257,8 +257,8 @@ async fn main() {
             .map_or(d.to_string(), Clone::clone)
     };
     let config = arg("--config", r"C:\eqdev\server\eqemu_config.json");
-    let tables_file = arg("--tables", "tables.txt");
-    let out = arg("--out", "eq-db-repos/src/tables");
+    let tables_file = arg("--tables", "crates/eqdb-gen/tables.txt");
+    let out = arg("--out", "crates/eq-db-repos/src/tables");
 
     let wanted =
         std::fs::read_to_string(&tables_file).unwrap_or_else(|e| panic!("{tables_file}: {e}"));

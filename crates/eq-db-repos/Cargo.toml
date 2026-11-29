@@ -6,8 +6,8 @@ description = "Spike: EQEmu common/repositories (generated base repositories + s
 publish = false
 
 [dependencies]
-mysql_async.workspace = true
-serde_json.workspace = true
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
+serde_json = "1"
 
 [dev-dependencies]
-tokio.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

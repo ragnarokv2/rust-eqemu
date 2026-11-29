@@ -331,6 +331,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "eq-db-repos"
+version = "0.1.0"
+dependencies = [
+ "mysql_async",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "eq-servertalk"
 version = "0.1.0"
 dependencies = [
@@ -343,6 +352,15 @@ version = "0.1.0"
 dependencies = [
  "crc32fast",
  "rand 0.9.5",
+]
+
+[[package]]
+name = "eqdb-gen"
+version = "0.1.0"
+dependencies = [
+ "mysql_async",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

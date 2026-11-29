@@ -69,6 +69,27 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 - Out-of-range writes are skipped instead of corrupting memory.
 - Extra flag: `--shared-dir=PATH`.
 
+### database layer (`crates/eq-db-repos`, generator `crates/eqdb-gen`)
+- 223 tables generated from the live schema with the C++ generator's type rules and full method set
+  (FindOne, GetWhere, InsertOne/Many, UpdateOne, DeleteOne/Where, Count, ReplaceOne/Many, ...).
+  Regenerate from the workspace root: `cargo run -p eqdb-gen`.
+- Differences: methods return `Result`; FindOne/DeleteOne take the key's own type; writes bind values
+  (`Stmt::to_cpp_text()` gives the C++ text); InsertMany/ReplaceMany split above 65,535 values;
+  reserved-word columns (`from`, `to`, `mod`) are quoted (the C++ SQL for `mail` and
+  `faction_list_mod` is a syntax error); 4 extension methods escaped that the C++ pastes raw.
+- Kept C++ behavior: the key is the first integer primary-key column (`rule_values` UpdateOne/DeleteOne
+  act on the whole ruleset); InsertOne returns 0 for tables without auto-increment; insert id cut to
+  32 bits; `decimal` is f32; datetime as UNIX time (NULL = -1).
+- 6 C++ headers are out of date with the live schema (account, character_data, character_pet_name,
+  player_event_npc_handin_entries, sharedbank, spell_buckets): the Rust follows the live schema.
+- Uncertain: charset is latin1 (the C++ client library default, not observed live), set through
+  mysql_async `setup` so pooled connections keep it; floats are bound exactly where the C++ writes 6
+  decimals; zero bytes and blobs stored exactly (the C++ writes `x00` and does not escape blobs);
+  `bit`, `set`, unsigned `double` mappings untested (not in the schema).
+- `bugs` and `login_server_admins` cannot be inserted with default values (the C++ fails the same way).
+- The existing ports (loginserver, ucs, queryserv, tools) still use their own hand-written SQL; switching
+  them to this layer is not done.
+
 ### shared crates
 - `eq-stream`: no XOR or compression encode passes (the loginserver and ucs use none; world/zone
   will need them).

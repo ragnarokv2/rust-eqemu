@@ -66,7 +66,9 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 - Kept C++ bugs: `setmessagestatus` does not check mail ownership (any client can mark or delete any
   mail id); a password on a temporary channel saves it to `chatchannels`; mail notifications need the
   exact name capitalisation.
-- Fixed vs C++: values are bound as SQL parameters; overlong inputs are truncated or ignored.
+- Fixed vs C++: values are bound as SQL parameters; overlong inputs are truncated or ignored; at most
+  4096 client UDP datagrams wait for the main loop (more are dropped and counted), so a flood while it
+  awaits MySQL cannot exhaust memory.
 - Config: `files.mail_opcodes` is empty locally, so it reads `assets/opcodes/mail_opcodes.conf`.
 - Not live-tested: mail; item-link conversion for older clients; packet loss; non-ASCII text.
 
@@ -410,8 +412,8 @@ differs in headers/includes and two log lines):
   Fragment > AppCombined (3 levels, counted over every recursive path: Combined, AppCombined,
   reliable Packet headers and reassembled fragments) are dropped; the C++ ProcessDecodedPacket recurses without a
   limit, so a nested payload in one fragmented packet could overflow the stack before login.
-  The datagrams themselves are queued by each program: world and zone bound that queue (4096
-  datagrams, the rest dropped and counted); loginserver and ucs are not changed.
+  The datagrams themselves are queued by each program: world, zone and ucs bound that queue (4096
+  datagrams, the rest dropped and counted); the loginserver's is not bounded yet.
 - `eq-servertalk`: framing, handshake and hello only. No keepalives: the C++ world<->loginserver
   link and the C++ queryserv have none; ucs and eqlaunch handle ServerOP_KeepAlive in their own loops. The writer
   task returns its write error, so a caller can drop the peer as the C++ does. Each program keeps its own connection loop, config reader and database setup, because

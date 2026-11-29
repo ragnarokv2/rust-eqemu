@@ -55,7 +55,7 @@ fn output_is_byte_identical_to_cpp() {
         let _ = std::fs::remove_file(out.join(f));
     }
     let status = Command::new(env!("CARGO_BIN_EXE_shared_memory"))
-        .current_dir(&server()) // for eqemu_config.json only; output goes to --shared-dir
+        .current_dir(server()) // for eqemu_config.json only; output goes to --shared-dir
         // forward slashes: the dir is part of a kernel mutex name, where a backslash is invalid (C++ too)
         .arg(format!(
             "--shared-dir={}/",

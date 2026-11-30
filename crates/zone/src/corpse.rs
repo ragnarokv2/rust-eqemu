@@ -573,8 +573,11 @@ impl Server {
             self.put_loot_in_inventory(id, invslot::slotCursor, inst.clone())
                 .await;
         }
-        // remove it from the corpse (the database first for a player corpse)
+        // remove it from the corpse (the database first for a player corpse); the item the
+        // looter just received is queued, so it is written before the corpse row goes
         if let Some(db_id) = player_db_id {
+            let cid = self.cl(id).map_or(0, |c| c.character_id);
+            self.writer.flush(cid).await;
             self.delete_item_off_corpse(db_id, li.equip_slot, li.item_id)
                 .await;
             for b in &bag_items {

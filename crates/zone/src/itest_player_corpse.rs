@@ -857,3 +857,38 @@ async fn a_rezz_answer_uses_the_offered_place_not_the_packets() {
     let y = f32::from_le_bytes(b[4..8].try_into().unwrap());
     assert_eq!(y, 22.0, "the offered position");
 }
+
+/// F-WB-1: a corpse row is written only after the owner's queued character saves are done.
+#[tokio::test(flavor = "current_thread")]
+async fn the_corpse_save_waits_for_the_owners_queued_saves() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.writer = crate::writer::DbWriter::new(Db::none());
+    let _owner = add_client(&mut s, "Owner", 1, [0.0; 4]);
+    let corpse = owner_corpse(&mut s, "Owner", 1, [60.0, 60.0, 0.0, 0.0]);
+    s.entity
+        .corpses
+        .get_mut(&corpse)
+        .unwrap()
+        .player
+        .as_mut()
+        .unwrap()
+        .changed = true;
+    let done = Arc::new(AtomicBool::new(false));
+    let d = done.clone();
+    s.writer
+        .submit(1, move |_| async move {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            d.store(true, Ordering::SeqCst);
+        })
+        .await;
+    s.save_player_corpse(corpse).await;
+    assert!(
+        done.load(Ordering::SeqCst),
+        "the queued character save finished before the corpse was written"
+    );
+}

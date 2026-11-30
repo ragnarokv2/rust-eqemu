@@ -533,9 +533,13 @@ impl Server {
         if !c.player.as_ref().is_some_and(|p| p.changed) {
             return;
         }
+        let owner_character = c.player.as_ref().map_or(0, |p| p.character_id);
         let Some((row, items)) = Self::corpse_rows(c, z.0, z.1) else {
             return;
         };
+        // what the owner's character lost or gained is queued (write-behind); the corpse rows
+        // follow only after it reached the database, so a crash cannot leave both with the item
+        self.writer.flush(owner_character).await;
         let db = self.db.clone();
         let mut conn = match db.conn().await {
             Ok(c) => c,

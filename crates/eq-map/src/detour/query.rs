@@ -834,14 +834,14 @@ impl NavMeshQuery {
         let s = frand();
         let t = frand();
         let mut areas = [0.0f32; DT_VERTS_PER_POLYGON];
-        let mut pt = random_point_in_convex_poly(&verts, nv, &mut areas, s, t);
-        let h = self.get_poly_height(nav, random_ref, &pt);
-        // Kept C++ bug: it tests `status` (always success here), not the getPolyHeight result,
-        // so a failed height leaves h = 0.
+        let pt = random_point_in_convex_poly(&verts, nv, &mut areas, s, t);
+        // recastnavigation 1.6.0: closestPointOnPoly(ref, pt, pt), its status ignored
+        let pt = self
+            .closest_point_on_poly(nav, random_ref, &pt)
+            .map_or(pt, |(c, _)| c);
         if status_failed(status) {
-            return Err(h.err().unwrap_or(DT_FAILURE));
+            return Err(status);
         }
-        pt[1] = h.unwrap_or(0.0);
         Ok((random_ref, pt))
     }
 }

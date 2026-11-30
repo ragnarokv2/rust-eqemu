@@ -1,4 +1,4 @@
-//! Port of the recastnavigation Detour runtime EQEmu uses (submodules/recastnavigation,
+//! Port of the recastnavigation Detour runtime upstream EQEmu links (recastnavigation 1.6.0, from vcpkg;
 //! 32-bit poly refs, no DT_VIRTUAL_QUERYFILTER): dtNavMesh (tile loading and linking),
 //! dtNavMeshQuery (findNearestPoly, findPath, findStraightPath, closestPointOnPoly,
 //! findRandomPointAroundCircle, getPolyHeight), dtNodePool/dtNodeQueue and DetourCommon.

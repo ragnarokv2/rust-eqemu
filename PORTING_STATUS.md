@@ -340,8 +340,7 @@ Least certain with a real client: whether the RoF2 client finishes loading witho
 not sent yet (inventory, AA table, tribute, HP/stat updates, guild MOTD, ServerAuthStats stats);
 the NMS client check (OP_CAuth) math against the real client; the empty OP_CharInventory.
 ### zone geometry (`crates/eq-map`) - library, not yet used by a zone; oracle-tested 2026-11-29
-Ported from NMS-Release `origin/main` (ed00ac1; same logic as upstream EQEmu main, which only
-differs in headers/includes and two log lines):
+Ported from upstream EQEmu 1d9cb5c:
 - `zone/map.cpp` + `raycast_mesh.cpp`: `.map` V1 (raw faces) and V2 (zlib: terrain tiles,
   models, placeables, placeable groups), the AABB raycast tree, FindBestZ, FindClosestZ,
   FindCeiling, FindGround, LineIntersectsZone, LineIntersectsZoneNoZLeaps, CheckLoS,
@@ -357,16 +356,22 @@ differs in headers/includes and two log lines):
   random source), null, `IPathfinder::Load` fallback, and the waypoint pathfinder.
 - `position.cpp`: every helper (distances, boxes, cylinders, headings, IsWithinCircularArc,
   IsWithinSquare, to_string).
-- recastnavigation Detour (zlib licence, the `submodules/recastnavigation` EQEmu builds, 32-bit
+- recastnavigation Detour (zlib licence, 1.6.0, the version upstream's vcpkg baseline pins; 32-bit
   refs): **a Rust port**, not a binding - dtNavMesh (init, addTile with all link building),
   dtNavMeshQuery (findNearestPoly, findPath, findStraightPath, closestPointOnPoly(Boundary),
   getPolyHeight, findRandomPointAroundCircle), dtNodePool/dtNodeQueue, DetourCommon. Node slots
   are reused between queries like the C++, so query order matters as it does there.
+  Upstream used the EQEmu fork of recastnavigation (submodule, 710dabe) until c84df0d moved it to
+  vcpkg 1.6.0. Against the fork, 1.6.0 rounds off-mesh-edge link bounds (`roundf`; 37 FindPath
+  vectors changed), takes the random point's height from closestPointOnPoly, and refuses a tile
+  with more polys than maxPolys with a status. The fork's ref checks in the findPath neighbour
+  loops (1.6.0: `getTileAndPolyByRefUnsafe`) stay, as a crash guard; valid refs behave the same.
 - Not ported: USE_MAP_MMFS (`.mmf` cache, off by default, no files exist); `#path` debug commands
   (ShowPath/ShowNodes/NodeInfo spawn NPCs); Detour raycast, sliced pathfinding, tile removal/state,
   crowd, tile cache, the Recast builder.
 - **Oracle**: `crates/eq-map/oracle/` (`oracle.cpp`, shim headers, `build.sh`) compiles the public
-  sources above with MSVC x64 (`/O2 /fp:precise`, the EQEmu GLM defines) plus Detour and zlib-ng,
+  upstream sources above with MSVC x64 (`/O2 /fp:precise`, the EQEmu GLM defines) plus Detour 1.6.0
+  and zlib 1.3.1 (the vcpkg versions; `build.sh` names the checkouts),
   loads 33 zones from the local `maps/` folder and writes the vectors in `tests/vectors/`
   (gzip, 5 MB, reproducible byte for byte). Zones: V1 `warrens2`, `sky`, `frogequip`, `vequip`,
   `firiona_lit` (empty); cities `qeynos2 halas akanon cabeast felwithea poknowledge`; outdoor
@@ -385,7 +390,7 @@ differs in headers/includes and two log lines):
 - Kept C++ behaviour: FindBestZ changes the caller's `start.z`; FindClosestZ etc. return the
   C++ values on misses; LineIntersectsZoneNoZLeaps re-tests the whole line (done once here, same
   answer); FindRoute never clears `stuck`; FindPath passes AREA|ALL crossings (AREA wins);
-  findRandomPointAroundCircle tests the wrong status after getPolyHeight; the waypoint route reads
+  the waypoint route reads
   the teleport flag from `p[v + 1]`; IsWithinCircularArc's unsigned negation and 32-bit overflow;
   map V2 terrain dedup treats -0 and +0 as one key (std::map).
 - Fixed vs C++ (crashes, hangs, out-of-bounds reads on corrupt input or extreme queries):

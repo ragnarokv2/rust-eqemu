@@ -19,10 +19,12 @@ impl Server {
     /// buffs, pets, tribute, timers, tasks and an inventory snapshot, which this port neither
     /// loads nor writes (those rows are left as they are).
     pub async fn client_save(&mut self, id: u16, _commit_now: u8) -> bool {
-        let Some(c) = self.cl(id) else { return false };
-        if !c.client_data_loaded {
+        if !self.cl(id).is_some_and(|c| c.client_data_loaded) {
             return false;
         }
+        // the inventory snapshot comes before SaveCharacterData (it updates m_epp)
+        self.inv_snapshot_if_due(id).await;
+        let Some(c) = self.cl(id) else { return false };
         if !c.lock_save_position {
             c.pp.x = c.position[0];
             c.pp.y = c.position[1];
@@ -205,6 +207,7 @@ impl Server {
                 if c.autosave_timer.check() {
                     self.client_save(id, 0).await;
                 }
+                self.inv_snapshot_if_due(id).await;
                 let Some(c) = self.cl(id) else { return false };
                 if auth_rule && c.in_zone() && !c.cauthorized {
                     if c.cunauth_tics > 1 {
@@ -363,7 +366,7 @@ impl Server {
     pub fn release_stream(&mut self, c: &Client) {
         if let Some(n) = self.net.as_mut() {
             for (op, d) in &c.outbox {
-                n.send(&c.addr, *op, d);
+                n.send(&c.addr, *op, d, Some(&c.items.refs));
             }
             n.close(&c.addr);
         }
@@ -377,9 +380,11 @@ impl Server {
         let out = std::mem::take(&mut c.outbox);
         let close = std::mem::take(&mut c.close_stream);
         let addr = c.addr;
+        // the item packets just queued point into this; nothing references it once sent
+        let refs = std::mem::take(&mut c.items.refs);
         if let Some(n) = self.net.as_mut() {
             for (op, d) in out {
-                n.send(&addr, op, &d);
+                n.send(&addr, op, &d, Some(&refs));
             }
             if close {
                 n.close(&addr);

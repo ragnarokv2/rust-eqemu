@@ -1305,13 +1305,31 @@ impl Server {
 
     // ---- kills ----
 
-    /// character ids that may loot a corpse the raid of `killer` made (attack.cpp, by loot type)
-    pub fn raid_corpse_looters(&self, killer: &str) -> Vec<u32> {
+    /// The corpse's loot slots after the killer's (attack.cpp `NPC::Death`): a grouped killer
+    /// lets every member in the zone loot, slot = the member's place in the group (empty and
+    /// out-of-zone places count); a raided killer lets the raid's members that the loot type
+    /// names, in raid order from slot 0 (which overwrites the killer's slot, as in the C++).
+    /// (slot, character id)
+    pub fn corpse_group_raid_looters(&self, killer: &str) -> Vec<(usize, u32)> {
+        let cid = |name: &str| {
+            self.entity
+                .by_name(name.as_bytes())
+                .and_then(|id| self.entity.clients.get(&id))
+                .map(|c| c.character_id)
+        };
+        if let Some(g) = self.groups.get_group_by_client_name(killer) {
+            return g
+                .members
+                .iter()
+                .enumerate()
+                .filter_map(|(i, m)| cid(&m.name).map(|c| (i, c)))
+                .collect();
+        }
         self.raids.by_member(killer).map_or(vec![], |r| {
             r.looters()
                 .iter()
-                .filter(|m| self.entity.by_name(m.name.as_bytes()).is_some())
-                .map(|m| m.character_id)
+                .filter_map(|m| cid(&m.name))
+                .enumerate()
                 .collect()
         })
     }
@@ -1619,7 +1637,11 @@ mod tests {
         s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
             .await;
         let looters = |s: &Server| {
-            let mut v = s.raid_corpse_looters("Raider1");
+            let mut v: Vec<u32> = s
+                .corpse_group_raid_looters("Raider1")
+                .into_iter()
+                .map(|(_, c)| c)
+                .collect();
             v.sort();
             v
         };
@@ -1699,5 +1721,21 @@ mod tests {
         s.raid_deliver_say(OP_RAID_GROUP_SAY, &mk(0, b"group"));
         assert_eq!(drain(&mut s, ids[1]).len(), 1);
         assert!(drain(&mut s, ids[2]).is_empty(), "other raid group");
+    }
+
+    #[test]
+    fn a_grouped_killer_lets_the_members_in_the_zone_loot_by_their_place() {
+        let (mut s, _ids) = fixture(3);
+        let mut g = crate::groups::Group::new(1, "Raider0".to_string());
+        g.add_member("Raider0".to_string(), 100, false);
+        g.add_member("Away".to_string(), 7, false);
+        g.add_member("Raider2".to_string(), 102, false);
+        s.groups.groups.insert(1, g);
+        // the member that is in another zone still takes its place in the list
+        assert_eq!(
+            s.corpse_group_raid_looters("Raider0"),
+            vec![(0, 100), (2, 102)]
+        );
+        assert!(s.corpse_group_raid_looters("Nobody").is_empty());
     }
 }

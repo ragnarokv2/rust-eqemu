@@ -12,11 +12,21 @@ struct Entry {
     modified: u32,
     /// `oor_count`: consecutive out-of-range stale checks
     oor: u8,
+    /// when the entry was created, in zone-wide order (the auto XTargets list haters in the
+    /// order they first got hate, as the C++ hater manager does)
+    seq: u64,
 }
+
+static HATE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl HateList {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    /// The creation order number of an entry (see `Entry::seq`).
+    pub fn seq_of(&self, id: u16) -> Option<u64> {
+        self.0.iter().find(|e| e.id == id).map(|e| e.seq)
     }
 
     pub fn contains(&self, id: u16) -> bool {
@@ -41,6 +51,7 @@ impl HateList {
                 damage,
                 modified: now,
                 oor: 0,
+                seq: HATE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             });
         }
     }

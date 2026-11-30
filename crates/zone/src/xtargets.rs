@@ -142,16 +142,10 @@ impl Client {
 
 impl Server {
     pub(crate) fn mob_clean_name_bytes(&self, id: u16) -> Option<Vec<u8>> {
+        // GetCleanName of any mob
         self.entity
-            .clients
-            .get(&id)
-            .map(|c| c.name.clone())
-            .or_else(|| {
-                self.entity
-                    .npcs
-                    .get(&id)
-                    .map(|n| crate::chat::clean_mob_name(&n.name))
-            })
+            .mob_ref(id)
+            .map(|m| crate::chat::clean_mob_name(&m.name))
     }
 
     /// Client::SendXTargetPacket for one slot (`mob` = the slot's mob when it is in the zone).
@@ -236,16 +230,22 @@ impl Server {
                     .collect();
             }
         }
-        let mut v: Vec<u16> = self
+        // the order the C++ list has: by the first time one of us got on the mob's hate list
+        let mut v: Vec<(u64, u16)> = self
             .entity
             .npcs
             .values()
             .filter(|n| !n.p_depop && n.current_hp > 0 && n.pet.is_none())
-            .filter(|n| members.iter().any(|m| n.combat.hate.contains(*m)))
-            .map(|n| n.id)
+            .filter_map(|n| {
+                members
+                    .iter()
+                    .filter_map(|m| n.combat.hate.seq_of(*m))
+                    .min()
+                    .map(|s| (s, n.id))
+            })
             .collect();
         v.sort_unstable();
-        v
+        v.into_iter().map(|(_, id)| id).collect()
     }
 
     /// Client::ProcessXTargetAutoHaters: drop auto slots whose mob no longer hates, close the gaps, fill the
@@ -413,23 +413,16 @@ impl Server {
                 if let Some(f) = found {
                     self.entity.clients.get_mut(&id).unwrap().xt.slots[slot].id = f;
                 } else {
+                    // the C++ case has no break: an unknown name falls into TargetsTarget
                     send = false;
+                    let tt = self.mob_target(id).and_then(|t| self.mob_target(t));
+                    self.update_xtarget_type(id, kind::TARGETS_TARGET, tt, None);
                 }
             }
             kind::TARGETS_TARGET => {
-                let t = self
-                    .entity
-                    .clients
-                    .get(&id)
-                    .and_then(|c| c.combat.target)
-                    .and_then(|t| {
-                        self.entity
-                            .npcs
-                            .get(&t)
-                            .and_then(|n| n.combat.target)
-                            .or_else(|| self.entity.clients.get(&t).and_then(|c| c.combat.target))
-                    });
-                self.entity.clients.get_mut(&id).unwrap().xt.slots[slot].id = t.unwrap_or(0);
+                send = false;
+                let tt = self.mob_target(id).and_then(|t| self.mob_target(t));
+                self.update_xtarget_type(id, kind::TARGETS_TARGET, tt, None);
             }
             kind::MY_PET => {
                 let p = self.pet_of(id);
@@ -437,9 +430,7 @@ impl Server {
                 send = p.is_some();
             }
             kind::MY_PET_TARGET => {
-                let t = self
-                    .pet_of(id)
-                    .and_then(|p| self.entity.npcs.get(&p).and_then(|n| n.combat.target));
+                let t = self.pet_of(id).and_then(|p| self.mob_target(p));
                 self.entity.clients.get_mut(&id).unwrap().xt.slots[slot].id = t.unwrap_or(0);
                 send = t.is_some();
             }
@@ -487,8 +478,8 @@ impl Server {
                 send = false;
                 self.raid_xtarget_request(id, ty);
             }
-            // empty and auto: the slot is just set
-            _ => send = ty == kind::EMPTY || ty == kind::AUTO,
+            // empty and auto: the slot is just set (the C++ sends nothing)
+            _ => send = false,
         }
         if send {
             self.send_xtarget_slot(id, slot);
@@ -675,5 +666,55 @@ mod tests {
         let fid = s.entity.add_client(f);
         s.xtarget_refresh_client(fid);
         assert_eq!(s.entity.clients[&me].xt.slots[0].id, fid);
+    }
+
+    #[test]
+    fn auto_slots_fill_in_the_order_the_mobs_got_hate_not_by_id() {
+        let (mut s, me, orcs) = fixture();
+        // the third orc hates first, then the first
+        s.entity
+            .npcs
+            .get_mut(&orcs[2])
+            .unwrap()
+            .combat
+            .hate
+            .add(me, 5, 0);
+        s.entity
+            .npcs
+            .get_mut(&orcs[0])
+            .unwrap()
+            .combat
+            .hate
+            .add(me, 5, 0);
+        s.process_xtarget_auto_haters(me);
+        let ids: Vec<u16> = s.entity.clients[&me].xt.slots[..2]
+            .iter()
+            .map(|x| x.id)
+            .collect();
+        assert_eq!(ids, vec![orcs[2], orcs[0]]);
+    }
+
+    #[test]
+    fn requests_for_empty_and_auto_send_nothing_and_an_unknown_npc_falls_into_targets_target() {
+        let (mut s, me, orcs) = fixture();
+        let req = |slot: u32, ty: u32, name: &str| {
+            let mut b = 1u32.to_le_bytes().to_vec();
+            b.extend(slot.to_le_bytes());
+            b.extend(ty.to_le_bytes());
+            b.extend(name.as_bytes());
+            b.push(0);
+            b
+        };
+        packets(&mut s, me);
+        s.handle_xtarget_request(me, &req(3, kind::EMPTY, ""));
+        s.handle_xtarget_request(me, &req(4, kind::AUTO, ""));
+        assert!(packets(&mut s, me).is_empty());
+        // I target orc 0, which targets orc 1: an unknown NPC name fills the TargetsTarget slots
+        s.handle_xtarget_request(me, &req(2, kind::TARGETS_TARGET, ""));
+        s.entity.clients.get_mut(&me).unwrap().combat.target = Some(orcs[0]);
+        s.entity.npcs.get_mut(&orcs[0]).unwrap().combat.target = Some(orcs[1]);
+        s.handle_xtarget_request(me, &req(1, kind::CURRENT_TARGET_NPC, "Nobody"));
+        assert_eq!(s.entity.clients[&me].xt.slots[2].id, orcs[1]);
+        assert_eq!(s.entity.clients[&me].xt.slots[1].id, 0);
     }
 }

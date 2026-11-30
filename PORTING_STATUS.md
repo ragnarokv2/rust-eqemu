@@ -1568,6 +1568,8 @@ main (eq-bot sings one real song per target type, plus Magical Monologue, under 
 stopped hating the client or its group, close the gaps and take new haters (`ProcessXTargetAutoHaters`; the slot changes go out as one bulk
 `OP_XTargetResponse`). A mob's health (`OP_MobHealth`) goes to everyone who targets it or holds it in a slot (`queue_mob_health`, used by melee and spell
 damage and healing); a mob that leaves the zone leaves every slot; a player slot follows the name when the player zones in (`RefreshClientXTargets`).
+Reviewed against `Handle_OP_XTargetRequest`, `AddAutoXTarget`, `ProcessXTargetAutoHaters`: empty and auto requests send no packet, an unknown NPC name falls through into TargetsTarget (the C++ case has no break),
+auto slots take haters in the order they first got hate (the hate list entry's creation order stands in for the hater manager's list). Not ported: the feign-death memory (`IsOnFeignMemory`) in the hater list.
 Group types (`group_roles.rs`): GroupTank / GroupTankTarget / GroupAssist / GroupAssistTarget / Puller / PullerTarget / GroupMarkTarget1-3 slots follow the group's roles and
 marks (`UpdateXTargetType`), `TargetsTarget` follows the target's target on every target change.
 Raid assist, assist target and mark slots: see raids. Not ported: mercenary targets, a max other than 5, the auto hater
@@ -1593,6 +1595,7 @@ raid loot type (leader only / leader and group leaders / selected looters / the 
 (`OP_HPUpdate`); the raid's haters fill every member's extended targets. The raid is written through to `raid_members`/`raid_details`; a zone that
 hears `ServerOP_RaidAdd/Remove/Disband/LockFlag/ChangeGroup/UpdateGroup/Leader/GroupLeader/DetailsChange/MOTD` reloads it from the database
 (`Raid::LearnMembers`), and a client that zones in finds its raid there (`client_connect_raid`).
+Corpse loot rights follow `NPC::Death`: the killer in slot 0, then a grouped killer's members in the zone by their place in the group, or a raided killer's members that the loot type names from slot 0 (which overwrites the killer's slot, as in the C++); before this the group members had no rights.
 Main assists and markers (`raid_roles.rs`): `OP_RaidDelegateAbility` toggles a member as one of three main assisters or three markers (`raid_members.is_assister` / `is_marker` hold
 the slot), `OP_DoGroupLeadershipAbility` 16 marks the target with 1-3 (leader or marker only; `OP_MarkRaidNPC` to the raid, `raid_details.marked_npc_N_*`), `OP_RaidClearNPCMarks`
 (markers only, "is no longer marked" to the raid), the raid XTarget types RaidAssist1-3 / RaidAssist1-3Target / RaidMarkTarget1-3 (`UpdateRaidXTargets` on every raid member's
@@ -1716,6 +1719,7 @@ system that keeps entity ids and is not scrubbed here will point at whatever reu
 - [x] rampage lists (`RemoveFromRampageList`): `clear_combat_target` drops the id from every `NpcCombat::rampage` and `assert_scrubbed` checks it (tested in `special_attacks.rs`); hate ageing (`HateList::remove_stale`) keeps no ids beyond the hate entries `clear_combat_target` already removes
 - [x] corpse state: a client's dragged corpses (`Client::dragged_corpses`) and a corpse's looter (`CorpseLoot::being_looted_by`) are scrubbed by `clear_combat_target` and checked by `assert_scrubbed`
 - [x] group roles and marks (`Group::UnMarkNPC`): `groups_unmark_npc` from `detach_entity` zeroes the tank, assist and puller targets and the marked NPCs that named the id (and the group XTarget mark slots); `assert_scrubbed` checks both (tested in `group_roles`)
+- [x] raid marks (`raid_details.marked_npc_N_*`): `raids_unmark_npc` from `detach_entity` clears the marks that name the id in this zone (the C++ keeps the stale id until the next update; ids are reused here); `assert_scrubbed` checks it (tested in `raid_roles`)
 - [x] XTargets (`Client::RemoveXTarget`, auto XTargets): `xtarget_mob_removed` from `detach_entity` empties every slot that held the id (a manual NPC slot becomes an auto slot) and tells the client
 - [x] pets: a removed pet is scrubbed from hate lists, targets and other pets' target locks (`take_npc` + `clear_combat_target`, id freed once); a removed owner depops its pet (`clear_combat_target` clears `Npc::pet` and sets `p_depop`, as `SetPet(0)`); charm fade and temp pets / `DestroyTempPets` stay unticked (not ported)
 - [x] trade (`FinishTrade` and reset for the other side): `trade_npc_removed` from `clear_combat_target` closes the window, refunds the coin and returns the items at the next `quest_flush`

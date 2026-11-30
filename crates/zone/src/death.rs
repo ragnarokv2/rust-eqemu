@@ -321,8 +321,8 @@ impl Server {
                 if let Some(k) = killer {
                     loot.allow_player_loot(0, k.character_id);
                     let kname = String::from_utf8_lossy(&k.name).to_string();
-                    for (slot, cid) in self.raid_corpse_looters(&kname).into_iter().enumerate() {
-                        loot.allow_player_loot(slot + 1, cid);
+                    for (slot, cid) in self.corpse_group_raid_looters(&kname) {
+                        loot.allow_player_loot(slot, cid);
                     }
                 }
                 self.entity.corpses.insert(

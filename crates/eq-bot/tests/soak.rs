@@ -317,8 +317,8 @@ async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
     let _ = c
         .query_drop(format!(
             "INSERT INTO {z_items} (id, Name, idfile, price, nodrop, norent, size) VALUES \
-             (1000, 'Soak Test Potion', 'IT63', 10, 0, 0, 1), \
-             (1001, 'Soak Test Token', 'IT63', 50, 0, 0, 1), \
+             (1000, 'Soak Test Potion', 'IT63', 10, 1, 0, 1), \
+             (1001, 'Soak Test Token', 'IT63', 50, 1, 0, 1), \
              (22292, 'Copper Coin', 'IT63', 1, 0, 0, 1)"
         ))
         .await;
@@ -328,7 +328,7 @@ async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
     let _ = c
         .query_drop(format!(
             "INSERT INTO {z_ml} (merchantid, slot, item, faction_required, level_required, alt_currency_cost, classes_required) VALUES \
-             (1900001, 1, 1000, 0, 0, 0, 65535)"
+             (1900001, 1, 1000, 0, 0, 0, 65535), (1900001, 2, 1900102, 0, 0, 0, 65535), (1900001, 3, 1900103, 0, 0, 0, 65535)"
         ))
         .await;
 
@@ -364,7 +364,7 @@ async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
         .query_drop(format!(
             "INSERT INTO {z_npc} (id, name, level, race, class, hp, gender, bodytype, merchant_id, loottable_id) VALUES \
              (1900001, 'Merchant_Soak', 50, 1, 41, 10000, 0, 1, 1900001, 0), \
-             (1900002, 'a_decaying_skeleton', 1, 60, 1, 10, 2, 1, 0, 1900001)"
+             (1900002, 'a_decaying_skeleton', 1, 60, 1, 4, 2, 1, 0, 1900001)"
         ))
         .await;
 
@@ -469,6 +469,19 @@ async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
             eq_bot::soak::SOAK_PET_SPELL_ID
         ))
         .await;
+    // a self buff: armor class for a while, free to cast
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {z_sp} (id, name, player_1, `range`, cast_time, recovery_time, recast_time, mana, goodEffect, targettype, buffdurationformula, buffduration, skill, resisttype, effectid1, effect_base_value1, formula1, effectid2, effectid3, effectid4, effectid5, effectid6, effectid7, effectid8, effectid9, effectid10, effectid11, effectid12) VALUES              ({}, 'Soak Buff', 'PLAYER_1', 50, 100, 0, 0, 0, 1, 6, 3, 100, 24, 0, 1, 10, 100{blank})",
+            eq_bot::soak::SOAK_BUFF_SPELL_ID
+        ))
+        .await;
+    let _ = c
+        .query_drop(format!(
+            "UPDATE {z_sp} SET id=id {classes_all} WHERE id={}",
+            eq_bot::soak::SOAK_BUFF_SPELL_ID
+        ))
+        .await;
     // a baker's oven (bag type 15) with flour and water, and one recipe for them
     for (id, name, cols, vals) in [
         (
@@ -477,8 +490,18 @@ async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
             "itemclass, bagslots, bagtype, bagsize, size",
             "1, 10, 15, 4, 3",
         ),
-        (1900102, "Soak Flour", "size", "1"),
-        (1900103, "Soak Water", "size", "1"),
+        (
+            1900102,
+            "Soak Flour",
+            "size, stackable, stacksize, price",
+            "1, 1, 20, 1",
+        ),
+        (
+            1900103,
+            "Soak Water",
+            "size, stackable, stacksize, price",
+            "1, 1, 20, 1",
+        ),
         (1900104, "Soak Bread", "size", "1"),
         (1900105, "Soak Doughball", "size", "1"),
     ] {
@@ -503,7 +526,7 @@ async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
     // doors that only open and close, so a click never zones a bot away
     let _ = c
         .query_drop(format!(
-            "UPDATE {prefix}doors SET dest_zone = 'NONE', dest_instance = 0 WHERE zone IN ('qeynos2', 'qeynos')"
+            "UPDATE {prefix}doors SET dest_zone = 'NONE', dest_instance = 0, opentype = 5, lockpick = 0, keyitem = 0, nokeyring = 1, is_ldon_door = 0, triggerdoor = 0 WHERE zone IN ('qeynos2', 'qeynos')"
         ))
         .await;
 }
@@ -525,18 +548,22 @@ fn after_create_hook(pool: mysql_async::Pool, prefix: String) -> eq_bot::soak::A
                 return;
             };
             let pet = eq_bot::soak::SOAK_PET_SPELL_ID;
+            let buff = eq_bot::soak::SOAK_BUFF_SPELL_ID;
             let q = [
                 format!(
                     "INSERT IGNORE INTO {prefix}guild_members (char_id, guild_id, `rank`, tribute_enable, total_tribute, last_tribute, banker, public_note, alt, online) VALUES ({cid}, 1900001, 0, 0, 0, 0, 0, '', 0, 0)"
                 ),
                 format!(
-                    "INSERT IGNORE INTO {prefix}character_spells (id, slot_id, spell_id) VALUES ({cid}, 0, 1), ({cid}, 1, {pet})"
+                    "INSERT IGNORE INTO {prefix}character_spells (id, slot_id, spell_id) VALUES ({cid}, 0, 1), ({cid}, 1, {pet}), ({cid}, 2, {buff})"
                 ),
                 format!(
-                    "INSERT IGNORE INTO {prefix}character_memmed_spells (id, slot_id, spell_id) VALUES ({cid}, 0, 1), ({cid}, 1, {pet})"
+                    "INSERT IGNORE INTO {prefix}character_memmed_spells (id, slot_id, spell_id) VALUES ({cid}, 0, 1), ({cid}, 1, {pet}), ({cid}, 2, {buff})"
                 ),
                 format!(
-                    "INSERT INTO {prefix}inventory (character_id, slot_id, item_id, charges, custom_data, guid) VALUES ({cid}, 23, 1900101, 0, '', 0), ({cid}, 4010, 1900102, 0, '', 0), ({cid}, 4011, 1900103, 0, '', 0)"
+                    "INSERT INTO {prefix}character_currency (id, platinum, gold, silver, copper) VALUES ({cid}, 100, 0, 0, 0) ON DUPLICATE KEY UPDATE platinum = 100"
+                ),
+                format!(
+                    "INSERT INTO {prefix}inventory (character_id, slot_id, item_id, charges, custom_data, guid) VALUES ({cid}, 23, 1900101, 0, '', 0)"
                 ),
                 format!("DELETE FROM {prefix}character_skills WHERE id = {cid} AND skill_id = 60"),
                 format!(
@@ -857,14 +884,43 @@ fn test_soak_1_bot_1_loop() {
             report.total_loops >= 1,
             "expected at least 1 full loop completed"
         );
-        let stuck: Vec<_> = report
-            .findings
-            .iter()
-            .filter(|f| {
-                f.kind == "StuckBot" || matches!(f.step.as_deref(), Some("camp_relog" | "target"))
-            })
-            .collect();
-        assert!(stuck.is_empty(), "relog/target findings: {stuck:#?}");
+        // every step must really have happened: the outcome counters come from server packets
+        assert!(
+            report.findings.is_empty(),
+            "findings: {:#?}",
+            report.findings
+        );
+        for k in [
+            "kills_by_bot",
+            "xp_updates",
+            "items_looted",
+            "coin_looted",
+            "items_bought",
+            "items_sold",
+            "spells_landed",
+            "pets_summoned",
+            "tasks_accepted",
+            "doors_moved",
+            "ingredients_bought",
+            "camps_finished",
+        ] {
+            assert!(
+                report.outcomes.get(k).copied().unwrap_or(0) >= 1,
+                "outcome {k} never happened: {:#?}",
+                report.outcomes
+            );
+        }
+        let combines = report
+            .outcomes
+            .get("combines_succeeded")
+            .copied()
+            .unwrap_or(0)
+            + report
+                .outcomes
+                .get("combines_failed_roll")
+                .copied()
+                .unwrap_or(0);
+        assert!(combines >= 1, "no combine happened");
     });
 }
 

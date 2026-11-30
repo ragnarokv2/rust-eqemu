@@ -133,6 +133,9 @@ pub struct SoakReport {
     /// Process memory over the run (the in-process zone and world), filled in by the test.
     #[serde(default)]
     pub memory: Vec<MemSample>,
+    /// What the server really did, counted from its packets (kills seen, items looted, ...).
+    #[serde(default)]
+    pub outcomes: BTreeMap<String, u64>,
 }
 
 /// One memory sample of the soak process.
@@ -198,6 +201,16 @@ impl SoakReport {
         }
         md.push('\n');
 
+        if !self.outcomes.is_empty() {
+            md.push_str(
+                "## Outcomes (counted from server packets)\n\n| outcome | count |\n|---|---|\n",
+            );
+            for (k, v) in &self.outcomes {
+                md.push_str(&format!("| {k} | {v} |\n"));
+            }
+            md.push('\n');
+        }
+
         if let (Some(a), Some(z)) = (self.memory.first(), self.memory.last()) {
             let peak = self.memory.iter().map(|m| m.private_mb).fold(0.0, f64::max);
             md.push_str("## Memory (zone and world run in the test process)\n\n");
@@ -261,6 +274,8 @@ impl SoakReport {
 /// The task the soak seed creates (a kill task nobody finishes) and the pet spell it scribes.
 pub const SOAK_TASK_ID: u32 = 1_900_001;
 pub const SOAK_PET_SPELL_ID: u32 = 2;
+/// A self buff (armor class) the spell step casts.
+pub const SOAK_BUFF_SPELL_ID: u32 = 3;
 
 /// Called with the character name after it is created and before it enters the world, so a test
 /// can give it guild membership, spells, bag contents.
@@ -358,6 +373,7 @@ struct Metrics {
     packets_sent: AtomicU64,
     packets_recv: AtomicU64,
     findings: Mutex<Vec<Finding>>,
+    outcomes: Mutex<BTreeMap<String, u64>>,
 }
 
 impl Metrics {
@@ -370,7 +386,17 @@ impl Metrics {
             packets_sent: AtomicU64::new(0),
             packets_recv: AtomicU64::new(0),
             findings: Mutex::new(Vec::new()),
+            outcomes: Mutex::new(BTreeMap::new()),
         }
+    }
+
+    fn outcome(&self, name: &str, n: u64) {
+        *self
+            .outcomes
+            .lock()
+            .unwrap()
+            .entry(name.into())
+            .or_default() += n;
     }
 
     fn record_step(&self, step: StepKind, dur: Duration, ok: bool) {
@@ -538,6 +564,7 @@ impl MultiBotRunner {
             step_latencies,
             findings,
             memory: Vec::new(),
+            outcomes: self.metrics.outcomes.lock().unwrap().clone(),
         }
     }
 }
@@ -895,132 +922,217 @@ impl BotWorker {
         Ok(target)
     }
 
-    async fn step_combat(&self, bot: &Bot) -> Result<Option<u32>, String> {
-        // Find a low NPC (skeleton or test mob)
-        let npc_spawn = bot.with_model(|m| {
-            m.spawns
-                .values()
-                .find(|s| s.info.is_npc && (s.info.name.contains("skeleton") || s.info.hp_pct > 0))
-                .map(|s| (s.info.id, s.info.name.clone()))
-        });
-        let (npc_id, _name) = match npc_spawn {
-            Some(s) => s,
-            None => return Ok(None),
-        };
+    fn out(&self, name: &str) {
+        self.metrics.outcome(name, 1);
+    }
 
-        bot.target_id(npc_id as u16);
-        bot.auto_attack(true);
-        self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
-
-        let mut ev = bot.events();
-        let dead = ev
-            .wait_for(
-                |e| matches!(e, Event::Death { spawn_id } if *spawn_id == npc_id),
-                Duration::from_secs(8),
-            )
-            .await;
-
-        bot.auto_attack(false);
-        self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-
-        if dead.is_ok() {
-            Ok(Some(npc_id))
-        } else {
-            Ok(None)
+    /// Walk to a spawn (best effort: NPCs wander) and return when we are next to it.
+    async fn walk_next_to(&self, bot: &Bot, id: u16) {
+        let at = bot.with_model(|m| m.spawns.get(&id).map(|s| (s.info.x, s.info.y, s.info.z)));
+        if let Some((x, y, z)) = at {
+            // Two legs, both heading east, so the last one ends facing the spawn: a melee swing
+            // needs the attacker to face its target (combat.rs is_facing).
+            let _ = bot
+                .move_to_and_wait(x - 3.0, y, z, Duration::from_secs(6))
+                .await;
+            let _ = bot
+                .move_to_and_wait(x - 1.0, y, z, Duration::from_secs(3))
+                .await;
         }
     }
 
-    async fn step_loot(&self, bot: &Bot, corpse_id_opt: Option<u32>) -> Result<(), String> {
-        let corpse_id = match corpse_id_opt {
-            Some(id) => id,
-            None => {
-                // If no corpse from immediate kill, find any corpse spawn
-                let cid = bot.with_model(|m| {
-                    m.spawns
-                        .values()
-                        .find(|s| {
-                            s.info.name.ends_with("'s corpse") || s.info.name.contains("corpse")
-                        })
-                        .map(|s| s.info.id)
-                });
-                match cid {
-                    Some(c) => c,
-                    None => return Ok(()), // no corpse available, step passes
-                }
-            }
-        };
-
-        let mut ev = bot.events();
-        bot.loot_request(corpse_id);
-        self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-
-        // Wait for loot reply or timeout
-        let _ = ev
-            .wait_for(
-                |e| matches!(e, Event::LootRequest | Event::LootItem | Event::Other(_)),
-                Duration::from_millis(1500),
-            )
-            .await;
-
-        // Try taking item slot 23
-        bot.loot_item(corpse_id, 23);
-        bot.end_loot(corpse_id);
-        self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
-
-        Ok(())
-    }
-
-    async fn step_merchant(&self, bot: &Bot) -> Result<(), String> {
-        let merchant_id = bot.with_model(|m| {
+    /// Kill a live skeleton. The step fails unless an OP_Death for it arrives (and, when we got
+    /// the kill, experience). Returns the corpse id when the bot made the kill (loot rights).
+    async fn step_combat(&self, bot: &Bot) -> Result<Option<u32>, String> {
+        let me = bot.with_model(|m| m.me.id);
+        let npc = bot.with_model(|m| {
             m.spawns
                 .values()
-                .find(|s| s.info.is_npc && (s.info.class == 41 || s.info.name.contains("Merchant")))
-                .map(|s| s.info.id)
+                .filter(|s| {
+                    s.info.is_npc
+                        && s.info.name.contains("skeleton")
+                        && s.info.hp_pct > 0
+                        && !m.dead.contains_key(&(s.info.id as u16))
+                })
+                .min_by(|a, b| {
+                    let d = |s: &crate::model::Spawn| {
+                        (s.info.x - m.me.x).powi(2) + (s.info.y - m.me.y).powi(2)
+                    };
+                    d(a).total_cmp(&d(b))
+                })
+                .map(|s| s.info.id as u16)
         });
-        let mid = match merchant_id {
-            Some(id) => id,
-            None => return Ok(()), // no merchant in zone
+        let Some(npc_id) = npc else {
+            return Err("no live skeleton to fight".into());
         };
-
-        bot.target_id(mid as u16);
-        let mut ev = bot.events();
-        bot.open_shop(mid);
+        self.walk_next_to(bot, npc_id).await;
+        let xp0 = bot.op_count(ops::OP_ExpUpdate);
+        bot.target_id(npc_id);
+        bot.auto_attack(true);
         self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
-
-        let _ = ev
-            .wait_for(
-                |e| matches!(e, Event::ShopRequest | Event::Other(_)),
-                Duration::from_millis(1500),
-            )
-            .await;
-
-        // Buy slot 1
-        bot.buy_item(mid, 1);
+        let died = bot
+            .wait_until(|m| m.dead.contains_key(&npc_id), Duration::from_secs(20))
+            .await
+            .is_ok();
+        bot.auto_attack(false);
         self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+        if !died {
+            let (dist, hp) = bot.with_model(|m| {
+                m.spawns.get(&npc_id).map_or((-1.0, -1), |s| {
+                    let d = ((s.info.x - m.me.x).powi(2) + (s.info.y - m.me.y).powi(2)).sqrt();
+                    (d, i32::from(s.info.hp_pct))
+                })
+            });
+            return Err(format!(
+                "npc {npc_id} did not die in 20s (no OP_Death): distance {dist:.1}, hp {hp}%, damage packets {}",
+                bot.op_count(ops::OP_Damage)
+            ));
+        }
+        self.out("npc_deaths_seen");
+        let killer = bot.with_model(|m| m.dead.get(&npc_id).copied());
+        if killer != Some(u32::from(me)) {
+            self.out("kills_by_others");
+            return Ok(None);
+        }
+        self.out("kills_by_bot");
+        if !bot
+            .wait_op(ops::OP_ExpUpdate, xp0, Duration::from_millis(1500))
+            .await
+        {
+            return Err("killed an NPC but no OP_ExpUpdate arrived".into());
+        }
+        self.out("xp_updates");
+        Ok(Some(u32::from(npc_id)))
+    }
 
-        // Sell slot 22
-        bot.sell_item(mid, 22);
+    /// Open the corpse, see the coin and the item, take the item to the cursor, destroy it.
+    async fn step_loot(&self, bot: &Bot, corpse: Option<u32>) -> Result<(), String> {
+        let Some(corpse) = corpse else {
+            self.out("loot_skipped_not_the_killer");
+            return Ok(());
+        };
+        let money0 = bot.op_count(ops::OP_MoneyOnCorpse);
+        let coin0 = bot.op_count(ops::OP_MoneyUpdate);
+        let item0 = bot.op_count(ops::OP_ItemPacket);
+        bot.loot_request(corpse);
         self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-
-        // Close shop
-        bot.close_shop();
+        if !bot
+            .wait_op(ops::OP_MoneyOnCorpse, money0, Duration::from_secs(2))
+            .await
+        {
+            return Err("loot request: no OP_MoneyOnCorpse answer".into());
+        }
+        // the first answer is the normal one (1); a LootAll (6) follows
+        let new = (bot.op_count(ops::OP_MoneyOnCorpse) - money0) as usize;
+        let responses: Vec<u8> =
+            bot.with_model(|m| m.loot_responses.iter().rev().take(new).copied().collect());
+        if !responses.contains(&1) {
+            return Err(format!("loot request refused: responses {responses:?}"));
+        }
+        self.out("corpses_opened");
+        if bot.op_count(ops::OP_MoneyUpdate) > coin0 {
+            self.out("coin_looted");
+        }
+        if !bot
+            .wait_op(ops::OP_ItemPacket, item0, Duration::from_secs(1))
+            .await
+        {
+            return Err("corpse listed no item".into());
+        }
+        let took0 = bot.op_count(ops::OP_LootItem);
+        let cursor0 = bot.op_count(ops::OP_ItemPacket);
+        bot.loot_item(corpse, 23);
         self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-
+        if !bot
+            .wait_op(ops::OP_LootItem, took0, Duration::from_secs(2))
+            .await
+        {
+            return Err("loot item: no OP_LootItem echo".into());
+        }
+        if !bot
+            .wait_op(ops::OP_ItemPacket, cursor0, Duration::from_secs(1))
+            .await
+        {
+            return Err("loot item: nothing arrived on the cursor".into());
+        }
+        self.out("items_looted");
+        bot.end_loot(corpse);
+        bot.destroy_cursor();
+        self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
         Ok(())
     }
 
+    /// Buy the merchant's potion (it lands in general slot 2, slot 24) and sell it back.
+    async fn step_merchant(&self, bot: &Bot) -> Result<(), String> {
+        let merchant = bot.with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.is_npc && s.info.name.contains("Merchant"))
+                .map(|s| s.info.id)
+        });
+        let Some(mid) = merchant else {
+            return Err("no merchant in the zone".into());
+        };
+        self.walk_next_to(bot, mid as u16).await;
+        bot.target_id(mid as u16);
+        let open0 = bot.op_count(ops::OP_ShopRequest);
+        bot.open_shop(mid);
+        self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
+        if !bot
+            .wait_op(ops::OP_ShopRequest, open0, Duration::from_secs(2))
+            .await
+        {
+            return Err("merchant did not open (no OP_ShopRequest)".into());
+        }
+        self.out("shops_opened");
+        let buy0 = bot.op_count(ops::OP_ShopPlayerBuy);
+        bot.buy_item(mid, 1);
+        if !bot
+            .wait_op(ops::OP_ShopPlayerBuy, buy0, Duration::from_secs(2))
+            .await
+        {
+            return Err("buy: no OP_ShopPlayerBuy answer".into());
+        }
+        self.out("items_bought");
+        let sell0 = bot.op_count(ops::OP_ShopPlayerSell);
+        bot.sell_item(mid, 24);
+        let sold = bot
+            .wait_op(ops::OP_ShopPlayerSell, sell0, Duration::from_secs(2))
+            .await;
+        bot.close_shop();
+        self.metrics.packets_sent.fetch_add(3, Ordering::Relaxed);
+        if !sold {
+            return Err("sell: no OP_ShopPlayerSell answer".into());
+        }
+        self.out("items_sold");
+        Ok(())
+    }
+
+    /// Cast the self buff (gem 2) until an OP_Buff arrives; fizzles are counted.
     async fn step_spell(&self, bot: &Bot) -> Result<(), String> {
         let me = bot.with_model(|m| m.me.id as u32);
-        bot.cast_spell(1, me, 0); // Spell 1, self-target
-        self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-
-        let mut ev = bot.events();
-        let _ = ev
-            .wait_for(
-                |e| matches!(e, Event::Hp { .. } | Event::Other(_)),
-                Duration::from_millis(1200),
-            )
-            .await;
+        let buff0 = bot.op_count(ops::OP_Buff);
+        let fizzle0 = bot.op_count(ops::OP_InterruptCast);
+        let mut landed = false;
+        for _ in 0..8 {
+            bot.cast_spell(SOAK_BUFF_SPELL_ID, me, 2);
+            self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+            if bot
+                .wait_op(ops::OP_Buff, buff0, Duration::from_millis(900))
+                .await
+            {
+                landed = true;
+                break;
+            }
+        }
+        self.metrics.outcome(
+            "spell_interrupts_or_fizzles",
+            bot.op_count(ops::OP_InterruptCast) - fizzle0,
+        );
+        if !landed {
+            return Err("self buff never landed in 8 casts".into());
+        }
+        self.out("spells_landed");
         Ok(())
     }
 
@@ -1039,17 +1151,23 @@ impl BotWorker {
         self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
         // shortcut: the zone does not port guilds yet (PORTING_STATUS.md), so the answer today is
         // the "not in a guild" string; an echo is the answer once they are ported.
-        ev.wait_for(
-            |e| match e {
-                Event::Message(_) => true,
-                Event::Chat(c) => c.channel == 0 && c.text == msg,
-                _ => false,
-            },
-            Duration::from_secs(3),
-        )
-        .await
-        .map(|_| ())
-        .map_err(|e| format!("guild chat got no answer: {e}"))
+        let r = ev
+            .wait_for(
+                |e| match e {
+                    Event::Message(_) => true,
+                    Event::Chat(c) => c.channel == 0 && c.text == msg,
+                    _ => false,
+                },
+                Duration::from_secs(3),
+            )
+            .await
+            .map_err(|e| format!("guild chat got no answer: {e}"))?;
+        self.out(if matches!(r, Event::Chat(_)) {
+            "guild_chat_echoed"
+        } else {
+            "guild_chat_refused_not_ported"
+        });
+        Ok(())
     }
 
     /// Accept the soak task directly, wait for its description, cancel it so the next loop can
@@ -1063,6 +1181,7 @@ impl BotWorker {
         )
         .await
         .map_err(|e| format!("no task description after accept: {e}"))?;
+        self.out("tasks_accepted");
         let mut cancel = 0u32.to_le_bytes().to_vec();
         cancel.extend(0u32.to_le_bytes());
         bot.send_raw(ops::OP_CancelTask, cancel);
@@ -1072,28 +1191,73 @@ impl BotWorker {
             Duration::from_secs(3),
         )
         .await
-        .map(|_| ())
-        .map_err(|e| format!("no cancel reply: {e}"))
+        .map_err(|e| format!("no cancel reply: {e}"))?;
+        self.out("tasks_cancelled");
+        Ok(())
     }
 
-    /// Combine in the oven the test seeded in general slot 1 (23); any reply counts.
+    /// Buy flour and water from the merchant, put them in the oven in general slot 1 (23) and
+    /// combine. The step fails unless the server says the combine happened (succeeded or failed
+    /// its roll), not "missing components".
     async fn step_tradeskill(&self, bot: &Bot) -> Result<(), String> {
-        let mut ev = bot.events();
+        const RESULTS: [u32; 5] = [339, 336, 338, 334, 3456];
+        let merchant = bot.with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.is_npc && s.info.name.contains("Merchant"))
+                .map(|s| s.info.id)
+        });
+        let Some(mid) = merchant else {
+            return Err("no merchant to buy ingredients from".into());
+        };
+        self.walk_next_to(bot, mid as u16).await;
+        bot.target_id(mid as u16);
+        let open0 = bot.op_count(ops::OP_ShopRequest);
+        bot.open_shop(mid);
+        if !bot
+            .wait_op(ops::OP_ShopRequest, open0, Duration::from_secs(2))
+            .await
+        {
+            return Err("merchant did not open for the ingredients".into());
+        }
+        for (merchant_slot, bag_sub) in [(2u32, 0i16), (3, 1)] {
+            let buy0 = bot.op_count(ops::OP_ShopPlayerBuy);
+            bot.buy_item(mid, merchant_slot);
+            if !bot
+                .wait_op(ops::OP_ShopPlayerBuy, buy0, Duration::from_secs(2))
+                .await
+            {
+                return Err(format!("ingredient {merchant_slot} not sold"));
+            }
+            // it lands in general slot 2 (24) and goes into the oven
+            bot.move_item_to_bag(24, 23, bag_sub);
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
+        bot.close_shop();
+        self.out("ingredients_bought");
+        let n0 = bot.with_model(|m| m.messages.len());
         bot.combine(23);
-        self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-        ev.wait_for(
-            |e| {
-                matches!(e, Event::Message(_))
-                    || matches!(e, Event::Other(o) if *o == ops::OP_TradeSkillCombine.0 || *o == ops::OP_SkillUpdate.0)
-            },
+        self.metrics.packets_sent.fetch_add(8, Ordering::Relaxed);
+        bot.wait_until(
+            |m| m.messages[n0..].iter().any(|i| RESULTS.contains(i)),
             Duration::from_secs(3),
         )
         .await
-        .map(|_| ())
-        .map_err(|e| format!("no combine reply: {e}"))
+        .map_err(|e| format!("no combine result message: {e}"))?;
+        let ids = bot.with_model(|m| m.messages[n0..].to_vec());
+        if ids.contains(&339) {
+            self.out("combines_succeeded");
+        } else if ids.contains(&336) {
+            self.out("combines_failed_roll");
+        } else {
+            return Err(format!("combine did not happen, messages {ids:?}"));
+        }
+        // the product (or the failure item) is on the cursor
+        bot.destroy_cursor();
+        Ok(())
     }
 
-    /// Click the nearest door; a door that opens, or any text (locked, key needed), is an answer.
+    /// Click the nearest door; it must move.
     async fn step_door(&self, bot: &Bot) -> Result<(), String> {
         let door = bot.with_model(|m| {
             m.doors
@@ -1111,21 +1275,17 @@ impl BotWorker {
         let mut ev = bot.events();
         bot.click_door(door);
         self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-        let _ = ev
-            .wait_for(
-                |e| {
-                    matches!(
-                        e,
-                        Event::DoorMoved { .. } | Event::Message(_) | Event::Text(..)
-                    )
-                },
-                Duration::from_millis(1500),
-            )
-            .await;
+        ev.wait_for(
+            |e| matches!(e, Event::DoorMoved { id, .. } if *id == door),
+            Duration::from_millis(2000),
+        )
+        .await
+        .map_err(|e| format!("door {door} did not move after the click: {e}"))?;
+        self.out("doors_moved");
         Ok(())
     }
 
-    /// Cast the pet spell (gem 1). A pet that persisted from an earlier loop counts.
+    /// Dismiss a pet left from an earlier loop (/pet get lost), then summon one and see it spawn.
     async fn step_pet(&self, bot: &Bot) -> Result<(), String> {
         let has_pet = |m: &crate::model::Model| {
             m.spawns
@@ -1133,7 +1293,29 @@ impl BotWorker {
                 .any(|s| s.info.is_npc && s.info.name.contains("pet"))
         };
         if bot.with_model(has_pet) {
-            return Ok(());
+            let n0 = bot.with_model(|m| m.messages.len());
+            bot.pet_command(29, 0); // PET_GETLOST
+            self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+            if bot
+                .wait_until(|m| !has_pet(m), Duration::from_secs(8))
+                .await
+                .is_err()
+            {
+                let (pets, msgs) = bot.with_model(|m| {
+                    (
+                        m.spawns
+                            .values()
+                            .filter(|s| s.info.name.contains("pet"))
+                            .map(|s| format!("{}:{}", s.info.id, s.info.name))
+                            .collect::<Vec<_>>(),
+                        m.messages[n0..].to_vec(),
+                    )
+                });
+                return Err(format!(
+                    "pet stayed after /pet get lost: {pets:?}, messages {msgs:?}"
+                ));
+            }
+            self.out("pets_dismissed");
         }
         let me = bot.with_model(|m| m.me.id as u32);
         // A level 1 caster fizzles most casts (OP_InterruptCast + OP_ManaChange): try again.
@@ -1145,90 +1327,63 @@ impl BotWorker {
                 .await
                 .is_ok()
             {
+                self.out("pets_summoned");
                 return Ok(());
             }
         }
         Err("pet did not spawn in 8 casts".into())
     }
 
+    /// Pairs: the even bot invites its partner, the partner accepts; both must see OP_GroupUpdate.
     async fn step_group(&self, bot: &Bot) -> Result<(), String> {
         let pair_idx = self.idx / 2;
         if pair_idx >= self.group_coord.barriers.len() || self.cfg.num_bots < 2 {
             return Ok(());
         }
-
         let barrier = &self.group_coord.barriers[pair_idx];
         let invite_notify = &self.group_coord.invites[pair_idx];
+        let meet = |secs| tokio::time::timeout(Duration::from_secs(secs), barrier.wait());
+        let g0 = bot.op_count(ops::OP_GroupUpdate);
 
         if self.idx.is_multiple_of(2) {
-            // Inviter
-            let partner = self.partner_name();
-            // Wait for both partners to be at group step
-            tokio::select! {
-                _ = barrier.wait() => {},
-                _ = tokio::time::sleep(Duration::from_secs(3)) => return Ok(()),
+            if meet(3).await.is_err() {
+                self.out("group_skipped_partner_not_ready");
+                return Ok(());
             }
-
-            bot.group_invite(&partner);
+            bot.group_invite(&self.partner_name());
             invite_notify.notify_one();
             self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-
-            // Wait for accept and update
-            let mut ev = bot.events();
-            let _ = ev
-                .wait_for(
-                    |e| {
-                        matches!(
-                            e,
-                            Event::GroupUpdateB | Event::GroupFollow | Event::Other(_)
-                        )
-                    },
-                    Duration::from_secs(3),
-                )
+            let formed = bot
+                .wait_op(ops::OP_GroupUpdate, g0, Duration::from_secs(3))
                 .await;
-
-            // Group say
-            bot.group_say("soak group chat");
-            self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-
-            tokio::time::sleep(Duration::from_millis(200)).await;
-            bot.group_disband();
-            self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-
-            let _ = tokio::time::timeout(Duration::from_secs(5), barrier.wait()).await; // the partner may have left
+            if formed {
+                bot.group_say("soak group chat");
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                bot.group_disband();
+                self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
+            }
+            let _ = meet(5).await; // the partner may have left
+            if !formed {
+                return Err("group not formed: no OP_GroupUpdate for the inviter".into());
+            }
+            self.out("groups_formed");
         } else {
-            // Invitee
-            tokio::select! {
-                _ = barrier.wait() => {},
-                _ = tokio::time::sleep(Duration::from_secs(3)) => return Ok(()),
+            if meet(3).await.is_err() {
+                self.out("group_skipped_partner_not_ready");
+                return Ok(());
             }
-
-            // Wait for invite notification
-            tokio::select! {
-                _ = invite_notify.notified() => {},
-                _ = tokio::time::sleep(Duration::from_secs(2)) => {},
-            }
-
-            let partner = self.partner_name();
-            bot.group_accept(&partner);
+            let _ = tokio::time::timeout(Duration::from_secs(2), invite_notify.notified()).await;
+            bot.group_accept(&self.partner_name());
             self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-
-            let mut ev = bot.events();
-            let _ = ev
-                .wait_for(
-                    |e| {
-                        matches!(
-                            e,
-                            Event::GroupUpdateB | Event::GroupAcknowledge | Event::Other(_)
-                        )
-                    },
-                    Duration::from_secs(3),
-                )
+            let joined = bot
+                .wait_op(ops::OP_GroupUpdate, g0, Duration::from_secs(3))
                 .await;
-
-            let _ = tokio::time::timeout(Duration::from_secs(5), barrier.wait()).await; // the partner may have left
+            let _ = meet(5).await;
+            if !joined {
+                return Err("group not formed: no OP_GroupUpdate for the invitee".into());
+            }
+            self.out("group_joins");
         }
-
         Ok(())
     }
 
@@ -1267,9 +1422,14 @@ impl BotWorker {
     }
 
     async fn step_camp_relog(&self, bot: Bot) -> Result<Bot, String> {
-        // Camp
-        let _ = bot.camp(Duration::from_millis(500)).await;
+        // Camp, and wait for the server to finish with the session before logging in again: a
+        // new zone entry while the old client is still in the zone makes the zone "ghost" it
+        // (upstream client_packet.cpp: the same line and the same Save + Disconnect).
+        bot.camp(Duration::from_millis(500))
+            .await
+            .map_err(|e| format!("camp did not finish: {e}"))?;
         self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
+        self.out("camps_finished");
 
         drop(bot);
         tokio::time::sleep(Duration::from_millis(2000)).await;

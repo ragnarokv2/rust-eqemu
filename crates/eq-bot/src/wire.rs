@@ -509,6 +509,16 @@ pub fn click_door(door_id: u8, player_id: u16) -> Vec<u8> {
     b
 }
 
+/// The OP_DeleteItem for the cursor item (DeleteItem_Struct: from slot, an invalid to slot, count).
+pub fn destroy_cursor() -> Vec<u8> {
+    let mut b = Vec::with_capacity(28);
+    for v in [0i16, 0, 33, -1, -1, 0, -1, 0, -1, -1, -1, 0] {
+        b.extend(v.to_le_bytes());
+    }
+    b.extend(1u32.to_le_bytes());
+    b
+}
+
 /// The OP_AcceptNewTask the client sends: task type, task id, task master spawn id.
 pub fn accept_new_task(task_id: u32) -> Vec<u8> {
     let mut b = 0u32.to_le_bytes().to_vec();

@@ -52,6 +52,12 @@ pub struct Model {
     /// item count and first item's (inventory type, slot) from OP_CharInventory
     pub inventory: Option<(u32, Option<(u8, u16)>)>,
     pub packets_seen: u64,
+    /// every incoming packet by emu opcode, so a test can check that the server answered
+    pub op_counts: BTreeMap<u16, u64>,
+    /// spawns that died (OP_Death) and have not left or respawned yet, with the killer's id
+    pub dead: BTreeMap<u16, u32>,
+    /// the first byte of each OP_MoneyOnCorpse (the loot response: 1 = normal, 6 = loot all)
+    pub loot_responses: Vec<u8>,
 }
 
 /// What happened, for `Bot::events`.
@@ -153,6 +159,7 @@ impl Model {
     /// Apply one decoded server packet.
     pub fn apply(&mut self, op: EmuOp, d: &[u8]) -> Vec<Event> {
         self.packets_seen += 1;
+        *self.op_counts.entry(op.0).or_default() += 1;
         let mut ev = vec![];
         match op {
             ops::OP_PlayerProfile => {
@@ -171,6 +178,7 @@ impl Model {
                         self.me.id = id;
                         self.me.hp_pct = s.hp_pct;
                     }
+                    self.dead.remove(&id);
                     self.spawns.insert(
                         id,
                         Spawn {
@@ -183,9 +191,11 @@ impl Model {
                 }
             }
             ops::OP_DeleteSpawn => {
-                if let Some(id) = wire::u32_at(d, 0).map(|v| v as u16)
-                    && self.spawns.remove(&id).is_some()
-                {
+                if let Some(id) = wire::u32_at(d, 0).map(|v| v as u16) {
+                    self.dead.remove(&id);
+                    if self.spawns.remove(&id).is_none() {
+                        return ev;
+                    }
                     if self.target == Some(id) {
                         self.target = None;
                         ev.push(Event::Target(None));
@@ -328,7 +338,16 @@ impl Model {
             }
             ops::OP_Death => {
                 let spawn_id = wire::u32_at(d, 0).unwrap_or(0);
+                self.dead
+                    .insert(spawn_id as u16, wire::u32_at(d, 4).unwrap_or(0));
                 ev.push(Event::Death { spawn_id });
+            }
+            ops::OP_MoneyOnCorpse => {
+                if let Some(&r) = d.first() {
+                    self.loot_responses.push(r);
+                    self.loot_responses
+                        .drain(..self.loot_responses.len().saturating_sub(32));
+                }
             }
             ops::OP_LootRequest => {
                 ev.push(Event::LootRequest);

@@ -436,6 +436,15 @@ impl Bot {
         b.extend(count.to_le_bytes());
         self.send_raw(ops::OP_MoveItem, b);
     }
+    /// Move the item in a general slot into a sub-slot of the bag in another general slot.
+    pub fn move_item_to_bag(&self, from_slot: i16, bag_slot: i16, sub: i16) {
+        let mut b = Vec::with_capacity(28);
+        for v in [0i16, 0, from_slot, -1, -1, 0, 0, 0, bag_slot, sub, -1, 0] {
+            b.extend(v.to_le_bytes());
+        }
+        b.extend(0u32.to_le_bytes());
+        self.send_raw(ops::OP_MoveItem, b);
+    }
     /// OP_ClickDoor for the door with this id (a door of the zone's OP_SpawnDoor).
     pub fn click_door(&self, door_id: u8) {
         let me = self.with_model(|m| m.me.id);
@@ -530,6 +539,30 @@ impl Bot {
     /// Send group chat (/gsay).
     pub fn group_say(&self, text: &str) {
         self.cmd(Cmd::Chat(2, String::new(), text.into()));
+    }
+    /// How many packets with this opcode have arrived so far.
+    pub fn op_count(&self, op: EmuOp) -> u64 {
+        self.with_model(|m| m.op_counts.get(&op.0).copied().unwrap_or(0))
+    }
+    /// Wait until more than `since` packets with this opcode have arrived; false on timeout.
+    pub async fn wait_op(&self, op: EmuOp, since: u64, timeout: Duration) -> bool {
+        self.wait_until(
+            |m| m.op_counts.get(&op.0).copied().unwrap_or(0) > since,
+            timeout,
+        )
+        .await
+        .is_ok()
+    }
+    /// A pet command (OP_PetCommands: command, target spawn id).
+    pub fn pet_command(&self, command: u32, target: u32) {
+        let mut b = command.to_le_bytes().to_vec();
+        b.extend(target.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        self.send_raw(ops::OP_PetCommands, b);
+    }
+    /// Destroy the item on the cursor (OP_DeleteItem from slot 33).
+    pub fn destroy_cursor(&self) {
+        self.send_raw(ops::OP_DeleteItem, wire::destroy_cursor());
     }
     /// Guild chat (/gu, channel 0).
     pub fn guild_say(&self, text: &str) {

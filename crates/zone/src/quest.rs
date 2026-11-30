@@ -656,7 +656,8 @@ impl Server {
             .get_mut(&id)
             .filter(|c| c.exp_enabled && c.data_loaded)
         else {
-            println!(
+            crate::log!(
+                Debug,
                 "[Exp] client_add_exp early return: client {} not found or exp disabled/not loaded",
                 id
             );

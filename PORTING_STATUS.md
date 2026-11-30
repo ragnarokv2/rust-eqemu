@@ -17,7 +17,7 @@ live tests compare against a C++ build of it.
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
 | Database tables | 250 upstream headers | All generated (`crates/eq-db-repos`) except `launcher`, which has no integer key (the C++ skips it too). |
 | Hand-written repository extensions | 71 files, 235 methods (inventory estimate) | 71 files / 201 upstream methods ported (all 71 candidate headers complete), excluding Rust SQL builders. |
-| EQEmu log system (`logsys_categories`, file logs, log reload) | - | Not ported anywhere: every Rust program logs to stdout. |
+| EQEmu log system (`logsys_categories`, file logs, log reload) | - | Ported as `crates/eq-log` (categories, levels per console/file/gmsay/discord from `logsys_categories`, `logs/<process>_<pid>.log` files, console formatting, reload via `ServerOP_ReloadRequest` Logs). Wired into login, world, zone, ucs, queryserv, eqlaunch, shared_memory, eq-stream. Not ported: Discord webhook delivery (hook only), gmsay handler is a callback the zone chat code can register (`eq_log::instance().set_gmsay_handler`, not registered yet), PlayerEventLogs reload, `eq-map`/`eq-quest-lua` library prints (follow-up), console lines carry no timestamp (as upstream), `func` is the Rust module path, timestamps are UTC off Windows, eqlaunch is silent by default (upstream Detail level). |
 | Discord webhooks + player event formatter | 1,374 lines | Not ported (queryserv, ucs). |
 | `utils/` (map tools, scripts, combat sim) | 28k lines | Not planned. |
 | Spire / web admin integration | - | Not checked. |
@@ -69,7 +69,7 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
 
 ### ucs (`crates/ucs`) - live tested 2026-11-29 (chat login, channel join and message)
 - Not ported: Discord (`ServerOP_PlayerEvent`, `ServerOP_DiscordWebhookMessage` logged and dropped);
-  log settings / "reload logs" does nothing.
+  "reload logs" reloads eq-log.
 - Kept C++ bugs: `setmessagestatus` does not check mail ownership (any client can mark or delete any
   mail id); a password on a temporary channel saves it to `chatchannels`; mail notifications need the
   exact name capitalisation.
@@ -80,7 +80,7 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
 - Not live-tested: mail; item-link conversion for older clients; packet loss; non-ASCII text.
 
 ### queryserv (`crates/queryserv`) - live tested 2026-11-29 (GM command, zoning, speech rows)
-- Not ported: Discord webhooks, `logsys_categories` sync, file logging, old-protocol world detection
+- Not ported: Discord webhooks, old-protocol world detection
   on the zone port, the database ping timer.
 - Kept C++ quirk: a trade/loot event that omits empty augment slots stops parsing there (detail rows
   mostly zero after the first missing field).
@@ -90,7 +90,6 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   non-ASCII text (mysql_async is utf8mb4).
 
 ### eqlaunch (`crates/tools`) - live tested 2026-11-29 (started the 5 dynamic zones)
-- Not ported: database log settings, file logging.
 - Fixed vs C++: no call into a deleted zone object when a process dies; 16 MB frame cap; the zone log
   is opened with normal buffering.
 - Not live-tested: restarting a crashed zone, stop/restart from world.

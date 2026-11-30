@@ -1461,7 +1461,7 @@ removal path calls (client leave, `take_npc`, combat death). Ids are plain u16 w
 system that keeps entity ids and is not scrubbed here will point at whatever reuses the id. When porting:
 - [ ] rampage lists (`RemoveFromRampageList`)
 - [ ] XTargets (`Client::RemoveXTarget`, auto XTargets)
-- [ ] pets (charm fade / `SetPet(0)`, `DestroyTempPets`)
+- [x] pets: a removed pet is scrubbed from hate lists, targets and other pets' target locks (`take_npc` + `clear_combat_target`, id freed once); a removed owner depops its pet (`clear_combat_target` clears `Npc::pet` and sets `p_depop`, as `SetPet(0)`); charm fade and temp pets / `DestroyTempPets` stay unticked (not ported)
 - [x] trade (`FinishTrade` and reset for the other side): `trade_npc_removed` from `clear_combat_target` closes the window, refunds the coin and returns the items at the next `quest_flush`
 - [ ] auras (`RemoveAuraFromMobs`)
 

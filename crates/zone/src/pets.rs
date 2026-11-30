@@ -2001,6 +2001,7 @@ fn chat_shout() -> u32 {
 mod tests {
     use super::*;
     use crate::random::Scripted;
+    use std::sync::Arc;
 
     fn state(t: u8) -> PetState {
         PetState::new(7, b"Owner".to_vec(), t, 1234, 0)
@@ -2275,5 +2276,84 @@ mod tests {
         let (_, _, level, _, _, size) = scale_pet_stats(1000, 10.0, 100, 10, 10, 1, 1, 2.0);
         assert_eq!(level, 20);
         assert_eq!(size, 6.0);
+    }
+
+    fn fixture() -> (Server, u16, u16, u16) {
+        use crate::client::Client;
+        use crate::itest::{dead_db, server};
+        let (mut s, _) = server(0, dead_db(), vec![]);
+        let owner = s
+            .entity
+            .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+        let other = s
+            .entity
+            .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+        let mut pet = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        pet.pet = Some(PetState::new(
+            owner,
+            b"Owner".to_vec(),
+            pet_type::NORMAL,
+            5,
+            0,
+        ));
+        let pet = s.add_npc(pet);
+        (s, owner, other, pet)
+    }
+
+    #[test]
+    fn a_removed_pet_is_scrubbed_from_hate_targets_and_reused_ids() {
+        let (mut s, _owner, other, pet) = fixture();
+        let foe = s.add_npc(Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None));
+        let mut pet2 = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        pet2.pet = Some(PetState::new(other, vec![], pet_type::NORMAL, 5, 0));
+        pet2.combat.target = Some(pet);
+        let pet2 = s.add_npc(pet2);
+        s.npcs
+            .npcs
+            .get_mut(&foe)
+            .unwrap()
+            .combat
+            .hate
+            .add(pet, 5, 1);
+        s.npcs.npcs.get_mut(&foe).unwrap().combat.target = Some(pet);
+        s.entity.clients.get_mut(&other).unwrap().combat.target = Some(pet);
+        s.npcs
+            .npcs
+            .get_mut(&pet2)
+            .unwrap()
+            .pet
+            .as_mut()
+            .unwrap()
+            .target_lock = pet;
+        s.pet_death(pet, foe, &Default::default(), None);
+        assert!(!s.npcs.npcs.contains_key(&pet));
+        assert!(!s.npcs.npcs[&foe].combat.hate.contains(pet));
+        assert_eq!(s.npcs.npcs[&foe].combat.target, None);
+        assert_eq!(s.npcs.npcs[&pet2].combat.target, None);
+        assert_eq!(s.npcs.npcs[&pet2].pet.as_ref().unwrap().target_lock, 0);
+        assert_eq!(s.entity.clients[&other].combat.target, None);
+        // the id is released once, and its next user starts clean
+        assert_eq!(s.entity.free_ids.iter().filter(|&&i| i == pet).count(), 1);
+        // the pool is first-in first-out: put the freed id at the front so the next spawn reuses it
+        s.entity.free_ids.retain(|&i| i != pet);
+        s.entity.free_ids.push_front(pet);
+        let reuse = s.add_npc(Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None));
+        assert_eq!(reuse, pet);
+        assert!(!s.npcs.npcs[&foe].combat.hate.contains(reuse));
+        assert_ne!(s.npcs.npcs[&foe].combat.target, Some(reuse));
+        assert_ne!(s.entity.clients[&other].combat.target, Some(reuse));
+    }
+
+    #[test]
+    fn a_removed_owner_depops_its_pet_before_the_id_is_reused() {
+        let (mut s, owner, other, pet) = fixture();
+        s.clear_combat_target(owner);
+        s.entity.remove_client(owner);
+        assert!(s.pet_of(owner).is_none());
+        // a new client that reuses the owner's id does not inherit the pet
+        let n = &s.npcs.npcs[&pet];
+        assert!(n.p_depop && n.pet.is_none());
+        s.pets_tick();
+        assert!(s.pet_of(other).is_none());
     }
 }

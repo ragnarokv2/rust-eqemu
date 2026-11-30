@@ -1143,6 +1143,15 @@ impl Server {
             if n.combat.target == Some(id) {
                 n.combat.target = None;
             }
+            // pets: the owner is gone (SetPet(0) depops a normal pet), the target lock is void
+            if let Some(p) = n.pet.as_mut() {
+                if p.owner == id {
+                    n.p_depop = true;
+                    n.pet = None;
+                } else if p.target_lock == id {
+                    p.target_lock = 0;
+                }
+            }
         }
     }
 

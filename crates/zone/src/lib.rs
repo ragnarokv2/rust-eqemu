@@ -651,6 +651,20 @@ pub fn parse_args(args: &[String]) -> (String, u32, String, String, Option<u16>)
 }
 
 /// The event loop (EQ::EventLoop with the 32 ms process timer).
+/// Handle every world / queryserv message that has already arrived, before the tick runs the
+/// clients' packets. The C++ loop reads `worldserver` before `entity_list.Process`, so an
+/// admission (ServerOP_ZoneIncClient) sent before the client connected is always known by the
+/// time its OP_ZoneEntry is handled. A busy zone that picked the tick first rejected clients
+/// with "failed zone auth check" (the soak found it as bots stuck in the wrong zone).
+async fn drain_link_events(s: &mut Server, rx: &mut UnboundedReceiver<(&'static str, LinkEvent)>) {
+    // the link readers are tasks on this thread: let them hand over what they have read
+    tokio::task::yield_now().await;
+    while let Ok((name, e)) = rx.try_recv() {
+        s.on_link_event(name, e);
+        s.run_deferred().await;
+    }
+}
+
 pub async fn serve(
     mut s: Server,
     mut rx: UnboundedReceiver<(&'static str, LinkEvent)>,
@@ -680,6 +694,7 @@ pub async fn serve(
     while s.running {
         tokio::select! {
             due = tick.tick() => {
+                drain_link_events(&mut s, &mut rx).await;
                 let (t0, c0) = (Instant::now(), loop_stats::thread_cpu());
                 timer::set_current_time(start);
                 if let Some(st) = &stats {
@@ -746,6 +761,40 @@ pub async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The soak found clients rejected with "failed zone auth check" when the tick ran before the
+    /// admission that world sent first was handled.
+    #[tokio::test]
+    async fn pending_world_messages_are_handled_before_a_tick() {
+        use crate::structs::emu::ServerZoneIncomingClient_Struct;
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let (tx, mut rx) = unbounded_channel();
+        let mut inc: ServerZoneIncomingClient_Struct = crate::pod::zeroed();
+        inc.zoneid = 2;
+        inc.accid = 7;
+        inc.charid = 9;
+        inc.lsid = 1000;
+        inc.wid = 50;
+        crate::pod::strn0cpy(&mut inc.charname, b"Admitted");
+        tx.send((
+            "world",
+            LinkEvent::Message(
+                crate::servertalk::OP_ZONE_INC_CLIENT,
+                crate::pod::bytes(&inc).to_vec(),
+            ),
+        ))
+        .unwrap();
+        assert!(s.zone.as_mut().unwrap().get_auth(b"Admitted").is_none());
+        drain_link_events(&mut s, &mut rx).await;
+        assert!(s.zone.as_mut().unwrap().get_auth(b"Admitted").is_some());
+    }
 
     #[tokio::test]
     async fn udp_flood_is_dropped_when_the_queue_is_full() {

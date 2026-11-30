@@ -1,0 +1,650 @@
+//! Multi-bot soak test for WP-BOT5: scale and soak testing with many bots.
+//!
+//! Runs against the Rust stack started in-process on loopback test ports (never live ports);
+//! writes only to `zz_rustzone_soak<pid>_*` scratch tables; drops all scratch tables on exit.
+//!
+//! Run 5 bots x 2 min (CI short):
+//!   cargo test -p eq-bot --test soak -- --ignored test_soak_5_bots_2_min --nocapture
+//!
+//! Run manual soak (25 bots x 10 min):
+//!   cargo test -p eq-bot --test soak -- --ignored test_soak_25_bots_10_min --nocapture
+//!
+//! Run manual soak (50 bots x 10 min):
+//!   cargo test -p eq-bot --test soak -- --ignored test_soak_50_bots_10_min --nocapture
+
+use std::io::{BufRead, BufReader};
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
+
+use eq_bot::soak::{MultiBotRunner, ServerLogCollector, SoakConfig, SoakReport};
+use mysql_async::prelude::Queryable;
+use rust_world::config::Config as WorldConfig;
+use rust_world::db::Db as WorldDb;
+use rust_world::rules::Rules;
+use rust_world::{World, world};
+use tokio::net::{TcpListener, UdpSocket};
+
+const KEY: &str = "soaktestkey";
+const FORBIDDEN_PORTS: &[u16] = &[5998, 5999, 6000, 7778, 9000, 9001, 9500, 15900];
+
+fn is_forbidden(port: u16) -> bool {
+    FORBIDDEN_PORTS.contains(&port) || (7000..=7100).contains(&port)
+}
+
+fn safe_free_udp() -> u16 {
+    loop {
+        let p = UdpSocket::from_std(std::net::UdpSocket::bind("127.0.0.1:0").unwrap())
+            .map(|s| s.local_addr().unwrap().port())
+            .unwrap();
+        if !is_forbidden(p) {
+            return p;
+        }
+    }
+}
+
+fn safe_free_udp_range(count: u16) -> u16 {
+    'outer: loop {
+        let base = safe_free_udp();
+        let mut sockets = Vec::with_capacity(count as usize);
+        for offset in 0..count {
+            let p = base.wrapping_add(offset);
+            if is_forbidden(p) || p < 1024 {
+                continue 'outer;
+            }
+            match std::net::UdpSocket::bind(format!("127.0.0.1:{p}")) {
+                Ok(s) => sockets.push(s),
+                Err(_) => continue 'outer,
+            }
+        }
+        return base;
+    }
+}
+
+fn safe_free_tcp() -> u16 {
+    loop {
+        let p = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        if !is_forbidden(p) {
+            return p;
+        }
+    }
+}
+
+const FULL_TABLES: &[&str] = &[
+    "zone",
+    "zone_points",
+    "doors",
+    "object",
+    "ground_spawns",
+    "start_zones",
+    "starting_items",
+    "char_create_combinations",
+    "char_create_point_allocations",
+    "skill_caps",
+    "content_flags",
+    "name_filter",
+    "rule_sets",
+    "rule_values",
+    "variables",
+    "command_settings",
+    "command_subsettings",
+    "base_data",
+    "npc_faction",
+    "faction_list",
+    "faction_list_mod",
+    "faction_values",
+    "aa_ability",
+];
+
+const EMPTY_TABLES: &[&str] = &[
+    "account",
+    "character_data",
+    "character_bind",
+    "character_skills",
+    "character_languages",
+    "character_material",
+    "character_leadership_abilities",
+    "character_currency",
+    "character_spells",
+    "character_memmed_spells",
+    "character_bandolier",
+    "character_potionbelt",
+    "character_buffs",
+    "character_tribute",
+    "character_alternate_abilities",
+    "zone_flags",
+    "trader",
+    "inventory",
+    "sharedbank",
+    "character_item_recast",
+    "character_evolving_items",
+    "inventory_snapshots",
+    "data_buckets",
+    "guild_members",
+    "guilds",
+    "guild_tributes",
+    "tribute_levels",
+    "character_pet_name",
+    "character_pet_info",
+    "character_pet_buffs",
+    "account_ip",
+    "account_alt_currency",
+    "group_id",
+    "group_leaders",
+    "instance_list",
+    "instance_list_player",
+    "character_instance_safereturns",
+    "player_event_log_settings",
+    "npc_types_tint",
+    "spawn2_disabled",
+    "spawn_conditions",
+    "spawn_condition_values",
+    "spawn_events",
+    "respawn_times",
+    "login_accounts",
+    "login_world_servers",
+    "login_server_admins",
+    "login_api_tokens",
+    "spawn2",
+    "spawngroup",
+    "spawnentry",
+    "npc_types",
+    "grid",
+    "grid_entries",
+    "items",
+    "spells_new",
+    "merchantlist",
+    "merchantlist_temp",
+    "loottable",
+    "loottable_entries",
+    "lootdrop",
+    "lootdrop_entries",
+];
+
+struct ChildGuard(Child);
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+    }
+}
+
+async fn wait_for(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>, needle: &str, secs: u64) {
+    let end = tokio::time::Instant::now() + Duration::from_secs(secs);
+    while let Ok(Some(l)) = tokio::time::timeout_at(end, rx.recv()).await {
+        if l.contains(needle) {
+            return;
+        }
+    }
+    panic!("login server never logged {needle:?}");
+}
+
+fn login_binary() -> PathBuf {
+    let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+        .args(["build", "-p", "rust-login", "--message-format=json"])
+        .output()
+        .expect("run cargo");
+    assert!(out.status.success(), "cargo build -p rust-login");
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter(|j| j["target"]["name"] == "rust-login")
+        .find_map(|j| j["executable"].as_str().map(Into::into))
+        .expect("rust-login executable path")
+}
+
+async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
+    let mut c = pool.get_conn().await.unwrap();
+
+    // 1. Drop and create scratch tables
+    for t in FULL_TABLES.iter().chain(EMPTY_TABLES) {
+        let z = format!("{prefix}{t}");
+        c.query_drop(format!("DROP TABLE IF EXISTS {z}"))
+            .await
+            .unwrap();
+        c.query_drop(format!("CREATE TABLE {z} LIKE {t}"))
+            .await
+            .unwrap();
+    }
+    for t in FULL_TABLES {
+        c.query_drop(format!("INSERT INTO {prefix}{t} SELECT * FROM {t}"))
+            .await
+            .unwrap();
+    }
+
+    // 2. Configure zones (qeynos2 = 2, qeynos = 1)
+    let z_zone = format!("{prefix}zone");
+    let _ = c
+        .query_drop(format!(
+            "UPDATE {z_zone} SET cancombat = 1, ruleset = 0, zone_exp_multiplier = 1 WHERE zoneidnumber IN (1, 2)"
+        ))
+        .await;
+
+    // 3. Configure zone points between qeynos2 and qeynos
+    let z_zp = format!("{prefix}zone_points");
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {z_zp} (zone, number, y, x, z, heading, target_zone_id, target_x, target_y, target_z, target_heading, client_version_mask) VALUES \
+             ('qeynos2', 1, 0, 0, 0, 0, 1, 10, 10, 3, 0, 4294967295), \
+             ('qeynos', 1, 0, 0, 0, 0, 2, 10, 10, 3, 0, 4294967295)"
+        ))
+        .await;
+
+    // 4. Test items
+    let z_items = format!("{prefix}items");
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {z_items} (id, Name, idfile, price, nodrop, norent, size) VALUES \
+             (1000, 'Soak Test Potion', 'IT63', 10, 0, 0, 1), \
+             (1001, 'Soak Test Token', 'IT63', 50, 0, 0, 1), \
+             (22292, 'Copper Coin', 'IT63', 1, 0, 0, 1)"
+        ))
+        .await;
+
+    // 5. Merchant list
+    let z_ml = format!("{prefix}merchantlist");
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {z_ml} (merchantid, slot, item, faction_required, level_required, alt_currency_cost, classes_required) VALUES \
+             (1900001, 1, 1000, 0, 0, 0, 65535)"
+        ))
+        .await;
+
+    // 6. Loot tables
+    let z_lt = format!("{prefix}loottable");
+    let z_lte = format!("{prefix}loottable_entries");
+    let z_ld = format!("{prefix}lootdrop");
+    let z_lde = format!("{prefix}lootdrop_entries");
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {z_lt} (id, name, mincash, maxcash, avgcoin) VALUES (1900001, 'soak table', 100, 500, 200)"
+        ))
+        .await;
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {z_lte} (loottable_id, lootdrop_id, multiplier, droplimit, mindrop, probability) VALUES (1900001, 1900001, 1, 1, 1, 100)"
+        ))
+        .await;
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {z_ld} (id, name) VALUES (1900001, 'soak drop')"
+        ))
+        .await;
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {z_lde} (lootdrop_id, item_id, item_charges, equip_item, chance, multiplier) VALUES (1900001, 1001, 1, 0, 100, 1)"
+        ))
+        .await;
+
+    // 7. NPC types
+    let z_npc = format!("{prefix}npc_types");
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {z_npc} (id, name, level, race, class, hp, gender, bodytype, merchant_id, loottable_id) VALUES \
+             (1900001, 'Merchant_Soak', 50, 1, 41, 10000, 0, 1, 1900001, 0), \
+             (1900002, 'a_decaying_skeleton', 1, 60, 1, 10, 2, 1, 0, 1900001)"
+        ))
+        .await;
+
+    // 8. Spawngroups and Spawnentries
+    let z_sg = format!("{prefix}spawngroup");
+    let z_se = format!("{prefix}spawnentry");
+    let z_s2 = format!("{prefix}spawn2");
+
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {z_sg} (id, name) VALUES (1900001, 'Merchant soak group')"
+        ))
+        .await;
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {z_se} (spawngroupID, npcID, chance) VALUES (1900001, 1900001, 100)"
+        ))
+        .await;
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {z_s2} (id, spawngroupID, zone, x, y, z, heading, respawntime, variance) VALUES \
+             (1900001, 1900001, 'qeynos2', 0.0, 10.0, 3.0, 0.0, 60, 0)"
+        ))
+        .await;
+
+    // Multiple skeleton spawns with 3s respawn time
+    for i in 2..=20 {
+        let sg_id = 1900000 + i;
+        let x = ((i % 5) as f32) * 5.0 + 5.0;
+        let y = ((i / 5) as f32) * 5.0 + 5.0;
+        let _ = c
+            .query_drop(format!(
+                "INSERT INTO {z_sg} (id, name) VALUES ({sg_id}, 'Skeleton soak group {i}')"
+            ))
+            .await;
+        let _ = c
+            .query_drop(format!(
+                "INSERT INTO {z_se} (spawngroupID, npcID, chance) VALUES ({sg_id}, 1900002, 100)"
+            ))
+            .await;
+        let _ = c
+            .query_drop(format!(
+                "INSERT INTO {z_s2} (id, spawngroupID, zone, x, y, z, heading, respawntime, variance) VALUES \
+                 ({sg_id}, {sg_id}, 'qeynos2', {x}, {y}, 3.0, 0.0, 3, 0)"
+            ))
+            .await;
+    }
+
+    // 9. Spells (Spell 1 = Minor Healing)
+    let z_sp = format!("{prefix}spells_new");
+    let blank = ",254".repeat(11);
+    let classes_all = (1..=16)
+        .map(|i| format!(",classes{i}=1"))
+        .collect::<String>();
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {z_sp} (id, name, player_1, `range`, cast_time, recovery_time, recast_time, mana, goodEffect, targettype, buffdurationformula, buffduration, skill, resisttype, effectid1, effect_base_value1, formula1, effectid2, effectid3, effectid4, effectid5, effectid6, effectid7, effectid8, effectid9, effectid10, effectid11, effectid12) VALUES \
+             (1, 'Minor Healing', 'PLAYER_1', 50, 100, 0, 0, 1, 1, 6, 0, 0, 24, 0, 0, 12, 100{blank})"
+        ))
+        .await;
+    let _ = c
+        .query_drop(format!(
+            "UPDATE {z_sp} SET id=1 {classes_all} WHERE id=1"
+        ))
+        .await;
+}
+
+async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
+    let dir = std::env::var("EQEMU_SERVER_DIR")
+        .expect("EQEMU_SERVER_DIR must be set to run soak tests");
+    let opts = eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
+        .expect("valid eqemu_config.json");
+    let pool = mysql_async::Pool::new(opts);
+    let prefix = format!("zz_rustzone_soak{}_", std::process::id());
+
+    seed_soak_db(&pool, &prefix).await;
+
+    let log_collector = ServerLogCollector::new();
+
+    // 1. rust-login on safe ephemeral ports
+    let wcfg_ls_port = safe_free_tcp();
+    let sod_port = safe_free_udp();
+    let tmp = std::env::temp_dir().join(format!("eq-bot-soak-login-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+
+    let ec: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(format!("{dir}/eqemu_config.json")).unwrap())
+            .unwrap();
+    let d = &ec["server"]["database"];
+    let login_cfg = serde_json::json!({
+        "database": {
+            "host": d["host"],
+            "port": d["port"].as_str().and_then(|p| p.parse::<u16>().ok()).unwrap_or(3306),
+            "db": d["db"],
+            "user": d["username"],
+            "password": d["password"]
+        },
+        "account": {"auto_create_accounts": true},
+        "worldservers": {"unregistered_allowed": true, "show_player_count": true},
+        "web_api": {"enabled": false},
+        "security": {"mode": 14},
+        "general": {"listen_port": wcfg_ls_port, "bind_address": "127.0.0.1"},
+        "client_configuration": {
+            "titanium_port": safe_free_udp(),
+            "sod_port": sod_port,
+            "larion_port": safe_free_udp(),
+            "display_expansions": true,
+            "max_expansions_mask": 524287
+        }
+    });
+    std::fs::write(tmp.join("login.json"), login_cfg.to_string()).unwrap();
+    std::fs::write(
+        tmp.join("login_opcodes.conf"),
+        "OP_SessionReady=0x0001\nOP_Login=0x0002\nOP_ServerListRequest=0x0004\nOP_PlayEverquestRequest=0x000d\nOP_PlayEverquestResponse=0x0021\nOP_ChatMessage=0x0016\nOP_LoginAccepted=0x0017\nOP_ServerListResponse=0x0018\n",
+    )
+    .unwrap();
+    let sodconf = include_str!("../../loginserver/tests/sod_opcodes.conf");
+    std::fs::write(tmp.join("login_opcodes_sod.conf"), sodconf).unwrap();
+    std::fs::write(tmp.join("login_opcodes_larion.conf"), sodconf).unwrap();
+
+    let mut child = Command::new(login_binary())
+        .arg(&tmp)
+        .env("RUST_LOGIN_TABLE_PREFIX", &prefix)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    let stdout = child.stdout.take().unwrap();
+    let _login_guard = ChildGuard(child);
+
+    let (ltx, mut lrx) = tokio::sync::mpsc::unbounded_channel();
+    let lc = log_collector.clone();
+    std::thread::spawn(move || {
+        for l in BufReader::new(stdout).lines().map_while(Result::ok) {
+            lc.push(format!("[login] {l}"));
+            let _ = ltx.send(l);
+        }
+    });
+    wait_for(&mut lrx, "[main] server started", 20).await;
+    let _ = std::fs::remove_dir_all(&tmp);
+
+    // 2. rust-world
+    let zone_ports_low = safe_free_udp_range(50);
+    let wdb = WorldDb::with_scratch_prefix(pool.clone(), &prefix);
+    let world_json = format!(
+        r#"{{"server":{{"world":{{"shortname":"tst","longname":"Soak World","key":"{KEY}",
+        "address":"127.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
+        "loginserver1":{{"host":"127.0.0.1","port":"{wcfg_ls_port}","account":"a","password":"p"}}}},
+        "ucs":{{"host":"127.0.0.1","port":"7778"}},
+        "zones":{{"ports":{{"low":"{zone_ports_low}","high":"{}"}}}}}}}}"#,
+        zone_ports_low + 49
+    );
+    let wcfg = WorldConfig::parse(&world_json).unwrap();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut w = World::new(wcfg, Rules::default(), wdb, tx.clone());
+    w.zone_rows = w.db.zones().await;
+    w.load_char_create().await;
+    w.guilds_load().await;
+
+    let combo = w
+        .char_create
+        .combos
+        .iter()
+        .find(|c| c.Zone == 2)
+        .or_else(|| w.char_create.combos.first())
+        .copied()
+        .expect("char create combo");
+    let alloc = w
+        .char_create
+        .allocations
+        .iter()
+        .find(|a| a.Index == combo.AllocationIndex)
+        .copied()
+        .expect("allocation");
+    let b = alloc.BaseStats;
+    let char_spec = eq_bot::CharSpec {
+        name: String::new(),
+        race: combo.Race,
+        class: combo.Class,
+        deity: combo.Deity,
+        start_zone: combo.Zone,
+        gender: 0,
+        stats: [b[0], b[1], b[2], b[3], b[4], b[5], b[6]],
+    };
+
+    let world_udp = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    let world_udp_addr: SocketAddr = world_udp.local_addr().unwrap();
+    w.attach_client_socket(world_udp);
+
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let world_tcp = l.local_addr().unwrap().port();
+    tokio::spawn(world::servertalk_server(
+        l,
+        KEY.as_bytes().to_vec(),
+        tx.clone(),
+    ));
+    tokio::spawn(world::ls_client(
+        0,
+        "127.0.0.1".into(),
+        wcfg_ls_port,
+        tx.clone(),
+    ));
+    let world_task = tokio::spawn(world::run(w, rx));
+    wait_for(&mut lrx, "world registered", 20).await;
+
+    // 3. Two dynamic zone servers (Server 1 for start zone, Server 2 for neighbour zone)
+    for i in 1..=2 {
+        let zcfg = rust_zone::config::Config {
+            shared_key: KEY.into(),
+            world_ip: "127.0.0.1".into(),
+            world_tcp_port: world_tcp,
+            qs_host: "127.0.0.1".into(),
+            qs_port: 0,
+            bind_address: "127.0.0.1".into(),
+            ..Default::default()
+        };
+        let (ztx, zrx) = tokio::sync::mpsc::unbounded_channel();
+        let mut s = rust_zone::Server::new(
+            zcfg,
+            rust_zone::db::Db::with_prefix(pool.clone(), &prefix),
+            ztx,
+        );
+        s.launcher_name = "NONE".into();
+        s.launched_name = format!("dynamic_eqbot_{i}");
+        s.rules.set("Logging:PlayerEventsQSProcess", "false");
+        s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
+        s.rules.set("Zone:ClientLinkdeadMS", "0");
+        s.rules.set("Character:EnableHackedFastCampForGM", "true");
+        assert!(s.startup().await, "zone {i} startup");
+
+        let lc_z = log_collector.clone();
+        let _ = std::thread::Builder::new()
+            .name(format!("zone_{i}"))
+            .stack_size(64 << 20)
+            .spawn(move || {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                rt.block_on(async {
+                    lc_z.push(format!("[zone_{i}] server running"));
+                    rust_zone::serve(s, zrx, ".".into(), 0).await
+                })
+            });
+    }
+
+    tokio::time::sleep(Duration::from_millis(600)).await;
+
+    // 4. Run MultiBotRunner
+    let mut soak_cfg = SoakConfig::default_for(world_udp_addr, num_bots, duration);
+    soak_cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod_port)));
+    soak_cfg.start_zone_id = combo.Zone;
+    soak_cfg.char_spec = char_spec;
+
+    let runner = MultiBotRunner::new(soak_cfg, log_collector);
+    let report = runner.run().await;
+
+    // Save report to C:\eqdev\uat\results\
+    let out_dir = PathBuf::from(r"C:\eqdev\uat\results");
+    let (md_path, json_path) = report.save_to(&out_dir).expect("save soak report");
+    println!("Report written to {} and {}", md_path.display(), json_path.display());
+
+    world_task.abort();
+
+    // 5. Cleanup scratch tables
+    let mut conn = pool.get_conn().await.unwrap();
+    let tables: Vec<String> = conn
+        .query(format!("SHOW TABLES LIKE '{prefix}%'"))
+        .await
+        .unwrap_or_default();
+    for t in tables {
+        assert!(t.starts_with("zz_"));
+        let _ = conn.query_drop(format!("DROP TABLE IF EXISTS {t}")).await;
+    }
+    drop(conn);
+    pool.disconnect().await.ok();
+
+    report
+}
+
+#[test]
+#[ignore = "verify one bot completes full loop"]
+fn test_soak_1_bot_1_loop() {
+    rust_world::run_big_stack(async {
+        if std::env::var("EQEMU_SERVER_DIR").is_err() {
+            eprintln!("EQEMU_SERVER_DIR not set, skipping soak test");
+            return;
+        }
+        let report = run_soak_stack(1, Duration::from_secs(35)).await;
+        println!("{:#?}", report);
+        assert_eq!(report.num_bots, 1);
+        assert!(report.total_loops >= 1, "expected at least 1 full loop completed");
+    });
+}
+
+#[test]
+#[ignore = "requires database and local server environment"]
+fn test_soak_5_bots_2_min() {
+    rust_world::run_big_stack(async {
+        if std::env::var("EQEMU_SERVER_DIR").is_err() {
+            eprintln!("EQEMU_SERVER_DIR not set, skipping soak test");
+            return;
+        }
+        let report = run_soak_stack(5, Duration::from_secs(120)).await;
+        println!("{:#?}", report);
+        assert_eq!(report.num_bots, 5);
+        assert!(report.total_packets_sent > 0);
+        assert!(report.total_packets_recv > 0);
+    });
+}
+
+#[test]
+#[ignore = "manual soak test: 25 bots x 10 min"]
+fn test_soak_25_bots_10_min() {
+    rust_world::run_big_stack(async {
+        if std::env::var("EQEMU_SERVER_DIR").is_err() {
+            eprintln!("EQEMU_SERVER_DIR not set, skipping soak test");
+            return;
+        }
+        let report = run_soak_stack(25, Duration::from_secs(600)).await;
+        println!("{:#?}", report);
+        assert_eq!(report.num_bots, 25);
+    });
+}
+
+#[test]
+#[ignore = "manual soak test: 50 bots x 10 min"]
+fn test_soak_50_bots_10_min() {
+    rust_world::run_big_stack(async {
+        if std::env::var("EQEMU_SERVER_DIR").is_err() {
+            eprintln!("EQEMU_SERVER_DIR not set, skipping soak test");
+            return;
+        }
+        let report = run_soak_stack(50, Duration::from_secs(600)).await;
+        println!("{:#?}", report);
+        assert_eq!(report.num_bots, 50);
+    });
+}
+
+#[test]
+#[ignore = "custom configurable soak test"]
+fn test_soak_custom() {
+    rust_world::run_big_stack(async {
+        if std::env::var("EQEMU_SERVER_DIR").is_err() {
+            eprintln!("EQEMU_SERVER_DIR not set, skipping soak test");
+            return;
+        }
+        let bots: usize = std::env::var("SOAK_BOTS")
+            .ok()
+            .and_then(|b| b.parse().ok())
+            .unwrap_or(5);
+        let mins: u64 = std::env::var("SOAK_MINS")
+            .ok()
+            .and_then(|m| m.parse().ok())
+            .unwrap_or(2);
+        let report = run_soak_stack(bots, Duration::from_secs(mins * 60)).await;
+        println!("{:#?}", report);
+    });
+}

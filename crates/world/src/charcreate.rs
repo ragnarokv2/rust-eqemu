@@ -14,7 +14,6 @@ use eq_db_repos::tables::starting_items::StartingItems;
 
 use crate::charsel::ItemInfo;
 use crate::structs::emu::{CharCreate_Struct, RaceClassAllocation, RaceClassCombos};
-use crate::who::class_bit;
 use crate::world::World;
 
 pub const MAX_PP_SKILL: usize = 100;
@@ -83,7 +82,6 @@ pub struct Profile {
     pub name: String,
     pub race: u32,
     pub class_: u32,
-    pub classes: u32,
     pub gender: u32,
     pub deity: u32,
     pub stats: [u32; 7], // STR STA AGI DEX WIS INT CHA
@@ -168,7 +166,6 @@ impl Profile {
             name: String::new(),
             race: 0,
             class_: 0,
-            classes: 0,
             gender: 0,
             deity: 0,
             stats: [0; 7],
@@ -250,7 +247,7 @@ impl Profile {
         }
     }
 
-    /// SetClassStartingSkills: the highest level-1 cap over the character's classes
+    /// SetClassStartingSkills: the level-1 cap of the character's class
     fn class_skills(&mut self, caps: &BTreeMap<(u8, u8), u8>, client_version: u8) {
         for i in 0..=HIGHEST_SKILL {
             if self.skills[i] != 0 {
@@ -263,17 +260,13 @@ impl Profile {
             {
                 continue;
             }
-            let mut best = 0u8;
-            for c in 1..=16u8 {
-                if self.classes & class_bit(c) != 0 {
-                    let cap = caps.get(&(c, i as u8)).copied().unwrap_or(0);
-                    best = best.max(cap);
-                }
-            }
-            self.skills[i] = best as u32;
+            self.skills[i] = caps
+                .get(&(self.class_ as u8, i as u8))
+                .copied()
+                .unwrap_or(0) as u32;
         }
         // RoF2 (6) is not below RoF2: the Berserker piercing swap does not apply
-        if client_version < 6 && self.classes & class_bit(16) != 0 {
+        if client_version < 6 && self.class_ == 16 {
             self.skills[SKILL_1H_PIERCING] = self.skills[SKILL_2H_PIERCING];
             self.skills[SKILL_2H_PIERCING] = 0;
         }
@@ -281,7 +274,7 @@ impl Profile {
 
     /// SetClassLanguages
     fn class_languages(&mut self) {
-        if self.class_ == 9 || self.classes & class_bit(9) != 0 {
+        if self.class_ == 9 {
             self.languages[10] = LANG_MAX;
         }
     }
@@ -532,15 +525,7 @@ impl World {
         name: &str,
         mut cc: CharCreate_Struct,
     ) -> bool {
-        let Some(cl) = self.client(cid) else {
-            return false;
-        };
-        let base_slots = self.rules.i("Custom:BaseCharacterSlots");
-        if !cl.sets.can_create_character(base_slots) {
-            println!(
-                "[create] Account [{}] attempted to create character but has reached slot limit",
-                self.client_account_id(cid)
-            );
+        if self.client(cid).is_none() {
             return false;
         }
         let account_id = self.client_account_id(cid);
@@ -560,19 +545,16 @@ impl World {
             );
             return false;
         }
-        if !self
-            .create_hook
-            .allow(account_id, cc.race, cc.class_, cc.deity, cc.start_zone)
-        {
+        let h = self.hooks.clone();
+        if !h.allow_create(self, cid, &cc).await {
             println!("[create] character creation refused by the server's create hook");
             return false;
         }
-        let multi = self.rules.b("Custom:MulticlassingEnabled");
         let now = eq_db_repos::now() as u32;
         let mut pp = Profile::new();
         pp.name = name.chars().take(63).collect();
         pp.race = cc.race;
-        pp.class_ = if multi { 8 } else { cc.class_ };
+        pp.class_ = cc.class_;
         pp.gender = cc.gender;
         pp.deity = cc.deity;
         pp.stats = [cc.STR, cc.STA, cc.AGI, cc.DEX, cc.WIS, cc.INT, cc.CHA];
@@ -593,7 +575,6 @@ impl World {
         pp.cur_hp = 1000;
         pp.hunger = 6000;
         pp.thirst = 6000;
-        pp.classes = class_bit(cc.class_ as u8);
         let swim = self.rules.i("Skills:SwimmingStartValue");
         pp.skills[SKILL_SWIMMING] = swim as u32;
         pp.skills[SKILL_SENSE_HEADING] = self.rules.i("Skills:SenseHeadingStartValue") as u32;
@@ -654,26 +635,12 @@ impl World {
             };
         }
         let inv = self.starting_items(&pp, cc.class_).await;
-        let seasonal = self.rules.i("Custom:EnableSeasonalCharacters");
-        if seasonal != 0 {
-            let id = self.db.character_id(&pp.name).await;
-            self.db
-                .exec(&format!(
-                    "INSERT INTO {} (`key`, `value`, `character_id`, `npc_id`, `bot_id`) VALUES ('SeasonalCharacter', '{}', {}, 0, 0);",
-                    self.db.t("data_buckets"),
-                    seasonal,
-                    id as i32
-                ))
-                .await;
-        }
+        h.adjust_new_character(self, &cc, &mut pp);
         let _ = admin;
         let ok = self.store_character(account_id, &mut pp, &inv).await;
         if ok {
             let id = self.db.character_id(&pp.name).await;
-            if let Some(c) = self.client_mut(cid) {
-                let set = c.sets.selected_set;
-                c.sets.add_to_set(set, id);
-            }
+            h.after_create(self, cid, id, &cc).await;
         }
         println!(
             "[create] Character creation {} for [{}]",
@@ -737,16 +704,6 @@ impl World {
             zone_id: pp.zone_id,
             ..Self::character_create_defaults()
         };
-        if self.rules.b("Custom:MulticlassingEnabled") {
-            self.db
-                .exec(&format!(
-                    "REPLACE INTO {} (`key`, `value`,`character_id`) VALUES ('GestaltClasses', '{}', {})",
-                    self.db.t("data_buckets"),
-                    pp.classes as i32,
-                    id as i32
-                ))
-                .await;
-        }
         self.db.replace_one(&c).await;
         let binds: Vec<CharacterBind> = (0..5)
             .map(|i| CharacterBind {
@@ -907,7 +864,6 @@ mod tests {
         let mut p = Profile::new();
         p.race = DARK_ELF;
         p.class_ = 9;
-        p.classes = class_bit(9);
         p.racial_languages(0, 0, 0);
         p.class_languages();
         assert_eq!(&p.languages[..5], &[100, 0, 0, 25, 100]);

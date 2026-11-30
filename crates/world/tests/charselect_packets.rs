@@ -110,9 +110,9 @@ fn membership_and_log_server() {
     );
     let (_, d) = wire(op::OP_SendMembership, &m);
     assert_eq!(d.len(), 116);
-    let l = charsel::log_server("nmsdev", true, false, 0, true, false);
+    let l = charsel::log_server("worlddev", true, false, 0, true, false);
     let (_, d) = wire(op::OP_LogServer, &l);
-    assert!(d.windows(6).any(|x| x == b"nmsdev"));
+    assert!(d.windows(8).any(|x| x == b"worlddev"));
 }
 
 #[test]

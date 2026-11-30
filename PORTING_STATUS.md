@@ -194,17 +194,17 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   `encode_stock`/`decode_stock`/`decode_emu_stock` entry points skip them. `Context::extra_aa` carries the
   PlayerProfile AA entries beyond the emu struct's 240. Nothing is registered by default; no fork code is in
   this crate. The extension test registers two.
-- The rest of the workspace still reads the NMS emu layouts and opcodes: world's `charselect_packets`
-  layout test fails (CharacterSelectEntry_Struct 341 vs 338 bytes) until the vanilla world work package, and
-  the NMS-only opcodes (character sets, CAuth) never match without an extension (world and zone look them up
-  by name).
+- World now reads the vanilla emu layouts (CharacterSelectEntry_Struct 338 bytes); zone still reads the NMS
+  layouts and opcodes until its own work package (the NMS-only opcodes, e.g. CAuth, never match without an
+  extension; zone looks them up by name).
 
 ### world (`crates/world`, `rust-world`) - live-tested 2026-11-29 (RoF2 login, character select, enter world into a C++ zone; with Rust loginserver, eqlaunch, queryserv, ucs and 5 C++ zones). Character creation live-tested too: a RoF2 client created a Human Warrior and entered West Freeport. Character delete live-tested 2026-11-29 (UAT suite chardelete 14/14: created a throwaway Human Warrior, deleted it through the client confirmation dialog, gone from character select, pre-existing characters preserved, DB soft delete: renamed to `<name>-deleted-<time>` with `deleted_at` set; results `C:\eqdev\uat\results\20261129_222201_chardelete.json`)
-Ported from the public NMS-Release tree (`origin/main`), including NMS's public world changes
-(multiclass via the `GestaltClasses` bucket with class stored as Bard, EoM character slot/set unlocks,
-character sets, seasonal characters). Struct layouts are generated from `world.pdb`/`zone.pdb`
-(`tools/regen_structs.sh`, compile-time size/offset asserts; field names checked against the public
-headers with `tools/check_structs.py`); rule defaults from the public `ruletypes.h`.
+Ported from vanilla upstream EQEmu 1d9cb5c, with no fork behaviour (NMS's character sets, multiclass,
+seasonal characters, per-IP policy changes and so on live in a private add-on crate that implements the
+hooks below). Struct layouts are generated from a layoutdump of the upstream headers
+(`tools/regen_structs.sh`, compile-time size/offset asserts; field names checked against the headers
+with `tools/check_structs.py`), `src/ops.rs` from `servertalk.h`, rule defaults (1,003 rules) from
+upstream `ruletypes.h` (`tools/gen_rules.py`).
 - Ported: servertalk server (handshake with the shared key; Zone, Launcher, QueryServ, UCS; zone
   list, group-id ranges, auto zone ports, zone boot/assignment, `#zonestatus`, `#lock`, `#uptime`,
   world time, zone locks, server reloads relayed and staggered, shutdown timers); every relay case of
@@ -217,15 +217,26 @@ headers with `tools/check_structs.py`); rule defaults from the public `ruletypes
   check, CheckAuth with account auto-create and `honorlsworldadmin`, per-IP limits/exemptions);
   RoF2 clients on UDP 9000 (eq-stream + stream identification by the RoF2 login signature, eq-rof2
   translation): login, guild list, LogServer, ApproveWorld, EnterWorld, ExpansionInfo, max chars,
-  membership, character sets, char info (equipment, tints, binds repair, multiclass class pick),
+  membership, char info (equipment, tints, binds repair, the item's Hero's Forge model when the
+  inventory row has no ornament),
   name approval and reservation, random names, char create request, character creation (SoF+
   validation against `char_create_combinations`, start zones, skills/languages, starting items,
-  `SaveCharacterCreate` rows, GestaltClasses/seasonal buckets), delete (soft/hard), checksums,
-  enter world (go home/tutorial checks, instances, group update, MOTD, mail key, chat server),
+  `SaveCharacterCreate` rows), delete (soft/hard), checksums,
+  enter world (go home/tutorial checks, instances, group rows, MOTD, mail key, chat server at the
+  LocalAddress for local clients),
   zone auto-boot, IncomingClient, AcceptWorldEntrance, ZoneServerInfo/ZoneUnavail; boot cleanup
   (groups, raids, guild online, snapshots, trader/buyer, buckets, corpses, instances, timers).
-- Fork hook: `World::create_hook` (`client::CreateHook`, default `AllowAll`) can refuse a character
-  creation (race/class/deity/start zone); world then answers OP_ApproveName 0 like any failed create.
+- Hooks for forks (`src/hooks.rs`; `World::hooks: Arc<dyn WorldHooks>`, every default is upstream;
+  `rust_world::run(dir, Hooks { world, rules })`, `Hooks::vanilla()`, `Rules::with_defaults(table)`):
+  W1 `client_packet` (before the stock dispatch; `Some(keep_going)`), W2 `client_connected` (a non-zoning
+  login reaching character select) / `client_dropped`, W3 `char_select_characters` (the account's
+  characters, before the 12-entry cut), W4 `char_select_prefetch` / `char_select_entry_start` (after class
+  and deity are set) / `char_select_entry_end` (after the equipment), W5 `before_char_info` (packets sent
+  right before OP_SendCharInfo), W6 `allow_create` (false answers OP_ApproveName 0), W7
+  `adjust_new_character`, W8 `after_create` / `after_delete`, W9 `who_class`, W10 `ip_exempt` /
+  `ip_over_limit` / `enter_world_ip_check`, W11 `fresh_login_group`, W12 `client_checksum`, W13
+  `name_char_ok`, W14 `zone_message` (before the stock relay), W15 `extra_character_tables` (hard delete).
+  `Client::send_char_info(id)` takes no set: a fork keeps its own per-client state in the hook.
 - Not ported: telnet console (world.cpp `console`, so tells to `*name` and console chat echo go
   nowhere), EQW/web interface and the HTTP API, AdventureManager (LDoN; adventure opcodes are
   dropped), SharedTaskManager (shared task opcodes dropped), world's DynamicZone cache (dz messages
@@ -236,7 +247,9 @@ headers with `tools/check_structs.py`); rule defaults from the public `ruletypes
   the CLI commands, `UpdateOrphanedRules` / `UpdateInjectedRules` / `RestoreRuleNotes` (they would
   delete or rewrite rules this build does not know), auto database updates, the content database,
   `ZoneStateSpawns` purges, legacy (pre-servertalk) peers, log settings.
-- Differences: items for char select and starting items are read from `items` instead of shared
+- Differences from upstream: char select reads every character of the account and cuts to 12 after the
+  hook (upstream limits the query: same list); the mail key is written with one UPDATE (upstream:
+  FindOne + UpdateOne, which also logs a missing row); items for char select and starting items are read from `items` instead of shared
   memory (no hotfix); the RoF2 opcode table is compiled into eq-rof2 (upstream
   `patch_RoF2.conf`) instead of read from `assets/patches/`; starting items with no slot go to the
   first free general slot only (no bag fallback); instance expiry is checked as `start_time +
@@ -260,7 +273,8 @@ headers with `tools/check_structs.py`); rule defaults from the public `ruletypes
 - Not live-tested: everything. Tested with fakes: zones/launcher/UCS/loginserver over localhost TCP
   (`tests/servertalk_hub.rs`) and a RoF2 client over UDP through login, char select, create and enter
   world (`tests/client_flow.rs`, needs `EQEMU_SERVER_DIR` and the database; writes only
-  `zz_rustworld_*` copies).
+  `zz_rustworld_*` copies; vanilla expectations: no character-set packet, the class is stored as chosen,
+  no buckets).
 
 ### zone core (`crates/zone`, `rust-zone`) - not live-tested
 - Live-tested 2026-11-29: a RoF2 client went from a C++ zone into rust-zone (static qeynos2) through rust-world, walked, chatted (say, the UCS channel joins) and camped; character_data saved zone 2 and the camp position, and the currency row was unchanged. With rust-login, rust-world, rust-ucs, rust-queryserv and C++ zones alongside.

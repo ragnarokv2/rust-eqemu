@@ -2,7 +2,7 @@
 # Regenerates src/structs.rs (world.pdb) and src/structs_zone.rs (zone.pdb: structs world only
 # sizeof()s, so world.pdb has no type record for them) with eq-rof2's tools/pdbgen.
 # Usage: tools/regen_structs.sh <pdbgen.exe> <server dir with world.pdb and zone.pdb>
-# Then check the field names against the public headers: python tools/check_structs.py src/structs.rs <NMS tree>
+# Then check the field names against the public headers: python tools/check_structs.py src/structs.rs <upstream tree>
 set -e
 P="$1"
 D="$2"

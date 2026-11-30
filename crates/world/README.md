@@ -1,6 +1,6 @@
 # rust-world
 
-Drop-in for EQEmu's `world.exe` (public NMS-Release tree). What is ported and what is not:
+Drop-in for EQEmu's `world.exe` (upstream EQEmu 1d9cb5c). What is ported and what is not:
 the world section of [PORTING_STATUS.md](../../PORTING_STATUS.md).
 
 ## Run
@@ -34,7 +34,14 @@ EQEMU_SERVER_DIR=C:\eqdev\server cargo test -p rust-world --test client_flow
 
 ## Generated files
 
-- `src/structs.rs`, `src/structs_zone.rs`: `tools/regen_structs.sh <pdbgen.exe> <server dir>`
-  (eq-rof2's `tools/pdbgen`), then `python tools/check_structs.py src/structs.rs <NMS tree>`.
-- `src/ops.rs`: `python tools/gen_ops.py <NMS tree> src/ops.rs`
+- `src/structs.rs`, `src/structs_zone.rs`: `tools/regen_structs.sh <pdbgen.exe> <dump.json>`
+  (eq-rof2's `tools/pdbgen --json`, on a layoutdump of the upstream headers), then
+  `python tools/check_structs.py src/structs.rs <upstream tree>`.
+- `src/ops.rs`: `python tools/gen_ops.py <upstream tree> src/ops.rs`
 - `src/rule_defaults.rs`: `python tools/gen_rules.py <ruletypes.h> src/rule_defaults.rs`
+
+## Hooks
+
+`rust_world::run(dir, Hooks)` takes a `WorldHooks` implementation (`src/hooks.rs`, every default
+method is the upstream behaviour) and a rule table. `main.rs` passes `Hooks::vanilla()`. A server
+fork (for example the private rust-eqemu-nms) supplies its own hooks and rule table and calls `run`.

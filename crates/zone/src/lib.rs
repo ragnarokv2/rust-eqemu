@@ -654,8 +654,9 @@ pub fn parse_args(args: &[String]) -> (String, u32, String, String, Option<u16>)
 /// Handle every world / queryserv message that has already arrived, before the tick runs the
 /// clients' packets. The C++ loop reads `worldserver` before `entity_list.Process`, so an
 /// admission (ServerOP_ZoneIncClient) sent before the client connected is always known by the
-/// time its OP_ZoneEntry is handled. A busy zone that picked the tick first rejected clients
-/// with "failed zone auth check" (the soak found it as bots stuck in the wrong zone).
+/// time its OP_ZoneEntry is handled (the select! below would otherwise pick the tick first on a
+/// busy zone). Not what the soak's "failed zone auth check" findings were: those are the kicked
+/// old session of the same lsid removing the new admission, as in the C++.
 async fn drain_link_events(s: &mut Server, rx: &mut UnboundedReceiver<(&'static str, LinkEvent)>) {
     // the link readers are tasks on this thread: let them hand over what they have read
     tokio::task::yield_now().await;
@@ -762,8 +763,7 @@ pub async fn serve(
 mod tests {
     use super::*;
 
-    /// The soak found clients rejected with "failed zone auth check" when the tick ran before the
-    /// admission that world sent first was handled.
+    /// The C++ reads world before it runs the clients; so does the tick now.
     #[tokio::test]
     async fn pending_world_messages_are_handled_before_a_tick() {
         use crate::structs::emu::ServerZoneIncomingClient_Struct;

@@ -1579,6 +1579,11 @@ impl BotWorker {
                 return Err(format!("zone hop to {target} failed, still in zone {at}"));
             }
             self.out("zone_hops");
+            // Do not come straight back: the zone keeps the old session until its stream is
+            // closed, and admitting the same account again kicks that session, whose
+            // destruction then removes the new admission (upstream Client::~Client RemoveAuth by
+            // name and lskey): "failed zone auth check". A player takes longer than this.
+            tokio::time::sleep(Duration::from_millis(2500)).await;
         }
         Ok(())
     }

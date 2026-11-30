@@ -16,7 +16,7 @@ use crate::structs::emu::{ServerConnectInfo, ServerZoneIncomingClient_Struct};
 const ZONE_ID: u32 = 2;
 
 #[tokio::test]
-async fn casts_damage_heal_and_persistent_hot() {
+pub(crate) async fn casts_damage_heal_and_persistent_hot() {
     let Some(pool) = db_pool().await else { return };
     let character: Option<(u32, String, u32)> = pool.get_conn().await.unwrap().query_first(
         "SELECT c.id, c.name, c.account_id FROM character_data c JOIN account a ON a.id = c.account_id WHERE c.deleted_at IS NULL AND c.name <> '' ORDER BY c.id LIMIT 1",

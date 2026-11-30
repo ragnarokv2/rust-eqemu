@@ -80,7 +80,7 @@ impl Server {
         target: u16,
         hit: &DamageHitInfo,
     ) {
-        self.apply_damage(source, target, hit, None).await;
+        Box::pin(self.apply_damage(source, target, hit, None)).await;
     }
 
     pub(crate) async fn apply_spell_damage(
@@ -146,7 +146,7 @@ impl Server {
             let previous = mob_health(target, n.current_hp, n.max_hp);
             n.current_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
             if n.current_hp <= 0 {
-                self.npc_death(target, source, hit, death_spell).await;
+                Box::pin(self.npc_death(target, source, hit, death_spell)).await;
                 return;
             }
             let packet = mob_health(target, n.current_hp, n.max_hp);
@@ -292,14 +292,14 @@ impl Server {
                 self.set_faction_level(winner, n.npc_type.combat.faction, false)
                     .await;
             } else {
-                self.do_faction_hits(&n).await;
+                Box::pin(self.do_faction_hits(&n)).await;
             }
         }
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
             if n.npc_type.merchanttype == 0 && n.class_ != 62 {
-                self.award_kill_exp(winner, &n).await;
+                Box::pin(self.award_kill_exp(winner, &n)).await;
             }
-            self.handle_task_kill(winner, n.npc_type.npc_id).await;
+            Box::pin(self.handle_task_kill(winner, n.npc_type.npc_id)).await;
             if !merchant || self.rules.b("Merchant:AllowCorpse") {
                 let mut spawn = n.create_spawn_packet(&self.rules);
                 spawn.spawn.NPC = 2;
@@ -352,7 +352,7 @@ impl Server {
         for id in ids {
             let player = self.entity.corpses.get(&id).is_some_and(|c| c.is_player());
             if player {
-                if self.process_player_corpse(id).await {
+                if Box::pin(self.process_player_corpse(id)).await {
                     expired.push(id);
                 }
             } else if let Some(c) = self.entity.corpses.get_mut(&id)
@@ -392,7 +392,7 @@ impl Server {
                 &self.combat_data,
                 &self.rules,
             )));
-            self.split_group_exp(gid, n, raw).await;
+            Box::pin(self.split_group_exp(gid, n, raw)).await;
             return;
         }
         let Some(zone) = &self.zone else { return };
@@ -416,7 +416,7 @@ impl Server {
                 );
             }
             self.flush_client_events(id);
-            self.client_save_character_data(id).await;
+            Box::pin(self.client_save_character_data(id)).await;
         }
     }
 
@@ -544,7 +544,7 @@ impl Server {
                     .await
                 {
                     self.add_player_corpse(corpse, Some(target));
-                    self.save_player_corpse(target).await;
+                    Box::pin(self.save_player_corpse(target)).await;
                     // the become corpse packet to everybody else in the zone
                     self.entity
                         .queue_clients(Some(id), true, OP_BecomeCorpse, &become_packet);

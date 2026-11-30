@@ -809,13 +809,19 @@ mod stack_tests {
         );
     }
 
-    /// Open: the combat handlers (combat.rs, special_attacks.rs, npc_process_all) still need
-    /// between 1 and 2 MB in a debug build; their futures are not boxed yet.
     #[test]
-    fn combat_flow_fits_a_2mb_stack() {
+    fn combat_flow_fits_a_1mb_stack() {
         small(
-            2 << 20,
+            1 << 20,
             crate::itest_combat2::kick_skill_up_and_a_flurrying_npc,
+        );
+    }
+
+    #[test]
+    fn spell_flow_fits_a_1mb_stack() {
+        small(
+            1 << 20,
+            crate::itest_spells::casts_damage_heal_and_persistent_hot,
         );
     }
 }

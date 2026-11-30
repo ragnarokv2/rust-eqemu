@@ -757,9 +757,9 @@ impl Server {
         }
         let m = client_mob(c, &self.combat_data, &self.rules);
         if main {
-            self.melee_swing(id, target, SLOT_PRIMARY).await;
+            Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
             if self.client_double_attack(&m) {
-                self.melee_swing(id, target, SLOT_PRIMARY).await;
+                Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
                 let triple = if self.rules.b("Combat:ClassicTripleAttack") {
                     m.level >= 60
                         && matches!(
@@ -776,7 +776,7 @@ impl Server {
                         &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
                     )
                 {
-                    self.melee_swing(id, target, SLOT_PRIMARY).await;
+                    Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
                 }
             }
         }
@@ -786,9 +786,9 @@ impl Server {
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             )
         {
-            self.melee_swing(id, target, SLOT_SECONDARY).await;
+            Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
             if m.get_skill(skill::DOUBLE_ATTACK) > 149 && self.client_double_attack(&m) {
-                self.melee_swing(id, target, SLOT_SECONDARY).await;
+                Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
             }
         }
     }
@@ -862,7 +862,7 @@ impl Server {
                 return;
             }
             if m.special[crate::special_attacks::spec::RANGED_ATTACK] != 0 {
-                self.npc_ranged_attack(id, target).await;
+                Box::pin(self.npc_ranged_attack(id, target)).await;
             }
             return;
         }
@@ -891,9 +891,9 @@ impl Server {
         let doubles = self.rules.f().can_this_class_double_attack(&m);
         self.npc_engaged_start(id);
         if primary {
-            self.npc_main_hand_rounds(id, target, false).await;
+            Box::pin(self.npc_main_hand_rounds(id, target, false)).await;
             // flurry, rampage or area rampage: one of them a round
-            self.npc_special_round(id, target).await;
+            Box::pin(self.npc_special_round(id, target)).await;
         }
         if secondary
             && self.rules.f().check_dual_wield(
@@ -901,13 +901,13 @@ impl Server {
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             )
         {
-            self.melee_swing(id, target, SLOT_SECONDARY).await;
+            Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
             if m.level > 35 && doubles && self.npc_double_attack(&m) {
-                self.melee_swing(id, target, SLOT_SECONDARY).await;
+                Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
             }
         }
         // now the special attacks (kick, bash, ...)
-        self.npc_class_attacks(id, target).await;
+        Box::pin(self.npc_class_attacks(id, target)).await;
     }
 
     fn npc_double_attack(&mut self, m: &Mob) -> bool {
@@ -937,7 +937,7 @@ impl Server {
             hand = SLOT_PRIMARY;
         }
         for (source, target, (hit, hate)) in pending.into_iter().rev() {
-            self.deliver_hit(source, target, hit, hate).await;
+            Box::pin(self.deliver_hit(source, target, hit, hate)).await;
         }
     }
 
@@ -993,10 +993,10 @@ impl Server {
                     .get(&target)
                     .is_none_or(|c| !c.combat.dead)
             {
-                self.apply_melee_damage(source, target, &hit).await;
+                Box::pin(self.apply_melee_damage(source, target, &hit)).await;
             }
         }
-        self.flush_skill_saves().await;
+        Box::pin(self.flush_skill_saves()).await;
     }
 
     pub(crate) fn combat_body(&self, id: u16) -> Option<Body> {

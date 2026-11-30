@@ -947,7 +947,7 @@ impl Server {
                     .await;
                 self.start_ability_timer(id, timer_two, reuse);
             }
-            self.flush_skill_saves().await;
+            Box::pin(self.flush_skill_saves()).await;
             return;
         }
         if m_atk == 100 && m_skill == sk::FRENZY {
@@ -995,7 +995,7 @@ impl Server {
                 }
             }
             self.start_ability_timer(id, timer_two, reuse);
-            self.flush_skill_saves().await;
+            Box::pin(self.flush_skill_saves()).await;
             return;
         }
         let allowed_kick = self.rules.i("Combat:ExtraAllowedKickClassesBitmask") as u32;
@@ -1037,7 +1037,7 @@ impl Server {
         }
         reuse = (reuse * haste_modifier / 100).max(0);
         self.start_ability_timer(id, timer_two, reuse);
-        self.flush_skill_saves().await;
+        Box::pin(self.flush_skill_saves()).await;
     }
 
     fn start_ability_timer(&mut self, id: u16, second: bool, seconds: i32) {
@@ -1413,7 +1413,7 @@ impl Server {
                     .message_string(0x010e, if hidden { HIDE_SUCCESS } else { HIDE_FAIL });
             }
         }
-        self.flush_skill_saves().await;
+        Box::pin(self.flush_skill_saves()).await;
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1539,7 +1539,7 @@ impl Server {
             Box::pin(self.delete_item_in_inventory(id, ammo_slot, 1, true, true)).await;
         }
         self.check_increase_skill(id, sk::ARCHERY, Some(target), -15);
-        self.flush_skill_saves().await;
+        Box::pin(self.flush_skill_saves()).await;
         true
     }
 
@@ -1669,7 +1669,7 @@ impl Server {
             Box::pin(self.delete_item_in_inventory(id, slot, 1, true, true)).await;
         }
         self.check_increase_skill(id, sk::THROWING, Some(target), -15);
-        self.flush_skill_saves().await;
+        Box::pin(self.flush_skill_saves()).await;
     }
 
     /// `NPC::RangedAttack` for the ranged attack special ability.

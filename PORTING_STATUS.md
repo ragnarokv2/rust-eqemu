@@ -16,7 +16,7 @@ live tests compare against a C++ build of it.
 | Lua quest engine | 41k lines + 3,997 quest files | First slice in `crates/eq-quest-lua` (below): script discovery and load order, say/spawn/death/enter_zone/timer events, encounters, a small Mob/Client/NPC binding surface; not wired into the zone yet. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
 | Database tables | 250 upstream headers | All generated (`crates/eq-db-repos`) except `launcher`, which has no integer key (the C++ skips it too). |
-| Hand-written repository extensions | 71 files, 235 methods | 9 files / 27 methods ported (the tables the ports use); 62 files / about 206 methods remain. |
+| Hand-written repository extensions | 71 files, 235 methods (inventory estimate) | 40 files / 122 upstream methods ported, excluding Rust SQL builders. |
 | EQEmu log system (`logsys_categories`, file logs, log reload) | - | Not ported anywhere: every Rust program logs to stdout. |
 | Discord webhooks + player event formatter | 1,374 lines | Not ported (queryserv, ucs). |
 | `utils/` (map tools, scripts, combat sim) | 28k lines | Not planned. |
@@ -159,6 +159,50 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   Rust default is the empty string, and a NULL column reads as an empty string.
 - The existing ports (loginserver, ucs, queryserv, tools) still use their own hand-written SQL; switching
   them to this layer is not done.
+- The zone repository batch ports 33 methods from 15 hand-written upstream headers:
+  `lootdrop_entries`, `merchantlist_temp`, `skill_caps`, `group_id`, `group_leaders`,
+  `raid_details`, `raid_members`, `guilds`, `guild_members`, `guild_permissions`,
+  `guild_ranks`, `guild_tributes`, `instance_list`, `instance_list_player`, and
+  `character_instance_safereturns`. The nine earlier headers have 25 upstream methods in
+  `src/ext` when counted without Rust query builders. This supersedes the earlier estimate of 27.
+- Fixed vs C++ in these extensions:
+  - Leadership AA keeps the in-place byte encoding but binds the resulting bytes, fixing
+    unescaped quotes, backslashes, and NUL truncation. Raid notes and names, guild member
+    notes, and guild rank titles also use bound values in place of concatenated SQL.
+  - Guild rank title changes update the matching guild and rank atomically, avoiding data
+    loss if a C++ delete succeeds and its following insert fails.
+  - Guild favor, guild member, and leadership AA writes update only the requested columns,
+    preventing the C++ read-modify-write from overwriting concurrent changes to other columns.
+  - Guild membership statistics return zero counts for an empty guild. The C++ converts
+    the resulting NULL aggregate cells through a null string pointer.
+- Kept C++ behavior in this batch: safe-return upserts assign the returned insert ID even on
+  the duplicate path and write coordinates rounded to six decimals. Guild rank and permission
+  loads keep the first row for a repeated key and exclude guild IDs at or above 50,000.
+- The second zone repository batch ports 64 methods from 16 hand-written upstream headers:
+  `buyer`, `buyer_buy_lines`, `buyer_trade_items`, `trader`, `dynamic_zones`,
+  `dynamic_zone_members`, `dynamic_zone_lockouts`, `character_expedition_lockouts`,
+  `respawn_times`, `spawn2`, `grid`, `grid_entries`, `zone_state_spawns`, `zone`,
+  `npc_types`, and `character_exp_modifiers`. Upstream `dynamic_zone_templates` defines
+  no custom extension methods.
+- Fixed vs C++ in batch 2:
+  - In `TraderRepository::GetTraderItem`: C++ selected non-existent column names `serialnumber`,
+    `charges`, and `entity_id` which fail against the schema; fixed to query the actual table
+    columns `item_sn`, `item_charges`, and `char_entity_id`.
+  - Escaped and parameterized input values across buyer, trader, dynamic zones, and lockouts
+    (`welcome_message`, `search_string`, `character_name`, `expedition_name`, `event_name`, `uuid`),
+    preventing SQL injection and quote truncation bugs.
+  - Guarded against empty input collections in batch methods (`delete_by_many_instances`,
+    `get_characters_with_dz`, `get_lockouts_by_characters`, `get_lockouts_by_names`, `insert_lockouts`,
+    `add_lockout_duration`), preventing MySQL syntax errors from empty `IN ()` clauses.
+  - Safe arithmetic for timer remaining and lockout duration calculations avoiding signed underflows.
+- Kept C++ behavior in batch 2:
+  - `TraderRepository::update_item` and `CharacterExpModifiers::SetEXPModifier` perform replace writes.
+  - Safe-return and zone-in coordinates format with six decimals matching C++ `std::to_string`.
+  - `NpcTypesRepository::GetOpenIDInZoneRange` partitions IDs by zone range `[zone_id * 1000, zone_id * 1000 + 999]`
+    and returns 0 on overflow.
+  - `BuyerBuyLinesRepository::GetWelcomeData` queries distinct buyers and row count from the buyer table.
+- Next repository extension candidates include `character_corpses`, `character_evolving_items`,
+  `character_parcels`, `char_recipe_list`, and bot repository extensions.
 
 ### RoF2 packet layer (`crates/eq-rof2`) - not live-tested
 - Ported from upstream EQEmu 1d9cb5c `common/patches/rof2.cpp` (with `rof2_ops.h`, `rof2_structs.h`,

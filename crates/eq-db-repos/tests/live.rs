@@ -1,4 +1,4 @@
-//! Live tests against the local peq database. Writes go only to `zz_rusteqdb_*` copies
+//! Live tests against the local peq database. Writes go only to `zz_<pid>_rusteqdb_*` copies
 //! (CREATE TABLE ... LIKE <real>), dropped after each use even when the check fails; real
 //! tables are only SELECTed. Skips (passes with a note) when the config or database is missing.
 //!
@@ -13,26 +13,23 @@ use eq_db_repos::{Entity, Repo, conn};
 use mysql_async::prelude::Queryable;
 use mysql_async::{Conn, Pool, Row, Value};
 
+#[path = "live/zone_extensions.rs"]
+mod zone_extensions;
+
 fn config() -> String {
     format!(
         "{}/eqemu_config.json",
         std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into())
     )
 }
-/// A scratch table-name prefix made unique per test process (`<base><pid>_`), so two agents
-/// running the tests against one database never share `zz_*` tables.
-#[derive(Clone, Copy)]
-struct Scratch(pub &'static str);
-impl std::fmt::Display for Scratch {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}{}_", self.0, std::process::id())
-    }
+fn scratch_prefix() -> String {
+    format!("zz_{}_rusteqdb_", std::process::id())
 }
-const PREFIX: Scratch = Scratch("zz_rusteqdb_");
+
 static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn zz(t: &str) -> String {
-    format!("{PREFIX}{t}")
+    format!("{}{t}", scratch_prefix())
 }
 
 async fn pool() -> Option<Pool> {
@@ -52,8 +49,8 @@ async fn pool_with(charset: Option<&str>) -> Option<Pool> {
     let pool = Pool::new(opts);
     match pool.get_conn().await {
         Ok(_) => Some(pool),
-        Err(e) => {
-            eprintln!("database not reachable ({e}), skipping live test");
+        Err(_) => {
+            eprintln!("database not reachable, skipping live test");
             None
         }
     }
@@ -122,7 +119,7 @@ async fn missing_columns<T: Entity>(c: &mut Conn) -> Result<Vec<&'static str>, m
 
 async fn drop_scratch(c: &mut Conn, t: &str) {
     let z = zz(t);
-    assert!(z.starts_with(&PREFIX.to_string()));
+    assert!(z.starts_with(&scratch_prefix()));
     c.query_drop(format!("DROP TABLE IF EXISTS {z}"))
         .await
         .expect("drop scratch table");
@@ -147,8 +144,13 @@ where
         return;
     };
     let mut c = pool.get_conn().await.unwrap();
-    for t in tables {
-        create(&mut c, t).await.expect("create scratch");
+    for (i, t) in tables.iter().enumerate() {
+        if let Err(e) = create(&mut c, t).await {
+            for created in &tables[..i] {
+                drop_scratch(&mut c, created).await;
+            }
+            panic!("create scratch for {t}: {e}");
+        }
     }
     let res = tokio::spawn(body(pool.clone())).await;
     for t in tables {
@@ -334,7 +336,7 @@ async fn every_table_round_trips_its_first_real_row() {
         fails.len()
     );
     let left: Vec<Row> =
-        c.query(format!("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE '{PREFIX}%'")).await.unwrap();
+        c.exec("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND LOCATE(?, TABLE_NAME) = 1", (scratch_prefix(),)).await.unwrap();
     assert!(left.is_empty(), "scratch tables left behind");
     assert!(fails.is_empty());
 }

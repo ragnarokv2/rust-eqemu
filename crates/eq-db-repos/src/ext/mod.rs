@@ -1,15 +1,22 @@
-//! Hand-written extensions (`common/repositories/<table>_repository.h`), ported only for the
-//! tables the Rust ports use. Each is an `impl Repo<Table>` block, so it honours `with_table`.
+//! Hand-written extensions (`common/repositories/<table>_repository.h`).
+//! Each is an `impl Repo<Table>` block, so it honours `with_table`.
 //!
 //! Where the C++ pastes a value into SQL without `Strings::Escape` (account UpdatePassword,
 //! rule_sets CreateNewRuleSet, rule_values DeleteOrphanedRules/InjectRules/UpdateRuleNote) the
 //! Rust escapes it: same text for ordinary values, no injection.
 
 pub mod account;
+pub mod bazaar;
 pub mod character_data;
 pub mod content;
+pub mod dynamic_zones;
+pub mod groups_raids;
+pub mod guild;
+pub mod instances;
 pub mod login;
 pub mod rules;
+pub mod zone_content;
+pub mod zone_spawns;
 
 /// `Strings::IsNumber`: digits, where any `-` passes when the string starts with one.
 fn is_number(s: &str) -> bool {

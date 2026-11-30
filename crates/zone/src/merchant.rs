@@ -992,6 +992,32 @@ impl Server {
             &self.rules,
         );
 
+        let charges = if item.Stackable != 0 || tmpmer_used {
+            quantity as i16
+        } else if item.MaxCharges >= 1 {
+            item.MaxCharges
+        } else {
+            1
+        };
+        let mut inst = ItemInstance::new(Arc::clone(&item), charges, &mut self.items.serials);
+
+        // Deliberate fix of the C++ order (it takes the coin first and never refunds): refuse
+        // before any coin moves when the item cannot be delivered.
+        let affordable = self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|cl| cl.get_carried_money() >= total_price as u64);
+        if !affordable {
+            return;
+        }
+        if !self.buy_has_room(id, &inst) {
+            if let Some(cl) = self.entity.clients.get_mut(&id) {
+                cl.message(chat_color::RED, "You do not have room for any more items.");
+            }
+            return;
+        }
+
         let took_money = match self.entity.clients.get_mut(&id) {
             Some(cl) => cl.take_money_from_pp(total_price as u64, true),
             None => return,
@@ -1003,35 +1029,13 @@ impl Server {
             self.db.save_character_currency(char_id, &mut cl.pp).await;
         }
 
-        let charges = if item.Stackable != 0 || tmpmer_used {
-            quantity as i16
-        } else if item.MaxCharges >= 1 {
-            item.MaxCharges
-        } else {
-            1
-        };
-
-        let mut inst = ItemInstance::new(Arc::clone(&item), charges, &mut self.items.serials);
         let stacked = self.try_stacking_buy(id, &mut inst).await;
 
         if !stacked {
             let free_slot = match self.entity.clients.get(&id) {
-                Some(cl) => {
-                    let s = cl.items.inv.find_free_slot(false, true, item.Size, false);
-                    if s == invslot::slotCursor && cl.items.inv.get(invslot::slotCursor).is_some() {
-                        INVALID_INDEX
-                    } else {
-                        s
-                    }
-                }
+                Some(cl) => cl.items.inv.find_free_slot(false, true, item.Size, false),
                 None => return,
             };
-            if free_slot == INVALID_INDEX {
-                if let Some(cl) = self.entity.clients.get_mut(&id) {
-                    cl.message(chat_color::RED, "You do not have room for any more items.");
-                }
-                return;
-            }
             self.put_item_in_inventory(id, free_slot, inst.clone(), true)
                 .await;
         }
@@ -1193,7 +1197,9 @@ impl Server {
         } else {
             actual_qty as i16
         };
-        self.delete_item_in_inventory(id, mp.itemslot as i16, del_qty, true, true)
+        // client_update stays false as in C++ (a client delete packet makes the client
+        // print "Tried to sell possessions that were NULL")
+        self.delete_item_in_inventory(id, mp.itemslot as i16, del_qty, false, true)
             .await;
 
         if inst.is_charged() {
@@ -1334,6 +1340,38 @@ impl Server {
     /// Zone::GetTempMerchantQuantity (zone/zone.cpp:525).
     pub fn get_temp_merchant_quantity(&self, npcid: u32, slot: u32) -> u32 {
         self.merchants.get_temp_quantity(npcid, slot)
+    }
+
+    /// Dry run of `try_stacking_buy` + the free slot lookup: can the whole item be delivered?
+    fn buy_has_room(&self, id: u16, item: &ItemInstance) -> bool {
+        let Some(cl) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let inv = &cl.items.inv;
+        let mut left = item.charges as i32;
+        if item.is_stackable() && item.charges < item.item.StackSize {
+            let mut slots: Vec<i16> = (invslot::GENERAL_BEGIN..=invslot::slotGeneral10).collect();
+            for i in invslot::GENERAL_BEGIN..=invslot::slotGeneral10 {
+                if let Some(bag) = inv.get(i).filter(|b| inv.slot_enabled(i) && b.is_class_bag()) {
+                    let base = crate::inventory_profile::InventoryProfile::calc_slot_id2(i, 0);
+                    slots.extend((0..bag.item.BagSlots).map(|j| base.wrapping_add(j as i16)));
+                }
+            }
+            for s in slots {
+                if let Some(e) = inv.get(s)
+                    && e.item.ID == item.item.ID
+                    && e.charges < item.item.StackSize
+                    && (s > invslot::slotGeneral10 || inv.slot_enabled(s))
+                {
+                    left -= (item.item.StackSize - e.charges) as i32;
+                }
+            }
+            if left <= 0 {
+                return true;
+            }
+        }
+        let s = inv.find_free_slot(false, true, item.item.Size, false);
+        s != INVALID_INDEX && !(s == invslot::slotCursor && inv.get(invslot::slotCursor).is_some())
     }
 
     /// Client::TryStacking (zone/inventory.cpp:1154).

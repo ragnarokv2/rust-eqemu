@@ -26,6 +26,16 @@ const BAG_ITEM_ID: u32 = 1002;
 
 #[tokio::test]
 async fn merchant_open_buy_sell_temp_list_lifecycle() {
+    merchant_case(false).await;
+}
+
+/// A purchase that cannot be delivered must not take the coin (the C++ takes it first, with no refund).
+#[tokio::test]
+async fn merchant_buy_with_full_inventory_keeps_the_coin() {
+    merchant_case(true).await;
+}
+
+async fn merchant_case(full: bool) {
     let Some(pool) = db_pool().await else { return };
     let character: Option<(u32, String, u32)> = pool
         .get_conn()
@@ -82,9 +92,57 @@ async fn merchant_open_buy_sell_temp_list_lifecycle() {
 
     with_scratch_at(Scratch("zz_"), &tables, move |db| async move {
         seed(&db, id).await;
-        run(db, id, name, account).await;
+        if full {
+            run_full(db, id, name, account).await;
+        } else {
+            run(db, id, name, account).await;
+        }
     })
     .await;
+}
+
+async fn run_full(db: Db, id: u32, name: String, account: u32) {
+    let inventory = db.t("inventory");
+    let mut conn = db.conn().await.unwrap();
+    let mut slots: Vec<i16> = (24..=32).collect();
+    slots.extend((0..8).map(|j| crate::inventory_profile::InventoryProfile::calc_slot_id2(23, j)));
+    slots.push(33);
+    for slot in slots {
+        conn.query_drop(format!(
+            "INSERT INTO {inventory} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES ({id}, {slot}, {PERM_ITEM_ID}, 0, '', 0)"
+        ))
+        .await
+        .unwrap();
+    }
+    let (mut client, npc, _world, _task) = enter(&db, id, &name, account).await;
+    let buy = rof2::Merchant_Sell_Struct {
+        npcid: npc,
+        playerid: 0,
+        itemslot: 2,
+        unknown12: 0,
+        quantity: 1,
+        unknown20: 0,
+        price: 0,
+        unknown28: 0,
+    };
+    client.send(ops::OP_ShopPlayerBuy, eq_rof2::pod::bytes(&buy));
+    client.send(ops::OP_ShopEnd, &[]);
+    let (skipped, _) = client.wait_for(ops::OP_ShopEndConfirm).await;
+    assert!(!skipped.contains(&ops::OP_ShopPlayerBuy), "refused, no buy reply");
+    let currency = db.t("character_currency");
+    let (plat,): (u32,) = conn
+        .query_first(format!("SELECT platinum FROM {currency} WHERE id = {id}"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(plat, 100, "no coin taken");
+    let rows: Vec<u32> = conn
+        .query(format!(
+            "SELECT item_id FROM {inventory} WHERE character_id = {id} AND item_id = {TEMP_ITEM_ID}"
+        ))
+        .await
+        .unwrap();
+    assert!(rows.is_empty());
 }
 
 async fn seed(db: &Db, id: u32) {
@@ -144,7 +202,12 @@ async fn seed(db: &Db, id: u32) {
     }
 }
 
-async fn run(db: Db, id: u32, name: String, account: u32) {
+async fn enter(
+    db: &Db,
+    id: u32,
+    name: &str,
+    account: u32,
+) -> (FakeClient, u32, FakeWorld, tokio::task::JoinHandle<i32>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (mut zone, rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
     assert!(zone.startup().await);
@@ -200,6 +263,11 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     client.send(ops::OP_WorldObjectsSent, &[]);
     client.wait_for(ops::OP_SpawnAppearance).await;
     client.send(ops::OP_ClientReady, &[]);
+    (client, merchant_entity_id, world, _task)
+}
+
+async fn run(db: Db, id: u32, name: String, account: u32) {
+    let (mut client, merchant_entity_id, _world, _task) = enter(&db, id, &name, account).await;
 
     // 1. Open merchant shop
     let click = MerchantClick_Struct {
@@ -273,7 +341,12 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         price: 0,
     };
     client.send(ops::OP_ShopPlayerSell, eq_rof2::pod::bytes(&sell));
-    let (_, _sell_resp) = client.wait_for(ops::OP_ShopPlayerSell).await;
+    let (skipped, _sell_resp) = client.wait_for(ops::OP_ShopPlayerSell).await;
+    // upstream sends no client delete: it makes the client print "Tried to sell possessions that were NULL"
+    assert!(
+        !skipped.contains(&ops::OP_DeleteItem) && !skipped.contains(&ops::OP_DeleteCharge),
+        "sale must not send a delete packet"
+    );
 
     // Verify database after sell:
     // Money up: total money should increase back

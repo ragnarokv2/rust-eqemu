@@ -569,6 +569,7 @@ impl Server {
             strcpy(&mut invite_pkt.name1, invitee_name.as_bytes());
             strcpy(&mut invite_pkt.name2, sender_name.as_bytes());
             if let Some(invitee) = self.cl(invitee_id) {
+                invitee.pending_group_invite = Some(sender_name.clone());
                 invitee.queue(OP_GroupInvite, to_vec(&invite_pkt));
             }
         } else {
@@ -588,6 +589,20 @@ impl Server {
         let invitee_name = self.name_of(id);
         let invitee_char_id = self.cl(id).map_or(0, |c| c.character_id);
         if inviter_name.is_empty() || invitee_name.is_empty() {
+            return;
+        }
+        // only an invite that is open (upstream has no such token: Handle_OP_GroupFollow joins
+        // whoever the packet names) and only for a player who is not in a group
+        let invited = self
+            .cl(id)
+            .and_then(|c| c.pending_group_invite.take())
+            .is_some_and(|p| p.eq_ignore_ascii_case(&inviter_name));
+        if !invited
+            || self
+                .groups
+                .get_group_by_client_name(&invitee_name)
+                .is_some()
+        {
             return;
         }
         if let Some(inviter_id) = self.entity.by_name(inviter_name.as_bytes()) {
@@ -660,7 +675,10 @@ impl Server {
         }
     }
 
-    pub async fn handle_group_cancel_invite(&mut self, _id: u16, d: &[u8]) {
+    pub async fn handle_group_cancel_invite(&mut self, id: u16, d: &[u8]) {
+        if let Some(c) = self.cl(id) {
+            c.pending_group_invite = None;
+        }
         let Some(gc) = pod::read::<GroupCancel_Struct>(d) else {
             return;
         };
@@ -1172,7 +1190,9 @@ impl Server {
                         name1: gi.invitee_name,
                         name2: gi.inviter_name,
                     };
+                    let inviter = String::from_utf8_lossy(&cstr(&gi.inviter_name)).to_string();
                     if let Some(invitee) = self.cl(invitee_id) {
+                        invitee.pending_group_invite = Some(inviter);
                         invitee.queue(OP_GroupInvite, to_vec(&gg));
                     }
                 }
@@ -1248,5 +1268,66 @@ impl Server {
             }
             _ => log!(Info, "Unhandled group servertalk message [{op:#06x}]"),
         }
+    }
+}
+
+#[cfg(test)]
+mod invite_tests {
+    use super::*;
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::{Server, itest};
+
+    fn add(s: &mut Server, name: &[u8]) -> u16 {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = name.to_vec();
+        c.level = 10;
+        s.entity.add_client(c)
+    }
+
+    fn packet(a: &[u8], b: &[u8]) -> Vec<u8> {
+        let mut g: GroupGeneric_Struct = pod::zeroed();
+        strcpy(&mut g.name1, a);
+        strcpy(&mut g.name2, b);
+        pod::bytes(&g).to_vec()
+    }
+
+    /// F-GRP-1: OP_GroupFollow joins only the player whose invite is open.
+    #[tokio::test]
+    async fn group_follow_needs_an_open_invite() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let host = add(&mut s, b"Host");
+        let guest = add(&mut s, b"Guest");
+        // never invited: nothing happens, not even a group for the host
+        s.handle_group_follow(guest, &packet(b"Host", b"Guest"))
+            .await;
+        assert!(s.groups.get_group_by_client_name("Host").is_none());
+        assert!(s.groups.get_group_by_client_name("Guest").is_none());
+        // invited by someone else: the same
+        s.entity
+            .clients
+            .get_mut(&guest)
+            .unwrap()
+            .pending_group_invite = Some("Other".into());
+        s.handle_group_follow(guest, &packet(b"Host", b"Guest"))
+            .await;
+        assert!(s.groups.get_group_by_client_name("Guest").is_none());
+        // invited by the host: it works once
+        s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Guest", b"Host"))
+            .await;
+        assert_eq!(
+            s.entity.clients[&guest].pending_group_invite.as_deref(),
+            Some("Host")
+        );
+        s.handle_group_follow(guest, &packet(b"Host", b"Guest"))
+            .await;
+        assert_eq!(
+            s.groups
+                .get_group_by_client_name("Guest")
+                .map(|g| g.count()),
+            Some(2)
+        );
+        assert!(s.entity.clients[&guest].pending_group_invite.is_none());
     }
 }

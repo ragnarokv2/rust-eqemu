@@ -733,6 +733,51 @@ pub fn raid_update(d: &[u8]) -> Option<(u32, String, String, u32)> {
     ))
 }
 
+/// OP_DzExpeditionInfo (RoF2): (assigned, expedition name, leader name)
+pub fn dz_info(d: &[u8]) -> Option<(bool, String, String)> {
+    Some((
+        u32_at(d, 8)? != 0,
+        cstr_fixed(d.get(16..144)?),
+        cstr_fixed(d.get(144..208)?),
+    ))
+}
+
+/// OP_DzMemberList (RoF2): {client_id, count, count x (name cstr, status u8)}
+pub fn dz_member_list(d: &[u8]) -> Option<Vec<(String, u8)>> {
+    let n = u32_at(d, 4)? as usize;
+    let mut at = 8;
+    let mut v = vec![];
+    for _ in 0..n {
+        let end = at + d.get(at..)?.iter().position(|&c| c == 0)?;
+        let name = String::from_utf8_lossy(&d[at..end]).into_owned();
+        v.push((name, *d.get(end + 1)?));
+        at = end + 2;
+    }
+    Some(v)
+}
+
+/// OP_DzExpeditionLockoutTimers (RoF2): {client_id, count, count x (expedition cstr, seconds u32,
+/// type i32, event cstr)}: (expedition, event, seconds remaining)
+pub fn dz_lockout_timers(d: &[u8]) -> Option<Vec<(String, String, u32)>> {
+    let n = u32_at(d, 4)? as usize;
+    let mut at = 8;
+    let cstr = |at: &mut usize| -> Option<String> {
+        let end = *at + d.get(*at..)?.iter().position(|&c| c == 0)?;
+        let s = String::from_utf8_lossy(&d[*at..end]).into_owned();
+        *at = end + 1;
+        Some(s)
+    };
+    let mut v = vec![];
+    for _ in 0..n {
+        let exp = cstr(&mut at)?;
+        let secs = u32_at(d, at)?;
+        at += 8;
+        let event = cstr(&mut at)?;
+        v.push((exp, event, secs));
+    }
+    Some(v)
+}
+
 pub fn group_disband(name: &str) -> Vec<u8> {
     let mut gd: eq_rof2::structs::rof2::GroupGeneric_Struct = eq_rof2::pod::zeroed();
     str_to_i8_slice(&mut gd.name1, name);

@@ -463,8 +463,7 @@ emu structs (`src/structs.rs`) are generated from a layoutdump of the upstream h
   `SendLogoutPackets`.
 - **zone/zoning.cpp**: `Handle_OP_ZoneChange` (all zone modes, zone-point lookup, routing
   middleware, restrictions, expansion check), `SendZoneCancel`, `SendZoneError`, `DoZoneSuccess`,
-  `CanEnterZone`, world's ZoneToZone reply (`SetZone` saves character_data). Not ported: instances
-  (any instance target is refused), MovePC/ZonePC/ProcessMovePC, zone sharding, EVENT_ZONE.
+  `CanEnterZone`, world's ZoneToZone reply (`SetZone` saves character_data). Instances: see "Zone instances and dynamic zones". Not ported: ProcessMovePC's per-mode extras, zone sharding, EVENT_ZONE.
 - **zone/entity.cpp**: id pool (1..1500, then above), AddClient/RemoveClient, by name/lsid/charid/
   account, QueueClients, QueueCloseClients (distance test over all clients instead of the close-mob
   cache), `SendZoneSpawnsBulk`, `ChannelMessage`, `ChannelMessageFromWorld`, `MessageStatus`,
@@ -1622,6 +1621,30 @@ queued (a failed write is only logged), and a crash can lose the last few ms of 
 state save, buffs save, pet save, loot-table and recipe reads, `OP_ZoneEntry` reads that depend on each other.
 Soak, 25 bots x 4 min, release build, zone 1: tick wall p95 23.5 -> 12.5 ms, max 272 -> 98 ms; udp reader queue max 2066 -> 1388 (cap 4096,
 never reached); OP_ZoneEntry max 72 -> 42 ms, OP_TradeSkillCombine max 96 -> 9 ms; 0 disconnects, 0 findings, same outcome counters.
+
+### Zone instances and dynamic zones (`crates/zone`: instances.rs, instance_zone.rs, dz_db.rs, dz.rs, quest_instances.rs; `eq-quest-lua`: instance_api.rs, expedition_api.rs) - upstream 1d9cb5c
+Instances (`database_instances.cpp`): `instance_list`/`instance_list_player` create, unused id, assign (client, group, raid), verify alive and zone, ids and version
+by character, time remaining, set duration, delete; zoning (`zoning.cpp`) now verifies membership and expiry instead of refusing every instance; the instance zone has
+its expiry timer (at least 150 s at boot), at the end its player corpses go to the non-instanced zone, everybody goes to the dynamic zone's safe return or the bind
+point (`MovePC` with `GateToBindPoint`), `DeleteInstance` runs and the zone sleeps after 20 s; 1/5/15 minute warnings; the zone-in "will expire in" notice;
+`ServerOP_InstanceUpdateTime`. World already booted instance zones and purged expired ones. Lua: `eq.create_instance`, `destroy_instance`, `update_instance_timer`
+(also tells the zone), `get_instance_id`/`_by_char_id`, `get_instance_timer`/`_by_id`, `get_instance_version_by_id`, `get_instance_zone_id_by_id`, `assign_to_instance`
+(`_by_char_id`, group, raid), `remove_from_instance` (`_by_char_id`), `remove_all_from_instance`, `check_instance_by_char_id`, `Client:MovePCInstance`; the
+database calls block the quest thread on its own runtime and pool (the zone's runtime waits for the event).
+Dynamic zones and expeditions (`dynamic_zone*.cpp`, `expedition_request.cpp`, `lua_expedition.cpp`): the rows, members, lockouts (expedition and per character),
+the request (solo, group or raid: members, existing expeditions, replay timers and event lockouts, player counts, GM bypass), creation with its instance, the zone's
+cache, the client windows (`OP_DzExpeditionInfo`, member list and leader, compass, lockout timers, invites), `/dzadd` `/dzremove` `/dzquit` `/dzmakeleader`
+`/dzswap` `/dzplayerlist` `/dztimers` and the invite response, lock, replay-on-join, compass, safe return, zone-in point, duration, lockouts, expiry
+(members removed, everybody sent to the safe return). Lua: `eq.create_expedition`, `Client:CreateExpedition`/`GetExpedition`/`MovePCDynamicZone`,
+`eq.get_expedition` (`_by_char_id`, `_by_dz_id`, `_by_zone_instance`) and the Expedition object (getters, `AddLockout`, `AddReplayLockout`, `SetLocked`, `SetCompass`,
+`SetSafeReturn`, `SetZoneInLocation`, `RemoveAllMembers`, `SetSecondsRemaining`, `SetReplayLockoutOnMemberJoin`). Sync between zones: every change is written to the
+database and announced with the fitting `ServerOP_Dz*` code (a fixed header: dz id, sender zone and instance); the receiving zones reload that dynamic zone.
+Entity ids: none are held (members are character ids), so nothing is added to the removal path or `assert_scrubbed`.
+Not ported: world's own cache of dynamic zones (member statuses by zone, expiry warnings and the leader-change check of an expedition run by world, the
+`ServerOP_DzCreated`/`GetMemberStatuses` family), other dynamic zone types (tutorials, tasks, missions, quests: `shared_task_dynamic_zones`, DZ switches and
+`#`dz commands, `OP_DzChooseZone`), `Expedition:AddLockoutDuration`/`UpdateLockoutDuration`/`RemoveLockout`, loot events, the offline-member kick timers,
+`SendWorldMakeLeaderRequest` (the zone that gets the command changes the leader), `SendWorldPendingInvite`. The eq-bot full flow runs the whole thing: two grouped
+bots, a player script creates the expedition, both zone into the instance on a second zone process, a lockout is set, the instance expires and both leave.
 
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`

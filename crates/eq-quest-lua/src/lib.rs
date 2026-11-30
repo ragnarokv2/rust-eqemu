@@ -972,6 +972,11 @@ impl Inner {
     ) -> mlua::Result<()> {
         t.set("self", self.ent(lua, EntRef::client(client))?)?;
         match event {
+            // EVENT_SAY of a player: the text (the language is not passed here)
+            Event::Say => {
+                t.set("message", data)?;
+                t.set("language", 0)?;
+            }
             Event::Timer => t.set("timer", data)?,
             Event::ClickDoor => {
                 let door = lua.create_table()?;

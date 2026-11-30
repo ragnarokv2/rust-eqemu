@@ -39,6 +39,11 @@ pub struct Model {
     pub spawns: BTreeMap<u16, Spawn>,
     pub target: Option<u16>,
     pub chat: Vec<Chat>,
+    /// the expedition window: (expedition name, leader) and the member names
+    pub expedition: Option<(String, String)>,
+    pub expedition_members: Vec<String>,
+    /// OP_DzExpeditionLockoutTimers: (expedition, event, seconds)
+    pub lockout_timers: Vec<(String, String, u32)>,
     /// OP_SimpleMessage / OP_FormattedMessage string ids seen
     pub messages: Vec<u32>,
     /// OP_SpecialMesg texts seen
@@ -310,6 +315,21 @@ impl Model {
                         20 => ev.push(Event::RaidInvite { inviter: leader }),
                         _ => {}
                     }
+                }
+            }
+            ops::OP_DzExpeditionInfo => {
+                if let Some((assigned, name, leader)) = wire::dz_info(d) {
+                    self.expedition = assigned.then_some((name, leader));
+                }
+            }
+            ops::OP_DzMemberList => {
+                if let Some(l) = wire::dz_member_list(d) {
+                    self.expedition_members = l.into_iter().map(|(n, _)| n).collect();
+                }
+            }
+            ops::OP_DzExpeditionLockoutTimers => {
+                if let Some(l) = wire::dz_lockout_timers(d) {
+                    self.lockout_timers = l;
                 }
             }
             ops::OP_SpecialMesg => {

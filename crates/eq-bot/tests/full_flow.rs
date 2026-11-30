@@ -75,6 +75,17 @@ const EMPTY: &[&str] = &[
     "group_leaders",
     "instance_list",
     "instance_list_player",
+    "loottable",
+    "loottable_entries",
+    "lootdrop",
+    "lootdrop_entries",
+    "merchantlist",
+    "merchantlist_temp",
+    "character_corpses",
+    "dynamic_zones",
+    "dynamic_zone_members",
+    "dynamic_zone_lockouts",
+    "character_expedition_lockouts",
     "character_instance_safereturns",
     "player_event_log_settings",
     "npc_types_tint",
@@ -100,6 +111,21 @@ fn free_udp() -> u16 {
     UdpSocket::from_std(std::net::UdpSocket::bind("127.0.0.1:0").unwrap())
         .map(|s| s.local_addr().unwrap().port())
         .unwrap()
+}
+/// the first port of `n` consecutive free UDP ports, well above what free_udp hands out next
+fn free_udp_block(n: u16) -> u16 {
+    loop {
+        let base = free_udp().saturating_add(300);
+        if base > 60000 {
+            continue;
+        }
+        let held: Vec<_> = (0..n)
+            .map(|i| std::net::UdpSocket::bind(("127.0.0.1", base + i)))
+            .collect();
+        if held.iter().all(Result::is_ok) {
+            return base;
+        }
+    }
 }
 fn free_tcp() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0")
@@ -205,7 +231,7 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
 
     // ---- world, loaded from the scratch tables, to pick a start zone that has NPCs
     let wcfg_ls_port = free_tcp();
-    let zone_ports = free_udp();
+    let zone_ports = free_udp_block(9);
     let wdb = WorldDb::with_scratch_prefix(pool.clone(), &prefix);
     let json = format!(
         r#"{{"server":{{"world":{{"shortname":"tst","longname":"Bot Test World","key":"{KEY}",
@@ -376,7 +402,34 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
     wait_for(&mut lrx, "world registered", 20).await;
 
     // ---- zone (a free dynamic process that connects to world)
+    // the quest script of the expedition scenario: a player script that answers what the bots say
+    let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
+    std::fs::create_dir_all(qdir.join("quests").join(&short)).unwrap();
+    std::fs::write(
+        qdir.join("quests").join(&short).join("player.lua"),
+        format!(
+            r#"function event_say(e)
+  if e.message == "create" then
+    local exp = eq.create_expedition("{short}", 0, 3600, "Test Expedition", 2, 6)
+    if exp then
+      exp:AddLockout("Boss", 600)
+    end
+  elseif e.message == "enter" then
+    e.self:MovePCDynamicZone("{short}")
+  elseif e.message == "expire" then
+    local exp = eq.get_expedition_by_char_id(e.self:CharacterID())
+    if exp then
+      eq.update_instance_timer(exp:GetInstanceID(), 4)
+    end
+  end
+end
+"#
+        ),
+    )
+    .unwrap();
     let zcfg = rust_zone::config::Config {
+        dir: qdir.clone(),
+        quest_dir: "quests/".into(),
         shared_key: KEY.into(),
         world_ip: "127.0.0.1".into(),
         world_tcp_port: world_tcp,
@@ -386,9 +439,11 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
         ..Default::default()
     };
     let (ztx, zrx) = tokio::sync::mpsc::unbounded_channel();
+    let db_opts = eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
+        .expect("database options");
     let mut s = rust_zone::Server::new(
-        zcfg,
-        rust_zone::db::Db::with_prefix(pool.clone(), &prefix),
+        zcfg.clone(),
+        rust_zone::db::Db::with_prefix(pool.clone(), &prefix).with_opts(db_opts.clone().into()),
         ztx,
     );
     s.launcher_name = "NONE".into();
@@ -406,6 +461,28 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
                 .build()
                 .unwrap()
                 .block_on(rust_zone::serve(s, zrx, ".".into(), 0))
+        })
+        .unwrap();
+    // a second idle zone process: world boots the expedition's instance on it
+    let (ztx2, zrx2) = tokio::sync::mpsc::unbounded_channel();
+    let mut s2 = rust_zone::Server::new(
+        zcfg,
+        rust_zone::db::Db::with_prefix(pool.clone(), &prefix).with_opts(db_opts.into()),
+        ztx2,
+    );
+    s2.launcher_name = "NONE".into();
+    s2.launched_name = "dynamic_eqbot2".into();
+    s2.rules.set("Logging:PlayerEventsQSProcess", "false");
+    s2.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
+    assert!(s2.startup().await, "second zone startup");
+    let _zone_thread2 = std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(rust_zone::serve(s2, zrx2, ".".into(), 0))
         })
         .unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -1006,5 +1083,133 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
         assert!(paid, "the kill's experience was split over the whole raid");
     }
 
+    // ---- an expedition: two grouped bots, a script creates it, both zone into its instance, a lockout is
+    // set, the instance expires and everybody is sent out
+    {
+        let mut cfg = Config::new(world_udp);
+        cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
+        cfg.timeout = Duration::from_secs(20);
+        let names = ["Expbota", "Expbotb"];
+        for (i, n) in names.iter().enumerate() {
+            let mut maker = Bot::connect(cfg.clone()).await.expect("connect");
+            maker
+                .login(&format!("expuser{i}"), "exppass")
+                .await
+                .expect("login");
+            maker
+                .create_character(&CharSpec {
+                    name: (*n).into(),
+                    race: { combo.Race },
+                    class: { combo.Class },
+                    deity: { combo.Deity },
+                    start_zone: zid,
+                    gender: 0,
+                    stats: [b[0], b[1], b[2], b[3], b[4], b[5], b[6]],
+                })
+                .await
+                .expect("create an expedition member");
+            drop(maker);
+        }
+        let mut bots = vec![];
+        for (i, n) in names.iter().enumerate() {
+            let mut bot = Bot::connect(cfg.clone()).await.expect("connect");
+            bot.login(&format!("expuser{i}"), "exppass")
+                .await
+                .expect("login");
+            bot.enter_world(n).await.expect("enter world");
+            bots.push(bot);
+        }
+        let mut evs: Vec<_> = bots.iter().map(|b| b.events()).collect();
+        bots[0].group_invite(names[1]);
+        evs[1]
+            .wait_for(
+                |e| matches!(e, Event::GroupInvite { .. }),
+                Duration::from_secs(5),
+            )
+            .await
+            .expect("group invite");
+        bots[1].group_accept(names[0]);
+        evs[0]
+            .wait_for(|e| matches!(e, Event::GroupFollow), Duration::from_secs(5))
+            .await
+            .expect("group joined");
+
+        // the script (player.lua) creates the expedition for the group
+        bots[0].say("create");
+        for (i, bot) in bots.iter().enumerate() {
+            bot.wait_until(
+                |m| {
+                    m.expedition
+                        .as_ref()
+                        .is_some_and(|e| e.0 == "Test Expedition")
+                },
+                Duration::from_secs(10),
+            )
+            .await
+            .unwrap_or_else(|_| panic!("{} got the expedition window", names[i]));
+            bot.wait_until(|m| m.expedition_members.len() == 2, Duration::from_secs(5))
+                .await
+                .expect("both are in the member list");
+            bot.wait_until(
+                |m| m.lockout_timers.iter().any(|t| t.1 == "Boss"),
+                Duration::from_secs(5),
+            )
+            .await
+            .unwrap_or_else(|_| panic!("{} has the Boss lockout timer", names[i]));
+        }
+        let leader = bots[0].with_model(|m| m.expedition.clone()).unwrap().1;
+        assert_eq!(leader, names[0], "the group leader leads the expedition");
+
+        // both enter the instance
+        let home = bots[0].with_model(|m| m.me.zone_id);
+        for bot in &bots {
+            bot.say("enter");
+        }
+        for (i, bot) in bots.iter().enumerate() {
+            bot.wait_until(
+                |m| m.me.instance != 0 && m.me.zone_id == home && m.me.id != 0,
+                Duration::from_secs(120),
+            )
+            .await
+            .unwrap_or_else(|_| {
+                panic!(
+                    "{} zoned into the instance: {:?}",
+                    names[i],
+                    bot.with_model(|m| m.me.clone())
+                )
+            });
+        }
+        let (i0, i1) = (
+            bots[0].with_model(|m| m.me.instance),
+            bots[1].with_model(|m| m.me.instance),
+        );
+        assert_eq!(i0, i1, "one instance for the expedition");
+
+        // zoned in for good (the zone drops chat sent while the client is still connecting)
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        // the lockout is in the database for both members
+        let n: Option<u32> = c
+            .query_first(format!(
+                "SELECT COUNT(*) FROM {prefix}character_expedition_lockouts WHERE event_name = 'Boss'"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(n, Some(2), "a Boss lockout per member");
+
+        // the instance expires: both are sent to their bind point, the expedition is gone
+        bots[0].say("expire");
+        for (i, bot) in bots.iter().enumerate() {
+            bot.wait_until(|m| m.me.instance == 0, Duration::from_secs(60))
+                .await
+                .unwrap_or_else(|_| panic!("{} left the instance", names[i]));
+        }
+        let left: Option<u32> = c
+            .query_first(format!("SELECT COUNT(*) FROM {prefix}dynamic_zone_members"))
+            .await
+            .unwrap();
+        assert_eq!(left, Some(0), "the expedition has no members");
+    }
+
+    let _ = std::fs::remove_dir_all(&qdir);
     world_task.abort();
 }

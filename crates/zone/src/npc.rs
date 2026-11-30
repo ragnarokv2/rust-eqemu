@@ -764,8 +764,22 @@ mod tests {
         assert_eq!(s.StandState, 100);
     }
 
-    /// The database bytes reach the packet unchanged (npc_types is latin1: E9 stays E9, not the
-    /// UTF-8 C3 A9).
+    /// The bytes the connection delivers reach the packet unchanged. On a latin1 link (the
+    /// `set_connection_charset("latin1")` option) a latin1 column's E9 stays E9; on upstream's
+    /// utf8mb4 link the same column arrives as C3 A9 and goes out as C3 A9, as in an upstream zone.
+    #[test]
+    fn non_ascii_names_keep_their_bytes_utf8mb4() {
+        let mut t = npc_type();
+        t.name = eq_db_repos::latin1_decode(b"Gu\xc3\xa9rd");
+        t.lastname = eq_db_repos::latin1_decode(b"Tent\xc3\xa9");
+        t.special_abilities = "34,1".into();
+        let n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        let s = n.fill_spawn_struct(None, true).spawn;
+        assert_eq!(pod::cstr(&s.name), b"Gu\xc3\xa9rd");
+        assert_eq!(pod::cstr(&s.lastName), b"Tent\xc3\xa9");
+    }
+
+    /// latin1 link: see `non_ascii_names_keep_their_bytes_utf8mb4`.
     #[test]
     fn non_ascii_names_keep_their_bytes() {
         let mut t = npc_type();

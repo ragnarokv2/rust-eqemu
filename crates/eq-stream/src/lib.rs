@@ -73,6 +73,8 @@ impl Default for Opts {
     }
 }
 const CRC_BYTES: usize = 2;
+/// The deepest protocol packet nesting decoded (Combined > Packet > AppCombined).
+const MAX_NESTING: u8 = 3;
 pub const MAX_PACKET_SIZE: u32 = 512;
 const HOLD_SIZE: usize = 512;
 const RESEND_TIMEOUT_MS: u64 = 30000;
@@ -242,13 +244,15 @@ impl Connection {
                     _ => {}
                 }
             }
-            self.decoded(&body, now);
+            self.decoded(&body, now, 1);
         } else {
-            self.decoded(p, now);
+            self.decoded(p, now, 1);
         }
     }
 
-    fn decoded(&mut self, p: &[u8], now: Instant) {
+    /// DaybreakConnection::ProcessDecodedPacket. `depth` counts the protocol packets this one is
+    /// nested in, itself included.
+    fn decoded(&mut self, p: &[u8], now: Instant, depth: u8) {
         if p.is_empty() {
             return;
         }
@@ -260,6 +264,13 @@ impl Connection {
             return;
         }
         let op = p[1];
+        // Fixed vs C++ (unbounded recursion: a nested payload could overflow the stack before
+        // login). Clients nest at most Combined > Packet or Fragment > AppCombined. Padding only
+        // unwraps one app packet and never recurses, so it is allowed below the limit.
+        if depth > MAX_NESTING && op != OP_PADDING {
+            println!("[net] dropped a packet nested deeper than {MAX_NESTING}");
+            return;
+        }
         match op {
             OP_COMBINED => {
                 if self.status == Status::Disconnecting {
@@ -273,7 +284,7 @@ impl Connection {
                     if i + n > p.len() {
                         return;
                     }
-                    self.decoded(&p[i..i + n], now);
+                    self.decoded(&p[i..i + n], now, depth + 1);
                     i += n;
                 }
             }
@@ -309,7 +320,7 @@ impl Connection {
                     }
                     let sub = &p[i..i + n];
                     // a sub packet with a protocol opcode is handled like one; else it is app data
-                    self.decoded(sub, now);
+                    self.decoded(sub, now, depth + 1);
                     i += n;
                 }
             }
@@ -372,7 +383,7 @@ impl Connection {
                         self.send_seq(OP_ACK, sid, seq_in, now);
                         self.streams[sid].seq_in = seq_in.wrapping_add(1);
                         if !is_fragment {
-                            self.decoded(&p[4..], now);
+                            self.decoded(&p[4..], now, depth + 1);
                             return;
                         }
                         let s = &mut self.streams[sid];
@@ -394,7 +405,7 @@ impl Connection {
                             if s.frag.len() >= s.frag_total as usize {
                                 let whole = std::mem::take(&mut s.frag);
                                 s.frag_total = 0;
-                                self.decoded(&whole, now);
+                                self.decoded(&whole, now, depth + 1);
                             }
                         }
                     }
@@ -689,7 +700,7 @@ impl Connection {
                 let s = &mut self.streams[sid];
                 s.queue.remove(&s.seq_in)
             } {
-                self.decoded(&p, now);
+                self.decoded(&p, now, 1);
             }
         }
         self.resend(now);
@@ -1031,6 +1042,79 @@ mod tests {
         ac.truncate(9);
         c.process_packet(&with_crc(ac, 0xdeadbeef), now);
         assert_eq!(c.incoming.drain(..).collect::<Vec<_>>(), vec![vec![7, 0]]);
+    }
+
+    /// AppCombined holding `inner` (4-byte length form).
+    fn app_combined(inner: &[u8]) -> Vec<u8> {
+        let mut p = vec![0, OP_APP_COMBINED, 0xFF, 0xFF, 0xFF];
+        p.extend((inner.len() as u32).to_be_bytes());
+        p.extend_from_slice(inner);
+        p
+    }
+
+    #[test]
+    fn nested_reliable_packets_are_bounded() {
+        let now = Instant::now();
+        let mut c = server(now);
+        // Packet(seq 0) > Packet(seq 1) > app: within the limit
+        let mut p = vec![0, OP_PACKET, 0, 0, 0, OP_PACKET, 0, 1];
+        p.extend([3, 0]);
+        c.process_packet(&with_crc(p, 0xdeadbeef), now);
+        assert_eq!(c.incoming.drain(..).collect::<Vec<_>>(), vec![vec![3, 0]]);
+        // 200k nested headers, each with the next expected sequence: dropped, no stack overflow
+        let mut p = vec![];
+        for i in 0..200_000u32 {
+            p.extend([0, OP_PACKET]);
+            p.extend(((i + 2) as u16).to_be_bytes());
+        }
+        p.extend([1, 0]);
+        c.process_packet(&with_crc(p, 0xdeadbeef), now);
+        assert!(c.incoming.is_empty());
+    }
+
+    #[test]
+    fn nesting_is_bounded() {
+        let now = Instant::now();
+        let mut c = server(now);
+        // what clients send: Combined > Packet > AppCombined > app packets
+        let a = pkt(0, &app_combined(&[7, 0]));
+        let a = &a[..a.len() - 2];
+        let mut comb = vec![0, OP_COMBINED, a.len() as u8];
+        comb.extend_from_slice(a);
+        c.process_packet(&with_crc(comb.clone(), 0xdeadbeef), now);
+        assert_eq!(c.incoming.drain(..).collect::<Vec<_>>(), vec![vec![7, 0]]);
+        // padding as the last level (Combined > Packet > AppCombined > Padding) is delivered;
+        // padding delivers everything after its first byte: [0, OP_PADDING, 9] -> app [0, 9]
+        let padded = [0, OP_PADDING, 9];
+        let mut ac = vec![0, OP_APP_COMBINED, padded.len() as u8];
+        ac.extend_from_slice(&padded);
+        let b = pkt(1, &ac);
+        let b = &b[..b.len() - 2];
+        let mut comb_pad = vec![0, OP_COMBINED, b.len() as u8];
+        comb_pad.extend_from_slice(b);
+        c.process_packet(&with_crc(comb_pad, 0xdeadbeef), now);
+        assert_eq!(c.incoming.drain(..).collect::<Vec<_>>(), vec![vec![0, 9]]);
+        // one level deeper is dropped. A fresh connection each time, so sequence 0 is the next
+        // expected one in both and only the depth decides (a dropped reliable packet still
+        // consumes its sequence, so the same connection could not show the difference).
+        let mut deeper = vec![0, OP_COMBINED, comb.len() as u8];
+        deeper.extend_from_slice(&comb);
+        let mut c2 = server(now);
+        c2.process_packet(&with_crc(deeper, 0xdeadbeef), now);
+        assert!(c2.incoming.is_empty());
+        let mut c3 = server(now);
+        c3.process_packet(&with_crc(comb.clone(), 0xdeadbeef), now);
+        assert_eq!(c3.incoming.drain(..).collect::<Vec<_>>(), vec![vec![7, 0]]);
+        // a deep nest in one large payload does not overflow the stack (the C++ recurses)
+        const N: u32 = 200_000;
+        let mut p = vec![];
+        for d in 0..N {
+            p.extend([0, OP_APP_COMBINED, 0xFF, 0xFF, 0xFF]);
+            p.extend((2 + 9 * (N - 1 - d)).to_be_bytes());
+        }
+        p.extend([1, 0]);
+        c.process_packet(&with_crc(p, 0xdeadbeef), now);
+        assert!(c.incoming.is_empty());
     }
 
     #[test]

@@ -33,7 +33,12 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 - Token login: fails like the C++ (the C++ never implemented it).
 - Kept C++ bug: after an old password hash is upgraded, the account is saved again with the old hash.
 - Fixed vs C++: the healthcheck works (the C++ one never connects); malformed packets are dropped
-  instead of read past the end.
+  instead of read past the end; an auto-create insert that fails (a concurrent login for the same
+  new name won it) only succeeds if this password verifies against the row in the database, so a
+  login never writes its hash over another request's account (the C++ runs logins synchronously).
+- Login packet password: raw bytes as the C++ (offset after the username's bytes, hashed as sent).
+  Difference left: a non-ASCII username byte is looked up in MySQL as its UTF-8 form (the C++ sends
+  the raw byte).
 - Not live-tested: Titanium login, account auto-creation, password-hash upgrade, web API.
 - Least certain: nothing left after the RoF2 live test; Titanium/Larion byte layouts unverified.
 - **Live bug (2026-11-29), world link:** after an hour or two the C++ world's end of the 5998 link
@@ -66,7 +71,9 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 - Kept C++ bugs: `setmessagestatus` does not check mail ownership (any client can mark or delete any
   mail id); a password on a temporary channel saves it to `chatchannels`; mail notifications need the
   exact name capitalisation.
-- Fixed vs C++: values are bound as SQL parameters; overlong inputs are truncated or ignored.
+- Fixed vs C++: values are bound as SQL parameters; overlong inputs are truncated or ignored; at most
+  4096 client UDP datagrams wait for the main loop (more are dropped and counted), so a flood while it
+  awaits MySQL cannot exhaust memory.
 - Config: `files.mail_opcodes` is empty locally, so it reads `assets/opcodes/mail_opcodes.conf`.
 - Not live-tested: mail; item-link conversion for older clients; packet loss; non-ASCII text.
 
@@ -181,8 +188,7 @@ headers with `tools/check_structs.py`); rule defaults from the public `ruletypes
 - Kept C++ bugs: `LSBootUpdate(zone, true)` sends ServerOP_LSZoneBoot with instance 1 (boot timer and
   SendLSZones); `ServerOP_Motd` saves nothing (`SetRule("MOTD")` is not a rule); AcceptWorldEntrance
   falls through to ZoneToZone; BuyerMessaging falls into the unknown-opcode log; LFG matches' second
-  pass skips the match filter; LFP matches copy 384 of 432 member bytes; hard character delete also
-  deletes `guilds` and `instance_list_player` rows whose id equals the character id; char select
+  pass skips the match filter; LFP matches copy 384 of 432 member bytes; char select
   rewrites binds 1-3 from home whenever there are fewer than 5; tint `UseTint` is the top byte of the
   colour; the zone-not-found path moves the character to arena but keeps its zone id; the random-name
   loop draws a new length each test; `BootDynamics(0)` stops every zone and keeps the count;
@@ -193,7 +199,8 @@ headers with `tools/check_structs.py`); rule defaults from the public `ruletypes
   GetAccountIDFromLSID is escaped; `%` in names is not a format string; an empty `launcher` row does
   not read row[0]; a ghosted launcher's link is not deleted under its live connection; material slots
   above 8 are ignored; packets shorter than the opcode are dropped; who/friends reply sizes are kept
-  but never overrun.
+  but never overrun; at most 4096 client UDP datagrams wait for the main loop (more are dropped and
+  counted), so a flood while it awaits the database cannot exhaust memory.
 - Not live-tested: everything. Tested with fakes: zones/launcher/UCS/loginserver over localhost TCP
   (`tests/servertalk_hub.rs`) and a RoF2 client over UDP through login, char select, create and enter
   world (`tests/client_flow.rs`, needs `EQEMU_SERVER_DIR` and the database; writes only
@@ -309,7 +316,10 @@ material and leadership indexes from the DB are skipped (the C++ writes past the
 messages the C++ reads without a size check (ChannelMessage, EmoteMessage, KickPlayer, WhoAllReply,
 MultiLineMsg, CAuth) are dropped when short; KickPlayer with no name and no account kicks no one
 (the C++ reads an uninitialized pointer); a mail key under 8 chars gives an empty short key (the
-C++ substr throws); a CRC-only datagram is dropped.
+C++ substr throws); a CRC-only datagram is dropped. Data loss: Save skips character_currency,
+character_bind or character_data when that table's query failed at zone-in (the C++ saves the
+profile's zeros over the real row); each LoadCharacter* stays independent, as in the C++. At most
+4096 client UDP datagrams wait for the main loop; more are dropped and counted (memory bound).
 
 Differences: deflate output is miniz_oxide's, not zlib's (see eq-stream); all client packets go
 reliable (the C++ sends a few unreliable); filters (`SetServerFilter`) are not applied; float to
@@ -403,6 +413,12 @@ differs in headers/includes and two log lines):
   ucs and world unchanged; zone uses compression). Inflate is pinned to real zlib streams; deflate is
   miniz_oxide level 1, a valid zlib stream that differs from zlib's bytes, so the "compressed is
   smaller" choice can differ by a byte or two from the C++.
+  Fixed vs C++ (security, every caller): protocol packets nested deeper than Combined > Packet or
+  Fragment > AppCombined (3 levels, counted over every recursive path: Combined, AppCombined,
+  reliable Packet headers and reassembled fragments) are dropped; the C++ ProcessDecodedPacket recurses without a
+  limit, so a nested payload in one fragmented packet could overflow the stack before login.
+  The datagrams themselves are queued by each program: world, zone and ucs bound that queue (4096
+  datagrams, the rest dropped and counted); the loginserver's is not bounded yet.
 - `eq-servertalk`: framing, handshake and hello only. No keepalives: the C++ world<->loginserver
   link and the C++ queryserv have none; ucs and eqlaunch handle ServerOP_KeepAlive in their own loops. The writer
   task returns its write error, so a caller can drop the peer as the C++ does. Each program keeps its own connection loop, config reader and database setup, because
@@ -506,11 +522,14 @@ zero when max HP is below 2; Rust returns 0 there.
 - ucs: mail status changes do not check ownership.
 - loginserver: password-hash upgrade is undone by a later save; the healthcheck never connects.
 - eqlaunch: a dead zone process can call into a deleted zone object.
-- world: hard character delete clears `guilds`/`instance_list_player` rows by the character id;
+- common/net: DaybreakConnection::ProcessDecodedPacket recurses into Combined/AppCombined/Packet/
+  Fragment payloads without a depth limit (stack overflow from an unauthenticated peer).
+- world: hard character delete clears `guilds`/`instance_list_player` rows by the character id (fixed in the port: a delete could remove an unrelated guild);
   ghosted launchers are freed while their connection stays registered; unbounded `strcpy`s of
   names from zone packets; GetAccountIDFromLSID pastes the loginserver name unescaped.
 - zone: ServerOP_KickPlayer with no name and no account id reads an uninitialized pointer;
   LoadCharacterSpellBook accepts slot 720 (past spell_book); GetMailKey throws on a short key;
-  GetClosestZonePoint mixes squared and unsquared distances.
+  GetClosestZonePoint mixes squared and unsquared distances; a character load query that fails at
+  zone-in (currency, binds, character data) leaves zeros in the profile that the next Save writes.
 - zone: PathfinderNavmesh::FindPath passes 2048 as the size of 256-entry stack arrays (overrun on long paths); LineIntersectsZoneNoZLeaps can loop forever (|coord| > 32768); water V1 and Map V2 loaders trust every count/index in the file.
 - zone formulas: `CalcSpellEffectValue_formula` 138 divides by zero; `Client::CheckDoubleAttack` reads the Speed of the Knight table out of bounds; `CheckTripleAttack` (classic) and `ResistSpell` (soft cap) read uninitialized locals.

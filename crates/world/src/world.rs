@@ -91,6 +91,8 @@ pub struct World {
     pub zone_rows: Vec<ZoneRow>,
     pub conns: HashMap<ConnId, Conn>,
     pub ev_tx: UnboundedSender<Ev>,
+    /// Ev::Udp events not handled yet (the client UDP queue bound, see client.rs)
+    pub udp_queued: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     pub run: bool,
 
     // ZSList
@@ -154,6 +156,7 @@ impl World {
             zone_rows: vec![],
             conns: HashMap::new(),
             ev_tx,
+            udp_queued: Default::default(),
             run: true,
             zs: vec![],
             next_zs_id: 1,

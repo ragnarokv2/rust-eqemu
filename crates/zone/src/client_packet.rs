@@ -286,7 +286,8 @@ impl Server {
         let loaded = db
             .load_character_data(&self.rules, cid, &mut pp, &mut epp)
             .await;
-        db.load_character_tables(cid, &self.spells, &mut pp).await;
+        let (currency_loaded, binds_loaded) =
+            db.load_character_tables(cid, &self.spells, &mut pp).await;
         let (mk, mk_full) = db.mail_key(cid).await;
         let entitled = db.time_entitled_on_account(auth.accid).await;
         let safe = self.safe_point();
@@ -298,6 +299,8 @@ impl Server {
         let spell_records = self.spells.records;
         let Some(c) = self.cl(id) else { return };
         c.ingame = true;
+        (c.data_loaded, c.currency_loaded, c.binds_loaded) =
+            (loaded, currency_loaded, binds_loaded);
         if !loaded {
             log!(
                 Error,
@@ -615,7 +618,6 @@ impl Server {
             tellsoff_msg = c.get_gm()
                 && (c.gm_hide_me || c.gmspeed || c.gminvul || c.flymode != 0 || c.tellsoff);
         }
-        self.numclients += 1;
         self.entering_messages(id).await;
         if tellsoff_msg && let Some(c) = self.cl(id) {
             let mut state = vec![];
@@ -792,5 +794,26 @@ impl Client {
         ct.action = 7; // groupActUpdate
         self.queue(OP_CancelTrade, pod::to_vec(&ct));
         self.queue(OP_PreLogoutReply, vec![]);
+    }
+}
+
+#[cfg(test)]
+mod numclients_tests {
+    use crate::itest::{dead_db, server};
+
+    /// Client::Client counts a client once and Client::~Client uncounts it once, loaded or not.
+    #[tokio::test]
+    async fn numclients_counts_each_client_once() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = s.client_new("127.0.0.1:1".parse().unwrap());
+        let b = s.client_new("127.0.0.1:2".parse().unwrap());
+        assert_eq!(s.numclients, 2);
+        s.complete_connect(a).await;
+        assert_eq!(s.numclients, 2);
+        // b never finished loading
+        s.client_destroy(b).await;
+        assert_eq!(s.numclients, 1);
+        s.client_destroy(a).await;
+        assert_eq!(s.numclients, 0);
     }
 }

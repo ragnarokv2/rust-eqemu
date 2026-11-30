@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use eq_rof2::{EmuOp, ops as op};
@@ -20,6 +21,39 @@ use crate::structs::emu::*;
 use crate::text::{bytes, cpy, long2ip, lossy};
 use crate::timer::Timer;
 use crate::world::{Ev, World};
+
+/// Datagrams waiting for the main loop. The C++ handles each one in the receive callback; here a
+/// flood while the loop awaits the database is dropped once this many wait (bounded memory).
+const UDP_QUEUE: usize = 4096;
+
+/// The receive task: queues each datagram as an event unless `cap` are already waiting
+/// (`queued` counts them; udp_in takes one off), dropping and counting the rest.
+async fn udp_reader(
+    sock: Arc<UdpSocket>,
+    tx: tokio::sync::mpsc::UnboundedSender<Ev>,
+    queued: Arc<AtomicUsize>,
+    cap: usize,
+) {
+    let mut buf = vec![0u8; 65536];
+    let mut dropped: u64 = 0;
+    loop {
+        let Ok((n, addr)) = sock.recv_from(&mut buf).await else {
+            continue;
+        };
+        if queued.load(Ordering::Relaxed) >= cap {
+            dropped += 1;
+            if dropped.is_power_of_two() {
+                println!("[net] UDP queue full: {dropped} datagrams dropped so far");
+            }
+            continue;
+        }
+        queued.fetch_add(1, Ordering::Relaxed);
+        let data = buf[..n].to_vec();
+        if tx.send(Ev::Udp { addr, data }).is_err() {
+            return;
+        }
+    }
+}
 
 /// The character-creation check a server fork can add (for example to hold back races until an
 /// expansion is released). The default allows everything, as the public tree does.
@@ -162,23 +196,12 @@ impl World {
             outgoing_data_rate: r.r("Network:ClientDataRate") as f64,
             ..eq_stream::Opts::default()
         };
-        let s2 = sock.clone();
-        let tx = self.ev_tx.clone();
-        tokio::spawn(async move {
-            let mut buf = vec![0u8; 65536];
-            loop {
-                if let Ok((n, addr)) = s2.recv_from(&mut buf).await
-                    && tx
-                        .send(Ev::Udp {
-                            addr,
-                            data: buf[..n].to_vec(),
-                        })
-                        .is_err()
-                {
-                    return;
-                }
-            }
-        });
+        tokio::spawn(udp_reader(
+            sock.clone(),
+            self.ev_tx.clone(),
+            self.udp_queued.clone(),
+            UDP_QUEUE,
+        ));
         self.net = Some(Net {
             sock,
             peers: HashMap::new(),
@@ -187,6 +210,8 @@ impl World {
     }
 
     pub fn udp_in(&mut self, addr: SocketAddr, data: &[u8]) {
+        let q = &self.udp_queued;
+        let _ = q.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
         let Some(net) = self.net.as_mut() else { return };
         if data.len() < 2 {
             return;
@@ -1603,5 +1628,30 @@ impl World {
             self.cle_set_online(cid, Status::Offline);
             self.cle_remove(cid);
         }
+    }
+}
+
+#[cfg(test)]
+mod udp_queue_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn udp_flood_is_dropped_when_the_queue_is_full() {
+        let sock = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let to = sock.local_addr().unwrap();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let queued = Arc::new(AtomicUsize::new(0));
+        tokio::spawn(udp_reader(sock, tx, queued.clone(), 2));
+        let peer = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        for i in 0..10u8 {
+            peer.send_to(&[0, i], to).await.unwrap();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let mut got = vec![];
+        while let Ok(Ev::Udp { data, .. }) = rx.try_recv() {
+            got.push(data);
+        }
+        assert_eq!(got, vec![vec![0, 0], vec![0, 1]]);
+        assert_eq!(queued.load(Ordering::Relaxed), 2);
     }
 }

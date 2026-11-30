@@ -320,7 +320,7 @@ impl Server {
     pub async fn load_items(&mut self, ids: Vec<u32>) {
         let db = self.db.clone();
         let rules = self.rules.clone();
-        self.items.source.load(&db, &rules, ids).await;
+        crate::db::ok(self.items.source.load(&db, &rules, ids).await, "LoadItems");
     }
 
     /// The zone-in inventory load of Handle_Connect_OP_ZoneEntry: ClearOldRecastTimestamps,

@@ -418,3 +418,44 @@ async fn summon_item_saves_like_zone() {
     })
     .await;
 }
+
+/// An items query that fails at zone-in fails the inventory load (no saves), instead of loading a
+/// cached bag without its contents and letting a move delete their rows.
+#[tokio::test]
+async fn failed_item_load_fails_the_inventory_load() {
+    let tables = [
+        ("items", ""),
+        ("inventory", ""),
+        ("character_item_recast", ""),
+        ("character_evolving_items", ""),
+        ("character_data", ""),
+        ("sharedbank", ""),
+    ];
+    with_scratch_at(P, &tables, |db| async move {
+        let mut c = db.conn().await.unwrap();
+        for (s, i) in [(23, 1001), (4010, 1005)] {
+            c.query_drop(format!(
+                "INSERT INTO {P}inventory (character_id, slot_id, item_id, charges, custom_data, guid) VALUES (99, {s}, {i}, 0, '', 0)"
+            ))
+            .await
+            .unwrap();
+        }
+        c.query_drop(format!("DROP TABLE {P}items")).await.unwrap();
+        drop(c);
+        let (mut s, _rx) = server(0, db.clone(), vec![]);
+        let mut src = crate::item_data::DbItems::default();
+        let mut bag: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        bag.ID = 1001;
+        bag.ItemClass = 1;
+        bag.BagSlots = 10;
+        src.insert(bag);
+        s.items.source = Box::new(src);
+        let addr = "127.0.0.1:1".parse().unwrap();
+        let mut cl = crate::client::Client::new(addr, 0, &s.rules);
+        cl.character_id = 99;
+        let id = s.entity.add_client(cl);
+        assert!(!s.load_inventory(id).await);
+        assert!(!s.cl(id).unwrap().items.loaded, "no inventory writes");
+    })
+    .await;
+}

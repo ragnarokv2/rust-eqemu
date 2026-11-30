@@ -16,7 +16,7 @@ use eq_db_repos::tables::items::Items;
 
 pub use eq_rof2::structs::emu::ItemData;
 
-use crate::db::{Db, ok};
+use crate::db::{Db, R};
 use crate::pod::strn0cpy;
 use crate::rules::Rules;
 use crate::{log, strings};
@@ -145,16 +145,17 @@ pub fn hooks() -> &'static dyn ItemHooks {
         .map_or(&Vanilla as &dyn ItemHooks, |b| b.as_ref())
 }
 
-pub type Fut<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+pub type Fut<'a> = Pin<Box<dyn Future<Output = R<()>> + Send + 'a>>;
 
 /// Where `SharedDatabase::GetItem` finds item data.
 pub trait ItemSource: Send + Sync {
     /// SharedDatabase::GetItem (None for 0 and unknown ids).
     fn get_item(&self, id: u32) -> Option<Arc<ItemData>>;
     /// Makes `ids` available to [`get_item`](Self::get_item). A source that already holds every
-    /// item (shared memory) has nothing to do.
+    /// item (shared memory) has nothing to do. An error means the ids may be missing for a reason
+    /// other than not existing.
     fn load<'a>(&'a mut self, _db: &'a Db, _rules: &'a Rules, _ids: Vec<u32>) -> Fut<'a> {
-        Box::pin(async {})
+        Box::pin(async { Ok(()) })
     }
 }
 
@@ -191,29 +192,23 @@ impl ItemSource for DbItems {
             want.sort_unstable();
             want.dedup();
             if want.is_empty() {
-                return;
+                return Ok(());
             }
             let list: Vec<String> = want.iter().map(|i| i.to_string()).collect();
-            let r = async {
-                let mut c = db.conn().await?;
-                db.repo::<Items>()
-                    .get_where(&mut c, &format!("`id` IN ({})", list.join(",")))
-                    .await
-            }
-            .await;
-            let failed = r.is_err();
-            let rows = ok(r, "LoadItems");
+            let mut c = db.conn().await?;
+            let rows = db
+                .repo::<Items>()
+                .get_where(&mut c, &format!("`id` IN ({})", list.join(",")))
+                .await?;
             let lr = LoadRules::from(rules);
             for row in &rows {
                 let it = fill_item(row, &lr);
                 self.cache.insert(it.ID, Some(Arc::new(it)));
             }
-            if failed {
-                return; // not cached as missing: a later load retries
-            }
             for i in want {
                 self.cache.entry(i).or_insert(None);
             }
+            Ok(())
         })
     }
 }

@@ -119,7 +119,7 @@ impl Db {
                 r.augment_six,
             ]);
         }
-        ctx.items.load(self, ctx.rules, ids).await;
+        ctx.items.load(self, ctx.rules, ids).await?;
 
         let pmask = inv.lookup.possessions;
         let bank_size = inv.lookup.bank;
@@ -299,7 +299,7 @@ impl Db {
                 e.augment_six,
             ]);
         }
-        ctx.items.load(self, ctx.rules, ids).await;
+        ctx.items.load(self, ctx.rules, ids).await?;
         for e in &rows {
             let Some(item) = ctx.items.get_item(e.item_id) else {
                 log!(

@@ -635,7 +635,7 @@ impl World {
             };
         }
         let inv = self.starting_items(&pp, cc.class_).await;
-        h.adjust_new_character(&cc, &mut pp);
+        h.adjust_new_character(self, &cc, &mut pp);
         let _ = admin;
         let ok = self.store_character(account_id, &mut pp, &inv).await;
         if ok {

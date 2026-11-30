@@ -1367,14 +1367,14 @@ impl World {
             let admin = c.admin as i32;
             let over = if exemptions {
                 let ex = self.ip_exemption(&ip_s, max).await;
-                ex > 0 && self.hooks.ip_over_limit(count, ex)
-            } else if max > 0 && self.hooks.ip_over_limit(count, max) {
+                ex > 0 && self.hooks.ip_over_limit(count, ex, true)
+            } else if max > 0 && self.hooks.ip_over_limit(count, max, false) {
                 if by_status {
                     count > admin
                 } else if admin < add_status || add_status < 0 {
                     true
                 } else {
-                    add_max > 0 && self.hooks.ip_over_limit(count, add_max)
+                    add_max > 0 && self.hooks.ip_over_limit(count, add_max, false)
                 }
             } else {
                 false

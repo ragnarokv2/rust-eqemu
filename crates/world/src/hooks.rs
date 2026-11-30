@@ -109,7 +109,7 @@ pub trait WorldHooks: Send + Sync {
     }
     /// W7: the new character's profile, after the stock skills, languages, start zone and
     /// starting items and before it is stored
-    fn adjust_new_character(&self, cc: &CharCreate_Struct, pp: &mut Profile) {}
+    fn adjust_new_character(&self, w: &World, cc: &CharCreate_Struct, pp: &mut Profile) {}
     /// W8: the character was stored
     fn after_create<'a>(
         &'a self,
@@ -135,8 +135,9 @@ pub trait WorldHooks: Send + Sync {
     fn ip_exempt(&self, w: &World, cle: &Cle) -> Option<bool> {
         None
     }
-    /// W10: the limit test (`count` connections on one IP against `limit`)
-    fn ip_over_limit(&self, count: i32, limit: i32) -> bool {
+    /// W10: the limit test (`count` connections on one IP against `limit`; `exemption` is true
+    /// when the limit is a row of ip_exemptions, false for MaxClientsPerIP / AddMaxClientsPerIP)
+    fn ip_over_limit(&self, count: i32, limit: i32, exemption: bool) -> bool {
         count > limit
     }
     /// W10: whether entering the world from `zone_id` runs the per-IP check

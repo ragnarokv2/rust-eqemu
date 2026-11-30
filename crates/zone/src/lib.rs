@@ -68,6 +68,7 @@ pub mod net;
 pub mod npc;
 pub mod npc_hooks;
 pub mod npc_spells;
+pub mod npc_stats;
 pub mod npc_types;
 #[cfg(test)]
 mod oracle_tests;

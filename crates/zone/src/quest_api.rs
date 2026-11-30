@@ -270,7 +270,10 @@ impl Server {
                 }
             }
             HostAction::ModifyNpcStat { id, stat, value } => {
-                // NPC::ModifyNPCStat: the entity variable; the stat changes themselves are not applied yet
+                // NPC::ModifyNPCStat: the entity variable, then the stat itself
+                if let Some(n) = self.entity.npcs.get_mut(&(id as u16)) {
+                    n.modify_stat(&stat, &value);
+                }
                 self.quest_prox.npc_vars.insert(
                     (id as u16, format!("modify_stat_{}", stat.to_lowercase())),
                     value,

@@ -1,0 +1,109 @@
+//! NPC::ModifyNPCStat (zone/npc.cpp): the stat an `e.self:ModifyNPCStat(stat, value)` quest call changes.
+//! The NPC keeps its own copy of the type's stats from then on (`Arc::make_mut`). Not applied: the stats
+//! this port has no field for (sta, wis, cha, see_invis*, see_hide, regen, healscale/spellscale, charm_*
+//! and default_*, npc_spells_id/npc_spells_effects_id, slow_mitigation, max_mana).
+
+use std::sync::Arc;
+
+use crate::npc::Npc;
+use crate::strings::{to_float, to_int};
+
+impl Npc {
+    /// The stat was known (and applied).
+    pub fn modify_stat(&mut self, stat: &str, value: &str) -> bool {
+        let stat = stat.to_lowercase();
+        let i = to_int(value);
+        let f = to_float(value);
+        match stat.as_str() {
+            "level" => self.mob.level = i.clamp(0, 255) as u8,
+            "runspeed" => {
+                let t = Arc::make_mut(&mut self.npc_type);
+                t.runspeed = f;
+                self.mob.runspeed = f;
+                self.base_runspeed = (f * 40.0) as i32;
+                self.base_walkspeed = self.base_runspeed * 100 / 265;
+                self.mob.walkspeed = self.base_walkspeed as f32 * 0.025;
+            }
+            "max_hp" => {
+                let t = Arc::make_mut(&mut self.npc_type);
+                t.max_hp = i64::from(i);
+                self.mob.max_hp = i64::from(i);
+                self.mob.current_hp = self.mob.current_hp.min(self.mob.max_hp);
+            }
+            "special_abilities" => Arc::make_mut(&mut self.npc_type).special_abilities = value.to_string(),
+            "trackable" => Arc::make_mut(&mut self.npc_type).trackable = i != 0,
+            "aggro" => Arc::make_mut(&mut self.npc_type).aggroradius = f as i32,
+            "assist" => Arc::make_mut(&mut self.npc_type).assistradius = f as i32,
+            "loottable_id" => Arc::make_mut(&mut self.npc_type).loottable_id = i as u32,
+            "keeps_sold_items" => {
+                Arc::make_mut(&mut self.npc_type).keeps_sold_items = matches!(value, "1" | "true")
+            }
+            _ => {
+                let c = &mut Arc::make_mut(&mut self.npc_type).combat;
+                match stat.as_str() {
+                    "ac" => c.ac = i,
+                    "str" => c.strength = i,
+                    "agi" => c.agility = i,
+                    "dex" => c.dexterity = i,
+                    "int" | "_int" => c.intelligence = i,
+                    "mr" => c.resists[0] = i,
+                    "fr" => c.resists[1] = i,
+                    "cr" => c.resists[2] = i,
+                    "pr" => c.resists[3] = i,
+                    "dr" => c.resists[4] = i,
+                    "cor" => c.resists[5] = i,
+                    "phr" => c.resists[6] = i,
+                    "attack_speed" => c.attack_speed = f,
+                    // TODO: fix DB (upstream's own note): the value is in tenths of a second
+                    "attack_delay" => c.attack_delay = (i * 100).max(0) as u32,
+                    "atk" => c.atk = i,
+                    "accuracy" => c.accuracy = i,
+                    "avoidance" => c.avoidance = i,
+                    "min_hit" => {
+                        c.min_damage = i.max(0) as u32;
+                        c.max_damage = c.max_damage.max(c.min_damage);
+                    }
+                    "max_hit" => {
+                        c.max_damage = i.max(0) as u32;
+                        c.min_damage = c.min_damage.min(c.max_damage);
+                    }
+                    "attack_count" => c.attack_count = i as i16,
+                    "heroic_strikethrough" => c.heroic_strikethrough = i,
+                    _ => return false,
+                }
+            }
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    #[test]
+    fn modifying_a_stat_changes_this_npc_only() {
+        let t = Arc::new(NpcType {
+            max_hp: 100,
+            current_hp: 100,
+            ..Default::default()
+        });
+        let mut a = Npc::new(t.clone(), 0, [0.0; 4], None);
+        let b = Npc::new(t, 0, [0.0; 4], None);
+        assert!(a.modify_stat("AC", "50"));
+        assert!(a.modify_stat("max_hp", "40"));
+        assert!(a.modify_stat("min_hit", "7"));
+        assert!(a.modify_stat("max_hit", "3"));
+        assert!(a.modify_stat("runspeed", "2.0"));
+        assert!(!a.modify_stat("nosuchstat", "1"));
+        assert_eq!(a.npc_type.combat.ac, 50);
+        assert_eq!((a.max_hp, a.current_hp), (40, 40), "current hp follows the new maximum");
+        // max_hit below min_hit pulls min_hit down with it
+        assert_eq!((a.npc_type.combat.min_damage, a.npc_type.combat.max_damage), (3, 3));
+        assert_eq!((a.base_runspeed, a.base_walkspeed), (80, 30));
+        assert_eq!((b.npc_type.combat.ac, b.max_hp), (0, 100));
+    }
+}

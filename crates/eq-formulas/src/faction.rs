@@ -2,8 +2,8 @@
 //! the client's standing with an NPC and personal faction changes (common/faction.cpp,
 //! zone/client.cpp, zone/zonedb.cpp, zone/mob.cpp).
 
-use crate::Rules;
-use crate::mob::{Mob, class, player_class_bit};
+use crate::Formulas;
+use crate::mob::Mob;
 use crate::rng::EqRandom;
 use std::collections::HashMap;
 
@@ -42,21 +42,25 @@ pub struct Faction {
     pub mods: HashMap<String, i16>,
 }
 
-/// `CalculateFaction`
-pub fn calculate_faction(r: &Rules, fm: Option<&FactionMods>, character_value: i32) -> i32 {
+pub(crate) fn calculate_faction<F: Formulas + ?Sized>(
+    r: &F::R,
+    fm: Option<&FactionMods>,
+    character_value: i32,
+) -> i32 {
+    let rules = r.as_ref();
     let mut v = character_value;
     if let Some(fm) = fm {
         v += fm.base + fm.class_mod + fm.race_mod + fm.deity_mod;
     }
     [
-        (r.faction_ally_faction_minimum, ALLY),
-        (r.faction_warmly_faction_minimum, WARMLY),
-        (r.faction_kindly_faction_minimum, KINDLY),
-        (r.faction_amiably_faction_minimum, AMIABLY),
-        (r.faction_indifferently_faction_minimum, INDIFFERENTLY),
-        (r.faction_apprehensively_faction_minimum, APPREHENSIVELY),
-        (r.faction_dubiously_faction_minimum, DUBIOUSLY),
-        (r.faction_threateningly_faction_minimum, THREATENINGLY),
+        (rules.faction_ally_faction_minimum, ALLY),
+        (rules.faction_warmly_faction_minimum, WARMLY),
+        (rules.faction_kindly_faction_minimum, KINDLY),
+        (rules.faction_amiably_faction_minimum, AMIABLY),
+        (rules.faction_indifferently_faction_minimum, INDIFFERENTLY),
+        (rules.faction_apprehensively_faction_minimum, APPREHENSIVELY),
+        (rules.faction_dubiously_faction_minimum, DUBIOUSLY),
+        (rules.faction_threateningly_faction_minimum, THREATENINGLY),
     ]
     .iter()
     .find(|(min, _)| v >= *min)
@@ -79,13 +83,11 @@ const NERIAK_CITIZEN: i32 = 77;
 const HALAS_CITIZEN: i32 = 90;
 const VAHSHIR: i32 = 130;
 
-/// `IsOfEqualRace`
-pub fn is_of_equal_race(r1: i32, r2: i32) -> bool {
+pub(crate) fn is_of_equal_race(r1: i32, r2: i32) -> bool {
     r1 == r2 || (r1 == DARK_ELF && r2 == NERIAK_CITIZEN) || (r1 == BARBARIAN && r2 == HALAS_CITIZEN)
 }
 
-/// `IsOfIndiffRace`
-pub fn is_of_indiff_race(r1: i32, r2: i32) -> bool {
+pub(crate) fn is_of_indiff_race(r1: i32, r2: i32) -> bool {
     if r1 == r2 {
         return true;
     }
@@ -113,9 +115,7 @@ pub fn is_of_indiff_race(r1: i32, r2: i32) -> bool {
     }
 }
 
-/// `ZoneDatabase::GetFactionData`. `faction` is `faction_array[faction_id]`: `None` when the id is
-/// out of range or has no record (the C++ returns false).
-pub fn faction_data(
+pub(crate) fn faction_data(
     faction: Option<&Faction>,
     class_mod: u32,
     race_mod: u32,
@@ -124,7 +124,13 @@ pub fn faction_data(
     let f = faction?;
     let get = |prefix: char, id: u32| {
         if id > 0 {
-            f.mods.get(&format!("{prefix}{id}")).copied().unwrap_or(0) as i32
+            f.mods
+                .get(&format!(
+                    "{prefix
+}{id}"
+                ))
+                .copied()
+                .unwrap_or(0) as i32
         } else {
             0
         }
@@ -139,12 +145,12 @@ pub fn faction_data(
     })
 }
 
-/// `Mob::GetSpecialFactionCon`. `me` and `other` are already `GetOwnerOrSelf()`; `None` other is
-/// a null `iOther`.
-pub fn special_faction_con(me: &Mob, other: Option<&Mob>) -> i32 {
+pub(crate) fn special_faction_con<F: Formulas + ?Sized>(me: &F::M, other: Option<&F::M>) -> i32 {
     let Some(other) = other else {
         return INDIFFERENTLY;
     };
+    let me = me.as_ref();
+    let other = other.as_ref();
     let (self_ai, other_ai) = (me.ai_controlled, other.ai_controlled);
     let (self_pf, other_pf) = (me.primary_faction, other.primary_faction);
     if self_pf >= 0 && self_ai {
@@ -215,172 +221,125 @@ pub fn special_faction_con(me: &Mob, other: Option<&Mob>) -> i32 {
 
 /// The NPC side of `Client::GetFactionLevel`.
 #[derive(Clone, Copy, Debug)]
-pub struct FactionTarget<'a> {
-    pub npc: &'a Mob,
+pub struct FactionTarget<'a, M = Mob> {
+    pub npc: &'a M,
     /// `tnpc->GetOwner()`
-    pub owner: Option<&'a Mob>,
+    pub owner: Option<&'a M>,
 }
 
-impl Mob {
-    /// `Client::_GetFactionLevel`. `faction` is the record for `faction_id` (see [`faction_data`]);
-    /// `zone_can_do_combat` is `zone->CanDoCombat()`.
-    #[allow(clippy::too_many_arguments)]
-    fn faction_level_for_class(
-        &self,
-        r: &Rules,
-        char_id: u32,
-        race: u32,
-        player_class: u32,
-        deity: u32,
-        faction_id: i32,
-        faction: Option<&Faction>,
-        t: FactionTarget,
-        zone_can_do_combat: bool,
-    ) -> i32 {
-        if faction_id < 0 {
-            return special_faction_con(self, Some(t.owner.unwrap_or(t.npc)));
-        }
-        if r.custom_multiclassing_enabled
-            && self.has_class(r, class::ROGUE)
-            && self.sneaking
-            && self.hidden
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn faction_level<F: Formulas + ?Sized>(
+    f: &F,
+    m: &F::M,
+    r: &F::R,
+    char_id: u32,
+    race: u32,
+    player_class: u32,
+    deity: u32,
+    faction_id: i32,
+    faction: Option<&Faction>,
+    target: Option<FactionTarget<'_, F::M>>,
+    zone_can_do_combat: bool,
+) -> i32 {
+    let mob = m.as_ref();
+    if faction_id < 0 {
+        return f.special_faction_con(m, target.map(|t| t.owner.unwrap_or(t.npc)));
+    }
+    if mob.feigned || !zone_can_do_combat {
+        return INDIFFERENTLY;
+    }
+    if mob.invisible_undead
+        && target
+            .as_ref()
+            .is_some_and(|t| !t.npc.as_ref().see_invis_undead)
+    {
+        return INDIFFERENTLY;
+    }
+    if mob.invisible {
+        return INDIFFERENTLY;
+    }
+    if let Some(o) = target.as_ref().and_then(|t| t.owner) {
+        return if char_id == o.as_ref().char_id {
+            AMIABLY
+        } else {
+            INDIFFERENTLY
+        };
+    }
+    if faction_id <= 0 {
+        return INDIFFERENTLY;
+    }
+    let mut fac = INDIFFERENTLY;
+    if let Some(fm) = f.faction_data(faction, player_class, race, deity) {
+        let v = mob.char_faction + mob.faction_bonus + mob.item_faction_bonus;
+        fac = f.calculate_faction(r, Some(&fm), v);
+    }
+    if let Some(t) = target {
+        if t.npc.as_ref().is_npc
+            && t.npc.as_ref().merchant_type != 0
+            && (fac == THREATENINGLY || fac == SCOWLS)
         {
-            return INDIFFERENTLY;
-        }
-        if self.feigned || !zone_can_do_combat {
-            return INDIFFERENTLY;
-        }
-        if self.invisible_undead && !t.npc.see_invis_undead {
-            return INDIFFERENTLY;
-        }
-        if self.invisible {
-            return INDIFFERENTLY;
-        }
-        if let Some(o) = t.owner
-            && o.is_client
-        {
-            return if char_id == o.char_id {
-                AMIABLY
-            } else {
-                INDIFFERENTLY
-            };
-        }
-        if faction_id <= 0 {
-            return INDIFFERENTLY;
-        }
-        let mut fac = INDIFFERENTLY;
-        if let Some(fm) = faction_data(faction, player_class, race, deity) {
-            let v = self.char_faction + self.faction_bonus + self.item_faction_bonus;
-            fac = calculate_faction(r, Some(&fm), v);
-        }
-        if t.npc.is_npc && t.npc.merchant_type != 0 && (fac == THREATENINGLY || fac == SCOWLS) {
             fac = DUBIOUSLY;
         }
-        if fac != SCOWLS && t.npc.check_aggro {
+        if fac != SCOWLS && t.npc.as_ref().check_aggro {
             fac = THREATENINGLY;
         }
-        fac
     }
+    fac
+}
 
-    /// `Client::GetFactionLevel` (NMS: with multiclassing, the best standing of any of the classes).
-    /// `self` is the client, `char_faction` its `GetCharacterFactionLevel(faction_id)`.
-    #[allow(clippy::too_many_arguments)]
-    pub fn faction_level(
-        &self,
-        r: &Rules,
-        char_id: u32,
-        race: u32,
-        player_class: u32,
-        deity: u32,
-        faction_id: i32,
-        faction: Option<&Faction>,
-        target: Option<FactionTarget>,
-        zone_can_do_combat: bool,
-    ) -> i32 {
-        let Some(t) = target else { return ALLY };
-        if r.custom_multiclassing_enabled {
-            let bits = self.classes_bits(r);
-            return (class::WARRIOR..=class::BERSERKER)
-                .filter(|&c| bits & player_class_bit(c) != 0)
-                .map(|c| {
-                    self.faction_level_for_class(
-                        r,
-                        char_id,
-                        race,
-                        c as u32,
-                        deity,
-                        faction_id,
-                        faction,
-                        t,
-                        zone_can_do_combat,
-                    )
-                })
-                .fold(SCOWLS, i32::min);
+pub(crate) fn update_personal_faction<F: Formulas + ?Sized>(
+    m: &F::M,
+    mut npc_value: i32,
+    mut current: i32,
+    min: i32,
+    max: i32,
+    rng: &mut impl EqRandom,
+) -> (i32, bool) {
+    let mob = m.as_ref();
+    if mob.itembonuses.heroic_cha != 0 {
+        let faction_mod = mob.itembonuses.heroic_cha / 5;
+        if npc_value * faction_mod / 100 != 0 {
+            npc_value += npc_value * faction_mod / 100;
+        } else if rng.int(0, 100) < faction_mod {
+            npc_value *= 2;
         }
-        self.faction_level_for_class(
-            r,
-            char_id,
-            race,
-            player_class,
-            deity,
-            faction_id,
-            faction,
-            t,
-            zone_can_do_combat,
-        )
     }
-
-    /// `Client::UpdatePersonalFaction`: the new value, and whether the C++ writes it to the database.
-    pub fn update_personal_faction(
-        &self,
-        mut npc_value: i32,
-        mut current: i32,
-        min: i32,
-        max: i32,
-        rng: &mut impl EqRandom,
-    ) -> (i32, bool) {
-        if self.itembonuses.heroic_cha != 0 {
-            let faction_mod = self.itembonuses.heroic_cha / 5;
-            if npc_value * faction_mod / 100 != 0 {
-                npc_value += npc_value * faction_mod / 100;
-            } else if rng.int(0, 100) < faction_mod {
-                npc_value *= 2;
-            }
-        }
-        let mut repair = false;
-        let mut change = false;
+    let mut repair = false;
+    let mut change = false;
+    if current > max {
+        current = max;
+        repair = true;
+    } else if current < min {
+        current = min;
+        repair = true;
+    } else if mob.gm != 1
+        && npc_value != 0
+        && ((npc_value > 0 && current != max) || (npc_value < 0 && current != min))
+    {
+        change = true;
+    }
+    if change || repair {
+        current += npc_value;
         if current > max {
             current = max;
-            repair = true;
         } else if current < min {
             current = min;
-            repair = true;
-        } else if self.gm != 1
-            && npc_value != 0
-            && ((npc_value > 0 && current != max) || (npc_value < 0 && current != min))
-        {
-            change = true;
         }
-        if change || repair {
-            current += npc_value;
-            if current > max {
-                current = max;
-            } else if current < min {
-                current = min;
-            }
-        }
-        (current, change || repair)
     }
+    (current, change || repair)
+}
 
-    /// `Client::GetModCharacterFactionLevel`: personal value plus base and race/class/deity mods and
-    /// the faction bonuses (`faction` as in [`faction_data`]).
-    pub fn mod_character_faction_level(&self, faction: Option<&Faction>) -> i32 {
-        let mut modded = self.char_faction;
-        if let Some(fm) = faction_data(faction, self.class as u32, self.faction_race, self.deity) {
-            modded += fm.base + fm.class_mod + fm.race_mod + fm.deity_mod;
-            modded += self.faction_bonus;
-            modded += self.item_faction_bonus;
-        }
-        modded
+pub(crate) fn mod_character_faction_level<F: Formulas + ?Sized>(
+    f: &F,
+    m: &F::M,
+    faction: Option<&Faction>,
+) -> i32 {
+    let mob = m.as_ref();
+    let mut modded = mob.char_faction;
+    if let Some(fm) = f.faction_data(faction, mob.class as u32, mob.faction_race, mob.deity) {
+        modded += fm.base + fm.class_mod + fm.race_mod + fm.deity_mod;
+        modded += mob.faction_bonus;
+        modded += mob.item_faction_bonus;
     }
+    modded
 }

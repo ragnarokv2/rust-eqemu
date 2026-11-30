@@ -1,12 +1,12 @@
 //! Replays the vectors the C++ oracle wrote (oracle/harness.cpp running the real C++ functions, see
 //! PORTING_STATUS.md, eq-formulas): same inputs, same random draws, and every output must be identical.
 
-use eq_formulas::combat::{self, ArmorPen, DamageHitInfo};
-use eq_formulas::exp::{self, ExpZone, GroupMember, RaidMember, SplitTarget};
-use eq_formulas::faction::{self, Faction, FactionMods, FactionTarget};
-use eq_formulas::spells::{self, EffectArgs, ResistOptions, Spell};
+use eq_formulas::combat::{ArmorPen, DamageHitInfo};
+use eq_formulas::exp::{ExpZone, GroupMember, RaidMember, SplitTarget};
+use eq_formulas::faction::{Faction, FactionMods, FactionTarget};
+use eq_formulas::spells::{EffectArgs, ResistOptions, Spell};
 use eq_formulas::stats::BaseData;
-use eq_formulas::{EqRandom, Field, Mob, Rules};
+use eq_formulas::{EqRandom, Field, Formulas, Mob, Rules, Vanilla};
 use std::collections::HashMap;
 
 /// Hands back the draws the C++ made, checking each call asks for the same range.
@@ -58,8 +58,6 @@ struct Case {
     s: Spell,
     s2: Spell,
     z: ExpZone,
-    /// repeated `veteran_aa=` inputs
-    veteran_aa: Vec<u32>,
     args: HashMap<String, String>,
 }
 
@@ -166,22 +164,27 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
     }
     let skill = c.arg::<u32>("skill") as usize;
     match f {
-        "compute_tohit" => o!("ret", c.a.compute_tohit(r, skill)),
-        "GetTotalToHit" => o!("ret", c.a.total_to_hit(r, skill, c.arg("chance_mod"))),
+        "compute_tohit" => o!("ret", Vanilla.compute_tohit(&c.a, r, skill)),
+        "GetTotalToHit" => o!(
+            "ret",
+            Vanilla.total_to_hit(&c.a, r, skill, c.arg("chance_mod"))
+        ),
         "GetTotalDefense" => {
-            o!("ret", c.a.total_defense(r));
-            o!("defense", c.a.compute_defense(r));
+            o!("ret", Vanilla.total_defense(&c.a, r));
+            o!("defense", Vanilla.compute_defense(&c.a, r));
         }
-        "CheckHitChance" => o!("ret", c.a.check_hit_chance(r, &c.o, &c.hit(), rng)),
+        "CheckHitChance" => o!(
+            "ret",
+            Vanilla.check_hit_chance(&c.a, r, &c.o, &c.hit(), rng)
+        ),
         "AvoidDamage" => {
             let mut h = c.hit();
-            let ret = c.a.avoid_damage(r, &mut c.o, &mut h, rng, |_| {});
+            let ret = Vanilla.avoid_damage(&c.a, r, &mut c.o, &mut h, rng, |_| {});
             o!("ret", ret);
             o!("hit.damage_done", h.damage_done);
-            o!("o.m_has_riposted", c.o.has_riposted);
         }
-        "ACSum" => o!("ret", c.a.ac_sum(r, c.arg("skip_caps"))),
-        "offense" => o!("ret", c.a.offense(r, skill)),
+        "ACSum" => o!("ret", Vanilla.ac_sum(&c.a, r, c.arg("skip_caps"))),
+        "offense" => o!("ret", Vanilla.offense(&c.a, r, skill)),
         "MeleeMitigation" => {
             let mut h = c.hit();
             let pen = ArmorPen {
@@ -189,45 +192,37 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
                 armor_pen_flat: c.arg("opts.armor_pen_flat"),
             };
             let opts = if c.arg("opts") { Some(&pen) } else { None };
-            c.a.melee_mitigation(r, &c.o, &mut h, opts, rng);
+            Vanilla.melee_mitigation(&c.a, r, &c.o, &mut h, opts, rng);
             hit_out(&mut out, &h);
         }
         "ApplyDamageTable" => {
             let mut h = c.hit();
-            c.a.apply_damage_table(r, &mut h, rng);
+            Vanilla.apply_damage_table(&c.a, r, &mut h, rng);
             hit_out(&mut out, &h);
         }
         "TryCriticalHit" => {
             let mut h = c.hit();
-            o!("base_chance", c.a.base_critical_hit_chance(r, h.skill));
-            let stun = c.a.try_critical_hit(r, &c.o, &mut h, rng);
+            let stun = Vanilla.try_critical_hit(&c.a, r, &c.o, &mut h, rng);
             hit_out(&mut out, &h);
             o!("o.stunned_ms", stun.unwrap_or(-1));
         }
-        "Client::CheckDoubleAttack" => o!(
-            "ret",
-            c.a.client_check_double_attack(r, c.arg("sotk_rank"), rng)
-        ),
-        "Client::CheckTripleAttack" => o!("ret", c.a.client_check_triple_attack(r, rng)),
-        "Mob::CheckDoubleAttack" => o!("ret", c.a.check_double_attack(rng)),
-        "Mob::CheckDualWield" => o!("ret", c.a.check_dual_wield(rng)),
-        "Client::CheckDualWield" => o!("ret", c.a.client_check_dual_wield(rng)),
+        "Client::CheckDoubleAttack" => o!("ret", Vanilla.client_check_double_attack(&c.a, r, rng)),
+        "Client::CheckTripleAttack" => o!("ret", Vanilla.client_check_triple_attack(&c.a, r, rng)),
+        "Mob::CheckDoubleAttack" => o!("ret", Vanilla.check_double_attack(&c.a, rng)),
+        "Mob::CheckDualWield" => o!("ret", Vanilla.check_dual_wield(&c.a, rng)),
+        "Client::CheckDualWield" => o!("ret", Vanilla.client_check_dual_wield(&c.a, rng)),
         "Mob::GetHaste" => {
             let ol: u8 = c.arg("owner_level");
-            o!("ret", c.a.haste(r, (ol != 0).then_some(ol)));
+            o!("ret", Vanilla.haste(&c.a, r, (ol != 0).then_some(ol)));
         }
-        "Client::CalcHaste" => o!("ret", c.a.client_calc_haste(r)),
-        "HeroicScale" => {
-            let v: f32 = c.arg("v");
-            o!("str", combat::heroic_str_scale(r, v));
-            o!("dex", combat::heroic_dex_scale(r, v));
-        }
+        "Client::CalcHaste" => o!("ret", Vanilla.client_calc_haste(&c.a, r)),
         "CalcBuffDuration_formula" => o!(
             "ret",
-            spells::calc_buff_duration_formula(c.arg("level"), c.arg("formula"), c.arg("duration"))
+            Vanilla.calc_buff_duration_formula(c.arg("level"), c.arg("formula"), c.arg("duration"))
         ),
         "CalcSpellEffectValue_formula" => {
-            let v = c.a.calc_spell_effect_value_formula(
+            let v = Vanilla.calc_spell_effect_value_formula(
+                &c.a,
                 c.arg("formula"),
                 c.arg("base_value"),
                 c.arg("max_value"),
@@ -245,16 +240,25 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
                 caster_level: c.arg("caster_level"),
                 instrument_mod: c.arg("instrument_mod"),
                 caster: caster.then_some(&c.o),
+                buff_caster: c.arg::<bool>("buff_caster").then_some(&c.o),
                 ticsremaining: c.arg("ticsremaining"),
             };
             o!(
                 "ret",
-                c.a.calc_spell_effect_value(r, c.arg("spell_id"), &c.s, c.arg("effect_id"), a, rng)
+                Vanilla.calc_spell_effect_value(
+                    &c.a,
+                    r,
+                    c.arg("spell_id"),
+                    &c.s,
+                    c.arg("effect_id"),
+                    a,
+                    rng
+                )
             );
         }
         "CalcBuffDuration" => o!(
             "ret",
-            spells::calc_buff_duration(
+            Vanilla.calc_buff_duration(
                 r,
                 c.arg("spell_id"),
                 &c.s,
@@ -274,18 +278,17 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
             };
             let no_caster: bool = c.arg("no_caster");
             let oo = c.arg::<bool>("o.has_owner").then_some(&c.oo);
-            let ao = c.arg::<bool>("a.has_owner").then_some(&c.ao);
             let caster = (!no_caster).then_some(&c.o);
             o!(
                 "ret",
-                c.a.resist_spell(
+                Vanilla.resist_spell(
+                    &c.a,
                     r,
                     c.arg("resist_type"),
                     c.arg("spell_id"),
                     &c.s,
                     caster,
                     oo,
-                    ao,
                     opts,
                     rng
                 )
@@ -293,7 +296,8 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
         }
         "GetActSpellCost" => o!(
             "ret",
-            c.a.act_spell_cost(
+            Vanilla.act_spell_cost(
+                &c.a,
                 c.arg("spell_id"),
                 &c.s,
                 c.arg("cost"),
@@ -303,26 +307,36 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
         ),
         "GetActSpellDuration" => o!(
             "ret",
-            c.a.act_spell_duration(c.arg("spell_id"), &c.s, c.arg("duration"))
+            Vanilla.act_spell_duration(&c.a, c.arg("spell_id"), &c.s, c.arg("duration"))
         ),
-        "GetActSpellCasttime" => o!("ret", c.a.act_spell_casttime(r, &c.s, c.arg("casttime"))),
-        "GetActSpellRange" => o!("ret", c.a.act_spell_range(c.arg("range"))),
+        "GetActSpellCasttime" => o!(
+            "ret",
+            Vanilla.act_spell_casttime(&c.a, r, &c.s, c.arg("casttime"))
+        ),
+        "GetActSpellRange" => o!("ret", Vanilla.act_spell_range(&c.a, c.arg("range"))),
         "GetExtraSpellAmt" => o!(
             "ret",
-            spells::extra_spell_amt(r, &c.s, c.arg("extra_spell_amt"), c.arg("base_spell_dmg"))
+            Vanilla.extra_spell_amt(r, &c.s, c.arg("extra_spell_amt"), c.arg("base_spell_dmg"))
         ),
-        "Client::GetEXPForLevel" => o!("ret", c.a.exp_for_level(r, c.arg("check_level"))),
+        "Client::GetEXPForLevel" => o!("ret", Vanilla.exp_for_level(&c.a, r, c.arg("check_level"))),
         "Client::CalcEXP" => o!(
             "ret",
-            c.a.calc_exp(r, &c.z, c.arg("consider_level"), c.arg("ignore_modifiers"))
+            Vanilla.calc_exp(
+                &c.a,
+                r,
+                &c.z,
+                c.arg("consider_level"),
+                c.arg("ignore_modifiers")
+            )
         ),
         "Client::GetExperienceForKill" => {
             let against: bool = c.arg("against");
-            o!("ret", exp::experience_for_kill(against.then_some(&c.o)))
+            o!("ret", Vanilla.experience_for_kill(against.then_some(&c.o)))
         }
         "Client::CalculateNormalizedAAExp" => o!(
             "add_aaxp",
-            c.a.calculate_normalized_aa_exp(
+            Vanilla.calculate_normalized_aa_exp(
+                &c.a,
                 r,
                 c.arg("add_aaxp"),
                 c.arg("conlevel"),
@@ -331,7 +345,8 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
         ),
         "Client::CalculateStandardAAExp" => o!(
             "add_aaxp",
-            c.a.calculate_standard_aa_exp(
+            Vanilla.calculate_standard_aa_exp(
+                &c.a,
                 r,
                 &c.z,
                 c.arg("add_aaxp"),
@@ -340,7 +355,8 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
             )
         ),
         "Client::CalculateExp" => {
-            let (add, aa) = c.a.calculate_exp(
+            let (add, aa) = Vanilla.calculate_exp(
+                &c.a,
                 r,
                 &c.z,
                 c.arg("in_add_exp"),
@@ -351,24 +367,19 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
             o!("add_aaxp", aa);
         }
         "ScaleAAXPBasedOnCurrentAATotal" => {
-            let vets: Vec<u32> = c.veteran_aa.clone();
             o!(
                 "ret",
-                exp::scale_aa_xp_based_on_current_aa_total(
+                Vanilla.scale_aa_xp_based_on_current_aa_total(
+                    &c.a,
                     r,
                     c.arg("earned_aa"),
                     c.arg("add_aaxp"),
-                    &vets
                 )
             )
         }
         "Mob::GetLevelCon" => {
             let (a, b): (u8, u8) = (c.arg("mylevel"), c.arg("other"));
-            o!("ret", exp::level_con(r, a, b));
-            o!(
-                "in_range",
-                exp::is_within_reward_level_range(b as i32, a as i32)
-            );
+            o!("ret", Vanilla.level_con(r, a, b));
         }
         "Group::SplitExp" | "Raid::SplitExp" => {
             let target = SplitTarget {
@@ -388,7 +399,7 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
                             })
                     })
                     .collect();
-                exp::group_split_exp(r, exp_in, &members, count, highest, target)
+                Vanilla.group_split_exp(r, exp_in, &members, count, highest, target)
             } else {
                 let members: Vec<Option<RaidMember>> = (0..72)
                     .map(|k| {
@@ -400,7 +411,7 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
                             })
                     })
                     .collect();
-                exp::raid_split_exp(r, exp_in, &members, count, highest, target)
+                Vanilla.raid_split_exp(r, exp_in, &members, count, highest, target)
             };
             for (m, e, con) in shares {
                 o!(format!("add.{m}"), e);
@@ -418,17 +429,17 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
             let has: bool = c.arg("fm");
             o!(
                 "ret",
-                faction::calculate_faction(r, has.then_some(&fm), c.arg("value"))
+                Vanilla.calculate_faction(r, has.then_some(&fm), c.arg("value"))
             );
         }
         "IsOfEqualRace" => {
             let (a, b) = (c.arg("r1"), c.arg("r2"));
-            o!("equal", faction::is_of_equal_race(a, b));
-            o!("indiff", faction::is_of_indiff_race(a, b));
+            o!("equal", Vanilla.is_of_equal_race(a, b));
+            o!("indiff", Vanilla.is_of_indiff_race(a, b));
         }
         "GetFactionData" => {
             let f = c.faction();
-            match faction::faction_data(f.as_ref(), c.arg("class"), c.arg("race"), c.arg("deity")) {
+            match Vanilla.faction_data(f.as_ref(), c.arg("class"), c.arg("race"), c.arg("deity")) {
                 None => o!("ret", false),
                 Some(fm) => {
                     o!("ret", true);
@@ -445,7 +456,7 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
             let other: bool = c.arg("other");
             o!(
                 "ret",
-                faction::special_faction_con(&c.a, other.then_some(&c.o))
+                Vanilla.special_faction_con(&c.a, other.then_some(&c.o))
             );
         }
         "Client::GetFactionLevel" => {
@@ -457,7 +468,8 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
             };
             o!(
                 "ret",
-                c.a.faction_level(
+                Vanilla.faction_level(
+                    &c.a,
                     r,
                     c.arg("char_id"),
                     c.arg("race"),
@@ -471,7 +483,8 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
             );
         }
         "Client::UpdatePersonalFaction" => {
-            let (v, w) = c.a.update_personal_faction(
+            let (v, w) = Vanilla.update_personal_faction(
+                &c.a,
                 c.arg("npc_value"),
                 c.arg("current_value"),
                 c.arg("min"),
@@ -483,7 +496,7 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
         }
         "Client::GetModCharacterFactionLevel" => {
             let f = c.faction();
-            o!("ret", c.a.mod_character_faction_level(f.as_ref()));
+            o!("ret", Vanilla.mod_character_faction_level(&c.a, f.as_ref()));
         }
         "Client::stats" => {
             let rows: Vec<BaseData> = (1..=16u8)
@@ -503,32 +516,32 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
                 })
                 .collect();
             let a = &mut c.a;
-            o!("max_stat", a.max_stat(r));
-            o!("max_resist", a.max_resist());
-            o!("level_factor", a.class_level_factor());
-            let hp = a.calc_max_hp(r, &rows);
+            o!("max_stat", Vanilla.max_stat(a, r));
+            o!("max_resist", Vanilla.max_resist(a));
+            o!("level_factor", Vanilla.class_level_factor(a));
+            let hp = Vanilla.calc_max_hp(a, r, &rows);
             o!("max_hp", hp.max);
             o!("current_hp", hp.current);
-            let mana = a.calc_max_mana(r, &rows);
+            let mana = Vanilla.calc_max_mana(a, r, &rows);
             o!("max_mana", mana.max);
             o!("current_mana", mana.current);
-            let end = a.calc_max_endurance(r, &rows);
+            let end = Vanilla.calc_max_endurance(a, r, &rows);
             o!("max_end", end.max);
             o!("current_endurance", end.current);
             // the C++ stores each stat as it goes (CalcAGI reads the new STR)
-            a.str = a.calc_str(r);
+            a.str = Vanilla.calc_str(a, r);
             o!("STR", a.str);
-            a.sta = a.calc_sta(r);
+            a.sta = Vanilla.calc_sta(a, r);
             o!("STA", a.sta);
-            a.agi = a.calc_agi(r);
+            a.agi = Vanilla.calc_agi(a, r);
             o!("AGI", a.agi);
-            a.dex = a.calc_dex(r);
+            a.dex = Vanilla.calc_dex(a, r);
             o!("DEX", a.dex);
-            a.int = a.calc_int(r);
+            a.int = Vanilla.calc_int(a, r);
             o!("INT", a.int);
-            a.wis = a.calc_wis(r);
+            a.wis = Vanilla.calc_wis(a, r);
             o!("WIS", a.wis);
-            a.cha = a.calc_cha(r);
+            a.cha = Vanilla.calc_cha(a, r);
             o!("CHA", a.cha);
         }
         _ => panic!("no port for {f}"),
@@ -564,19 +577,17 @@ fn replay(file: &str) -> usize {
             s: Spell::default(),
             s2: Spell::default(),
             z: ExpZone::default(),
-            veteran_aa: Vec::new(),
             args: HashMap::new(),
         };
         for kv in inputs {
             let (k, v) = kv.split_once('=').unwrap();
             let (p, field) = k.split_once('.').unwrap_or(("", k));
-            let ok = if p.starts_with("bd") || p == "fm" || k == "fm" || k == "can_do_combat" {
-                c.args.insert(k.to_string(), v.to_string());
-                true
-            } else if k == "veteran_aa" {
-                c.veteran_aa.push(v.parse().unwrap());
-                true
-            } else if field == "has_owner" || (p.starts_with('m') && p[1..].parse::<u32>().is_ok())
+            let ok = if p.starts_with("bd")
+                || p == "fm"
+                || k == "fm"
+                || k == "can_do_combat"
+                || field == "has_owner"
+                || (p.starts_with('m') && p[1..].parse::<u32>().is_ok())
             {
                 c.args.insert(k.to_string(), v.to_string());
                 true

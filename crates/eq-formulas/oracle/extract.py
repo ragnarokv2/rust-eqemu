@@ -1,4 +1,4 @@
-# Copies C++ function definitions verbatim out of the EQEmu/NMS source tree, so the oracle compiles the
+# Copies C++ function definitions verbatim out of the upstream EQEmu source tree, so the oracle compiles the
 # real code. Usage: extract.py <source root> <functions.txt> <out.inc>   |   extract.py <root> --list <file>
 # functions.txt lines: "<file relative to root> <Qualified::Name> [nth overload, 1-based]"
 import re, sys

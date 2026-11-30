@@ -1,9 +1,9 @@
 #!/bin/sh
 # Builds the oracle with MSVC (the compiler the Windows server is built with) and regenerates
-# ../tests/vectors. Usage: build.sh <Release-NMS-Server tree, e.g. a `git archive origin/main` export>
+# ../tests/vectors. Usage: build.sh <upstream EQEmu 1d9cb5c tree>
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
-src=$1
+src=$(cd "$1" && pwd)
 out=${2:-$here/../../../target/oracle}
 mkdir -p "$out" "$here/../tests/vectors"
 python "$here/extract.py" "$src" "$here/functions.txt" "$out/extracted.inc"

@@ -1,6 +1,8 @@
 # Porting status: EQEmu to Rust
 
 What is ported, what is not, and the limits of what is. Updated as each piece lands.
+The public crates (eq-rof2, world, zone) are now vanilla upstream EQEmu 1d9cb5c ports with no fork behaviour; fork-specific
+behaviour lives in private add-on crates behind hooks.
 Upstream reference: EQEmu main (2026-11-17). The local server is built from
 `C:\eqdev\NMS-Release\Release-NMS-Server`, which differs from upstream (items, spells, servertalk).
 
@@ -10,9 +12,6 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 |---|---|---|
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
 | zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat, items and inventory (load, move, stack, bank, destroy, summon, save), NPCs (spawning, respawn, idle movement). No spells, combat, quests, trades, merchants, loot. Includes the Perl (30k) and Lua (41k) quest engines. |
-| world | 23k lines | Next. Needs the RoF2 packet layer and the database layer. |
-| zone (the game) | 350k lines | Not started, except its geometry (`crates/eq-map`, below). Includes the Perl (30k) and Lua (41k) quest engines. |
-| zone (the game) | 350k lines | Not started; its game formulas are in `crates/eq-formulas` (see below). Includes the Perl (30k) and Lua (41k) quest engines. |
 | Perl quest engine | 30k lines + 4,106 quest files | No good Rust embedding: Perl quests need converting to Lua, or a C bridge. |
 | Lua quest engine | 41k lines + 3,997 quest files | Not started; `mlua` with LuaJIT is the planned route. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
@@ -199,8 +198,7 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   extension; zone looks them up by name).
 
 ### world (`crates/world`, `rust-world`) - live-tested 2026-11-29 (RoF2 login, character select, enter world into a C++ zone; with Rust loginserver, eqlaunch, queryserv, ucs and 5 C++ zones). Character creation live-tested too: a RoF2 client created a Human Warrior and entered West Freeport. Character delete live-tested 2026-11-29 (UAT suite chardelete 14/14: created a throwaway Human Warrior, deleted it through the client confirmation dialog, gone from character select, pre-existing characters preserved, DB soft delete: renamed to `<name>-deleted-<time>` with `deleted_at` set; results `C:\eqdev\uat\results\20261129_222201_chardelete.json`)
-Ported from vanilla upstream EQEmu 1d9cb5c, with no fork behaviour (NMS's character sets, multiclass,
-seasonal characters, per-IP policy changes and so on live in a private add-on crate that implements the
+Ported from vanilla upstream EQEmu 1d9cb5c, with no fork behaviour (fork-specific character rules, per-IP policy changes and so on live in a private add-on crate that implements the
 hooks below). Struct layouts are generated from a layoutdump of the upstream headers
 (`tools/regen_structs.sh`, compile-time size/offset asserts; field names checked against the headers
 with `tools/check_structs.py`), `src/ops.rs` from `servertalk.h`, rule defaults (1,003 rules) from

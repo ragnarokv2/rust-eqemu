@@ -71,6 +71,7 @@ pub struct NpcType {
     pub merchanttype: u32,
     pub m_npc_tint_id: u32,
     pub special_abilities: String,
+    pub combat: crate::combat_data::NpcCombatData,
 }
 
 /// strn0cpy into a `char[n]`: at most n - 1 bytes (latin1 text: one byte per char).
@@ -101,6 +102,7 @@ impl NpcType {
             findable: n.findable != 0,
             is_quest_npc: n.isquest != 0,
             trackable: n.trackable != 0,
+            combat: n.into(),
             ..NpcType::default()
         };
         t.aggroradius = n.aggroradius as i32;

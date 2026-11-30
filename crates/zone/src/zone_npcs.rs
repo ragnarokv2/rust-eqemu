@@ -962,6 +962,7 @@ impl Server {
     /// EntityList::RemoveNPC + RemoveMob + Mob::~Mob for an NPC: the despawn packet to every
     /// client, the id back to the pool, the limit record dropped.
     pub fn remove_npc(&mut self, id: u16) {
+        self.clear_combat_target(id);
         if self.npcs.npcs.remove(&id).is_none() {
             return;
         }
@@ -981,7 +982,11 @@ impl Server {
     /// the idle-zone rule: an empty zone stops processing NPCs after Zone::SecondsBeforeIdle
     /// unless their spawn point paths while idle.
     pub async fn npc_process_all(&mut self) {
+        self.scan_npc_aggro();
         let ids: Vec<u16> = self.npcs.npcs.keys().copied().collect();
+        for &id in &ids {
+            self.npc_melee_tick(id).await;
+        }
         let numclients = self.numclients;
         let mut outcomes = vec![];
         let mut appearance = vec![];
@@ -1003,6 +1008,34 @@ impl Server {
                 let Some(n) = self.npcs.npcs.get_mut(&id) else {
                     continue;
                 };
+                if let Some(target) = n.combat.target.and_then(|id| self.entity.clients.get(&id)) {
+                    let from = crate::combat::Body::from(&*n);
+                    let to = crate::combat::Body::from(target);
+                    let los = ctx.map.is_none()
+                        || movement::check_los_fn(
+                            ctx.map, n, to.pos[0], to.pos[1], to.pos[2], to.size,
+                        );
+                    if crate::combat::in_range(from, to, self.rules.r("Combat:HitBoxMod"), los) {
+                        if n.moving {
+                            movement::stop_navigation(n);
+                        }
+                        movement::rotate_to(
+                            n,
+                            crate::combat::heading(from, to),
+                            movement::Mode::Running,
+                        );
+                    } else if n.ai_movement_timer.check() {
+                        movement::navigate_to(
+                            &mut ctx,
+                            n,
+                            to.pos[0],
+                            to.pos[1],
+                            to.pos[2],
+                            movement::Mode::Running,
+                        );
+                    }
+                    continue;
+                }
                 let dead;
                 if idle_when_empty {
                     if numclients == 0 && sp.old_client_count > 0 && secs_idle > 0 {

@@ -43,7 +43,11 @@ impl Db {
     /// Scratch-table constructor; `test-support` lets downstream test suites use it.
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_prefix(pool: Pool, prefix: &str) -> Db {
-        assert!(prefix.starts_with("zz_rustzone_") || prefix.starts_with("zz_rustitems_"));
+        assert!(
+            prefix.starts_with("zz_rustzone_")
+                || prefix.starts_with("zz_rustitems_")
+                || prefix == format!("zz_{}_", std::process::id())
+        );
         Db {
             pool: Some(pool),
             prefix: prefix.into(),

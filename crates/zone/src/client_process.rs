@@ -187,6 +187,13 @@ impl Server {
             .is_some_and(|c| self.net.as_ref().is_some_and(|n| n.established(&c.addr)));
         let Some(c) = self.cl(id) else { return false };
         if c.connected() || c.is_ld() {
+            if c.combat
+                .death_timer
+                .as_mut()
+                .is_some_and(crate::timer::Timer::check)
+            {
+                return false;
+            }
             if !c.is_ld() && c.zoneinpacket_timer.check() {
                 c.send_all_packets();
             }
@@ -194,7 +201,7 @@ impl Server {
             if c.hpupdate_timer.check_reset(false) {
                 c.hpupdate_timer.start(0);
             }
-            if !c.moving && c.position_update_timer.check() {
+            if !c.combat.dead && !c.moving && c.position_update_timer.check() {
                 // BroadcastPositionUpdate: the position to everyone else
                 let b = pod::to_vec(&c.make_spawn_update());
                 self.entity
@@ -329,6 +336,7 @@ impl Server {
         }
         self.client_update_who(id, 2);
         self.client_save(id, 2).await;
+        self.clear_combat_target(id);
         let Some(c) = self.entity.remove_client(id) else {
             return;
         };
@@ -394,6 +402,8 @@ impl Server {
         for id in ids {
             if !self.client_process(id).await {
                 self.client_destroy(id).await;
+            } else {
+                self.client_melee_tick(id).await;
             }
         }
         self.pump_all();

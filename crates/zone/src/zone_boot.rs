@@ -57,6 +57,7 @@ impl Server {
         self.content.reload_content_flags(&self.db).await;
         self.store = ZoneStore::load(&self.db).await;
         self.spells = crate::zonedb::Spells::load(&self.db).await;
+        self.combat_data = crate::combat_data::CombatData::load(&self.db).await;
         true
     }
 

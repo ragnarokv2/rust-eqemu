@@ -11,11 +11,15 @@ pub mod chat;
 pub mod client;
 pub mod client_packet;
 pub mod client_process;
+pub mod combat;
+pub mod combat_data;
 pub mod config;
 pub mod content;
 pub mod db;
+pub mod death;
 pub mod entity;
 pub mod eqtime;
+pub mod hate_list;
 pub mod hooks;
 pub mod inventory;
 pub mod inventory_db;
@@ -59,6 +63,9 @@ pub mod zone_npcs;
 pub mod zone_store;
 pub mod zonedb;
 pub mod zoning;
+
+#[cfg(test)]
+mod itest_combat;
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -125,6 +132,7 @@ pub struct Server {
     pub items: inventory::Items,
     /// EntityList's NPCs
     pub npcs: zone_npcs::NpcList,
+    pub combat_data: combat_data::CombatData,
     /// fork hooks (vanilla by default)
     pub hooks: std::sync::Arc<dyn hooks::ZoneHooks>,
     pub npc_hooks: std::sync::Arc<dyn npc_hooks::NpcHooks>,
@@ -162,6 +170,7 @@ impl Server {
             udp_rx: Some(udp_rx),
             items: inventory::Items::default(),
             npcs: zone_npcs::NpcList::default(),
+            combat_data: combat_data::CombatData::default(),
             hooks: std::sync::Arc::new(hooks::Vanilla),
             npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),
             #[cfg(test)]
@@ -303,6 +312,7 @@ impl Server {
             self.check_spawn_queue();
             self.process_clients().await;
             self.npc_process_all().await;
+            self.process_corpses();
             if !self.zone_process().await {
                 self.zone_shutdown(false).await;
             }

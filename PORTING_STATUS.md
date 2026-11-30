@@ -11,7 +11,7 @@ live tests compare against a C++ build of it.
 | Component | C++ size | State |
 |---|---|---|
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
-| zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat, items and inventory (load, move, stack, bank, destroy, summon, save), NPCs (spawning, respawn, idle movement). No spells, combat, quests, trades, merchants, loot. Includes the Perl (30k) and Lua (41k) quest engines. |
+| zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat, items and inventory (load, move, stack, bank, destroy, summon, save), NPCs (spawning, respawn, idle movement) and ordinary melee with solo kill XP. Spells, quests, trading, merchants and loot are pending. Includes the Perl (30k) and Lua (41k) quest engines. |
 | Perl quest engine | 30k lines + 4,106 quest files | No good Rust embedding: Perl quests need converting to Lua, or a C bridge. |
 | Lua quest engine | 41k lines + 3,997 quest files | First slice in `crates/eq-quest-lua` (below): script discovery and load order, say/spawn/death/enter_zone/timer events, encounters, a small Mob/Client/NPC binding surface; not wired into the zone yet. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
@@ -669,7 +669,7 @@ Least certain with a real client:
 ### zone NPCs and spawning (`crates/zone`: spawn2.rs, spawngroup.rs, npc_types.rs, npc.rs, movement.rs, zone_npcs.rs) - live-tested 2026-11-29
 - Live-tested 2026-11-29 (UAT suite zonenpcs, 15/15; results `C:\eqdev\uat\results\20261129_215907_zonenpcs.json`): rust-zone with NPCs and real inventory in qeynos2: 177 NPC spawns, latin1 names, targeting, client currency/equipment/inventory = DB, camp, DB currency and 275 inventory rows unchanged, zone saved, re-entry. No crashes; only unhandled RoF2 opcodes were logged (such as OP_FloatListThing).
 Ported from **vanilla upstream EQEmu** (github.com/EQEmu/EQEmu main 1d9cb5c, 2026-11-17); a fork's
-differences go through `NpcHooks` (below). No combat, spells, loot or quests.
+differences go through `NpcHooks` (below). Combat coverage is in the next section. Spells, loot and quests are pending.
 What each C++ function became:
 
 - **zone/zone.cpp**: in `Init`, after the zone cfg: the map, water map and pathfinder for
@@ -749,7 +749,7 @@ arrive/depart, signals, spawn condition signals, `ToggleEvent`), **npc_scale_man
 npc_scale_global_base (100%)**, LevelScale's HP/damage/stat scaling (the level roll is ported),
 traps and LDoN traps, pets, mercs, bots, the zone controller NPC (`Zone:UseZoneController`),
 zone state save/restore (`Zone:StateSavingOnShutdown`: no zone_state_spawns read or written),
-aggro, combat, fear, flee, follow, leash, NPCs opening doors, proximities (`ProcessMove`),
+fear, flee, follow, leash, NPCs opening doors, proximities (`ProcessMove`),
 findable/trackable lists, wear changes (`SendArmorAppearance` sends nothing without items or
 texture profiles), HP/mana regen and buff ticks, the client idle/AFK state (`IsIdle` is never
 true here), `#repop` and every other GM command, the remote branch of `GetCondition`, the
@@ -827,6 +827,36 @@ Least certain with a real client: hp-0 NPCs showing 0% HP (ScaleNPC not ported);
 client accepts NPC spawns with no equipment items for player-race NPCs (texture fields only);
 the OP_ClientUpdate rate and animation values while walking (pinned to the C++, not watched in a
 client); RoF2 OP_ZoneSpawns for many NPCs (one OP_ZoneEntry per spawn via eq-rof2).
+
+### Zone combat, first slice (`crates/zone`)
+
+Ported from upstream EQEmu 1d9cb5c. The slice covers ordinary melee between a connected
+RoF2 client and an unowned NPC, and solo kill credit.
+
+| C++ source | Rust coverage |
+|---|---|
+| `client_packet.cpp` — `Handle_OP_AutoAttack`, `Handle_OP_TargetMouse`, `Handle_OP_TargetCommand`, `Handle_OP_SpawnAppearance` | Four-byte attack toggle, target selection and command echo or rejection, and combat-relevant standing/sitting state. Target buffs, assist roles, XTargets, autofire and ranged attacks are deferred. |
+| `client_process.cpp` — `Client::Process` melee and dead-timer branches, `attack.cpp` — `Client::SetAttackTimer`, `DoAttackRounds`, `NPC::SetAttackTimer`, `DoMainHandAttackRounds`, `DoOffHandAttackRounds` | Haste-adjusted main and offhand delays, inventory weapon checks, ordinary double/triple and dual-wield rounds, and five-second cleanup after client death. Spell/AA modifiers, procs, skill gains, and special attack rounds are deferred. |
+| `aggro.cpp` — `CombatRange`, `CheckLosFN`, `CheckWillAggro`, `mob.cpp` — `IsFacingMob`, `client.cpp` — `ClientToNpcAggroProcess` | Size-based reach with the vertical LoS check, vanilla no-map LoS fallback, client facing, and timed NPC-to-client faction aggro using loaded faction and character standing rows. Underwater, invisibility, pet ownership, social assists, and NPC-to-NPC scans are deferred. |
+| `attack.cpp` — `Mob::Attack`, `NPC::Attack`, `DoAttack`, `DoDamageCaps`, `GetHandToHandDamage`, `GetHandToHandDelay`, `GetWeaponDamageBonus`, `CommonOutgoingHitSuccess`, `CommonDamage` | Ordinary fist and equipped melee attacks, base damage and swing hate, primary weapon bonus, and the existing `eq-formulas::Formulas` avoidance, hit chance, AC, mitigation, damage-table and critical routines. `OP_Animation` and `OP_Damage` go through eq-rof2. Spell effects, elemental/bane damage, shields/runes, push, PvP, and full item/AA bonus aggregation are deferred. |
+| `hate_list.cpp` — `AddEntToHateList`, `RemoveEntFromHateList`, `GetHateTop`, `GetDamageTopOnHateList`, `attack.cpp` — `AddToHateList` | ID-based entries, initial and per-swing hate, HP-capped damage credit, client-only smart hate modifiers, and stale-target cleanup. Group/raid credit, frenzy, tunnel vision and special target preferences are deferred. |
+| `mob_ai.cpp` — `Mob::AI_Process` engaged branch, `npc.cpp` — `NPC::Process`, `mob.cpp` — `SendHPUpdate` | NPC selects a client from hate, stops and turns in reach, or chases through the movement manager. Retaliation reports absolute HP to the client and percentage HP to targeters. The slice sends updates after damage. The full HP timer cadence and recipient list are deferred. Flee, leash, summons, regeneration and spell AI are deferred. |
+| `attack.cpp` — `NPC::Death`, `spawn2.cpp` — `Spawn2::DeathReset`, `corpse.cpp` — `Corpse::Corpse`, `FillSpawnStruct` | `OP_Death`, respawn record and timer, and an NPC corpse on the dead spawn's ID with the client rename workaround. The corpse appears to clients zoning in before it decays. Loot and coin are empty, so decay uses `NPC:EmptyNPCCorpseDecayTime + 1000`. Looting, kill quests and faction changes are deferred. |
+| `exp.cpp` — `GetExperienceForKill`, `CalculateExp`, `AddEXP`, `SetEXP` | Solo kill XP uses the top damage dealer, con, zone and character experience rules, then sends `OP_ExpUpdate` and saves `character_data`. Group/raid splits, full AA progression, level-based and per-character zone modifiers, and level-up side effects are deferred. |
+| `attack.cpp` — `Client::Death`, `zoning.cpp` — `GoToDeath` | Minimal non-hover path with logout, `OP_BecomeCorpse`, `OP_Death`, bind transfer, HP/position save and hate removal. Player corpse persistence, hover/rez, XP loss, spell handling and item/currency loss are deferred. |
+
+Kept C++ quirks include the strict facing wrap thresholds near 0/512, the reach reduction
+for very large hit boxes, the first-entry tie in ordinary hate selection, and the last-entry
+tie in solo damage credit. The swing resolver keeps zero-base NPC attacks in the formula path,
+as upstream does even when the NPC's configured minimum and maximum match. Rust checks NPC
+skill IDs before indexing formula arrays, bounds riposte chaining, and widens the attack-round
+count before adding bonus rounds. Stale entity IDs are removed from target and hate state before
+they can be reused. The formula crate retains its own documented vanilla crash fixes.
+
+Unit tests cover reach/facing, swing outcomes, hate and damage ranking, and death packet fields.
+The database-backed fake RoF2 test in `itest_combat.rs` uses only `zz_<pid>_` tables for writes.
+It targets a weak NPC, observes retaliation and `OP_HPUpdate`, kills it with auto-attack, checks
+the death/corpse packets and `OP_ExpUpdate`, and verifies saved XP and a respawn timer. Live UAT and a C++ combat oracle are pending.
 
 ### zone geometry (`crates/eq-map`) - library, used by rust-zone's NPC movement; oracle-tested 2026-11-29
 Ported from upstream EQEmu 1d9cb5c:

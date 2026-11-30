@@ -25,6 +25,7 @@ enum Val {
 #[derive(Clone, Debug)]
 pub struct Rules {
     values: HashMap<&'static str, Val>,
+    pub(crate) formula: eq_formulas::Rules,
     pub active_ruleset: i32,
     pub active_name: String,
     /// the rule table: ruletypes.h order, name, kind, default text (a fork passes its own, U1)
@@ -53,7 +54,12 @@ impl Default for Rules {
 impl Rules {
     /// ResetRules over a given rule table
     pub fn with_defaults(defaults: RuleTable) -> Self {
+        let mut formula = eq_formulas::Rules::default();
+        for &(name, _, value) in defaults {
+            formula.set(name, value.trim_end_matches('f'));
+        }
         Rules {
+            formula,
             values: defaults
                 .iter()
                 .map(|&(n, k, d)| {
@@ -85,6 +91,7 @@ impl Rules {
             return false;
         };
         self.values.insert(n, parse(k, value));
+        self.formula.set(n, value);
         true
     }
 

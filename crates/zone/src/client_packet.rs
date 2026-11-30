@@ -144,7 +144,15 @@ impl Server {
         if hooks.client_packet(self, id, op, d).await {
             return true;
         }
+        if self.entity.clients[&id].combat.dead
+            && !matches!(op, OP_ZoneChange | OP_Logout | OP_Save | OP_SaveOnZoneReq)
+        {
+            return true;
+        }
         match op {
+            OP_AutoAttack => self.handle_auto_attack(id, d),
+            OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
+            OP_SpawnAppearance => self.handle_melee_appearance(id, d),
             OP_ClientUpdate => self.handle_client_update(id, d),
             OP_Camp => self.handle_camp(id).await,
             OP_Logout => {
@@ -296,6 +304,7 @@ impl Server {
         hooks.character_loaded(self, id, cid, &mut pp).await;
         let (currency_loaded, binds_loaded) =
             db.load_character_tables(cid, &self.spells, &mut pp).await;
+        let factions = crate::combat_data::character_factions(&db, cid).await;
         let (mk, mk_full) = db.mail_key(cid).await;
         let entitled = db.total_time_played(auth.accid).await;
         let safe = self.safe_point();
@@ -413,6 +422,7 @@ impl Server {
         let Some(c) = self.cl(id) else { return };
         c.pp = pp;
         c.epp = epp;
+        c.combat.factions = factions;
         c.extra_aa = extra_aa;
 
         // OP_PlayerProfile
@@ -558,7 +568,8 @@ impl Server {
             return;
         };
         let (pos, admin, my_class) = (me.position, me.admin, me.class_);
-        let max = 100.min(self.entity.clients.len() + self.npcs.npcs.len());
+        let max =
+            100.min(self.entity.clients.len() + self.npcs.npcs.len() + self.entity.corpses.len());
         let cross = self.rules.b("Character:AllowCrossClassTrainers");
         let mut bulk: Vec<u8> = vec![];
         let mut n = 0;
@@ -571,12 +582,13 @@ impl Server {
             .clients
             .keys()
             .chain(self.npcs.npcs.keys())
+            .chain(self.entity.corpses.keys())
             .copied()
             .collect();
         ids.sort_unstable();
         for sid in ids {
             let (spos, ns, illusion, far_ns) = if let Some(s) = self.entity.clients.get(&sid) {
-                if s.id == 0 || !s.spawned {
+                if s.id == 0 || !s.spawned || s.combat.dead {
                     continue;
                 }
                 // Client::ShouldISpawnFor: not GM-hidden from this client
@@ -595,6 +607,8 @@ impl Server {
                     false,
                     npc.create_spawn_packet(&self.rules),
                 )
+            } else if let Some(corpse) = self.entity.corpses.get(&sid) {
+                (corpse.position, corpse.spawn, false, corpse.spawn)
             } else {
                 continue;
             };

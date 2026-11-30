@@ -17,6 +17,7 @@ use crate::{Server, log};
 
 pub struct EntityList {
     pub clients: BTreeMap<u16, Client>,
+    pub corpses: BTreeMap<u16, crate::death::NpcCorpse>,
     pub free_ids: VecDeque<u16>,
 }
 
@@ -25,6 +26,7 @@ impl Default for EntityList {
     fn default() -> Self {
         EntityList {
             clients: BTreeMap::new(),
+            corpses: BTreeMap::new(),
             free_ids: (1..=1500).collect(),
         }
     }
@@ -39,7 +41,7 @@ impl EntityList {
         let mut id: u16 = 1500;
         loop {
             id = id.wrapping_add(1);
-            if !self.clients.contains_key(&id) {
+            if !self.clients.contains_key(&id) && !self.corpses.contains_key(&id) {
                 return id;
             }
         }
@@ -53,7 +55,10 @@ impl EntityList {
         let mut id: u16 = 1500;
         loop {
             id = id.wrapping_add(1);
-            if !self.clients.contains_key(&id) && !npcs.contains_key(&id) {
+            if !self.clients.contains_key(&id)
+                && !npcs.contains_key(&id)
+                && !self.corpses.contains_key(&id)
+            {
                 return id;
             }
         }
@@ -321,6 +326,8 @@ impl Server {
 
     /// entity_list.Clear() in ~Zone: the clients go (their streams close).
     pub fn entity_clear(&mut self) {
+        self.entity.free_ids.extend(self.entity.corpses.keys());
+        self.entity.corpses.clear();
         let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
         for id in ids {
             if let Some(c) = self.entity.remove_client(id) {

@@ -22,21 +22,47 @@ const WHERE: u8 = INV_WHERE_WORN | INV_WHERE_PERSONAL | INV_WHERE_CURSOR;
 
 #[derive(Default)]
 pub struct CastingState {
-    active: Option<Cast>,
+    pub(crate) active: Option<Cast>,
     recovery: Option<Timer>,
     recast: HashMap<u16, Timer>,
     /// the pulsing song a bard is singing (bard.rs)
     pub(crate) song: Option<crate::bard::Song>,
 }
 
-struct Cast {
-    spell: Arc<SpellData>,
-    target: Option<u16>,
+/// A cast in progress, a client's or an NPC's (`ai_index` / `resist_adjust` are the NPC spell list entry).
+pub(crate) struct Cast {
+    pub(crate) spell: Arc<SpellData>,
+    pub(crate) target: Option<u16>,
     slot: u32,
     origin: [f32; 4],
     attacks: u8,
     mana: u32,
-    timer: Timer,
+    pub(crate) timer: Timer,
+    pub(crate) ai_index: usize,
+    pub(crate) resist_adjust: i32,
+}
+
+impl Cast {
+    /// an NPC's cast of its spell list entry `index`
+    pub(crate) fn npc(
+        spell: Arc<SpellData>,
+        target: u16,
+        ms: u32,
+        index: usize,
+        resist_adjust: i32,
+    ) -> Self {
+        Cast {
+            spell,
+            target: Some(target),
+            slot: 0,
+            origin: [0.0; 4],
+            attacks: 0,
+            mana: 0,
+            timer: Timer::new(ms),
+            ai_index: index,
+            resist_adjust,
+        }
+    }
 }
 
 impl CastingState {
@@ -255,6 +281,8 @@ impl Server {
             attacks: 0,
             mana,
             timer: Timer::new(duration),
+            ai_index: 0,
+            resist_adjust: 0,
         };
         if duration == 0 {
             self.finish_client_spell(id, cast).await;

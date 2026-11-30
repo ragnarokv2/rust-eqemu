@@ -97,6 +97,21 @@ impl EntityList {
     }
 
     /// GetClientByName (case-insensitive, like strcasecmp)
+    /// the mob state of a client or NPC (borrows only the list, so other Server fields stay usable)
+    pub fn mob_ref(&self, id: u16) -> Option<&crate::mob::MobState> {
+        if let Some(c) = self.clients.get(&id) {
+            return Some(&c.mob);
+        }
+        self.npcs.get(&id).map(|n| &n.mob)
+    }
+
+    pub fn mob_mut(&mut self, id: u16) -> Option<&mut crate::mob::MobState> {
+        if let Some(c) = self.clients.get_mut(&id) {
+            return Some(&mut c.mob);
+        }
+        self.npcs.get_mut(&id).map(|n| &mut n.mob)
+    }
+
     pub fn by_name(&self, name: &[u8]) -> Option<u16> {
         self.clients
             .values()
@@ -272,10 +287,10 @@ impl Server {
         }
         for n in self.entity.npcs.values() {
             debug_assert!(
-                n.spell_ai
+                n.casting
+                    .active
                     .as_ref()
-                    .and_then(|a| a.casting.as_ref())
-                    .is_none_or(|c| c.target != id),
+                    .is_none_or(|c| c.target != Some(id)),
                 "npc {} still casts at {id}",
                 n.id
             );
@@ -293,12 +308,14 @@ impl Server {
         }
     }
 
+    /// `mob_mut`, read-only.
+    pub fn mob_ref(&self, id: u16) -> Option<&crate::mob::MobState> {
+        self.entity.mob_ref(id)
+    }
+
     /// The shared mob state of an entity (client or NPC), for code that does not care which.
     pub fn mob_mut(&mut self, id: u16) -> Option<&mut crate::mob::MobState> {
-        if let Some(c) = self.entity.clients.get_mut(&id) {
-            return Some(&mut c.mob);
-        }
-        self.entity.npcs.get_mut(&id).map(|n| &mut n.mob)
+        self.entity.mob_mut(id)
     }
 
     /// EntityList::UpdateWho(iSendFullUpdate)

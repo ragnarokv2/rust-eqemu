@@ -273,22 +273,29 @@ impl Client {
     }
 }
 
+/// What the formulas' `Mob` takes from the shared mob state, for a client and an NPC alike.
+fn mob_base(m: &crate::mob::MobState) -> Mob {
+    Mob {
+        level: m.level,
+        class: m.class_,
+        race: m.race,
+        gender: m.gender,
+        spellbonuses: m.buffs.stats.clone(),
+        ..Mob::default()
+    }
+}
+
 pub(crate) fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     let pp = &c.pp;
     let mut m = Mob {
         is_client: true,
-        level: c.level,
-        class: c.class_,
-        race: c.race,
         base_race: pp.race as u16,
-        gender: c.gender,
         deity: c.deity,
         sitting: c.combat.sitting,
         gm: pp.gm,
         exp: pp.exp,
         current_hp: c.combat_hp(),
         current_mana: i64::from(pp.mana),
-        spellbonuses: c.buffs.stats.clone(),
         aabonuses: c.aa.bonuses.clone(),
         per_aa: c.epp.perAA.min(100),
         char_id: c.character_id,
@@ -301,7 +308,7 @@ pub(crate) fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
             wis: pp.WIS,
             cha: pp.CHA,
         },
-        ..Mob::default()
+        ..mob_base(&c.mob)
     };
     let skills = pp.skills;
     for (i, &v) in skills.iter().take(HIGHEST_SKILL + 1).enumerate() {
@@ -344,13 +351,8 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     let (special, special_param) = abilities(&n.npc_type.special_abilities);
     let mut m = Mob {
         is_npc: true,
-        spellbonuses: n.buffs.stats.clone(),
         ai_controlled: true,
-        level: n.level,
-        class: n.class_,
-        race: n.race,
         bodytype: n.bodytype,
-        gender: n.gender,
         str: t.strength,
         agi: t.agility,
         dex: t.dexterity,
@@ -377,7 +379,7 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         pet_owner_client: n.pet.is_some(),
         kill_exp_mod: t.kill_exp_mod,
         primary_faction: db.primary_faction(t.faction),
-        ..Mob::default()
+        ..mob_base(&n.mob)
     };
     for (i, v) in m.skill.iter_mut().take(HIGHEST_SKILL + 1).enumerate() {
         *v = db.cap(n.class_, n.level, i);
@@ -1262,11 +1264,7 @@ impl Server {
         self.trade_npc_removed(id);
         for c in self.entity.clients.values_mut() {
             c.dragged_corpses.retain(|(_, cid)| *cid != id);
-            c.casting.detach_target(id);
-            c.buffs.detach_caster(id);
-            if c.combat.target == Some(id) {
-                c.combat.target = None;
-            }
+            c.mob.detach_entity(id);
         }
         for corpse in self.entity.corpses.values_mut() {
             if corpse.loot.being_looted_by == Some(id) {
@@ -1274,15 +1272,9 @@ impl Server {
             }
         }
         for n in self.entity.npcs.values_mut() {
-            n.buffs.detach_caster(id);
+            n.mob.detach_entity(id);
             if let Some(ai) = n.spell_ai.as_mut() {
                 ai.detach_target(id);
-            }
-            n.combat.hate.remove(id);
-            // RemoveFromRampageList
-            n.combat.rampage.retain(|&r| r != id);
-            if n.combat.target == Some(id) {
-                n.combat.target = None;
             }
             // pets: the owner is gone (SetPet(0) depops a normal pet), the target lock is void
             if let Some(p) = n.pet.as_mut() {

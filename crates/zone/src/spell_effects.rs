@@ -51,11 +51,7 @@ impl Server {
         let Some(mob) = self.spell_mob(id) else {
             return;
         };
-        let buffs = if let Some(c) = self.entity.clients.get(&id) {
-            &c.buffs
-        } else if let Some(n) = self.entity.npcs.get(&id) {
-            &n.buffs
-        } else {
+        let Some(buffs) = self.entity.mob_ref(id).map(|m| &m.buffs) else {
             return;
         };
         let mut bonus = StatBonuses::default();
@@ -331,28 +327,22 @@ impl Server {
             } else {
                 self.entity.npcs[&target].max_hp
             };
-            if let Some(c) = self.entity.clients.get_mut(&target) {
-                let hp = c
-                    .combat_hp()
+            if let Some(m) = self.entity.mob_mut(target) {
+                m.current_hp = m
+                    .current_hp
                     .saturating_add(amount)
-                    .min(max.max(c.combat_hp()));
-                c.set_combat_hp(hp);
+                    .min(max.max(m.current_hp));
+            }
+            if let Some(c) = self.entity.clients.get_mut(&target) {
+                let hp = c.current_hp;
                 let packet = crate::structs::emu::SpawnHPUpdate_Struct {
                     cur_hp: hp.saturating_sub(m.itembonuses.hp) as u32,
                     max_hp: (max - m.itembonuses.hp) as i32,
                     spawn_id: target as i16,
                 };
                 c.queue(OP_HPUpdate, crate::pod::to_vec(&packet));
-            } else if let Some(n) = self.entity.npcs.get_mut(&target) {
-                n.current_hp = n.current_hp.saturating_add(amount).min(max);
             }
-            let hp = self
-                .entity
-                .clients
-                .get(&target)
-                .map(|c| c.combat_hp())
-                .or_else(|| self.entity.npcs.get(&target).map(|n| n.current_hp))
-                .unwrap_or(0);
+            let hp = self.mob_ref(target).map_or(0, |m| m.current_hp);
             let packet = mob_health(target, hp, max);
             for c in self
                 .entity
@@ -419,13 +409,14 @@ impl Server {
             return;
         }
         self.interrupt_active_spell(id);
+        if let Some(m) = self.mob_mut(id) {
+            m.combat.stun.start(duration);
+        }
         if let Some(c) = self.entity.clients.get_mut(&id) {
-            c.combat.stun.start(duration);
             let mut packet: Stun_Struct = pod::zeroed();
             packet.duration = duration as u32;
             c.queue(OP_Stun, pod::bytes(&packet).to_vec());
         } else if let Some(n) = self.entity.npcs.get_mut(&id) {
-            n.combat.stun.start(duration);
             crate::movement::stop_navigation(n);
         }
     }

@@ -43,6 +43,19 @@ pub struct MobState {
 }
 
 impl MobState {
+    /// An entity left the zone: a cast, song, buff, hate entry, rampage slot or target that named it goes
+    /// (the part of `clear_combat_target` every mob shares).
+    pub fn detach_entity(&mut self, id: u16) {
+        self.casting.detach_target(id);
+        self.buffs.detach_caster(id);
+        self.combat.hate.remove(id);
+        // RemoveFromRampageList
+        self.combat.rampage.retain(|&r| r != id);
+        if self.combat.target == Some(id) {
+            self.combat.target = None;
+        }
+    }
+
     /// The identity part of the formulas' `Mob` snapshot.
     pub fn as_formula_mob(&self) -> eq_formulas::mob::Mob {
         eq_formulas::mob::Mob {

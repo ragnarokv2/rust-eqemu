@@ -255,12 +255,7 @@ impl Server {
         let mut total = 0i64;
         let mut credit = 0xFFFFu16;
         if let Some(z) = self.zone.as_mut() {
-            let buffs = self
-                .entity
-                .clients
-                .get(&defender)
-                .map(|c| &c.buffs)
-                .or_else(|| self.entity.npcs.get(&defender).map(|n| &n.buffs))?;
+            let buffs = &self.entity.mob_ref(defender)?.buffs;
             let mut rng = FormulaRandom(z.spawns.random.as_mut());
             for b in buffs.slots.iter().flatten() {
                 let Some(sd) = self.spells.get(b.row.spell_id) else {

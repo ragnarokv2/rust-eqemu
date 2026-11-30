@@ -261,10 +261,7 @@ pub(crate) fn value(
 
 impl Server {
     pub(crate) fn buffs_mut(&mut self, id: u16) -> Option<&mut Buffs> {
-        if let Some(c) = self.entity.clients.get_mut(&id) {
-            return Some(&mut c.buffs);
-        }
-        self.entity.npcs.get_mut(&id).map(|n| &mut n.buffs)
+        self.entity.mob_mut(id).map(|m| &mut m.buffs)
     }
 
     pub(crate) fn add_spell_buff(&mut self, id: u16, spell: &SpellData, buff: Buff) -> bool {
@@ -283,11 +280,7 @@ impl Server {
             let current = 15 + usize::from(mob.level > 70) + usize::from(mob.level > 74);
             (0, current)
         };
-        let buffs = if let Some(c) = self.entity.clients.get_mut(&id) {
-            &mut c.buffs
-        } else if let Some(n) = self.entity.npcs.get_mut(&id) {
-            &mut n.buffs
-        } else {
+        let Some(buffs) = self.entity.mob_mut(id).map(|m| &mut m.buffs) else {
             return false;
         };
         if buffs.slots.len() < end {

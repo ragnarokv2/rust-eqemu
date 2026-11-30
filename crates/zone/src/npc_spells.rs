@@ -13,8 +13,6 @@
 //! list (`attack_proc`, `range_proc`, `defensive_proc`), `npc_spells_effects`, and interrupts of an NPC
 //! cast (an NPC casting is never interrupted, stuns excepted).
 
-use std::sync::Arc;
-
 use eq_db_repos::tables::npc_spells::NpcSpells;
 use eq_db_repos::tables::npc_spells_entries::NpcSpellsEntries;
 
@@ -77,22 +75,12 @@ pub struct AiVars {
     pub idle_beneficial_chance: u32,
 }
 
-/// A cast in progress
-pub struct NpcCast {
-    pub index: usize,
-    pub spell: Arc<SpellData>,
-    pub target: u16,
-    pub resist_adjust: i32,
-    pub timer: Timer,
-}
-
 /// What an NPC with a spell list carries.
 pub struct NpcAi {
     pub spells: Vec<AiSpell>,
     pub vars: AiVars,
     /// AIautocastspell_timer
     pub autocast: Timer,
-    pub casting: Option<NpcCast>,
     /// m_dont_heal_me_before and friends, by target (they are the target's in C++; kept on the caster
     /// here, per target id)
     pub dont_buff_before: u32,
@@ -105,11 +93,6 @@ pub struct NpcAi {
 impl NpcAi {
     /// An entity left the zone: a cast aimed at it fails, its gates go.
     pub(crate) fn detach_target(&mut self, id: u16) {
-        if let Some(c) = self.casting.as_mut()
-            && c.target == id
-        {
-            c.target = 0;
-        }
         for l in [
             &mut self.dont_dot,
             &mut self.dont_root,
@@ -303,7 +286,6 @@ impl Server {
             spells,
             vars,
             autocast,
-            casting: None,
             dont_buff_before: timer::current_time().wrapping_add(400),
             dont_dot: vec![],
             dont_root: vec![],
@@ -386,8 +368,7 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return false;
         };
-        let busy =
-            n.spell_ai.as_ref().is_none_or(|a| a.casting.is_some()) || n.combat.stun.active();
+        let busy = n.spell_ai.is_none() || n.casting.is_casting() || n.combat.stun.active();
         let (my_pos, level) = (n.position, n.level);
         if busy {
             return false;
@@ -604,13 +585,13 @@ impl Server {
         let cast_ms = entry.formula.cast_time;
         // the autocast timer waits for the cast to end
         ai.autocast.disable();
-        ai.casting = Some(NpcCast {
-            index,
-            spell: entry.clone(),
+        n.mob.casting.active = Some(crate::spells::Cast::npc(
+            entry.clone(),
             target,
-            resist_adjust: s.resist_adjust,
-            timer: Timer::new(cast_ms.max(1)),
-        });
+            cast_ms.max(1),
+            index,
+            s.resist_adjust,
+        ));
         let begin = eq_rof2::structs::emu::BeginCast_Struct {
             caster_id: id,
             spell_id: entry.id,
@@ -640,10 +621,15 @@ impl Server {
             let (done, stunned) = {
                 let n = self.entity.npcs.get_mut(&id).unwrap();
                 let stunned = n.combat.stun.active();
-                let ai = n.spell_ai.as_mut().unwrap();
+                let casting = n.mob.casting.active.as_mut();
                 (
-                    ai.casting.as_mut().is_some_and(|c| c.timer.check()),
-                    stunned && ai.casting.is_some(),
+                    casting.as_ref().is_some()
+                        && n.mob
+                            .casting
+                            .active
+                            .as_mut()
+                            .is_some_and(|c| c.timer.check()),
+                    stunned && n.mob.casting.is_casting(),
                 )
             };
             if stunned {
@@ -660,7 +646,7 @@ impl Server {
                 let target = n.combat.target.or_else(|| n.combat.hate.target());
                 let ai = n.spell_ai.as_mut().unwrap();
                 (
-                    ai.casting.is_none() && ai.autocast.check(),
+                    !n.mob.casting.is_casting() && ai.autocast.check(),
                     engaged,
                     target,
                     ai.vars.clone(),
@@ -724,20 +710,15 @@ impl Server {
     /// NPC::AI_Event_SpellCastFinished: the recast delay of the spell and the autocast timer.
     fn npc_cast_finished(&mut self, id: u16, ok: bool) {
         let now = timer::current_time();
-        let Some(ai) = self
-            .entity
-            .npcs
-            .get_mut(&id)
-            .and_then(|n| n.spell_ai.as_mut())
-        else {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        let Some(cast) = ai.casting.take() else {
+        let (Some(ai), Some(cast)) = (n.spell_ai.as_mut(), n.mob.casting.active.take()) else {
             return;
         };
         if ok {
             let mut recovery = cast.spell.formula.recovery_time;
-            if let Some(s) = ai.spells.get_mut(cast.index) {
+            if let Some(s) = ai.spells.get_mut(cast.ai_index) {
                 if s.recast_delay >= 0 {
                     if s.recast_delay < 10000 {
                         s.time_cancast = now.wrapping_add(s.recast_delay as u32 * 1000);
@@ -758,9 +739,8 @@ impl Server {
             .entity
             .npcs
             .get(&id)
-            .and_then(|n| n.spell_ai.as_ref())
-            .and_then(|a| a.casting.as_ref())
-            .map(|c| (c.spell.clone(), c.target, c.resist_adjust))
+            .and_then(|n| n.mob.casting.active.as_ref())
+            .map(|c| (c.spell.clone(), c.target.unwrap_or(0), c.resist_adjust))
         else {
             return;
         };
@@ -783,6 +763,7 @@ mod tests {
     use crate::npc_types::NpcType;
     use eq_db_repos::tables::spells_new::SpellsNew;
     use eq_formulas::spells::se;
+    use std::sync::Arc;
 
     fn nuke(id: u16) -> SpellData {
         let mut s = SpellData::from_row(SpellsNew::default(), id);
@@ -862,7 +843,6 @@ mod tests {
                 ..Default::default()
             },
             autocast: timer,
-            casting: None,
             dont_buff_before: 0,
             dont_dot: vec![],
             dont_root: vec![],
@@ -877,14 +857,7 @@ mod tests {
         give_spell(&mut s, nid, NUKE, 0, -1);
         s.process_npc_spells().await;
         // the cast started: BeginCast went out, the spell has not landed
-        assert!(
-            s.entity.npcs[&nid]
-                .spell_ai
-                .as_ref()
-                .unwrap()
-                .casting
-                .is_some()
-        );
+        assert!(s.entity.npcs[&nid].casting.is_casting());
         assert!(
             s.entity.clients[&client]
                 .outbox
@@ -899,19 +872,14 @@ mod tests {
             "the nuke landed"
         );
         let ai = s.entity.npcs[&nid].spell_ai.as_ref().unwrap();
-        assert!(ai.casting.is_none());
+        assert!(!s.entity.npcs[&nid].casting.is_casting());
         // recast_delay -1: the spell's own recast time (4 s) gates it
         assert_eq!(ai.spells[0].time_cancast, 11001 + 4000);
         let hp = s.entity.clients[&client].combat_hp();
         crate::timer::set_for_test(12600);
         s.process_npc_spells().await;
         assert!(
-            s.entity.npcs[&nid]
-                .spell_ai
-                .as_ref()
-                .unwrap()
-                .casting
-                .is_none(),
+            !s.entity.npcs[&nid].casting.is_casting(),
             "still on cooldown"
         );
         assert_eq!(s.entity.clients[&client].combat_hp(), hp);
@@ -922,19 +890,12 @@ mod tests {
         let (mut s, client, nid) = fixture();
         give_spell(&mut s, nid, NUKE, 0, -1);
         s.process_npc_spells().await;
-        assert!(
-            s.entity.npcs[&nid]
-                .spell_ai
-                .as_ref()
-                .unwrap()
-                .casting
-                .is_some()
-        );
+        assert!(s.entity.npcs[&nid].casting.is_casting());
         s.remove_entity(client, Some(1));
         crate::timer::set_for_test(11001);
         s.process_npc_spells().await;
         let ai = s.entity.npcs[&nid].spell_ai.as_ref().unwrap();
-        assert!(ai.casting.is_none());
+        assert!(!s.entity.npcs[&nid].casting.is_casting());
         assert_eq!(
             ai.spells[0].time_cancast, 0,
             "a failed cast does not start the recast"
@@ -942,13 +903,6 @@ mod tests {
         // nobody on the hate list now: an idle pass only looks for heals, buffs and pets
         crate::timer::set_for_test(15000);
         s.process_npc_spells().await;
-        assert!(
-            s.entity.npcs[&nid]
-                .spell_ai
-                .as_ref()
-                .unwrap()
-                .casting
-                .is_none()
-        );
+        assert!(!s.entity.npcs[&nid].casting.is_casting());
     }
 }

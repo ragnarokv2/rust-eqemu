@@ -41,6 +41,8 @@ pub struct Model {
     pub chat: Vec<Chat>,
     /// OP_SimpleMessage / OP_FormattedMessage string ids seen
     pub messages: Vec<u32>,
+    /// OP_SpecialMesg texts seen
+    pub texts: Vec<String>,
     pub zone_short: String,
     pub zone_long: String,
     pub zone_points: Vec<ZonePoint>,
@@ -84,6 +86,8 @@ pub enum Event {
     Chat(Chat),
     /// OP_SimpleMessage / OP_FormattedMessage with this string id
     Message(u32),
+    /// OP_SpecialMesg: a server text message (color type, text), e.g. the answer to a GM command
+    Text(u32, String),
     Inventory {
         count: u32,
     },
@@ -213,6 +217,12 @@ impl Model {
                 if let Some(c) = wire::channel_message(d) {
                     self.chat.push(c.clone());
                     ev.push(Event::Chat(c));
+                }
+            }
+            ops::OP_SpecialMesg => {
+                if let Some((typ, text)) = wire::special_mesg(d) {
+                    self.texts.push(text.clone());
+                    ev.push(Event::Text(typ, text));
                 }
             }
             ops::OP_SimpleMessage | ops::OP_FormattedMessage => {

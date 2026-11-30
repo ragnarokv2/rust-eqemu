@@ -292,6 +292,18 @@ pub struct Chat {
     pub text: String,
 }
 
+/// OP_SpecialMesg (Client::Message): speak mode, journal mode, language, type, target, sender,
+/// location, text. Returns (chat color type, text).
+pub fn special_mesg(d: &[u8]) -> Option<(u32, String)> {
+    let mut c = Cur::new(d);
+    c.skip(3)?;
+    let typ = c.u32()?;
+    c.skip(4)?;
+    c.cstr()?;
+    c.skip(12)?;
+    Some((typ, c.cstr()?))
+}
+
 pub fn channel_message(d: &[u8]) -> Option<Chat> {
     let mut c = Cur::new(d);
     let sender = c.cstr()?;

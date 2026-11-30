@@ -22,7 +22,7 @@ fn usage(msg: &str) -> ! {
         "usage: eq-bot-run [--login HOST:PORT] --world HOST:PORT (--user U --pass P | --ls-id N --key K)\n\
          \x20      [--character NAME] [--server-id N] [--zone-host IP] [--allow-host IP]...\n\
          \x20      [--scenarios a,b,c] [--timeout SECS] [--allow-live-ports]\n\
-         scenarios: {}",
+         scenarios: {} (GM account also: gm_commands, player account: gm_refused)",
         scenario::ALL.join(",")
     );
     std::process::exit(2);

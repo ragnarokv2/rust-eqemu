@@ -38,6 +38,8 @@ const FULL: &[&str] = &[
     "rule_sets",
     "rule_values",
     "variables",
+    "command_settings",
+    "command_subsettings",
 ];
 /// empty copies: what the flows write or look up
 const EMPTY: &[&str] = &[
@@ -489,6 +491,79 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
     let report = eq_bot::scenario::report("test", &out);
     assert_eq!(report["ok"], true, "{report:#}");
     assert_eq!(out.len(), eq_bot::scenario::ALL.len());
+
+    // ---- GM commands: the player account is refused, a GM account (status 255) gets its answers
+    // the sub command settings are the upstream statics (the first load inserts them)
+    c.query_drop(format!("DELETE FROM {prefix}command_subsettings"))
+        .await
+        .unwrap();
+    // command_settings rows of the parents (command_init adds aliases only for commands that have a row)
+    // (and the upstream default levels of the commands the scenarios use, whatever the real table says)
+    for (cmd, access) in [
+        ("set", 50),
+        ("show", 50),
+        ("find", 50),
+        ("help", 0),
+        ("kill", 100),
+        ("repop", 100),
+        ("summonitem", 200),
+        ("npctypespawn", 10),
+        ("reload", 200),
+        ("zone", 50),
+    ] {
+        c.query_drop(format!(
+            "REPLACE INTO {prefix}command_settings (command, access, aliases) VALUES ('{cmd}', {access}, '')"
+        ))
+        .await
+        .unwrap();
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    for (set, user, pass, character) in [
+        (eq_bot::scenario::GM_REFUSED, "botuser", "botpass", name),
+        (eq_bot::scenario::GM, "gmuser", "gmpass", "Gmbot"),
+    ] {
+        let mut cfg = Config::new(world_udp);
+        cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
+        cfg.timeout = Duration::from_secs(20);
+        if character == "Gmbot" {
+            let mut maker = Bot::connect(cfg.clone()).await.expect("connect");
+            maker.login(user, pass).await.expect("login");
+            maker
+                .create_character(&CharSpec {
+                    name: character.into(),
+                    race: { combo.Race },
+                    class: { combo.Class },
+                    deity: { combo.Deity },
+                    start_zone: zid,
+                    gender: 0,
+                    stats: [b[0], b[1], b[2], b[3], b[4], b[5], b[6]],
+                })
+                .await
+                .expect("create the GM character");
+            drop(maker);
+            c.query_drop(format!(
+                "UPDATE {prefix}account SET status = 255 WHERE id =                  (SELECT account_id FROM {prefix}character_data WHERE name = '{character}')"
+            ))
+            .await
+            .unwrap();
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        let mut ctx = eq_bot::scenario::Ctx {
+            cfg,
+            auth: eq_bot::scenario::Auth::Login {
+                user: user.into(),
+                pass: pass.into(),
+            },
+            character: Some(character.into()),
+            bot: None,
+            chosen: String::new(),
+        };
+        let out = eq_bot::scenario::run(set, &mut ctx).await;
+        let report = eq_bot::scenario::report("test", &out);
+        assert_eq!(report["ok"], true, "{character}: {report:#}");
+        drop(ctx);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
 
     world_task.abort();
 }

@@ -26,6 +26,9 @@ pub mod death;
 pub mod doors;
 pub mod entity;
 pub mod eqtime;
+pub mod gmcmd;
+mod gmcmd_cmds;
+mod gmcmd_table;
 pub mod groups;
 pub mod hate_list;
 pub mod hooks;
@@ -159,6 +162,8 @@ pub struct Server {
     pub spells: Spells,
     /// WorldServer::oocmuted
     pub ooc_muted: bool,
+    /// the GM command list (gmcmd.rs)
+    pub gm_commands: gmcmd::Commands,
     pub udp_tx: Sender<(std::net::SocketAddr, Vec<u8>)>,
     pub udp_rx: Option<Receiver<(std::net::SocketAddr, Vec<u8>)>>,
     /// item data, the item serial numbers (inventory.rs)
@@ -207,6 +212,7 @@ impl Server {
             net: None,
             spells: Spells::default(),
             ooc_muted: false,
+            gm_commands: Default::default(),
             udp_tx,
             udp_rx: Some(udp_rx),
             items: inventory::Items::default(),

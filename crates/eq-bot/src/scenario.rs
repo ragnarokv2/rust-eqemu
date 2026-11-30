@@ -19,6 +19,11 @@ pub const ALL: &[&str] = &[
     "camp",
 ];
 
+/// With a GM account (status 255): the GM command answers. `gm_refused` is the same session on a
+/// player account: every command above the player status is refused.
+pub const GM: &[&str] = &["login", "zone_in", "sees_spawns", "gm_commands", "camp"];
+pub const GM_REFUSED: &[&str] = &["login", "zone_in", "gm_refused", "camp"];
+
 pub enum Auth {
     /// loginserver account
     Login { user: String, pass: String },
@@ -175,6 +180,8 @@ async fn run_one(name: &str, c: &mut Ctx) -> Result<String, BotError> {
             b.wait_until(|m| m.target == Some(id), t).await?;
             Ok(format!("targeted spawn {id}"))
         }
+        "gm_commands" => gm_commands(bot(c)?).await,
+        "gm_refused" => gm_refused(bot(c)?).await,
         "camp" => {
             let b = bot(c)?;
             b.camp(Duration::from_millis(500)).await?;
@@ -182,6 +189,133 @@ async fn run_one(name: &str, c: &mut Ctx) -> Result<String, BotError> {
         }
         other => Err(format!("unknown scenario {other:?}").into()),
     }
+}
+
+/// Say a command and wait for the server text that contains `expect`; returns that text.
+async fn gm_say(b: &Bot, cmd: &str, expect: &str) -> Result<String, BotError> {
+    let mut ev = b.events();
+    b.say(cmd);
+    let want = expect.to_lowercase();
+    let r = ev
+        .wait_for(
+            |e| matches!(e, Event::Text(_, t) if t.to_lowercase().contains(&want)),
+            Duration::from_secs(10),
+        )
+        .await;
+    match r {
+        Ok(Event::Text(_, t)) => Ok(t),
+        Ok(_) => unreachable!(),
+        Err(_) => {
+            let seen = b.with_model(|m| m.texts.iter().rev().take(5).cloned().collect::<Vec<_>>());
+            Err(format!("`{cmd}`: no answer containing {expect:?} (last texts: {seen:?})").into())
+        }
+    }
+}
+
+/// The first number after `marker` in `text` ("NPC 1234 | ..." -> 1234)
+fn number_after(text: &str, marker: &str) -> Option<u32> {
+    let rest = &text[text.find(marker)? + marker.len()..];
+    let digits: String = rest
+        .trim_start()
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
+}
+
+/// GM commands (zone/gm_commands): each one with the answer upstream gives.
+async fn gm_commands(b: &mut Bot) -> Result<String, BotError> {
+    gm_say(b, "#gm on", "You are now flagged as a GM.").await?;
+    // #level is an alias of #set level (command_subsettings): the rewrite is announced
+    gm_say(b, "#level 8", "is now located under #set").await?;
+    let stats = gm_say(b, "#showstats", "Level: 8").await?;
+    gm_say(b, "#heal", "to full Health").await?;
+    gm_say(b, "#invul on", "now invulnerable").await?;
+    gm_say(b, "#invul off", "now vulnerable").await?;
+    gm_say(
+        b,
+        "#hideme on",
+        "now invisible to players below a status level of 255",
+    )
+    .await?;
+    gm_say(
+        b,
+        "#hideme off",
+        "now visible to players below a status level of 255",
+    )
+    .await?;
+    gm_say(b, "#setxp exp 100", "now have 100 experience").await?;
+    gm_say(b, "#setaaxp aa 5", "now have 5 AA Experience").await?;
+    gm_say(b, "#spawn Testmob 1 5 0 100", "Name | Testmob").await?;
+    gm_say(b, "#time 12 30", "Setting world time to 12:30 PM").await?;
+    gm_say(b, "#weather 1", "Raindrops begin to fall").await?;
+    gm_say(b, "#weather 0", "The sky clears").await?;
+    gm_say(
+        b,
+        "#zone nosuchzone99",
+        "Could not find zone by short_name [nosuchzone99]",
+    )
+    .await?;
+    gm_say(b, "#reload rules", "Attempting to reload [Rules]").await?;
+    // find an NPC type and an item in the database, spawn the NPC, summon the item
+    let me = b.with_model(|m| m.me.id);
+    let name = b
+        .with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.is_npc)
+                .map(|s| s.info.name.clone())
+        })
+        .ok_or("no NPC to find")?;
+    let word: String = name
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .collect();
+    let found = gm_say(b, &format!("#findnpc {word}"), "NPC ").await?;
+    let npc_id = number_after(&found, "NPC ").ok_or("no NPC id in the #findnpc answer")?;
+    let before: Vec<u16> = b.with_model(|m| m.spawns.keys().copied().collect());
+    gm_say(
+        b,
+        &format!("#npctypespawn {npc_id}"),
+        &format!("({npc_id})"),
+    )
+    .await?;
+    b.wait_until(
+        |m| m.spawns.keys().any(|k| !before.contains(k) && *k != me),
+        Duration::from_secs(10),
+    )
+    .await?;
+    let spawned = b
+        .with_model(|m| m.spawns.keys().copied().find(|k| !before.contains(k)))
+        .ok_or("the spawned NPC never arrived")?;
+    b.target_id(spawned);
+    b.wait_until(|m| m.target == Some(spawned), Duration::from_secs(5))
+        .await?;
+    let item = gm_say(b, "#finditem a", " | ").await?;
+    let item_id = number_after(&item[item.rfind('(').unwrap_or(0)..], "(").ok_or("no item id")?;
+    gm_say(b, &format!("#summonitem {item_id}"), "You have summoned").await?;
+    gm_say(b, "#kill", "Killing").await?;
+    gm_say(b, "#repop", "repopping now").await?;
+    Ok(format!(
+        "{stats}; spawned npc type {npc_id} as {spawned}, summoned item {item_id}"
+    ))
+}
+
+/// A player account: the same commands are refused, #help works, unknown commands are unknown.
+async fn gm_refused(b: &mut Bot) -> Result<String, BotError> {
+    let refused = "Your status is not high enough to use this command.";
+    gm_say(b, "#kill", refused).await?;
+    gm_say(b, "#summonitem 1001", refused).await?;
+    gm_say(b, "#repop", refused).await?;
+    gm_say(b, "#level 5", refused).await?;
+    gm_say(b, "#help help", "1 Command listed").await?;
+    gm_say(
+        b,
+        "#nosuchcommand",
+        "Command '#nosuchcommand' not recognized.",
+    )
+    .await?;
+    Ok("refused #kill #summonitem #repop #level".into())
 }
 
 /// Run the named scenarios in order, stopping the chain at the first failure (later ones depend on

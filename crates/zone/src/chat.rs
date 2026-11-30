@@ -186,18 +186,14 @@ impl Server {
         message.truncate(4095);
         let capture = self.rules.b("Chat:AlwaysCaptureCommandText");
         let suppress = self.rules.b("Chat:SuppressCommandErrors");
-        let Some(c) = self.cl(id) else { return };
-        if capture && message.first() == Some(&b'#') {
-            // command_dispatch: GM commands are not ported, so every command is unknown
-            if !suppress {
-                let m = format!(
-                    "Command '{}' not recognized.",
-                    eq_db_repos::latin1_decode(&message)
-                );
-                c.message(chat::RED, &m);
-            }
+        if self.cl(id).is_none() {
             return;
         }
+        if capture && message.first() == Some(&b'#') {
+            self.command_not_found(id, &message, suppress).await;
+            return;
+        }
+        let Some(c) = self.cl(id) else { return };
         if capture && message.first() == Some(&b'^') {
             c.message(chat::RED, "Bots are disabled on this server.");
             return;
@@ -329,6 +325,9 @@ impl Server {
                     c.message(0, "Error: World server disconnected");
                 }
             }
+            CHAN_SAY if message.first() == Some(&b'#') => {
+                self.command_not_found(id, &message, suppress).await;
+            }
             CHAN_SAY => {
                 if !is_silent {
                     self.entity_channel_message(id, chan, language, lang_skill, &message);
@@ -363,6 +362,20 @@ impl Server {
                     c.message(0, &format!("Channel ({other}) not implemented"));
                 }
             }
+        }
+    }
+
+    /// command_dispatch, and the "not recognized" answer when it is no command
+    async fn command_not_found(&mut self, id: u16, message: &[u8], suppress: bool) {
+        if self.command_dispatch(id, message, false).await == -2
+            && !suppress
+            && let Some(c) = self.cl(id)
+        {
+            let m = format!(
+                "Command '{}' not recognized.",
+                eq_db_repos::latin1_decode(message)
+            );
+            c.message(chat::RED, &m);
         }
     }
 

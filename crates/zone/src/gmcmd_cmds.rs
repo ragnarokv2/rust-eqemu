@@ -1,0 +1,1667 @@
+//! The GM commands themselves (zone/gm_commands/*.cpp) on the dispatcher of gmcmd.rs: #zone, #goto,
+//! #summon, #kill, #damage, #depop, #depopzone, #repop, #summonitem, #giveitem, #npctypespawn,
+//! #spawn, #reload (rules, quests), and under #set: level, gm, invulnerable, hide_me, hp, hp_full,
+//! mana_full, endurance_full, skill, exp, aa_exp (aa only), time, weather; under #find: item,
+//! npctype, zone; under #show: stats, npc_stats, who.
+//!
+//! Not ported (the command answers that it is not ported yet): every other command, set/show/find
+//! sub command, #goto and #summon of a player in another zone (they go through the world server),
+//! #show zone_status (world), #worldshutdown (the Rust world has no shutdown order). Messages that carry a saylink are plain text here.
+
+use std::sync::Arc;
+
+use eq_formulas::Formulas;
+use eq_rof2::ops::OP_ClientUpdate;
+
+use crate::Server;
+use crate::client::ZoneMode;
+use crate::combat::mob_health;
+use crate::gmcmd::{Sep, commify, is_number, to_bool, to_float, to_int};
+use crate::item_data::ItemDataExt;
+use crate::npc::Npc;
+use crate::worldserver::chat::WHITE;
+
+/// SPELL_UNKNOWN
+const SPELL_UNKNOWN: u16 = 0xFFFF;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Tgt {
+    Client(u16),
+    Npc(u16),
+}
+
+impl Tgt {
+    fn id(self) -> u16 {
+        match self {
+            Tgt::Client(i) | Tgt::Npc(i) => i,
+        }
+    }
+}
+
+impl Server {
+    /// Client::GetTarget as a client or an NPC
+    fn gm_target(&self, id: u16) -> Option<Tgt> {
+        let t = self.entity.clients.get(&id)?.combat.target?;
+        if self.entity.clients.contains_key(&t) {
+            Some(Tgt::Client(t))
+        } else if self.npcs.npcs.contains_key(&t) {
+            Some(Tgt::Npc(t))
+        } else {
+            None
+        }
+    }
+
+    fn gm_name(&self, t: Tgt) -> String {
+        let n = match t {
+            Tgt::Client(i) => self.entity.clients.get(&i).map(|c| c.name.clone()),
+            Tgt::Npc(i) => self
+                .npcs
+                .npcs
+                .get(&i)
+                .map(|n| crate::chat::clean_mob_name(&n.name)),
+        };
+        eq_db_repos::latin1_decode(&n.unwrap_or_default())
+    }
+
+    /// Mob::GetTargetDescription (lower case "yourself" / "you" for the caller)
+    fn target_desc(&self, from: u16, t: Tgt, you: bool) -> String {
+        if t == Tgt::Client(from) {
+            return if you { "You" } else { "yourself" }.into();
+        }
+        format!("{} ({})", self.gm_name(t), t.id())
+    }
+
+    fn gm_msg(&mut self, id: u16, m: &str) {
+        if let Some(c) = self.cl(id) {
+            c.message(WHITE, m);
+        }
+    }
+
+    fn gm_position(&self, t: Tgt) -> [f32; 4] {
+        match t {
+            Tgt::Client(i) => self.entity.clients.get(&i).map_or([0.0; 4], |c| c.position),
+            Tgt::Npc(i) => self.npcs.npcs.get(&i).map_or([0.0; 4], |n| n.position),
+        }
+    }
+
+    fn gm_max_hp(&self, t: Tgt) -> i64 {
+        match t {
+            Tgt::Client(i) => self.entity.clients.get(&i).map_or(0, |c| c.vitals.max_hp),
+            Tgt::Npc(i) => self.npcs.npcs.get(&i).map_or(0, |n| n.max_hp),
+        }
+    }
+
+    /// Mob::SetHP and SendHPUpdate
+    fn gm_set_hp(&mut self, t: Tgt, hp: i64) {
+        match t {
+            Tgt::Client(i) => {
+                let Some(c) = self.entity.clients.get_mut(&i) else {
+                    return;
+                };
+                c.set_hp(hp);
+                let health = c.send_hp_update(true);
+                self.send_health_to_targeters(i, health);
+            }
+            Tgt::Npc(i) => {
+                let Some(n) = self.npcs.npcs.get_mut(&i) else {
+                    return;
+                };
+                n.current_hp = hp.min(n.max_hp);
+                let packet = mob_health(i, n.current_hp, n.max_hp);
+                for c in self
+                    .entity
+                    .clients
+                    .values_mut()
+                    .filter(|c| c.combat.target == Some(i))
+                {
+                    c.queue_connected(crate::vitals::mob_health_op(), packet.clone());
+                }
+            }
+        }
+    }
+
+    /// Mob::GMMove for an NPC: the new place and its position update
+    fn gm_move_npc(&mut self, nid: u16, to: [f32; 4]) {
+        let Some(n) = self.npcs.npcs.get_mut(&nid) else {
+            return;
+        };
+        n.position = to;
+        let p = crate::zone_npcs::npc_position_update(n);
+        self.entity
+            .queue_clients(None, false, OP_ClientUpdate, crate::pod::bytes(&p));
+    }
+
+    /// The command named by the C++ function, with the arguments of the line.
+    pub(crate) async fn run_command(&mut self, id: u16, func: &str, sep: &Sep) {
+        match func {
+            "command_help" => self.command_help(id, sep),
+            "command_zone" => self.cmd_zone(id, sep),
+            "command_goto" => self.cmd_goto(id, sep),
+            "command_summon" => self.cmd_summon(id, sep).await,
+            "command_kill" => self.cmd_kill(id, sep).await,
+            "command_damage" => self.cmd_damage(id, sep).await,
+            "command_depop" => self.cmd_depop(id, sep).await,
+            "command_depopzone" => {
+                let timers = sep.argnum > 0 && sep.is_number(1) && to_int(&sep.a(1)) != 0;
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "Zone depopped{}.",
+                        if timers {
+                            " and spawn timers started"
+                        } else {
+                            ""
+                        }
+                    ),
+                );
+                self.zone_depop(timers).await;
+            }
+            "command_repop" => {
+                let forced = sep.argnum > 0 && sep.a(1).eq_ignore_ascii_case("force");
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "Zone depopped, {}repopping now.",
+                        if forced { "forcefully " } else { "" }
+                    ),
+                );
+                self.zone_repop(forced).await;
+            }
+            "command_summonitem" => self.cmd_item(id, sep, false).await,
+            "command_giveitem" => self.cmd_item(id, sep, true).await,
+            "command_npctypespawn" => self.cmd_npctypespawn(id, sep).await,
+            "command_spawn" => self.cmd_spawn(id, sep).await,
+            "command_reload" => self.cmd_reload(id, sep).await,
+            "command_set" => self.cmd_parent(id, sep, "set").await,
+            "command_show" => self.cmd_parent(id, sep, "show").await,
+            "command_find" => self.cmd_parent(id, sep, "find").await,
+            _ => {
+                let name = sep.a(0);
+                self.gm_msg(id, &format!("The command {name} is not ported yet."));
+            }
+        }
+    }
+
+    /// command_set / command_show / command_find: the alias rewrite, then the sub command
+    async fn cmd_parent(&mut self, id: u16, sep: &Sep, parent: &str) {
+        use crate::gmcmd_table::{FIND_COMMANDS, SET_COMMANDS, SHOW_COMMANDS};
+        let table = match parent {
+            "set" => SET_COMMANDS,
+            "show" => SHOW_COMMANDS,
+            _ => FIND_COMMANDS,
+        };
+        if sep.argnum == 0 && parent == "find" {
+            for t in table {
+                self.gm_msg(id, &format!("Usage: #{parent} {}", t.1));
+            }
+            return;
+        }
+        let arg0 = sep.a(0).to_lowercase();
+        for (cmd, _usage, func, aliases) in table {
+            if aliases.iter().any(|a| !a.is_empty() && *a == arg0) {
+                let args: Vec<String> = (1..=sep.argnum).map(|i| sep.a(i)).collect();
+                let rewrite = format!("#{parent} {cmd} {}", args.join(" "));
+                self.send_gm_command(id, &rewrite, false).await;
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "{} is now located under #{parent}, using {rewrite}.",
+                        sep.a(0)
+                    ),
+                );
+                return;
+            }
+            if *cmd == sep.a(1).to_lowercase() {
+                self.run_sub(id, func, sep).await;
+                return;
+            }
+        }
+        self.gm_msg(
+            id,
+            &format!("Command not found. Usage: #{parent} [command]"),
+        );
+        for t in table {
+            self.gm_msg(id, &format!("Usage: #{parent} {}", t.1));
+        }
+    }
+
+    async fn run_sub(&mut self, id: u16, func: &str, sep: &Sep) {
+        match func {
+            "SetLevel" => self.set_level_cmd(id, sep),
+            "SetGM" => self.set_gm_cmd(id, sep),
+            "SetInvulnerable" => self.set_invul_cmd(id, sep).await,
+            "SetHideMe" => self.set_hide_me_cmd(id, sep).await,
+            "SetHP" => self.set_hp_cmd(id, sep),
+            "SetHPFull" => self.set_hp_full_cmd(id),
+            "SetManaFull" | "SetEnduranceFull" => self.set_full_cmd(id, func == "SetManaFull"),
+            "SetSkill" => self.set_skill_cmd(id, sep),
+            "SetEXP" => self.set_exp_cmd(id, sep),
+            "SetAAEXP" => self.set_aa_exp_cmd(id, sep),
+            "SetTime" => self.set_time_cmd(id, sep),
+            "SetWeather" => self.set_weather_cmd(id, sep),
+            "FindItem" => self.find_item(id, sep).await,
+            "FindNPCType" => self.find_npctype(id, sep).await,
+            "FindZone" => self.find_zone(id, sep),
+            "ShowStats" => self.show_stats(id, false),
+            "ShowNPCStats" => self.show_stats(id, true),
+            "ShowWho" => self.show_who(id, sep).await,
+            "ShowZoneStatus" => self.gm_msg(
+                id,
+                "#show zone_status needs the world server's zone list, which is not ported.",
+            ),
+            _ => {
+                let name = sep.a(1);
+                self.gm_msg(id, &format!("The sub command {name} is not ported yet."));
+            }
+        }
+    }
+
+    // ---- movement -----------------------------------------------------------------------
+
+    /// Client::MovePC / ProcessMovePC / ZonePC for the modes the commands use (ZoneSolicited,
+    /// ZoneToSafeCoords, GMSummon, GMHiddenSummon). Dragged corpses, traders, buyers, pets
+    /// following, sharding and the instance routing are not ported.
+    pub(crate) fn zone_pc(
+        &mut self,
+        id: u16,
+        zone_id: u32,
+        instance_id: u32,
+        to: [f32; 4],
+        ignore_restrictions: u8,
+        mode: ZoneMode,
+    ) {
+        let (cur_zone, cur_inst, version, safe) = match self.zone.as_ref() {
+            Some(z) => (z.zone_id, z.instance_id, z.instance_version, z.safe_points),
+            None => return,
+        };
+        let zone_id = if zone_id == 0 { cur_zone } else { zone_id };
+        if mode == ZoneMode::GMSummon {
+            self.gm_msg_yellow(id, "You have been summoned by a GM!");
+        }
+        let Some(row) = self
+            .store
+            .zone_with_fallback(&self.rules, zone_id, i32::from(version))
+        else {
+            self.gm_msg(id, "Invalid zone number specified");
+            return;
+        };
+        let same = zone_id == cur_zone && instance_id == cur_inst;
+        let heading_hint = row.safe_heading;
+        let _ = heading_hint;
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let mut to = to;
+        match mode {
+            ZoneMode::ZoneToSafeCoords => to = safe,
+            ZoneMode::GMSummon | ZoneMode::GMHiddenSummon => {
+                c.position = to;
+                c.zone_summon_location = to;
+                c.zonesummon_id = zone_id as u16;
+                c.zonesummon_ignorerestrictions = 1;
+            }
+            ZoneMode::ZoneSolicited => {
+                c.zone_summon_location = to;
+                c.zonesummon_id = zone_id as u16;
+                c.zonesummon_ignorerestrictions = ignore_restrictions;
+            }
+            _ => return,
+        }
+        c.zone_mode = mode;
+        // RequestClientZoneChange_Struct {zone_id u16, instance_id u16, y, x, z, heading, type u32}
+        let mut b = (zone_id as u16).to_le_bytes().to_vec();
+        b.extend((instance_id as u16).to_le_bytes());
+        for v in [to[1], to[0], to[2], to[3]] {
+            b.extend(v.to_le_bytes());
+        }
+        b.extend(1u32.to_le_bytes());
+        c.queue(eq_rof2::ops::OP_RequestClientZoneChange, b);
+        if same {
+            // the client does not send OP_ZoneChange for its own zone: forget the summon
+            c.zone_mode = ZoneMode::ZoneUnsolicited;
+            c.zone_summon_location = [0.0; 4];
+            c.zonesummon_id = 0;
+            c.zonesummon_ignorerestrictions = 0;
+        }
+    }
+
+    fn gm_msg_yellow(&mut self, id: u16, m: &str) {
+        if let Some(c) = self.cl(id) {
+            c.message(crate::worldserver::chat::YELLOW, m);
+        }
+    }
+
+    fn cmd_zone(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 {
+            self.gm_msg(id, "Usage: #zone [Zone ID|Zone Short Name] [X] [Y] [Z]");
+            return;
+        }
+        let input = sep.a(1);
+        let numeric = !input.is_empty()
+            && input
+                .trim_start_matches('-')
+                .bytes()
+                .all(|b| b.is_ascii_digit());
+        let zone_id;
+        if numeric {
+            zone_id = to_int(&input) as u32;
+            if zone_id != 0 && self.store.zone_name(zone_id).is_none() {
+                self.gm_msg(id, &format!("Could not find zone by id [{zone_id}]"));
+                return;
+            }
+        } else {
+            zone_id = self.store.zone_id(&input);
+            if zone_id == 0 {
+                self.gm_msg(id, &format!("Could not find zone by short_name [{input}]"));
+                return;
+            }
+        }
+        if numeric && zone_id == 0 {
+            self.gm_msg(id, "Sending you to the safe coordinates of this zone.");
+            self.zone_pc(id, 0, 0, [0.0; 4], 0, ZoneMode::ZoneToSafeCoords);
+            return;
+        }
+        let version = self.zone.as_ref().map_or(0, |z| z.instance_version);
+        let heading = self
+            .store
+            .zone_with_fallback(&self.rules, zone_id, 0)
+            .map_or(0.0, |z| z.safe_heading);
+        let _ = version;
+        let n = |i: usize| {
+            if sep.is_number(i) {
+                to_float(&sep.a(i))
+            } else {
+                0.0
+            }
+        };
+        let mode = if sep.is_number(2) {
+            ZoneMode::ZoneSolicited
+        } else {
+            ZoneMode::ZoneToSafeCoords
+        };
+        self.zone_pc(id, zone_id, 0, [n(2), n(3), n(4), heading], 0, mode);
+    }
+
+    fn cmd_goto(&mut self, id: u16, sep: &Sep) {
+        let args = sep.argnum;
+        let player = args > 0 && !sep.is_number(1);
+        let position = sep.is_number(1) && sep.is_number(2) && sep.is_number(3);
+        let target = if args == 0 { self.gm_target(id) } else { None };
+        if !player && !position && target.is_none() {
+            for l in [
+                "Usage: #goto [x y z] [h]",
+                "Usage: #goto [player_name]",
+                "Usage: #goto (Target required)",
+            ] {
+                self.gm_msg(id, l);
+            }
+            return;
+        }
+        let (zone, inst) = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+        if player {
+            let name = sep.a(1);
+            let found = self
+                .entity
+                .by_name(&eq_db_repos::latin1_encode(&name))
+                .or_else(|| self.client_by_name_ci(&name));
+            if let Some(t) = found {
+                let p = self.gm_position(Tgt::Client(t));
+                self.zone_pc(id, zone, inst, p, 0, ZoneMode::ZoneSolicited);
+                self.gm_msg(id, &format!("Going to player {name} in the same zone."));
+            } else {
+                self.gm_msg(id, &format!("Player {name} could not be found."));
+            }
+        } else if position {
+            let heading = if is_number(&sep.a(4)) {
+                to_float(&sep.a(4))
+            } else {
+                self.entity.clients.get(&id).map_or(0.0, |c| c.position[3])
+            };
+            let p = [
+                to_float(&sep.a(1)),
+                to_float(&sep.a(2)),
+                to_float(&sep.a(3)),
+                heading,
+            ];
+            self.zone_pc(id, zone, inst, p, 0, ZoneMode::ZoneSolicited);
+        } else if let Some(t) = target {
+            let p = self.gm_position(t);
+            self.zone_pc(id, zone, inst, p, 0, ZoneMode::ZoneSolicited);
+            let d = self.target_desc(id, t, false);
+            self.gm_msg(id, &format!("Going to {d} in the same zone."));
+        }
+    }
+
+    fn client_by_name_ci(&self, name: &str) -> Option<u16> {
+        self.entity
+            .clients
+            .iter()
+            .find(|(_, c)| eq_db_repos::latin1_decode(&c.name).eq_ignore_ascii_case(name))
+            .map(|(&i, _)| i)
+    }
+
+    async fn cmd_summon(&mut self, id: u16, sep: &Sep) {
+        let args = sep.argnum;
+        if args == 0 && self.gm_target(id).is_none() {
+            self.gm_msg(
+                id,
+                "Usage: #summon - Summon your target, if you have one, to your position",
+            );
+            self.gm_msg(
+                id,
+                "Usage: #summon [Character Name] - Summon a character by name to your position",
+            );
+            return;
+        }
+        let mut t = Some(Tgt::Client(id));
+        if args == 1 {
+            let name = sep.a(1);
+            let rows = self
+                .db
+                .raw(&format!(
+                    "SELECT `id` FROM `{}` WHERE `name` = '{}' LIMIT 1",
+                    self.db.t("character_data"),
+                    name.replace('\\', "\\\\").replace('\'', "''")
+                ))
+                .await;
+            if rows.is_empty() {
+                self.gm_msg(id, &format!("Character '{name}' does not exist."));
+                return;
+            }
+            match self.client_by_name_ci(&name) {
+                Some(s) => t = Some(Tgt::Client(s)),
+                None => {
+                    self.gm_msg(
+                        id,
+                        "Summoning a character in another zone goes through the world server and is not ported.",
+                    );
+                    return;
+                }
+            }
+        } else if let Some(x) = self.gm_target(id) {
+            t = Some(x);
+        }
+        let Some(t) = t else {
+            self.gm_msg(id, "You must have a target to summon.");
+            return;
+        };
+        if t == Tgt::Client(id) {
+            self.gm_msg(id, "You cannot summon yourself.");
+            return;
+        }
+        let me = self.gm_position(Tgt::Client(id));
+        let (zone, inst, long) = self.zone.as_ref().map_or((0, 0, String::new()), |z| {
+            (z.zone_id, z.instance_id, z.long_name.clone())
+        });
+        let d = self.target_desc(id, t, false);
+        self.gm_msg(
+            id,
+            &format!(
+                "Summoning {d} to {:.2}, {:.2}, {:.2} in {long} ({zone}).",
+                me[0], me[1], me[2]
+            ),
+        );
+        match t {
+            Tgt::Client(s) => {
+                let hidden = self.entity.clients.get(&id).is_some_and(|c| c.gm_hide_me);
+                let mode = if hidden {
+                    ZoneMode::GMHiddenSummon
+                } else {
+                    ZoneMode::GMSummon
+                };
+                self.zone_pc(s, zone, inst, me, 2, mode);
+            }
+            Tgt::Npc(n) => self.gm_move_npc(n, me),
+        }
+    }
+
+    // ---- combat -------------------------------------------------------------------------
+
+    async fn cmd_kill(&mut self, id: u16, sep: &Sep) {
+        if !sep.is_number(1) && self.gm_target(id).is_none() {
+            self.gm_msg(id, "#kill - Kills your target");
+            self.gm_msg(id, "#kill [entity_id] - Kills the entity ID you provided");
+            return;
+        }
+        let (t, by_id) = if sep.is_number(1) {
+            let e = to_int(&sep.a(1)) as u16;
+            let t = if self.entity.clients.contains_key(&e) {
+                Some(Tgt::Client(e))
+            } else if self.npcs.npcs.contains_key(&e) {
+                Some(Tgt::Npc(e))
+            } else {
+                None
+            };
+            (t, e)
+        } else {
+            (self.gm_target(id), 0)
+        };
+        let Some(t) = t else {
+            self.gm_msg(
+                id,
+                "You must have a target or supply an entity ID to use this command.",
+            );
+            return;
+        };
+        let my_status = self.entity.clients.get(&id).map_or(0, |c| c.admin);
+        if let Tgt::Client(i) = t
+            && self
+                .entity
+                .clients
+                .get(&i)
+                .is_some_and(|c| c.admin > my_status)
+        {
+            return;
+        }
+        if t != Tgt::Client(id) {
+            let d = self.target_desc(id, t, false);
+            self.gm_msg(
+                id,
+                &format!(
+                    "Killing {d}{}.",
+                    if by_id != 0 { " by entity id" } else { "" }
+                ),
+            );
+        }
+        // Mob::Kill: Death(this, 0, SPELL_UNKNOWN, HandtoHand) with no killer; a client's
+        // invulnerable flag does not stop it
+        if let Tgt::Client(i) = t
+            && let Some(c) = self.entity.clients.get_mut(&i)
+        {
+            c.gminvul = false;
+        }
+        let hp = match t {
+            Tgt::Client(i) => self.entity.clients.get(&i).map_or(0, |c| c.combat_hp()),
+            Tgt::Npc(i) => self.npcs.npcs.get(&i).map_or(0, |n| n.current_hp),
+        };
+        self.apply_spell_damage(0, t.id(), hp.max(0) + 20, SPELL_UNKNOWN, true)
+            .await;
+    }
+
+    async fn cmd_damage(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg(id, "Usage: #damage [Amount]");
+            return;
+        }
+        let Some(t) = self.gm_target(id) else {
+            self.gm_msg(id, "You must have a target to use #damage.");
+            return;
+        };
+        let amount = to_int(&sep.a(1));
+        self.apply_spell_damage(id, t.id(), amount, SPELL_UNKNOWN, false)
+            .await;
+    }
+
+    async fn cmd_depop(&mut self, id: u16, sep: &Sep) {
+        let Some(Tgt::Npc(n)) = self.gm_target(id) else {
+            self.gm_msg(id, "You must target an NPC to use this command.");
+            return;
+        };
+        let timer = sep.is_number(1) && to_int(&sep.a(1)) != 0;
+        let d = self.target_desc(id, Tgt::Npc(n), false);
+        self.gm_msg(
+            id,
+            &format!(
+                "Depopping {d}{}.",
+                if timer {
+                    " and starting their spawn timer"
+                } else {
+                    ""
+                }
+            ),
+        );
+        self.npc_depop(n, timer).await;
+    }
+
+    // ---- items --------------------------------------------------------------------------
+
+    /// #summonitem and #giveitem (they differ in who gets the item)
+    async fn cmd_item(&mut self, id: u16, sep: &Sep, give: bool) {
+        let to = if give {
+            match self.gm_target(id) {
+                Some(Tgt::Client(t)) => t,
+                _ => {
+                    self.gm_msg(id, "You must target a player to use this command.");
+                    return;
+                }
+            }
+        } else {
+            id
+        };
+        let usage = "Usage: #summonitem [item id | link] [charges] [augment_one_id] [augment_two_id] [augment_three_id] [augment_four_id] [augment_five_id] [augment_six_id] (Charges and augments are optional.)";
+        let usage = if give {
+            usage.replace("summonitem", "giveitem")
+        } else {
+            usage.into()
+        };
+        let mut augs = [0u32; 6];
+        let item_id;
+        let msg = &sep.msg;
+        let open = msg.iter().position(|&b| b == 0x12);
+        let close = msg.iter().rposition(|&b| b == 0x12);
+        // SAY_LINK_BODY_SIZE (RoF2): action(1) item(5) augments(6 * 5) ...
+        const BODY: usize = 56;
+        if let (Some(o), Some(cl)) = (open, close)
+            && o != cl
+            && msg.len() - o > BODY
+        {
+            let body = eq_db_repos::latin1_decode(&msg[o + 1..o + 1 + BODY]);
+            let hex = |from: usize| u32::from_str_radix(&body[from..from + 5], 16).unwrap_or(0);
+            item_id = hex(1);
+            for (i, a) in augs.iter_mut().enumerate() {
+                *a = hex(6 + i * 5);
+            }
+        } else if !sep.is_number(1) {
+            self.gm_msg(id, &usage);
+            return;
+        } else {
+            item_id = to_int(&sep.a(1)) as u32;
+        }
+        if item_id == 0 {
+            self.gm_msg(id, "Enter a valid item ID.");
+            return;
+        }
+        self.load_items(vec![item_id]).await;
+        let Some(item) = self.get_item(item_id) else {
+            self.gm_msg(id, &format!("Item ID {item_id} does not exist."));
+            return;
+        };
+        let status = self.entity.clients.get(&id).map_or(0, |c| c.admin);
+        if i16::from(item.MinStatus) > status {
+            self.gm_msg(
+                id,
+                &format!(
+                    "Insufficient status to summon this item, current status is {status}, required status is {}.",
+                    item.MinStatus
+                ),
+            );
+            return;
+        }
+        let mut charges = -1i16;
+        if sep.argnum >= 2 && sep.is_number(2) {
+            charges = to_int(&sep.a(2)) as i16;
+        }
+        for (i, aug) in augs.iter_mut().enumerate() {
+            if sep.argnum >= 3 + i && sep.is_number(3 + i) && !(i == 5 && sep.argnum != 8) {
+                *aug = to_int(&sep.a(3 + i)) as u32;
+            }
+        }
+        self.summon_item(
+            to,
+            item_id,
+            charges,
+            augs,
+            false,
+            crate::inventory_profile::invslot::slotCursor as u16,
+            (0, 0, 0),
+        )
+        .await;
+        let name = item.name();
+        if give {
+            let d = self.target_desc(id, Tgt::Client(to), false);
+            self.gm_msg(id, &format!("You have given {name} to {d}."));
+        } else {
+            self.gm_msg(id, &format!("You have summoned {name}."));
+        }
+    }
+
+    // ---- NPCs ---------------------------------------------------------------------------
+
+    async fn cmd_npctypespawn(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg(id, "Usage: #npctypespawn [NPC ID] [Faction ID]");
+            return;
+        }
+        let npc_id = to_int(&sep.a(1)) as u32;
+        let disable_last = self.rules.b("NPC:DisableLastNames");
+        let Some(z) = self.zone.as_mut() else { return };
+        let mut table = std::mem::take(&mut z.spawns.npctable);
+        let t = self
+            .db
+            .load_npc_types_data(&mut table, npc_id, None, disable_last)
+            .await;
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.npctable = table;
+        }
+        let Some(t) = t else {
+            self.gm_msg(id, &format!("NPC ID {npc_id} was not found."));
+            return;
+        };
+        let pos = self.gm_position(Tgt::Client(id));
+        let mut npc = Npc::new(Arc::clone(&t), 0, pos, None);
+        // the faction argument (SetNPCFactionID) is not ported
+        let faction = 0;
+        npc.guard_point = npc.position;
+        self.npc_add_loot_table(&mut npc).await;
+        let nid = self.add_npc(npc);
+        let name = self
+            .npcs
+            .npcs
+            .get(&nid)
+            .map(|n| eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&n.name)))
+            .unwrap_or_default();
+        self.gm_msg(
+            id,
+            &format!(
+                "Spawned {name} ({npc_id}){}.",
+                if faction != 0 {
+                    format!(" on the Faction ({faction})")
+                } else {
+                    String::new()
+                }
+            ),
+        );
+    }
+
+    /// #spawn: NPC::SpawnNPC. "-" for the gender picks 0 here (Mob::GetDefaultGender's race table
+    /// is not ported); the NPC keeps the HP argument (1 when it is missing).
+    async fn cmd_spawn(&mut self, id: u16, sep: &Sep) {
+        let usage = [
+            "Usage: #spawn [Name]",
+            "Optional Usage: #spawn [Name] [Race] [Level] [Texture] [Health] [Gender] [Class] [Primary Model] [Secondary Model] [Merchant ID] [Body Type]",
+            "Name Format: NPCFirstname_NPCLastname - All numbers in a name are stripped and \"_\" characters become a space.",
+            "Note: Using \"-\" for gender will autoselect the gender for the race. Using \"-\" for HP will use the calculated maximum HP.",
+        ];
+        if sep.argnum == 0 {
+            for l in usage {
+                self.gm_msg(id, l);
+            }
+            return;
+        }
+        if self.client_by_name_ci(&sep.a(1)).is_some() {
+            self.gm_msg(
+                id,
+                "You cannot spawn a mob with the same name as a character!",
+            );
+            return;
+        }
+        let a = Sep::new(sep.plus(1).as_bytes());
+        let num = |i: usize, default: i64| {
+            if a.is_number(i) {
+                to_int(&a.a(i))
+            } else {
+                default
+            }
+        };
+        let hp = to_int(&a.a(4));
+        let hp = if a.is_number(4) && hp > 0 && hp <= 2_100_000_000 {
+            hp
+        } else {
+            1
+        };
+        let t = crate::npc_types::NpcType {
+            name: a.a(0).chars().take(60).collect(),
+            current_hp: hp,
+            max_hp: hp,
+            race: num(1, 1) as u16,
+            gender: num(5, 0) as u8,
+            class_: num(6, 1) as u8,
+            deity: 1,
+            level: num(2, 1) as u8,
+            texture: num(3, 0) as u8,
+            runspeed: 1.25,
+            d_melee_texture1: num(7, 0) as u32,
+            d_melee_texture2: num(8, 0) as u32,
+            merchanttype: num(9, 0) as u32,
+            bodytype: num(10, 0) as u8,
+            ..Default::default()
+        };
+        let pos = self.gm_position(Tgt::Client(id));
+        let mut npc = Npc::new(Arc::new(t), 0, pos, None);
+        npc.guard_point = npc.position;
+        let nid = self.add_npc(npc);
+        let Some(n) = self.npcs.npcs.get(&nid) else {
+            return;
+        };
+        let lines = [
+            format!("Name | {}", eq_db_repos::latin1_decode(&n.name)),
+            format!("Level | {}", n.level),
+            format!("Health | {}", n.max_hp),
+            format!("Race | {}", n.race),
+            format!("Class | {}", n.class_),
+            format!("Gender | {}", n.gender),
+            format!("Texture | {}", n.texture),
+        ];
+        for l in lines {
+            self.gm_msg(id, &l);
+        }
+    }
+
+    fn set_aa_exp_cmd(&mut self, id: u16, sep: &Sep) {
+        let usage = "Usage: #set aa_exp [aa|group|raid] [Amount]";
+        if sep.argnum < 3 || !sep.is_number(3) {
+            self.gm_msg(id, usage);
+            return;
+        }
+        let t = match self.gm_target(id) {
+            Some(Tgt::Client(t)) => t,
+            _ => id,
+        };
+        let kind = sep.a(2).to_lowercase();
+        if !["aa", "group", "raid"].contains(&kind.as_str()) {
+            self.gm_msg(id, usage);
+            return;
+        }
+        let amount = to_int(&sep.a(3)) as u32;
+        let group = match kind.as_str() {
+            "aa" => {
+                if let Some(c) = self.entity.clients.get_mut(&t) {
+                    c.pp.expAA = amount;
+                }
+                ""
+            }
+            // leadership experience is not ported
+            "group" => "Group ",
+            _ => "Raid ",
+        };
+        let d = self.target_desc(id, Tgt::Client(t), true);
+        self.gm_msg(
+            id,
+            &format!(
+                "{d} now {} {} {group}AA Experience.",
+                if t == id { "have" } else { "has" },
+                commify(i64::from(amount))
+            ),
+        );
+    }
+
+    // ---- reload -------------------------------------------------------------------------
+
+    /// #reload rules / quests (and #rq). The C++ sends the request to the world server, which
+    /// answers every zone (or this one); here this zone reloads at once.
+    async fn cmd_reload(&mut self, id: u16, sep: &Sep) {
+        let arg0 = sep.a(0);
+        let what = if arg0.contains("#rq") {
+            "quest".to_string()
+        } else {
+            sep.a(1).to_lowercase()
+        };
+        let global = sep.a(2) == "global";
+        let how = |g: bool| if g { "globally" } else { "locally" };
+        match what.as_str() {
+            "rules" => {
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "Attempting to reload [Rules] {} from command [#reload rules]",
+                        how(global)
+                    ),
+                );
+                self.load_rules("default", true).await;
+            }
+            "quest" | "quests" => {
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "Attempting to reload [Quests] {} from command [#reload quest]",
+                        how(global)
+                    ),
+                );
+                self.quests_stop();
+                self.quests_start();
+            }
+            _ => {
+                for l in [
+                    "Usage: #reload [rules|quests]",
+                    "Other reload types are not ported.",
+                ] {
+                    self.gm_msg(id, l);
+                }
+            }
+        }
+    }
+
+    // ---- #set ---------------------------------------------------------------------------
+
+    fn set_level_cmd(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 || !sep.is_number(2) {
+            self.gm_msg(id, "Usage: #set level [Level]");
+            return;
+        }
+        let t = self.gm_target(id).unwrap_or(Tgt::Client(id));
+        let level = to_int(&sep.a(2)) as u8;
+        let status = self.entity.clients.get(&id).map_or(0, |c| c.admin);
+        if t != Tgt::Client(id)
+            && i64::from(status) < self.rules.i("GM:MinStatusToLevelTarget") as i64
+        {
+            self.gm_msg(
+                id,
+                "Your status is not high enough to change another person's level.",
+            );
+            return;
+        }
+        match t {
+            Tgt::Client(i) => self.client_set_level(i, level),
+            Tgt::Npc(i) => {
+                if let Some(n) = self.npcs.npcs.get_mut(&i) {
+                    n.level = level;
+                }
+            }
+        }
+    }
+
+    /// Client::SetLevel(level, command = true), the skill caps and the who-level appearance
+    pub(crate) fn client_set_level(&mut self, i: u16, level: u8) {
+        let Some(c) = self.entity.clients.get_mut(&i) else {
+            return;
+        };
+        let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+        let r = &self.rules.formula;
+        let exp_for = |l: u16| eq_formulas::Vanilla.exp_for_level(&m, r, l);
+        let out = c.set_level(level, true, exp_for, &self.combat_data, &self.rules);
+        let (class, lvl) = (c.class_, c.level);
+        let mut skills = c.pp.skills;
+        for (s, v) in skills
+            .iter_mut()
+            .enumerate()
+            .take(crate::zonedb::MAX_PP_SKILL)
+        {
+            let max = u32::from(self.combat_data.cap(class, lvl, s));
+            *v = (*v).min(max);
+        }
+        c.pp.skills = skills;
+        for (typ, v) in out {
+            self.send_appearance(
+                i,
+                typ,
+                u32::from_le_bytes(v[..4].try_into().unwrap_or([0; 4])),
+                false,
+            );
+        }
+    }
+
+    fn set_gm_cmd(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 {
+            self.gm_msg(id, "Usage: #set gm [on|off]");
+            return;
+        }
+        let t = match self.gm_target(id) {
+            Some(Tgt::Client(t)) => t,
+            _ => id,
+        };
+        let flag = to_bool(&sep.a(2));
+        let Some(c) = self.entity.clients.get_mut(&t) else {
+            return;
+        };
+        c.pp.gm = u8::from(flag);
+        c.items.inv.set_gm_inventory(flag);
+        c.message(
+            WHITE,
+            &format!(
+                "You are {} flagged as a GM.",
+                if flag { "now" } else { "no longer" }
+            ),
+        );
+        // AppearanceType::GM = 14
+        self.send_appearance(t, 14, u32::from(flag), true);
+        if t != id {
+            let d = self.target_desc(id, Tgt::Client(t), false);
+            self.gm_msg(
+                id,
+                &format!(
+                    "{d} is {} flagged as a GM.",
+                    if flag { "now" } else { "no longer" }
+                ),
+            );
+        }
+    }
+
+    async fn set_invul_cmd(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 {
+            self.gm_msg(id, "Usage: #set invulnerable [on|off]");
+            return;
+        }
+        let t = match self.gm_target(id) {
+            Some(Tgt::Client(t)) => t,
+            _ => id,
+        };
+        let flag = to_bool(&sep.a(2));
+        let Some(c) = self.entity.clients.get_mut(&t) else {
+            return;
+        };
+        c.gminvul = flag;
+        let account = c.account_id;
+        let _ = self
+            .db
+            .raw_ok(&format!(
+                "UPDATE `{}` SET `invulnerable` = {} WHERE `id` = {account}",
+                self.db.t("account"),
+                u8::from(flag)
+            ))
+            .await;
+        let d = self.target_desc(id, Tgt::Client(t), true);
+        self.gm_msg(
+            id,
+            &format!(
+                "{d} {} now {}vulnerable.",
+                if t == id { "are" } else { "is" },
+                if flag { "in" } else { "" }
+            ),
+        );
+    }
+
+    async fn set_hide_me_cmd(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 {
+            self.gm_msg(id, "Usage: #set hide_me [on|off]");
+            return;
+        }
+        let gm = self.entity.clients.get(&id).is_some_and(|c| c.pp.gm != 0);
+        let t = match self.gm_target(id) {
+            Some(Tgt::Client(t)) if gm => t,
+            _ => id,
+        };
+        let flag = to_bool(&sep.a(2));
+        let Some(c) = self.entity.clients.get_mut(&t) else {
+            return;
+        };
+        c.gm_hide_me = flag;
+        c.tellsoff = flag && self.rules.b("Command:HideMeCommandDisablesTells");
+        let (account, admin) = (c.account_id, c.admin);
+        let _ = self
+            .db
+            .raw_ok(&format!(
+                "UPDATE `{}` SET `hideme` = {} WHERE `id` = {account}",
+                self.db.t("account"),
+                u8::from(flag)
+            ))
+            .await;
+        // players below this status lose sight of the client (or get it back)
+        if flag {
+            let ds = eq_rof2::structs::emu::DeleteSpawn_Struct {
+                spawn_id: u32::from(t),
+                Decay: 0,
+            };
+            for (&cid, o) in self.entity.clients.iter_mut() {
+                if cid != t && o.admin < admin {
+                    o.queue_connected(
+                        eq_rof2::ops::OP_DeleteSpawn,
+                        eq_rof2::pod::bytes(&ds).to_vec(),
+                    );
+                }
+            }
+        }
+        let d = self.target_desc(id, Tgt::Client(t), true);
+        self.gm_msg(
+            id,
+            &format!(
+                "{d} {} now {}visible to players below a status level of {admin}.",
+                if t == id { "are" } else { "is" },
+                if flag { "in" } else { "" }
+            ),
+        );
+    }
+
+    fn set_hp_cmd(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 || !sep.is_number(2) {
+            self.gm_msg(id, "Usage: #set hp [Amount]");
+            return;
+        }
+        let t = self.gm_target(id).unwrap_or(Tgt::Client(id));
+        let hp = to_int(&sep.a(2)).min(self.gm_max_hp(t));
+        self.gm_set_hp(t, hp);
+        let d = self.target_desc(id, t, false);
+        self.gm_msg(id, &format!("Set {d} to {} Health.", commify(hp)));
+    }
+
+    fn set_hp_full_cmd(&mut self, id: u16) {
+        let t = self.gm_target(id).unwrap_or(Tgt::Client(id));
+        let max = self.gm_max_hp(t);
+        self.gm_set_hp(t, max);
+        let d = self.target_desc(id, t, false);
+        self.gm_msg(id, &format!("Set {d} to full Health ({}).", commify(max)));
+    }
+
+    /// #set mana_full / endurance_full
+    fn set_full_cmd(&mut self, id: u16, mana: bool) {
+        let t = match self.gm_target(id) {
+            Some(Tgt::Client(t)) => t,
+            _ => id,
+        };
+        let Some(c) = self.entity.clients.get_mut(&t) else {
+            return;
+        };
+        let max = if mana {
+            c.vitals.max_mana
+        } else {
+            c.vitals.max_end
+        };
+        if mana {
+            c.set_mana(max);
+        } else {
+            c.set_endurance(max);
+        }
+        let d = self.target_desc(id, Tgt::Client(t), true);
+        self.gm_msg(
+            id,
+            &format!(
+                "{d} {} full {}.",
+                if t == id { "now have" } else { "now has" },
+                if mana { "Mana" } else { "Endurance" }
+            ),
+        );
+    }
+
+    fn set_skill_cmd(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 3 || !sep.is_number(2) || !sep.is_number(3) {
+            self.gm_msg(id, "Usage: #set skill [Skill ID] [Skill Value]");
+            return;
+        }
+        let t = match self.gm_target(id) {
+            Some(Tgt::Client(t)) => t,
+            _ => id,
+        };
+        let (skill, value) = (to_int(&sep.a(2)), to_int(&sep.a(3)) as u16);
+        // HIGHEST_SKILL
+        const HIGHEST_SKILL: i64 = 77;
+        if !(0..=HIGHEST_SKILL).contains(&skill) {
+            self.gm_msg(id, "Usage: #set skill [Skill ID] [Skill Value]");
+            self.gm_msg(id, &format!("Skill ID: 0 to {HIGHEST_SKILL}"));
+            return;
+        }
+        let Some(c) = self.entity.clients.get_mut(&t) else {
+            return;
+        };
+        let max = self.combat_data.cap(c.class_, c.level, skill as usize);
+        let value = value.min(max);
+        c.pp.skills[skill as usize] = value as _;
+        // OP_SkillUpdate {skill_id u32, value u32}
+        let mut b = (skill as u32).to_le_bytes().to_vec();
+        b.extend(u32::from(value).to_le_bytes());
+        c.queue(eq_rof2::ops::OP_SkillUpdate, b);
+        if t != id {
+            let d = self.target_desc(id, Tgt::Client(t), false);
+            self.gm_msg(id, &format!("Set skill {skill} to {value} for {d}."));
+        }
+    }
+
+    fn set_exp_cmd(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 3 || !sep.is_number(3) {
+            self.gm_msg(id, "Usage: #set exp [aa|exp] [Amount]");
+            return;
+        }
+        let t = match self.gm_target(id) {
+            Some(Tgt::Client(t)) => t,
+            _ => id,
+        };
+        let kind = sep.a(2).to_lowercase();
+        let (is_aa, is_exp) = (kind == "aa", kind == "exp");
+        if !is_aa && !is_exp {
+            self.gm_msg(id, "Usage: #set exp [aa|exp] [Amount]");
+            return;
+        }
+        let amount = to_int(&sep.a(3)) as u32;
+        if is_aa {
+            if let Some(c) = self.entity.clients.get_mut(&t) {
+                c.pp.expAA = amount;
+            }
+        } else {
+            self.client_set_exp(t, amount);
+        }
+        let d = self.target_desc(id, Tgt::Client(t), true);
+        self.gm_msg(
+            id,
+            &format!(
+                "{d} now {} {} {}experience.",
+                if t == id { "have" } else { "has" },
+                commify(i64::from(amount)),
+                if is_aa { "AA " } else { "" }
+            ),
+        );
+    }
+
+    /// Client::SetEXP(set_exp, same AA): the level the experience is worth
+    pub(crate) fn client_set_exp(&mut self, t: u16, set_exp: u32) {
+        let Some(c) = self.entity.clients.get_mut(&t) else {
+            return;
+        };
+        let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+        let r = &self.rules.formula;
+        let exp_for = |l: u16| eq_formulas::Vanilla.exp_for_level(&m, r, l);
+        let mut set_exp = set_exp;
+        let mut check = u16::from(c.level) + 1;
+        while set_exp >= exp_for(check) {
+            check += 1;
+            if check > 127 {
+                check = 127;
+                break;
+            }
+        }
+        while set_exp < exp_for(check - 1) {
+            check -= 1;
+            if check < 2 {
+                check = 2;
+                break;
+            }
+        }
+        check -= 1;
+        let mut max_level = self.rules.i("Character:MaxExpLevel") as u8 as u16 + 1;
+        if max_level <= 1 {
+            max_level = self.rules.i("Character:MaxLevel") as u8 as u16 + 1;
+        }
+        if check > max_level {
+            check = max_level;
+            set_exp = exp_for(max_level);
+        }
+        c.pp.exp = set_exp;
+        if u16::from(c.level) != check && check < max_level {
+            c.set_level(check as u8, false, exp_for, &self.combat_data, &self.rules);
+        }
+    }
+
+    fn set_time_cmd(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 || !sep.is_number(2) {
+            self.gm_msg(id, "Usage: #set time [Hour] [Minute]");
+            let tod = self
+                .zone
+                .as_ref()
+                .and_then(|z| z.zone_time.get_current_eq_time_of_day(crate::unix_now()));
+            if let Some(t) = tod {
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "It is currently {}.",
+                        zone_time_string(t.hour.saturating_sub(1), t.minute)
+                    ),
+                );
+            }
+            return;
+        }
+        let hours = (to_int(&sep.a(2)).clamp(0, 24)) as u8;
+        let minutes = if sep.is_number(3) {
+            to_int(&sep.a(3)).clamp(0, 59) as u8
+        } else {
+            0
+        };
+        self.gm_msg(
+            id,
+            &format!(
+                "Setting world time to {}.",
+                zone_time_string(hours, minutes)
+            ),
+        );
+        self.zone_set_time(hours, minutes);
+    }
+
+    fn set_weather_cmd(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 || !sep.is_number(2) {
+            self.gm_msg(id, "Usage: #weather [0|1|2] - [Off|Rain|Snow]");
+            self.gm_msg(
+                id,
+                "Usage: #weather 3 [Type] [Intensity] - Manually set weather type and intensity",
+            );
+            return;
+        }
+        let Some(z) = self.zone.as_mut() else { return };
+        // WeatherTypes: None 0, Raining 1, Snowing 2
+        let mut p = [0u8; 8];
+        let msg;
+        if sep.argnum == 2 {
+            let w = to_int(&sep.a(2)) as u8;
+            let (m, intensity) = match w {
+                2 => ("Snowflakes begin to fall from the sky.", 2),
+                1 => ("Raindrops begin to fall from the sky.", 1),
+                _ => ("The sky clears.", 0),
+            };
+            z.zone_weather = if w == 1 || w == 2 { w } else { 0 };
+            if w == 2 {
+                p[0] = 2;
+            }
+            if z.zone_weather != 0 {
+                p[4] = intensity;
+            }
+            msg = m.to_string();
+        } else if sep.argnum == 4 {
+            let command = to_int(&sep.a(2)) as u8;
+            if z.zone_weather == 0 {
+                let (w, intensity, m);
+                if command > 2 {
+                    w = to_int(&sep.a(3)) as u8;
+                    intensity = to_int(&sep.a(4)) as u8;
+                    m = format!("Sending weather type {w} with an intensity of {intensity}.");
+                } else if command == 2 {
+                    (w, intensity, m) =
+                        (2, 2, "Snowflakes begin to fall from the sky.".to_string());
+                } else if command == 1 {
+                    (w, intensity, m) = (1, 1, "Raindrops begin to fall from the sky.".to_string());
+                } else {
+                    (w, intensity, m) = (0, 0, String::new());
+                }
+                z.zone_weather = w;
+                if w != 1 {
+                    p[0] = w;
+                }
+                p[4] = intensity;
+                msg = m;
+            } else {
+                let m = match z.zone_weather {
+                    2 => {
+                        p[0] = 1;
+                        "The sky clears as the snow stops falling."
+                    }
+                    1 => "The sky clears as the rain ceases to fall.",
+                    _ => "The sky clears.",
+                };
+                z.zone_weather = 0;
+                msg = m.to_string();
+            }
+        } else {
+            return;
+        }
+        self.gm_msg(id, &msg);
+        self.queue_clients_weather(&p);
+    }
+
+    // ---- #find --------------------------------------------------------------------------
+
+    async fn find_item(&mut self, id: u16, sep: &Sep) {
+        let items = self.db.t("items");
+        if sep.is_number(2) {
+            let item_id = to_int(&sep.a(2)) as u32;
+            self.load_items(vec![item_id]).await;
+            match self.get_item(item_id) {
+                Some(i) => {
+                    let name = i.name();
+                    self.gm_msg(id, &format!("X | {name} ({item_id})"));
+                }
+                None => self.gm_msg(id, &format!("Item ID {item_id} not found")),
+            }
+            return;
+        }
+        let crit = sep.plus(2).to_lowercase();
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT `id`, `name` FROM `{items}` WHERE LOWER(`name`) LIKE '%{}%' ORDER BY id ASC LIMIT 50",
+                escape(&crit)
+            ))
+            .await;
+        if rows.is_empty() {
+            self.gm_msg(
+                id,
+                &format!("No items were found matching '{}'.", sep.plus(2)),
+            );
+            return;
+        }
+        let cell =
+            |c: &Option<Vec<u8>>| eq_db_repos::latin1_decode(c.as_deref().unwrap_or_default());
+        for r in &rows {
+            self.gm_msg(id, &format!("X | {} ({})", cell(&r[1]), cell(&r[0])));
+        }
+        if rows.len() == 50 {
+            self.gm_msg(
+                id,
+                &format!("50 Items found matching '{}', max reached.", sep.plus(2)),
+            );
+        } else {
+            self.gm_msg(
+                id,
+                &format!(
+                    "{} Item{} found matching '{}'.",
+                    rows.len(),
+                    if rows.len() != 1 { "s" } else { "" },
+                    sep.plus(2)
+                ),
+            );
+        }
+    }
+
+    async fn find_npctype(&mut self, id: u16, sep: &Sep) {
+        let crit = sep.plus(2);
+        let filter = if sep.is_number(2) {
+            format!("id = {}", to_int(&sep.a(2)) as u32)
+        } else {
+            format!("`name` LIKE '%{}%'", escape(&crit))
+        };
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT `id`, `name` FROM `{}` WHERE {filter} ORDER BY `id` ASC LIMIT 50",
+                self.db.t("npc_types")
+            ))
+            .await;
+        if rows.is_empty() {
+            self.gm_msg(id, &format!("No NPCs matching '{crit}' were found."));
+            return;
+        }
+        let can_spawn = self
+            .gm_commands
+            .status_of("npctypespawn")
+            .is_some_and(|s| self.entity.clients.get(&id).is_some_and(|c| c.admin >= s));
+        let cell =
+            |c: &Option<Vec<u8>>| eq_db_repos::latin1_decode(c.as_deref().unwrap_or_default());
+        for r in &rows {
+            let spawn = if can_spawn { " | Spawn" } else { "" };
+            self.gm_msg(id, &format!("NPC {} | {}{spawn}", cell(&r[0]), cell(&r[1])));
+        }
+        if rows.len() == 50 {
+            self.gm_msg(
+                id,
+                &format!("50 NPCs found matching '{crit}', max reached."),
+            );
+        } else {
+            self.gm_msg(
+                id,
+                &format!(
+                    "{} NPC{} found matching '{crit}'.",
+                    rows.len(),
+                    if rows.len() != 1 { "s" } else { "" }
+                ),
+            );
+        }
+    }
+
+    fn find_zone(&mut self, id: u16, sep: &Sep) {
+        let crit = sep.plus(2).to_lowercase();
+        let mut lines = vec![];
+        for z in &self.store.zones {
+            let hit = if sep.is_number(2) {
+                i64::from(z.zoneidnumber) == to_int(&sep.a(2))
+            } else {
+                z.short_name.to_lowercase().contains(&crit)
+                    || z.long_name.to_lowercase().contains(&crit)
+            };
+            if hit && z.version == 0 {
+                lines.push(format!(
+                    "{} | {} ({})",
+                    z.zoneidnumber, z.long_name, z.short_name
+                ));
+            }
+        }
+        lines.truncate(50);
+        if lines.is_empty() {
+            self.gm_msg(
+                id,
+                &format!("No zones were found matching '{}'.", sep.plus(2)),
+            );
+            return;
+        }
+        let n = lines.len();
+        for l in lines {
+            self.gm_msg(id, &l);
+        }
+        self.gm_msg(
+            id,
+            &format!(
+                "{n} Zone{} found matching '{}'.",
+                if n != 1 { "s" } else { "" },
+                sep.plus(2)
+            ),
+        );
+    }
+
+    // ---- #show --------------------------------------------------------------------------
+
+    /// #show stats / npc_stats: a short form of Mob::ShowStats
+    fn show_stats(&mut self, id: u16, npc_only: bool) {
+        let t = self.gm_target(id);
+        let t = match (t, npc_only) {
+            (Some(Tgt::Npc(n)), _) => Tgt::Npc(n),
+            (_, true) => {
+                self.gm_msg(id, "You must target an NPC to use this command.");
+                return;
+            }
+            (Some(x), false) => x,
+            (None, false) => Tgt::Client(id),
+        };
+        let lines = match t {
+            Tgt::Npc(i) => {
+                let Some(n) = self.npcs.npcs.get(&i) else {
+                    return;
+                };
+                vec![
+                    format!(
+                        "NPC | {} | ID: {} | NPC Type ID: {}",
+                        eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&n.name)),
+                        i,
+                        n.npc_type.npc_id
+                    ),
+                    format!(
+                        "Level: {} | Class: {} | Race: {} | Gender: {} | Body Type: {}",
+                        n.level, n.class_, n.race, n.gender, n.bodytype
+                    ),
+                    format!("Health: {} / {}", commify(n.current_hp), commify(n.max_hp)),
+                    format!(
+                        "Location: {:.2}, {:.2}, {:.2} | Heading: {:.2}",
+                        n.position[0], n.position[1], n.position[2], n.position[3]
+                    ),
+                ]
+            }
+            Tgt::Client(i) => {
+                let Some(c) = self.entity.clients.get(&i) else {
+                    return;
+                };
+                vec![
+                    format!(
+                        "Client | {} | ID: {}",
+                        eq_db_repos::latin1_decode(&c.name),
+                        i
+                    ),
+                    format!(
+                        "Level: {} | Class: {} | Race: {} | Gender: {}",
+                        c.level, c.class_, c.race, c.gender
+                    ),
+                    format!(
+                        "Health: {} / {} | Mana: {} / {} | Endurance: {} / {}",
+                        commify(c.combat_hp()),
+                        commify(c.vitals.max_hp),
+                        commify(c.vitals.mana),
+                        commify(c.vitals.max_mana),
+                        commify(c.vitals.endurance),
+                        commify(c.vitals.max_end)
+                    ),
+                    format!(
+                        "Location: {:.2}, {:.2}, {:.2} | Heading: {:.2}",
+                        c.position[0], c.position[1], c.position[2], c.position[3]
+                    ),
+                ]
+            }
+        };
+        for l in lines {
+            self.gm_msg(id, &l);
+        }
+    }
+
+    /// #show who: characters that logged in during the last 10 minutes (no saylinks)
+    async fn show_who(&mut self, id: u16, sep: &Sep) {
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT cd.name, cd.zone_id, cd.level, cd.race, cd.class, \
+                 COALESCE((SELECT a.status FROM `{a}` a WHERE a.id = cd.account_id LIMIT 1), 0) \
+                 FROM `{cd}` cd WHERE cd.last_login > (UNIX_TIMESTAMP() - 600) ORDER BY cd.name",
+                a = self.db.t("account"),
+                cd = self.db.t("character_data")
+            ))
+            .await;
+        if rows.is_empty() {
+            return;
+        }
+        let crit = sep.a(2).to_lowercase();
+        let cell =
+            |c: &Option<Vec<u8>>| eq_db_repos::latin1_decode(c.as_deref().unwrap_or_default());
+        self.gm_msg(id, "Players in EverQuest:");
+        self.gm_msg(id, "------------------------------");
+        let mut found = 0;
+        for r in &rows {
+            let zone = self
+                .store
+                .zone_name(to_int(&cell(&r[1])) as u32)
+                .unwrap_or("unknown")
+                .to_string();
+            let name = cell(&r[0]);
+            if !crit.is_empty()
+                && !name.to_lowercase().contains(&crit)
+                && !zone.to_lowercase().contains(&crit)
+            {
+                continue;
+            }
+            let status = to_int(&cell(&r[5]));
+            self.gm_msg(
+                id,
+                &format!(
+                    "{}[{} {}] {name} ({}) zone: {zone}",
+                    if status != 0 {
+                        format!("* {status} * ")
+                    } else {
+                        String::new()
+                    },
+                    cell(&r[2]),
+                    cell(&r[4]),
+                    cell(&r[3])
+                ),
+            );
+            found += 1;
+        }
+        self.gm_msg(
+            id,
+            &format!(
+                "{found} {}{}.",
+                if found == 1 { "player" } else { "players" },
+                if crit.is_empty() {
+                    String::new()
+                } else {
+                    format!(" matching '{crit}'")
+                }
+            ),
+        );
+    }
+}
+
+impl Server {
+    /// Zone::SetTime(hour, minute, update_world = false): this zone keeps the time itself
+    /// ("localized") and its clients get it at once. The C++ sends it to the world server, which
+    /// sets it for every zone (ServerOP_SetWorldTime); that is not ported.
+    fn zone_set_time(&mut self, hour: u8, minute: u8) {
+        let Some(z) = self.zone.as_mut() else { return };
+        let now = crate::unix_now();
+        let Some(mut t) = z.zone_time.get_current_eq_time_of_day(now) else {
+            return;
+        };
+        t.minute = minute;
+        t.hour = hour + 1;
+        z.zone_time.set_current_eq_time_of_day(t, now);
+        z.is_zone_time_localized = true;
+        if let Some(t) = z.zone_time.get_current_eq_time_of_day(now) {
+            self.queue_clients_time_of_day(&t);
+        }
+    }
+}
+
+/// Strings::ZoneTime(hour, minute)
+fn zone_time_string(hour: u8, minute: u8) -> String {
+    let (h, am) = match hour {
+        0 | 24 => (12, "AM"),
+        1..=11 => (hour, "AM"),
+        12 => (12, "PM"),
+        _ => (hour - 12, "PM"),
+    };
+    format!("{h}:{minute:02} {am}")
+}
+
+/// Strings::Escape for the LIKE searches
+fn escape(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('\'', "\\'")
+}

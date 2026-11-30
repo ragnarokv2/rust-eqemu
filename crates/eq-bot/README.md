@@ -65,6 +65,11 @@ Runs `login, zone_in, sees_spawns, say, move, target, camp` in order (a failure 
 a JSON report: `{"server": "...", "ok": true, "scenarios": [{"name", "ok", "ms", "detail"}]}`. Exit code
 0 all passed, 1 a scenario failed, 2 usage. Add a scenario in `src/scenario.rs`.
 
+GM command scenarios (not in the default list): `gm_commands` on a GM account (`scenario::GM`: login, zone_in,
+sees_spawns, gm_commands, camp) says `#gm`, `#level`, `#heal`, `#spawn`, `#npctypespawn`, `#summonitem`, `#kill` and others and checks
+the server's text answers; `gm_refused` on a player account (`scenario::GM_REFUSED`) checks the refusals. The bot decodes `OP_SpecialMesg`
+(`Event::Text`, `Model::texts`).
+
 ## Packets decoded
 
 Server to client (RoF2 wire layouts, read from the encoders in `eq-rof2`): `OP_SendCharInfo`,

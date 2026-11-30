@@ -1293,6 +1293,27 @@ Kept C++ behaviour: `FindBestZ` replaces a static object's z even when it finds 
 Also fixed: the meditate and pick lock skill ids used by the vitals regen.
 Pinned in `doors.rs` tests and by the eq-bot diff harness (doors and ground spawns identical to the vanilla C++ zone).
 
+### zone GM commands (`crates/zone`: gmcmd.rs, gmcmd_cmds.rs, gmcmd_table.rs) - upstream 1d9cb5c, integration-tested with eq-bot
+The `#` command dispatcher of `zone/command.cpp`: `Seperator` (quotes, 10 arguments of 100 bytes), the full `command_add` list with its
+default status levels (generated into `gmcmd_table.rs`), `command_init` (the `command_settings` status levels and aliases, the
+`command_subsettings` aliases such as `#level` -> `#set level`, new commands inserted and orphans deleted in `command_settings` like
+upstream), `command_realdispatch` (refusal text for a status below the command or the sub command, `#help`, GM status 150+ commands logged),
+`Client::SendGMCommand`, and the `#set`, `#show` and `#find` parents with their alias rewrite. Commands run from the say channel and, with
+`Chat:AlwaysCaptureCommandText`, from every channel. Ported commands: `#zone`, `#goto` (position, target, player in this zone),
+`#summon` (target, player in this zone), `#kill`, `#damage`, `#depop`, `#depopzone`, `#repop`, `#summonitem` and `#giveitem` (item ids and
+item links), `#npctypespawn`, `#spawn`, `#reload rules|quests` (also `#rq`), `#help`; `#set` level, gm, invulnerable, hide_me, hp, hp_full,
+mana_full, endurance_full, skill, exp, aa_exp (aa), time, weather; `#find` item, npctype, zone; `#show` stats, npc_stats, who.
+Not ported (the command says so): every other command and sub command, `#goto`/`#summon` of a player in another zone and
+`#show zone_status` (they go through the world server), `#worldshutdown` (the Rust world has no shutdown order), `#reload` of anything but
+rules and quests (the C++ asks the world server, here this zone reloads at once), `#set time` goes to this zone only (the C++ sets the world
+time), the faction argument of `#npctypespawn`, the gender autoselect of `#spawn`, leadership AA, saylinks in answers (plain text),
+`EVENT_COMMAND` and `EVENT_GM_COMMAND` quest events and the GM command player event log, `MovePC` details (pets following, dragged corpses,
+traders, zone sharding, instance routing), the hide-me respawn packet when un-hiding. `#kill` uses the spell damage path (no killer).
+Fixed on the way: `STATIC_COMMAND_SUBSETTINGS` (`eq-db-repos`) now equals the 128 rows of upstream's `command_subsettings_repository.h`
+(34 were missing, e.g. `#gm`, `#hideme`, `#invul`, and several aliases differed, e.g. `#heal`).
+Tested: unit tests (parser, status refusal, help, alias without a settings row) and the eq-bot full flow with a player account (refused:
+`#kill`, `#summonitem`, `#repop`, `#level`; `#help` and unknown commands answer) and a GM account (status 255: about 25 commands).
+
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
 (the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`

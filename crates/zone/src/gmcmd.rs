@@ -1,0 +1,555 @@
+//! GM commands: the dispatcher of zone/command.cpp (command_init, command_realdispatch, #help),
+//! the Seperator argument parser of common/seperator.h and the command_settings /
+//! command_subsettings status levels and aliases. The commands themselves are in gmcmd_cmds.rs.
+//!
+//! Not ported: saylinks in messages (plain text instead), the EVENT_COMMAND / EVENT_GM_COMMAND quest
+//! events, GM command player event logs, bot commands (Bots are off).
+
+use std::collections::HashMap;
+
+use eq_db_repos::tables::command_subsettings::CommandSubsettings;
+
+use crate::Server;
+use crate::gmcmd_table::COMMANDS;
+use crate::log;
+use crate::worldserver::chat::WHITE;
+
+/// Seperator(message, ' ', 10, 100, true): the arguments of a command line. Index 0 is the
+/// command itself (`#zone`); an argument past the last one is empty.
+pub struct Sep {
+    pub msg: Vec<u8>,
+    pub argnum: usize,
+    arg: Vec<Vec<u8>>,
+    plus: Vec<usize>,
+}
+
+const MAX_ARGS: usize = 10;
+const ARG_LEN: usize = 100;
+
+fn is_div(c: u8) -> bool {
+    c == b' ' || c == b'\t' || c == 0
+}
+
+impl Sep {
+    pub fn new(message: &[u8]) -> Sep {
+        let m = message;
+        let len = m.len();
+        let arglen = ARG_LEN.min(len + 1);
+        let at = |i: usize| m.get(i).copied().unwrap_or(0);
+        let mut s = Sep {
+            msg: m.to_vec(),
+            argnum: 0,
+            arg: vec![vec![]; MAX_ARGS + 2],
+            plus: vec![len; MAX_ARGS + 2],
+        };
+        let (mut start, mut inarg) = (0usize, !is_div(at(0)));
+        let mut inquote = at(0) == b'"' || at(0) == b'\'';
+        s.plus[0] = 0;
+        if len == 0 {
+            return s;
+        }
+        let mut i = 0;
+        while i < len {
+            if inarg {
+                let c = at(i);
+                let quote_end = inquote && (c == b'\'' || c == b'"') && is_div(at(i + 1));
+                if (!inquote && is_div(c)) || quote_end {
+                    inquote = false;
+                    let l = (i - start).min(arglen);
+                    s.arg[s.argnum] = m[s.plus[s.argnum]..s.plus[s.argnum] + l].to_vec();
+                    s.argnum += 1;
+                    inarg = false;
+                }
+            } else if at(i) == b'"' || at(i) == b'\'' {
+                inquote = true;
+            } else {
+                start = i;
+                s.plus[s.argnum] = start;
+                if !is_div(at(i)) {
+                    inarg = true;
+                }
+            }
+            if s.argnum > MAX_ARGS {
+                break;
+            }
+            i += 1;
+        }
+        if inarg && s.argnum <= MAX_ARGS {
+            let l = (i - start).min(arglen);
+            s.arg[s.argnum] = m[s.plus[s.argnum]..s.plus[s.argnum] + l].to_vec();
+        }
+        s
+    }
+
+    /// arg[i] as text (latin1)
+    pub fn a(&self, i: usize) -> String {
+        eq_db_repos::latin1_decode(self.arg.get(i).map_or(&[][..], |v| &v[..]))
+    }
+
+    /// argplus[i]: the rest of the line from argument i
+    pub fn plus(&self, i: usize) -> String {
+        let p = self.plus.get(i).copied().unwrap_or(self.msg.len());
+        eq_db_repos::latin1_decode(&self.msg[p.min(self.msg.len())..])
+    }
+
+    /// Seperator::IsNumber(i)
+    pub fn is_number(&self, i: usize) -> bool {
+        is_number(&self.a(i))
+    }
+}
+
+/// Seperator::IsNumber(const char*)
+pub fn is_number(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.is_empty() {
+        return false;
+    }
+    let mut dec = false;
+    for (i, &c) in b.iter().enumerate() {
+        if c.is_ascii_digit() {
+            continue;
+        }
+        if c == b'.' && !dec {
+            dec = true;
+        } else if i == 0 && (c == b'-' || c == b'+') && b.len() > 1 {
+        } else {
+            return false;
+        }
+    }
+    true
+}
+
+/// Strings::ToInt / ToUnsignedInt / ToBigInt (atoi-like: a leading number, else 0)
+pub fn to_int(s: &str) -> i64 {
+    let t = s.trim_start();
+    let (neg, t) = match t.as_bytes().first() {
+        Some(b'-') => (true, &t[1..]),
+        Some(b'+') => (false, &t[1..]),
+        _ => (false, t),
+    };
+    let n: i64 = t.bytes().take_while(u8::is_ascii_digit).fold(0i64, |a, d| {
+        a.saturating_mul(10).saturating_add(i64::from(d - b'0'))
+    });
+    if neg { -n } else { n }
+}
+
+/// Strings::ToFloat
+pub fn to_float(s: &str) -> f32 {
+    let t = s.trim_start();
+    let end = t
+        .char_indices()
+        .take_while(|&(i, c)| c.is_ascii_digit() || c == '.' || (i == 0 && (c == '-' || c == '+')))
+        .last()
+        .map_or(0, |(i, _)| i + 1);
+    t[..end].parse().unwrap_or(0.0)
+}
+
+/// Strings::ToBool: "1", "true", "on", "yes", "y", "enable(d)" and any non-zero number
+pub fn to_bool(s: &str) -> bool {
+    let l = s.to_lowercase();
+    matches!(
+        l.as_str(),
+        "true" | "on" | "yes" | "y" | "enable" | "enabled"
+    ) || to_int(&l) != 0
+}
+
+/// Strings::Commify
+pub fn commify(n: i64) -> String {
+    let s = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
+struct Rec {
+    desc: &'static str,
+    admin: i16,
+    func: &'static str,
+}
+
+/// The command list (commandlist and its aliases) and the command_subsettings.
+#[derive(Default)]
+pub struct Commands {
+    pub loaded: bool,
+    recs: Vec<Rec>,
+    names: HashMap<String, usize>,
+    subs: Vec<CommandSubsettings>,
+}
+
+impl Commands {
+    /// The status a command (or alias) needs.
+    pub fn status_of(&self, name: &str) -> Option<i16> {
+        self.names.get(name).map(|&i| self.recs[i].admin)
+    }
+}
+
+impl Server {
+    /// command_init: the code's list, then the status levels and aliases of command_settings.
+    /// Commands missing from the table are inserted with their default status, rows of commands
+    /// that no longer exist are deleted.
+    pub async fn command_init(&mut self) {
+        let mut cmds = Commands {
+            loaded: true,
+            ..Default::default()
+        };
+        let mut order = vec![];
+        for (n, d, a, f) in COMMANDS {
+            if cmds.names.contains_key(*n) {
+                log!(
+                    Error,
+                    "command_add() - Command [{n}] is a duplicate command name"
+                );
+                continue;
+            }
+            cmds.names.insert((*n).to_string(), cmds.recs.len());
+            order.push((*n).to_string());
+            cmds.recs.push(Rec {
+                desc: d,
+                admin: *a,
+                func: f,
+            });
+        }
+        let table = self.db.t("command_settings");
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT `command`, `access`, `aliases` FROM `{table}`"
+            ))
+            .await;
+        let text =
+            |c: &Option<Vec<u8>>| eq_db_repos::latin1_decode(c.as_deref().unwrap_or_default());
+        let mut settings: HashMap<String, (i16, Vec<String>)> = HashMap::new();
+        for r in &rows {
+            if r.len() < 3 {
+                continue;
+            }
+            let e = settings.entry(text(&r[0])).or_default();
+            e.0 = to_int(&text(&r[1])) as u8 as i16;
+            e.1 = text(&r[2])
+                .split('|')
+                .filter(|a| !a.is_empty())
+                .map(str::to_string)
+                .collect();
+        }
+        let subs = async {
+            let mut c = self.db.conn().await?;
+            self.db.repo::<CommandSubsettings>().get_all(&mut c).await
+        }
+        .await;
+        cmds.subs = crate::db::ok(subs, "command_subsettings");
+        // static sub command aliases: #fi routes to #find item
+        for (cmd, cs) in settings.iter_mut() {
+            for e in cmds.subs.iter().filter(|e| &e.parent_command == cmd) {
+                cs.1.extend(
+                    e.top_level_aliases
+                        .split('|')
+                        .filter(|a| !a.is_empty())
+                        .map(str::to_string),
+                );
+            }
+        }
+        let orphans: Vec<&String> = settings
+            .keys()
+            .filter(|c| !cmds.names.contains_key(*c))
+            .collect();
+        if !orphans.is_empty() {
+            let list = orphans
+                .iter()
+                .map(|c| format!("'{}'", c.replace('\'', "''")))
+                .collect::<Vec<_>>()
+                .join(",");
+            log!(
+                Info,
+                "Deleting orphaned entries from `command_settings`: {list}"
+            );
+            let _ = self
+                .db
+                .raw_ok(&format!(
+                    "DELETE FROM `{table}` WHERE `command` IN ({list})"
+                ))
+                .await;
+        }
+        let mut injected = vec![];
+        for name in &order {
+            let idx = cmds.names[name];
+            let Some(cs) = settings.get(name) else {
+                injected.push((name.clone(), cmds.recs[idx].admin));
+                continue;
+            };
+            cmds.recs[idx].admin = cs.0;
+            for a in &cs.1 {
+                if cmds.names.contains_key(a) {
+                    log!(
+                        Info,
+                        "command_init(): Warning: Alias [{a}] already exists as a command - skipping!"
+                    );
+                    continue;
+                }
+                cmds.names.insert(a.clone(), idx);
+            }
+        }
+        if !injected.is_empty() {
+            let values = injected
+                .iter()
+                .map(|(c, a)| format!("('{}', {a})", c.replace('\'', "''")))
+                .collect::<Vec<_>>()
+                .join(",");
+            let _ = self
+                .db
+                .raw_ok(&format!(
+                    "INSERT INTO `{table}` (`command`, `access`) VALUES {values}"
+                ))
+                .await;
+        }
+        log!(
+            Info,
+            "Loaded [{}] commands and aliases, [{}] sub command settings, [{}] command settings rows",
+            cmds.names.len(),
+            cmds.subs.len(),
+            settings.len()
+        );
+        self.gm_commands = cmds;
+    }
+
+    /// command_realdispatch (command_dispatch): 0 = ran, -1 = refused, -2 = not a command.
+    pub async fn command_dispatch(&mut self, id: u16, message: &[u8], ignore_status: bool) -> i32 {
+        if !self.gm_commands.loaded {
+            self.command_init().await;
+        }
+        let sep = Sep::new(message);
+        let command: String = sep.a(0).chars().skip(1).collect();
+        let Some(&idx) = self.gm_commands.names.get(&command) else {
+            return -2;
+        };
+        let (admin, func) = (
+            self.gm_commands.recs[idx].admin,
+            self.gm_commands.recs[idx].func,
+        );
+        let Some(c) = self.cl(id) else { return -1 };
+        let status = c.admin;
+        let (mut is_sub, mut can_sub) = (false, false);
+        if sep.argnum > 0 {
+            let sub = sep.a(1);
+            if let Some(e) = self
+                .gm_commands
+                .subs
+                .iter()
+                .find(|e| e.parent_command == command && e.sub_command == sub)
+            {
+                (is_sub, can_sub) = (true, status >= e.access_level as i16);
+            }
+        }
+        if !ignore_status {
+            if !is_sub && status < admin {
+                if let Some(c) = self.cl(id) {
+                    c.message(WHITE, "Your status is not high enough to use this command.");
+                }
+                return -1;
+            }
+            if is_sub && !can_sub {
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        WHITE,
+                        "Your status is not high enough to use this subcommand.",
+                    );
+                }
+                return -1;
+            }
+        }
+        if admin >= COMMANDS_LOGGING_MIN_STATUS {
+            let c = self.cl(id).map(|c| {
+                (
+                    eq_db_repos::latin1_decode(&c.name),
+                    eq_db_repos::latin1_decode(&c.account_name),
+                )
+            });
+            if let Some((n, a)) = c {
+                log!(
+                    Info,
+                    "[{n}] ([{a}]) used command: [{}]",
+                    eq_db_repos::latin1_decode(message)
+                );
+            }
+        }
+        self.run_command(id, func, &sep).await;
+        0
+    }
+
+    /// Client::SendGMCommand
+    pub async fn send_gm_command(&mut self, id: u16, message: &str, ignore_status: bool) -> bool {
+        Box::pin(self.command_dispatch(id, &eq_db_repos::latin1_encode(message), ignore_status))
+            .await
+            >= 0
+    }
+
+    /// command_help: the commands this status may use, optionally filtered
+    pub fn command_help(&mut self, id: u16, sep: &Sep) {
+        let search = sep.plus(1).to_lowercase();
+        let Some(status) = self.cl(id).map(|c| c.admin) else {
+            return;
+        };
+        let mut lines = vec![];
+        let mut names: Vec<&String> = self.gm_commands.names.keys().collect();
+        names.sort();
+        for n in names {
+            let r = &self.gm_commands.recs[self.gm_commands.names[n]];
+            if !search.is_empty() && !n.contains(&search) && !r.desc.contains(&search) {
+                continue;
+            }
+            if status < r.admin {
+                continue;
+            }
+            lines.push(format!("#{n} | {}", r.desc));
+        }
+        let Some(c) = self.cl(id) else { return };
+        for l in &lines {
+            c.message(WHITE, l);
+        }
+        c.message(
+            WHITE,
+            &format!(
+                "{} Command{} listed{}.",
+                lines.len(),
+                if lines.len() != 1 { "s" } else { "" },
+                if search.is_empty() {
+                    String::new()
+                } else {
+                    format!(" matching '{search}'")
+                }
+            ),
+        );
+    }
+}
+
+/// COMMANDS_LOGGING_MIN_STATUS
+const COMMANDS_LOGGING_MIN_STATUS: i16 = 150;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn separator_splits_like_the_c_class() {
+        let s = Sep::new(b"#zone  qeynos 10 20");
+        assert_eq!(s.argnum, 3); // the index of the last argument
+        assert_eq!(
+            (s.a(0), s.a(1), s.a(3)),
+            ("#zone".into(), "qeynos".into(), "20".into())
+        );
+        assert_eq!(s.a(4), "");
+        assert_eq!(s.plus(2), "10 20");
+        assert!(s.is_number(2) && !s.is_number(1));
+        // quotes group a "three word argument"
+        let q = Sep::new(b"#spawn \"a b c\" 5");
+        assert_eq!((q.argnum, q.a(1), q.a(2)), (2, "a b c".into(), "5".into()));
+        // nothing after the command
+        let e = Sep::new(b"#kill");
+        assert_eq!((e.argnum, e.a(1)), (0, String::new()));
+    }
+
+    #[test]
+    fn number_helpers() {
+        assert!(is_number("-5") && is_number("1.5") && !is_number("-") && !is_number("1.2.3"));
+        assert_eq!((to_int("12abc"), to_int("-7"), to_int("x")), (12, -7, 0));
+        assert!(to_bool("on") && to_bool("1") && !to_bool("off") && !to_bool("0"));
+        assert_eq!(
+            (commify(1234567), commify(-999), commify(1000)),
+            ("1,234,567".into(), "-999".into(), "1,000".into())
+        );
+    }
+
+    #[test]
+    fn command_list_matches_upstream_levels() {
+        let find = |n: &str| COMMANDS.iter().find(|c| c.0 == n).map(|c| c.2);
+        assert_eq!(find("zone"), Some(50)); // Guide
+        assert_eq!(find("summonitem"), Some(200)); // GMMgmt
+        assert_eq!(find("kill"), Some(100));
+        assert_eq!(find("help"), Some(0));
+        assert_eq!(find("worldshutdown"), Some(200));
+    }
+
+    use crate::client::{Client, ClientState, ConnState};
+
+    /// A server and a connected client of the given account status.
+    fn gm(status: i16) -> (Server, u16) {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Admin".to_vec();
+        c.admin = status;
+        let id = s.entity.add_client(c);
+        (s, id)
+    }
+
+    /// The text of the OP_ChannelMessage packets the client got.
+    fn said(s: &mut Server, id: u16) -> Vec<String> {
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.outbox
+            .drain(..)
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SpecialMesg)
+            .map(|(_, d)| {
+                // speak/journal/language bytes, type, target, "" sender, 3 x i32, then the text
+                let text = &d[d.len().min(24)..];
+                String::from_utf8_lossy(text.split(|&b| b == 0).next().unwrap_or_default())
+                    .into_owned()
+            })
+            .collect()
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn status_below_the_command_is_refused_like_upstream() {
+        let (mut s, id) = gm(0);
+        assert_eq!(s.command_dispatch(id, b"#kill", false).await, -1);
+        assert_eq!(
+            said(&mut s, id),
+            ["Your status is not high enough to use this command."]
+        );
+        // status 100 may #kill (no target: usage), 99 may not
+        let (mut s, id) = gm(99);
+        assert_eq!(s.command_dispatch(id, b"#kill", false).await, -1);
+        let (mut s2, id2) = gm(100);
+        assert_eq!(s2.command_dispatch(id2, b"#kill", false).await, 0);
+        assert_eq!(said(&mut s2, id2)[0], "#kill - Kills your target");
+        // ignore_status (SendGMCommand from a script) skips the check
+        assert_eq!(s.command_dispatch(id, b"#kill", true).await, 0);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn unknown_commands_and_ported_stubs() {
+        let (mut s, id) = gm(255);
+        assert_eq!(s.command_dispatch(id, b"#nosuchcommand", false).await, -2);
+        assert_eq!(s.command_dispatch(id, b"#ai", false).await, 0);
+        assert_eq!(said(&mut s, id), ["The command #ai is not ported yet."]);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn help_lists_only_what_the_status_may_use() {
+        let (mut s, id) = gm(0);
+        assert_eq!(s.command_dispatch(id, b"#help acceptrules", false).await, 0);
+        let out = said(&mut s, id);
+        assert!(out[0].starts_with("#acceptrules | "), "{out:?}");
+        assert_eq!(
+            out.last().unwrap(),
+            "1 Command listed matching 'acceptrules'."
+        );
+        // a player may not see #aggrozone
+        assert_eq!(s.command_dispatch(id, b"#help aggrozone", false).await, 0);
+        assert_eq!(
+            said(&mut s, id),
+            ["0 Commands listed matching 'aggrozone'."]
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn set_alias_without_a_command_settings_row_is_not_a_command() {
+        // command_init only adds the aliases of commands that have a command_settings row
+        let (mut s, id) = gm(255);
+        assert_eq!(s.command_dispatch(id, b"#level 5", false).await, -2);
+    }
+}

@@ -160,6 +160,7 @@ impl Server {
         b
     }
 
+    #[allow(dead_code)] // the member list is resent whole instead
     fn dz_member_name_packet(name: &str, remove: bool) -> Vec<u8> {
         let mut p: DynamicZoneMemberListName_Struct = pod::zeroed();
         p.add_name = u32::from(!remove);

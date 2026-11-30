@@ -223,7 +223,7 @@ impl Db {
             Ok::<_, mysql_async::Error>((dzs, members, lockouts))
         }
         .await;
-        let (dzs, members, lockouts) = ok(r.map(|t| Some(t)), "DzLoadAll").unwrap_or_default();
+        let (dzs, members, lockouts) = ok(r.map(Some), "DzLoadAll").unwrap_or_default();
         dzs.into_iter()
             .map(|e| {
                 let mut dz = Dz {

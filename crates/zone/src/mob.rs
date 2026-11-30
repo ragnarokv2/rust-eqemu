@@ -9,7 +9,6 @@
 use crate::pod::strcpy;
 use crate::structs::emu::PlayerProfile_Struct;
 
-#[derive(Clone, Debug)]
 pub struct MobState {
     /// the entity id
     pub id: u16,
@@ -35,6 +34,10 @@ pub struct MobState {
     pub max_mana: i64,
     pub endurance: i64,
     pub max_end: i64,
+    /// the spell buffs and what the bonuses they give add up to (buffs.rs)
+    pub buffs: crate::buffs::Buffs,
+    /// the cast in progress, the recast timers and the bard song (spells.rs)
+    pub casting: crate::spells::CastingState,
 }
 
 impl MobState {

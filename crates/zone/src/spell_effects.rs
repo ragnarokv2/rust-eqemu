@@ -99,7 +99,7 @@ impl Server {
             crate::movement::stop_navigation(n);
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
-            c.buffs.fill_profile(&mut c.pp);
+            c.mob.buffs.fill_profile(&mut c.pp);
         }
     }
 
@@ -556,7 +556,7 @@ impl Server {
                 }
             }
             if let Some(c) = self.entity.clients.get_mut(&id).filter(|c| !c.combat.dead) {
-                c.buffs.fill_profile(&mut c.pp);
+                c.mob.buffs.fill_profile(&mut c.pp);
             }
         }
     }

@@ -34,7 +34,7 @@ fn add_bonus(bonus: &mut StatBonuses, effect: i32, amount: i64) {
         9 => &mut bonus.wis,
         10 => &mut bonus.cha,
         69 => {
-            bonus.hp = bonus.hp.saturating_add(amount);
+            bonus.flat_max_hp_change = bonus.flat_max_hp_change.saturating_add(amount);
             return;
         }
         97 => {
@@ -647,7 +647,12 @@ mod tests {
         s.land_spell(caster, caster, &mob, &bonus).await;
         let b = &s.entity.clients[&caster].buffs;
         assert_eq!(
-            (b.stats.hp, b.stats.mana, b.stats.str, b.mana_regen),
+            (
+                b.stats.flat_max_hp_change,
+                b.stats.mana,
+                b.stats.str,
+                b.mana_regen
+            ),
             (50, 60, 7, 3)
         );
         let root = spell(101, ROOT, 0, 1, true);

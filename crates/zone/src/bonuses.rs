@@ -267,9 +267,8 @@ fn add_item(
 }
 
 impl ItemBonuses {
-    /// Client::CalcItemBonuses + CalcHeroicBonuses (tribute items and the edible bonuses are not
-    /// ported: tribute is not, and food and drink in the general slots only matter for regen of
-    /// stats a stock server does not put on them).
+    /// Client::CalcItemBonuses + CalcHeroicBonuses + CalcEdibleBonuses (tribute items are not
+    /// ported: tribute is not).
     pub fn calc(c: &Client, rules: &Rules) -> ItemBonuses {
         let cx = Ctx {
             level: c.level,
@@ -288,7 +287,35 @@ impl ItemBonuses {
             }
         }
         b.calc_heroic(c.class_, rules);
+        // CalcEdibleBonuses runs after CalcHeroicBonuses: the heroic scaling does not see them
+        b.calc_edible(&cx, c);
         b
+    }
+
+    /// Client::CalcEdibleBonuses: the first food and the first drink in the general slots, then
+    /// in the general bags, count like worn items.
+    fn calc_edible(&mut self, cx: &Ctx, c: &Client) {
+        use crate::inventory_profile::{invbag, invslot};
+        let (mut food, mut drink) = (false, false);
+        let slots = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+            .chain(invbag::GENERAL_BAGS_BEGIN..=invbag::GENERAL_BAGS_END);
+        for slot in slots {
+            if food && drink {
+                break;
+            }
+            let Some(inst) = c.items.inv.get(slot) else {
+                continue;
+            };
+            if !inst.item.is_class_common() {
+                continue;
+            }
+            match inst.item.ItemType {
+                14 if !food => food = true,
+                15 if !drink => drink = true,
+                _ => continue,
+            }
+            add_item(cx, self, inst, false, 0);
+        }
     }
 
     /// Mob::CalcHeroicBonuses (the data-bucket scaling rule is off by default and not ported)

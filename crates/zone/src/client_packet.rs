@@ -563,6 +563,8 @@ impl Server {
         c.combat.factions = factions;
         c.extra_aa = extra_aa;
 
+        // CalcSpellBonuses reads the buffs LoadBuffs filled: the buff bonuses come first
+        self.recalculate_buffs(id);
         // CalcBonuses, the logged-off replenishment, then SetHP/SetMana/SetEndurance (the profile
         // below keeps the saved values: the C++ only changes the mob's current ones)
         let Some(c) = self.entity.clients.get_mut(&id) else {

@@ -307,6 +307,10 @@ impl Server {
                     .queue_clients(Some(id), true, OP_ClientUpdate, &b);
             }
             let Some(c) = self.cl(id) else { return false };
+            if c.mana_timer.check() {
+                c.check_mana_end_update();
+            }
+            let Some(c) = self.cl(id) else { return false };
             if c.linkdead_timer.check() {
                 Box::pin(self.client_save(id, 0)).await;
                 return false;

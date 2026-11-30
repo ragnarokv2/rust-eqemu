@@ -42,7 +42,7 @@ impl Db {
 
     #[cfg(test)]
     pub fn with_prefix(pool: Pool, prefix: &str) -> Db {
-        assert!(prefix.starts_with("zz_rustzone_"));
+        assert!(prefix.starts_with("zz_rustzone_") || prefix.starts_with("zz_rustitems_"));
         Db {
             pool: Some(pool),
             prefix: prefix.into(),

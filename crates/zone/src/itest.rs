@@ -304,12 +304,21 @@ where
     F: FnOnce(Db) -> Fut,
     Fut: std::future::Future<Output = ()> + Send + 'static,
 {
+    with_scratch_at(PREFIX, tables, body).await
+}
+
+/// with_scratch with another `zz_rust*_` prefix.
+pub async fn with_scratch_at<F, Fut>(prefix: &'static str, tables: &[(&str, &str)], body: F)
+where
+    F: FnOnce(Db) -> Fut,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
+{
     use mysql_async::prelude::Queryable;
     let _g = DB_LOCK.lock().await;
     let Some(pool) = db_pool().await else { return };
     let mut c = pool.get_conn().await.unwrap();
     for (t, filter) in tables {
-        let z = format!("{PREFIX}{t}");
+        let z = format!("{prefix}{t}");
         c.query_drop(format!("DROP TABLE IF EXISTS {z}"))
             .await
             .unwrap();
@@ -328,10 +337,10 @@ where
                 .unwrap(),
         }
     }
-    let res = tokio::spawn(body(Db::with_prefix(pool.clone(), PREFIX))).await;
+    let res = tokio::spawn(body(Db::with_prefix(pool.clone(), prefix))).await;
     for (t, _) in tables {
-        let z = format!("{PREFIX}{t}");
-        assert!(z.starts_with(PREFIX));
+        let z = format!("{prefix}{t}");
+        assert!(z.starts_with(prefix));
         c.query_drop(format!("DROP TABLE IF EXISTS {z}"))
             .await
             .expect("drop scratch table");

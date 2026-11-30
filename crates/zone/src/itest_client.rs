@@ -165,6 +165,12 @@ async fn zone_in_move_chat_who_and_camp() {
         ("zone_flags", format!("charID IN ({ids})")),
         ("data_buckets", format!("character_id IN ({ids})")),
         ("trader", String::new()),
+        // no inventory rows: GetInventory finds none and the zone sends no OP_CharInventory
+        ("inventory", String::new()),
+        ("sharedbank", String::new()),
+        ("character_item_recast", String::new()),
+        ("character_evolving_items", String::new()),
+        ("inventory_snapshots", String::new()),
         (
             "items",
             format!(
@@ -255,14 +261,13 @@ async fn run_zone_in(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2])
         names[0].as_bytes(),
         "our own spawn first, by name"
     );
-    // then TimeOfDay, CharInventory, XTargetResponse, Weather, NewZone (no other spawns yet)
+    // then TimeOfDay, XTargetResponse, Weather, NewZone (no other spawns yet); no
+    // OP_CharInventory: the character has no inventory rows (loaditems is false)
     let (before, tod) = a.wait_for(ops::OP_TimeOfDay).await;
     assert!(before.is_empty(), "{before:?}");
     assert_eq!(tod.len(), 8);
-    let (before, inv) = a.wait_for(ops::OP_CharInventory).await;
-    assert!(before.is_empty());
-    assert_eq!(inv, vec![0, 0, 0, 0]);
-    let (_, xt) = a.wait_for(ops::OP_XTargetResponse).await;
+    let (before, xt) = a.wait_for(ops::OP_XTargetResponse).await;
+    assert!(before.is_empty(), "{before:?}");
     assert_eq!(&xt[..4], &5u32.to_le_bytes());
     let (_, ws) = a.wait_for(ops::OP_Weather).await;
     assert_eq!(&ws[..4], &0xFFu32.to_le_bytes());

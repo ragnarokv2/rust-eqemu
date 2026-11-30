@@ -16,10 +16,17 @@ pub mod content;
 pub mod db;
 pub mod entity;
 pub mod eqtime;
+pub mod inventory;
+pub mod inventory_db;
+pub mod inventory_profile;
+pub mod item_data;
+pub mod item_instance;
 #[cfg(test)]
 mod itest;
 #[cfg(test)]
 mod itest_client;
+#[cfg(test)]
+mod itest_items;
 pub mod net;
 pub mod pod;
 #[rustfmt::skip]
@@ -99,6 +106,8 @@ pub struct Server {
     pub ooc_muted: bool,
     pub udp_tx: Sender<(std::net::SocketAddr, Vec<u8>)>,
     pub udp_rx: Option<Receiver<(std::net::SocketAddr, Vec<u8>)>>,
+    /// item data, the item serial numbers (inventory.rs)
+    pub items: inventory::Items,
 }
 
 impl Server {
@@ -128,6 +137,7 @@ impl Server {
             ooc_muted: false,
             udp_tx,
             udp_rx: Some(udp_rx),
+            items: inventory::Items::default(),
         }
     }
 

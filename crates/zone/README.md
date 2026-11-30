@@ -3,7 +3,11 @@
 A port of EQEmu's `zone.exe`, core only: it connects to world as a zone, boots a zone when world
 asks (or at start for a static zone), lets a RoF2 client zone in, walk, talk (say/shout/OOC/
 auction/tells through world), use `/who all`, zone out through zone points, camp and log out, and
-saves the character's position. There are no NPCs, items, spells, combat, quests or GM commands yet.
+saves the character's position. The character's inventory (ported from vanilla upstream EQEmu)
+is loaded at zone-in and sent to the client, and items can be moved, equipped, stacked, split, put
+in bags, moved in and out of the bank (with a banker near, so not yet live: there are no NPCs),
+destroyed and summoned, each change saved to `inventory`/`sharedbank` as zone.exe saves it. There
+are no NPCs, spells, combat, quests, trades, merchants or GM commands yet.
 What is and is not ported, function by function, is in [PORTING_STATUS.md](../../PORTING_STATUS.md).
 
 ## Run
@@ -31,3 +35,21 @@ World assigns the UDP port from `server.zones.ports` when none is given (ServerO
 3. `#zone <short name>` (or walk in) with a RoF2 client; camp out to check the saved position.
 
 Stop it with Ctrl-C (it saves and world-kicks its clients, as zone.exe does on shutdown).
+
+## Inventory oracle
+
+`tests/inventory_oracle.rs` replays `tests/vectors/inventory.txt`, which a C++ oracle built from the
+upstream sources recorded (`harness/items`: the real `item_instance.cpp`, `inventory_profile.cpp`,
+`item_data.cpp` and `eq_limits.cpp`, with stubs for logging, rules and the database). To rebuild it
+(MSVC 2022; `build.bat` fetches header-only fmt and cereal into `build/deps`):
+
+```
+cd crates\zone\harness\items
+set EQEMU_CPP_DIR=<upstream EQEmu tree>
+build.bat
+python gen.py > build\scenarios.txt
+build\oracle.exe build\scenarios.txt > ..\..\tests\vectors\inventory.txt
+```
+
+A server fork changes item behaviour through `item_data::register_hooks` (see PORTING_STATUS.md,
+"Hooks for forks").

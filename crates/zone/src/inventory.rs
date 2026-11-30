@@ -1,0 +1,1739 @@
+//! zone/inventory.cpp and the item handlers of zone/client_packet.cpp: the client's inventory in
+//! the zone (Client::SwapItem, SwapItemResync, DeleteItemInInventory, PushItemOnCursor,
+//! PutItemInInventory, SummonItem, SendItemPacket, SendCursorBuffer, CheckLoreConflict,
+//! IsValidSlot, IsBankSlot, RemoveNoRent, RemoveDuplicateLore, MoveSlotNotAllowed, IsAugmentRestricted),
+//! Client::BulkSendInventoryItems (client_process.cpp), the zone-in inventory load, and the
+//! OP_MoveItem / OP_DeleteItem / OP_ItemLinkResponse handlers.
+//!
+//! Every change is saved the moment it happens, as the C++ does. A client whose inventory could
+//! not be read (a database error) gets no inventory writes at all, so a failed load can never wipe
+//! the stored items.
+
+use std::collections::HashMap;
+
+use eq_rof2::ops::*;
+use mysql_async::Conn;
+
+use crate::db::R;
+use crate::inventory_db::LoadCtx;
+use crate::inventory_profile::{
+    INV_WHERE_CURSOR, INV_WHERE_SHARED_BANK, INVALID_INDEX, InventoryProfile, SwapFail, invaug,
+    invbag, invslot,
+};
+use crate::item_data::{DbItems, ItemData, ItemDataExt, ItemSource, item};
+use crate::item_instance::{ItemInstance, Serials};
+use crate::{Server, log};
+
+/// Chat:: colours used here
+pub mod chat_color {
+    pub const WHITE: u32 = 0;
+    pub const RED: u32 = 13;
+    pub const LIME: u32 = 14;
+    pub const YELLOW: u32 = 15;
+    pub const LOOT: u32 = 286;
+}
+
+/// ItemPacketType
+pub mod packet_type {
+    pub const VIEW_LINK: i32 = 0x00;
+    pub const MERCHANT: i32 = 0x64;
+    pub const TRADE: i32 = 0x67;
+    pub const LIMBO: i32 = 0x6A;
+}
+
+/// World:FVNoDropFlag.
+/// shortcut: the rule is not in this crate's rule table (generated from the NMS ruletypes.h), so
+/// its vanilla default 0 is used; read it once the table is regenerated from upstream.
+pub const FV_NO_DROP_FLAG: i32 = 0;
+
+/// USE_NPC_RANGE2 (200 squared)
+pub const USE_NPC_RANGE2: f32 = 200.0 * 200.0;
+
+/// The zone's item state (the C++ globals: `database` items, the serial counter).
+pub struct Items {
+    pub source: Box<dyn ItemSource>,
+    pub serials: Serials,
+    /// EntityList::GetClosestBanker stand-in until NPCs are ported: the banker NPCs (name and
+    /// position). Empty in a live zone, so bank moves are refused as the C++ refuses them with no
+    /// banker near.
+    pub bankers: Vec<(String, [f32; 3])>,
+    /// The connection of an open transaction (Handle_OP_MoveItem's TransactionBegin).
+    tx: Option<Conn>,
+    tx_open: bool,
+}
+
+impl Default for Items {
+    fn default() -> Self {
+        Items {
+            source: Box::new(DbItems::default()),
+            serials: Serials::default(),
+            bankers: vec![],
+            tx: None,
+            tx_open: false,
+        }
+    }
+}
+
+/// A client's inventory and what the item packets need.
+#[derive(Default)]
+pub struct ClientItems {
+    /// m_inv
+    pub inv: InventoryProfile,
+    /// GetInventory read the tables without a database error: inventory writes are allowed.
+    pub loaded: bool,
+    /// The instances the queued item packets point at (`EQ::ItemInstance*` values).
+    pub refs: HashMap<u64, eq_rof2::ItemInstance>,
+    next_ref: u64,
+}
+
+impl Default for InventoryProfile {
+    fn default() -> Self {
+        InventoryProfile::new(-1, true, false)
+    }
+}
+
+impl ClientItems {
+    /// ItemInstance::Serialize(slot_id): an InternalSerializedItem_Struct whose pointer the RoF2
+    /// encoder resolves through `refs`.
+    pub fn serialize(&mut self, inst: &ItemInstance, slot_id: i16) -> Vec<u8> {
+        self.next_ref += 1;
+        let ptr = self.next_ref;
+        self.refs.insert(ptr, inst.to_rof2());
+        let mut b = slot_id.to_le_bytes().to_vec();
+        b.extend([0u8; 6]);
+        b.extend(ptr.to_le_bytes());
+        b
+    }
+}
+
+/// The 12-byte MoveItem_Struct / DeleteItem_Struct.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MoveItem {
+    pub from_slot: u32,
+    pub to_slot: u32,
+    pub number_in_stack: u32,
+}
+
+impl MoveItem {
+    pub fn parse(d: &[u8]) -> Option<MoveItem> {
+        if d.len() != 12 {
+            return None;
+        }
+        let u = |i: usize| u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
+        Some(MoveItem {
+            from_slot: u(0),
+            to_slot: u(4),
+            number_in_stack: u(8),
+        })
+    }
+    pub fn bytes(&self) -> Vec<u8> {
+        let mut b = self.from_slot.to_le_bytes().to_vec();
+        b.extend(self.to_slot.to_le_bytes());
+        b.extend(self.number_in_stack.to_le_bytes());
+        b
+    }
+}
+
+/// SharedDatabase::CreateItemLink: `\x12` + the 56-char RoF2 link body + the name + `\x12`.
+pub fn item_link(item: Option<&ItemData>) -> String {
+    let (id, lg) = item.map_or((0, 0), |i| (i.ID, i.LoreGroup));
+    let body = format!(
+        "{:1X}{:05X}{:05X}{:05X}{:05X}{:05X}{:05X}{:05X}{:1X}{:04X}{:02X}{:05X}{:08X}",
+        0,
+        id & 0xF_FFFF,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        lg as u32 & 0xFFFF,
+        0,
+        0,
+        0
+    );
+    let text = item.map_or("null".to_string(), |i| i.name());
+    if text.is_empty() {
+        return "<LINKER ERROR>".into();
+    }
+    format!("\x12{body}{text}\x12")
+}
+
+/// Client::IsAugmentRestricted
+pub fn is_augment_restricted(item_type: u8, restriction: u32) -> bool {
+    let allowed: &[u8] = match restriction {
+        0 => return false,
+        1 => &[10],
+        2 => &[0, 3, 2, 45, 1, 4, 35, 5],
+        3 => &[0, 3, 2, 45],
+        4 => &[1, 4, 35, 5],
+        5 => &[0],
+        6 => &[3],
+        7 => &[2],
+        8 => &[45],
+        9 => &[1],
+        10 => &[4],
+        11 => &[35],
+        12 => &[5],
+        13 => &[8],
+        14 => &[0, 3, 45],
+        15 => &[3, 45],
+        _ => return true,
+    };
+    !allowed.contains(&item_type)
+}
+
+/// Client::IsValidSlot
+pub fn is_valid_slot(inv: &InventoryProfile, slot: u32) -> bool {
+    use invbag::*;
+    use invslot::*;
+    let r = |lo: i16, hi: i16| (lo as u32..=hi as u32).contains(&slot);
+    if r(POSSESSIONS_BEGIN, POSSESSIONS_END) {
+        return (1u64 << slot) & inv.lookup.possessions != 0;
+    }
+    if r(GENERAL_BAGS_BEGIN, GENERAL_BAGS_END) {
+        let t = GENERAL_BEGIN as u32 + (slot - GENERAL_BAGS_BEGIN as u32) / SLOT_COUNT as u32;
+        return (1u64 << t) & inv.lookup.possessions != 0;
+    }
+    if r(BANK_BEGIN, BANK_END) {
+        return slot - (BANK_BEGIN as u32) < inv.lookup.bank as u32;
+    }
+    if r(BANK_BAGS_BEGIN, BANK_BAGS_END) {
+        return (slot - BANK_BAGS_BEGIN as u32) / (SLOT_COUNT as u32) < inv.lookup.bank as u32;
+    }
+    slot == INVALID_INDEX as u32
+        || slot == slotCursor as u32
+        || r(CURSOR_BAG_BEGIN, CURSOR_BAG_END)
+        || r(TRIBUTE_BEGIN, TRIBUTE_END)
+        || r(GUILD_TRIBUTE_BEGIN, GUILD_TRIBUTE_END)
+        || r(SHARED_BANK_BEGIN, SHARED_BANK_END)
+        || r(SHARED_BANK_BAGS_BEGIN, SHARED_BANK_BAGS_END)
+        || r(TRADE_BEGIN, TRADE_END)
+        || r(WORLD_BEGIN, WORLD_END)
+}
+
+/// Client::IsBankSlot
+pub fn is_bank_slot(slot: u32) -> bool {
+    use invbag::*;
+    use invslot::*;
+    let r = |lo: i16, hi: i16| (lo as u32..=hi as u32).contains(&slot);
+    r(BANK_BEGIN, BANK_END)
+        || r(BANK_BAGS_BEGIN, BANK_BAGS_END)
+        || r(SHARED_BANK_BEGIN, SHARED_BANK_END)
+        || r(SHARED_BANK_BAGS_BEGIN, SHARED_BANK_BAGS_END)
+}
+
+/// Client::CheckLoreConflict
+pub fn check_lore_conflict(inv: &InventoryProfile, item: &ItemData) -> bool {
+    if item.LoreFlag == 0 || item.LoreGroup == 0 {
+        return false;
+    }
+    if item.LoreGroup == -1 {
+        return inv.has_item(item.ID, 0, !INV_WHERE_SHARED_BANK) != INVALID_INDEX;
+    }
+    inv.has_item_by_lore_group(item.LoreGroup as u32, !INV_WHERE_SHARED_BANK) != INVALID_INDEX
+}
+
+/// The lore test of SendCursorBuffer and the summon-on-cursor branch of SwapItem: false when the
+/// cursor item duplicates a lore item outside the cursor and shared bank.
+fn cursor_lore_pass(inv: &InventoryProfile, it: &ItemData) -> bool {
+    let wh = !(INV_WHERE_SHARED_BANK | INV_WHERE_CURSOR);
+    if it.LoreGroup == -1 {
+        inv.has_item(it.ID, 0, wh) == INVALID_INDEX
+    } else if it.LoreGroup != 0 {
+        inv.has_item_by_lore_group(it.LoreGroup as u32, wh) == INVALID_INDEX
+    } else {
+        true
+    }
+}
+
+/// Which save a slot change needs.
+enum Save<'a> {
+    /// SaveInventory(character_id, m_inv[slot], slot)
+    Slot(i16),
+    /// SaveInventory(character_id, nullptr, slot)
+    Clear(i16),
+    /// SaveInventory(character_id, inst, slot)
+    Inst(&'a ItemInstance, i16),
+    /// SaveCursor(character_id, ...)
+    Cursor,
+}
+
+impl Server {
+    /// A database connection: the open transaction's, or a pooled one.
+    async fn item_conn(&mut self) -> R<Conn> {
+        match self.items.tx.take() {
+            Some(c) => Ok(c),
+            None => self.db.conn().await,
+        }
+    }
+
+    fn item_conn_back(&mut self, c: Conn) {
+        if self.items.tx_open {
+            self.items.tx = Some(c);
+        }
+    }
+
+    /// One inventory save of the C++ (its bool result; a database error is logged and false).
+    async fn inv_save(&mut self, id: u16, what: Save<'_>) -> bool {
+        let Some(cl) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        if !cl.items.loaded {
+            log!(
+                Error,
+                "Inventory of [{}] was not loaded: save skipped",
+                String::from_utf8_lossy(&cl.name)
+            );
+            return false;
+        }
+        let cid = cl.character_id;
+        let mut c = match self.item_conn().await {
+            Ok(c) => c,
+            Err(e) => {
+                log!(Error, "MySQL connection failed (inventory save): {e}");
+                return false;
+            }
+        };
+        let db = self.db.clone();
+        let Some(cl) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let inv = &cl.items.inv;
+        let r = match what {
+            Save::Slot(s) => db.save_inventory(&mut c, cid, inv.get(s), s).await,
+            Save::Clear(s) => db.save_inventory(&mut c, cid, None, s).await,
+            Save::Inst(i, s) => db.save_inventory(&mut c, cid, Some(i), s).await,
+            Save::Cursor => db.save_cursor(&mut c, cid, &inv.cursor).await,
+        };
+        self.item_conn_back(c);
+        crate::db::ok(r, "SaveInventory")
+    }
+
+    /// SharedDatabase::GetItem
+    pub fn get_item(&self, id: u32) -> Option<std::sync::Arc<ItemData>> {
+        self.items.source.get_item(id)
+    }
+
+    /// Makes item ids available to get_item (a database-backed item source reads them).
+    pub async fn load_items(&mut self, ids: Vec<u32>) {
+        let db = self.db.clone();
+        let rules = self.rules.clone();
+        crate::db::ok(self.items.source.load(&db, &rules, ids).await, "LoadItems");
+    }
+
+    /// The zone-in inventory load of Handle_Connect_OP_ZoneEntry: ClearOldRecastTimestamps,
+    /// SetGMInventory(true), GetInventory. Returns `loaditems`.
+    pub async fn load_inventory(&mut self, id: u16) -> bool {
+        let exp = self.rules.i("World:ExpansionSettings");
+        let client_based = self.rules.b("World:UseClientBasedExpansionSettings");
+        let fv = FV_NO_DROP_FLAG;
+        let Some(cl) = self.cl(id) else { return false };
+        let cid = cl.character_id;
+        let mut inv = InventoryProfile::new(exp, client_based, true);
+        inv.fv_no_drop_rule = fv;
+        let db = self.db.clone();
+        let rules = self.rules.clone();
+        let r: R<bool> = async {
+            let mut c = db.conn().await?;
+            db.clear_old_recast_timestamps(&mut c, cid).await?;
+            let mut ctx = LoadCtx {
+                items: self.items.source.as_mut(),
+                rules: &rules,
+                serials: &mut self.items.serials,
+            };
+            db.get_inventory(&mut c, &mut ctx, cid, &mut inv).await
+        }
+        .await;
+        let Some(cl) = self.cl(id) else { return false };
+        match r {
+            Ok(loaded) => {
+                cl.items.inv = inv;
+                cl.items.loaded = true;
+                loaded
+            }
+            Err(e) => {
+                // fixed: the C++ sees an empty result and plays on with an empty inventory that
+                // later saves (cursor rewrite, moves) write over the stored items
+                log!(
+                    Error,
+                    "Inventory load for character [{cid}] failed ({e}): inventory changes will not be saved"
+                );
+                cl.items.inv = InventoryProfile::new(exp, client_based, true);
+                cl.items.loaded = false;
+                false
+            }
+        }
+    }
+
+    /// The inventory packets of Handle_Connect_OP_ZoneEntry: BulkSendInventoryItems and the
+    /// cursor queue after its front, with the GM-inventory switch around them.
+    pub async fn send_zone_in_inventory(&mut self, id: u16) {
+        let Some(cl) = self.cl(id) else { return };
+        let gm = cl.get_gm();
+        if gm {
+            cl.items.inv.set_gm_inventory(true);
+        }
+        self.bulk_send_inventory_items(id).await;
+        let Some(cl) = self.cl(id) else { return };
+        let rest: Vec<ItemInstance> = cl.items.inv.cursor.iter().skip(1).cloned().collect();
+        for inst in &rest {
+            self.send_item_packet(id, invslot::slotCursor, inst, packet_type::LIMBO);
+        }
+        if let Some(cl) = self.cl(id) {
+            cl.items.inv.set_gm_inventory(gm);
+        }
+    }
+
+    /// Client::BulkSendInventoryItems
+    pub async fn bulk_send_inventory_items(&mut self, id: u16) {
+        // linkdead trade items go back into the inventory
+        for slot in invslot::TRADE_BEGIN..=invslot::TRADE_END {
+            let Some(cl) = self.cl(id) else { return };
+            let Some(inst) = cl.items.inv.pop_item(slot) else {
+                continue;
+            };
+            let is_arrow = inst.item.ItemType == item::ITEM_TYPE_ARROW;
+            let free =
+                cl.items
+                    .inv
+                    .find_free_slot(inst.is_class_bag(), true, inst.item.Size, is_arrow);
+            log!(
+                Inventory,
+                "Incomplete Trade Transaction: Moving [{}] from slot [{slot}] to [{free}]",
+                inst.item.name()
+            );
+            self.put_item_in_inventory(id, free, inst, false).await;
+            self.inv_save(id, Save::Clear(slot)).await;
+        }
+        let name = self.cl(id).map(|c| c.name.clone()).unwrap_or_default();
+        if self
+            .db
+            .no_rent_expired(&eq_db_repos::latin1_decode(&name))
+            .await
+        {
+            // DisenchantSummonedBags (Inventory:TransformSummonedBags) is not ported
+            if self.rules.b("Inventory:TransformSummonedBags") {
+                log!(
+                    Inventory,
+                    "Inventory:TransformSummonedBags is not ported: summoned bags kept"
+                );
+            }
+            self.remove_no_rent(id, false).await;
+        }
+        self.remove_duplicate_lore(id).await;
+        self.move_slot_not_allowed(id, false).await;
+
+        let lazy_bank = self.rules.b("Inventory:LazyLoadBank");
+        let Some(cl) = self.cl(id) else { return };
+        let mut ob = vec![];
+        let mut send = vec![];
+        for s in invslot::POSSESSIONS_BEGIN..=invslot::POSSESSIONS_END {
+            if let Some(i) = cl.items.inv.get(s) {
+                send.push((s, i.clone()));
+            }
+        }
+        if !lazy_bank {
+            for s in (invslot::BANK_BEGIN..=invslot::BANK_END)
+                .chain(invslot::SHARED_BANK_BEGIN..=invslot::SHARED_BANK_END)
+            {
+                if let Some(i) = cl.items.inv.get(s) {
+                    send.push((s, i.clone()));
+                }
+            }
+        }
+        for (s, i) in &send {
+            ob.extend(cl.items.serialize(i, *s));
+        }
+        cl.queue(OP_CharInventory, ob);
+    }
+
+    /// Client::SendItemPacket
+    pub fn send_item_packet(&mut self, id: u16, slot: i16, inst: &ItemInstance, ptype: i32) {
+        let Some(cl) = self.cl(id) else { return };
+        if ptype != packet_type::MERCHANT && !cl.items.inv.slot_enabled(slot) {
+            log!(Error, "Item not sent to merchant : slot [{slot}]");
+            return;
+        }
+        let mut b = ptype.to_le_bytes().to_vec();
+        b.extend(cl.items.serialize(inst, slot));
+        let op = if ptype == packet_type::VIEW_LINK {
+            OP_ItemLinkResponse
+        } else {
+            OP_ItemPacket
+        };
+        cl.queue(op, b);
+    }
+
+    fn send_item_packet_at(&mut self, id: u16, slot: i16, ptype: i32) {
+        let inst = self.cl(id).and_then(|c| c.items.inv.get(slot).cloned());
+        if let Some(i) = inst {
+            self.send_item_packet(id, slot, &i, ptype);
+        }
+    }
+
+    /// Client::SendCursorBuffer (RoF+): the next queued cursor item goes to the cursor, unless it
+    /// is a lore duplicate (then it is destroyed and the next one tried).
+    pub async fn send_cursor_buffer(&mut self, id: u16) {
+        loop {
+            let Some(cl) = self.cl(id) else { return };
+            let Some(front) = cl.items.inv.cursor_item().cloned() else {
+                return;
+            };
+            if cursor_lore_pass(&cl.items.inv, &front.item) {
+                self.send_item_packet(id, invslot::slotCursor, &front, packet_type::LIMBO);
+                return;
+            }
+            log!(
+                Inventory,
+                "([{}]) Duplicate lore items are not allowed - destroying item [{}](id:[{}]) on cursor",
+                String::from_utf8_lossy(&cl.name),
+                front.item.name(),
+                front.id()
+            );
+            cl.message_string(chat_color::LOOT, 290);
+            // quest EVENT_DESTROY_ITEM: quests are not ported
+            self.delete_item_in_inventory(id, invslot::slotCursor, 0, false, true)
+                .await;
+        }
+    }
+
+    /// Client::DeleteItemInInventory(slot_id, quantity, client_update, update_db)
+    pub async fn delete_item_in_inventory(
+        &mut self,
+        id: u16,
+        slot: i16,
+        quantity: i16,
+        client_update: bool,
+        update_db: bool,
+    ) {
+        let Some(cl) = self.cl(id) else { return };
+        let valid = is_valid_slot(&cl.items.inv, slot as i32 as u32);
+        let del = |from: i16| MoveItem {
+            from_slot: from as i32 as u32,
+            to_slot: 0xFFFF_FFFF,
+            number_in_stack: 0xFFFF_FFFF,
+        };
+        if cl.items.inv.get(slot).is_none() {
+            if client_update && valid {
+                cl.queue(OP_DeleteItem, del(slot).bytes());
+            }
+            return;
+        }
+        // evolving items: CharacterEvolvingItemsRepository::SoftDelete is not ported
+        let is_deleted = cl.items.inv.delete_item(slot, quantity);
+        if update_db {
+            if slot == invslot::slotCursor {
+                self.inv_save(id, Save::Cursor).await;
+            } else {
+                self.inv_save(id, Save::Slot(slot)).await;
+            }
+        }
+        let Some(cl) = self.cl(id) else { return };
+        if client_update && valid {
+            // inst is only looked at for non-cursor slots, as in the C++
+            let inst = (slot != invslot::slotCursor)
+                .then(|| cl.items.inv.get(slot))
+                .flatten();
+            match inst {
+                Some(i) => {
+                    let op = if !i.is_stackable() && !is_deleted {
+                        OP_DeleteCharge
+                    } else {
+                        OP_DeleteItem
+                    };
+                    for _ in 0..quantity.max(0) {
+                        cl.queue(op, del(slot).bytes());
+                    }
+                }
+                None => cl.queue(OP_MoveItem, del(slot).bytes()),
+            }
+        }
+    }
+
+    /// Client::PushItemOnCursor
+    pub async fn push_item_on_cursor(
+        &mut self,
+        id: u16,
+        mut inst: ItemInstance,
+        client_update: bool,
+    ) -> bool {
+        // EvolvingItemsManager::DoLootChecks: only the equipped flag (no evolving rows written)
+        inst.set_evolve_equipped(false);
+        let Some(cl) = self.cl(id) else { return false };
+        cl.items.inv.push_cursor(inst.clone());
+        if client_update {
+            self.send_item_packet(id, invslot::slotCursor, &inst, packet_type::LIMBO);
+        }
+        self.inv_save(id, Save::Cursor).await
+    }
+
+    /// Client::PutItemInInventory
+    pub async fn put_item_in_inventory(
+        &mut self,
+        id: u16,
+        slot: i16,
+        mut inst: ItemInstance,
+        client_update: bool,
+    ) -> bool {
+        if slot == invslot::slotCursor {
+            return self.push_item_on_cursor(id, inst, client_update).await;
+        }
+        inst.set_evolve_equipped(
+            inst.is_evolving()
+                && (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&slot),
+        );
+        let Some(cl) = self.cl(id) else { return false };
+        cl.items.inv.put_item(slot, inst.clone());
+        if client_update {
+            self.send_item_packet(id, slot, &inst, packet_type::TRADE);
+        }
+        // CalcBonuses: stats are not ported
+        self.inv_save(id, Save::Inst(&inst, slot)).await
+    }
+
+    /// Client::SummonItem (to_slot defaults to slotCursor; charges -1 = the item's MaxCharges)
+    #[allow(clippy::too_many_arguments)]
+    pub async fn summon_item(
+        &mut self,
+        id: u16,
+        item_id: u32,
+        mut charges: i16,
+        augs: [u32; 6],
+        attuned: bool,
+        mut to_slot: u16,
+        ornament: (u32, u32, u32),
+    ) -> bool {
+        let mut ids = vec![item_id];
+        ids.extend(augs);
+        self.load_items(ids).await;
+        let enforce_wear = self.rules.b("Inventory:EnforceAugmentWear");
+        let enforce_restr = self.rules.b("Inventory:EnforceAugmentRestriction");
+        let enforce_usable = self.rules.b("Inventory:EnforceAugmentUsability");
+        let allow_invis = self.rules.b("Items:SummonItemAllowInvisibleAugments");
+        let item = self.get_item(item_id);
+        let aug_items: Vec<_> = augs.iter().map(|&a| self.get_item(a)).collect();
+        let Some(cl) = self.cl(id) else { return false };
+        let msg = |cl: &mut crate::client::Client, m: String| cl.message(chat_color::RED, &m);
+        let Some(item) = item else {
+            msg(cl, format!("Item {item_id} does not exist."));
+            return false;
+        };
+        if check_lore_conflict(&cl.items.inv, &item) {
+            msg(
+                cl,
+                format!(
+                    "You already have a lore {} ({item_id}) in your inventory.",
+                    item_link(Some(&item))
+                ),
+            );
+            return false;
+        }
+        if (!item.is_class_common() || item.AugType > 0) && augs.iter().any(|&a| a != 0) {
+            msg(
+                cl,
+                "You can not augment an augment or a non-common class item.".into(),
+            );
+            return false;
+        }
+        let (mut classes, mut races, mut slots) = (item.Classes, item.Races, item.Slots);
+        for i in 0..6 {
+            let aslot = i + 1;
+            let Some(aug) = &aug_items[i] else {
+                if augs[i] != 0 {
+                    msg(
+                        cl,
+                        format!(
+                            "Augment {} in Augment Slot {aslot} does not exist.",
+                            augs[i]
+                        ),
+                    );
+                    return false;
+                }
+                continue;
+            };
+            if check_lore_conflict(&cl.items.inv, aug) {
+                msg(
+                    cl,
+                    format!(
+                        "You already have a lore {} ({}) in your inventory.",
+                        item_link(Some(aug)),
+                        { aug.ID }
+                    ),
+                );
+                return false;
+            }
+            if aug.AugType == 0 {
+                msg(
+                    cl,
+                    format!(
+                        "{} ({}) in Augment Slot {aslot} is not an actual augment.",
+                        item_link(Some(aug)),
+                        { aug.ID }
+                    ),
+                );
+                return false;
+            }
+            if enforce_wear {
+                let t = item.AugSlotType[i];
+                if t == item::AUG_TYPE_NONE || (1u32.wrapping_shl(t as u32 - 1)) & aug.AugType == 0
+                {
+                    msg(
+                        cl,
+                        format!(
+                            "Augment {} ({}) in Augment Slot {aslot} is not capable of being socketed in to {} ({item_id}).",
+                            item_link(Some(aug)),
+                            augs[i],
+                            item_link(Some(&item))
+                        ),
+                    );
+                    return false;
+                }
+                if !allow_invis && item.AugSlotVisible[i] == 0 {
+                    msg(
+                        cl,
+                        format!(
+                            "{} ({item_id}) has not evolved enough to accept {} ({}) in Augment Slot {aslot}.",
+                            item_link(Some(&item)),
+                            item_link(Some(aug)),
+                            augs[i]
+                        ),
+                    );
+                    return false;
+                }
+            }
+            if enforce_restr && is_augment_restricted(item.ItemType, aug.AugRestrict) {
+                msg(
+                    cl,
+                    format!(
+                        "{} ({}) in Augment Slot {aslot} is restricted from being augmented in to {} ({item_id}).",
+                        item_link(Some(aug)),
+                        augs[i],
+                        item_link(Some(&item))
+                    ),
+                );
+                return false;
+            }
+            if enforce_usable {
+                if item.Classes != 0 && {
+                    classes &= aug.Classes;
+                    classes == 0
+                } {
+                    msg(
+                        cl,
+                        format!(
+                            "{} ({}) in Augment Slot {aslot} will result in an item unusable by any class.",
+                            item_link(Some(aug)),
+                            augs[i]
+                        ),
+                    );
+                    return false;
+                }
+                if item.Races != 0 && {
+                    races &= aug.Races;
+                    races == 0
+                } {
+                    msg(
+                        cl,
+                        format!(
+                            "{} ({}) in Augment Slot {aslot} will result in an item unusable by any race.",
+                            item_link(Some(aug)),
+                            augs[i]
+                        ),
+                    );
+                    return false;
+                }
+                if item.Slots != 0 && {
+                    slots &= aug.Slots;
+                    slots == 0
+                } {
+                    msg(
+                        cl,
+                        format!(
+                            "{} ({}) in Augment Slot {aslot} will result in an item unusable in any slot.",
+                            item_link(Some(aug)),
+                            augs[i]
+                        ),
+                    );
+                    return false;
+                }
+            }
+        }
+        if charges <= 0 && item.Stackable != 0 {
+            charges = 1;
+        } else if charges == -1 {
+            charges = item.MaxCharges;
+        }
+        let cid = cl.character_id;
+        let mut inst = ItemInstance::create_base(item.clone(), charges, &mut self.items.serials);
+        // CreateItem(item, charges): PutAugment of 0s, SetAttuned(false), ornaments 0
+        if item.RecastDelay != 0 {
+            let db = self.db.clone();
+            let ts = match db.conn().await {
+                Ok(mut c) => crate::db::ok(
+                    db.item_recast_timestamps(&mut c, cid).await,
+                    "GetItemRecastTimestamps",
+                ),
+                Err(e) => crate::db::ok(Err(e), "GetItemRecastTimestamps"),
+            };
+            let key = if item.RecastType != item::RECAST_TYPE_UNLINKED_ITEM {
+                item.RecastType as u32
+            } else {
+                item.ID
+            };
+            inst.recast_timestamp = ts.get(&key).copied().unwrap_or(0);
+        }
+        for (i, a) in aug_items.iter().enumerate() {
+            if let Some(a) = a {
+                let aug = ItemInstance::create_base(a.clone(), 0, &mut self.items.serials);
+                inst.put_augment(i as u8, aug);
+            }
+        }
+        if attuned && item.Attuneable != 0 {
+            inst.attuned = true;
+        }
+        inst.ornament_icon = ornament.0;
+        inst.ornament_idfile = ornament.1;
+        inst.ornament_hero_model = ornament.2;
+        if enforce_usable
+            && (invslot::EQUIPMENT_BEGIN as u16..=invslot::EQUIPMENT_END as u16).contains(&to_slot)
+            && slots & (1u32 << to_slot) == 0
+        {
+            if let Some(cl) = self.cl(id) {
+                cl.message(
+                    chat_color::WHITE,
+                    &format!(
+                        "{} ({item_id}) cannot be equipped in {} ({to_slot}), moving to cursor.",
+                        item_link(Some(&item)),
+                        possessions_slot_name(to_slot as i16)
+                    ),
+                );
+            }
+            to_slot = invslot::slotCursor as u16;
+        }
+        // player event logging (ITEM_CREATION) and item discovery are not ported
+        if to_slot == invslot::slotCursor as u16 {
+            self.push_item_on_cursor(id, inst.clone(), false).await;
+            self.send_item_packet(id, invslot::slotCursor, &inst, packet_type::LIMBO);
+        } else {
+            self.put_item_in_inventory(id, to_slot as i16, inst, true)
+                .await;
+        }
+        true
+    }
+
+    /// Client::RemoveNoRent
+    pub async fn remove_no_rent(&mut self, id: u16, client_update: bool) {
+        use invbag::*;
+        use invslot::*;
+        // (range, slot check, client update); bank slots never update the client
+        let general_bag_ok = |inv: &InventoryProfile, s: i16| {
+            let t = GENERAL_BEGIN + (s - GENERAL_BAGS_BEGIN) / SLOT_COUNT;
+            1u64.wrapping_shl(t as u32) & inv.lookup.possessions != 0
+        };
+        type Check = fn(&InventoryProfile, i16) -> bool;
+        let enabled: Check = |inv, s| inv.slot_enabled(s);
+        let any: Check = |_, _| true;
+        let ranges: [(i16, i16, Check, bool); 7] = [
+            (EQUIPMENT_BEGIN, EQUIPMENT_END, enabled, client_update),
+            (GENERAL_BEGIN, GENERAL_END, enabled, client_update),
+            (
+                GENERAL_BAGS_BEGIN,
+                CURSOR_BAG_END,
+                general_bag_ok,
+                client_update,
+            ),
+            (BANK_BEGIN, BANK_END, enabled, false),
+            (BANK_BAGS_BEGIN, BANK_BAGS_END, enabled, false),
+            (SHARED_BANK_BEGIN, SHARED_BANK_END, any, false),
+            (SHARED_BANK_BAGS_BEGIN, SHARED_BANK_BAGS_END, any, false),
+        ];
+        for (lo, hi, check, cu) in ranges {
+            for s in lo..=hi {
+                let Some(cl) = self.cl(id) else { return };
+                let inv = &cl.items.inv;
+                if check(inv, s) && inv.get(s).is_some_and(|i| i.item.NoRent == 0) {
+                    log!(Inventory, "NoRent Timer Lapse: Deleting slot [{s}]");
+                    self.delete_item_in_inventory(id, s, 0, cu, true).await;
+                }
+            }
+        }
+        let Some(cl) = self.cl(id) else { return };
+        if !cl.items.inv.cursor_empty() {
+            let q = std::mem::take(&mut cl.items.inv.cursor);
+            for i in q {
+                if i.item.NoRent != 0 {
+                    cl.items.inv.push_cursor(i);
+                }
+            }
+            self.inv_save(id, Save::Cursor).await;
+        }
+    }
+
+    /// Client::RemoveDuplicateLore
+    pub async fn remove_duplicate_lore(&mut self, id: u16) {
+        let slots = (invslot::POSSESSIONS_BEGIN..=invslot::POSSESSIONS_END)
+            .chain(invbag::GENERAL_BAGS_BEGIN..=invbag::GENERAL_BAGS_END)
+            .chain(invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END)
+            .chain(invslot::BANK_BEGIN..=invslot::BANK_END)
+            .chain(invbag::BANK_BAGS_BEGIN..=invbag::BANK_BAGS_END);
+        // (the shared bank ranges are skipped)
+        for s in slots {
+            let Some(cl) = self.cl(id) else { return };
+            // kept: `(uint64)1 << slot_id` for every slot id, the shift wrapping at 64 on x86
+            if 1u64.wrapping_shl(s as u32) & cl.items.inv.lookup.possessions == 0
+                || s == invslot::slotCursor
+            {
+                continue;
+            }
+            let Some(inst) = cl.items.inv.pop_item(s) else {
+                continue;
+            };
+            if check_lore_conflict(&cl.items.inv, &inst.item) {
+                log!(
+                    Error,
+                    "Lore Duplication Error | Deleting [{}] ({}) from slot [{s}] client [{}]",
+                    inst.item.name(),
+                    inst.id(),
+                    String::from_utf8_lossy(&cl.name)
+                );
+                self.inv_save(id, Save::Clear(s)).await;
+                continue;
+            }
+            cl.items.inv.push_item(s, inst);
+        }
+        let Some(cl) = self.cl(id) else { return };
+        if cl.items.inv.cursor_empty() {
+            return;
+        }
+        let local: Vec<ItemInstance> = std::mem::take(&mut cl.items.inv.cursor).into();
+        let name = String::from_utf8_lossy(&cl.name).to_string();
+        let mut keep = vec![];
+        for i in local {
+            if check_lore_conflict(&cl.items.inv, &i.item) {
+                log!(
+                    Error,
+                    "Lore Duplication Error | Deleting [{}] ({}) from `Limbo` client [{name}]",
+                    i.item.name(),
+                    i.id()
+                );
+            } else {
+                keep.push(i);
+            }
+        }
+        for i in keep {
+            let it = &i.item;
+            let inv = &cl.items.inv;
+            let ok = it.LoreFlag == 0
+                || (it.LoreGroup == -1
+                    && inv.has_item(i.id(), 0, INV_WHERE_CURSOR) == INVALID_INDEX)
+                || (it.LoreGroup != 0
+                    && it.LoreGroup != -1
+                    && inv.has_item_by_lore_group(it.LoreGroup as u32, INV_WHERE_CURSOR)
+                        == INVALID_INDEX);
+            if ok {
+                cl.items.inv.push_cursor(i);
+            } else {
+                log!(
+                    Error,
+                    "Lore Duplication Error | Deleting [{}] ({}) from `Limbo` client [{name}]",
+                    i.item.name(),
+                    i.id()
+                );
+            }
+        }
+        self.inv_save(id, Save::Cursor).await;
+    }
+
+    /// Client::MoveSlotNotAllowed
+    pub async fn move_slot_not_allowed(&mut self, id: u16, client_update: bool) {
+        for s in invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END {
+            let Some(cl) = self.cl(id) else { return };
+            if !cl.items.inv.get(s).is_some_and(|i| !i.is_slot_allowed(s)) {
+                continue;
+            }
+            let Some(inst) = cl.items.inv.pop_item(s) else {
+                continue;
+            };
+            let is_arrow = inst.item.ItemType == item::ITEM_TYPE_ARROW;
+            let free =
+                cl.items
+                    .inv
+                    .find_free_slot(inst.is_class_bag(), true, inst.item.Size, is_arrow);
+            log!(
+                Inventory,
+                "Slot Assignment Error: Moving [{}] from slot [{s}] to [{free}]",
+                inst.item.name()
+            );
+            self.put_item_in_inventory(id, free, inst, client_update)
+                .await;
+            self.inv_save(id, Save::Clear(s)).await;
+        }
+    }
+
+    /// Handle_OP_MoveItem
+    pub async fn handle_move_item(&mut self, id: u16, d: &[u8]) {
+        let Some(cl) = self.cl(id) else { return };
+        if cl.character_id == 0 {
+            return;
+        }
+        let Some(mut mi) = MoveItem::parse(d) else {
+            log!(
+                Error,
+                "Wrong size: OP_MoveItem, size=[{}], expected [12]",
+                d.len()
+            );
+            return;
+        };
+        // ResetAFKTimer: AFK is not ported. The casting check (move while casting a non-bard
+        // spell kicks): spells are not ported, nobody casts.
+        self.begin_transaction().await;
+        let ok = self.swap_item(id, &mut mi).await;
+        if !ok
+            && let Some(cl) = self.cl(id)
+            && is_valid_slot(&cl.items.inv, mi.from_slot)
+            && is_valid_slot(&cl.items.inv, mi.to_slot)
+        {
+            self.swap_item_resync(id, &mi).await;
+            // InterrogateInventory (a consistency report) is not ported
+        }
+        // evolving items: CharacterEvolvingItemsRepository::UpdateOne is not ported
+        self.commit_transaction().await;
+    }
+
+    async fn begin_transaction(&mut self) {
+        match self.db.conn().await {
+            Ok(mut c) => {
+                let r = eq_db_repos::repo::query_affected(&mut c, "START TRANSACTION").await;
+                crate::db::ok(r.map(|_| ()), "TransactionBegin");
+                self.items.tx = Some(c);
+                self.items.tx_open = true;
+            }
+            Err(e) => log!(Error, "MySQL connection failed (TransactionBegin): {e}"),
+        }
+    }
+
+    async fn commit_transaction(&mut self) {
+        self.items.tx_open = false;
+        if let Some(mut c) = self.items.tx.take() {
+            let r = eq_db_repos::repo::query_affected(&mut c, "COMMIT").await;
+            crate::db::ok(r.map(|_| ()), "TransactionCommit");
+        }
+    }
+
+    /// Handle_OP_DeleteItem (destroying an item from the inventory window; drinking alcohol)
+    pub async fn handle_delete_item(&mut self, id: u16, d: &[u8]) {
+        let Some(m) = MoveItem::parse(d) else {
+            log!(
+                Error,
+                "Wrong size on OP_DeleteItem. Got: {}, Expected: 12",
+                d.len()
+            );
+            return;
+        };
+        let slot = m.from_slot as i16;
+        if let Some(cl) = self.cl(id)
+            && cl
+                .items
+                .inv
+                .get(slot)
+                .is_some_and(|i| i.item.ItemType == item::ITEM_TYPE_ALCOHOL)
+        {
+            // drinking (intoxication, the alcohol tolerance skill-up, the message to others):
+            // skills and intoxication are not ported
+            log!(
+                Inventory,
+                "alcohol consumed from slot [{slot}]; intoxication is not ported"
+            );
+        }
+        self.delete_item_in_inventory(id, slot, 1, true, true).await;
+    }
+
+    /// Handle_OP_ItemLinkResponse
+    pub async fn handle_item_link_response(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 72 {
+            log!(
+                Error,
+                "OP size error: OP_ItemLinkResponse expected:[72] got:[{}]",
+                d.len()
+            );
+            return;
+        }
+        let item_id = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+        self.load_items(vec![item_id]).await;
+        let Some(item) = self.get_item(item_id) else {
+            return;
+        };
+        let inst = ItemInstance::create_base(item, 0, &mut self.items.serials);
+        self.send_item_packet(id, 0, &inst, packet_type::VIEW_LINK);
+    }
+
+    /// EntityList::GetClosestBanker: the nearest banker and the squared distance.
+    fn closest_banker(&self, id: u16) -> Option<(String, f32)> {
+        let p = self.entity.clients.get(&id)?.position;
+        self.items
+            .bankers
+            .iter()
+            .map(|(n, b)| {
+                let (dx, dy, dz) = (b[0] - p[0], b[1] - p[1], b[2] - p[2]);
+                (n.clone(), dx * dx + dy * dy + dz * dz)
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// Client::SwapItem
+    pub async fn swap_item(&mut self, id: u16, mi: &mut MoveItem) -> bool {
+        let (src_check, dst_check, stack_check) = (mi.from_slot, mi.to_slot, mi.number_in_stack);
+        let Some(cl) = self.cl(id) else { return false };
+        for check in [src_check, dst_check] {
+            if !is_valid_slot(&cl.items.inv, check) {
+                if src_check < 2_147_483_647 {
+                    cl.message(
+                        chat_color::RED,
+                        &format!("Warning: Invalid slot move from slot {src_check} to slot {dst_check} with {stack_check} charges!"),
+                    );
+                }
+                log!(
+                    Inventory,
+                    "Invalid slot move from slot [{src_check}] to slot [{dst_check}] with [{stack_check}] charges!"
+                );
+                return false;
+            }
+        }
+        if mi.from_slot == mi.to_slot {
+            // item summon: RoF2 needs nothing more
+            return true;
+        }
+        if mi.to_slot == INVALID_INDEX as u32 {
+            if mi.from_slot == invslot::slotCursor as u32 {
+                log!(
+                    Inventory,
+                    "Client destroyed item from cursor slot [{}]",
+                    mi.from_slot
+                );
+                // player event ITEM_DESTROY and quest EVENT_DESTROY_ITEM: not ported
+                self.delete_item_in_inventory(id, invslot::slotCursor, 0, false, true)
+                    .await;
+                self.send_cursor_buffer(id).await;
+            } else {
+                log!(
+                    Inventory,
+                    "Deleted item from slot [{}] as a result of an inventory container tradeskill combine",
+                    mi.from_slot
+                );
+                self.delete_item_in_inventory(id, mi.from_slot as i16, 0, false, true)
+                    .await;
+            }
+            return true;
+        }
+        // auto attack timers: combat is not ported
+        let src = mi.from_slot as i16;
+        let dst = mi.to_slot as i16;
+        if is_bank_slot(src as i32 as u32)
+            || is_bank_slot(dst as i32 as u32)
+            || is_bank_slot(src_check)
+            || is_bank_slot(dst_check)
+        {
+            let banker = self.closest_banker(id);
+            if banker.as_ref().is_none_or(|b| b.1 > USE_NPC_RANGE2) {
+                log!(
+                    Inventory,
+                    "Player tried to make use of a banker (items) but banker [{}] is non-existent or too far away [{}] units",
+                    banker.as_ref().map_or("UNKNOWN NPC", |b| b.0.as_str()),
+                    banker.as_ref().map_or(0, |b| b.1 as u32)
+                );
+                if let Some(cl) = self.cl(id) {
+                    cl.kick("Inventory desync");
+                }
+                return false;
+            }
+        }
+        let Some(cl) = self.cl(id) else { return false };
+        let src_inst = cl.items.inv.get(src).cloned();
+        let dst_inst = cl.items.inv.get(dst).cloned();
+        let srcitemid = src_inst.as_ref().map_or(0, |i| i.id());
+        let dstitemid = dst_inst.as_ref().map_or(0, |i| i.id());
+        if let Some(s) = &src_inst {
+            log!(
+                Inventory,
+                "Src slot [{src}] has item [{}] ([{}]) with [{}] charges in it",
+                s.item.name(),
+                s.id(),
+                s.charges
+            );
+            if s.charges > 0
+                && (s.charges < mi.number_in_stack as i16
+                    || mi.number_in_stack > s.item.StackSize as i32 as u32)
+            {
+                cl.message(chat_color::RED, "Error: Insufficient number in stack.");
+                return false;
+            }
+        }
+        // buyer / trader checks: the bazaar is not ported (nobody is a buyer or trader)
+        let _ = srcitemid;
+        // Step 2: a source item is required (world container slots aside)
+        if src_inst.is_none() && !(invslot::WORLD_BEGIN..=invslot::WORLD_END).contains(&src) {
+            if let Some(d) = &dst_inst {
+                mi.from_slot = dst_check;
+                mi.to_slot = src_check;
+                mi.number_in_stack = d.charges as i32 as u32;
+                if !Box::pin(self.swap_item(id, mi)).await {
+                    log!(
+                        Inventory,
+                        "Recursive SwapItem call failed due to non-existent destination item (fromslot: [{src}], toslot: [{dst}])"
+                    );
+                }
+            }
+            return false;
+        }
+        // shared bank transactions are checked against the database
+        let shared = |s: i16| {
+            (invslot::SHARED_BANK_BEGIN..=invslot::SHARED_BANK_END).contains(&s)
+                || (invbag::SHARED_BANK_BAGS_BEGIN..=invbag::SHARED_BANK_BAGS_END).contains(&s)
+        };
+        for (inst, slot, other) in [(&src_inst, src, dst), (&dst_inst, dst, src)] {
+            let Some(inst) = inst else { continue };
+            if !shared(slot) {
+                continue;
+            }
+            if !self.verify_shared(id, slot, inst).await {
+                log!(
+                    Error,
+                    "Player [{}] was found exploiting the shared bank.",
+                    self.name_of(id)
+                );
+                self.delete_item_in_inventory(id, other, 0, true, true)
+                    .await;
+                return false;
+            }
+            if (invslot::SHARED_BANK_BEGIN..=invslot::SHARED_BANK_END).contains(&slot)
+                && inst.is_class_bag()
+            {
+                for idx in 0..=invbag::SLOT_END as u8 {
+                    let Some(b) = inst.get(idx) else { continue };
+                    let bs = InventoryProfile::calc_slot_id2(slot, idx);
+                    if !self.verify_shared(id, bs, b).await {
+                        self.delete_item_in_inventory(id, bs, 0, false, true).await;
+                    }
+                }
+            }
+        }
+        // No Drop hacks: no-drop into a client trade (trades are not ported) or the shared bank
+        let fv_trade = self.can_trade_fv_no_drop_item(id);
+        let Some(cl) = self.cl(id) else { return false };
+        if shared(dst) && cl.items.inv.check_no_drop(src, true) && !fv_trade {
+            log!(
+                Error,
+                "WorldKick() of Player [{}](id:[{}], acct:[{}]) due to 'NoDrop Hack' detection >> SlotID:[{src}]",
+                String::from_utf8_lossy(&cl.name),
+                cl.character_id,
+                cl.account_id
+            );
+            self.delete_item_in_inventory(id, src, 0, false, true).await;
+            if let Some(cl) = self.cl(id) {
+                cl.world_kick();
+            }
+            return false;
+        }
+        if let Some(r) =
+            crate::item_data::hooks().on_swap(&mut cl.items.inv, src, dst, mi.number_in_stack)
+        {
+            return r;
+        }
+        // Step 3: world containers (tradeskill objects) are not ported: there is never one open.
+        // Step 4: entity trade
+        if (invslot::TRADE_BEGIN..=invslot::TRADE_END).contains(&dst) {
+            if src != invslot::slotCursor {
+                if let Some(cl) = self.cl(id) {
+                    cl.kick("Trade with non-cursor item");
+                }
+                return false;
+            }
+            // trade->With(): trades are not ported, so there is no partner: the item goes back
+            let (iid, ch) = src_inst.as_ref().map_or((0, 0), |i| (i.id(), i.charges));
+            self.summon_item(
+                id,
+                iid,
+                ch,
+                [0; 6],
+                false,
+                invslot::slotCursor as u16,
+                (0, 0, 0),
+            )
+            .await;
+            self.delete_item_in_inventory(id, invslot::slotCursor, 0, false, true)
+                .await;
+            return true;
+        }
+        let mut all_to_stack = false;
+        let Some(src_i) = src_inst else {
+            // fixed: a world container slot with no container open; the C++ swaps and then
+            // dereferences the missing source item
+            return false;
+        };
+        let (race, class, deity, level) = {
+            let Some(cl) = self.cl(id) else { return false };
+            (cl.race, cl.class_, cl.deity, cl.level)
+        };
+        // Step 5: swap (or stack) items
+        if mi.number_in_stack > 0 {
+            if !src_i.is_stackable() {
+                log!(
+                    Inventory,
+                    "Move from [{src}] to [{dst}] with stack size [{}]. [{}] is not a stackable item.",
+                    mi.number_in_stack,
+                    src_i.item.name()
+                );
+                return false;
+            }
+            if let Some(d) = &dst_inst {
+                if src_i.id() != d.id() {
+                    log!(
+                        Inventory,
+                        "Move from [{src}] to [{dst}] with stack size [{}]. Incompatible item types: [{}] != [{}]",
+                        mi.number_in_stack,
+                        src_i.id(),
+                        d.id()
+                    );
+                    return false;
+                }
+                if d.charges >= d.item.StackSize {
+                    log!(
+                        Inventory,
+                        "Move from [{src}] to [{dst}] with stack size [{}]. Exceeds dest maximum stack size",
+                        mi.number_in_stack
+                    );
+                    return false;
+                }
+                let mut used = (d.item.StackSize as i32 - d.charges as i32) as u16;
+                if used as u32 > mi.number_in_stack {
+                    used = mi.number_in_stack as u16;
+                }
+                let Some(cl) = self.cl(id) else { return false };
+                if let Some(di) = cl.items.inv.get_mut(dst) {
+                    di.charges = (di.charges as i32 + used as i32) as i16;
+                }
+                let left = if let Some(si) = cl.items.inv.get_mut(src) {
+                    si.charges = (si.charges as i32 - used as i32) as i16;
+                    si.charges
+                } else {
+                    0
+                };
+                if left < 1 {
+                    log!(
+                        Inventory,
+                        "Dest ([{dst}]) source ([{src}]) was entirely consumed. ([{used}] moved)"
+                    );
+                    self.inv_save(id, Save::Clear(src)).await;
+                    if let Some(cl) = self.cl(id) {
+                        cl.items.inv.delete_item(src, 0);
+                    }
+                    all_to_stack = true;
+                }
+            } else if mi.number_in_stack as i16 >= src_i.charges {
+                let Some(cl) = self.cl(id) else { return false };
+                if !cl.items.inv.swap_item(src, dst, 0, 0, 0, 0).0 {
+                    return false;
+                }
+                log!(
+                    Inventory,
+                    "Move entire stack from [{src}] to [{dst}] with stack size [{}]. Dest empty",
+                    mi.number_in_stack
+                );
+            } else {
+                let n = mi.number_in_stack as i16;
+                let Some(cl) = self.cl(id) else { return false };
+                if let Some(si) = cl.items.inv.get_mut(src) {
+                    si.charges = si.charges.wrapping_sub(n);
+                }
+                let split =
+                    ItemInstance::create_base(src_i.item.clone(), n, &mut self.items.serials);
+                if let Some(cl) = self.cl(id) {
+                    cl.items.inv.put_item(dst, split);
+                }
+            }
+        } else {
+            let Some(cl) = self.cl(id) else { return false };
+            if (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&dst)
+                && let Some(si) = cl.items.inv.get_mut(src)
+            {
+                if si.item.Attuneable != 0 {
+                    si.attuned = true;
+                }
+                if si.is_augmented() {
+                    for s in invaug::SOCKET_BEGIN..=invaug::SOCKET_END {
+                        if let Some(a) = si.get_mut(s as u8)
+                            && a.item.Attuneable != 0
+                        {
+                            a.attuned = true;
+                        }
+                    }
+                }
+                // SetMaterial: the material/tint profile is not ported
+            }
+            let (ok, fail) = cl.items.inv.swap_item(src, dst, race, class, deity, level);
+            if !ok {
+                let m = match fail {
+                    SwapFail::RaceClass | SwapFail::Deity => {
+                        "Your class, deity and/or race may not equip that item."
+                    }
+                    SwapFail::Level => "You are not sufficient level to use this item.",
+                    _ => "The selected slot was invalid.",
+                };
+                cl.message(chat_color::RED, m);
+                return false;
+            }
+            log!(
+                Inventory,
+                "Moving entire item from slot [{src}] to slot [{dst}]"
+            );
+            // trader's satchel re-put (bazaar), quest EVENT_EQUIP_ITEM / UNEQUIP: not ported
+        }
+        // SendWearChange for equipment slots: appearance updates are not ported
+        // Step 7: save
+        if src == invslot::slotCursor {
+            if dstitemid == 0 || all_to_stack {
+                self.send_cursor_buffer(id).await;
+            }
+            self.inv_save(id, Save::Cursor).await;
+        } else {
+            self.inv_save(id, Save::Slot(src)).await;
+        }
+        if dst == invslot::slotCursor {
+            self.inv_save(id, Save::Cursor).await;
+        } else {
+            self.inv_save(id, Save::Slot(dst)).await;
+        }
+        // CalcBonuses, ApplyWeaponsStance: not ported
+        true
+    }
+
+    /// Client::CanTradeFVNoDropItem
+    fn can_trade_fv_no_drop_item(&self, id: u16) -> bool {
+        let rule = FV_NO_DROP_FLAG;
+        let gm_min = self.rules.i("Character:MinStatusForNoDropExemptions");
+        let admin = self.entity.clients.get(&id).map_or(0, |c| c.admin as i32);
+        match rule {
+            1 => true,
+            2 => admin >= gm_min,
+            _ => false,
+        }
+    }
+
+    async fn verify_shared(&mut self, id: u16, slot: i16, inst: &ItemInstance) -> bool {
+        let aid = self.entity.clients.get(&id).map_or(0, |c| c.account_id);
+        let mut c = match self.item_conn().await {
+            Ok(c) => c,
+            Err(e) => {
+                log!(Error, "MySQL connection failed (VerifyInventory): {e}");
+                return false;
+            }
+        };
+        let r = self.db.verify_inventory(&mut c, aid, slot, inst).await;
+        self.item_conn_back(c);
+        crate::db::ok(r, "VerifyInventory")
+    }
+
+    /// Client::SwapItemResync: the slots of a refused move are sent again (a copper coin first, so
+    /// the client closes any phantom bag).
+    pub async fn swap_item_resync(&mut self, id: u16, mi: &MoveItem) {
+        log!(
+            Inventory,
+            "Inventory desyncronization. (source: [{}], destination: [{}])",
+            mi.from_slot,
+            mi.to_slot
+        );
+        if let Some(cl) = self.cl(id) {
+            cl.message(
+                chat_color::YELLOW,
+                "Inventory Desyncronization detected: Resending slot data...",
+            );
+        }
+        self.load_items(vec![22292]).await;
+        for (slot, what) in [(mi.from_slot, "Source"), (mi.to_slot, "Destination")] {
+            let s16 = slot as i16;
+            let parent = InventoryProfile::calc_slot_id(s16);
+            let resync = if parent == INVALID_INDEX { s16 } else { parent };
+            let Some(cl) = self.cl(id) else { return };
+            let valid =
+                is_valid_slot(&cl.items.inv, resync as i32 as u32) && resync != INVALID_INDEX;
+            let has = cl.items.inv.get(resync).is_some();
+            let possessions =
+                slot >= invslot::EQUIPMENT_BEGIN as u32 && slot <= invbag::CURSOR_BAG_END as u32;
+            let token = || self.get_item(22292);
+            if valid && (possessions || has) {
+                if let Some(t) = token() {
+                    let inst = ItemInstance::create_base(t, 1, &mut self.items.serials);
+                    self.send_item_packet(id, resync, &inst, packet_type::TRADE);
+                }
+                if has {
+                    self.send_item_packet_at(id, resync, packet_type::TRADE);
+                } else {
+                    let b = MoveItem {
+                        from_slot: resync as i32 as u32,
+                        to_slot: 0xFFFF_FFFF,
+                        number_in_stack: 0xFFFF_FFFF,
+                    };
+                    if let Some(cl) = self.cl(id) {
+                        cl.queue(OP_DeleteItem, b.bytes());
+                    }
+                }
+                if let Some(cl) = self.cl(id) {
+                    cl.message(
+                        chat_color::LIME,
+                        &format!("{what} slot {} resyncronized.", slot as i32),
+                    );
+                }
+            } else if let Some(cl) = self.cl(id) {
+                let lower = if what == "Source" {
+                    "source"
+                } else {
+                    "destination"
+                };
+                cl.message(
+                    chat_color::RED,
+                    &format!("Could not resyncronize {lower} slot {}.", slot as i32),
+                );
+            }
+        }
+    }
+
+    /// Client::Save's inventory snapshot (Character:ActiveInvSnapshots), also run from the
+    /// client tic.
+    pub async fn inv_snapshot_if_due(&mut self, id: u16) {
+        if !self.rules.b("Character:ActiveInvSnapshots") {
+            return;
+        }
+        let interval = self.rules.i("Character:InvSnapshotMinIntervalM") as u32;
+        let retry = self.rules.i("Character:InvSnapshotMinRetryM") as u32;
+        let now = crate::unix_now() as u32;
+        let Some(cl) = self.cl(id) else { return };
+        if now < cl.epp.next_invsnapshot_time || !cl.items.loaded {
+            return;
+        }
+        let cid = cl.character_id;
+        let db = self.db.clone();
+        let ok = match db.conn().await {
+            Ok(mut c) => db.save_character_inv_snapshot(&mut c, cid).await.is_ok(),
+            Err(_) => false,
+        };
+        if let Some(cl) = self.cl(id) {
+            let m = if ok { interval } else { retry };
+            cl.epp.last_invsnapshot_time = now;
+            cl.epp.next_invsnapshot_time = now.wrapping_add(m.wrapping_mul(60));
+        }
+    }
+}
+
+/// EQ::invslot::GetInvPossessionsSlotName
+pub fn possessions_slot_name(slot: i16) -> &'static str {
+    const N: [&str; 34] = [
+        "Charm",
+        "Ear 1",
+        "Head",
+        "Face",
+        "Ear 2",
+        "Neck",
+        "Shoulders",
+        "Arms",
+        "Back",
+        "Wrist 1",
+        "Wrist 2",
+        "Range",
+        "Hands",
+        "Primary",
+        "Secondary",
+        "Finger 1",
+        "Finger 2",
+        "Chest",
+        "Legs",
+        "Feet",
+        "Waist",
+        "Power Source",
+        "Ammo",
+        "General 1",
+        "General 2",
+        "General 3",
+        "General 4",
+        "General 5",
+        "General 6",
+        "General 7",
+        "General 8",
+        "General 9",
+        "General 10",
+        "Cursor",
+    ];
+    usize::try_from(slot)
+        .ok()
+        .and_then(|i| N.get(i))
+        .copied()
+        .unwrap_or("Unknown Slot")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::{Client, ClientState};
+    use crate::item_instance::test_item;
+
+    fn server_with_client() -> (Server, u16) {
+        let (s, _rx) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut s = s;
+        let addr = "127.0.0.1:1".parse().unwrap();
+        let mut c = Client::new(addr, 0, &s.rules);
+        c.character_id = 7;
+        c.race = 1;
+        c.class_ = 1;
+        c.level = 50;
+        let id = s.entity.add_client(c);
+        (s, id)
+    }
+
+    fn put(s: &mut Server, id: u16, slot: i16, item: Arc<ItemData>, charges: i16) {
+        let inst = ItemInstance::create_base(item, charges, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.put_item(slot, inst);
+    }
+
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn failed_load_never_writes() {
+        let (mut s, id) = server_with_client();
+        // the database is down: the load fails and the client may not save inventory
+        assert!(!s.load_inventory(id).await);
+        assert!(!s.cl(id).unwrap().items.loaded);
+        let mut src = DbItems::default();
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1234;
+        d.Stackable = 1;
+        d.StackSize = 20;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        assert!(
+            s.summon_item(id, 1234, 5, [0; 6], false, 33, (0, 0, 0))
+                .await
+        );
+        let c = s.cl(id).unwrap();
+        assert_eq!(
+            c.items.inv.cursor_item().map(|i| (i.id(), i.charges)),
+            Some((1234, 5))
+        );
+        // the summon still reaches the client: the limbo item packet
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(op, d)| *op == OP_ItemPacket && d[..4] == 0x6Au32.to_le_bytes())
+        );
+        assert!(
+            !s.inv_save(id, Save::Cursor).await,
+            "no write without a load"
+        );
+    }
+
+    #[tokio::test]
+    async fn bank_move_without_a_banker_kicks() {
+        let (mut s, id) = server_with_client();
+        put(&mut s, id, 2000, test_item(5, |_| {}), 0);
+        let mut mi = MoveItem {
+            from_slot: 2000,
+            to_slot: 23,
+            number_in_stack: 0,
+        };
+        assert!(!s.swap_item(id, &mut mi).await);
+        let c = s.cl(id).unwrap();
+        assert_eq!(
+            c.client_state,
+            ClientState::Kicked,
+            "Kick(\"Inventory desync\")"
+        );
+        assert!(c.items.inv.get(2000).is_some(), "nothing moved");
+    }
+
+    #[tokio::test]
+    async fn world_slot_move_without_a_container_is_refused() {
+        let (mut s, id) = server_with_client();
+        put(&mut s, id, 23, test_item(5, |_| {}), 0);
+        // the C++ swaps the general item into nowhere (destroyed) and then dereferences the
+        // missing world item
+        let mut mi = MoveItem {
+            from_slot: 4001,
+            to_slot: 23,
+            number_in_stack: 0,
+        };
+        assert!(!s.swap_item(id, &mut mi).await);
+        assert!(s.cl(id).unwrap().items.inv.get(23).is_some());
+    }
+
+    #[tokio::test]
+    async fn swap_rules_and_stacking_in_memory() {
+        let (mut s, id) = server_with_client();
+        let arrows = test_item(10, |d| {
+            d.Stackable = 1;
+            d.StackSize = 20;
+        });
+        put(&mut s, id, 23, arrows.clone(), 15);
+        put(&mut s, id, 24, arrows, 10);
+        // too many in the stack for the source: refused with the C++ message
+        let mut mi = MoveItem {
+            from_slot: 23,
+            to_slot: 24,
+            number_in_stack: 16,
+        };
+        assert!(!s.swap_item(id, &mut mi).await);
+        // 5 fit into the 10-stack (up to 20): 10 left in the source
+        let mut mi = MoveItem {
+            from_slot: 23,
+            to_slot: 24,
+            number_in_stack: 15,
+        };
+        assert!(s.swap_item(id, &mut mi).await);
+        let inv = &s.cl(id).unwrap().items.inv;
+        assert_eq!(
+            (inv.get(23).unwrap().charges, inv.get(24).unwrap().charges),
+            (5, 20)
+        );
+        // a level 50 cannot wear a level 60 item
+        let hi = test_item(11, |d| {
+            d.Slots = 1 << 2;
+            d.Races = 65535;
+            d.Classes = 65535;
+            d.ReqLevel = 60;
+        });
+        put(&mut s, id, 25, hi, 0);
+        let mut mi = MoveItem {
+            from_slot: 25,
+            to_slot: 2,
+            number_in_stack: 0,
+        };
+        assert!(!s.swap_item(id, &mut mi).await);
+        assert!(s.cl(id).unwrap().items.inv.get(25).is_some());
+    }
+
+    #[test]
+    fn item_link_is_the_rof2_saylink() {
+        let it = test_item(1001, |d| {
+            d.LoreGroup = -1;
+            for (a, b) in d.Name.iter_mut().zip(b"Sword") {
+                *a = *b as i8;
+            }
+        });
+        let l = item_link(Some(&it));
+        // \x12, 56 hex chars (item id 003E9, lore group FFFF), the name, \x12
+        assert_eq!(
+            l,
+            format!(
+                "\x12{}{}{}{}{}Sword\x12",
+                "0",
+                "003E9",
+                "00000".repeat(6),
+                "0FFFF00",
+                "0000000000000"
+            )
+        );
+        assert_eq!(l.len(), 1 + 56 + 5 + 1);
+        assert!(is_augment_restricted(10, 2));
+        assert!(!is_augment_restricted(10, 1));
+        assert!(is_augment_restricted(0, 16));
+    }
+}

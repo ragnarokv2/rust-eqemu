@@ -158,6 +158,9 @@ impl Server {
             OP_ChannelMessage => self.handle_channel_message(id, d).await,
             OP_WhoAllRequest => self.handle_who_all_request(id, d),
             OP_CAuth => self.handle_cauth(id, d),
+            OP_MoveItem => self.handle_move_item(id, d).await,
+            OP_DeleteItem => self.handle_delete_item(id, d).await,
+            OP_ItemLinkResponse => self.handle_item_link_response(id, d).await,
             OP_Jump => {}
             _ => return false,
         }
@@ -282,7 +285,8 @@ impl Server {
         if let Some(sp) = shared_plat {
             pp.platinum_shared = sp;
         }
-        // database.ClearOldRecastTimestamps (a DELETE) and GetInventory: not ported (see status)
+        // ClearOldRecastTimestamps, SetGMInventory(true), GetInventory
+        let loaditems = self.load_inventory(id).await;
         let loaded = db
             .load_character_data(&self.rules, cid, &mut pp, &mut epp)
             .await;
@@ -436,8 +440,14 @@ impl Server {
         let Some(c) = self.cl(id) else { return };
         c.queue(OP_TimeOfDay, pod::to_vec(&tod));
         // DoTributeUpdate: tribute is not ported
-        // BulkSendInventoryItems: inventory is not ported; the client gets an empty inventory
-        c.queue(OP_CharInventory, vec![]);
+        // SetGMInventory(pp.gm) for CalcBonuses (stats are not ported), then the inventory
+        // packets; none when GetInventory found no rows ("Don't load if a length error occurs")
+        let gm = c.get_gm();
+        c.items.inv.set_gm_inventory(gm);
+        if loaditems {
+            self.send_zone_in_inventory(id).await;
+        }
+        let Some(c) = self.cl(id) else { return };
         // dynamic zone safe returns: not ported (instances)
         // OP_XTargetResponse (UF and later): max xtargets, then 0
         let mut x = (5u32).to_le_bytes().to_vec();

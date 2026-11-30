@@ -19,7 +19,7 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `common/repositories` | `crates/eq-db-repos` + generator `crates/eqdb-gen` | 223 tables generated |
 | `common/patches/rof2.cpp` | `crates/eq-rof2` | Ported (113 encoders, 70 decoders); matches the C++ on 3,506 recorded vectors; not live-tested |
 | `world.exe` | `crates/world` (`rust-world`) | Ported: servertalk hub, loginserver link, RoF2 character select/create/enter world; live-tested 2026-11-29 (RoF2 client logged in through rust-login + rust-world and entered a C++ zone) |
-| `zone.exe` | `crates/zone` (`rust-zone`) | Core only: boot, zone-in, movement, camp, zoning, chat, /who all; no NPCs/items/spells; live-tested 2026-11-29 (a RoF2 client zoned in, walked, chatted and camped; position saved, money unchanged) |
+| `zone.exe` | `crates/zone` (`rust-zone`) | Core: boot, zone-in, movement, camp, zoning, chat, /who all; live-tested 2026-11-29 (a RoF2 client zoned in, walked, chatted and camped; position saved, money unchanged). Items and inventory (vanilla upstream: load, move, stack, bag, bank, destroy, summon, save; matches a C++ oracle on 9,103 inventory vectors; not live-tested); no NPCs/spells/trades/merchants |
 | zone geometry (`map.cpp`, `water_map*`, `pathfinder_*`, `position.cpp`) | `crates/eq-map` | Ported; bit-identical to a C++ oracle on 33 zones (~101k vectors) |
 | zone game formulas (combat, spells, experience, faction, stats) | `crates/eq-formulas` | Partly ported (126 C++ functions); exact on 19,012 C++ oracle cases |
 | zone game formulas | `crates/eq-formulas` (library) | Combat, spells, exp, faction, client stats; output identical to the C++ on 19,012 oracle cases |

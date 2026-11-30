@@ -147,6 +147,8 @@ pub struct Client {
     pub outbox: Vec<(EmuOp, Vec<u8>)>,
     /// close the stream once the outbox is flushed (eqs->Close)
     pub close_stream: bool,
+    /// m_inv and the item packet references (inventory.rs)
+    pub items: crate::inventory::ClientItems,
 }
 
 impl Client {
@@ -235,6 +237,7 @@ impl Client {
             pending: vec![],
             outbox: vec![],
             close_stream: false,
+            items: Default::default(),
         };
         c.linkdead_timer.disable();
         c.camp_timer.disable();

@@ -501,6 +501,7 @@ pub(crate) fn resolve(
 }
 
 /// `resolve`, also collecting the defensive skills `AvoidDamage` asked a client to skill up.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn resolve_with(
     f: &eq_formulas::DynFormulas,
     a: &mut Mob,

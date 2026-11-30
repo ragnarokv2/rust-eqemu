@@ -850,7 +850,6 @@ pub trait Formulas {
         stats::calc_cha(self, m, r)
     }
 
-    /// `Zone::GetBaseData`: the row for (level, class), or an empty one (level 0).
     // Extension points: what the zone computed is passed through these, and a fork changes
     // it. Identity here, so upstream is unchanged.
 
@@ -885,6 +884,7 @@ pub trait Formulas {
         db_cap
     }
 
+    /// `Zone::GetBaseData`: the row for (level, class), or an empty one (level 0).
     fn base_data_for(&self, rows: &[BaseData], level: u8, class_id: u8) -> BaseData {
         stats::base_data_for(rows, level, class_id)
     }

@@ -7,10 +7,13 @@ macro_rules! rules {
         #[derive(Clone, Debug, PartialEq)]
         pub struct Rules {
             $(#[doc = $name] pub $field: $ty,)*
+            /// Rules the table does not name (a fork's own, `Category:Name` -> the `rule_values` text):
+            /// `set` keeps them here so a fork's formulas can read them.
+            pub extra: std::collections::BTreeMap<String, String>,
         }
         impl Default for Rules {
             fn default() -> Self {
-                Self { $($field: $def,)* }
+                Self { $($field: $def,)* extra: Default::default() }
             }
         }
         impl Rules {
@@ -21,8 +24,16 @@ macro_rules! rules {
             pub fn set(&mut self, name: &str, value: &str) -> bool {
                 match name {
                     $($name => crate::input::Field::set(&mut self.$field, "", value),)*
-                    _ => false,
+                    _ => {
+                        self.extra.insert(name.to_string(), value.to_string());
+                        false
+                    }
                 }
+            }
+
+            /// The text of a rule this table does not know (see `extra`).
+            pub fn extra_rule(&self, name: &str) -> Option<&str> {
+                self.extra.get(name).map(String::as_str)
             }
         }
     };

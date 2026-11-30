@@ -25,7 +25,7 @@ const TEMP_ITEM_ID: u32 = 1001;
 const BAG_ITEM_ID: u32 = 1002;
 
 #[tokio::test]
-async fn merchant_open_buy_sell_temp_list_lifecycle() {
+pub(crate) async fn merchant_open_buy_sell_temp_list_lifecycle() {
     merchant_case(false).await;
 }
 

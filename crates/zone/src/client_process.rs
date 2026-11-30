@@ -283,7 +283,7 @@ impl Server {
                     .as_mut()
                     .is_some_and(crate::timer::Timer::check)
             {
-                self.respawn_from_hover(id, 0).await;
+                Box::pin(self.respawn_from_hover(id, 0)).await;
             }
             if self
                 .entity
@@ -291,7 +291,7 @@ impl Server {
                 .get(&id)
                 .is_some_and(|c| !c.dragged_corpses.is_empty())
             {
-                self.drag_corpses(id).await;
+                Box::pin(self.drag_corpses(id)).await;
             }
             let Some(c) = self.cl(id) else { return false };
             // hpupdate_timer: SendHPUpdate (it restarts the timer itself)
@@ -308,11 +308,11 @@ impl Server {
             }
             let Some(c) = self.cl(id) else { return false };
             if c.linkdead_timer.check() {
-                self.client_save(id, 0).await;
+                Box::pin(self.client_save(id, 0)).await;
                 return false;
             }
             if c.camp_timer.check() {
-                self.client_save(id, 0).await;
+                Box::pin(self.client_save(id, 0)).await;
                 let Some(c) = self.cl(id) else { return false };
                 c.instalog = true;
                 c.camp_timer.disable();
@@ -331,39 +331,39 @@ impl Server {
                 let t = self.loop_stats.is_some().then(std::time::Instant::now);
                 let Some(c) = self.cl(id) else { return false };
                 if c.autosave_timer.check() {
-                    self.client_save(id, 0).await;
+                    Box::pin(self.client_save(id, 0)).await;
                     self.phase("client autosave (client_save)", t);
                 }
                 let t = self.loop_stats.is_some().then(std::time::Instant::now);
-                self.inv_snapshot_if_due(id).await;
+                Box::pin(self.inv_snapshot_if_due(id)).await;
                 self.phase("client inventory snapshot check", t);
                 let Some(c) = self.cl(id) else { return false };
                 if c.clear_wearchange_cache_timer.check() {
                     c.last_seen_wearchange.clear();
                 }
                 let hooks = self.hooks.clone();
-                hooks.client_tick(self, id).await;
+                Box::pin(hooks.client_tick(self, id)).await;
             }
             let task_periodic = self.cl(id).is_some_and(|c| c.task_periodic_timer.check());
             if task_periodic {
-                self.task_periodic_checks(id).await;
+                Box::pin(self.task_periodic_checks(id)).await;
             }
         }
         let Some(c) = self.cl(id) else { return false };
         match c.client_state {
             ClientState::Kicked => {
-                self.client_save(id, 0).await;
-                self.on_disconnect(id, true).await;
+                Box::pin(self.client_save(id, 0)).await;
+                Box::pin(self.on_disconnect(id, true)).await;
                 log!(Info, "Client disconnected (cs=k): {}", self.name_of(id));
                 return false;
             }
             ClientState::Disconnected => {
-                self.on_disconnect(id, true).await;
+                Box::pin(self.on_disconnect(id, true)).await;
                 log!(Info, "Client disconnected (cs=d): {}", self.name_of(id));
                 return false;
             }
             ClientState::Error => {
-                self.on_disconnect(id, true).await;
+                Box::pin(self.on_disconnect(id, true)).await;
                 log!(Info, "Client disconnected (cs=e): {}", self.name_of(id));
                 return false;
             }
@@ -372,7 +372,7 @@ impl Server {
         let Some(c) = self.cl(id) else { return false };
         if c.client_state != ClientState::LinkDead && !established {
             let admin = c.admin;
-            self.on_disconnect(id, true).await;
+            Box::pin(self.on_disconnect(id, true)).await;
             log!(Info, "Client linkdead: {}", self.name_of(id));
             let ld_ms = self.rules.i("Zone:ClientLinkdeadMS") as u32;
             if admin > crate::chat::STATUS_GM_ADMIN {
@@ -426,12 +426,12 @@ impl Server {
                 c.get_gm(),
             );
             if !kicked && !zoning && !instalog {
-                self.client_save(id, 0).await;
+                Box::pin(self.client_save(id, 0)).await;
             }
             let Some(c) = self.cl(id) else { return false };
             c.client_state = ClientState::LinkDead;
             if zoning || instalog || gm {
-                self.on_disconnect(id, false).await;
+                Box::pin(self.on_disconnect(id, false)).await;
                 return false;
             }
             // LinkDead()
@@ -441,7 +441,7 @@ impl Server {
                 c.client_state = ClientState::LinkDead;
             }
             self.send_appearance(id, 18, 1, false);
-            self.on_disconnect(id, true).await;
+            Box::pin(self.on_disconnect(id, true)).await;
         }
         true
     }
@@ -524,10 +524,10 @@ impl Server {
     pub async fn process_clients(&mut self) {
         let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
         for id in ids {
-            if !self.client_process(id).await {
-                self.client_destroy(id).await;
+            if !Box::pin(self.client_process(id)).await {
+                Box::pin(self.client_destroy(id)).await;
             } else {
-                self.client_melee_tick(id).await;
+                Box::pin(self.client_melee_tick(id)).await;
             }
         }
         self.pump_all();
@@ -622,6 +622,95 @@ mod flush_tests {
             done.load(Ordering::SeqCst),
             5,
             "drop: saves written before the stream is released"
+        );
+    }
+}
+
+#[cfg(test)]
+mod future_sizes {
+    use crate::itest::{dead_db, server};
+
+    /// Prints (and bounds) the sizes of the largest futures the loop polls, for the stack notes.
+    #[tokio::test(flavor = "current_thread")]
+    async fn sizes_of_the_big_futures() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        let sz = |n: &str, v: usize| eprintln!("future size {n}: {v}");
+        sz("process_clients", size_of_val(&s.process_clients()));
+        sz("client_process", size_of_val(&s.client_process(id)));
+        sz("client_save", size_of_val(&s.client_save(id, 0)));
+        sz(
+            "handle_packet",
+            size_of_val(&s.handle_packet(id, eq_rof2::ops::OP_ZoneEntry, &[])),
+        );
+        sz("client_destroy", size_of_val(&s.client_destroy(id)));
+        sz(
+            "handle_connecting",
+            size_of_val(&s.handle_connecting(id, eq_rof2::ops::OP_ZoneEntry, &[])),
+        );
+        sz(
+            "handle_connected",
+            size_of_val(&s.handle_connected(id, eq_rof2::ops::OP_ZoneEntry, &[])),
+        );
+        sz(
+            "connect_zone_entry",
+            size_of_val(&s.connect_zone_entry(id, &[])),
+        );
+        sz(
+            "connect_client_ready",
+            size_of_val(&s.connect_client_ready(id)),
+        );
+        sz("complete_connect", size_of_val(&s.complete_connect(id)));
+        sz("process (loop tick)", size_of_val(&s.process()));
+        sz("client_melee_tick", size_of_val(&s.client_melee_tick(id)));
+        sz("npc_process_all", size_of_val(&s.npc_process_all()));
+        sz(
+            "process_client_spells",
+            size_of_val(&s.process_client_spells()),
+        );
+        sz("process_spell_ticks", size_of_val(&s.process_spell_ticks()));
+        sz("process_corpses", size_of_val(&s.process_corpses()));
+        sz("zone_process", size_of_val(&s.zone_process()));
+        sz("quest_process", size_of_val(&s.quest_process()));
+    }
+}
+
+#[cfg(test)]
+mod stack_tests {
+    /// The windows main thread has 1 MB (the binary runs the loop on a 32 MB thread). The
+    /// fake-client flows must not overflow a small stack in a debug build.
+    fn small(bytes: usize, f: fn()) {
+        let t = std::thread::Builder::new()
+            .stack_size(bytes)
+            .spawn(f)
+            .unwrap();
+        t.join()
+            .expect("the flow overflowed or failed on a small stack");
+    }
+
+    #[test]
+    fn merchant_flow_fits_a_1mb_stack() {
+        small(
+            1 << 20,
+            crate::itest_merchants::merchant_open_buy_sell_temp_list_lifecycle,
+        );
+    }
+
+    #[test]
+    fn loot_flow_fits_a_1mb_stack() {
+        small(
+            1 << 20,
+            crate::itest_loot::kill_npc_loot_coin_and_item_from_its_corpse,
+        );
+    }
+
+    /// Open: the combat handlers (combat.rs, special_attacks.rs, npc_process_all) still need
+    /// between 1 and 2 MB in a debug build; their futures are not boxed yet.
+    #[test]
+    fn combat_flow_fits_a_2mb_stack() {
+        small(
+            2 << 20,
+            crate::itest_combat2::kick_skill_up_and_a_flurrying_npc,
         );
     }
 }

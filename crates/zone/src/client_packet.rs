@@ -82,9 +82,9 @@ impl Server {
     }
 
     /// ConnectingOpcodes. False when the C++ has no handler (or this port has not ported it).
-    async fn handle_connecting(&mut self, id: u16, op: EmuOp, d: &[u8]) -> bool {
+    pub(crate) async fn handle_connecting(&mut self, id: u16, op: EmuOp, d: &[u8]) -> bool {
         match op {
-            OP_ZoneEntry => self.connect_zone_entry(id, d).await,
+            OP_ZoneEntry => Box::pin(self.connect_zone_entry(id, d)).await,
             OP_ApproveZone => {
                 let Some(mut a) = exact::<ApproveZone_Struct>(d) else {
                     log!(
@@ -118,7 +118,7 @@ impl Server {
                     c.message(chat::RED, &msg);
                 }
             }
-            OP_ClientReady | OP_ClientUpdate => self.connect_client_ready(id).await,
+            OP_ClientReady | OP_ClientUpdate => Box::pin(self.connect_client_ready(id)).await,
             OP_ReqClientSpawn => self.connect_req_client_spawn(id),
             OP_ReqNewZone => self.connect_req_new_zone(id),
             OP_SendAATable => self.send_aa_table(id),
@@ -160,7 +160,7 @@ impl Server {
     }
 
     /// ConnectedOpcodes (the ones this port has).
-    async fn handle_connected(&mut self, id: u16, op: EmuOp, d: &[u8]) -> bool {
+    pub(crate) async fn handle_connected(&mut self, id: u16, op: EmuOp, d: &[u8]) -> bool {
         let hooks = self.hooks.clone();
         if hooks.client_packet(self, id, op, d).await {
             return true;
@@ -173,21 +173,21 @@ impl Server {
             return true;
         }
         match op {
-            OP_AAAction => self.handle_aa_action(id, d).await,
-            OP_ResetAA => self.handle_reset_aa(id).await,
-            OP_CastSpell => self.handle_cast_spell(id, d).await,
-            OP_MemorizeSpell => self.handle_memorize_spell(id, d).await,
-            OP_PetCommands => self.handle_pet_commands(id, d).await,
+            OP_AAAction => Box::pin(self.handle_aa_action(id, d)).await,
+            OP_ResetAA => Box::pin(self.handle_reset_aa(id)).await,
+            OP_CastSpell => Box::pin(self.handle_cast_spell(id, d)).await,
+            OP_MemorizeSpell => Box::pin(self.handle_memorize_spell(id, d)).await,
+            OP_PetCommands => Box::pin(self.handle_pet_commands(id, d)).await,
             OP_AutoAttack => self.handle_auto_attack(id, d),
-            OP_CombatAbility => self.handle_combat_ability(id, d).await,
+            OP_CombatAbility => Box::pin(self.handle_combat_ability(id, d)).await,
             OP_Taunt => self.handle_taunt(id, d),
-            OP_Hide => self.handle_hide_sneak(id, false, d).await,
-            OP_Sneak => self.handle_hide_sneak(id, true, d).await,
+            OP_Hide => Box::pin(self.handle_hide_sneak(id, false, d)).await,
+            OP_Sneak => Box::pin(self.handle_hide_sneak(id, true, d)).await,
             OP_Consider => self.handle_consider(id, d),
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
             OP_SpawnAppearance => self.handle_melee_appearance(id, d),
             OP_ClientUpdate => self.handle_client_update(id, d),
-            OP_Camp => self.handle_camp(id).await,
+            OP_Camp => Box::pin(self.handle_camp(id)).await,
             OP_Logout => {
                 log!(Debug, "[{}] sent a logout packet", self.name_of(id));
                 // the client goes to character select on the reply and world reads the rows there:
@@ -208,68 +208,70 @@ impl Server {
             OP_Save | OP_SaveOnZoneReq => {
                 self.client_save(id, 0).await;
             }
-            OP_ZoneChange => self.handle_zone_change(id, d).await,
-            OP_ChannelMessage => self.handle_channel_message(id, d).await,
+            OP_ZoneChange => Box::pin(self.handle_zone_change(id, d)).await,
+            OP_ChannelMessage => Box::pin(self.handle_channel_message(id, d)).await,
             OP_WhoAllRequest => self.handle_who_all_request(id, d),
-            OP_ClickDoor => self.handle_click_door(id, d).await,
-            OP_ClickObject => self.handle_click_object(id, d).await,
+            OP_ClickDoor => Box::pin(self.handle_click_door(id, d)).await,
+            OP_ClickObject => Box::pin(self.handle_click_object(id, d)).await,
             OP_ClickObjectAction => self.handle_click_object_action(id, d),
-            OP_MoveItem => self.handle_move_item(id, d).await,
-            OP_DeleteItem => self.handle_delete_item(id, d).await,
-            OP_ItemLinkResponse => self.handle_item_link_response(id, d).await,
-            OP_LootRequest => self.handle_loot_request(id, d).await,
-            OP_LootItem => self.handle_loot_item(id, d).await,
-            OP_CorpseDrag => self.handle_corpse_drag(id, d).await,
+            OP_MoveItem => Box::pin(self.handle_move_item(id, d)).await,
+            OP_DeleteItem => Box::pin(self.handle_delete_item(id, d)).await,
+            OP_ItemLinkResponse => Box::pin(self.handle_item_link_response(id, d)).await,
+            OP_LootRequest => Box::pin(self.handle_loot_request(id, d)).await,
+            OP_LootItem => Box::pin(self.handle_loot_item(id, d)).await,
+            OP_CorpseDrag => Box::pin(self.handle_corpse_drag(id, d)).await,
             OP_CorpseDrop => self.handle_corpse_drop(id, d),
             OP_Consent => self.handle_consent(id, d, false),
             OP_ConsentDeny => self.handle_consent(id, d, true),
-            OP_RezzAnswer => self.handle_rezz_answer(id, d).await,
-            OP_RespawnWindow => self.handle_respawn_window(id, d).await,
-            OP_EndLootRequest => self.handle_end_loot_request(id, d).await,
-            OP_ShopRequest => self.handle_shop_request(id, d).await,
+            OP_RezzAnswer => Box::pin(self.handle_rezz_answer(id, d)).await,
+            OP_RespawnWindow => Box::pin(self.handle_respawn_window(id, d)).await,
+            OP_EndLootRequest => Box::pin(self.handle_end_loot_request(id, d)).await,
+            OP_ShopRequest => Box::pin(self.handle_shop_request(id, d)).await,
             OP_ShopEnd => self.handle_shop_end(id, d),
-            OP_ShopPlayerBuy => self.handle_shop_player_buy(id, d).await,
-            OP_ShopPlayerSell => self.handle_shop_player_sell(id, d).await,
-            OP_RaidInvite => self.handle_raid_command(id, d).await,
-            OP_GroupInvite | OP_GroupInvite2 => self.handle_group_invite(id, op, d).await,
-            OP_GroupFollow | OP_GroupFollow2 => self.handle_group_follow(id, d).await,
-            OP_GroupCancelInvite => self.handle_group_cancel_invite(id, d).await,
-            OP_GroupDisband => self.handle_group_disband(id, d).await,
-            OP_GroupUpdate => self.handle_group_update(id, d).await,
+            OP_ShopPlayerBuy => Box::pin(self.handle_shop_player_buy(id, d)).await,
+            OP_ShopPlayerSell => Box::pin(self.handle_shop_player_sell(id, d)).await,
+            OP_RaidInvite => Box::pin(self.handle_raid_command(id, d)).await,
+            OP_GroupInvite | OP_GroupInvite2 => Box::pin(self.handle_group_invite(id, op, d)).await,
+            OP_GroupFollow | OP_GroupFollow2 => Box::pin(self.handle_group_follow(id, d)).await,
+            OP_GroupCancelInvite => Box::pin(self.handle_group_cancel_invite(id, d)).await,
+            OP_GroupDisband => Box::pin(self.handle_group_disband(id, d)).await,
+            OP_GroupUpdate => Box::pin(self.handle_group_update(id, d)).await,
             OP_GroupAcknowledge | OP_GroupDelete => {}
-            OP_GroupRoles => self.handle_group_roles(id, d).await,
-            OP_DelegateAbility => self.handle_delegate_ability(id, d).await,
+            OP_GroupRoles => Box::pin(self.handle_group_roles(id, d)).await,
+            OP_DelegateAbility => Box::pin(self.handle_delegate_ability(id, d)).await,
             OP_ClearNPCMarks => self.handle_clear_npc_marks(id, d),
-            OP_DoGroupLeadershipAbility => self.handle_do_group_leadership_ability(id, d).await,
-            OP_RaidDelegateAbility => self.handle_raid_delegate_ability(id, d).await,
-            OP_RaidClearNPCMarks => self.handle_raid_clear_npc_marks(id, d).await,
+            OP_DoGroupLeadershipAbility => {
+                Box::pin(self.handle_do_group_leadership_ability(id, d)).await
+            }
+            OP_RaidDelegateAbility => Box::pin(self.handle_raid_delegate_ability(id, d)).await,
+            OP_RaidClearNPCMarks => Box::pin(self.handle_raid_clear_npc_marks(id, d)).await,
             OP_XTargetRequest => self.handle_xtarget_request(id, d),
             OP_XTargetAutoAddHaters => self.handle_xtarget_auto_add(id, d),
             OP_XTargetOpen => self.handle_xtarget_open(id, d),
-            OP_TradeRequest => self.handle_trade_request(id, d).await,
-            OP_TradeAcceptClick => self.handle_trade_accept_click(id, d).await,
-            OP_CancelTrade => self.handle_cancel_trade(id, d).await,
+            OP_TradeRequest => Box::pin(self.handle_trade_request(id, d)).await,
+            OP_TradeAcceptClick => Box::pin(self.handle_trade_accept_click(id, d)).await,
+            OP_CancelTrade => Box::pin(self.handle_cancel_trade(id, d)).await,
             OP_MoveCoin => self.handle_move_coin(id, d),
-            OP_TradeSkillCombine => self.handle_trade_skill_combine(id, d).await,
-            OP_RecipeAutoCombine => self.handle_recipe_auto_combine(id, d).await,
-            OP_RecipesFavorite => self.handle_recipes_favorite(id, d).await,
-            OP_RecipesSearch => self.handle_recipes_search(id, d).await,
-            OP_RecipeDetails => self.handle_recipe_details(id, d).await,
-            OP_AcceptNewTask => self.handle_accept_new_task(id, d).await,
-            OP_CancelTask => self.handle_cancel_task(id, d).await,
+            OP_TradeSkillCombine => Box::pin(self.handle_trade_skill_combine(id, d)).await,
+            OP_RecipeAutoCombine => Box::pin(self.handle_recipe_auto_combine(id, d)).await,
+            OP_RecipesFavorite => Box::pin(self.handle_recipes_favorite(id, d)).await,
+            OP_RecipesSearch => Box::pin(self.handle_recipes_search(id, d)).await,
+            OP_RecipeDetails => Box::pin(self.handle_recipe_details(id, d)).await,
+            OP_AcceptNewTask => Box::pin(self.handle_accept_new_task(id, d)).await,
+            OP_CancelTask => Box::pin(self.handle_cancel_task(id, d)).await,
             OP_Jump => {}
             OP_GetGuildsList => self.handle_get_guilds_list(id),
             OP_GetGuildMOTD => self.handle_get_guild_motd(id),
-            OP_SetGuildMOTD => self.handle_set_guild_motd(id, d).await,
-            OP_GuildCreate => self.handle_guild_create(id, d).await,
-            OP_GuildInvite => self.handle_guild_invite(id, d).await,
-            OP_GuildInviteAccept => self.handle_guild_invite_accept(id, d).await,
-            OP_GuildPromote => self.handle_guild_promote(id, d).await,
-            OP_GuildDemote => self.handle_guild_demote(id, d).await,
-            OP_GuildRemove => self.handle_guild_remove(id, d).await,
-            OP_GuildPublicNote => self.handle_guild_public_note(id, d).await,
-            OP_GuildDelete => self.handle_guild_delete(id, d).await,
-            OP_GuildUpdate => self.handle_guild_update(id, d).await,
+            OP_SetGuildMOTD => Box::pin(self.handle_set_guild_motd(id, d)).await,
+            OP_GuildCreate => Box::pin(self.handle_guild_create(id, d)).await,
+            OP_GuildInvite => Box::pin(self.handle_guild_invite(id, d)).await,
+            OP_GuildInviteAccept => Box::pin(self.handle_guild_invite_accept(id, d)).await,
+            OP_GuildPromote => Box::pin(self.handle_guild_promote(id, d)).await,
+            OP_GuildDemote => Box::pin(self.handle_guild_demote(id, d)).await,
+            OP_GuildRemove => Box::pin(self.handle_guild_remove(id, d)).await,
+            OP_GuildPublicNote => Box::pin(self.handle_guild_public_note(id, d)).await,
+            OP_GuildDelete => Box::pin(self.handle_guild_delete(id, d)).await,
+            OP_GuildUpdate => Box::pin(self.handle_guild_update(id, d)).await,
             _ => return false,
         }
         true
@@ -284,7 +286,7 @@ impl Server {
     }
 
     /// Handle_Connect_OP_ZoneEntry
-    async fn connect_zone_entry(&mut self, id: u16, d: &[u8]) {
+    pub(crate) async fn connect_zone_entry(&mut self, id: u16, d: &[u8]) {
         let Some(cze) = exact::<ClientZoneEntry_Struct>(d) else {
             return;
         };
@@ -689,7 +691,7 @@ impl Server {
     }
 
     /// Handle_Connect_OP_ClientReady (and OP_ClientUpdate while connecting)
-    async fn connect_client_ready(&mut self, id: u16) {
+    pub(crate) async fn connect_client_ready(&mut self, id: u16) {
         let spawned = {
             let Some(c) = self.cl(id) else { return };
             c.conn_state = ConnState::ClientReadyReceived;
@@ -813,7 +815,7 @@ impl Server {
     }
 
     /// Client::CompleteConnect (the parts this port has, in order).
-    async fn complete_connect(&mut self, id: u16) {
+    pub(crate) async fn complete_connect(&mut self, id: u16) {
         let hooks = self.hooks.clone();
         hooks.complete_connect(self, id).await;
         let cid = self.cl(id).map_or(0, |c| c.character_id);

@@ -20,7 +20,7 @@ const KICK: usize = 30;
 const NPC_FLURRY: u32 = 1045;
 
 #[tokio::test]
-async fn kick_skill_up_and_a_flurrying_npc() {
+pub(crate) async fn kick_skill_up_and_a_flurrying_npc() {
     let Some(pool) = db_pool().await else { return };
     let character: Option<(u32, String, u32)> = pool.get_conn().await.unwrap().query_first(
         "SELECT c.id, c.name, c.account_id FROM character_data c JOIN account a ON a.id = c.account_id WHERE c.deleted_at IS NULL AND c.name <> '' ORDER BY c.id LIMIT 1",

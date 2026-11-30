@@ -443,27 +443,27 @@ impl Server {
             self.check_spawn_queue();
             self.phase("phase: frame time and spawn queue", t);
             let t = self.loop_stats.is_some().then(Instant::now);
-            self.process_client_spells().await;
-            self.process_bard_songs().await;
+            Box::pin(self.process_client_spells()).await;
+            Box::pin(self.process_bard_songs()).await;
             self.process_xtargets();
-            self.process_npc_spells().await;
+            Box::pin(self.process_npc_spells()).await;
             self.phase("phase: client spells", t);
             let t = self.loop_stats.is_some().then(Instant::now);
-            self.process_clients().await;
+            Box::pin(self.process_clients()).await;
             self.phase("phase: process_clients", t);
             let t = self.loop_stats.is_some().then(Instant::now);
-            self.npc_process_all().await;
+            Box::pin(self.npc_process_all()).await;
             self.phase("phase: npc_process_all", t);
             let t = self.loop_stats.is_some().then(Instant::now);
-            self.process_spell_ticks().await;
+            Box::pin(self.process_spell_ticks()).await;
             self.door_object_process();
-            self.process_corpses().await;
+            Box::pin(self.process_corpses()).await;
             self.phase("phase: spell ticks, doors, corpses", t);
             let t = self.loop_stats.is_some().then(Instant::now);
-            self.quest_process().await;
+            Box::pin(self.quest_process()).await;
             self.phase("phase: quests", t);
             let t = self.loop_stats.is_some().then(Instant::now);
-            if !self.zone_process().await {
+            if !Box::pin(self.zone_process()).await {
                 self.zone_shutdown(false).await;
             }
             self.phase("phase: zone_process", t);

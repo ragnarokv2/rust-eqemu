@@ -19,7 +19,7 @@ const BLADE: u32 = 1_900_001;
 const TOKEN: u32 = 1_900_002;
 
 #[tokio::test]
-async fn kill_npc_loot_coin_and_item_from_its_corpse() {
+pub(crate) async fn kill_npc_loot_coin_and_item_from_its_corpse() {
     let Some(pool) = db_pool().await else { return };
     let character: Option<(u32, String, u32)> = pool.get_conn().await.unwrap().query_first(
         "SELECT c.id, c.name, c.account_id FROM character_data c JOIN account a ON a.id = c.account_id WHERE c.deleted_at IS NULL AND c.name <> '' ORDER BY c.id LIMIT 1",

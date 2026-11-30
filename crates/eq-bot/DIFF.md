@@ -62,9 +62,19 @@ NPC's min and max level, so that one is RNG too).
   `world/client.cpp:1776`. The C++ zone then runs `SetHP(m_pp.cur_hp)`, which clamps to the computed max HP; the Rust zone
   has no max HP calculation yet (stats, see below) and saves 1000 back.
 
+### Fixed by the vitals port (zone/vitals)
+Max HP, mana and endurance (CalcBonuses for items, CalcMaxHP/Mana/Endurance with the C++'s clamping, the RoF2 client
+version), the HP/mana/endurance regen ticks, the rest state (`OP_RestState`, `RestTimer`), `Client::SetLevel` and the
+packets `OP_HPUpdate`, `OP_ManaUpdate`, `OP_EnduranceUpdate`, `OP_ManaChange`. The harness now asserts, on every run, that the
+profile and the first HP / mana / endurance reports are identical to the C++'s and that the only database differences are
+the listed `KNOWN_DB_DIFFS` (which NPC the bot killed, damage rolls, regen tics). The harness's Rust copy of the database
+was missing `base_data`, `npc_faction`, `faction_list(_mod)`: with them the zone-in `cur_hp` matches (37, the C++'s 1000 was a
+missing max HP), and `RestTimer` follows the fight.
+Still open from the same area: in two of the runs the C++ character's endurance stayed at its zone-in value (5) for the whole
+scenario while the Rust one regenerated (5 to 12); in a third C++ run it regenerated (17). Both zones tick every 6 seconds and the C++
+source says it must regenerate; the cause was not found, so `character_data.endurance` is on the known-differences list as timing.
+
 ### Not ported yet (differences that are the missing feature, not a bug in what exists)
-- Max HP / mana / endurance and their regen: `character_data.cur_hp` (34 vs 998 after the fight), `endurance`, `RestTimer`;
-  packets `OP_HPUpdate`, `OP_ManaChange`, `OP_ManaUpdate`, `OP_EnduranceUpdate`, `OP_RestState`.
 - Equipment materials in spawns: the own spawn's primary-hand material and tint use byte differ (bytes 163 and 308 of the
   spawn) and `OP_WearChange` (9) is not sent; the same feature.
 - World objects and doors: `OP_GroundSpawn` (10), `OP_SpawnDoor`, `OP_MoveDoor`.

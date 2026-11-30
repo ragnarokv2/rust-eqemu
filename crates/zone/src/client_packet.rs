@@ -456,8 +456,11 @@ impl Server {
         }
         // OP_PlayerProfile
         let ppb = pod::to_vec(&*c.pp);
-        let (saved_hp, saved_mana, saved_end) =
-            (i64::from(c.pp.cur_hp), i64::from(c.pp.mana), i64::from(c.pp.endurance));
+        let (saved_hp, saved_mana, saved_end) = (
+            i64::from(c.pp.cur_hp),
+            i64::from(c.pp.mana),
+            i64::from(c.pp.endurance),
+        );
         c.set_hp(saved_hp);
         c.vitals.mana = saved_mana; // Mob::SetMana: not clamped until the next tic
         c.set_endurance(saved_end);

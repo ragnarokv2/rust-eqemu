@@ -1185,6 +1185,19 @@ A headless RoF2 bot SDK (`Bot::connect(cfg).login(..).enter_world(..)`, events, 
   Triage fixed three rust-zone profile bugs (InnateSkills, tributes, expansions: `innates.rs`).
 - Not live-tested against a real client.
 
+### zone vitals (`crates/zone`: bonuses.rs, vitals.rs, innates.rs) - upstream 1d9cb5c, not live-tested
+Client HP, mana and endurance. Ported: `Mob::CalcItemBonuses`/`AddItemBonuses` (item stats, level requirements and recommended-level
+scaling, augments, the `Character:Item*Cap` rules; worn and focus spell effects are not: no spell effects from items),
+`CalcHeroicBonuses` (data-bucket scaling not ported), `CalcCurrentWeight`, `CalcSTR..CalcCHA` and `CalcMaxHP/Mana/Endurance` through
+`eq-formulas` (its `BaseData` gained `hp_regen` and `end_regen`), `CalcHPRegen/ManaRegen/EnduranceRegen` and their caps,
+`DoHPRegen/DoManaRegen/DoEnduranceRegen` on the 6 s tic, `CalcRestState`, `Increment/DecrementAggroCount` (computed from the NPC hate lists
+once per NPC cycle), `SetHP/SetMana/SetEndurance`, `Mob::SendHPUpdate`, `CheckManaEndUpdate`, the logged-off replenishment and the saved
+HP/mana/endurance/RestTimer, and `Client::SetLevel` (level update packet, points, CalcBonuses, HP/mana, who level) with the level-up check of
+`SetEXP` used by the kill experience. Not ported: AA and tribute bonuses, spell bonuses other than what the buffs already provide, hunger
+and thirst (never starved), group leadership, the `OP_HPUpdate` copies for groups, raids and XTargets, quest and guild events of SetLevel.
+Kept C++ behaviour: the zone-in profile keeps the saved `cur_hp` (only the mob's HP is clamped).
+Pinned in `vitals_tests.rs` (numbers from the C++ source) and by the eq-bot diff harness against the vanilla C++ zone.
+
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
 (the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`

@@ -7,6 +7,7 @@
 //! one task, like the C++ event loop: the 32 ms process timer, the world and queryserv links and
 //! the client UDP socket are polled by one `select!`.
 
+pub mod bonuses;
 pub mod buffs;
 pub mod chat;
 pub mod client;
@@ -23,7 +24,6 @@ pub mod entity;
 pub mod eqtime;
 pub mod hate_list;
 pub mod hooks;
-pub mod bonuses;
 pub mod innates;
 pub mod inventory;
 pub mod inventory_db;

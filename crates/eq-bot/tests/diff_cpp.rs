@@ -235,7 +235,10 @@ const KNOWN_DB_DIFFS: &[(&str, &str)] = &[
         "character_data[0].exp",
         "which NPC the bot killed (the level, hence the experience, differs); both gained some (asserted)",
     ),
-    ("character_data[0].RestTimer", "when the fight ended relative to the save"),
+    (
+        "character_data[0].RestTimer",
+        "when the fight ended relative to the save",
+    ),
     ("character_data[0].x", "where the fight ended"),
     ("character_data[0].y", "where the fight ended"),
     ("character_data[0].z", "where the fight ended"),
@@ -473,7 +476,9 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
                     m.spawns
                         .values()
                         .filter(|s| {
-                            s.info.is_npc && s.info.level <= 3 && !tried.contains(&(s.info.id as u16))
+                            s.info.is_npc
+                                && s.info.level <= 3
+                                && !tried.contains(&(s.info.id as u16))
                         })
                         .min_by(|a, b| {
                             let d = |s: &eq_bot::model::Spawn| {
@@ -1021,7 +1026,10 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     if std::env::var("EQBOT_DEBUG_PACKETS").is_ok() {
         for (side, t) in [("cpp", &ta), ("rust", &tb)] {
             for e in t.iter().filter(|e| {
-                matches!(e.op.as_str(), "OP_EnduranceUpdate" | "OP_ManaChange" | "OP_ManaUpdate" | "OP_HPUpdate")
+                matches!(
+                    e.op.as_str(),
+                    "OP_EnduranceUpdate" | "OP_ManaChange" | "OP_ManaUpdate" | "OP_HPUpdate"
+                )
             }) {
                 let hex: String = e.body.iter().map(|b| format!("{b:02x}")).collect();
                 eprintln!("PKT {side} {} {hex}", e.op);
@@ -1106,19 +1114,39 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
         "OP_EnduranceUpdate",
         "OP_ManaChange",
     ] {
-        assert_eq!(first(&full_a, op), first(&full_b, op), "{op}: C++ and Rust differ");
+        assert_eq!(
+            first(&full_a, op),
+            first(&full_b, op),
+            "{op}: C++ and Rust differ"
+        );
     }
     // both stacks killed something and gave experience for it
-    for (side, steps, rows) in [("C++", &cpp_steps, &cpp_rows), ("Rust", &rust_steps, &rust_rows)] {
-        assert!(steps.iter().all(|(_, e)| e.is_none()), "{side} steps: {steps:?}");
-        let exp = rows["character_data"][0]["exp"].trim_matches(|c| c == '\'').parse::<u64>().unwrap_or(0);
+    for (side, steps, rows) in [
+        ("C++", &cpp_steps, &cpp_rows),
+        ("Rust", &rust_steps, &rust_rows),
+    ] {
+        assert!(
+            steps.iter().all(|(_, e)| e.is_none()),
+            "{side} steps: {steps:?}"
+        );
+        let exp = rows["character_data"][0]["exp"]
+            .trim_matches(|c| c == '\'')
+            .parse::<u64>()
+            .unwrap_or(0);
         assert!(exp > 0, "{side}: the kill gave no experience");
     }
     let unexpected: Vec<_> = rows
         .iter()
-        .filter(|r| !KNOWN_DB_DIFFS.iter().any(|(col, _)| r.starts_with(&format!("{col}:"))))
+        .filter(|r| {
+            !KNOWN_DB_DIFFS
+                .iter()
+                .any(|(col, _)| r.starts_with(&format!("{col}:")))
+        })
         .collect();
-    assert!(unexpected.is_empty(), "database differences: {unexpected:?}");
+    assert!(
+        unexpected.is_empty(),
+        "database differences: {unexpected:?}"
+    );
     if cpp_err.is_none() {
         let _ = std::fs::remove_dir_all(&tmp);
     } else {

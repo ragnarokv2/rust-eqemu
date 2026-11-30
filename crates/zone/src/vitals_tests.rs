@@ -144,7 +144,10 @@ fn set_level_applies_points_packet_and_hp() {
     c.vitals.max_hp = 100;
     c.set_combat_hp(100);
     let out = c.set_level(2, false, |l| u32::from(l) * 1000, &s.combat_data, &s.rules);
-    assert_eq!((c.level, c.pp.level, c.pp.level2, c.pp.points), (2, 2, 2, 5));
+    assert_eq!(
+        (c.level, c.pp.level, c.pp.level2, c.pp.points),
+        (2, 2, 2, 5)
+    );
     assert_eq!(out, vec![(22, 2u32.to_le_bytes().to_vec())]);
     let (_, lu) = c
         .outbox

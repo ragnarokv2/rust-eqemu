@@ -166,7 +166,8 @@ impl Client {
         if v.last_reported_mana == v.mana && v.last_reported_end == v.endurance {
             return;
         }
-        let (mana, end, max_mana, max_end, id) = (v.mana, v.endurance, v.max_mana, v.max_end, self.id);
+        let (mana, end, max_mana, max_end, id) =
+            (v.mana, v.endurance, v.max_mana, v.max_end, self.id);
         let upd = |cur: i64, max: i64| {
             let mut b = (cur as u32).to_le_bytes().to_vec();
             b.extend((max as u32).to_le_bytes());
@@ -467,9 +468,7 @@ impl Client {
             self.hpupdate_timer.start(0);
             self.vitals.last_hp = cur;
         }
-        let pct = if max == 0 {
-            0
-        } else if cur <= 0 {
+        let pct = if max == 0 || cur <= 0 {
             0
         } else if cur >= max {
             100

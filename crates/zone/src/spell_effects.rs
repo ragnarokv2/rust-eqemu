@@ -410,9 +410,7 @@ impl Server {
             .max(0);
         let c = self.entity.clients.get_mut(&id).unwrap();
         let previous = c.vitals.mana;
-        c.vitals.mana = previous
-            .saturating_add(delta)
-            .clamp(0, max.max(previous));
+        c.vitals.mana = previous.saturating_add(delta).clamp(0, max.max(previous));
         if c.vitals.mana != previous {
             self.send_spell_mana(id, 0, -1, true);
         }

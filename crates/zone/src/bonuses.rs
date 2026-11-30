@@ -286,7 +286,8 @@ impl ItemBonuses {
                 self.heroic_max_mana += (f(h_wis) * m * 10.0) as i64;
                 self.heroic_mana_regen += (f(h_wis) * m / 25.0) as i64;
             }
-            self.heal_amt += (f(h_wis) * rules.r("Character:HeroicWisdomIncreaseHealAmtMultiplier")) as i32;
+            self.heal_amt +=
+                (f(h_wis) * rules.r("Character:HeroicWisdomIncreaseHealAmtMultiplier")) as i32;
         }
         if h_int != 0 {
             let m = rules.r("Character:HeroicIntelligenceMultiplier");

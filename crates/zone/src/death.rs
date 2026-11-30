@@ -12,9 +12,7 @@ use crate::client::ZoneMode;
 use crate::combat::{client_mob, damage_type, mob_health, npc_mob};
 use crate::npc::Npc;
 use crate::pod;
-use crate::structs::emu::{
-    DeleteSpawn_Struct, ExpUpdate_Struct, NewSpawn_Struct,
-};
+use crate::structs::emu::{DeleteSpawn_Struct, ExpUpdate_Struct, NewSpawn_Struct};
 use crate::timer::Timer;
 
 pub struct NpcCorpse {
@@ -520,7 +518,7 @@ pub(crate) fn apply_exp(
     c.pp.exp = set_exp;
     if c.level as u16 != check_level && check_level < max_level {
         // the who-level appearance goes out from the caller (it needs the entity list)
-        c.set_level(check_level as u8, false, &exp_for, data, rules);
+        c.set_level(check_level as u8, false, exp_for, data, rules);
     }
     if c.level as u16 == max_level - 1 {
         let needed = exp_for(max_level);

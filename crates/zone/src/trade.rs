@@ -152,17 +152,27 @@ impl Server {
     /// Handle_OP_CancelTrade (NPC): CancelTrade_Struct {fromid, action} back to the client, and the
     /// items and coin return to the inventory.
     pub async fn handle_cancel_trade(&mut self, id: u16, _d: &[u8]) {
+        self.trade_cancel_for(id, true).await;
+    }
+
+    /// Cancel an open NPC trade: the coin and items return to the player. Also for a player who
+    /// disconnects, zones or dies with the window open (the coin would otherwise be gone for good).
+    pub(crate) async fn trade_cancel_for(&mut self, id: u16, notify: bool) {
         let Some(c) = self.cl(id) else { return };
         let Some(npc) = c.trade.with else { return };
         let coin = c.trade.coin;
         c.trade = TradeState::default();
-        c.pp.copper += coin[0] as i32;
-        c.pp.silver += coin[1] as i32;
-        c.pp.gold += coin[2] as i32;
-        c.pp.platinum += coin[3] as i32;
-        let mut b = u32::from(npc).to_le_bytes().to_vec();
-        b.extend(0u32.to_le_bytes());
-        c.queue(OP_CancelTrade, b);
+        c.pp.copper = c.pp.copper.saturating_add(coin[0] as i32);
+        c.pp.silver = c.pp.silver.saturating_add(coin[1] as i32);
+        c.pp.gold = c.pp.gold.saturating_add(coin[2] as i32);
+        c.pp.platinum = c.pp.platinum.saturating_add(coin[3] as i32);
+        if notify {
+            let mut b = u32::from(npc).to_le_bytes().to_vec();
+            b.extend(0u32.to_le_bytes());
+            c.queue(OP_CancelTrade, b);
+        }
+        let (cid, pp) = (c.character_id, c.pp.clone());
+        crate::writer::save_currency(&self.writer, cid, &pp).await;
         self.trade_return_items(id).await;
     }
 
@@ -174,10 +184,10 @@ impl Server {
                 continue;
             }
             let coin = c.trade.coin;
-            c.pp.copper += coin[0] as i32;
-            c.pp.silver += coin[1] as i32;
-            c.pp.gold += coin[2] as i32;
-            c.pp.platinum += coin[3] as i32;
+            c.pp.copper = c.pp.copper.saturating_add(coin[0] as i32);
+            c.pp.silver = c.pp.silver.saturating_add(coin[1] as i32);
+            c.pp.gold = c.pp.gold.saturating_add(coin[2] as i32);
+            c.pp.platinum = c.pp.platinum.saturating_add(coin[3] as i32);
             c.trade = TradeState {
                 return_items: true,
                 ..Default::default()
@@ -369,6 +379,24 @@ end"#,
         s.handle_move_coin(cid, &coin);
         assert_eq!({ s.entity.clients[&cid].pp.platinum }, 7);
         s.handle_cancel_trade(cid, &[0; 8]).await;
+        assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
+        assert_eq!(s.entity.clients[&cid].trade, TradeState::default());
+    }
+
+    /// F-TRD-1: coin in the trade window comes back when the player leaves with it open.
+    #[tokio::test(flavor = "current_thread")]
+    async fn coin_in_the_trade_window_returns_when_the_client_disconnects() {
+        let (mut s, cid, nid) = setup("function event_trade(e) end");
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        let mut coin = vec![];
+        for v in [1i32, 3, 3, 3, 4] {
+            coin.extend(v.to_le_bytes());
+        }
+        s.handle_move_coin(cid, &coin);
+        assert_eq!({ s.entity.clients[&cid].pp.platinum }, 6);
+        s.on_disconnect(cid, false).await;
         assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
         assert_eq!(s.entity.clients[&cid].trade, TradeState::default());
     }

@@ -170,6 +170,7 @@ impl Server {
 
     /// Handle_OP_ZoneChange
     pub async fn handle_zone_change(&mut self, id: u16, d: &[u8]) {
+        self.trade_cancel_for(id, false).await;
         if let Some(c) = self.cl(id) {
             c.zoning = true;
         }

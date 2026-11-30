@@ -437,6 +437,8 @@ impl Server {
             .is_some_and(|c| !c.combat.dead)
         {
             self.depop_pet_of(target);
+            // coin and items in an open trade window go back before the corpse takes the rest
+            self.trade_cancel_for(target, false).await;
         }
         let Some(c) = self
             .entity

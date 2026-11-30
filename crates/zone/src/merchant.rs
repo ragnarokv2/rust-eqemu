@@ -1028,7 +1028,7 @@ impl Server {
             return;
         }
         if let Some(cl) = self.entity.clients.get_mut(&id) {
-            self.db.save_character_currency(char_id, &mut cl.pp).await;
+            crate::writer::save_currency(&self.writer, char_id, &cl.pp).await;
         }
 
         let stacked = self.try_stacking_buy(id, &mut inst).await;
@@ -1154,7 +1154,7 @@ impl Server {
             None => return,
         };
         if let Some(cl) = self.entity.clients.get_mut(&id) {
-            self.db.save_character_currency(char_id, &mut cl.pp).await;
+            crate::writer::save_currency(&self.writer, char_id, &cl.pp).await;
         }
 
         let mut actual_qty = mp.quantity;
@@ -1266,28 +1266,34 @@ impl Server {
                     itemid: item_id,
                     charges: new_charges,
                 };
-                let db = self.db.clone();
-                let _ = ok(
-                    async {
-                        let mut c = db.conn().await?;
-                        db.repo::<MerchantlistTemp>().replace_one(&mut c, &e).await
-                    }
-                    .await,
-                    "SaveMerchantTemp",
-                );
+                self.writer
+                    .submit(0x8000_0000 | npcid, move |db| async move {
+                        let _ = ok(
+                            async {
+                                let mut c = db.conn().await?;
+                                db.repo::<MerchantlistTemp>().replace_one(&mut c, &e).await
+                            }
+                            .await,
+                            "SaveMerchantTemp",
+                        );
+                    })
+                    .await;
             } else {
-                let db = self.db.clone();
                 let w = format!(
                     "`npcid` = {npcid} AND `slot` = {origslot} AND `zone_id` = {zone_id} AND `instance_id` = {instance_id}"
                 );
-                let _ = ok(
-                    async {
-                        let mut c = db.conn().await?;
-                        db.repo::<MerchantlistTemp>().delete_where(&mut c, &w).await
-                    }
-                    .await,
-                    "DeleteMerchantTemp",
-                );
+                self.writer
+                    .submit(0x8000_0000 | npcid, move |db| async move {
+                        let _ = ok(
+                            async {
+                                let mut c = db.conn().await?;
+                                db.repo::<MerchantlistTemp>().delete_where(&mut c, &w).await
+                            }
+                            .await,
+                            "DeleteMerchantTemp",
+                        );
+                    })
+                    .await;
                 list.remove(pos);
             }
             return mslot;
@@ -1318,15 +1324,18 @@ impl Server {
             itemid: item_id,
             charges,
         };
-        let db = self.db.clone();
-        let _ = ok(
-            async {
-                let mut c = db.conn().await?;
-                db.repo::<MerchantlistTemp>().replace_one(&mut c, &e).await
-            }
-            .await,
-            "SaveMerchantTemp",
-        );
+        self.writer
+            .submit(0x8000_0000 | npcid, move |db| async move {
+                let _ = ok(
+                    async {
+                        let mut c = db.conn().await?;
+                        db.repo::<MerchantlistTemp>().replace_one(&mut c, &e).await
+                    }
+                    .await,
+                    "SaveMerchantTemp",
+                );
+            })
+            .await;
 
         let ml2 = TempMerchantEntry {
             npcid,

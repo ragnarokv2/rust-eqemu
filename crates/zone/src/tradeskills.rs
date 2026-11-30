@@ -426,7 +426,7 @@ impl Server {
             "REPLACE INTO `{}` (id, skill_id, value) VALUES ({cid}, {skill_id}, {value})",
             self.db.t("character_skills")
         );
-        self.db.raw(&sql).await;
+        self.queue_sql(cid, sql).await;
     }
 
     /// ZoneDatabase::UpdateRecipeMadecount
@@ -435,7 +435,16 @@ impl Server {
             "INSERT INTO `{}` SET recipe_id = {recipe_id}, char_id = {char_id}, madecount = {made} ON DUPLICATE KEY UPDATE madecount = {made};",
             self.db.t("char_recipe_list")
         );
-        self.db.raw(&sql).await;
+        self.queue_sql(char_id, sql).await;
+    }
+
+    /// A write nobody reads back, queued behind the character's earlier saves.
+    pub(crate) async fn queue_sql(&self, cid: u32, sql: String) {
+        self.writer
+            .submit(cid, move |db| async move {
+                db.raw(&sql).await;
+            })
+            .await;
     }
 
     /// ZoneDatabase::GetTradeRecipe(container, c_type, some_id, ...): the recipe the container's
@@ -614,6 +623,7 @@ impl Server {
             recipe_id,
             ..Default::default()
         };
+        self.writer.flush(char_id).await;
         let q = format!(
             "SELECT recipe_id, madecount FROM {} WHERE char_id = {char_id} AND recipe_id = {recipe_id}",
             self.db.t("char_recipe_list")
@@ -908,7 +918,8 @@ impl Server {
             "DELETE FROM {} WHERE parentid = {obj_id} AND zoneid = {zone_id}",
             self.db.t("object_contents")
         );
-        self.db.raw(&sql).await;
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        self.queue_sql(cid, sql).await;
     }
 
     /// Object::HandleCombine
@@ -1306,6 +1317,7 @@ impl Server {
         let Some(char_id) = self.cl(id).map(|c| c.character_id) else {
             return;
         };
+        self.writer.flush(char_id).await;
         let learned: HashMap<u32, u32> = self
             .db
             .raw(&format!(
@@ -1539,6 +1551,7 @@ impl Server {
         let Some(char_id) = self.cl(id).map(|c| c.character_id) else {
             return;
         };
+        self.writer.flush(char_id).await;
         let Some(rows) = self
             .db
             .raw_ok(&format!(
@@ -1566,12 +1579,14 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.message_string_args(LIGHT_BLUE, TRADESKILL_LEARN_RECIPE, &[&name]);
         }
-        self.db
-            .raw(&format!(
+        self.queue_sql(
+            char_id,
+            format!(
                 "REPLACE INTO {} (recipe_id, char_id, madecount) VALUES ({recipe_id}, {char_id}, 0)",
                 self.db.t("char_recipe_list")
-            ))
-            .await;
+            ),
+        )
+        .await;
     }
 
     /// Client::ScribeRecipes: every recipe learned by this item, rows that exist stay unchanged.
@@ -1597,13 +1612,15 @@ impl Server {
             .iter()
             .map(|r| format!("({char_id},{},0)", num(cell(r, 0))))
             .collect();
-        self.db
-            .raw(&format!(
+        self.queue_sql(
+            char_id,
+            format!(
                 "INSERT INTO {0} (char_id, recipe_id, madecount) VALUES {1} ON DUPLICATE KEY UPDATE char_id=char_id",
                 self.db.t("char_recipe_list"),
                 values.join(",")
-            ))
-            .await;
+            ),
+        )
+        .await;
     }
 }
 

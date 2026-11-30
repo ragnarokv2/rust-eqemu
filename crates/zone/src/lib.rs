@@ -90,6 +90,7 @@ pub mod pod;
 pub mod quest;
 mod quest_api;
 pub mod quest_prox;
+pub mod writer;
 pub mod random;
 pub mod trade;
 #[rustfmt::skip]
@@ -230,6 +231,8 @@ pub struct Server {
     pub quest_pending: Vec<quest::Action>,
     /// NPC proximities of quest scripts
     pub quest_prox: quest_prox::QuestProx,
+    /// write-behind queue of the database saves
+    pub writer: writer::DbWriter,
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
     /// the zone task manager
@@ -244,6 +247,7 @@ impl Server {
         let (udp_tx, udp_rx) = channel(UDP_QUEUE);
         Server {
             cfg,
+            writer: writer::DbWriter::new(db.clone()),
             db,
             rules: Rules::default(),
             vars: HashMap::new(),
@@ -769,6 +773,7 @@ pub async fn serve(
         s.zone_shutdown(true).await;
     }
     s.log_unhandled_opcodes();
+    s.writer.flush_all().await;
     log!(Info, "Proper zone shutdown complete.");
     0
 }

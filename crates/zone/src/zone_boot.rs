@@ -541,6 +541,7 @@ impl Server {
             self.zone_shutdown(true).await;
         }
         self.log_unhandled_opcodes();
+        self.writer.flush_all().await;
         log!(Info, "Shutting down...");
         self.running = false;
     }

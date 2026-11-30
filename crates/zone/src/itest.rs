@@ -124,6 +124,8 @@ pub fn server(
     };
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let mut s = Server::new(cfg, db, tx);
+    // saves run inline, so a test reads the rows as soon as a handler returns
+    s.writer.set_sync(true);
     s.store = ZoneStore { zones, hooks: None };
     s.launcher_name = "NONE".into();
     s.launched_name = "dynamic_test".into();

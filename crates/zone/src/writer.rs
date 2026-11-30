@@ -1,0 +1,201 @@
+//! Write-behind for the zone's database saves (nothing in the C++ corresponds to it).
+//!
+//! The zone loop is one task: a handler that awaits a MySQL write (each commit is an fsync) delays
+//! every client. Saves whose result nobody reads back are queued here and run on background
+//! tasks instead. Jobs of one character always run in submit order (the character picks the
+//! shard), so the database sees the saves in the order the C++ would have made them.
+//!
+//! Anything that reads what a save wrote (the zone-in load, the hand over to another zone) calls
+//! `flush(character_id)` first; that waits only for that character's jobs.
+//!
+//! In tests (`sync`) a job runs inline in `submit`, so a test sees the rows as soon as the
+//! handler returns.
+
+use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+
+use tokio::sync::{Notify, mpsc};
+
+use crate::db::Db;
+
+type Job = Box<dyn FnOnce(Db) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
+
+const SHARDS: usize = 4;
+
+#[derive(Default)]
+struct Pending {
+    /// character id -> (jobs submitted, jobs finished)
+    counts: Mutex<HashMap<u32, (u64, u64)>>,
+    done: Notify,
+}
+
+#[derive(Clone)]
+pub struct DbWriter {
+    db: Db,
+    sync: bool,
+    shards: Arc<Mutex<Vec<mpsc::UnboundedSender<(u32, Job)>>>>,
+    pending: Arc<Pending>,
+}
+
+impl DbWriter {
+    pub fn new(db: Db) -> DbWriter {
+        DbWriter {
+            db,
+            sync: false,
+            shards: Arc::default(),
+            pending: Arc::default(),
+        }
+    }
+
+    /// Jobs run inside `submit` (tests).
+    pub fn set_sync(&mut self, sync: bool) {
+        self.sync = sync;
+    }
+
+    pub fn is_sync(&self) -> bool {
+        self.sync
+    }
+
+    /// Queue `job` behind the earlier jobs of `character_id`.
+    pub async fn submit<F, Fut>(&self, character_id: u32, job: F)
+    where
+        F: FnOnce(Db) -> Fut + Send + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        if self.sync {
+            job(self.db.clone()).await;
+            return;
+        }
+        {
+            let mut c = self.pending.counts.lock().unwrap_or_else(|e| e.into_inner());
+            c.entry(character_id).or_default().0 += 1;
+        }
+        let job: Job = Box::new(move |db| Box::pin(job(db)));
+        let mut shards = self.shards.lock().unwrap_or_else(|e| e.into_inner());
+        if shards.is_empty() {
+            for _ in 0..SHARDS {
+                let (tx, mut rx) = mpsc::unbounded_channel::<(u32, Job)>();
+                let (db, pending) = (self.db.clone(), self.pending.clone());
+                tokio::spawn(async move {
+                    while let Some((cid, job)) = rx.recv().await {
+                        job(db.clone()).await;
+                        {
+                            let mut c = pending.counts.lock().unwrap_or_else(|e| e.into_inner());
+                            if let Some(e) = c.get_mut(&cid) {
+                                e.1 += 1;
+                                if e.0 == e.1 {
+                                    c.remove(&cid);
+                                }
+                            }
+                        }
+                        pending.done.notify_waiters();
+                    }
+                });
+                shards.push(tx);
+            }
+        }
+        let shard = character_id as usize % SHARDS;
+        let _ = shards[shard].send((character_id, job));
+    }
+
+    /// Wait until every job submitted so far for `character_id` has finished.
+    pub async fn flush(&self, character_id: u32) {
+        loop {
+            let notified = self.pending.done.notified();
+            tokio::pin!(notified);
+            // enable before the check so a finish in between is not missed
+            notified.as_mut().enable();
+            let busy = self
+                .pending
+                .counts
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains_key(&character_id);
+            if !busy {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    /// Wait until the queue is empty (shutdown).
+    pub async fn flush_all(&self) {
+        loop {
+            let notified = self.pending.done.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            let busy = !self
+                .pending
+                .counts
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_empty();
+            if !busy {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    /// Jobs not finished yet, over all characters (the soak report shows it).
+    pub fn queued(&self) -> u64 {
+        self.pending
+            .counts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .map(|(s, d)| s - d)
+            .sum()
+    }
+}
+
+/// SaveCharacterCurrency, queued (the profile is copied).
+pub async fn save_currency(w: &DbWriter, cid: u32, pp: &crate::structs::emu::PlayerProfile_Struct) {
+    let mut pp = Box::new(pp.clone());
+    w.submit(cid, move |db| async move {
+        db.save_character_currency(cid, &mut pp).await;
+    })
+    .await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    #[tokio::test]
+    async fn jobs_of_one_character_run_in_order_and_flush_waits() {
+        let w = DbWriter::new(Db::none());
+        let log = Arc::new(Mutex::new(vec![]));
+        for i in 0..20u32 {
+            let l = log.clone();
+            w.submit(7, move |_| async move {
+                if i % 3 == 0 {
+                    tokio::task::yield_now().await;
+                }
+                l.lock().unwrap().push(i);
+            })
+            .await;
+        }
+        w.flush(7).await;
+        assert_eq!(*log.lock().unwrap(), (0..20).collect::<Vec<_>>());
+        assert_eq!(w.queued(), 0);
+        // nothing pending for another character: flush returns at once
+        w.flush(8).await;
+    }
+
+    #[tokio::test]
+    async fn sync_mode_runs_inline() {
+        let mut w = DbWriter::new(Db::none());
+        w.set_sync(true);
+        let n = Arc::new(AtomicU32::new(0));
+        let n2 = n.clone();
+        w.submit(1, move |_| async move {
+            n2.fetch_add(1, Ordering::SeqCst);
+        })
+        .await;
+        assert_eq!(n.load(Ordering::SeqCst), 1);
+    }
+}

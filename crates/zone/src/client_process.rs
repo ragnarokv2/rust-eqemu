@@ -72,13 +72,6 @@ impl Server {
         }
         // the pet rows (character_pet_info, _buffs, _inventory)
         self.save_pet_info(id).await;
-        // Fixed vs C++: a table whose load failed is not saved (the C++ writes zeros over it)
-        if loaded.1 {
-            db.save_character_currency(cid, &mut pp).await;
-        }
-        if loaded.2 {
-            db.save_character_binds(cid, &pp).await;
-        }
         if self.rules.b("TaskSystem:EnableTaskSystem")
             && let Some(c) = self.entity.clients.get_mut(&id)
         {
@@ -87,10 +80,25 @@ impl Server {
                 .save_client_state(&self.db, cid, &mut c.tasks, true, false)
                 .await;
         }
-        let ok = loaded.0
-            && db
-                .save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
-                .await;
+        // Fixed vs C++: a table whose load failed is not saved (the C++ writes zeros over it).
+        // The currency, binds and character row are queued together, in the C++ order.
+        let ok = loaded.0;
+        let job_pp = Box::new((*pp).clone());
+        self.writer
+            .submit(cid, move |db| async move {
+                let mut pp = job_pp;
+                if loaded.1 {
+                    db.save_character_currency(cid, &mut pp).await;
+                }
+                if loaded.2 {
+                    db.save_character_binds(cid, &pp).await;
+                }
+                if loaded.0 {
+                    db.save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
+                        .await;
+                }
+            })
+            .await;
         if let Some(c) = self.cl(id) {
             c.pp = pp;
         }
@@ -110,8 +118,11 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.buffs.save(&db, cid).await;
         }
-        self.db
-            .save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
+        self.writer
+            .submit(cid, move |db| async move {
+                db.save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
+                    .await;
+            })
             .await;
     }
 
@@ -214,7 +225,9 @@ impl Server {
             self.client_leave_group(id).await;
         }
         // auras, trades, proximities, raids, mercs: not in this port
-        self.db.set_ingame(cid, 0).await;
+        self.writer
+            .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
+            .await;
         let guild_info = self.cl(id).and_then(|c| {
             if c.is_in_a_guild() {
                 Some((c.name.clone(), c.guild_id))

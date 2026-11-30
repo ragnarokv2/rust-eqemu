@@ -328,8 +328,11 @@ impl Server {
             c.tellsoff = auth.tellsoff;
         }
         let db = self.db.clone();
+        // the saves of this character's last session must be in the tables before they are read
+        self.writer.flush(cid).await;
         // database.RemoveTempFactions / LoadCharacterFactionValues: factions are not ported
-        let a = db.load_account(auth.accid).await;
+        // independent reads run together: one wait instead of a chain
+        let (a, entry_rows) = tokio::join!(db.load_account(auth.accid), db.zone_entry_row(cid));
         if let Some(c) = self.cl(id)
             && a.found
         {
@@ -348,7 +351,7 @@ impl Server {
             // TotalKarma = database.GetKarma(AccountID()) (CompleteConnect)
             c.total_karma = a.karma;
         }
-        for row in db.zone_entry_row(cid).await {
+        for row in entry_rows {
             let (g_info, exp, illusion, lfp_val, lfg_val, first_login) = (
                 row.guild,
                 row.exp_enabled,
@@ -390,31 +393,40 @@ impl Server {
                 c.ingame = i;
             }
         }
-        db.set_ingame(cid, 1).await;
-        let shared_plat = if self.rules.b("Character:SharedBankPlat") {
-            Some(db.shared_platinum(auth.accid).await)
-        } else {
-            None
-        };
+        self.writer
+            .submit(cid, move |db| async move { db.set_ingame(cid, 1).await })
+            .await;
+        let share_bank_plat = self.rules.b("Character:SharedBankPlat");
+        let rules = self.rules.clone();
+        let spells = self.spells.clone();
         let Some(c) = self.cl(id) else { return };
         let mut pp = std::mem::replace(&mut c.pp, Box::new(pod::zeroed()));
         let mut epp = std::mem::replace(&mut c.epp, Box::new(pod::zeroed()));
+        // ClearOldRecastTimestamps, SetGMInventory(true), GetInventory, and the reads that do not
+        // depend on each other, in one wait
+        let accid = auth.accid;
+        let (loaditems, loaded, shared_plat, buffs, factions, (mk, mk_full), entitled) = tokio::join!(
+            self.load_inventory(id),
+            db.load_character_data(&rules, cid, &mut pp, &mut epp),
+            async {
+                if share_bank_plat {
+                    Some(db.shared_platinum(accid).await)
+                } else {
+                    None
+                }
+            },
+            crate::buffs::Buffs::load(&db, &spells, cid),
+            crate::combat_data::character_factions(&db, cid),
+            db.mail_key(cid),
+            db.total_time_played(accid),
+        );
         if let Some(sp) = shared_plat {
             pp.platinum_shared = sp;
         }
-        // ClearOldRecastTimestamps, SetGMInventory(true), GetInventory
-        let loaditems = self.load_inventory(id).await;
-        let loaded = db
-            .load_character_data(&self.rules, cid, &mut pp, &mut epp)
-            .await;
         let hooks = self.hooks.clone();
         hooks.character_loaded(self, id, cid, &mut pp).await;
         let (currency_loaded, binds_loaded) =
             db.load_character_tables(cid, &self.spells, &mut pp).await;
-        let buffs = crate::buffs::Buffs::load(&db, &self.spells, cid).await;
-        let factions = crate::combat_data::character_factions(&db, cid).await;
-        let (mk, mk_full) = db.mail_key(cid).await;
-        let entitled = db.total_time_played(auth.accid).await;
         let safe = self.safe_point();
         let (zone_id, instance_id, pvpzone) = self
             .zone

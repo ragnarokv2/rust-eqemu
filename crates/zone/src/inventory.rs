@@ -12,7 +12,6 @@
 use std::collections::HashMap;
 
 use eq_rof2::ops::*;
-use mysql_async::Conn;
 
 use crate::db::R;
 use crate::inventory_db::LoadCtx;
@@ -49,9 +48,18 @@ pub const USE_NPC_RANGE2: f32 = 200.0 * 200.0;
 pub struct Items {
     pub source: Box<dyn ItemSource>,
     pub serials: Serials,
-    /// The connection of an open transaction (Handle_OP_MoveItem's TransactionBegin).
-    tx: Option<Conn>,
+    /// Handle_OP_MoveItem's TransactionBegin .. TransactionCommit: the saves made in between are
+    /// collected and written as one transaction by the write-behind queue.
+    tx_ops: Vec<InvOp>,
     tx_open: bool,
+}
+
+/// One queued inventory write.
+pub(crate) enum InvOp {
+    /// SaveInventory(character_id, inst or nullptr, slot)
+    Slot(i16, Option<ItemInstance>),
+    /// SaveCursor
+    Cursor(std::collections::VecDeque<ItemInstance>),
 }
 
 impl Default for Items {
@@ -59,7 +67,7 @@ impl Default for Items {
         Items {
             source: Box::new(DbItems::default()),
             serials: Serials::default(),
-            tx: None,
+            tx_ops: vec![],
             tx_open: false,
         }
     }
@@ -252,21 +260,8 @@ pub(crate) enum Save<'a> {
 }
 
 impl Server {
-    /// A database connection: the open transaction's, or a pooled one.
-    async fn item_conn(&mut self) -> R<Conn> {
-        match self.items.tx.take() {
-            Some(c) => Ok(c),
-            None => self.db.conn().await,
-        }
-    }
-
-    fn item_conn_back(&mut self, c: Conn) {
-        if self.items.tx_open {
-            self.items.tx = Some(c);
-        }
-    }
-
-    /// One inventory save of the C++ (its bool result; a database error is logged and false).
+    /// One inventory save of the C++. The write is queued (the caller never sees a database error
+    /// there: it is logged by the writer); true unless the inventory was not loaded.
     pub(crate) async fn inv_save(&mut self, id: u16, what: Save<'_>) -> bool {
         let Some(cl) = self.entity.clients.get(&id) else {
             return false;
@@ -280,26 +275,21 @@ impl Server {
             return false;
         }
         let cid = cl.character_id;
-        let mut c = match self.item_conn().await {
-            Ok(c) => c,
-            Err(e) => {
-                log!(Error, "MySQL connection failed (inventory save): {e}");
-                return false;
-            }
-        };
-        let db = self.db.clone();
-        let Some(cl) = self.entity.clients.get(&id) else {
-            return false;
-        };
         let inv = &cl.items.inv;
-        let r = match what {
-            Save::Slot(s) => db.save_inventory(&mut c, cid, inv.get(s), s).await,
-            Save::Clear(s) => db.save_inventory(&mut c, cid, None, s).await,
-            Save::Inst(i, s) => db.save_inventory(&mut c, cid, Some(i), s).await,
-            Save::Cursor => db.save_cursor(&mut c, cid, &inv.cursor).await,
+        let op = match what {
+            Save::Slot(s) => InvOp::Slot(s, inv.get(s).cloned()),
+            Save::Clear(s) => InvOp::Slot(s, None),
+            Save::Inst(i, s) => InvOp::Slot(s, Some(i.clone())),
+            Save::Cursor => InvOp::Cursor(inv.cursor.clone()),
         };
-        self.item_conn_back(c);
-        crate::db::ok(r, "SaveInventory")
+        if self.items.tx_open {
+            self.items.tx_ops.push(op);
+        } else {
+            self.writer
+                .submit(cid, move |db| write_inventory(db, cid, vec![op], false))
+                .await;
+        }
+        true
     }
 
     /// SharedDatabase::GetItem
@@ -979,7 +969,7 @@ impl Server {
         };
         // ResetAFKTimer: AFK is not ported. The casting check (move while casting a non-bard
         // spell kicks): spells are not ported, nobody casts.
-        self.begin_transaction().await;
+        self.begin_transaction(id).await;
         let ok = self.swap_item(id, &mut mi).await;
         let equipment = invslot::EQUIPMENT_BEGIN as u32..=invslot::EQUIPMENT_END as u32;
         if ok && (equipment.contains(&mi.from_slot) || equipment.contains(&mi.to_slot)) {
@@ -994,26 +984,25 @@ impl Server {
             // InterrogateInventory (a consistency report) is not ported
         }
         // evolving items: CharacterEvolvingItemsRepository::UpdateOne is not ported
-        self.commit_transaction().await;
+        self.commit_transaction(id).await;
     }
 
-    async fn begin_transaction(&mut self) {
-        match self.db.conn().await {
-            Ok(mut c) => {
-                let r = eq_db_repos::repo::query_affected(&mut c, "START TRANSACTION").await;
-                crate::db::ok(r.map(|_| ()), "TransactionBegin");
-                self.items.tx = Some(c);
-                self.items.tx_open = true;
-            }
-            Err(e) => log!(Error, "MySQL connection failed (TransactionBegin): {e}"),
-        }
+    async fn begin_transaction(&mut self, _id: u16) {
+        self.items.tx_ops.clear();
+        self.items.tx_open = true;
     }
 
-    async fn commit_transaction(&mut self) {
+    /// TransactionCommit: the collected saves go out as one transaction.
+    async fn commit_transaction(&mut self, id: u16) {
         self.items.tx_open = false;
-        if let Some(mut c) = self.items.tx.take() {
-            let r = eq_db_repos::repo::query_affected(&mut c, "COMMIT").await;
-            crate::db::ok(r.map(|_| ()), "TransactionCommit");
+        let ops = std::mem::take(&mut self.items.tx_ops);
+        let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return;
+        };
+        if !ops.is_empty() {
+            self.writer
+                .submit(cid, move |db| write_inventory(db, cid, ops, true))
+                .await;
         }
     }
 
@@ -1422,8 +1411,20 @@ impl Server {
     }
 
     async fn verify_shared(&mut self, id: u16, slot: i16, inst: &ItemInstance) -> bool {
-        let aid = self.entity.clients.get(&id).map_or(0, |c| c.account_id);
-        let mut c = match self.item_conn().await {
+        let (aid, cid) = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or((0, 0), |c| (c.account_id, c.character_id));
+        // the read must see the saves queued so far (including this move's)
+        if self.items.tx_open && !self.items.tx_ops.is_empty() {
+            let ops = std::mem::take(&mut self.items.tx_ops);
+            self.writer
+                .submit(cid, move |db| write_inventory(db, cid, ops, true))
+                .await;
+        }
+        self.writer.flush(cid).await;
+        let mut c = match self.db.conn().await {
             Ok(c) => c,
             Err(e) => {
                 log!(Error, "MySQL connection failed (VerifyInventory): {e}");
@@ -1431,7 +1432,6 @@ impl Server {
             }
         };
         let r = self.db.verify_inventory(&mut c, aid, slot, inst).await;
-        self.item_conn_back(c);
         crate::db::ok(r, "VerifyInventory")
     }
 
@@ -1735,5 +1735,31 @@ mod tests {
         assert!(is_augment_restricted(10, 2));
         assert!(!is_augment_restricted(10, 1));
         assert!(is_augment_restricted(0, 16));
+    }
+}
+
+/// The queued form of the inventory saves: one connection, a transaction when asked.
+async fn write_inventory(db: crate::db::Db, cid: u32, ops: Vec<InvOp>, tx: bool) {
+    let mut c = match db.conn().await {
+        Ok(c) => c,
+        Err(e) => {
+            log!(Error, "MySQL connection failed (inventory save): {e}");
+            return;
+        }
+    };
+    if tx {
+        let r = eq_db_repos::repo::query_affected(&mut c, "START TRANSACTION").await;
+        crate::db::ok(r.map(|_| ()), "TransactionBegin");
+    }
+    for op in ops {
+        let r = match op {
+            InvOp::Slot(s, inst) => db.save_inventory(&mut c, cid, inst.as_ref(), s).await,
+            InvOp::Cursor(cur) => db.save_cursor(&mut c, cid, &cur).await,
+        };
+        crate::db::ok(r, "SaveInventory");
+    }
+    if tx {
+        let r = eq_db_repos::repo::query_affected(&mut c, "COMMIT").await;
+        crate::db::ok(r.map(|_| ()), "TransactionCommit");
     }
 }

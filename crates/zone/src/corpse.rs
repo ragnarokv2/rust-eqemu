@@ -686,9 +686,9 @@ impl Server {
         c.queue(OP_MoneyUpdate, b);
         // RecalcWeight: weight is not ported
         let (cid, loaded) = (c.character_id, c.currency_loaded);
-        let mut pp = c.pp.clone();
+        let pp = c.pp.clone();
         if loaded {
-            self.db.save_character_currency(cid, &mut pp).await;
+            crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
     }
 

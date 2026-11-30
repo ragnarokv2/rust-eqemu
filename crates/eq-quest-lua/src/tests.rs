@@ -641,6 +641,7 @@ fn event_ids_match_upstream_enum() {
         (25, "event_task_update"),
         (26, "event_task_complete"),
         (27, "event_task_fail"),
+        (32, "event_proximity_say"),
         (62, "event_encounter_load"),
         (63, "event_encounter_unload"),
         (78, "event_death_complete"),
@@ -1008,4 +1009,76 @@ end
         &[],
     );
     assert_eq!(h.calls(), vec!["assign_task 3 7 103 false"]);
+}
+
+#[test]
+fn class_tables_are_global_and_extend_the_objects() {
+    // upstream exposes Client / Mob / NPC ... as globals that modules extend (client_ext.lua)
+    let (q, host, _d) = setup(
+        r#"function Mob:Twice() return self:GetID() * 2 end
+function Client:Hello() return "hi " .. self:GetName() end
+function NPC:Tag() return "npc" .. self:Twice() end
+function event_say(e)
+  e.self:Say(e.other:Hello() .. " " .. e.other:Twice() .. " " .. e.self:Tag())
+  e.self:Say(tostring(e.self.Hello) .. " " .. tostring(Spell ~= nil and ItemInst ~= nil and EntityList ~= nil))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert_eq!(
+        host.calls(),
+        vec!["say 7 hi mob3 6 npc14 None", "say 7 nil true None"]
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+}
+
+#[test]
+fn proximity_anim_running_and_stat_calls_queue_actions() {
+    let (q, host, _d) = setup(
+        r#"function event_spawn(e)
+  eq.set_proximity(1, 2, 3, 4)
+  eq.set_proximity(1, 2, 3, 4, 5, 6, true)
+  eq.set_anim(200, 1)
+  e.self:SetRunning(true)
+  e.self:ModifyNPCStat("ac", "50")
+  eq.clear_proximity()
+  eq.enable_proximity_say()
+end
+function event_proximity_say(e) e.self:Say("heard " .. e.message) end"#,
+    );
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::SetProximity {
+                npc: 7,
+                min: [1.0, 3.0, -999999.0],
+                max: [2.0, 4.0, 999999.0],
+                say: false
+            },
+            HostAction::SetProximity {
+                npc: 7,
+                min: [1.0, 3.0, 5.0],
+                max: [2.0, 4.0, 6.0],
+                say: true
+            },
+            HostAction::SetAnim {
+                npc_type: 200,
+                anim: 1
+            },
+            HostAction::SetRunning {
+                id: 7,
+                running: true
+            },
+            HostAction::ModifyNpcStat {
+                id: 7,
+                stat: "ac".into(),
+                value: "50".into()
+            },
+            HostAction::ClearProximity { npc: 7 },
+            HostAction::ProximitySay { enable: true },
+        ]
+    );
+    q.event_npc(Event::ProximitySay, NPC, Some(EntRef::client(CLIENT)), "hail", 0, &[]);
+    assert_eq!(host.calls(), vec!["say 7 heard hail None"]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
 }

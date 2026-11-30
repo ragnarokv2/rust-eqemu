@@ -160,6 +160,8 @@ impl Server {
             c.rewind = [cx, cy, cz];
         }
         let (prev_delta, prev_position) = (c.delta, c.position);
+        self.quest_proximity_update(id, [cx, cy, cz]);
+        let Some(c) = self.cl(id) else { return };
         // SetMoving clears m_Delta
         c.moving = !(cy == c.position[1] && cx == c.position[0]);
         c.delta = [0.0; 4];

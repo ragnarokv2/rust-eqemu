@@ -61,12 +61,13 @@ pub enum Event {
     TaskFail = 27,
     EncounterLoad = 62,
     EncounterUnload = 63,
+    ProximitySay = 32,
     DeathComplete = 78,
     TaskBeforeUpdate = 103,
 }
 
 impl Event {
-    pub const ALL: [Event; 32] = [
+    pub const ALL: [Event; 33] = [
         Event::Say,
         Event::Trade,
         Event::Death,
@@ -95,6 +96,7 @@ impl Event {
         Event::TaskUpdate,
         Event::TaskComplete,
         Event::TaskFail,
+        Event::ProximitySay,
         Event::EncounterLoad,
         Event::EncounterUnload,
         Event::DeathComplete,
@@ -141,6 +143,7 @@ impl Event {
             Event::TaskFail => "event_task_fail",
             Event::EncounterLoad => "event_encounter_load",
             Event::EncounterUnload => "event_encounter_unload",
+            Event::ProximitySay => "event_proximity_say",
             Event::DeathComplete => "event_death_complete",
             Event::TaskBeforeUpdate => "event_task_before_update",
         }
@@ -750,7 +753,7 @@ impl Inner {
     fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
         t.set("self", self.ent(lua, EntRef::npc(a.npc))?)?;
         match a.event {
-            Event::Say => {
+            Event::Say | Event::ProximitySay => {
                 t.set(
                     "other",
                     self.ent(

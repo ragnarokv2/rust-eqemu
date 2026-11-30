@@ -1,0 +1,190 @@
+//! NPC proximities set by quest scripts (`eq.set_proximity`, QuestManager::set_proximity): the box
+//! check of EntityList::ProcessMove for a client (EVENT_ENTER / EVENT_EXIT), EVENT_PROXIMITY_SAY
+//! (EntityList::ProcessProximitySay), and the other quest actions of this slice (`eq.set_anim`,
+//! `Mob:SetRunning`, `NPC:ModifyNPCStat`).
+//!
+//! Not ported: the area list (EVENT_ENTER_AREA / LEAVE_AREA), the task proximities of
+//! Client::ProcessTaskProximities, `eq.set_proximity_range`. `ModifyNPCStat` only records the
+//! `modify_stat_<name>` entity variable: applying the stats waits for the combat state refactor.
+
+use std::collections::HashMap;
+
+use crate::Server;
+use crate::quest::{EntRef, Event};
+use crate::timer::Timer;
+
+/// ClientProximity_interval
+const CLIENT_PROXIMITY_INTERVAL: u32 = 150;
+
+/// NPCProximity
+#[derive(Clone, Copy, Debug)]
+pub struct Prox {
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+    pub say: bool,
+}
+
+#[derive(Default)]
+pub struct QuestProx {
+    /// EntityList::proximity_list with each NPC's NPCProximity
+    pub npcs: HashMap<u16, Prox>,
+    /// QuestManager::HaveProximitySays
+    pub say_in_use: bool,
+    /// Client::m_Proximity (the last place the box check ran for); absent = FLT_MAX
+    last: HashMap<u16, [f32; 3]>,
+    timers: HashMap<u16, Timer>,
+    /// NPC::SetEntityVariable
+    pub npc_vars: HashMap<(u16, String), String>,
+}
+
+impl Prox {
+    fn contains(&self, p: [f32; 3]) -> bool {
+        (0..3).all(|i| p[i] >= self.min[i] && p[i] <= self.max[i])
+    }
+}
+
+impl Server {
+    /// The proximity_timer.Check() branch of Handle_OP_ClientUpdate.
+    pub(crate) fn quest_proximity_update(&mut self, id: u16, loc: [f32; 3]) {
+        let due = self
+            .quest_prox
+            .timers
+            .entry(id)
+            .or_insert_with(|| Timer::new(CLIENT_PROXIMITY_INTERVAL))
+            .check();
+        if !due {
+            return;
+        }
+        self.quest_process_move(id, loc);
+        self.quest_prox.last.insert(id, loc);
+    }
+
+    /// EntityList::ProcessMove(Client, location): an event for every box the client crossed.
+    pub(crate) fn quest_process_move(&mut self, id: u16, loc: [f32; 3]) {
+        let last = self.quest_prox.last.get(&id).copied();
+        let mut events: Vec<(u16, Event)> = vec![];
+        for (&npc, p) in &self.quest_prox.npcs {
+            let old_in = last.is_some_and(|l| p.contains(l));
+            let new_in = p.contains(loc);
+            if old_in && !new_in {
+                events.push((npc, Event::Exit));
+            } else if new_in && !old_in {
+                events.push((npc, Event::Enter));
+            }
+        }
+        events.sort_by_key(|e| e.0);
+        for (npc, ev) in events {
+            self.quest_event_npc(ev, npc, Some(EntRef::client(id as u32)), "", 0, &[]);
+        }
+    }
+
+    /// EntityList::ProcessProximitySay
+    pub(crate) fn quest_proximity_say(&mut self, id: u16, message: &str, language: u8) {
+        if !self.quest_prox.say_in_use {
+            return;
+        }
+        let Some(pos) = self.entity.clients.get(&id).map(|c| c.position) else {
+            return;
+        };
+        let mut hit: Vec<u16> = self
+            .quest_prox
+            .npcs
+            .iter()
+            .filter(|(_, p)| p.say && p.contains([pos[0], pos[1], pos[2]]))
+            .map(|(&n, _)| n)
+            .collect();
+        hit.sort_unstable();
+        for npc in hit {
+            self.quest_event_npc(
+                Event::ProximitySay,
+                npc,
+                Some(EntRef::client(id as u32)),
+                message,
+                u32::from(language),
+                &[],
+            );
+        }
+    }
+
+    /// An entity left the zone: its proximity and the client's last place go.
+    pub(crate) fn quest_prox_removed(&mut self, id: u16) {
+        self.quest_prox.npcs.remove(&id);
+        self.quest_prox.last.remove(&id);
+        self.quest_prox.timers.remove(&id);
+        self.quest_prox.npc_vars.retain(|(n, _), _| *n != id);
+    }
+
+    /// QuestManager::setanim: Mob::SetAppearance of the first NPC of that type
+    pub(crate) fn quest_set_anim(&mut self, npc_type: u32, anim: i32) {
+        // _eaMaxAppearance = 5
+        if !(0..5).contains(&anim) {
+            return;
+        }
+        let Some(id) = self
+            .entity
+            .npcs
+            .values()
+            .filter(|n| n.npc_type.npc_id == npc_type)
+            .map(|n| n.id)
+            .min()
+        else {
+            return;
+        };
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.appearance = anim as u8;
+        }
+        // AppearanceType::Animation
+        self.send_appearance(id, 14, anim as u32, false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+    use crate::quest::HostAction;
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn script_actions_set_and_clear_the_box_and_the_npc_flags() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut t = NpcType::default();
+        t.npc_id = 77;
+        let id = s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None));
+        s.quest_do(HostAction::SetProximity {
+            npc: u32::from(id),
+            min: [-10.0, -10.0, -5.0],
+            max: [10.0, 10.0, 5.0],
+            say: true,
+        })
+        .await;
+        let p = s.quest_prox.npcs[&id];
+        assert!(p.contains([0.0, 10.0, -5.0]) && !p.contains([0.0, 10.1, 0.0]));
+        assert!(s.quest_prox.say_in_use);
+        s.quest_do(HostAction::ProximitySay { enable: false }).await;
+        assert!(!s.quest_prox.say_in_use);
+        s.quest_do(HostAction::SetRunning {
+            id: u32::from(id),
+            running: true,
+        })
+        .await;
+        assert!(s.entity.npcs[&id].is_running);
+        s.quest_do(HostAction::ModifyNpcStat {
+            id: u32::from(id),
+            stat: "AC".into(),
+            value: "9".into(),
+        })
+        .await;
+        assert_eq!(s.quest_prox.npc_vars[&(id, "modify_stat_ac".to_string())], "9");
+        s.quest_set_anim(77, 1);
+        assert_eq!(s.entity.npcs[&id].appearance, 1);
+        s.quest_set_anim(77, 9); // out of range: ignored
+        assert_eq!(s.entity.npcs[&id].appearance, 1);
+        s.quest_do(HostAction::ClearProximity { npc: u32::from(id) })
+            .await;
+        s.quest_prox_removed(id);
+        assert!(s.quest_prox.npcs.is_empty() && s.quest_prox.npc_vars.is_empty());
+    }
+}

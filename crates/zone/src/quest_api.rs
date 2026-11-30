@@ -249,6 +249,37 @@ impl Server {
                     n.combat.hate.add(target as u16, 1, 0);
                 }
             }
+            HostAction::SetProximity {
+                npc,
+                min,
+                max,
+                say,
+            } => {
+                if self.entity.npcs.contains_key(&(npc as u16)) {
+                    self.quest_prox
+                        .npcs
+                        .insert(npc as u16, crate::quest_prox::Prox { min, max, say });
+                    if say {
+                        self.quest_prox.say_in_use = true;
+                    }
+                }
+            }
+            HostAction::ClearProximity { npc } => {
+                self.quest_prox.npcs.remove(&(npc as u16));
+            }
+            HostAction::ProximitySay { enable } => self.quest_prox.say_in_use = enable,
+            HostAction::SetAnim { npc_type, anim } => self.quest_set_anim(npc_type, anim),
+            HostAction::SetRunning { id, running } => {
+                if let Some(n) = self.entity.npcs.get_mut(&(id as u16)) {
+                    n.is_running = running;
+                }
+            }
+            HostAction::ModifyNpcStat { id, stat, value } => {
+                // NPC::ModifyNPCStat: the entity variable; the stat changes themselves are not applied yet
+                self.quest_prox
+                    .npc_vars
+                    .insert((id as u16, format!("modify_stat_{}", stat.to_lowercase())), value);
+            }
             HostAction::CastSpell { .. }
             | HostAction::SetAppearance { .. }
             | HostAction::Faction { .. } => {

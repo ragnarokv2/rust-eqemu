@@ -29,6 +29,9 @@ pub(crate) struct ItemInst(pub ItemInfo);
 
 impl UserData for ItemInst {
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
+            crate::bindings::class_lookup(lua, &["ItemInst"], key)
+        });
         m.add_method("GetID", |_, i, ()| Ok(i.0.id));
         m.add_method("GetCharges", |_, i, ()| Ok(i.0.charges));
         m.add_method("GetName", |_, i, ()| Ok(i.0.name.clone()));
@@ -119,6 +122,25 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     read!("CountHateList", 0usize, |i| i.hate_list.len());
     read!("GetCleanName", String::new(), |i| clean_name(&i.name));
     read!("GetPrimaryFaction", 0i32, |i| i.primary_faction);
+    m.add_method("SetRunning", |_, e, running: bool| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::SetRunning {
+                id: e.r.id,
+                running,
+            });
+        }
+        Ok(())
+    });
+    m.add_method("ModifyNPCStat", |_, e, (stat, value): (String, String)| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::ModifyNpcStat {
+                id: e.r.id,
+                stat,
+                value,
+            });
+        }
+        Ok(())
+    });
     m.add_method("ID", |_, e, ()| {
         Ok(if e.r.kind != EntKind::Null { e.r.id } else { 0 })
     });
@@ -393,6 +415,9 @@ impl EntityList {
 
 impl UserData for EntityList {
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
+            crate::bindings::class_lookup(lua, &["EntityList"], key)
+        });
         let by_type = |h: &Rc<dyn QuestHost>, id: u32| {
             h.entities(EntKind::Npc)
                 .into_iter()
@@ -516,6 +541,59 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
             })?,
         )?;
     }
+    def!("set_anim", |_l, inn, a: (u32, i32)| {
+        inn.host.act(HostAction::SetAnim {
+            npc_type: a.0,
+            anim: a.1,
+        });
+        Ok(())
+    });
+    // set_proximity(min_x, max_x, min_y, max_y[, min_z, max_z[, enable_say]])
+    def!("set_proximity", |_l, inn, a: Variadic<Value>| {
+        let n = |k: usize, d: f64| a.get(k).map_or(d, num);
+        let say = matches!(a.get(6), Some(Value::Boolean(true)));
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner)
+            && o.kind == EntKind::Npc
+        {
+            inn.host.act(HostAction::SetProximity {
+                npc: o.id,
+                min: [n(0, 0.0) as f32, n(2, 0.0) as f32, n(4, -999999.0) as f32],
+                max: [n(1, 0.0) as f32, n(3, 0.0) as f32, n(5, 999999.0) as f32],
+                say,
+            });
+        }
+        Ok(())
+    });
+    def!("clear_proximity", |_l, inn, _a: ()| {
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner)
+            && o.kind == EntKind::Npc
+        {
+            inn.host.act(HostAction::ClearProximity { npc: o.id });
+        }
+        Ok(())
+    });
+    for (name, enable) in [("enable_proximity_say", true), ("disable_proximity_say", false)] {
+        let i = inner.clone();
+        eq.set(
+            name,
+            lua.create_function(move |_, _a: ()| {
+                i()?.host.act(HostAction::ProximitySay { enable });
+                Ok(())
+            })?,
+        )?;
+    }
+    def!("modify_npc_stat", |_l, inn, a: (String, String)| {
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner)
+            && o.kind == EntKind::Npc
+        {
+            inn.host.act(HostAction::ModifyNpcStat {
+                id: o.id,
+                stat: a.0,
+                value: a.1,
+            });
+        }
+        Ok(())
+    });
     def!("depop", |_l, inn, a: Variadic<Value>| {
         // depop([npc_type_id]): the running NPC when no id is given
         let id = a.first().map(num).unwrap_or(0.0) as u32;

@@ -191,6 +191,37 @@ pub enum HostAction {
         id: u32,
         value: u32,
     },
+    /// `eq.set_proximity(min_x, max_x, min_y, max_y[, min_z, max_z[, enable_say]])` for the running NPC
+    SetProximity {
+        npc: u32,
+        min: [f32; 3],
+        max: [f32; 3],
+        say: bool,
+    },
+    /// `eq.clear_proximity()` for the running NPC
+    ClearProximity {
+        npc: u32,
+    },
+    /// `eq.enable_proximity_say()` / `eq.disable_proximity_say()`
+    ProximitySay {
+        enable: bool,
+    },
+    /// `eq.set_anim(npc_type, anim)`: the first NPC of that type
+    SetAnim {
+        npc_type: u32,
+        anim: i32,
+    },
+    /// `Mob:SetRunning(bool)`
+    SetRunning {
+        id: u32,
+        running: bool,
+    },
+    /// `NPC:ModifyNPCStat(stat, value)` / `eq.modify_npc_stat`
+    ModifyNpcStat {
+        id: u32,
+        stat: String,
+        value: String,
+    },
     /// `Client:Faction(faction_id, value, temp)` (faction hits are not applied by this zone yet)
     Faction {
         client: u32,

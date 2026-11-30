@@ -25,12 +25,48 @@ pub(crate) struct Spell {
     pub valid: bool,
 }
 
+/// luabind classes are global tables that scripts and Lua modules extend (`function Client:Foo()`):
+/// every bound class gets one, and a method missing on the userdata falls back to the tables of its
+/// class chain (Client -> Mob -> Entity), like luabind's class inheritance.
+pub(crate) const CLASSES: [&str; 14] = [
+    "Entity",
+    "Mob",
+    "Client",
+    "NPC",
+    "Corpse",
+    "Spell",
+    "ItemInst",
+    "Item",
+    "EntityList",
+    "Group",
+    "Raid",
+    "Doors",
+    "Object",
+    "Database",
+];
+
+pub(crate) fn class_lookup(lua: &Lua, chain: &[&str], key: Value) -> mlua::Result<Value> {
+    let g = lua.globals();
+    for c in chain {
+        if let Ok(Value::Table(t)) = g.get::<Value>(*c) {
+            let v: Value = t.get(key.clone())?;
+            if !v.is_nil() {
+                return Ok(v);
+            }
+        }
+    }
+    Ok(Value::Nil)
+}
+
 impl UserData for Spell {
     fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
         f.add_field_method_get("valid", |_, s| Ok(s.valid));
         f.add_field_method_get("null", |_, s| Ok(!s.valid));
     }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_meta_method(MetaMethod::Index, |lua, _, key: Value| {
+            class_lookup(lua, &["Spell"], key)
+        });
         m.add_method("ID", |_, s, ()| Ok(if s.valid { s.id } else { 0 }));
     }
 }
@@ -53,6 +89,15 @@ impl Ent {
 
 impl UserData for Ent {
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_meta_method(MetaMethod::Index, |lua, e, key: Value| {
+            let chain: &[&str] = match e.r.kind {
+                EntKind::Client => &["Client", "Mob", "Entity"],
+                EntKind::Npc => &["NPC", "Mob", "Entity"],
+                EntKind::Corpse => &["Corpse", "Mob", "Entity"],
+                EntKind::Null => &["Mob", "Entity"],
+            };
+            class_lookup(lua, chain, key)
+        });
         // Lua_Safe_Call_*: a null object returns the type's default (host is not asked).
         m.add_method("GetName", |_, e, ()| {
             Ok(if e.live() {
@@ -162,6 +207,9 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
     let r: mlua::Result<()> = (|| {
         let g = lua.globals();
 
+        for c in CLASSES {
+            g.set(c, lua.create_table()?)?;
+        }
         let ev = lua.create_table()?;
         for e in Event::ALL {
             ev.set(e.table_name(), e.id())?;

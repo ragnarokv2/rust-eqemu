@@ -83,6 +83,7 @@ pub mod race_heights;
 pub mod pets;
 pub mod pod;
 pub mod quest;
+pub mod quest_prox;
 mod quest_api;
 pub mod random;
 pub mod trade;
@@ -217,6 +218,8 @@ pub struct Server {
     pub quests: Option<quest::Quests>,
     /// script item summons waiting for the next async pass
     pub quest_pending: Vec<quest::Action>,
+    /// NPC proximities of quest scripts
+    pub quest_prox: quest_prox::QuestProx,
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
     /// the zone task manager
@@ -267,6 +270,7 @@ impl Server {
             npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),
             quests: None,
             quest_pending: vec![],
+            quest_prox: Default::default(),
             tradeskills: tradeskills::State::default(),
             tasks: task_manager::TaskManager::new(),
             #[cfg(test)]

@@ -557,6 +557,7 @@ impl Server {
 
     /// A mob left the zone: its quest timers go (QuestManager drops timers of missing mobs).
     pub fn quest_mob_removed(&mut self, id: u16) {
+        self.quest_prox_removed(id);
         if let Some(q) = self.quests.as_ref()
             && q.has_timers.load(Ordering::Relaxed)
             && let Ok(t) = q.tx.lock()
@@ -739,6 +740,7 @@ impl Server {
         }
         let msg = eq_db_repos::latin1_decode(message);
         self.quest_event_player(Event::Say, id, &msg);
+        self.quest_proximity_say(id, &msg, language);
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };

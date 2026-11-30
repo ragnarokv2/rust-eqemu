@@ -1,0 +1,10 @@
+[package]
+name = "eq-quest-lua"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Lua quest engine (port of zone/lua_parser*.cpp, the Lua bindings and the Lua rules of quest_parser_collection.cpp) on mlua + LuaJIT, behind a QuestHost trait"
+publish = false
+
+[dependencies]
+mlua = { version = "0.10", features = ["luajit", "vendored"] }

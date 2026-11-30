@@ -409,11 +409,11 @@ impl Server {
             .max
             .max(0);
         let c = self.entity.clients.get_mut(&id).unwrap();
-        let previous = c.pp.mana;
-        c.pp.mana = i64::from(previous)
+        let previous = c.vitals.mana;
+        c.vitals.mana = previous
             .saturating_add(delta)
-            .clamp(0, max.max(i64::from(previous))) as u32;
-        if c.pp.mana != previous {
+            .clamp(0, max.max(previous));
+        if c.vitals.mana != previous {
             self.send_spell_mana(id, 0, -1, true);
         }
     }
@@ -528,28 +528,6 @@ impl Server {
             }
             if let Some(c) = self.entity.clients.get_mut(&id).filter(|c| !c.combat.dead) {
                 c.buffs.fill_profile(&mut c.pp);
-                let old = self.rules.b("Character:OldMinMana");
-                let skill = c.pp.skills[31];
-                let mut regen = 0;
-                if c.pp.hunger_level > 0 && c.pp.thirst_level > 0 {
-                    if c.combat.sitting {
-                        if c.class_ != 8 && skill > 0 {
-                            regen = 1 + i64::from(skill > 1) + i64::from(skill / 15);
-                        }
-                        if old {
-                            regen = regen.max(2);
-                        }
-                    } else if old {
-                        regen = 1;
-                    }
-                }
-                regen += i64::from(c.level > 61) + i64::from(c.level > 63);
-                let amount = (regen + c.buffs.mana_regen)
-                    * i64::from(self.rules.i("Character:ManaRegenMultiplier"))
-                    / 100;
-                if amount != 0 {
-                    self.change_spell_mana(id, amount);
-                }
             }
         }
     }
@@ -594,7 +572,7 @@ mod tests {
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;
         c.pp.cur_hp = 20;
-        c.pp.mana = 50;
+        c.vitals.mana = 50;
         let caster = s.entity.add_client(c);
         let npc = s.add_npc(Npc::new(
             Arc::new(NpcType {

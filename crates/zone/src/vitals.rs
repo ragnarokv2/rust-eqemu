@@ -337,6 +337,8 @@ impl Client {
                 regen = fast;
             }
         }
+        // spellbonuses.ManaRegen (the buffs' mana regen), added before the multiplier
+        regen += self.buffs.mana_regen;
         regen * i64::from(rules.i("Character:ManaRegenMultiplier")) / 100
     }
 

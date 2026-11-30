@@ -206,7 +206,7 @@ impl Server {
         };
         let mana = f.mana.max(0) as u32;
         let c = &self.entity.clients[&id];
-        if mana > c.pp.mana {
+        if i64::from(mana) > c.vitals.mana {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
@@ -217,7 +217,7 @@ impl Server {
         let mut rng = FormulaRandom(zone.spawns.random.as_mut());
         if !passes_fizzle(&mob, &entry, &self.rules, &mut rng) {
             let c = self.entity.clients.get_mut(&id).unwrap();
-            c.pp.mana = c.pp.mana.saturating_sub(f.mana.max(0) as u32 / 4);
+            c.vitals.mana = (c.vitals.mana - i64::from(f.mana.max(0) / 4)).max(0);
             self.send_cast_interrupt(id, spell_id, slot, FIZZLE);
             return;
         }
@@ -301,7 +301,7 @@ impl Server {
             return;
         }
         let interrupted = c.combat.stun.active()
-            || c.pp.mana < cast.mana
+            || c.vitals.mana < i64::from(cast.mana)
             || (!entry.uninterruptible
                 && interrupt_chance(cast.origin, c.position, c.pp.skills[18], cast.attacks)
                     .is_some_and(|chance| {
@@ -403,7 +403,7 @@ impl Server {
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             )
             .max(0) as u32;
-        c.pp.mana = c.pp.mana.saturating_sub(cost);
+        c.vitals.mana = (c.vitals.mana - i64::from(cost)).max(0);
         if entry.formula.recovery_time != 0 {
             c.casting.recovery = Some(Timer::new(entry.formula.recovery_time));
         }
@@ -455,8 +455,8 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        let mut packet = c.pp.mana.to_le_bytes().to_vec();
-        packet.extend(c.pp.endurance.to_le_bytes());
+        let mut packet = (c.vitals.mana as u32).to_le_bytes().to_vec();
+        packet.extend((c.vitals.endurance as u32).to_le_bytes());
         packet.extend(u32::from(spell).to_le_bytes());
         packet.extend([u8::from(keep_casting), 0, 0, 0]);
         packet.extend(slot.to_le_bytes());

@@ -186,7 +186,7 @@ impl Server {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.level = level;
                 } else if self.entity.clients.contains_key(&id) {
-                    self.client_set_level(id, level).await;
+                    Box::pin(self.client_set_level(id, level)).await;
                 }
             }
             HostAction::Teleport { id, pos } => {

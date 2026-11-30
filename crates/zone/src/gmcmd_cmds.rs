@@ -940,7 +940,7 @@ impl Server {
             return;
         }
         match t {
-            Tgt::Client(i) => self.client_set_level(i, level).await,
+            Tgt::Client(i) => Box::pin(self.client_set_level(i, level)).await,
             Tgt::Npc(i) => {
                 if let Some(n) = self.entity.npcs.get_mut(&i) {
                     n.level = level;

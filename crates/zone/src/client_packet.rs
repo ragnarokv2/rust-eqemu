@@ -1194,8 +1194,15 @@ impl Server {
     }
 
     pub async fn handle_guild_create(&mut self, id: u16, d: &[u8]) {
-        let Some((char_id, in_guild)) = self.cl(id).map(|c| (c.character_id, c.is_in_a_guild()))
-        else {
+        let Some((char_id, in_guild, admin, level, account)) = self.cl(id).map(|c| {
+            (
+                c.character_id,
+                c.is_in_a_guild(),
+                c.admin,
+                c.level,
+                c.account_id,
+            )
+        }) else {
             return;
         };
         if in_guild {
@@ -1204,11 +1211,93 @@ impl Server {
             }
             return;
         }
+        // Client::Handle_OP_GuildCreate: the rule, status, level and time played, the name
+        // (letters and spaces, at most 60), and how many guilds the account leads
+        if !self.rules.b("Guild:PlayerCreationAllowed") {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    "This feature is disabled on this server. Contact a GM or post on your server message boards to create a guild.",
+                );
+            }
+            return;
+        }
+        let required_time = self.rules.i("Guild:PlayerCreationRequiredTime");
+        let played = if required_time > 0 {
+            let rows = self
+                .db
+                .raw(&format!(
+                    "SELECT COALESCE(SUM(`time_played`), 0) FROM {} WHERE `account_id` = {account}",
+                    self.db.t("character_data")
+                ))
+                .await;
+            rows.first()
+                .and_then(|r| r.first())
+                .and_then(|c| c.as_deref())
+                .and_then(|b| std::str::from_utf8(b).ok())
+                .and_then(|s| s.parse::<i64>().ok())
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        if i32::from(admin) < self.rules.i("Guild:PlayerCreationRequiredStatus")
+            || i32::from(level) < self.rules.i("Guild:PlayerCreationRequiredLevel")
+            || played < i64::from(required_time)
+        {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    "Your status, level or time playing on this account are insufficient to use this feature.",
+                );
+            }
+            return;
+        }
         let raw_name = crate::pod::cstr_u8(d);
+        if raw_name.len() > 60 {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Guild name too long.");
+            }
+            return;
+        }
+        if !raw_name
+            .iter()
+            .all(|&b| b.is_ascii_alphabetic() || b == b' ')
+        {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Invalid character in Guild name.");
+            }
+            return;
+        }
         let guild_name = String::from_utf8_lossy(&raw_name).trim().to_string();
-        if guild_name.is_empty() || guild_name.len() > 60 {
+        if guild_name.is_empty() {
             if let Some(c) = self.cl(id) {
                 c.message(chat::RED, "Guild name invalid or too long.");
+            }
+            return;
+        }
+        let limit = self.rules.i("Guild:PlayerCreationLimit");
+        let led = self
+            .db
+            .raw(&format!(
+                "SELECT COUNT(*) FROM {} g JOIN {} c ON c.`id` = g.`leader` WHERE c.`account_id` = {account}",
+                self.db.t("guilds"),
+                self.db.t("character_data")
+            ))
+            .await
+            .first()
+            .and_then(|r| r.first())
+            .and_then(|c| c.as_deref())
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .and_then(|s| s.parse::<i32>().ok())
+            .unwrap_or(0);
+        if led >= limit {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    &format!(
+                        "You cannot create this guild because this account may only be leader of {limit} guilds."
+                    ),
+                );
             }
             return;
         }
@@ -1842,5 +1931,63 @@ mod numclients_tests {
         assert_eq!(s.numclients, 1);
         s.client_destroy(a).await;
         assert_eq!(s.numclients, 0);
+    }
+}
+
+#[cfg(test)]
+mod guild_create_tests {
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::{Server, itest};
+
+    fn setup() -> (Server, u16) {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.level = 30;
+        let id = s.entity.add_client(c);
+        (s, id)
+    }
+
+    fn name(n: &[u8]) -> Vec<u8> {
+        let mut b = vec![0u8; 64];
+        b[..n.len()].copy_from_slice(n);
+        b
+    }
+
+    fn texts(s: &mut Server, id: u16) -> String {
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+            .collect()
+    }
+
+    /// F-GLD-1: guild creation by a player follows Guild:PlayerCreationAllowed and the name
+    /// and status rules of Client::Handle_OP_GuildCreate.
+    #[tokio::test]
+    async fn players_create_guilds_only_when_the_rules_allow_it() {
+        // the default: off
+        let (mut s, id) = setup();
+        s.handle_guild_create(id, &name(b"Fine Name")).await;
+        assert!(texts(&mut s, id).contains("This feature is disabled"));
+        assert!(!s.entity.clients[&id].is_in_a_guild());
+
+        // on, but the status is too low
+        let (mut s, id) = setup();
+        s.rules.set("Guild:PlayerCreationAllowed", "true");
+        s.rules.set("Guild:PlayerCreationRequiredStatus", "80");
+        s.handle_guild_create(id, &name(b"Fine Name")).await;
+        assert!(texts(&mut s, id).contains("insufficient"));
+
+        // on: digits and punctuation are not allowed in the name, 60 letters is the limit
+        let (mut s, id) = setup();
+        s.rules.set("Guild:PlayerCreationAllowed", "true");
+        s.handle_guild_create(id, &name(b"Bad Name 2")).await;
+        assert!(texts(&mut s, id).contains("Invalid character in Guild name."));
+        let long = vec![b'a'; 61];
+        s.handle_guild_create(id, &name(&long)).await;
+        assert!(texts(&mut s, id).contains("Guild name too long."));
+        assert!(!s.entity.clients[&id].is_in_a_guild());
     }
 }

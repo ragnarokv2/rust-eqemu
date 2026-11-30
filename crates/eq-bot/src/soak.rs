@@ -1384,6 +1384,9 @@ impl BotWorker {
         };
         let g0 = group_ops();
         let n0 = bot.with_model(|m| m.messages.len());
+        let t0 = bot.with_model(|m| m.texts.len());
+        // taken before the barrier: the invite can arrive as soon as both sides are through it
+        let inv0 = bot.op_count(ops::OP_GroupInvite);
 
         if self.idx.is_multiple_of(2) {
             if meet(3).await.is_err() {
@@ -1413,14 +1416,16 @@ impl BotWorker {
             if formed {
                 bot.group_say("soak group chat");
                 tokio::time::sleep(Duration::from_millis(200)).await;
-                bot.group_disband();
-                self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
             }
+            // leave in any case: a group formed late must not block the next invite
+            bot.group_disband();
+            self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
             let _ = meet(5).await; // the partner may have left
             if !formed {
-                let msgs = bot.with_model(|m| m.messages[n0..].to_vec());
+                let (msgs, texts) =
+                    bot.with_model(|m| (m.messages[n0..].to_vec(), m.texts[t0..].to_vec()));
                 return Err(format!(
-                    "group not formed: no group packet for the inviter, messages {msgs:?}"
+                    "group not formed: no group packet for the inviter, messages {msgs:?}, texts {texts:?}"
                 ));
             }
             self.out("groups_formed");
@@ -1430,6 +1435,14 @@ impl BotWorker {
                 return Ok(());
             }
             let _ = tokio::time::timeout(Duration::from_secs(2), invite_notify.notified()).await;
+            // accept only an invite that arrived; one that did not is the server's, not ours
+            if !bot
+                .wait_op(ops::OP_GroupInvite, inv0, Duration::from_secs(3))
+                .await
+            {
+                let _ = meet(5).await;
+                return Err("group: the invite never reached the invitee".into());
+            }
             bot.group_accept(&self.partner_name());
             self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
             let joined = bot
@@ -1449,6 +1462,7 @@ impl BotWorker {
                 )
                 .await
                 .is_ok();
+            bot.group_disband();
             let _ = meet(5).await;
             if !joined {
                 return Err("group not formed: no OP_GroupUpdate for the invitee".into());

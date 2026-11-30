@@ -108,6 +108,28 @@ const FULL_TABLES: &[&str] = &[
     "faction_list_mod",
     "faction_values",
     "aa_ability",
+    "aa_rank_effects",
+    "aa_rank_prereqs",
+    "aa_ranks",
+    "alternate_currency",
+    "eqtime",
+    "forage",
+    "horses",
+    "items_evolving_details",
+    "launcher",
+    "launcher_zones",
+    "pets",
+    "pets_beastlord_data",
+    "pets_equipmentset",
+    "pets_equipmentset_entries",
+    "player_titlesets",
+    "tasks",
+    "task_activities",
+    "tasksets",
+    "tradeskill_recipe",
+    "tradeskill_recipe_entries",
+    "tributes",
+    "titles",
 ];
 
 const EMPTY_TABLES: &[&str] = &[
@@ -173,6 +195,53 @@ const EMPTY_TABLES: &[&str] = &[
     "loottable_entries",
     "lootdrop",
     "lootdrop_entries",
+    "adventure_stats",
+    "banned_ips",
+    "buyer_buy_lines",
+    "buyer_trade_items",
+    "char_recipe_list",
+    "character_aa_disabled",
+    "character_activities",
+    "character_alt_currency",
+    "character_auras",
+    "character_corpses",
+    "character_disciplines",
+    "character_dynamic_aa_timers",
+    "character_enabledtasks",
+    "character_exp_modifiers",
+    "character_expedition_lockouts",
+    "character_inspect_messages",
+    "character_parcels",
+    "character_parcels_containers",
+    "character_peqzone_flags",
+    "character_pet_command_states",
+    "character_pet_inventory",
+    "character_stats_record",
+    "character_task_timers",
+    "character_tasks",
+    "completed_tasks",
+    "dynamic_zone_members",
+    "dynamic_zones",
+    "friends",
+    "gm_ips",
+    "ip_exemptions",
+    "keyring",
+    "object_contents",
+    "petitions",
+    "player_event_logs",
+    "quest_globals",
+    "raid_details",
+    "raid_leaders",
+    "raid_members",
+    "reports",
+    "saylink",
+    "shared_tasks",
+    "timers",
+    "zone_state_spawns",
+    "guild_ranks",
+    "guild_permissions",
+    "guild_bank",
+    "guild_relations",
 ];
 
 struct ChildGuard(Child);
@@ -359,6 +428,170 @@ async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
     let _ = c
         .query_drop(format!("UPDATE {z_sp} SET id=1 {classes_all} WHERE id=1"))
         .await;
+
+    // 10. Guild, task, pet, tradeskill and door data so the later loop steps run real code
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {prefix}guilds (id, name, leader, minstatus, motd, tribute, motd_setter, channel, url, favor) VALUES \
+             (1900001, 'Soak Guild', 0, 0, '', 0, '', '', '', 0)"
+        ))
+        .await;
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {prefix}tasks (id, type, duration, duration_code, title, description, reward_text, reward_id_list, cash_reward, exp_reward, reward_method, min_level, max_level, repeatable, enabled) \
+             VALUES ({}, 0, 0, 0, 'Soak task', 'Kill a skeleton', 'Soak reward', '', 0, 0, 0, 0, 100, 1, 1)",
+            eq_bot::soak::SOAK_TASK_ID
+        ))
+        .await;
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {prefix}task_activities (taskid, activityid, req_activity_id, step, activitytype, target_name, goalmethod, goalcount, npc_match_list, item_id_list, optional) \
+             VALUES ({}, 0, -1, 0, 2, 'skeleton', 0, 1, '1900002', '', 0)",
+            eq_bot::soak::SOAK_TASK_ID
+        ))
+        .await;
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {prefix}pets (type, petpower, npcID, temp, petcontrol, petnaming, monsterflag, equipmentset) \
+             VALUES ('SoakPet', 0, 1900002, 0, 2, 0, 0, -1)"
+        ))
+        .await;
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {z_sp} (id, name, player_1, teleport_zone, `range`, cast_time, recovery_time, recast_time, mana, goodEffect, targettype, buffdurationformula, buffduration, skill, resisttype, effectid1, effect_base_value1, formula1, effectid2, effectid3, effectid4, effectid5, effectid6, effectid7, effectid8, effectid9, effectid10, effectid11, effectid12) VALUES \
+             ({}, 'Soak Pet', 'PLAYER_1', 'SoakPet', 50, 100, 0, 0, 0, 1, 6, 0, 0, 24, 0, 33, 1, 100{blank})",
+            eq_bot::soak::SOAK_PET_SPELL_ID
+        ))
+        .await;
+    let _ = c
+        .query_drop(format!(
+            "UPDATE {z_sp} SET id=id {classes_all} WHERE id={}",
+            eq_bot::soak::SOAK_PET_SPELL_ID
+        ))
+        .await;
+    // a baker's oven (bag type 15) with flour and water, and one recipe for them
+    for (id, name, cols, vals) in [
+        (
+            1900101,
+            "Soak Oven",
+            "itemclass, bagslots, bagtype, bagsize, size",
+            "1, 10, 15, 4, 3",
+        ),
+        (1900102, "Soak Flour", "size", "1"),
+        (1900103, "Soak Water", "size", "1"),
+        (1900104, "Soak Bread", "size", "1"),
+        (1900105, "Soak Doughball", "size", "1"),
+    ] {
+        let _ = c
+            .query_drop(format!(
+                "INSERT INTO {z_items} (id, Name, idfile, nodrop, norent, {cols}) VALUES ({id}, '{name}', 'IT63', 1, 1, {vals})"
+            ))
+            .await;
+    }
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {prefix}tradeskill_recipe (id, name, tradeskill, skillneeded, trivial, enabled) VALUES (1900001, 'Soak Bread', 60, 0, 30, 1)"
+        ))
+        .await;
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {prefix}tradeskill_recipe_entries (recipe_id, item_id, successcount, failcount, componentcount, salvagecount, iscontainer) VALUES \
+             (1900001, 15, 0, 0, 0, 0, 1), (1900001, 1900104, 1, 0, 0, 0, 0), (1900001, 1900105, 0, 1, 0, 0, 0), \
+             (1900001, 1900102, 0, 0, 1, 0, 0), (1900001, 1900103, 0, 0, 1, 0, 0)"
+        ))
+        .await;
+    // doors that only open and close, so a click never zones a bot away
+    let _ = c
+        .query_drop(format!(
+            "UPDATE {prefix}doors SET dest_zone = 'NONE', dest_instance = 0 WHERE zone IN ('qeynos2', 'qeynos')"
+        ))
+        .await;
+}
+
+/// Gives a freshly created soak character what the extra loop steps need.
+fn after_create_hook(pool: mysql_async::Pool, prefix: String) -> eq_bot::soak::AfterCreate {
+    std::sync::Arc::new(move |name: String| {
+        let pool = pool.clone();
+        let prefix = prefix.clone();
+        Box::pin(async move {
+            let mut c = pool.get_conn().await.unwrap();
+            let row: Option<(u32, u32, u32)> = c
+                .query_first(format!(
+                    "SELECT id, class, level FROM {prefix}character_data WHERE name = '{name}'"
+                ))
+                .await
+                .unwrap();
+            let Some((cid, class, level)) = row else {
+                return;
+            };
+            let pet = eq_bot::soak::SOAK_PET_SPELL_ID;
+            let q = [
+                format!(
+                    "INSERT IGNORE INTO {prefix}guild_members (char_id, guild_id, `rank`, tribute_enable, total_tribute, last_tribute, banker, public_note, alt, online) VALUES ({cid}, 1900001, 0, 0, 0, 0, 0, '', 0, 0)"
+                ),
+                format!(
+                    "INSERT IGNORE INTO {prefix}character_spells (id, slot_id, spell_id) VALUES ({cid}, 0, 1), ({cid}, 1, {pet})"
+                ),
+                format!(
+                    "INSERT IGNORE INTO {prefix}character_memmed_spells (id, slot_id, spell_id) VALUES ({cid}, 0, 1), ({cid}, 1, {pet})"
+                ),
+                format!(
+                    "INSERT INTO {prefix}inventory (character_id, slot_id, item_id, charges, custom_data, guid) VALUES ({cid}, 23, 1900101, 0, '', 0), ({cid}, 4010, 1900102, 0, '', 0), ({cid}, 4011, 1900103, 0, '', 0)"
+                ),
+                format!("DELETE FROM {prefix}character_skills WHERE id = {cid} AND skill_id = 60"),
+                format!(
+                    "INSERT INTO {prefix}character_skills (id, skill_id, value) VALUES ({cid}, 60, 10)"
+                ),
+                format!(
+                    "DELETE FROM {prefix}skill_caps WHERE skill_id = 60 AND class_id = {class} AND level = {level}"
+                ),
+                format!(
+                    "INSERT INTO {prefix}skill_caps (skill_id, class_id, level, cap, class_) VALUES (60, {class}, {level}, 250, {class})"
+                ),
+            ];
+            for sql in q {
+                if let Err(e) = c.query_drop(&sql).await {
+                    eprintln!("soak after_create: {e} for {sql}");
+                }
+            }
+        })
+    })
+}
+
+/// Windows working set and private bytes of this process, in MB.
+#[cfg(windows)]
+fn process_memory_mb() -> (f64, f64) {
+    #[repr(C)]
+    struct Counters {
+        cb: u32,
+        page_faults: u32,
+        peak_ws: usize,
+        ws: usize,
+        quota_peak_paged: usize,
+        quota_paged: usize,
+        quota_peak_nonpaged: usize,
+        quota_nonpaged: usize,
+        pagefile: usize,
+        peak_pagefile: usize,
+    }
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn K32GetProcessMemoryInfo(p: isize, c: *mut Counters, cb: u32) -> i32;
+    }
+    // SAFETY: the struct matches PROCESS_MEMORY_COUNTERS and only this call writes into it.
+    unsafe {
+        let mut c: Counters = std::mem::zeroed();
+        c.cb = std::mem::size_of::<Counters>() as u32;
+        if K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) == 0 {
+            return (0.0, 0.0);
+        }
+        (c.ws as f64 / 1048576.0, c.pagefile as f64 / 1048576.0)
+    }
+}
+
+#[cfg(not(windows))]
+fn process_memory_mb() -> (f64, f64) {
+    (0.0, 0.0)
 }
 
 async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
@@ -549,8 +782,37 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
     soak_cfg.start_zone_id = combo.Zone;
     soak_cfg.char_spec = char_spec;
 
+    soak_cfg.after_create = Some(after_create_hook(pool.clone(), prefix.clone()));
+
+    // Panics (a zone thread dying on a debug assertion) go into the report's findings.
+    let lc_panic = log_collector.clone();
+    std::panic::set_hook(Box::new(move |info| {
+        let line = format!("{info}");
+        eprintln!("PANIC: {line}");
+        lc_panic.push(format!("panic: {line}"));
+    }));
+
+    let samples = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sampler = {
+        let samples = samples.clone();
+        tokio::spawn(async move {
+            let t0 = std::time::Instant::now();
+            loop {
+                let (ws, private) = process_memory_mb();
+                samples.lock().unwrap().push(eq_bot::soak::MemSample {
+                    secs: t0.elapsed().as_secs(),
+                    working_set_mb: ws,
+                    private_mb: private,
+                });
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+        })
+    };
+
     let runner = MultiBotRunner::new(soak_cfg, log_collector);
-    let report = runner.run().await;
+    let mut report = runner.run().await;
+    sampler.abort();
+    report.memory = samples.lock().unwrap().clone();
 
     // Save report to C:\eqdev\uat\results\
     let out_dir = PathBuf::from(r"C:\eqdev\uat\results");

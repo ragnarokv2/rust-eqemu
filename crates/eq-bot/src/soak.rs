@@ -27,6 +27,8 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Barrier, Notify};
 
+use eq_rof2::ops;
+
 use crate::bot::{Bot, CharSpec, Config};
 use crate::model::Event;
 
@@ -41,6 +43,11 @@ pub enum StepKind {
     Loot,
     Merchant,
     Spell,
+    Guild,
+    Task,
+    Tradeskill,
+    Door,
+    Pet,
     Group,
     ZoneNeighbour,
     CampRelog,
@@ -56,6 +63,11 @@ impl StepKind {
         StepKind::Loot,
         StepKind::Merchant,
         StepKind::Spell,
+        StepKind::Guild,
+        StepKind::Task,
+        StepKind::Tradeskill,
+        StepKind::Door,
+        StepKind::Pet,
         StepKind::Group,
         StepKind::ZoneNeighbour,
         StepKind::CampRelog,
@@ -71,6 +83,11 @@ impl StepKind {
             StepKind::Loot => "loot",
             StepKind::Merchant => "merchant",
             StepKind::Spell => "spell",
+            StepKind::Guild => "guild",
+            StepKind::Task => "task",
+            StepKind::Tradeskill => "tradeskill",
+            StepKind::Door => "door",
+            StepKind::Pet => "pet",
             StepKind::Group => "group",
             StepKind::ZoneNeighbour => "zone_neighbour",
             StepKind::CampRelog => "camp_relog",
@@ -113,6 +130,17 @@ pub struct SoakReport {
     pub findings_count: usize,
     pub step_latencies: BTreeMap<String, StepLatency>,
     pub findings: Vec<Finding>,
+    /// Process memory over the run (the in-process zone and world), filled in by the test.
+    #[serde(default)]
+    pub memory: Vec<MemSample>,
+}
+
+/// One memory sample of the soak process.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MemSample {
+    pub secs: u64,
+    pub working_set_mb: f64,
+    pub private_mb: f64,
 }
 
 impl SoakReport {
@@ -170,6 +198,23 @@ impl SoakReport {
         }
         md.push('\n');
 
+        if let (Some(a), Some(z)) = (self.memory.first(), self.memory.last()) {
+            let peak = self.memory.iter().map(|m| m.private_mb).fold(0.0, f64::max);
+            md.push_str("## Memory (zone and world run in the test process)\n\n");
+            md.push_str(&format!(
+                "- Private bytes: {:.0} MB at start, {:.0} MB at end (peak {:.0} MB, growth {:+.0} MB over {}s)\n- Working set: {:.0} MB at start, {:.0} MB at end\n\n| t (s) | working set (MB) | private (MB) |\n|---|---|---|\n",
+                a.private_mb, z.private_mb, peak, z.private_mb - a.private_mb, z.secs - a.secs, a.working_set_mb, z.working_set_mb
+            ));
+            let step = (self.memory.len() / 20).max(1);
+            for m in self.memory.iter().step_by(step) {
+                md.push_str(&format!(
+                    "| {} | {:.0} | {:.0} |\n",
+                    m.secs, m.working_set_mb, m.private_mb
+                ));
+            }
+            md.push('\n');
+        }
+
         md.push_str("## Findings (Server Errors, Panics, Stuck Bots, Desyncs)\n\n");
         if self.findings.is_empty() {
             md.push_str("No server errors, panics, stuck bots, or desyncs detected.\n");
@@ -213,9 +258,20 @@ impl SoakReport {
     }
 }
 
+/// The task the soak seed creates (a kill task nobody finishes) and the pet spell it scribes.
+pub const SOAK_TASK_ID: u32 = 1_900_001;
+pub const SOAK_PET_SPELL_ID: u32 = 2;
+
+/// Called with the character name after it is created and before it enters the world, so a test
+/// can give it guild membership, spells, bag contents.
+pub type AfterCreate = Arc<
+    dyn Fn(String) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> + Send + Sync,
+>;
+
 /// Configuration for running a multi-bot soak session.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct SoakConfig {
+    pub after_create: Option<AfterCreate>,
     pub world_addr: SocketAddr,
     pub login_addr: Option<SocketAddr>,
     pub num_bots: usize,
@@ -231,6 +287,7 @@ pub struct SoakConfig {
 impl SoakConfig {
     pub fn default_for(world_addr: SocketAddr, num_bots: usize, duration: Duration) -> Self {
         Self {
+            after_create: None,
             world_addr,
             login_addr: None,
             num_bots,
@@ -468,6 +525,7 @@ impl MultiBotRunner {
             findings_count,
             step_latencies,
             findings,
+            memory: Vec::new(),
         }
     }
 }
@@ -688,6 +746,23 @@ impl BotWorker {
                 }
             }
 
+            // 8b. Guild chat, a task, a tradeskill combine, a door click, a pet
+            let t0 = Instant::now();
+            let r = self.step_guild(&bot).await;
+            self.rec(StepKind::Guild, t0, "Desync", &r);
+            let t0 = Instant::now();
+            let r = self.step_task(&bot).await;
+            self.rec(StepKind::Task, t0, "Desync", &r);
+            let t0 = Instant::now();
+            let r = self.step_tradeskill(&bot).await;
+            self.rec(StepKind::Tradeskill, t0, "Desync", &r);
+            let t0 = Instant::now();
+            let r = self.step_door(&bot).await;
+            self.rec(StepKind::Door, t0, "Desync", &r);
+            let t0 = Instant::now();
+            let r = self.step_pet(&bot).await;
+            self.rec(StepKind::Pet, t0, "Desync", &r);
+
             // 9. Group up in pairs and /gsay
             let t0 = Instant::now();
             match self.step_group(&bot).await {
@@ -748,6 +823,9 @@ impl BotWorker {
             bot.create_character(&spec)
                 .await
                 .map_err(|e| e.to_string())?;
+            if let Some(f) = &self.cfg.after_create {
+                f(name.clone()).await;
+            }
         }
 
         bot.enter_world(&name).await.map_err(|e| e.to_string())?;
@@ -932,6 +1010,133 @@ impl BotWorker {
             )
             .await;
         Ok(())
+    }
+
+    fn rec(&self, kind: StepKind, t0: Instant, finding: &str, r: &Result<(), String>) {
+        self.metrics.record_step(kind, t0.elapsed(), r.is_ok());
+        if let Err(e) = r {
+            self.record_finding(finding, kind.name(), e);
+        }
+    }
+
+    /// /gu: the world sends the line back to every guild member, the sender included.
+    async fn step_guild(&self, bot: &Bot) -> Result<(), String> {
+        let msg = format!("soak guild {} tick", self.idx);
+        let mut ev = bot.events();
+        bot.guild_say(&msg);
+        self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+        // shortcut: the zone does not port guilds yet (PORTING_STATUS.md), so the answer today is
+        // the "not in a guild" string; an echo is the answer once they are ported.
+        ev.wait_for(
+            |e| match e {
+                Event::Message(_) => true,
+                Event::Chat(c) => c.channel == 0 && c.text == msg,
+                _ => false,
+            },
+            Duration::from_secs(3),
+        )
+        .await
+        .map(|_| ())
+        .map_err(|e| format!("guild chat got no answer: {e}"))
+    }
+
+    /// Accept the soak task directly, wait for its description, cancel it so the next loop can
+    /// accept it again.
+    async fn step_task(&self, bot: &Bot) -> Result<(), String> {
+        let mut ev = bot.events();
+        bot.accept_task(SOAK_TASK_ID);
+        ev.wait_for(
+            |e| matches!(e, Event::Other(o) if *o == ops::OP_TaskDescription.0),
+            Duration::from_secs(3),
+        )
+        .await
+        .map_err(|e| format!("no task description after accept: {e}"))?;
+        let mut cancel = 0u32.to_le_bytes().to_vec();
+        cancel.extend(0u32.to_le_bytes());
+        bot.send_raw(ops::OP_CancelTask, cancel);
+        self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
+        ev.wait_for(
+            |e| matches!(e, Event::Other(o) if *o == ops::OP_CancelTask.0),
+            Duration::from_secs(3),
+        )
+        .await
+        .map(|_| ())
+        .map_err(|e| format!("no cancel reply: {e}"))
+    }
+
+    /// Combine in the oven the test seeded in general slot 1 (23); any reply counts.
+    async fn step_tradeskill(&self, bot: &Bot) -> Result<(), String> {
+        let mut ev = bot.events();
+        bot.combine(23);
+        self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+        ev.wait_for(
+            |e| {
+                matches!(e, Event::Message(_))
+                    || matches!(e, Event::Other(o) if *o == ops::OP_TradeSkillCombine.0 || *o == ops::OP_SkillUpdate.0)
+            },
+            Duration::from_secs(3),
+        )
+        .await
+        .map(|_| ())
+        .map_err(|e| format!("no combine reply: {e}"))
+    }
+
+    /// Click the nearest door; a door that opens, or any text (locked, key needed), is an answer.
+    async fn step_door(&self, bot: &Bot) -> Result<(), String> {
+        let door = bot.with_model(|m| {
+            m.doors
+                .values()
+                .min_by(|a, b| {
+                    let d =
+                        |x: &crate::wire::DoorInfo| (x.x - m.me.x).powi(2) + (x.y - m.me.y).powi(2);
+                    d(a).total_cmp(&d(b))
+                })
+                .map(|d| d.id)
+        });
+        let Some(door) = door else {
+            return Err("no doors in the zone".into());
+        };
+        let mut ev = bot.events();
+        bot.click_door(door);
+        self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+        let _ = ev
+            .wait_for(
+                |e| {
+                    matches!(
+                        e,
+                        Event::DoorMoved { .. } | Event::Message(_) | Event::Text(..)
+                    )
+                },
+                Duration::from_millis(1500),
+            )
+            .await;
+        Ok(())
+    }
+
+    /// Cast the pet spell (gem 1). A pet that persisted from an earlier loop counts.
+    async fn step_pet(&self, bot: &Bot) -> Result<(), String> {
+        let has_pet = |m: &crate::model::Model| {
+            m.spawns
+                .values()
+                .any(|s| s.info.is_npc && s.info.name.contains("pet"))
+        };
+        if bot.with_model(has_pet) {
+            return Ok(());
+        }
+        let me = bot.with_model(|m| m.me.id as u32);
+        // A level 1 caster fizzles most casts (OP_InterruptCast + OP_ManaChange): try again.
+        for _ in 0..8 {
+            bot.cast_spell(SOAK_PET_SPELL_ID, me, 1);
+            self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+            if bot
+                .wait_until(has_pet, Duration::from_millis(900))
+                .await
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+        Err("pet did not spawn in 8 casts".into())
     }
 
     async fn step_group(&self, bot: &Bot) -> Result<(), String> {

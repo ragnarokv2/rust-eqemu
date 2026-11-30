@@ -531,6 +531,18 @@ impl Bot {
     pub fn group_say(&self, text: &str) {
         self.cmd(Cmd::Chat(2, String::new(), text.into()));
     }
+    /// Guild chat (/gu, channel 0).
+    pub fn guild_say(&self, text: &str) {
+        self.cmd(Cmd::Chat(0, String::new(), text.into()));
+    }
+    /// Accept a task by id without a quest offer (OP_AcceptNewTask).
+    pub fn accept_task(&self, task_id: u32) {
+        self.send_raw(ops::OP_AcceptNewTask, wire::accept_new_task(task_id));
+    }
+    /// Combine what is in the container at this main inventory slot (OP_TradeSkillCombine).
+    pub fn combine(&self, container_slot: i16) {
+        self.send_raw(ops::OP_TradeSkillCombine, wire::combine(container_slot));
+    }
     /// Total incoming packets decoded into the model.
     pub fn packets_seen(&self) -> u64 {
         self.with_model(|m| m.packets_seen)

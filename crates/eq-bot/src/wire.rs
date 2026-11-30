@@ -509,6 +509,24 @@ pub fn click_door(door_id: u8, player_id: u16) -> Vec<u8> {
     b
 }
 
+/// The OP_AcceptNewTask the client sends: task type, task id, task master spawn id.
+pub fn accept_new_task(task_id: u32) -> Vec<u8> {
+    let mut b = 0u32.to_le_bytes().to_vec();
+    b.extend(task_id.to_le_bytes());
+    b.extend(0u32.to_le_bytes());
+    b
+}
+
+/// The OP_TradeSkillCombine the client sends (NewCombine_Struct: the container slot and an
+/// invalid guild tribute slot, two RoF2 InventorySlot_Structs).
+pub fn combine(container_slot: i16) -> Vec<u8> {
+    let mut b = Vec::with_capacity(24);
+    for v in [0i16, 0, container_slot, -1, -1, 0, -1, 0, -1, -1, -1, 0] {
+        b.extend(v.to_le_bytes());
+    }
+    b
+}
+
 /// The OP_ClickObject the client sends (ClickObject_Struct: drop id, player id).
 pub fn click_object(drop_id: u32, player_id: u32) -> Vec<u8> {
     let mut b = drop_id.to_le_bytes().to_vec();

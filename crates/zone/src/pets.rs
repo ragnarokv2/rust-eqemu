@@ -2330,6 +2330,28 @@ mod tests {
         assert_ne!(s.entity.clients[&other].combat.target, Some(reuse));
     }
 
+    /// Found by the eq-bot soak: a pet dismissed (/pet get lost) while it had a target kept its
+    /// body, because the process loop took the "has a target" branch before it looked at p_depop.
+    #[tokio::test]
+    async fn a_depopped_pet_with_a_target_is_removed() {
+        let (mut s, _owner, other, pet) = fixture();
+        s.store.zones = vec![crate::itest::test_zone_row()];
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        {
+            let n = s.entity.npcs.get_mut(&pet).unwrap();
+            n.combat.target = Some(other);
+            n.p_depop = true;
+            n.pet = None;
+        }
+        s.npc_process_all().await;
+        assert!(
+            !s.entity.npcs.contains_key(&pet),
+            "the depopped pet is still in the zone"
+        );
+    }
+
     #[test]
     fn a_removed_owner_depops_its_pet_before_the_id_is_reused() {
         let (mut s, owner, other, pet) = fixture();

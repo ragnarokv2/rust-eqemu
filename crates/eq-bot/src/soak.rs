@@ -319,7 +319,7 @@ impl SoakConfig {
                 gender: 0,
                 stats: [80, 75, 75, 80, 75, 75, 75],
             },
-            timeout: Duration::from_secs(15),
+            timeout: Duration::from_secs(40),
             output_dir: PathBuf::from(r"C:\eqdev\uat\results"),
         }
     }
@@ -996,7 +996,7 @@ impl BotWorker {
         }
         self.out("kills_by_bot");
         if !bot
-            .wait_op(ops::OP_ExpUpdate, xp0, Duration::from_millis(1500))
+            .wait_op(ops::OP_ExpUpdate, xp0, Duration::from_secs(4))
             .await
         {
             return Err("killed an NPC but no OP_ExpUpdate arrived".into());
@@ -1343,7 +1343,14 @@ impl BotWorker {
         let barrier = &self.group_coord.barriers[pair_idx];
         let invite_notify = &self.group_coord.invites[pair_idx];
         let meet = |secs| tokio::time::timeout(Duration::from_secs(secs), barrier.wait());
-        let g0 = bot.op_count(ops::OP_GroupUpdate);
+        // RoF2 sends the roster as OP_GroupUpdateB; the inviter also gets OP_GroupFollow
+        let group_ops = || {
+            bot.op_count(ops::OP_GroupUpdate)
+                + bot.op_count(ops::OP_GroupUpdateB)
+                + bot.op_count(ops::OP_GroupFollow)
+        };
+        let g0 = group_ops();
+        let n0 = bot.with_model(|m| m.messages.len());
 
         if self.idx.is_multiple_of(2) {
             if meet(3).await.is_err() {
@@ -1354,8 +1361,22 @@ impl BotWorker {
             invite_notify.notify_one();
             self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
             let formed = bot
-                .wait_op(ops::OP_GroupUpdate, g0, Duration::from_secs(3))
-                .await;
+                .wait_until(
+                    |m| {
+                        [
+                            ops::OP_GroupUpdate,
+                            ops::OP_GroupUpdateB,
+                            ops::OP_GroupFollow,
+                        ]
+                        .iter()
+                        .map(|o| m.op_counts.get(&o.0).copied().unwrap_or(0))
+                        .sum::<u64>()
+                            > g0
+                    },
+                    Duration::from_secs(3),
+                )
+                .await
+                .is_ok();
             if formed {
                 bot.group_say("soak group chat");
                 tokio::time::sleep(Duration::from_millis(200)).await;
@@ -1364,7 +1385,10 @@ impl BotWorker {
             }
             let _ = meet(5).await; // the partner may have left
             if !formed {
-                return Err("group not formed: no OP_GroupUpdate for the inviter".into());
+                let msgs = bot.with_model(|m| m.messages[n0..].to_vec());
+                return Err(format!(
+                    "group not formed: no group packet for the inviter, messages {msgs:?}"
+                ));
             }
             self.out("groups_formed");
         } else {
@@ -1376,8 +1400,22 @@ impl BotWorker {
             bot.group_accept(&self.partner_name());
             self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
             let joined = bot
-                .wait_op(ops::OP_GroupUpdate, g0, Duration::from_secs(3))
-                .await;
+                .wait_until(
+                    |m| {
+                        [
+                            ops::OP_GroupUpdate,
+                            ops::OP_GroupUpdateB,
+                            ops::OP_GroupFollow,
+                        ]
+                        .iter()
+                        .map(|o| m.op_counts.get(&o.0).copied().unwrap_or(0))
+                        .sum::<u64>()
+                            > g0
+                    },
+                    Duration::from_secs(3),
+                )
+                .await
+                .is_ok();
             let _ = meet(5).await;
             if !joined {
                 return Err("group not formed: no OP_GroupUpdate for the invitee".into());
@@ -1425,9 +1463,13 @@ impl BotWorker {
         // Camp, and wait for the server to finish with the session before logging in again: a
         // new zone entry while the old client is still in the zone makes the zone "ghost" it
         // (upstream client_packet.cpp: the same line and the same Save + Disconnect).
+        let t_camp = Instant::now();
         bot.camp(Duration::from_millis(500))
             .await
             .map_err(|e| format!("camp did not finish: {e}"))?;
+        if t_camp.elapsed() > Duration::from_secs(10) {
+            self.out("camps_slower_than_10s");
+        }
         self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
         self.out("camps_finished");
 

@@ -13,7 +13,7 @@ live tests compare against a C++ build of it.
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
 | zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat, items and inventory (load, move, stack, bank, destroy, summon, save), NPCs (spawning, respawn, idle movement), ordinary melee with solo kill XP, and an initial client spell and buff slice. Quests, trading, merchants and loot are pending. Includes the Perl (30k) and Lua (41k) quest engines. |
 | Perl quest engine | 30k lines + 4,106 quest files | No good Rust embedding: Perl quests need converting to Lua, or a C bridge. |
-| Lua quest engine | 41k lines + 3,997 quest files | First slice in `crates/eq-quest-lua` (below): script discovery and load order, say/spawn/death/enter_zone/timer events, encounters, a small Mob/Client/NPC binding surface; not wired into the zone yet. |
+| Lua quest engine | 41k lines + 3,997 quest files | First slice in `crates/eq-quest-lua` (below): script discovery and load order, say/spawn/death/enter_zone/timer events, encounters, a small Mob/Client/NPC binding surface; wired into `crates/zone` for say/spawn/death/enter_zone/timer (`crates/zone/src/quest.rs`). |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
 | Database tables | 250 upstream headers | All generated (`crates/eq-db-repos`) except `launcher`, which has no integer key (the C++ skips it too). |
 | Hand-written repository extensions | 71 files, 235 methods (inventory estimate) | 54 files / 156 upstream methods ported (all custom table extensions complete), excluding Rust SQL builders. |
@@ -1007,7 +1007,41 @@ Ported from upstream EQEmu 1d9cb5c:
   Its FindPath = FindRoute, GetRandomLocation takes a [0,1) float instead of random.Int.
 - Not tested live: rust-zone uses it for NPC movement (FindBestZ, water, navmesh paths), which is not live-tested.
 
-### Lua quest engine, first slice (`crates/eq-quest-lua`) - upstream 1d9cb5c, unit-tested against a fake zone, NOT wired into `crates/zone`, not live-tested
+### Lua quests in the zone (`crates/zone/src/quest.rs`) - integration-tested with a fake client, not live-tested
+Port of the call sites of `QuestParserCollection` (`client.cpp`, `client_packet.cpp`, `entity.cpp`, `attack.cpp`,
+`QuestManager::Process`). Lua only (Perl is out of scope).
+- **Threading**: the engine (a LuaJIT state behind `Rc`, not `Send`) runs on its own thread, one per booted zone
+  (`Server::quests_start` in `zone_init_npcs`, dropped in `zone_destroy`). Each event is sent with a snapshot of the
+  entities it can touch (name, hp, level, npc type id and name); the thread runs the scripts and answers with the
+  event's return value and the list of `Action`s the script did (Say, Shout, Emote, Message, AddEXP, SummonItem), which the
+  zone applies after the event (so a script never holds a borrow of the entity list, and a panic only turns quests off
+  for that zone). `Server::quest_flush` runs the actions that need the database (items, experience) on the next async
+  pass.
+- **Paths**: `server.directories.quests` (default `quests/`) and `lua_modules` (default `lua_modules/`) under the server
+  directory (`Config::quest_dir`, `lua_module_dir`; an absolute path is used as is). One quest dir (upstream lets
+  `quest_directories` list several: only the single value is read).
+- **Events wired**: EVENT_SAY (player scripts for any /say, then the targeted NPC when within `Range:Say` (2D) and not
+  engaged: `Server::quest_say`, from `ChannelMessageReceived`), EVENT_SPAWN (`add_npc`, after the NPC is in the list),
+  EVENT_DEATH (before the NPC dies, a non-zero return keeps it alive at 0 hp) and EVENT_DEATH_COMPLETE (after the corpse;
+  `death.rs::npc_death`, `e.corpse`/`e.killed` set, the killer is `e.other`), EVENT_ENTER_ZONE (player scripts, end of
+  `CompleteConnect`), EVENT_TIMER (`eq.set_timer`, checked every zone loop pass only while a timer exists; a mob's timers
+  are dropped when it is removed or dies).
+- **Bindings acting on the zone**: `Say`/`Emote` = `MessageCloseString` (200 units, type 10, GENERIC_SAY/GENERIC_EMOTE with the
+  clean name), `Shout` = every client (type 262, GENERIC_SHOUT), `Client:Message(type, text)`, `AddEXP` through the kill
+  experience path (`death.rs::apply_exp`, con 0xFF, then the GAIN_XP message and a character save), `SummonItem` through
+  `summon_item` to the cursor.
+- **Not ported / shortcuts**: `Chat:QuestDialogueUsesDialogueWindow` and `Chat:AutoInjectSaylinksToSay` (no dialogue window, no
+  saylink injection: the text goes out as written), the `language` argument of `Say`/`Shout`, proximity say, LDoN/emote hails,
+  EVENT_AGGRO_SAY (engaged NPCs ignore /say), the zone-wide script variants (`EVENT_ENTER_ZONE`/`SPAWN_ZONE`/`DEATH_ZONE` for
+  `zone_controller`), EVENT_DEATH/DEATH_COMPLETE for players and the death `spell_id` (always 0, melee only; the combat record
+  fields `combat_start_time`/`combat_end_time`/`damage_received`/`healing_received` are 0), `AddEXP`'s conlevel/resexp
+  arguments and level-ups (as for kills), the `EVENT_TIMER` pause/resume and encounter-owned timers, `#reloadquests`
+  (the engine reloads only on zone boot), quest globals, the other `eq.*` and class methods, `Lua_EntityList`.
+- **Tests**: `quest::tests` (no database: events, actions, errors, timers, death fields) and `itest_quests` (fake world + fake
+  RoF2 client on scratch tables with original scripts in a temp dir: spawn event, repeating timer, enter zone, hail with
+  `e.self:Say` + AddEXP + SummonItem, a Lua error, and EVENT_DEATH/DEATH_COMPLETE after a real kill).
+
+### Lua quest engine, first slice (`crates/eq-quest-lua`) - upstream 1d9cb5c, unit-tested against a fake zone, wired into `crates/zone` (below), not live-tested
 `mlua` 0.10 with vendored LuaJIT (builds with MSVC; see "Building" below). The zone is behind the `QuestHost` trait
 (entities are ids, `EntRef { id, kind }`), so the crate runs without a zone. Port of `lua_parser.cpp`,
 `lua_parser_events.cpp`, parts of `lua_general.cpp`/`lua_mob/client/npc/entity`, and the Lua rules of

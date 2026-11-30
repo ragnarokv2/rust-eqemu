@@ -499,6 +499,7 @@ impl Server {
         }
         self.entity_clear();
         self.npcs = crate::zone_npcs::NpcList::default();
+        self.quests_stop();
         self.zone = None;
     }
 

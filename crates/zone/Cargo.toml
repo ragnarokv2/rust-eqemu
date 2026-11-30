@@ -24,6 +24,7 @@ eq-stream = { path = "../eq-stream" }
 eq-db-repos = { path = "../eq-db-repos" }
 eq-map = { path = "../eq-map" }
 eq-formulas = { path = "../eq-formulas" }
+eq-quest-lua = { path = "../eq-quest-lua" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "signal"] }
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
 serde_json = "1"

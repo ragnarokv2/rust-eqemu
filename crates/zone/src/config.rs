@@ -31,6 +31,9 @@ pub struct Config {
     pub patch_dir: String,
     pub map_dir: String,
     pub shared_mem_dir: String,
+    /// server.directories.quests / lua_modules (PathManager quest and Lua module paths)
+    pub quest_dir: String,
+    pub lua_module_dir: String,
     /// ZoneConfig::ZonePort: 0 until the command line or world sets it.
     pub zone_port: u16,
     /// server.zones.bind_address (Rust-only, default all interfaces): the client UDP socket
@@ -97,6 +100,8 @@ impl Config {
             patch_dir: g(d, "patches", "./"),
             map_dir: g(d, "maps", "Maps/"),
             shared_mem_dir: g(d, "shared_memory", "shared/"),
+            quest_dir: g(d, "quests", "quests/"),
+            lua_module_dir: g(d, "lua_modules", "lua_modules/"),
             zone_port: 0,
             bind_address: g(&s["zones"], "bind_address", "0.0.0.0"),
         }

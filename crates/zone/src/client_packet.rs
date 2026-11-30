@@ -666,6 +666,9 @@ impl Server {
                 && (c.gm_hide_me || c.gmspeed || c.gminvul || c.flymode != 0 || c.tellsoff);
         }
         self.entering_messages(id).await;
+        // EVENT_ENTER_ZONE (the zone-wide script variant is not ported)
+        self.quest_event_player(crate::quest::Event::EnterZone, id, "");
+        self.quest_flush().await;
         if tellsoff_msg && let Some(c) = self.cl(id) {
             let mut state = vec![];
             if c.gm_hide_me {

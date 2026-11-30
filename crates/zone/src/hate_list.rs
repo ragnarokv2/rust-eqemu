@@ -11,6 +11,10 @@ struct Entry {
 }
 
 impl HateList {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub fn contains(&self, id: u16) -> bool {
         self.0.iter().any(|e| e.id == id)
     }

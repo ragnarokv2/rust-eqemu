@@ -233,6 +233,11 @@ impl QuestEngine {
         self.0.process_timers();
     }
 
+    /// True while any quest timer is set (the zone only builds entity snapshots for the timer pass then).
+    pub fn has_timers(&self) -> bool {
+        !self.0.st.borrow().timers.is_empty()
+    }
+
     /// Drop every quest timer of a mob (done when the mob is removed from the zone).
     pub fn stop_mob_timers(&self, entity_id: u32) {
         self.0

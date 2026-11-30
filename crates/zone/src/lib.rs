@@ -35,6 +35,8 @@ mod itest_client;
 mod itest_items;
 #[cfg(test)]
 mod itest_npcs;
+#[cfg(test)]
+mod itest_quests;
 pub mod movement;
 pub mod net;
 pub mod npc;
@@ -48,6 +50,7 @@ pub mod spells;
 #[rustfmt::skip]
 pub mod race_heights;
 pub mod pod;
+pub mod quest;
 pub mod random;
 #[rustfmt::skip]
 pub mod rule_defaults;
@@ -142,6 +145,10 @@ pub struct Server {
     /// fork hooks (vanilla by default)
     pub hooks: std::sync::Arc<dyn hooks::ZoneHooks>,
     pub npc_hooks: std::sync::Arc<dyn npc_hooks::NpcHooks>,
+    /// the Lua quest engine of the booted zone (quest.rs)
+    pub quests: Option<quest::Quests>,
+    /// script item summons waiting for the next async pass
+    pub quest_pending: Vec<quest::Action>,
     /// tests without a database: Zone::Init skips the spawn loads (which fail Init there)
     #[cfg(test)]
     pub skip_npc_load: bool,
@@ -179,6 +186,8 @@ impl Server {
             combat_data: combat_data::CombatData::default(),
             hooks: std::sync::Arc::new(hooks::Vanilla),
             npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),
+            quests: None,
+            quest_pending: vec![],
             #[cfg(test)]
             skip_npc_load: false,
         }
@@ -321,6 +330,7 @@ impl Server {
             self.npc_process_all().await;
             self.process_spell_ticks().await;
             self.process_corpses();
+            self.quest_process().await;
             if !self.zone_process().await {
                 self.zone_shutdown(false).await;
             }

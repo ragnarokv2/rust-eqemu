@@ -197,6 +197,16 @@ impl Server {
         hit: &DamageHitInfo,
         spell: Option<u16>,
     ) {
+        if !self.npcs.npcs.contains_key(&target) {
+            return;
+        }
+        // EVENT_DEATH: a script returning non-zero keeps the NPC alive at 0 hp (NPC::Death)
+        if self.quest_npc_death(target, Some(source), hit) != 0 {
+            if let Some(n) = self.npcs.npcs.get_mut(&target) {
+                n.current_hp = 0;
+            }
+            return;
+        }
         let Some(n) = self.take_npc(target) else {
             return;
         };
@@ -247,10 +257,14 @@ impl Server {
                 );
                 self.entity
                     .queue_clients(None, false, OP_MobRename, &rename_packet(&n));
+                self.quest_npc_death_complete(&n, Some(source), hit, Some(target));
+                self.quest_flush().await;
                 return;
             }
         }
         self.delete_combat_spawn(target, 1);
+        self.quest_npc_death_complete(&n, Some(source), hit, None);
+        self.quest_flush().await;
     }
 
     fn delete_combat_spawn(&mut self, id: u16, decay: u8) {
@@ -402,12 +416,27 @@ fn apply_kill_exp(
     z: &ExpZone,
     npc: &eq_formulas::Mob,
 ) -> bool {
-    let r = &rules.formula;
-    let mut m = client_mob(c, data, rules);
-    let consider = Vanilla.level_con(r, m.level, npc.level);
+    let m = client_mob(c, data, rules);
+    let consider = Vanilla.level_con(&rules.formula, m.level, npc.level);
     if consider == con::GRAY {
         return false;
     }
+    let raw = Vanilla.experience_for_kill(Some(npc));
+    apply_exp(c, data, rules, z, raw, consider as u8)
+}
+
+/// The body of Client::AddEXP (ExpSource::Kill and ExpSource::Quest both come here): `raw` is
+/// the experience to add and `consider` the con level (0xFF = none, a quest's default).
+pub(crate) fn apply_exp(
+    c: &mut crate::client::Client,
+    data: &crate::combat_data::CombatData,
+    rules: &crate::rules::Rules,
+    z: &ExpZone,
+    raw: u64,
+    consider: u8,
+) -> bool {
+    let r = &rules.formula;
+    let mut m = client_mob(c, data, rules);
     if c.epp.perAA > 100 {
         c.epp.perAA = 0;
         m.per_aa = 0;
@@ -416,8 +445,6 @@ fn apply_kill_exp(
     if required == 0 || Vanilla.exp_for_level(&m, r, u16::from(m.level)) == u32::MAX {
         return false;
     }
-    let consider = consider as u8;
-    let raw = Vanilla.experience_for_kill(Some(npc));
     let (xp, aa) = Vanilla.calculate_exp(&m, r, z, raw, consider, false);
     let mut aa = if rules.b("AA:NormalizedAAEnabled") {
         Vanilla.calculate_normalized_aa_exp(&m, r, aa, consider, false)

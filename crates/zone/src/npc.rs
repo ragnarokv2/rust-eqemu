@@ -262,6 +262,11 @@ pub struct Npc {
 }
 
 impl Npc {
+    /// NPC::IsEngaged: something is on the hate list
+    pub fn is_engaged(&self) -> bool {
+        !self.combat.hate.is_empty()
+    }
+
     /// NPC::NPC(npc_type, respawn2, position, GravityBehavior::Water) up to AI_Start: the
     /// fields the spawn packet and movement read. `level_roll` is LevelScale's
     /// zone->random.Int(level, maxlevel) when maxlevel > level. The name is made unique by

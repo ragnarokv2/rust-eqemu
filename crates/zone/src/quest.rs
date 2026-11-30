@@ -1,0 +1,922 @@
+//! Quest dispatch (zone/quest_parser_collection.cpp's callers: the EventNPC / EventPlayer call
+//! sites of client.cpp, client_packet.cpp, entity.cpp, attack.cpp and QuestManager::Process).
+//!
+//! `eq-quest-lua`'s engine is single threaded and not `Send` (a LuaJIT state behind `Rc`), but the
+//! zone `Server` runs on a multi-threaded runtime. The engine therefore lives on its own thread
+//! (one per booted zone) and the zone talks to it by value: each event is sent with a snapshot of
+//! the entities it can touch, the thread runs the scripts and answers with the event's return
+//! value and the list of things the script did to the zone (`Action`), which the zone then
+//! applies. Scripts never see the live entity list, so a script cannot invalidate a borrow, and a
+//! Lua error (or a panic) cannot take the zone down.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+pub use eq_quest_lua::{EntKind, EntRef, Event, SummonItem};
+use eq_quest_lua::{QuestEngine, QuestHost, QuestPaths};
+
+use crate::npc::Npc;
+use crate::{Server, log};
+
+/// Mob::GetCleanName / CleanMobName: `_` becomes a space, letters and backticks stay, the rest goes.
+pub fn clean_mob_name(name: &str) -> String {
+    name.chars()
+        .filter_map(|c| match c {
+            '_' => Some(' '),
+            c if c.is_ascii_alphabetic() || c == '`' => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What a script may read about one entity (taken when the event is sent).
+#[derive(Clone, Debug)]
+pub struct EntInfo {
+    pub kind: EntKind,
+    pub name: String,
+    pub hp: i64,
+    pub level: i32,
+    /// npc_types.id (0 for a client)
+    pub npc_type_id: u32,
+    /// npc_types.name (script file names use it, not the unique spawn name)
+    pub type_name: String,
+}
+
+pub type Snapshot = HashMap<u32, EntInfo>;
+
+/// What a script did to the zone; applied by the zone after the event returns.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    Say(u32, String),
+    Shout(u32, String),
+    Emote(u32, String),
+    Message(u32, u32, String),
+    AddExp(u32, u32),
+    Summon(u32, SummonItem),
+}
+
+struct Reply {
+    ret: i32,
+    actions: Vec<Action>,
+}
+
+enum Req {
+    Npc {
+        event: Event,
+        npc: u32,
+        init: Option<EntRef>,
+        data: String,
+        extra_data: u32,
+        extra: Vec<EntRef>,
+        snap: Snapshot,
+        reply: Sender<Reply>,
+    },
+    Player {
+        event: Event,
+        client: u32,
+        data: String,
+        snap: Snapshot,
+        reply: Sender<Reply>,
+    },
+    Timers {
+        snap: Snapshot,
+        reply: Sender<Reply>,
+    },
+    StopTimers(u32),
+}
+
+/// Zone side of the engine thread. Dropping it stops the thread.
+pub struct Quests {
+    tx: Mutex<Sender<Req>>,
+    has_timers: Arc<AtomicBool>,
+    dead: AtomicBool,
+}
+
+/// The `QuestHost` the engine thread uses: reads come from the snapshot of the event being run,
+/// writes are queued as `Action`s.
+struct ThreadHost {
+    zone: String,
+    version: u32,
+    start: Instant,
+    valid_spells: Vec<bool>,
+    cur: RefCell<Snapshot>,
+    actions: RefCell<Vec<Action>>,
+}
+
+impl ThreadHost {
+    fn get<T>(&self, id: u32, f: impl FnOnce(&EntInfo) -> T, default: T) -> T {
+        self.cur.borrow().get(&id).map_or(default, f)
+    }
+}
+
+impl QuestHost for ThreadHost {
+    fn zone_short_name(&self) -> String {
+        self.zone.clone()
+    }
+    fn instance_version(&self) -> u32 {
+        self.version
+    }
+    fn zone_loaded(&self) -> bool {
+        true
+    }
+    fn npc_type_name(&self, npc_type_id: u32) -> Option<String> {
+        self.cur
+            .borrow()
+            .values()
+            .find(|e| e.kind == EntKind::Npc && e.npc_type_id == npc_type_id)
+            .map(|e| e.type_name.clone())
+    }
+    fn npc_type_id(&self, entity_id: u32) -> u32 {
+        self.get(
+            entity_id,
+            |e| {
+                if e.kind == EntKind::Npc {
+                    e.npc_type_id
+                } else {
+                    0
+                }
+            },
+            0,
+        )
+    }
+    fn now_ms(&self) -> u64 {
+        self.start.elapsed().as_millis() as u64
+    }
+    fn is_valid_spell(&self, spell_id: u32) -> bool {
+        // Spells::is_valid
+        spell_id >= 2
+            && self
+                .valid_spells
+                .get(spell_id as usize)
+                .copied()
+                .unwrap_or(false)
+    }
+    fn mob_name(&self, id: u32) -> String {
+        self.get(id, |e| e.name.clone(), String::new())
+    }
+    fn mob_hp(&self, id: u32) -> i64 {
+        self.get(id, |e| e.hp, 0)
+    }
+    fn mob_level(&self, id: u32) -> i32 {
+        self.get(id, |e| e.level, 0)
+    }
+    fn mob_say(&self, id: u32, msg: &str, _language: Option<u8>) {
+        self.actions.borrow_mut().push(Action::Say(id, msg.into()));
+    }
+    fn mob_shout(&self, id: u32, msg: &str, _language: Option<u8>) {
+        self.actions
+            .borrow_mut()
+            .push(Action::Shout(id, msg.into()));
+    }
+    fn mob_emote(&self, id: u32, msg: &str) {
+        self.actions
+            .borrow_mut()
+            .push(Action::Emote(id, msg.into()));
+    }
+    fn mob_message(&self, id: u32, msg_type: u32, msg: &str) {
+        self.actions
+            .borrow_mut()
+            .push(Action::Message(id, msg_type, msg.into()));
+    }
+    fn client_add_exp(&self, id: u32, exp: u32) {
+        self.actions.borrow_mut().push(Action::AddExp(id, exp));
+    }
+    fn client_summon_item(&self, id: u32, item: &SummonItem) {
+        self.actions
+            .borrow_mut()
+            .push(Action::Summon(id, item.clone()));
+    }
+    fn log_quest_error(&self, msg: &str) {
+        log!(Quests, "{}", msg.trim());
+    }
+}
+
+fn engine_thread(
+    rx: std::sync::mpsc::Receiver<Req>,
+    host: Rc<ThreadHost>,
+    paths: QuestPaths,
+    has_timers: Arc<AtomicBool>,
+) {
+    let engine = QuestEngine::new(host.clone(), paths);
+    let run = |snap: Snapshot, f: &dyn Fn(&QuestEngine) -> i32, reply: Sender<Reply>| {
+        *host.cur.borrow_mut() = snap;
+        let ret = f(&engine);
+        has_timers.store(engine.has_timers(), Ordering::Relaxed);
+        let actions = std::mem::take(&mut *host.actions.borrow_mut());
+        host.cur.borrow_mut().clear();
+        let _ = reply.send(Reply { ret, actions });
+    };
+    while let Ok(req) = rx.recv() {
+        match req {
+            Req::Npc {
+                event,
+                npc,
+                init,
+                data,
+                extra_data,
+                extra,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| e.event_npc(event, npc, init, &data, extra_data, &extra),
+                reply,
+            ),
+            Req::Player {
+                event,
+                client,
+                data,
+                snap,
+                reply,
+            } => run(snap, &|e| e.event_player(event, client, &data, 0), reply),
+            Req::Timers { snap, reply } => run(
+                snap,
+                &|e| {
+                    e.process_timers();
+                    0
+                },
+                reply,
+            ),
+            Req::StopTimers(id) => {
+                engine.stop_mob_timers(id);
+                has_timers.store(engine.has_timers(), Ordering::Relaxed);
+            }
+        }
+    }
+}
+
+impl Quests {
+    /// QuestParserCollection::Init + ReloadQuests for a freshly booted zone.
+    pub fn start(
+        quest_dirs: Vec<PathBuf>,
+        lua_module_dirs: Vec<PathBuf>,
+        zone: &str,
+        version: u32,
+        valid_spells: Vec<bool>,
+    ) -> Quests {
+        let (tx, rx) = channel();
+        let has_timers = Arc::new(AtomicBool::new(false));
+        let ht = has_timers.clone();
+        let zone = zone.to_string();
+        let spawned = std::thread::Builder::new()
+            .name("quests".into())
+            .spawn(move || {
+                let host = Rc::new(ThreadHost {
+                    zone,
+                    version,
+                    start: Instant::now(),
+                    valid_spells,
+                    cur: RefCell::new(HashMap::new()),
+                    actions: RefCell::new(vec![]),
+                });
+                engine_thread(
+                    rx,
+                    host,
+                    QuestPaths {
+                        quest_dirs,
+                        lua_module_dirs,
+                    },
+                    ht,
+                );
+            });
+        let q = Quests {
+            tx: Mutex::new(tx),
+            has_timers,
+            dead: AtomicBool::new(false),
+        };
+        if let Err(e) = spawned {
+            log!(Error, "Quests: could not start the script thread: {e}");
+            q.dead.store(true, Ordering::Relaxed);
+        }
+        q
+    }
+
+    fn call(&self, make: impl FnOnce(Sender<Reply>) -> Req) -> Reply {
+        let none = Reply {
+            ret: 0,
+            actions: vec![],
+        };
+        if self.dead.load(Ordering::Relaxed) {
+            return none;
+        }
+        let (rtx, rrx) = channel();
+        let sent = self.tx.lock().map(|t| t.send(make(rtx)).is_ok());
+        match sent {
+            Ok(true) => rrx.recv().unwrap_or_else(|_| {
+                // the thread panicked while running a script: no more quests this zone
+                log!(
+                    Error,
+                    "Quests: the script thread died; quests are off until the zone restarts"
+                );
+                self.dead.store(true, Ordering::Relaxed);
+                none
+            }),
+            _ => none,
+        }
+    }
+}
+
+fn npc_info(n: &Npc) -> EntInfo {
+    EntInfo {
+        kind: EntKind::Npc,
+        name: String::from_utf8_lossy(&n.name).into_owned(),
+        hp: n.current_hp,
+        level: n.level as i32,
+        npc_type_id: n.npc_type.npc_id,
+        type_name: n.npc_type.name.clone(),
+    }
+}
+
+impl Server {
+    /// Quest directories as PathManager::GetQuestPaths: server.directories.quests under the server path.
+    fn quest_paths(&self) -> (Vec<PathBuf>, Vec<PathBuf>) {
+        (
+            vec![self.cfg.dir.join(&self.cfg.quest_dir)],
+            vec![self.cfg.dir.join(&self.cfg.lua_module_dir)],
+        )
+    }
+
+    /// Quest engine for the zone that is booting (Zone::Init -> parse->ReloadQuests).
+    pub fn quests_start(&mut self) {
+        let Some(z) = self.zone.as_ref() else { return };
+        let (q, m) = self.quest_paths();
+        let spells = self.spells.valid.clone();
+        self.quests = Some(Quests::start(
+            q,
+            m,
+            &z.short_name,
+            z.instance_version as u32,
+            spells,
+        ));
+    }
+
+    /// The zone ends (or restarts): the engine thread stops with its Lua state.
+    pub fn quests_stop(&mut self) {
+        self.quests = None;
+        self.quest_pending.clear();
+    }
+
+    fn snap_add(&self, snap: &mut Snapshot, id: u32) {
+        if id > u16::MAX as u32 {
+            return;
+        }
+        let id16 = id as u16;
+        if let Some(n) = self.npcs.npcs.get(&id16) {
+            snap.insert(id, npc_info(n));
+        } else if let Some(c) = self.entity.clients.get(&id16) {
+            snap.insert(
+                id,
+                EntInfo {
+                    kind: EntKind::Client,
+                    name: String::from_utf8_lossy(&c.name).into_owned(),
+                    hp: 0,
+                    level: c.level as i32,
+                    npc_type_id: 0,
+                    type_name: String::new(),
+                },
+            );
+        }
+    }
+
+    /// QuestParserCollection::EventNPC. `init` is the other party (`e.other`), `extra` the C++
+    /// extra_pointers (death: corpse, killed npc). Returns the event's result (0 = none).
+    pub fn quest_event_npc(
+        &mut self,
+        event: Event,
+        npc: u16,
+        init: Option<EntRef>,
+        data: &str,
+        extra_data: u32,
+        extra: &[EntRef],
+    ) -> i32 {
+        self.quest_event_npc_with(event, npc, None, init, data, extra_data, extra)
+    }
+
+    /// `quest_event_npc` for an NPC that is not in the NPC list (anymore): `known` is its state.
+    #[allow(clippy::too_many_arguments)]
+    pub fn quest_event_npc_with(
+        &mut self,
+        event: Event,
+        npc: u16,
+        known: Option<&Npc>,
+        init: Option<EntRef>,
+        data: &str,
+        extra_data: u32,
+        extra: &[EntRef],
+    ) -> i32 {
+        let Some(q) = self.quests.as_ref() else {
+            return 0;
+        };
+        let mut snap = Snapshot::new();
+        self.snap_add(&mut snap, npc as u32);
+        if let Some(n) = known {
+            snap.insert(npc as u32, npc_info(n));
+        }
+        if let Some(i) = init {
+            self.snap_add(&mut snap, i.id);
+        }
+        for e in extra {
+            self.snap_add(&mut snap, e.id);
+        }
+        let (data, extra_v) = (data.to_string(), extra.to_vec());
+        let r = q.call(|reply| Req::Npc {
+            event,
+            npc: npc as u32,
+            init,
+            data,
+            extra_data,
+            extra: extra_v,
+            snap,
+            reply,
+        });
+        self.quest_apply(r.actions);
+        r.ret
+    }
+
+    /// QuestParserCollection::EventPlayer.
+    pub fn quest_event_player(&mut self, event: Event, client: u16, data: &str) -> i32 {
+        let Some(q) = self.quests.as_ref() else {
+            return 0;
+        };
+        let mut snap = Snapshot::new();
+        self.snap_add(&mut snap, client as u32);
+        let data = data.to_string();
+        let r = q.call(|reply| Req::Player {
+            event,
+            client: client as u32,
+            data,
+            snap,
+            reply,
+        });
+        self.quest_apply(r.actions);
+        r.ret
+    }
+
+    /// QuestManager::Process (timers), once per zone loop pass.
+    pub async fn quest_process(&mut self) {
+        if self
+            .quests
+            .as_ref()
+            .is_some_and(|q| q.has_timers.load(Ordering::Relaxed))
+        {
+            let mut snap = Snapshot::new();
+            let ids: Vec<u32> = self
+                .npcs
+                .npcs
+                .keys()
+                .chain(self.entity.clients.keys())
+                .map(|&i| i as u32)
+                .collect();
+            for id in ids {
+                self.snap_add(&mut snap, id);
+            }
+            if let Some(q) = self.quests.as_ref() {
+                let r = q.call(|reply| Req::Timers { snap, reply });
+                self.quest_apply(r.actions);
+            }
+        }
+        self.quest_flush().await;
+    }
+
+    /// A mob left the zone: its quest timers go (QuestManager drops timers of missing mobs).
+    pub fn quest_mob_removed(&mut self, id: u16) {
+        if let Some(q) = self.quests.as_ref()
+            && q.has_timers.load(Ordering::Relaxed)
+            && let Ok(t) = q.tx.lock()
+        {
+            let _ = t.send(Req::StopTimers(id as u32));
+        }
+    }
+
+    /// Does what a script asked for. Chat lines go out now; items need the database, so they wait
+    /// for `quest_flush` (the events fire from synchronous code too, e.g. NPC spawn).
+    fn quest_apply(&mut self, actions: Vec<Action>) {
+        for a in actions {
+            match a {
+                // GENERIC_SAY / GENERIC_EMOTE through MessageCloseString(dist 200, type 10)
+                Action::Say(id, msg) => self.mob_message_close(id as u16, 200.0, 10, 1032, &msg),
+                Action::Emote(id, msg) => self.mob_message_close(id as u16, 200.0, 10, 1036, &msg),
+                Action::Shout(id, msg) => {
+                    let name = self.mob_clean_name(id as u16);
+                    let args: [&[u8]; 2] = [name.as_bytes(), msg.as_bytes()];
+                    // GENERIC_SHOUT through MessageString: every client, Chat::Shout
+                    for c in self.entity.clients.values_mut() {
+                        c.message_string_args(262, 1034, &args);
+                    }
+                }
+                Action::Message(id, ty, msg) => {
+                    if let Some(c) = self.entity.clients.get_mut(&(id as u16)) {
+                        c.message(ty, &msg);
+                    }
+                }
+                Action::AddExp(..) | Action::Summon(..) => self.quest_pending.push(a),
+            }
+        }
+    }
+
+    fn mob_clean_name(&self, id: u16) -> String {
+        if let Some(n) = self.npcs.npcs.get(&id) {
+            clean_mob_name(&String::from_utf8_lossy(&n.name))
+        } else if let Some(c) = self.entity.clients.get(&id) {
+            clean_mob_name(&String::from_utf8_lossy(&c.name))
+        } else {
+            String::new()
+        }
+    }
+
+    /// EntityList::MessageCloseString(sender, false, dist, type, string_id, clean name, msg).
+    fn mob_message_close(&mut self, sender: u16, dist: f32, typ: u32, string_id: u32, msg: &str) {
+        let pos = if let Some(n) = self.npcs.npcs.get(&sender) {
+            n.position
+        } else if let Some(c) = self.entity.clients.get(&sender) {
+            c.position
+        } else {
+            return;
+        };
+        let name = self.mob_clean_name(sender);
+        let args: [&[u8]; 2] = [name.as_bytes(), msg.as_bytes()];
+        let d2 = dist * dist;
+        for c in self.entity.clients.values_mut() {
+            let (dx, dy, dz) = (
+                c.position[0] - pos[0],
+                c.position[1] - pos[1],
+                c.position[2] - pos[2],
+            );
+            if dx * dx + dy * dy + dz * dz <= d2 {
+                c.message_string_args(typ, string_id, &args);
+            }
+        }
+    }
+
+    /// Client::AddEXP(ExpSource::Quest, exp): the same path as kill experience (con 0xFF = none),
+    /// then SetEXP's GAIN_XP message. shortcut: level-ups, group/raid shares, evolving items and the
+    /// lose-experience message are not ported (as for kills).
+    async fn client_add_exp(&mut self, id: u16, exp: u32) {
+        let Some(zone) = &self.zone else { return };
+        let z = eq_formulas::exp::ExpZone {
+            zone_exp_multiplier: zone.newzone_data.zone_exp_multiplier,
+            hotzone: zone.is_hotzone,
+            ..Default::default()
+        };
+        let Some(c) = self
+            .entity
+            .clients
+            .get_mut(&id)
+            .filter(|c| c.exp_enabled && c.data_loaded)
+        else {
+            return;
+        };
+        let before = c.pp.exp;
+        if crate::death::apply_exp(c, &self.combat_data, &self.rules, &z, exp as u64, 0xFF) {
+            if c.pp.exp > before {
+                c.message_string(334, 138); // Chat::Experience, GAIN_XP
+            }
+            self.client_save_character_data(id).await;
+        }
+    }
+
+    /// The scripts' item summons (Client::SummonItem): need the database, so they run here.
+    pub async fn quest_flush(&mut self) {
+        for a in std::mem::take(&mut self.quest_pending) {
+            if let Action::AddExp(id, exp) = a {
+                self.client_add_exp(id as u16, exp).await;
+            } else if let Action::Summon(id, it) = a {
+                let augs = [
+                    it.augments[0],
+                    it.augments[1],
+                    it.augments[2],
+                    it.augments[3],
+                    it.augments[4],
+                    0,
+                ];
+                // to_slot -1 = SlotCursor, no attune, no ornament
+                self.summon_item(
+                    id as u16,
+                    it.item_id,
+                    it.charges,
+                    augs,
+                    false,
+                    crate::inventory_profile::invslot::slotCursor as u16,
+                    (0, 0, 0),
+                )
+                .await;
+            }
+        }
+    }
+
+    /// The EVENT_SAY of Client::ChannelMessageReceived: the player scripts, then the targeted NPC
+    /// when it is within Range:Say and not engaged (EventBotMercNPC -> EventNPC).
+    pub fn quest_say(&mut self, id: u16, message: &[u8], language: u8) {
+        if self.quests.is_none() {
+            return;
+        }
+        let msg = eq_db_repos::latin1_decode(message);
+        self.quest_event_player(Event::Say, id, &msg);
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (pos, target) = (c.position, c.combat.target.unwrap_or(0));
+        let Some(t) = self.npcs.npcs.get(&target) else {
+            return;
+        };
+        // DistanceNoZ <= Range:Say
+        let range = self.rules.i("Range:Say") as f32;
+        let (dx, dy) = (pos[0] - t.position[0], pos[1] - t.position[1]);
+        if (dx * dx + dy * dy).sqrt() > range {
+            return;
+        }
+        // EVENT_AGGRO_SAY for an engaged NPC is not ported (no combat state yet)
+        if t.is_engaged() {
+            return;
+        }
+        self.quest_event_npc(
+            Event::Say,
+            target,
+            Some(EntRef::client(id as u32)),
+            &msg,
+            language as u32,
+            &[],
+        );
+    }
+
+    fn killer_ref(&self, killer: Option<u16>) -> Option<EntRef> {
+        killer.map(|k| {
+            if self.entity.clients.contains_key(&k) {
+                EntRef::client(k as u32)
+            } else {
+                EntRef::npc(k as u32)
+            }
+        })
+    }
+
+    /// EVENT_DEATH of NPC::Death: the NPC is still in the zone. A non-zero result from a script
+    /// stops the death (the caller leaves the NPC alive at 0 hp, as upstream does).
+    pub fn quest_npc_death(
+        &mut self,
+        npc: u16,
+        killer: Option<u16>,
+        hit: &eq_formulas::combat::DamageHitInfo,
+    ) -> i32 {
+        if self.quests.is_none() {
+            return 0;
+        }
+        let k = killer.unwrap_or(0);
+        // "killer damage spell skill": no corpse yet; spell 0 (melee)
+        let data = format!("{k} {} 0 {}", hit.damage_done, hit.skill);
+        let init = self.killer_ref(killer);
+        self.quest_event_npc(Event::Death, npc, init, &data, 0, &[])
+    }
+
+    /// EVENT_DEATH_COMPLETE of NPC::Death: `n` is the NPC, already out of the NPC list;
+    /// `corpse` the corpse entity id when one was made.
+    pub fn quest_npc_death_complete(
+        &mut self,
+        n: &Npc,
+        killer: Option<u16>,
+        hit: &eq_formulas::combat::DamageHitInfo,
+        corpse: Option<u16>,
+    ) {
+        if self.quests.is_none() {
+            return;
+        }
+        let k = killer.unwrap_or(0);
+        // "killer damage spell skill entity combat_start combat_end damage_received healing_received"
+        // shortcut: the combat record (times, damage and healing received) is not kept: zeros
+        let data = format!("{k} {} 0 {} {} 0 0 0 0", hit.damage_done, hit.skill, n.id);
+        let null = EntRef {
+            id: 0,
+            kind: EntKind::Null,
+        };
+        let extra = [
+            corpse.map_or(null, |c| EntRef::corpse(c as u32)),
+            EntRef::npc(n.id as u32),
+        ];
+        let init = self.killer_ref(killer);
+        self.quest_event_npc_with(Event::DeathComplete, n.id, Some(n), init, &data, 0, &extra);
+        // timers a script set on the dying NPC end with it (its id goes back to the pool)
+        self.quest_mob_removed(n.id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn npc(id: u32, name: &str, type_id: u32) -> (u32, EntInfo) {
+        (
+            id,
+            EntInfo {
+                kind: EntKind::Npc,
+                name: name.into(),
+                hp: 50,
+                level: 7,
+                npc_type_id: type_id,
+                type_name: name.into(),
+            },
+        )
+    }
+
+    fn client(id: u32) -> (u32, EntInfo) {
+        (
+            id,
+            EntInfo {
+                kind: EntKind::Client,
+                name: "Tester".into(),
+                hp: 0,
+                level: 12,
+                npc_type_id: 0,
+                type_name: String::new(),
+            },
+        )
+    }
+
+    fn quests(files: &[(&str, &str)]) -> (Quests, PathBuf) {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "zz_zonequests_{}_{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (f, body) in files {
+            let p = dir.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, body).unwrap();
+        }
+        (
+            Quests::start(
+                vec![dir.clone()],
+                vec![],
+                "testzone",
+                0,
+                vec![false, false, true],
+            ),
+            dir,
+        )
+    }
+
+    fn npc_event(q: &Quests, event: Event, snap: Vec<(u32, EntInfo)>, data: &str) -> Reply {
+        q.call(|reply| Req::Npc {
+            event,
+            npc: 10,
+            init: Some(EntRef::client(20)),
+            data: data.into(),
+            extra_data: 0,
+            extra: vec![],
+            snap: snap.into_iter().collect(),
+            reply,
+        })
+    }
+
+    #[test]
+    fn clean_names_like_clean_mob_name() {
+        assert_eq!(clean_mob_name("Guard_Tistan000"), "Guard Tistan");
+        assert_eq!(clean_mob_name("#a_rat`s!"), "a rat`s");
+    }
+
+    #[test]
+    fn say_event_reads_the_snapshot_and_queues_actions() {
+        let (q, dir) = quests(&[(
+            "testzone/Orc_Pawn.lua",
+            r#"function event_say(e)
+  e.self:Say("hi " .. e.other:GetName() .. " " .. e.other:GetLevel() .. " " .. e.self:GetHP())
+  e.self:Shout("loud"); e.self:Emote("waves")
+  e.other:Message(15, "msg"); e.other:AddEXP(5); e.other:SummonItem(1001, 3)
+  return 7
+end"#,
+        )]);
+        let r = npc_event(
+            &q,
+            Event::Say,
+            vec![npc(10, "Orc_Pawn", 42), client(20)],
+            "hello",
+        );
+        assert_eq!(r.ret, 7);
+        assert_eq!(
+            r.actions,
+            vec![
+                Action::Say(10, "hi Tester 12 50".into()),
+                Action::Shout(10, "loud".into()),
+                Action::Emote(10, "waves".into()),
+                Action::Message(20, 15, "msg".into()),
+                Action::AddExp(20, 5),
+                Action::Summon(
+                    20,
+                    SummonItem {
+                        item_id: 1001,
+                        charges: 3,
+                        augments: [0; 5]
+                    }
+                ),
+            ]
+        );
+        // an NPC type with no script: nothing happens
+        let r = npc_event(
+            &q,
+            Event::Say,
+            vec![npc(10, "Nobody", 43), client(20)],
+            "hello",
+        );
+        assert_eq!((r.ret, r.actions.len()), (0, 0));
+        drop(q);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn lua_errors_do_not_stop_later_events() {
+        let (q, dir) = quests(&[
+            (
+                "testzone/Orc_Pawn.lua",
+                "function event_say(e) e.self:Say('before'); error('nope') end\nfunction event_spawn(e) e.self:Say('spawned') end",
+            ),
+            ("testzone/Broken.lua", "this is not lua"),
+        ]);
+        let r = npc_event(
+            &q,
+            Event::Say,
+            vec![npc(10, "Orc_Pawn", 42), client(20)],
+            "x",
+        );
+        assert_eq!(r.ret, 0);
+        let r = npc_event(&q, Event::Spawn, vec![npc(10, "Orc_Pawn", 42)], "");
+        assert_eq!(r.actions, vec![Action::Say(10, "spawned".into())]);
+        let r = npc_event(&q, Event::Spawn, vec![npc(10, "Broken", 44)], "");
+        assert_eq!(r.ret, 0);
+        let r = npc_event(&q, Event::Spawn, vec![npc(10, "Orc_Pawn", 42)], "");
+        assert_eq!(r.actions.len(), 1, "still alive");
+        drop(q);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn timers_fire_from_the_tick_and_stop_with_the_mob() {
+        let (q, dir) = quests(&[(
+            "testzone/Orc_Pawn.lua",
+            "function event_spawn(e) eq.set_timer('t', 100) end\nfunction event_timer(e) e.self:Say('tick ' .. e.timer) end",
+        )]);
+        assert!(!q.has_timers.load(Ordering::Relaxed));
+        npc_event(&q, Event::Spawn, vec![npc(10, "Orc_Pawn", 42)], "");
+        assert!(q.has_timers.load(Ordering::Relaxed));
+        let tick = |q: &Quests| {
+            q.call(|reply| Req::Timers {
+                snap: [npc(10, "Orc_Pawn", 42)].into_iter().collect(),
+                reply,
+            })
+        };
+        assert!(tick(&q).actions.is_empty(), "not due yet");
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(tick(&q).actions, vec![Action::Say(10, "tick t".into())]);
+        // the mob leaves: its timers go
+        q.tx.lock().unwrap().send(Req::StopTimers(10)).unwrap();
+        std::thread::sleep(Duration::from_millis(150));
+        assert!(tick(&q).actions.is_empty());
+        assert!(!q.has_timers.load(Ordering::Relaxed));
+        drop(q);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn death_event_fields_and_player_scripts() {
+        let (q, dir) = quests(&[
+            (
+                "testzone/Orc_Pawn.lua",
+                "function event_death_complete(e) e.self:Say(e.killer_id .. ' ' .. e.damage .. ' ' .. e.skill_id .. ' ' .. e.killed_entity_id .. ' ' .. e.corpse:GetID()) end",
+            ),
+            (
+                "testzone/player.lua",
+                "function event_enter_zone(e) e.self:Message(1, 'hello ' .. e.self:GetName()) end",
+            ),
+        ]);
+        let r = q.call(|reply| Req::Npc {
+            event: Event::DeathComplete,
+            npc: 10,
+            init: Some(EntRef::client(20)),
+            data: "20 33 0 28 10 0 0 0 0".into(),
+            extra_data: 0,
+            extra: vec![EntRef::corpse(10), EntRef::npc(10)],
+            snap: [npc(10, "Orc_Pawn", 42), client(20)].into_iter().collect(),
+            reply,
+        });
+        assert_eq!(r.actions, vec![Action::Say(10, "20 33 28 10 10".into())]);
+        let r = q.call(|reply| Req::Player {
+            event: Event::EnterZone,
+            client: 20,
+            data: String::new(),
+            snap: [client(20)].into_iter().collect(),
+            reply,
+        });
+        assert_eq!(
+            r.actions,
+            vec![Action::Message(20, 1, "hello Tester".into())]
+        );
+        drop(q);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

@@ -332,7 +332,9 @@ impl Server {
                 if !is_silent {
                     self.entity_channel_message(id, chan, language, lang_skill, &message);
                 }
-                // EVENT_SAY, proximity say, NPC hails and task speak-with: no quests/NPCs here
+                // EVENT_SAY and the NPC hail; proximity say, LDoN/emote hails and task speak-with: not ported
+                self.quest_say(id, &message, language);
+                self.quest_flush().await;
             }
             CHAN_UCS_RELAY => {
                 if !self.send_channel_message(id, None, chan, 0, language, lang_skill, &message)

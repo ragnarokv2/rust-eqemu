@@ -148,6 +148,7 @@ impl Server {
     /// Zone::Init from LoadGrids to PopulateZoneSpawnList (map loading happens before, in
     /// zone_init). False when the spawn groups fail to load (the C++ fails Init).
     pub async fn zone_init_npcs(&mut self) -> bool {
+        self.quests_start();
         #[cfg(test)]
         if self.skip_npc_load {
             return true;
@@ -875,7 +876,7 @@ impl Server {
             }
         }
         npc.name = name;
-        // EVENT_SPAWN, OnSpawn emotes: not ported
+        // OnSpawn emotes: not ported
         npc.spawned = true;
         if !self.entity.clients.is_empty() {
             // AddToSpawnQueue
@@ -897,6 +898,8 @@ impl Server {
         }
         let upd = npc_position_update(&npc);
         self.npcs.npcs.insert(id, npc);
+        // EVENT_SPAWN (after the NPC is in the list, so the script can Say and set timers)
+        self.quest_event_npc(crate::quest::Event::Spawn, id, None, "", 0, &[]);
         // NPC::SendPositionToClients: every client, straight away
         let b = pod::to_vec(&upd);
         for c in self.entity.clients.values_mut() {
@@ -977,6 +980,7 @@ impl Server {
     pub(crate) fn take_npc(&mut self, id: u16) -> Option<Npc> {
         let npc = self.npcs.npcs.remove(&id)?;
         self.clear_combat_target(id);
+        self.quest_mob_removed(id);
         self.npcs.limits.remove(&id);
         for c in self.entity.clients.values_mut() {
             c.last_seen_mob_position.remove(&id);

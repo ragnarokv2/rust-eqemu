@@ -47,7 +47,7 @@ pub async fn password_login(
     db: &Db,
     o: &Opts,
     user: &str,
-    pass: &str,
+    pass: &[u8],
     loginserver: &str,
     client_ip: &str,
 ) -> LoginOutcome {
@@ -86,7 +86,7 @@ pub async fn verify_and_update_login_hash(
     db: &Db,
     o: &Opts,
     user: &str,
-    pass: &str,
+    pass: &[u8],
     a: &Account,
 ) -> bool {
     let _ = user; // C++ hashes with the stored account_name, not the typed one
@@ -116,7 +116,7 @@ pub async fn verify_and_update_login_hash(
 }
 
 /// LoginAccountsRepository::UpdateAccountPassword (EncryptPasswordFromContext defaults to SCrypt whatever the config says)
-pub async fn update_account_password(db: &Db, mut a: Account, pass: &str) -> Option<Account> {
+pub async fn update_account_password(db: &Db, mut a: Account, pass: &[u8]) -> Option<Account> {
     a.account_password = crypto::hash(&a.account_name, pass, MODE_SCRYPT);
     let n = log_err("password update", db.update_account(&a).await)?;
     (n > 0).then_some(a)
@@ -126,7 +126,7 @@ pub async fn update_account_password(db: &Db, mut a: Account, pass: &str) -> Opt
 pub async fn create_account_from_context(
     db: &Db,
     user: &str,
-    pass: &str,
+    pass: &[u8],
     loginserver: &str,
     email: &str,
     login_account_id: u32,
@@ -148,13 +148,20 @@ pub async fn create_account_from_context(
     a.last_ip_address = "127.0.0.1".into();
     a.last_login_date = now();
     a.created_at = now();
-    log_err("account insert", db.insert_account(&a).await);
+    let inserted = log_err("account insert", db.insert_account(&a).await).is_some();
     let check = log_err(
         "account lookup",
         db.account_from_context(user, loginserver, email, login_account_id)
             .await,
     )
     .flatten();
+    if !inserted {
+        // Fixed vs C++: the C++ runs synchronously; here a concurrent login for the same new name
+        // can win the insert. Only the row in the database counts, and only with this password,
+        // so the caller never writes this request's hash over another one's account.
+        return check
+            .filter(|c| crypto::verify(&c.account_name, pass, &c.account_password, MODE_SCRYPT));
+    }
     check.is_some().then(|| {
         log!(
             "[login] created account [{user}] id [{}] loginserver [{loginserver}]",
@@ -182,7 +189,7 @@ pub async fn create_login_server_account(
         log!("[api] attempting to create login account for user [{user}] but already exists");
         return -1;
     }
-    create_account_from_context(db, user, pass, ls, email, id)
+    create_account_from_context(db, user, pass.as_bytes(), ls, email, id)
         .await
         .map_or(0, |a| a.id as i64)
 }
@@ -212,7 +219,7 @@ pub async fn update_credentials(db: &Db, user: &str, pass: &str, ls: &str) -> bo
     .flatten() else {
         return false;
     };
-    update_account_password(db, a, pass).await;
+    update_account_password(db, a, pass.as_bytes()).await;
     log!("[api] account [{user}] source_loginserver [{ls}] credentials updated");
     true
 }
@@ -381,13 +388,43 @@ mod tests {
             .expect("row")
     }
 
+    /// Two logins race to auto-create one name: the loser's insert fails. It must not come back
+    /// as a success with its own hash (the login then writes that hash over the winner's row).
+    #[tokio::test]
+    async fn auto_create_race_never_overwrites_the_winner() {
+        with_scratch(|db| async move {
+            let mut win = Account::new_entity();
+            win.id = 60;
+            win.account_name = "racer".into();
+            win.account_password = crypto::hash("racer", "win", MODE_SCRYPT);
+            win.source_loginserver = "local".into();
+            win.last_login_date = 1_700_000_000;
+            db.insert_account(&win).await.unwrap();
+            // the loser picked the same free id (60) before the winner's insert landed
+            assert!(
+                create_account_from_context(&db, "racer", b"lose", "local", "", 60)
+                    .await
+                    .is_none()
+            );
+            let got = create_account_from_context(&db, "racer", b"win", "local", "", 60)
+                .await
+                .expect("the winner's row, with the winner's password");
+            assert_eq!(got.account_password, win.account_password);
+            assert_eq!(
+                stored(&db, "racer").await.account_password,
+                win.account_password
+            );
+        })
+        .await;
+    }
+
     #[tokio::test]
     async fn login_paths_against_scratch_tables() {
         with_scratch(|db| async move {
             let o = opts();
             // auto create on first login, then the last_ip update
             let LoginOutcome::Success(a) =
-                password_login(&db, &o, "newbie", "pw1", "local", "10.1.2.3").await
+                password_login(&db, &o, "newbie", b"pw1", "local", "10.1.2.3").await
             else {
                 panic!("auto create")
             };
@@ -399,12 +436,12 @@ mod tests {
             assert!(row.created_at > 0 && row.last_login_date > 0);
             // correct and wrong password
             assert!(matches!(
-                password_login(&db, &o, "newbie", "pw1", "local", "10.9.9.9").await,
+                password_login(&db, &o, "newbie", b"pw1", "local", "10.9.9.9").await,
                 LoginOutcome::Success(_)
             ));
             assert_eq!(stored(&db, "newbie").await.last_ip_address, "10.9.9.9");
             assert_eq!(
-                password_login(&db, &o, "newbie", "bad", "local", "1.1.1.1").await,
+                password_login(&db, &o, "newbie", b"bad", "local", "1.1.1.1").await,
                 LoginOutcome::Failed
             );
             // auto create off, or a non-local loginserver: unknown accounts fail
@@ -413,11 +450,11 @@ mod tests {
                 ..o.clone()
             };
             assert_eq!(
-                password_login(&db, &off, "ghost", "x", "local", "1.1.1.1").await,
+                password_login(&db, &off, "ghost", b"x", "local", "1.1.1.1").await,
                 LoginOutcome::Failed
             );
             assert_eq!(
-                password_login(&db, &o, "ghost", "x", "eqemu", "1.1.1.1").await,
+                password_login(&db, &o, "ghost", b"x", "eqemu", "1.1.1.1").await,
                 LoginOutcome::Failed
             );
             // legacy md5 hash is accepted and upgraded to scrypt
@@ -429,7 +466,7 @@ mod tests {
             old.last_login_date = 1_700_000_000;
             db.insert_account(&old).await.unwrap();
             assert!(matches!(
-                password_login(&db, &o, "oldie", "pw", "local", "2.2.2.2").await,
+                password_login(&db, &o, "oldie", b"pw", "local", "2.2.2.2").await,
                 LoginOutcome::Success(_)
             ));
             // C++ quirk kept: DoSuccessfulLogin then UpdateOne's the account as loaded, writing the old hash back
@@ -437,7 +474,7 @@ mod tests {
             assert_eq!(up.account_password, old.account_password);
             assert_eq!(up.last_ip_address, "2.2.2.2");
             // the upgrade write itself (UpdateAccountPassword) stores scrypt
-            let upgraded = update_account_password(&db, up.clone(), "pw")
+            let upgraded = update_account_password(&db, up.clone(), b"pw")
                 .await
                 .unwrap();
             assert!(

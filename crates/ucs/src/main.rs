@@ -285,18 +285,8 @@ pub async fn serve(sock: UdpSocket, mut ucs: Ucs, ops: Opcodes, world: World) {
         ..proto::Opts::default()
     };
     let sock = Arc::new(sock);
-    let (tx, mut udp_rx) = mpsc::unbounded_channel::<(SocketAddr, Vec<u8>)>();
-    let s2 = sock.clone();
-    tokio::spawn(async move {
-        let mut buf = vec![0u8; 65536];
-        loop {
-            if let Ok((n, a)) = s2.recv_from(&mut buf).await
-                && tx.send((a, buf[..n].to_vec())).is_err()
-            {
-                return;
-            }
-        }
-    });
+    let (tx, mut udp_rx) = mpsc::channel(UDP_QUEUE);
+    tokio::spawn(udp_reader(sock.clone(), tx));
     let (wtx, mut world_rx) = mpsc::unbounded_channel();
     tokio::spawn(servertalk::run(world.host, world.port, world.key, wtx));
 
@@ -453,9 +443,51 @@ async fn main() {
     serve(sock, u, ops, world).await;
 }
 
+/// Datagrams waiting for the main loop. The C++ handles each one in the receive callback; here a
+/// flood while the loop awaits MySQL is dropped once this many wait (bounded memory).
+const UDP_QUEUE: usize = 4096;
+
+/// The receive task: queues each datagram, dropping (and counting) them while the queue is full.
+async fn udp_reader(sock: Arc<UdpSocket>, tx: mpsc::Sender<(SocketAddr, Vec<u8>)>) {
+    let mut buf = vec![0u8; 65536];
+    let mut dropped: u64 = 0;
+    loop {
+        let Ok((n, a)) = sock.recv_from(&mut buf).await else {
+            continue;
+        };
+        match tx.try_send((a, buf[..n].to_vec())) {
+            Ok(()) => {}
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                dropped += 1;
+                if dropped.is_power_of_two() {
+                    println!("[net] UDP queue full: {dropped} datagrams dropped so far");
+                }
+            }
+            Err(mpsc::error::TrySendError::Closed(_)) => return,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn udp_flood_is_dropped_when_the_queue_is_full() {
+        let sock = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let to = sock.local_addr().unwrap();
+        let (tx, mut rx) = mpsc::channel(2);
+        tokio::spawn(udp_reader(sock, tx));
+        let peer = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        for i in 0..10u8 {
+            peer.send_to(&[0, i], to).await.unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let mut got = vec![];
+        while let Ok((_, d)) = rx.try_recv() {
+            got.push(d);
+        }
+        assert_eq!(got, vec![vec![0, 0], vec![0, 1]]);
+    }
 
     #[test]
     fn opcodes_parse_mail_file() {

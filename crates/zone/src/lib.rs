@@ -16,16 +16,36 @@ pub mod content;
 pub mod db;
 pub mod entity;
 pub mod eqtime;
+pub mod inventory;
+pub mod inventory_db;
+pub mod inventory_profile;
+pub mod item_data;
+pub mod item_instance;
 #[cfg(test)]
 mod itest;
 #[cfg(test)]
 mod itest_client;
+#[cfg(test)]
+mod itest_items;
+#[cfg(test)]
+mod itest_npcs;
+pub mod movement;
 pub mod net;
+pub mod npc;
+pub mod npc_hooks;
+pub mod npc_types;
+#[cfg(test)]
+mod oracle_tests;
+#[rustfmt::skip]
+pub mod race_heights;
 pub mod pod;
+pub mod random;
 #[rustfmt::skip]
 pub mod rule_defaults;
 pub mod rules;
 pub mod servertalk;
+pub mod spawn2;
+pub mod spawngroup;
 pub mod strings;
 #[rustfmt::skip]
 #[allow(clippy::all)]
@@ -34,6 +54,7 @@ pub mod timer;
 pub mod worldserver;
 pub mod zone;
 pub mod zone_boot;
+pub mod zone_npcs;
 pub mod zone_store;
 pub mod zonedb;
 pub mod zoning;
@@ -41,7 +62,9 @@ pub mod zoning;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::{
+    Receiver, Sender, UnboundedReceiver, UnboundedSender, channel, unbounded_channel,
+};
 
 use crate::config::Config;
 use crate::content::WorldContent;
@@ -95,13 +118,22 @@ pub struct Server {
     pub spells: Spells,
     /// WorldServer::oocmuted
     pub ooc_muted: bool,
-    pub udp_tx: UnboundedSender<(std::net::SocketAddr, Vec<u8>)>,
-    pub udp_rx: Option<UnboundedReceiver<(std::net::SocketAddr, Vec<u8>)>>,
+    pub udp_tx: Sender<(std::net::SocketAddr, Vec<u8>)>,
+    pub udp_rx: Option<Receiver<(std::net::SocketAddr, Vec<u8>)>>,
+    /// item data, the item serial numbers (inventory.rs)
+    pub items: inventory::Items,
+    /// EntityList's NPCs
+    pub npcs: zone_npcs::NpcList,
+    /// fork hooks (vanilla by default)
+    pub npc_hooks: std::sync::Arc<dyn npc_hooks::NpcHooks>,
+    /// tests without a database: Zone::Init skips the spawn loads (which fail Init there)
+    #[cfg(test)]
+    pub skip_npc_load: bool,
 }
 
 impl Server {
     pub fn new(cfg: Config, db: Db, events: Events) -> Server {
-        let (udp_tx, udp_rx) = unbounded_channel();
+        let (udp_tx, udp_rx) = channel(UDP_QUEUE);
         Server {
             cfg,
             db,
@@ -126,6 +158,11 @@ impl Server {
             ooc_muted: false,
             udp_tx,
             udp_rx: Some(udp_rx),
+            items: inventory::Items::default(),
+            npcs: zone_npcs::NpcList::default(),
+            npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),
+            #[cfg(test)]
+            skip_npc_load: false,
         }
     }
 
@@ -220,6 +257,13 @@ impl Server {
         }
     }
 
+    /// new Client(eqsi) + entity_list.AddClient: Client::Client counts it (numclients++), once.
+    pub fn client_new(&mut self, addr: std::net::SocketAddr) -> u16 {
+        let c = client::Client::new(addr, net::cpp_ip(&addr), &self.rules);
+        self.numclients += 1;
+        self.entity.add_client_with(c, &self.npcs.npcs)
+    }
+
     /// The body of main.cpp's 32 ms loop_fn.
     pub async fn process(&mut self) {
         self.open_net().await;
@@ -232,11 +276,8 @@ impl Server {
             None => vec![],
         };
         for addr in identified {
-            let ip = net::cpp_ip(&addr);
             log!(Info, "New client from [{}]:[{}]", addr.ip(), addr.port());
-            let c = client::Client::new(addr, ip, &self.rules);
-            self.entity.add_client(c);
-            self.numclients += 1;
+            self.client_new(addr);
         }
         if self.world.connected() {
             self.world_was_connected = true;
@@ -254,7 +295,11 @@ impl Server {
             self.world_was_connected = false;
         }
         if self.is_zone_loaded() {
+            // entity_list.Process (CheckSpawnQueue), then MobProcess: clients, then NPCs
+            self.update_frame_time();
+            self.check_spawn_queue();
             self.process_clients().await;
+            self.npc_process_all().await;
             if !self.zone_process().await {
                 self.zone_shutdown(false).await;
             }
@@ -314,22 +359,41 @@ impl Server {
         };
         let net = Net::new(sock, opts, ops);
         let sock = net.sock.clone();
-        let tx = self.udp_tx.clone();
-        tokio::spawn(async move {
-            let mut buf = vec![0u8; 65536];
-            loop {
-                match sock.recv_from(&mut buf).await {
-                    Ok((n, a)) => {
-                        if tx.send((a, buf[..n].to_vec())).is_err() {
-                            return;
-                        }
-                    }
-                    // Windows reports an ICMP port unreachable as an error on the next recv
-                    Err(_) => continue,
-                }
-            }
-        });
+        tokio::spawn(udp_reader(sock, self.udp_tx.clone()));
         self.net = Some(net);
+    }
+}
+
+/// Datagrams waiting for the main loop. The C++ handles each one in the receive callback; here a
+/// flood while the loop awaits the database is dropped once this many wait (bounded memory).
+const UDP_QUEUE: usize = 4096;
+
+/// The receive task: queues each datagram, dropping (and counting) them while the queue is full.
+async fn udp_reader(
+    sock: std::sync::Arc<tokio::net::UdpSocket>,
+    tx: Sender<(std::net::SocketAddr, Vec<u8>)>,
+) {
+    use tokio::sync::mpsc::error::TrySendError;
+    let mut buf = vec![0u8; 65536];
+    let mut dropped: u64 = 0;
+    loop {
+        match sock.recv_from(&mut buf).await {
+            Ok((n, a)) => match tx.try_send((a, buf[..n].to_vec())) {
+                Ok(()) => {}
+                Err(TrySendError::Full(_)) => {
+                    dropped += 1;
+                    if dropped.is_power_of_two() {
+                        log!(
+                            Netcode,
+                            "UDP queue full: {dropped} datagrams dropped so far"
+                        );
+                    }
+                }
+                Err(TrySendError::Closed(_)) => return,
+            },
+            // Windows reports an ICMP port unreachable as an error on the next recv
+            Err(_) => continue,
+        }
     }
 }
 
@@ -460,6 +524,24 @@ pub async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn udp_flood_is_dropped_when_the_queue_is_full() {
+        let sock = std::sync::Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let to = sock.local_addr().unwrap();
+        let (tx, mut rx) = channel(2);
+        tokio::spawn(udp_reader(sock, tx));
+        let peer = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        for i in 0..10u8 {
+            peer.send_to(&[0, i], to).await.unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let mut got = vec![];
+        while let Ok((_, d)) = rx.try_recv() {
+            got.push(d);
+        }
+        assert_eq!(got, vec![vec![0, 0], vec![0, 1]]);
+    }
 
     fn a(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()

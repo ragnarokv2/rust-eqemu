@@ -19,6 +19,7 @@ eq-servertalk = { path = "../eq-servertalk" }
 eq-rof2 = { path = "../eq-rof2" }
 eq-stream = { path = "../eq-stream" }
 eq-db-repos = { path = "../eq-db-repos" }
+eq-map = { path = "../eq-map" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "signal"] }
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
 serde_json = "1"

@@ -75,32 +75,39 @@ pub fn des_decrypt(input: &[u8]) -> Option<Vec<u8>> {
 fn hex(d: &[u8]) -> String {
     d.iter().map(|b| format!("{b:02x}")).collect()
 }
-fn md5(s: &str) -> String {
-    hex(&Md5::digest(s.as_bytes()))
+fn md5(s: &[u8]) -> String {
+    hex(&Md5::digest(s))
 }
-fn sha1(s: &str) -> String {
-    hex(&Sha1::digest(s.as_bytes()))
+fn sha1(s: &[u8]) -> String {
+    hex(&Sha1::digest(s))
 }
-fn sha512(s: &str) -> String {
-    hex(&Sha512::digest(s.as_bytes()))
+fn sha512(s: &[u8]) -> String {
+    hex(&Sha512::digest(s))
 }
 
 /// eqcrypt_hash. Modes 13/14 produce the same string formats as libsodium's crypto_pwhash_str
 /// (argon2id, OPSLIMIT/MEMLIMIT_INTERACTIVE) and crypto_pwhash_scryptsalsa208sha256_str ($7$, N=2^14 r=8 p=1).
-pub fn hash(user: &str, pass: &str, mode: i32) -> String {
+/// `user` and `pass` are the raw bytes the C++ std::strings hold (a packet's bytes as sent).
+pub fn hash<U, P>(user: &U, pass: &P, mode: i32) -> String
+where
+    U: AsRef<[u8]> + ?Sized,
+    P: AsRef<[u8]> + ?Sized,
+{
+    let (user, pass) = (user.as_ref(), pass.as_ref());
+    let join = |a: &[u8], b: &[u8]| [a, b":", b].concat();
     match mode {
         1 => md5(pass),
-        2 => md5(&format!("{pass}:{user}")),
-        3 => md5(&format!("{user}:{pass}")),
-        4 => md5(&(md5(user) + &md5(pass))),
+        2 => md5(&join(pass, user)),
+        3 => md5(&join(user, pass)),
+        4 => md5((md5(user) + &md5(pass)).as_bytes()),
         5 => sha1(pass),
-        6 => sha1(&format!("{pass}:{user}")),
-        7 => sha1(&format!("{user}:{pass}")),
-        8 => sha1(&(sha1(user) + &sha1(pass))),
+        6 => sha1(&join(pass, user)),
+        7 => sha1(&join(user, pass)),
+        8 => sha1((sha1(user) + &sha1(pass)).as_bytes()),
         9 => sha512(pass),
-        10 => sha512(&format!("{pass}:{user}")),
-        11 => sha512(&format!("{user}:{pass}")),
-        12 => sha512(&(sha512(user) + &sha512(pass))),
+        10 => sha512(&join(pass, user)),
+        11 => sha512(&join(user, pass)),
+        12 => sha512((sha512(user) + &sha512(pass)).as_bytes()),
         MODE_ARGON2 => {
             use argon2::password_hash::{PasswordHasher, SaltString};
             let params = argon2::Params::new(65536, 2, 1, Some(32)).expect("static params");
@@ -108,15 +115,15 @@ pub fn hash(user: &str, pass: &str, mode: i32) -> String {
                 argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
             let salt: [u8; 16] = rand::random();
             SaltString::encode_b64(&salt)
-                .and_then(|s| a.hash_password(pass.as_bytes(), &s).map(|h| h.to_string()))
+                .and_then(|s| a.hash_password(pass, &s).map(|h| h.to_string()))
                 .unwrap_or_default()
         }
         MODE_SCRYPT => {
             use scrypt::password_hash::CustomizedPasswordHasher;
             let salt: [u8; 32] = rand::random();
             let params = scrypt::Params::new(14, 8, 1).expect("static params");
-            let h: Result<scrypt::mcf::PasswordHash, _> = scrypt::Scrypt::default()
-                .hash_password_customized(pass.as_bytes(), &salt, None, None, params);
+            let h: Result<scrypt::mcf::PasswordHash, _> =
+                scrypt::Scrypt::default().hash_password_customized(pass, &salt, None, None, params);
             h.map(|h| h.to_string()).unwrap_or_default()
         }
         _ => String::new(),
@@ -124,15 +131,17 @@ pub fn hash(user: &str, pass: &str, mode: i32) -> String {
 }
 
 /// eqcrypt_verify_hash
-pub fn verify(user: &str, pass: &str, pwhash: &str, mode: i32) -> bool {
+pub fn verify<U, P>(user: &U, pass: &P, pwhash: &str, mode: i32) -> bool
+where
+    U: AsRef<[u8]> + ?Sized,
+    P: AsRef<[u8]> + ?Sized,
+{
+    let pass = pass.as_ref();
     match mode {
         MODE_ARGON2 => {
             use argon2::password_hash::{PasswordHash, PasswordVerifier};
-            PasswordHash::new(pwhash).is_ok_and(|h| {
-                argon2::Argon2::default()
-                    .verify_password(pass.as_bytes(), &h)
-                    .is_ok()
-            })
+            PasswordHash::new(pwhash)
+                .is_ok_and(|h| argon2::Argon2::default().verify_password(pass, &h).is_ok())
         }
         MODE_SCRYPT => {
             use scrypt::password_hash::PasswordVerifier;
@@ -143,9 +152,7 @@ pub fn verify(user: &str, pass: &str, pwhash: &str, mode: i32) -> bool {
             if pwhash.as_bytes().get(3).is_none_or(|&c| c > b'I') {
                 return false;
             }
-            scrypt::Scrypt::default()
-                .verify_password(pass.as_bytes(), h)
-                .is_ok()
+            scrypt::Scrypt::default().verify_password(pass, h).is_ok()
         }
         _ => {
             let h = hash(user, pass, mode);
@@ -158,6 +165,17 @@ pub fn verify(user: &str, pass: &str, pwhash: &str, mode: i32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn non_ascii_password_hashes_the_raw_bytes() {
+        // eqcrypt_hash hashes the std::string's bytes: md5 of the single byte E9 (python hashlib),
+        // not of its UTF-8 form C3 A9
+        assert_eq!(hash("u", b"\xe9", 1), "3406877694691ddd1dfb0aca54681407");
+        assert_eq!(hash("u", b"\xe9pw", 3), "52c76759d0387ef65a56b6f047aa124c");
+        let h = hash("u", b"\xe9", MODE_SCRYPT);
+        assert!(verify("u", b"\xe9", &h, MODE_SCRYPT));
+        assert!(!verify("u", "\u{e9}", &h, MODE_SCRYPT));
+    }
 
     #[test]
     fn des_known_vectors() {
@@ -216,10 +234,10 @@ mod tests {
     #[test]
     fn legacy_modes() {
         assert_eq!(hash("u", "p", 1), "83878c91171338902e0fe0fb97a8c47a");
-        assert_eq!(hash("u", "p", 3), md5("u:p"));
+        assert_eq!(hash("u", "p", 3), md5(b"u:p"));
         assert_eq!(hash("u", "p", 5).len(), SHA1_LEN);
         assert_eq!(hash("u", "p", 9).len(), SHA512_LEN);
-        assert_eq!(hash("u", "p", 4), md5(&(md5("u") + &md5("p"))));
+        assert_eq!(hash("u", "p", 4), md5((md5(b"u") + &md5(b"p")).as_bytes()));
         assert!(verify("u", "p", &hash("u", "p", 7), 7));
         assert_eq!(mode_name(14), "SCrypt");
         assert_eq!(mode_name(0), "");

@@ -9,7 +9,7 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 | Component | C++ size | State |
 |---|---|---|
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
-| zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat. No NPCs, items, spells, combat, quests. Includes the Perl (30k) and Lua (41k) quest engines. |
+| zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat, items and inventory (load, move, stack, bank, destroy, summon, save), NPCs (spawning, respawn, idle movement). No spells, combat, quests, trades, merchants, loot. Includes the Perl (30k) and Lua (41k) quest engines. |
 | world | 23k lines | Next. Needs the RoF2 packet layer and the database layer. |
 | zone (the game) | 350k lines | Not started, except its geometry (`crates/eq-map`, below). Includes the Perl (30k) and Lua (41k) quest engines. |
 | zone (the game) | 350k lines | Not started; its game formulas are in `crates/eq-formulas` (see below). Includes the Perl (30k) and Lua (41k) quest engines. |
@@ -36,7 +36,12 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
 - Token login: fails like the C++ (the C++ never implemented it).
 - Kept C++ bug: after an old password hash is upgraded, the account is saved again with the old hash.
 - Fixed vs C++: the healthcheck works (the C++ one never connects); malformed packets are dropped
-  instead of read past the end.
+  instead of read past the end; an auto-create insert that fails (a concurrent login for the same
+  new name won it) only succeeds if this password verifies against the row in the database, so a
+  login never writes its hash over another request's account (the C++ runs logins synchronously).
+- Login packet password: raw bytes as the C++ (offset after the username's bytes, hashed as sent).
+  Difference left: a non-ASCII username byte is looked up in MySQL as its UTF-8 form (the C++ sends
+  the raw byte).
 - Not live-tested: Titanium login, account auto-creation, password-hash upgrade, web API.
 - Least certain: nothing left after the RoF2 live test; Titanium/Larion byte layouts unverified.
 - **Live bug (2026-11-29), world link:** after an hour or two the C++ world's end of the 5998 link
@@ -69,7 +74,9 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
 - Kept C++ bugs: `setmessagestatus` does not check mail ownership (any client can mark or delete any
   mail id); a password on a temporary channel saves it to `chatchannels`; mail notifications need the
   exact name capitalisation.
-- Fixed vs C++: values are bound as SQL parameters; overlong inputs are truncated or ignored.
+- Fixed vs C++: values are bound as SQL parameters; overlong inputs are truncated or ignored; at most
+  4096 client UDP datagrams wait for the main loop (more are dropped and counted), so a flood while it
+  awaits MySQL cannot exhaust memory.
 - Config: `files.mail_opcodes` is empty locally, so it reads `assets/opcodes/mail_opcodes.conf`.
 - Not live-tested: mail; item-link conversion for older clients; packet loss; non-ASCII text.
 
@@ -197,8 +204,7 @@ headers with `tools/check_structs.py`); rule defaults from the public `ruletypes
 - Kept C++ bugs: `LSBootUpdate(zone, true)` sends ServerOP_LSZoneBoot with instance 1 (boot timer and
   SendLSZones); `ServerOP_Motd` saves nothing (`SetRule("MOTD")` is not a rule); AcceptWorldEntrance
   falls through to ZoneToZone; BuyerMessaging falls into the unknown-opcode log; LFG matches' second
-  pass skips the match filter; LFP matches copy 384 of 432 member bytes; hard character delete also
-  deletes `guilds` and `instance_list_player` rows whose id equals the character id; char select
+  pass skips the match filter; LFP matches copy 384 of 432 member bytes; char select
   rewrites binds 1-3 from home whenever there are fewer than 5; tint `UseTint` is the top byte of the
   colour; the zone-not-found path moves the character to arena but keeps its zone id; the random-name
   loop draws a new length each test; `BootDynamics(0)` stops every zone and keeps the count;
@@ -209,13 +215,15 @@ headers with `tools/check_structs.py`); rule defaults from the public `ruletypes
   GetAccountIDFromLSID is escaped; `%` in names is not a format string; an empty `launcher` row does
   not read row[0]; a ghosted launcher's link is not deleted under its live connection; material slots
   above 8 are ignored; packets shorter than the opcode are dropped; who/friends reply sizes are kept
-  but never overrun.
+  but never overrun; at most 4096 client UDP datagrams wait for the main loop (more are dropped and
+  counted), so a flood while it awaits the database cannot exhaust memory.
 - Not live-tested: everything. Tested with fakes: zones/launcher/UCS/loginserver over localhost TCP
   (`tests/servertalk_hub.rs`) and a RoF2 client over UDP through login, char select, create and enter
   world (`tests/client_flow.rs`, needs `EQEMU_SERVER_DIR` and the database; writes only
   `zz_rustworld_*` copies).
 
 ### zone core (`crates/zone`, `rust-zone`) - not live-tested
+- Live-tested 2026-11-29: a RoF2 client went from a C++ zone into rust-zone (static qeynos2) through rust-world, walked, chatted (say, the UCS channel joins) and camped; character_data saved zone 2 and the camp position, and the currency row was unchanged. With rust-login, rust-world, rust-ucs, rust-queryserv and C++ zones alongside.
 Ported from `NMS-Release origin/main` (public tree). What each C++ function became:
 
 - **zone/main.cpp**: argument handling (`zone[:port] [launcher [instance]]`, `dynamic_*` = sleep),
@@ -257,6 +265,9 @@ Ported from `NMS-Release origin/main` (public tree). What each C++ function beca
   (`LoadRules/SetRule`, every ruletypes.h default generated by `tools/gen_rules.py`),
   **common/strings.cpp** (ToInt/ToUnsignedInt/ToFloat/ToBool/IsNumber/MillisecondsToTime),
   **common/eqemu_config.cpp** (the zone's fields).
+  The zone rule defaults (`rule_defaults.rs`) are still the NMS ruletypes.h values until the vanilla
+  split's rules work package lands: e.g. `Inventory:EnforceAugment*` false and
+  `Character:AllowCrossClassTrainers` true (vanilla upstream: true and false).
 - **common/eq_stream_ident.cpp / eqstream.cpp / eq_stream_proxy.cpp**: RoF2_world and RoF2_zone
   signatures (first opcode + length, OP_AckPacket skipped), 30 s identify timeout, opcodes from the
   server's `patch_RoF2.conf` (fallback: eq-rof2's copy), translation through `eq-rof2`.
@@ -271,9 +282,9 @@ Ported from `NMS-Release origin/main` (public tree). What each C++ function beca
   `Handle_Connect_OP_ZoneEntry` follows the C++ order: auth/antighost, account, the guild/LFG
   select, SetIngame, shared plat, the character loads below, safe-point fix, LDoN clamps, empty buffs,
   group clear, OP_PlayerProfile, OP_ZoneEntry (hp 1, z+6), OP_ZoneSpawns, OP_TimeOfDay,
-  OP_CharInventory (empty), OP_XTargetResponse, OP_Weather, OP_NewZone.
-  Not ported (no packet sent): factions, inventory (an empty OP_CharInventory is sent; inventory rows
-  are never written), AA (table, points, timers, stats, exp), tribute, guilds (MOTD, members,
+  OP_CharInventory (the real inventory, see "zone items" below), OP_XTargetResponse, OP_Weather,
+  OP_NewZone.
+  Not ported (no packet sent): factions, AA (table, points, timers, stats, exp), tribute, guilds (MOTD, members,
   ranks), groups, raids, pets/familiars, buffs (LoadBuffs/SaveBuffs), key ring, bot settings,
   `SendBulkStatsUpdate`/ServerAuthStats stats, HP/mana updates (`SendHPUpdate` and anything that
   needs CalcMaxHP: spawn HP shows 100%), OP_ExpUpdate (exp table), skill caps (`CanHaveSkill`),
@@ -287,8 +298,8 @@ Ported from `NMS-Release origin/main` (public tree). What each C++ function beca
   The ServerAuthStats move to the Bazaar after 11 tics is logged, not done (MovePC/ZonePC not ported).
 - **zone/client.cpp**: constructor timers, `Save` (position unless locked, time played, lastlogin,
   tribute fields, hunger/thirst clamp; writes **character_currency, character_bind and
-  character_data only**: the C++ also writes buffs, pets, tribute, timers, tasks and an inventory
-  snapshot, which this port neither loads nor writes, so those rows are untouched),
+  character_data only**, plus the inventory snapshot (see "zone items"): the C++ also writes buffs,
+  pets, tribute, timers and tasks, which this port neither loads nor writes, so those rows are untouched),
   `~Client` (UpdateWho(2), Save(2), RemoveAuth, OP_DeleteSpawn to others), `SendZoneInPackets`
   (SpawnID appearance, OP_NewSpawn to others, PVP appearance, OP_RaidUpdate name packet; not: AA
   stats, exp, guild), `FillSpawnStruct` (no equipment/light/illusions/HP ratio), `MakeSpawnUpdate`,
@@ -325,7 +336,10 @@ material and leadership indexes from the DB are skipped (the C++ writes past the
 messages the C++ reads without a size check (ChannelMessage, EmoteMessage, KickPlayer, WhoAllReply,
 MultiLineMsg, CAuth) are dropped when short; KickPlayer with no name and no account kicks no one
 (the C++ reads an uninitialized pointer); a mail key under 8 chars gives an empty short key (the
-C++ substr throws); a CRC-only datagram is dropped.
+C++ substr throws); a CRC-only datagram is dropped. Data loss: Save skips character_currency,
+character_bind or character_data when that table's query failed at zone-in (the C++ saves the
+profile's zeros over the real row); each LoadCharacter* stays independent, as in the C++. At most
+4096 client UDP datagrams wait for the main loop; more are dropped and counted (memory bound).
 
 Differences: deflate output is miniz_oxide's, not zlib's (see eq-stream); all client packets go
 reliable (the C++ sends a few unreliable); filters (`SetServerFilter`) are not applied; float to
@@ -340,9 +354,377 @@ each other -> movement -> say/OOC via world -> /who all -> camp/logout, checking
 `zz_rustzone_character_data` row the save wrote.
 
 Least certain with a real client: whether the RoF2 client finishes loading without the packets
-not sent yet (inventory, AA table, tribute, HP/stat updates, guild MOTD, ServerAuthStats stats);
-the NMS client check (OP_CAuth) math against the real client; the empty OP_CharInventory.
-### zone geometry (`crates/eq-map`) - library, not yet used by a zone; oracle-tested 2026-11-29
+not sent yet (AA table, tribute, HP/stat updates, guild MOTD, ServerAuthStats stats); the NMS
+client check (OP_CAuth) math against the real client.
+
+### zone items and inventory (`crates/zone`) - not live-tested
+Ported from **vanilla upstream EQEmu** (github.com/EQEmu/EQEmu main 1d9cb5c, 2026-11-17), not the NMS
+fork. What each C++ function became:
+
+- **common/item_data.cpp / item_data.h** (`item_data.rs`): `IsEquipable`, `IsClassCommon/Bag/Book`,
+  the item/bag/effect constants, `GetPlayerRaceBit`, `GetPlayerClassBit(GetPlayerClassValue)`,
+  `Deity::GetBitmask`. Not ported: `IsType1H/2HWeapon`, `IsPetUsable`, `IsQuestItem`,
+  `ConvertAugType*` (nothing here calls them).
+- **common/shareddb.cpp, items** (`item_data.rs`): the `LoadItems` row fill (every vanilla field and
+  the `Items:Disable*` rules; the `disable*` variables never apply, as in the C++, whose content_db
+  variable cache is empty) from `ItemsRepository` rows, and `GetItem`. Items come from an
+  `ItemSource` trait. The stock `DbItems` reads rows by id on first use and keeps the ones found (unknown ids, which clients choose, are not kept); a failed
+  items query at zone-in fails the inventory load (no inventory saves), never reads as a missing item. (Shortcut:
+  the C++ maps all ~345k items from shared memory. A shared-memory `ItemSource` over the
+  `crates/tools` layout can replace `DbItems` without other changes.)
+- **common/item_instance.cpp** (`item_instance.rs`): the instance (charges, price, colour,
+  attunement, merchant fields, serial number with the `guids` set, exp/scaling flag, ornaments,
+  recast timestamp, evolving details, contents, custom data), the constructors, `Clone`,
+  `IsStackable/Charged/Expendable/Weapon/Ammo`, `IsEquipable(race,class)`, `IsEquipable(slot)`,
+  `IsAugmentable`, `AvailableWearSlot`, `AvailableAugmentSlot`, `IsAugmentSlotAvailable`,
+  contents (`GetItem/PutItem/PopItem/DeleteItem/Clear/ClearByFlags/FirstOpenSlot/
+  GetTotalItemCount/IsNoneEmptyContainer`), augments (`GetAugment/GetAugmentItemID/PutAugment/
+  RemoveAugment/IsAugmented/GetAugmentIDs/ContainsAugmentByID/GetAugmentEvolveUniqueID`),
+  `Get/SetCustomDataString`, `IsSlotAllowed`, `IsDroppable`, `GetOrnamentHeroModel`,
+  `SetEvolveEquipped` (the flag, not its timer). `SharedDatabase::CreateBaseItem` is
+  `ItemInstance::create_base`. Not ported:
+  - `ScaleItem`, the scaled ItemData copy of charm items. Only stats differ, and the RoF2
+    serialiser sends the unscaled item.
+  - item timers and the evolve timer.
+  - `UpdateOrnamentationInfo`/`IsOrnamentationAugment` and `CanTransform`.
+  - the `GetItem*` stat totals (stats are not ported), `RemoveTaskDeliveredItems` and
+    `TransferOwnership`.
+- **common/inventory_profile.cpp** (`inventory_profile.rs`) and the RoF2 inventory lookup of
+  **common/eq_limits.cpp** (`DynamicLookup(RoF2, gm)` from World:ExpansionSettings and
+  World:UseClientBasedExpansionSettings): `GetItem`, `PutItem`, `PushCursor`, `GetCursorItem`,
+  `SwapItem` (with its fail states), `DeleteItem`, `CheckNoDrop`, `PopItem`, `HasSpaceForItem`,
+  `HasItem`, `HasItemByUse`, `HasItemByLoreGroup`, `HasEvolvingItem`, `HasItemEquippedByID`,
+  `FindFreeSlot`, `FindFreeSlotForTradeItem`, `FindFirstFreeSlotThatFitsItem(WithStacking)`,
+  `CalcSlotId` (both), `CalcBagIdx`, `CalcSlotFromMaterial`, `CalcMaterialFromSlot`,
+  `CanItemFitInContainer`, `SupportsContainers`, `GetAugmentIDsBySlotID`, `FindBrightestLightType`,
+  `SetGMInventory`, `PushItem`. Not ported (no callers here yet): `GetSlotByItemInst`,
+  `SupportsClickCasting`, `SupportsPotionBeltCasting`, `CountItemEquippedByID`,
+  `(Has|Count)AugmentEquippedByID`, `Set/GetCustomItemData`, `GetItemStatValue`.
+- **common/shareddb.cpp, inventory** (`inventory_db.rs`): `GetInventory`, `GetSharedBank`,
+  `SaveInventory`, `UpdateInventorySlot`, `UpdateSharedBankSlot`, `DeleteInventorySlot`,
+  `DeleteSharedBankSlot`, `SaveCursor`, `VerifyInventory`, `GetItemRecastTimestamps`,
+  `ClearOldRecastTimestamps` and `GetAccountIDByChar`; from zonedb.cpp, `NoRentExpired` and
+  `SaveCharacterInvSnapshot`. `GetInventory` covers the client-version/expansion checks, charges,
+  attunement, colour, ornaments, recast timestamps, augments, cursor bag rows going to the cursor
+  queue, and the guid rewrite `ReplaceMany`.
+- **zone/inventory.cpp, client_process.cpp, client_packet.cpp** (`inventory.rs`):
+  - The zone-in load and send of `Handle_Connect_OP_ZoneEntry`: `ClearOldRecastTimestamps`, the
+    `SetGMInventory` switches, `GetInventory`, then `BulkSendInventoryItems` (with the linkdead-trade
+    return, `RemoveNoRent`, `RemoveDuplicateLore` and `MoveSlotNotAllowed`), then the queued cursor
+    items as limbo `OP_ItemPacket`s. A character with no rows gets no `OP_CharInventory` at all, as
+    in the C++.
+  - The handlers: `Handle_OP_MoveItem` (inside a transaction, as `TransactionBegin/Commit`),
+    `Handle_OP_DeleteItem` and `Handle_OP_ItemLinkResponse`.
+  - `SwapItem`: slot validation, the "summon" no-op, destroy from the cursor, the banker distance
+    check, the stack count check, the recursive no-source swap, the shared bank `VerifyInventory`,
+    the WorldKick for no-drop into the shared bank, trade slots with no partner, stacking,
+    splitting, whole-stack moves, attuning on equip, the race/class/deity/level fail messages, and
+    the saves of step 7.
+  - `SwapItemResync` (the copper coin token, then a resend or OP_DeleteItem) and
+    `DeleteItemInInventory` (OP_DeleteItem / OP_DeleteCharge / OP_MoveItem replies, one per
+    quantity).
+  - `SummonItem`: all the augment checks and messages with RoF2 item links, recast timestamps,
+    attune, ornaments, and the equip-slot fallback to the cursor.
+  - `PushItemOnCursor`, `PutItemInInventory`, `SendItemPacket` (OP_ItemPacket /
+    OP_ItemLinkResponse), `SendCursorBuffer`, `CheckLoreConflict`, `IsValidSlot`, `IsBankSlot`,
+    `IsAugmentRestricted`, `CanTradeFVNoDropItem`, `SharedDatabase::CreateItemLink`, and the
+    inventory snapshot of `Save` and of the client tic.
+  - Item packets carry the instance pointers the RoF2 encoder resolves. Each client keeps the
+    `eq_rof2::ItemInstance` views of its queued item packets until they are encoded.
+- Not ported in those files (where it is part of a move, the move is still made and only the extra
+  step is skipped):
+  - quest events (EVENT_EQUIP_ITEM, EVENT_UNEQUIP_ITEM, EVENT_DESTROY_ITEM), player event logs
+    (ITEM_DESTROY, ITEM_CREATION, POSSIBLE_HACK) and item discovery.
+  - `CalcBonuses`/`ApplyWeaponsStance`, `SetMaterial` and `SendWearChange` (worn appearance), the
+    auto-attack timer reset, the AFK timer and the casting kick.
+  - bazaar buyer/trader checks and the trader's satchel re-put.
+  - world containers (tradeskill objects): a move to or from slots 4000-4009 is refused.
+  - trades: a move into a trade slot from the cursor returns the item to the cursor, as with no
+    partner.
+  - `InterrogateInventory` and `DisenchantSummonedBags` (Inventory:TransformSummonedBags is logged).
+  - alcohol: the intoxication and the skill-up of `Handle_OP_DeleteItem`. The drink is still
+    consumed.
+  - the database rows of evolving items. Existing `character_evolving_items` rows are read for the
+    packet; the C++ also inserts missing rows, recomputes progression, soft-deletes on destroy and
+    updates the row after a move.
+  - `DropItem`, `NukeItem`, `MoveItemCharges`, loot (`PutLootInInventory`,
+    `AutoPutLootInInventory`), bandoliers, dyes, `OP_MoveMultipleItems`, `DecreaseByID`, merchants,
+    parcels, and the lazy bank load near a banker.
+- `EntityList::GetClosestBanker`: the nearest class 40 NPC by X/Y distance, from the NPC list; with
+  none in range a bank or shared-bank move kicks the client ("Inventory desync"), as in zone.exe.
+
+Hooks for forks: the NMS behaviours that differ from vanilla here are not ported. A fork registers
+`item_data::register_hooks(Box<dyn ItemHooks>)` once at startup. Every method defaults to the vanilla
+behaviour:
+- `on_item_loaded(&self, row: &Items, item: &mut ItemData)` (default: nothing). NMS uses it for the
+  Custom:UseNMSItemMutations stack size, sell rate and price formula; Custom:PowerSourceItemUpgrade
+  (the power source slot, cleared again for items without a +1000000 upgrade);
+  Custom:UseDynamicItemDiscoveryTags (the charm file tag); and the OriginalID/Season fields of its
+  ItemData.
+- `is_equipable(&self, item, race, class) -> bool` (default `ItemData::IsEquipable`). NMS: SwapItem
+  checks the multiclass bitmask (Custom:MulticlassingEnabled).
+- `equip_slots(&self, inst) -> u32` (default: the item's Slots). NMS: `IsEquipable(slot)` ands the
+  augments' slots in.
+- `on_swap(&self, inv, from, to, number) -> Option<bool>` (default None: the vanilla move). NMS:
+  Custom:StackOnlyBags, Custom:UseCustomUnattuneCombine (unattune and combine-to-next-tier bags,
+  with platinum costs), Custom:EnablePetBags, and the power source upgrade on (un)equip.
+- `ItemSource` (see above) and `Items::bankers` are the other extension points.
+- NMS differences with no hook, listed here:
+  - NMS `PutAugment` attunes attuneable augments.
+  - NMS ornamentation augment types are 524288/1048576 (ornamentation is not ported).
+  - the NMS `sharedbank.hardcore` column (written as its default 0) and its seasonal-character
+    shared bank.
+  - NMS item tiers (Enchanted/Legendary/Mythic as id + 1000000/2000000/...).
+  - NMS-only functions with no vanilla counterpart, which a fork adds on top: `SummonApocItem`,
+    `ReturnItem`, `GetApocItemUpgrade`, `CanSummonItem`, `ValidateAugments`,
+    `IsClickEffectEquipped`, `HasClickEffect`, `HasItemFuzzy`.
+
+Kept C++ behaviour worth knowing:
+- `SaveCursor` stores the cursor front at slot 33 and the queued items at 6011, 6012, ... Those are
+  also the slots of the front bag's contents (`CalcSlotId(33, i)` = 6010 + i), so a bag with
+  contents on the cursor and a cursor queue overlap in the table. On load, every 6010-6209 row
+  becomes a separate cursor item.
+- `GetInventory` returns false for a character with no inventory rows: no OP_CharInventory is sent
+  and the shared bank is not read. It rewrites every row's `guid` with a new serial number.
+- `SetOrnamentHeroModel(item->HerosForgeModel)` at load: the row's `ornament_hero_model` is ignored.
+- `RemoveDuplicateLore` tests `(uint64)1 << slot_id` for every slot id up to 11409. The shift wraps
+  at 64 on x86, so bag and bank slots whose `slot & 63` is above 33 are never checked.
+- `HasItem`/`HasItemByUse`/`HasItemByLoreGroup` on the cursor walk the queue past non-bag items and
+  stop at the first bag: the C++ `continue` skips the "only the visible cursor" break.
+- `HasItemByLoreGroup` compares the signed lore group with the unsigned argument (lore group -1
+  matches 4294967295).
+- `IsSlotAllowed(slot)` for a negative slot tests bit `slot & 31` (an x86 shift).
+- `InventoryProfile::SwapItem` into a bag slot whose parent is not a bag, or into a slot that can
+  hold nothing (world slots, out-of-range ids that pass the checks), returns success and destroys
+  the item (`MarkDirty`). `PutItem` does the same. `PutItem(slotCursor)` replaces the front and
+  drops the next queued item; no client path reaches it with a queue.
+- The default `World:ExpansionSettings` (16383) lacks the HoT bit, so with client-based settings
+  off, general slots 9 and 10 are disabled for non-GMs. A GM inventory keeps them.
+- `DeleteItemInInventory(slot, 0)` with an item left sends nothing. A stackable or charged item
+  that is partly used sends one OP_DeleteItem/OP_DeleteCharge per charge removed.
+- `GetSharedBank` deletes a shared bank row it cannot place (via `SaveInventory(char, nullptr,
+  slot)`). Rows are placed in the order the database returns them (InnoDB primary key order).
+
+Fixed vs C++ (crashes and data loss):
+- `InventoryProfile::SwapItem` between a container and one of its own bag slots (including the
+  cursor and 6010-6209) is refused with swapNotAllowed. The C++ destroys the bag or leaves a
+  dangling pointer to its content (use-after-free).
+- `InventoryProfile::DeleteItem(slotCursor, qty)` that leaves charges puts the item back without
+  popping the next queued cursor item, which the C++ loses.
+- `Client::SwapItem` from a world-container slot (4000-4009) with no container open is refused. The
+  C++ swaps (destroying the destination item) and then dereferences the missing source item.
+- A database error while loading the inventory blocks every inventory write for that client, and
+  is logged. The C++ sees an empty inventory, and its later saves (`SaveCursor`, moves) overwrite
+  the stored rows.
+- The serial counter wraps instead of overflowing when it skips known guids near INT32_MAX.
+
+Differences:
+- A failed save query stops that save; the C++ logs it and goes on with the next statement.
+- `World:FVNoDropFlag` is read as its vanilla default 0. The rule is missing from this crate's
+  NMS-generated rule table, so a database value is not applied.
+
+Tests:
+- `tests/inventory_oracle.rs`: 9,103 results from 300 scenarios match byte for byte, including
+  every serial number. A C++ oracle recorded them (`harness/items`: the real upstream
+  item_instance.cpp, inventory_profile.cpp, item_data.cpp and eq_limits.cpp, with stubs for
+  logging, rules and the database). The generator avoids the C++ crash and data-loss cases fixed
+  above. Per command: put 2,974, swap 1,483, dump 838, delete 692, cursor 644, pop 399, putaug 327,
+  findtrade 187, hasspace 167, findfree 160, hasitem 153, calc 105, firstfit 103, haslore 94,
+  nodrop 89, firstfitstack 84, augslot/light/custom 81 each, canfit/calc2 75 each, slotallowed 73,
+  hasuse 72, equipable 66.
+- Unit tests: the LoadItems row fill, race/class/deity bits, serials, CreateBaseItem charges, custom
+  data, ClearByFlags, the RoF2 lookup, the fixed cases, item links, augment restrictions, the
+  SwapItem stacking/level/banker/world-slot cases, and that a failed load never writes.
+- With `EQEMU_SERVER_DIR` (scratch `zz_rustitems_*` tables, synthetic items):
+  - `itest_items.rs` zones a character into rust-zone through a fake world and a fake RoF2 client.
+    The character has a bag with contents, a stack, a weapon, a no-rent item, armour of another
+    class, two cursor items and a bank item. The test checks OP_CharInventory and the limbo item
+    packet, the no-rent deletion and the guid rewrite. It then equips, splits and re-stacks, tries
+    the refused equip (fail message, resync packets), takes the bank item out with a banker near,
+    destroys the cursor item, camps, zones in again, and compares every `inventory` row and the
+    second OP_CharInventory.
+  - A second test checks the rows SummonItem writes (the cursor queue at 33/6011, a bag in a
+    general slot).
+
+Least certain with a real client:
+- whether the RoF2 client accepts the serialised items exactly as it does from zone.exe. The bytes
+  come from eq-rof2's SerializeItem (oracle-tested against the NMS rof2.cpp), with serial numbers
+  from this zone's counter.
+- that no OP_CharInventory is sent for an empty character (the C++ does the same).
+- the resync packets.
+- bank moves next to a banker NPC (GetClosestBanker reads the NPC list; the itest spawns one).
+
+### zone NPCs and spawning (`crates/zone`: spawn2.rs, spawngroup.rs, npc_types.rs, npc.rs, movement.rs, zone_npcs.rs) - not live-tested
+Ported from **vanilla upstream EQEmu** (github.com/EQEmu/EQEmu main 1d9cb5c, 2026-11-17), not the
+NMS fork; where NMS differs it goes through `NpcHooks` (below). No combat, spells, loot or quests.
+What each C++ function became:
+
+- **zone/zone.cpp**: in `Init`, after the zone cfg: the map, water map and pathfinder for
+  `map_name` (`Map::LoadMapFile`, `WaterMap::LoadWaterMapfile`, `IPathfinder::Load`, from
+  `server.directories.maps`), `LoadGrids`, `RespawnTimesRepository::ClearExpiredRespawnTimers`,
+  `spawn_conditions.LoadSpawnConditions`, `LoadSpawnGroups` (Init fails when it fails, as in the
+  C++), `PopulateZoneSpawnList`. In `Process`: `spawn_conditions.Process`, the 1 s `spawn2_timer`
+  pass (a point whose Process returns false is removed), the 10 s `initgrids_timer` (then
+  `LoadGrid` for every point), and `mMovementManager->Process()` last. `Depop`, `Repop(is_forced)`
+  (with `ClearSpawnTimers`), `Despawn`, `SpawnConditionChanged`, `InstantGrids`.
+- **zone/spawn2.cpp**: `Spawn2` (constructor with time left / disabled / triggered timer,
+  `resetTimer`, `despawnTimer`, `Process` with every early return of the C++, `Reset`, `Depop`,
+  `Repop`, `ForceDespawn`, `DeathReset` with `UpdateRespawnTime`, `LoadGrid`,
+  `SpawnConditionChanged` for DoNothing/DoDepop/DoRepop/DoRepopIfReady/signals),
+  `PopulateZoneSpawnList` (bulk npc_types load, respawn_times for the instance, spawn2 with the
+  content filter, spawn2_disabled, the list built with `Insert` = newest first, each point
+  processed as it is added), `SpawnConditionManager` (`Process`, `ExecEvent`,
+  `UpdateSpawnEvent`, `UpdateSpawnCondition`, `LoadSpawnConditions` with the catch-up of events,
+  `FindNearestEvent`, `SetCondition` local/world/remote, `ReloadEvent`, `GetCondition` for this
+  zone, `Check`). World's `ServerOP_SpawnCondition` and `ServerOP_SpawnEvent` (worldserver.cpp).
+- **zone/spawngroup.cpp**: `SpawnEntry`, `SpawnGroup::GetNPCType` (group and type limits, the
+  min/max time window, the condition filter, the chance roll), `SpawnGroupList`,
+  `LoadSpawnGroups` and `LoadSpawnGroupsByID` (the same SQL text, `Strings::ToInt/ToFloat` on
+  the cells).
+- **zone/zonedb.cpp** `LoadNPCTypesData` (single and bulk, the zone's `npctable` cache, the
+  aggro/assist radius defaults, the armor tint and npc_types_tint rows, `NPC:DisableLastNames`),
+  `UpdateRespawnTime`, `GetSpawnTimeLeft`; **waypoints.cpp** `GetRandomWaypointFromGrid`.
+- **zone/npc.cpp** `NPC::NPC` (the fields the spawn packet and movement read: size defaults by
+  race/gender incl. the lava dragon and wurm sizes, the Mob speeds, flymode from npc_types or
+  Floating for boats, `RemoveNumbers` + `MakeNameUnique`, the AI_Init roambox defaults,
+  `AI_Start`'s timers, `SendTo` and the guard spot), `LevelScale`'s level roll (level only),
+  `FillSpawnStruct`, `Depop`, `SendPositionToClients`, `HandleRoambox`, `CanPathTo`,
+  `GetEquipmentMaterial` (no items). **zone/mob.cpp** `FillSpawnStruct` (every field incl. the
+  texture/equipment rules, hero's forge models, the destructible-object block when special
+  ability 34 is set, cross-class trainers for the zone-in bulk), both `CreateSpawnPacket`s with
+  `SetSpawnLastNameByClass`, `CreateDespawnPacket`, `MakeSpawnUpdate`, `GetAppearanceValue`,
+  `SetAppearance` (its packet), `GetHPRatio`, `RandomTimer`, `GetGroundZ`, `FindDestGroundZ`,
+  `GetZOffset`, `GetRaceGenderDefaultHeight` (common/races.cpp, generated by
+  `tools/gen_race_heights.py`), `IsPlayerRace`, `IsBoat`. **mob_appearance.cpp**
+  `GetHerosForgeModel`, `GetEquipmentColor` (no items).
+- **zone/entity.cpp**: `AddNPC` (spawn queue, `SendPositionToClients`, spawned-in-water),
+  `AddToSpawnQueue`/`CheckSpawnQueue` (50 ms, `OP_NewSpawn` + guard-point appearance +
+  `OP_Untargetable` + position), `MobProcess` for NPCs with the idle-zone rule (60 s settle,
+  `path_when_zone_idle`), `RemoveNPC`/`RemoveMob` (`OP_DeleteSpawn`, id back to the pool, the
+  limit record), `Depop`, `LimitAddNPC`, `LimitCheckType/Group/Name`, `MakeNameUnique`,
+  `RemoveNumbers`, `GetFreeID` (NPC ids taken), and `SendZoneSpawnsBulk` now with the NPCs.
+- **zone/waypoints.cpp**: `AI_SetRoambox`, `UpdateWaypoint`, `CalculateNewWaypoint` (all ten
+  wander types), `GetClosestWaypoint(s)`, `SetWaypointPause`, `AssignWaypoints`, `WalkTo`,
+  `RunTo`, `NavigateTo`, `RotateTo`, `StopNavigation`, `SendTo`, `GetFixedZ`, `FixZ`.
+- **zone/mob_ai.cpp**: `AI_Process`'s idle branch for an NPC (think and movement timers,
+  `time_until_can_move`), `AI_DoMovement` (roambox first, then grids incl. quest-control
+  states and GridRandomPath's forced pause, then the guard point), `AI_SetupNextWaypoint`
+  (one-way grids depop with or without the spawn timer).
+- **zone/mob_movement_manager.cpp**: everything but the stats dump: the Rotate/MoveTo/FlyTo/
+  SwimTo/TeleportTo/StopMoving/EvadeCombat commands (the C++ float/double mix kept, so positions
+  are bit-identical), `NavigateTo` (0.5 s / cylinder / heading re-path rule), `RotateTo`,
+  `Teleport`, `StopNavigation`, `UpdatePath` (no map: move + stop; ground with the navmesh,
+  AdjustRoute, the "no valid path" teleport and stuck behaviors; underwater; boats; swim when
+  in liquid with line of sight), `SendCommandToClients` (close/medium/long ranges from
+  `Pathing:ShortMovementUpdateRange` and `Range:MobCloseScanDistance`, the last-seen-position
+  skip), `FillCommandStruct`, both `FixHeading`s. **client.cpp** `CheckSendBulkNpcPositions`
+  (60 s or a move of MobCloseScanDistance, from `Handle_OP_ClientUpdate`) and the
+  `m_last_seen_mob_position` set at CompleteConnect.
+
+**Hooks for forks** (`src/npc_hooks.rs`, `Server::npc_hooks: Arc<dyn NpcHooks>`, default `Vanilla`):
+- `fn content_version(&self, rules: &Rules, version: u16) -> u16` - the instance version spawn
+  data is read with (spawn2, spawn groups, the bulk npc_types load). Vanilla: unchanged. NMS:
+  `Custom:StaticInstanceVersion` / `FarmingInstanceVersion` map to their template versions
+  (NMS spawn2.cpp PopulateZoneSpawnList, spawngroup.cpp LoadSpawnGroups, zonedb.cpp
+  LoadNPCTypesData).
+- `fn spawn2_row(&self, rules: &Rules, version: u16, row: &mut Spawn2Row, enabled: &mut bool)` -
+  each spawn2 row before its point is built. Vanilla: nothing. NMS: a static instance never
+  respawns (respawntime 604800000, variance 0); a farming instance disables spawns with a
+  respawn of 2 hours or more.
+- `fn after_populate<'a>(&'a self, s: &'a mut Server) -> HookFuture<'a>` - after
+  PopulateZoneSpawnList's normal load. Vanilla: nothing. NMS: `Zone::SpawnWaypointNPC`
+  (nms_waypoints.cpp: NPC type 26999 at the zone's nms_waypoints row).
+- Not hooked because nothing here reaches it: NMS's npc_scale_manager instance-version scaling
+  (scaling is not ported at all), NMS pet/swarm/target changes in npc.cpp (pets and combat are
+  not ported), NMS multiclass (only in the who-list path, not spawning).
+
+Not ported: loot (`AddLootTable`, global loot), factions, merchants, NPC spells and spell
+effects, special abilities other than DestructibleObject, emotes, quests (EVENT_SPAWN, waypoint
+arrive/depart, signals, spawn condition signals, `ToggleEvent`), **npc_scale_manager
+(`ScaleNPC`): an npc_types row with hp 0 spawns with curHp 0 here, the C++ fills its HP from
+npc_scale_global_base (100%)**, LevelScale's HP/damage/stat scaling (the level roll is ported),
+traps and LDoN traps, pets, mercs, bots, the zone controller NPC (`Zone:UseZoneController`),
+zone state save/restore (`Zone:StateSavingOnShutdown`: no zone_state_spawns read or written),
+aggro, combat, fear, flee, follow, leash, NPCs opening doors, proximities (`ProcessMove`),
+findable/trackable lists, wear changes (`SendArmorAppearance` sends nothing without items or
+texture profiles), HP/mana regen and buff ticks, the client idle/AFK state (`IsIdle` is never
+true here), `#repop` and every other GM command, the remote branch of `GetCondition`, the
+UpdatePath fly-to-target branch (no targets), the `NPC::NPC` removal of an existing mob with
+the same name, the `AI_scan_area_timer` roll of npc_aggro NPCs (so the RNG sequence differs
+from the C++ for them; there is no NPC aggro here anyway), MovementStats/`DumpStats`.
+
+Kept C++ behavior worth knowing:
+- `LoadNPCTypesData`: a type already cached stops a load there (returns nothing), so a bulk
+  load after a type was cached loses the rest of the zone's types until they load one by one.
+- `Spawn2::Process` reloads a missing group (`LoadSpawnGroupsByID`) only when a *copy* of the
+  initgrids timer says it fired: in practice only on the frame the 10 s timer elapses.
+- PopulateZoneSpawnList logs "Loaded [n] spawn2 entries" with the respawn timer count.
+- `resetTimer` with a variance larger than the respawn time: the uint32 range wraps below 0
+  and a negative roll becomes a huge timer (the 100 ms floor does not catch it).
+- `SetWaypointPause` pause type 0: `pause - roll / 2` (the `/ 2` binds to the roll).
+- `CalculateNewWaypoint` GridRandom/GridCenterPoint with an empty list: `Waypoints.size() - 1`
+  wraps (Int(0, -1), then cur_wp 1).
+- `LoadSpawnConditions` writes spawn_condition_values at boot when an event resets a condition,
+  `spawn_conditions[id]` inserts a default condition for an unknown id, and a Repop appends
+  the zone's events again (the list is not cleared).
+- spawn_condition_values.value is uint8: `UpdateSpawnCondition` truncates the int16.
+- `HandleStuckBehavior` switches on the raw stuck_behavior: an out-of-range value pushes nothing.
+- `ForceDespawn` with a despawn value other than 1-4 restarts the timer at 100000 ms.
+- `MakeNameUnique` matches names case-insensitively and a suffix like "1.5" counts as 0
+  (Strings::ToInt fails, returns 0).
+- `SendCommandToClients` skips a client that already saw the mob at that position only when
+  the animation is 0.
+- `AddNPC` sends the NPC's position (OP_ClientUpdate) before its OP_NewSpawn (queued 50 ms).
+- Zone-in: NPCs within 600 units go in OP_ZoneSpawns via FillSpawnStruct (no class last name,
+  cross-class trainer class), farther ones as OP_NewSpawn via CreateSpawnPacket (class last
+  name, no cross-class) once connected.
+
+Fixed vs C++ (crashes, hangs, out-of-bounds reads):
+- `MakeNameUnique` ignores a numeric suffix outside 0..299 (the C++ indexes `used[300]` with it).
+- `ForceDespawn` on a point whose spawn group is gone does nothing (the C++ dereferences null).
+- `UpdateWaypoint` with a negative index, `GridRandomCenterPoint` with cur_wp out of range and
+  `GridRandomPath`'s forced pause read past `Waypoints`; GridRandomPath with no candidate loops
+  forever (`while (patrol == cur_wp)` over an empty list): these keep the current target.
+- Spawn event `ActionDivide` by 0 keeps the value (integer division by zero in the C++).
+- MobProcess casts every mob, clients included, to NPC to read `respawn2` (undefined
+  behavior); here only NPCs are read.
+
+Differences: `mob_list`/`npc_list` are std::unordered_map in the C++ (implementation-defined
+order); here entities are walked in id order (zone-in spawn order, NPC process order), and
+clients are processed before NPCs in a frame (the C++ interleaves them). The movement manager
+walks mobs in `std::map<Mob*>` pointer order in the C++, id order here, and sends to clients in
+id order (the C++ uses AddClient order). `frame_time` comes from a monotonic clock
+(system_clock in the C++). `zone->random` is std::mt19937 in the C++ and rand's StdRng here:
+same ranges, different sequences.
+
+Tests: unit tests pinned to the C++ source (spawn group roll, limits and time windows, row
+parsing, npc_types fields and tints, spawn struct fields, names, speeds, flymode, condition and
+event logic, respawn time math, movement steps, waypoint pauses); **oracles** (`oracle/build.sh`,
+MSVC, from the upstream sources, vectors in `oracle/vectors/`): `spawngroup.txt` - the real
+`spawngroup.cpp` (4,000 GetNPCType calls with scripted rolls, limits and hours; the
+LoadSpawnGroups/ByID SQL and parsed rows); `movement.txt` - the real `mob_movement_manager.cpp`
+with `position.cpp` (600 scenarios of NavigateTo/RotateTo/StopNavigation/Teleport/Process with
+varied frame times and 0-3 clients: every position bit-identical, 2,285 OP_ClientUpdate packets
+byte-identical; 400 FixHeading pairs); `waypoints.txt` - functions extracted verbatim from
+waypoints.cpp, entity.cpp, eqtime.cpp, spawn2.cpp and strings.cpp (3,891 CalculateNewWaypoint,
+600 SetWaypointPause, 1,363 AssignWaypoints, 1,500 Spawn2 timer, 800 MakeNameUnique, 1,500
+EQTime cases; the C++ inputs that hang or read out of bounds are not generated): 14,659
+vectors in all. The movement oracle runs without a map (FixZ is then a no-op in the C++).
+Integration (`itest_npcs.rs`, with `EQEMU_SERVER_DIR`): felwitheb (zone 62) from
+`zz_rustnpcs_*` copies of its spawn2/spawngroup/spawnentry/npc_types/grid rows, a fake world
+and a fake RoF2 client: the client gets the NPCs in OP_ZoneSpawns with MakeNameUnique names; a
+point changed to despawn 3 with a 2 s respawn despawns (OP_DeleteSpawn), writes its
+respawn_times row and respawns (OP_NewSpawn, new entity id); a roambox NPC walks (OP_ClientUpdate,
+animation = walk speed 18) on the navmesh; a grid NPC starts walking after the 10 s delayed grid
+load (turn update then walk updates). The DB tests in this crate now use the `zz_rustnpcs_`
+prefix and BOOT_TABLES copies the (empty) spawn tables, because Zone::Init reads them.
+
+Least certain with a real client: hp-0 NPCs showing 0% HP (ScaleNPC not ported); whether the
+client accepts NPC spawns with no equipment items for player-race NPCs (texture fields only);
+the OP_ClientUpdate rate and animation values while walking (pinned to the C++, not watched in a
+client); RoF2 OP_ZoneSpawns for many NPCs (one OP_ZoneEntry per spawn via eq-rof2).
+
+### zone geometry (`crates/eq-map`) - library, used by rust-zone's NPC movement; oracle-tested 2026-11-29
 Ported from upstream EQEmu 1d9cb5c:
 - `zone/map.cpp` + `raycast_mesh.cpp`: `.map` V1 (raw faces) and V2 (zlib: terrain tiles,
   models, placeables, placeable groups), the AABB raycast tree, FindBestZ, FindClosestZ,
@@ -416,7 +798,7 @@ Ported from upstream EQEmu 1d9cb5c:
   implements FindPath). Ported with boost's A* (4-ary heap, relax rules) and the rtree nearest as
   a linear scan (ties to the lowest index); not oracle-tested (no boost here, no `.path` files).
   Its FindPath = FindRoute, GetRandomLocation takes a [0,1) float instead of random.Int.
-- Not tested live: nothing uses the crate yet.
+- Not tested live: rust-zone uses it for NPC movement (FindBestZ, water, navmesh paths), which is not live-tested.
 
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
@@ -427,6 +809,12 @@ from `common/net/servertalk_*` and `common/servertalk.h` (framing unchanged upst
   ucs and world unchanged; zone uses compression). Inflate is pinned to real zlib streams; deflate is
   miniz_oxide level 1, a valid zlib stream that differs from zlib's bytes, so the "compressed is
   smaller" choice can differ by a byte or two from the C++.
+  Fixed vs C++ (security, every caller): protocol packets nested deeper than Combined > Packet or
+  Fragment > AppCombined (3 levels, counted over every recursive path: Combined, AppCombined,
+  reliable Packet headers and reassembled fragments) are dropped; the C++ ProcessDecodedPacket recurses without a
+  limit, so a nested payload in one fragmented packet could overflow the stack before login.
+  The datagrams themselves are queued by each program: world, zone and ucs bound that queue (4096
+  datagrams, the rest dropped and counted); the loginserver's is not bounded yet.
 - `eq-servertalk`: framing, handshake and hello only. No keepalives: the C++ world<->loginserver
   link and the C++ queryserv have none; ucs and eqlaunch handle ServerOP_KeepAlive in their own loops. The writer
   task returns its write error, so a caller can drop the peer as the C++ does. Each program keeps its own connection loop, config reader and database setup, because
@@ -528,17 +916,31 @@ zero when max HP is below 2; Rust returns 0 there.
   (`CalcItemBonuses`, `ApplySpellsBonuses`, which fill `StatBonuses`).
 - The Lua hooks (`LuaParser::CheckHitChance` and the like) are not called.
 
+## Known test flakes
+- world `servertalk_hub::hub_and_loginserver_link` fails about once per full parallel workspace run under heavy load ("no message" from a fake connection after ~0.3 s); it passes alone every time. Not investigated yet.
+
 ## Upstream C++ bugs found while porting (worth reporting upstream)
 - queryserv: LFGuild name/comment SQL injection.
 - queryserv: expired LFGuild entries only removed when the DELETE fails.
 - ucs: mail status changes do not check ownership.
 - loginserver: password-hash upgrade is undone by a later save; the healthcheck never connects.
 - eqlaunch: a dead zone process can call into a deleted zone object.
-- world: hard character delete clears `guilds`/`instance_list_player` rows by the character id;
+- common/net: DaybreakConnection::ProcessDecodedPacket recurses into Combined/AppCombined/Packet/
+  Fragment payloads without a depth limit (stack overflow from an unauthenticated peer).
+- world: hard character delete clears `guilds`/`instance_list_player` rows by the character id (fixed in the port: a delete could remove an unrelated guild);
   ghosted launchers are freed while their connection stays registered; unbounded `strcpy`s of
   names from zone packets; GetAccountIDFromLSID pastes the loginserver name unescaped.
 - zone: ServerOP_KickPlayer with no name and no account id reads an uninitialized pointer;
   LoadCharacterSpellBook accepts slot 720 (past spell_book); GetMailKey throws on a short key;
-  GetClosestZonePoint mixes squared and unsquared distances.
+  GetClosestZonePoint mixes squared and unsquared distances; a character load query that fails at
+  zone-in (currency, binds, character data) leaves zeros in the profile that the next Save writes.
 - zone: PathfinderNavmesh::FindPath passes 2048 as the size of 256-entry stack arrays (overrun on long paths); LineIntersectsZoneNoZLeaps can loop forever (|coord| > 32768); water V1 and Map V2 loaders trust every count/index in the file.
 - zone formulas: `CalcSpellEffectValue_formula` 138 divides by zero; `Client::CheckDoubleAttack` reads the Speed of the Knight table out of bounds; `CheckTripleAttack` (classic) and `ResistSpell` (soft cap) read uninitialized locals.
+- zone items: `InventoryProfile::SwapItem` between a container and one of its own bag slots frees
+  the bag while its content is still mapped (use-after-free) or destroys it; `DeleteItem`/`PutItem`
+  on `slotCursor` pop and leak the next queued cursor item; `Client::SwapItem` from a world slot
+  with no tradeskill container dereferences a null source after destroying the destination item;
+  `SaveCursor` stores queued cursor items in the slots of the cursor bag's contents;
+  `RemoveDuplicateLore` and `IsAugmentSlotAvailable` shift by more than the type width (UB); a
+  failed inventory query at zone-in looks like an empty inventory, and later saves overwrite the
+  stored rows.

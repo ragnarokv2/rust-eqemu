@@ -219,7 +219,14 @@ impl Net {
     }
 
     /// EQStreamProxy::QueuePacket: translate an emu packet and queue the result reliably.
-    pub fn send(&mut self, addr: &SocketAddr, op: EmuOp, data: &[u8]) {
+    /// `items` resolves the item instances the item packets point at.
+    pub fn send(
+        &mut self,
+        addr: &SocketAddr,
+        op: EmuOp,
+        data: &[u8],
+        items: Option<&dyn eq_rof2::ItemResolver>,
+    ) {
         let Some(p) = self.peers.get_mut(addr) else {
             return;
         };
@@ -228,7 +235,7 @@ impl Net {
         }
         let ctx = eq_rof2::Context {
             now: crate::unix_now(),
-            items: None,
+            items,
         };
         let out = match eq_rof2::encode(&ctx, op, data) {
             Ok(v) => v,

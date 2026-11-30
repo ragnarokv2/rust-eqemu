@@ -536,8 +536,10 @@ impl Db {
 }
 
 /// DatabaseSchema::GetCharacterTables (table, character id column). Hard delete clears each by the
-/// character id, including `guilds` (by guild id) and `instance_list_player` (by instance id):
-/// kept C++ bugs.
+/// character id. Fixed vs C++: the C++ list also clears `guilds` by guild id and `instance_list_player`
+/// by instance id, which deletes an unrelated guild and other players' instance rows whose id equals
+/// the character id. `guilds` is left out (membership goes with `guild_members`) and
+/// `instance_list_player` is cleared by its character column.
 pub const CHARACTER_TABLES: &[(&str, &str)] = &[
     ("adventure_stats", "player_id"),
     ("char_recipe_list", "char_id"),
@@ -585,8 +587,7 @@ pub const CHARACTER_TABLES: &[(&str, &str)] = &[
     ("faction_values", "char_id"),
     ("friends", "charid"),
     ("guild_members", "char_id"),
-    ("guilds", "id"),
-    ("instance_list_player", "id"),
+    ("instance_list_player", "charid"),
     ("inventory", "character_id"),
     ("inventory_snapshots", "charid"),
     ("keyring", "char_id"),
@@ -598,3 +599,15 @@ pub const CHARACTER_TABLES: &[(&str, &str)] = &[
     ("trader", "char_id"),
     ("zone_flags", "charID"),
 ];
+
+#[cfg(test)]
+mod delete_tables_tests {
+    use super::CHARACTER_TABLES;
+
+    #[test]
+    fn hard_delete_never_clears_rows_keyed_by_another_id() {
+        // a character delete must not remove a guild or another player's instance rows
+        assert!(!CHARACTER_TABLES.iter().any(|(t, _)| *t == "guilds"));
+        assert!(CHARACTER_TABLES.contains(&("instance_list_player", "charid")));
+    }
+}

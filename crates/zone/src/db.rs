@@ -42,7 +42,7 @@ impl Db {
 
     #[cfg(test)]
     pub fn with_prefix(pool: Pool, prefix: &str) -> Db {
-        assert!(prefix.starts_with("zz_rustzone_"));
+        assert!(prefix.starts_with("zz_rustzone_") || prefix.starts_with("zz_rustitems_"));
         Db {
             pool: Some(pool),
             prefix: prefix.into(),
@@ -96,24 +96,37 @@ impl Db {
 
     /// One raw text-protocol query (rows as byte cells, NULL = None), logged on failure.
     pub async fn raw(&self, sql: &str) -> Vec<Vec<Option<Vec<u8>>>> {
+        self.raw_ok(sql).await.unwrap_or_default()
+    }
+
+    /// `raw`, with None when the query fails (`!results.Success()`).
+    pub async fn raw_ok(&self, sql: &str) -> Option<Vec<Vec<Option<Vec<u8>>>>> {
         let r: R<Vec<mysql_async::Row>> = async {
             let mut c = self.conn().await?;
             query_raw(&mut c, sql).await
         }
         .await;
-        ok(r, sql)
-            .into_iter()
-            .map(|row| {
-                row.unwrap()
-                    .into_iter()
-                    .map(|v| match v {
-                        mysql_async::Value::NULL => None,
-                        mysql_async::Value::Bytes(b) => Some(b),
-                        other => Some(other.as_sql(true).into_bytes()),
-                    })
-                    .collect()
-            })
-            .collect()
+        let rows = match r {
+            Ok(rows) => rows,
+            Err(e) => {
+                log!(Error, "MySQL query failed ({sql}): {e}");
+                return None;
+            }
+        };
+        Some(
+            rows.into_iter()
+                .map(|row| {
+                    row.unwrap()
+                        .into_iter()
+                        .map(|v| match v {
+                            mysql_async::Value::NULL => None,
+                            mysql_async::Value::Bytes(b) => Some(b),
+                            other => Some(other.as_sql(true).into_bytes()),
+                        })
+                        .collect()
+                })
+                .collect(),
+        )
     }
 }
 

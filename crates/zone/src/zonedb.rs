@@ -425,60 +425,55 @@ impl Db {
 
     /// LoadCharacterMemmedSpells, SpellBook, Languages, LeadershipAbilities, Skills, Currency,
     /// MaterialColor, Bandolier, PotionBelt, BindPoint: the rows OP_ZoneEntry reads into the PP.
+    /// Each loader is independent, as in the C++: a failed query leaves its part as an empty
+    /// result would. Returns which saved tables loaded (currency, binds), so Save skips the rest.
     pub async fn load_character_tables(
         &self,
         cid: u32,
         spells: &Spells,
         pp: &mut PlayerProfile_Struct,
-    ) {
+    ) -> (bool, bool) {
         let w = |extra: &str| format!("`id` = {cid}{extra}");
-        let r: R<_> = async {
+        let mem = self
+            .rows::<CharacterMemmedSpells>(&w(" ORDER BY `slot_id`"))
+            .await;
+        let book = self
+            .rows::<CharacterSpells>(&w(" ORDER BY `slot_id`"))
+            .await;
+        let langs = self
+            .rows::<CharacterLanguages>(&w(" ORDER BY `lang_id`"))
+            .await;
+        let lead = self.rows::<CharacterLeadershipAbilities>(&w("")).await;
+        let skills = self
+            .rows::<CharacterSkills>(&w(" ORDER BY `skill_id`"))
+            .await;
+        let cur: R<CharacterCurrency> = async {
             let mut c = self.conn().await?;
-            let mem = self
-                .rp::<CharacterMemmedSpells>()
-                .get_where(&mut c, &w(" ORDER BY `slot_id`"))
-                .await?;
-            let book = self
-                .rp::<CharacterSpells>()
-                .get_where(&mut c, &w(" ORDER BY `slot_id`"))
-                .await?;
-            let langs = self
-                .rp::<CharacterLanguages>()
-                .get_where(&mut c, &w(" ORDER BY `lang_id`"))
-                .await?;
-            let lead = self
-                .rp::<CharacterLeadershipAbilities>()
-                .get_where(&mut c, &w(""))
-                .await?;
-            let skills = self
-                .rp::<CharacterSkills>()
-                .get_where(&mut c, &w(" ORDER BY `skill_id`"))
-                .await?;
-            let cur = self.rp::<CharacterCurrency>().find_one(&mut c, cid).await?;
-            let mat = self
-                .rp::<CharacterMaterial>()
-                .get_where(&mut c, &w(" LIMIT 9"))
-                .await?;
-            let band = self
-                .rp::<CharacterBandolier>()
-                .get_where(&mut c, &w(&format!(" LIMIT {BANDOLIERS_SIZE}")))
-                .await?;
-            let belt = self
-                .rp::<CharacterPotionbelt>()
-                .get_where(&mut c, &w(&format!(" LIMIT {POTION_BELT_SIZE}")))
-                .await?;
-            let binds = self
-                .rp::<CharacterBind>()
-                .get_where(&mut c, &w(" LIMIT 5"))
-                .await?;
-            Ok((mem, book, langs, lead, skills, cur, mat, band, belt, binds))
+            self.rp::<CharacterCurrency>().find_one(&mut c, cid).await
         }
         .await;
-        let Ok((mem, book, langs, lead, skills, cur, mat, band, belt, binds)) =
-            r.map_err(|e| log!(Error, "MySQL query failed (LoadCharacter*): {e}"))
-        else {
-            return;
-        };
+        let cur_ok = cur.is_ok();
+        let cur = ok(cur, "CharacterCurrencyRepository::FindOne");
+        let mat = self.rows::<CharacterMaterial>(&w(" LIMIT 9")).await;
+        let band = self
+            .rows::<CharacterBandolier>(&w(&format!(" LIMIT {BANDOLIERS_SIZE}")))
+            .await;
+        let belt = self
+            .rows::<CharacterPotionbelt>(&w(&format!(" LIMIT {POTION_BELT_SIZE}")))
+            .await;
+        let binds = self.rows::<CharacterBind>(&w(" LIMIT 5")).await;
+        let binds_ok = binds.is_ok();
+        let (mem, book, langs, lead, skills, mat, band, belt, binds) = (
+            ok(mem, "LoadCharacterMemmedSpells"),
+            ok(book, "LoadCharacterSpellBook"),
+            ok(langs, "LoadCharacterLanguages"),
+            ok(lead, "LoadCharacterLeadershipAbilities"),
+            ok(skills, "LoadCharacterSkills"),
+            ok(mat, "LoadCharacterMaterialColor"),
+            ok(band, "LoadCharacterBandolier"),
+            ok(belt, "LoadCharacterPotionBelt"),
+            ok(binds, "LoadCharacterBindPoint"),
+        );
         // order as Handle_Connect_OP_ZoneEntry: bandolier, bind, material, potion belt, currency,
         // (character data before this call), skills, spell book, memmed spells, languages, leadership
         let mut ids: Vec<u32> = band.iter().map(|b| b.item_id).collect();
@@ -603,6 +598,13 @@ impl Db {
             }
             pp.leader_abilities.ranks = ranks;
         }
+        (cur_ok, binds_ok)
+    }
+
+    /// Repository::GetWhere for one loader.
+    async fn rows<T: eq_db_repos::Entity>(&self, where_filter: &str) -> R<Vec<T>> {
+        let mut c = self.conn().await?;
+        self.rp::<T>().get_where(&mut c, where_filter).await
     }
 
     /// ZoneDatabase::SaveCharacterData: FindOne, overwrite the profile fields, ReplaceOne.

@@ -116,6 +116,8 @@ pub struct Zone {
     pub virtual_zone_point_list: Vec<ZonePointRow>,
     pub ucss_available: bool,
     pub last_ucss_update: u32,
+    /// the spawn points, spawn groups, NPC types, grids, map and pathing
+    pub spawns: Box<crate::zone_npcs::ZoneSpawns>,
 }
 
 impl Zone {
@@ -172,6 +174,7 @@ impl Zone {
             virtual_zone_point_list: vec![],
             ucss_available: false,
             last_ucss_update: 0,
+            spawns: Box::default(),
         };
         let id = store.zone_id(&short_name);
         if let Some(r) = store.zone_with_fallback(rules, id, instance_version as i32) {

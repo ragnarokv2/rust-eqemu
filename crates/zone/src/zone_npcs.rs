@@ -1,0 +1,1400 @@
+//! The zone's NPCs, wired into the server: what zone.cpp (Init's spawn loads, Process's spawn2
+//! and initgrids timers, Depop/Repop/Despawn, SpawnConditionChanged), spawn2.cpp (Spawn2::Process,
+//! ForceDespawn, PopulateZoneSpawnList, the condition loads) and entity.cpp (AddNPC, the spawn
+//! queue, MobProcess for NPCs, RemoveNPC and the despawn packet) do with the global state.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Arc;
+
+use eq_db_repos::tables::grid::Grid;
+use eq_db_repos::tables::grid_entries::GridEntries;
+use eq_db_repos::tables::respawn_times::RespawnTimes;
+use eq_db_repos::tables::spawn_condition_values::SpawnConditionValues;
+use eq_db_repos::tables::spawn_conditions::SpawnConditions;
+use eq_db_repos::tables::spawn_events::SpawnEvents;
+use eq_db_repos::tables::spawn2::Spawn2 as Spawn2Row;
+use eq_db_repos::tables::spawn2_disabled::Spawn2Disabled;
+use eq_map::pathfinder::{Pathfinder, PathfinderNavmesh, PathfinderNull};
+use eq_map::water::WaterMap;
+use eq_map::{Map, Vec3, ZoneLimits};
+use eq_rof2::ops::*;
+
+use crate::db::ok;
+use crate::movement::{self, Ctx, Outcome, Update};
+use crate::npc::{APPEARANCE_ANIMATION, Npc, appearance_value, make_name_unique};
+use crate::npc_types::NpcTable;
+use crate::pod;
+use crate::random::{StdRandom, ZoneRandom};
+use crate::spawn2::{CondAction, CondEffect, Spawn2, SpawnConditionManager, condition_action};
+use crate::spawngroup::{LimitList, SpawnGroupList};
+use crate::structs::emu::{
+    DeleteSpawn_Struct, NewSpawn_Struct, SpawnAppearance_Struct, TimeOfDay_Struct,
+};
+use crate::timer::{Timer, current_time};
+use crate::{Server, log, unix_now};
+
+/// The NPC half of Zone and EntityList.
+pub struct ZoneSpawns {
+    /// spawn2_list, in the C++ list order (LinkedList::Insert puts each new point first)
+    pub spawn2_list: Vec<Spawn2>,
+    pub spawn_group_list: SpawnGroupList,
+    pub conditions: SpawnConditionManager,
+    pub npctable: NpcTable,
+    pub grids: Vec<Grid>,
+    pub grid_entries: Vec<GridEntries>,
+    pub initgrids_timer: Timer,
+    pub spawn2_timer: Timer,
+    pub random: Box<dyn ZoneRandom>,
+    pub map: Option<Map>,
+    pub water: Option<WaterMap>,
+    pub pathing: Box<dyn Pathfinder + Send + Sync>,
+    /// EntityList::MobProcess's statics
+    pub mob_settle_timer: Timer,
+    pub old_client_count: u32,
+    pub quest_idle_override: bool,
+    pub frame_prev: Option<std::time::Instant>,
+    /// main.cpp frame_time (seconds); tests set it
+    pub frame_time: f64,
+    pub fixed_frame_time: Option<f64>,
+}
+
+impl Default for ZoneSpawns {
+    fn default() -> Self {
+        ZoneSpawns {
+            spawn2_list: vec![],
+            spawn_group_list: SpawnGroupList::new(),
+            conditions: SpawnConditionManager::default(),
+            npctable: NpcTable::new(),
+            grids: vec![],
+            grid_entries: vec![],
+            initgrids_timer: Timer::new(10000),
+            spawn2_timer: Timer::new(1000),
+            random: Box::new(StdRandom::default()),
+            map: None,
+            water: None,
+            pathing: Box::new(PathfinderNull),
+            mob_settle_timer: Timer::disabled(),
+            old_client_count: 0,
+            quest_idle_override: false,
+            frame_prev: None,
+            frame_time: 0.0,
+            fixed_frame_time: None,
+        }
+    }
+}
+
+/// The NPC side of EntityList.
+#[derive(Default)]
+pub struct NpcList {
+    pub npcs: BTreeMap<u16, Npc>,
+    /// npc_limit_list
+    pub limits: LimitList,
+    /// SpawnQueue / tsFirstSpawnOnQueue
+    pub spawn_queue: Vec<NewSpawn_Struct>,
+    pub ts_first_spawn: Option<u32>,
+}
+
+/// Zone::LoadZoneCFG's map, water map and pathfinder for `map_name`.
+pub fn load_geometry(
+    maps_dir: &Path,
+    map_name: &str,
+    limits: ZoneLimits,
+) -> (
+    Option<Map>,
+    Option<WaterMap>,
+    Box<dyn Pathfinder + Send + Sync>,
+) {
+    let map = match Map::load_map_file(maps_dir, map_name) {
+        Ok(mut m) => {
+            m.limits = limits;
+            Some(m)
+        }
+        Err(e) => {
+            log!(Info, "No map for [{map_name}] ({e})");
+            None
+        }
+    };
+    let water = WaterMap::load_water_map_file(maps_dir, map_name).ok();
+    let nav = maps_dir.join("nav").join(format!("{map_name}.nav"));
+    let pathing: Box<dyn Pathfinder + Send + Sync> = if std::fs::metadata(&nav).is_ok() {
+        Box::new(PathfinderNavmesh::new(&nav))
+    } else {
+        Box::new(PathfinderNull)
+    };
+    (map, water, pathing)
+}
+
+impl Server {
+    fn tod(&self) -> TimeOfDay_Struct {
+        self.zone
+            .as_ref()
+            .and_then(|z| z.zone_time.get_current_eq_time_of_day(unix_now()))
+            .unwrap_or(pod::zeroed())
+    }
+
+    fn here(&self) -> (String, u32) {
+        self.zone.as_ref().map_or((String::new(), 0), |z| {
+            (z.short_name.clone(), z.instance_id)
+        })
+    }
+
+    /// The spawn-data instance version (the fork hook's mapping of GetInstanceVersion()).
+    fn content_version(&self) -> u16 {
+        let v = self.zone.as_ref().map_or(0, |z| z.instance_version);
+        self.npc_hooks.content_version(&self.rules, v)
+    }
+
+    /// Zone::Init from LoadGrids to PopulateZoneSpawnList (map loading happens before, in
+    /// zone_init). False when the spawn groups fail to load (the C++ fails Init).
+    pub async fn zone_init_npcs(&mut self) -> bool {
+        #[cfg(test)]
+        if self.skip_npc_load {
+            return true;
+        }
+        self.load_grids().await;
+        // RespawnTimesRepository::ClearExpiredRespawnTimers
+        let _ = self
+            .db
+            .raw(&format!(
+                "DELETE FROM `{}` WHERE `expire_at` < UNIX_TIMESTAMP(NOW())",
+                self.db.t("respawn_times")
+            ))
+            .await;
+        self.load_spawn_conditions().await;
+        if !self.load_zone_spawn_groups().await {
+            log!(Error, "Loading spawn groups failed");
+            return false;
+        }
+        self.populate_zone_spawn_list().await;
+        true
+    }
+
+    /// Zone::LoadGrids
+    pub async fn load_grids(&mut self) {
+        let zid = self.zone.as_ref().map_or(0, |z| z.zone_id);
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            let g = db
+                .repo::<Grid>()
+                .get_where(&mut c, &format!("zoneid = {zid}"))
+                .await?;
+            let e = db
+                .repo::<GridEntries>()
+                .get_where(&mut c, &format!("zoneid = {zid} ORDER BY gridid, number"))
+                .await?;
+            Ok((g, e))
+        }
+        .await;
+        let (g, e) = ok(r, "LoadGrids");
+        log!(
+            Info,
+            "Loaded [{}] grids and [{}] grid_entries",
+            g.len(),
+            e.len()
+        );
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.grids = g;
+            z.spawns.grid_entries = e;
+        }
+    }
+
+    async fn load_zone_spawn_groups(&mut self) -> bool {
+        let (short, _) = self.here();
+        let version = self.content_version();
+        let crit = self.content.filter_criteria();
+        let crit_se = self.content.filter_criteria_for("spawnentry");
+        let mut list = self
+            .zone
+            .as_mut()
+            .map(|z| std::mem::take(&mut z.spawns.spawn_group_list))
+            .unwrap_or_default();
+        let okay = self
+            .db
+            .load_spawn_groups(&short, version, &crit, &crit_se, &mut list)
+            .await;
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.spawn_group_list = list;
+        }
+        okay
+    }
+
+    /// SpawnConditionManager::LoadSpawnConditions (and the effects of its SetCondition calls).
+    pub async fn load_spawn_conditions(&mut self) {
+        let (short, inst) = self.here();
+        let esc = eq_db_repos::escape(&short);
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            let conds = db
+                .repo::<SpawnConditions>()
+                .get_where(&mut c, &format!("`zone` = '{esc}'"))
+                .await?;
+            let vals = db
+                .repo::<SpawnConditionValues>()
+                .get_where(
+                    &mut c,
+                    &format!("`zone` = '{esc}' AND `instance_id` = {inst}"),
+                )
+                .await?;
+            let evs = db
+                .repo::<SpawnEvents>()
+                .get_where(&mut c, &format!("`zone` = '{esc}'"))
+                .await?;
+            Ok((conds, vals, evs))
+        }
+        .await;
+        let (conds, vals, evs) = ok(r, "LoadSpawnConditions");
+        log!(Info, "Loaded [{}] spawn_conditions", conds.len());
+        log!(Info, "Loaded [{}] spawn_events", evs.len());
+        let c: Vec<(u32, i32, u8)> = conds.iter().map(|e| (e.id, e.value, e.onchange)).collect();
+        let v: Vec<(u32, u8)> = vals.iter().map(|e| (e.id, e.value)).collect();
+        let tod = self.tod();
+        let Some(z) = self.zone.as_mut() else { return };
+        let fx = z.spawns.conditions.load((&short, inst), &c, &v, &evs, &tod);
+        self.apply_cond_effects(fx).await;
+    }
+
+    /// The side effects SetCondition / event processing asked for, in order.
+    pub async fn apply_cond_effects(&mut self, fx: Vec<CondEffect>) {
+        for e in fx {
+            match e {
+                CondEffect::SaveValue(zone, inst, id, value) => {
+                    let row = SpawnConditionValues {
+                        id: id as u32,
+                        value: value as u8,
+                        zone,
+                        instance_id: inst,
+                    };
+                    let db = self.db.clone();
+                    ok(
+                        async {
+                            let mut c = db.conn().await?;
+                            db.repo::<SpawnConditionValues>()
+                                .replace_one(&mut c, &row)
+                                .await
+                        }
+                        .await,
+                        "UpdateSpawnCondition",
+                    );
+                }
+                CondEffect::SaveEvent(ev) => {
+                    let db = self.db.clone();
+                    ok(
+                        async {
+                            let mut c = db.conn().await?;
+                            let repo = db.repo::<SpawnEvents>();
+                            let mut e = repo.find_one(&mut c, ev.id).await?;
+                            if e.id == 0 {
+                                return Ok(0);
+                            }
+                            e.next_minute = ev.next.minute;
+                            e.next_hour = ev.next.hour;
+                            e.next_day = ev.next.day;
+                            e.next_month = ev.next.month;
+                            e.next_year = ev.next.year;
+                            e.enabled = ev.enabled as i8;
+                            e.strict = ev.strict as i8;
+                            repo.update_one(&mut c, &e).await
+                        }
+                        .await,
+                        "UpdateSpawnEvent",
+                    );
+                }
+                CondEffect::ToWorld(zone, inst, id, value) => {
+                    let mut b = self.store.zone_id(&zone).to_le_bytes().to_vec();
+                    b.extend(inst.to_le_bytes());
+                    b.extend(id.to_le_bytes());
+                    b.extend(value.to_le_bytes());
+                    self.world.send(crate::servertalk::OP_SPAWN_CONDITION, &b);
+                }
+                CondEffect::Changed(ch) => self.spawn_condition_changed(ch).await,
+            }
+        }
+    }
+
+    /// Zone::SpawnConditionChanged: every spawn point on the condition reacts.
+    async fn spawn_condition_changed(&mut self, ch: crate::spawn2::ConditionChange) {
+        let n = self.zone.as_ref().map_or(0, |z| z.spawns.spawn2_list.len());
+        for i in 0..n {
+            let Some(z) = self.zone.as_mut() else { return };
+            let s = &z.spawns.spawn2_list[i];
+            if s.condition_id != ch.cond.condition_id {
+                continue;
+            }
+            let act = condition_action(s, &ch.cond, ch.old_value);
+            let npc = s.npc;
+            let id = s.spawn2_id;
+            match act {
+                CondAction::None => {}
+                CondAction::Signal(sig) => {
+                    log!(
+                        Spawns,
+                        "Spawn2 [{id}]: signal [{sig}] to our mob (quests are not ported)"
+                    );
+                }
+                CondAction::DepopReset | CondAction::DepopRepop => {
+                    if let Some(nid) = npc {
+                        self.npc_depop(nid, false).await;
+                    }
+                    let Some(z) = self.zone.as_mut() else { return };
+                    let sp = &mut z.spawns;
+                    if act == CondAction::DepopReset {
+                        sp.spawn2_list[i].reset(sp.random.as_mut());
+                    } else {
+                        sp.spawn2_list[i].repop(0);
+                    }
+                }
+                CondAction::DepopRepopIfReady(enabled) => {
+                    if let Some(nid) = npc {
+                        self.npc_depop(nid, false).await;
+                        if let Some(z) = self.zone.as_mut() {
+                            z.spawns.spawn2_list[i].npc = None;
+                            z.spawns.spawn2_list[i].current_npc_id = 0;
+                        }
+                    }
+                    if enabled
+                        && self.spawn_time_left(id).await == 0
+                        && let Some(z) = self.zone.as_mut()
+                    {
+                        z.spawns.spawn2_list[i].repop(0);
+                    }
+                }
+            }
+        }
+    }
+
+    /// ZoneDatabase::GetSpawnTimeLeft (RespawnTimesRepository::GetTimeRemaining), seconds.
+    pub async fn spawn_time_left(&self, spawn2_id: u32) -> u32 {
+        let inst = self.zone.as_ref().map_or(0, |z| z.instance_id);
+        let db = &self.db;
+        let l = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<RespawnTimes>()
+                    .get_where(
+                        &mut c,
+                        &format!("`id` = {spawn2_id} AND `instance_id` = {inst}"),
+                    )
+                    .await
+            }
+            .await,
+            "GetSpawnTimeLeft",
+        );
+        let Some(r) = l.first() else { return 0 };
+        let now = unix_now();
+        let end = r.start as i64 + r.duration as i64;
+        if end <= now { 0 } else { (end - now) as u32 }
+    }
+
+    /// ZoneDatabase::UpdateRespawnTime: delete for 0, else REPLACE the row.
+    pub async fn update_respawn_time(&self, spawn2_id: u32, time_left: u32) {
+        let inst = self.zone.as_ref().map_or(0, |z| z.instance_id);
+        let db = &self.db;
+        let now = unix_now() as u32;
+        ok(
+            async {
+                let mut c = db.conn().await?;
+                let repo = db.repo::<RespawnTimes>();
+                if time_left == 0 {
+                    return repo
+                        .delete_where(
+                            &mut c,
+                            &format!("`id` = {spawn2_id} AND `instance_id` = {}", inst as u16),
+                        )
+                        .await;
+                }
+                let row = RespawnTimes {
+                    id: spawn2_id as i32,
+                    start: now as i32,
+                    duration: time_left as i32,
+                    expire_at: now.wrapping_add(time_left),
+                    instance_id: inst as i16,
+                };
+                repo.replace_one(&mut c, &row).await
+            }
+            .await,
+            "UpdateRespawnTime",
+        );
+    }
+
+    /// ZoneDatabase::PopulateZoneSpawnList
+    pub async fn populate_zone_spawn_list(&mut self) {
+        let (short, inst) = self.here();
+        let version = self.content_version();
+        let zone_version = self.zone.as_ref().map_or(0, |z| z.instance_version);
+        let disable_last = self.rules.b("NPC:DisableLastNames");
+        // Bulk load NPC Types Data into the cache
+        if let Some(z) = self.zone.as_mut() {
+            let mut t = std::mem::take(&mut z.spawns.npctable);
+            self.db
+                .load_npc_types_data(&mut t, 0, Some((&short, version)), disable_last)
+                .await;
+            if let Some(z) = self.zone.as_mut() {
+                z.spawns.npctable = t;
+            }
+        }
+        let db = self.db.clone();
+        let crit = self.content.filter_criteria();
+        let esc = short.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            let times = db
+                .repo::<RespawnTimes>()
+                .get_where(&mut c, &format!("`instance_id` = {inst}"))
+                .await?;
+            // the zone name is pasted unescaped, as the C++ (it comes from the zone table)
+            let spawns = db
+                .repo::<Spawn2Row>()
+                .get_where(
+                    &mut c,
+                    &format!(
+                        "TRUE {crit} AND zone = '{esc}' AND (version = {version} OR version = -1) "
+                    ),
+                )
+                .await?;
+            let ids: Vec<String> = spawns.iter().map(|s| s.id.to_string()).collect();
+            let disabled = if ids.is_empty() {
+                vec![]
+            } else {
+                db.repo::<Spawn2Disabled>()
+                    .get_where(
+                        &mut c,
+                        &format!(
+                            "spawn2_id IN ({}) and (instance_id = {inst} OR instance_id = 0) ORDER BY instance_id",
+                            ids.join(",")
+                        ),
+                    )
+                    .await?
+            };
+            Ok((times, spawns, disabled))
+        }
+        .await;
+        let (times, spawns, disabled) = ok(r, "PopulateZoneSpawnList");
+        let rows: Vec<(i32, i32, i32)> =
+            times.iter().map(|e| (e.id, e.start, e.duration)).collect();
+        let spawn_times = crate::spawn2::spawn_times(&rows, unix_now());
+        log!(Info, "Loaded [{}] respawn timer(s)", times.len());
+        // NPC::SpawnZoneController (Zone:UseZoneController) and LoadZoneState
+        // (Zone:StateSavingOnShutdown): not ported (see PORTING_STATUS.md)
+        let hooks = self.npc_hooks.clone();
+        for mut s in spawns {
+            let left = spawn_times.get(&(s.id as u32)).copied().unwrap_or(0);
+            let mut enabled = true;
+            for d in &disabled {
+                if d.spawn2_id == s.id {
+                    enabled = d.disabled == 0;
+                }
+            }
+            hooks.spawn2_row(&self.rules, zone_version, &mut s, &mut enabled);
+            let Some(z) = self.zone.as_mut() else { return };
+            let sp = Spawn2::new(
+                s.id as u32,
+                s.spawngroupID as u32,
+                [s.x, s.y, s.z, s.heading],
+                s.respawntime as u32,
+                s.variance as u32,
+                left,
+                s.pathgrid as u32,
+                s.path_when_zone_idle != 0,
+                s._condition as u16,
+                s.cond_value as i16,
+                enabled,
+                s.animation,
+                z.spawns.random.as_mut(),
+            );
+            z.spawns.spawn2_list.insert(0, sp);
+            self.spawn2_process(0).await;
+        }
+        // the C++ logs the respawn timer count here ("spawn2 entries")
+        log!(Info, "Loaded [{}] spawn2 entries", times.len());
+        hooks.after_populate(self).await;
+    }
+
+    /// Spawn2::Process for the point at `idx`. False = remove the point (no spawn group).
+    pub async fn spawn2_process(&mut self, idx: usize) -> bool {
+        let Some(z) = self.zone.as_mut() else {
+            return true;
+        };
+        let sp = &mut z.spawns;
+        let Some(s) = sp.spawn2_list.get_mut(idx) else {
+            return true;
+        };
+        s.is_despawned = false;
+        if !s.enabled {
+            return true;
+        }
+        let group_despawn = sp.spawn_group_list.get(&s.spawngroup_id).map(|g| g.despawn);
+        if s.npc.is_some() && (group_despawn == Some(0) || s.condition_id != 0) {
+            return true;
+        }
+        if !s.timer.check() {
+            return true;
+        }
+        s.timer.disable();
+        let (id, gid, cond, min) = (
+            s.spawn2_id,
+            s.spawngroup_id,
+            s.condition_id,
+            s.condition_min_value,
+        );
+        log!(Spawns, "[{id}]: Timer has triggered");
+        if cond != crate::spawn2::SC_ALWAYS_ENABLED && !sp.conditions.check(cond, min) {
+            sp.spawn2_list[idx].reset(sp.random.as_mut());
+            return true;
+        }
+        // zone->GetInitgridsTimer() is a copy: Check() there never resets the zone's timer
+        let mut init_copy = sp.initgrids_timer.clone();
+        if group_despawn.is_none() && init_copy.check() {
+            let mut list = std::mem::take(&mut sp.spawn_group_list);
+            self.db.load_spawn_groups_by_id(gid as i32, &mut list).await;
+            if let Some(z) = self.zone.as_mut() {
+                z.spawns.spawn_group_list = list;
+            }
+        }
+        let tod = self.tod();
+        let Some(z) = self.zone.as_mut() else {
+            return true;
+        };
+        let sp = &mut z.spawns;
+        let Some(group) = sp.spawn_group_list.get(&gid).cloned() else {
+            log!(
+                Spawns,
+                "Spawn2 [{id}]: Unable to locate spawn group [{gid}]. Disabling"
+            );
+            return false;
+        };
+        let condition_value = if cond > 0 {
+            sp.conditions.get_local(cond) as u16
+        } else {
+            1
+        };
+        let npcid =
+            group.get_npc_type(condition_value, &self.npcs.limits, &tod, sp.random.as_mut());
+        if npcid == 0 {
+            log!(
+                Spawns,
+                "Spawn2 [{id}]: Spawn group [{gid}] did not yeild an NPC! not spawning"
+            );
+            sp.spawn2_list[idx].reset(sp.random.as_mut());
+            return true;
+        }
+        let disable_last = self.rules.b("NPC:DisableLastNames");
+        let mut table = std::mem::take(&mut sp.npctable);
+        let tmp = self
+            .db
+            .load_npc_types_data(&mut table, npcid, None, disable_last)
+            .await;
+        let Some(z) = self.zone.as_mut() else {
+            return true;
+        };
+        let sp = &mut z.spawns;
+        sp.npctable = table;
+        let Some(tmp) = tmp else {
+            log!(
+                Spawns,
+                "Spawn2 [{id}]: Spawn group [{gid}] yeilded an invalid NPC type [{npcid}]"
+            );
+            sp.spawn2_list[idx].reset(sp.random.as_mut());
+            return true;
+        };
+        if tmp.npc_id == 0 {
+            log!(Error, "NPC type did not load for npc_id [{npcid}]");
+            return true;
+        }
+        if tmp.unique_spawn_by_name
+            && self
+                .npcs
+                .npcs
+                .values()
+                .any(|n| n.npc_type.name.eq_ignore_ascii_case(&tmp.name))
+        {
+            sp.spawn2_list[idx].timer.start(5000);
+            return true;
+        }
+        if tmp.spawn_limit > 0
+            && !crate::spawngroup::limit_check_type(
+                &self.npcs.limits,
+                npcid,
+                tmp.spawn_limit as i32,
+            )
+        {
+            sp.spawn2_list[idx].timer.start(5000);
+            return true;
+        }
+        let ignore_despawn = sp.spawn2_list[idx]
+            .npc
+            .and_then(|n| self.npcs.npcs.get(&n))
+            .is_some_and(|n| n.ignore_despawn);
+        if ignore_despawn {
+            return true;
+        }
+        if group.despawn != 0 && cond == 0 {
+            self.zone_despawn(id).await;
+        }
+        let Some(z) = self.zone.as_mut() else {
+            return true;
+        };
+        let sp = &mut z.spawns;
+        if sp.spawn2_list[idx].is_despawned {
+            return true;
+        }
+        sp.spawn2_list[idx].current_npc_id = npcid;
+        let s = &sp.spawn2_list[idx];
+        let mut loc = [s.x, s.y, s.z, s.heading];
+        let (grid, anim) = (s.grid, s.anim);
+        let mut starting_wp = 0;
+        if group.wp_spawns && grid > 0 {
+            let zid = z.zone_id;
+            if let Some((wp, number)) = self.random_waypoint_from_grid(zid, grid).await {
+                if wp[0] != 0.0 || wp[1] != 0.0 || wp[2] != 0.0 {
+                    loc = wp;
+                }
+                starting_wp = number;
+            }
+        }
+        // zone state restore (m_stored_location): not ported
+        let Some(z) = self.zone.as_mut() else {
+            return true;
+        };
+        let sp = &mut z.spawns;
+        let level_roll = (tmp.maxlevel > tmp.level)
+            .then(|| sp.random.int(tmp.level as i32, tmp.maxlevel as i32) as u8);
+        let mut npc = Npc::new(tmp, id, loc, level_roll);
+        // NPC::AI_Start: SendTo(GetX(), GetY(), GetZ()), SaveGuardSpot(GetPosition())
+        movement::send_to(
+            sp.map.as_ref(),
+            sp.water.as_ref(),
+            &self.rules,
+            &mut npc,
+            Vec3::new(loc[0], loc[1], loc[2]),
+        );
+        npc.guard_point = npc.position;
+        if npc.guard_point[3] == 0.0 {
+            npc.guard_point[3] = 0.0001;
+        }
+        // AddLootTable, global loot: not ported
+        npc.spawn_group_id = gid;
+        npc.guard_anim = anim;
+        npc.appearance = anim;
+        let nid = self.add_npc(npc);
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.spawn2_list[idx].npc = Some(nid);
+        }
+        // LimitAddNPC (after AddNPC: it needs the entity id)
+        self.npcs.limits.insert(nid, (gid, npcid));
+        let Some(z) = self.zone.as_mut() else {
+            return true;
+        };
+        if group.roamdist > 0.0
+            && let Some(n) = self.npcs.npcs.get_mut(&nid)
+        {
+            movement::ai_set_roambox(
+                n,
+                group.roamdist,
+                group.roambox[0],
+                group.roambox[1],
+                group.roambox[2],
+                group.roambox[3],
+                group.delay as u32,
+                group.min_delay as u32,
+            );
+        }
+        if !z.spawns.initgrids_timer.enabled() {
+            log!(Spawns, "Spawn2 [{id}]: Group [{gid}] spawned ([{npcid}])");
+            self.spawn2_load_grid(idx, starting_wp);
+        } else {
+            log!(
+                Spawns,
+                "Spawn2 [{id}]: Group [{gid}] spawned ([{npcid}]). Grid loading delayed"
+            );
+        }
+        true
+    }
+
+    /// ZoneDatabase::GetRandomWaypointFromGrid: (x, y, z, heading) and the entry's number.
+    async fn random_waypoint_from_grid(&self, zone_id: u32, grid: u32) -> Option<([f32; 4], i32)> {
+        let db = &self.db;
+        let l = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<GridEntries>()
+                    .get_where(
+                        &mut c,
+                        &format!(
+                            "`zoneid` = {zone_id} AND `gridid` = {grid} ORDER BY RAND() LIMIT 1"
+                        ),
+                    )
+                    .await
+            }
+            .await,
+            "GetRandomWaypointFromGrid",
+        );
+        l.first().map(|e| ([e.x, e.y, e.z, e.heading], e.number))
+    }
+
+    /// Spawn2::LoadGrid
+    pub fn spawn2_load_grid(&mut self, idx: usize, start_wp: i32) {
+        let Some(z) = self.zone.as_mut() else { return };
+        let sp = &mut z.spawns;
+        let Some(s) = sp.spawn2_list.get(idx) else {
+            return;
+        };
+        let (Some(nid), grid) = (s.npc, s.grid) else {
+            return;
+        };
+        if grid < 1 {
+            return;
+        }
+        let Some(n) = self.npcs.npcs.get_mut(&nid) else {
+            return;
+        };
+        n.wp.grid = grid as i32;
+        movement::assign_waypoints(
+            n,
+            grid as i32,
+            start_wp,
+            &sp.grids,
+            &sp.grid_entries,
+            sp.map.as_ref(),
+            sp.random.as_mut(),
+        );
+    }
+
+    /// Zone::Despawn: ForceDespawn on the points with this id.
+    pub async fn zone_despawn(&mut self, spawn2_id: u32) {
+        let n = self.zone.as_ref().map_or(0, |z| z.spawns.spawn2_list.len());
+        for i in 0..n {
+            if self
+                .zone
+                .as_ref()
+                .is_some_and(|z| z.spawns.spawn2_list[i].spawn2_id == spawn2_id)
+            {
+                self.spawn2_force_despawn(i).await;
+            }
+        }
+    }
+
+    /// Spawn2::ForceDespawn. Fixed vs C++: a point whose group is gone does nothing (the C++
+    /// dereferences the null group).
+    pub async fn spawn2_force_despawn(&mut self, idx: usize) {
+        let Some(z) = self.zone.as_ref() else { return };
+        let s = &z.spawns.spawn2_list[idx];
+        let Some(g) = z.spawns.spawn_group_list.get(&s.spawngroup_id) else {
+            return;
+        };
+        let (despawn, dtimer) = (g.despawn, g.despawn_timer);
+        if let Some(nid) = s.npc {
+            if self.npcs.npcs.get(&nid).is_some_and(|n| n.ignore_despawn) {
+                return;
+            }
+            // !IsEngaged(): no hate lists here, so always
+            if despawn == 3 || despawn == 4 {
+                self.npc_depop(nid, true).await;
+                if let Some(z) = self.zone.as_mut() {
+                    let s = &mut z.spawns.spawn2_list[idx];
+                    s.is_despawned = true;
+                    s.npc = None;
+                    s.current_npc_id = 0;
+                }
+                return;
+            }
+            self.npc_depop(nid, false).await;
+            if let Some(z) = self.zone.as_mut() {
+                let s = &mut z.spawns.spawn2_list[idx];
+                s.npc = None;
+                s.current_npc_id = 0;
+            }
+        }
+        let Some(z) = self.zone.as_mut() else { return };
+        let sp = &mut z.spawns;
+        let mut cur = 100000;
+        if despawn == 1 || despawn == 3 {
+            cur = sp.spawn2_list[idx].reset_timer(sp.random.as_mut());
+        }
+        if despawn == 2 || despawn == 4 {
+            cur = sp.spawn2_list[idx].despawn_timer(dtimer, sp.random.as_mut());
+        }
+        sp.spawn2_list[idx].timer.start(cur);
+    }
+
+    /// NPC::Depop(start_spawn_timer): marked for removal at the next MobProcess; its spawn
+    /// point is reset (DeathReset, which stores the respawn time) or stopped (Depop).
+    pub async fn npc_depop(&mut self, nid: u16, start_spawn_timer: bool) {
+        let Some(n) = self.npcs.npcs.get_mut(&nid) else {
+            return;
+        };
+        // emotes, EVENT_DESPAWN / EVENT_DESPAWN_ZONE: not ported
+        n.p_depop = true;
+        let s2 = n.spawn2_id;
+        if s2 == 0 {
+            return;
+        }
+        let Some(z) = self.zone.as_mut() else { return };
+        let sp = &mut z.spawns;
+        // respawn2 is the point that spawned this NPC (it may have moved on to a new NPC since)
+        let Some(i) = sp
+            .spawn2_list
+            .iter()
+            .position(|s| s.spawn2_id == s2 && s.npc == Some(nid))
+            .or_else(|| sp.spawn2_list.iter().position(|s| s.spawn2_id == s2))
+        else {
+            return;
+        };
+        if start_spawn_timer {
+            let left = sp.spawn2_list[i].death_reset(false, sp.random.as_mut());
+            if let Some(secs) = left {
+                self.update_respawn_time(s2, secs).await;
+            }
+        } else {
+            sp.spawn2_list[i].depop();
+        }
+    }
+
+    /// EntityList::AddNPC(npc, send_spawn_packet = true, dont_queue = false). Returns its id.
+    pub fn add_npc(&mut self, mut npc: Npc) -> u16 {
+        let id = self.entity.get_free_id_with(&self.npcs.npcs);
+        npc.id = id;
+        // NPC::NPC: RemoveNumbers then MakeNameUnique over the mob list (clients and NPCs)
+        let names: Vec<Vec<u8>> = self
+            .entity
+            .clients
+            .values()
+            .map(|c| c.name.clone())
+            .chain(self.npcs.npcs.values().map(|n| n.name.clone()))
+            .collect();
+        // all 300 suffixes taken: the C++ prefixes '!' and recurses
+        let mut name = npc.name.clone();
+        for _ in 0..64 {
+            let u = make_name_unique(&name, names.iter().map(|v| v.as_slice()));
+            let full = u.first() == Some(&b'!') && u.len() == name.len().min(61) + 1;
+            name = u;
+            if !full {
+                break;
+            }
+        }
+        npc.name = name;
+        // EVENT_SPAWN, OnSpawn emotes: not ported
+        npc.spawned = true;
+        if !self.entity.clients.is_empty() {
+            // AddToSpawnQueue
+            let ns = npc.fill_spawn_struct(None, self.rules.b("Character:AllowCrossClassTrainers"));
+            self.npcs.spawn_queue.push(ns);
+            if self.npcs.ts_first_spawn.is_none() {
+                self.npcs.ts_first_spawn = Some(current_time());
+            }
+        }
+        if let Some(z) = self.zone.as_ref()
+            && z.spawns.map.is_some()
+            && let Some(w) = z.spawns.water.as_ref()
+        {
+            npc.spawned_in_water = w.in_liquid(&Vec3::new(
+                npc.position[0],
+                npc.position[1],
+                npc.position[2],
+            ));
+        }
+        let upd = npc_position_update(&npc);
+        self.npcs.npcs.insert(id, npc);
+        // NPC::SendPositionToClients: every client, straight away
+        let b = pod::to_vec(&upd);
+        for c in self.entity.clients.values_mut() {
+            c.queue(OP_ClientUpdate, b.clone());
+        }
+        id
+    }
+
+    /// EntityList::CheckSpawnQueue: the queued NPC spawns go out once the oldest is 50 ms old.
+    pub fn check_spawn_queue(&mut self) {
+        let Some(ts) = self.npcs.ts_first_spawn else {
+            return;
+        };
+        if current_time().wrapping_sub(ts) <= 50 {
+            return;
+        }
+        let q = std::mem::take(&mut self.npcs.spawn_queue);
+        for mut ns in q {
+            // Mob::CreateSpawnPacket(app, ns): the class last name
+            crate::npc::class_last_name(&mut ns, &self.rules);
+            self.entity
+                .queue_clients(None, false, OP_NewSpawn, pod::bytes(&ns));
+            let sid = ns.spawn.spawnId as u16;
+            let Some(n) = self.npcs.npcs.get_mut(&sid) else {
+                log!(
+                    Error,
+                    "Error in EntityList::CheckSpawnQueue: Unable to find NPC for spawnId [{sid}]"
+                );
+                continue;
+            };
+            // SendArmorAppearance: no items or texture profiles here, so no wear changes
+            let (guard_anim, targetable) = (n.guard_anim, n.targetable);
+            if n.appearance != guard_anim {
+                n.appearance = guard_anim;
+                self.npc_appearance_packet(sid, guard_anim, false);
+            }
+            if !targetable {
+                let mut b = (sid as u32).to_le_bytes().to_vec();
+                b.extend(0u32.to_le_bytes());
+                self.entity.queue_clients(None, false, OP_Untargetable, &b);
+            }
+            if let Some(n) = self.npcs.npcs.get(&sid) {
+                let b = pod::to_vec(&npc_position_update(n));
+                for c in self.entity.clients.values_mut() {
+                    c.queue(OP_ClientUpdate, b.clone());
+                }
+            }
+        }
+        self.npcs.ts_first_spawn = None;
+    }
+
+    /// SetAppearance's SendAppearancePacket(Animation, value, whole_zone, ignore_self).
+    fn npc_appearance_packet(&mut self, id: u16, appearance: u8, _ignore_self: bool) {
+        let mut sa: SpawnAppearance_Struct = pod::zeroed();
+        sa.spawn_id = id;
+        sa.r#type = APPEARANCE_ANIMATION;
+        sa.parameter = appearance_value(appearance);
+        // an NPC is never one of the clients, so ignore_self skips no one
+        self.entity
+            .queue_clients(None, false, OP_SpawnAppearance, pod::bytes(&sa));
+    }
+
+    /// EntityList::RemoveNPC + RemoveMob + Mob::~Mob for an NPC: the despawn packet to every
+    /// client, the id back to the pool, the limit record dropped.
+    pub fn remove_npc(&mut self, id: u16) {
+        if self.npcs.npcs.remove(&id).is_none() {
+            return;
+        }
+        self.npcs.limits.remove(&id);
+        for c in self.entity.clients.values_mut() {
+            c.last_seen_mob_position.remove(&id);
+        }
+        let mut ds: DeleteSpawn_Struct = pod::zeroed();
+        ds.spawn_id = id as u32;
+        ds.Decay = 1;
+        self.entity
+            .queue_clients(None, false, OP_DeleteSpawn, pod::bytes(&ds));
+        self.entity.free_ids.push_back(id);
+    }
+
+    /// EntityList::MobProcess for the NPCs (clients are processed in process_clients), with
+    /// the idle-zone rule: an empty zone stops processing NPCs after Zone::SecondsBeforeIdle
+    /// unless their spawn point paths while idle.
+    pub async fn npc_process_all(&mut self) {
+        let ids: Vec<u16> = self.npcs.npcs.keys().copied().collect();
+        let numclients = self.numclients;
+        let mut outcomes = vec![];
+        let mut appearance = vec![];
+        let mut updates = vec![];
+        {
+            let Some(z) = self.zone.as_mut() else { return };
+            let (idle_when_empty, secs_idle) = (z.idle_when_empty, z.seconds_before_idle);
+            let sp = &mut z.spawns;
+            let mut ctx = Ctx {
+                map: sp.map.as_ref(),
+                water: sp.water.as_ref(),
+                pathing: sp.pathing.as_mut(),
+                rules: &self.rules,
+                frame_time: sp.frame_time,
+                now: current_time(),
+                out: &mut updates,
+            };
+            for id in ids {
+                let Some(n) = self.npcs.npcs.get_mut(&id) else {
+                    continue;
+                };
+                let dead;
+                if idle_when_empty {
+                    if numclients == 0 && sp.old_client_count > 0 && secs_idle > 0 {
+                        log!(
+                            Info,
+                            "Zone will go into an idle state after [{secs_idle}] seconds."
+                        );
+                        sp.mob_settle_timer.start(secs_idle.wrapping_mul(1000));
+                    }
+                    if numclients == 0 && sp.mob_settle_timer.check() {
+                        log!(Info, "Zone has gone idle after [{secs_idle}] seconds.");
+                        sp.mob_settle_timer.disable();
+                    }
+                    if (numclients > 0 || sp.mob_settle_timer.check())
+                        && sp.mob_settle_timer.enabled()
+                    {
+                        log!(Info, "Zone is no longer scheduled to go idle.");
+                        sp.mob_settle_timer.disable();
+                    }
+                    sp.old_client_count = numclients;
+                    let path_idle = sp
+                        .spawn2_list
+                        .iter()
+                        .find(|s| s.spawn2_id == n.spawn2_id && n.spawn2_id != 0)
+                        .is_some_and(|s| s.path_when_zone_idle);
+                    if numclients > 0
+                        || sp.quest_idle_override
+                        || path_idle
+                        || sp.mob_settle_timer.enabled()
+                    {
+                        dead = !npc_process(
+                            &mut ctx,
+                            n,
+                            sp.random.as_mut(),
+                            &mut appearance,
+                            &mut outcomes,
+                        );
+                    } else {
+                        dead = n.p_depop;
+                    }
+                } else {
+                    dead = !npc_process(
+                        &mut ctx,
+                        n,
+                        sp.random.as_mut(),
+                        &mut appearance,
+                        &mut outcomes,
+                    );
+                }
+                if dead {
+                    outcomes.push((id, None));
+                }
+            }
+        }
+        self.deliver_updates(updates);
+        for (id, a) in appearance {
+            self.npc_appearance_packet(id, a, false);
+        }
+        for (id, o) in outcomes {
+            match o {
+                Some(Outcome::Depop(start)) => {
+                    self.npc_depop(id, start).await;
+                    // AI_SetupNextWaypoint: found_spawn->SetNPCPointerNull()
+                    let s2 = self.npcs.npcs.get(&id).map_or(0, |n| n.spawn2_id);
+                    if let Some(z) = self.zone.as_mut()
+                        && let Some(s) = z
+                            .spawns
+                            .spawn2_list
+                            .iter_mut()
+                            .find(|s| s.spawn2_id == s2 && s2 != 0)
+                    {
+                        s.npc = None;
+                    }
+                }
+                None => self.remove_npc(id),
+            }
+        }
+    }
+
+    /// The clients' side of SendCommandToClients for the queued updates.
+    pub fn deliver_updates(&mut self, updates: Vec<Update>) {
+        if updates.is_empty() {
+            return;
+        }
+        let short = self.rules.r("Pathing:ShortMovementUpdateRange");
+        let long = self.rules.i("Range:MobCloseScanDistance") as f32;
+        for u in updates {
+            let b = pod::to_vec(&u.packet);
+            for c in self.entity.clients.values_mut() {
+                // c->IsIdle(): the idle/AFK state is not ported (never idle)
+                if movement::update_wanted(
+                    &u,
+                    &c.position,
+                    c.last_seen_mob_position.get(&u.mob_id),
+                    short,
+                    long,
+                ) {
+                    c.queue(OP_ClientUpdate, b.clone());
+                    c.last_seen_mob_position.insert(u.mob_id, u.position);
+                }
+            }
+        }
+    }
+
+    /// MobMovementManager::Process (the last step of Zone::Process).
+    pub fn movement_process(&mut self) {
+        let mut updates = vec![];
+        {
+            let Some(z) = self.zone.as_mut() else { return };
+            let sp = &mut z.spawns;
+            let mut ctx = Ctx {
+                map: sp.map.as_ref(),
+                water: sp.water.as_ref(),
+                pathing: sp.pathing.as_mut(),
+                rules: &self.rules,
+                frame_time: sp.frame_time,
+                now: current_time(),
+                out: &mut updates,
+            };
+            for n in self.npcs.npcs.values_mut() {
+                movement::process(&mut ctx, n);
+            }
+        }
+        self.deliver_updates(updates);
+    }
+
+    /// main.cpp's frame_time for this loop pass.
+    pub fn update_frame_time(&mut self) {
+        let Some(z) = self.zone.as_mut() else { return };
+        let sp = &mut z.spawns;
+        let now = std::time::Instant::now();
+        sp.frame_time = match sp.fixed_frame_time {
+            Some(f) => f,
+            None => sp.frame_prev.map_or(0.0, |p| (now - p).as_secs_f64()),
+        };
+        sp.frame_prev = Some(now);
+    }
+
+    /// The spawn parts of Zone::Process: spawn conditions, the 1 s spawn2 pass, delayed grids.
+    pub async fn zone_spawn_process(&mut self) {
+        let (short, inst) = self.here();
+        let tod = self.tod();
+        let ev_min = self.rules.i("Zone:SpawnEventMin");
+        let fx = match self.zone.as_mut() {
+            Some(z) => z.spawns.conditions.process((&short, inst), &tod, ev_min),
+            None => return,
+        };
+        self.apply_cond_effects(fx).await;
+        if self
+            .zone
+            .as_mut()
+            .is_some_and(|z| z.spawns.spawn2_timer.check())
+        {
+            let mut i = 0;
+            while i < self.zone.as_ref().map_or(0, |z| z.spawns.spawn2_list.len()) {
+                if self.spawn2_process(i).await {
+                    i += 1;
+                } else if let Some(z) = self.zone.as_mut() {
+                    z.spawns.spawn2_list.remove(i);
+                }
+            }
+        }
+        if self
+            .zone
+            .as_mut()
+            .is_some_and(|z| z.spawns.initgrids_timer.check())
+        {
+            if let Some(z) = self.zone.as_mut() {
+                z.spawns.initgrids_timer.disable();
+            }
+            let n = self.zone.as_ref().map_or(0, |z| z.spawns.spawn2_list.len());
+            for i in 0..n {
+                self.spawn2_load_grid(i, 0);
+            }
+        }
+    }
+
+    /// Zone::Depop(StartSpawnTimer): every NPC depops, the type cache is cleared and the
+    /// spawn groups are reloaded.
+    pub async fn zone_depop(&mut self, start_spawn_timer: bool) {
+        let ids: Vec<u16> = self.npcs.npcs.keys().copied().collect();
+        for id in ids {
+            // EntityList::Depop: player pets and horses are kept (none here)
+            self.npcs.limits.remove(&id);
+            self.npc_depop(id, start_spawn_timer).await;
+        }
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.npctable.clear();
+            z.spawns.spawn_group_list.clear();
+        }
+        // SpawnGroupList::ReloadSpawnGroups
+        self.load_zone_spawn_groups().await;
+    }
+
+    /// Zone::Repop(is_forced)
+    pub async fn zone_repop(&mut self, is_forced: bool) {
+        self.zone_depop(false).await;
+        if is_forced {
+            // ClearSpawnTimers
+            let ids: Vec<String> = self
+                .zone
+                .as_ref()
+                .map(|z| {
+                    z.spawns
+                        .spawn2_list
+                        .iter()
+                        .map(|s| s.spawn2_id.to_string())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !ids.is_empty() {
+                let inst = self.zone.as_ref().map_or(0, |z| z.instance_id);
+                let _ = self
+                    .db
+                    .raw(&format!(
+                        "DELETE FROM `{}` WHERE `instance_id` = {inst} AND `id` IN ({})",
+                        self.db.t("respawn_times"),
+                        ids.join(", ")
+                    ))
+                    .await;
+            }
+        }
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.spawn2_list.clear();
+        }
+        // npc scale data, traps, quest timers, zone timers: not ported
+        log!(Info, "Loading spawn groups");
+        if !self.load_zone_spawn_groups().await {
+            log!(Error, "Loading spawn groups failed");
+        }
+        self.load_spawn_conditions().await;
+        // ClearZoneState (Zone:StateSavingOnShutdown): not ported
+        self.populate_zone_spawn_list().await;
+        self.load_grids().await;
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.initgrids_timer.start(0);
+        }
+    }
+
+    /// The zone-in half of CompleteConnect: m_last_seen_mob_position starts at every NPC's spot.
+    pub fn init_last_seen(&mut self, id: u16) {
+        let seen: Vec<(u16, [f32; 4])> = self
+            .npcs
+            .npcs
+            .values()
+            .map(|n| (n.id, n.position))
+            .collect();
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.last_seen_mob_position.extend(seen);
+        }
+    }
+
+    /// Client::CheckSendBulkNpcPositions(force): the NPCs the client has not seen where they are.
+    pub fn check_send_bulk_npc_positions(&mut self, id: u16, force: bool) {
+        let range = self.rules.i("Range:MobCloseScanDistance") as f32;
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let moved = eq_map::position::distance_no_z(
+            &Vec3::new(
+                c.last_bulk_position[0],
+                c.last_bulk_position[1],
+                c.last_bulk_position[2],
+            ),
+            &Vec3::new(c.position[0], c.position[1], c.position[2]),
+        );
+        let ready = c.bulk_npc_pos_update_timer.check() || moved >= range;
+        if !(ready || force) {
+            return;
+        }
+        let mut updates = vec![];
+        for n in self.npcs.npcs.values() {
+            let anim = if n.moving {
+                if n.is_running {
+                    n.runspeed_int()
+                } else {
+                    n.walkspeed_int()
+                }
+            } else {
+                0
+            };
+            if c.last_seen_mob_position.get(&n.id) == Some(&n.position) {
+                continue;
+            }
+            updates.push(Update {
+                packet: movement::fill_command_struct(n, 0.0, 0.0, 0.0, 0.0, anim),
+                range: movement::RANGE_ANY,
+                mob_id: n.id,
+                position: n.position,
+                anim,
+            });
+        }
+        // corpses on force: not ported
+        for u in updates {
+            if movement::update_wanted(
+                &u,
+                &c.position,
+                c.last_seen_mob_position.get(&u.mob_id),
+                0.0,
+                0.0,
+            ) {
+                c.queue(OP_ClientUpdate, pod::to_vec(&u.packet));
+                c.last_seen_mob_position.insert(u.mob_id, u.position);
+            }
+        }
+        c.last_bulk_position = c.position;
+    }
+
+    /// worldserver.cpp ServerOP_SpawnCondition: a condition another zone changed.
+    pub async fn world_spawn_condition(&mut self, d: &[u8]) {
+        if d.len() != 12 || self.zone.is_none() {
+            return;
+        }
+        let cid = u16::from_le_bytes([d[8], d[9]]);
+        let value = i16::from_le_bytes([d[10], d[11]]);
+        let (short, inst) = self.here();
+        let Some(z) = self.zone.as_mut() else { return };
+        let fx = z
+            .spawns
+            .conditions
+            .set_condition((&short, inst), &short, inst, cid, value, true);
+        self.apply_cond_effects(fx).await;
+    }
+
+    /// worldserver.cpp ServerOP_SpawnEvent: SpawnConditionManager::ReloadEvent.
+    pub async fn world_spawn_event(&mut self, d: &[u8]) {
+        if d.len() != 8 || self.zone.is_none() {
+            return;
+        }
+        let event_id = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
+        let db = self.db.clone();
+        let e = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<SpawnEvents>().find_one(&mut c, event_id).await
+            }
+            .await,
+            "LoadSpawnEvent",
+        );
+        if e.id == 0 {
+            log!(
+                Spawns,
+                "Failed to reload event [{event_id}] from the database"
+            );
+            return;
+        }
+        let ev = crate::spawn2::SpawnEvent::from_row(&e);
+        let Some(z) = self.zone.as_mut() else { return };
+        let c = &mut z.spawns.conditions;
+        match c.spawn_events.iter_mut().find(|x| x.id == event_id) {
+            Some(x) => *x = ev,
+            None => c.spawn_events.push(ev),
+        }
+        c.find_nearest_event();
+    }
+}
+
+/// NPC::Process for an idle NPC: depop, else the AI. False = remove it.
+fn npc_process(
+    ctx: &mut Ctx,
+    n: &mut Npc,
+    rng: &mut dyn ZoneRandom,
+    appearance: &mut Vec<(u16, u8)>,
+    outcomes: &mut Vec<(u16, Option<Outcome>)>,
+) -> bool {
+    if n.p_depop {
+        return false;
+    }
+    // hp/mana regen ticks, buffs, emotes, enrage, signals, swarm timers: not ported
+    if let Some(o) = movement::ai_process(ctx, n, rng, appearance) {
+        outcomes.push((n.id, Some(o)));
+    }
+    true
+}
+
+/// Mob::MakeSpawnUpdate for an NPC (SendPositionToClients).
+pub fn npc_position_update(n: &Npc) -> crate::structs::emu::PlayerPositionUpdateServer_Struct {
+    use crate::client::{float_to_eq10, float_to_eq12, float_to_eq13, float_to_eq19};
+    let mut u: crate::structs::emu::PlayerPositionUpdateServer_Struct = pod::zeroed();
+    u.spawn_id = n.id;
+    u.set_x_pos(float_to_eq19(n.position[0]));
+    u.set_y_pos(float_to_eq19(n.position[1]));
+    u.set_z_pos(float_to_eq19(n.position[2]));
+    u.set_delta_x(float_to_eq13(n.delta[0]));
+    u.set_delta_y(float_to_eq13(n.delta[1]));
+    u.set_delta_z(float_to_eq13(n.delta[2]));
+    u.set_heading(float_to_eq12(n.position[3]));
+    // animation: NPCs have pRunAnimSpeed 0 when idle (the AI never sets it here)
+    u.set_animation(0);
+    u.set_delta_heading(float_to_eq10(n.delta[3]));
+    u
+}
+
+/// Keep `Arc` in scope for the hook type.
+pub type NpcHooksRef = Arc<dyn crate::npc_hooks::NpcHooks>;

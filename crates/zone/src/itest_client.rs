@@ -1,6 +1,6 @@
 //! The zone-in integration test: a fake world (TCP) and two fake RoF2 clients (UDP) through
 //! boot -> incoming client -> zone-in -> spawns -> movement -> say/ooc -> /who all -> camp/logout,
-//! with the rows the zone writes checked in zz_rustzone_* scratch copies. The packet order is the
+//! with the rows the zone writes checked in scratch copies (itest::PREFIX). The packet order is the
 //! C++'s (Handle_Connect_OP_ZoneEntry, ReqClientSpawn, WorldObjectsSent, CompleteConnect).
 
 use std::time::{Duration, Instant};
@@ -93,6 +93,19 @@ impl FakeClient {
         }
     }
 
+    /// Wait until one of `ops` arrives; returns what came before it and the packet.
+    pub async fn wait_for_any(&mut self, ops: &[EmuOp]) -> (Vec<EmuOp>, (EmuOp, Vec<u8>)) {
+        let t0 = Instant::now();
+        loop {
+            if let Some(i) = self.got.iter().position(|(o, _)| ops.contains(o)) {
+                let before: Vec<EmuOp> = self.got.drain(..i).map(|(o, _)| o).collect();
+                return (before, self.got.remove(0));
+            }
+            assert!(t0.elapsed() < Duration::from_secs(10), "none of {ops:?}");
+            self.pump(30).await;
+        }
+    }
+
     /// RoF2 OP_ZoneEntry: ClientZoneEntry_Struct (76 bytes), the name at offset 4.
     pub fn zone_entry(&mut self, name: &[u8]) {
         let mut b = vec![0u8; 76];
@@ -165,6 +178,12 @@ async fn zone_in_move_chat_who_and_camp() {
         ("zone_flags", format!("charID IN ({ids})")),
         ("data_buckets", format!("character_id IN ({ids})")),
         ("trader", String::new()),
+        // no inventory rows: GetInventory finds none and the zone sends no OP_CharInventory
+        ("inventory", String::new()),
+        ("sharedbank", String::new()),
+        ("character_item_recast", String::new()),
+        ("character_evolving_items", String::new()),
+        ("inventory_snapshots", String::new()),
         (
             "items",
             format!(
@@ -255,14 +274,13 @@ async fn run_zone_in(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2])
         names[0].as_bytes(),
         "our own spawn first, by name"
     );
-    // then TimeOfDay, CharInventory, XTargetResponse, Weather, NewZone (no other spawns yet)
+    // then TimeOfDay, XTargetResponse, Weather, NewZone (no other spawns yet); no
+    // OP_CharInventory: the character has no inventory rows (loaditems is false)
     let (before, tod) = a.wait_for(ops::OP_TimeOfDay).await;
     assert!(before.is_empty(), "{before:?}");
     assert_eq!(tod.len(), 8);
-    let (before, inv) = a.wait_for(ops::OP_CharInventory).await;
-    assert!(before.is_empty());
-    assert_eq!(inv, vec![0, 0, 0, 0]);
-    let (_, xt) = a.wait_for(ops::OP_XTargetResponse).await;
+    let (before, xt) = a.wait_for(ops::OP_XTargetResponse).await;
+    assert!(before.is_empty(), "{before:?}");
     assert_eq!(&xt[..4], &5u32.to_le_bytes());
     let (_, ws) = a.wait_for(ops::OP_Weather).await;
     assert_eq!(&ws[..4], &0xFFu32.to_le_bytes());

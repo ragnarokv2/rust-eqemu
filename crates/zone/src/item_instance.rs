@@ -1,0 +1,548 @@
+//! common/item_instance.cpp: `EQ::ItemInstance`, an item plus what is particular to one copy of it
+//! (charges, attunement, colour, augments or bag contents, custom data, ornamentation, evolving
+//! state).
+//!
+//! The C++ owns its contents through raw pointers; here an instance owns its contents by value, so a
+//! clone is a deep copy as `ItemInstance::Clone` is. Item data is shared (`Arc`): the C++ copies it
+//! per instance but never changes it (scaled copies are not ported, see PORTING_STATUS.md).
+
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
+
+use crate::inventory_profile::{InventoryProfile, invaug, invbag, invslot};
+use crate::item_data::{ItemData, ItemDataExt, item};
+
+/// The item serial numbers (`next_item_serial_number` and the `guids` set of item_instance.cpp).
+/// The C++ keeps them in globals; here the zone owns one (`Server::serials`).
+#[derive(Debug, Clone)]
+pub struct Serials {
+    next: i32,
+    guids: HashSet<u64>,
+}
+
+impl Default for Serials {
+    /// `next_item_serial_number = 1` at program start
+    fn default() -> Self {
+        Serials {
+            next: 1,
+            guids: HashSet::new(),
+        }
+    }
+}
+
+impl Serials {
+    /// GetNextItemInstSerialNumber
+    pub fn next_serial(&mut self) -> i32 {
+        if self.next == i32::MAX {
+            self.next = 1;
+        } else {
+            self.next += 1;
+        }
+        while self.guids.contains(&(self.next as i64 as u64)) {
+            self.next = self.next.wrapping_add(1);
+        }
+        self.next
+    }
+    /// ItemInstance::AddGUIDToMap
+    pub fn add_guid(&mut self, guid: u64) {
+        self.guids.insert(guid);
+    }
+    /// ItemInstance::ClearGUIDMap
+    pub fn clear_guids(&mut self) {
+        self.guids.clear();
+    }
+}
+
+/// `CharacterEvolvingItemsRepository::CharacterEvolvingItems` as an instance carries it.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct EvolvingDetails {
+    pub id: u64,
+    pub character_id: u32,
+    pub item_id: u32,
+    pub activated: bool,
+    pub equipped: bool,
+    pub current_amount: u64,
+    pub progression: f64,
+    pub final_item_id: u32,
+}
+
+#[derive(Clone)]
+pub struct ItemInstance {
+    /// m_item
+    pub item: Arc<ItemData>,
+    /// m_use_type == ItemInstWorldContainer
+    pub world_container: bool,
+    pub charges: i16,
+    pub price: u32,
+    pub color: u32,
+    pub merchant_slot: u32,
+    pub current_slot: i16,
+    pub attuned: bool,
+    pub merchant_count: i32,
+    pub serial_number: i32,
+    pub exp: u32,
+    pub scaling: bool,
+    pub ornament_icon: u32,
+    pub ornament_idfile: u32,
+    pub new_id_file: u32,
+    pub ornament_hero_model: u32,
+    pub recast_timestamp: u32,
+    pub task_delivered_count: i32,
+    pub evolving: EvolvingDetails,
+    /// m_contents (bag contents, or augments of a common item)
+    pub contents: BTreeMap<u8, ItemInstance>,
+    pub custom_data: BTreeMap<String, String>,
+}
+
+impl std::fmt::Debug for ItemInstance {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(
+            f,
+            "{}x{} #{} {:?}",
+            self.id(),
+            self.charges,
+            self.serial_number,
+            self.contents
+        )
+    }
+}
+
+impl ItemInstance {
+    /// ItemInstance(const ItemData* item, int16 charges)
+    pub fn new(item: Arc<ItemData>, charges: i16, serials: &mut Serials) -> ItemInstance {
+        let color = if item.is_class_common() {
+            item.Color
+        } else {
+            0
+        };
+        // shortcut: the "evolve" timer evolving items start is not kept (evolving item rewards
+        // are not ported)
+        ItemInstance {
+            item,
+            world_container: false,
+            charges,
+            price: 0,
+            color,
+            merchant_slot: 0,
+            current_slot: 0,
+            attuned: false,
+            merchant_count: 1,
+            serial_number: serials.next_serial(),
+            exp: 0,
+            scaling: false,
+            ornament_icon: 0,
+            ornament_idfile: 0,
+            new_id_file: 0,
+            ornament_hero_model: 0,
+            recast_timestamp: 0,
+            task_delivered_count: 0,
+            evolving: EvolvingDetails::default(),
+            contents: BTreeMap::new(),
+            custom_data: BTreeMap::new(),
+        }
+    }
+
+    /// SharedDatabase::CreateBaseItem
+    pub fn create_base(item: Arc<ItemData>, mut charges: i16, serials: &mut Serials) -> Self {
+        if charges == 0 && item.MaxCharges == -1 {
+            charges = 1;
+        }
+        if charges <= 0 && item.Stackable != 0 {
+            charges = 1;
+        }
+        let mut inst = ItemInstance::new(item, charges, serials);
+        if inst.item.CharmFileID != 0 {
+            // Initialize: scaling items (ScaleItem's scaled copy is not ported)
+            inst.scaling = true;
+        }
+        inst
+    }
+
+    pub fn id(&self) -> u32 {
+        self.item.ID
+    }
+    pub fn is_class_common(&self) -> bool {
+        self.item.is_class_common()
+    }
+    /// IsClassBag (IsType(ItemClassBag) is also true for a world container)
+    pub fn is_class_bag(&self) -> bool {
+        self.item.is_class_bag()
+    }
+    pub fn is_stackable(&self) -> bool {
+        self.item.Stackable != 0
+    }
+    pub fn is_charged(&self) -> bool {
+        self.item.MaxCharges > 1
+    }
+    pub fn is_evolving(&self) -> bool {
+        self.item.EvolvingItem != 0
+    }
+    /// IsExpendable
+    pub fn is_expendable(&self) -> bool {
+        self.item.Click.Type == item::ITEM_EFFECT_EXPENDABLE
+            || self.item.ItemType == item::ITEM_TYPE_POTION
+    }
+
+    /// IsEquipable(race, class)
+    pub fn is_equipable_by(&self, race: u16, class: u16) -> bool {
+        self.item.Slots != 0 && self.item.is_equipable(race, class)
+    }
+
+    /// IsEquipable(slot_id)
+    pub fn is_equipable_slot(&self, slot_id: i16) -> bool {
+        if self.item.Slots == 0
+            || !(invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&slot_id)
+        {
+            return false;
+        }
+        crate::item_data::hooks().equip_slots(self) & (1u32 << slot_id) != 0
+    }
+
+    /// IsAugmentable
+    pub fn is_augmentable(&self) -> bool {
+        self.item.AugSlotType.iter().any(|&t| t != 0)
+    }
+
+    /// AvailableWearSlot
+    pub fn available_wear_slot(&self, aug_wear_slots: u32) -> bool {
+        if !self.is_class_common() {
+            return false;
+        }
+        let slots = self.item.Slots;
+        (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END)
+            .any(|i| slots & (1 << i) != 0 && aug_wear_slots & (1 << i) != 0)
+    }
+
+    /// AvailableAugmentSlot (INVALID_INDEX when none)
+    pub fn available_augment_slot(&self, augment_type: i32, allow_invisible: bool) -> i8 {
+        if !self.is_class_common() {
+            return -1;
+        }
+        (invaug::SOCKET_BEGIN..=invaug::SOCKET_END)
+            .find(|&s| self.is_augment_slot_available(augment_type, s as u8, allow_invisible))
+            .map_or(-1, |s| s as i8)
+    }
+
+    /// IsAugmentSlotAvailable (`allow_invisible` = Items:AugmentItemAllowInvisibleAugments)
+    pub fn is_augment_slot_available(
+        &self,
+        augment_type: i32,
+        slot: u8,
+        allow_invisible: bool,
+    ) -> bool {
+        if !self.is_class_common() || self.contents.contains_key(&slot) {
+            return false;
+        }
+        let i = slot as usize;
+        if i >= invaug::SOCKET_COUNT as usize {
+            return false;
+        }
+        let t = self.item.AugSlotType[i];
+        (augment_type == -1 || (t != 0 && (1i32 << ((t as i32 - 1) & 31)) & augment_type != 0))
+            && (allow_invisible || self.item.AugSlotVisible[i] != 0)
+    }
+
+    /// GetItem(index)
+    pub fn get(&self, index: u8) -> Option<&ItemInstance> {
+        self.contents.get(&index)
+    }
+    pub fn get_mut(&mut self, index: u8) -> Option<&mut ItemInstance> {
+        self.contents.get_mut(&index)
+    }
+    /// GetItemID(slot)
+    pub fn item_id_at(&self, slot: u8) -> u32 {
+        self.get(slot).map_or(0, |i| i.id())
+    }
+    /// PutItem(index, inst): replaces what is there.
+    pub fn put(&mut self, index: u8, inst: ItemInstance) {
+        self.contents.insert(index, inst);
+    }
+    /// PopItem / DeleteItem
+    pub fn pop(&mut self, index: u8) -> Option<ItemInstance> {
+        self.contents.remove(&index)
+    }
+    /// Clear
+    pub fn clear(&mut self) {
+        self.contents.clear();
+    }
+
+    /// ClearByFlags, with the C++ fall-through from byFlagSet into byFlagNotSet kept: asking to
+    /// delete no-drop items deletes every item (both cases run).
+    pub fn clear_by_flags(&mut self, is_nodrop: ByFlag, is_norent: ByFlag) {
+        self.contents.retain(|_, inst| {
+            let (nd, nr) = (inst.item.NoDrop, inst.item.NoRent);
+            let gone = |f: ByFlag, v: u8| match f {
+                ByFlag::Set => true, // case byFlagSet falls into byFlagNotSet
+                ByFlag::NotSet => v != 0,
+                ByFlag::Ignore => false,
+            };
+            !(gone(is_nodrop, nd) || gone(is_norent, nr))
+        });
+    }
+
+    /// FirstOpenSlot (0xFF = INVALID_INDEX as uint8)
+    pub fn first_open_slot(&self) -> u8 {
+        let slots = self.item.BagSlots;
+        (invbag::SLOT_BEGIN as u8..slots)
+            .find(|i| !self.contents.contains_key(i))
+            .unwrap_or(0xFF)
+    }
+
+    /// GetTotalItemCount
+    pub fn total_item_count(&self) -> u8 {
+        if !self.is_class_bag() {
+            return 1;
+        }
+        1 + (0..self.item.BagSlots)
+            .filter(|i| self.contents.contains_key(i))
+            .count() as u8
+    }
+
+    /// IsNoneEmptyContainer
+    pub fn is_none_empty_container(&self) -> bool {
+        self.is_class_bag() && (0..self.item.BagSlots).any(|i| self.contents.contains_key(&i))
+    }
+
+    /// GetAugment
+    pub fn augment(&self, index: u8) -> Option<&ItemInstance> {
+        if self.is_class_common() {
+            self.get(index)
+        } else {
+            None
+        }
+    }
+    /// GetAugmentItemID
+    pub fn augment_item_id(&self, index: u8) -> u32 {
+        if self.is_class_common() {
+            self.item_id_at(index)
+        } else {
+            0
+        }
+    }
+    /// PutAugment(slot, inst)
+    pub fn put_augment(&mut self, slot: u8, aug: ItemInstance) {
+        if self.is_class_common() {
+            self.put(slot, aug);
+        }
+    }
+    /// RemoveAugment
+    pub fn remove_augment(&mut self, index: u8) -> Option<ItemInstance> {
+        if self.is_class_common() {
+            self.pop(index)
+        } else {
+            None
+        }
+    }
+    /// IsAugmented
+    pub fn is_augmented(&self) -> bool {
+        self.is_class_common()
+            && (invaug::SOCKET_BEGIN..=invaug::SOCKET_END)
+                .any(|s| self.augment_item_id(s as u8) != 0)
+    }
+    /// GetAugmentIDs (always 6 entries)
+    pub fn augment_ids(&self) -> [u32; 6] {
+        std::array::from_fn(|i| {
+            self.augment(i as u8)
+                .map_or(0, |_| self.augment_item_id(i as u8))
+        })
+    }
+    /// ContainsAugmentByID
+    pub fn contains_augment_by_id(&self, item_id: u32) -> bool {
+        item_id != 0 && self.augment_ids().contains(&item_id) && self.is_class_common()
+    }
+    /// GetAugmentEvolveUniqueID
+    pub fn augment_evolve_unique_id(&self, index: u8) -> u64 {
+        if !self.is_class_common() {
+            return 0;
+        }
+        self.get(index).map_or(0, |a| a.evolving.id)
+    }
+
+    /// IsWeapon
+    pub fn is_weapon(&self) -> bool {
+        if !self.is_class_common() {
+            return false;
+        }
+        let (dmg, delay) = (self.item.Damage, self.item.Delay);
+        if self.item.ItemType == item::ITEM_TYPE_ARROW && dmg != 0 {
+            true
+        } else {
+            dmg != 0 && delay != 0
+        }
+    }
+
+    /// IsAmmo
+    pub fn is_ammo(&self) -> bool {
+        matches!(
+            self.item.ItemType,
+            item::ITEM_TYPE_ARROW | item::ITEM_TYPE_LARGE_THROWING | item::ITEM_TYPE_SMALL_THROWING
+        )
+    }
+
+    /// GetCustomDataString: `key^value^` per entry, joined by `^`.
+    pub fn custom_data_string(&self) -> String {
+        let mut r = String::new();
+        for (k, v) in &self.custom_data {
+            if !r.is_empty() {
+                r.push('^');
+            }
+            r.push_str(k);
+            r.push('^');
+            r.push_str(v);
+            if !r.is_empty() {
+                r.push('^');
+            }
+        }
+        r
+    }
+
+    /// SetCustomDataString: pairs of a `^`-split (Strings::Split keeps empty parts).
+    pub fn set_custom_data_string(&mut self, s: &str) {
+        let parts: Vec<&str> = s.split('^').collect();
+        for i in 0..parts.len() / 2 {
+            self.custom_data
+                .insert(parts[i * 2].to_string(), parts[i * 2 + 1].to_string());
+        }
+    }
+
+    /// IsSlotAllowed
+    pub fn is_slot_allowed(&self, slot_id: i16) -> bool {
+        InventoryProfile::supports_containers(slot_id)
+            || self.item.Slots & 1u32.wrapping_shl(slot_id as u32) != 0 // x86 masks the shift
+            || slot_id > invslot::EQUIPMENT_END
+    }
+
+    /// IsDroppable (`fv_rule` = World:FVNoDropFlag)
+    pub fn is_droppable(&self, recurse: bool, fv_rule: i32) -> bool {
+        if self.attuned {
+            return false;
+        }
+        if fv_rule == 1 && self.item.FVNoDrop == 0 {
+            return true;
+        }
+        if self.item.NoDrop == 0 {
+            return false;
+        }
+        !recurse
+            || self
+                .contents
+                .values()
+                .all(|c| c.is_droppable(recurse, fv_rule))
+    }
+
+    /// GetOrnamentHeroModel(material_slot)
+    pub fn ornament_hero_model(&self, material_slot: i32) -> u32 {
+        match self.ornament_hero_model {
+            0 => 0,
+            m if m >= 1000 => m,
+            m => m.wrapping_mul(100).wrapping_add(material_slot as u32),
+        }
+    }
+
+    /// SetEvolveEquipped (the evolve timer is not kept)
+    pub fn set_evolve_equipped(&mut self, v: bool) {
+        if self.is_evolving() {
+            self.evolving.equipped = v;
+        }
+    }
+
+    /// The RoF2 serialiser's view of this instance (eq-rof2 reads what SerializeItem reads).
+    pub fn to_rof2(&self) -> eq_rof2::ItemInstance {
+        let mut r = eq_rof2::ItemInstance::new(*self.item);
+        r.serial_number = self.serial_number;
+        r.charges = self.charges;
+        r.price = self.price;
+        r.merchant_slot = self.merchant_slot;
+        r.merchant_count = self.merchant_count;
+        r.attuned = self.attuned;
+        r.scaling = self.scaling;
+        r.exp = self.exp;
+        r.ornament_icon = self.ornament_icon;
+        r.ornament_idfile = self.ornament_idfile;
+        r.ornament_hero_model = self.ornament_hero_model;
+        r.recast_timestamp = self.recast_timestamp;
+        r.evolve_unique_id = self.evolving.id;
+        r.evolve_final_item_id = self.evolving.final_item_id;
+        r.evolve_progression = self.evolving.progression;
+        r.evolve_activated = self.evolving.activated;
+        r.contents = self
+            .contents
+            .iter()
+            .map(|(k, v)| (*k, v.to_rof2()))
+            .collect();
+        r
+    }
+}
+
+/// byFlagSetting
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ByFlag {
+    Ignore,
+    Set,
+    NotSet,
+}
+
+#[cfg(test)]
+pub(crate) fn test_item(id: u32, f: impl FnOnce(&mut ItemData)) -> Arc<ItemData> {
+    let mut d: ItemData = eq_rof2::pod::zeroed();
+    d.ID = id;
+    f(&mut d);
+    Arc::new(d)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serials_skip_known_guids_and_wrap() {
+        let mut s = Serials::default();
+        assert_eq!(s.next_serial(), 2);
+        s.add_guid(3);
+        s.add_guid(4);
+        assert_eq!(s.next_serial(), 5);
+        s.next = i32::MAX;
+        assert_eq!(s.next_serial(), 1);
+    }
+
+    #[test]
+    fn create_base_item_charges() {
+        let mut s = Serials::default();
+        let st = test_item(1, |d| d.Stackable = 1);
+        assert_eq!(ItemInstance::create_base(st.clone(), 0, &mut s).charges, 1);
+        assert_eq!(ItemInstance::create_base(st, -5, &mut s).charges, 1);
+        let unl = test_item(2, |d| d.MaxCharges = -1);
+        assert_eq!(ItemInstance::create_base(unl.clone(), 0, &mut s).charges, 1);
+        assert_eq!(ItemInstance::create_base(unl, -1, &mut s).charges, -1);
+    }
+
+    #[test]
+    fn custom_data_round_trip_like_cpp() {
+        let mut s = Serials::default();
+        let mut i = ItemInstance::new(test_item(1, |_| {}), 0, &mut s);
+        i.set_custom_data_string("b^2^a^1^odd");
+        assert_eq!(i.custom_data_string(), "a^1^^b^2^");
+        i.set_custom_data_string("a^1^^b^2^");
+        // "a","1","","b","2","" -> a=1, ""=b, 2=""
+        assert_eq!(i.custom_data.get(""), Some(&"b".to_string()));
+    }
+
+    #[test]
+    fn clear_by_flags_falls_through() {
+        let mut s = Serials::default();
+        let mut bag = ItemInstance::new(test_item(1, |d| d.ItemClass = 1), 0, &mut s);
+        bag.put(
+            0,
+            ItemInstance::new(test_item(2, |d| d.NoDrop = 1), 0, &mut s),
+        );
+        bag.put(
+            1,
+            ItemInstance::new(test_item(3, |d| d.NoDrop = 0), 0, &mut s),
+        );
+        let mut b2 = bag.clone();
+        b2.clear_by_flags(ByFlag::Set, ByFlag::Ignore);
+        assert!(b2.contents.is_empty());
+        bag.clear_by_flags(ByFlag::NotSet, ByFlag::Ignore);
+        assert_eq!(bag.contents.keys().copied().collect::<Vec<_>>(), vec![1]);
+    }
+}

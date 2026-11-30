@@ -45,6 +45,28 @@ impl EntityList {
         }
     }
 
+    /// GetFreeID with the NPCs counted as used ids above the pool.
+    pub fn get_free_id_with(&mut self, npcs: &BTreeMap<u16, crate::npc::Npc>) -> u16 {
+        if let Some(id) = self.free_ids.pop_front() {
+            return id;
+        }
+        let mut id: u16 = 1500;
+        loop {
+            id = id.wrapping_add(1);
+            if !self.clients.contains_key(&id) && !npcs.contains_key(&id) {
+                return id;
+            }
+        }
+    }
+
+    /// AddClient, with the NPC ids taken.
+    pub fn add_client_with(&mut self, mut c: Client, npcs: &BTreeMap<u16, crate::npc::Npc>) -> u16 {
+        let id = self.get_free_id_with(npcs);
+        c.id = id;
+        self.clients.insert(id, c);
+        id
+    }
+
     /// AddClient
     pub fn add_client(&mut self, mut c: Client) -> u16 {
         let id = self.get_free_id();

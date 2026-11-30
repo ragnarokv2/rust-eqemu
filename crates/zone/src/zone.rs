@@ -118,6 +118,8 @@ pub struct Zone {
     pub last_ucss_update: u32,
     /// the spawn points, spawn groups, NPC types, grids, map and pathing
     pub spawns: Box<crate::zone_npcs::ZoneSpawns>,
+    /// Zone::aa_abilities and aa_ranks (LoadAlternateAdvancement)
+    pub aa: std::sync::Arc<crate::aa::AaData>,
 }
 
 impl Zone {
@@ -175,6 +177,7 @@ impl Zone {
             ucss_available: false,
             last_ucss_update: 0,
             spawns: Box::default(),
+            aa: Default::default(),
         };
         let id = store.zone_id(&short_name);
         if let Some(r) = store.zone_with_fallback(rules, id, instance_version as i32) {

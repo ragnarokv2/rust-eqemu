@@ -474,8 +474,22 @@ pub(crate) fn apply_exp(
     }
 
     let aa = aa.min(u64::from(u32::MAX)) as u32;
+    let before = c.pp.aapoints;
     c.pp.aapoints = c.pp.aapoints.saturating_add(aa / required);
     c.pp.expAA = aa % required;
+    let gained = c.pp.aapoints.saturating_sub(before);
+    if aa >= required && gained > 0 {
+        // SetEXP: the ability point gain message (Chat::Experience)
+        let points = c.pp.aapoints;
+        let (gained_text, total_text) = (gained.to_string(), points.to_string());
+        if gained == 1 && points == 1 {
+            c.message_string_args(334, 8019, &[total_text.as_bytes()]);
+        } else if gained == 1 && points > 1 {
+            c.message_string_args(334, 8020, &[total_text.as_bytes()]);
+        } else {
+            c.message_string_args(334, 8021, &[gained_text.as_bytes(), total_text.as_bytes()]);
+        }
+    }
     let cap_level = rules.i("Character:MaxExpLevel");
     let cap_level = if cap_level > 0 {
         cap_level
@@ -527,12 +541,7 @@ pub(crate) fn apply_exp(
         }
     }
     if c.level >= 51 {
-        let mut packet = [0; 12];
-        let bar = (330.0 * c.pp.expAA as f32 / required as f32) as u32;
-        packet[..4].copy_from_slice(&bar.to_le_bytes());
-        packet[4..6].copy_from_slice(&(c.pp.aapoints as u16).to_le_bytes());
-        packet[8] = c.epp.perAA as u8;
-        c.queue(OP_AAExpUpdate, packet.to_vec());
+        c.send_aa_stats(required);
     }
     send_exp_bar(c, &m, r);
     true

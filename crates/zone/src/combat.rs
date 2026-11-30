@@ -229,6 +229,7 @@ pub(crate) fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         current_hp: c.combat_hp(),
         current_mana: i64::from(pp.mana),
         spellbonuses: c.buffs.stats.clone(),
+        aabonuses: c.aa.bonuses.clone(),
         per_aa: c.epp.perAA.min(100),
         char_id: c.character_id,
         pp: PpStats {

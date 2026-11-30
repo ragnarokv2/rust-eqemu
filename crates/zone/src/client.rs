@@ -163,6 +163,8 @@ pub struct Client {
     pub vitals: crate::vitals::Vitals,
     pub bulk_npc_pos_update_timer: Timer,
     pub merchant_session_entity_id: u32,
+    /// Mob::aa_ranks: the purchased alternate advancement ranks (aa.rs)
+    pub aa: crate::aa::ClientAa,
 }
 
 impl Client {
@@ -261,6 +263,7 @@ impl Client {
             vitals: crate::vitals::Vitals::default(),
             bulk_npc_pos_update_timer: Timer::new(60 * 1000),
             merchant_session_entity_id: 0,
+            aa: Default::default(),
         };
         c.linkdead_timer.disable();
         c.camp_timer.disable();

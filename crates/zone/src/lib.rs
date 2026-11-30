@@ -7,6 +7,9 @@
 //! one task, like the C++ event loop: the 32 ms process timer, the world and queryserv links and
 //! the client UDP socket are polled by one `select!`.
 
+pub mod aa;
+#[cfg(test)]
+mod aa_tests;
 pub mod bonuses;
 pub mod buffs;
 pub mod chat;
@@ -81,6 +84,8 @@ pub mod zone_store;
 pub mod zonedb;
 pub mod zoning;
 
+#[cfg(test)]
+mod itest_aa;
 #[cfg(test)]
 mod itest_combat;
 #[cfg(test)]

@@ -272,6 +272,11 @@ impl Server {
             z.zone_time.timezone = tz;
         }
         let points = self.load_static_zone_points(&short, version as u32).await;
+        // Zone::LoadAlternateAdvancement
+        let aa = crate::aa::AaData::load(&self.db).await;
+        if let Some(z) = self.zone.as_mut() {
+            z.aa = std::sync::Arc::new(aa);
+        }
         if !self.zone_init_npcs().await {
             return false;
         }

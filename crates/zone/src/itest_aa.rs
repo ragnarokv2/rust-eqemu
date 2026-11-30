@@ -1,0 +1,263 @@
+//! A fake RoF2 client zones in with purchased alternate abilities, receives the AA table, points
+//! and PlayerProfile entries, buys ranks (one refused for a missing prerequisite) and logs out;
+//! the saved rows are checked in the scratch tables (zz_<pid>_*).
+
+use eq_rof2::ops;
+use mysql_async::prelude::Queryable;
+use tokio::net::{TcpListener, UdpSocket};
+
+use crate::db::Db;
+use crate::itest::{BOOT_TABLES, FakeWorld, Scratch, db_pool, server, with_scratch_at};
+use crate::itest_client::FakeClient;
+use crate::pod;
+use crate::serve;
+use crate::servertalk::*;
+use crate::structs::emu::{ServerConnectInfo, ServerZoneIncomingClient_Struct};
+
+const ZONE_ID: u32 = 2;
+
+#[tokio::test]
+async fn aa_table_profile_purchase_and_save() {
+    let Some(pool) = db_pool().await else { return };
+    let character: Option<(u32, String, u32)> = pool.get_conn().await.unwrap().query_first(
+        "SELECT c.id, c.name, c.account_id FROM character_data c JOIN account a ON a.id = c.account_id WHERE c.deleted_at IS NULL AND c.name <> '' ORDER BY c.id LIMIT 1",
+    ).await.unwrap();
+    pool.disconnect().await.ok();
+    let Some((id, name, account)) = character else {
+        eprintln!("test database has no usable character, skipping AA integration");
+        return;
+    };
+    let id_filter = format!("id = {id}");
+    let char_filter = format!("char_id = {id}");
+    let acct_filter = format!("id = {account}");
+    let mut tables = BOOT_TABLES.to_vec();
+    tables.extend([
+        ("character_data", id_filter.as_str()),
+        ("account", acct_filter.as_str()),
+        ("guild_members", char_filter.as_str()),
+        ("character_bind", id_filter.as_str()),
+        ("base_data", "level = 60 AND class = 1"),
+        ("npc_faction", ""),
+        ("faction_list", ""),
+        ("faction_list_mod", ""),
+        ("faction_values", ""),
+        ("skill_caps", ""),
+        ("character_currency", ""),
+        ("character_buffs", ""),
+        ("character_skills", ""),
+        ("character_spells", ""),
+        ("character_memmed_spells", ""),
+        ("character_languages", ""),
+        ("character_material", ""),
+        ("character_bandolier", ""),
+        ("character_potionbelt", ""),
+        ("character_leadership_abilities", ""),
+        ("zone_flags", ""),
+        ("data_buckets", ""),
+        ("trader", ""),
+        ("spells_new", ""),
+        ("inventory", ""),
+        ("sharedbank", ""),
+        ("items", ""),
+        ("character_item_recast", ""),
+        ("character_evolving_items", ""),
+        ("inventory_snapshots", ""),
+        ("aa_ability", ""),
+        ("aa_ranks", ""),
+        ("aa_rank_effects", ""),
+        ("aa_rank_prereqs", ""),
+        ("character_alternate_abilities", ""),
+    ]);
+    with_scratch_at(Scratch("zz_"), &tables, move |db| async move {
+        seed(&db, id).await;
+        run(db, id, name, account).await;
+    })
+    .await;
+}
+
+/// ability 1001: ranks 5001 (cost 2) and 5002 (cost 3); ability 1002: rank 5101 (cost 1) needing
+/// ability 1001 at rank 2; ability 1003: rank 5201, class 2 only. The character owns 5001.
+async fn seed(db: &Db, id: u32) {
+    let mut conn = db.conn().await.unwrap();
+    let ch = db.t("character_data");
+    let abilities = db.t("aa_ability");
+    let ranks = db.t("aa_ranks");
+    let effects = db.t("aa_rank_effects");
+    let prereqs = db.t("aa_rank_prereqs");
+    let owned = db.t("character_alternate_abilities");
+    for sql in [
+        format!(
+            "UPDATE {ch} SET level=60, class=1, race=1, gm=0, mana=0, zone_id={ZONE_ID}, x=1, y=2, z=3, heading=0, aa_points=5, aa_points_spent=2, aa_exp=0 WHERE id={id}"
+        ),
+        format!(
+            "INSERT INTO {abilities} (id,name,category,classes,races,deities,drakkin_heritage,status,type,charges,grant_only,first_rank_id,enabled) VALUES \
+             (1001,'Test One',1,65535,65535,131071,127,0,1,0,0,5001,1),\
+             (1002,'Test Two',1,65535,65535,131071,127,0,1,0,0,5101,1),\
+             (1003,'Test Three',1,2,65535,131071,127,0,1,0,0,5201,1)"
+        ),
+        format!(
+            "INSERT INTO {ranks} (id,upper_hotkey_sid,lower_hotkey_sid,title_sid,desc_sid,cost,level_req,spell,spell_type,recast_time,expansion,prev_id,next_id) VALUES \
+             (5001,-1,-1,501,502,2,5,-1,0,0,0,-1,5002),\
+             (5002,-1,-1,503,504,3,5,-1,0,0,0,5001,-1),\
+             (5101,-1,-1,511,512,1,5,-1,0,0,0,-1,-1),\
+             (5201,-1,-1,521,522,1,5,-1,0,0,0,-1,-1)"
+        ),
+        format!(
+            "INSERT INTO {effects} (rank_id,slot,effect_id,base1,base2) VALUES (5001,1,1,10,0)"
+        ),
+        format!("INSERT INTO {prereqs} (rank_id,aa_id,points) VALUES (5101,1001,2)"),
+        format!("INSERT INTO {owned} (id,aa_id,aa_value,charges) VALUES ({id},5001,1,0)"),
+    ] {
+        conn.query_drop(sql).await.unwrap();
+    }
+}
+
+async fn admit(world: &mut FakeWorld, id: u32, name: &str, account: u32) {
+    let mut incoming: ServerZoneIncomingClient_Struct = pod::zeroed();
+    incoming.zoneid = ZONE_ID;
+    incoming.accid = account;
+    incoming.charid = id;
+    incoming.lsid = 1000;
+    incoming.wid = 50;
+    pod::strn0cpy(&mut incoming.charname, name.as_bytes());
+    pod::strn0cpy(&mut incoming.lskey, b"lskey");
+    world.send(OP_ZONE_INC_CLIENT, pod::bytes(&incoming)).await;
+}
+
+fn u32_at(b: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(b[at..at + 4].try_into().unwrap())
+}
+
+fn aa_action(action: u32, ability: u32) -> Vec<u8> {
+    let mut b = vec![];
+    for v in [action, ability, 0, 0] {
+        b.extend(v.to_le_bytes());
+    }
+    b
+}
+
+async fn run(db: Db, id: u32, name: String, account: u32) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (mut zone, rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
+    assert!(zone.startup().await);
+    zone.rules.set("Logging:PlayerEventsQSProcess", "false");
+    let task = tokio::spawn(serve(zone, rx, ".".into(), 0));
+    let mut world = FakeWorld::accept(&listener).await;
+    world.frame().await;
+    world.expect_any(OP_LS_ZONE_BOOT).await;
+    let port = UdpSocket::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let mut connect: ServerConnectInfo = pod::zeroed();
+    connect.port = port;
+    world.send(OP_SET_CONNECT_INFO, pod::bytes(&connect)).await;
+    admit(&mut world, id, &name, account).await;
+    loop {
+        let (op, body) = world.msg().await;
+        if op == OP_SET_ZONE && body[2] != 0 {
+            break;
+        }
+    }
+
+    let mut client = FakeClient::connect(port).await;
+    client.zone_entry(name.as_bytes());
+    let (_, profile) = client.wait_for(ops::OP_PlayerProfile).await;
+    // the PlayerProfile AA array: (rank id 5001, value 1, charges 0) from the character's row
+    let mut entry = 5001u32.to_le_bytes().to_vec();
+    entry.extend(1u32.to_le_bytes());
+    entry.extend(0u32.to_le_bytes());
+    let at = profile
+        .windows(entry.len())
+        .position(|w| w == entry)
+        .expect("PlayerProfile AA entry");
+    assert!(
+        (900..1500).contains(&at),
+        "AA entry at offset {at}, not in the AA array"
+    );
+    client.wait_for(ops::OP_ZoneEntry).await;
+    client.wait_for(ops::OP_NewZone).await;
+    client.send(ops::OP_ReqClientSpawn, &[]);
+    client.wait_for(ops::OP_WorldObjectsSent).await;
+
+    // the connecting-state requests of the client: the AA table and the AA points
+    client.send(ops::OP_SendAATable, &[]);
+    client.send(ops::OP_UpdateAA, &[]);
+    client.pump(500).await;
+    let points = client
+        .got
+        .iter()
+        .find(|(op, _)| *op == ops::OP_RespondAA)
+        .expect("OP_RespondAA")
+        .1
+        .clone();
+    let table: Vec<_> = client
+        .got
+        .iter()
+        .filter(|(op, _)| *op == ops::OP_SendAATable)
+        .map(|(_, b)| u32_at(b, 0))
+        .collect();
+    // ability 1001 at rank 1 and the next rank, ability 1002's first rank; class 2's is not sent
+    let mut sorted = table.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, vec![5001, 5002, 5101], "AA table ranks {table:?}");
+    // RoF2 AATable_Struct: spent, assigned, 4 totals, then (id, total cost, charges) entries
+    assert_eq!(u32_at(&points, 0), 2);
+    assert_eq!((u32_at(&points, 24), u32_at(&points, 28)), (5001, 2));
+
+    client.send(ops::OP_WorldObjectsSent, &[]);
+    client.wait_for(ops::OP_SpawnAppearance).await;
+    client.send(ops::OP_ClientReady, &[]);
+    // level 60: the AA experience bar and unspent points (5)
+    let (_, stats) = client.wait_for(ops::OP_AAExpUpdate).await;
+    assert_eq!(u16::from_le_bytes([stats[4], stats[5]]), 5);
+
+    // a rank whose prerequisite is not met is refused (no reply), then 5002 is bought
+    client.send(ops::OP_AAAction, &aa_action(3, 5101));
+    client.pump(300).await;
+    assert!(!client.got.iter().any(|(op, _)| *op == ops::OP_RespondAA));
+    client.send(ops::OP_AAAction, &aa_action(3, 5002));
+    let (_, points) = client.wait_for(ops::OP_RespondAA).await;
+    // 5 - 3 points left; the spent total is the rank's total cost (2 + 3)
+    assert_eq!(u32_at(&points, 0), 5);
+    let (_, stats) = client.wait_for(ops::OP_AAExpUpdate).await;
+    assert_eq!(u16::from_le_bytes([stats[4], stats[5]]), 2);
+    // now the prerequisite is met
+    client.send(ops::OP_AAAction, &aa_action(3, 5101));
+    let (_, points) = client.wait_for(ops::OP_RespondAA).await;
+    assert_eq!(u32_at(&points, 0), 6);
+
+    // the rows are in the database as soon as the purchase is answered
+    let mut conn = db.conn().await.unwrap();
+    let rows: Vec<(u16, u16)> = conn
+        .query(format!(
+            "SELECT aa_id, aa_value FROM {} WHERE id = {id} ORDER BY aa_id",
+            db.t("character_alternate_abilities")
+        ))
+        .await
+        .unwrap();
+    assert_eq!(rows, vec![(5001, 2), (5101, 1)]);
+
+    // logout saves the unspent and spent points
+    client.send(ops::OP_Logout, &[]);
+    client.wait_for(ops::OP_CancelTrade).await;
+    let saved = format!(
+        "SELECT aa_points, aa_points_spent FROM {} WHERE id = {id}",
+        db.t("character_data")
+    );
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let row: Option<(u32, u32)> = conn.query_first(&saved).await.unwrap();
+            if row == Some((1, 6)) {
+                break;
+            }
+            client.pump(50).await;
+        }
+    })
+    .await
+    .expect("AA points were not saved on logout");
+    task.abort();
+    let _ = task.await;
+}

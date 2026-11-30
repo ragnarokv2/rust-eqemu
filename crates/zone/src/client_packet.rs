@@ -102,8 +102,10 @@ impl Server {
             OP_ClientReady | OP_ClientUpdate => self.connect_client_ready(id).await,
             OP_ReqClientSpawn => self.connect_req_client_spawn(id),
             OP_ReqNewZone => self.connect_req_new_zone(id),
+            OP_SendAATable => self.send_aa_table(id),
+            OP_UpdateAA => self.send_aa_points(id),
             OP_SendAAStats => {
-                // SendAlternateAdvancementTimers (AA is not ported), then the empty OP_SendAAStats
+                // SendAlternateAdvancementTimers (persistent AA timers are not ported), then the empty OP_SendAAStats
                 if let Some(c) = self.cl(id) {
                     c.queue(OP_SendAAStats, vec![]);
                 }
@@ -152,6 +154,8 @@ impl Server {
             return true;
         }
         match op {
+            OP_AAAction => self.handle_aa_action(id, d).await,
+            OP_ResetAA => self.handle_reset_aa(id).await,
             OP_CastSpell => self.handle_cast_spell(id, d).await,
             OP_AutoAttack => self.handle_auto_attack(id, d),
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
@@ -402,7 +406,10 @@ impl Server {
         } else {
             rules.i("World:ExpansionSettings") as u32
         };
-        // AA, bot settings, key ring and group are not ported.
+        // LoadAlternateAdvancement
+        let admin = self.cl(id).map_or(0, |c| c.admin);
+        let (aa_state, _) = self.load_alternate_advancement(id, &mut pp, admin).await;
+        // bot settings, key ring and group are not ported.
         if spell_records > 0 {
             let mut gems = pp.mem_spells;
             for g in gems.iter_mut().take(SPELL_GEM_COUNT) {
@@ -435,6 +442,7 @@ impl Server {
             .await;
         let Some(c) = self.cl(id) else { return };
         c.buffs = buffs;
+        c.aa = aa_state;
         c.combat.hp = None;
         c.pp = pp;
         c.epp = epp;
@@ -594,7 +602,10 @@ impl Server {
             // SendAppearancePacket(AppearanceType::PVP, 1) to everyone
             self.send_appearance(id, 4, 1, true);
         }
-        // AA stats, OP_ExpUpdate (needs the exp table), AA timers: not ported
+        // AA stats; OP_ExpUpdate (needs the exp table) and the AA timers are not ported
+        if self.cl(id).is_some_and(|c| c.level >= 51) {
+            self.send_aa_stats(id);
+        }
         let Some(c) = self.cl(id) else { return };
         let mut zsn: ZoneInSendName_Struct = pod::zeroed();
         strcpy(&mut zsn.name, &pod::cstr(&c.pp.name));
@@ -763,6 +774,7 @@ impl Server {
             strn0cpy(&mut rq, &c.name);
         }
         self.world.send(OP_REQUEST_TELL_QUEUE, pod::bytes(&rq));
+        self.auto_grant_aa_points(id);
         // set initial position for mob tracking
         self.init_last_seen(id);
         if !self.can_enter_zone(id, "", -1) {

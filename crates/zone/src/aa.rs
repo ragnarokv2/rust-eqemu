@@ -1,0 +1,1213 @@
+//! Alternate advancement: zone/aa.cpp, aa_ability.cpp and the AA parts of client.cpp,
+//! client_packet.cpp and exp.cpp. The ability/rank tables (`AaData`, `Zone::aa`) are loaded once
+//! per zone; a client's purchased ranks are a `ClientAa` (`Mob::aa_ranks`). The rule checks and
+//! the packet builders are plain functions over an `Env`, so they are tested without a server.
+//!
+//! Kept C++ behavior: SaveAA writes nothing when no rank is purchased, `AutoGrantAAPoints`
+//! always resends the AA tables. Fixed (memory safety): `SendAlternateAdvancementPoints` wrote
+//! one entry per purchased ability past the 240-entry array, and `LoadAlternateAdvancement`
+//! filled `aa_array` slots past its end; both stop at `MAX_PP_AA_ARRAY`. A rank chain that loops
+//! would hang `LoadAlternateAdvancement`; each ability's chain stops at the first repeated rank.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
+
+use eq_db_repos::tables::aa_ability::AaAbility;
+use eq_db_repos::tables::aa_rank_effects::AaRankEffects;
+use eq_db_repos::tables::aa_rank_prereqs::AaRankPrereqs;
+use eq_db_repos::tables::aa_ranks::AaRanks;
+use eq_db_repos::tables::character_alternate_abilities::CharacterAlternateAbilities;
+use eq_formulas::{Formulas, StatBonuses, Vanilla};
+use eq_rof2::ops::*;
+
+use crate::Server;
+use crate::client::Client;
+use crate::combat::client_mob;
+use crate::db::{Db, ok};
+use crate::inventory::chat_color;
+use crate::item_data::{deity_bitmask, player_race_bit};
+use crate::log;
+use crate::rules::Rules;
+
+/// EQ::constants MAX_PP_AA_ARRAY of the emu structs
+pub const MAX_PP_AA_ARRAY: usize = 240;
+/// AccountStatus::Guide
+const STATUS_GUIDE: i16 = 50;
+/// AACategory
+pub const CATEGORY_SHROUD_PASSIVE: i32 = 3;
+pub const CATEGORY_SHROUD_ACTIVE: i32 = 4;
+/// string ids (zone/string_ids.h)
+const AA_OFF: u32 = 119;
+const AA_ON: u32 = 121;
+const AA_GAIN_ABILITY: u32 = 410;
+const AA_IMPROVE: u32 = 411;
+const AA_POINT: u32 = 1197;
+const AA_POINTS: u32 = 1215;
+/// AA_Action::action (aa.h)
+const ACTION_ACTIVATE: u32 = 0;
+const ACTION_SET_EXP: u32 = 1;
+const ACTION_DISABLE_EXP: u32 = 2;
+const ACTION_BUY: u32 = 3;
+
+/// AA::RankEffect
+#[derive(Clone, Debug, PartialEq)]
+pub struct RankEffect {
+    pub effect_id: i32,
+    pub base_value: i32,
+    pub limit_value: i32,
+    pub slot: i32,
+}
+
+/// AA::Rank
+#[derive(Clone, Debug, Default)]
+pub struct Rank {
+    pub id: i32,
+    pub upper_hotkey_sid: i32,
+    pub lower_hotkey_sid: i32,
+    pub title_sid: i32,
+    pub desc_sid: i32,
+    pub cost: i32,
+    pub level_req: i32,
+    pub spell: i32,
+    pub spell_type: i32,
+    pub recast_time: i32,
+    pub expansion: i32,
+    pub prev_id: i32,
+    pub next_id: i32,
+    pub total_cost: i32,
+    /// 1 for the first rank of its ability
+    pub current_value: i32,
+    pub effects: Vec<RankEffect>,
+    /// ability id -> ranks needed (std::map: ordered by ability id)
+    pub prereqs: BTreeMap<i32, i32>,
+    /// `base_ability`: set when a rank chain reaches this rank
+    pub ability: Option<i32>,
+    /// `next` / `prev`
+    pub next: Option<i32>,
+    pub prev: Option<i32>,
+}
+
+/// AA::Ability
+#[derive(Clone, Debug, Default)]
+pub struct Ability {
+    pub id: i32,
+    pub name: String,
+    pub category: i32,
+    /// the database column shifted left one bit (the EQ client counts classes from 1)
+    pub classes: i32,
+    pub races: i32,
+    pub deities: i32,
+    pub drakkin_heritage: i32,
+    pub status: i32,
+    pub grant_only: bool,
+    pub reset_on_death: bool,
+    pub auto_grant_enabled: bool,
+    pub r#type: i32,
+    pub charges: i32,
+    pub first_rank_id: i32,
+}
+
+/// Zone::aa_abilities and aa_ranks
+#[derive(Clone, Debug, Default)]
+pub struct AaData {
+    pub abilities: BTreeMap<i32, Ability>,
+    pub ranks: HashMap<i32, Rank>,
+}
+
+impl AaData {
+    /// ZoneDatabase::LoadAlternateAdvancementAbilities + Zone::LoadAlternateAdvancement. Like the
+    /// C++, an empty table anywhere leaves no AA data at all.
+    pub async fn load(db: &Db) -> AaData {
+        let loaded = async {
+            let mut c = db.conn().await?;
+            let abilities = db
+                .repo::<AaAbility>()
+                .get_where(&mut c, "`enabled` = 1")
+                .await?;
+            let ranks = db.repo::<AaRanks>().all(&mut c).await?;
+            let effects = db.repo::<AaRankEffects>().all(&mut c).await?;
+            let prereqs = db.repo::<AaRankPrereqs>().all(&mut c).await?;
+            Ok((abilities, ranks, effects, prereqs))
+        }
+        .await;
+        let (abilities, ranks, effects, prereqs) = ok(loaded, "LoadAlternateAdvancementAbilities");
+        if abilities.is_empty() {
+            log!(Error, "Failed to load Alternate Advancement Abilities.");
+            return AaData::default();
+        }
+        log!(
+            Info,
+            "Loaded [{}] Alternate Advancement Abilit{}.",
+            abilities.len(),
+            if abilities.len() != 1 { "ies" } else { "y" }
+        );
+        if ranks.is_empty() {
+            log!(Error, "Failed to load Alternate Advancement Ability Ranks.");
+            return AaData::default();
+        }
+        log!(
+            Info,
+            "Loaded [{}] Alternate Advancement Ability Rank{}.",
+            ranks.len(),
+            if ranks.len() != 1 { "s" } else { "" }
+        );
+        if effects.is_empty() {
+            log!(
+                Error,
+                "Failed to load Alternate Advancement Ability Rank Effects."
+            );
+            return AaData::default();
+        }
+        log!(
+            Info,
+            "Loaded [{}] Alternate Advancement Ability Rank Effect{}.",
+            effects.len(),
+            if effects.len() != 1 { "s" } else { "" }
+        );
+        if prereqs.is_empty() {
+            log!(
+                Error,
+                "Failed to load Alternate Advancement Ability Rank Prerequisites."
+            );
+            return AaData::default();
+        }
+        log!(
+            Info,
+            "Loaded [{}] Alternate Advancement Ability Rank Prerequisite{}.",
+            prereqs.len(),
+            if prereqs.len() != 1 { "s" } else { "" }
+        );
+        AaData::from_rows(abilities, ranks, effects, prereqs)
+    }
+
+    /// The row conversion of LoadAlternateAdvancementAbilities and the rank-chain pass of
+    /// Zone::LoadAlternateAdvancement.
+    pub fn from_rows(
+        abilities: Vec<AaAbility>,
+        ranks: Vec<AaRanks>,
+        effects: Vec<AaRankEffects>,
+        prereqs: Vec<AaRankPrereqs>,
+    ) -> AaData {
+        let mut d = AaData::default();
+        for e in abilities {
+            d.abilities.insert(
+                e.id as i32,
+                Ability {
+                    id: e.id as i32,
+                    name: e.name,
+                    category: e.category,
+                    classes: e.classes.wrapping_shl(1),
+                    races: e.races,
+                    deities: e.deities,
+                    drakkin_heritage: e.drakkin_heritage,
+                    status: e.status,
+                    grant_only: e.grant_only != 0,
+                    reset_on_death: e.reset_on_death != 0,
+                    auto_grant_enabled: e.auto_grant_enabled != 0,
+                    r#type: e.r#type,
+                    charges: e.charges,
+                    first_rank_id: e.first_rank_id,
+                },
+            );
+        }
+        for e in ranks {
+            d.ranks.insert(
+                e.id as i32,
+                Rank {
+                    id: e.id as i32,
+                    upper_hotkey_sid: e.upper_hotkey_sid,
+                    lower_hotkey_sid: e.lower_hotkey_sid,
+                    title_sid: e.title_sid,
+                    desc_sid: e.desc_sid,
+                    cost: e.cost,
+                    level_req: e.level_req,
+                    spell: e.spell,
+                    spell_type: e.spell_type,
+                    recast_time: e.recast_time,
+                    next_id: e.next_id,
+                    expansion: e.expansion,
+                    prev_id: -1,
+                    ..Default::default()
+                },
+            );
+        }
+        for e in effects {
+            if (e.slot as i32) < 1 {
+                continue;
+            }
+            if let Some(r) = d.ranks.get_mut(&(e.rank_id as i32)) {
+                r.effects.push(RankEffect {
+                    effect_id: e.effect_id,
+                    base_value: e.base1,
+                    limit_value: e.base2,
+                    slot: e.slot as i32,
+                });
+            }
+        }
+        for e in prereqs {
+            if e.aa_id <= 0 || e.points <= 0 {
+                continue;
+            }
+            if let Some(r) = d.ranks.get_mut(&(e.rank_id as i32)) {
+                r.prereqs.insert(e.aa_id, e.points);
+            }
+        }
+        d.link_ranks();
+        d
+    }
+
+    /// Zone::LoadAlternateAdvancement: walk each ability's chain from its first rank.
+    fn link_ranks(&mut self) {
+        let ability_ids: Vec<(i32, i32)> = self
+            .abilities
+            .values()
+            .map(|a| (a.id, a.first_rank_id))
+            .collect();
+        for (ability, first) in ability_ids {
+            let mut seen = HashSet::new();
+            let mut current = self.ranks.contains_key(&first).then_some(first);
+            let (mut i, mut prev_id) = (1, -1);
+            while let Some(cid) = current {
+                if !seen.insert(cid) {
+                    break;
+                }
+                let next_id = self.ranks[&cid].next_id;
+                let next = self.ranks.contains_key(&next_id).then_some(next_id);
+                let prev = self.ranks.contains_key(&prev_id).then_some(prev_id);
+                let prev_rank = prev.map(|p| {
+                    let p = &self.ranks[&p];
+                    (p.total_cost, p.prereqs.clone())
+                });
+                let r = self.ranks.get_mut(&cid).unwrap();
+                r.prev_id = prev_id;
+                r.prev = prev;
+                r.next = next;
+                r.ability = Some(ability);
+                r.current_value = i;
+                if let Some((prev_total, prev_prereqs)) = prev_rank {
+                    r.total_cost = r.cost.wrapping_add(prev_total);
+                    for (aa, points) in prev_prereqs {
+                        // a prerequisite the previous rank has: keep the higher requirement
+                        let e = r.prereqs.entry(aa).or_insert(points);
+                        *e = (*e).max(points);
+                    }
+                } else {
+                    r.prev_id = -1;
+                    r.total_cost = r.cost;
+                }
+                if next.is_none() {
+                    r.next_id = -1;
+                }
+                i += 1;
+                prev_id = cid;
+                current = next;
+            }
+        }
+    }
+
+    pub fn ability(&self, id: i32) -> Option<&Ability> {
+        self.abilities.get(&id)
+    }
+
+    pub fn rank(&self, id: i32) -> Option<&Rank> {
+        self.ranks.get(&id)
+    }
+
+    /// Zone::GetAlternateAdvancementAbilityByRank
+    pub fn ability_by_rank(&self, rank_id: i32) -> Option<&Ability> {
+        self.rank(rank_id)
+            .and_then(|r| r.ability)
+            .and_then(|a| self.ability(a))
+    }
+
+    /// Ability::GetRankByPointsSpent: the rank after `level - 1` steps, or the last one in the
+    /// chain when `level` runs past it; none for level 0.
+    pub fn rank_by_points(&self, ability: &Ability, level: i32) -> Option<&Rank> {
+        if level == 0 {
+            return None;
+        }
+        let mut current = self.rank(ability.first_rank_id)?;
+        let mut i = 1;
+        while let Some(next) = current.next.and_then(|n| self.rank(n)) {
+            if i == level {
+                break;
+            }
+            i += 1;
+            current = next;
+        }
+        Some(current)
+    }
+
+    /// Zone::GetAlternateAdvancementAbilityAndRank
+    pub fn ability_and_rank(&self, id: i32, points: i32) -> Option<(&Ability, &Rank)> {
+        let a = self.ability(id)?;
+        Some((a, self.rank_by_points(a, points)?))
+    }
+
+    fn next_of(&self, r: &Rank) -> Option<&Rank> {
+        r.next.and_then(|n| self.rank(n))
+    }
+
+    fn prev_of(&self, r: &Rank) -> Option<&Rank> {
+        r.prev.and_then(|n| self.rank(n))
+    }
+}
+
+/// The rules the AA checks read
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AaRules {
+    pub current_expansion: i32,
+    pub use_current_expansion_only: bool,
+}
+
+impl AaRules {
+    pub fn from_rules(r: &Rules) -> AaRules {
+        AaRules {
+            current_expansion: r.i("Expansion:CurrentExpansion"),
+            use_current_expansion_only: r.b("Expansion:UseCurrentExpansionAAOnly"),
+        }
+    }
+}
+
+/// The mob the checks are made for (a client)
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Subject {
+    pub class: u8,
+    pub level: u8,
+    pub base_race: u16,
+    pub deity: u32,
+    pub admin: i16,
+    pub expansions: u32,
+    pub drakkin_heritage: u32,
+}
+
+impl Subject {
+    pub fn of(c: &Client) -> Subject {
+        Subject {
+            class: c.class_,
+            level: c.level,
+            base_race: c.pp.race as u16,
+            deity: c.deity,
+            admin: c.admin,
+            expansions: c.pp.expansions,
+            drakkin_heritage: c.pp.drakkin_heritage,
+        }
+    }
+}
+
+/// Mob::aa_ranks: ability id -> (rank value, charges)
+#[derive(Clone, Debug, Default)]
+pub struct ClientAa {
+    pub ranks: BTreeMap<i32, (u32, u32)>,
+    /// CalcAABonuses of the purchased ranks (the data path for the bonus aggregation)
+    pub bonuses: StatBonuses,
+}
+
+pub struct Env<'a> {
+    pub data: &'a AaData,
+    pub rules: AaRules,
+    pub who: Subject,
+    /// GetRequiredAAExperience
+    pub required_exp: u32,
+}
+
+impl<'a> Env<'a> {
+    /// Mob::CanUseAlternateAdvancementRank (RoF2 only: the Titanium charges exclusion is moot)
+    pub fn can_use(&self, rank: Option<&Rank>) -> bool {
+        let Some(rank) = rank else { return false };
+        let Some(a) = rank.ability.and_then(|a| self.data.ability(a)) else {
+            return false;
+        };
+        let who = &self.who;
+        if (a.classes as u32)
+            .checked_shr(u32::from(who.class))
+            .unwrap_or(0)
+            & 1
+            == 0
+        {
+            return false;
+        }
+        if a.category == CATEGORY_SHROUD_PASSIVE || a.category == CATEGORY_SHROUD_ACTIVE {
+            return false;
+        }
+        if self.rules.use_current_expansion_only
+            && self.rules.current_expansion >= 0
+            && rank.expansion > self.rules.current_expansion
+        {
+            return false;
+        }
+        if rank.expansion != 0
+            && (who.expansions & 1u32.checked_shl(rank.expansion as u32 - 1).unwrap_or(0)) == 0
+        {
+            return false;
+        }
+        // GetPlayerRaceValue: a race past Drakkin (or an unknown one) counts as Human
+        let race_bit = match player_race_bit(who.base_race) {
+            0 => 1,
+            b => i32::from(b),
+        };
+        if a.races & race_bit == 0 {
+            return false;
+        }
+        if (a.deities as u32) & deity_bitmask(who.deity) == 0 {
+            return false;
+        }
+        if i32::from(who.admin) < a.status {
+            return false;
+        }
+        if who.base_race == 522 {
+            let bit = 1u32.checked_shl(who.drakkin_heritage).unwrap_or(0);
+            if (a.drakkin_heritage as u32) & bit == 0 {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Ability::GetMaxLevel
+    pub fn max_level(&self, ability: &Ability) -> i32 {
+        let mut max = 0;
+        let mut current = self.data.rank(ability.first_rank_id);
+        let mut seen = HashSet::new();
+        while let Some(r) = current {
+            if !seen.insert(r.id) || !self.can_use(Some(r)) {
+                return max;
+            }
+            max += 1;
+            current = self.data.next_of(r);
+        }
+        max
+    }
+
+    /// Mob::GetAA(rank_id, &charges): (rank value, charges) of the ability the rank belongs to
+    pub fn get_aa(&self, state: &ClientAa, rank_id: i32) -> (u32, u32) {
+        let Some(a) = self.data.ability_by_rank(rank_id) else {
+            return (0, 0);
+        };
+        state.ranks.get(&a.id).copied().unwrap_or((0, 0))
+    }
+
+    /// Mob::SetAA
+    pub fn set_aa(&self, state: &mut ClientAa, rank_id: i32, value: u32, charges: u32) -> bool {
+        let Some(a) = self.data.ability_by_rank(rank_id) else {
+            return false;
+        };
+        if i64::from(value) > i64::from(self.max_level(a)) {
+            return false;
+        }
+        state.ranks.insert(a.id, (value, charges));
+        true
+    }
+
+    /// Client::HasAlreadyPurchasedRank
+    pub fn has_purchased(&self, state: &ClientAa, rank: &Rank) -> bool {
+        let Some(ability) = rank.ability else {
+            return false;
+        };
+        let Some(&(value, _)) = state.ranks.get(&ability) else {
+            return false;
+        };
+        let mut current = self
+            .data
+            .ability_and_rank(ability, value as i32)
+            .map(|x| x.1);
+        let mut steps = 0;
+        while let Some(c) = current {
+            if c.id == rank.id {
+                return true;
+            }
+            steps += 1;
+            if steps > self.data.ranks.len() {
+                break;
+            }
+            current = self.data.prev_of(c);
+        }
+        false
+    }
+
+    /// Mob::CanPurchaseAlternateAdvancementRank for a client with `aapoints` unspent points
+    pub fn can_purchase(
+        &self,
+        state: &ClientAa,
+        aapoints: u32,
+        rank: &Rank,
+        check_price: bool,
+        check_grant: bool,
+    ) -> bool {
+        let Some(a) = rank.ability.and_then(|a| self.data.ability(a)) else {
+            return false;
+        };
+        if !self.can_use(Some(rank)) || self.has_purchased(state, rank) {
+            return false;
+        }
+        // grant only abilities can only be assigned
+        if check_grant && a.grant_only {
+            return false;
+        }
+        if rank.level_req > i32::from(self.who.level) {
+            return false;
+        }
+        let (points, charges) = self.get_aa(state, rank.id);
+        // the previous rank must be owned (a grant skips this)
+        if check_grant
+            && let Some(prev) = self.data.prev_of(rank)
+            && i64::from(points) != i64::from(prev.current_value)
+        {
+            return false;
+        }
+        if i64::from(points) >= i64::from(rank.current_value) {
+            return false;
+        }
+        // an expendable AA is only bought with no charges left
+        if a.charges > 0 && charges > 0 {
+            return false;
+        }
+        for (&aa, &needed) in &rank.prereqs {
+            if self.data.ability(aa).is_some() {
+                let first = self.data.ability(aa).map_or(-1, |p| p.first_rank_id);
+                if i64::from(self.get_aa(state, first).0) < i64::from(needed) {
+                    return false;
+                }
+            }
+        }
+        !(check_price && i64::from(rank.cost) > i64::from(aapoints))
+    }
+
+    /// Client::SendAlternateAdvancementRank: the OP_SendAATable body (AARankInfo_Struct, the
+    /// effects, then the prerequisite pairs), or None when the client cannot use the rank.
+    pub fn rank_packet(&self, aa_id: i32, level: i32) -> Option<Vec<u8>> {
+        let (ability, rank) = self.data.ability_and_rank(aa_id, level)?;
+        if (ability.classes as u32)
+            .checked_shr(u32::from(self.who.class))
+            .unwrap_or(0)
+            & 1
+            == 0
+        {
+            return None;
+        }
+        if !self.can_use(Some(rank)) {
+            return None;
+        }
+        let next = self.data.next_of(rank);
+        let next_id = if (next.is_some() && !self.can_use(next)) || ability.charges > 0 {
+            -1
+        } else {
+            rank.next_id
+        };
+        let mut b = Vec::with_capacity(93 + rank.effects.len() * 16 + rank.prereqs.len() * 8);
+        let w = |b: &mut Vec<u8>, v: i32| b.extend(v.to_le_bytes());
+        w(&mut b, rank.id);
+        w(&mut b, rank.upper_hotkey_sid);
+        w(&mut b, rank.lower_hotkey_sid);
+        w(&mut b, rank.title_sid);
+        w(&mut b, rank.desc_sid);
+        w(&mut b, rank.level_req);
+        w(&mut b, rank.cost);
+        w(&mut b, aa_id); // seq
+        w(&mut b, level); // current_level
+        w(&mut b, ability.r#type);
+        w(&mut b, rank.spell);
+        w(&mut b, rank.spell_type);
+        w(&mut b, rank.recast_time); // spell_refresh
+        w(&mut b, ability.classes);
+        w(&mut b, self.max_level(ability));
+        w(&mut b, rank.prev_id);
+        w(&mut b, next_id);
+        w(&mut b, rank.total_cost);
+        w(&mut b, rank.expansion);
+        w(&mut b, ability.category);
+        w(&mut b, ability.charges);
+        b.push(u8::from(ability.grant_only));
+        w(&mut b, rank.effects.len() as i32);
+        w(&mut b, rank.prereqs.len() as i32);
+        debug_assert_eq!(b.len(), 93);
+        for e in &rank.effects {
+            w(&mut b, e.effect_id);
+            w(&mut b, e.base_value);
+            w(&mut b, e.limit_value);
+            w(&mut b, e.slot);
+        }
+        for (&aa, &points) in &rank.prereqs {
+            w(&mut b, aa);
+            w(&mut b, points);
+        }
+        Some(b)
+    }
+
+    /// Client::SendAlternateAdvancementTable: every ability the client can use, at its current
+    /// rank and the next one.
+    pub fn table_packets(&self, state: &ClientAa) -> Vec<Vec<u8>> {
+        let mut out = vec![];
+        for (&id, ability) in &self.data.abilities {
+            let (ranks, _) = self.get_aa(state, ability.first_rank_id);
+            let ranks = ranks as i32;
+            if ranks > 0 {
+                out.extend(self.rank_packet(id, ranks));
+                if self.max_level(ability) != ranks {
+                    out.extend(self.rank_packet(id, ranks + 1));
+                }
+            } else {
+                out.extend(self.rank_packet(id, 1));
+            }
+        }
+        out
+    }
+
+    /// Client::SendAlternateAdvancementPoints: the OP_RespondAA body (AATable_Struct)
+    pub fn points_packet(&self, state: &ClientAa, spent: u32) -> Vec<u8> {
+        let mut b = vec![0u8; 4 + MAX_PP_AA_ARRAY * 12];
+        let mut i = 0;
+        for ability in self.data.abilities.values() {
+            let (ranks, charges) = self.get_aa(state, ability.first_rank_id);
+            if ranks == 0 {
+                continue;
+            }
+            let Some(rank) = self.data.rank_by_points(ability, ranks as i32) else {
+                continue;
+            };
+            if i >= MAX_PP_AA_ARRAY {
+                break;
+            }
+            let at = 4 + i * 12;
+            b[at..at + 4].copy_from_slice(&(rank.id as u32).to_le_bytes());
+            b[at + 4..at + 8].copy_from_slice(&(rank.total_cost as u32).to_le_bytes());
+            b[at + 8..at + 12].copy_from_slice(&charges.to_le_bytes());
+            i += 1;
+        }
+        b[..4].copy_from_slice(&spent.to_le_bytes());
+        b
+    }
+
+    /// Client::CalcAABonuses / Mob::ApplyAABonuses for the effects the bonus structure has
+    /// (AC, the stats, mana pool and flat max HP).
+    pub fn calc_bonuses(&self, state: &ClientAa) -> StatBonuses {
+        let mut n = StatBonuses::default();
+        for (&id, &(value, _)) in &state.ranks {
+            let Some((_, rank)) = self.data.ability_and_rank(id, value as i32) else {
+                continue;
+            };
+            for e in &rank.effects {
+                let v = e.base_value;
+                if e.effect_id == 0 && v == 0 && e.limit_value == 0 {
+                    continue;
+                }
+                match e.effect_id {
+                    1 | 416 => n.ac = n.ac.wrapping_add(v),
+                    4 => n.str = n.str.wrapping_add(v),
+                    5 => n.dex = n.dex.wrapping_add(v),
+                    6 => n.agi = n.agi.wrapping_add(v),
+                    7 => n.sta = n.sta.wrapping_add(v),
+                    8 => n.int = n.int.wrapping_add(v),
+                    9 => n.wis = n.wis.wrapping_add(v),
+                    // IsBlankSpellEffect: CHA with no base value
+                    10 if v != 0 => n.cha = n.cha.wrapping_add(v),
+                    69 => n.flat_max_hp_change += i64::from(v),
+                    97 => n.mana += i64::from(v),
+                    _ => {}
+                }
+            }
+        }
+        n
+    }
+}
+
+/// Client::SendAlternateAdvancementStats: the OP_AAExpUpdate body (AltAdvStats_Struct)
+pub fn stats_packet(exp_aa: u32, required: u32, unspent: u32, per_aa: u32) -> Vec<u8> {
+    let mut b = vec![0u8; 12];
+    let bar = if required == 0 {
+        0
+    } else {
+        (330.0f32 * exp_aa as f32 / required as f32) as u32
+    };
+    b[..4].copy_from_slice(&bar.to_le_bytes());
+    b[4..6].copy_from_slice(&(unspent as u16).to_le_bytes());
+    b[8] = per_aa as u8;
+    b
+}
+
+/// ZoneDatabase::LoadAlternateAdvancement: the purchased ranks of a character that the character
+/// can still use, with the PlayerProfile entries (first 240 only) in database order.
+pub fn load_character_aa(
+    env: &Env,
+    rows: &[CharacterAlternateAbilities],
+) -> (ClientAa, Vec<(u32, u32, u32)>) {
+    let mut state = ClientAa::default();
+    let mut slots = vec![];
+    for e in rows {
+        let aa_id = i32::from(e.aa_id);
+        let Some(ability) = env.data.rank(aa_id).and_then(|r| r.ability) else {
+            continue;
+        };
+        let Some(ability) = env.data.ability(ability) else {
+            continue;
+        };
+        let rank = env.data.rank_by_points(ability, i32::from(e.aa_value));
+        if env.can_use(rank) {
+            if slots.len() < MAX_PP_AA_ARRAY {
+                slots.push((
+                    u32::from(e.aa_id),
+                    u32::from(e.aa_value),
+                    u32::from(e.charges),
+                ));
+            }
+            env.set_aa(
+                &mut state,
+                aa_id,
+                u32::from(e.aa_value),
+                u32::from(e.charges),
+            );
+        }
+    }
+    state.bonuses = env.calc_bonuses(&state);
+    (state, slots)
+}
+
+/// Client::SaveAA: the rows to write and the points spent
+pub fn save_rows(
+    env: &Env,
+    state: &ClientAa,
+    character_id: u32,
+) -> (Vec<CharacterAlternateAbilities>, u32) {
+    let mut v = vec![];
+    let mut spent = 0u32;
+    for (&id, &(value, charges)) in &state.ranks {
+        let Some(a) = env.data.ability(id) else {
+            continue;
+        };
+        if value == 0 {
+            continue;
+        }
+        let Some(r) = env.data.rank_by_points(a, value as i32) else {
+            continue;
+        };
+        spent = spent.wrapping_add(r.total_cost as u32);
+        v.push(CharacterAlternateAbilities {
+            id: character_id,
+            aa_id: a.first_rank_id as u16,
+            aa_value: value as u16,
+            charges: charges as u16,
+        });
+    }
+    (v, spent)
+}
+
+fn num(v: impl ToString) -> Vec<u8> {
+    v.to_string().into_bytes()
+}
+
+impl Client {
+    /// The AA_IMPROVE / AA_GAIN_ABILITY message of a purchase
+    fn aa_purchase_message(&mut self, rank: &Rank, prev_value: Option<i32>, cost: i32) {
+        let points = num(if cost == 1 { AA_POINT } else { AA_POINTS });
+        match prev_value {
+            Some(prev) => self.message_string_args(
+                chat_color::YELLOW,
+                AA_IMPROVE,
+                &[&num(rank.title_sid), &num(prev), &num(cost), &points],
+            ),
+            None => self.message_string_args(
+                chat_color::YELLOW,
+                AA_GAIN_ABILITY,
+                &[&num(rank.title_sid), &num(cost), &points],
+            ),
+        }
+    }
+
+    /// Client::SendAlternateAdvancementStats
+    pub fn send_aa_stats(&mut self, required: u32) {
+        let p = stats_packet(self.pp.expAA, required, self.pp.aapoints, self.epp.perAA);
+        self.queue(OP_AAExpUpdate, p);
+    }
+
+    /// Client::SendAlternateAdvancementPoints
+    pub fn send_aa_points(&mut self, env: &Env) {
+        let p = env.points_packet(&self.aa, self.pp.aapoints_spent);
+        self.queue(OP_RespondAA, p);
+    }
+
+    /// Client::SendAlternateAdvancementTable
+    pub fn send_aa_table(&mut self, env: &Env) {
+        for p in env.table_packets(&self.aa) {
+            self.queue(OP_SendAATable, p);
+        }
+    }
+
+    /// Client::FinishAlternateAdvancementPurchase (the events, titles and QS log are not ported)
+    pub fn finish_aa_purchase(
+        &mut self,
+        env: &Env,
+        rank_id: i32,
+        ignore_cost: bool,
+        send_message_and_save: bool,
+    ) -> bool {
+        let Some(rank) = env.data.rank(rank_id) else {
+            return false;
+        };
+        let Some(ability) = rank.ability.and_then(|a| env.data.ability(a)) else {
+            return false;
+        };
+        let first = ability.first_rank_id;
+        if ability.charges != 0 {
+            if env.get_aa(&self.aa, first).1 != 0 {
+                return false;
+            }
+            env.set_aa(
+                &mut self.aa,
+                first,
+                rank.current_value as u32,
+                ability.charges as u32,
+            );
+        } else {
+            env.set_aa(&mut self.aa, first, rank.current_value as u32, 0);
+            // not the last rank: send the next one
+            if let Some(next) = env.data.next_of(rank)
+                && send_message_and_save
+                && let Some(p) = env.rank_packet(ability.id, next.current_value)
+            {
+                self.queue(OP_SendAATable, p);
+            }
+        }
+        let cost = if ignore_cost { 0 } else { rank.cost };
+        self.pp.aapoints = self.pp.aapoints.wrapping_sub(cost as u32);
+        if send_message_and_save {
+            // Client::SaveAA only sets the spent points here; the rows are written by the caller
+            let (_, spent) = save_rows(env, &self.aa, self.character_id);
+            self.pp.aapoints_spent = spent.wrapping_add(self.epp.expended_aa);
+            self.send_aa_points(env);
+            self.send_aa_stats(env.required_exp);
+        }
+        let prev = env.data.prev_of(rank).map(|p| p.current_value);
+        if send_message_and_save {
+            self.aa_purchase_message(rank, prev, cost);
+        }
+        // CalcBonuses
+        self.aa.bonuses = env.calc_bonuses(&self.aa);
+        true
+    }
+}
+
+impl Server {
+    /// The zone's AA data, the AA rules and the client's required AA experience
+    fn aa_parts(&mut self, id: u16) -> Option<(Arc<AaData>, AaRules, u32)> {
+        let data = self.zone.as_ref()?.aa.clone();
+        let rules = AaRules::from_rules(&self.rules);
+        let c = self.entity.clients.get(&id)?;
+        let m = client_mob(c, &self.combat_data, &self.rules);
+        let required = Vanilla.required_aa_experience(&m, &self.rules.formula);
+        Some((data, rules, required))
+    }
+
+    /// Client::SendAlternateAdvancementStats
+    pub fn send_aa_stats(&mut self, id: u16) {
+        let Some((_, _, required)) = self.aa_parts(id) else {
+            return;
+        };
+        if let Some(c) = self.cl(id) {
+            c.send_aa_stats(required);
+        }
+    }
+
+    /// Handle_Connect_OP_SendAATable
+    pub fn send_aa_table(&mut self, id: u16) {
+        let Some((data, rules, required)) = self.aa_parts(id) else {
+            return;
+        };
+        let Some(c) = self.cl(id) else { return };
+        let env = Env {
+            data: &data,
+            rules,
+            who: Subject::of(c),
+            required_exp: required,
+        };
+        c.send_aa_table(&env);
+    }
+
+    /// Handle_Connect_OP_UpdateAA
+    pub fn send_aa_points(&mut self, id: u16) {
+        let Some((data, rules, required)) = self.aa_parts(id) else {
+            return;
+        };
+        let Some(c) = self.cl(id) else { return };
+        let env = Env {
+            data: &data,
+            rules,
+            who: Subject::of(c),
+            required_exp: required,
+        };
+        c.send_aa_points(&env);
+    }
+
+    /// ZoneDatabase::LoadAlternateAdvancement (the character is still loading: `pp` is passed in)
+    pub async fn load_alternate_advancement(
+        &mut self,
+        id: u16,
+        pp: &mut crate::structs::emu::PlayerProfile_Struct,
+        admin: i16,
+    ) -> (ClientAa, bool) {
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        let rows = ok(
+            async {
+                let mut c = self.db.conn().await?;
+                self.db
+                    .repo::<CharacterAlternateAbilities>()
+                    .get_where(&mut c, &format!("`id` = {cid}"))
+                    .await
+            }
+            .await,
+            "LoadAlternateAdvancement",
+        );
+        let data = self.zone.as_ref().map(|z| z.aa.clone()).unwrap_or_default();
+        let env = Env {
+            data: &data,
+            rules: AaRules::from_rules(&self.rules),
+            who: Subject {
+                class: pp.class_ as u8,
+                level: pp.level as u8,
+                base_race: pp.race as u16,
+                deity: pp.deity,
+                admin,
+                expansions: pp.expansions,
+                drakkin_heritage: pp.drakkin_heritage,
+            },
+            required_exp: 0,
+        };
+        let (state, slots) = load_character_aa(&env, &rows);
+        for (i, (aa, value, charges)) in slots.into_iter().enumerate() {
+            pp.aa_array[i].AA = aa;
+            pp.aa_array[i].value = value;
+            pp.aa_array[i].charges = charges;
+        }
+        (state, true)
+    }
+
+    /// Client::SaveAA
+    pub async fn save_aa(&mut self, id: u16) -> bool {
+        let Some((data, rules, required)) = self.aa_parts(id) else {
+            return false;
+        };
+        let Some(c) = self.cl(id) else { return false };
+        let env = Env {
+            data: &data,
+            rules,
+            who: Subject::of(c),
+            required_exp: required,
+        };
+        let (rows, spent) = save_rows(&env, &c.aa, c.character_id);
+        c.pp.aapoints_spent = spent.wrapping_add(c.epp.expended_aa);
+        if rows.is_empty() {
+            return true;
+        }
+        let db = self.db.clone();
+        ok(
+            async {
+                let mut conn = db.conn().await?;
+                db.repo::<CharacterAlternateAbilities>()
+                    .replace_many(&mut conn, &rows)
+                    .await
+            }
+            .await,
+            "SaveAA",
+        );
+        true
+    }
+
+    /// Client::PurchaseAlternateAdvancementRank
+    pub async fn purchase_aa_rank(&mut self, id: u16, rank_id: i32) {
+        let Some((data, rules, required)) = self.aa_parts(id) else {
+            return;
+        };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let env = Env {
+            data: &data,
+            rules,
+            who: Subject::of(c),
+            required_exp: required,
+        };
+        let Some(rank) = data.rank(rank_id) else {
+            return;
+        };
+        if rank.ability.is_none() || !env.can_purchase(&c.aa, c.pp.aapoints, rank, true, true) {
+            return;
+        }
+        if c.finish_aa_purchase(&env, rank_id, false, true) {
+            // CalcBonuses: the new rank's bonuses reach the vitals
+            c.calc_bonuses(&self.combat_data, &self.rules);
+            self.save_aa(id).await;
+        }
+    }
+
+    /// Handle_OP_AAAction
+    pub async fn handle_aa_action(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 16 {
+            log!(AA, "Error! OP_AAAction size didnt match!");
+            return;
+        }
+        let word = |i: usize| u32::from_le_bytes(d[i * 4..i * 4 + 4].try_into().unwrap());
+        let (action, ability, _target, exp_value) = (word(0), word(1), word(2), word(3));
+        match action {
+            ACTION_ACTIVATE => {
+                // ActivateAlternateAdvancementAbility (AA spells, hotkeys, timers): not ported
+                log!(AA, "Activating AA [{ability}]");
+            }
+            ACTION_BUY => self.purchase_aa_rank(id, ability as i32).await,
+            ACTION_DISABLE_EXP => {
+                if let Some(c) = self.cl(id) {
+                    if c.epp.perAA > 0 {
+                        c.message_string(chat_color::WHITE, AA_OFF);
+                    }
+                    c.epp.perAA = 0;
+                }
+                self.send_aa_stats(id);
+            }
+            ACTION_SET_EXP => {
+                if let Some(c) = self.cl(id) {
+                    if c.epp.perAA == 0 {
+                        c.message_string(chat_color::WHITE, AA_ON);
+                    }
+                    c.epp.perAA = exp_value;
+                    if c.epp.perAA > 100 {
+                        c.epp.perAA = 0; // stop exploit with sanity check
+                    }
+                }
+                self.send_aa_stats(id);
+                self.send_aa_table(id);
+            }
+            _ => log!(
+                AA,
+                "Unknown AA action : [{action}] [{ability}] [{_target}] [{exp_value}]"
+            ),
+        }
+    }
+
+    /// Client::AutoGrantAAPoints
+    pub fn auto_grant_aa_points(&mut self, id: u16) {
+        let auto_grant_expansion = self.rules.i("Expansion:AutoGrantAAExpansion");
+        if auto_grant_expansion == -1 {
+            return;
+        }
+        let Some((data, rules, required)) = self.aa_parts(id) else {
+            return;
+        };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let env = Env {
+            data: &data,
+            rules,
+            who: Subject::of(c),
+            required_exp: required,
+        };
+        for ability in data.abilities.values() {
+            if ability.grant_only || ability.charges > 0 || !ability.auto_grant_enabled {
+                continue;
+            }
+            let mut rank = data.rank(ability.first_rank_id);
+            let mut seen = HashSet::new();
+            while let Some(r) = rank {
+                if !seen.insert(r.id) || !env.can_use(Some(r)) {
+                    break;
+                }
+                if r.expansion <= auto_grant_expansion
+                    && r.level_req <= i32::from(c.level)
+                    && !env.has_purchased(&c.aa, r)
+                {
+                    c.finish_aa_purchase(&env, r.id, true, false);
+                    let prev = data.prev_of(r).map(|p| p.current_value);
+                    c.aa_purchase_message(r, prev, 0);
+                }
+                rank = data.next_of(r);
+            }
+        }
+        c.calc_bonuses(&self.combat_data, &self.rules);
+        c.queue(OP_ClearLeadershipAbilities, vec![]);
+        c.queue(OP_ClearAA, vec![]);
+        c.send_aa_table(&env);
+        c.send_aa_points(&env);
+        c.send_aa_stats(required);
+    }
+
+    /// Handle_OP_ResetAA (Client::ResetAA and RefundAA)
+    pub async fn handle_reset_aa(&mut self, id: u16) {
+        let Some((data, rules, required)) = self.aa_parts(id) else {
+            return;
+        };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if c.admin < STATUS_GUIDE {
+            return;
+        }
+        c.message(chat_color::WHITE, "Resetting AA points.");
+        let env = Env {
+            data: &data,
+            rules,
+            who: Subject::of(c),
+            required_exp: required,
+        };
+        c.queue(OP_ClearAA, vec![]);
+        // RefundAA: everything but grant-only and charged abilities with no charge left
+        let mut refunded = 0i32;
+        let ids: Vec<i32> = c.aa.ranks.keys().copied().collect();
+        for aa in ids {
+            let (value, charges) = c.aa.ranks[&aa];
+            let Some((ability, rank)) = data.ability_and_rank(aa, value as i32) else {
+                continue;
+            };
+            if (ability.charges > 0 && charges < 1) || ability.grant_only {
+                continue;
+            }
+            refunded = refunded.wrapping_add(rank.total_cost);
+            c.aa.ranks.remove(&aa);
+        }
+        let refund = refunded > 0;
+        if refund {
+            c.pp.aapoints = c.pp.aapoints.wrapping_add(refunded as u32);
+        }
+        // the remaining ranks refill the profile array
+        for e in c.pp.aa_array.iter_mut() {
+            *e = crate::pod::zeroed();
+        }
+        let mut slot = 0;
+        for (&aa, &(value, charges)) in &c.aa.ranks {
+            if data.ability_and_rank(aa, value as i32).is_none() || slot >= MAX_PP_AA_ARRAY {
+                continue;
+            }
+            c.pp.aa_array[slot].AA = aa as u32;
+            c.pp.aa_array[slot].value = value;
+            c.pp.aa_array[slot].charges = charges;
+            slot += 1;
+        }
+        c.aa.bonuses = env.calc_bonuses(&c.aa);
+        c.calc_bonuses(&self.combat_data, &self.rules);
+        let cid = c.character_id;
+        if refund {
+            self.save_aa(id).await;
+            self.client_save(id, 0).await;
+        }
+        if let Some(c) = self.cl(id) {
+            c.send_aa_table(&env);
+            c.send_aa_points(&env);
+            c.send_aa_stats(required);
+        }
+        // DeleteCharacterAAs: grant-only abilities stay
+        let db = self.db.clone();
+        ok(
+            async {
+                let mut conn = db.conn().await?;
+                db.repo::<CharacterAlternateAbilities>()
+                    .delete_where(
+                        &mut conn,
+                        &format!(
+                            "`id` = {cid} AND `aa_id` NOT IN (SELECT a.first_rank_id FROM {} a WHERE a.grant_only != 0)",
+                            db.t("aa_ability")
+                        ),
+                    )
+                    .await
+            }
+            .await,
+            "DeleteCharacterAAs",
+        );
+    }
+}

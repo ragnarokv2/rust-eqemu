@@ -1,0 +1,329 @@
+//! Unit tests of the alternate advancement rules and packets (aa.rs).
+
+use eq_db_repos::tables::aa_ability::AaAbility;
+use eq_db_repos::tables::aa_rank_effects::AaRankEffects;
+use eq_db_repos::tables::aa_rank_prereqs::AaRankPrereqs;
+use eq_db_repos::tables::aa_ranks::AaRanks;
+use eq_db_repos::tables::character_alternate_abilities::CharacterAlternateAbilities;
+use eq_rof2::ops::*;
+
+use crate::aa::*;
+use crate::client::Client;
+
+pub(crate) fn rank(id: u32, cost: i32, level: i32, next: i32) -> AaRanks {
+    AaRanks {
+        id,
+        cost,
+        level_req: level,
+        next_id: next,
+        title_sid: id as i32 * 10,
+        ..Default::default()
+    }
+}
+
+/// ability 10 (ranks 100..102, cost 2/3/4), ability 20 (rank 200, needs ability 10 rank 2),
+/// ability 30 (grant only), ability 40 (rank 400, class 2 only)
+pub(crate) fn data() -> AaData {
+    let ab = |id: u32, first: i32, classes: i32| AaAbility {
+        id,
+        first_rank_id: first,
+        classes,
+        ..Default::default()
+    };
+    let mut grant = ab(30, 300, 65535);
+    grant.grant_only = 1;
+    AaData::from_rows(
+        vec![
+            ab(10, 100, 65535),
+            ab(20, 200, 65535),
+            grant,
+            ab(40, 400, 2),
+        ],
+        vec![
+            rank(100, 2, 5, 101),
+            rank(101, 3, 10, 102),
+            rank(102, 4, 15, -1),
+            rank(200, 1, 5, -1),
+            rank(300, 1, 1, -1),
+            rank(400, 1, 1, -1),
+        ],
+        vec![AaRankEffects {
+            rank_id: 100,
+            slot: 1,
+            effect_id: 1,
+            base1: 7,
+            base2: 0,
+        }],
+        vec![AaRankPrereqs {
+            rank_id: 200,
+            aa_id: 10,
+            points: 2,
+        }],
+    )
+}
+
+pub(crate) fn env(d: &AaData, class: u8, level: u8) -> Env<'_> {
+    Env {
+        data: d,
+        rules: AaRules {
+            current_expansion: -1,
+            use_current_expansion_only: false,
+        },
+        who: Subject {
+            class,
+            level,
+            base_race: 1,
+            deity: 0,
+            admin: 0,
+            expansions: 0x7_FFFF,
+            drakkin_heritage: 0,
+        },
+        required_exp: 1000,
+    }
+}
+
+#[test]
+fn rank_chain_links_costs_and_prerequisites() {
+    let d = data();
+    let r = d.rank(102).unwrap();
+    assert_eq!((r.prev_id, r.next_id, r.current_value), (101, -1, 3));
+    assert_eq!((r.total_cost, d.rank(100).unwrap().prev_id), (9, -1));
+    assert_eq!(d.rank(100).unwrap().total_cost, 2);
+    // ranks past the end of the chain give the last rank, level 0 none
+    let a = d.ability(10).unwrap();
+    assert_eq!(d.rank_by_points(a, 9).unwrap().id, 102);
+    assert!(d.rank_by_points(a, 0).is_none());
+    assert_eq!(d.rank_by_points(a, 2).unwrap().id, 101);
+    // the class column (bit class-1) is shifted one bit: the client counts classes from 1
+    assert_eq!(a.classes, 131070);
+    // a looped chain stops at the first repeated rank instead of hanging
+    let looped = AaData::from_rows(
+        vec![AaAbility {
+            id: 1,
+            first_rank_id: 1,
+            classes: 65535,
+            ..Default::default()
+        }],
+        vec![rank(1, 1, 1, 2), rank(2, 1, 1, 1)],
+        vec![],
+        vec![],
+    );
+    assert_eq!(looped.rank(2).unwrap().total_cost, 2);
+    assert_eq!(env(&looped, 1, 60).max_level(looped.ability(1).unwrap()), 2);
+}
+
+#[test]
+fn purchase_rules() {
+    let d = data();
+    let e = env(&d, 1, 12);
+    let mut st = ClientAa::default();
+    let r = |id| d.rank(id).unwrap();
+    // level, price, grant only and class checks
+    assert!(e.can_purchase(&st, 2, r(100), true, true));
+    assert!(!e.can_purchase(&st, 1, r(100), true, true), "price");
+    assert!(e.can_purchase(&st, 0, r(100), false, true), "free");
+    assert!(
+        !env(&d, 1, 4).can_purchase(&st, 9, r(100), true, true),
+        "level"
+    );
+    assert!(!e.can_purchase(&st, 9, r(300), true, true), "grant only");
+    assert!(
+        e.can_purchase(&st, 9, r(300), true, false),
+        "grant ignores grant_only"
+    );
+    assert!(!e.can_purchase(&st, 9, r(400), true, true), "class");
+    assert!(env(&d, 2, 12).can_purchase(&st, 9, r(400), true, true));
+    // the previous rank is needed
+    assert!(!e.can_purchase(&st, 9, r(101), true, true));
+    assert!(
+        e.can_purchase(&st, 9, r(101), true, false),
+        "grant skips it"
+    );
+    // prerequisite: ability 10 at rank 2
+    assert!(!e.can_purchase(&st, 9, r(200), true, true));
+    assert!(e.set_aa(&mut st, 100, 1, 0));
+    assert!(!e.can_purchase(&st, 9, r(200), true, true));
+    assert!(e.set_aa(&mut st, 100, 2, 0));
+    assert!(e.can_purchase(&st, 9, r(200), true, true));
+    // already owned ranks and the rank two ahead
+    assert!(e.has_purchased(&st, r(100)) && e.has_purchased(&st, r(101)));
+    assert!(!e.has_purchased(&st, r(102)));
+    assert!(!e.can_purchase(&st, 9, r(101), true, true));
+    // level 12: rank 102 needs level 15
+    assert!(!e.can_purchase(&st, 9, r(102), true, true));
+    assert!(!e.set_aa(&mut st, 100, 4, 0), "past the last rank");
+    assert_eq!(e.max_level(d.ability(10).unwrap()), 3);
+}
+
+#[test]
+fn expansion_race_deity_and_status_limits() {
+    let d = data();
+    let with = |d: &AaData, f: &dyn Fn(&mut Env)| {
+        let mut e = env(d, 1, 60);
+        f(&mut e);
+        e.can_use(d.rank(100))
+    };
+    let mut s = d.clone();
+    s.ranks.get_mut(&100).unwrap().expansion = 3;
+    assert!(
+        !with(&s, &|e| e.who.expansions = 0b011),
+        "expansion not owned"
+    );
+    assert!(with(&s, &|e| e.who.expansions = 0b100));
+    assert!(
+        !with(&s, &|e| {
+            e.who.expansions = 0b100;
+            e.rules = AaRules {
+                current_expansion: 2,
+                use_current_expansion_only: true,
+            };
+        }),
+        "newer than the current expansion"
+    );
+    let mut s = d.clone();
+    s.abilities.get_mut(&10).unwrap().races = 2; // Barbarian only
+    assert!(!with(&s, &|_| {}));
+    assert!(with(&s, &|e| e.who.base_race = 2));
+    s.abilities.get_mut(&10).unwrap().status = 80;
+    assert!(!with(&s, &|e| e.who.base_race = 2), "admin status");
+    assert!(with(&s, &|e| {
+        e.who.base_race = 2;
+        e.who.admin = 80;
+    }));
+    let mut s = d.clone();
+    s.abilities.get_mut(&10).unwrap().deities = 4; // 202 only
+    assert!(!with(&s, &|e| e.who.deity = 201));
+    assert!(with(&s, &|e| e.who.deity = 202));
+}
+
+#[test]
+fn packets_match_the_cpp_layouts() {
+    let d = data();
+    let e = env(&d, 1, 60);
+    let mut st = ClientAa::default();
+    // rank 100 of ability 10: 93 bytes + one effect, no prerequisites
+    let p = e.rank_packet(10, 1).unwrap();
+    assert_eq!(p.len(), 93 + 16);
+    let word = |o: usize| i32::from_le_bytes(p[o..o + 4].try_into().unwrap());
+    assert_eq!((word(0), word(24), word(28), word(32)), (100, 2, 10, 1));
+    assert_eq!((word(60), word(64), word(68)), (-1, 101, 2));
+    assert_eq!((word(85), word(89)), (1, 0));
+    assert_eq!((word(93), word(97)), (1, 7));
+    // rank 200 has the prerequisite pair after its (empty) effect list
+    let p = e.rank_packet(20, 1).unwrap();
+    assert_eq!(p.len(), 93 + 8);
+    assert_eq!(i32::from_le_bytes(p[93..97].try_into().unwrap()), 10);
+    assert_eq!(i32::from_le_bytes(p[97..101].try_into().unwrap()), 2);
+    // other classes' abilities are not sent
+    assert!(e.rank_packet(40, 1).is_none());
+    // untouched client: rank 1 of each usable ability (10, 20, 30)
+    assert_eq!(e.table_packets(&st).len(), 3);
+    // rank 1 owned: rank 1 and 2 of ability 10
+    assert!(e.set_aa(&mut st, 100, 1, 0));
+    assert_eq!(e.table_packets(&st).len(), 4);
+    // the last rank owned: one packet
+    assert!(e.set_aa(&mut st, 100, 3, 0));
+    assert_eq!(e.table_packets(&st).len(), 3);
+    let pts = e.points_packet(&st, 9);
+    assert_eq!(pts.len(), 2884);
+    assert_eq!(u32::from_le_bytes(pts[..4].try_into().unwrap()), 9);
+    // rank id 102, total cost 9, no charges
+    assert_eq!(&pts[4..8], &102u32.to_le_bytes());
+    assert_eq!(&pts[8..12], &9u32.to_le_bytes());
+    let mut stats = vec![0u8; 12];
+    stats[..4].copy_from_slice(&165u32.to_le_bytes());
+    stats[4] = 7;
+    stats[8] = 50;
+    assert_eq!(stats_packet(500, 1000, 7, 50), stats);
+}
+
+#[test]
+fn points_packet_stops_at_the_array_end() {
+    let ab = |id: u32| AaAbility {
+        id,
+        first_rank_id: id as i32,
+        classes: 65535,
+        ..Default::default()
+    };
+    let n = MAX_PP_AA_ARRAY as u32 + 20;
+    let d = AaData::from_rows(
+        (1..=n).map(ab).collect(),
+        (1..=n).map(|i| rank(i, 1, 1, -1)).collect(),
+        vec![],
+        vec![],
+    );
+    let e = env(&d, 1, 60);
+    let mut st = ClientAa::default();
+    for i in 1..=n {
+        assert!(e.set_aa(&mut st, i as i32, 1, 0));
+    }
+    assert_eq!(e.points_packet(&st, 0).len(), 2884);
+}
+
+#[test]
+fn finishing_a_purchase_spends_points_and_reports() {
+    let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.class_ = 1;
+    c.level = 60;
+    c.pp.race = 1;
+    c.pp.aapoints = 10;
+    c.pp.expansions = 0x7_FFFF;
+    let d = data();
+    let e = env(&d, 1, 60);
+    assert!(c.finish_aa_purchase(&e, 100, false, true));
+    let points = c.pp.aapoints;
+    assert_eq!(points, 8);
+    assert_eq!(c.aa.ranks[&10], (1, 0));
+    // the next rank, the points, the stats and the AA gain message
+    let ops: Vec<_> = c.outbox.iter().map(|(op, _)| *op).collect();
+    assert_eq!(
+        ops,
+        vec![
+            OP_SendAATable,
+            OP_RespondAA,
+            OP_AAExpUpdate,
+            OP_FormattedMessage
+        ]
+    );
+    let spent = c.pp.aapoints_spent;
+    assert_eq!(spent, 2);
+    assert_eq!(c.aa.bonuses.ac, 7);
+    // the combat and vitals snapshot carries the AA bonuses
+    let m = crate::combat::client_mob(&c, &s.combat_data, &s.rules);
+    assert_eq!(m.aabonuses.ac, 7);
+    // the second rank is an improvement and costs its own price
+    c.outbox.clear();
+    assert!(c.finish_aa_purchase(&e, 101, false, true));
+    let (points, spent) = (c.pp.aapoints, c.pp.aapoints_spent);
+    assert_eq!((points, spent), (5, 5));
+    let msg = &c.outbox.last().unwrap().1;
+    assert_eq!(&msg[4..8], &411u32.to_le_bytes());
+    // free grant (AutoGrantAAPoints): no message, no save
+    c.outbox.clear();
+    assert!(c.finish_aa_purchase(&e, 102, true, false));
+    let points = c.pp.aapoints;
+    assert_eq!(points, 5);
+    assert!(c.outbox.is_empty());
+}
+
+#[test]
+fn saved_rows_and_loaded_slots() {
+    let d = data();
+    let e = env(&d, 1, 60);
+    let row = |aa_id: u16, aa_value: u16| CharacterAlternateAbilities {
+        id: 5,
+        aa_id,
+        aa_value,
+        charges: 0,
+    };
+    // any rank id of the ability resolves it; another class's and unknown ones are dropped
+    let rows = vec![row(101, 2), row(400, 1), row(9999, 1)];
+    let (st, slots) = load_character_aa(&e, &rows);
+    assert_eq!(slots, vec![(101, 2, 0)]);
+    assert_eq!(st.ranks.len(), 1);
+    let (saved, spent) = save_rows(&e, &st, 5);
+    assert_eq!(spent, 5);
+    // the first rank id of the ability is stored
+    assert_eq!(saved, vec![row(100, 2)]);
+}

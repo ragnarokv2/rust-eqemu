@@ -439,7 +439,7 @@ emu structs (`src/structs.rs`) are generated from a layoutdump of the upstream h
   group clear, OP_PlayerProfile, OP_ZoneEntry (hp 1, z+6), OP_ZoneSpawns, OP_TimeOfDay,
   OP_CharInventory (the real inventory, see "zone items" below), OP_XTargetResponse, OP_Weather,
   OP_NewZone.
-  Not ported (no packet sent): factions, AA (table, points, timers, stats, exp), tribute, guilds (MOTD, members,
+  Not ported (no packet sent): factions, AA persistent timers and hotkey activation (the rest is in "zone alternate advancement" below), tribute, guilds (MOTD, members,
   ranks), groups, raids, pets/familiars, buffs (LoadBuffs/SaveBuffs), key ring, bot settings,
   `SendBulkStatsUpdate`/ServerAuthStats stats, HP/mana updates (`SendHPUpdate` and anything that
   needs CalcMaxHP: spawn HP shows 100%), OP_ExpUpdate (exp table), skill caps (`CanHaveSkill`),
@@ -519,7 +519,7 @@ each other -> movement -> say/OOC via world -> /who all -> camp/logout, checking
 `zz_rustzone_character_data` row the save wrote.
 
 Least certain with a real client: whether the RoF2 client finishes loading without the packets
-not sent yet (AA table, tribute, HP/stat updates, guild MOTD).
+not sent yet (tribute, HP/stat updates, guild MOTD; the AA packets are in "zone alternate advancement").
 
 **Hooks for forks** (`src/hooks.rs`, `Server::hooks: Arc<dyn ZoneHooks>`, default `Vanilla`;
 `rust_zone::run(args, dir, Hooks { zone, npc, rules })`, `Hooks::vanilla()` for upstream; PLAN §5.6).
@@ -898,7 +898,7 @@ RoF2 client and an unowned NPC, and solo kill credit.
 | `hate_list.cpp` — `AddEntToHateList`, `RemoveEntFromHateList`, `GetHateTop`, `GetDamageTopOnHateList`, `attack.cpp` — `AddToHateList` | ID-based entries, initial and per-swing hate, HP-capped damage credit, client-only smart hate modifiers, and stale-target cleanup. Periodic hate expiry and out-of-range pruning, group/raid credit, frenzy, hate modifiers from bonuses, tunnel vision, improved taunt and special target preferences are deferred. |
 | `mob_ai.cpp` — `Mob::AI_Process` engaged branch, `npc.cpp` — `NPC::Process`, `mob.cpp` — `SendHPUpdate` | NPC selects a client from hate, stops and turns in reach, or chases through the movement manager. Retaliation reports absolute HP to the client and percentage HP to targeters. The slice sends updates after damage. The full HP timer cadence and recipient list are deferred. Flee, leash, summons, regeneration and spell AI are deferred. |
 | `attack.cpp` — `NPC::Death`, `spawn2.cpp` — `Spawn2::DeathReset`, `corpse.cpp` — `Corpse::Corpse`, `FillSpawnStruct` | `OP_Death`, respawn record and timer, and an NPC corpse on the dead spawn's ID with the client rename workaround. The corpse appears to clients zoning in before it decays. Death releases spawn limits and clears per-client position caches through the same cleanup as despawn while retaining the corpse ID. The corpse now holds the NPC's loot and coin (see "NPC loot and corpses"); kill quests and faction changes are deferred. |
-| `exp.cpp` — `GetExperienceForKill`, `CalculateExp`, `AddEXP`, `SetEXP` | Solo kill XP uses the top damage dealer, con, zone and character experience rules, then sends `OP_ExpUpdate` and saves `character_data`. AA uses standard or normalized formulas, optional modern scaling, kill and unused-point limits, point conversion and `OP_AAExpUpdate`. XP is banked across level thresholds with the current level preserved and the bar pinned at full until `SetLevel` is ported. Group/raid splits, AA advancement and gain messages/events, localized XP gain messages, and level-based and per-character zone modifiers are deferred. |
+| `exp.cpp` — `GetExperienceForKill`, `CalculateExp`, `AddEXP`, `SetEXP` | Solo kill XP uses the top damage dealer, con, zone and character experience rules, then sends `OP_ExpUpdate` and saves `character_data`. AA uses standard or normalized formulas, optional modern scaling, kill and unused-point limits, point conversion and `OP_AAExpUpdate`. XP is banked across level thresholds with the current level preserved and the bar pinned at full until `SetLevel` is ported. Group/raid splits, AA gain events and sound, localized XP gain messages (the AA point gain message is sent), and level-based and per-character zone modifiers are deferred. |
 | `attack.cpp` — `Client::Death`, `zoning.cpp` — `GoToDeath` | Minimal non-hover path with logout, `OP_BecomeCorpse`, `OP_Death`, bind transfer, HP/position save and hate removal. Signed combat HP survives through -10 and death begins at -11. The dead mob uses the upstream -500 sentinel. The bind packet sends zero coordinates, while the zone saves the bind position immediately. A missing bind ends with timed disconnect. DelayDeath bonuses, player corpse persistence, hover/rez, XP loss, spell handling and item/currency loss are deferred. |
 
 Kept C++ quirks include the strict facing wrap thresholds near 0/512, the reach reduction
@@ -1028,6 +1028,23 @@ Not ported:
 Tests:
 - Unit tests: classic and modern price modifier formulas across charisma and faction boundaries, buy and sell price calculations with sell rates and quantity multipliers, and coin deduction/change math.
 - Fake-client integration test (`crates/zone/src/itest_merchants.rs`): boots zone with a merchant NPC, connects a RoF2 client, opens the merchant (`OP_ShopRequest`), buys an item (verifies money decreased and item placed in inventory DB), sells the item back (verifies money refunded, item removed from inventory DB, and item recorded in scratch `zz_<pid>_merchantlist_temp`), and closes shop (`OP_ShopEnd`).
+
+### Zone alternate advancement (`crates/zone`: aa.rs; tests aa_tests.rs, itest_aa.rs) - fake-client tested, not live-tested
+
+Ported from upstream EQEmu 1d9cb5c, RoF2 only.
+
+| C++ source | Rust coverage |
+|---|---|
+| `aa.cpp` — `Zone::LoadAlternateAdvancement`, `ZoneDatabase::LoadAlternateAdvancementAbilities`; `aa_ability.cpp` | `aa_ability` (enabled), `aa_ranks`, `aa_rank_effects`, `aa_rank_prereqs` are read at `Zone::Init` into `Zone::aa` (`AaData`): rank chains (`prev`/`next`, `current_value`, `total_cost`, prerequisites inherited from the previous rank with the higher requirement kept), the class column shifted one bit, `GetRankByPointsSpent` (clamps past the last rank), `GetMaxLevel`. An empty table anywhere leaves no AA data, as in the C++. |
+| `aa.cpp` — `CanUseAlternateAdvancementRank`, `CanPurchaseAlternateAdvancementRank`, `HasAlreadyPurchasedRank`, `GetAA`, `SetAA` | Class, shroud categories, `Expansion:CurrentExpansion` / `UseCurrentExpansionAAOnly`, the character's `expansions` mask, race bit (unknown or past Drakkin counts as Human), deity bit, account status, Drakkin heritage; purchase checks for level, rank order, already owned, expendable charges, prerequisites and price. |
+| `client_packet.cpp` — `Handle_Connect_OP_SendAATable`, `Handle_Connect_OP_UpdateAA`, `Handle_OP_AAAction`, `Handle_OP_ResetAA`; `aa.cpp` — `SendAlternateAdvancementTable/Rank/Points/Stats`, `PurchaseAlternateAdvancementRank`, `FinishAlternateAdvancementPurchase`, `AutoGrantAAPoints`, `ResetAA`, `RefundAA`; `client.cpp` — `SaveAA` | `OP_SendAATable` (one packet per usable rank, current and next), `OP_RespondAA`, `OP_AAExpUpdate` (also at zone-in from level 51 and after every kill), buy / set-exp / disable-exp actions, the purchase messages (`AA_GAIN_ABILITY`, `AA_IMPROVE`), `character_alternate_abilities` rows written with REPLACE, `aapoints_spent` recomputed as the ranks' total cost plus `expended_aa`, `OP_ResetAA` for status 50 and up, `AutoGrantAAPoints` after `CompleteConnect`. |
+| `zonedb.cpp` — `LoadAlternateAdvancement`; `client_packet.cpp` — `ReloadExpansionProfileSetting` use | At zone-in the purchased ranks the character can still use fill `Client::aa` and the PlayerProfile `aa_array` (slots in database order, the first 240; entries past the emu array are left to the `before_profile_send` hook's `extra_aa`). |
+| `exp.cpp` — `SetEXP` (AA part), `AddEXP` | The combat worker's `apply_exp` already banks AA XP through `eq-formulas` (standard/normalized, modern scaling, per-kill and unused-point caps, `expAA`/`aapoints` split); it now sends the point gain message (`GAIN_SINGLE_AA_*`, `GAIN_MULTI_AA_MULTI_AA`) and builds `OP_AAExpUpdate` with the shared `stats_packet`. |
+| `bonuses.cpp` — `CalcAABonuses`, `ApplyAABonuses` | `ClientAa::bonuses` (an `eq_formulas::StatBonuses`) is rebuilt at load, purchase and reset for AC (1, 416), stats (4-10; CHA 0 skipped), flat max HP (69) and mana pool (97). `combat::client_mob` passes it as `aabonuses`, so the eq-formulas stats, max HP/mana and combat read it; `Client::calc_bonuses` reruns after a purchase, a reset and auto-grant. Every other effect is not applied. |
+
+Not ported: `ActivateAlternateAdvancementAbility` (AA hotkeys/spells, recast timers, `OP_AAAction` activate only logs), persistent AA timers (`SendAlternateAdvancementTimers`, reset on death), expendable charge use, toggle-passive hotkeys, `GrantAlternateAdvancementAbility` and `GrantAllAAPoints`/quest APIs, `EVENT_AA_BUY`/`AA_GAIN`/`AA_EXP_GAIN`, player event logs and QS AA rate rows, new-title notification, group/raid leadership AA, `SoundForAAEarned`, the entity-wide reload on `ServerOP_ReloadAAData`, Titanium-era filtering. Fixed (memory safety): `SendAlternateAdvancementPoints` wrote one entry per purchased ability past the 240-entry `OP_RespondAA` array and `LoadAlternateAdvancement` filled `aa_array` slots past its end; both stop at 240. A rank chain that loops no longer hangs the zone. Kept: `SaveAA` writes nothing when no rank is owned (a reset still deletes the rows), `AutoGrantAAPoints` always resends the tables, and `Client::ResetAA` leaves a charged ability's row to the delete.
+
+Tests: unit tests (aa_tests.rs) cover the chain linking, every purchase rule, expansion/race/deity/status limits, the packet layouts, the 240-entry bound, the purchase state changes and the saved/loaded rows; the fake-client test (itest_aa.rs, `zz_<pid>_` scratch tables, loopback) zones in a character with an AA row and checks the PlayerProfile entry, the AA table, `OP_RespondAA` and `OP_AAExpUpdate`, a refused purchase (missing prerequisite), two purchases and their saved rows, and the points saved on logout.
 
 ### zone geometry (`crates/eq-map`) - library, used by rust-zone's NPC movement; oracle-tested 2026-11-29
 Ported from upstream EQEmu 1d9cb5c:
@@ -1355,6 +1372,7 @@ for a level-zero mob, avoiding an out-of-bounds access.
   zone-in (currency, binds, character data) leaves zeros in the profile that the next Save writes.
 - zone: PathfinderNavmesh::FindPath passes 2048 as the size of 256-entry stack arrays (overrun on long paths); LineIntersectsZoneNoZLeaps can loop forever (|coord| > 32768); water V1 and Map V2 loaders trust every count/index in the file.
 - zone formulas: `CalcSpellEffectValue_formula` 138 divides by zero; `Client::CheckDoubleAttack` reads the Speed of the Knight table out of bounds; `CheckTripleAttack` (classic) and `ResistSpell` (soft cap) read uninitialized locals.
+- zone AA: `SendAlternateAdvancementPoints` writes one `aa_list` entry per purchased ability with no bound (240 in the emu struct); `LoadAlternateAdvancement` does the same into `m_pp.aa_array`; a looping `next_id` chain hangs `Zone::LoadAlternateAdvancement`.
 - zone items: `InventoryProfile::SwapItem` between a container and one of its own bag slots frees
   the bag while its content is still mapped (use-after-free) or destroys it; `DeleteItem`/`PutItem`
   on `slotCursor` pop and leak the next queued cursor item; `Client::SwapItem` from a world slot

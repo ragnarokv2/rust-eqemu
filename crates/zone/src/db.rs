@@ -20,6 +20,8 @@ pub struct Db {
     pub pool: Option<Pool>,
     /// Table name prefix: empty in the server; the tests point every table at zz_rustzone_* copies.
     prefix: String,
+    /// how the pool connects (None for test pools, which then share theirs when detached)
+    opts: Option<mysql_async::Opts>,
 }
 
 /// The Ok value, or (logged) the default the C++ gets from a failed query.
@@ -35,8 +37,9 @@ impl Db {
         let opts =
             eq_db_repos::conn::opts(&c.host, c.port, &c.user, &c.pass, &c.name).wait_timeout(None);
         Db {
-            pool: Some(Pool::new(opts)),
+            pool: Some(Pool::new(opts.clone())),
             prefix: String::new(),
+            opts: Some(opts.into()),
         }
     }
 
@@ -52,7 +55,15 @@ impl Db {
         Db {
             pool: Some(pool),
             prefix: prefix.into(),
+            opts: None,
         }
+    }
+
+    /// Test pools: how a detached copy connects
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_opts(mut self, opts: mysql_async::Opts) -> Db {
+        self.opts = Some(opts);
+        self
     }
 
     #[cfg(test)]
@@ -60,6 +71,20 @@ impl Db {
         Db {
             pool: None,
             prefix: "zz_rustzone_".into(),
+            opts: None,
+        }
+    }
+
+    /// The same database through a pool of its own: for a thread (the quest engine's) that blocks on
+    /// its own runtime while this one is blocked itself.
+    pub fn detached(&self) -> Db {
+        Db {
+            pool: match (&self.opts, &self.pool) {
+                (Some(o), _) => Some(Pool::new(o.clone())),
+                (None, p) => p.clone(),
+            },
+            prefix: self.prefix.clone(),
+            opts: self.opts.clone(),
         }
     }
 

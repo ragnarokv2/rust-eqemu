@@ -306,6 +306,19 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    m.add_method(
+        "MovePCInstance",
+        |_, e, (zone_id, instance_id, x, y, z, h): (u32, u32, f32, f32, f32, f32)| {
+            client_only(e, "MovePCInstance")?;
+            e.host.act(HostAction::MovePcInstance {
+                client: e.r.id,
+                zone_id,
+                instance_id,
+                pos: [x, y, z, h],
+            });
+            Ok(())
+        },
+    );
     m.add_method("GiveCash", |_, e, (c, s, g, p): (u32, u32, u32, u32)| {
         client_only(e, "GiveCash")?;
         e.host.act(HostAction::GiveCash {
@@ -507,6 +520,7 @@ fn seconds(s: &str) -> u64 {
 
 /// The `eq.*` functions of lua_general.cpp this slice binds.
 pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Result<()> {
+    crate::instance_api::install(lua, eq, me.clone())?;
     let inner = move || -> mlua::Result<Rc<Inner>> {
         me.upgrade()
             .ok_or_else(|| mlua::Error::runtime("quest engine is gone"))
@@ -747,10 +761,6 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         .zone_short_name()));
     def!("get_zone_id", |_l, inn, _a: ()| Ok(inn.host.zone_ids().0));
     def!("get_zone_instance_id", |_l, inn, _a: ()| Ok(inn
-        .host
-        .zone_ids()
-        .1));
-    def!("get_instance_id", |_l, inn, _a: ()| Ok(inn
         .host
         .zone_ids()
         .1));

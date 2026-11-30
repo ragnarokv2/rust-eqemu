@@ -163,6 +163,13 @@ pub enum HostAction {
         zone_id: u32,
         pos: [f32; 4],
     },
+    /// Client:MovePCInstance(zone_id, instance_id, x, y, z, heading)
+    MovePcInstance {
+        client: u32,
+        zone_id: u32,
+        instance_id: u32,
+        pos: [f32; 4],
+    },
     GiveCash {
         client: u32,
         copper: u32,
@@ -230,7 +237,56 @@ pub enum HostAction {
     },
 }
 
+/// A database call of the instance functions (create_instance and the like), answered at once.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InstanceCall {
+    Create {
+        zone: String,
+        version: i32,
+        duration: u32,
+    },
+    Destroy(u32),
+    SetDuration {
+        instance: u32,
+        duration: u32,
+    },
+    IdOf {
+        zone: String,
+        character: u32,
+        version: i32,
+    },
+    TimerSeconds(u32),
+    Version(u32),
+    ZoneId(u32),
+    Assign {
+        instance: u32,
+        character: u32,
+    },
+    AssignGroup {
+        instance: u32,
+        character: u32,
+    },
+    AssignRaid {
+        instance: u32,
+        character: u32,
+    },
+    Remove {
+        instance: u32,
+        character: u32,
+    },
+    RemoveAll(u32),
+    /// 1 = the character is assigned to the instance
+    CheckByChar {
+        instance: u32,
+        character: u32,
+    },
+}
+
 pub trait QuestHost {
+    /// The instance functions: the result is the instance id, a count or a flag by call (0 = nothing).
+    fn instance_call(&self, _call: InstanceCall) -> u32 {
+        0
+    }
     /// `zone->GetShortName()`.
     fn zone_short_name(&self) -> String;
     /// `zone->GetInstanceVersion()`.

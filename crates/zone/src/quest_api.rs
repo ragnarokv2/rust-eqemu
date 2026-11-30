@@ -207,6 +207,14 @@ impl Server {
             } => {
                 self.move_pc(client as u16, zone_id, 0, pos);
             }
+            HostAction::MovePcInstance {
+                client,
+                zone_id,
+                instance_id,
+                pos,
+            } => {
+                self.move_pc(client as u16, zone_id, instance_id, pos);
+            }
             HostAction::GiveCash {
                 client,
                 copper,

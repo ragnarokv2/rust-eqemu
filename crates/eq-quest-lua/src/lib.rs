@@ -13,8 +13,11 @@
 mod api;
 mod bindings;
 mod host;
+mod instance_api;
 
-pub use host::{EntKind, EntRef, HostAction, ItemInfo, MobInfo, QuestHost, SummonItem, TradeData};
+pub use host::{
+    EntKind, EntRef, HostAction, InstanceCall, ItemInfo, MobInfo, QuestHost, SummonItem, TradeData,
+};
 
 use mlua::{Function, Lua, Table, Value};
 use std::cell::RefCell;

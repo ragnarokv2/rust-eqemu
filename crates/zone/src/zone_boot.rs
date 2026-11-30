@@ -176,6 +176,7 @@ impl Server {
             unix_now(),
         );
         self.zone = Some(z);
+        self.zone_instance_timer_init().await;
         if !self.zone_init(is_static).await {
             // safe_delete(zone): the destructor tells world, then Bootup tells it again
             self.zone_destroy();
@@ -464,6 +465,12 @@ impl Server {
                 return false;
             }
         }
+        if !self.zone_instance_process().await {
+            return false;
+        }
+        let Some(z) = self.zone.as_mut() else {
+            return true;
+        };
         if z.weather_timer.check() {
             z.weather_timer.disable();
             let slot = rand::random_range(0..=3usize);

@@ -110,6 +110,14 @@ pub struct Zone {
     pub weather_intensity: u8,
     pub weather_timer: Timer,
     pub autoshutdown_timer: Timer,
+    /// Instance_Timer: when this instance expires (None = not an instance, or one that never does)
+    pub instance_timer: Option<Timer>,
+    /// Instance_Shutdown_Timer: the 20 s between the expiry and the zone going to sleep
+    pub instance_shutdown_timer: Option<Timer>,
+    /// Instance_Warning_timer
+    pub instance_warning_timer: Option<Timer>,
+    /// pers_instance
+    pub pers_instance: bool,
     pub clientauth_timer: Timer,
     pub client_auth_list: Vec<ClientAuth>,
     pub zone_point_list: Vec<ZonePoint>,
@@ -170,6 +178,10 @@ impl Zone {
             weather_intensity: 0,
             weather_timer: Timer::new(60000),
             autoshutdown_timer: Timer::new(rules.i("Zone:AutoShutdownDelay") as u32),
+            instance_timer: None,
+            instance_shutdown_timer: None,
+            instance_warning_timer: None,
+            pers_instance: false,
             clientauth_timer: Timer::new(AUTHENTICATION_TIMEOUT * 1000),
             client_auth_list: vec![],
             zone_point_list: vec![],

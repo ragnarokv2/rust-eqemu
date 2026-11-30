@@ -878,6 +878,7 @@ impl Server {
         }
         self.client_connect_group(id).await;
         self.client_connect_raid(id).await;
+        self.send_instance_expiry_notice(id).await;
         self.send_pet_buff_window_to(id);
         self.send_guild_zone_in_packets(id).await;
         // raids, buffs, zone appearances, nimbus/illusion effects, wear change: not ported

@@ -310,6 +310,20 @@ impl Server {
                     );
                 }
             }
+            OP_INSTANCE_UPDATE_TIME => {
+                // ServerInstanceUpdateTime_Struct {instance_id u16, new_duration u32}
+                if d.len() >= 6 {
+                    let id = u16::from_le_bytes([d[0], d[1]]);
+                    let secs = u32::from_le_bytes([d[2], d[3], d[4], d[5]]);
+                    if self
+                        .zone
+                        .as_ref()
+                        .is_some_and(|z| z.instance_id == u32::from(id))
+                    {
+                        self.set_instance_timer(secs);
+                    }
+                }
+            }
             OP_GROUP_ID_REPLY
             | OP_GROUP_LEAVE
             | OP_GROUP_JOIN

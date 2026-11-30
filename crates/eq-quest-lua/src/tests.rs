@@ -38,6 +38,7 @@ struct Fake {
     log: RefCell<Vec<String>>,
     mobs: RefCell<std::collections::HashMap<u32, MobInfo>>,
     actions: RefCell<Vec<HostAction>>,
+    instance_log: RefCell<Vec<String>>,
 }
 
 impl Fake {
@@ -171,6 +172,16 @@ impl QuestHost for Fake {
     }
     fn log_quest_error(&self, msg: &str) {
         self.log.borrow_mut().push(msg.to_string());
+    }
+    fn instance_call(&self, c: crate::InstanceCall) -> u32 {
+        use crate::InstanceCall::*;
+        self.instance_log.borrow_mut().push(format!("{c:?}"));
+        match c {
+            Create { .. } => 41,
+            IdOf { .. } => 41,
+            CheckByChar { .. } => 1,
+            _ => 0,
+        }
     }
 }
 
@@ -1131,4 +1142,42 @@ function event_timer(e) e.self:Say("tick " .. e.timer) end"#,
     q.process_timers();
     assert_eq!(host.calls().last().unwrap(), "say 7 tick t None");
     assert!(q.errors().is_empty(), "{:?}", q.errors());
+}
+
+#[test]
+fn instance_functions_reach_the_host_with_the_initiator() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local id = eq.create_instance("testzone", 1, 3600)
+  eq.assign_to_instance(id)
+  eq.assign_to_instance_by_char_id(id, 99)
+  e.self:Say(tostring(id) .. " " .. tostring(eq.get_instance_id("testzone", 1)) .. " " ..
+    tostring(eq.check_instance_by_char_id(id, 99)))
+  eq.update_instance_timer(id, 60)
+  eq.remove_all_from_instance(id)
+  eq.destroy_instance(id)
+end"#,
+    );
+    host.mobs
+        .borrow_mut()
+        .get_mut(&CLIENT)
+        .unwrap()
+        .character_id = 555;
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.instance_log.borrow().clone(),
+        vec![
+            "Create { zone: \"testzone\", version: 1, duration: 3600 }",
+            "Assign { instance: 41, character: 555 }",
+            "Assign { instance: 41, character: 99 }",
+            "IdOf { zone: \"testzone\", character: 555, version: 1 }",
+            "CheckByChar { instance: 41, character: 99 }",
+            "SetDuration { instance: 41, duration: 60 }",
+            "RemoveAll(41)",
+            "Destroy(41)",
+        ]
+    );
+    // the id and flags come back as the host answered
+    assert_eq!(host.calls(), vec!["say 7 41 41 true None"]);
 }

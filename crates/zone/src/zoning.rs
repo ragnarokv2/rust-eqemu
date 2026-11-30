@@ -274,20 +274,56 @@ impl Server {
             }
         }
         if target_instance_id != 0 {
-            // VerifyInstanceAlive / VerifyZoneInstance: instances are not ported
-            if let Some(c) = self.cl(id) {
-                c.message(
-                    chat::RED,
-                    &format!("Instance ID {target_instance_id} was expired or you were not a member of it."),
-                );
-            }
             log!(
                 Zoning,
-                "Client [{}] Invalid zone instance request to zone id [{target_zone_id}] (instances not ported)",
-                self.name_of(id)
+                "Client [{}] attempting zone to instance_id [{target_instance_id}] zone [{}] ({target_zone_id})",
+                self.name_of(id),
+                self.store.zone_name(target_zone_id).unwrap_or("Unknown")
             );
-            self.send_zone_cancel(id, &zc);
-            return;
+            // make sure we are in it and it's unexpired
+            let character_id = self.cl(id).map_or(0, |c| c.character_id);
+            let alive = self
+                .db
+                .verify_instance_alive(target_instance_id as u16, character_id, &self.rules)
+                .await;
+            if !alive {
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        chat::RED,
+                        &format!(
+                            "Instance ID {target_instance_id} was expired or you were not a member of it."
+                        ),
+                    );
+                }
+                log!(
+                    Zoning,
+                    "Client [{}] Invalid zone instance request to zone id [{target_zone_id}]",
+                    self.name_of(id)
+                );
+                self.send_zone_cancel(id, &zc);
+                return;
+            }
+            if !self
+                .db
+                .verify_zone_instance(target_zone_id, target_instance_id as u16)
+                .await
+            {
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        chat::RED,
+                        &format!(
+                            "Instance ID was {target_instance_id}, this does not match Zone ID {target_zone_id}."
+                        ),
+                    );
+                }
+                log!(
+                    Zoning,
+                    "Client [{}] Invalid zone instance request to zone id [{target_zone_id}]",
+                    self.name_of(id)
+                );
+                self.send_zone_cancel(id, &zc);
+                return;
+            }
         }
         let Some(target_name) = self.store.zone_name(target_zone_id).map(str::to_string) else {
             if let Some(c) = self.cl(id) {

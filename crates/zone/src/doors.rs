@@ -926,6 +926,24 @@ impl Server {
     /// Client::MovePC(zone, instance, x, y, z, heading) with ZoneSolicited: ProcessMovePC then
     /// ZonePC's OP_RequestClientZoneChange (the client answers with OP_ZoneChange)
     pub fn move_pc(&mut self, id: u16, zone_id: u32, instance_id: u32, to: [f32; 4]) {
+        self.move_pc_mode(
+            id,
+            zone_id,
+            instance_id,
+            to,
+            crate::client::ZoneMode::ZoneSolicited,
+        );
+    }
+
+    /// Client::MovePC(.., zm): the zone mode decides how zoning.rs picks the destination
+    pub fn move_pc_mode(
+        &mut self,
+        id: u16,
+        zone_id: u32,
+        instance_id: u32,
+        to: [f32; 4],
+        mode: crate::client::ZoneMode,
+    ) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
@@ -934,7 +952,7 @@ impl Server {
         } else {
             zone_id
         };
-        c.zone_mode = crate::client::ZoneMode::ZoneSolicited;
+        c.zone_mode = mode;
         c.zone_summon_location = to;
         c.zonesummon_id = zone_id as u16;
         c.zonesummon_ignorerestrictions = 0;

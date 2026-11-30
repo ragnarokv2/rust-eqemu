@@ -103,6 +103,7 @@ enum Req {
 
 /// Zone side of the engine thread. Dropping it stops the thread.
 pub struct Quests {
+    instance_slot: crate::quest_instances::InstanceSlot,
     tx: Mutex<Sender<Req>>,
     has_timers: Arc<AtomicBool>,
     dead: AtomicBool,
@@ -119,6 +120,7 @@ struct ThreadHost {
     actions: RefCell<Vec<Action>>,
     rules: HashMap<String, String>,
     zone_ids: (u32, u32, String),
+    instances: crate::quest_instances::InstanceBackend,
 }
 
 impl ThreadHost {
@@ -255,6 +257,9 @@ impl QuestHost for ThreadHost {
     fn log_quest_error(&self, msg: &str) {
         log!(Quests, "{}", msg.trim());
     }
+    fn instance_call(&self, call: eq_quest_lua::InstanceCall) -> u32 {
+        self.instances.call(call)
+    }
 }
 
 fn engine_thread(
@@ -335,6 +340,8 @@ impl Quests {
         zone_ids: (u32, u32, String),
     ) -> Quests {
         let (tx, rx) = channel();
+        let instance_slot: crate::quest_instances::InstanceSlot = Arc::new(Mutex::new(None));
+        let thread_slot = instance_slot.clone();
         let has_timers = Arc::new(AtomicBool::new(false));
         let ht = has_timers.clone();
         let zone = zone.to_string();
@@ -350,6 +357,7 @@ impl Quests {
                     actions: RefCell::new(vec![]),
                     rules,
                     zone_ids,
+                    instances: crate::quest_instances::InstanceBackend::new(thread_slot),
                 });
                 engine_thread(
                     rx,
@@ -362,6 +370,7 @@ impl Quests {
                 );
             });
         let q = Quests {
+            instance_slot,
             tx: Mutex::new(tx),
             has_timers,
             dead: AtomicBool::new(false),
@@ -371,6 +380,11 @@ impl Quests {
             q.dead.store(true, Ordering::Relaxed);
         }
         q
+    }
+
+    /// Where the instance functions of scripts reach the database (set once the zone has its db).
+    pub fn set_instance_backend(&self, cfg: crate::quest_instances::InstanceCfg) {
+        *self.instance_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(cfg);
     }
 
     fn call(&self, make: impl FnOnce(Sender<Reply>) -> Req) -> Reply {
@@ -412,7 +426,7 @@ impl Server {
         let Some(z) = self.zone.as_ref() else { return };
         let (q, m) = self.quest_paths();
         let spells = self.spells.valid();
-        self.quests = Some(Quests::start(
+        let quests = Quests::start(
             q,
             m,
             &z.short_name,
@@ -420,7 +434,18 @@ impl Server {
             spells,
             self.quest_rules(),
             (z.zone_id, z.instance_id, z.long_name.clone()),
-        ));
+        );
+        quests.set_instance_backend(crate::quest_instances::InstanceCfg {
+            db: self.db.clone(),
+            rules: self.rules.clone(),
+            zones: self
+                .store
+                .zones
+                .iter()
+                .map(|z| (z.short_name.clone(), z.zoneidnumber as u32))
+                .collect(),
+        });
+        self.quests = Some(quests);
     }
 
     /// The zone ends (or restarts): the engine thread stops with its Lua state.

@@ -39,6 +39,8 @@ pub mod guilds;
 pub mod hate_list;
 pub mod hooks;
 pub mod innates;
+pub mod instance_zone;
+pub mod instances;
 pub mod inventory;
 pub mod inventory_db;
 pub mod inventory_profile;
@@ -89,6 +91,7 @@ pub mod pets;
 pub mod pod;
 pub mod quest;
 mod quest_api;
+pub mod quest_instances;
 pub mod quest_prox;
 pub mod random;
 pub mod trade;
@@ -128,6 +131,8 @@ mod itest_combat;
 mod itest_combat2;
 #[cfg(test)]
 mod itest_guilds;
+#[cfg(test)]
+mod itest_instances;
 #[cfg(test)]
 mod itest_loot;
 #[cfg(test)]

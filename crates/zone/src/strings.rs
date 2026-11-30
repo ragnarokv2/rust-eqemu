@@ -86,3 +86,52 @@ mod tests {
         assert_eq!(to_float("x"), 0.0);
     }
 }
+
+/// Strings::SecondsToTime(duration): "1 Hour, 5 Minutes, and 3 Seconds" ("Unknown" when not positive)
+pub fn seconds_to_time(duration: i64) -> String {
+    if duration <= 0 {
+        return "Unknown".into();
+    }
+    let (d, h, m, s) = (
+        duration / 86400,
+        duration % 86400 / 3600,
+        duration % 3600 / 60,
+        duration % 60,
+    );
+    let part = |n: i64, one: &str, many: &str| {
+        (n != 0).then(|| format!("{n} {}", if n == 1 { one } else { many }))
+    };
+    let parts: Vec<String> = [
+        part(d, "Day", "Days"),
+        part(h, "Hour", "Hours"),
+        part(m, "Minute", "Minutes"),
+        part(s, "Second", "Seconds"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    match parts.as_slice() {
+        [a] => a.clone(),
+        [a, b] => format!("{a} and {b}"),
+        [init @ .., last] => format!("{}, and {last}", init.join(", ")),
+        [] => "Unknown".into(),
+    }
+}
+
+#[cfg(test)]
+mod seconds_to_time_tests {
+    use super::seconds_to_time;
+
+    #[test]
+    fn joins_like_upstream() {
+        assert_eq!(seconds_to_time(0), "Unknown");
+        assert_eq!(seconds_to_time(1), "1 Second");
+        assert_eq!(seconds_to_time(3600), "1 Hour");
+        assert_eq!(seconds_to_time(3660), "1 Hour and 1 Minute");
+        assert_eq!(
+            seconds_to_time(90061),
+            "1 Day, 1 Hour, 1 Minute, and 1 Second"
+        );
+        assert_eq!(seconds_to_time(86400 + 5), "1 Day and 5 Seconds");
+    }
+}

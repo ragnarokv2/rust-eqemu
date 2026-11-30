@@ -8,6 +8,6 @@ emu:NewSpawn_Struct emu:Spawn_Struct emu:PlayerProfile_Struct emu:ExtendedProfil
 emu:PlayerPositionUpdateServer_Struct emu:SpawnAppearance_Struct emu:ZoneChange_Struct emu:ChannelMessage_Struct
 emu:ApproveZone_Struct emu:SetServerFilter_Struct emu:ClientError_Struct emu:DeleteSpawn_Struct emu:ExpUpdate_Struct
 emu:ZoneInSendName_Struct emu:GMKick_Struct emu:CancelTrade_Struct emu:SpawnHPUpdate_Struct emu:Who_All_Struct
-emu:WhoAllReturnStruct emu:SpecialMesgHeader_Struct emu:AuthResponse_Struct emu:ZoneUnavail_Struct
+emu:WhoAllReturnStruct emu:SpecialMesgHeader_Struct emu:ZoneUnavail_Struct
 emu:RequestClientZoneChange_Struct
 rof2:LoginInfo_Struct rof2:ClientZoneEntry_Struct

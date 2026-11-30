@@ -90,6 +90,10 @@ impl Server {
 
     /// WorldServer::HandleMessage
     pub fn world_handle_message(&mut self, op: u16, d: &[u8]) {
+        let hooks = self.hooks.clone();
+        if hooks.world_message(self, op, d) {
+            return;
+        }
         match op {
             0 | OP_KEEP_ALIVE => {}
             OP_SET_CONNECT_INFO => {

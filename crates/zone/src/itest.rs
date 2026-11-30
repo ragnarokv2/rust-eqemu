@@ -123,7 +123,7 @@ pub fn server(
     };
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let mut s = Server::new(cfg, db, tx);
-    s.store = ZoneStore { zones };
+    s.store = ZoneStore { zones, hooks: None };
     s.launcher_name = "NONE".into();
     s.launched_name = "dynamic_test".into();
     // queryserv is off in these tests (no listener)

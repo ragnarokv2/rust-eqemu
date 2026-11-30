@@ -9,6 +9,8 @@ use crate::rules::Rules;
 #[derive(Default, Clone)]
 pub struct ZoneStore {
     pub zones: Vec<ZoneRow>,
+    /// Z6: a fork's instance version remap (`None` = upstream)
+    pub hooks: Option<std::sync::Arc<dyn crate::hooks::ZoneHooks>>,
 }
 
 impl ZoneStore {
@@ -21,7 +23,7 @@ impl ZoneStore {
         .await;
         let zones = ok(r, "ZoneStore::LoadZones");
         log!(Info, "Loaded [{}] zones", zones.len());
-        ZoneStore { zones }
+        ZoneStore { zones, hooks: None }
     }
 
     /// GetZoneID: short names are compared lower case; 0 when not found.
@@ -51,22 +53,16 @@ impl ZoneStore {
             .map(|z| z.long_name.as_str())
     }
 
-    /// The NMS static/farming instance version remap that GetZone and GetZoneWithFallback do first.
-    fn remap(rules: &Rules, mut version: i32) -> i32 {
-        let s = rules.i("Custom:StaticInstanceVersion");
-        if s != 0 && version == s {
-            version = rules.i("Custom:StaticInstanceTemplateVersion");
-        }
-        let f = rules.i("Custom:FarmingInstanceVersion");
-        if f != 0 && version == f {
-            version = rules.i("Custom:FarmingInstanceTemplateVersion");
-        }
-        version
+    /// The instance version GetZone and GetZoneWithFallback look up (hook Z6)
+    fn remap(&self, rules: &Rules, zone_id: u32, version: i32) -> i32 {
+        self.hooks
+            .as_ref()
+            .map_or(version, |h| h.zone_version(rules, zone_id, version))
     }
 
     /// GetZone(zone_id, version): exact version only.
     pub fn zone(&self, rules: &Rules, zone_id: u32, version: i32) -> Option<&ZoneRow> {
-        let version = Self::remap(rules, version);
+        let version = self.remap(rules, zone_id, version);
         let z = self
             .zones
             .iter()
@@ -87,7 +83,7 @@ impl ZoneStore {
         zone_id: u32,
         version: i32,
     ) -> Option<&ZoneRow> {
-        let version = Self::remap(rules, version);
+        let version = self.remap(rules, zone_id, version);
         let z = self
             .zones
             .iter()
@@ -135,6 +131,7 @@ mod tests {
                 row(1, 2, "qeynos"),
                 row(2, 0, "qeynos2"),
             ],
+            hooks: None,
         };
         let r = Rules::default();
         assert_eq!(s.zone_id("QEYNOS2"), 2);
@@ -145,5 +142,22 @@ mod tests {
         assert!(s.zone(&r, 1, 5).is_none());
         assert_eq!(s.safe_coordinates(&r, 1, 2)[0], 2.0);
         assert_eq!(s.safe_coordinates(&r, 9, 0), [0.0; 4]);
+    }
+
+    #[test]
+    fn version_hook_remaps_the_lookup() {
+        struct Template;
+        impl crate::hooks::ZoneHooks for Template {
+            fn zone_version(&self, _: &Rules, _: u32, v: i32) -> i32 {
+                if v == 255 { 2 } else { v }
+            }
+        }
+        let s = ZoneStore {
+            zones: vec![row(1, 0, "qeynos"), row(1, 2, "qeynos")],
+            hooks: Some(std::sync::Arc::new(Template)),
+        };
+        let r = Rules::default();
+        assert_eq!(s.zone(&r, 1, 255).map(|z| z.version), Some(2));
+        assert_eq!(s.zone_with_fallback(&r, 1, 0).map(|z| z.version), Some(0));
     }
 }

@@ -226,6 +226,7 @@ impl Net {
         op: EmuOp,
         data: &[u8],
         items: Option<&dyn eq_rof2::ItemResolver>,
+        extra_aa: &[eq_rof2::structs::emu::AA_Array],
     ) {
         let Some(p) = self.peers.get_mut(addr) else {
             return;
@@ -236,7 +237,7 @@ impl Net {
         let ctx = eq_rof2::Context {
             now: crate::unix_now(),
             items,
-            ..Default::default()
+            extra_aa,
         };
         let out = match eq_rof2::encode(&ctx, op, data) {
             Ok(v) => v,

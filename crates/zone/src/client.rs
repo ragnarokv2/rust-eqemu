@@ -128,8 +128,8 @@ pub struct Client {
     pub binds_loaded: bool,
     pub spawned: bool,
     pub zone_flags: HashSet<u32>,
-    pub cauthorized: bool,
-    pub cunauth_tics: i32,
+    /// Z3: the RoF2 PlayerProfile AA entries past the emu struct's (eq-rof2 `Context::extra_aa`)
+    pub extra_aa: Vec<eq_rof2::structs::emu::AA_Array>,
     pub total_karma: u32,
     pub attempted_messages: u32,
     pub global_channel_timer: Timer,
@@ -141,6 +141,10 @@ pub struct Client {
     pub zoneinpacket_timer: Timer,
     pub position_update_timer: Timer,
     pub tic_timer: Timer,
+    /// Mob::m_clear_wearchange_cache_timer (10 minutes) and m_last_seen_wearchange: what wear
+    /// change each other mob last showed this client, per material slot
+    pub clear_wearchange_cache_timer: Timer,
+    pub last_seen_wearchange: std::collections::HashMap<u32, std::collections::HashMap<u8, u64>>,
     /// Client::AddPacket: packets queued while not CLIENT_CONNECTED (sent by SendAllPackets)
     pub pending: Vec<(EmuOp, Vec<u8>)>,
     /// what this client sends next: the server loop moves it onto the stream
@@ -224,8 +228,7 @@ impl Client {
             binds_loaded: false,
             spawned: false,
             zone_flags: HashSet::new(),
-            cauthorized: false,
-            cunauth_tics: 0,
+            extra_aa: Vec::new(),
             total_karma: 0,
             attempted_messages: 0,
             global_channel_timer: Timer::new(1000),
@@ -239,6 +242,8 @@ impl Client {
             zoneinpacket_timer: Timer::new(1000),
             position_update_timer: Timer::new(10000),
             tic_timer: Timer::new(6000),
+            clear_wearchange_cache_timer: Timer::new(60 * 10 * 1000),
+            last_seen_wearchange: Default::default(),
             pending: vec![],
             outbox: vec![],
             close_stream: false,

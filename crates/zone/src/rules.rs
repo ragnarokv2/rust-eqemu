@@ -27,7 +27,12 @@ pub struct Rules {
     values: HashMap<&'static str, Val>,
     pub active_ruleset: i32,
     pub active_name: String,
+    /// the rule table: ruletypes.h order, name, kind, default text (a fork passes its own, U1)
+    defaults: RuleTable,
 }
+
+/// A rule table: (name, kind, default text)
+pub type RuleTable = &'static [(&'static str, Kind, &'static str)];
 
 fn parse(kind: Kind, v: &str) -> Val {
     match kind {
@@ -41,21 +46,42 @@ fn parse(kind: Kind, v: &str) -> Val {
 impl Default for Rules {
     /// ResetRules: the ruletypes.h defaults.
     fn default() -> Self {
-        Rules {
-            values: DEFAULTS.iter().map(|&(n, k, d)| (n, parse(k, d))).collect(),
-            active_ruleset: 0,
-            active_name: String::new(),
-        }
+        Self::with_defaults(DEFAULTS)
     }
 }
 
 impl Rules {
+    /// ResetRules over a given rule table
+    pub fn with_defaults(defaults: RuleTable) -> Self {
+        Rules {
+            values: defaults
+                .iter()
+                .map(|&(n, k, d)| {
+                    (
+                        n,
+                        parse(
+                            k,
+                            if k == Kind::Real {
+                                d.trim_end_matches('f')
+                            } else {
+                                d
+                            },
+                        ),
+                    )
+                })
+                .collect(),
+            active_ruleset: 0,
+            active_name: String::new(),
+            defaults,
+        }
+    }
+
     /// SetRule: false for an empty name/value or an unknown rule.
     pub fn set(&mut self, name: &str, value: &str) -> bool {
         if name.is_empty() || value.is_empty() {
             return false;
         }
-        let Some(&(n, k, _)) = DEFAULTS.iter().find(|(n, _, _)| *n == name) else {
+        let Some(&(n, k, _)) = self.defaults.iter().find(|(n, _, _)| *n == name) else {
             return false;
         };
         self.values.insert(n, parse(k, value));
@@ -105,9 +131,9 @@ mod tests {
     #[test]
     fn defaults_from_ruletypes_h_and_set_rule() {
         let mut r = Rules::default();
-        // ruletypes.h: RULE_BOOL(Network, CompressZoneStream, true, ...), RULE_INT(Zone, AutoShutdownDelay, 5000, ...)
+        // ruletypes.h: RULE_BOOL(Network, CompressZoneStream, true, ...), RULE_INT(Zone, AutoShutdownDelay, 60000, ...)
         assert!(r.b("Network:CompressZoneStream"));
-        assert_eq!(r.i("Zone:AutoShutdownDelay"), 5000);
+        assert_eq!(r.i("Zone:AutoShutdownDelay"), 60000);
         assert_eq!(r.i("Zone:UpdateWhoTimer"), 120);
         assert!(r.set("Zone:AutoShutdownDelay", "42"));
         assert_eq!(r.i("Zone:AutoShutdownDelay"), 42);

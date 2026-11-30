@@ -11,7 +11,7 @@ use crate::servertalk::OP_REQUEST_TELL_QUEUE;
 use crate::structs::emu::*;
 use crate::worldserver::chat;
 use crate::zone::{WEATHER_RAINING, WEATHER_SNOWING};
-use crate::zonedb::{self, MAX_PP_SKILL, SPELL_GEM_COUNT};
+use crate::zonedb::SPELL_GEM_COUNT;
 use crate::{Server, log, unix_now};
 
 /// Size check as the C++ does (`app->size != sizeof(T)`), then the struct.
@@ -140,6 +140,10 @@ impl Server {
 
     /// ConnectedOpcodes (the ones this port has).
     async fn handle_connected(&mut self, id: u16, op: EmuOp, d: &[u8]) -> bool {
+        let hooks = self.hooks.clone();
+        if hooks.client_packet(self, id, op, d).await {
+            return true;
+        }
         match op {
             OP_ClientUpdate => self.handle_client_update(id, d),
             OP_Camp => self.handle_camp(id).await,
@@ -157,8 +161,6 @@ impl Server {
             OP_ZoneChange => self.handle_zone_change(id, d).await,
             OP_ChannelMessage => self.handle_channel_message(id, d).await,
             OP_WhoAllRequest => self.handle_who_all_request(id, d),
-            // a fork opcode (an eq-rof2 extension defines it): never matches when none is registered
-            o if Some(o) == EmuOp::from_name("OP_CAuth") => self.handle_cauth(id, d),
             OP_MoveItem => self.handle_move_item(id, d).await,
             OP_DeleteItem => self.handle_delete_item(id, d).await,
             OP_ItemLinkResponse => self.handle_item_link_response(id, d).await,
@@ -274,12 +276,11 @@ impl Server {
             }
         }
         db.set_ingame(cid, 1).await;
-        let shared_plat =
-            if self.rules.b("Character:SharedBankPlat") && !self.is_seasonal(cid).await {
-                Some(db.shared_platinum(auth.accid).await)
-            } else {
-                None
-            };
+        let shared_plat = if self.rules.b("Character:SharedBankPlat") {
+            Some(db.shared_platinum(auth.accid).await)
+        } else {
+            None
+        };
         let Some(c) = self.cl(id) else { return };
         let mut pp = std::mem::replace(&mut c.pp, Box::new(pod::zeroed()));
         let mut epp = std::mem::replace(&mut c.epp, Box::new(pod::zeroed()));
@@ -291,10 +292,12 @@ impl Server {
         let loaded = db
             .load_character_data(&self.rules, cid, &mut pp, &mut epp)
             .await;
+        let hooks = self.hooks.clone();
+        hooks.character_loaded(self, id, cid, &mut pp).await;
         let (currency_loaded, binds_loaded) =
             db.load_character_tables(cid, &self.spells, &mut pp).await;
         let (mk, mk_full) = db.mail_key(cid).await;
-        let entitled = db.time_entitled_on_account(auth.accid).await;
+        let entitled = db.total_time_played(auth.accid).await;
         let safe = self.safe_point();
         let (zone_id, instance_id, pvpzone) = self
             .zone
@@ -412,13 +415,17 @@ impl Server {
             pp.RestTimer = 0;
         }
         pp.entityid = id as u32;
+        let mut extra_aa = Vec::new();
+        let hooks = self.hooks.clone();
+        hooks
+            .before_profile_send(self, id, &mut pp, &mut extra_aa)
+            .await;
+        let Some(c) = self.cl(id) else { return };
         c.pp = pp;
         c.epp = epp;
+        c.extra_aa = extra_aa;
 
-        // OP_PlayerProfile: skills the class cannot have and has not raised show as 0xFFFFFFFF.
-        // shortcut: CanHaveSkill needs the skill caps (not ported); skills are sent as saved.
-        let _ = MAX_PP_SKILL;
-        // SendBulkStatsUpdate (Custom:ServerAuthStats) needs the stat formulas: not ported
+        // OP_PlayerProfile
         let ppb = pod::to_vec(&*c.pp);
         c.queue(OP_PlayerProfile, ppb);
         // pets, familiars: not ported
@@ -630,15 +637,9 @@ impl Server {
 
     /// Client::CompleteConnect (the parts this port has, in order).
     async fn complete_connect(&mut self, id: u16) {
-        let multiclass = self.rules.b("Custom:MulticlassingEnabled");
+        let hooks = self.hooks.clone();
+        hooks.complete_connect(self, id).await;
         let cid = self.cl(id).map_or(0, |c| c.character_id);
-        if multiclass {
-            let v = self.db.character_bucket(cid, "GestaltClasses").await;
-            if let Some(c) = self.cl(id) {
-                let def = zonedb::player_class_bit(c.pp.class_) as i32;
-                c.pp.classes = crate::strings::to_int_or(&v, def) as u32;
-            }
-        }
         // account kill counters: not ported (only written back when they change)
         self.client_update_who(id, 0);
         let flags = self.db.zone_flags(cid).await;
@@ -712,9 +713,6 @@ impl Server {
             strn0cpy(&mut rq, &c.name);
         }
         self.world.send(OP_REQUEST_TELL_QUEUE, pod::bytes(&rq));
-        if self.rules.b("Custom:ServerAuthStats") {
-            // SendDisciplineUpdate: disciplines are not ported
-        }
         // set initial position for mob tracking
         self.init_last_seen(id);
         if !self.can_enter_zone(id, "", -1) {
@@ -758,51 +756,6 @@ impl Server {
         }
         if flag == 0 {
             self.send_appearance(id, 14, 102, true);
-        }
-    }
-
-    /// Client::IsSeasonal (Custom:EnableSeasonalCharacters and the SeasonalCharacter bucket)
-    async fn is_seasonal(&self, cid: u32) -> bool {
-        let r = self.rules.i("Custom:EnableSeasonalCharacters");
-        if r <= 0 {
-            return false;
-        }
-        crate::strings::to_int(&self.db.character_bucket(cid, "SeasonalCharacter").await) == r
-    }
-
-    /// Handle_OP_CAuth (Custom:ServerAuthStats): the client proves it is the server's client.
-    fn handle_cauth(&mut self, id: u16, d: &[u8]) {
-        if !self.rules.b("Custom:ServerAuthStats") {
-            return;
-        }
-        // the C++ reads the struct without a size check
-        let Some(mut buf) = pod::read::<AuthResponse_Struct>(d) else {
-            return;
-        };
-        let key = self.rules.i("Custom:ServerAuthKey") as u32;
-        if key == 0 {
-            return;
-        }
-        let kb = key.to_le_bytes();
-        for (i, b) in buf.authHash.iter_mut().enumerate() {
-            *b ^= kb[i % 4] as i8;
-        }
-        let h = &buf.authHash[..8];
-        let decrypted = u64::from_le_bytes(std::array::from_fn(|i| h[i] as u8));
-        if buf.unk != 0 {
-            log!(Debug, "Got HAX VALUE from [{}]", self.name_of(id));
-        }
-        let multiclass = self.rules.b("Custom:MulticlassingEnabled");
-        let Some(c) = self.cl(id) else { return };
-        let bits = if multiclass {
-            c.pp.classes
-        } else {
-            zonedb::player_class_bit(c.pp.class_)
-        };
-        // uint32 * uint16 is a uint32 product, compared with the 64-bit value
-        c.cauthorized = decrypted == bits.wrapping_mul(id as u32) as u64;
-        if c.get_gm() {
-            c.cauthorized = true;
         }
     }
 }

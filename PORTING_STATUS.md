@@ -158,24 +158,42 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   them to this layer is not done.
 
 ### RoF2 packet layer (`crates/eq-rof2`) - not live-tested
-- Ported from the public NMS-Release `common/patches/rof2.cpp` (with `rof2_ops.h`, `rof2_structs.h`,
+- Ported from upstream EQEmu 1d9cb5c `common/patches/rof2.cpp` (with `rof2_ops.h`, `rof2_structs.h`,
   `eq_packet_structs.h`, `emu_oplist.h`, `utils/patches/patch_RoF2.conf`). All 113 ENCODEs and 70 DECODEs,
-  `SerializeItem`, and the slot converters are ported. Struct layouts come from `zone.pdb`: 349 structs, with
-  sizes and 2,803 field offsets checked against an MSVC compile of the public headers.
-- Tested: 3,506 vectors recorded by a C++ oracle (the real rof2.cpp, linked against the server's
-  `common.lib`) match byte for byte; random and truncated input never panics.
+  `SerializeItem`, and the slot converters are ported. Struct layouts come from a header dump (a
+  header-only MSVC program that prints `sizeof`/`offsetof` of upstream's headers; `pdbgen --json`): 364
+  structs with compile-time size and offset asserts, checked against an MSVC compile of the same headers.
+- Upstream changes since the NMS base (585ed3b) that are in: `OP_MercenarySwitch` (opcode 0x1b37; numbered
+  mid-list, so every later emu opcode number moves up by one, which is internal only), the new
+  `OP_MercenaryDataUpdate` size and the one trailing `MercUnk05`, and in `SerializeItem` the evolving block:
+  `instance_id`/`parcel_item_id` carry the evolve unique id except in parcel and merchant packets, and the
+  progress is recomputed (`CalculateEvolveProgression`) from the current amount and the evolving-items
+  cache's `required_amount` (`ItemInstance::evolve_current_amount` / `evolve_required_amount`; progress 0
+  when the id is not cached or the amount is not positive).
+- Tested: 3,646 vectors (2,476 encode, 1,170 decode, 193 opcodes) recorded by a C++ oracle (upstream's real
+  rof2.cpp, linked against upstream's `common.lib` from a scratch build) match byte for byte; random and
+  truncated input never panics. The vectors cover evolving items in every item packet type, with and without
+  a cached `required_amount`, and OP_MercenaryDataUpdate with several mercenaries.
 - Item packets carry `EQ::ItemInstance*` pointers, not bytes. The caller passes an `ItemResolver` in
   `Context` that maps those pointer values to `ItemInstance`s. A Rust world or zone has to supply it.
-- Evolving items: the C++ sends 4 uninitialised stack bytes in `EvolvingItem_Struct`, and the Rust sends
-  zeros. The oracle generates no evolving items, so that path has no vectors.
+- Evolving items: the C++ sends 4 uninitialised stack bytes in `EvolvingItem_Struct` (`unknown005[4]`), and
+  the Rust sends zeros. The oracle compiles rof2.cpp with that one struct zeroed (`harness/patch_rof2.py`).
 - `bool` fields of the emu structs are read and copied as `u8`. The vectors only use 0 and 1 (other values
   are undefined behaviour in the C++).
 - `Context::now` stands in for `time(nullptr)` (OP_TaskDescription). The caller sets it, and the default is 0.
 - An opcode with no `patch_RoF2.conf` line gets wire opcode 0, which is what the C++ stream sends.
 - Not ported: `RoF2::Register` / `Reload` (stream identification and opcode-file reload) and the opcode
   bypass. Those belong to the stream layer that world and zone will need.
-- Server forks: opcodes and handlers that a server fork adds live in that fork's own
-  extension crate, which registers them through `eq_rof2::register`. None of them are in this crate.
+- Extensions: a server fork registers one or more `Extension`s through `eq_rof2::register` (opcode names
+  numbered after the stock ones in registration order, `patch_RoF2.conf` lines, encoders and decoders tried
+  in registration order, `item_fixup`, `say_link_body_size`, `placeable`; `Extension::NONE`), and the
+  `encode_stock`/`decode_stock`/`decode_emu_stock` entry points skip them. `Context::extra_aa` carries the
+  PlayerProfile AA entries beyond the emu struct's 240. Nothing is registered by default; no fork code is in
+  this crate. The extension test registers two.
+- The rest of the workspace still reads the NMS emu layouts and opcodes: world's `charselect_packets`
+  layout test fails (CharacterSelectEntry_Struct 341 vs 338 bytes) until the vanilla world work package, and
+  the NMS-only opcodes (character sets, CAuth) never match without an extension (world and zone look them up
+  by name).
 
 ### world (`crates/world`, `rust-world`) - live-tested 2026-11-29 (RoF2 login, character select, enter world into a C++ zone; with Rust loginserver, eqlaunch, queryserv, ucs and 5 C++ zones). Character creation live-tested too: a RoF2 client created a Human Warrior and entered West Freeport. Delete not live-tested yet
 Ported from the public NMS-Release tree (`origin/main`), including NMS's public world changes
@@ -215,7 +233,7 @@ headers with `tools/check_structs.py`); rule defaults from the public `ruletypes
   delete or rewrite rules this build does not know), auto database updates, the content database,
   `ZoneStateSpawns` purges, legacy (pre-servertalk) peers, log settings.
 - Differences: items for char select and starting items are read from `items` instead of shared
-  memory (no hotfix); the RoF2 opcode table is compiled into eq-rof2 (NMS-Release
+  memory (no hotfix); the RoF2 opcode table is compiled into eq-rof2 (upstream
   `patch_RoF2.conf`) instead of read from `assets/patches/`; starting items with no slot go to the
   first free general slot only (no bag fallback); instance expiry is checked as `start_time +
   duration` here; a second servertalk handshake on a connection is ignored.

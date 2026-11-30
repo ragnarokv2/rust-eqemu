@@ -1,5 +1,5 @@
-//! Structs not present in zone.pdb (only used through `sizeof`, or newer than the PDB), written
-//! by hand, plus cross-checks: generated (PDB) layouts against `sizeof` printed by the C++ oracle
+//! `EvolveXPWindowSendDetails_Struct` (a header the layout dump does not reach), written by hand,
+//! plus cross-checks: generated layouts against `sizeof` printed by the C++ oracle
 //! compiled from the current headers (`consts::*::size`).
 #![allow(non_camel_case_types, non_snake_case)]
 

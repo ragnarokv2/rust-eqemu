@@ -236,6 +236,7 @@ impl Net {
         let ctx = eq_rof2::Context {
             now: crate::unix_now(),
             items,
+            ..Default::default()
         };
         let out = match eq_rof2::encode(&ctx, op, data) {
             Ok(v) => v,

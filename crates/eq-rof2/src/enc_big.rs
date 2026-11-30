@@ -207,7 +207,7 @@ fn set_eq_checksum(b: &mut [u8], len: usize, start: usize) {
 
 // Loops mirror the C++ (server and client sizes can differ; today some ranges are empty).
 #[allow(clippy::needless_range_loop, clippy::reversed_empty_ranges)]
-pub(super) fn player_profile(_: &Context, _op: EmuOp, d: &[u8], o: &mut Out) -> Result<()> {
+pub(super) fn player_profile(ctx: &Context, _op: EmuOp, d: &[u8], o: &mut Out) -> Result<()> {
     type P = emu::PlayerProfile_Struct;
     let e: P = pod::read(d)?;
     let mut w = W::fixed(40000);
@@ -276,7 +276,13 @@ pub(super) fn player_profile(_: &Context, _op: EmuOp, d: &[u8], o: &mut Out) -> 
         w.u32(a.value)?;
         w.u32(a.charges)?;
     }
-    w.skip((rc::MAX_PP_AA_ARRAY - ec::MAX_PP_AA_ARRAY) as usize * 12)?;
+    // entries the emu struct has no room for: the server's extra_aa, else zeros
+    for i in 0..(rc::MAX_PP_AA_ARRAY - ec::MAX_PP_AA_ARRAY) as usize {
+        let a = ctx.extra_aa.get(i).copied().unwrap_or_else(zeroed);
+        w.u32(a.AA)?;
+        w.u32(a.value)?;
+        w.u32(a.charges)?;
+    }
     w.u32(rc::MAX_PP_SKILL)?;
     for v in &{ e.skills }[..rc::MAX_PP_SKILL as usize] {
         w.u32(*v)?;

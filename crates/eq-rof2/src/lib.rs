@@ -1,4 +1,4 @@
-//! Port of EQEmu's RoF2 client patch layer (`common/patches/rof2.cpp` of the NMS-Release tree):
+//! Port of EQEmu's RoF2 client patch layer (`common/patches/rof2.cpp` of upstream EQEmu 1d9cb5c):
 //! translates between the server's internal ("emu") packet structs and the RoF2 client's wire
 //! format.
 //!
@@ -6,15 +6,15 @@
 //!   returns the packets the C++ `RoF2::Strategy` would queue (zero, one or several).
 //! * [`decode`] takes a wire opcode + client bytes and returns the emu opcode + emu struct bytes.
 //!
-//! Byte layouts are the MSVC x64 layouts of the server build (see `structs.rs`, generated from
-//! zone.pdb with compile-time size/offset asserts). Client input is untrusted: decoding never
+//! Byte layouts are the MSVC x64 layouts of upstream's headers (see `structs.rs`, generated from
+//! a layoutdump header dump with compile-time size/offset asserts). Client input is untrusted: decoding never
 //! panics; malformed input returns `Err`.
 //!
-//! A server fork with its own opcodes adds them with [`register`] (an [`Extension`]) instead of
-//! patching this crate.
+//! A server fork with its own opcodes adds them with [`register`] (an [`Extension`]; several are
+//! allowed) instead of patching this crate.
 //!
 //! Generated files (re-run after server header changes; see README.md for the oracle build):
-//! * `structs.rs`: `tools/pdbgen <zone.pdb> src/structs.rs $(cat tools/names.txt)` (names from
+//! * `structs.rs`: `tools/pdbgen --json dump.json src/structs.rs $(cat tools/names.txt)` (names from
 //!   `tools/names.py rof2.cpp`)
 //! * `ops.rs`: `tools/gen_ops.py` (data/emu_oplist.h + mail_oplist.h)
 //! * `consts.rs`: `tools/gen_consts.py`, `harness/build.bat`, `oracle.exe consts > data/consts.txt`,
@@ -37,7 +37,7 @@ pub mod structs_extra;
 #[cfg(not(target_endian = "little"))]
 compile_error!("emu structs are little-endian (MSVC x64 layouts)");
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 pub use item::{ItemInstance, ItemResolver};
 
@@ -102,6 +102,9 @@ pub struct Context<'a> {
     pub now: i64,
     /// Resolves `EQ::ItemInstance*` values carried inside item packets.
     pub items: Option<&'a dyn ItemResolver>,
+    /// Entries `ec::MAX_PP_AA_ARRAY..rc::MAX_PP_AA_ARRAY` of the PlayerProfile AA list, for a
+    /// server whose emu struct holds fewer than RoF2's 300 (stock sends zeros there).
+    pub extra_aa: &'a [structs::emu::AA_Array],
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -161,13 +164,17 @@ impl OpcodeMap {
     }
 }
 
-/// utils/patches/patch_RoF2.conf of the NMS-Release tree (copied into data/), plus the
-/// extension's lines.
+/// utils/patches/patch_RoF2.conf of upstream EQEmu 1d9cb5c (copied into data/), then the
+/// registered extensions' lines in registration order.
 pub fn opcodes() -> &'static OpcodeMap {
     static M: OnceLock<OpcodeMap> = OnceLock::new();
     M.get_or_init(|| {
-        let conf = include_str!("../data/patch_RoF2.conf");
-        OpcodeMap::parse(&format!("{conf}\n{}", extension().map_or("", |e| e.conf)))
+        let mut conf = include_str!("../data/patch_RoF2.conf").to_string();
+        for e in extensions() {
+            conf.push('\n');
+            conf.push_str(e.conf);
+        }
+        OpcodeMap::parse(&conf)
     })
 }
 
@@ -176,56 +183,108 @@ pub type Encoded = Vec<(EmuOp, Vec<u8>)>;
 /// What a decoder hands the server: (emu opcode, emu struct bytes).
 pub type Decoded = (EmuOp, Vec<u8>);
 
-/// Opcodes and handlers a server fork adds on top of the stock rof2.cpp. Default: none.
+/// Opcodes and handlers a server fork adds on top of the stock rof2.cpp. Write
+/// `Extension { names, conf, ..Extension::NONE }` so that new fields do not break you.
 pub struct Extension {
-    /// Extra emu opcode names: `names[i]` is `EmuOp(ops::MAX_EMU_OPCODE + i)`.
+    /// Extra emu opcode names. Across all registered extensions they are numbered after the
+    /// stock ones in registration order: the first name of the first extension is
+    /// `EmuOp(ops::MAX_EMU_OPCODE)`.
     pub names: &'static [&'static str],
     /// patch_RoF2.conf lines for them, read after the stock file.
     pub conf: &'static str,
-    /// Tried before the stock encoders; `None` falls through to them.
+    /// Tried before the stock encoders; `None` falls through to the next extension and then the
+    /// stock encoders.
     pub encode: fn(&Context, EmuOp, &[u8]) -> Option<Result<Encoded>>,
-    /// Tried before the stock decoders; `None` falls through to them.
+    /// Tried before the stock decoders; `None` falls through.
     pub decode: fn(EmuOp, &[u8]) -> Option<Result<Decoded>>,
     /// The `Placeable` flag SerializeItem writes for an item id (stock rof2.cpp: always 0).
+    /// Any extension that says yes wins.
     pub placeable: fn(u32) -> bool,
+    /// Called at the end of the `ItemBodyStruct` fill in SerializeItem (every extension, in
+    /// registration order).
+    pub item_fixup: fn(&ItemInstance, &mut structs::rof2::ItemBodyStruct),
+    /// `SAY_LINK_BODY_SIZE` of the server and of RoF2 (stock: 56). The first extension that sets
+    /// it wins. Both sides use the same value, so say-link conversion stays the identity.
+    pub say_link_body_size: Option<usize>,
 }
 
-static EXT: OnceLock<Option<&'static Extension>> = OnceLock::new();
+impl Extension {
+    /// An extension that does nothing.
+    pub const NONE: Extension = Extension {
+        names: &[],
+        conf: "",
+        encode: |_, _, _| None,
+        decode: |_, _| None,
+        placeable: |_| false,
+        item_fixup: |_, _| {},
+        say_link_body_size: None,
+    };
+}
 
-/// Installs the extension. Call it once, before anything else in this crate: the first
-/// encode, decode or opcode lookup fixes the set (then this returns `Err`).
+static REGISTERED: Mutex<Vec<&'static Extension>> = Mutex::new(Vec::new());
+static FROZEN: OnceLock<Vec<&'static Extension>> = OnceLock::new();
+
+/// Adds an extension. Call it (once per extension) before anything else in this crate: the first
+/// encode, decode or opcode lookup fixes the set, and later calls return `Err`. Registering the
+/// same extension twice is also an error. Opcode numbers follow registration order.
 pub fn register(ext: &'static Extension) -> std::result::Result<(), &'static str> {
-    EXT.set(Some(ext))
-        .map_err(|_| "eq_rof2::register: already registered or already in use")
+    let mut g = REGISTERED.lock().unwrap_or_else(|e| e.into_inner());
+    if FROZEN.get().is_some() {
+        return Err("eq_rof2::register: already in use");
+    }
+    if g.iter().any(|e| std::ptr::eq(*e, ext)) {
+        return Err("eq_rof2::register: already registered");
+    }
+    g.push(ext);
+    Ok(())
 }
 
-/// The registered extension, if any.
-pub fn extension() -> Option<&'static Extension> {
-    *EXT.get_or_init(|| None)
+/// The registered extensions, in registration order. The first call freezes the set.
+pub fn extensions() -> &'static [&'static Extension] {
+    if let Some(v) = FROZEN.get() {
+        return v;
+    }
+    let g = REGISTERED.lock().unwrap_or_else(|e| e.into_inner());
+    FROZEN.get_or_init(|| g.clone())
+}
+
+/// `SAY_LINK_BODY_SIZE` in force (server and RoF2 side alike).
+pub fn say_link_body_size() -> usize {
+    extensions()
+        .iter()
+        .find_map(|e| e.say_link_body_size)
+        .unwrap_or(consts::eq::constants::SAY_LINK_BODY_SIZE as usize)
 }
 
 fn all_names() -> impl Iterator<Item = &'static str> {
     ops::NAMES
         .iter()
         .copied()
-        .chain(extension().map_or(&[][..], |e| e.names).iter().copied())
+        .chain(extensions().iter().flat_map(|e| e.names.iter().copied()))
 }
 
 /// Server -> client. Mirrors `RoF2::Strategy::Encode` (pass-through for untranslated opcodes).
 pub fn encode(ctx: &Context, op: EmuOp, data: &[u8]) -> Result<Vec<Packet>> {
-    let ext = extension().and_then(|e| (e.encode)(ctx, op, data));
-    let out = match ext {
-        Some(r) => r?,
-        None => encode::encode(ctx, op, data)?,
-    };
-    Ok(out
-        .into_iter()
+    match extensions().iter().find_map(|e| (e.encode)(ctx, op, data)) {
+        Some(r) => Ok(packets(r?)),
+        None => encode_stock(ctx, op, data),
+    }
+}
+
+/// [`encode`] without the extensions' encoders (an extension that wraps a stock handler calls
+/// this). Opcode numbers still include the extensions' names.
+pub fn encode_stock(ctx: &Context, op: EmuOp, data: &[u8]) -> Result<Vec<Packet>> {
+    Ok(packets(encode::encode(ctx, op, data)?))
+}
+
+fn packets(out: Encoded) -> Vec<Packet> {
+    out.into_iter()
         .map(|(emu, data)| Packet {
             emu,
             wire: opcodes().emu_to_eq(emu),
             data,
         })
-        .collect())
+        .collect()
 }
 
 /// Client -> server. Maps the wire opcode then runs the decoder; returns the (possibly changed)
@@ -236,9 +295,20 @@ pub fn decode(wire: u16, data: &[u8]) -> Result<(EmuOp, Vec<u8>)> {
 
 /// Like [`decode`] but with the emu opcode already resolved (what `Strategy::Decode` receives).
 pub fn decode_emu(op: EmuOp, data: &[u8]) -> Result<(EmuOp, Vec<u8>)> {
-    extension()
-        .and_then(|e| (e.decode)(op, data))
-        .unwrap_or_else(|| decode::decode(op, data))
+    extensions()
+        .iter()
+        .find_map(|e| (e.decode)(op, data))
+        .unwrap_or_else(|| decode_emu_stock(op, data))
+}
+
+/// [`decode`] without the extensions' decoders.
+pub fn decode_stock(wire: u16, data: &[u8]) -> Result<(EmuOp, Vec<u8>)> {
+    decode_emu_stock(opcodes().eq_to_emu(wire), data)
+}
+
+/// [`decode_emu`] without the extensions' decoders.
+pub fn decode_emu_stock(op: EmuOp, data: &[u8]) -> Result<(EmuOp, Vec<u8>)> {
+    decode::decode(op, data)
 }
 
 /// Whether rof2.cpp has a translator for this opcode (otherwise it passes through unchanged).

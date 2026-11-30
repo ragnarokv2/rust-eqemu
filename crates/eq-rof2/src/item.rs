@@ -30,7 +30,11 @@ pub struct ItemInstance {
     pub recast_timestamp: u32,
     pub evolve_unique_id: u64,
     pub evolve_final_item_id: u32,
-    pub evolve_progression: f64,
+    /// `GetEvolveCurrentAmount()`
+    pub evolve_current_amount: u64,
+    /// `required_amount` of this item id in `EvolvingItemsManager`'s cache (0 when the id is not
+    /// cached). SerializeItem derives the progress from it, as `CalculateEvolveProgression()` does.
+    pub evolve_required_amount: i64,
     pub evolve_activated: bool,
     /// `m_contents` (bag slot -> item)
     pub contents: BTreeMap<u8, ItemInstance>,
@@ -54,9 +58,18 @@ impl ItemInstance {
             recast_timestamp: 0,
             evolve_unique_id: 0,
             evolve_final_item_id: 0,
-            evolve_progression: 0.0,
+            evolve_current_amount: 0,
+            evolve_required_amount: 0,
             evolve_activated: false,
             contents: BTreeMap::new(),
+        }
+    }
+    /// `EvolvingItemsManager::CalculateProgression(current_amount, item_id)`
+    fn evolve_progression(&self) -> f64 {
+        if self.evolve_required_amount > 0 {
+            self.evolve_current_amount as f64 / self.evolve_required_amount as f64 * 100.0
+        } else {
+            0.0
         }
     }
     fn stackable(&self) -> bool {
@@ -101,6 +114,7 @@ fn calc_material_from_slot(slot: i16) -> u8 {
 pub const ITEM_PACKET_LOOT: i32 = ec::ItemPacketLoot;
 pub const ITEM_PACKET_PARCEL: i32 = ec::ItemPacketParcel;
 pub const ITEM_PACKET_INVALID: i32 = ec::ItemPacketInvalid;
+pub const ITEM_PACKET_MERCHANT: i32 = ec::ItemPacketMerchant;
 
 fn cstr(w: &mut W, a: &[i8]) -> Result<()> {
     w.bytes(field_str(chars(a)))?;
@@ -161,7 +175,10 @@ pub fn serialize_item(
     } else {
         0
     };
-    if item.EvolvingItem != 0 {
+    if item.EvolvingItem != 0
+        && packet_type != ITEM_PACKET_PARCEL
+        && packet_type != ITEM_PACKET_MERCHANT
+    {
         hdr.instance_id = inst.evolve_unique_id as u32;
         hdr.parcel_item_id = (inst.evolve_unique_id >> 32) as u32;
     }
@@ -181,7 +198,7 @@ pub fn serialize_item(
         let mut evo: rof2::EvolvingItem_Struct = zeroed();
         evo.final_item_id = inst.evolve_final_item_id;
         evo.evolve_level = item.EvolvingLevel as i32;
-        evo.progress = inst.evolve_progression;
+        evo.progress = inst.evolve_progression();
         evo.activated = inst.evolve_activated as u8;
         evo.evolve_max_level = item.EvolvingMax as i32;
         // unknown005[4] is uninitialised stack in the C++; we send zeros
@@ -242,8 +259,8 @@ pub fn serialize_item(
     ibs.mana_regen = item.ManaRegen;
     ibs.end_regen = item.EnduranceRegen;
     ibs.Classes = item.Classes;
-    ibs.Races = 65535;
-    ibs.Deity = 0;
+    ibs.Races = item.Races;
+    ibs.Deity = item.Deity;
     ibs.SkillModValue = item.SkillModValue;
     ibs.SkillModMax = item.SkillModMax;
     ibs.SkillModType = item.SkillModType as i8 as i32;
@@ -290,6 +307,9 @@ pub fn serialize_item(
     ibs.FactionMod3 = item.FactionMod3 as u32;
     ibs.FactionAmt4 = item.FactionAmt4;
     ibs.FactionMod4 = item.FactionMod4 as u32;
+    for e in crate::extensions() {
+        (e.item_fixup)(inst, &mut ibs);
+    }
     w.bytes(pod::bytes(&ibs))?;
     cstr(w, &item.CharmFile)?;
 
@@ -430,7 +450,7 @@ pub fn serialize_item(
     iq.SpellDmg = item.SpellDmg;
     iq.Clairvoyance = item.Clairvoyance as i32;
     iq.SubType = item.SubType;
-    iq.Placeable = crate::extension().is_some_and(|e| (e.placeable)(item.ID)) as u8; // rof2.cpp sends 0
+    iq.Placeable = crate::extensions().iter().any(|e| (e.placeable)(item.ID)) as u8; // rof2.cpp sends 0
     iq.unknown28 = 0xFFFF_FFFF;
     iq.unknown29 = if packet_type == ITEM_PACKET_INVALID {
         0xFF

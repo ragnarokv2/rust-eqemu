@@ -10,6 +10,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use eq_rof2::{EmuOp, ops as op};
+
+/// An opcode only an eq-rof2 extension defines (a fork's); never matches when none is registered.
+fn nms_op(name: &str) -> EmuOp {
+    EmuOp::from_name(name).unwrap_or(EmuOp(u16::MAX))
+}
 use eq_stream::{Connection, Status as NetStatus};
 use tokio::net::UdpSocket;
 
@@ -355,6 +360,7 @@ impl World {
         let ctx = eq_rof2::Context {
             now: eq_db_repos::now(),
             items: None,
+            ..Default::default()
         };
         for c in self.clients.iter_mut() {
             let Some(p) = net.peers.get_mut(&c.addr) else {
@@ -556,10 +562,14 @@ impl World {
                 self.queue(id, op::OP_ZoneChange, d);
                 true
             }
-            op::OP_CharacterSetRequest => self.handle_set_request(id, &d).await,
-            op::OP_CharacterSetCreateRequest => self.handle_set_create(id, &d).await,
-            op::OP_CharacterSetMoveRequest => self.handle_set_move(id, &d).await,
-            op::OP_CharacterSetUnlockRequest => self.handle_set_unlock(id, &d).await,
+            o if o == nms_op("OP_CharacterSetRequest") => self.handle_set_request(id, &d).await,
+            o if o == nms_op("OP_CharacterSetCreateRequest") => {
+                self.handle_set_create(id, &d).await
+            }
+            o if o == nms_op("OP_CharacterSetMoveRequest") => self.handle_set_move(id, &d).await,
+            o if o == nms_op("OP_CharacterSetUnlockRequest") => {
+                self.handle_set_unlock(id, &d).await
+            }
             _ => true,
         }
     }
@@ -814,7 +824,7 @@ impl World {
         if let Some(c) = self.client_mut(id) {
             c.sets = sets;
         }
-        self.queue(id, op::OP_SendCharacterSets, info);
+        self.queue(id, nms_op("OP_SendCharacterSets"), info);
         let p = self.char_select_info(&chars).await;
         self.queue(id, op::OP_SendCharInfo, p);
     }
@@ -1390,7 +1400,7 @@ impl World {
         if let Some(c) = self.client_mut(id) {
             c.sets = s;
         }
-        self.queue(id, op::OP_SendCharacterSets, info);
+        self.queue(id, nms_op("OP_SendCharacterSets"), info);
     }
 
     async fn handle_set_request(&mut self, id: u64, d: &[u8]) -> bool {

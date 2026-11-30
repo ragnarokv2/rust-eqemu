@@ -21,5 +21,5 @@ pub use bot::{Bot, BotError, CharSpec, Config, Events};
 pub use model::{Event, Model};
 pub use soak::{
     AfterCreate, MemSample, MultiBotRunner, ServerLogCollector, SoakConfig, SoakReport, StepKind,
-    StepLatency,
+    StepLatency, TimingRow, ZoneTiming,
 };

@@ -119,6 +119,15 @@ impl Net {
         gone
     }
 
+    /// The largest `Connection::backlog` over the peers.
+    pub fn backlog_max(&self) -> usize {
+        self.peers
+            .values()
+            .map(|p| p.conn.backlog())
+            .max()
+            .unwrap_or(0)
+    }
+
     pub fn flush(&mut self) {
         for (addr, p) in self.peers.iter_mut() {
             for d in p.conn.outgoing.drain(..) {

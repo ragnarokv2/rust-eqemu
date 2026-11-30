@@ -136,6 +136,27 @@ pub struct SoakReport {
     /// What the server really did, counted from its packets (kills seen, items looted, ...).
     #[serde(default)]
     pub outcomes: BTreeMap<String, u64>,
+    /// Timing of each zone process's main loop (filled in by the test).
+    #[serde(default)]
+    pub zone_timing: Vec<ZoneTiming>,
+}
+
+/// The main-loop timing of one zone process.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ZoneTiming {
+    pub zone: String,
+    pub rows: Vec<TimingRow>,
+}
+
+/// One measured series: samples, p50, p95 and max in `unit` (us or n).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TimingRow {
+    pub name: String,
+    pub unit: String,
+    pub n: usize,
+    pub p50: u32,
+    pub p95: u32,
+    pub max: u32,
 }
 
 /// One memory sample of the soak process.
@@ -207,6 +228,36 @@ impl SoakReport {
             );
             for (k, v) in &self.outcomes {
                 md.push_str(&format!("| {k} | {v} |\n"));
+            }
+            md.push('\n');
+        }
+
+        for z in &self.zone_timing {
+            md.push_str(&format!(
+                "## Zone main loop: {}
+
+| series | samples | p50 | p95 | max |
+|---|---|---|---|---|
+",
+                z.zone
+            ));
+            for r in &z.rows {
+                let f = |v: u32| {
+                    if r.unit == "us" {
+                        format!("{:.2} ms", f64::from(v) / 1000.0)
+                    } else {
+                        v.to_string()
+                    }
+                };
+                md.push_str(&format!(
+                    "| {} | {} | {} | {} | {} |
+",
+                    r.name,
+                    r.n,
+                    f(r.p50),
+                    f(r.p95),
+                    f(r.max)
+                ));
             }
             md.push('\n');
         }
@@ -565,6 +616,7 @@ impl MultiBotRunner {
             findings,
             memory: Vec::new(),
             outcomes: self.metrics.outcomes.lock().unwrap().clone(),
+            zone_timing: Vec::new(),
         }
     }
 }

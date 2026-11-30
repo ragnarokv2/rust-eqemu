@@ -168,6 +168,14 @@ pub struct Connection {
 }
 
 impl Connection {
+    /// Packets not yet done with: sent and unacknowledged, buffered for the next datagram, and
+    /// received but not read by the application (for load measurements).
+    pub fn backlog(&self) -> usize {
+        self.streams.iter().map(|s| s.sent.len()).sum::<usize>()
+            + self.buffered.len()
+            + self.incoming.len()
+    }
+
     fn blank(now: Instant, opts: Opts) -> Self {
         Connection {
             opts,

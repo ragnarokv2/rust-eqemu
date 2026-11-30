@@ -760,6 +760,7 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
     let world_task = tokio::spawn(world::run(w, rx));
     wait_for(&mut lrx, "world registered", 20).await;
 
+    let mut zone_stats = Vec::new();
     // 3. Two dynamic zone servers (Server 1 for start zone, Server 2 for neighbour zone)
     for i in 1..=2 {
         let zcfg = rust_zone::config::Config {
@@ -783,6 +784,14 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
         s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
         s.rules.set("Zone:ClientLinkdeadMS", "0");
         s.rules.set("Character:EnableHackedFastCampForGM", "true");
+        let st = Arc::new(std::sync::Mutex::new(
+            rust_zone::loop_stats::LoopStats::default(),
+        ));
+        s.loop_stats = Some(st.clone());
+        zone_stats.push((
+            format!("zone {i} ({})", if i == 1 { "start" } else { "neighbour" }),
+            st,
+        ));
         assert!(s.startup().await, "zone {i} startup");
 
         let lc_z = log_collector.clone();
@@ -840,6 +849,26 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
     let mut report = runner.run().await;
     sampler.abort();
     report.memory = samples.lock().unwrap().clone();
+    report.zone_timing = zone_stats
+        .iter()
+        .map(|(name, st)| eq_bot::ZoneTiming {
+            zone: name.clone(),
+            rows: st
+                .lock()
+                .unwrap()
+                .rows()
+                .into_iter()
+                .map(|(n, unit, (count, p50, p95, max))| eq_bot::TimingRow {
+                    name: n.into(),
+                    unit: unit.into(),
+                    n: count,
+                    p50,
+                    p95,
+                    max,
+                })
+                .collect(),
+        })
+        .collect();
 
     // Save report to C:\eqdev\uat\results\
     let out_dir = PathBuf::from(r"C:\eqdev\uat\results");

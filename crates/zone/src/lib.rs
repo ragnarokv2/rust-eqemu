@@ -59,6 +59,7 @@ mod itest_npcs;
 mod itest_quests;
 #[cfg(test)]
 mod itest_tradeskills;
+pub mod loop_stats;
 pub mod loot;
 pub mod merchant;
 pub mod mob;
@@ -199,6 +200,8 @@ pub struct Server {
     pub gm_commands: gmcmd::Commands,
     pub udp_tx: Sender<(std::net::SocketAddr, Vec<u8>)>,
     pub udp_rx: Option<Receiver<(std::net::SocketAddr, Vec<u8>)>>,
+    /// timing of `serve`'s arms, for the soak report (None = off)
+    pub loop_stats: Option<std::sync::Arc<std::sync::Mutex<loop_stats::LoopStats>>>,
     /// item data, the item serial numbers (inventory.rs)
     pub items: inventory::Items,
     /// EntityList's NPCs
@@ -258,6 +261,7 @@ impl Server {
             gm_commands: Default::default(),
             udp_tx,
             udp_rx: Some(udp_rx),
+            loop_stats: None,
             items: inventory::Items::default(),
             npcs: zone_npcs::NpcList::default(),
             merchants: merchant::Merchants::default(),
@@ -639,25 +643,58 @@ pub async fn serve(
     let Some(mut udp_rx) = s.udp_rx.take() else {
         return 1;
     };
+    let stats = s.loop_stats.clone();
     while s.running {
         tokio::select! {
-            _ = tick.tick() => {
+            due = tick.tick() => {
+                let (t0, c0) = (Instant::now(), loop_stats::thread_cpu());
                 timer::set_current_time(start);
+                if let Some(st) = &stats {
+                    let mut st = st.lock().unwrap();
+                    let lag = t0.saturating_duration_since(due.into_std());
+                    st.tick_lag_us.push(lag.as_micros() as u32);
+                    let n = std::mem::take(&mut st.udp_since_tick);
+                    st.udp_per_tick.push(n);
+                    st.udp_queue.push(udp_rx.len() as u32);
+                    st.client_backlog_max.push(s.net.as_ref().map_or(0, |n| n.backlog_max()) as u32);
+                    st.clients.push(s.numclients);
+                }
                 s.process().await;
+                if let Some(st) = &stats {
+                    let mut st = st.lock().unwrap();
+                    st.tick_wall_us.push(t0.elapsed().as_micros() as u32);
+                    st.tick_cpu_us.push((loop_stats::thread_cpu() - c0).as_micros() as u32);
+                }
             }
             _ = stream_tick.tick() => {
+                let t0 = Instant::now();
                 if let Some(n) = s.net.as_mut() {
                     n.tick();
                 }
+                if let Some(st) = &stats {
+                    st.lock().unwrap().stream_wall_us.push(t0.elapsed().as_micros() as u32);
+                }
             }
             Some((a, d)) = udp_rx.recv() => {
+                let t0 = Instant::now();
                 if let Some(n) = s.net.as_mut() {
                     n.on_udp(a, &d);
                 }
+                if let Some(st) = &stats {
+                    let mut st = st.lock().unwrap();
+                    st.udp_since_tick += 1;
+                    st.udp_wall_us.push(t0.elapsed().as_micros() as u32);
+                }
             }
             Some((name, e)) = rx.recv() => {
+                let (t0, c0) = (Instant::now(), loop_stats::thread_cpu());
                 s.on_link_event(name, e);
                 s.run_deferred().await;
+                if let Some(st) = &stats {
+                    let mut st = st.lock().unwrap();
+                    st.link_wall_us.push(t0.elapsed().as_micros() as u32);
+                    st.link_cpu_us.push((loop_stats::thread_cpu() - c0).as_micros() as u32);
+                }
             }
             _ = tokio::signal::ctrl_c() => {
                 log!(Info, "Recieved signal: [2]");

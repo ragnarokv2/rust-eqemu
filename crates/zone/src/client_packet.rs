@@ -190,6 +190,15 @@ impl Server {
             OP_Camp => self.handle_camp(id).await,
             OP_Logout => {
                 log!(Debug, "[{}] sent a logout packet", self.name_of(id));
+                // the client goes to character select on the reply and world reads the rows there:
+                // the C++ has saved by then (synchronously), so the queued saves are written first
+                self.client_save(id, 0).await;
+                if let Some(cid) = self.cl(id).map(|c| c.character_id) {
+                    self.writer
+                        .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
+                        .await;
+                    self.writer.flush(cid).await;
+                }
                 if let Some(c) = self.cl(id) {
                     c.send_logout_packets();
                     c.queue(OP_LogoutReply, vec![]);

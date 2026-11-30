@@ -1236,24 +1236,13 @@ impl BotWorker {
         let mut ev = bot.events();
         bot.guild_say(&msg);
         self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-        // shortcut: the zone does not port guilds yet (PORTING_STATUS.md), so the answer today is
-        // the "not in a guild" string; an echo is the answer once they are ported.
-        let r = ev
-            .wait_for(
-                |e| match e {
-                    Event::Message(_) => true,
-                    Event::Chat(c) => c.channel == 0 && c.text == msg,
-                    _ => false,
-                },
-                Duration::from_secs(3),
-            )
-            .await
-            .map_err(|e| format!("guild chat got no answer: {e}"))?;
-        self.out(if matches!(r, Event::Chat(_)) {
-            "guild_chat_echoed"
-        } else {
-            "guild_chat_refused_not_ported"
-        });
+        ev.wait_for(
+            |e| matches!(e, Event::Chat(c) if c.channel == 0 && c.text == msg),
+            Duration::from_secs(3),
+        )
+        .await
+        .map_err(|e| format!("guild chat not echoed: {e}"))?;
+        self.out("guild_chat_echoed");
         Ok(())
     }
 

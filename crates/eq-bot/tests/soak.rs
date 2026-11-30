@@ -433,7 +433,14 @@ async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
     let _ = c
         .query_drop(format!(
             "INSERT INTO {prefix}guilds (id, name, leader, minstatus, motd, tribute, motd_setter, channel, url, favor) VALUES \
-             (1900001, 'Soak Guild', 0, 0, '', 0, '', '', '', 0)"
+             (9001, 'Soak Guild', 0, 0, '', 0, '', '', '', 0)"
+        ))
+        .await;
+    // guild ids from 50000 up are ignored by the guild loader, a member needs a rank from 1 to 8
+    // and the guild needs permission rows (perm 19: see guild chat, 20: speak in it)
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {prefix}guild_permissions (perm_id, guild_id, permission) VALUES (19, 9001, 255), (20, 9001, 255)"
         ))
         .await;
     let _ = c
@@ -551,7 +558,7 @@ fn after_create_hook(pool: mysql_async::Pool, prefix: String) -> eq_bot::soak::A
             let buff = eq_bot::soak::SOAK_BUFF_SPELL_ID;
             let q = [
                 format!(
-                    "INSERT IGNORE INTO {prefix}guild_members (char_id, guild_id, `rank`, tribute_enable, total_tribute, last_tribute, banker, public_note, alt, online) VALUES ({cid}, 1900001, 0, 0, 0, 0, 0, '', 0, 0)"
+                    "INSERT IGNORE INTO {prefix}guild_members (char_id, guild_id, `rank`, tribute_enable, total_tribute, last_tribute, banker, public_note, alt, online) VALUES ({cid}, 9001, 8, 0, 0, 0, 0, '', 0, 0)"
                 ),
                 format!(
                     "INSERT IGNORE INTO {prefix}character_spells (id, slot_id, spell_id) VALUES ({cid}, 0, 1), ({cid}, 1, {pet}), ({cid}, 2, {buff})"

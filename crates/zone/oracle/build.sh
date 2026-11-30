@@ -4,7 +4,8 @@
 #
 #   build.sh <EQEmu source root> <glm include dir> <fmt include dir> [build dir]
 #
-# <EQEmu source root>: a clone of github.com/EQEmu/EQEmu (the vectors were made from main 1d9cb5c).
+# <EQEmu source root>: a clone of github.com/EQEmu/EQEmu at commit 1d9cb5c7 (vanilla upstream main, 2026-11-17;
+# no fork sources). Verified 2026: dep dirs may all be upstream's vcpkg include dir (<build>/vcpkg_installed/x64-windows/include).
 # Whole files compiled: zone/spawngroup.cpp, zone/mob_movement_manager.cpp, zone/position.cpp.
 # Functions extracted verbatim (awk, from the signature line to the closing brace) into the
 # oracle translation units: entity.cpp (LimitCheckType, LimitCheckGroup, MakeNameUnique,

@@ -1,7 +1,10 @@
 @echo off
 rem SPDX-License-Identifier: GPL-3.0-or-later
 rem Builds the item/inventory oracle from the REAL upstream EQEmu sources (no prebuilt common.lib).
-rem   EQEMU_CPP_DIR  upstream EQEmu tree (required; ported from commit 1d9cb5c)
+rem   EQEMU_CPP_DIR  upstream EQEmu tree (required; github.com/EQEmu/EQEmu at commit 1d9cb5c7, the vanilla commit this crate is
+rem                  ported from; tests/vectors/inventory.txt was regenerated from it and reproduced byte for byte).
+rem                  Header-only deps can be taken from upstream's vcpkg install: set FMT_DIR and CEREAL_DIR both to
+rem                  <build>cpkg_installedd-windows (UPSTREAM_BUILD.md, private repo).
 rem   FMT_DIR        fmt source tree (header-only use; default: build\deps\fmt-11.0.2, downloaded with curl)
 rem   CEREAL_DIR     cereal source tree (header-only; default: build\deps\cereal-1.3.2, downloaded with curl)
 setlocal

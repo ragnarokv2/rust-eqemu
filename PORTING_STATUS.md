@@ -796,7 +796,7 @@ byte-identical; 400 FixHeading pairs); `waypoints.txt` - functions extracted ver
 waypoints.cpp, entity.cpp, eqtime.cpp, spawn2.cpp and strings.cpp (3,891 CalculateNewWaypoint,
 600 SetWaypointPause, 1,363 AssignWaypoints, 1,500 Spawn2 timer, 800 MakeNameUnique, 1,500
 EQTime cases; the C++ inputs that hang or read out of bounds are not generated): 14,659
-vectors in all. The movement oracle runs without a map (FixZ is then a no-op in the C++).
+vectors in all. The movement oracle runs without a map (FixZ is then a no-op in the C++). Re-verified against upstream 1d9cb5c7 (2026-11): the NPC oracles (`oracle/build.sh`) and the item oracle (`harness/items`) were rebuilt from the upstream checkout and reproduced the committed vectors byte for byte (no diffs).
 Integration (`itest_npcs.rs`, with `EQEMU_SERVER_DIR`): felwitheb (zone 62) from
 `zz_rustnpcs_*` copies of its spawn2/spawngroup/spawnentry/npc_types/grid rows, a fake world
 and a fake RoF2 client: the client gets the NPCs in OP_ZoneSpawns with MakeNameUnique names; a

@@ -207,6 +207,7 @@ headers with `tools/check_structs.py`); rule defaults from the public `ruletypes
   `zz_rustworld_*` copies).
 
 ### zone core (`crates/zone`, `rust-zone`) - not live-tested
+- Live-tested 2026-11-29: a RoF2 client went from a C++ zone into rust-zone (static qeynos2) through rust-world, walked, chatted (say, the UCS channel joins) and camped; character_data saved zone 2 and the camp position, and the currency row was unchanged. With rust-login, rust-world, rust-ucs, rust-queryserv and C++ zones alongside.
 Ported from `NMS-Release origin/main` (public tree). What each C++ function became:
 
 - **zone/main.cpp**: argument handling (`zone[:port] [launcher [instance]]`, `dynamic_*` = sleep),

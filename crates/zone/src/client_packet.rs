@@ -2018,8 +2018,10 @@ mod guild_create_tests {
     #[tokio::test]
     async fn a_guild_invite_cannot_grant_a_higher_rank_than_the_inviters() {
         let (mut s, officer) = setup();
-        let mut g = crate::guilds::Guild::default();
-        g.id = 1;
+        let g = crate::guilds::Guild {
+            id: 1,
+            ..Default::default()
+        };
         s.guilds.guilds.insert(1, g);
         {
             let c = s.entity.clients.get_mut(&officer).unwrap();

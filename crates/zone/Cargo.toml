@@ -14,6 +14,9 @@ path = "src/lib.rs"
 name = "rust-zone"
 path = "src/main.rs"
 
+[features]
+test-support = []
+
 [dependencies]
 eq-servertalk = { path = "../eq-servertalk" }
 eq-rof2 = { path = "../eq-rof2" }

@@ -676,27 +676,44 @@ impl Server {
             }
             return;
         };
-        // not within range: still handled (client controlled doors need it to reset linked doors)
-        self.door_click(id, did, 0).await;
+        // Range:MaxDistanceToClickDoors, NoZ. Out of range the click is still handled (client
+        // controlled doors need it to reset linked doors), but it runs no scripts and a door
+        // that sends the player elsewhere ignores it (upstream lets it teleport from anywhere)
+        let within = match (self.entity.doors.get(&did), self.entity.clients.get(&id)) {
+            (Some(d), Some(c)) => {
+                let (dx, dy) = (c.position[0] - d.row.pos_x, c.position[1] - d.row.pos_y);
+                (dx * dx + dy * dy).sqrt() < self.rules.i("Range:MaxDistanceToClickDoors") as f32
+            }
+            _ => false,
+        };
+        self.door_click(id, did, 0, within).await;
     }
 
     /// Doors::HandleClick
-    async fn door_click(&mut self, sender: u16, did: u16, trigger: u8) {
+    async fn door_click(&mut self, sender: u16, did: u16, trigger: u8, within: bool) {
         let Some(door) = self.entity.doors.get(&did) else {
             return;
         };
         // EVENT_CLICK_DOOR (data: the door id)
         let door_no = door.door_id;
-        self.quest_event_player_with(
-            crate::quest::Event::ClickDoor,
-            sender,
-            &door_no.to_string(),
-            None,
-            Some(crate::quest::EntRef {
-                id: u32::from(door_no),
-                kind: crate::quest::EntKind::Null,
-            }),
-        );
+        if !within && door.has_dest {
+            return;
+        }
+        // scripts only hear of clicks in range, and a script that handles the click ends it
+        if within
+            && self.quest_event_player_with(
+                crate::quest::Event::ClickDoor,
+                sender,
+                &door_no.to_string(),
+                None,
+                Some(crate::quest::EntRef {
+                    id: u32::from(door_no),
+                    kind: crate::quest::EntKind::Null,
+                }),
+            ) != 0
+        {
+            return;
+        }
         let Some(door) = self.entity.doors.get(&did) else {
             return;
         };
@@ -872,7 +889,7 @@ impl Server {
                     if let Some(d) = self.entity.doors.get_mut(&did) {
                         d.triggered = true;
                     }
-                    Box::pin(self.door_click(sender, lid, t)).await;
+                    Box::pin(self.door_click(sender, lid, t, true)).await;
                 }
                 _ => {
                     if let Some(d) = self.entity.doors.get_mut(&did) {
@@ -1281,6 +1298,25 @@ mod tests {
         s.entity.clients.get_mut(&id).unwrap().pp.gm = 1;
         s.handle_click_door(id, &click(7)).await;
         assert_eq!(sent(&mut s, id, OP_MoveDoor), vec![vec![7, OPEN_DOOR]]);
+    }
+
+    /// F-DOOR-1: a teleport door does nothing for a client that is not next to it.
+    #[tokio::test]
+    async fn a_teleport_door_ignores_a_click_from_afar() {
+        let (mut s, id) = zone_server();
+        s.add_door(Door::new(row(|r| {
+            r.opentype = 57;
+            r.dest_zone = "qeynos2".into();
+            r.pos_x = 5000.0;
+            (r.dest_x, r.dest_y, r.dest_z) = (10.0, 20.0, 30.0);
+        })));
+        s.handle_click_door(id, &click(7)).await;
+        assert!(sent(&mut s, id, OP_RequestClientZoneChange).is_empty());
+        assert!(sent(&mut s, id, OP_MoveDoor).is_empty());
+        // next to it the same click works
+        s.entity.clients.get_mut(&id).unwrap().position = [4990.0, 0.0, 0.0, 0.0];
+        s.handle_click_door(id, &click(7)).await;
+        assert_eq!(sent(&mut s, id, OP_RequestClientZoneChange).len(), 1);
     }
 
     #[tokio::test]

@@ -86,7 +86,11 @@ impl DbWriter {
                 let (db, pending) = (self.db.clone(), self.pending.clone());
                 tokio::spawn(async move {
                     while let Some((cid, job)) = rx.recv().await {
-                        job(db.clone()).await;
+                        // a panicking job must not end the shard: its character's later jobs and
+                        // every flush() would wait forever
+                        if let Err(e) = tokio::spawn(job(db.clone())).await {
+                            crate::log!(Error, "write-behind job of character {cid} failed: {e}");
+                        }
                         {
                             let mut c = pending.counts.lock().unwrap_or_else(|e| e.into_inner());
                             if let Some(e) = c.get_mut(&cid) {
@@ -190,6 +194,27 @@ mod tests {
         assert_eq!(w.queued(), 0);
         // nothing pending for another character: flush returns at once
         w.flush(8).await;
+    }
+
+    #[tokio::test]
+    async fn a_panicking_job_does_not_stop_the_shard_or_hang_flush() {
+        let w = DbWriter::new(Db::none());
+        let ran = Arc::new(AtomicU32::new(0));
+        // characters 3 and 7 share a shard (id % 4)
+        w.submit(3, |_| async { panic!("bad row") }).await;
+        let r = ran.clone();
+        w.submit(7, move |_| async move {
+            r.fetch_add(1, Ordering::SeqCst);
+        })
+        .await;
+        tokio::time::timeout(std::time::Duration::from_secs(5), w.flush(3))
+            .await
+            .expect("flush of the panicking character returns");
+        tokio::time::timeout(std::time::Duration::from_secs(5), w.flush_all())
+            .await
+            .expect("flush_all returns");
+        assert_eq!(ran.load(Ordering::SeqCst), 1);
+        assert_eq!(w.queued(), 0);
     }
 
     #[tokio::test]

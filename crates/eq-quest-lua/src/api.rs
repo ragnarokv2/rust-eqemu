@@ -572,7 +572,10 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         }
         Ok(())
     });
-    for (name, enable) in [("enable_proximity_say", true), ("disable_proximity_say", false)] {
+    for (name, enable) in [
+        ("enable_proximity_say", true),
+        ("disable_proximity_say", false),
+    ] {
         let i = inner.clone();
         eq.set(
             name,

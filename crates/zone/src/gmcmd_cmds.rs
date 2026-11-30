@@ -1701,7 +1701,10 @@ impl Server {
             min_level = min_level.min(rule_max);
         }
         if max_level < 1 || min_level < 1 {
-            self.gm_msg(id, "Maximum Level and Minimum Level must be greater than 0.");
+            self.gm_msg(
+                id,
+                "Maximum Level and Minimum Level must be greater than 0.",
+            );
             return;
         }
         if min_level > max_level {

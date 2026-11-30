@@ -128,7 +128,10 @@ async fn run_full(db: Db, id: u32, name: String, account: u32) {
     client.send(ops::OP_ShopPlayerBuy, eq_rof2::pod::bytes(&buy));
     client.send(ops::OP_ShopEnd, &[]);
     let (skipped, _) = client.wait_for(ops::OP_ShopEndConfirm).await;
-    assert!(!skipped.contains(&ops::OP_ShopPlayerBuy), "refused, no buy reply");
+    assert!(
+        !skipped.contains(&ops::OP_ShopPlayerBuy),
+        "refused, no buy reply"
+    );
     let currency = db.t("character_currency");
     let (plat,): (u32,) = conn
         .query_first(format!("SELECT platinum FROM {currency} WHERE id = {id}"))

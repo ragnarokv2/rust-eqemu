@@ -1078,7 +1078,57 @@ function event_proximity_say(e) e.self:Say("heard " .. e.message) end"#,
             HostAction::ProximitySay { enable: true },
         ]
     );
-    q.event_npc(Event::ProximitySay, NPC, Some(EntRef::client(CLIENT)), "hail", 0, &[]);
+    q.event_npc(
+        Event::ProximitySay,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "hail",
+        0,
+        &[],
+    );
     assert_eq!(host.calls(), vec!["say 7 heard hail None"]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+}
+
+#[test]
+fn paused_timers_keep_their_remaining_time() {
+    let (q, host, _d) = setup(
+        r#"function event_spawn(e)
+  eq.set_timer("t", 1000)
+end
+function event_say(e)
+  if e.message == "pause" then eq.pause_timer("t") end
+  if e.message == "resume" then eq.resume_timer("t") end
+  e.self:Say(tostring(eq.is_paused_timer("t")))
+end
+function event_timer(e) e.self:Say("tick " .. e.timer) end"#,
+    );
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    host.now.set(400);
+    q.event_npc(
+        Event::Say,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "pause",
+        0,
+        &[],
+    );
+    host.now.set(5000);
+    q.process_timers();
+    assert_eq!(host.calls(), vec!["say 7 true None"]);
+    q.event_npc(
+        Event::Say,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "resume",
+        0,
+        &[],
+    );
+    host.now.set(5500);
+    q.process_timers();
+    assert_eq!(host.calls().len(), 2, "600 ms were left, not due yet");
+    host.now.set(5600);
+    q.process_timers();
+    assert_eq!(host.calls().last().unwrap(), "say 7 tick t None");
     assert!(q.errors().is_empty(), "{:?}", q.errors());
 }

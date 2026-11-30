@@ -142,7 +142,6 @@ impl Server {
 mod tests {
     use std::sync::Arc;
 
-    use super::*;
     use crate::npc::Npc;
     use crate::npc_types::NpcType;
     use crate::quest::HostAction;
@@ -150,8 +149,10 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn script_actions_set_and_clear_the_box_and_the_npc_flags() {
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
-        let mut t = NpcType::default();
-        t.npc_id = 77;
+        let t = NpcType {
+            npc_id: 77,
+            ..Default::default()
+        };
         let id = s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None));
         s.quest_do(HostAction::SetProximity {
             npc: u32::from(id),
@@ -177,7 +178,10 @@ mod tests {
             value: "9".into(),
         })
         .await;
-        assert_eq!(s.quest_prox.npc_vars[&(id, "modify_stat_ac".to_string())], "9");
+        assert_eq!(
+            s.quest_prox.npc_vars[&(id, "modify_stat_ac".to_string())],
+            "9"
+        );
         s.quest_set_anim(77, 1);
         assert_eq!(s.entity.npcs[&id].appearance, 1);
         s.quest_set_anim(77, 9); // out of range: ignored

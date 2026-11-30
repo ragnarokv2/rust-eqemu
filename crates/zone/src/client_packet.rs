@@ -28,7 +28,10 @@ impl Server {
     /// EVENT_UNHANDLED_OPCODE; its PacketClientServer category is off by default, so this uses
     /// Info to reach a default log), counted for the summary at shutdown.
     fn note_unhandled_opcode(&mut self, op: EmuOp, len: usize, connecting: bool) {
-        let n = self.unhandled_opcodes.entry(op.name().to_string()).or_insert(0);
+        let n = self
+            .unhandled_opcodes
+            .entry(op.name().to_string())
+            .or_insert(0);
         *n += 1;
         if *n == 1 {
             log!(
@@ -43,7 +46,10 @@ impl Server {
     /// The count of every unhandled client opcode seen since boot.
     pub fn log_unhandled_opcodes(&self) {
         for (name, n) in &self.unhandled_opcodes {
-            log!(Info, "Unhandled client opcode [{name}] received [{n}] time(s)");
+            log!(
+                Info,
+                "Unhandled client opcode [{name}] received [{n}] time(s)"
+            );
         }
     }
 

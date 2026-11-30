@@ -1352,7 +1352,10 @@ impl Server {
         if item.is_stackable() && item.charges < item.item.StackSize {
             let mut slots: Vec<i16> = (invslot::GENERAL_BEGIN..=invslot::slotGeneral10).collect();
             for i in invslot::GENERAL_BEGIN..=invslot::slotGeneral10 {
-                if let Some(bag) = inv.get(i).filter(|b| inv.slot_enabled(i) && b.is_class_bag()) {
+                if let Some(bag) = inv
+                    .get(i)
+                    .filter(|b| inv.slot_enabled(i) && b.is_class_bag())
+                {
                     let base = crate::inventory_profile::InventoryProfile::calc_slot_id2(i, 0);
                     slots.extend((0..bag.item.BagSlots).map(|j| base.wrapping_add(j as i16)));
                 }

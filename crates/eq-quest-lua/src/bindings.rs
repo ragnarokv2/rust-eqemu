@@ -247,6 +247,30 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
 
         let i = inner.clone();
         eq.set(
+            "pause_timer",
+            lua.create_function(move |_, name: String| {
+                i("pause_timer")?.pause_timer(&name);
+                Ok(())
+            })?,
+        )?;
+        let i = inner.clone();
+        eq.set(
+            "resume_timer",
+            lua.create_function(move |_, name: String| {
+                i("resume_timer")?.resume_timer(&name);
+                Ok(())
+            })?,
+        )?;
+        let i = inner.clone();
+        eq.set(
+            "is_paused_timer",
+            lua.create_function(move |_, name: String| {
+                Ok(i("is_paused_timer")?.is_paused_timer(&name))
+            })?,
+        )?;
+
+        let i = inner.clone();
+        eq.set(
             "load_encounter",
             lua.create_function(move |_, name: String| {
                 i("load_encounter")?.load_encounter(&name, None);

@@ -542,13 +542,20 @@ mod tests {
         c.class_ = 1;
         c.pp.spell_book = [u32::MAX; crate::zonedb::SPELLBOOK_SIZE];
         assert_eq!(s.command_dispatch(id, b"#scribespells", false).await, 0);
-        assert_eq!(said(&mut s, id), ["Usage: #scribespells [Max Level] [Min Level]"]);
+        assert_eq!(
+            said(&mut s, id),
+            ["Usage: #scribespells [Max Level] [Min Level]"]
+        );
         assert_eq!(s.command_dispatch(id, b"#scribespells 4", false).await, 0);
         let book = s.entity.clients[&id].pp.spell_book;
         assert_eq!(book[0], u32::MAX);
         assert_eq!(s.command_dispatch(id, b"#scribespells 10", false).await, 0);
         let sent = |s: &Server, op| {
-            s.entity.clients[&id].outbox.iter().filter(|(o, _)| *o == op).count()
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == op)
+                .count()
         };
         assert_eq!(sent(&s, eq_rof2::ops::OP_MemorizeSpell), 1);
         assert_eq!(said(&mut s, id), ["You have learned a new spell!"]);

@@ -204,6 +204,8 @@ pub(crate) struct State {
     encounter: HashMap<String, bool>,
     pub running: Vec<Running>,
     pub timers: Vec<QTimer>,
+    /// QuestManager::PTimerList: (owner, name, remaining ms)
+    pub paused: Vec<(TimerOwner, String, u64)>,
     next_serial: u64,
     pub encounters_loaded: HashSet<String>,
     pub registered: HashMap<String, Vec<RegEvent>>,
@@ -1169,6 +1171,72 @@ impl Inner {
             interval: ms as u64,
             next: now + ms as u64,
         });
+    }
+
+    /// QuestManager::pausetimer
+    pub(crate) fn pause_timer(&self, name: &str) {
+        let Some(owner) = self.current_timer_owner() else {
+            return;
+        };
+        let now = self.host.now_ms();
+        let mut st = self.st.borrow_mut();
+        if st.timers.is_empty() || st.paused.iter().any(|p| p.0 == owner && p.1 == name) {
+            return;
+        }
+        let mut left = 0;
+        if let Some(i) = st
+            .timers
+            .iter()
+            .position(|t| t.owner == owner && t.name == name)
+        {
+            left = st.timers.remove(i).next.saturating_sub(now);
+        }
+        st.paused.push((owner, name.to_string(), left));
+    }
+
+    /// QuestManager::resumetimer (the EVENT_TIMER_RESUME event is not raised)
+    pub(crate) fn resume_timer(&self, name: &str) {
+        let Some(owner) = self.current_timer_owner() else {
+            return;
+        };
+        let now = self.host.now_ms();
+        let mut st = self.st.borrow_mut();
+        let Some(i) = st.paused.iter().position(|p| p.0 == owner && p.1 == name) else {
+            return;
+        };
+        let ms = st.paused.remove(i).2;
+        if ms == 0 {
+            return;
+        }
+        if let Some(t) = st
+            .timers
+            .iter_mut()
+            .find(|t| t.owner == owner && t.name == name)
+        {
+            t.interval = ms;
+            t.next = now + ms;
+            return;
+        }
+        st.next_serial += 1;
+        let serial = st.next_serial;
+        st.timers.push(QTimer {
+            serial,
+            owner,
+            name: name.to_string(),
+            interval: ms,
+            next: now + ms,
+        });
+    }
+
+    pub(crate) fn is_paused_timer(&self, name: &str) -> bool {
+        let Some(owner) = self.current_timer_owner() else {
+            return false;
+        };
+        self.st
+            .borrow()
+            .paused
+            .iter()
+            .any(|p| p.0 == owner && p.1 == name)
     }
 
     pub(crate) fn stop_timer(&self, name: &str, owner: Option<TimerOwner>) {

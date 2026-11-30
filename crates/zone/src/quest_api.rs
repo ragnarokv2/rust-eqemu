@@ -249,12 +249,7 @@ impl Server {
                     n.combat.hate.add(target as u16, 1, 0);
                 }
             }
-            HostAction::SetProximity {
-                npc,
-                min,
-                max,
-                say,
-            } => {
+            HostAction::SetProximity { npc, min, max, say } => {
                 if self.entity.npcs.contains_key(&(npc as u16)) {
                     self.quest_prox
                         .npcs
@@ -276,9 +271,10 @@ impl Server {
             }
             HostAction::ModifyNpcStat { id, stat, value } => {
                 // NPC::ModifyNPCStat: the entity variable; the stat changes themselves are not applied yet
-                self.quest_prox
-                    .npc_vars
-                    .insert((id as u16, format!("modify_stat_{}", stat.to_lowercase())), value);
+                self.quest_prox.npc_vars.insert(
+                    (id as u16, format!("modify_stat_{}", stat.to_lowercase())),
+                    value,
+                );
             }
             HostAction::CastSpell { .. }
             | HostAction::SetAppearance { .. }

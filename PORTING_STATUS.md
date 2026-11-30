@@ -1522,6 +1522,36 @@ Ported from `aggro.cpp`, `mob_ai.cpp` (non-casting parts), `fearpath.cpp`, `fact
 - Not ported: blind-fear branch, spell fear (`spellbonuses.IsFeared`, `ImmuneToFlee`), sneak pull, underwater-only NPC rule, invisibility/feign checks in aggro, raid/group merit faction, `EVENT_CONSIDER`, raid-target consider text, NPC regeneration, `AI_EngagedCastCheck` (spells worker).
 - Zone entity removal: `AiState` stores no entity ids (the fear point is a position); hate entries are already scrubbed by `clear_combat_target`.
 
+### Live-test fixes, round 2 (2026-11-30; report `C:\eqdev\uat\results\20261130_live2.md`)
+
+- **Buy with a full inventory** (`merchant.rs`, OP_ShopPlayerBuy, upstream client_packet.cpp:14126): upstream takes the coin first and
+  refunds nothing when the item has no room ("shouldn't we be reimbursing" in its comments). Deliberate fix (data loss): the coin check
+  and a dry run of the stacking / free slot lookup (`buy_has_room`) come before `TakeMoneyFromPP`; a refusal prints upstream's red
+  "You do not have room for any more items." and moves no coin. Test `merchant_buy_with_full_inventory_keeps_the_coin`.
+- **Sell "Tried to sell possessions that were NULL"**: the sale called DeleteItemInInventory with `client_update = true`; upstream passes
+  the default `false` (the client removes the item itself from the OP_ShopPlayerSell reply). Test asserts no OP_DeleteItem/DeleteCharge.
+- **Loot with a full inventory**: no code change. The 8 copper stayed because the test character is a GM: upstream
+  (MakeLootRequestPackets) only *shows* the coin to a GM (GMPeek / GMAllowed) and gives it to a player; item looting puts the item on the
+  cursor (Loot All with one free slot works the same way as upstream: auto-loot, else cursor).
+- **`#scribespells`, `#unscribespells`** (`gmcmd_cmds.rs`, `spell_data.rs` gets `name`/`spell_group`/`rank`): Client::ScribeSpells with
+  GetScribeableSpells (group cache from `spells_new`), the OP_MemorizeSpell (scribing) / OP_DeleteSpell packets and SaveSpells.
+  `Spells:EnableSpellGlobals` / `EnableSpellBuckets` checks are not ported (both default off). `#castspell` is HELD (spell code
+  refactor); `#memspell` / `#unmemspell` / `#scribespell` / `#unscribespell` still print "not ported yet".
+- **`#level` exp bar**: no change. Upstream SetLevel(command) sets `exp` to the level's base and sends `LevelUpdate.exp = 0`, no
+  OP_ExpUpdate, so a bar at 0 is upstream's behaviour (the real value only shows after the next exp change/relog). Missing and HELD
+  (vitals.rs): the "Welcome to level N!" message, AutoGrantAAPoints and the final Client::Save of SetLevel.
+- **Unhandled client opcodes** (`client_packet.rs`): each unhandled opcode is logged once by name at Info (upstream's
+  PacketClientServer category is off by default, and upstream itself logs nothing here, it only raises EVENT_UNHANDLED_OPCODE);
+  a count per opcode is logged at shutdown.
+- **Lua**: the class tables `Entity Mob Client NPC Corpse Spell ItemInst Item EntityList Group Raid Doors Object Database` are globals
+  and a missing method on an object falls back to them (Client -> Mob -> Entity), so `lua_modules/client_ext.lua` etc. load.
+  New: `eq.set_proximity / clear_proximity / enable_proximity_say / disable_proximity_say` with EVENT_ENTER, EVENT_EXIT
+  (EntityList::ProcessMove, 150 ms client timer as in Handle_OP_ClientUpdate) and EVENT_PROXIMITY_SAY (`quest_prox.rs`);
+  `eq.set_anim`, `NPC:SetRunning`, `eq.pause_timer / resume_timer / is_paused_timer` (EVENT_TIMER_PAUSE/RESUME not raised),
+  `NPC:ModifyNPCStat` / `eq.modify_npc_stat` (records only the `modify_stat_<name>` entity variable; applying the stats is HELD until
+  the MobState refactor). Not ported: area events (ENTER_AREA/LEAVE_AREA), task proximities, `eq.set_proximity_range`.
+  The ranked list of what is still unbound: `C:\eqdev\uat\results\lua_api_missing.md`.
+
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
 (the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`

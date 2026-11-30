@@ -83,8 +83,8 @@ pub mod race_heights;
 pub mod pets;
 pub mod pod;
 pub mod quest;
-pub mod quest_prox;
 mod quest_api;
+pub mod quest_prox;
 pub mod random;
 pub mod trade;
 #[rustfmt::skip]

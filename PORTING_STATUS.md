@@ -1485,13 +1485,13 @@ system that keeps entity ids and is not scrubbed here will point at whatever reu
 - [ ] auras (`RemoveAuraFromMobs`)
 
 ## Open items
-- Entity refactor, step 2 done: the NPC map lives in `EntityList` (`entity.npcs`; `NpcList` keeps the spawn limits and queue), clients, NPCs, corpses, doors and objects draw ids from the one `EntityList::get_free_id` (`get_free_id_with` and `add_client_with` are gone), and `Server::remove_entity(id, decay)` is the one removal path for a client, NPC or NPC corpse: out of the maps, `clear_combat_target` (targets, hate, casts, buffs, pets, trades), quest timers, spawn limit, the delete packet, and the id back to the pool once. Two-phase callers use `take_npc`/`detach_entity` then `release_entity_id` (was `delete_combat_spawn`) when a corpse takes the id over. Step 3 as a debug check: `assert_scrubbed` (debug builds) fails if a client or NPC still targets, hates or trades with a removed id; ids stay plain u16. Doors and objects still free their ids themselves.
+- Entity refactor, step 2 done: the NPC map lives in `EntityList` (`entity.npcs`; `NpcList` keeps the spawn limits and queue), clients, NPCs, corpses, doors and objects draw ids from the one `EntityList::get_free_id` (`get_free_id_with` and `add_client_with` are gone), and `Server::remove_entity(id, decay)` is the one removal path for a client, NPC or NPC corpse: out of the maps, `clear_combat_target` (targets, hate, casts, buffs, pets, trades), quest timers, spawn limit, the delete packet, and the id back to the pool once. Two-phase callers use `take_npc`/`detach_entity` then `release_entity_id` (was `delete_combat_spawn`) when a corpse takes the id over. Step 3 as a debug check: `assert_scrubbed` (debug builds) fails if a client or NPC still targets, hates or trades with a removed id; ids stay plain u16. World objects (ground spawns, temporary objects) go through `remove_entity` too; doors are never removed.
 - Entity refactor, step 1 done: `MobState` (`mob.rs`: id, names, position, delta, moving, race, gender, class, level, bodytype, deity, size, speeds) is owned by `Client` and `Npc` (`c.mob`, with `Deref` so `c.position` still works), `Server::mob_mut(id)` reaches either, and `pp` is filled from it at save (`fill_pp`) and the mob from `pp` at zone-in (`from_pp`). HP, buffs and combat state stay in the kind structs for now.
-- Planned before more combat, spells or pets: (1) a shared `MobState` owned by `Client` and `Npc`, grown from
-  the `eq_formulas::mob::Mob` snapshot, with a `mob_mut(id)` accessor for mob-generic code; `pp` filled from it at
-  zone-in and on save; (2) NPCs moved into `EntityList` with one id allocator (drop `get_free_id_with`) and one
-  removal path built on `take_npc` + `clear_combat_target` (client cleanup moved into it, `delete_combat_spawn`'s
-  id release folded in). Optional: generational ids as a debug check on scrubbing. Kept: one zone per process;
+- Entity refactor (steps 1 and 2, see "Entity refactor" above) is done: shared `MobState`, NPCs in `EntityList`, one id allocator, one
+  `Server::remove_entity` path (clients, NPCs, corpses, world objects), debug-only `assert_scrubbed`. What remains: HP, buffs, casting and combat
+  state still live in the `Client`/`Npc` structs (only the identity fields are shared; mob-generic code can use `mob_mut` but not yet HP);
+  ids are plain u16 (no generation: the debug check is the only guard); doors are never removed; the `assert_scrubbed` list covers targets,
+  hate and trades only (a new entity-holding subsystem must add itself to `clear_combat_target` and to that check). Kept: one zone per process;
   new handlers that need the database use the `deferred`/`quest_pending` pattern instead of awaiting mid-handler.
 - The public `shared_memory` writes the UPSTREAM layout. A server built from a different layout must use its own shared_memory (see `SharedLayout` in the README).
 

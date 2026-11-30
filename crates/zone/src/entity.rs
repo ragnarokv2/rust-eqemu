@@ -68,6 +68,11 @@ impl EntityList {
         id
     }
 
+    /// The id back to the pool (the one place ids are freed).
+    pub fn release_id(&mut self, id: u16) {
+        self.free_ids.push_back(id);
+    }
+
     /// The client out of the map. The id stays taken until `Server::release_entity_id`.
     pub(crate) fn detach_client(&mut self, id: u16) -> Option<Client> {
         self.clients.remove(&id)
@@ -155,6 +160,7 @@ pub struct Removed {
     pub npc: Option<crate::npc::Npc>,
     pub client: Option<Client>,
     pub corpse: Option<crate::death::NpcCorpse>,
+    pub object: Option<crate::doors::Object>,
 }
 
 impl Server {
@@ -166,10 +172,10 @@ impl Server {
     /// and stream) do that around this call.
     pub fn remove_entity(&mut self, id: u16, decay: Option<u8>) -> Removed {
         let r = self.detach_entity(id);
-        if r.npc.is_some() || r.client.is_some() || r.corpse.is_some() {
+        if r.npc.is_some() || r.client.is_some() || r.corpse.is_some() || r.object.is_some() {
             match decay {
                 Some(d) => self.release_entity_id(id, d),
-                None => self.entity.free_ids.push_back(id),
+                None => self.entity.release_id(id),
             }
         }
         r
@@ -182,6 +188,7 @@ impl Server {
             npc: self.entity.npcs.remove(&id),
             client: self.entity.detach_client(id),
             corpse: self.entity.corpses.remove(&id),
+            object: self.entity.objects.remove(&id),
         };
         self.clear_combat_target(id);
         self.quest_mob_removed(id);
@@ -202,7 +209,7 @@ impl Server {
         };
         self.entity
             .queue_clients(None, false, OP_DeleteSpawn, pod::bytes(&packet));
-        self.entity.free_ids.push_back(id);
+        self.entity.release_id(id);
     }
 
     /// Debug builds: nothing the zone keeps still points at a removed id (the generational check

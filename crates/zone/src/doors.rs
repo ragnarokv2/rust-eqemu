@@ -433,8 +433,7 @@ impl Server {
             let id = self.add_object(o, false);
             if temporary_item {
                 // RemoveObject: the entity is dropped at once and its id goes back to the pool
-                self.entity.objects.remove(&id);
-                self.entity.free_ids.push_back(id);
+                self.remove_entity(id, None);
             }
         }
         log!(Info, "Loaded [{n}] world objects");
@@ -541,7 +540,7 @@ impl Server {
             if keep {
                 self.entity.objects.insert(id, o);
             } else {
-                self.entity.free_ids.push_back(id);
+                self.entity.release_id(id);
             }
         }
     }
@@ -1016,8 +1015,7 @@ impl Server {
             if let Some(o) = self.entity.objects.get(&oid)
                 && !o.ground_spawn
             {
-                self.entity.objects.remove(&oid);
-                self.entity.free_ids.push_back(oid);
+                self.remove_entity(oid, None);
             } else if respawn_now && let Some(o) = self.entity.objects.get_mut(&oid) {
                 o.respawn_timer.trigger();
             }

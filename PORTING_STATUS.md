@@ -1417,7 +1417,25 @@ for a level-zero mob, avoiding an out-of-bounds access.
   (`CalcItemBonuses`, `ApplySpellsBonuses`, which fill `StatBonuses`).
 - The Lua hooks (`LuaParser::CheckHitChance` and the like) are not called.
 
+## Zone entity removal: systems that must hook into `clear_combat_target`
+
+Upstream scrubs a removed mob from everyone else (`Mob::~Mob` -> `EntityList::RemoveFromTargets`,
+zone/mob.cpp:533 at 1d9cb5c); the port does the same in `clear_combat_target` (combat.rs), which every live
+removal path calls (client leave, `take_npc`, combat death). Ids are plain u16 with no generation check, so a
+system that keeps entity ids and is not scrubbed here will point at whatever reuses the id. When porting:
+- [ ] rampage lists (`RemoveFromRampageList`)
+- [ ] XTargets (`Client::RemoveXTarget`, auto XTargets)
+- [ ] pets (charm fade / `SetPet(0)`, `DestroyTempPets`)
+- [ ] trade (`FinishTrade` and reset for the other side)
+- [ ] auras (`RemoveAuraFromMobs`)
+
 ## Open items
+- Planned before more combat, spells or pets: (1) a shared `MobState` owned by `Client` and `Npc`, grown from
+  the `eq_formulas::mob::Mob` snapshot, with a `mob_mut(id)` accessor for mob-generic code; `pp` filled from it at
+  zone-in and on save; (2) NPCs moved into `EntityList` with one id allocator (drop `get_free_id_with`) and one
+  removal path built on `take_npc` + `clear_combat_target` (client cleanup moved into it, `delete_combat_spawn`'s
+  id release folded in). Optional: generational ids as a debug check on scrubbing. Kept: one zone per process;
+  new handlers that need the database use the `deferred`/`quest_pending` pattern instead of awaiting mid-handler.
 - The public `shared_memory` writes the UPSTREAM layout. A server built from a different layout must use its own shared_memory (see `SharedLayout` in the README).
 
 ## Done

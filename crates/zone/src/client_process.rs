@@ -343,6 +343,7 @@ impl Server {
 
     /// Client::Process. False = remove the client (the caller then runs ~Client).
     pub async fn client_process(&mut self, id: u16) -> bool {
+        let t_cp = self.loop_stats.is_some().then(std::time::Instant::now);
         let established = self
             .entity
             .clients
@@ -473,6 +474,8 @@ impl Server {
                 self.send_appearance(id, 18, 1, false); // AppearanceType::Linkdead
             }
         }
+        self.phase("cp: timers and state", t_cp);
+        let t_cp = self.loop_stats.is_some().then(std::time::Instant::now);
         // the stream's packets
         let addr = match self.cl(id) {
             Some(c) => c.addr,
@@ -499,6 +502,7 @@ impl Server {
             self.pump_client(id);
         }
         let _ = valid;
+        self.phase("cp: packets", t_cp);
         let established = self.net.as_ref().is_some_and(|n| n.established(&addr));
         let Some(c) = self.cl(id) else { return false };
         if c.client_state != ClientState::LinkDead
@@ -564,8 +568,9 @@ impl Server {
                     && a.lskey.eq_ignore_ascii_case(&c.lskey))
             });
         }
-        // world reads the saved rows when the client comes back to character select
-        self.writer.flush(c.character_id).await;
+        // No flush here: the camp/logout path and the zone change already waited for the saves
+        // before they told the client or world (a flush here held the loop for the final save,
+        // 5-10 ms per drop in the soak); the zone-in of the same character flushes its own jobs.
         self.release_stream(&c);
         log!(Info, "Dropping client: Process=false, port=[{}]", c.port);
     }
@@ -612,13 +617,21 @@ impl Server {
     pub async fn process_clients(&mut self) {
         let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
         for id in ids {
-            if !Box::pin(self.client_process(id)).await {
+            let t = self.loop_stats.is_some().then(std::time::Instant::now);
+            let alive = Box::pin(self.client_process(id)).await;
+            self.phase("pc: client_process", t);
+            let t = self.loop_stats.is_some().then(std::time::Instant::now);
+            if !alive {
                 Box::pin(self.client_destroy(id)).await;
+                self.phase("pc: client_destroy", t);
             } else {
                 Box::pin(self.client_melee_tick(id)).await;
+                self.phase("pc: client_melee_tick", t);
             }
         }
+        let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.pump_all();
+        self.phase("pc: pump_all", t);
     }
 }
 
@@ -712,11 +725,9 @@ mod flush_tests {
                 .await;
         }
         s.client_destroy(id).await;
-        assert_eq!(
-            done.load(Ordering::SeqCst),
-            5,
-            "drop: saves written before the stream is released"
-        );
+        // the drop does not wait; the next flush (zone-in, shutdown) sees them all written
+        s.writer.flush(77).await;
+        assert_eq!(done.load(Ordering::SeqCst), 5);
     }
 }
 

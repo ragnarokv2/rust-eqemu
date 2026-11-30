@@ -740,7 +740,7 @@ impl Server {
             .clients
             .get(&top)
             .map(|c| {
-                let max = c.vitals.max_hp;
+                let max = c.max_hp;
                 (
                     c.level,
                     if max > 0 {

@@ -14,7 +14,7 @@ use std::collections::HashMap;
 
 use eq_rof2::ops::{
     OP_DzCompass, OP_DzExpeditionInfo, OP_DzExpeditionInvite, OP_DzExpeditionLockoutTimers,
-    OP_DzMemberList, OP_DzMemberListName, OP_DzSetLeaderName,
+    OP_DzMemberList, OP_DzSetLeaderName,
 };
 use eq_rof2::structs::emu::{
     DynamicZoneInfo_Struct, DynamicZoneLeaderName_Struct, DynamicZoneMemberEntry_Struct,
@@ -25,7 +25,7 @@ use crate::dz_db::{
     DZ_TYPE_EXPEDITION, Dz, DzLoc, DzLockout, DzMember, RequestMessage, status, str_id,
 };
 use crate::instances::unix_now;
-use crate::pod::{self, Pod, cstr, strcpy, to_vec};
+use crate::pod::{self, Pod, strcpy, to_vec};
 use crate::worldserver::chat::{RED, YELLOW};
 use crate::{Server, log};
 
@@ -608,7 +608,7 @@ impl Server {
         self.db.dz_set_leader(dz_id, char_id).await;
         self.dz_announce(OP_DZ_SET_COMPASS, dz_id);
         self.dz_reload(dz_id).await;
-        if let (Some(d), Some(id)) = (
+        if let (Some(_), Some(id)) = (
             self.dzs.get(&dz_id).cloned(),
             self.dz_client_by_char(char_id),
         ) && let Some(c) = self.cl(id)

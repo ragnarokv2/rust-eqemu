@@ -603,6 +603,7 @@ impl Server {
                 .unwrap()
                 .queue(OP_MobHealth, packet);
         }
+        self.client_target_changed(id);
     }
 
     pub(crate) fn handle_auto_attack(&mut self, id: u16, body: &[u8]) {

@@ -31,6 +31,24 @@ pub mod kind {
     pub const CURRENT_TARGET_PC: u32 = 2;
     pub const CURRENT_TARGET_NPC: u32 = 3;
     pub const TARGETS_TARGET: u32 = 4;
+    pub const GROUP_TANK: u32 = 5;
+    pub const GROUP_TANK_TARGET: u32 = 6;
+    pub const GROUP_ASSIST: u32 = 7;
+    pub const GROUP_ASSIST_TARGET: u32 = 8;
+    pub const PULLER: u32 = 9;
+    pub const PULLER_TARGET: u32 = 10;
+    pub const GROUP_MARK_TARGET1: u32 = 11;
+    pub const GROUP_MARK_TARGET2: u32 = 12;
+    pub const GROUP_MARK_TARGET3: u32 = 13;
+    pub const RAID_ASSIST1: u32 = 14;
+    pub const RAID_ASSIST2: u32 = 15;
+    pub const RAID_ASSIST3: u32 = 16;
+    pub const RAID_ASSIST1_TARGET: u32 = 17;
+    pub const RAID_ASSIST2_TARGET: u32 = 18;
+    pub const RAID_ASSIST3_TARGET: u32 = 19;
+    pub const RAID_MARK_TARGET1: u32 = 20;
+    pub const RAID_MARK_TARGET2: u32 = 21;
+    pub const RAID_MARK_TARGET3: u32 = 22;
     pub const MY_PET: u32 = 23;
     pub const MY_PET_TARGET: u32 = 24;
 }
@@ -123,7 +141,7 @@ impl Client {
 }
 
 impl Server {
-    fn mob_clean_name_bytes(&self, id: u16) -> Option<Vec<u8>> {
+    pub(crate) fn mob_clean_name_bytes(&self, id: u16) -> Option<Vec<u8>> {
         self.entity
             .clients
             .get(&id)
@@ -425,7 +443,47 @@ impl Server {
                 self.entity.clients.get_mut(&id).unwrap().xt.slots[slot].id = t.unwrap_or(0);
                 send = t.is_some();
             }
-            // empty, auto, and the group and raid role targets (not ported): the slot is just set
+            kind::GROUP_TANK | kind::GROUP_ASSIST | kind::PULLER => {
+                // the role holder's name, and its id when it is in this zone
+                let role = match ty {
+                    kind::GROUP_TANK => crate::group_roles::Role::Tank,
+                    kind::GROUP_ASSIST => crate::group_roles::Role::Assist,
+                    _ => crate::group_roles::Role::Puller,
+                };
+                let holder = self
+                    .group_id_of_client(id)
+                    .and_then(|gid| self.group_roles(gid).map(|r| r.name(role).to_string()));
+                send = holder.is_some();
+                if let Some(h) = holder {
+                    let found = self.entity.by_name(h.as_bytes());
+                    let shown = found
+                        .and_then(|f| self.entity.clients.get(&f).map(|t| t.name.clone()))
+                        .unwrap_or_else(|| h.into_bytes());
+                    let c = self.entity.clients.get_mut(&id).unwrap();
+                    c.xt.slots[slot].name = shown;
+                    c.xt.slots[slot].id = found.unwrap_or(0);
+                }
+            }
+            kind::GROUP_TANK_TARGET | kind::PULLER_TARGET | kind::GROUP_ASSIST_TARGET => {
+                // the group tells the client (the slot is filled by update_xtarget_type)
+                send = false;
+                if let Some(gid) = self.group_id_of_client(id) {
+                    match ty {
+                        kind::GROUP_ASSIST_TARGET => self.notify_assist_target(gid, id),
+                        kind::GROUP_TANK_TARGET => {
+                            self.notify_role_target(gid, id, crate::group_roles::Role::Tank)
+                        }
+                        _ => self.notify_role_target(gid, id, crate::group_roles::Role::Puller),
+                    }
+                }
+            }
+            kind::GROUP_MARK_TARGET1 | kind::GROUP_MARK_TARGET2 | kind::GROUP_MARK_TARGET3 => {
+                send = false;
+                if let Some(gid) = self.group_id_of_client(id) {
+                    self.group_send_marked_to_member(gid, id, false);
+                }
+            }
+            // empty and auto: the slot is just set
             _ => send = ty == kind::EMPTY || ty == kind::AUTO,
         }
         if send {

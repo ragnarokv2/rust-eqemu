@@ -1115,7 +1115,7 @@ impl Server {
     fn client_hp_pair(&mut self, id: u16) -> SpawnHPUpdate_Struct {
         let cur = self
             .cl(id)
-            .and_then(|c| c.combat.hp)
+            .map(|c| c.current_hp)
             .unwrap_or_else(|| self.client_max_hp(id) as i64);
         SpawnHPUpdate_Struct {
             cur_hp: cur as u32,

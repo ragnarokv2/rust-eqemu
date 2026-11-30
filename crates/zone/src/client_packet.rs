@@ -228,6 +228,10 @@ impl Server {
             OP_GroupDisband => self.handle_group_disband(id, d).await,
             OP_GroupUpdate => self.handle_group_update(id, d).await,
             OP_GroupAcknowledge | OP_GroupDelete => {}
+            OP_GroupRoles => self.handle_group_roles(id, d).await,
+            OP_DelegateAbility => self.handle_delegate_ability(id, d).await,
+            OP_ClearNPCMarks => self.handle_clear_npc_marks(id, d),
+            OP_DoGroupLeadershipAbility => self.handle_do_group_leadership_ability(id, d),
             OP_XTargetRequest => self.handle_xtarget_request(id, d),
             OP_XTargetAutoAddHaters => self.handle_xtarget_auto_add(id, d),
             OP_XTargetOpen => self.handle_xtarget_open(id, d),

@@ -170,6 +170,8 @@ pub struct Group {
     pub id: u32,
     pub leader_name: String,
     pub members: Vec<GroupMember>,
+    /// main tank, main assist, puller, NPC marker and the marked NPCs (group_roles.rs)
+    pub roles: crate::group_roles::GroupRoles,
 }
 
 impl Group {
@@ -178,6 +180,7 @@ impl Group {
             id,
             leader_name,
             members: Vec::new(),
+            roles: Default::default(),
         }
     }
 
@@ -368,14 +371,25 @@ async fn db_clear_group(db: &crate::db::Db, gid: u32) {
 }
 
 async fn db_set_leader(db: &crate::db::Db, gid: u32, leader_name: &str) {
+    use mysql_async::prelude::Queryable;
     if let Some(pool) = &db.pool {
         if let Ok(mut conn) = pool.get_conn().await {
-            let row = GroupLeaders {
-                gid: gid as i32,
-                leadername: leader_name.to_string(),
-                ..Default::default()
-            };
-            let _ = db.repo::<GroupLeaders>().replace_one(&mut conn, &row).await;
+            // update the row when there is one: a REPLACE would drop the roles kept in it
+            let t = db.t("group_leaders");
+            let esc = escape(leader_name);
+            let _ = conn
+                .query_drop(format!(
+                    "UPDATE {t} SET leadername = '{esc}' WHERE gid = {gid} LIMIT 1"
+                ))
+                .await;
+            if conn.affected_rows() == 0 {
+                let row = GroupLeaders {
+                    gid: gid as i32,
+                    leadername: leader_name.to_string(),
+                    ..Default::default()
+                };
+                let _ = db.repo::<GroupLeaders>().replace_one(&mut conn, &row).await;
+            }
         }
     }
 }
@@ -414,6 +428,11 @@ pub async fn db_load_members(db: &crate::db::Db, gid: u32) -> Vec<GroupId> {
 }
 
 pub async fn db_get_leader(db: &crate::db::Db, gid: u32) -> Option<String> {
+    db_get_leader_row(db, gid).await.map(|r| r.leadername)
+}
+
+/// The `group_leaders` row: the leader, and the roles (`GetGroupLeadershipInfo`).
+pub async fn db_get_leader_row(db: &crate::db::Db, gid: u32) -> Option<GroupLeaders> {
     if let Some(pool) = &db.pool {
         if let Ok(mut conn) = pool.get_conn().await {
             if let Ok(rows) = db
@@ -421,9 +440,7 @@ pub async fn db_get_leader(db: &crate::db::Db, gid: u32) -> Option<String> {
                 .get_where(&mut conn, &format!("gid = {gid} LIMIT 1"))
                 .await
             {
-                if let Some(row) = rows.first() {
-                    return Some(row.leadername.clone());
-                }
+                return rows.into_iter().next();
             }
         }
     }
@@ -619,6 +636,8 @@ impl Server {
             }
             // Send HP updates
             self.send_hp_mana_end_packets_to(id, gid);
+            // Group::AddMember: the marks, the roles
+            self.group_member_joined(gid, id);
             // Inform world about the join
             let (zid, inst) = self
                 .zone
@@ -727,6 +746,8 @@ impl Server {
     }
 
     pub async fn disband_group(&mut self, gid: u32, send_world: bool) {
+        // Group::DisbandGroup: the members' marks go (and the pointers to the marked NPCs)
+        self.group_clear_all_marks(gid);
         let Some(group) = self.groups.remove_group(gid) else {
             return;
         };
@@ -774,11 +795,14 @@ impl Server {
         };
 
         // Send leave packet to removed member
-        if let Some(mid) = self.entity.by_name(member_name.as_bytes()) {
+        let leaver = self.entity.by_name(member_name.as_bytes());
+        if let Some(mid) = leaver {
             if let Some(c) = self.cl(mid) {
                 send_group_leave_packet(c, member_name);
             }
         }
+        self.group_member_leaving(gid, member_name, leaver).await;
+        self.group_check_small(gid).await;
 
         if let Some(leader) = &new_leader {
             db_set_leader(&self.db, gid, leader).await;
@@ -848,7 +872,12 @@ impl Server {
         if rows.is_empty() {
             return;
         }
-        let leader_name = db_get_leader(&self.db, gid).await.unwrap_or_default();
+        let row = db_get_leader_row(&self.db, gid).await;
+        let marker = row.as_ref().map(|r| r.marknpc.clone()).unwrap_or_default();
+        let leader_name = row
+            .as_ref()
+            .map(|r| r.leadername.clone())
+            .unwrap_or_default();
         let group = self
             .groups
             .groups
@@ -862,6 +891,13 @@ impl Server {
                 group.add_member(r.name, r.character_id, r.merc_id != 0);
             }
         }
+        // Group::SetMainTank etc. from the group_leaders row (kept there so they follow the group)
+        if let Some(row) = row {
+            group.roles.main_tank = row.maintank;
+            group.roles.main_assist = row.assist;
+            group.roles.puller = row.puller;
+        }
+        self.group_set_marker(gid, &marker);
         if let Some(group) = self.groups.get_group(gid).cloned() {
             if let Some(c) = self.cl(id) {
                 send_group_update_packet(c, &group);

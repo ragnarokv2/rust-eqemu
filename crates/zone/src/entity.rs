@@ -230,6 +230,7 @@ impl Server {
             object: self.entity.objects.remove(&id),
         };
         self.clear_combat_target(id);
+        self.groups_unmark_npc(id);
         self.xtarget_mob_removed(id);
         self.quest_mob_removed(id);
         self.npcs.limits.remove(&id);
@@ -284,6 +285,21 @@ impl Server {
             debug_assert!(
                 corpse.loot.being_looted_by != Some(id),
                 "corpse still being looted by {id}"
+            );
+        }
+        for (gid, g) in &self.groups.groups {
+            let r = &g.roles;
+            debug_assert!(
+                r.tank_target != id && r.assist_target != id && r.puller_target != id,
+                "group {gid} still has {id} as a role target"
+            );
+            debug_assert!(!r.marked.contains(&id), "group {gid} still marks {id}");
+        }
+        for c in self.entity.clients.values() {
+            debug_assert!(
+                !c.xt.has(id),
+                "client {} still has {id} in an extended target slot",
+                c.id
             );
         }
         for n in self.entity.npcs.values() {

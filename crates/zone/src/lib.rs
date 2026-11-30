@@ -33,6 +33,7 @@ pub mod faction;
 pub mod gmcmd;
 mod gmcmd_cmds;
 mod gmcmd_table;
+pub mod group_roles;
 pub mod groups;
 pub mod guilds;
 pub mod hate_list;

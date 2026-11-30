@@ -1,0 +1,796 @@
+//! NPC loot: zone/loot.cpp (NPC::AddLootTable, AddLootDropTable, AddLootDrop,
+//! CheckTrivialMinMaxLevelDrop) and zone/zone_loot.cpp (Zone::LoadLootTables and the loot table
+//! getters). The rolls draw from `zone->random` in the C++ order so a scripted generator can
+//! replay them. Not ported (see PORTING_STATUS.md): global loot, quest AddItem/RemoveItem,
+//! loot events, NPC light and bow/arrow/weapon flags, the NPC's own inventory profile.
+
+use std::sync::Arc;
+
+use eq_db_repos::tables::lootdrop::Lootdrop;
+use eq_db_repos::tables::lootdrop_entries::LootdropEntries;
+use eq_db_repos::tables::loottable::Loottable;
+use eq_db_repos::tables::loottable_entries::LoottableEntries;
+
+use crate::Server;
+use crate::db::ok;
+use crate::item_data::ItemData;
+use crate::log;
+use crate::npc::Npc;
+use crate::random::ZoneRandom;
+
+/// A NPC's or corpse's coin (m_loot_copper ... m_loot_platinum).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Coin {
+    pub copper: u32,
+    pub silver: u32,
+    pub gold: u32,
+    pub platinum: u32,
+}
+
+impl Coin {
+    pub fn is_empty(&self) -> bool {
+        self.copper == 0 && self.silver == 0 && self.gold == 0 && self.platinum == 0
+    }
+
+    /// NPC::AddLootTable's split of a copper amount.
+    pub fn from_copper(mut cash: u32) -> Coin {
+        let platinum = cash / 1000;
+        cash -= platinum * 1000;
+        let gold = cash / 100;
+        cash -= gold * 100;
+        let silver = cash / 10;
+        cash -= silver * 10;
+        Coin {
+            copper: cash,
+            silver,
+            gold,
+            platinum,
+        }
+    }
+}
+
+/// `LootItem` (common/loot.h)
+#[derive(Clone, Debug, PartialEq)]
+pub struct LootItem {
+    pub item_id: u32,
+    /// the NPC slot the item is worn in (-1 = SLOT_INVALID)
+    pub equip_slot: i16,
+    pub charges: u16,
+    /// the corpse slot of the current loot session (0xFFFF = none)
+    pub lootslot: u16,
+    pub augs: [u32; 6],
+    pub attuned: bool,
+    pub custom_data: String,
+    pub ornament_icon: u32,
+    pub ornament_idfile: u32,
+    pub ornament_hero_model: u32,
+    pub trivial_min_level: u16,
+    pub trivial_max_level: u16,
+    pub lootdrop_id: u32,
+}
+
+impl LootItem {
+    pub fn new(item_id: u32) -> LootItem {
+        LootItem {
+            item_id,
+            equip_slot: -1,
+            charges: 0,
+            lootslot: 0xFFFF,
+            augs: [0; 6],
+            attuned: false,
+            custom_data: String::new(),
+            ornament_icon: 0,
+            ornament_idfile: 0,
+            ornament_hero_model: 0,
+            trivial_min_level: 0,
+            trivial_max_level: 0,
+            lootdrop_id: 0,
+        }
+    }
+}
+
+/// Zone::m_loottables, m_loottable_entries, m_lootdrops and m_lootdrop_entries.
+#[derive(Default)]
+pub struct LootCache {
+    pub tables: Vec<Loottable>,
+    pub table_entries: Vec<LoottableEntries>,
+    pub drops: Vec<Lootdrop>,
+    pub drop_entries: Vec<LootdropEntries>,
+}
+
+impl LootCache {
+    /// Zone::GetLootTable
+    pub fn table(&self, id: u32) -> Option<&Loottable> {
+        self.tables.iter().find(|t| t.id == id)
+    }
+
+    pub fn table_entries(&self, id: u32) -> Vec<LoottableEntries> {
+        self.table_entries
+            .iter()
+            .filter(|e| e.loottable_id == id)
+            .cloned()
+            .collect()
+    }
+
+    /// Zone::GetLootdrop (None where the C++ returns an id 0 row)
+    pub fn drop(&self, id: u32) -> Option<&Lootdrop> {
+        self.drops.iter().find(|d| d.id == id)
+    }
+
+    pub fn drop_entries(&self, id: u32) -> Vec<LootdropEntries> {
+        self.drop_entries
+            .iter()
+            .filter(|e| e.lootdrop_id == id)
+            .cloned()
+            .collect()
+    }
+
+    /// The merge half of Zone::LoadLootTables: what the rows add to the cache. Kept C++ quirk:
+    /// a table whose entries name no lootdrop id at all is not cached (nothing is added).
+    pub fn merge(
+        &mut self,
+        loottables: Vec<Loottable>,
+        table_entries: Vec<LoottableEntries>,
+        lootdrops: Vec<Lootdrop>,
+        drop_entries: Vec<LootdropEntries>,
+    ) {
+        if table_entries.is_empty() {
+            return;
+        }
+        for e in loottables {
+            if self.tables.iter().any(|l| l.id == e.id) {
+                continue;
+            }
+            let id = e.id;
+            self.tables.push(e);
+            for f in table_entries.iter().filter(|f| f.loottable_id == id) {
+                if !self
+                    .table_entries
+                    .iter()
+                    .any(|g| g.loottable_id == f.loottable_id && g.lootdrop_id == f.lootdrop_id)
+                {
+                    self.table_entries.push(f.clone());
+                }
+                for g in lootdrops.iter().filter(|g| g.id == f.lootdrop_id) {
+                    if !self.drops.iter().any(|h| h.id == g.id) {
+                        self.drops.push(g.clone());
+                    }
+                    for h in drop_entries.iter().filter(|h| h.lootdrop_id == g.id) {
+                        if !self
+                            .drop_entries
+                            .iter()
+                            .any(|i| i.lootdrop_id == h.lootdrop_id && i.item_id == h.item_id)
+                        {
+                            self.drop_entries.push(h.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// What a loot roll reads besides the NPC and the generator.
+pub struct RollCtx<'a> {
+    /// Zone:GlobalLootMultiplier
+    pub global_multiplier: u32,
+    /// WorldContentService::DoesPassContentFiltering of the loottable row
+    pub passes_content: bool,
+    pub item: &'a dyn Fn(u32) -> Option<Arc<ItemData>>,
+}
+
+/// NPC::MeetsLootDropLevelRequirements
+pub fn meets_level_requirements(level: u8, e: &LootdropEntries) -> bool {
+    if e.npc_min_level > 0 && u16::from(level) < e.npc_min_level {
+        return false;
+    }
+    if e.npc_max_level > 0 && u16::from(level) > e.npc_max_level {
+        return false;
+    }
+    true
+}
+
+/// NPC::AddLootTable(loottable_id, is_global = false). The table must be in `cache`.
+pub fn add_loot_table(
+    n: &mut Npc,
+    cache: &LootCache,
+    loottable_id: u32,
+    rng: &mut dyn ZoneRandom,
+    ctx: &RollCtx,
+) {
+    // a GM spawn (no npc type) gets no loot
+    if n.npc_type.npc_id == 0 {
+        return;
+    }
+    n.loot_coin = Coin::default();
+    let Some(l) = cache.table(loottable_id) else {
+        return;
+    };
+    if !ctx.passes_content {
+        return;
+    }
+    let (mut min_cash, mut max_cash) = (l.mincash, l.maxcash);
+    if min_cash > max_cash {
+        std::mem::swap(&mut min_cash, &mut max_cash);
+    }
+    let avg = l.avgcoin;
+    let cash = if max_cash > 0 && avg > 0 && (min_cash..=max_cash).contains(&avg) {
+        let upper_chance = (avg - min_cash) as f32 / (max_cash - min_cash) as f32;
+        let roll = rng.real(0.0, 1.0) as f32;
+        if roll < upper_chance {
+            rng.int(avg as i32, max_cash as i32)
+        } else {
+            rng.int(min_cash as i32, avg as i32)
+        }
+    } else {
+        rng.int(min_cash as i32, max_cash as i32)
+    } as u32;
+    if cash != 0 {
+        n.loot_coin = Coin::from_copper(cash);
+    }
+    for lte in cache.table_entries(loottable_id) {
+        for _ in 1..=(u32::from(lte.multiplier).wrapping_mul(ctx.global_multiplier)) {
+            let probability = lte.probability;
+            let mut drop_chance = 0.0f32;
+            if (0.0..=100.0).contains(&probability) {
+                drop_chance = rng.real(0.0, 100.0) as f32;
+            }
+            if probability != 0.0 && (probability == 100.0 || drop_chance <= probability) {
+                add_loot_drop_table(
+                    n,
+                    cache,
+                    lte.lootdrop_id,
+                    lte.droplimit,
+                    lte.mindrop,
+                    rng,
+                    ctx,
+                );
+            }
+        }
+    }
+}
+
+/// NPC::AddLootDropTable
+pub fn add_loot_drop_table(
+    n: &mut Npc,
+    cache: &LootCache,
+    lootdrop_id: u32,
+    mut drop_limit: u8,
+    min_drop: u8,
+    rng: &mut dyn ZoneRandom,
+    ctx: &RollCtx,
+) {
+    let le = cache.drop_entries(lootdrop_id);
+    if cache.drop(lootdrop_id).is_none_or(|d| d.id == 0) || le.is_empty() {
+        return;
+    }
+    if drop_limit == 0 && min_drop == 0 {
+        for e in &le {
+            for _ in 0..e.multiplier {
+                if rng.real(0.0, 100.0) <= f64::from(e.chance)
+                    && meets_level_requirements(n.level, e)
+                    && let Some(item) = (ctx.item)(e.item_id as u32)
+                {
+                    add_loot_drop(n, &item, e);
+                }
+            }
+        }
+        return;
+    }
+    if le.len() > 100 && drop_limit == 0 {
+        drop_limit = 10;
+    }
+    if drop_limit < min_drop {
+        drop_limit = min_drop;
+    }
+    let mut roll_t = 0.0f32;
+    let mut no_loot_prob = 1.0f32;
+    let mut roll_table_chance_bypass = false;
+    let mut active_item_list = false;
+    for e in &le {
+        if (ctx.item)(e.item_id as u32).is_some() && meets_level_requirements(n.level, e) {
+            roll_t += e.chance;
+            if e.chance >= 100.0 {
+                roll_table_chance_bypass = true;
+            } else {
+                no_loot_prob *= (100.0 - e.chance) / 100.0;
+            }
+            active_item_list = true;
+        }
+    }
+    if !active_item_list {
+        return;
+    }
+    let mut drops = 0u32;
+    for _ in 0..drop_limit {
+        if drops < u32::from(min_drop)
+            || roll_table_chance_bypass
+            || rng.real(0.0, 1.0) as f32 >= no_loot_prob
+        {
+            let mut roll = rng.real(0.0, f64::from(roll_t)) as f32;
+            for e in &le {
+                let Some(item) = (ctx.item)(e.item_id as u32) else {
+                    continue;
+                };
+                if !meets_level_requirements(n.level, e) {
+                    continue;
+                }
+                if roll < e.chance {
+                    add_loot_drop(n, &item, e);
+                    drops += 1;
+                    for _ in 1..e.multiplier.max(1) {
+                        let c_roll = rng.real(0.0, 100.0) as f32;
+                        if c_roll <= e.chance {
+                            add_loot_drop(n, &item, e);
+                        }
+                    }
+                    break;
+                }
+                roll -= e.chance;
+            }
+        }
+    }
+}
+
+/// NPC::AddLootDrop (wear_change = false: the spawn packet shows what the NPC wears).
+pub fn add_loot_drop(n: &mut Npc, item: &Arc<ItemData>, e: &LootdropEntries) {
+    let mut li = LootItem::new(item.ID);
+    li.charges = e.item_charges;
+    li.trivial_min_level = e.trivial_min_level;
+    li.trivial_max_level = e.trivial_max_level;
+    li.lootdrop_id = e.lootdrop_id;
+    let mut found = false;
+    let mut found_slot = -1i16;
+    if e.equip_item > 0 {
+        // Equip rules: NoPet items are never worn; an empty slot comes first, then AC (then HP)
+        // upgrades; an item that fits several slots takes the last one where it is better.
+        if item.NoPet == 0 {
+            let slots = item.Slots;
+            let (ac, hp) = (item.AC, item.HP);
+            let mut i = 0usize;
+            while !found && i < n.equipment.len() {
+                let bit = 1u32 << i;
+                if slots & bit != 0 {
+                    match n.equipment[i].clone() {
+                        Some(comp) => {
+                            let (cac, chp) = (comp.AC, comp.HP);
+                            if ac > cac || (ac == cac && hp > chp) {
+                                if slots != bit {
+                                    found_slot = i as i16;
+                                } else {
+                                    let Some(old) =
+                                        n.loot_items.iter_mut().find(|l| l.equip_slot == i as i16)
+                                    else {
+                                        i += 1;
+                                        continue;
+                                    };
+                                    old.equip_slot = -1;
+                                    n.equipment[i] = Some(item.clone());
+                                    found_slot = i as i16;
+                                    found = true;
+                                }
+                            }
+                        }
+                        None => {
+                            n.equipment[i] = Some(item.clone());
+                            found_slot = i as i16;
+                            found = true;
+                        }
+                    }
+                }
+                i += 1;
+            }
+        }
+        if !found && found_slot >= 0 {
+            n.equipment[found_slot as usize] = Some(item.clone());
+            found = true;
+        }
+        if found {
+            li.equip_slot = found_slot;
+        }
+    }
+    n.loot_items.push(li);
+}
+
+/// NPC::CheckTrivialMinMaxLevelDrop: items the killer's level makes trivial are dropped from
+/// the loot (the worn item stays on the NPC: the C++ only re-sends the same wear change).
+pub fn check_trivial_min_max_level_drop(n: &mut Npc, killer_level: u16) {
+    n.loot_items.retain(|i| {
+        !((i.trivial_min_level > 0 && killer_level < i.trivial_min_level)
+            || (i.trivial_max_level > 0 && killer_level > i.trivial_max_level))
+    });
+}
+
+impl Server {
+    /// Zone::LoadLootTable(loottable_id) into the zone cache.
+    async fn load_loot_table(&mut self, id: u32) {
+        if id == 0 {
+            return;
+        }
+        let Some(z) = self.zone.as_ref() else { return };
+        if z.spawns.loot.table(id).is_some() {
+            return;
+        }
+        let db = self.db.clone();
+        let rows = ok(
+            async {
+                let mut c = db.conn().await?;
+                let tables = db
+                    .repo::<Loottable>()
+                    .get_where(&mut c, &format!("id IN ({id})"))
+                    .await?;
+                let entries = db
+                    .repo::<LoottableEntries>()
+                    .get_where(&mut c, &format!("loottable_id IN ({id})"))
+                    .await?;
+                let mut ids: Vec<u32> = vec![];
+                for e in &entries {
+                    if !ids.contains(&e.lootdrop_id) {
+                        ids.push(e.lootdrop_id);
+                    }
+                }
+                if ids.is_empty() {
+                    log!(Loot, "No lootdrops to load for loottable(s) [{id}]");
+                    return Ok((tables, entries, vec![], vec![]));
+                }
+                let list = ids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+                let drops = db
+                    .repo::<Lootdrop>()
+                    .get_where(&mut c, &format!("id IN ({list})"))
+                    .await?;
+                let drop_entries = db
+                    .repo::<LootdropEntries>()
+                    .get_where(&mut c, &format!("lootdrop_id IN ({list})"))
+                    .await?;
+                Ok((tables, entries, drops, drop_entries))
+            }
+            .await,
+            "LoadLootTables",
+        );
+        let item_ids: Vec<u32> = rows.3.iter().map(|e| e.item_id as u32).collect();
+        self.load_items(item_ids).await;
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.loot.merge(rows.0, rows.1, rows.2, rows.3);
+        }
+    }
+
+    /// NPC::AddLootTable() for a freshly spawned NPC (Spawn2::Process).
+    pub(crate) async fn npc_add_loot_table(&mut self, n: &mut Npc) {
+        if n.npc_type.npc_id == 0 {
+            return;
+        }
+        let id = n.npc_type.loottable_id;
+        self.load_loot_table(id).await;
+        let Some(z) = self.zone.as_mut() else { return };
+        let spawns = &mut *z.spawns;
+        let passes_content = spawns.loot.table(id).is_none_or(|l| {
+            self.content.does_pass(
+                l.min_expansion,
+                l.max_expansion,
+                &l.content_flags,
+                &l.content_flags_disabled,
+            )
+        });
+        let items = &self.items;
+        let ctx = RollCtx {
+            global_multiplier: self.rules.i("Zone:GlobalLootMultiplier").max(0) as u32,
+            passes_content,
+            item: &|i| items.source.get_item(i),
+        };
+        add_loot_table(n, &spawns.loot, id, spawns.random.as_mut(), &ctx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::npc_types::NpcType;
+    use crate::random::Scripted;
+
+    fn item(id: u32, slots: u32, ac: i32) -> Arc<ItemData> {
+        let mut it: ItemData = eq_rof2::pod::zeroed();
+        it.ID = id;
+        it.Slots = slots;
+        it.AC = ac;
+        Arc::new(it)
+    }
+
+    fn items() -> Vec<Arc<ItemData>> {
+        vec![
+            item(1001, 0, 0),
+            item(1002, 0, 0),
+            item(2001, 1 << 17, 5),
+            item(2002, 1 << 17, 9),
+            item(2003, (1 << 2) | (1 << 3), 1),
+        ]
+    }
+
+    fn npc(level: u8) -> Npc {
+        let t = NpcType {
+            npc_id: 7,
+            level,
+            ..NpcType::default()
+        };
+        Npc::new(Arc::new(t), 0, [0.0; 4], None)
+    }
+
+    fn table(mincash: u32, maxcash: u32, avgcoin: u32) -> Loottable {
+        Loottable {
+            id: 1,
+            mincash,
+            maxcash,
+            avgcoin,
+            ..Loottable::default()
+        }
+    }
+
+    fn lte(multiplier: u8, droplimit: u8, mindrop: u8, probability: f32) -> LoottableEntries {
+        LoottableEntries {
+            loottable_id: 1,
+            lootdrop_id: 10,
+            multiplier,
+            droplimit,
+            mindrop,
+            probability,
+        }
+    }
+
+    fn lde(item_id: i32, chance: f32, multiplier: u8) -> LootdropEntries {
+        LootdropEntries {
+            lootdrop_id: 10,
+            item_id,
+            chance,
+            multiplier,
+            ..LootdropEntries::default()
+        }
+    }
+
+    fn cache(t: Loottable, e: LoottableEntries, d: Vec<LootdropEntries>) -> LootCache {
+        let mut c = LootCache::default();
+        c.merge(
+            vec![t],
+            vec![e],
+            vec![Lootdrop {
+                id: 10,
+                ..Lootdrop::default()
+            }],
+            d,
+        );
+        c
+    }
+
+    fn roll(n: &mut Npc, c: &LootCache, mult: u32, script: &[f64]) -> Scripted {
+        let all = items();
+        let lookup = move |id: u32| all.iter().find(|i| i.ID == id).cloned();
+        let ctx = RollCtx {
+            global_multiplier: mult,
+            passes_content: true,
+            item: &lookup,
+        };
+        let mut rng = Scripted::new(script);
+        add_loot_table(n, c, 1, &mut rng, &ctx);
+        rng
+    }
+
+    fn ids(n: &Npc) -> Vec<u32> {
+        n.loot_items.iter().map(|i| i.item_id).collect()
+    }
+
+    #[test]
+    fn coin_is_split_into_denominations() {
+        assert_eq!(
+            Coin::from_copper(1234),
+            Coin {
+                platinum: 1,
+                gold: 2,
+                silver: 3,
+                copper: 4
+            }
+        );
+        let c = cache(
+            table(10, 2000, 0),
+            lte(1, 0, 0, 0.0),
+            vec![lde(1001, 100.0, 1)],
+        );
+        let mut n = npc(10);
+        // no average coin: Int(min, max) once
+        let rng = roll(&mut n, &c, 1, &[1234.0]);
+        assert_eq!(n.loot_coin, Coin::from_copper(1234));
+        assert_eq!(rng.calls[0], ("int", 10.0, 2000.0, 1234.0));
+    }
+
+    #[test]
+    fn average_coin_picks_a_half_with_the_real_roll() {
+        // avg 500 of 100..1100: upper half chance 0.4; roll 0.3 < 0.4 takes Int(avg, max)
+        let c = cache(
+            table(100, 1100, 500),
+            lte(1, 0, 0, 0.0),
+            vec![lde(1001, 100.0, 1)],
+        );
+        let mut n = npc(10);
+        let rng = roll(&mut n, &c, 1, &[0.3, 900.0]);
+        assert_eq!(rng.calls[1], ("int", 500.0, 1100.0, 900.0));
+        assert_eq!(n.loot_coin, Coin::from_copper(900));
+        // roll 0.5 takes Int(min, avg)
+        let mut n = npc(10);
+        let rng = roll(&mut n, &c, 1, &[0.5, 200.0]);
+        assert_eq!(rng.calls[1], ("int", 100.0, 500.0, 200.0));
+        // min > max swaps
+        let c = cache(
+            table(50, 10, 0),
+            lte(1, 0, 0, 0.0),
+            vec![lde(1001, 100.0, 1)],
+        );
+        let mut n = npc(10);
+        let rng = roll(&mut n, &c, 1, &[25.0]);
+        assert_eq!(rng.calls[0], ("int", 10.0, 50.0, 25.0));
+    }
+
+    #[test]
+    fn probability_gate_and_droplimit_zero_scan_each_entry() {
+        let d = vec![lde(1001, 60.0, 1), lde(1002, 40.0, 2)];
+        let c = cache(table(0, 0, 0), lte(1, 0, 0, 50.0), d.clone());
+        // cash Int(0,0), gate 30 <= 50, entry 1 59 <= 60, entry 2: 41 > 40, then 40 <= 40
+        let mut n = npc(10);
+        roll(&mut n, &c, 1, &[0.0, 30.0, 59.0, 41.0, 40.0]);
+        assert_eq!(ids(&n), [1001, 1002]);
+        // gate 51 > 50 drops nothing
+        let mut n = npc(10);
+        roll(&mut n, &c, 1, &[0.0, 51.0]);
+        assert!(n.loot_items.is_empty());
+        // probability 100 always passes (its gate roll is still drawn); 0 never does
+        let c = cache(table(0, 0, 0), lte(1, 0, 0, 100.0), d.clone());
+        let mut n = npc(10);
+        let rng = roll(&mut n, &c, 1, &[0.0, 99.0, 0.0, 0.0, 0.0]);
+        assert_eq!(rng.calls.len(), 5, "cash, gate and 3 entry rolls");
+        assert_eq!(ids(&n), [1001, 1002, 1002]);
+        let c = cache(table(0, 0, 0), lte(1, 0, 0, 0.0), d);
+        let mut n = npc(10);
+        let rng = roll(&mut n, &c, 1, &[]);
+        assert_eq!(rng.calls.len() - 1, 1, "only the gate roll after the cash");
+        assert!(n.loot_items.is_empty());
+    }
+
+    #[test]
+    fn global_multiplier_and_table_multiplier_repeat_the_gate() {
+        let d = vec![lde(1001, 100.0, 1)];
+        let c = cache(table(0, 0, 0), lte(2, 0, 0, 100.0), d);
+        let mut n = npc(10);
+        roll(&mut n, &c, 3, &[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        // 2 * 3 passes, each rolls the single entry (100 chance, roll 0)
+        assert_eq!(ids(&n), [1001; 6]);
+    }
+
+    #[test]
+    fn mindrop_forces_picks_and_the_no_loot_roll_decides_the_rest() {
+        let d = vec![lde(1001, 30.0, 1), lde(1002, 70.0, 1)];
+        let c = cache(table(0, 0, 0), lte(1, 2, 1, 100.0), d);
+        // cash, then pick 1 (below mindrop): Real(0,100)=75: A 75<30 no, 45<70 -> B.
+        // pick 2: Real(0,1)=0.5 >= no-loot .21 -> Real(0,100)=10 -> A
+        let mut n = npc(10);
+        let rng = roll(&mut n, &c, 1, &[0.0, 0.0, 75.0, 0.5, 10.0]);
+        assert_eq!(ids(&n), [1002, 1001]);
+        assert_eq!(rng.calls[2], ("real", 0.0, 100.0, 75.0));
+        // pick 2 with 0.1 < .21: nothing more
+        let mut n = npc(10);
+        roll(&mut n, &c, 1, &[0.0, 0.0, 75.0, 0.1]);
+        assert_eq!(ids(&n), [1002]);
+    }
+
+    #[test]
+    fn extra_charges_roll_against_the_chance() {
+        // one entry of multiplier 3: the pick, then two more rolls against 100 * chance
+        let c = cache(
+            table(0, 0, 0),
+            lte(1, 1, 0, 100.0),
+            vec![lde(1001, 100.0, 3)],
+        );
+        let mut n = npc(10);
+        // cash, gate, bypass pick Real(0,100)=0 -> item; extra rolls 50 <= 100 yes, 100 <= 100 yes
+        roll(&mut n, &c, 1, &[0.0, 0.0, 0.0, 50.0, 100.0]);
+        assert_eq!(ids(&n), [1001; 3]);
+    }
+
+    #[test]
+    fn npc_level_limits_and_missing_items_are_skipped() {
+        let mut a = lde(1001, 100.0, 1);
+        a.npc_min_level = 20;
+        let mut b = lde(1002, 100.0, 1);
+        b.npc_max_level = 5;
+        let missing = lde(9999, 100.0, 1);
+        let c = cache(table(0, 0, 0), lte(1, 0, 0, 100.0), vec![a, b, missing]);
+        let mut n = npc(10);
+        roll(&mut n, &c, 1, &[0.0, 0.0, 0.0, 0.0]);
+        assert!(n.loot_items.is_empty());
+        let mut n = npc(25);
+        roll(&mut n, &c, 1, &[0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(ids(&n), [1001]);
+    }
+
+    #[test]
+    fn equipment_rules_follow_the_cpp() {
+        let all = items();
+        let get = |id| all.iter().find(|i| i.ID == id).cloned().unwrap();
+        let eq = |id: i32| LootdropEntries {
+            equip_item: 1,
+            ..lde(id, 100.0, 1)
+        };
+        let mut n = npc(10);
+        add_loot_drop(&mut n, &get(2001), &eq(2001));
+        assert_eq!(n.loot_items[0].equip_slot, 17);
+        let worn = n.equipment[17].clone().unwrap();
+        assert_eq!({ worn.ID }, 2001);
+        // a better chest piece takes the slot and unequips the old one
+        add_loot_drop(&mut n, &get(2002), &eq(2002));
+        assert_eq!(n.loot_items[0].equip_slot, -1);
+        assert_eq!(n.loot_items[1].equip_slot, 17);
+        // a worse one is only carried
+        add_loot_drop(&mut n, &get(2001), &eq(2001));
+        assert_eq!(n.loot_items[2].equip_slot, -1);
+        // a two-slot item (head or face) takes the first empty slot
+        add_loot_drop(&mut n, &get(2003), &eq(2003));
+        assert_eq!(n.loot_items[3].equip_slot, 2);
+        // no equip_item flag: carried only
+        let mut m = npc(10);
+        add_loot_drop(&mut m, &get(2001), &lde(2001, 100.0, 1));
+        assert_eq!(m.loot_items[0].equip_slot, -1);
+        assert!(m.equipment.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn worn_loot_shows_in_the_spawn_materials() {
+        let mut it: ItemData = eq_rof2::pod::zeroed();
+        it.ID = 3000;
+        it.Slots = 1 << 17;
+        it.Material = 42;
+        let mut n = npc(10);
+        n.texture = 3;
+        assert_eq!(n.equipment_material(1), 3);
+        n.equipment[17] = Some(Arc::new(it));
+        assert_eq!(n.equipment_material(1), 42);
+        let mut w: ItemData = eq_rof2::pod::zeroed();
+        w.ID = 3001;
+        w.IDFile[0] = b'I' as i8;
+        w.IDFile[1] = b'T' as i8;
+        w.IDFile[2] = b'1' as i8;
+        w.IDFile[3] = b'7' as i8;
+        n.equipment[13] = Some(Arc::new(w));
+        assert_eq!(n.equipment_material(7), 17);
+    }
+
+    #[test]
+    fn trivial_levels_drop_items_for_the_killer() {
+        let mut n = npc(10);
+        for (id, lo, hi) in [(1, 0, 0), (2, 20, 0), (3, 0, 5), (4, 5, 15)] {
+            let mut i = LootItem::new(id);
+            i.trivial_min_level = lo;
+            i.trivial_max_level = hi;
+            n.loot_items.push(i);
+        }
+        check_trivial_min_max_level_drop(&mut n, 10);
+        assert_eq!(ids(&n), [1, 4]);
+    }
+
+    #[test]
+    fn content_filter_and_missing_lootdrops_give_nothing() {
+        let c = cache(
+            table(0, 0, 0),
+            lte(1, 0, 0, 100.0),
+            vec![lde(1001, 100.0, 1)],
+        );
+        let all = items();
+        let lookup = move |id: u32| all.iter().find(|i| i.ID == id).cloned();
+        let ctx = RollCtx {
+            global_multiplier: 1,
+            passes_content: false,
+            item: &lookup,
+        };
+        let mut n = npc(10);
+        add_loot_table(&mut n, &c, 1, &mut Scripted::new(&[]), &ctx);
+        assert!(n.loot_items.is_empty() && n.loot_coin.is_empty());
+        // a table without any loottable_entries rows is not cached at all (the C++ returns early)
+        let mut empty = LootCache::default();
+        empty.merge(vec![table(0, 0, 0)], vec![], vec![], vec![]);
+        assert!(empty.table(1).is_none());
+    }
+}

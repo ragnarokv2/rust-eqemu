@@ -21,6 +21,8 @@ pub struct NpcCorpse {
     pub position: [f32; 4],
     pub spawn: NewSpawn_Struct,
     decay: Timer,
+    /// the items, coin and loot permissions (corpse.rs)
+    pub loot: crate::corpse::CorpseLoot,
 }
 
 fn death_packet(
@@ -207,7 +209,7 @@ impl Server {
             }
             return;
         }
-        let Some(n) = self.take_npc(target) else {
+        let Some(mut n) = self.take_npc(target) else {
             return;
         };
         let credited = n.combat.hate.damage_top();
@@ -242,17 +244,27 @@ impl Server {
                 spawn.spawn.max_hp = 120;
                 spawn.spawn.curHp = 0;
                 pod::strn0cpy(&mut spawn.spawn.name, &corpse_name(&n, b'`'));
-                let delay = self
-                    .rules
-                    .i("NPC:EmptyNPCCorpseDecayTime")
-                    .saturating_add(1000)
-                    .max(1);
+                // the killer (a client) gets the loot; trivial items are dropped for a non-GM
+                let killer = [source, winner]
+                    .into_iter()
+                    .find(|id| self.entity.clients.contains_key(id));
+                let killer = killer.and_then(|id| self.entity.clients.get(&id));
+                if let Some(k) = killer.filter(|k| !k.get_gm()) {
+                    crate::loot::check_trivial_min_max_level_drop(&mut n, u16::from(k.level));
+                }
+                let times = crate::corpse::decay_times(&self.vars);
+                let (mut loot, delay) =
+                    crate::corpse::CorpseLoot::from_npc(&mut n, &self.rules, &times);
+                if let Some(k) = killer {
+                    loot.allow_player_loot(0, k.character_id);
+                }
                 self.entity.corpses.insert(
                     target,
                     NpcCorpse {
                         position: n.position,
                         spawn,
-                        decay: Timer::new(delay as u32),
+                        decay: Timer::new(delay),
+                        loot,
                     },
                 );
                 self.entity
@@ -282,7 +294,7 @@ impl Server {
             .entity
             .corpses
             .iter_mut()
-            .filter_map(|(&id, c)| c.decay.check().then_some(id))
+            .filter_map(|(&id, c)| (!c.loot.process() | c.decay.check()).then_some(id))
             .collect();
         for id in expired {
             self.clear_combat_target(id);

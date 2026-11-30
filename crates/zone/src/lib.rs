@@ -16,6 +16,7 @@ pub mod combat;
 pub mod combat_data;
 pub mod config;
 pub mod content;
+pub mod corpse;
 pub mod db;
 pub mod death;
 pub mod entity;
@@ -38,6 +39,7 @@ mod itest_items;
 mod itest_npcs;
 #[cfg(test)]
 mod itest_quests;
+pub mod loot;
 pub mod movement;
 pub mod net;
 pub mod npc;
@@ -74,6 +76,8 @@ pub mod zoning;
 
 #[cfg(test)]
 mod itest_combat;
+#[cfg(test)]
+mod itest_loot;
 #[cfg(test)]
 mod itest_spells;
 

@@ -37,6 +37,7 @@ pub mod chat_color {
 pub mod packet_type {
     pub const VIEW_LINK: i32 = 0x00;
     pub const MERCHANT: i32 = 0x64;
+    pub const LOOT: i32 = 0x66;
     pub const TRADE: i32 = 0x67;
     pub const LIMBO: i32 = 0x6A;
 }
@@ -239,7 +240,7 @@ fn cursor_lore_pass(inv: &InventoryProfile, it: &ItemData) -> bool {
 }
 
 /// Which save a slot change needs.
-enum Save<'a> {
+pub(crate) enum Save<'a> {
     /// SaveInventory(character_id, m_inv[slot], slot)
     Slot(i16),
     /// SaveInventory(character_id, nullptr, slot)
@@ -266,7 +267,7 @@ impl Server {
     }
 
     /// One inventory save of the C++ (its bool result; a database error is logged and false).
-    async fn inv_save(&mut self, id: u16, what: Save<'_>) -> bool {
+    pub(crate) async fn inv_save(&mut self, id: u16, what: Save<'_>) -> bool {
         let Some(cl) = self.entity.clients.get(&id) else {
             return false;
         };

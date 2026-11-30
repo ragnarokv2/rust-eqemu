@@ -157,15 +157,23 @@ impl WorldContent {
 
     /// DoesPassContentFiltering for a zone row.
     pub fn does_zone_pass(&self, z: &ZoneRow) -> bool {
-        if !self.expansion_ok(z.min_expansion, z.max_expansion) {
+        self.does_pass(
+            z.min_expansion,
+            z.max_expansion,
+            &z.content_flags,
+            &z.content_flags_disabled,
+        )
+    }
+
+    /// DoesPassContentFiltering(ContentFlags)
+    pub fn does_pass(&self, min: i8, max: i8, flags: &str, flags_disabled: &str) -> bool {
+        if !self.expansion_ok(min, max) {
             return false;
         }
         let en = self.flags_enabled();
         let dis = self.flags_disabled();
-        split(&z.content_flags).iter().all(|f| en.contains(f))
-            && split(&z.content_flags_disabled)
-                .iter()
-                .all(|f| dis.contains(f))
+        split(flags).iter().all(|f| en.contains(f))
+            && split(flags_disabled).iter().all(|f| dis.contains(f))
     }
 
     /// HandleZoneRoutingMiddleware (FindZone): the static global instance of the content-passing

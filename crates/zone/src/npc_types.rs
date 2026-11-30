@@ -69,6 +69,7 @@ pub struct NpcType {
     pub npc_aggro: bool,
     pub is_quest_npc: bool,
     pub merchanttype: u32,
+    pub loottable_id: u32,
     pub m_npc_tint_id: u32,
     pub special_abilities: String,
     pub combat: crate::combat_data::NpcCombatData,
@@ -96,6 +97,7 @@ impl NpcType {
             herosforgemodel: n.herosforgemodel as u32,
             size: n.size,
             merchanttype: n.merchant_id,
+            loottable_id: n.loottable_id,
             d_melee_texture1: n.d_melee_texture1,
             d_melee_texture2: n.d_melee_texture2,
             runspeed: n.runspeed,
@@ -248,7 +250,7 @@ impl Db {
             table.insert(t.npc_id, t.clone());
             npc = Some(t);
         }
-        // factions, faction associations and loot tables: not ported
+        // factions and faction associations: not ported (loot.rs rolls the loot table)
         npc
     }
 }

@@ -46,6 +46,8 @@ pub struct ZoneSpawns {
     pub initgrids_timer: Timer,
     pub spawn2_timer: Timer,
     pub random: Box<dyn ZoneRandom>,
+    /// Zone::m_loottables and friends
+    pub loot: crate::loot::LootCache,
     pub map: Option<Map>,
     pub water: Option<WaterMap>,
     pub pathing: Box<dyn Pathfinder + Send + Sync>,
@@ -71,6 +73,7 @@ impl Default for ZoneSpawns {
             initgrids_timer: Timer::new(10000),
             spawn2_timer: Timer::new(1000),
             random: Box::new(StdRandom::default()),
+            loot: Default::default(),
             map: None,
             water: None,
             pathing: Box::new(PathfinderNull),
@@ -675,7 +678,8 @@ impl Server {
         if npc.guard_point[3] == 0.0 {
             npc.guard_point[3] = 0.0001;
         }
-        // AddLootTable, global loot: not ported
+        // AddLootTable (global loot: not ported)
+        self.npc_add_loot_table(&mut npc).await;
         npc.spawn_group_id = gid;
         npc.guard_anim = anim;
         npc.appearance = anim;

@@ -259,6 +259,12 @@ pub struct Npc {
     pub ai_movement_timer: Timer,
     pub ai_walking_timer: Timer,
     pub time_until_can_move: u32,
+    /// m_loot_items (loot.rs)
+    pub loot_items: Vec<crate::loot::LootItem>,
+    /// m_loot_copper/silver/gold/platinum
+    pub loot_coin: crate::loot::Coin,
+    /// equipment[]: the item the NPC wears in each invslot 0..=22 (its id is the C++ value)
+    pub equipment: [Option<Arc<crate::item_data::ItemData>>; 23],
 }
 
 impl Npc {
@@ -389,6 +395,9 @@ impl Npc {
             ai_movement_timer: Timer::new(100),
             ai_walking_timer: Timer::new(0),
             time_until_can_move: 0,
+            loot_items: vec![],
+            loot_coin: Default::default(),
+            equipment: Default::default(),
         };
         n.ai_think_timer.trigger();
         n.destructible = destructible_from_special_abilities(&t.special_abilities);
@@ -460,8 +469,29 @@ impl Npc {
         h
     }
 
-    /// NPC::GetEquipmentMaterial with nothing equipped (loot is not ported) and no texture profile.
+    /// NPC::GetEquipmentMaterial (no texture profile). A worn loot item goes to
+    /// Mob::GetEquipmentMaterial: the weapon IDFile number or the armor Material.
     pub fn equipment_material(&self, slot: u8) -> u32 {
+        let inv = crate::inventory_profile::InventoryProfile::calc_slot_from_material(slot);
+        if let Some(item) = usize::try_from(inv)
+            .ok()
+            .and_then(|i| self.equipment.get(i))
+            .and_then(|e| e.as_ref())
+        {
+            if (7..=8).contains(&slot) {
+                let file = pod::cstr(&item.IDFile);
+                let numeric = file.len() > 2 && file[2..].iter().all(u8::is_ascii_digit);
+                return if numeric {
+                    std::str::from_utf8(&file[2..])
+                        .ok()
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(0)
+                } else {
+                    0
+                };
+            }
+            return item.Material as u32;
+        }
         match slot {
             0 => self.helmtexture as u32,
             1 => self.texture as u32,

@@ -175,6 +175,9 @@ impl Server {
             OP_MoveItem => self.handle_move_item(id, d).await,
             OP_DeleteItem => self.handle_delete_item(id, d).await,
             OP_ItemLinkResponse => self.handle_item_link_response(id, d).await,
+            OP_LootRequest => self.handle_loot_request(id, d).await,
+            OP_LootItem => self.handle_loot_item(id, d).await,
+            OP_EndLootRequest => self.handle_end_loot_request(id, d),
             OP_Jump => {}
             _ => return false,
         }

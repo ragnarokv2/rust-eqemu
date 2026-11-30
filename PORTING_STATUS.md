@@ -11,7 +11,7 @@ live tests compare against a C++ build of it.
 | Component | C++ size | State |
 |---|---|---|
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
-| zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat, items and inventory (load, move, stack, bank, destroy, summon, save), NPCs (spawning, respawn, idle movement), ordinary melee with solo kill XP, and an initial client spell and buff slice. Quests, trading, merchants and loot are pending. Includes the Perl (30k) and Lua (41k) quest engines. |
+| zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat, items and inventory (load, move, stack, bank, destroy, summon, save), NPCs (spawning, respawn, idle movement), ordinary melee with solo kill XP, and an initial client spell and buff slice. NPC loot tables and looting NPC corpses are ported. Trading and merchants are pending. Includes the Perl (30k) and Lua (41k) quest engines. |
 | Perl quest engine | 30k lines + 4,106 quest files | No good Rust embedding: Perl quests need converting to Lua, or a C bridge. |
 | Lua quest engine | 41k lines + 3,997 quest files | First slice in `crates/eq-quest-lua` (below): script discovery and load order, say/spawn/death/enter_zone/timer events, encounters, a small Mob/Client/NPC binding surface; wired into `crates/zone` for say/spawn/death/enter_zone/timer (`crates/zone/src/quest.rs`). |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
@@ -635,9 +635,9 @@ C++ function became:
   - the database rows of evolving items. Existing `character_evolving_items` rows are read for the
     packet; the C++ also inserts missing rows, recomputes progression, soft-deletes on destroy and
     updates the row after a move.
-  - `DropItem`, `NukeItem`, `MoveItemCharges`, loot (`PutLootInInventory`,
-    `AutoPutLootInInventory`), bandoliers, dyes, `OP_MoveMultipleItems`, `DecreaseByID`, merchants,
-    parcels, and the lazy bank load near a banker.
+  - `DropItem`, `NukeItem`, bandoliers, dyes, `OP_MoveMultipleItems`, `DecreaseByID`, merchants,
+    parcels, and the lazy bank load near a banker. (`MoveItemCharges`, `PutLootInInventory` and
+    `AutoPutLootInInventory` are ported with NPC loot, see "NPC loot and corpses".)
 - `EntityList::GetClosestBanker`: the nearest class 40 NPC by X/Y distance, from the NPC list; with
   none in range a bank or shared-bank move kicks the client ("Inventory desync"), as in zone.exe.
 
@@ -798,7 +798,7 @@ What each C++ function became:
 - `fn after_populate<'a>(&'a self, s: &'a mut Server) -> HookFuture<'a>` - after
   PopulateZoneSpawnList's normal load. Default: nothing.
 
-Not ported: loot (`AddLootTable`, global loot), factions, merchants, NPC spells and spell
+Not ported: global loot (`CheckGlobalLootTables`), quest `AddItem`/`RemoveItem`, factions, merchants, NPC spells and spell
 effects, special abilities other than DestructibleObject, emotes, quests (EVENT_SPAWN, waypoint
 arrive/depart, signals, spawn condition signals, `ToggleEvent`), **npc_scale_manager
 (`ScaleNPC`): an npc_types row with hp 0 spawns with curHp 0 here, the C++ fills its HP from
@@ -897,7 +897,7 @@ RoF2 client and an unowned NPC, and solo kill credit.
 | `attack.cpp` — `Mob::Attack`, `NPC::Attack`, `DoAttack`, `DoDamageCaps`, `GetHandToHandDamage`, `GetHandToHandDelay`, `GetWeaponDamageBonus`, `CommonOutgoingHitSuccess`, `CommonDamage` | Ordinary fist and equipped melee attacks, base damage and swing hate, primary weapon bonus, and the existing `eq-formulas::Formulas` avoidance, hit chance, AC, mitigation, damage-table and critical routines. `OP_Animation` and `OP_Damage` use eq-rof2 structs. Animation uses the upstream 100 ms throttle and animation range. Nearby damage recipients are measured from the defender. Spell effects, elemental/bane damage, shields/runes, push, PvP, and full item/AA bonus aggregation are deferred. |
 | `hate_list.cpp` — `AddEntToHateList`, `RemoveEntFromHateList`, `GetHateTop`, `GetDamageTopOnHateList`, `attack.cpp` — `AddToHateList` | ID-based entries, initial and per-swing hate, HP-capped damage credit, client-only smart hate modifiers, and stale-target cleanup. Periodic hate expiry and out-of-range pruning, group/raid credit, frenzy, hate modifiers from bonuses, tunnel vision, improved taunt and special target preferences are deferred. |
 | `mob_ai.cpp` — `Mob::AI_Process` engaged branch, `npc.cpp` — `NPC::Process`, `mob.cpp` — `SendHPUpdate` | NPC selects a client from hate, stops and turns in reach, or chases through the movement manager. Retaliation reports absolute HP to the client and percentage HP to targeters. The slice sends updates after damage. The full HP timer cadence and recipient list are deferred. Flee, leash, summons, regeneration and spell AI are deferred. |
-| `attack.cpp` — `NPC::Death`, `spawn2.cpp` — `Spawn2::DeathReset`, `corpse.cpp` — `Corpse::Corpse`, `FillSpawnStruct` | `OP_Death`, respawn record and timer, and an NPC corpse on the dead spawn's ID with the client rename workaround. The corpse appears to clients zoning in before it decays. Death releases spawn limits and clears per-client position caches through the same cleanup as despawn while retaining the corpse ID. Loot and coin are empty, so decay uses `NPC:EmptyNPCCorpseDecayTime + 1000`. Looting, kill quests and faction changes are deferred. |
+| `attack.cpp` — `NPC::Death`, `spawn2.cpp` — `Spawn2::DeathReset`, `corpse.cpp` — `Corpse::Corpse`, `FillSpawnStruct` | `OP_Death`, respawn record and timer, and an NPC corpse on the dead spawn's ID with the client rename workaround. The corpse appears to clients zoning in before it decays. Death releases spawn limits and clears per-client position caches through the same cleanup as despawn while retaining the corpse ID. The corpse now holds the NPC's loot and coin (see "NPC loot and corpses"); kill quests and faction changes are deferred. |
 | `exp.cpp` — `GetExperienceForKill`, `CalculateExp`, `AddEXP`, `SetEXP` | Solo kill XP uses the top damage dealer, con, zone and character experience rules, then sends `OP_ExpUpdate` and saves `character_data`. AA uses standard or normalized formulas, optional modern scaling, kill and unused-point limits, point conversion and `OP_AAExpUpdate`. XP is banked across level thresholds with the current level preserved and the bar pinned at full until `SetLevel` is ported. Group/raid splits, AA advancement and gain messages/events, localized XP gain messages, and level-based and per-character zone modifiers are deferred. |
 | `attack.cpp` — `Client::Death`, `zoning.cpp` — `GoToDeath` | Minimal non-hover path with logout, `OP_BecomeCorpse`, `OP_Death`, bind transfer, HP/position save and hate removal. Signed combat HP survives through -10 and death begins at -11. The dead mob uses the upstream -500 sentinel. The bind packet sends zero coordinates, while the zone saves the bind position immediately. A missing bind ends with timed disconnect. DelayDeath bonuses, player corpse persistence, hover/rez, XP loss, spell handling and item/currency loss are deferred. |
 
@@ -948,6 +948,58 @@ Unit tests cover basic stacking, buff bonuses, DoT ticks and expiration, movemen
 stun. The fake RoF2 test uses a loopback zone and `zz_<pid>_` scratch tables to check direct
 damage and retaliation, a self-heal, and a HoT that saves, reloads into the profile, ticks,
 and fades.
+### NPC loot and corpses (`crates/zone`: `loot.rs`, `corpse.rs`) - ported 2026-11-30
+Ported from upstream EQEmu 1d9cb5c:
+- `zone/loot.cpp` - `NPC::AddLootTable` (coin from mincash/maxcash/avgcoin, `Zone:GlobalLootMultiplier`,
+  the probability gate per `loottable_entries` multiplier), `AddLootDropTable` (the droplimit 0 /
+  mindrop 0 scan of every entry, else the weighted picks with the no-loot roll, mindrop, the
+  droplimit-10 default over 100 entries and the extra rolls for `multiplier` > 1), `AddLootDrop`
+  (equip-on-spawn: NoPet, empty slot first, AC then HP upgrades, the multi-slot last-better rule;
+  worn items show in the spawn packet through `NPC::GetEquipmentMaterial`/`Mob::GetEquipmentMaterial`),
+  `MeetsLootDropLevelRequirements`, `CheckTrivialMinMaxLevelDrop`. Every roll draws from
+  `zone->random` in the C++ order (`ZoneRandom`, so tests script it).
+- `zone/zone_loot.cpp` - `Zone::LoadLootTables` into a per-zone cache (`ZoneSpawns::loot`), with the
+  content filter of the `loottable` row. The loot is rolled in `Spawn2::Process` after the guard
+  point is set, as the C++ does.
+- `zone/corpse.cpp` - `Corpse::Corpse(NPC*)` (the NPC's items and coin move to the corpse; decay from
+  `NPC:Minor/MajorNPCCorpseDecayTime`, the `variables` `decaytime <min> <max>` rows, or
+  `NPC:EmptyNPCCorpseDecayTime + 1000` when empty), `Process` (the `NPC:CorpseUnlockTimer` that
+  lifts the looter list, decay, depop), `AllowPlayerLoot`/`CanPlayerLoot` (the killer's character
+  only: a solo player), `MakeLootRequestPackets`, `LootCorpseItem`, `EndLoot`, `IsEmpty`.
+- `zone/client_packet.cpp` - `OP_LootRequest`, `OP_LootItem`, `OP_EndLootRequest`. Opening a corpse
+  takes the coin at once (`AddMoneyToPP`: `OP_MoneyUpdate`, saved to `character_currency`) and
+  sends it back in `OP_MoneyOnCorpse` (response 1, 0x42, 0xef), then each item as an
+  `ItemPacketLoot` in corpse slots 23.., the request echo and the Loot All reply (response 6). A
+  GM (`pp.gm`) sees the items and the "contains" message (peek for status below 100, loot for 100+).
+  Taking an item acks the request, puts the item on the cursor (or, with `auto_loot`, tries worn
+  slots, stacks, then a free slot, then the cursor) and saves it. An emptied corpse is removed
+  when the looter closes it.
+- `zone/inventory.cpp` - `PutLootInInventory`, `AutoPutLootInInventory`, `TryStacking`,
+  `MoveItemCharges`; `zone/client.cpp` - `AddMoneyToPP`.
+
+Kept C++ quirks: a loottable whose entries name no lootdrop is not cached (no coin either); a
+lootdrop holds one entry per item id (the first row wins); a probability of exactly 0 or 100 still
+draws its gate roll; a probability above 100 always drops; the 10 ms loot cooldown ends a "Loot All"
+sent twice in one frame; the unlock timer starts at death.
+
+Not ported: global loot (`global_loot`), quest `AddItem`/`RemoveItem`/`CheckGlobalLootTables`/
+`EVENT_LOOT*`, task loot updates, NPC light from worn items, bow/arrow/two-hander/weapon flags and
+player states of worn loot (`SetBowEquipped`, `SendAddPlayerState`, facestab), the NPC's own
+`InventoryProfile` and `CalcBonuses` from worn loot, wear change packets when a worn item is taken
+from a corpse or made trivial, `OP_ItemLinkText` (no RoF2 opcode), group and raid loot permission,
+group/raid coin split and "has looted" messages, player corpses, consent, GM lock, PVP loot,
+bag contents on NPC corpses, `LootCoin`, adventure/dynamic zone loot rules, and player event logs.
+`AutoPutLootInInventory`'s equip step skips `SendWearChange` and the equip quest event. The
+item link in "You have looted" has no augment ids (`CreateItemLink`).
+
+The killer is the client that dealt the last hit, else the top-damage client (a solo kill is both).
+
+Tests: unit tests script `ZoneRandom` for the coin, the gate, both drop paths, multipliers,
+level limits, equip rules and trivial levels (`loot.rs`), plus decay, permission, money text and
+corpse slot tests (`corpse.rs`). `itest_loot.rs` is a database-backed fake RoF2 client (scratch
+`zz_<pid>_` tables): it kills an NPC with a known table, opens the corpse (coin 1p 2g 3s 4c, the
+blade in corpse slot 23), checks `character_currency`, takes the blade (saved on cursor slot 33),
+closes the corpse and sees `OP_DeleteSpawn`. Live UAT is pending.
 
 ### zone geometry (`crates/eq-map`) - library, used by rust-zone's NPC movement; oracle-tested 2026-11-29
 Ported from upstream EQEmu 1d9cb5c:

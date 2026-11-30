@@ -178,7 +178,7 @@ fn weapon(c: &Client, hand: i32) -> Option<&ItemInstance> {
     c.items.inv.get(hand as i16)
 }
 
-fn can_dual_wield(c: &Client, data: &CombatData) -> bool {
+pub(crate) fn can_dual_wield(c: &Client, data: &CombatData) -> bool {
     let main = weapon(c, SLOT_PRIMARY);
     let off = weapon(c, SLOT_SECONDARY);
     (c.pp.skills[skill::DUAL_WIELD] != 0 || data.cap(c.class_, c.level, skill::DUAL_WIELD) != 0)

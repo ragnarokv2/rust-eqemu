@@ -1,0 +1,922 @@
+//! NPC corpses and their looting: the NPC parts of zone/corpse.cpp (Corpse::Corpse(NPC*),
+//! Process, MakeLootRequestPackets, LootCorpseItem, EndLoot), the loot handlers of
+//! zone/client_packet.cpp (OP_LootRequest, OP_LootItem, OP_EndLootRequest) and the loot parts of
+//! zone/inventory.cpp (PutLootInInventory, AutoPutLootInInventory, TryStacking, MoveItemCharges)
+//! and zone/client.cpp (AddMoneyToPP).
+//!
+//! The coin is taken when the corpse is opened (OP_MoneyOnCorpse is only a server reply on
+//! current clients). Not ported: player corpses, group/raid loot permission and coin split,
+//! consent, GM lock, PVP loot, quest/zone loot events, tasks, player event logs, adventure,
+//! dynamic zones, `CalcBonuses` and wear changes after taking a worn item.
+
+use eq_rof2::ops::*;
+
+use crate::Server;
+use crate::inventory::{Save, check_lore_conflict, item_link, packet_type};
+use crate::inventory_profile::{INVALID_INDEX, InventoryProfile, invslot};
+use crate::item_data::item;
+use crate::item_instance::ItemInstance;
+use crate::log;
+use crate::loot::{Coin, LootItem};
+use crate::npc::Npc;
+use crate::rules::Rules;
+use crate::timer::Timer;
+
+/// MAX_LOOTERS
+pub const MAX_LOOTERS: usize = 72;
+/// EQ::invslot::CORPSE_BEGIN / CORPSE_END (RoF2)
+pub const CORPSE_BEGIN: i16 = 23;
+pub const CORPSE_END: i16 = 56;
+
+/// string_ids.h
+const LOOT_LORE_ERROR: u32 = 371;
+const LOOTED_MESSAGE: u32 = 467;
+/// The default of Corpse::SendLootReqErrorPacket
+const NOT_AT_THIS_TIME: u8 = 2;
+
+/// ItemTypeAugmentation
+const ITEM_TYPE_AUGMENTATION: u8 = 54;
+
+/// Strings::Commify of an unsigned number
+fn commify(n: u32) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Strings::Money(platinum, gold, silver, copper) with commas
+fn money(c: Coin) -> String {
+    let names = [" platinum", " gold", " silver", " copper"];
+    let parts: Vec<String> = [c.platinum, c.gold, c.silver, c.copper]
+        .into_iter()
+        .zip(names)
+        .filter(|(v, _)| *v > 0)
+        .map(|(v, n)| format!("{}{n}", commify(v)))
+        .collect();
+    match parts.len() {
+        0 => "0 copper".into(),
+        1 => parts[0].clone(),
+        2 => format!("{} and {}", parts[0], parts[1]),
+        n => format!("{}, and {}", parts[..n - 1].join(", "), parts[n - 1]),
+    }
+}
+
+/// LootResponse
+mod response {
+    pub const SOMEONE_ELSE: u8 = 0;
+    pub const NORMAL: u8 = 1;
+    pub const NOT_AT_THIS_TIME: u8 = 2;
+    pub const TOO_FAR: u8 = 5;
+    pub const LOOT_ALL: u8 = 6;
+}
+
+/// LootRequestType (the order matters: `< GMAllowed` is Forbidden and GMPeek)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LootRequestType {
+    Forbidden,
+    GmPeek,
+    GmAllowed,
+    SelfLoot,
+    AllowedPve,
+}
+
+/// What an NPC corpse holds and who may take it (the NPC half of `Corpse`).
+pub struct CorpseLoot {
+    pub npc_type_id: u32,
+    pub level: u8,
+    pub items: Vec<LootItem>,
+    pub coin: Coin,
+    pub allowed_looters: [u32; MAX_LOOTERS],
+    /// m_being_looted_by_entity_id
+    pub being_looted_by: Option<u16>,
+    pub request_type: LootRequestType,
+    /// m_corpse_delay_timer (CorpseUnlockTimer); when it fires everyone may loot
+    delay: Timer,
+    /// m_loot_cooldown_timer (10 ms)
+    cooldown: Timer,
+    /// m_player_corpse_depop (Delete/DepopNPCCorpse): the next Process removes the corpse
+    pub depop: bool,
+}
+
+/// npcDecayTimes_Struct from the `variables` rows `decaytime <min> <max>` (ZoneDatabase::GetDecayTimes):
+/// (minlvl, maxlvl, seconds), in varname order, at most 100.
+pub fn decay_times(vars: &std::collections::HashMap<String, String>) -> Vec<(i32, i32, i32)> {
+    let mut names: Vec<&String> = vars.keys().filter(|k| k.starts_with("decaytime")).collect();
+    names.sort();
+    names
+        .into_iter()
+        .take(100)
+        .map(|k| {
+            let mut words = k.split_whitespace().skip(1);
+            let min = words.next().map_or(0, crate::strings::to_int);
+            let max = words.next().map_or(0, crate::strings::to_int);
+            let secs = crate::strings::to_int(&vars[k]).min(24 * 60 * 60);
+            (min, max, secs)
+        })
+        .collect()
+}
+
+impl CorpseLoot {
+    /// Corpse::Corpse(NPC*, LootItems*, ...): takes the NPC's loot and coin. Returns the corpse
+    /// state and its decay time in ms.
+    pub fn from_npc(n: &mut Npc, rules: &Rules, times: &[(i32, i32, i32)]) -> (CorpseLoot, u32) {
+        let mut decay = if n.level > 54 {
+            rules.i("NPC:MajorNPCCorpseDecayTime")
+        } else {
+            rules.i("NPC:MinorNPCCorpseDecayTime")
+        };
+        let items = std::mem::take(&mut n.loot_items);
+        let coin = n.loot_coin;
+        let level = i32::from(n.level);
+        if let Some(&(_, _, secs)) = times.iter().find(|t| (t.0..=t.1).contains(&level)) {
+            decay = secs.saturating_mul(1000);
+        }
+        let c = CorpseLoot {
+            npc_type_id: n.npc_type.npc_id,
+            level: n.level,
+            items,
+            coin,
+            allowed_looters: [0; MAX_LOOTERS],
+            being_looted_by: None,
+            request_type: LootRequestType::Forbidden,
+            delay: Timer::new(rules.i("NPC:CorpseUnlockTimer").max(0) as u32),
+            cooldown: Timer::new(10),
+            depop: false,
+        };
+        if c.is_empty() {
+            decay = rules.i("NPC:EmptyNPCCorpseDecayTime").saturating_add(1000);
+        }
+        (c, decay.max(1) as u32)
+    }
+
+    /// Corpse::IsEmpty
+    pub fn is_empty(&self) -> bool {
+        self.coin.is_empty() && self.items.is_empty()
+    }
+
+    /// Corpse::CanPlayerLoot: nobody is listed, or the character is
+    pub fn can_player_loot(&self, character_id: u32) -> bool {
+        let listed = self.allowed_looters.iter().filter(|&&l| l != 0).count();
+        self.allowed_looters.contains(&character_id) || listed == 0
+    }
+
+    /// Corpse::AllowPlayerLoot
+    pub fn allow_player_loot(&mut self, slot: usize, character_id: u32) {
+        if slot < MAX_LOOTERS {
+            self.allowed_looters[slot] = character_id;
+        }
+    }
+
+    /// Corpse::RemoveItem(lootslot)
+    pub fn remove_item(&mut self, lootslot: u16) {
+        if lootslot == 0xFFFF {
+            return;
+        }
+        if let Some(i) = self.items.iter().position(|i| i.lootslot == lootslot) {
+            self.items.remove(i);
+        }
+    }
+
+    /// The corpse half of Corpse::Process before decay: false = remove the corpse.
+    pub fn process(&mut self) -> bool {
+        if self.depop {
+            return false;
+        }
+        if self.delay.check() {
+            self.allowed_looters = [0; MAX_LOOTERS];
+            self.delay.disable();
+        }
+        true
+    }
+}
+
+/// Corpse::SendEndLootErrorPacket
+fn end_loot_error(s: &mut Server, id: u16) {
+    if let Some(c) = s.cl(id) {
+        c.queue(OP_LootComplete, vec![]);
+    }
+}
+
+/// Corpse::SendLootReqErrorPacket
+fn loot_req_error(s: &mut Server, id: u16, response: u8) {
+    if let Some(c) = s.cl(id) {
+        let mut b = vec![response, 0x5a, 0x40, 0];
+        b.extend([0u8; 16]);
+        c.queue(OP_MoneyOnCorpse, b);
+    }
+}
+
+/// The OP_MoneyOnCorpse reply of MakeLootRequestPackets
+fn money_packet(coin: Coin, unknown1: u8, unknown2: u8) -> Vec<u8> {
+    let mut b = vec![response::NORMAL, unknown1, unknown2, 0];
+    for v in [coin.platinum, coin.gold, coin.silver, coin.copper] {
+        b.extend(v.to_le_bytes());
+    }
+    b
+}
+
+/// The corpse slots a client has: GeneralBitmask | CursorBitmask | (EquipmentBitmask << 34).
+fn corpse_bitmask(possessions: u64) -> u64 {
+    const EQUIPMENT: u64 = 0x7F_FFFF;
+    const GENERAL: u64 = 0x1_FF80_0000;
+    const CURSOR: u64 = 0x2_0000_0000;
+    (possessions & (GENERAL | CURSOR)) | ((possessions & EQUIPMENT) << 34)
+}
+
+impl Server {
+    /// Client::Handle_OP_LootRequest
+    pub(crate) async fn handle_loot_request(&mut self, id: u16, d: &[u8]) {
+        let Ok(raw) = <[u8; 4]>::try_from(d) else {
+            log!(
+                Error,
+                "Wrong size: OP_LootRequest, size={}, expected 4",
+                d.len()
+            );
+            return;
+        };
+        let corpse = u32::from_le_bytes(raw) as u16;
+        if !self.entity.corpses.contains_key(&corpse) {
+            let known =
+                self.entity.clients.contains_key(&corpse) || self.npcs.npcs.contains_key(&corpse);
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    crate::inventory::chat_color::RED,
+                    if known {
+                        "Error: OP_LootRequest: Corpse not a corpse?"
+                    } else {
+                        "Error: OP_LootRequest: Corpse not found (ent = 0)"
+                    },
+                );
+            }
+            loot_req_error(self, id, NOT_AT_THIS_TIME);
+            return;
+        }
+        self.make_loot_request_packets(id, corpse, d).await;
+    }
+
+    /// Corpse::MakeLootRequestPackets (NPC corpse)
+    async fn make_loot_request_packets(&mut self, id: u16, corpse: u16, app: &[u8]) {
+        let Some(me) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (cid, pos, gm, admin) = (me.character_id, me.position, me.get_gm(), me.admin);
+        let possessions = me.items.inv.lookup.possessions;
+        let looter_gone = self
+            .entity
+            .corpses
+            .get(&corpse)
+            .and_then(|c| c.loot.being_looted_by)
+            .is_some_and(|l| !self.entity.clients.contains_key(&l));
+        let Some(cp) = self.entity.corpses.get_mut(&corpse) else {
+            return;
+        };
+        if cp.loot.depop {
+            loot_req_error(self, id, response::SOMEONE_ELSE);
+            return;
+        }
+        if looter_gone {
+            cp.loot.being_looted_by = None;
+        }
+        let (dx, dy) = (pos[0] - cp.position[0], pos[1] - cp.position[1]);
+        if dx * dx + dy * dy > 625.0 {
+            loot_req_error(self, id, response::TOO_FAR);
+            return;
+        }
+        if cp.loot.being_looted_by.is_some_and(|l| l != id) {
+            loot_req_error(self, id, response::SOMEONE_ELSE);
+            return;
+        }
+        cp.loot.request_type = LootRequestType::Forbidden;
+        let mut messages: Vec<(u32, String)> = vec![];
+        if gm {
+            if admin >= crate::chat::STATUS_GM_ADMIN {
+                cp.loot.request_type = LootRequestType::GmAllowed;
+                messages.push((
+                    crate::inventory::chat_color::WHITE,
+                    "Your GM Status allows you to loot any items on this corpse.".into(),
+                ));
+            } else {
+                cp.loot.request_type = LootRequestType::GmPeek;
+                messages.push((
+                    crate::inventory::chat_color::WHITE,
+                    "Your GM flag allows you to look at the items on this corpse.".into(),
+                ));
+            }
+        } else if cp.loot.can_player_loot(cid) {
+            cp.loot.request_type = LootRequestType::AllowedPve;
+        }
+        if cp.loot.request_type == LootRequestType::Forbidden {
+            loot_req_error(self, id, response::NOT_AT_THIS_TIME);
+            return;
+        }
+        cp.loot.being_looted_by = Some(id);
+        let kind = cp.loot.request_type;
+        let coin = cp.loot.coin;
+        let peek = matches!(kind, LootRequestType::GmPeek | LootRequestType::GmAllowed);
+        if peek {
+            messages.push((
+                crate::inventory::chat_color::YELLOW,
+                if coin.is_empty() {
+                    "This corpse contains no money.".to_string()
+                } else {
+                    format!("This corpse contains {}.", money(coin))
+                },
+            ));
+        } else {
+            cp.loot.coin = Coin::default();
+        }
+        // the items get corpse slots in list order
+        let mask = corpse_bitmask(possessions);
+        let mut loot_slot = CORPSE_BEGIN;
+        let mut sends: Vec<(i16, LootItem)> = vec![];
+        for i in cp.loot.items.iter_mut() {
+            i.lootslot = 0xFFFF;
+            while loot_slot <= CORPSE_END && (1u64 << loot_slot) & mask == 0 {
+                loot_slot += 1;
+            }
+            if loot_slot > CORPSE_END {
+                continue;
+            }
+            sends.push((loot_slot, i.clone()));
+            i.lootslot = loot_slot as u16;
+            loot_slot += 1;
+        }
+        if let Some(c) = self.cl(id) {
+            for (t, m) in messages {
+                c.message(t, &m);
+            }
+            let packet = if peek {
+                money_packet(Coin::default(), 0x42, 0xef)
+            } else {
+                money_packet(coin, 0x42, 0xef)
+            };
+            c.queue(OP_MoneyOnCorpse, packet);
+        }
+        if !peek && !coin.is_empty() {
+            self.add_money_to_pp(id, coin).await;
+        }
+        for (slot, li) in sends {
+            let Some(inst) = self.create_loot_item(&li) else {
+                continue;
+            };
+            self.send_item_packet(id, slot, &inst, packet_type::LOOT);
+        }
+        if let Some(c) = self.cl(id) {
+            // Disgrace: the client needs the request sent back
+            c.queue(OP_LootRequest, app.to_vec());
+            // 'Loot All' (SoD and later)
+            let mut b = vec![response::LOOT_ALL, 0x5a, 0x40, 0];
+            b.extend([0u8; 16]);
+            c.queue(OP_MoneyOnCorpse, b);
+        }
+    }
+
+    /// Client::Handle_OP_LootItem -> Corpse::LootCorpseItem (NPC corpse)
+    pub(crate) async fn handle_loot_item(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 16 {
+            log!(
+                Error,
+                "Wrong size: OP_LootItem, size=[{}], expected [16]",
+                d.len()
+            );
+            return;
+        }
+        let lootee = u32::from_le_bytes(d[0..4].try_into().unwrap()) as u16;
+        let slot_id = u16::from_le_bytes(d[8..10].try_into().unwrap());
+        let auto_loot = i32::from_le_bytes(d[12..16].try_into().unwrap());
+        if !self.entity.corpses.contains_key(&lootee) {
+            if self.entity.clients.contains_key(&lootee) || self.npcs.npcs.contains_key(&lootee) {
+                end_loot_error(self, id);
+            } else if let Some(c) = self.cl(id) {
+                c.queue(OP_LootComplete, vec![]);
+            }
+            return;
+        }
+        let Some(me) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let cursor_empty = me.items.inv.cursor_empty();
+        let Some(cp) = self.entity.corpses.get_mut(&lootee) else {
+            return;
+        };
+        let ack = |s: &mut Server| {
+            if let Some(c) = s.cl(id) {
+                c.queue(OP_LootItem, d.to_vec());
+            }
+        };
+        // every early exit of the C++: echo the request, end the loot, unlock for others
+        let reset = |s: &mut Server, unlock: bool| {
+            ack(s);
+            end_loot_error(s, id);
+            if unlock
+                && let Some(cp) = s.entity.corpses.get_mut(&lootee)
+                && cp.loot.being_looted_by == Some(id)
+            {
+                cp.loot.being_looted_by = None;
+            }
+        };
+        if cp.loot.request_type < LootRequestType::GmAllowed {
+            reset(self, true);
+            return;
+        }
+        if !cp.loot.cooldown.check() {
+            reset(self, true);
+            return;
+        }
+        if self.rules.b("Character:CheckCursorEmptyWhenLooting") && !cursor_empty {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    crate::inventory::chat_color::RED,
+                    "You may not loot an item while you have an item on your cursor.",
+                );
+            }
+            reset(self, true);
+            return;
+        }
+        let Some(cp) = self.entity.corpses.get(&lootee) else {
+            return;
+        };
+        if cp.loot.being_looted_by != Some(id) {
+            reset(self, false);
+            return;
+        }
+        let found = cp
+            .loot
+            .items
+            .iter()
+            .find(|i| i.lootslot == slot_id)
+            .cloned();
+        let made = found.as_ref().and_then(|li| self.create_loot_item(li));
+        let (Some(li), Some(mut inst)) = (found, made) else {
+            end_loot_error(self, id);
+            return;
+        };
+        let item = inst.item.clone();
+        let Some(me) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let conflict = check_lore_conflict(&me.items.inv, &item)
+            || (0..6u8).any(|i| {
+                inst.augment(i)
+                    .is_some_and(|a| check_lore_conflict(&me.items.inv, &a.item))
+            });
+        if conflict {
+            if let Some(c) = self.cl(id) {
+                c.message_string(crate::inventory::chat_color::WHITE, LOOT_LORE_ERROR);
+            }
+            reset(self, true);
+            return;
+        }
+        // safe to ACK now
+        ack(self);
+        // ItemInstance::SetRecastTimestamp from the character's recast table
+        if item.RecastDelay != 0 {
+            let cid = self.cl(id).map_or(0, |c| c.character_id);
+            let db = self.db.clone();
+            let ts = match db.conn().await {
+                Ok(mut c) => crate::db::ok(
+                    db.item_recast_timestamps(&mut c, cid).await,
+                    "GetItemRecastTimestamps",
+                ),
+                Err(e) => crate::db::ok(Err(e), "GetItemRecastTimestamps"),
+            };
+            let key = if item.RecastType != item::RECAST_TYPE_UNLINKED_ITEM {
+                item.RecastType as u32
+            } else {
+                item.ID
+            };
+            inst.recast_timestamp = ts.get(&key).copied().unwrap_or(0);
+        }
+        // first add it to the looter
+        if auto_loot > 0 {
+            if !self
+                .auto_put_loot_in_inventory(id, &mut inst, true, true)
+                .await
+            {
+                self.put_loot_in_inventory(id, invslot::slotCursor, inst.clone())
+                    .await;
+            }
+        } else {
+            self.put_loot_in_inventory(id, invslot::slotCursor, inst.clone())
+                .await;
+        }
+        // remove it from the corpse
+        if let Some(cp) = self.entity.corpses.get_mut(&lootee) {
+            cp.loot.remove_item(li.lootslot);
+        }
+        let link: Vec<u8> = item_link(Some(&item))
+            .chars()
+            .map(|c| c as u32 as u8)
+            .collect();
+        if let Some(c) = self.cl(id) {
+            c.message_string_args(crate::inventory::chat_color::LOOT, LOOTED_MESSAGE, &[&link]);
+        }
+        // SendItemLink (OP_ItemLinkText) has no RoF2 opcode; group/raid messages: not ported
+    }
+
+    /// Client::Handle_OP_EndLootRequest -> Corpse::EndLoot
+    pub(crate) fn handle_end_loot_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 4 {
+            log!(
+                Error,
+                "Wrong size: OP_EndLootRequest, size={}, expected 4",
+                d.len()
+            );
+            return;
+        }
+        let corpse = u16::from_le_bytes([d[0], d[1]]);
+        let Some(cp) = self.entity.corpses.get_mut(&corpse) else {
+            let known =
+                self.entity.clients.contains_key(&corpse) || self.npcs.npcs.contains_key(&corpse);
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    crate::inventory::chat_color::RED,
+                    if known {
+                        "Error: OP_EndLootRequest: Corpse not found (!entity->IsCorpse())"
+                    } else {
+                        "Error: OP_EndLootRequest: Corpse not found (ent = 0)"
+                    },
+                );
+            }
+            if known {
+                loot_req_error(self, id, NOT_AT_THIS_TIME);
+            } else {
+                end_loot_error(self, id);
+            }
+            return;
+        };
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.queue(OP_LootComplete, vec![]);
+        }
+        cp.loot.being_looted_by = None;
+        if cp.loot.is_empty() {
+            cp.loot.depop = true;
+        }
+    }
+
+    /// Client::AddMoneyToPP(copper, silver, gold, platinum, update_client = true): each
+    /// denomination only grows while it stays positive.
+    pub async fn add_money_to_pp(&mut self, id: u16, coin: Coin) {
+        let Some(c) = self.cl(id) else { return };
+        fn add(have: &mut i32, add: u32) {
+            let new_value = (*have as u32).wrapping_add(add) as i32;
+            if new_value >= 0 && new_value > *have {
+                *have = new_value;
+            }
+        }
+        let (mut plat, mut gold, mut silver, mut copper) =
+            (c.pp.platinum, c.pp.gold, c.pp.silver, c.pp.copper);
+        add(&mut plat, coin.platinum);
+        add(&mut gold, coin.gold);
+        add(&mut silver, coin.silver);
+        add(&mut copper, coin.copper);
+        c.pp.platinum = plat;
+        c.pp.gold = gold;
+        c.pp.silver = silver;
+        c.pp.copper = copper;
+        let mut b = vec![];
+        for v in [plat, gold, silver, copper] {
+            b.extend(v.to_le_bytes());
+        }
+        c.queue(OP_MoneyUpdate, b);
+        // RecalcWeight: weight is not ported
+        let (cid, loaded) = (c.character_id, c.currency_loaded);
+        let mut pp = c.pp.clone();
+        if loaded {
+            self.db.save_character_currency(cid, &mut pp).await;
+        }
+    }
+
+    /// Client::PutLootInInventory (a looted item has no bag contents on an NPC corpse)
+    pub(crate) async fn put_loot_in_inventory(
+        &mut self,
+        id: u16,
+        slot: i16,
+        mut inst: ItemInstance,
+    ) {
+        let Some(cl) = self.cl(id) else { return };
+        let cursor_empty = cl.items.inv.cursor_empty();
+        inst.set_evolve_equipped(
+            slot != invslot::slotCursor
+                && inst.is_evolving()
+                && (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&slot),
+        );
+        if slot == invslot::slotCursor {
+            cl.items.inv.push_cursor(inst.clone());
+            self.inv_save(id, Save::Cursor).await;
+        } else {
+            cl.items.inv.put_item(slot, inst.clone());
+            self.inv_save(id, Save::Inst(&inst, slot)).await;
+        }
+        // later cursor items reach an RoF+ client through the cursor buffer
+        if !(slot == invslot::slotCursor && !cursor_empty) {
+            self.send_item_packet(id, slot, &inst, packet_type::TRADE);
+        }
+        // CalcBonuses: stats are not ported
+    }
+
+    /// Client::MoveItemCharges: the stack at `to_slot` takes what fits of `from`.
+    async fn move_item_charges(&mut self, id: u16, from: &mut ItemInstance, to_slot: i16) {
+        let Some(cl) = self.cl(id) else { return };
+        let Some(tmp) = cl.items.inv.get_mut(to_slot) else {
+            return;
+        };
+        let stack = tmp.item.StackSize;
+        if tmp.charges < stack {
+            let left = stack - tmp.charges;
+            let moved = from.charges.min(left);
+            tmp.charges += moved;
+            from.charges -= moved;
+            let tmp = tmp.clone();
+            self.send_item_packet(id, to_slot, &tmp, packet_type::TRADE);
+            if to_slot == invslot::slotCursor {
+                self.inv_save(id, Save::Cursor).await;
+            } else {
+                self.inv_save(id, Save::Slot(to_slot)).await;
+            }
+        }
+    }
+
+    /// Client::TryStacking(item, ItemPacketTrade, try_worn, try_cursor)
+    async fn try_stacking(
+        &mut self,
+        id: u16,
+        inst: &mut ItemInstance,
+        try_worn: bool,
+        try_cursor: bool,
+    ) -> bool {
+        let stack = inst.item.StackSize;
+        if !inst.is_stackable() || inst.charges >= stack {
+            return false;
+        }
+        let item_id = inst.id();
+        let Some(cl) = self.cl(id) else { return false };
+        let inv = &cl.items.inv;
+        let open = |slot: i16| {
+            inv.get(slot)
+                .is_some_and(|t| t.id() == item_id && t.charges < t.item.StackSize)
+        };
+        let possessions = inv.lookup.possessions;
+        let mut target = None;
+        for i in invslot::GENERAL_BEGIN..=invslot::GENERAL_END {
+            if (1u64 << i) & possessions != 0 && open(i) {
+                target = Some(i);
+                break;
+            }
+        }
+        if target.is_none() {
+            'bags: for i in invslot::GENERAL_BEGIN..=invslot::GENERAL_END {
+                if (1u64 << i) & possessions == 0 {
+                    continue;
+                }
+                for j in 0..=(crate::inventory_profile::invbag::SLOT_END as u8) {
+                    let slot = InventoryProfile::calc_slot_id2(i, j);
+                    if open(slot) {
+                        target = Some(slot);
+                        break 'bags;
+                    }
+                }
+            }
+        }
+        let Some(slot) = target else { return false };
+        self.move_item_charges(id, inst, slot).await;
+        if inst.charges != 0 {
+            // we didn't get them all
+            return Box::pin(self.auto_put_loot_in_inventory(id, inst, try_worn, try_cursor)).await;
+        }
+        true
+    }
+
+    /// Client::AutoPutLootInInventory (a looted item has no bag contents on an NPC corpse)
+    pub(crate) async fn auto_put_loot_in_inventory(
+        &mut self,
+        id: u16,
+        inst: &mut ItemInstance,
+        try_worn: bool,
+        try_cursor: bool,
+    ) -> bool {
+        // #1: try to auto equip
+        let Some(cl) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        if try_worn
+            && inst.is_equipable_by(cl.race, u16::from(cl.class_))
+            && inst.item.ReqLevel <= cl.level
+            && (inst.item.Attuneable == 0 || inst.attuned)
+            && inst.item.ItemType != ITEM_TYPE_AUGMENTATION
+        {
+            let dual = crate::combat::can_dual_wield(cl, &self.combat_data);
+            let inv = &cl.items.inv;
+            let instrument = |t: u8| (23..=26).contains(&t);
+            let mut slot = None;
+            for i in invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END {
+                if (1u64 << i) & inv.lookup.possessions == 0 || inv.get(i).is_some() {
+                    continue;
+                }
+                let primary = inv.get(invslot::slotPrimary);
+                let secondary = inv.get(invslot::slotSecondary);
+                if i == invslot::slotPrimary
+                    && inst.is_weapon()
+                    && matches!(inst.item.ItemType, 1 | 4 | 35)
+                    && secondary.is_some()
+                {
+                    continue;
+                }
+                if i == invslot::slotPrimary
+                    && secondary.is_some_and(|s| instrument(s.item.ItemType))
+                {
+                    log!(
+                        Inventory,
+                        "Cannot equip a primary item with an instrument already in the secondary."
+                    );
+                    continue;
+                }
+                if i == invslot::slotSecondary
+                    && let Some(p) = primary
+                {
+                    if instrument(inst.item.ItemType) {
+                        continue;
+                    }
+                    if matches!(p.item.ItemType, 1 | 4 | 35) {
+                        continue;
+                    }
+                }
+                if i == invslot::slotSecondary && inst.is_weapon() && !dual {
+                    continue;
+                }
+                if inst.is_equipable_slot(i) {
+                    slot = Some(i);
+                    break;
+                }
+            }
+            if let Some(i) = slot {
+                // SendWearChange and EVENT_EQUIP_ITEM: not ported
+                self.put_loot_in_inventory(id, i, inst.clone()).await;
+                return true;
+            }
+        }
+        // #2: stackable item?
+        if inst.is_stackable() && self.try_stacking(id, inst, try_worn, try_cursor).await {
+            return true;
+        }
+        // #3: put it in inventory
+        let is_arrow = inst.item.ItemType == item::ITEM_TYPE_ARROW;
+        let Some(cl) = self.cl(id) else { return false };
+        let slot =
+            cl.items
+                .inv
+                .find_free_slot(inst.is_class_bag(), try_cursor, inst.item.Size, is_arrow);
+        if slot != INVALID_INDEX {
+            self.put_loot_in_inventory(id, slot, inst.clone()).await;
+            return true;
+        }
+        false
+    }
+}
+
+impl Server {
+    /// SharedDatabase::CreateItem(item, charges, augments, attuned, custom data, ornaments) for a
+    /// loot entry; None when the item is not loaded.
+    fn create_loot_item(&mut self, li: &LootItem) -> Option<ItemInstance> {
+        let item = self.get_item(li.item_id)?;
+        let aug_items: Vec<_> = li.augs.iter().map(|&a| self.get_item(a)).collect();
+        let serials = &mut self.items.serials;
+        let mut inst = ItemInstance::create_base(item, li.charges as i16, serials);
+        for (i, a) in aug_items.into_iter().enumerate() {
+            if let Some(a) = a {
+                inst.put_augment(i as u8, ItemInstance::create_base(a, 0, serials));
+            }
+        }
+        inst.attuned = li.attuned;
+        inst.set_custom_data_string(&li.custom_data);
+        inst.ornament_icon = li.ornament_icon;
+        inst.ornament_idfile = li.ornament_idfile;
+        inst.ornament_hero_model = li.ornament_hero_model;
+        Some(inst)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::npc_types::NpcType;
+    use std::sync::Arc;
+
+    fn npc(level: u8) -> Npc {
+        let t = NpcType {
+            npc_id: 7,
+            level,
+            ..NpcType::default()
+        };
+        Npc::new(Arc::new(t), 0, [0.0; 4], None)
+    }
+
+    fn with_item(n: &mut Npc) {
+        n.loot_items.push(LootItem::new(1001));
+    }
+
+    #[test]
+    fn decay_comes_from_the_level_rule_the_variables_table_and_emptiness() {
+        let rules = Rules::default();
+        // an NPC with loot: Minor below 55, Major from 55
+        let mut n = npc(10);
+        with_item(&mut n);
+        let (c, ms) = CorpseLoot::from_npc(&mut n, &rules, &[]);
+        assert_eq!(ms, 450_000);
+        assert_eq!(c.items.len(), 1);
+        assert!(n.loot_items.is_empty(), "the corpse took the list");
+        let mut n = npc(55);
+        with_item(&mut n);
+        assert_eq!(CorpseLoot::from_npc(&mut n, &rules, &[]).1, 1_500_000);
+        // a `decaytime` row for the level wins
+        let mut n = npc(10);
+        with_item(&mut n);
+        assert_eq!(
+            CorpseLoot::from_npc(&mut n, &rules, &[(1, 20, 60)]).1,
+            60_000
+        );
+        // nothing on it: EmptyNPCCorpseDecayTime + 1000
+        let mut n = npc(10);
+        assert_eq!(CorpseLoot::from_npc(&mut n, &rules, &[(1, 20, 60)]).1, 1000);
+        // coin counts as loot
+        let mut n = npc(10);
+        n.loot_coin = Coin::from_copper(5);
+        assert_eq!(CorpseLoot::from_npc(&mut n, &rules, &[]).1, 450_000);
+    }
+
+    #[test]
+    fn decay_times_read_the_decaytime_variables() {
+        let vars: std::collections::HashMap<String, String> = [
+            ("decaytime 1 25", "30"),
+            ("decaytime 26 100", "999999"),
+            ("other", "1"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        assert_eq!(decay_times(&vars), [(1, 25, 30), (26, 100, 86_400)]);
+    }
+
+    #[test]
+    fn only_listed_characters_may_loot_until_the_unlock_timer() {
+        let rules = Rules::default();
+        let mut n = npc(10);
+        let (mut c, _) = CorpseLoot::from_npc(&mut n, &rules, &[]);
+        assert!(c.can_player_loot(5), "nobody listed: anyone");
+        c.allow_player_loot(0, 77);
+        assert!(c.can_player_loot(77));
+        assert!(!c.can_player_loot(5));
+        c.allow_player_loot(MAX_LOOTERS, 5);
+        assert!(!c.can_player_loot(5), "slot out of range is ignored");
+        c.allowed_looters = [0; MAX_LOOTERS];
+        assert!(c.can_player_loot(5));
+    }
+
+    #[test]
+    fn money_text_and_corpse_slots_match_the_cpp() {
+        assert_eq!(money(Coin::default()), "0 copper");
+        assert_eq!(money(Coin::from_copper(4)), "4 copper");
+        assert_eq!(money(Coin::from_copper(14)), "1 silver and 4 copper");
+        assert_eq!(
+            money(Coin {
+                platinum: 1234,
+                gold: 2,
+                silver: 0,
+                copper: 4
+            }),
+            "1,234 platinum, 2 gold, and 4 copper"
+        );
+        // the RoF2 possessions give corpse slots 23..=56 (general, cursor, worn at 34 + slot)
+        let mask = corpse_bitmask(0x0000_0002_FFFF_FFFF);
+        assert_eq!(mask & (1 << 23), 1 << 23);
+        assert_eq!(mask & (1 << 33), 1 << 33);
+        assert_eq!(mask & (1 << 34), 1 << 34);
+        assert_eq!(mask >> 57, 0);
+    }
+
+    #[test]
+    fn removing_an_item_by_loot_slot_leaves_the_rest() {
+        let mut n = npc(10);
+        let rules = Rules::default();
+        with_item(&mut n);
+        n.loot_items.push(LootItem::new(1002));
+        let (mut c, _) = CorpseLoot::from_npc(&mut n, &rules, &[]);
+        c.items[0].lootslot = 23;
+        c.items[1].lootslot = 24;
+        c.remove_item(0xFFFF);
+        assert_eq!(c.items.len(), 2);
+        c.remove_item(23);
+        assert_eq!(c.items.len(), 1);
+        assert_eq!(c.items[0].item_id, 1002);
+        c.remove_item(24);
+        assert!(c.is_empty());
+        c.depop = true;
+        assert!(!c.process());
+    }
+}

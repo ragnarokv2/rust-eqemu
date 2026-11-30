@@ -16,7 +16,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 
 use crate::cle::Cle;
-use crate::client::{Client, CreateHook, Net};
+use crate::client::{Client, Net};
 use crate::config::Config;
 use crate::db::{Db, ZoneRow};
 use crate::eqtime::EqTime;
@@ -129,7 +129,7 @@ pub struct World {
     pub guilds: Guilds,
     pub lfp: LfpList,
     pub net: Option<Net>,
-    pub create_hook: Box<dyn CreateHook>,
+    pub hooks: std::sync::Arc<dyn crate::hooks::WorldHooks>,
     pub char_create: crate::client::CharCreateData,
     /// content_flags rows (flag_name, enabled) for ContentFilterCriteria
     pub content_flags: Vec<(String, bool)>,
@@ -184,7 +184,7 @@ impl World {
             guilds: Guilds::default(),
             lfp: LfpList::default(),
             net: None,
-            create_hook: Box::new(crate::client::AllowAll),
+            hooks: std::sync::Arc::new(crate::hooks::Vanilla),
             char_create: Default::default(),
             content_flags: vec![],
             clients_pending_enter: vec![],

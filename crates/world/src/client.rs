@@ -11,14 +11,10 @@ use std::time::Instant;
 
 use eq_rof2::{EmuOp, ops as op};
 
-/// An opcode only an eq-rof2 extension defines (a fork's); never matches when none is registered.
-fn nms_op(name: &str) -> EmuOp {
-    EmuOp::from_name(name).unwrap_or(EmuOp(u16::MAX))
-}
 use eq_stream::{Connection, Status as NetStatus};
 use tokio::net::UdpSocket;
 
-use crate::charsel::{self, EOM_CURRENCY_ID, MAX_CHARACTER_SETS, Sets};
+use crate::charsel;
 use crate::cle::Status;
 use crate::ops;
 use crate::pod::{cstr, read_padded, set_cstr, size, to_vec, zeroed};
@@ -60,25 +56,6 @@ async fn udp_reader(
     }
 }
 
-/// The character-creation check a server fork can add (for example to hold back races until an
-/// expansion is released). The default allows everything, as the public tree does.
-pub trait CreateHook: Send + Sync {
-    /// false refuses the creation (world answers OP_ApproveName 0, like any failed create)
-    fn allow(
-        &self,
-        _account_id: u32,
-        _race: u32,
-        _class: u32,
-        _deity: u32,
-        _start_zone: u32,
-    ) -> bool {
-        true
-    }
-}
-
-pub struct AllowAll;
-impl CreateHook for AllowAll {}
-
 /// character_create_allocations / combos and the level-1 skill caps (loaded at boot)
 #[derive(Default)]
 pub struct CharCreateData {
@@ -104,7 +81,6 @@ pub struct Client {
     pub seen_character_select: bool,
     pub start_in_tutorial: bool,
     pub autobootup_timeout: Timer,
-    pub sets: Sets,
     pub outbox: Vec<(EmuOp, Vec<u8>)>,
     /// eqs->Close()
     pub close: bool,
@@ -164,7 +140,7 @@ impl World {
             .map_or(b"NOKEY".to_vec(), |c| c.key.clone())
     }
 
-    fn queue(&mut self, id: u64, o: EmuOp, data: Vec<u8>) {
+    pub fn queue(&mut self, id: u64, o: EmuOp, data: Vec<u8>) {
         if let Some(c) = self.client_mut(id) {
             c.outbox.push((o, data));
         }
@@ -341,7 +317,6 @@ impl World {
                     seen_character_select: false,
                     start_in_tutorial: false,
                     autobootup_timeout: t,
-                    sets: Sets::default(),
                     outbox: vec![],
                     close: false,
                 },
@@ -425,13 +400,18 @@ impl World {
         let ids: Vec<u64> = self.clients.iter().map(|c| c.id).collect();
         for id in ids {
             if !Box::pin(self.client_process(id)).await {
-                self.client_remove(id);
+                self.client_remove(id).await;
             }
         }
     }
 
     /// ~Client
-    fn client_remove(&mut self, id: u64) {
+    async fn client_remove(&mut self, id: u64) {
+        if self.client(id).is_none() {
+            return;
+        }
+        let h = self.hooks.clone();
+        h.client_dropped(self, id).await;
         let Some(i) = self.clients.iter().position(|c| c.id == id) else {
             return;
         };
@@ -516,6 +496,10 @@ impl World {
         if o == op::OP_AckPacket {
             return true;
         }
+        let h = self.hooks.clone();
+        if let Some(keep) = h.client_packet(self, id, o, &d).await {
+            return keep;
+        }
         match o {
             op::OP_World_Client_CRC1 | op::OP_World_Client_CRC2 | op::OP_World_Client_CRC3 => {
                 if let Some(c) = self.client_mut(id) {
@@ -537,12 +521,12 @@ impl World {
                 let name = lossy(crate::text::cstr_at(&d));
                 if self.db.account_id_by_char(&name).await == account {
                     println!("[client] Delete character: [{name}]");
-                    self.db.delete_character(&name, &self.rules).await;
-                    if let Some(c) = self.client_mut(id) {
-                        c.sets.delete_character_by_name(&name);
-                    }
-                    let set = self.client(id).map_or(0, |c| c.sets.selected_set);
-                    self.send_char_info(id, set).await;
+                    self.db
+                        .delete_character(&name, &self.rules, self.hooks.extra_character_tables())
+                        .await;
+                    let h = self.hooks.clone();
+                    h.after_delete(self, id, &name).await;
+                    self.send_char_info(id).await;
                 }
                 true
             }
@@ -562,14 +546,6 @@ impl World {
                 self.queue(id, op::OP_ZoneChange, d);
                 true
             }
-            o if o == nms_op("OP_CharacterSetRequest") => self.handle_set_request(id, &d).await,
-            o if o == nms_op("OP_CharacterSetCreateRequest") => {
-                self.handle_set_create(id, &d).await
-            }
-            o if o == nms_op("OP_CharacterSetMoveRequest") => self.handle_set_move(id, &d).await,
-            o if o == nms_op("OP_CharacterSetUnlockRequest") => {
-                self.handle_set_unlock(id, &d).await
-            }
             _ => true,
         }
     }
@@ -578,14 +554,13 @@ impl World {
         let cs: Checksum_Struct = read_padded(d);
         let sum = cs.checksum;
         let acct = self.client_account_id(id);
+        let h = self.hooks.clone();
+        h.client_checksum(self, acct, o, sum).await;
         let field = match o {
             op::OP_World_Client_CRC1 => "crc_eqgame",
             op::OP_World_Client_CRC2 => "crc_skillcaps",
             _ => "crc_basedata",
         };
-        if o != op::OP_World_Client_CRC3 {
-            self.db.set_account_crc(acct, field, sum).await;
-        }
         if !self.rules.b("World:EnableChecksumVerification") {
             return true;
         }
@@ -632,7 +607,8 @@ impl World {
         if !zoning {
             let first = self.cle(cle).is_some_and(|c| c.online == Status::Never);
             self.cle_set_online(cle, Status::CharSelect);
-            self.populate_character_data_cache(id).await;
+            let h = self.hooks.clone();
+            h.client_connected(self, id).await;
             let c = self.cle(cle);
             println!(
                 "[client] Account ({}) Logging ({}) to character select :: LSID [{}]",
@@ -689,8 +665,7 @@ impl World {
             }
             if !skip {
                 self.send_expansion_info(id);
-                let set = self.client(id).map_or(0, |c| c.sets.default_set);
-                self.send_char_info(id, set).await;
+                self.send_char_info(id).await;
                 let ip = long2ip(self.client(id).map_or(0, |c| c.ip));
                 let acct = self.client_account_id(id);
                 self.db.login_ip(acct, &ip).await;
@@ -701,28 +676,6 @@ impl World {
             c.ip = ip;
         }
         true
-    }
-
-    /// PopulateCharacterDataCache
-    async fn populate_character_data_cache(&mut self, id: u64) {
-        let acct = self.client_account_id(id);
-        let chars = self.db.characters_for_account(acct).await;
-        let eom = self.db.account_alt_currency(acct, EOM_CURRENCY_ID).await;
-        let Some(c) = self.client_mut(id) else { return };
-        let s = &mut c.sets;
-        s.characters = chars;
-        s.sets = vec![charsel::CharSet {
-            set_id: 1,
-            name: "Default".into(),
-        }];
-        s.members = s.characters.iter().map(|ch| (1, ch.id)).collect();
-        s.meta = charsel::SetMeta {
-            default_set: 1,
-            ..Default::default()
-        };
-        s.default_set = 1;
-        s.selected_set = 1;
-        s.eom_available = eom;
     }
 
     fn send_log_server(&mut self, id: u64) {
@@ -782,8 +735,8 @@ impl World {
         self.queue(id, op::OP_ExpansionInfo, to_vec(&e));
     }
 
-    /// Client::SendCharInfo(set)
-    pub async fn send_char_info(&mut self, id: u64, mut set: u32) {
+    /// Client::SendCharInfo
+    pub async fn send_char_info(&mut self, id: u64) {
         if let Some(cle) = self.client(id).and_then(|c| c.cle) {
             self.cle_set_online(cle, Status::CharSelect);
         }
@@ -799,32 +752,13 @@ impl World {
         );
         let Some(c) = self.client_mut(id) else { return };
         c.seen_character_select = true;
-        if set == 0 {
-            let s = &mut c.sets;
-            if s.meta.default_set != 0 {
-                set = s.meta.default_set;
-            } else if let Some(f) = s.sets.first() {
-                set = f.set_id;
-            } else {
-                // a fresh Default set with every character (the C++ re-reads them; the cache holds them)
-                let d = s.create_set("Default");
-                set = d.set_id;
-                let ids: Vec<u32> = s.characters.iter().map(|ch| ch.id).collect();
-                for i in ids {
-                    s.add_to_set(set, i);
-                }
-            }
-            s.meta.default_set = set;
-            s.default_set = set;
+        let acct = self.client_account_id(id);
+        let stock = self.db.characters_for_account(acct).await;
+        let h = self.hooks.clone();
+        let chars = h.char_select_characters(self, id, acct, stock).await;
+        for (o, d) in h.before_char_info(self, id).await {
+            self.queue(id, o, d);
         }
-        c.sets.selected_set = set;
-        let mut sets = std::mem::take(&mut c.sets);
-        let info = self.character_set_info(&mut sets).await;
-        let chars = sets.characters_for_set(set);
-        if let Some(c) = self.client_mut(id) {
-            c.sets = sets;
-        }
-        self.queue(id, nms_op("OP_SendCharacterSets"), info);
         let p = self.char_select_info(&chars).await;
         self.queue(id, op::OP_SendCharInfo, p);
     }
@@ -853,7 +787,10 @@ impl World {
         let mut ok = (4..=15).contains(&length)
             && !name.first().is_some_and(|c| c.is_ascii_lowercase())
             && !name.contains(&b' ')
-            && self.db.check_name_filter(&s).await
+            && self
+                .db
+                .check_name_filter(&s, |c| self.hooks.name_char_ok(c))
+                .await
             && !name.iter().skip(1).any(|c| c.is_ascii_uppercase());
         if ok {
             ok = self.db.reserve_name(acct, &s, &self.rules).await;
@@ -903,7 +840,10 @@ impl World {
                 n
             };
             let s = lossy(&n);
-            if self.db.check_name_filter(&s).await
+            if self
+                .db
+                .check_name_filter(&s, |c| self.hooks.name_char_ok(c))
+                .await
                 && self
                     .db
                     .rows(&format!(
@@ -947,22 +887,14 @@ impl World {
         let cc: CharCreate_Struct = read_padded(d);
         let name = lossy(&self.client(id).map_or(vec![], |c| c.char_name.clone()));
         if !self.op_char_create(id, &name, cc).await {
-            self.db.delete_character(&name, &self.rules).await;
-            if let Some(c) = self.client_mut(id) {
-                c.sets.delete_character_by_name(&name);
-            }
+            self.db
+                .delete_character(&name, &self.rules, self.hooks.extra_character_tables())
+                .await;
+            let h = self.hooks.clone();
+            h.after_delete(self, id, &name).await;
             self.queue(id, op::OP_ApproveName, vec![0]);
         } else {
-            let acct = self.client_account_id(id);
-            let chars = self.db.characters_for_account(acct).await;
-            let set = match self.client_mut(id) {
-                Some(c) => {
-                    c.sets.characters = chars;
-                    c.sets.selected_set
-                }
-                None => return true,
-            };
-            self.send_char_info(id, set).await;
+            self.send_char_info(id).await;
         }
         true
     }
@@ -983,7 +915,7 @@ impl World {
         if (self.rules.b("World:EnableIPExemptions") || self.rules.i("World:MaxClientsPerIP") > 0)
             && self
                 .client(id)
-                .is_some_and(|c| c.zone_id != crate::zones::ZONE_BAZAAR)
+                .is_some_and(|c| self.hooks.enter_world_ip_check(c.zone_id))
         {
             let ip = self.client(id).map_or(0, |c| c.ip);
             self.cl_check_ip_limits(ip).await;
@@ -1077,10 +1009,22 @@ impl World {
             c.zone_id = zone_id;
             c.instance_id = instance_id;
         }
-        if !zoning {
+        let group = if zoning {
+            crate::hooks::FreshLoginGroup {
+                delete_rows: false,
+                send_leader_hint: true,
+            }
+        } else {
+            let g = self.hooks.fresh_login_group(self, charid, &sname);
+            if g.delete_rows {
+                self.db.delete_group_id_rows(charid, &sname).await;
+            }
             self.db.set_login_flags(charid, 1).await;
-        }
-        if let Some(leader) = self.db.group_leader_for_login(&sname).await {
+            g
+        };
+        if group.send_leader_hint
+            && let Some(leader) = self.db.group_leader_for_login(&sname).await
+        {
             let mut gj: GroupJoin_Struct = zeroed();
             gj.action = 8;
             set_cstr(&mut gj.yourname, &name);
@@ -1105,10 +1049,16 @@ impl World {
             )
             .await;
         if self.ucs_available {
-            // ucsRoF2Combined = 'G' for both
+            // ucsRoF2Combined = 'G' for both; a local client gets the LocalAddress when it is set
+            let local = self.client_cle(id).is_some_and(|c| c.is_local);
+            let ucs_addr = if local && !self.cfg.local_address.is_empty() {
+                self.cfg.local_address.clone()
+            } else {
+                self.cfg.ucs_host.clone()
+            };
             let b = format!(
                 "{},{},{}.{},G{:08X}",
-                self.cfg.ucs_host, self.cfg.ucs_port, self.cfg.short_name, sname, mail_key as u32
+                ucs_addr, self.cfg.ucs_port, self.cfg.short_name, sname, mail_key as u32
             );
             let mut p = bytes(&b);
             p.push(0);
@@ -1336,16 +1286,7 @@ impl World {
             c.enter_world_triggered = false;
             c.autobootup_timeout.disable();
         }
-        let acct = self.client_account_id(id);
-        let chars = self.db.characters_for_account(acct).await;
-        let set = match self.client_mut(id) {
-            Some(c) => {
-                c.sets.characters = chars;
-                c.sets.selected_set
-            }
-            None => return,
-        };
-        self.send_char_info(id, set).await;
+        self.send_char_info(id).await;
     }
 
     /// ClientList::ZoneBootup: clients waiting for this zone enter, others waiting on it give up
@@ -1391,172 +1332,6 @@ impl World {
             .map(|c| c.id)
     }
 
-    // ---- character sets (NMS) ----
-
-    async fn send_set_info_only(&mut self, id: u64) {
-        let Some(c) = self.client_mut(id) else { return };
-        let mut s = std::mem::take(&mut c.sets);
-        let info = self.character_set_info(&mut s).await;
-        if let Some(c) = self.client_mut(id) {
-            c.sets = s;
-        }
-        self.queue(id, nms_op("OP_SendCharacterSets"), info);
-    }
-
-    async fn handle_set_request(&mut self, id: u64, d: &[u8]) -> bool {
-        if d.len() != size::<CharacterSetRequest_Struct>() {
-            println!("[client] Error: Malformed OP_CharacterSetRequest");
-            return false;
-        }
-        let r: CharacterSetRequest_Struct = read_padded(d);
-        let Some(c) = self.client_mut(id) else {
-            return false;
-        };
-        let set = r.requested_set;
-        c.sets.selected_set = set;
-        if c.sets.meta.default_set != set {
-            c.sets.meta.default_set = set;
-            c.sets.default_set = set;
-        }
-        if r.update_default == 0 {
-            self.send_char_info(id, set).await;
-            return true;
-        }
-        self.send_set_info_only(id).await;
-        true
-    }
-
-    async fn handle_set_create(&mut self, id: u64, d: &[u8]) -> bool {
-        if d.len() != size::<CharacterSetCreateRequest_Struct>() {
-            println!("[client] Error: Malformed OP_CharacterSetCreateRequest");
-            return false;
-        }
-        let p: CharacterSetCreateRequest_Struct = read_padded(d);
-        let name = lossy(&cstr(&p.name));
-        let base = self.rules.i("Custom:BaseCharacterSets");
-        let Some(c) = self.client_mut(id) else {
-            return false;
-        };
-        let (set_id, s) = (p.set_id, &mut c.sets);
-        if set_id == 0 {
-            if s.sets.len() as u32 >= s.max_sets(base) || name.is_empty() {
-                return false;
-            }
-            let n = s.create_set(&name);
-            self.send_char_info(id, n.set_id).await;
-            return true;
-        }
-        if name.is_empty() {
-            if !s.delete_set(set_id) {
-                return false;
-            }
-            if set_id == s.selected_set
-                && let Some(f) = s.sets.first().map(|f| f.set_id)
-            {
-                s.selected_set = f;
-                s.default_set = f;
-                s.meta.default_set = f;
-            }
-            let sel = s.selected_set;
-            self.send_char_info(id, sel).await;
-            return true;
-        }
-        if s.rename_set(set_id, &name) {
-            let sel = s.selected_set;
-            self.send_char_info(id, sel).await;
-            return true;
-        }
-        false
-    }
-
-    async fn handle_set_move(&mut self, id: u64, d: &[u8]) -> bool {
-        if d.len() != size::<CharacterSetMoveRequest_Struct>() {
-            println!("[client] Error: Malformed OP_CharacterSetMoveRequest");
-            return false;
-        }
-        let p: CharacterSetMoveRequest_Struct = read_padded(d);
-        let name = lossy(&cstr(&p.character_name));
-        let Some(c) = self.client_mut(id) else {
-            return false;
-        };
-        let Some(cid) = c
-            .sets
-            .characters
-            .iter()
-            .find(|ch| ch.name == name)
-            .map(|ch| ch.id)
-        else {
-            println!("[client] Character [{name}] not found");
-            return false;
-        };
-        let set = p.set_id;
-        if p.assign_to_set != 0 {
-            c.sets.add_to_set(set, cid);
-        } else {
-            c.sets.members.retain(|m| !(m.1 == cid && m.0 == set));
-        }
-        let sel = c.sets.selected_set;
-        self.send_char_info(id, sel).await;
-        true
-    }
-
-    async fn handle_set_unlock(&mut self, id: u64, d: &[u8]) -> bool {
-        if d.len() != size::<CharacterSetUnlockRequest_Struct>() {
-            println!("[client] Error: Malformed OP_CharacterSetUnlockRequest");
-            return false;
-        }
-        let r: CharacterSetUnlockRequest_Struct = read_padded(d);
-        let q = r.quantity;
-        let acct = self.client_account_id(id);
-        let base_sets = self.rules.i("Custom:BaseCharacterSets");
-        let eom_sets = self.rules.i("Custom:EoMUnlockCharacterSets");
-        let eom_slots = self.rules.i("Custom:EoMUnlockCharacterSlots");
-        let set_cost = self.rules.i("Custom:EoMUnlockCharacterSetCost") as u32;
-        let slot_cost = self.rules.i("Custom:EoMUnlockCharacterSlotCost") as u32;
-        let Some(c) = self.client_mut(id) else {
-            return false;
-        };
-        let s = &mut c.sets;
-        // CharacterSetUnlockAction: CHARACTER_SET = 0, CHARACTER_SLOT = 1
-        let ok = match r.r#type {
-            0 => {
-                if s.max_sets(base_sets) >= MAX_CHARACTER_SETS
-                    || (eom_sets != -1 && s.available_set_unlocks(eom_sets, base_sets) < q)
-                    || s.eom_available < q.wrapping_mul(set_cost)
-                {
-                    false
-                } else {
-                    s.eom_available -= q.wrapping_mul(set_cost);
-                    s.meta.eom_sets = s.meta.eom_sets.wrapping_add(q);
-                    true
-                }
-            }
-            1 => {
-                if (eom_slots != -1 && s.available_slot_unlocks(eom_slots) < q)
-                    || s.eom_available < q.wrapping_mul(slot_cost)
-                {
-                    false
-                } else {
-                    s.eom_available -= q.wrapping_mul(slot_cost);
-                    s.meta.eom_slots = s.meta.eom_slots.wrapping_add(q);
-                    true
-                }
-            }
-            t => {
-                println!("[client] Account [{acct}] sent invalid unlock type [{t}]");
-                return false;
-            }
-        };
-        if ok {
-            let left = s.eom_available;
-            self.db
-                .set_account_alt_currency(acct, EOM_CURRENCY_ID, left)
-                .await;
-            self.send_set_info_only(id).await;
-        }
-        ok
-    }
-
     /// ClientList::GetCLEIP: the per-IP limits (MaxClientsPerIP, exemptions)
     pub async fn cl_check_ip_limits(&mut self, ip: u32) {
         let exempt = self.rules.i("World:ExemptMaxClientsStatus");
@@ -1571,7 +1346,18 @@ impl World {
         let ids: Vec<u32> = self.cles.iter().map(|c| c.id).collect();
         for cid in ids {
             let Some(c) = self.cle(cid) else { continue };
-            if c.zone == crate::zones::ZONE_BAZAAR || c.zone == 0 || c.zone > 999 {
+            let exempt_zone = match self.hooks.ip_exempt(self, c) {
+                Some(x) => x,
+                None => {
+                    c.zone != 0
+                        && self
+                            .rules
+                            .s("World:IPExemptionZones")
+                            .split(',')
+                            .any(|z| eq_db_repos::ext::to_uint(z) == c.zone)
+                }
+            };
+            if exempt_zone {
                 continue;
             }
             if c.ip != ip || !((c.admin as i32) < exempt || exempt < 0) {
@@ -1581,14 +1367,14 @@ impl World {
             let admin = c.admin as i32;
             let over = if exemptions {
                 let ex = self.ip_exemption(&ip_s, max).await;
-                ex > 0 && count > ex
-            } else if max > 0 && count >= max {
+                ex > 0 && self.hooks.ip_over_limit(count, ex)
+            } else if max > 0 && self.hooks.ip_over_limit(count, max) {
                 if by_status {
                     count > admin
                 } else if admin < add_status || add_status < 0 {
                     true
                 } else {
-                    add_max > 0 && count >= add_max
+                    add_max > 0 && self.hooks.ip_over_limit(count, add_max)
                 }
             } else {
                 false

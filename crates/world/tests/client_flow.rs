@@ -280,7 +280,6 @@ async fn flow(pool: mysql_async::Pool) {
         op::OP_SendMaxCharacters,
         op::OP_SendMembership,
         op::OP_SendMembershipDetails,
-        EmuOp::from_name("OP_SendCharacterSets").unwrap_or(EmuOp(u16::MAX)),
         op::OP_SendCharInfo,
     ];
     let mut got = vec![];
@@ -340,15 +339,8 @@ async fn flow(pool: mysql_async::Pool) {
         .expect("character_data row");
     let (char_id, acct_of_char, race, class, level, zone_id) = row;
     assert_eq!((acct_of_char, race, level), (acct_id, combo.Race, 1));
-    // multiclass (Custom:MulticlassingEnabled default): class stored as Bard, real class in a bucket
-    assert_eq!(class, 8);
-    let bucket: Option<String> = c
-        .query_first(format!(
-            "SELECT value FROM {PREFIX}data_buckets WHERE `key` = 'GestaltClasses' AND character_id = {char_id}"
-        ))
-        .await
-        .unwrap();
-    assert_eq!(bucket, Some((1u32 << (combo.Class - 1)).to_string()));
+    // upstream: the class is stored as chosen
+    assert_eq!(class, { combo.Class });
     let n = |t: &str| format!("SELECT COUNT(*) FROM {PREFIX}{t} WHERE id = {char_id}");
     let binds: u32 = c.query_first(n("character_bind")).await.unwrap().unwrap();
     let skills: u32 = c.query_first(n("character_skills")).await.unwrap().unwrap();

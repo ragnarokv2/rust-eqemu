@@ -1,4 +1,4 @@
-//! rust-world: a port of EQEmu's world.exe (NMS-Release public tree).
+//! rust-world: a port of EQEmu's world.exe (upstream EQEmu 1d9cb5c).
 //!
 //! * the servertalk hub for zones, ucs, queryserv and eqlaunch (world/zoneserver.cpp, zonelist.cpp,
 //!   launcher_*.cpp, ucs.cpp, queryserv.cpp)
@@ -6,8 +6,8 @@
 //! * the client list (world/clientlist.cpp, cliententry.cpp) and who/LFG/guild relays
 //! * RoF2 character select (world/client.cpp, worlddb.cpp)
 //!
-//! Generated files: `structs.rs`/`structs_zone.rs` (tools/regen_structs.sh, from world.pdb and
-//! zone.pdb with compile-time size/offset asserts), `ops.rs` (tools/gen_ops.py),
+//! Generated files: `structs.rs`/`structs_zone.rs` (tools/regen_structs.sh, from a layoutdump of
+//! the upstream headers with compile-time size/offset asserts), `ops.rs` (tools/gen_ops.py),
 //! `rule_defaults.rs` (tools/gen_rules.py).
 
 pub mod charcreate;
@@ -20,6 +20,7 @@ pub mod dbchar;
 pub mod dz;
 pub mod eqtime;
 pub mod guilds;
+pub mod hooks;
 pub mod launchers;
 pub mod lfp;
 pub mod login;
@@ -60,6 +61,103 @@ where
         .expect("spawn world thread")
         .join()
         .unwrap_or_else(|e| std::panic::resume_unwind(e))
+}
+
+/// What a server fork plugs into world: its hooks and its rule table (PLAN §5.2, §5.5)
+pub struct Hooks {
+    pub world: std::sync::Arc<dyn hooks::WorldHooks>,
+    pub rules: rules::RuleTable,
+}
+
+impl Hooks {
+    /// Upstream EQEmu: no hook changes anything, the table is upstream's ruletypes.h
+    pub fn vanilla() -> Self {
+        Hooks {
+            world: std::sync::Arc::new(hooks::Vanilla),
+            rules: rule_defaults::DEFAULTS,
+        }
+    }
+}
+
+fn die(msg: &str) -> ! {
+    eprintln!("{msg}");
+    std::process::exit(1);
+}
+
+/// world.exe's main(): `dir` holds eqemu_config.json
+pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
+    use crate::config::Config;
+    use crate::db::Db;
+    use crate::rules::Rules;
+    println!("[main] Loading server configuration");
+    let path = dir.join("eqemu_config.json");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        die(&format!(
+            "Loading server configuration failed ({}): {e}",
+            path.display()
+        ))
+    });
+    let cfg = Config::parse(&text)
+        .unwrap_or_else(|e| die(&format!("Loading server configuration failed: {e}")));
+    println!(
+        "[main] Connecting to MySQL [{}]@[{}]:[{}]",
+        cfg.db_user, cfg.db_host, cfg.db_port
+    );
+    let pool = mysql_async::Pool::new(eq_db_repos::conn::opts(
+        &cfg.db_host,
+        cfg.db_port,
+        &cfg.db_user,
+        &cfg.db_pass,
+        &cfg.db_name,
+    ));
+    let db = Db::new(pool);
+    if !db.ping().await {
+        die("Cannot continue without a database connection");
+    }
+    if !cfg.content_db_host.is_empty() {
+        println!("[main] content_database is set: this port reads content from the main database");
+    }
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let tcp_port = cfg.world_tcp_port;
+    let key = cfg.shared_key.clone();
+    let logins: Vec<(String, u16)> = cfg
+        .logins
+        .iter()
+        .map(|l| (l.host.clone(), l.port))
+        .collect();
+    let mut w = World::new(cfg, Rules::with_defaults(hooks.rules), db, tx.clone());
+    w.hooks = hooks.world;
+    if let Err(e) = boot(&mut w).await {
+        die(&e);
+    }
+    let listener = tokio::net::TcpListener::bind(("0.0.0.0", tcp_port))
+        .await
+        .unwrap_or_else(|e| die(&format!("World port [{tcp_port}] already in use ({e})")));
+    println!("[main] Server (TCP) listener started on port [{tcp_port}]");
+    tokio::spawn(world::servertalk_server(
+        listener,
+        key.into_bytes(),
+        tx.clone(),
+    ));
+    if w.cfg.telnet_enabled {
+        println!("[main] telnet console is enabled in the config but not ported; not listening");
+    }
+    for (i, (host, port)) in logins.into_iter().enumerate() {
+        println!("[main] Added loginserver [{host}]:[{port}]");
+        if port == 0 || host.is_empty() {
+            println!("[main] Connect info incomplete, cannot connect: [{host}:{port}]");
+            continue;
+        }
+        tokio::spawn(world::ls_client(i, host, port, tx.clone()));
+    }
+    w.start_client_listener(9000).await;
+    let stx = tx.clone();
+    tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            let _ = stx.send(Ev::Shutdown);
+        }
+    });
+    world::run(w, rx).await;
 }
 
 /// WorldBoot::DatabaseLoadRoutines + the main() loads, in the C++ order, for what is ported.

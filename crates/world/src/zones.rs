@@ -824,6 +824,10 @@ impl World {
 
     pub async fn zone_handle_message(&mut self, zs: u32, op: u16, p: &[u8]) {
         let n = p.len();
+        let h = self.hooks.clone();
+        if h.zone_message(self, zs, op, p) {
+            return;
+        }
         match op {
             0 | ops::KeepAlive | ops::ZAAuth => {}
             ops::LSZoneBoot => {
@@ -1588,7 +1592,7 @@ impl World {
                 let action = s.action;
                 match action {
                     BARTER_ADD | BARTER_REMOVE => {
-                        if { s.buyer_char_id } == 0 {
+                        if { s.buyer_id } == 0 {
                             return;
                         }
                         self.zones_send_booted(op, p);

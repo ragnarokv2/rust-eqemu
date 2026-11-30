@@ -109,15 +109,12 @@ impl Db {
     }
 
     /// CheckNameFilter (given names)
-    pub async fn check_name_filter(&self, name: &str) -> bool {
+    pub async fn check_name_filter(&self, name: &str, char_ok: impl Fn(u8) -> bool) -> bool {
         let b = name.as_bytes();
         if b.len() < 4 || b.len() > 15 {
             return false;
         }
-        if !b
-            .iter()
-            .all(|&c| c.is_ascii_alphabetic() || c == b'_' || c == b' ' || c == b'\'')
-        {
+        if !b.iter().all(|&c| char_ok(c)) {
             return false;
         }
         let mut run = (0u8, 0u8);
@@ -188,7 +185,12 @@ impl Db {
     }
 
     /// DeleteCharacter (soft delete renames; hard delete clears every character table)
-    pub async fn delete_character(&self, name: &str, rules: &crate::rules::Rules) -> bool {
+    pub async fn delete_character(
+        &self,
+        name: &str,
+        rules: &crate::rules::Rules,
+        extra_tables: &[(&str, &str)],
+    ) -> bool {
         if name.is_empty() {
             return false;
         }
@@ -213,7 +215,7 @@ impl Db {
             }
             return true;
         }
-        for (t, col) in CHARACTER_TABLES {
+        for (t, col) in CHARACTER_TABLES.iter().chain(extra_tables) {
             self.exec(&format!(
                 "DELETE FROM {} WHERE {} = {}",
                 self.t(t),
@@ -442,6 +444,16 @@ impl Db {
             .is_empty()
     }
 
+    /// GroupIdRepository::DeleteWhere for a fresh login: the character's `group_id` rows
+    pub async fn delete_group_id_rows(&self, char_id: u32, name: &str) {
+        self.delete_where::<eq_db_repos::tables::group_id::GroupId>(&format!(
+            "`character_id` = {} AND `name` = '{}'",
+            char_id,
+            escape(name)
+        ))
+        .await;
+    }
+
     /// GetGroupID + GetGroupLeaderForLogin: the leader's name when the character is grouped
     pub async fn group_leader_for_login(&self, name: &str) -> Option<String> {
         let rows = self
@@ -594,7 +606,6 @@ pub const CHARACTER_TABLES: &[(&str, &str)] = &[
     ("mail", "charid"),
     ("player_titlesets", "char_id"),
     ("quest_globals", "charid"),
-    ("nms_waypoints_character", "character_id"),
     ("timers", "char_id"),
     ("trader", "char_id"),
     ("zone_flags", "charID"),

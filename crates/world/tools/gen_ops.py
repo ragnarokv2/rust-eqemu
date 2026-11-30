@@ -1,5 +1,5 @@
-"""Generates src/ops.rs (ServerOP_* constants) from the public common/servertalk.h and shared_tasks.h.
-Usage: python tools/gen_ops.py <NMS Release-NMS-Server dir> src/ops.rs"""
+"""Generates src/ops.rs (ServerOP_* constants) from the upstream common/servertalk.h and shared_tasks.h.
+Usage: python tools/gen_ops.py <upstream EQEmu tree> src/ops.rs"""
 import re
 import sys
 

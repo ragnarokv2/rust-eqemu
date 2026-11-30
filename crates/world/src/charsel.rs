@@ -1,6 +1,5 @@
 //! Character select: the packets world builds there (world/client.cpp SendCharInfo & co,
-//! WorldDatabase::GetCharSelectInfo) and the NMS character sets (cached per client, never written
-//! back: WritebackCharacterDataCache is empty in the public tree).
+//! WorldDatabase::GetCharSelectInfo).
 
 use eq_db_repos::Cells;
 use eq_db_repos::tables::character_bind::CharacterBind;
@@ -8,183 +7,14 @@ use eq_db_repos::tables::character_data::CharacterData;
 use eq_db_repos::tables::character_material::CharacterMaterial;
 use eq_db_repos::tables::inventory::Inventory;
 use eq_db_repos::tables::start_zones::StartZones;
-use rand::Rng;
 
 use crate::pod::{set_cstr, size, to_vec, zeroed};
 use crate::structs::emu::*;
 use crate::text::bytes;
-use crate::who::class_bit;
 use crate::world::World;
 
-/// MAX_CHARACTER_SETS / EOM_CURRENCY_ID (world/client.h)
-pub const MAX_CHARACTER_SETS: u32 = 64;
-pub const EOM_CURRENCY_ID: u32 = 6;
 /// RoF2::constants::CHARACTER_CREATION_LIMIT (StaticLookup(RoF2)->CharacterCreationLimit)
 pub const CHARACTER_CREATION_LIMIT: usize = 12;
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct CharSet {
-    pub set_id: u32,
-    pub name: String,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct SetMeta {
-    pub default_set: u32,
-    pub eom_sets: u32,
-    pub bonus_sets: u32,
-    pub eom_slots: u32,
-    pub bonus_slots: u32,
-}
-
-/// The character-set caches of a Client
-#[derive(Clone, Debug, Default)]
-pub struct Sets {
-    pub sets: Vec<CharSet>,
-    /// (set_id, character_id)
-    pub members: Vec<(u32, u32)>,
-    pub meta: SetMeta,
-    pub default_set: u32,
-    pub selected_set: u32,
-    pub eom_available: u32,
-    pub characters: Vec<CharacterData>,
-}
-
-impl Sets {
-    pub fn ids_for_set(&self, set_id: u32) -> Vec<u32> {
-        self.members
-            .iter()
-            .filter(|m| m.0 == set_id)
-            .map(|m| m.1)
-            .collect()
-    }
-
-    /// AddCharacterToSetInCache: no duplicates, at most CHARACTER_CREATION_LIMIT live members
-    pub fn add_to_set(&mut self, set_id: u32, char_id: u32) -> bool {
-        if self.members.contains(&(set_id, char_id)) {
-            return false;
-        }
-        let valid: Vec<u32> = self.characters.iter().map(|c| c.id).collect();
-        let n = self
-            .members
-            .iter()
-            .filter(|m| m.0 == set_id && valid.contains(&m.1))
-            .count();
-        if n >= CHARACTER_CREATION_LIMIT {
-            return false;
-        }
-        self.members.push((set_id, char_id));
-        true
-    }
-
-    /// GetCharactersForSetFromCache: live members, sorted by name
-    pub fn characters_for_set(&self, set_id: u32) -> Vec<CharacterData> {
-        let ids = self.ids_for_set(set_id);
-        let mut v: Vec<CharacterData> = self
-            .characters
-            .iter()
-            .filter(|c| ids.contains(&c.id) && c.deleted_at <= 0)
-            .cloned()
-            .collect();
-        v.sort_by(|a, b| a.name.as_bytes().cmp(b.name.as_bytes()));
-        v
-    }
-
-    /// CreateCharacterSetInCache
-    pub fn create_set(&mut self, name: &str) -> CharSet {
-        let next = self
-            .sets
-            .iter()
-            .map(|s| s.set_id + 1)
-            .max()
-            .unwrap_or(1)
-            .max(1);
-        let s = CharSet {
-            set_id: next,
-            name: name.to_string(),
-        };
-        self.sets.push(s.clone());
-        s
-    }
-
-    /// DeleteCharacterSet: never the last one
-    pub fn delete_set(&mut self, set_id: u32) -> bool {
-        if self.sets.len() <= 1 {
-            return false;
-        }
-        self.members.retain(|m| m.0 != set_id);
-        let before = self.sets.len();
-        self.sets.retain(|s| s.set_id != set_id);
-        before != self.sets.len()
-    }
-
-    pub fn rename_set(&mut self, set_id: u32, name: &str) -> bool {
-        if self
-            .sets
-            .iter()
-            .any(|s| s.set_id != set_id && s.name == name)
-        {
-            return false;
-        }
-        match self.sets.iter_mut().find(|s| s.set_id == set_id) {
-            Some(s) => {
-                s.name = name.to_string();
-                true
-            }
-            None => false,
-        }
-    }
-
-    pub fn max_sets(&self, base: i32) -> u32 {
-        // uint8 arithmetic in the C++
-        let total = (base as u32)
-            .wrapping_add(self.meta.eom_sets)
-            .wrapping_add(self.meta.bonus_sets) as u8 as u32;
-        total.min(MAX_CHARACTER_SETS)
-    }
-
-    pub fn max_slots(&self, base: i32) -> u32 {
-        (base as u32)
-            .wrapping_add(self.meta.eom_slots)
-            .wrapping_add(self.meta.bonus_slots)
-    }
-
-    pub fn can_create_character(&self, base_slots: i32) -> bool {
-        let n = self.characters.iter().filter(|c| c.deleted_at <= 0).count() as u32;
-        n < self.max_slots(base_slots)
-    }
-
-    pub fn available_slot_unlocks(&self, max_eom_slots: i32) -> u32 {
-        if max_eom_slots == -1 {
-            return 999;
-        }
-        let m = max_eom_slots as u32;
-        m.saturating_sub(self.meta.eom_slots)
-    }
-
-    pub fn available_set_unlocks(&self, max_eom_sets: i32, base_sets: i32) -> u32 {
-        if max_eom_sets == -1 {
-            let cur = self.max_sets(base_sets);
-            return MAX_CHARACTER_SETS.saturating_sub(cur);
-        }
-        let m = max_eom_sets as u32;
-        m.saturating_sub(self.meta.eom_sets)
-    }
-
-    pub fn delete_character_by_name(&mut self, name: &str) -> bool {
-        match self
-            .characters
-            .iter()
-            .position(|c| c.name == name && c.deleted_at <= 0)
-        {
-            Some(i) => {
-                self.characters.remove(i);
-                true
-            }
-            None => false,
-        }
-    }
-}
 
 /// The LogServer packet (Client::SendLogServer)
 pub fn log_server(
@@ -333,6 +163,7 @@ pub struct ItemInfo {
     pub color: u32,
     pub max_charges: i32,
     pub stackable: bool,
+    pub heros_forge_model: i32,
 }
 
 /// EQ::InventoryProfile::CalcSlotFromMaterial for the nine texture slots
@@ -357,7 +188,7 @@ impl World {
         let list: Vec<String> = ids.iter().map(|i| i.to_string()).collect();
         self.db
             .rows(&format!(
-                "SELECT id, itemclass, material, elitematerial, idfile, color, maxcharges, stackable FROM {} WHERE id IN ({})",
+                "SELECT id, itemclass, material, elitematerial, idfile, color, maxcharges, stackable, herosforgemodel FROM {} WHERE id IN ({})",
                 self.db.t("items"),
                 list.join(",")
             ))
@@ -374,6 +205,7 @@ impl World {
                     color: c.u32(5, 0),
                     max_charges: c.i32(6, 0),
                     stackable: c.i32(7, 0) != 0,
+                    heros_forge_model: c.i32(8, 0),
                 }
             })
             .collect()
@@ -459,58 +291,21 @@ impl World {
             .db
             .get_where(&format!("`id` IN ({ids}) ORDER BY id, slot"))
             .await;
-        let multi = self.rules.b("Custom:MulticlassingEnabled");
-        let bucket_rows = |key: &'static str| {
-            let sql = format!(
-                "SELECT character_id, value FROM {} WHERE `key` = '{key}' AND character_id IN ({ids})",
-                self.db.t("data_buckets")
-            );
-            async move {
-                if !multi {
-                    return vec![];
-                }
-                self.db
-                    .rows(&sql)
-                    .await
-                    .iter()
-                    .map(|r| (Cells(r).u64(0, 0) as u32, Cells(r).string(1, "")))
-                    .collect::<Vec<(u32, String)>>()
-            }
-        };
-        let gestalt = bucket_rows("GestaltClasses").await;
-        let attack_mode = bucket_rows("attack_mode").await;
+        let h = self.hooks.clone();
+        let ids_u32: Vec<u32> = chars.iter().map(|c| c.id).collect();
+        h.char_select_prefetch(self, &ids_u32).await;
         let item_ids: Vec<u32> = inventories.iter().map(|i| i.item_id).collect();
         let items = self.items_info(&item_ids).await;
         let now = eq_db_repos::now();
         for e in chars {
             let mut cse: CharacterSelectEntry_Struct = zeroed();
             set_cstr(&mut cse.Name, &bytes(&e.name));
-            let mut classes = 0u32;
-            if multi {
-                match gestalt.iter().find(|b| b.0 == e.id) {
-                    None => cse.Class = e.class_ as u32,
-                    Some(b) => {
-                        classes = eq_db_repos::ext::to_int(&b.1) as u32;
-                        let ids: Vec<u32> =
-                            (1..=16).filter(|i| classes & (1 << (i - 1)) != 0).collect();
-                        cse.Class = if ids.is_empty() {
-                            0xFFFF
-                        } else {
-                            ids[rand::rng().random_range(0..ids.len())]
-                        };
-                        cse.Deity = classes;
-                        if classes & class_bit(7) != 0 && (e.race == 1 || e.race == 128) {
-                            cse.Class = 7;
-                        }
-                    }
-                }
-            } else {
-                cse.Class = e.class_ as u32;
-                cse.Deity = e.deity;
-            }
+            cse.Class = e.class_;
+            cse.Deity = e.deity;
+            h.char_select_entry_start(self, e, &mut cse);
             cse.Race = e.race as u32;
             cse.Level = e.level as u8;
-            cse.ShroudClass = cse.Class as u8;
+            cse.ShroudClass = cse.Class;
             cse.ShroudRace = cse.Race;
             cse.Zone = e.zone_id as u16;
             cse.Gender = e.gender;
@@ -642,19 +437,6 @@ impl World {
             if inv.is_empty() {
                 println!("Error loading inventory for {}", e.name);
             } else {
-                let (mut attack2, mut ranged_gfx) = (false, 0u32);
-                if attack_mode.iter().any(|b| b.0 == e.id && b.1 == "2") {
-                    attack2 = true;
-                    if let Some(r) = inv.iter().find(|i| i.slot_id == 11)
-                        && let Some(it) = items.iter().find(|x| x.id == r.item_id)
-                    {
-                        if r.ornament_idfile != 0 {
-                            ranged_gfx = r.ornament_idfile;
-                        } else if it.idfile.len() > 2 {
-                            ranged_gfx = idfile_number(&it.idfile);
-                        }
-                    }
-                }
                 for m in 0..9 {
                     let slot = slot_from_material(m);
                     let Some(row) = inv.iter().find(|i| i.slot_id == slot) else {
@@ -689,7 +471,15 @@ impl World {
                         let color = if use_tint { tint[m] } else { inst_color };
                         cse.Equip[m]._base0.Material = it.material;
                         cse.Equip[m]._base0.EliteModel = it.elite_material;
-                        let hm = row.ornament_hero_model as u32;
+                        // no ornament at all: the item's own Hero's Forge model (upstream #4966)
+                        let hm = if row.ornament_icon != 0
+                            || row.ornament_idfile != 0
+                            || row.ornament_hero_model != 0
+                        {
+                            row.ornament_hero_model
+                        } else {
+                            it.heros_forge_model.max(0)
+                        } as u32;
                         cse.Equip[m]._base0.HerosForgeModel = if hm == 0 {
                             0
                         } else if hm >= 1000 {
@@ -700,83 +490,9 @@ impl World {
                         cse.Equip[m]._base20.Color = color;
                     }
                 }
-                if attack2 {
-                    cse.Equip[7]._base0.Material = 0;
-                    cse.PrimaryIDFile = 0;
-                    cse.Equip[8]._base0.Material = ranged_gfx;
-                    cse.SecondaryIDFile = ranged_gfx;
-                }
+                h.char_select_entry_end(self, e, &inv, &items, &mut cse);
             }
-            let _ = classes;
             out.extend(to_vec(&cse));
-        }
-        out
-    }
-
-    /// Client::SendCharacterSetInfo: OP_SendCharacterSets
-    pub async fn character_set_info(&self, s: &mut Sets) -> Vec<u8> {
-        if s.sets.is_empty() {
-            let d = s.create_set("Default");
-            let ids: Vec<u32> = s.characters.iter().map(|c| c.id).collect();
-            for id in ids {
-                s.add_to_set(d.set_id, id);
-            }
-        }
-        let mut sets = s.sets.clone();
-        let mut chars = s.characters.clone();
-        let mut classes = std::collections::HashMap::new();
-        if self.rules.b("Custom:MulticlassingEnabled") && !chars.is_empty() {
-            let ids: Vec<String> = chars.iter().map(|c| c.id.to_string()).collect();
-            for r in self
-                .db
-                .rows(&format!(
-                    "SELECT character_id, value FROM {} WHERE `key` = 'GestaltClasses' AND character_id IN ({})",
-                    self.db.t("data_buckets"),
-                    ids.join(",")
-                ))
-                .await
-            {
-                let c = Cells(&r);
-                classes.insert(c.u64(0, 0) as u32, eq_db_repos::ext::to_int(&c.string(1, "")) as u32);
-            }
-        }
-        sets.truncate(MAX_CHARACTER_SETS as usize);
-        chars.truncate(1000);
-        let base_sets = self.rules.i("Custom:BaseCharacterSets");
-        let mut l: CharacterSetList_Struct = zeroed();
-        l.selected_set = s.selected_set;
-        l.default_set = s.default_set;
-        l.set_count = sets.len() as u32;
-        l.character_count = chars.len() as u32;
-        l.max_character_sets = s.max_sets(base_sets);
-        l.max_character_slots = s.max_slots(self.rules.i("Custom:BaseCharacterSlots"));
-        l.eom_available = s.eom_available;
-        l.character_slot_cost = self.rules.i("Custom:EoMUnlockCharacterSlotCost") as u32;
-        l.character_set_cost = self.rules.i("Custom:EoMUnlockCharacterSetCost") as u32;
-        l.available_slot_unlocks =
-            s.available_slot_unlocks(self.rules.i("Custom:EoMUnlockCharacterSlots"));
-        l.available_set_unlocks =
-            s.available_set_unlocks(self.rules.i("Custom:EoMUnlockCharacterSets"), base_sets);
-        for (i, set) in sets.iter().enumerate() {
-            l.sets[i].set_id = set.set_id;
-            set_cstr(&mut l.sets[i].name, &bytes(&set.name));
-        }
-        let mut out = to_vec(&l);
-        for ch in &chars {
-            let mut e: CharacterEntry_Struct = zeroed();
-            e.character_id = ch.id;
-            set_cstr(&mut e.name, &bytes(&ch.name));
-            e.level = ch.level;
-            e.classes = classes.get(&ch.id).copied().unwrap_or(0);
-            let mine: Vec<u32> = sets
-                .iter()
-                .filter(|st| s.members.contains(&(st.set_id, ch.id)))
-                .map(|st| st.set_id)
-                .collect();
-            for (j, id) in mine.iter().take(MAX_CHARACTER_SETS as usize).enumerate() {
-                e.assigned_sets[j] = *id;
-            }
-            out.extend(to_vec(&e));
         }
         out
     }
@@ -799,38 +515,5 @@ mod tests {
             b.iter().filter(|&&x| x != 0).count(),
             88 - 8 + 2 + 1 + 2 + 1
         );
-    }
-
-    #[test]
-    fn sets_cache() {
-        let mut s = Sets::default();
-        for i in 1..=13u32 {
-            s.characters.push(CharacterData {
-                id: i,
-                name: format!("C{i:02}"),
-                deleted_at: -1,
-                ..Default::default()
-            });
-        }
-        let d = s.create_set("Default");
-        assert_eq!(d.set_id, 1);
-        for i in 1..=13 {
-            s.add_to_set(1, i);
-        }
-        // at most 12 per set
-        assert_eq!(s.ids_for_set(1).len(), 12);
-        assert!(!s.add_to_set(1, 1));
-        assert!(!s.delete_set(1), "never the last set");
-        let two = s.create_set("Two");
-        assert_eq!(two.set_id, 2);
-        assert!(!s.rename_set(2, "Default"));
-        assert!(s.rename_set(2, "Raid"));
-        assert!(s.delete_set(1));
-        assert!(s.ids_for_set(1).is_empty());
-        assert_eq!(s.max_sets(2), 2);
-        assert_eq!(s.available_set_unlocks(-1, 2), 62);
-        assert_eq!(s.available_slot_unlocks(12), 12);
-        assert!(s.can_create_character(24));
-        assert!(!s.can_create_character(13));
     }
 }

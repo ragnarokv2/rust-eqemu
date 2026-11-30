@@ -62,25 +62,8 @@ impl World {
                 || (admin >= status::GM_ADMIN && prefix_nocase(&c.account_name, q.whom, n)))
     }
 
-    /// GestaltClasses bucket (multiclass) or the class bit
     async fn who_class(&self, c: &Cle, class: u32) -> u32 {
-        if !self.rules.b("Custom:MulticlassingEnabled") {
-            return class;
-        }
-        let rows = self
-            .db
-            .rows(&format!(
-                "SELECT `value` FROM `{}` WHERE `key` = 'GestaltClasses' AND `character_id` = {}",
-                self.db.t("data_buckets"),
-                c.char_id as i32
-            ))
-            .await;
-        for r in &rows {
-            if let Some(v) = eq_db_repos::Cells(r).raw(0) {
-                return eq_db_repos::ext::to_int(&lossy(v)) as u32;
-            }
-        }
-        class_bit(c.class_)
+        self.hooks.clone().who_class(self, c, class).await
     }
 
     /// ServerOP_Who -> ClientList::SendWhoAll (reply ServerOP_WhoAllReply to the asker)

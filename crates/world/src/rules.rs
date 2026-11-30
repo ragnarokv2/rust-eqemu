@@ -32,7 +32,12 @@ pub struct Rules {
     vals: HashMap<&'static str, Val>,
     pub active_ruleset: i32,
     pub active_name: String,
+    /// the rule table: ruletypes.h order, name, kind, default (a fork passes its own)
+    defaults: &'static [(&'static str, Kind, &'static str)],
 }
+
+/// A rule table: (name, kind, default text)
+pub type RuleTable = &'static [(&'static str, Kind, &'static str)];
 
 /// Strings::ToBool
 pub fn to_bool(s: &str) -> bool {
@@ -83,7 +88,14 @@ fn parse(kind: Kind, v: &str) -> Val {
 impl Default for Rules {
     /// ResetRules: the compiled-in defaults (C++ literals, not Strings:: parsing).
     fn default() -> Self {
-        let vals = DEFAULTS
+        Self::with_defaults(DEFAULTS)
+    }
+}
+
+impl Rules {
+    /// ResetRules over a given rule table
+    pub fn with_defaults(defaults: RuleTable) -> Self {
+        let vals = defaults
             .iter()
             .map(|&(n, k, d)| {
                 let v = match k {
@@ -99,11 +111,10 @@ impl Default for Rules {
             vals,
             active_ruleset: 0,
             active_name: "default".into(),
+            defaults,
         }
     }
-}
 
-impl Rules {
     pub fn i(&self, name: &str) -> i32 {
         match self.vals.get(name) {
             Some(Val::I(v)) => *v,
@@ -134,7 +145,7 @@ impl Rules {
         if name.is_empty() || value.is_empty() {
             return false;
         }
-        let Some(&(n, k, _)) = DEFAULTS.iter().find(|(n, _, _)| *n == name) else {
+        let Some(&(n, k, _)) = self.defaults.iter().find(|(n, _, _)| *n == name) else {
             return false;
         };
         if reload
@@ -171,7 +182,7 @@ impl Rules {
             *self = Rules {
                 active_ruleset: id,
                 active_name: set.to_string(),
-                ..Rules::default()
+                ..Rules::with_defaults(self.defaults)
             };
             self.vals.extend(keep);
         }
@@ -209,7 +220,7 @@ mod tests {
     #[test]
     fn defaults_and_set() {
         let mut r = Rules::default();
-        assert_eq!(r.i("World:ZoneAutobootTimeoutMS"), 120000);
+        assert_eq!(r.i("World:ZoneAutobootTimeoutMS"), 60000);
         assert_eq!(r.s("World:MOTD"), "");
         assert_eq!(r.r("Network:ClientDataRate"), 0.0);
         assert!(r.set("World:MaxClientsPerIP", "5", false));

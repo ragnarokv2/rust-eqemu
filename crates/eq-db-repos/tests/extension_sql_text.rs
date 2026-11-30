@@ -378,3 +378,222 @@ fn mercs_and_bots_queries() {
         "UPDATE `bot_spell_settings` SET priority = 1, min_hp = 20, max_hp = 80, is_enabled = 1 WHERE `bot_id` = 10 AND `spell_id` = 15"
     );
 }
+
+#[test]
+fn content_and_flags_queries() {
+    let bd = Repo::<eq_db_repos::tables::base_data::BaseData>::new();
+    assert_eq!(
+        bd.base_data_file_sql(),
+        "SELECT CONCAT_WS('^', level, `class`, hp, mana, end, hp_regen, end_regen, hp_fac, mana_fac, end_fac) FROM base_data ORDER BY `level`, `class` ASC"
+    );
+
+    let ds = Repo::<eq_db_repos::tables::db_str::DbStr>::new();
+    assert_eq!(
+        ds.db_str_file_sql(),
+        "SELECT CONCAT(CONCAT_WS('^', id, type, value), '^0') FROM db_str ORDER BY `id`, `type` ASC"
+    );
+
+    let cpz = Repo::<eq_db_repos::tables::character_peqzone_flags::CharacterPeqzoneFlags>::new();
+    assert_eq!(
+        cpz.delete_flag_sql(1234, 45),
+        "DELETE FROM character_peqzone_flags WHERE `id` = 1234 AND `zone_id` = 45"
+    );
+}
+
+#[test]
+fn spells_and_buffs_queries() {
+    let buffs = Repo::<eq_db_repos::tables::character_buffs::CharacterBuffs>::new();
+    assert_eq!(
+        buffs.delete_character_buffs_sql(42),
+        "DELETE FROM character_buffs WHERE `character_id` = 42"
+    );
+    assert_eq!(
+        buffs.get_character_buffs_sql(42),
+        "SELECT character_id, slot_id, spell_id, caster_level, caster_name, ticsremaining, counters, numhits, melee_rune, magic_rune, persistent, dot_rune, caston_x, caston_y, caston_z, ExtraDIChance, instrument_mod FROM character_buffs WHERE `character_id` = 42 ORDER BY `slot_id` ASC"
+    );
+
+    let spells = Repo::<eq_db_repos::tables::character_spells::CharacterSpells>::new();
+    assert_eq!(
+        spells.get_character_spells_sql(42),
+        "SELECT id, slot_id, spell_id FROM character_spells WHERE `id` = 42 ORDER BY `slot_id` ASC"
+    );
+    assert_eq!(
+        spells.delete_character_spell_sql(42, 5),
+        "DELETE FROM character_spells WHERE `id` = 42 AND `slot_id` = 5"
+    );
+    assert_eq!(
+        spells.delete_character_spells_sql(42),
+        "DELETE FROM character_spells WHERE `id` = 42"
+    );
+
+    let memmed = Repo::<eq_db_repos::tables::character_memmed_spells::CharacterMemmedSpells>::new();
+    assert_eq!(
+        memmed.get_character_memmed_spells_sql(42),
+        "SELECT id, slot_id, spell_id FROM character_memmed_spells WHERE `id` = 42 ORDER BY `slot_id` ASC"
+    );
+    assert_eq!(
+        memmed.delete_character_memmed_spell_sql(42, 3),
+        "DELETE FROM character_memmed_spells WHERE `id` = 42 AND `slot_id` = 3"
+    );
+    assert_eq!(
+        memmed.delete_character_memmed_spells_sql(42),
+        "DELETE FROM character_memmed_spells WHERE `id` = 42"
+    );
+}
+
+#[test]
+fn loot_and_merchants_queries() {
+    let ml = Repo::<eq_db_repos::tables::merchantlist::Merchantlist>::new();
+    assert_eq!(
+        ml.get_merchant_entries_sql(99),
+        "SELECT merchantid, slot, item, faction_required, level_required, min_status, max_status, alt_currency_cost, classes_required, probability, bucket_name, bucket_value, bucket_comparison, min_expansion, max_expansion, content_flags, content_flags_disabled FROM merchantlist WHERE `merchantid` = 99 ORDER BY `slot` ASC"
+    );
+    assert_eq!(
+        ml.delete_merchant_entries_sql(99),
+        "DELETE FROM merchantlist WHERE `merchantid` = 99"
+    );
+    assert_eq!(
+        ml.get_merchant_entries_for_zone_sql("qeynos", 0, "spawn2", "spawnentry", "npc_types"),
+        "SELECT merchantid, slot, item, faction_required, level_required, min_status, max_status, alt_currency_cost, classes_required, probability, bucket_name, bucket_value, bucket_comparison, min_expansion, max_expansion, content_flags, content_flags_disabled FROM merchantlist WHERE `merchantid` IN (SELECT `merchant_id` FROM npc_types WHERE `id` IN (SELECT `npcID` FROM spawnentry WHERE `spawngroupID` IN (SELECT `spawngroupID` FROM spawn2 WHERE `zone` = 'qeynos' AND (`version` = 0 OR `version` = -1)))) ORDER BY `slot` ASC"
+    );
+
+    let lt = Repo::<eq_db_repos::tables::loottable_entries::LoottableEntries>::new();
+    assert_eq!(
+        lt.get_loottable_entries_sql(100),
+        "SELECT loottable_id, lootdrop_id, multiplier, droplimit, mindrop, probability FROM loottable_entries WHERE `loottable_id` = 100 ORDER BY `lootdrop_id` ASC"
+    );
+    assert_eq!(
+        lt.loottable_entries_by_ids_sql(&[100, 101]).unwrap(),
+        "SELECT loottable_id, lootdrop_id, multiplier, droplimit, mindrop, probability FROM loottable_entries WHERE `loottable_id` IN (100,101) ORDER BY `loottable_id`, `lootdrop_id` ASC"
+    );
+    assert!(lt.loottable_entries_by_ids_sql(&[]).is_none());
+
+    let ld = Repo::<eq_db_repos::tables::lootdrop_entries::LootdropEntries>::new();
+    assert_eq!(
+        ld.get_lootdrop_entries_sql(500),
+        "SELECT lootdrop_id, item_id, item_charges, equip_item, chance, disabled_chance, trivial_min_level, trivial_max_level, multiplier, npc_min_level, npc_max_level, min_expansion, max_expansion, content_flags, content_flags_disabled FROM lootdrop_entries WHERE `lootdrop_id` = 500 ORDER BY `item_id` ASC"
+    );
+    assert_eq!(
+        ld.lootdrop_entries_by_ids_sql(&[500, 501]).unwrap(),
+        "SELECT lootdrop_id, item_id, item_charges, equip_item, chance, disabled_chance, trivial_min_level, trivial_max_level, multiplier, npc_min_level, npc_max_level, min_expansion, max_expansion, content_flags, content_flags_disabled FROM lootdrop_entries WHERE `lootdrop_id` IN (500,501) ORDER BY `lootdrop_id`, `item_id` ASC"
+    );
+    assert!(ld.lootdrop_entries_by_ids_sql(&[]).is_none());
+}
+
+#[test]
+fn alternate_advancement_queries() {
+    let ab = Repo::<eq_db_repos::tables::aa_ability::AaAbility>::new();
+    assert_eq!(
+        ab.get_enabled_abilities_sql(),
+        "SELECT id, name, category, classes, races, drakkin_heritage, deities, status, type, charges, grant_only, first_rank_id, enabled, reset_on_death, auto_grant_enabled FROM aa_ability WHERE `enabled` = 1 ORDER BY `id` ASC"
+    );
+    assert_eq!(
+        ab.get_ability_by_id_sql(10),
+        "SELECT id, name, category, classes, races, drakkin_heritage, deities, status, type, charges, grant_only, first_rank_id, enabled, reset_on_death, auto_grant_enabled FROM aa_ability WHERE `id` = 10 LIMIT 1"
+    );
+
+    let ranks = Repo::<eq_db_repos::tables::aa_ranks::AaRanks>::new();
+    assert_eq!(
+        ranks.get_ranks_by_ability_id_sql(10),
+        "SELECT id, upper_hotkey_sid, lower_hotkey_sid, title_sid, desc_sid, cost, level_req, spell, spell_type, recast_time, expansion, prev_id, next_id FROM aa_ranks WHERE `id` = 10 ORDER BY `id` ASC"
+    );
+    assert_eq!(
+        ranks.all_ranks_sql(),
+        "SELECT id, upper_hotkey_sid, lower_hotkey_sid, title_sid, desc_sid, cost, level_req, spell, spell_type, recast_time, expansion, prev_id, next_id FROM aa_ranks ORDER BY `id` ASC"
+    );
+
+    let caa = Repo::<eq_db_repos::tables::character_alternate_abilities::CharacterAlternateAbilities>::new();
+    assert_eq!(
+        caa.get_character_aa_sql(42),
+        "SELECT id, aa_id, aa_value, charges FROM character_alternate_abilities WHERE `id` = 42 ORDER BY `aa_id` ASC"
+    );
+    assert_eq!(
+        caa.delete_character_aa_sql(42),
+        "DELETE FROM character_alternate_abilities WHERE `id` = 42"
+    );
+    assert_eq!(
+        caa.delete_character_aa_ability_sql(42, 10),
+        "DELETE FROM character_alternate_abilities WHERE `id` = 42 AND `aa_id` = 10"
+    );
+}
+
+#[test]
+fn tasks_and_activities_queries() {
+    let t = Repo::<eq_db_repos::tables::tasks::Tasks>::new();
+    assert_eq!(
+        t.get_enabled_tasks_sql(),
+        "SELECT id, type, duration, duration_code, title, description, reward_text, reward_id_list, cash_reward, exp_reward, reward_method, reward_points, reward_point_type, min_level, max_level, level_spread, min_players, max_players, repeatable, faction_reward, completion_emote, replay_timer_group, replay_timer_seconds, request_timer_group, request_timer_seconds, dz_template_id, lock_activity_id, faction_amount, enabled FROM tasks WHERE `enabled` = 1 ORDER BY `id` ASC"
+    );
+    assert_eq!(
+        t.get_task_by_id_sql(100),
+        "SELECT id, type, duration, duration_code, title, description, reward_text, reward_id_list, cash_reward, exp_reward, reward_method, reward_points, reward_point_type, min_level, max_level, level_spread, min_players, max_players, repeatable, faction_reward, completion_emote, replay_timer_group, replay_timer_seconds, request_timer_group, request_timer_seconds, dz_template_id, lock_activity_id, faction_amount, enabled FROM tasks WHERE `id` = 100 LIMIT 1"
+    );
+
+    let act = Repo::<eq_db_repos::tables::task_activities::TaskActivities>::new();
+    assert_eq!(
+        act.get_activities_by_task_id_sql(100),
+        "SELECT taskid, activityid, req_activity_id, step, activitytype, target_name, goalmethod, goalcount, description_override, npc_match_list, item_id_list, item_list, dz_switch_id, min_x, min_y, min_z, max_x, max_y, max_z, skill_list, spell_list, zones, zone_version, optional, list_group FROM task_activities WHERE `taskid` = 100 ORDER BY `step` ASC, `activityid` ASC"
+    );
+    assert_eq!(
+        act.activities_by_task_ids_sql(&[100, 101]).unwrap(),
+        "SELECT taskid, activityid, req_activity_id, step, activitytype, target_name, goalmethod, goalcount, description_override, npc_match_list, item_id_list, item_list, dz_switch_id, min_x, min_y, min_z, max_x, max_y, max_z, skill_list, spell_list, zones, zone_version, optional, list_group FROM task_activities WHERE `taskid` IN (100,101) ORDER BY `taskid` ASC, `step` ASC, `activityid` ASC"
+    );
+    assert!(act.activities_by_task_ids_sql(&[]).is_none());
+
+    let ct = Repo::<eq_db_repos::tables::character_tasks::CharacterTasks>::new();
+    assert_eq!(
+        ct.get_character_tasks_sql(42),
+        "SELECT charid, taskid, slot, type, acceptedtime, was_rewarded FROM character_tasks WHERE `charid` = 42 ORDER BY `acceptedtime` ASC"
+    );
+    assert_eq!(
+        ct.delete_character_tasks_sql(42),
+        "DELETE FROM character_tasks WHERE `charid` = 42"
+    );
+    assert_eq!(
+        ct.delete_character_tasks_by_ids_sql(42, &[100, 101])
+            .unwrap(),
+        "DELETE FROM character_tasks WHERE `charid` = 42 AND `taskid` IN (100,101)"
+    );
+    assert!(ct.delete_character_tasks_by_ids_sql(42, &[]).is_none());
+}
+
+#[test]
+fn factions_and_pets_queries() {
+    let fl = Repo::<eq_db_repos::tables::faction_list::FactionList>::new();
+    assert_eq!(
+        fl.get_all_factions_sql(),
+        "SELECT id, name, base FROM faction_list ORDER BY `id` ASC"
+    );
+    assert_eq!(
+        fl.get_max_faction_id_sql(),
+        "SELECT MAX(`id`) FROM faction_list"
+    );
+
+    let fv = Repo::<eq_db_repos::tables::faction_values::FactionValues>::new();
+    assert_eq!(
+        fv.get_character_factions_sql(42),
+        "SELECT `faction_id`, `current_value` FROM faction_values WHERE `char_id` = 42"
+    );
+    assert_eq!(
+        fv.set_character_faction_sql(42, 10, -50, 0),
+        "INSERT INTO faction_values (`char_id`, `faction_id`, `current_value`, `temp`) VALUES (42, 10, -50, 0) ON DUPLICATE KEY UPDATE `current_value` = -50, `temp` = 0"
+    );
+    assert_eq!(
+        fv.remove_temp_factions_sql(42),
+        "DELETE FROM faction_values WHERE `temp` = 1 AND `char_id` = 42"
+    );
+    assert_eq!(
+        fv.delete_character_factions_sql(42),
+        "DELETE FROM faction_values WHERE `char_id` = 42"
+    );
+
+    let pets = Repo::<eq_db_repos::tables::pets::Pets>::new();
+    assert_eq!(
+        pets.get_powered_pet_entry_sql("s_pet'name", 5),
+        "SELECT id, type, petpower, npcID, temp, petcontrol, petnaming, monsterflag, equipmentset FROM pets WHERE `type` = 's_pet\\'name' AND `petpower` <= 5 ORDER BY `petpower` DESC LIMIT 1"
+    );
+    assert_eq!(
+        pets.get_powered_pet_entry_sql("elemental", -3),
+        "SELECT id, type, petpower, npcID, temp, petcontrol, petnaming, monsterflag, equipmentset FROM pets WHERE `type` = 'elemental' AND `petpower` <= 0 ORDER BY `petpower` DESC LIMIT 1"
+    );
+}

@@ -16,7 +16,7 @@ live tests compare against a C++ build of it.
 | Lua quest engine | 41k lines + 3,997 quest files | First slice in `crates/eq-quest-lua` (below): script discovery and load order, say/spawn/death/enter_zone/timer events, encounters, a small Mob/Client/NPC binding surface; wired into `crates/zone` for say/spawn/death/enter_zone/timer (`crates/zone/src/quest.rs`). |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
 | Database tables | 250 upstream headers | All generated (`crates/eq-db-repos`) except `launcher`, which has no integer key (the C++ skips it too). |
-| Hand-written repository extensions | 71 files, 235 methods (inventory estimate) | 54 files / 156 upstream methods ported (all custom table extensions complete), excluding Rust SQL builders. |
+| Hand-written repository extensions | 71 files, 235 methods (inventory estimate) | 71 files / 201 upstream methods ported (all 71 candidate headers complete), excluding Rust SQL builders. |
 | EQEmu log system (`logsys_categories`, file logs, log reload) | - | Not ported anywhere: every Rust program logs to stdout. |
 | Discord webhooks + player event formatter | 1,374 lines | Not ported (queryserv, ucs). |
 | `utils/` (map tools, scripts, combat sim) | 28k lines | Not planned. |
@@ -239,6 +239,26 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   - `CommandSubsettingsRepository::get_all` synchronizes the database with default static records, inserting
     missing base entries and deleting unlisted commands.
 - Next repository work: complete bot subsystem repository integration when porting the bot SDK and zone bots.
+- The fourth zone repository batch ports 45 methods across 18 headers:
+  `character_buffs`, `character_spells`, `character_memmed_spells`, `merchantlist`,
+  `loottable_entries`, `lootdrop_entries`, `aa_ability`, `aa_ranks`,
+  `character_alternate_abilities`, `tasks`, `task_activities`, `character_tasks`,
+  `faction_list`, `faction_values`, `pets`, `base_data`, `db_str`, and `character_peqzone_flags`.
+  With this batch, all 71 repository headers in the original inventory estimate are implemented.
+- Fixed vs C++ in batch 4:
+  - In `PetsRepository::GetPoweredPetEntry`: C++ interpolated `pet_type` raw into SQL: `WHERE \`type\` = '{}'`,
+    vulnerable to SQL injection. Fixed to escape `pet_type`.
+  - In `LoottableEntries`, `LootdropEntries`, `TaskActivities`, and `CharacterTasks`: batch `IN ({})` queries
+    now guard against empty input collections, returning empty results or 0 affected rows instead of generating
+    malformed MySQL syntax `IN ()`.
+  - In `CharacterBuffs`, `CharacterSpells`, `CharacterMemmedSpells`, and `CharacterAlternateAbilities`:
+    save operations safely guard empty slices when performing batch replacements and insertions,
+    preventing empty `VALUES ()` syntax errors.
+- Kept C++ behavior in batch 4:
+  - `CharacterBuffs::save_character_buffs` deletes existing buffs for a character before replacing active buffs.
+  - `Merchantlist::get_merchant_entries_for_zone` preserves the full multi-tier subquery matching `Zone::LoadMerchants`.
+  - `FactionValues::set_character_faction` uses `ON DUPLICATE KEY UPDATE` to preserve upsert semantics for temp and permanent values.
+  - `BaseData` and `DbStr` preserve exact caret-separated file line formats matching `base_data_repository.h` and `db_str_repository.h`.
 
 ### RoF2 packet layer (`crates/eq-rof2`) - not live-tested
 - Ported from upstream EQEmu 1d9cb5c `common/patches/rof2.cpp` (with `rof2_ops.h`, `rof2_structs.h`,

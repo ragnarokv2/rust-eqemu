@@ -7,8 +7,11 @@ use eq_db_repos::ext::dynamic_zones::{CharacterDzLockout, DzLockoutEntry};
 use eq_db_repos::ext::guild::GuildMembershipStats;
 use eq_db_repos::ext::zone_spawns::ExpModifier;
 use eq_db_repos::tables::{
+    aa_ability::AaAbility,
+    aa_ranks::AaRanks,
     account_flags::AccountFlags,
     adventure_stats::AdventureStats,
+    base_data::BaseData,
     bot_data::BotData,
     bot_inspect_messages::BotInspectMessages,
     bot_inventories::BotInventories,
@@ -17,17 +20,26 @@ use eq_db_repos::tables::{
     buyer_buy_lines::BuyerBuyLines,
     buyer_trade_items::BuyerTradeItems,
     char_recipe_list::{CharRecipeList, CharRecipeListRepository},
+    character_alternate_abilities::CharacterAlternateAbilities,
+    character_buffs::CharacterBuffs,
     character_corpses::CharacterCorpses,
     character_data::CharacterData,
     character_evolving_items::CharacterEvolvingItems,
     character_exp_modifiers::CharacterExpModifiers,
     character_expedition_lockouts::CharacterExpeditionLockouts,
     character_instance_safereturns::CharacterInstanceSafereturns,
+    character_memmed_spells::CharacterMemmedSpells,
     character_parcels::CharacterParcels,
+    character_peqzone_flags::CharacterPeqzoneFlags,
+    character_spells::CharacterSpells,
+    character_tasks::CharacterTasks,
     command_subsettings::CommandSubsettings,
+    db_str::DbStr,
     dynamic_zone_lockouts::DynamicZoneLockouts,
     dynamic_zone_members::DynamicZoneMembers,
     dynamic_zones::DynamicZones,
+    faction_list::FactionList,
+    faction_values::FactionValues,
     grid::Grid,
     grid_entries::GridEntries,
     group_id::GroupId,
@@ -41,16 +53,22 @@ use eq_db_repos::tables::{
     instance_list_player::InstanceListPlayer,
     inventory_snapshots::InventorySnapshots,
     lootdrop_entries::LootdropEntries,
+    loottable_entries::LoottableEntries,
     merc_stance_entries::MercStanceEntries,
     merc_subtypes::MercSubtypes,
+    merchantlist::Merchantlist,
     merchantlist_temp::MerchantlistTemp,
     mercs::Mercs,
     npc_types::NpcTypes,
+    pets::Pets,
     raid_details::RaidDetails,
     raid_members::RaidMembers,
     respawn_times::RespawnTimes,
     skill_caps::SkillCaps,
     spawn2::Spawn2,
+    spawnentry::Spawnentry,
+    task_activities::TaskActivities,
+    tasks::Tasks,
     trader::Trader,
     zone::Zone,
     zone_state_spawns::ZoneStateSpawns,
@@ -1847,6 +1865,822 @@ async fn mercs_and_bots() {
             );
             let found_bss = bss.find_one(c, 1).await.unwrap();
             assert_eq!((found_bss.priority, found_bss.min_hp), (5, 25));
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn spells_and_buffs() {
+    with_scratch(
+        &[
+            "character_buffs",
+            "character_spells",
+            "character_memmed_spells",
+        ],
+        |pool| async move {
+            let c = &mut pool.get_conn().await.unwrap();
+
+            // 1. CharacterBuffs
+            let buffs = scratch::<CharacterBuffs>();
+            let b1 = CharacterBuffs {
+                character_id: 10,
+                slot_id: 0,
+                spell_id: 100,
+                caster_level: 50,
+                caster_name: "Healer".into(),
+                ticsremaining: 100,
+                counters: 0,
+                numhits: 0,
+                melee_rune: 500,
+                magic_rune: 0,
+                persistent: 1,
+                dot_rune: 0,
+                caston_x: 10,
+                caston_y: 20,
+                caston_z: 30,
+                ExtraDIChance: 0,
+                instrument_mod: 10,
+            };
+            let b2 = CharacterBuffs {
+                character_id: 10,
+                slot_id: 1,
+                spell_id: 101,
+                caster_level: 50,
+                caster_name: "Enchanter".into(),
+                ticsremaining: 200,
+                counters: 0,
+                numhits: 0,
+                melee_rune: 0,
+                magic_rune: 300,
+                persistent: 0,
+                dot_rune: 0,
+                caston_x: 10,
+                caston_y: 20,
+                caston_z: 30,
+                ExtraDIChance: 0,
+                instrument_mod: 10,
+            };
+            assert_eq!(
+                buffs.save_character_buffs(c, 10, &[b1, b2]).await.unwrap(),
+                2
+            );
+            let loaded = buffs.get_character_buffs(c, 10).await.unwrap();
+            assert_eq!(loaded.len(), 2);
+            assert_eq!(loaded[0].spell_id, 100);
+            assert_eq!(loaded[1].spell_id, 101);
+
+            // Empty slice deletes all
+            assert_eq!(buffs.save_character_buffs(c, 10, &[]).await.unwrap(), 0);
+            assert!(buffs.get_character_buffs(c, 10).await.unwrap().is_empty());
+
+            // 2. CharacterSpells
+            let spells = scratch::<CharacterSpells>();
+            spells.save_character_spell(c, 10, 0, 50).await.unwrap();
+            spells.save_character_spell(c, 10, 1, 51).await.unwrap();
+            let loaded_spells = spells.get_character_spells(c, 10).await.unwrap();
+            assert_eq!(loaded_spells.len(), 2);
+            assert_eq!(loaded_spells[0].spell_id, 50);
+
+            spells.delete_character_spell(c, 10, 0).await.unwrap();
+            assert_eq!(spells.get_character_spells(c, 10).await.unwrap().len(), 1);
+
+            let bulk = [
+                CharacterSpells {
+                    id: 10,
+                    slot_id: 0,
+                    spell_id: 101,
+                },
+                CharacterSpells {
+                    id: 10,
+                    slot_id: 1,
+                    spell_id: 102,
+                },
+            ];
+            spells.save_character_spells(c, 10, &bulk).await.unwrap();
+            assert_eq!(spells.get_character_spells(c, 10).await.unwrap().len(), 2);
+
+            spells.delete_character_spells(c, 10).await.unwrap();
+            assert!(spells.get_character_spells(c, 10).await.unwrap().is_empty());
+
+            // 3. CharacterMemmedSpells
+            let memmed = scratch::<CharacterMemmedSpells>();
+            memmed
+                .save_character_memmed_spell(c, 10, 0, 500)
+                .await
+                .unwrap();
+            memmed
+                .save_character_memmed_spell(c, 10, 1, 501)
+                .await
+                .unwrap();
+            let loaded_mem = memmed.get_character_memmed_spells(c, 10).await.unwrap();
+            assert_eq!(loaded_mem.len(), 2);
+            assert_eq!(loaded_mem[0].spell_id, 500);
+
+            memmed
+                .delete_character_memmed_spell(c, 10, 0)
+                .await
+                .unwrap();
+            assert_eq!(
+                memmed
+                    .get_character_memmed_spells(c, 10)
+                    .await
+                    .unwrap()
+                    .len(),
+                1
+            );
+
+            let bulk_mem = [
+                CharacterMemmedSpells {
+                    id: 10,
+                    slot_id: 0,
+                    spell_id: 600,
+                },
+                CharacterMemmedSpells {
+                    id: 10,
+                    slot_id: 1,
+                    spell_id: 601,
+                },
+            ];
+            memmed
+                .save_character_memmed_spells(c, 10, &bulk_mem)
+                .await
+                .unwrap();
+            assert_eq!(
+                memmed
+                    .get_character_memmed_spells(c, 10)
+                    .await
+                    .unwrap()
+                    .len(),
+                2
+            );
+
+            memmed.delete_character_memmed_spells(c, 10).await.unwrap();
+            assert!(
+                memmed
+                    .get_character_memmed_spells(c, 10)
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn loot_and_merchants() {
+    with_scratch(
+        &[
+            "merchantlist",
+            "loottable_entries",
+            "lootdrop_entries",
+            "spawn2",
+            "spawnentry",
+            "npc_types",
+        ],
+        |pool| async move {
+            let c = &mut pool.get_conn().await.unwrap();
+
+            // 1. Merchantlist
+            let ml = scratch::<Merchantlist>();
+            ml.insert_one(
+                c,
+                Merchantlist {
+                    merchantid: 1234,
+                    slot: 1,
+                    item: 1001,
+                    faction_required: 0,
+                    level_required: 1,
+                    min_status: 0,
+                    max_status: 0,
+                    alt_currency_cost: 0,
+                    classes_required: 65535,
+                    probability: 100,
+                    bucket_name: String::new(),
+                    bucket_value: String::new(),
+                    bucket_comparison: 0,
+                    min_expansion: -1,
+                    max_expansion: -1,
+                    content_flags: String::new(),
+                    content_flags_disabled: String::new(),
+                },
+            )
+            .await
+            .unwrap();
+            ml.insert_one(
+                c,
+                Merchantlist {
+                    merchantid: 1234,
+                    slot: 2,
+                    item: 1002,
+                    faction_required: 0,
+                    level_required: 1,
+                    min_status: 0,
+                    max_status: 0,
+                    alt_currency_cost: 0,
+                    classes_required: 65535,
+                    probability: 100,
+                    bucket_name: String::new(),
+                    bucket_value: String::new(),
+                    bucket_comparison: 0,
+                    min_expansion: -1,
+                    max_expansion: -1,
+                    content_flags: String::new(),
+                    content_flags_disabled: String::new(),
+                },
+            )
+            .await
+            .unwrap();
+
+            let entries = ml.get_merchant_entries(c, 1234).await.unwrap();
+            assert_eq!(entries.len(), 2);
+            assert_eq!(entries[0].item, 1001);
+
+            // Zone query check with linked hierarchy
+            let spawn2 = scratch::<Spawn2>();
+            let spawnentry = scratch::<Spawnentry>();
+            let npc_types = scratch::<NpcTypes>();
+
+            spawn2
+                .insert_one(
+                    c,
+                    Spawn2 {
+                        id: 50,
+                        spawngroupID: 60,
+                        zone: "testzone".into(),
+                        version: 0,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            spawnentry
+                .insert_one(
+                    c,
+                    Spawnentry {
+                        spawngroupID: 60,
+                        npcID: 70,
+                        chance: 100,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            npc_types
+                .insert_one(
+                    c,
+                    NpcTypes {
+                        id: 70,
+                        name: "A_Merchant".into(),
+                        merchant_id: 1234,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+
+            let zone_merchants = ml
+                .get_merchant_entries_for_zone(
+                    c,
+                    "testzone",
+                    0,
+                    spawn2.table_name(),
+                    spawnentry.table_name(),
+                    npc_types.table_name(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(zone_merchants.len(), 2);
+
+            ml.delete_merchant_entries(c, 1234).await.unwrap();
+            assert!(ml.get_merchant_entries(c, 1234).await.unwrap().is_empty());
+
+            // 2. LoottableEntries
+            let lt = scratch::<LoottableEntries>();
+            lt.insert_one(
+                c,
+                LoottableEntries {
+                    loottable_id: 200,
+                    lootdrop_id: 300,
+                    multiplier: 1,
+                    droplimit: 0,
+                    mindrop: 0,
+                    probability: 100.0,
+                },
+            )
+            .await
+            .unwrap();
+            lt.insert_one(
+                c,
+                LoottableEntries {
+                    loottable_id: 201,
+                    lootdrop_id: 301,
+                    multiplier: 1,
+                    droplimit: 0,
+                    mindrop: 0,
+                    probability: 100.0,
+                },
+            )
+            .await
+            .unwrap();
+
+            assert_eq!(lt.get_loottable_entries(c, 200).await.unwrap().len(), 1);
+            assert_eq!(
+                lt.get_loottable_entries_by_ids(c, &[200, 201])
+                    .await
+                    .unwrap()
+                    .len(),
+                2
+            );
+            assert!(
+                lt.get_loottable_entries_by_ids(c, &[])
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+
+            // 3. LootdropEntries
+            let ld = scratch::<LootdropEntries>();
+            ld.insert_one(
+                c,
+                LootdropEntries {
+                    lootdrop_id: 300,
+                    item_id: 10,
+                    item_charges: 1,
+                    equip_item: 1,
+                    chance: 50.0,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            ld.insert_one(
+                c,
+                LootdropEntries {
+                    lootdrop_id: 301,
+                    item_id: 20,
+                    item_charges: 1,
+                    equip_item: 1,
+                    chance: 100.0,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+
+            assert_eq!(ld.get_lootdrop_entries(c, 300).await.unwrap().len(), 1);
+            assert_eq!(
+                ld.get_lootdrop_entries_by_ids(c, &[300, 301])
+                    .await
+                    .unwrap()
+                    .len(),
+                2
+            );
+            assert!(
+                ld.get_lootdrop_entries_by_ids(c, &[])
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn alternate_advancement() {
+    with_scratch(
+        &["aa_ability", "aa_ranks", "character_alternate_abilities"],
+        |pool| async move {
+            let c = &mut pool.get_conn().await.unwrap();
+
+            // 1. AaAbility
+            let ab = scratch::<AaAbility>();
+            ab.insert_one(
+                c,
+                AaAbility {
+                    id: 1,
+                    name: "Run3".into(),
+                    category: 1,
+                    classes: 1,
+                    races: 1,
+                    drakkin_heritage: 0,
+                    deities: 0,
+                    status: 0,
+                    r#type: 0,
+                    charges: 0,
+                    grant_only: 0,
+                    first_rank_id: 10,
+                    enabled: 1,
+                    reset_on_death: 0,
+                    auto_grant_enabled: 0,
+                },
+            )
+            .await
+            .unwrap();
+            ab.insert_one(
+                c,
+                AaAbility {
+                    id: 2,
+                    name: "DisabledAbility".into(),
+                    category: 1,
+                    classes: 1,
+                    races: 1,
+                    drakkin_heritage: 0,
+                    deities: 0,
+                    status: 0,
+                    r#type: 0,
+                    charges: 0,
+                    grant_only: 0,
+                    first_rank_id: 20,
+                    enabled: 0,
+                    reset_on_death: 0,
+                    auto_grant_enabled: 0,
+                },
+            )
+            .await
+            .unwrap();
+
+            let enabled = ab.get_enabled_abilities(c).await.unwrap();
+            assert_eq!(enabled.len(), 1);
+            assert_eq!(enabled[0].name, "Run3");
+
+            let found = ab.get_ability_by_id(c, 1).await.unwrap().unwrap();
+            assert_eq!(found.id, 1);
+            assert!(ab.get_ability_by_id(c, 999).await.unwrap().is_none());
+
+            // 2. AaRanks
+            let ranks = scratch::<AaRanks>();
+            ranks
+                .insert_one(
+                    c,
+                    AaRanks {
+                        id: 10,
+                        upper_hotkey_sid: 0,
+                        lower_hotkey_sid: 0,
+                        title_sid: 0,
+                        desc_sid: 0,
+                        cost: 3,
+                        level_req: 51,
+                        spell: 0,
+                        spell_type: 0,
+                        recast_time: 0,
+                        expansion: 1,
+                        prev_id: 0,
+                        next_id: 11,
+                    },
+                )
+                .await
+                .unwrap();
+
+            let all = ranks.all_ranks(c).await.unwrap();
+            assert_eq!(all.len(), 1);
+            assert_eq!(ranks.get_ranks_by_ability_id(c, 10).await.unwrap().len(), 1);
+
+            // 3. CharacterAlternateAbilities
+            let caa = scratch::<CharacterAlternateAbilities>();
+            let entries = [
+                CharacterAlternateAbilities {
+                    id: 42,
+                    aa_id: 10,
+                    aa_value: 3,
+                    charges: 0,
+                },
+                CharacterAlternateAbilities {
+                    id: 42,
+                    aa_id: 20,
+                    aa_value: 1,
+                    charges: 0,
+                },
+            ];
+            assert_eq!(caa.save_character_aa(c, &entries).await.unwrap(), 2);
+            assert_eq!(caa.save_character_aa(c, &[]).await.unwrap(), 0);
+
+            let char_aa = caa.get_character_aa(c, 42).await.unwrap();
+            assert_eq!(char_aa.len(), 2);
+            assert_eq!(char_aa[0].aa_id, 10);
+
+            caa.delete_character_aa_ability(c, 42, 10).await.unwrap();
+            assert_eq!(caa.get_character_aa(c, 42).await.unwrap().len(), 1);
+
+            caa.delete_character_aa(c, 42).await.unwrap();
+            assert!(caa.get_character_aa(c, 42).await.unwrap().is_empty());
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn tasks_and_activities() {
+    with_scratch(
+        &["tasks", "task_activities", "character_tasks"],
+        |pool| async move {
+            let c = &mut pool.get_conn().await.unwrap();
+
+            // 1. Tasks
+            let tasks = scratch::<Tasks>();
+            tasks
+                .insert_one(
+                    c,
+                    Tasks {
+                        id: 1,
+                        title: "Kill Rats".into(),
+                        enabled: 1,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            tasks
+                .insert_one(
+                    c,
+                    Tasks {
+                        id: 2,
+                        title: "Disabled Task".into(),
+                        enabled: 0,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+
+            let enabled = tasks.get_enabled_tasks(c).await.unwrap();
+            assert_eq!(enabled.len(), 1);
+            assert_eq!(enabled[0].title, "Kill Rats");
+
+            assert!(tasks.get_task_by_id(c, 1).await.unwrap().is_some());
+            assert!(tasks.get_task_by_id(c, 999).await.unwrap().is_none());
+
+            // 2. TaskActivities
+            let act = scratch::<TaskActivities>();
+            act.insert_one(
+                c,
+                TaskActivities {
+                    taskid: 1,
+                    activityid: 0,
+                    step: 1,
+                    activitytype: 1,
+                    target_name: "a rat".into(),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            act.insert_one(
+                c,
+                TaskActivities {
+                    taskid: 1,
+                    activityid: 1,
+                    step: 2,
+                    activitytype: 2,
+                    target_name: "deliver rat tail".into(),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+
+            let loaded_act = act.get_activities_by_task_id(c, 1).await.unwrap();
+            assert_eq!(loaded_act.len(), 2);
+            assert_eq!(
+                act.get_activities_by_task_ids(c, &[1]).await.unwrap().len(),
+                2
+            );
+            assert!(
+                act.get_activities_by_task_ids(c, &[])
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+
+            // 3. CharacterTasks
+            let ct = scratch::<CharacterTasks>();
+            ct.insert_one(
+                c,
+                CharacterTasks {
+                    charid: 42,
+                    taskid: 1,
+                    slot: 0,
+                    r#type: 0,
+                    acceptedtime: 1000,
+                    was_rewarded: 0,
+                },
+            )
+            .await
+            .unwrap();
+            ct.insert_one(
+                c,
+                CharacterTasks {
+                    charid: 42,
+                    taskid: 2,
+                    slot: 1,
+                    r#type: 0,
+                    acceptedtime: 2000,
+                    was_rewarded: 0,
+                },
+            )
+            .await
+            .unwrap();
+
+            let char_tasks = ct.get_character_tasks(c, 42).await.unwrap();
+            assert_eq!(char_tasks.len(), 2);
+
+            assert_eq!(
+                ct.delete_character_tasks_by_ids(c, 42, &[]).await.unwrap(),
+                0
+            );
+            assert_eq!(
+                ct.delete_character_tasks_by_ids(c, 42, &[1]).await.unwrap(),
+                1
+            );
+            assert_eq!(ct.get_character_tasks(c, 42).await.unwrap().len(), 1);
+
+            ct.delete_character_tasks(c, 42).await.unwrap();
+            assert!(ct.get_character_tasks(c, 42).await.unwrap().is_empty());
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn factions_and_pets() {
+    with_scratch(
+        &["faction_list", "faction_values", "pets"],
+        |pool| async move {
+            let c = &mut pool.get_conn().await.unwrap();
+
+            // 1. FactionList
+            let fl = scratch::<FactionList>();
+            fl.insert_one(
+                c,
+                FactionList {
+                    id: 10,
+                    name: "Clerics of Underfoot".into(),
+                    base: 0,
+                },
+            )
+            .await
+            .unwrap();
+            fl.insert_one(
+                c,
+                FactionList {
+                    id: 20,
+                    name: "Miners Guild 249".into(),
+                    base: 0,
+                },
+            )
+            .await
+            .unwrap();
+
+            let factions = fl.get_all_factions(c).await.unwrap();
+            assert_eq!(factions.len(), 2);
+            assert_eq!(fl.get_max_faction_id(c).await.unwrap(), Some(20));
+
+            // 2. FactionValues
+            let fv = scratch::<FactionValues>();
+            fv.set_character_faction(c, 42, 10, 100, 0).await.unwrap();
+            fv.set_character_faction(c, 42, 20, -50, 1).await.unwrap();
+
+            let vals = fv.get_character_factions(c, 42).await.unwrap();
+            assert_eq!(vals.len(), 2);
+            assert_eq!(vals[0], (10, 100));
+            assert_eq!(vals[1], (20, -50));
+
+            // Upsert updates value
+            fv.set_character_faction(c, 42, 10, 150, 0).await.unwrap();
+            let updated = fv.get_character_factions(c, 42).await.unwrap();
+            assert_eq!(updated[0], (10, 150));
+
+            // Remove temp factions
+            fv.remove_temp_factions(c, 42).await.unwrap();
+            assert_eq!(fv.get_character_factions(c, 42).await.unwrap().len(), 1);
+
+            fv.delete_character_factions(c, 42).await.unwrap();
+            assert!(fv.get_character_factions(c, 42).await.unwrap().is_empty());
+
+            // 3. Pets
+            let pets = scratch::<Pets>();
+            pets.insert_one(
+                c,
+                Pets {
+                    id: 1,
+                    r#type: "s_pet_earth".into(),
+                    petpower: 0,
+                    npcID: 1000,
+                    temp: 0,
+                    petcontrol: 0,
+                    petnaming: 0,
+                    monsterflag: 0,
+                    equipmentset: 0,
+                },
+            )
+            .await
+            .unwrap();
+            pets.insert_one(
+                c,
+                Pets {
+                    id: 2,
+                    r#type: "s_pet_earth".into(),
+                    petpower: 10,
+                    npcID: 1001,
+                    temp: 0,
+                    petcontrol: 0,
+                    petnaming: 0,
+                    monsterflag: 0,
+                    equipmentset: 0,
+                },
+            )
+            .await
+            .unwrap();
+
+            let p0 = pets
+                .get_powered_pet_entry(c, "s_pet_earth", 5)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(p0.npcID, 1000);
+
+            let p10 = pets
+                .get_powered_pet_entry(c, "s_pet_earth", 15)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(p10.npcID, 1001);
+
+            assert!(
+                pets.get_powered_pet_entry(c, "unknown_pet", 0)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn content_files_and_peq_flags() {
+    with_scratch(
+        &["base_data", "db_str", "character_peqzone_flags"],
+        |pool| async move {
+            let c = &mut pool.get_conn().await.unwrap();
+
+            // 1. BaseData
+            let bd = scratch::<BaseData>();
+            bd.insert_one(
+                c,
+                BaseData {
+                    level: 1,
+                    class_: 1,
+                    hp: 20.0,
+                    mana: 0.0,
+                    end: 100.0,
+                    hp_regen: 1.0,
+                    end_regen: 1.0,
+                    hp_fac: 1.0,
+                    mana_fac: 0.0,
+                    end_fac: 1.0,
+                },
+            )
+            .await
+            .unwrap();
+
+            let bd_lines = bd.get_base_data_file_lines(c).await.unwrap();
+            assert_eq!(bd_lines.len(), 1);
+            assert!(bd_lines[0].starts_with("1^1^20"));
+
+            // 2. DbStr
+            let ds = scratch::<DbStr>();
+            ds.insert_one(
+                c,
+                DbStr {
+                    id: 1,
+                    r#type: 0,
+                    value: "Welcome to EverQuest".into(),
+                },
+            )
+            .await
+            .unwrap();
+
+            let ds_lines = ds.get_db_str_file_lines(c).await.unwrap();
+            assert_eq!(ds_lines.len(), 1);
+            assert_eq!(ds_lines[0], "1^0^Welcome to EverQuest^0");
+
+            // 3. CharacterPeqzoneFlags
+            let cpz = scratch::<CharacterPeqzoneFlags>();
+            cpz.insert_one(
+                c,
+                CharacterPeqzoneFlags {
+                    id: 10,
+                    zone_id: 50,
+                },
+            )
+            .await
+            .unwrap();
+
+            assert_eq!(cpz.delete_flag(c, 10, 50).await.unwrap(), 1);
+            assert_eq!(cpz.delete_flag(c, 10, 50).await.unwrap(), 0);
         },
     )
     .await;

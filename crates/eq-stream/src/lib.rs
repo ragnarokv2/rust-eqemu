@@ -44,16 +44,16 @@ pub struct Opts {
     /// Login packets are < 1 KB (1 MiB cap); ucs uses 64 KiB so a huge list cannot feed ParseRecipients'
     /// quadratic rescan (chat and mail packets are a few KB; raise if mail bodies grow).
     pub max_fragment_total: u32,
-    /// DaybreakConnectionManagerOptions::encode_passes ([ENCODE_NONE; 2] for login/ucs). Zone uses
+    /// ReliableStreamConnectionManagerOptions::encode_passes ([ENCODE_NONE; 2] for login/ucs). Zone uses
     /// [ENCODE_COMPRESSION, ENCODE_NONE]; [ENCODE_XOR, ENCODE_NONE] is the `encoded` option.
     pub encode_passes: [u8; 2],
     /// outgoing_data_rate (KB/s): 0 (the C++ default) sends without a budget. world sets it from
     /// Network:ClientDataRate; each tick adds 16 ms worth of budget (capped at the rate) and a
-    /// datagram that would take the budget to 0 or below is dropped (DaybreakConnection::InternalSend).
+    /// datagram that would take the budget to 0 or below is dropped (ReliableStreamConnection::InternalSend).
     pub outgoing_data_rate: f64,
 }
 
-/// DaybreakEncodeType
+/// ReliableStreamEncodeType
 pub const ENCODE_NONE: u8 = 0;
 pub const ENCODE_COMPRESSION: u8 = 1;
 pub const ENCODE_XOR: u8 = 4;
@@ -646,7 +646,7 @@ impl Connection {
 
     /// One manager tick (Process + ProcessResend). Returns false when the session should be dropped.
     pub fn tick(&mut self, now: Instant) -> bool {
-        // DaybreakConnectionManager::UpdateDataBudget, before Process (update_rate 16 ms at 60 Hz)
+        // ReliableStreamConnectionManager::UpdateDataBudget, before Process (update_rate 16 ms at 60 Hz)
         let rate = self.opts.outgoing_data_rate;
         if rate > 0.0 {
             self.outgoing_budget = (self.outgoing_budget + 16.0 * rate / 1000.0).min(rate);
@@ -740,7 +740,7 @@ impl Connection {
     }
 }
 
-/// DaybreakConnection::Decompress: 0x5a = zlib data, 0xa5 = stored as is, anything else is left
+/// ReliableStreamConnection::Decompress: 0x5a = zlib data, 0xa5 = stored as is, anything else is left
 /// alone. The C++ inflates into a 4096 byte buffer; a failed or larger inflate leaves only the
 /// header (new_length 0).
 pub fn decompress(p: &mut Vec<u8>, offset: usize) {
@@ -756,7 +756,7 @@ pub fn decompress(p: &mut Vec<u8>, offset: usize) {
     p.extend_from_slice(&out);
 }
 
-/// DaybreakConnection::Compress: deflate (zlib, level Z_BEST_SPEED) bodies over 30 bytes, unless
+/// ReliableStreamConnection::Compress: deflate (zlib, level Z_BEST_SPEED) bodies over 30 bytes, unless
 /// that is not smaller; else the 0xa5 "uncompressed" flag.
 /// shortcut: the deflate bytes come from miniz_oxide, not zlib: the stream differs from the
 /// C++'s (any inflater reads both), and the "is it smaller" choice can differ by a byte or two.
@@ -803,7 +803,7 @@ fn deflate(input: &[u8], cap: usize) -> Vec<u8> {
     }
 }
 
-/// DaybreakConnection::Encode: XOR with a running key (the previous output word), then the
+/// ReliableStreamConnection::Encode: XOR with a running key (the previous output word), then the
 /// trailing bytes with the low key byte.
 pub fn xor_encode(p: &mut [u8], offset: usize, encode_key: u32) {
     let Some(b) = p.get_mut(offset..) else { return };
@@ -821,7 +821,7 @@ pub fn xor_encode(p: &mut [u8], offset: usize, encode_key: u32) {
     }
 }
 
-/// DaybreakConnection::Decode: the inverse (the running key is the previous input word).
+/// ReliableStreamConnection::Decode: the inverse (the running key is the previous input word).
 pub fn xor_decode(p: &mut [u8], offset: usize, encode_key: u32) {
     let Some(b) = p.get_mut(offset..) else { return };
     let mut key = encode_key;
@@ -1352,7 +1352,7 @@ mod tests {
 
     #[test]
     fn xor_passes_match_the_cpp() {
-        // DaybreakConnection::Encode on bytes 1..=11 with key 0x12345678 (computed with the C++
+        // ReliableStreamConnection::Encode on bytes 1..=11 with key 0x12345678 (computed with the C++
         // algorithm: running key = previous output word, tail XORed with the key's low byte)
         let mut b: Vec<u8> = (1..12).collect();
         xor_encode(&mut b, 0, 0x12345678);

@@ -202,13 +202,13 @@ mod tests {
     #[test]
     fn new_ls_info_fields() {
         let mut p = vec![0u8; NEW_LS_INFO_SIZE];
-        p[..3].copy_from_slice(b"NMS");
-        p[201..207].copy_from_slice(b"nmsdev");
+        p[..3].copy_from_slice(b"Dev");
+        p[201..207].copy_from_slice(b"devsrv");
         p[376..385].copy_from_slice(b"10.0.0.10");
         p[..201].iter_mut().skip(3).for_each(|b| *b = b'x'); // unterminated: stays in its array
         let r = parse_new_ls_info(&p).unwrap();
         assert_eq!(r.long_name.len(), 201);
-        assert_eq!(r.short_name, "nmsdev");
+        assert_eq!(r.short_name, "devsrv");
         assert_eq!(r.remote_ip, "10.0.0.10"); // copied from local
     }
 
@@ -228,15 +228,12 @@ mod tests {
     #[test]
     fn names() {
         assert_eq!(
-            sanitize_world_name("  NMS ~Local~ Dev\u{7f} "),
-            "NMS Local Dev"
+            sanitize_world_name("  My ~Local~ Dev\u{7f} "),
+            "My Local Dev"
         );
         assert_eq!(sanitize_world_name("my ass server"), "my *** server");
-        assert_eq!(
-            format_world_name(" NMS Dev ", 3, true, false),
-            "|D| NMS Dev"
-        );
+        assert_eq!(format_world_name(" My Dev ", 3, true, false), "|D| My Dev");
         assert_eq!(format_world_name("[x]", 3, false, true), "|*| [x]");
-        assert_eq!(format_world_name("NMS Dev", 1, true, true), "NMS Dev");
+        assert_eq!(format_world_name("My Dev", 1, true, true), "My Dev");
     }
 }

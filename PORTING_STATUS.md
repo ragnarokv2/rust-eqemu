@@ -27,6 +27,9 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 ## Ported: limits and differences
 
 ### loginserver (`crates/loginserver`) - live tested 2026-11-29 (RoF2 login to world)
+Ported from upstream EQEmu 1d9cb5c. Its upstream changes since 23.8.1 need nothing here: DES
+through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "local", and
+`show_player_count` is already honoured (the SetShowPlayerCount fix, #4971).
 - Not ported: LSPX / external loginserver (its web route always answers "Credentials invalid!"),
   the command-handler CLI (account management), legacy servertalk worlds, writing default opcode
   files when one is missing (refuses to start instead).
@@ -416,6 +419,9 @@ Ported from upstream EQEmu 1d9cb5c:
 - Not tested live: nothing uses the crate yet.
 
 ### shared crates
+Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
+(the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`
+from `common/net/servertalk_*` and `common/servertalk.h` (framing unchanged upstream).
 - `eq-stream`: `Opts::outgoing_data_rate` (KB/s, default 0 = the previous behaviour; world sets it
   from `Network:ClientDataRate`). XOR and compression encode passes (`Opts::encode_passes`, default none: loginserver,
   ucs and world unchanged; zone uses compression). Inflate is pinned to real zlib streams; deflate is

@@ -83,15 +83,6 @@ impl Spells {
     }
 }
 
-/// GetPlayerClassBit
-pub fn player_class_bit(class_id: u32) -> u32 {
-    if (1..=16).contains(&class_id) {
-        1 << (class_id - 1)
-    } else {
-        0
-    }
-}
-
 fn set_name(dst: &mut [i8], s: &str) {
     strcpy(dst, &latin1_encode(s));
 }

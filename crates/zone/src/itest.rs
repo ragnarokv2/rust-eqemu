@@ -145,7 +145,8 @@ fn set_zone(zone_id: u32, instance_id: u16, is_static: bool) -> Vec<u8> {
 async fn boot_lifecycle_against_a_fake_world() {
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = l.local_addr().unwrap().port();
-    let (s, rx) = server(port, dead_db(), vec![test_zone_row()]);
+    let (mut s, rx) = server(port, dead_db(), vec![test_zone_row()]);
+    s.skip_npc_load = true;
     let task = tokio::spawn(serve(s, rx, ".".into(), 0));
     let mut w = FakeWorld::accept(&l).await;
 
@@ -270,7 +271,8 @@ async fn boot_lifecycle_against_a_fake_world() {
 
 // ---- database-backed tests: scratch copies of the real tables -------------------------------
 
-pub const PREFIX: &str = "zz_rustzone_";
+/// zz_rustnpcs_: this branch's scratch prefix (other branches run their tests on the same server)
+pub const PREFIX: &str = "zz_rustnpcs_";
 static DB_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// The pool for EQEMU_SERVER_DIR's database, or None (the test then skips, saying why).
@@ -296,7 +298,7 @@ pub async fn db_pool() -> Option<mysql_async::Pool> {
     }
 }
 
-/// Scratch copies `zz_rustzone_<table>` (CREATE TABLE ... LIKE), each filled from the real table
+/// Scratch copies `<PREFIX><table>` (CREATE TABLE ... LIKE), each filled from the real table
 /// with `INSERT ... SELECT * ... <filter>` (filter "" = empty copy, "*" = every row). The copies
 /// are dropped after `body`, even when it panics.
 pub async fn with_scratch<F, Fut>(tables: &[(&str, &str)], body: F)
@@ -352,6 +354,19 @@ pub const BOOT_TABLES: &[(&str, &str)] = &[
     ("zone_points", "*"),
     ("content_flags", "*"),
     ("instance_list", "never_expires = 1 AND is_global = 1"),
+    // the spawn tables Zone::Init reads (empty: no NPCs)
+    ("spawn2", ""),
+    ("spawngroup", ""),
+    ("spawnentry", ""),
+    ("npc_types", ""),
+    ("npc_types_tint", ""),
+    ("spawn2_disabled", ""),
+    ("spawn_conditions", ""),
+    ("spawn_condition_values", ""),
+    ("spawn_events", ""),
+    ("respawn_times", ""),
+    ("grid", ""),
+    ("grid_entries", ""),
 ];
 
 #[tokio::test]

@@ -249,10 +249,27 @@ impl Server {
             log!(Error, "No map name found for zone [{short}]");
             return false;
         }
+        // Map::LoadMapFile, WaterMap::LoadWaterMapfile, IPathfinder::Load
+        if let Some(z) = self.zone.as_mut() {
+            let name = z.map_name.clone().unwrap_or_default();
+            let limits = eq_map::ZoneLimits {
+                underworld: z.newzone_data.underworld,
+                max_z: z.newzone_data.max_z,
+                find_best_z_height_adjust: self.rules.i("Map:FindBestZHeightAdjust"),
+            };
+            let dir = self.cfg.dir.join(&self.cfg.map_dir);
+            let (m, w, p) = crate::zone_npcs::load_geometry(&dir, &name, limits);
+            z.spawns.map = m;
+            z.spawns.water = w;
+            z.spawns.pathing = p;
+        }
         log!(Info, "Loading timezone data");
         let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
         let tz = self.zone_timezone(zone_id, version as u32).await;
         let points = self.load_static_zone_points(&short, version as u32).await;
+        if !self.zone_init_npcs().await {
+            return false;
+        }
         let Some(z) = self.zone.as_mut() else {
             return false;
         };
@@ -436,6 +453,9 @@ impl Server {
         if let Some(z) = self.zone.as_mut() {
             z.process_auth();
         }
+        // spawn_conditions.Process, the spawn2 pass, delayed grids; MobMovementManager last
+        self.zone_spawn_process().await;
+        self.movement_process();
         true
     }
 
@@ -481,6 +501,7 @@ impl Server {
             self.set_zone_data(0, 0);
         }
         self.entity_clear();
+        self.npcs = crate::zone_npcs::NpcList::default();
         self.zone = None;
     }
 

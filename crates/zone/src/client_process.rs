@@ -112,6 +112,9 @@ impl Server {
         ];
         c.moving = !(cy == c.position[1] && cx == c.position[0]);
         let new_animation = ppu.animation() as i32;
+        // CheckSendBulkNpcPositions() runs before the position is taken from the packet
+        self.check_send_bulk_npc_positions(id, false);
+        let Some(c) = self.cl(id) else { return };
         c.position[0] = cx;
         c.position[1] = cy;
         c.position[2] = cz;

@@ -99,6 +99,9 @@ pub struct State {
     pub rng: Option<Box<dyn ZoneRandom>>,
     /// Recipe and component queries (content tables, unchanged while the zone runs) by SQL text.
     pub content: std::sync::Mutex<HashMap<String, Rows>>,
+    /// (character, recipe) -> made count of the writes still queued or just written: the reads of
+    /// `char_recipe_list` see them without waiting for the write-behind queue.
+    pub made: std::sync::Mutex<HashMap<(u32, u32), u32>>,
 }
 
 /// DBTradeskillRecipe_Struct
@@ -439,6 +442,11 @@ impl Server {
             "INSERT INTO `{}` SET recipe_id = {recipe_id}, char_id = {char_id}, madecount = {made} ON DUPLICATE KEY UPDATE madecount = {made};",
             self.db.t("char_recipe_list")
         );
+        self.tradeskills
+            .made
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert((char_id, recipe_id), made);
         self.queue_sql(char_id, sql).await;
     }
 
@@ -651,7 +659,6 @@ impl Server {
             recipe_id,
             ..Default::default()
         };
-        self.writer.flush(char_id).await;
         let q = format!(
             "SELECT recipe_id, madecount FROM {} WHERE char_id = {char_id} AND recipe_id = {recipe_id}",
             self.db.t("char_recipe_list")
@@ -662,6 +669,16 @@ impl Server {
         {
             spec.has_learnt = true;
             spec.madecount = num(cell(r, 1)) as u32;
+        }
+        if let Some(&m) = self
+            .tradeskills
+            .made
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&(char_id, recipe_id))
+        {
+            spec.has_learnt = true;
+            spec.madecount = m;
         }
         let pull = |db: &crate::db::Db, col: &'static str| {
             let q = format!(
@@ -1345,8 +1362,7 @@ impl Server {
         let Some(char_id) = self.cl(id).map(|c| c.character_id) else {
             return;
         };
-        self.writer.flush(char_id).await;
-        let learned: HashMap<u32, u32> = self
+        let mut learned: HashMap<u32, u32> = self
             .db
             .raw(&format!(
                 "SELECT recipe_id, madecount FROM {} WHERE char_id = {char_id}",
@@ -1356,6 +1372,17 @@ impl Server {
             .iter()
             .map(|r| (num(cell(r, 0)) as u32, num(cell(r, 1)) as u32))
             .collect();
+        for (&(c, r), &m) in self
+            .tradeskills
+            .made
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+        {
+            if c == char_id {
+                learned.insert(r, m);
+            }
+        }
         let limit = self.rules.b("Skills:UseLimitTradeskillSearchSkillDiff");
         let max_diff = self.rules.i("Skills:MaxTradeskillSearchSkillDiff");
         for row in &rows {
@@ -1579,8 +1606,7 @@ impl Server {
         let Some(char_id) = self.cl(id).map(|c| c.character_id) else {
             return;
         };
-        self.writer.flush(char_id).await;
-        let Some(rows) = self
+        let Some(mut rows) = self
             .db
             .raw_ok(&format!(
                 "select char_id, recipe_id, madecount from {} where char_id = {char_id} and recipe_id = {recipe_id} LIMIT 1",
@@ -1590,6 +1616,16 @@ impl Server {
         else {
             return;
         };
+        if rows.is_empty()
+            && self
+                .tradeskills
+                .made
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains_key(&(char_id, recipe_id))
+        {
+            rows.push(vec![]);
+        }
         let found = self
             .db
             .raw(&format!(
@@ -1615,6 +1651,11 @@ impl Server {
             ),
         )
         .await;
+        self.tradeskills
+            .made
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert((char_id, recipe_id), 0);
     }
 
     /// Client::ScribeRecipes: every recipe learned by this item, rows that exist stay unchanged.

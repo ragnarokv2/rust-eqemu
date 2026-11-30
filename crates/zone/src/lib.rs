@@ -395,6 +395,11 @@ impl Server {
                     LinkEvent::Disconnected => {}
                 }
             }
+            "zone_request" => {
+                if let LinkEvent::Message(_, d) = e {
+                    self.world.send(servertalk::OP_ZONE_TO_ZONE_REQUEST, &d);
+                }
+            }
             "logout" => {
                 if let LinkEvent::Message(_, d) = e
                     && let Ok(b) = <[u8; 2]>::try_from(d.as_slice())

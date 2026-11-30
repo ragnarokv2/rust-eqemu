@@ -138,6 +138,20 @@ impl DbWriter {
     }
 
     async fn wait_for(&self, targets: Vec<(u32, u64)>) {
+        let t0 = std::time::Instant::now();
+        self.wait_for_inner(&targets).await;
+        let ms = t0.elapsed().as_millis();
+        if ms >= 100 {
+            crate::log!(
+                Warning,
+                "write queue flush waited {ms} ms for {} character(s), {} job(s) queued",
+                targets.len(),
+                self.queued()
+            );
+        }
+    }
+
+    async fn wait_for_inner(&self, targets: &[(u32, u64)]) {
         loop {
             let notified = self.pending.done.notified();
             tokio::pin!(notified);
@@ -180,6 +194,15 @@ const BACKOFF_MS: u64 = 200;
 /// The saves are idempotent (replace, delete + insert, set). A job that still fails is logged
 /// at error level with the character id; its data is then lost.
 async fn run_with_retry(db: &Db, cid: u32, job: &Job) {
+    let t0 = std::time::Instant::now();
+    run_with_retry_inner(db, cid, job).await;
+    let ms = t0.elapsed().as_millis();
+    if ms >= 300 {
+        crate::log!(Warning, "queued save for character [{cid}] took {ms} ms");
+    }
+}
+
+async fn run_with_retry_inner(db: &Db, cid: u32, job: &Job) {
     for attempt in 1..=TRIES {
         let fails = crate::db::WRITE_FAILS
             .scope(std::cell::Cell::new(0), async {

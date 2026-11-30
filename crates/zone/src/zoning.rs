@@ -526,9 +526,7 @@ impl Server {
         c.pp.z = dest[2];
         c.pp.heading = dest[3];
         self.client_save_character_data(id).await;
-        // the next zone reads the row: it is written before world is asked to route the client
         let cid = self.cl(id).map_or(0, |c| c.character_id);
-        self.writer.flush(cid).await;
         let Some(c) = self.cl(id) else { return };
         c.lock_save_position = true;
         if zone_id as u32 == cur_zone && instance_id == cur_inst {
@@ -550,7 +548,20 @@ impl Server {
             ztz.ignorerestrictions = ignore_r;
             strcpy(&mut ztz.name, &c.name);
             ztz.guild_id = c.guild_id;
-            self.world.send(OP_ZONE_TO_ZONE_REQUEST, pod::bytes(&ztz));
+            // the next zone reads the character row: world is asked once it is written
+            let req = pod::bytes(&ztz).to_vec();
+            if self.writer.is_sync() {
+                self.world.send(OP_ZONE_TO_ZONE_REQUEST, &req);
+            } else {
+                let (w, ev) = (self.writer.clone(), self.events.clone());
+                tokio::spawn(async move {
+                    w.flush(cid).await;
+                    let _ = ev.send((
+                        "zone_request",
+                        crate::servertalk::LinkEvent::Message(0, req),
+                    ));
+                });
+            }
         }
         let Some(c) = self.cl(id) else { return };
         c.zone_mode = ZoneMode::ZoneUnsolicited;

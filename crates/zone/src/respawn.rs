@@ -124,9 +124,9 @@ impl Server {
                     c.queue(OP_ZonePlayerToBind, p);
                     c.position = pos;
                     // RestoreHealth, RestoreMana, RestoreEndurance
-                    c.set_hp(c.vitals.max_hp);
-                    c.set_mana(c.vitals.max_mana);
-                    c.set_endurance(c.vitals.max_end);
+                    c.set_hp(c.max_hp);
+                    c.set_mana(c.max_mana);
+                    c.set_endurance(c.max_end);
                 }
                 self.clear_hover(id);
             }
@@ -158,7 +158,7 @@ impl Server {
             .as_ref()
             .map_or((0, 0), |z| (z.zone_id, z.instance_id));
         let Some(c) = self.cl(id) else { return };
-        c.set_hp(c.vitals.max_hp / 5);
+        c.set_hp(c.max_hp / 5);
         let mut pos = c.position;
         if let Some(cp) = corpse.and_then(|cid| self.entity.corpses.get(&cid)) {
             pos[..3].copy_from_slice(&cp.position[..3]);
@@ -203,7 +203,7 @@ impl Server {
         let z = ns.spawn.z();
         ns.spawn.set_z(z + 6);
         c.combat.dead = false;
-        c.combat.hp = None;
+        c.current_hp = i64::from(c.pp.cur_hp);
         self.entity
             .queue_clients(Some(id), true, OP_ZoneEntry, pod::bytes(&ns));
     }

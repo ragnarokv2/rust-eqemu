@@ -659,7 +659,7 @@ async fn hover_window_respawns_at_bind_and_a_rez_brings_the_player_back_to_the_c
     c.name = b"Hoverer".to_vec();
     c.character_id = 9;
     c.level = 20;
-    c.pp.cur_hp = 5;
+    c.current_hp = 5;
     c.pp.exp = 5_000_000;
     c.pp.platinum = 7;
     c.pp.binds[0].zone_id = 2;
@@ -754,7 +754,7 @@ async fn hover_timer_runs_out_and_the_player_goes_to_the_bind_point() {
     c.conn_state = ConnState::ClientConnectFinished;
     c.name = b"Hoverer".to_vec();
     c.level = 20;
-    c.pp.cur_hp = 5;
+    c.current_hp = 5;
     c.pp.exp = 5_000_000;
     c.pp.binds[0].zone_id = 2;
     let old = s.entity.add_client(c);

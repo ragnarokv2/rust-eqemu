@@ -1533,10 +1533,10 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        let (max_hp, max_mana, max_end) = (c.vitals.max_hp, c.vitals.max_mana, c.vitals.max_end);
+        let (max_hp, max_mana, max_end) = (c.max_hp, c.max_mana, c.max_end);
         // spell 2738 is Divine Resurrection (SPELL_DIVINE_REZ)
         let (hp, mana, end, with_sickness, fade_buffs) = if sickness_rule && is_rez {
-            (max_hp / 5, 0, c.vitals.endurance, true, fade)
+            (max_hp / 5, 0, c.endurance, true, fade)
         } else if spell_id == 2738 {
             (max_hp, max_mana, max_end, false, fade)
         } else {
@@ -1545,7 +1545,6 @@ impl Server {
         c.set_hp(hp);
         c.set_mana(mana);
         c.set_endurance(end);
-        c.pp.cur_hp = hp.max(0) as u32;
         if fade_buffs {
             self.fade_non_persist_buffs(id);
         }

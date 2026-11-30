@@ -74,6 +74,7 @@ mod oracle_tests;
 pub mod player_corpse;
 pub mod respawn;
 pub mod special_attacks;
+pub mod spell_book;
 pub mod spell_data;
 pub mod spell_effects;
 pub mod spell_mods;

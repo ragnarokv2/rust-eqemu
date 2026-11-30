@@ -173,6 +173,9 @@ impl Server {
             "command_spawn" => self.cmd_spawn(id, sep).await,
             "command_reload" => self.cmd_reload(id, sep).await,
             "command_scribespells" => self.cmd_scribespells(id, sep).await,
+            "command_memspell" => self.cmd_memspell(id, sep).await,
+            "command_unmemspell" => self.cmd_unmemspell(id, sep).await,
+            "command_castspell" => self.cmd_castspell(id, sep).await,
             "command_unscribespells" => self.cmd_unscribespells(id).await,
             "command_set" => self.cmd_parent(id, sep, "set").await,
             "command_show" => self.cmd_parent(id, sep, "show").await,
@@ -1679,6 +1682,120 @@ impl Server {
         }
     }
 
+    async fn cmd_memspell(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg(id, "Usage: #memspell [Spell ID] [Spell Gem]");
+            return;
+        }
+        let t = self.gm_client_target(id);
+        let spell = to_int(&sep.a(1)) as u16;
+        let Some(name) = self.spells.get(spell).map(|s| s.name.clone()) else {
+            self.gm_msg(id, &format!("Spell ID {spell} could not be found."));
+            return;
+        };
+        let Some(empty) = self.find_empty_mem_slot(t) else {
+            let d = self.target_desc(id, Tgt::Client(t), true);
+            let verb = if t == id { "do" } else { "does" };
+            self.gm_msg(
+                id,
+                &format!("{d} {verb} not have a place to memorize {name} ({spell})."),
+            );
+            return;
+        };
+        let gem = if sep.is_number(2) {
+            to_int(&sep.a(2)) as usize
+        } else {
+            empty
+        };
+        if gem > crate::spell_book::SPELL_GEM_COUNT {
+            self.gm_msg(
+                id,
+                &format!(
+                    "Spell Gems range from 0 to {}.",
+                    crate::spell_book::SPELL_GEM_COUNT
+                ),
+            );
+            return;
+        }
+        self.client_mem_spell(t, spell, gem).await;
+        if t != id {
+            let d = self.target_desc(id, Tgt::Client(t), false);
+            self.gm_msg(
+                id,
+                &format!("{name} ({spell}) memorized to spell gem {gem} for {d}."),
+            );
+        }
+    }
+
+    async fn cmd_unmemspell(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg(id, "Usage: #unmemspell [Spell ID]");
+            return;
+        }
+        let t = self.gm_client_target(id);
+        let spell = to_int(&sep.a(1)) as u16;
+        let Some(name) = self.spells.get(spell).map(|s| s.name.clone()) else {
+            self.gm_msg(id, &format!("Spell ID {spell} could not be found."));
+            return;
+        };
+        let d = self.target_desc(id, Tgt::Client(t), false);
+        let Some(gem) = self.find_memmed_spell(t, spell) else {
+            let verb = if t == id { "do" } else { "does" };
+            self.gm_msg(
+                id,
+                &format!("{d} {verb} not have {name} ({spell}) memorized."),
+            );
+            return;
+        };
+        self.client_unmem_spell(t, gem).await;
+        if t != id {
+            self.gm_msg(
+                id,
+                &format!("{name} ({spell}) unmemorized for {d} from spell gem {gem}."),
+            );
+        }
+    }
+
+    async fn cmd_castspell(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg(
+                id,
+                "Usage: #castspell [Spell ID]  [Instant (0 = False, 1 = True, Default is 1 if Unused)]",
+            );
+            return;
+        }
+        let spell = to_int(&sep.a(1)) as u32;
+        let Some(entry) = u16::try_from(spell)
+            .ok()
+            .and_then(|s| self.spells.get(s).cloned())
+        else {
+            self.gm_msg(id, "Invalid Spell ID.");
+            return;
+        };
+        let target = self.gm_target(id).unwrap_or(Tgt::Client(id));
+        let instant = if sep.is_number(2) {
+            to_int(&sep.a(2)) != 0
+        } else {
+            true
+        };
+        if instant {
+            self.spell_finished(id, target.id(), &entry).await;
+        } else {
+            self.cast_spell_from_item_slot(id, target.id(), &entry);
+        }
+        let d = self.target_desc(id, target, false);
+        self.gm_msg(
+            id,
+            &format!(
+                "Cast {} ({}) on {}{}.",
+                entry.name,
+                entry.id,
+                d,
+                if instant { " instantly" } else { "" }
+            ),
+        );
+    }
+
     async fn cmd_scribespells(&mut self, id: u16, sep: &Sep) {
         if sep.argnum == 0 || !sep.is_number(1) {
             self.gm_msg(id, "Usage: #scribespells [Max Level] [Min Level]");
@@ -1738,7 +1855,7 @@ impl Server {
     }
 
     /// Client::UnscribeSpell(slot, update_client = true, defer_save = true)
-    fn client_unscribe_spell(&mut self, t: u16, slot: usize) {
+    pub(crate) fn client_unscribe_spell(&mut self, t: u16, slot: usize) {
         let Some(c) = self.entity.clients.get_mut(&t) else {
             return;
         };
@@ -1750,7 +1867,7 @@ impl Server {
     }
 
     /// Client::SaveSpells: the book replaces the character's rows
-    async fn save_spells(&mut self, t: u16) {
+    pub(crate) async fn save_spells(&mut self, t: u16) {
         use eq_db_repos::tables::character_spells::CharacterSpells;
         let Some(c) = self.entity.clients.get(&t) else {
             return;

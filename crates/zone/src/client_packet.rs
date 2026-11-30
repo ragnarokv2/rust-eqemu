@@ -176,6 +176,7 @@ impl Server {
             OP_AAAction => self.handle_aa_action(id, d).await,
             OP_ResetAA => self.handle_reset_aa(id).await,
             OP_CastSpell => self.handle_cast_spell(id, d).await,
+            OP_MemorizeSpell => self.handle_memorize_spell(id, d).await,
             OP_PetCommands => self.handle_pet_commands(id, d).await,
             OP_AutoAttack => self.handle_auto_attack(id, d),
             OP_CombatAbility => self.handle_combat_ability(id, d).await,

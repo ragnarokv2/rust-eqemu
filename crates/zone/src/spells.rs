@@ -177,6 +177,64 @@ impl Server {
             .map(|n| crate::combat::npc_mob(n, &self.combat_data, &self.rules))
     }
 
+    /// Mob::SpellFinished(spell_id, target) with no mana: the spell lands on whoever it touches.
+    pub(crate) async fn spell_finished(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &Arc<SpellData>,
+    ) {
+        let Some(mob) = self.spell_mob_for(caster, entry) else {
+            return;
+        };
+        let Some(center) = self.spell_aim(caster, target, entry) else {
+            return;
+        };
+        for t in self.spell_target_list(caster, center, entry) {
+            self.land_spell(caster, t, &mob, entry).await;
+        }
+    }
+
+    /// Mob::CastSpell(spell_id, target, CastingSlot::Item, cast_time) as a GM command does it: the client's
+    /// cast starts and runs for the spell's cast time without a gem, mana or components.
+    pub(crate) fn cast_spell_from_item_slot(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &Arc<SpellData>,
+    ) {
+        let Some(c) = self.entity.clients.get_mut(&caster) else {
+            return;
+        };
+        if c.casting.is_casting() {
+            return;
+        }
+        let origin = c.position;
+        c.casting.active = Some(Cast {
+            spell: entry.clone(),
+            target: Some(target),
+            slot: 22,
+            origin,
+            attacks: 0,
+            mana: 0,
+            timer: Timer::new(entry.formula.cast_time),
+            ai_index: 0,
+            resist_adjust: 0,
+        });
+        let begin = BeginCast_Struct {
+            caster_id: caster,
+            spell_id: entry.id,
+            cast_time: entry.formula.cast_time,
+        };
+        self.entity.queue_close_clients(
+            caster,
+            false,
+            self.rules.i("Range:BeginCast") as f32,
+            OP_BeginCast,
+            pod::bytes(&begin),
+        );
+    }
+
     pub(crate) async fn handle_cast_spell(&mut self, id: u16, packet: &[u8]) {
         let Ok(request) = pod::read::<CastSpell_Struct>(packet) else {
             return;

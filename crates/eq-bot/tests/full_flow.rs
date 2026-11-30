@@ -259,7 +259,9 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
         ),
         (
             "spells_new",
-            "id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t)".to_string(),
+            // the caster spell below, and one real bard song per target type (the bard scenario)
+            "id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t) OR id = 2601 OR id IN (SELECT i FROM              (SELECT MIN(id) AS i FROM spells_new WHERE classes8 BETWEEN 1 AND 70 AND mana = 0               AND skill IN (41, 42, 49, 54, 70) AND targettype NOT IN (0, 5) AND id < 20000               GROUP BY targettype ORDER BY targettype LIMIT 12) t)"
+                .to_string(),
         ),
     ];
     for (t, filter) in &content {
@@ -677,6 +679,104 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
         )
         .await
         .expect("the NPC's health changed: the spell landed");
+    }
+
+    // ---- a level 70 bard sings one real song of each target type from its gems: none is interrupted
+    {
+        let mut cfg = Config::new(world_udp);
+        cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
+        cfg.timeout = Duration::from_secs(20);
+        let mut maker = Bot::connect(cfg.clone()).await.expect("connect");
+        maker.login("bardsong", "bardpass").await.expect("login");
+        maker
+            .create_character(&CharSpec {
+                name: "Songbot".into(),
+                race: { combo.Race },
+                class: { combo.Class },
+                deity: { combo.Deity },
+                start_zone: zid,
+                gender: 0,
+                stats: [b[0], b[1], b[2], b[3], b[4], b[5], b[6]],
+            })
+            .await
+            .expect("create the bard");
+        drop(maker);
+        c.query_drop(format!(
+            "UPDATE {prefix}character_data SET class = 8, level = 70, mana = 0, gm = 1 WHERE name = 'Songbot'"
+        ))
+        .await
+        .unwrap();
+        let cid: u32 = c
+            .query_first(format!(
+                "SELECT id FROM {prefix}character_data WHERE name = 'Songbot'"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        let songs: Vec<(u32, i32)> = c
+            .query(format!(
+                "SELECT id, targettype FROM {prefix}spells_new WHERE id <> {sid} AND classes8 BETWEEN 1 AND 70 AND targettype <> 5                  ORDER BY (id = 2601) DESC, targettype"
+            ))
+            .await
+            .unwrap();
+        assert!(songs.len() >= 3, "bard songs in the scratch spell table");
+        for (gem, (song, _)) in songs.iter().enumerate() {
+            for t in ["character_spells", "character_memmed_spells"] {
+                c.query_drop(format!(
+                    "INSERT INTO {prefix}{t} (id, slot_id, spell_id) VALUES ({cid}, {gem}, {song})"
+                ))
+                .await
+                .unwrap();
+            }
+        }
+        let mut bot = Bot::connect(cfg).await.expect("connect");
+        bot.login("bardsong", "bardpass").await.expect("login");
+        let mut ev = bot.events();
+        bot.enter_world("Songbot").await.expect("enter world");
+        bot.wait_until(
+            |m| m.spawns.values().any(|s| s.info.is_npc),
+            Duration::from_secs(15),
+        )
+        .await
+        .expect("NPC spawns");
+        let npc = bot
+            .with_model(|m| m.spawns.values().find(|s| s.info.is_npc).map(|s| s.info.id))
+            .unwrap() as u16;
+        let me = bot.with_model(|m| m.me.id);
+        bot.target_id(npc);
+        bot.wait_until(|m| m.target == Some(npc), Duration::from_secs(5))
+            .await
+            .expect("target");
+        let mut bad = vec![];
+        for (gem, (song, tt)) in songs.iter().enumerate() {
+            let mut ev2 = bot.events();
+            bot.cast_spell(*song, u32::from(npc), gem as u32);
+            // the real client keeps sending position updates while it sings (a bard is never interrupted by it)
+            let (mx, my, mz) = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));
+            for i in 0..3 {
+                bot.move_to(mx + 0.3 * (i + 1) as f32, my, mz);
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+            // everything the zone says for the next four seconds
+            let (mut began, mut interrupted) = (false, false);
+            let end = tokio::time::Instant::now() + Duration::from_secs(4);
+            while let Ok(Some(e)) = tokio::time::timeout_at(end, ev2.next()).await {
+                match e {
+                    Event::Other(o) if o == eq_rof2::ops::OP_BeginCast.0 => began = true,
+                    Event::Other(o) if o == eq_rof2::ops::OP_InterruptCast.0 => interrupted = true,
+                    _ => {}
+                }
+            }
+            eprintln!(
+                "SONG {song} targettype {tt} gem {gem}: began {began} interrupted {interrupted}"
+            );
+            if interrupted || !began {
+                bad.push((*song, *tt));
+            }
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+        }
+        let _ = (me, &mut ev);
+        assert!(bad.is_empty(), "songs interrupted or not begun: {bad:?}");
     }
 
     world_task.abort();

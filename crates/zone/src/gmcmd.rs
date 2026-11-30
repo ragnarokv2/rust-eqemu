@@ -571,6 +571,58 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
+    async fn memspell_unmemspell_and_castspell() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, id) = gm(255);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 10);
+        sp.name = "Test Bolt".into();
+        sp.formula.classes[0] = 5;
+        sp.formula.effect_id = [254; 12];
+        sp.formula.target_type = 6;
+        sp.formula.cast_time = 2000;
+        s.spells.insert_for_test(sp);
+        s.spells.records = 11;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.pp.mem_spells = [u32::MAX; 12];
+        // usage and unknown ids
+        assert_eq!(s.command_dispatch(id, b"#memspell", false).await, 0);
+        assert_eq!(
+            said(&mut s, id),
+            ["Usage: #memspell [Spell ID] [Spell Gem]"]
+        );
+        s.command_dispatch(id, b"#memspell 9999", false).await;
+        assert_eq!(said(&mut s, id), ["Spell ID 9999 could not be found."]);
+        // into the first empty gem, then an explicit one (the old spell leaves it)
+        s.command_dispatch(id, b"#memspell 10", false).await;
+        assert_eq!({ s.entity.clients[&id].pp.mem_spells }[0], 10);
+        s.command_dispatch(id, b"#memspell 10 3", false).await;
+        assert_eq!({ s.entity.clients[&id].pp.mem_spells }[3], 10);
+        s.command_dispatch(id, b"#unmemspell 10", false).await;
+        assert_eq!({ s.entity.clients[&id].pp.mem_spells }[0], u32::MAX);
+        s.command_dispatch(id, b"#unmemspell 10", false).await;
+        s.command_dispatch(id, b"#unmemspell 10", false).await;
+        assert_eq!(
+            said(&mut s, id).last().unwrap(),
+            "yourself do not have Test Bolt (10) memorized."
+        );
+        // #castspell: instantly on yourself, or with the cast time
+        s.command_dispatch(id, b"#castspell 99999", false).await;
+        assert_eq!(said(&mut s, id), ["Invalid Spell ID."]);
+        s.command_dispatch(id, b"#castspell 10", false).await;
+        assert_eq!(
+            said(&mut s, id),
+            ["Cast Test Bolt (10) on yourself instantly."]
+        );
+        assert!(!s.entity.clients[&id].casting.is_casting());
+        s.command_dispatch(id, b"#castspell 10 0", false).await;
+        assert_eq!(said(&mut s, id), ["Cast Test Bolt (10) on yourself."]);
+        assert!(s.entity.clients[&id].casting.is_casting());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
     async fn help_lists_only_what_the_status_may_use() {
         let (mut s, id) = gm(0);
         assert_eq!(s.command_dispatch(id, b"#help acceptrules", false).await, 0);

@@ -219,7 +219,7 @@ mod tests {
         c.level = 30;
         c.pp.race = 1;
         c.race = 1;
-        c.vitals.max_hp = 100;
+        c.max_hp = 100;
         c.set_combat_hp(50);
         let id = s.entity.add_client(c);
         (s, id)

@@ -192,7 +192,7 @@ impl Server {
                 // Mob::SendHPUpdate: our own OP_HPUpdate, and OP_MobHealth for whoever targets us
                 targeter_health = c.send_hp_update(false);
                 let cur = current.saturating_sub(c.vitals.item.hp) as u32;
-                let max = (c.vitals.max_hp - c.vitals.item.hp) as i32;
+                let max = (c.max_hp - c.vitals.item.hp) as i32;
                 group_hp_update = Some((cur, max));
             }
         }
@@ -450,7 +450,7 @@ impl Server {
             .calc_max_hp(&m, &self.rules.formula, &self.combat_data.base)
             .max;
         // Save the respawn HP in the unsigned profile while the old mob is dead.
-        c.combat.hp = Some(-500);
+        c.current_hp = -500;
         c.pp.cur_hp = max_hp.clamp(1, i64::from(u32::MAX)) as u32;
         let is_gm = c.get_gm();
         self.entity.queue_clients(
@@ -778,7 +778,7 @@ mod tests {
         let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;
-        c.pp.cur_hp = 5;
+        c.current_hp = 5;
         c.pp.binds[0].zone_id = 2;
         c.pp.binds[0].x = 10.0;
         c.combat.auto_attack = true;

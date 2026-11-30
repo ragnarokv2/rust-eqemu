@@ -388,7 +388,7 @@ mod tests {
         c.conn_state = ConnState::ClientConnectFinished;
         c.class_ = 5;
         c.level = 30;
-        c.vitals.max_hp = 500;
+        c.max_hp = 500;
         c.set_combat_hp(500);
         let client = s.entity.add_client(c);
         let npc = s.add_npc(Npc::new(

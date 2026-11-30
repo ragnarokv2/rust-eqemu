@@ -28,6 +28,13 @@ pub struct MobState {
     pub size: f32,
     pub runspeed: f32,
     pub walkspeed: f32,
+    /// Mob::current_hp / max_hp (a client's max comes from CalcMaxHP, an NPC's from its type)
+    pub current_hp: i64,
+    pub max_hp: i64,
+    pub mana: i64,
+    pub max_mana: i64,
+    pub endurance: i64,
+    pub max_end: i64,
 }
 
 impl MobState {

@@ -30,23 +30,15 @@ impl Server {
         }
         c.pp.guildrank = c.guildrank;
         // cur_hp/mana/endurance (Client::Save): a dead client with no HP is saved at full health
-        let (hp, max_hp) = (c.combat_hp(), c.vitals.max_hp);
+        let (hp, max_hp) = (c.combat_hp(), c.max_hp);
         if c.combat.dead && hp <= 0 {
             c.pp.cur_hp = max_hp.max(0) as u32;
-            c.pp.mana = if full_mana {
-                c.vitals.max_mana
-            } else {
-                c.vitals.mana
-            } as u32;
-            c.pp.endurance = if full_end {
-                c.vitals.max_end
-            } else {
-                c.vitals.endurance
-            } as u32;
+            c.pp.mana = if full_mana { c.max_mana } else { c.mana } as u32;
+            c.pp.endurance = if full_end { c.max_end } else { c.endurance } as u32;
         } else {
             c.pp.cur_hp = hp.clamp(0, i64::from(u32::MAX)) as u32;
-            c.pp.mana = c.vitals.mana as u32;
-            c.pp.endurance = c.vitals.endurance as u32;
+            c.pp.mana = c.mana as u32;
+            c.pp.endurance = c.endurance as u32;
         }
         let now = unix_now();
         c.total_seconds_played = c

@@ -523,8 +523,8 @@ impl Server {
         let Some(c) = self.cl(id) else { return };
         c.buffs = buffs;
         c.aa = aa_state;
-        c.combat.hp = None;
         c.pp = pp;
+        c.current_hp = i64::from(c.pp.cur_hp);
         c.epp = epp;
         c.combat.factions = factions;
         c.extra_aa = extra_aa;
@@ -539,12 +539,12 @@ impl Server {
             && unix_now() - c.pp.lastlogin as i64
                 >= rules.i("Zone:MinOfflineTimeToReplenishments") as i64
         {
-            c.pp.cur_hp = c.vitals.max_hp as u32;
-            c.pp.mana = c.vitals.max_mana as u32;
-            c.pp.endurance = c.vitals.max_end as u32;
+            c.pp.cur_hp = c.max_hp as u32;
+            c.pp.mana = c.max_mana as u32;
+            c.pp.endurance = c.max_end as u32;
         }
         if c.pp.cur_hp == 0 {
-            c.pp.cur_hp = c.vitals.max_hp as u32;
+            c.pp.cur_hp = c.max_hp as u32;
         }
         // OP_PlayerProfile
         let ppb = pod::to_vec(&*c.pp);
@@ -554,7 +554,7 @@ impl Server {
             i64::from(c.pp.endurance),
         );
         c.set_hp(saved_hp);
-        c.vitals.mana = saved_mana; // Mob::SetMana: not clamped until the next tic
+        c.mana = saved_mana; // Mob::SetMana: not clamped until the next tic
         c.set_endurance(saved_end);
         c.queue(OP_PlayerProfile, ppb);
         self.recalculate_buffs(id);

@@ -320,8 +320,8 @@ impl Server {
             return 100;
         }
         self.entity.clients.get(&id).map_or(100, |c| {
-            if c.vitals.max_hp > 0 {
-                (c.combat_hp().max(0) * 100 / c.vitals.max_hp) as i32
+            if c.max_hp > 0 {
+                (c.combat_hp().max(0) * 100 / c.max_hp) as i32
             } else {
                 100
             }
@@ -816,7 +816,7 @@ mod tests {
         c.level = 10;
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;
-        c.vitals.max_hp = 500;
+        c.max_hp = 500;
         c.set_combat_hp(500);
         let client = s.entity.add_client(c);
         let mut npc = Npc::new(

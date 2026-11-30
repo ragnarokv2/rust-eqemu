@@ -62,7 +62,7 @@ fn hp_regen_follows_client_mods_cpp() {
     c.pp.InnateSkills[10] = 255;
     c.combat.sitting = true;
     c.vitals.ooc_regen = true;
-    c.vitals.max_hp = 1800;
+    c.max_hp = 1800;
     assert_eq!(c.calc_hp_regen(d, r, false), 60);
     assert_eq!(c.calc_hp_regen(d, r, true), 2);
 }
@@ -90,7 +90,7 @@ fn mana_and_endurance_regen() {
 fn hp_update_packets_and_percent_gate() {
     let (mut c, _s) = client(1, 1);
     c.vitals.item.hp = 100;
-    c.vitals.max_hp = 200;
+    c.max_hp = 200;
     c.set_hp(150);
     let health = c.send_hp_update(false).expect("75 percent is news");
     assert_eq!(health, vec![7, 0, 75]);
@@ -110,8 +110,8 @@ fn hp_update_packets_and_percent_gate() {
 #[test]
 fn mana_endurance_updates_follow_the_last_report() {
     let (mut c, _s) = client(1, 1);
-    c.vitals.max_mana = 100;
-    c.vitals.max_end = 50;
+    c.max_mana = 100;
+    c.max_end = 50;
     c.set_mana(40);
     let ops: Vec<_> = c.outbox.iter().map(|(op, _)| *op).collect();
     assert!(ops.contains(&OP_ManaChange) && ops.contains(&OP_EnduranceUpdate));
@@ -119,7 +119,7 @@ fn mana_endurance_updates_follow_the_last_report() {
     c.set_mana(40); // nothing changed: nothing sent
     assert!(c.outbox.is_empty());
     c.set_endurance(500); // clamped to the maximum
-    assert_eq!(c.vitals.endurance, 50);
+    assert_eq!(c.endurance, 50);
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn rest_state_packets_and_timer() {
 fn set_level_applies_points_packet_and_hp() {
     let (mut c, s) = client(1, 1);
     c.pp.level = 1;
-    c.vitals.max_hp = 100;
+    c.max_hp = 100;
     c.set_combat_hp(100);
     let out = c.set_level(2, false, |l| u32::from(l) * 1000, &s.combat_data, &s.rules);
     assert_eq!(

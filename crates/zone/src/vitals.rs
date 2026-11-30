@@ -24,11 +24,6 @@ use crate::timer::{Timer, current_time};
 /// The state CalcBonuses and the regen ticks keep per client.
 pub struct Vitals {
     pub item: ItemBonuses,
-    pub max_hp: i64,
-    pub max_mana: i64,
-    pub max_end: i64,
-    pub mana: i64,
-    pub endurance: i64,
     /// Mob::last_hp / last_hp_percent (SendHPUpdate), last_reported_* (CheckManaEndUpdate)
     pub last_hp: i64,
     pub last_hp_percent: i32,
@@ -51,11 +46,6 @@ impl Default for Vitals {
     fn default() -> Self {
         Vitals {
             item: ItemBonuses::default(),
-            max_hp: 0,
-            max_mana: 0,
-            max_end: 0,
-            mana: 0,
-            endurance: 0,
             last_hp: 0,
             last_hp_percent: 0,
             last_reported_mana: 0,
@@ -129,19 +119,19 @@ impl Client {
 
     /// Mob::SetHP (the HP can go negative)
     pub fn set_hp(&mut self, hp: i64) {
-        let max = self.vitals.max_hp;
+        let max = self.max_hp;
         // the mob's current HP only: m_pp.cur_hp changes when the character is saved
-        self.combat.hp = Some(if hp >= max { max } else { hp });
+        self.current_hp = if hp >= max { max } else { hp };
     }
 
     /// Client::SetMana without the packets (the Mob part)
     fn set_mana_raw(&mut self, amount: i64) {
-        self.vitals.mana = amount.clamp(0, self.vitals.max_mana.max(0));
+        self.mana = amount.clamp(0, self.max_mana.max(0));
     }
 
     /// Client::SetEndurance (clamped); the packets follow in `check_mana_end_update`
     fn set_endurance_raw(&mut self, amount: i64) {
-        self.vitals.endurance = amount.clamp(0, self.vitals.max_end.max(0));
+        self.endurance = amount.clamp(0, self.max_end.max(0));
     }
 
     /// Client::SetMana + CheckManaEndUpdate
@@ -163,11 +153,16 @@ impl Client {
             return;
         }
         let v = &self.vitals;
-        if v.last_reported_mana == v.mana && v.last_reported_end == v.endurance {
+        if v.last_reported_mana == self.mana && v.last_reported_end == self.endurance {
             return;
         }
-        let (mana, end, max_mana, max_end, id) =
-            (v.mana, v.endurance, v.max_mana, v.max_end, self.id);
+        let (mana, end, max_mana, max_end, id) = (
+            self.mana,
+            self.endurance,
+            self.max_mana,
+            self.max_end,
+            self.id,
+        );
         let upd = |cur: i64, max: i64| {
             let mut b = (cur as u32).to_le_bytes().to_vec();
             b.extend((max as u32).to_le_bytes());
@@ -212,19 +207,19 @@ impl Client {
         let r = &rules.formula;
         self.vitals.stats = [m.str, m.sta, m.dex, m.agi, m.int, m.wis, m.cha];
         let hp = Vanilla.calc_max_hp(&m, r, &data.base);
-        self.vitals.max_hp = hp.max;
+        self.max_hp = hp.max;
         if self.combat_hp() > hp.current {
-            self.combat.hp = Some(hp.current);
+            self.current_hp = hp.current;
         }
         let mut m = m;
-        m.current_mana = self.vitals.mana;
-        m.current_endurance = self.vitals.endurance;
+        m.current_mana = self.mana;
+        m.current_endurance = self.endurance;
         let mana = Vanilla.calc_max_mana(&m, r, &data.base);
-        self.vitals.max_mana = mana.max;
-        self.vitals.mana = mana.current;
+        self.max_mana = mana.max;
+        self.mana = mana.current;
         let end = Vanilla.calc_max_endurance(&m, r, &data.base);
-        self.vitals.max_end = end.max;
-        self.vitals.endurance = end.current;
+        self.max_end = end.max;
+        self.endurance = end.current;
     }
 
     /// Client::LevelRegen is the C++'s fallback in `CalcHPRegen` callers; the live formula is
@@ -275,7 +270,7 @@ impl Client {
         // IsStarved(): hunger/thirst, not ported (never starved); AreaHPRegen is 1.0
         base = (base as f32 * 100.0 * 1.0 * 0.01 + 0.5) as i64;
         if !in_combat && self.vitals.ooc_regen && self.is_sitting() {
-            let fast = 6 * (self.vitals.max_hp / 180);
+            let fast = 6 * (self.max_hp / 180);
             if base < fast {
                 base = fast;
             }
@@ -333,7 +328,7 @@ impl Client {
         regen = (regen as f32 * 100.0 * 1.0 * 0.01 + 0.5) as i64;
         if !in_combat && self.vitals.ooc_regen && self.is_sitting() {
             // fast_regen_mana of the zone (newzone_data): 180 unless the zone says otherwise
-            let fast = 6 * (self.vitals.max_mana / 180);
+            let fast = 6 * (self.max_mana / 180);
             if regen < fast {
                 regen = fast;
             }
@@ -394,7 +389,7 @@ impl Client {
         base = (base as f64 * 1.0 + 0.5) as i64;
         let mut aa_regen: i64 = 0;
         if !in_combat && self.vitals.ooc_regen && self.is_sitting() {
-            let fast = 6 * (self.vitals.max_end / 180);
+            let fast = 6 * (self.max_end / 180);
             if aa_regen < fast {
                 aa_regen = fast;
             }
@@ -456,7 +451,7 @@ impl Client {
     /// OP_MobHealth body to send to whoever targets us when the percentage changed.
     pub fn send_hp_update(&mut self, force: bool) -> Option<Vec<u8>> {
         let cur = self.combat_hp();
-        let max = self.vitals.max_hp;
+        let max = self.max_hp;
         if cur != self.vitals.last_hp || force {
             let item_hp = self.vitals.item.hp;
             let p = SpawnHPUpdate_Struct {
@@ -496,14 +491,14 @@ impl Client {
         self.set_hp(self.combat_hp() + regen);
         let health = self.send_hp_update(false);
         // DoManaRegen
-        if !(self.vitals.mana >= self.vitals.max_mana) {
+        if !(self.mana >= self.max_mana) {
             let r = self.calc_mana_regen(rules, false);
-            self.set_mana(self.vitals.mana + r);
+            self.set_mana(self.mana + r);
         }
         // DoEnduranceRegen
         let regen = self.calc_end_regen(data, rules, false);
-        if regen < 0 || (regen > 0 && self.vitals.endurance < self.vitals.max_end) {
-            self.set_endurance(self.vitals.endurance + regen);
+        if regen < 0 || (regen > 0 && self.endurance < self.max_end) {
+            self.set_endurance(self.endurance + regen);
         }
         health
     }
@@ -559,15 +554,15 @@ impl Client {
         out.push((22, sl.to_le_bytes().to_vec()));
         self.calc_bonuses(data, rules);
         if !rules.b("Character:HealOnLevel") {
-            let max = self.vitals.max_hp;
+            let max = self.max_hp;
             if self.combat_hp() > max {
                 self.set_hp(max);
             }
         } else {
-            self.set_hp(self.vitals.max_hp);
+            self.set_hp(self.max_hp);
         }
         self.send_hp_update(false);
-        let max_mana = self.vitals.max_mana;
+        let max_mana = self.max_mana;
         self.set_mana(max_mana);
         out
     }

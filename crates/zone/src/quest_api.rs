@@ -55,7 +55,7 @@ impl Server {
             kind: Some(EntKind::Client),
             name: String::from_utf8_lossy(&c.name).into_owned(),
             hp: c.combat_hp(),
-            max_hp: c.vitals.max_hp,
+            max_hp: c.max_hp,
             level: i32::from(c.level),
             pos: c.position,
             race: c.race,

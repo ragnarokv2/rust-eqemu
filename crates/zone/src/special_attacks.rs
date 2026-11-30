@@ -2533,7 +2533,7 @@ mod tests {
         c.conn_state = ConnState::ClientConnectFinished;
         c.position = pos;
         c.pp.gm = 1;
-        c.pp.cur_hp = 5000;
+        c.current_hp = 5000;
         c.pp.race = 1;
         c.race = 1;
         s.entity.add_client(c)

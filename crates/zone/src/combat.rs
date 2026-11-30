@@ -47,7 +47,6 @@ pub struct ClientCombat {
     pub target: Option<u16>,
     pub auto_attack: bool,
     pub dead: bool,
-    pub hp: Option<i64>,
     pub death_timer: Option<Timer>,
     pub sitting: bool,
     aggro_scan: Option<Timer>,
@@ -257,13 +256,11 @@ fn weapon_skill(itemtype: u8) -> usize {
 
 impl Client {
     pub(crate) fn combat_hp(&self) -> i64 {
-        self.combat.hp.unwrap_or_else(|| i64::from(self.pp.cur_hp))
+        self.current_hp
     }
 
     pub(crate) fn set_combat_hp(&mut self, hp: i64) {
-        self.combat.hp = Some(hp);
-        // character_data and the player profile hold unsigned HP.
-        self.pp.cur_hp = hp.clamp(0, i64::from(u32::MAX)) as u32;
+        self.current_hp = hp;
     }
 }
 
@@ -307,8 +304,8 @@ pub(crate) fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     (m.heroic_str, m.heroic_agi, m.heroic_dex) = (ib.heroic[0], ib.heroic[3], ib.heroic[2]);
     m.weight = c.vitals.weight;
     m.intoxication = pp.intoxication as i32;
-    m.current_mana = c.vitals.mana;
-    m.current_endurance = c.vitals.endurance;
+    m.current_mana = c.mana;
+    m.current_endurance = c.endurance;
     m.atk = m.itembonuses.atk;
     m.two_hander = weapon(c, SLOT_PRIMARY).is_some_and(|i| matches!(i.item.ItemType, 1 | 4 | 35));
     m.two_hand_blunt = weapon(c, SLOT_PRIMARY).is_some_and(|i| i.item.ItemType == 4);
@@ -1645,7 +1642,7 @@ mod tests {
         c.conn_state = ConnState::ClientConnectFinished;
         c.position = [1.1, 6.0, 3.0, 256.0];
         c.pp.gm = 1;
-        c.pp.cur_hp = 50;
+        c.current_hp = 50;
         let id = s.entity.add_client(c);
         let t = NpcType {
             class_: 1,
@@ -1710,7 +1707,7 @@ mod tests {
         c.position = [1.1, 6.0, 3.0, 256.0];
         c.combat.sitting = true;
         c.pp.gm = 1;
-        c.pp.cur_hp = 50;
+        c.current_hp = 50;
         let id = s.entity.add_client(c);
         s.combat_data.caps.insert((1, 1, skill::RIPOSTE as u8), 10);
         let mut t = NpcType {

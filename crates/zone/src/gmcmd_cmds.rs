@@ -86,7 +86,7 @@ impl Server {
 
     fn gm_max_hp(&self, t: Tgt) -> i64 {
         match t {
-            Tgt::Client(i) => self.entity.clients.get(&i).map_or(0, |c| c.vitals.max_hp),
+            Tgt::Client(i) => self.entity.clients.get(&i).map_or(0, |c| c.max_hp),
             Tgt::Npc(i) => self.entity.npcs.get(&i).map_or(0, |n| n.max_hp),
         }
     }
@@ -1126,11 +1126,7 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&t) else {
             return;
         };
-        let max = if mana {
-            c.vitals.max_mana
-        } else {
-            c.vitals.max_end
-        };
+        let max = if mana { c.max_mana } else { c.max_end };
         if mana {
             c.set_mana(max);
         } else {
@@ -1549,11 +1545,11 @@ impl Server {
                     format!(
                         "Health: {} / {} | Mana: {} / {} | Endurance: {} / {}",
                         commify(c.combat_hp()),
-                        commify(c.vitals.max_hp),
-                        commify(c.vitals.mana),
-                        commify(c.vitals.max_mana),
-                        commify(c.vitals.endurance),
-                        commify(c.vitals.max_end)
+                        commify(c.max_hp),
+                        commify(c.mana),
+                        commify(c.max_mana),
+                        commify(c.endurance),
+                        commify(c.max_end)
                     ),
                     format!(
                         "Location: {:.2}, {:.2}, {:.2} | Heading: {:.2}",

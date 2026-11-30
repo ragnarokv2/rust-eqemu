@@ -440,9 +440,9 @@ impl Server {
             .max
             .max(0);
         let c = self.entity.clients.get_mut(&id).unwrap();
-        let previous = c.vitals.mana;
-        c.vitals.mana = previous.saturating_add(delta).clamp(0, max.max(previous));
-        if c.vitals.mana != previous {
+        let previous = c.mana;
+        c.mana = previous.saturating_add(delta).clamp(0, max.max(previous));
+        if c.mana != previous {
             self.send_spell_mana(id, 0, -1, true);
         }
     }
@@ -600,8 +600,8 @@ mod tests {
         c.level = 10;
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;
-        c.pp.cur_hp = 20;
-        c.vitals.mana = 50;
+        c.current_hp = 20;
+        c.mana = 50;
         let caster = s.entity.add_client(c);
         let npc = s.add_npc(Npc::new(
             Arc::new(NpcType {

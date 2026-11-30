@@ -480,7 +480,7 @@ impl Server {
         let target_name = self.name_of(target_id);
         let target_cur_hp = self
             .cl(target_id)
-            .and_then(|c| c.combat.hp)
+            .map(|c| c.current_hp)
             .unwrap_or_else(|| self.client_max_hp(target_id) as i64);
         let target_max_hp = self.client_max_hp(target_id);
 
@@ -489,7 +489,7 @@ impl Server {
                 if let Some(other_id) = self.entity.by_name(m.name.as_bytes()) {
                     let other_cur_hp = self
                         .cl(other_id)
-                        .and_then(|c| c.combat.hp)
+                        .map(|c| c.current_hp)
                         .unwrap_or_else(|| self.client_max_hp(other_id) as i64);
                     let other_max_hp = self.client_max_hp(other_id);
 

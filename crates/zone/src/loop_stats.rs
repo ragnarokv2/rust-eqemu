@@ -59,6 +59,8 @@ pub struct LoopStats {
     pub udp_since_tick: u32,
     /// wall time of each phase of `Server::process`, by name
     pub phases: std::collections::BTreeMap<&'static str, Series>,
+    /// wall time of `handle_packet` per client opcode (emu opcode number), microseconds
+    pub handlers: std::collections::BTreeMap<u16, Series>,
 }
 
 /// One row of the report: name, unit, (samples, p50, p95, max).
@@ -91,6 +93,16 @@ impl LoopStats {
         ];
         for (name, s) in &self.phases {
             rows.push((*name, "us", s.summary()));
+        }
+        // the handlers that cost the most in total (sum of the samples), at most 8
+        let mut hs: Vec<_> = self.handlers.iter().collect();
+        hs.sort_by_key(|(_, s)| std::cmp::Reverse(s.0.iter().map(|v| u64::from(*v)).sum::<u64>()));
+        for (op, s) in hs.into_iter().take(8) {
+            rows.push((
+                Box::leak(format!("handler: {}", eq_rof2::EmuOp(*op).name()).into_boxed_str()),
+                "us",
+                s.summary(),
+            ));
         }
         rows
     }

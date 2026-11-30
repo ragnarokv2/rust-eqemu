@@ -320,11 +320,15 @@ impl Server {
                         .and_then(|c| c.vitals_tic(data, rules))
                 };
                 self.send_health_to_targeters(id, health);
+                let t = self.loop_stats.is_some().then(std::time::Instant::now);
                 let Some(c) = self.cl(id) else { return false };
                 if c.autosave_timer.check() {
                     self.client_save(id, 0).await;
+                    self.phase("client autosave (client_save)", t);
                 }
+                let t = self.loop_stats.is_some().then(std::time::Instant::now);
                 self.inv_snapshot_if_due(id).await;
+                self.phase("client inventory snapshot check", t);
                 let Some(c) = self.cl(id) else { return false };
                 if c.clear_wearchange_cache_timer.check() {
                     c.last_seen_wearchange.clear();
@@ -382,7 +386,17 @@ impl Server {
         loop {
             let p = self.net.as_mut().and_then(|n| n.pop(&addr));
             let Some((op, d, _wire)) = p else { break };
-            if !self.handle_packet(id, op, &d).await {
+            let t = self.loop_stats.is_some().then(std::time::Instant::now);
+            let ok = self.handle_packet(id, op, &d).await;
+            if let (Some(t), Some(st)) = (t, &self.loop_stats) {
+                st.lock()
+                    .unwrap()
+                    .handlers
+                    .entry(op.0)
+                    .or_default()
+                    .push(t.elapsed().as_micros() as u32);
+            }
+            if !ok {
                 valid = false;
                 break;
             }

@@ -1697,6 +1697,25 @@ bots, a player script creates the expedition, both zone into the instance on a s
 Fixed after the independent zone review, each with a test that sends the hostile input: `OP_RezzAnswer` answers only the server-side pending rez (spell, place and corpse from the offer, the rez-complete is built by the server and finds the corpse by database id); `OP_AcceptNewTask` only for an offered task, from that NPC, within 60 units, with the level, one-time and duplicate-quest checks; `OP_GuildCreate` follows `Guild:PlayerCreationAllowed/RequiredStatus/Level/Time/Limit` and the letters-only name rule; a ground spawn gives one item per respawn and `OP_ClickObject` needs the client within `Range:MaxDistanceToClickDoors`; `OP_GroupFollow` needs an open invite (and a leaderless invite is refused); guild invite/promote/remove only act downwards from the actor's rank (`may_set_rank`); a removed client's id leaves `Object::user` and the queued script actions; `OP_ClickDoor` scripts and teleport doors need the client in range and a handling script ends the click; coin and items of an open NPC trade return on disconnect, zone change and death; a panicking write-behind job is caught and logged (shard and `flush` survive); players cannot attack a player's pet; the corpse rows are written after the owner's queued character saves (`flush`); loot slot 0xFFFF and non-Merchant-class NPCs are refused.
 Left open (low): hand-in items nobody claims are still lost and a hand-in works from any distance (`trade.rs`, as upstream); a lore duplicate in the bank is not swapped for the ground spawn's item; guild delete still lets a GM-admin delete a guild they belong to and does not check the guild bank; the write-behind queue is unbounded and in memory only (a crash drops queued saves; cross-character changes are not ordered against each other); the tradeskill container a client names is not checked against the one it opened; a subcommand status row replaces its parent's check (as upstream); NPC AI slice 2 was not compared line by line.
 
+**Round 2 (fix/zone-loop2).** Deviation from the C++ (synchronous saves), and why: a handler that awaits MySQL stalls every client
+(each commit is an fsync, 30-60 ms under load). **Crash window:** a crash or kill of the zone process loses the jobs still queued
+(normally a few ms of saves, more while MySQL is slow); a clean shutdown (`flush_all`), a camp/logout (the reply waits for the
+character's jobs, signalled back to the loop by an event), a client drop, a zone change and the zone-in loads wait for the character's
+jobs. Other characters' rows (guild info, `#summon` by name, `#show who`, guild member list) are read after `flush_all`. **Retry:** a
+job that fails a query (db::ok counts them per job) runs again after 200, 400, 800, 1600 ms and is then logged at error level with the
+character id and dropped; in the 10-minute soak two `SavePetInfo` deadlocks (error 1213) were retried and succeeded, none lost. The
+saves are idempotent (replace, delete + insert). Now queued too: task state (`client_state_sql`), buffs (`take_save_rows`), the pet
+rows, task deletes, group table writes (one queue, so they keep the C++ order), respawn times. Recipe/component reads are memoised for
+the life of the zone (`content_raw_ok`; the C++ asks every time). Loot tables: already cached per zone on first use, as upstream.
+The UDP reader no longer drops datagrams when its queue (16384) is full: it stops reading, so they wait in the socket buffer (the
+kernel drops there, as for the C++ while it is busy; the EQ stream resends). The logout reply waits for the saves without blocking the
+loop. Stack: the zone binary runs the loop on a 32 MB thread; the packet dispatcher and per-client/tick futures are boxed
+(handle_packet 45 KB -> 1.7 KB, loop tick 37 KB -> 1.8 KB, debug); combat/spell phase futures (26-37 KB) are boxed at the phase call
+but not split inside; the merchant and loot fake-client flows run on a 1 MB stack, the combat flow needs 2 MB (open).
+Soak (release, quiet machine, zone 1): 25 bots x 10 min: tick wall p95 23.7 ms, max 2243 ms (one `OP_ClientReady` of 2.2 s),
+reader queue max 2819, 1 finding (a combat step, npc not killed in 20 s), 0 disconnects. 50 bots x 5 min: p95 35.4 ms, max 1258 ms,
+queue max 7490 (no drops), tick cpu max 422 ms, 0 findings, 0 disconnects. The single stalls of 1-2 s are not explained yet.
+
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
 (the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`

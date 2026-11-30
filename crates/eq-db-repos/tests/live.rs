@@ -36,10 +36,19 @@ fn zz(t: &str) -> String {
 }
 
 async fn pool() -> Option<Pool> {
-    let Ok(opts) = conn::opts_from_eqemu_config(&config()) else {
+    pool_with(None).await
+}
+
+/// `charset`: an explicit `SET NAMES` instead of the crate default (the global hook is left alone,
+/// the tests run in parallel).
+async fn pool_with(charset: Option<&str>) -> Option<Pool> {
+    let Ok(mut opts) = conn::opts_from_eqemu_config(&config()) else {
         eprintln!("no {}, skipping live test", config());
         return None;
     };
+    if let Some(cs) = charset {
+        opts = opts.setup(vec![format!("SET NAMES {cs}")]);
+    }
     let pool = Pool::new(opts);
     match pool.get_conn().await {
         Ok(_) => Some(pool),
@@ -125,8 +134,18 @@ where
     F: FnOnce(Pool) -> Fut,
     Fut: Future<Output = ()> + Send + 'static,
 {
+    with_scratch_charset(None, tables, body).await
+}
+
+async fn with_scratch_charset<F, Fut>(charset: Option<&str>, tables: &[&str], body: F)
+where
+    F: FnOnce(Pool) -> Fut,
+    Fut: Future<Output = ()> + Send + 'static,
+{
     let _g = LOCK.lock().await;
-    let Some(pool) = pool().await else { return };
+    let Some(pool) = pool_with(charset).await else {
+        return;
+    };
     let mut c = pool.get_conn().await.unwrap();
     for t in tables {
         create(&mut c, t).await.expect("create scratch");
@@ -415,12 +434,13 @@ async fn every_method_on_a_scratch_table() {
     .await;
 }
 
-/// Bytes, not UTF-8: a cp1252 byte (0x92) and a latin1 one (0xE9) are stored as those single
-/// bytes in a latin1 table, and as their UTF-8 chars in a utf8mb4 table; both read back
-/// unchanged. Blobs keep every byte, quotes and NULs included.
+/// The latin1 option (a fork on libmariadb 3.1): a cp1252 byte (0x92) and a latin1 one (0xE9) are
+/// stored as those single bytes in a latin1 table, and as their UTF-8 chars in a utf8mb4 table; both
+/// read back unchanged. Blobs keep every byte, quotes and NULs included.
 #[tokio::test]
 async fn charset_and_blob_bytes() {
-    with_scratch(
+    with_scratch_charset(
+        Some("latin1"),
         &["chatchannels", "player_event_logs", "group_leaders"],
         |pool| async move {
             let mut c = pool.get_conn().await.unwrap();
@@ -705,4 +725,103 @@ async fn extensions() {
         assert!(lines.iter().all(|l| l.split('^').count() > 150));
     })
     .await;
+}
+
+/// Upstream's default is utf8mb4 (DBcore sets no charset, libmariadb 3.4 talks utf8mb4).
+#[tokio::test]
+async fn default_charset_is_upstream_utf8mb4() {
+    assert_eq!(conn::connection_charset(), "utf8mb4");
+    let Some(pool) = pool().await else { return };
+    let mut c = pool.get_conn().await.unwrap();
+    let (cs, res): (String, String) = c
+        .query_first("SELECT @@character_set_client, @@character_set_results")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((cs.as_str(), res.as_str()), ("utf8mb4", "utf8mb4"));
+    drop(c);
+    pool.disconnect().await.ok();
+}
+
+/// The bytes each connection charset hands back for the same stored text, in a latin1 and a utf8mb4
+/// column of a scratch table. Text is raw bytes in the program, so a latin1 `E9` arrives as `E9` on a
+/// latin1 link and as the UTF-8 `C3 A9` on utf8mb4 (what an upstream zone puts in a spawn packet).
+#[tokio::test]
+async fn charset_bytes_per_connection_setting() {
+    let _g = LOCK.lock().await;
+    let (Some(u), Some(l)) = (
+        pool_with(Some("utf8mb4")).await,
+        pool_with(Some("latin1")).await,
+    ) else {
+        return;
+    };
+    let t = zz("charset");
+    let (cu, cl) = (u.get_conn().await.unwrap(), l.get_conn().await.unwrap());
+    let (mut cu, cl) = (cu, cl);
+    cu.query_drop(format!("DROP TABLE IF EXISTS {t}"))
+        .await
+        .unwrap();
+    cu.query_drop(format!(
+        "CREATE TABLE {t} (id INT PRIMARY KEY, a VARCHAR(32) CHARACTER SET latin1, \
+         b VARCHAR(32) CHARACTER SET utf8mb4)"
+    ))
+    .await
+    .unwrap();
+    let t2 = t.clone();
+    let body = async move {
+        let t = t2;
+        let (mut cu, mut cl) = (cu, cl);
+        async fn read(c: &mut Conn, t: &str, id: u32) -> (Vec<u8>, Vec<u8>) {
+            let r: Vec<(Vec<u8>, Vec<u8>)> = c
+                .query(format!("SELECT a, b FROM {t} WHERE id = {id}"))
+                .await
+                .unwrap();
+            r.into_iter().next().unwrap()
+        }
+        // row 1 written on utf8mb4: e-acute and a curly quote; b also holds U+4E2D
+        cu.query_drop(format!(
+            "INSERT INTO {t} VALUES (1, 'Gu\u{e9}rd\u{2019}s', 'Gu\u{e9}rd\u{2019}s\u{4e2d}')"
+        ))
+        .await
+        .unwrap();
+        // utf8mb4 link: both columns come back as UTF-8 (the latin1 column is converted)
+        let (a, b) = read(&mut cu, &t, 1).await;
+        assert_eq!(a, b"Gu\xc3\xa9rd\xe2\x80\x99s");
+        assert_eq!(b, b"Gu\xc3\xa9rd\xe2\x80\x99s\xe4\xb8\xad");
+        // latin1 link: e-acute is E9, the curly quote is cp1252 0x92, U+4E2D is unrepresentable
+        let (a, b) = read(&mut cl, &t, 1).await;
+        assert_eq!(a, b"Gu\xe9rd\x92s");
+        assert_eq!(b, b"Gu\xe9rd\x92s?");
+        // row 2 written on latin1 as single bytes: kept in the latin1 column, converted to UTF-8
+        // in the utf8mb4 one
+        cl.exec_drop(
+            format!("INSERT INTO {t} VALUES (2, ?, ?)"),
+            (b"Gu\xe9rd\x92s".to_vec(), b"Gu\xe9rd\x92s".to_vec()),
+        )
+        .await
+        .unwrap();
+        let (a, b) = read(&mut cl, &t, 2).await;
+        assert_eq!(a, b"Gu\xe9rd\x92s");
+        assert_eq!(b, b"Gu\xe9rd\x92s");
+        let (a, b) = read(&mut cu, &t, 2).await;
+        assert_eq!(a, b"Gu\xc3\xa9rd\xe2\x80\x99s");
+        assert_eq!(b, b"Gu\xc3\xa9rd\xe2\x80\x99s");
+        (cu, cl)
+    };
+    let res = tokio::spawn(body).await;
+    match res {
+        Ok((mut cu, cl)) => {
+            cu.query_drop(format!("DROP TABLE IF EXISTS {t}"))
+                .await
+                .unwrap();
+            drop((cu, cl));
+        }
+        Err(e) => {
+            let mut c = u.get_conn().await.unwrap();
+            c.query_drop(format!("DROP TABLE IF EXISTS {t}")).await.ok();
+            std::panic::resume_unwind(e.into_panic());
+        }
+    }
+    u.disconnect().await.ok();
+    l.disconnect().await.ok();
 }

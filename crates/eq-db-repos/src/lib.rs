@@ -5,10 +5,11 @@
 //! `ext/` holds the hand-written extensions (`common/repositories/*_repository.h`) that the Rust
 //! ports need.
 //!
-//! Charset: the C++ links libmariadb 3.1, whose default connection charset is latin1, and treats
-//! every string as raw bytes. [`conn::opts`] sends `SET NAMES latin1`, and text columns map byte for
-//! byte to `String` chars U+0000..=U+00FF ([`latin1_decode`]/[`latin1_encode`]), so any byte string,
-//! cp1252 included, round-trips unchanged. Blob columns are `Vec<u8>`.
+//! Charset: the C++ treats every string as raw bytes and upstream's libmariadb (vcpkg 3.4.x) talks
+//! utf8mb4 (DBcore sets nothing). [`conn::opts`] sends `SET NAMES` with that default
+//! ([`conn::set_connection_charset`] overrides it, e.g. latin1 for a fork built on libmariadb 3.1), and
+//! text columns map byte for byte to `String` chars U+0000..=U+00FF ([`latin1_decode`]/[`latin1_encode`]),
+//! so any byte string, cp1252 included, round-trips unchanged. Blob columns are `Vec<u8>`.
 
 pub mod conn;
 pub mod cparse;

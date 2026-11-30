@@ -306,7 +306,7 @@ pub trait SharedLayout {
     /// S5: the connection charset. Upstream's libmariadb (vcpkg) talks utf8mb4; the older
     /// libmariadb 3.1 of a fork's build talks latin1.
     fn connection_charset(&self) -> &'static str {
-        "utf8mb4"
+        eq_db_repos::conn::connection_charset()
     }
     /// S4: the name of the named mutex that guards the file `name` ("items", "spells").
     fn mutex_name(&self, _shared_dir: &str, name: &str) -> String {

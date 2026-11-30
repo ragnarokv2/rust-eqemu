@@ -529,6 +529,41 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
+    async fn scribespells_fills_the_book_and_unscribespells_empties_it() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, id) = gm(255);
+        // a level 5 spell of class 1 (warrior slot 0 set, as GetScribeableSpells requires)
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 10);
+        sp.formula.classes[0] = 5;
+        sp.formula.effect_id = [254; 12];
+        s.spells.insert_for_test(sp);
+        s.spells.records = 11;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.class_ = 1;
+        c.pp.spell_book = [u32::MAX; crate::zonedb::SPELLBOOK_SIZE];
+        assert_eq!(s.command_dispatch(id, b"#scribespells", false).await, 0);
+        assert_eq!(said(&mut s, id), ["Usage: #scribespells [Max Level] [Min Level]"]);
+        assert_eq!(s.command_dispatch(id, b"#scribespells 4", false).await, 0);
+        let book = s.entity.clients[&id].pp.spell_book;
+        assert_eq!(book[0], u32::MAX);
+        assert_eq!(s.command_dispatch(id, b"#scribespells 10", false).await, 0);
+        let sent = |s: &Server, op| {
+            s.entity.clients[&id].outbox.iter().filter(|(o, _)| *o == op).count()
+        };
+        assert_eq!(sent(&s, eq_rof2::ops::OP_MemorizeSpell), 1);
+        assert_eq!(said(&mut s, id), ["You have learned a new spell!"]);
+        let book = s.entity.clients[&id].pp.spell_book;
+        assert_eq!((book[0], book[1]), (10, u32::MAX));
+        // already scribed: nothing new
+        assert_eq!(s.command_dispatch(id, b"#scribespells 10", false).await, 0);
+        assert_eq!(said(&mut s, id), Vec::<String>::new());
+        assert_eq!(s.command_dispatch(id, b"#unscribespells", false).await, 0);
+        let book = s.entity.clients[&id].pp.spell_book;
+        assert_eq!(book[0], u32::MAX);
+        assert_eq!(sent(&s, eq_rof2::ops::OP_DeleteSpell), 1);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
     async fn help_lists_only_what_the_status_may_use() {
         let (mut s, id) = gm(0);
         assert_eq!(s.command_dispatch(id, b"#help acceptrules", false).await, 0);

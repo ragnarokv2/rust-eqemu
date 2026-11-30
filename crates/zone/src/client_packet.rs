@@ -24,6 +24,29 @@ impl Server {
         self.entity.clients.get_mut(&id)
     }
 
+    /// An opcode without a handler: logged by name the first time (the C++ only raises
+    /// EVENT_UNHANDLED_OPCODE; its PacketClientServer category is off by default, so this uses
+    /// Info to reach a default log), counted for the summary at shutdown.
+    fn note_unhandled_opcode(&mut self, op: EmuOp, len: usize, connecting: bool) {
+        let n = self.unhandled_opcodes.entry(op.name().to_string()).or_insert(0);
+        *n += 1;
+        if *n == 1 {
+            log!(
+                Info,
+                "Unhandled{} client opcode [{}] ({len} bytes)",
+                if connecting { " connecting" } else { "" },
+                op.name()
+            );
+        }
+    }
+
+    /// The count of every unhandled client opcode seen since boot.
+    pub fn log_unhandled_opcodes(&self) {
+        for (name, n) in &self.unhandled_opcodes {
+            log!(Info, "Unhandled client opcode [{name}] received [{n}] time(s)");
+        }
+    }
+
     /// Client::HandlePacket. False = the client must go (the connecting code kicked it).
     pub async fn handle_packet(&mut self, id: u16, op: EmuOp, d: &[u8]) -> bool {
         if op == OP_AckPacket {
@@ -35,12 +58,7 @@ impl Server {
         match state {
             ClientState::Connecting => {
                 if !self.handle_connecting(id, op, d).await {
-                    log!(
-                        Netcode,
-                        "Unhandled connecting opcode [{}] ({} bytes)",
-                        op.name(),
-                        d.len()
-                    );
+                    self.note_unhandled_opcode(op, d.len(), true);
                 }
                 if self
                     .cl(id)
@@ -50,12 +68,7 @@ impl Server {
                 }
             }
             ClientState::Connected if !self.handle_connected(id, op, d).await => {
-                log!(
-                    Netcode,
-                    "Unhandled opcode [{}] ({} bytes)",
-                    op.name(),
-                    d.len()
-                );
+                self.note_unhandled_opcode(op, d.len(), false);
             }
             _ => {}
         }

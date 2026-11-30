@@ -182,6 +182,8 @@ pub struct Server {
     pub qs_started: bool,
     pub zone: Option<Zone>,
     pub numclients: u32,
+    /// client opcodes with no handler: name -> times received (logged once, summed at shutdown)
+    pub unhandled_opcodes: std::collections::BTreeMap<String, u32>,
     pub events: Events,
     pub running: bool,
     pub world_was_connected: bool,
@@ -241,6 +243,7 @@ impl Server {
             qs_started: false,
             zone: None,
             numclients: 0,
+            unhandled_opcodes: Default::default(),
             events,
             running: true,
             world_was_connected: false,
@@ -661,6 +664,7 @@ pub async fn serve(
     if s.is_zone_loaded() {
         s.zone_shutdown(true).await;
     }
+    s.log_unhandled_opcodes();
     log!(Info, "Proper zone shutdown complete.");
     0
 }

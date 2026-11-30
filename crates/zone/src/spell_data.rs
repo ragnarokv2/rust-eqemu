@@ -17,6 +17,10 @@ pub struct Spells {
 #[derive(Clone)]
 pub struct SpellData {
     pub id: u16,
+    pub name: String,
+    /// spellgroup / rank (scribing keeps only the top rank of a group)
+    pub spell_group: i32,
+    pub rank: i32,
     pub formula: Spell,
     pub range: f32,
     pub aoe_range: f32,
@@ -49,6 +53,9 @@ impl SpellData {
     pub(crate) fn from_row(r: SpellsNew, id: u16) -> Self {
         Self {
             id,
+            name: r.name.clone(),
+            spell_group: r.spellgroup,
+            rank: r.rank_,
             range: r.range_ as f32,
             aoe_range: r.aoerange as f32,
             difficulty: r.basediff,

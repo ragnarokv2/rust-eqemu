@@ -539,6 +539,7 @@ impl Server {
         if self.zone.is_some() {
             self.zone_shutdown(true).await;
         }
+        self.log_unhandled_opcodes();
         log!(Info, "Shutting down...");
         self.running = false;
     }

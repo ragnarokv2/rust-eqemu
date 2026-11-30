@@ -172,6 +172,8 @@ impl Server {
             "command_npctypespawn" => self.cmd_npctypespawn(id, sep).await,
             "command_spawn" => self.cmd_spawn(id, sep).await,
             "command_reload" => self.cmd_reload(id, sep).await,
+            "command_scribespells" => self.cmd_scribespells(id, sep).await,
+            "command_unscribespells" => self.cmd_unscribespells(id).await,
             "command_set" => self.cmd_parent(id, sep, "set").await,
             "command_show" => self.cmd_parent(id, sep, "show").await,
             "command_find" => self.cmd_parent(id, sep, "find").await,
@@ -1665,4 +1667,232 @@ fn zone_time_string(hour: u8, minute: u8) -> String {
 /// Strings::Escape for the LIKE searches
 fn escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('\'', "\\'")
+}
+
+// ---- #scribespells / #unscribespells (zone/gm_commands/scribespells.cpp, unscribespells.cpp) ----
+
+/// EQ::skills::SkillTigerClaw
+const SKILL_TIGER_CLAW: i32 = 52;
+
+impl Server {
+    /// The client the command works on: the GM's player target, else the caller.
+    fn gm_client_target(&self, id: u16) -> u16 {
+        match self.gm_target(id) {
+            Some(Tgt::Client(t)) if self.entity.clients.get(&id).is_some_and(|c| c.get_gm()) => t,
+            _ => id,
+        }
+    }
+
+    async fn cmd_scribespells(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg(id, "Usage: #scribespells [Max Level] [Min Level]");
+            return;
+        }
+        let t = self.gm_client_target(id);
+        let rule_max = self.rules.i("Character:MaxLevel") as u8;
+        let mut max_level = to_int(&sep.a(1)) as u8;
+        let mut min_level = if sep.is_number(2) {
+            to_int(&sep.a(2)) as u8
+        } else {
+            1
+        };
+        if !self.entity.clients.get(&id).is_some_and(|c| c.get_gm()) {
+            max_level = max_level.min(rule_max);
+            min_level = min_level.min(rule_max);
+        }
+        if max_level < 1 || min_level < 1 {
+            self.gm_msg(id, "Maximum Level and Minimum Level must be greater than 0.");
+            return;
+        }
+        if min_level > max_level {
+            self.gm_msg(id, "Maximum Level must be greater than Minimum Level.");
+            return;
+        }
+        let n = self.client_scribe_spells(t, min_level, max_level).await;
+        if t != id {
+            let d = self.target_desc(id, Tgt::Client(t), false);
+            let m = if n == 0 {
+                format!("No new spells scribed for {d}.")
+            } else {
+                format!(
+                    "{n} New spell{} scribed for {d}.",
+                    if n != 1 { "s" } else { "" }
+                )
+            };
+            self.gm_msg(id, &m);
+        }
+    }
+
+    async fn cmd_unscribespells(&mut self, id: u16) {
+        let t = self.gm_client_target(id);
+        for slot in 0..crate::zonedb::SPELLBOOK_SIZE {
+            if self
+                .entity
+                .clients
+                .get(&t)
+                .is_some_and(|c| c.pp.spell_book[slot] != u32::MAX)
+            {
+                self.client_unscribe_spell(t, slot);
+            }
+        }
+        self.save_spells(t).await;
+    }
+
+    /// Client::UnscribeSpell(slot, update_client = true, defer_save = true)
+    fn client_unscribe_spell(&mut self, t: u16, slot: usize) {
+        let Some(c) = self.entity.clients.get_mut(&t) else {
+            return;
+        };
+        // DeleteSpell_Struct {spell_slot, unknown[2], success, unknown[3]}
+        let mut p = (slot as i16).to_le_bytes().to_vec();
+        p.extend([0, 0, 1, 0, 0, 0]);
+        c.queue(eq_rof2::ops::OP_DeleteSpell, p);
+        c.pp.spell_book[slot] = u32::MAX;
+    }
+
+    /// Client::SaveSpells: the book replaces the character's rows
+    async fn save_spells(&mut self, t: u16) {
+        use eq_db_repos::tables::character_spells::CharacterSpells;
+        let Some(c) = self.entity.clients.get(&t) else {
+            return;
+        };
+        let cid = c.character_id;
+        let book = c.pp.spell_book;
+        let rows: Vec<CharacterSpells> = book
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| self.spells.is_valid(**s))
+            .map(|(slot, &s)| CharacterSpells {
+                id: cid,
+                slot_id: slot as u16,
+                spell_id: s as u16,
+            })
+            .collect();
+        let repo = self.db.repo::<CharacterSpells>();
+        let Ok(mut conn) = self.db.conn().await else {
+            return;
+        };
+        crate::db::ok(
+            repo.delete_where(&mut conn, &format!("id = {cid}")).await,
+            "SaveSpells",
+        );
+        if !rows.is_empty() {
+            crate::db::ok(repo.insert_many(&mut conn, &rows).await, "SaveSpells");
+        }
+    }
+
+    /// Client::ScribeSpells(min_level, max_level) with Client::GetScribeableSpells. The
+    /// Spells:EnableSpellGlobals / EnableSpellBuckets checks (both off by default) are not ported.
+    async fn client_scribe_spells(&mut self, t: u16, min_level: u8, max_level: u8) -> u16 {
+        use eq_formulas::Formulas;
+        let Some(c) = self.entity.clients.get(&t) else {
+            return 0;
+        };
+        let class = usize::from(c.class_).saturating_sub(1).min(15);
+        // LoadSpellGroupCache: the top rank spells of every group the class can use in the range
+        let sp = self.db.t("spells_new");
+        let groups = self
+            .db
+            .raw(&format!(
+                "SELECT a.spellgroup, a.id, a.rank FROM {sp} a INNER JOIN (SELECT spellgroup, MAX(`rank`) `rank` FROM {sp} GROUP BY spellgroup) b ON a.spellgroup = b.spellgroup AND a.rank = b.rank WHERE a.spellgroup IN (SELECT DISTINCT spellgroup FROM {sp} WHERE spellgroup != 0 and classes{} BETWEEN {min_level} AND {max_level}) ORDER BY `rank` DESC",
+                class + 1,
+            ))
+            .await;
+        let mut group_cache: std::collections::HashMap<u32, Vec<u16>> = Default::default();
+        let num = |v: &Option<Vec<u8>>| {
+            crate::strings::to_unsigned_int(&String::from_utf8_lossy(v.as_deref().unwrap_or(b"")))
+        };
+        for r in &groups {
+            group_cache
+                .entry(num(&r[0]))
+                .or_default()
+                .push(num(&r[1]) as u16);
+        }
+        let cha_hack = self.rules.b("Spells:UseCHAScribeHack");
+        let book = c.pp.spell_book;
+        let has = |s: u16| {
+            book.iter()
+                .any(|&b| self.spells.is_valid(b) && b == u32::from(s))
+        };
+        let mut ids: Vec<u16> = vec![];
+        for sid in 0..self.spells.records.min(u32::from(u16::MAX)) as u16 {
+            let Some(sp) = self.spells.get(sid) else {
+                continue;
+            };
+            let f = &sp.formula;
+            let lvl = f.classes[class];
+            if eq_formulas::Vanilla.is_discipline(sid, f)
+                || f.classes[0] == 0
+                || (max_level != 0 && lvl > max_level)
+                || (min_level > 1 && lvl < min_level)
+                || f.skill == SKILL_TIGER_CLAW
+                || (cha_hack && f.effect_id[11] == eq_formulas::spells::se::CHA)
+                || has(sid)
+            {
+                continue;
+            }
+            if sp.spell_group != 0 {
+                if let Some(g) = group_cache.get(&(sp.spell_group as u32)) {
+                    for &s in g {
+                        let l = self.spells.get(s).map_or(0, |x| x.formula.classes[class]);
+                        if (min_level..=max_level).contains(&l) && s == sid {
+                            ids.push(sid);
+                        }
+                    }
+                }
+            } else {
+                ids.push(sid);
+            }
+        }
+        let mut slot = (0..crate::zonedb::SPELLBOOK_SIZE).find(|&i| !self.spells.is_valid(book[i]));
+        let mut scribed = 0u16;
+        for sid in ids {
+            let Some(cur) = slot else {
+                let name = self
+                    .spells
+                    .get(sid)
+                    .map_or(String::new(), |s| s.name.clone());
+                if let Some(c) = self.entity.clients.get_mut(&t) {
+                    c.message(
+                        crate::inventory::chat_color::RED,
+                        &format!("Unable to scribe {name} ({sid}) to Spell Book because your Spell Book is full."),
+                    );
+                }
+                break;
+            };
+            let stale = self
+                .entity
+                .clients
+                .get(&t)
+                .is_some_and(|c| c.pp.spell_book[cur] != u32::MAX);
+            if stale {
+                self.client_unscribe_spell(t, cur);
+            }
+            let Some(c) = self.entity.clients.get_mut(&t) else {
+                return scribed;
+            };
+            c.pp.spell_book[cur] = u32::from(sid);
+            // MemorizeSpell(slot, spell_id, memSpellScribing = 0)
+            let mut p = (cur as u32).to_le_bytes().to_vec();
+            p.extend(u32::from(sid).to_le_bytes());
+            p.extend([0u8; 8]);
+            c.queue(eq_rof2::ops::OP_MemorizeSpell, p);
+            let cur_book = c.pp.spell_book;
+            slot = (cur + 1..crate::zonedb::SPELLBOOK_SIZE)
+                .find(|&i| !self.spells.is_valid(cur_book[i]));
+            scribed += 1;
+        }
+        if scribed > 0 {
+            let m = if scribed == 1 {
+                "a new spell".to_string()
+            } else {
+                format!("{scribed} new spells")
+            };
+            if let Some(c) = self.entity.clients.get_mut(&t) {
+                c.message(WHITE, &format!("You have learned {m}!"));
+            }
+            self.save_spells(t).await;
+        }
+        scribed
+    }
 }

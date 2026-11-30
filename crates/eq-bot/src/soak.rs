@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tokio::sync::{Barrier, Notify};
+use tokio::sync::Notify;
 
 use eq_rof2::ops;
 
@@ -482,19 +482,21 @@ impl Metrics {
 
 /// Group coordination for pairs of bots.
 struct GroupCoordination {
-    barriers: Vec<Arc<Barrier>>,
+    /// per bot: the loop number whose group step it has reached / left
+    reached: Vec<AtomicU64>,
+    left: Vec<AtomicU64>,
     invites: Vec<Arc<Notify>>,
 }
 
 impl GroupCoordination {
-    fn new(num_pairs: usize) -> Self {
-        let mut barriers = Vec::with_capacity(num_pairs);
-        let mut invites = Vec::with_capacity(num_pairs);
-        for _ in 0..num_pairs {
-            barriers.push(Arc::new(Barrier::new(2)));
-            invites.push(Arc::new(Notify::new()));
+    fn new(num_bots: usize) -> Self {
+        Self {
+            reached: (0..num_bots).map(|_| AtomicU64::new(0)).collect(),
+            left: (0..num_bots).map(|_| AtomicU64::new(0)).collect(),
+            invites: (0..num_bots.div_ceil(2))
+                .map(|_| Arc::new(Notify::new()))
+                .collect(),
         }
-        Self { barriers, invites }
     }
 }
 
@@ -509,12 +511,12 @@ pub struct MultiBotRunner {
 
 impl MultiBotRunner {
     pub fn new(cfg: SoakConfig, log_collector: ServerLogCollector) -> Self {
-        let num_pairs = cfg.num_bots / 2;
+        let num_bots = cfg.num_bots;
         Self {
             cfg,
             log_collector,
             metrics: Arc::new(Metrics::new()),
-            group_coord: Arc::new(GroupCoordination::new(num_pairs.max(1))),
+            group_coord: Arc::new(GroupCoordination::new(num_bots)),
             stop: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -548,6 +550,7 @@ impl MultiBotRunner {
                     group_coord,
                     stop,
                     logs,
+                    loop_no: AtomicU64::new(0),
                 };
                 bot_worker.run_loop(end_time).await;
             });
@@ -674,6 +677,8 @@ struct BotWorker {
     group_coord: Arc<GroupCoordination>,
     stop: Arc<AtomicBool>,
     logs: ServerLogCollector,
+    /// the loop this bot is in (1 for the first), for meeting its group partner
+    loop_no: AtomicU64,
 }
 
 pub fn bot_char_name(idx: usize) -> String {
@@ -731,6 +736,7 @@ impl BotWorker {
         let mut bot_opt: Option<Bot> = None;
 
         while Instant::now() < end_time && !self.stop.load(Ordering::Relaxed) {
+            self.loop_no.fetch_add(1, Ordering::AcqRel);
             // 1. Zone in / Login
             let t0 = Instant::now();
             let bot = match bot_opt.take() {
@@ -1419,50 +1425,67 @@ impl BotWorker {
         Err("pet did not spawn in 8 casts".into())
     }
 
-    /// Pairs: the even bot invites its partner, the partner accepts; both must see OP_GroupUpdate.
+    /// Wait until the partner has reached the same loop's step (`slots[partner] == loop_no`);
+    /// false if it did not in `secs` or has already gone past it.
+    async fn partner_at(slots: &[AtomicU64], partner: usize, loop_no: u64, secs: u64) -> bool {
+        let end = Instant::now() + Duration::from_secs(secs);
+        loop {
+            let at = slots[partner].load(Ordering::Acquire);
+            if at >= loop_no {
+                return at == loop_no;
+            }
+            if Instant::now() >= end {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    /// Pairs: the even bot invites its partner, the partner accepts; both must see a group
+    /// packet. The pair meets per loop number (not on a shared barrier: a barrier pairs the wrong
+    /// loops once one side skips a step).
     async fn step_group(&self, bot: &Bot) -> Result<(), String> {
-        let pair_idx = self.idx / 2;
-        if pair_idx >= self.group_coord.barriers.len() || self.cfg.num_bots < 2 {
+        let inviter = self.idx.is_multiple_of(2);
+        let partner = if inviter { self.idx + 1 } else { self.idx - 1 };
+        if partner >= self.cfg.num_bots {
             return Ok(());
         }
-        let barrier = &self.group_coord.barriers[pair_idx];
-        let invite_notify = &self.group_coord.invites[pair_idx];
-        let meet = |secs| tokio::time::timeout(Duration::from_secs(secs), barrier.wait());
+        let coord = &self.group_coord;
+        let loop_no = self.loop_no.load(Ordering::Acquire);
+        let invite_notify = &coord.invites[self.idx / 2];
         // RoF2 sends the roster as OP_GroupUpdateB; the inviter also gets OP_GroupFollow
-        let group_ops = || {
-            bot.op_count(ops::OP_GroupUpdate)
-                + bot.op_count(ops::OP_GroupUpdateB)
-                + bot.op_count(ops::OP_GroupFollow)
+        let group_total = |m: &crate::model::Model| {
+            [
+                ops::OP_GroupUpdate,
+                ops::OP_GroupUpdateB,
+                ops::OP_GroupFollow,
+            ]
+            .iter()
+            .map(|o| m.op_counts.get(&o.0).copied().unwrap_or(0))
+            .sum::<u64>()
         };
-        let g0 = group_ops();
+        let g0 = bot.with_model(group_total);
         let n0 = bot.with_model(|m| m.messages.len());
         let t0 = bot.with_model(|m| m.texts.len());
-        // taken before the barrier: the invite can arrive as soon as both sides are through it
+        // taken before the meeting: the invite can arrive as soon as both sides are through it
         let inv0 = bot.op_count(ops::OP_GroupInvite);
 
-        if self.idx.is_multiple_of(2) {
-            if meet(3).await.is_err() {
-                self.out("group_skipped_partner_not_ready");
-                return Ok(());
-            }
-            bot.group_invite(&self.partner_name());
+        coord.reached[self.idx].store(loop_no, Ordering::Release);
+        // a partner that already left this loop's step gave up waiting for us
+        if !Self::partner_at(&coord.reached, partner, loop_no, 3).await
+            || coord.left[partner].load(Ordering::Acquire) >= loop_no
+        {
+            coord.left[self.idx].store(loop_no, Ordering::Release);
+            self.out("group_skipped_partner_not_at_the_step");
+            return Ok(());
+        }
+
+        let result = if inviter {
+            bot.group_invite(&bot_char_name(partner));
             invite_notify.notify_one();
             self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
             let formed = bot
-                .wait_until(
-                    |m| {
-                        [
-                            ops::OP_GroupUpdate,
-                            ops::OP_GroupUpdateB,
-                            ops::OP_GroupFollow,
-                        ]
-                        .iter()
-                        .map(|o| m.op_counts.get(&o.0).copied().unwrap_or(0))
-                        .sum::<u64>()
-                            > g0
-                    },
-                    Duration::from_secs(3),
-                )
+                .wait_until(|m| group_total(m) > g0, Duration::from_secs(3))
                 .await
                 .is_ok();
             if formed {
@@ -1472,56 +1495,60 @@ impl BotWorker {
             // leave in any case: a group formed late must not block the next invite
             bot.group_disband();
             self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
-            let _ = meet(5).await; // the partner may have left
-            if !formed {
-                let (msgs, texts) =
-                    bot.with_model(|m| (m.messages[n0..].to_vec(), m.texts[t0..].to_vec()));
-                return Err(format!(
-                    "group not formed: no group packet for the inviter, messages {msgs:?}, texts {texts:?}"
-                ));
+            if formed {
+                self.out("groups_formed");
+                Ok(())
+            } else {
+                let (msgs, texts, chat, same_zone) = bot.with_model(|m| {
+                    (
+                        m.messages[n0..].to_vec(),
+                        m.texts[t0..].to_vec(),
+                        m.chat.len(),
+                        m.spawns
+                            .values()
+                            .any(|s| s.info.name == bot_char_name(partner)),
+                    )
+                });
+                Err(format!(
+                    "group not formed: no group packet for the inviter, messages {msgs:?}, texts {texts:?}, chat lines {chat}, partner in my zone {same_zone}, zone {}",
+                    bot.with_model(|m| m.me.zone_id)
+                ))
             }
-            self.out("groups_formed");
         } else {
-            if meet(3).await.is_err() {
-                self.out("group_skipped_partner_not_ready");
-                return Ok(());
-            }
             let _ = tokio::time::timeout(Duration::from_secs(2), invite_notify.notified()).await;
             // accept only an invite that arrived; one that did not is the server's, not ours
-            if !bot
+            if bot
                 .wait_op(ops::OP_GroupInvite, inv0, Duration::from_secs(3))
                 .await
             {
-                let _ = meet(5).await;
-                return Err("group: the invite never reached the invitee".into());
+                bot.group_accept(&bot_char_name(partner));
+                self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+                let joined = bot
+                    .wait_until(|m| group_total(m) > g0, Duration::from_secs(3))
+                    .await
+                    .is_ok();
+                bot.group_disband();
+                if joined {
+                    self.out("group_joins");
+                    Ok(())
+                } else {
+                    Err("group not formed: no group packet for the invitee".into())
+                }
+            } else {
+                let same_zone = bot.with_model(|m| {
+                    m.spawns
+                        .values()
+                        .any(|s| s.info.name == bot_char_name(partner))
+                });
+                Err(format!(
+                    "group: the invite never reached the invitee (partner in my zone {same_zone}, zone {})",
+                    bot.with_model(|m| m.me.zone_id)
+                ))
             }
-            bot.group_accept(&self.partner_name());
-            self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-            let joined = bot
-                .wait_until(
-                    |m| {
-                        [
-                            ops::OP_GroupUpdate,
-                            ops::OP_GroupUpdateB,
-                            ops::OP_GroupFollow,
-                        ]
-                        .iter()
-                        .map(|o| m.op_counts.get(&o.0).copied().unwrap_or(0))
-                        .sum::<u64>()
-                            > g0
-                    },
-                    Duration::from_secs(3),
-                )
-                .await
-                .is_ok();
-            bot.group_disband();
-            let _ = meet(5).await;
-            if !joined {
-                return Err("group not formed: no OP_GroupUpdate for the invitee".into());
-            }
-            self.out("group_joins");
-        }
-        Ok(())
+        };
+        coord.left[self.idx].store(loop_no, Ordering::Release);
+        let _ = Self::partner_at(&coord.left, partner, loop_no, 5).await;
+        result
     }
 
     /// Hop to the neighbour zone and back; the bot must be in the start zone again afterwards

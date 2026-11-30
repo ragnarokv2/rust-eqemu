@@ -50,6 +50,9 @@ impl Server {
         let epp = c.epp.clone();
         let (exp_enabled, mail, ib) = (c.exp_enabled, c.mail_key_full.clone(), c.illusion_block);
         let db = self.db.clone();
+        if let Some(c) = self.cl(id) {
+            c.buffs.save(&db, cid).await;
+        }
         // Fixed vs C++: a table whose load failed is not saved (the C++ writes zeros over it)
         if loaded.1 {
             db.save_character_currency(cid, &mut pp).await;
@@ -75,6 +78,10 @@ impl Server {
         }
         let (cid, aid, pp, epp) = (c.character_id, c.account_id, c.pp.clone(), c.epp.clone());
         let (exp_enabled, mail, ib) = (c.exp_enabled, c.mail_key_full.clone(), c.illusion_block);
+        let db = self.db.clone();
+        if let Some(c) = self.cl(id) {
+            c.buffs.save(&db, cid).await;
+        }
         self.db
             .save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
             .await;
@@ -102,6 +109,11 @@ impl Server {
         }
         let (cx, cy, cz) = (ppu.x_pos, ppu.y_pos, ppu.z_pos);
         let new_heading = eq12_to_float(ppu.heading() as i32);
+        if c.buffs.rooted && [cx, cy, cz] != c.position[..3] {
+            c.position[3] = new_heading;
+            c.queue(OP_ClientUpdate, pod::to_vec(&c.make_spawn_update()));
+            return;
+        }
         // rewind point (for /rewind): stored on big moves
         let rx = (cx - c.rewind[0]) * (cx - c.rewind[0]);
         let ry = (cy - c.rewind[1]) * (cy - c.rewind[1]);

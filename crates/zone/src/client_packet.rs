@@ -152,6 +152,7 @@ impl Server {
             return true;
         }
         match op {
+            OP_CastSpell => self.handle_cast_spell(id, d).await,
             OP_AutoAttack => self.handle_auto_attack(id, d),
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
             OP_SpawnAppearance => self.handle_melee_appearance(id, d),
@@ -306,6 +307,7 @@ impl Server {
         hooks.character_loaded(self, id, cid, &mut pp).await;
         let (currency_loaded, binds_loaded) =
             db.load_character_tables(cid, &self.spells, &mut pp).await;
+        let buffs = crate::buffs::Buffs::load(&db, &self.spells, cid).await;
         let factions = crate::combat_data::character_factions(&db, cid).await;
         let (mk, mk_full) = db.mail_key(cid).await;
         let entitled = db.total_time_played(auth.accid).await;
@@ -383,8 +385,7 @@ impl Server {
             ldon_points_tak,
             ldon_points_available
         );
-        // AA, bot settings, buffs (LoadBuffs), key ring, group: not ported. The buff slots are the
-        // empty values the C++ writes for an invalid spell.
+        // AA, bot settings, key ring and group are not ported.
         if spell_records > 0 {
             let mut gems = pp.mem_spells;
             for g in gems.iter_mut().take(SPELL_GEM_COUNT) {
@@ -393,8 +394,8 @@ impl Server {
                 }
             }
             pp.mem_spells = gems;
-            clear_buffs(&mut pp);
         }
+        buffs.fill_profile(&mut pp);
         // no group: clear the group members in the PP
         for m in pp.groupMembers.iter_mut() {
             *m = [0; 64];
@@ -422,6 +423,7 @@ impl Server {
             .before_profile_send(self, id, &mut pp, &mut extra_aa)
             .await;
         let Some(c) = self.cl(id) else { return };
+        c.buffs = buffs;
         c.combat.hp = None;
         c.pp = pp;
         c.epp = epp;
@@ -431,6 +433,8 @@ impl Server {
         // OP_PlayerProfile
         let ppb = pod::to_vec(&*c.pp);
         c.queue(OP_PlayerProfile, ppb);
+        self.recalculate_buffs(id);
+        let Some(c) = self.cl(id) else { return };
         // pets, familiars: not ported
         // OP_ZoneEntry: our spawn, hp 1, NPC 0, z lifted by 6 (EQ19 units)
         let mut sze = c.fill_spawn_struct(true);
@@ -794,27 +798,12 @@ impl Client {
     }
 }
 
-/// The `else` branch of the buff loop in Client::Handle_Connect_OP_ZoneEntry (no buffs loaded).
-fn clear_buffs(pp: &mut crate::structs::emu::PlayerProfile_Struct) {
-    for b in pp.buffs.iter_mut() {
-        b.spellid = 0xFFFF_FFFF; // SPELLBOOK_UNKNOWN (common/spdat.h)
-        b.bard_modifier = 10;
-        b.effect_type = 0;
-        b.player_id = 0;
-        b.level = 0;
-        b.unknown003 = 0;
-        b.duration = 0;
-        b.counters = 0;
-        b.num_hits = 0;
-    }
-}
-
 #[cfg(test)]
 mod empty_buff_tests {
     #[test]
     fn empty_buff_slot_is_spellbook_unknown() {
         let mut pp: crate::structs::emu::PlayerProfile_Struct = crate::pod::zeroed();
-        super::clear_buffs(&mut pp);
+        crate::buffs::Buffs::default().fill_profile(&mut pp);
         assert!(
             pp.buffs
                 .iter()

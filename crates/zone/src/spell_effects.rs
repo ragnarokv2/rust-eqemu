@@ -1,0 +1,669 @@
+//! Ordinary spell application, buff bonuses, and six-second spell ticks.
+
+use eq_db_repos::tables::character_buffs::CharacterBuffs;
+use eq_formulas::{
+    Formulas, Mob, StatBonuses, Vanilla,
+    rng::EqRandom,
+    spells::{EffectArgs, ResistOptions, se},
+};
+use eq_rof2::{
+    ops::*,
+    pod,
+    structs::emu::{Action_Struct, Stun_Struct},
+};
+
+use crate::Server;
+use crate::buffs::Buff;
+use crate::combat::{FormulaRandom, mob_health};
+use crate::spell_data::SpellData;
+
+const ROOT: i32 = 99;
+const STUN: i32 = 21;
+const HEAL_OVER_TIME: i32 = 100;
+
+fn add_bonus(bonus: &mut StatBonuses, effect: i32, amount: i64) {
+    let value = amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+    let stat = match effect {
+        1 => &mut bonus.ac,
+        2 => &mut bonus.atk,
+        4 => &mut bonus.str,
+        5 => &mut bonus.dex,
+        6 => &mut bonus.agi,
+        7 => &mut bonus.sta,
+        8 => &mut bonus.int,
+        9 => &mut bonus.wis,
+        10 => &mut bonus.cha,
+        69 => {
+            bonus.hp = bonus.hp.saturating_add(amount);
+            return;
+        }
+        97 => {
+            bonus.mana = bonus.mana.saturating_add(amount);
+            return;
+        }
+        _ => return,
+    };
+    *stat = stat.saturating_add(value);
+}
+
+impl Server {
+    pub(crate) fn recalculate_buffs(&mut self, id: u16) {
+        let Some(mob) = self.spell_mob(id) else {
+            return;
+        };
+        let buffs = if let Some(c) = self.entity.clients.get(&id) {
+            &c.buffs
+        } else if let Some(n) = self.npcs.npcs.get(&id) {
+            &n.buffs
+        } else {
+            return;
+        };
+        let mut bonus = StatBonuses::default();
+        let mut mana_regen = 0i64;
+        let mut rooted = false;
+        let mut slow = 0i32;
+        let mut fast = 0i32;
+        if let Some(z) = self.zone.as_mut() {
+            let mut rng = FormulaRandom(z.spawns.random.as_mut());
+            for buff in buffs.slots.iter().flatten() {
+                let Some(entry) = self.spells.get(buff.row.spell_id) else {
+                    continue;
+                };
+                for (i, &effect) in entry.formula.effect_id.iter().enumerate() {
+                    if !matches!(effect, 1..=10 | 15 | 69 | 97 | ROOT) {
+                        continue;
+                    }
+                    let amount = crate::buffs::value(&mob, &entry.formula, i, buff, &mut rng);
+                    match effect {
+                        ROOT => rooted = true,
+                        3 => {
+                            let speed =
+                                amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+                            slow = slow.min(speed);
+                            fast = fast.max(speed);
+                        }
+                        15 => mana_regen = mana_regen.saturating_add(amount),
+                        _ => add_bonus(&mut bonus, effect, amount),
+                    }
+                }
+            }
+        }
+        let Some(buffs) = self.buffs_mut(id) else {
+            return;
+        };
+        buffs.stats = bonus;
+        buffs.mana_regen = mana_regen;
+        buffs.rooted = rooted;
+        buffs.speed = if slow < 0 { slow } else { fast };
+        if rooted && let Some(n) = self.npcs.npcs.get_mut(&id) {
+            crate::movement::stop_navigation(n);
+        }
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.buffs.fill_profile(&mut c.pp);
+        }
+    }
+
+    pub(crate) async fn land_spell(
+        &mut self,
+        caster: u16,
+        target: u16,
+        m: &Mob,
+        entry: &SpellData,
+    ) {
+        let Some(defender) = self.spell_mob(target) else {
+            return;
+        };
+        let s = &entry.formula;
+        if s.detrimental && self.entity.clients.get(&target).is_some_and(|c| c.gminvul) {
+            return;
+        }
+        let r = &self.rules.formula;
+        let mut rng = FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
+        let resist = if s.detrimental && caster != target && s.resist_type != 0 {
+            Vanilla.resist_spell(
+                &defender,
+                r,
+                s.resist_type as u8,
+                entry.id,
+                s,
+                Some(m),
+                None,
+                ResistOptions {
+                    is_root: s.effect_id.contains(&ROOT),
+                    ..Default::default()
+                },
+                &mut rng,
+            )
+        } else {
+            100.0
+        };
+        if s.detrimental && self.npcs.npcs.contains_key(&target) {
+            self.spell_hate(caster, target, i64::from(entry.extra_hate.max(0)) + 1, 0);
+        }
+        if resist <= 0.0 {
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message(13, "Your target resisted the spell.");
+            }
+            return;
+        }
+        let r = &self.rules.formula;
+        let duration = Vanilla.calc_buff_duration(r, entry.id, s, m, &defender, 0);
+        let duration = if duration > 0 {
+            Vanilla.act_spell_duration(m, entry.id, s, duration)
+        } else {
+            duration
+        };
+        let timed = duration != 0;
+        if timed {
+            let [x, y, z, _] = self.combat_body(target).map_or([0.0; 4], |body| body.pos);
+            let name = self
+                .entity
+                .clients
+                .get(&caster)
+                .map_or_else(String::new, |c| eq_db_repos::latin1_decode(&c.name));
+            let buff = Buff {
+                row: CharacterBuffs {
+                    spell_id: entry.id,
+                    caster_level: m.level,
+                    caster_name: name,
+                    ticsremaining: duration,
+                    persistent: u8::from(entry.persist_death),
+                    instrument_mod: 10,
+                    caston_x: x as i32,
+                    caston_y: y as i32,
+                    caston_z: z as i32,
+                    ..Default::default()
+                },
+                caster,
+            };
+            if !self.add_spell_buff(target, entry, buff) {
+                return;
+            }
+        }
+
+        let from = self.combat_body(caster);
+        if let Some(from) = from {
+            let mut action: Action_Struct = pod::zeroed();
+            action.target = target;
+            action.source = caster;
+            action.level = u16::from(m.level);
+            action.instrument_mod = 10;
+            action.hit_heading = from.pos[3];
+            action.r#type = 0xe7;
+            action.spell = entry.id;
+            action.spell_level = m.level;
+            action.effect_flag = if timed { 4 } else { 0 };
+            let area = self.combat_body(target).unwrap_or(from);
+            let squared_range = (self.rules.i("Range:SpellMessages") as f32).powi(2);
+            let packet = pod::bytes(&action);
+            for c in self.entity.clients.values_mut() {
+                let distance: f32 = c.position[..3]
+                    .iter()
+                    .zip(area.pos[..3].iter())
+                    .map(|(x, y)| (x - y).powi(2))
+                    .sum();
+                if c.id == caster || c.id == target || distance < squared_range {
+                    c.queue_connected(OP_Action, packet.to_vec());
+                }
+            }
+        }
+
+        for (i, &effect) in s.effect_id.iter().enumerate() {
+            if !matches!(effect, se::CURRENT_HP_ONCE | 358 | STUN)
+                && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
+            {
+                continue;
+            }
+            let amount = Vanilla.calc_spell_effect_value(
+                &defender,
+                &self.rules.formula,
+                entry.id,
+                s,
+                i as i32,
+                EffectArgs {
+                    caster_level: i32::from(m.level),
+                    instrument_mod: 10,
+                    caster: Some(m),
+                    buff_caster: None,
+                    ticsremaining: 0,
+                },
+                &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+            );
+            match effect {
+                se::CURRENT_HP | se::CURRENT_HP_ONCE => {
+                    let hp = if amount < 0 {
+                        (amount as f64 * f64::from(resist) * 0.01) as i64
+                    } else {
+                        amount
+                    };
+                    self.spell_hit_points(caster, target, hp, entry.id, false)
+                        .await;
+                }
+                se::CURRENT_MANA | 358 => self.change_spell_mana(target, amount),
+                STUN => self.spell_stun(target, amount, s.max_value[i], s.detrimental),
+                _ => {}
+            }
+        }
+    }
+
+    fn spell_hate(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
+        if caster == 0
+            || caster == target
+            || !self
+                .entity
+                .clients
+                .get(&caster)
+                .is_some_and(|c| c.in_zone() && !c.combat.dead)
+        {
+            return;
+        }
+        let Some(n) = self.npcs.npcs.get_mut(&target) else {
+            return;
+        };
+        let (abilities, _) = crate::combat_data::abilities(&n.npc_type.special_abilities);
+        if abilities[24] != 0 || abilities[49] != 0 {
+            return;
+        }
+        let initial = if n.combat.hate.contains(caster) {
+            0
+        } else {
+            i64::from(self.rules.i("Aggro:InitialAggroBonus"))
+        };
+        n.combat
+            .hate
+            .add(caster, hate + initial, damage.min(n.current_hp));
+    }
+
+    async fn spell_hit_points(
+        &mut self,
+        caster: u16,
+        target: u16,
+        amount: i64,
+        spell: u16,
+        tick: bool,
+    ) {
+        if amount < 0 {
+            let damage = amount.saturating_neg();
+            self.spell_hate(caster, target, damage, damage);
+            self.apply_spell_damage(caster, target, damage, spell, tick)
+                .await;
+            if !tick {
+                self.break_root_from_damage(caster, target, spell);
+            }
+        } else if amount > 0 {
+            let Some(m) = self.spell_mob(target) else {
+                return;
+            };
+            let max = if m.is_client {
+                Vanilla
+                    .calc_max_hp(&m, &self.rules.formula, &self.combat_data.base)
+                    .max
+            } else {
+                self.npcs.npcs[&target].max_hp
+            };
+            if let Some(c) = self.entity.clients.get_mut(&target) {
+                let hp = c
+                    .combat_hp()
+                    .saturating_add(amount)
+                    .min(max.max(c.combat_hp()));
+                c.set_combat_hp(hp);
+                let packet = crate::structs::emu::SpawnHPUpdate_Struct {
+                    cur_hp: hp.saturating_sub(m.itembonuses.hp) as u32,
+                    max_hp: (max - m.itembonuses.hp) as i32,
+                    spawn_id: target as i16,
+                };
+                c.queue(OP_HPUpdate, crate::pod::to_vec(&packet));
+            } else if let Some(n) = self.npcs.npcs.get_mut(&target) {
+                n.current_hp = n.current_hp.saturating_add(amount).min(max);
+            }
+            let hp = self
+                .entity
+                .clients
+                .get(&target)
+                .map(|c| c.combat_hp())
+                .or_else(|| self.npcs.npcs.get(&target).map(|n| n.current_hp))
+                .unwrap_or(0);
+            let packet = mob_health(target, hp, max);
+            for c in self
+                .entity
+                .clients
+                .values_mut()
+                .filter(|c| c.combat.target == Some(target))
+            {
+                c.queue_connected(OP_MobHealth, packet.clone());
+            }
+        }
+    }
+
+    fn break_root_from_damage(&mut self, caster: u16, target: u16, spell: u16) {
+        let Some((from, to)) = self.spell_mob(caster).zip(self.spell_mob(target)) else {
+            return;
+        };
+        let Some(buffs) = self.buffs_mut(target).filter(|b| b.rooted) else {
+            return;
+        };
+        let spell_ids: Vec<_> = buffs
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, buff)| buff.as_ref().map(|b| (slot, b.row.spell_id)))
+            .collect();
+        let Some((slot, root)) = spell_ids.into_iter().find_map(|(slot, id)| {
+            let root = self.spells.get(id)?;
+            root.formula
+                .effect_id
+                .contains(&ROOT)
+                .then_some((slot, root))
+        }) else {
+            return;
+        };
+        if !root.formula.detrimental || root.id == spell {
+            return;
+        }
+        let scale = match i32::from(from.level) - i32::from(to.level) {
+            2 => 80,
+            3..=20 => 60,
+            22.. => 20,
+            _ => 100,
+        };
+        let chance = (self.rules.i("Spells:RootBreakFromSpells") * scale / 100).max(1);
+        if FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()).roll(chance) {
+            self.fade_spell_buff(target, slot);
+        }
+    }
+
+    fn spell_stun(&mut self, id: u16, duration: i64, max_level: i32, detrimental: bool) {
+        let Some(mob) = self.spell_mob(id) else {
+            return;
+        };
+        let max_level = if max_level == 0 {
+            self.rules.i("Spells:BaseImmunityLevel")
+        } else {
+            max_level
+        };
+        if detrimental && (mob.special[15] != 0 || i32::from(mob.level) > max_level) {
+            return;
+        }
+        let duration = duration.clamp(0, i64::from(i32::MAX)) as i32;
+        if duration == 0 {
+            return;
+        }
+        self.interrupt_active_spell(id);
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.combat.stun.start(duration);
+            let mut packet: Stun_Struct = pod::zeroed();
+            packet.duration = duration as u32;
+            c.queue(OP_Stun, pod::bytes(&packet).to_vec());
+        } else if let Some(n) = self.npcs.npcs.get_mut(&id) {
+            n.combat.stun.start(duration);
+            crate::movement::stop_navigation(n);
+        }
+    }
+
+    fn change_spell_mana(&mut self, id: u16, delta: i64) {
+        let Some(mob) = self.spell_mob(id).filter(|m| m.is_client) else {
+            return;
+        };
+        let max = Vanilla
+            .calc_max_mana(&mob, &self.rules.formula, &self.combat_data.base)
+            .max
+            .max(0);
+        let c = self.entity.clients.get_mut(&id).unwrap();
+        let previous = c.pp.mana;
+        c.pp.mana = i64::from(previous)
+            .saturating_add(delta)
+            .clamp(0, max.max(i64::from(previous))) as u32;
+        if c.pp.mana != previous {
+            self.send_spell_mana(id, 0, -1, true);
+        }
+    }
+
+    pub(crate) async fn process_spell_ticks(&mut self) {
+        let ids: Vec<_> = self
+            .entity
+            .clients
+            .values_mut()
+            .filter(|c| c.in_zone() && !c.combat.dead && !c.zoning)
+            .filter_map(|c| c.buffs.tick.check().then_some(c.id))
+            .chain(
+                self.npcs
+                    .npcs
+                    .values_mut()
+                    .filter(|n| !n.p_depop)
+                    .filter_map(|n| {
+                        (!n.buffs.slots.is_empty() && n.buffs.tick.check()).then_some(n.id)
+                    }),
+            )
+            .collect();
+        for id in ids {
+            let Some(buffs) = self.buffs_mut(id) else {
+                continue;
+            };
+            let slots: Vec<_> = buffs
+                .slots
+                .iter()
+                .enumerate()
+                .filter_map(|(slot, b)| b.clone().map(|b| (slot, b)))
+                .collect();
+            for (slot, buff) in slots {
+                let Some(entry) = self.spells.get(buff.row.spell_id).cloned() else {
+                    continue;
+                };
+                let Some(target) = self.spell_mob(id) else {
+                    break;
+                };
+                let caster = self.spell_mob(buff.caster);
+                for (i, &effect) in entry.formula.effect_id.iter().enumerate() {
+                    if effect == ROOT {
+                        let mut rng =
+                            FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
+                        if rng.roll(self.rules.i("Spells:RootBreakCheckChance"))
+                            && Vanilla.resist_spell(
+                                &target,
+                                &self.rules.formula,
+                                entry.formula.resist_type as u8,
+                                entry.id,
+                                &entry.formula,
+                                caster.as_ref(),
+                                None,
+                                ResistOptions {
+                                    is_root: true,
+                                    ..Default::default()
+                                },
+                                &mut rng,
+                            ) < 100.0
+                        {
+                            self.fade_spell_buff(id, slot);
+                            break;
+                        }
+                    }
+                    if !matches!(effect, se::CURRENT_HP | HEAL_OVER_TIME) {
+                        continue;
+                    }
+                    let amount = Vanilla.calc_spell_effect_value(
+                        &target,
+                        &self.rules.formula,
+                        entry.id,
+                        &entry.formula,
+                        i as i32,
+                        EffectArgs {
+                            caster_level: i32::from(buff.row.caster_level),
+                            instrument_mod: buff.row.instrument_mod as u32,
+                            caster: caster.as_ref(),
+                            buff_caster: caster.as_ref(),
+                            ticsremaining: buff.row.ticsremaining,
+                        },
+                        &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+                    );
+                    if (effect == se::CURRENT_HP && (amount > 0 || caster.is_some()))
+                        || (effect == HEAL_OVER_TIME && amount > 0)
+                    {
+                        self.spell_hit_points(buff.caster, id, amount, entry.id, true)
+                            .await;
+                    }
+                    if self.spell_mob(id).is_none() {
+                        break;
+                    }
+                }
+                let suspended = self
+                    .zone
+                    .as_ref()
+                    .is_some_and(|z| z.newzone_data.suspend_buffs != 0);
+                if matches!(entry.formula.buff_duration_formula, 50 | 51)
+                    || buff.row.ticsremaining == -1000
+                    || (suspended && entry.suspendable)
+                {
+                    continue;
+                }
+                if let Some(buffs) = self.buffs_mut(id)
+                    && let Some(b) = buffs.slots.get_mut(slot).and_then(Option::as_mut)
+                {
+                    b.row.ticsremaining -= 1;
+                    let expired = b.row.ticsremaining < 0;
+                    buffs.mark_dirty();
+                    if expired {
+                        self.fade_spell_buff(id, slot);
+                    }
+                }
+            }
+            if let Some(c) = self.entity.clients.get_mut(&id).filter(|c| !c.combat.dead) {
+                c.buffs.fill_profile(&mut c.pp);
+                let old = self.rules.b("Character:OldMinMana");
+                let skill = c.pp.skills[31];
+                let mut regen = 0;
+                if c.pp.hunger_level > 0 && c.pp.thirst_level > 0 {
+                    if c.combat.sitting {
+                        if c.class_ != 8 && skill > 0 {
+                            regen = 1 + i64::from(skill > 1) + i64::from(skill / 15);
+                        }
+                        if old {
+                            regen = regen.max(2);
+                        }
+                    } else if old {
+                        regen = 1;
+                    }
+                }
+                regen += i64::from(c.level > 61) + i64::from(c.level > 63);
+                let amount = (regen + c.buffs.mana_regen)
+                    * i64::from(self.rules.i("Character:ManaRegenMultiplier"))
+                    / 100;
+                if amount != 0 {
+                    self.change_spell_mana(id, amount);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+    use eq_db_repos::tables::spells_new::SpellsNew;
+    use std::sync::Arc;
+
+    fn spell(id: u16, effect: i32, value: i32, duration: u32, detrimental: bool) -> SpellData {
+        let mut spell = SpellData::from_row(SpellsNew::default(), id);
+        spell.formula.effect_id = [254; 12];
+        spell.formula.effect_id[0] = effect;
+        spell.formula.formula[0] = 100;
+        spell.formula.base_value[0] = value;
+        spell.formula.buff_duration_formula = if duration > 0 { 3 } else { 0 };
+        spell.formula.buff_duration = duration;
+        spell.formula.detrimental = detrimental;
+        spell.formula.resist_type = 0;
+        spell
+    }
+
+    fn zone_fixture() -> (Server, u16, u16) {
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.rules.set("Spells:RootBreakCheckChance", "0");
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 6;
+        c.level = 10;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.pp.cur_hp = 20;
+        c.pp.mana = 50;
+        let caster = s.entity.add_client(c);
+        let npc = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [1.0; 4],
+            None,
+        ));
+        (s, caster, npc)
+    }
+
+    #[tokio::test]
+    async fn dot_credits_hate_and_damage_through_the_zero_tick() {
+        let (mut s, caster, npc) = zone_fixture();
+        let dot = spell(100, se::CURRENT_HP, -7, 1, true);
+        s.spells.insert_for_test(dot.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &dot).await;
+        assert!(s.npcs.npcs[&npc].combat.hate.contains(caster));
+        assert_eq!(s.npcs.npcs[&npc].current_hp, 100);
+        for (time, hp, ticks) in [(6001, 93, Some(0)), (12002, 86, None)] {
+            crate::timer::set_for_test(time);
+            s.process_spell_ticks().await;
+            let n = &s.npcs.npcs[&npc];
+            assert_eq!(n.current_hp, hp);
+            assert_eq!(
+                n.buffs.slots[0].as_ref().map(|b| b.row.ticsremaining),
+                ticks
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn buffs_apply_hp_mana_stats_root_snare_and_stun() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let mut bonus = spell(100, 69, 50, 1, false);
+        bonus.formula.effect_id[1..4].copy_from_slice(&[97, 4, 15]);
+        bonus.formula.formula[1..4].fill(100);
+        bonus.formula.base_value[1..4].copy_from_slice(&[60, 7, 3]);
+        s.spells.insert_for_test(bonus.clone());
+        s.land_spell(caster, caster, &mob, &bonus).await;
+        let b = &s.entity.clients[&caster].buffs;
+        assert_eq!(
+            (b.stats.hp, b.stats.mana, b.stats.str, b.mana_regen),
+            (50, 60, 7, 3)
+        );
+        let root = spell(101, ROOT, 0, 1, true);
+        let snare = spell(102, 3, -35, 1, true);
+        for entry in [&root, &snare] {
+            s.spells.insert_for_test(entry.clone());
+            s.land_spell(caster, npc, &mob, entry).await;
+        }
+        assert!(s.npcs.npcs[&npc].buffs.rooted);
+        assert_eq!(s.npcs.npcs[&npc].buffs.speed, -35);
+        s.fade_spell_buff(npc, 0);
+        assert!(!s.npcs.npcs[&npc].buffs.rooted);
+        assert_eq!(s.npcs.npcs[&npc].buffs.speed, -35);
+        let mut stun = spell(103, STUN, 3000, 0, true);
+        stun.formula.max_value[0] = 9;
+        s.land_spell(caster, npc, &mob, &stun).await;
+        assert!(!s.npcs.npcs.get_mut(&npc).unwrap().combat.stun.active());
+        stun.formula.max_value[0] = 10;
+        s.land_spell(caster, npc, &mob, &stun).await;
+        assert!(s.npcs.npcs.get_mut(&npc).unwrap().combat.stun.active());
+    }
+}

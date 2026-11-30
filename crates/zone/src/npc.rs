@@ -255,6 +255,7 @@ pub struct Npc {
     pub mv: Movement,
     pub ai_think_timer: Timer,
     pub combat: crate::combat::NpcCombat,
+    pub buffs: crate::buffs::Buffs,
     pub ai_movement_timer: Timer,
     pub ai_walking_timer: Timer,
     pub time_until_can_move: u32,
@@ -379,6 +380,7 @@ impl Npc {
             // Mob::AI_Start: think 50 ms (triggered), walking 0 (disabled), movement 100 ms
             ai_think_timer: Timer::new(50),
             combat: crate::combat::NpcCombat::default(),
+            buffs: crate::buffs::Buffs::default(),
             ai_movement_timer: Timer::new(100),
             ai_walking_timer: Timer::new(0),
             time_until_can_move: 0,

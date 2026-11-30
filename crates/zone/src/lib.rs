@@ -7,6 +7,7 @@
 //! one task, like the C++ event loop: the 32 ms process timer, the world and queryserv links and
 //! the client UDP socket are polled by one `select!`.
 
+pub mod buffs;
 pub mod chat;
 pub mod client;
 pub mod client_packet;
@@ -41,6 +42,9 @@ pub mod npc_hooks;
 pub mod npc_types;
 #[cfg(test)]
 mod oracle_tests;
+pub mod spell_data;
+pub mod spell_effects;
+pub mod spells;
 #[rustfmt::skip]
 pub mod race_heights;
 pub mod pod;
@@ -66,6 +70,8 @@ pub mod zoning;
 
 #[cfg(test)]
 mod itest_combat;
+#[cfg(test)]
+mod itest_spells;
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -310,8 +316,10 @@ impl Server {
             // entity_list.Process (CheckSpawnQueue), then MobProcess: clients, then NPCs
             self.update_frame_time();
             self.check_spawn_queue();
+            self.process_client_spells().await;
             self.process_clients().await;
             self.npc_process_all().await;
+            self.process_spell_ticks().await;
             self.process_corpses();
             if !self.zone_process().await {
                 self.zone_shutdown(false).await;

@@ -9,7 +9,7 @@ use eq_rof2::ops::*;
 
 use crate::Server;
 use crate::client::ZoneMode;
-use crate::combat::{Body, client_mob, damage_type, mob_health, npc_mob};
+use crate::combat::{client_mob, damage_type, mob_health, npc_mob};
 use crate::npc::Npc;
 use crate::pod;
 use crate::structs::emu::{
@@ -23,14 +23,20 @@ pub struct NpcCorpse {
     decay: Timer,
 }
 
-fn death_packet(target: u16, source: u16, bind: u32, hit: &DamageHitInfo) -> Vec<u8> {
+fn death_packet(
+    target: u16,
+    source: u16,
+    bind: u32,
+    hit: &DamageHitInfo,
+    spell: Option<u16>,
+) -> Vec<u8> {
     [
         u32::from(target),
         u32::from(source),
         u32::from(target),
         bind,
-        u32::MAX,
-        u32::from(damage_type(hit.skill)),
+        spell.map_or(u32::MAX, u32::from),
+        spell.map_or(u32::from(damage_type(hit.skill)), |_| 0xe7),
         hit.damage_done as u32,
         0,
     ]
@@ -65,18 +71,55 @@ impl Server {
         target: u16,
         hit: &DamageHitInfo,
     ) {
-        let from = self
-            .entity
-            .clients
-            .get(&source)
-            .map(Body::from)
-            .or_else(|| self.npcs.npcs.get(&source).map(Body::from));
-        let Some(from) = from else { return };
+        self.apply_damage(source, target, hit, None).await;
+    }
+
+    pub(crate) async fn apply_spell_damage(
+        &mut self,
+        source: u16,
+        target: u16,
+        amount: i64,
+        spell: u16,
+        tick: bool,
+    ) {
+        self.apply_damage(
+            source,
+            target,
+            &DamageHitInfo {
+                damage_done: amount,
+                ..Default::default()
+            },
+            Some((spell, tick)),
+        )
+        .await;
+    }
+
+    async fn apply_damage(
+        &mut self,
+        source: u16,
+        target: u16,
+        hit: &DamageHitInfo,
+        spell: Option<(u16, bool)>,
+    ) {
+        let Some(to) = self.combat_body(target) else {
+            return;
+        };
+        let from = match self.combat_body(source) {
+            Some(from) => from,
+            None if spell.is_some() => to,
+            None => return,
+        };
+        let source = if self.combat_body(source).is_some() {
+            source
+        } else {
+            0
+        };
+        let death_spell = spell.map(|(spell, _)| spell);
         if let Some(n) = self.npcs.npcs.get_mut(&target) {
             let previous = mob_health(target, n.current_hp, n.max_hp);
             n.current_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
             if n.current_hp <= 0 {
-                self.npc_death(target, source, hit).await;
+                self.npc_death(target, source, hit, death_spell).await;
                 return;
             }
             let packet = mob_health(target, n.current_hp, n.max_hp);
@@ -91,11 +134,18 @@ impl Server {
                 }
             }
         } else if let Some(c) = self.entity.clients.get_mut(&target) {
+            if c.combat.dead || (c.gminvul && hit.damage_done > 0) {
+                return;
+            }
+            if hit.damage_done > 0 && spell.is_none() {
+                c.casting.hit();
+            }
             let previous = c.combat_hp();
             let current = previous.saturating_sub(hit.damage_done.max(0));
             c.set_combat_hp(current);
             if current <= -11 && hit.damage_done > 0 {
-                self.client_melee_death(target, source, hit).await;
+                self.client_melee_death(target, source, hit, death_spell)
+                    .await;
                 return;
             }
             if current != previous {
@@ -120,16 +170,43 @@ impl Server {
                 }
             }
         }
-        self.send_melee_damage(source, target, hit, from);
+        if let Some((spell, tick)) = spell {
+            if !tick {
+                let packet = eq_rof2::structs::emu::CombatDamage_Struct {
+                    target,
+                    source,
+                    r#type: 0xe7,
+                    spellid: spell,
+                    damage: hit.damage_done as u32,
+                    force: 0.0,
+                    hit_heading: from.pos[3],
+                    hit_pitch: 0.0,
+                    special: 0,
+                };
+                self.queue_melee_near(to, source, target, OP_Damage, eq_rof2::pod::bytes(&packet));
+            }
+        } else {
+            self.send_melee_damage(source, target, hit, from);
+        }
     }
 
-    async fn npc_death(&mut self, target: u16, source: u16, hit: &DamageHitInfo) {
+    async fn npc_death(
+        &mut self,
+        target: u16,
+        source: u16,
+        hit: &DamageHitInfo,
+        spell: Option<u16>,
+    ) {
         let Some(n) = self.take_npc(target) else {
             return;
         };
         let credited = n.combat.hate.damage_top();
-        self.entity
-            .queue_clients(None, false, OP_Death, &death_packet(target, source, 0, hit));
+        self.entity.queue_clients(
+            None,
+            false,
+            OP_Death,
+            &death_packet(target, source, 0, hit, spell),
+        );
 
         if let Some(z) = self.zone.as_mut()
             && let Some(spawn) = z
@@ -221,7 +298,13 @@ impl Server {
         }
     }
 
-    async fn client_melee_death(&mut self, target: u16, source: u16, hit: &DamageHitInfo) {
+    async fn client_melee_death(
+        &mut self,
+        target: u16,
+        source: u16,
+        hit: &DamageHitInfo,
+        spell: Option<u16>,
+    ) {
         let Some(c) = self
             .entity
             .clients
@@ -276,7 +359,7 @@ impl Server {
                 None,
                 false,
                 OP_Death,
-                &death_packet(target, source, bind.zone_id, hit),
+                &death_packet(target, source, bind.zone_id, hit, spell),
             );
             self.entity
                 .clients
@@ -288,8 +371,23 @@ impl Server {
                 None,
                 false,
                 OP_Death,
-                &death_packet(target, source, bind.zone_id, hit),
+                &death_packet(target, source, bind.zone_id, hit, spell),
             );
+        }
+        self.interrupt_active_spell(target);
+        let slots: Vec<_> = self.entity.clients[&target]
+            .buffs
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, buff)| {
+                buff.as_ref()
+                    .filter(|b| b.row.persistent == 0)
+                    .map(|_| slot)
+            })
+            .collect();
+        for slot in slots {
+            self.fade_spell_buff(target, slot);
         }
         self.clear_combat_target(target);
         self.client_save(target, 0).await;
@@ -398,7 +496,7 @@ mod tests {
             damage_done: 17,
             ..Default::default()
         };
-        let packet = death_packet(32, 55, 2, &hit);
+        let packet = death_packet(32, 55, 2, &hit, None);
         let (fields, remainder) = packet.as_chunks::<4>();
         assert!(remainder.is_empty());
         let fields: Vec<_> = fields.iter().copied().map(u32::from_le_bytes).collect();

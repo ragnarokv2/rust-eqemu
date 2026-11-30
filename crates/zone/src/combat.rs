@@ -53,22 +53,22 @@ pub struct ClientCombat {
     aggro_scan: Option<Timer>,
     same_delay_wield: u8,
     timers: AttackTimers,
-    stun: TimerState,
+    pub(crate) stun: TimerState,
     pub factions: HashMap<i32, i32>,
 }
 
 #[derive(Default)]
-struct TimerState(Option<Timer>);
+pub(crate) struct TimerState(Option<Timer>);
 
 impl TimerState {
-    fn active(&mut self) -> bool {
+    pub(crate) fn active(&mut self) -> bool {
         if self.0.as_mut().is_some_and(Timer::check) {
             self.0 = None;
         }
         self.0.is_some()
     }
 
-    fn start(&mut self, ms: i32) {
+    pub(crate) fn start(&mut self, ms: i32) {
         if ms > 0 {
             self.0 = Some(Timer::new(ms as u32));
         }
@@ -80,7 +80,7 @@ pub struct NpcCombat {
     pub hate: HateList,
     pub target: Option<u16>,
     timers: AttackTimers,
-    stun: TimerState,
+    pub(crate) stun: TimerState,
 }
 
 pub struct FormulaRandom<'a>(pub &'a mut dyn ZoneRandom);
@@ -227,6 +227,8 @@ pub(crate) fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         gm: pp.gm,
         exp: pp.exp,
         current_hp: c.combat_hp(),
+        current_mana: i64::from(pp.mana),
+        spellbonuses: c.buffs.stats.clone(),
         per_aa: c.epp.perAA.min(100),
         char_id: c.character_id,
         pp: PpStats {
@@ -281,6 +283,8 @@ pub(crate) fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     m.dex = Vanilla.calc_dex(&m, r);
     m.agi = Vanilla.calc_agi(&m, r);
     m.cha = Vanilla.calc_cha(&m, r);
+    m.int = Vanilla.calc_int(&m, r);
+    m.wis = Vanilla.calc_wis(&m, r);
     let hp = Vanilla.calc_max_hp(&m, r, &db.base).max.max(1);
     m.hp_ratio = m.current_hp as f32 * 100.0 / hp as f32;
     m.mitigation_ac = Vanilla.ac_sum(&m, r, false);
@@ -292,6 +296,7 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     let (special, special_param) = abilities(&n.npc_type.special_abilities);
     let mut m = Mob {
         is_npc: true,
+        spellbonuses: n.buffs.stats.clone(),
         ai_controlled: true,
         level: n.level,
         class: n.class_,
@@ -306,6 +311,13 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         ac: t.ac,
         accuracy_rating: t.accuracy,
         avoidance_rating: t.avoidance,
+        mr: t.resists[0],
+        fr: t.resists[1],
+        cr: t.resists[2],
+        pr: t.resists[3],
+        dr: t.resists[4],
+        corrup: t.resists[5],
+        phr: t.resists[6],
         heroic_strikethrough: t.heroic_strikethrough,
         special,
         special_param,
@@ -585,6 +597,7 @@ impl Server {
         let Some(target) = c.combat.target.filter(|_| {
             c.in_zone()
                 && c.combat.auto_attack
+                && !c.casting.is_casting()
                 && !c.combat.dead
                 && c.combat_hp() >= 0
                 && !c.combat.stun.active()
@@ -824,7 +837,7 @@ impl Server {
         }
     }
 
-    fn combat_body(&self, id: u16) -> Option<Body> {
+    pub(crate) fn combat_body(&self, id: u16) -> Option<Body> {
         self.entity
             .clients
             .get(&id)
@@ -1072,11 +1085,14 @@ impl Server {
 
     pub(crate) fn clear_combat_target(&mut self, id: u16) {
         for c in self.entity.clients.values_mut() {
+            c.casting.detach_target(id);
+            c.buffs.detach_caster(id);
             if c.combat.target == Some(id) {
                 c.combat.target = None;
             }
         }
         for n in self.npcs.npcs.values_mut() {
+            n.buffs.detach_caster(id);
             n.combat.hate.remove(id);
             if n.combat.target == Some(id) {
                 n.combat.target = None;

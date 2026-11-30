@@ -158,6 +158,8 @@ pub struct Client {
     /// m_last_position_before_bulk_update and m_client_bulk_npc_pos_update_timer (60 s)
     pub last_bulk_position: [f32; 4],
     pub combat: crate::combat::ClientCombat,
+    pub casting: crate::spells::CastingState,
+    pub buffs: crate::buffs::Buffs,
     pub bulk_npc_pos_update_timer: Timer,
 }
 
@@ -252,6 +254,8 @@ impl Client {
             last_seen_mob_position: std::collections::HashMap::new(),
             last_bulk_position: [0.0; 4],
             combat: crate::combat::ClientCombat::default(),
+            casting: crate::spells::CastingState::default(),
+            buffs: crate::buffs::Buffs::default(),
             bulk_npc_pos_update_timer: Timer::new(60 * 1000),
         };
         c.linkdead_timer.disable();

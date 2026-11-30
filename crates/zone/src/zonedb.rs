@@ -38,50 +38,7 @@ pub const BANDOLIERS_SIZE: usize = 20;
 pub const BANDOLIER_ITEM_COUNT: usize = 4;
 pub const POTION_BELT_SIZE: usize = 5;
 
-/// IsValidSpell: SPDAT_RECORDS and which ids have a player_1 (the spells shared memory's data).
-/// shortcut: read from spells_new instead of the spells shared memory file (the file is built
-/// from that table); upgrade when the zone maps shared memory for items/spells.
-#[derive(Default, Clone)]
-pub struct Spells {
-    pub records: u32,
-    pub valid: Vec<bool>,
-}
-
-impl Spells {
-    pub async fn load(db: &Db) -> Spells {
-        let max = db
-            .raw(&format!("SELECT MAX(id) FROM {}", db.t("spells_new")))
-            .await;
-        let records = max
-            .first()
-            .and_then(|r| cell(r, 0))
-            .map_or(0, |v| strings::to_unsigned_int(&v).wrapping_add(1));
-        let rows = db
-            .raw(&format!(
-                "SELECT id FROM {} WHERE player_1 IS NOT NULL AND player_1 <> ''",
-                db.t("spells_new")
-            ))
-            .await;
-        let mut valid = vec![false; records as usize];
-        for r in rows {
-            let id = cell(&r, 0).map_or(0, |v| strings::to_unsigned_int(&v)) as usize;
-            if let Some(v) = valid.get_mut(id) {
-                *v = true;
-            }
-        }
-        log!(Info, "Loaded [{records}] spell records");
-        Spells { records, valid }
-    }
-
-    /// IsValidSpell
-    pub fn is_valid(&self, id: u32) -> bool {
-        self.records > 0
-            && id >= 2
-            && id != u32::MAX
-            && id < self.records
-            && self.valid.get(id as usize).copied().unwrap_or(false)
-    }
-}
+pub use crate::spell_data::Spells;
 
 fn set_name(dst: &mut [i8], s: &str) {
     strcpy(dst, &latin1_encode(s));

@@ -1014,6 +1014,12 @@ impl Server {
                 let Some(n) = self.npcs.npcs.get_mut(&id) else {
                     continue;
                 };
+                if !n.p_depop && n.combat.stun.active() {
+                    if n.moving {
+                        movement::stop_navigation(n);
+                    }
+                    continue;
+                }
                 if let Some(target) = n.combat.target.and_then(|id| self.entity.clients.get(&id)) {
                     let from = crate::combat::Body::from(&*n);
                     let to = crate::combat::Body::from(target);
@@ -1021,6 +1027,12 @@ impl Server {
                         || movement::check_los_fn(
                             ctx.map, n, to.pos[0], to.pos[1], to.pos[2], to.size,
                         );
+                    if n.buffs.rooted {
+                        if n.moving {
+                            movement::stop_navigation(n);
+                        }
+                        continue;
+                    }
                     if crate::combat::in_range(from, to, self.rules.r("Combat:HitBoxMod"), los) {
                         if n.moving {
                             movement::stop_navigation(n);
@@ -1410,7 +1422,13 @@ fn npc_process(
     if n.p_depop {
         return false;
     }
-    // hp/mana regen ticks, buffs, emotes, enrage, signals, swarm timers: not ported
+    if n.buffs.rooted {
+        if n.moving {
+            movement::stop_navigation(n);
+        }
+        return true;
+    }
+    // hp/mana regen ticks, emotes, enrage, signals, swarm timers: not ported
     if let Some(o) = movement::ai_process(ctx, n, rng, appearance) {
         outcomes.push((n.id, Some(o)));
     }

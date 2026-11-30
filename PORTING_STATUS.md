@@ -11,7 +11,7 @@ live tests compare against a C++ build of it.
 | Component | C++ size | State |
 |---|---|---|
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
-| zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat, items and inventory (load, move, stack, bank, destroy, summon, save), NPCs (spawning, respawn, idle movement) and ordinary melee with solo kill XP. Spells, quests, trading, merchants and loot are pending. Includes the Perl (30k) and Lua (41k) quest engines. |
+| zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat, items and inventory (load, move, stack, bank, destroy, summon, save), NPCs (spawning, respawn, idle movement), ordinary melee with solo kill XP, and an initial client spell and buff slice. Quests, trading, merchants and loot are pending. Includes the Perl (30k) and Lua (41k) quest engines. |
 | Perl quest engine | 30k lines + 4,106 quest files | No good Rust embedding: Perl quests need converting to Lua, or a C bridge. |
 | Lua quest engine | 41k lines + 3,997 quest files | First slice in `crates/eq-quest-lua` (below): script discovery and load order, say/spawn/death/enter_zone/timer events, encounters, a small Mob/Client/NPC binding surface; not wired into the zone yet. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
@@ -705,7 +705,7 @@ Least certain with a real client:
 ### zone NPCs and spawning (`crates/zone`: spawn2.rs, spawngroup.rs, npc_types.rs, npc.rs, movement.rs, zone_npcs.rs) - live-tested 2026-11-29
 - Live-tested 2026-11-29 (UAT suite zonenpcs, 15/15; results `C:\eqdev\uat\results\20261129_215907_zonenpcs.json`): rust-zone with NPCs and real inventory in qeynos2: 177 NPC spawns, latin1 names, targeting, client currency/equipment/inventory = DB, camp, DB currency and 275 inventory rows unchanged, zone saved, re-entry. No crashes; only unhandled RoF2 opcodes were logged (such as OP_FloatListThing).
 Ported from **vanilla upstream EQEmu** (github.com/EQEmu/EQEmu main 1d9cb5c, 2026-11-17); a fork's
-differences go through `NpcHooks` (below). Combat coverage is in the next section. Spells, loot and quests are pending.
+differences go through `NpcHooks` (below). Combat and client spell coverage are below. NPC spell AI, loot and quests are pending.
 What each C++ function became:
 
 - **zone/zone.cpp**: in `Init`, after the zone cfg: the map, water map and pathfinder for
@@ -901,6 +901,33 @@ invulnerability, AA point conversion, and XP crossing a level threshold with the
 uses only `zz_<pid>_` tables for writes. It starts auto-attack on a neutral NPC, asserts positive
 `OP_Damage` from that NPC and decreasing client HP, then verifies the kill and corpse packets,
 `OP_ExpUpdate`, saved XP, and the respawn timer. Live UAT and a C++ combat oracle are pending.
+
+### Zone spells, first slice (`crates/zone`)
+
+Ported from upstream EQEmu 1d9cb5c. The slice covers ordinary memorized RoF2 spells
+cast by clients on themselves, other clients for beneficial spells, and ordinary NPCs for
+detrimental spells. Zone startup reads `spells_new`, the source of the shared-memory file.
+
+| C++ source | Rust coverage |
+|---|---|
+| `client_packet.cpp` — `Handle_OP_CastSpell`; `spells.cpp` — `CastSpell`, `DoCastSpell`, `CheckFizzle`, `SpellProcess`, `CastedSpellFinished`, `InterruptSpell` | Memorized gem and class/level checks, mana and single-stack reagents, fizzle, cast and in-zone recovery/recast timers, channeling checks for movement and incoming melee damage, and `OP_BeginCast` / `OP_InterruptCast`. Uses the existing spell cost, cast time and specialization formulas. Bard songs, item/AA casting, casting skill gains, special reagents, persistent recast timers, and extra gem AA are deferred. |
+| `spells.cpp` — `SpellFinished`, `DetermineSpellTargets`, `SpellOnTarget`; `entity.cpp` — `AESpell` | Self, single, PB AE and targeted AE using range and line of sight with ordinary PvE eligibility. Uses formula resistance and partial direct damage. Group, directional and special targets, AE target caps and filtering, PvP, detailed spell hate, reflect, immunities outside the supported effects, combat and quest hooks, and full spell messages are deferred. |
+| `spell_effects.cpp` — `SpellEffect`; `attack.cpp` — `CommonDamage` | `OP_Action`, direct damage via `OP_Damage`, healing and HP updates, NPC spell hate and damage credit, and the existing spell-aware combat death path. Supports current HP and mana, one-time HP/mana changes, and basic stun. Focus, spell/HoT/DoT criticals, cast restrictions per effect, damage shields, runes, and other effects are deferred. |
+| `spells.cpp` — `AddBuff`, `CheckStackConflict`; `bonuses.cpp` — `ApplySpellsBonuses` | Level-based client long slots, RoF2 short slots, NPC long slots, same-spell refresh, same-position effect strength, independent ordinary NPC DoTs, and basic overwrite/block commands. Aggregates HP, mana, AC, ATK, primary stats and mana regen; root and movement speed feed movement. AA/item or spell slot increases, discipline slots, blocked buff lists and special stacking exceptions are deferred. |
+| `spell_effects.cpp` — `BuffProcess`, `DoBuffTic`, `BuffFadeBySlot`; `attack.cpp` — `TryRootFadeByDamage` | Six-second HoT and DoT ticks, basic root-break rolls, suspended durations where supported, death fading for nonpersistent buffs, and RoF2 `OP_Buff` add and fade. Uses the existing duration and effect value formulas. Special fade triggers, focus adjustments, and root-break bonuses are deferred. |
+| `zonedb.cpp` — `LoadBuffs`, `SaveBuffs`; `client.cpp` — `SetMana`, `SendManaUpdatePacket`; `client_mods.cpp` — `CalcManaRegen` | Character buff rows round-trip on save and fill the RoF2 player profile. The basic mana tick includes meditation, starvation, legacy minimums, level bonuses and spell regen. Sends `OP_ManaChange`. Item/AA mana regeneration, mount meditation and fast regen are deferred. |
+
+Kept the upstream channeling distance calculation that can treat a move across the origin as
+zero displacement. A timed buff still takes effect at zero ticks before it fades. Buff saves
+use a transaction and are suppressed after a failed load. Entity references are cleared before
+IDs can be reused. The current slice does not rebuild saved caster links or manage saved
+charm and illusion effects. Client snare applies through the buff packet, while the server
+applies speed changes to NPC movement.
+
+Unit tests cover basic stacking, buff bonuses, DoT ticks and expiration, movement effects and
+stun. The fake RoF2 test uses a loopback zone and `zz_<pid>_` scratch tables to check direct
+damage and retaliation, a self-heal, and a HoT that saves, reloads into the profile, ticks,
+and fades.
 
 ### zone geometry (`crates/eq-map`) - library, used by rust-zone's NPC movement; oracle-tested 2026-11-29
 Ported from upstream EQEmu 1d9cb5c:

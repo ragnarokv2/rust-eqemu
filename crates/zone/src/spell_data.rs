@@ -1,0 +1,200 @@
+//! The zone's spell records, loaded from the source table for shared memory.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use eq_db_repos::tables::spells_new::SpellsNew;
+use eq_formulas::spells::Spell;
+
+use crate::db::{Db, cell, ok};
+
+#[derive(Clone, Default)]
+pub struct Spells {
+    pub records: u32,
+    entries: HashMap<u16, Arc<SpellData>>,
+}
+
+#[derive(Clone)]
+pub struct SpellData {
+    pub id: u16,
+    pub formula: Spell,
+    pub range: f32,
+    pub aoe_range: f32,
+    pub difficulty: i32,
+    pub components: [i32; 4],
+    pub component_counts: [i32; 4],
+    pub no_expend: [i32; 4],
+    pub uninterruptible: bool,
+    pub short_buff: bool,
+    pub dot_exempt: bool,
+    pub suspendable: bool,
+    pub persist_death: bool,
+    pub extra_hate: i32,
+}
+
+impl SpellData {
+    pub(crate) fn from_row(r: SpellsNew, id: u16) -> Self {
+        Self {
+            id,
+            range: r.range_ as f32,
+            aoe_range: r.aoerange as f32,
+            difficulty: r.basediff,
+            components: [r.components1, r.components2, r.components3, r.components4],
+            component_counts: [
+                r.component_counts1,
+                r.component_counts2,
+                r.component_counts3,
+                r.component_counts4,
+            ],
+            no_expend: [
+                r.NoexpendReagent1,
+                r.NoexpendReagent2,
+                r.NoexpendReagent3,
+                r.NoexpendReagent4,
+            ],
+            uninterruptible: r.uninterruptable != 0,
+            short_buff: r.short_buff_box > 0,
+            dot_exempt: r.dot_stacking_exempt != 0,
+            suspendable: r.suspendable != 0,
+            persist_death: r.persistdeath != 0,
+            extra_hate: r.bonushate,
+            formula: Spell {
+                valid: true,
+                detrimental: r.goodEffect == 0,
+                good_effect: r.goodEffect as i8,
+                formula: [
+                    r.formula1 as u32,
+                    r.formula2 as u32,
+                    r.formula3 as u32,
+                    r.formula4 as u32,
+                    r.formula5 as u32,
+                    r.formula6 as u32,
+                    r.formula7 as u32,
+                    r.formula8 as u32,
+                    r.formula9 as u32,
+                    r.formula10 as u32,
+                    r.formula11 as u32,
+                    r.formula12 as u32,
+                ],
+                base_value: [
+                    r.effect_base_value1,
+                    r.effect_base_value2,
+                    r.effect_base_value3,
+                    r.effect_base_value4,
+                    r.effect_base_value5,
+                    r.effect_base_value6,
+                    r.effect_base_value7,
+                    r.effect_base_value8,
+                    r.effect_base_value9,
+                    r.effect_base_value10,
+                    r.effect_base_value11,
+                    r.effect_base_value12,
+                ],
+                max_value: [
+                    r.max1, r.max2, r.max3, r.max4, r.max5, r.max6, r.max7, r.max8, r.max9,
+                    r.max10, r.max11, r.max12,
+                ],
+                effect_id: [
+                    r.effectid1,
+                    r.effectid2,
+                    r.effectid3,
+                    r.effectid4,
+                    r.effectid5,
+                    r.effectid6,
+                    r.effectid7,
+                    r.effectid8,
+                    r.effectid9,
+                    r.effectid10,
+                    r.effectid11,
+                    r.effectid12,
+                ],
+                classes: [
+                    r.classes1 as u8,
+                    r.classes2 as u8,
+                    r.classes3 as u8,
+                    r.classes4 as u8,
+                    r.classes5 as u8,
+                    r.classes6 as u8,
+                    r.classes7 as u8,
+                    r.classes8 as u8,
+                    r.classes9 as u8,
+                    r.classes10 as u8,
+                    r.classes11 as u8,
+                    r.classes12 as u8,
+                    r.classes13 as u8,
+                    r.classes14 as u8,
+                    r.classes15 as u8,
+                    r.classes16 as u8,
+                ],
+                buff_duration_formula: r.buffdurationformula as u32,
+                buff_duration: r.buffduration.max(0) as u32,
+                skill: r.skill,
+                pvp_resist_base: r.pvpresistbase,
+                resist_difficulty: r.ResistDiff as i16,
+                target_type: r.targettype,
+                max_resist: r.MaxResist,
+                min_resist: r.MinResist,
+                pvp_duration: r.pvp_duration,
+                pvp_duration_cap: r.pvp_duration_cap,
+                resist_type: r.resisttype,
+                no_resist: r.field209,
+                no_partial_resist: r.no_partial_resist != 0,
+                mana: r.mana,
+                cast_time: r.cast_time.max(0) as u32,
+                recast_time: r.recast_time.max(0) as u32,
+                recovery_time: r.recovery_time.max(0) as u32,
+                endurance_cost: r.EndurCost,
+                endurance_upkeep: r.EndurUpkeep,
+            },
+        }
+    }
+}
+
+impl Spells {
+    pub async fn load(db: &Db) -> Self {
+        let max = db
+            .raw(&format!("SELECT MAX(id) FROM {}", db.t("spells_new")))
+            .await;
+        let records = max
+            .first()
+            .and_then(|row| cell(row, 0))
+            .map_or(0, |v| crate::strings::to_unsigned_int(&v).saturating_add(1));
+        let mut entries = HashMap::new();
+        if let Ok(mut conn) = db.conn().await {
+            let repo = db.repo::<SpellsNew>();
+            // Limit how many full database rows are in memory at once.
+            for start in (2..records.min(u32::from(u16::MAX))).step_by(1024) {
+                let end = (start + 1023).min(u32::from(u16::MAX) - 1);
+                let rows = ok(
+                    repo.get_where(
+                        &mut conn,
+                        &format!("id BETWEEN {start} AND {end} AND player_1 <> ''"),
+                    )
+                    .await,
+                    "LoadSpellData",
+                );
+                entries.extend(rows.into_iter().map(|r| {
+                    let id = r.id as u16;
+                    (id, Arc::new(SpellData::from_row(r, id)))
+                }));
+            }
+        }
+        crate::log!(Info, "Loaded [{}] spell records", entries.len());
+        Self { records, entries }
+    }
+
+    pub fn get(&self, id: u16) -> Option<&Arc<SpellData>> {
+        self.entries.get(&id)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn insert_for_test(&mut self, spell: SpellData) {
+        self.entries.insert(spell.id, Arc::new(spell));
+    }
+
+    pub fn is_valid(&self, id: u32) -> bool {
+        u16::try_from(id)
+            .ok()
+            .is_some_and(|id| self.entries.contains_key(&id))
+    }
+}

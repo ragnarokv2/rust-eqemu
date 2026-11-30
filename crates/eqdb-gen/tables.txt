@@ -3,13 +3,8 @@ aa_rank_effects
 aa_rank_prereqs
 aa_ranks
 account
-account_alt_currency
-account_character_set_limits
-account_character_set_members
-account_character_sets
 account_flags
 account_ip
-account_kill_counts
 account_rewards
 adventure_details
 adventure_members
@@ -53,7 +48,6 @@ buyer_trade_items
 char_create_combinations
 char_create_point_allocations
 char_recipe_list
-character_aa_disabled
 character_activities
 character_alt_currency
 character_alternate_abilities
@@ -66,7 +60,6 @@ character_corpses
 character_currency
 character_data
 character_disciplines
-character_dynamic_aa_timers
 character_evolving_items
 character_exp_modifiers
 character_expedition_lockouts
@@ -81,7 +74,6 @@ character_parcels
 character_parcels_containers
 character_peqzone_flags
 character_pet_buffs
-character_pet_command_states
 character_pet_info
 character_pet_inventory
 character_pet_name
@@ -115,11 +107,9 @@ faction_base_data
 faction_list
 faction_list_mod
 faction_values
-familiar_names
 fishing
 forage
 friends
-global_buffs
 global_loot
 gm_ips
 graveyard
@@ -180,11 +170,6 @@ merchantlist
 merchantlist_temp
 mercs
 name_filter
-nms_waypoints
-nms_waypoints_account
-nms_waypoints_categories
-nms_waypoints_character
-nms_waypoints_default
 npc_emotes
 npc_faction
 npc_faction_entries

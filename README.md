@@ -16,7 +16,7 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `queryserv.exe` | `crates/queryserv` (`rust-queryserv`) | Ported; live-tested (player event rows) |
 | `eqlaunch.exe` | `crates/tools` (`eqlaunch`) | Ported; live-tested (starts the zones) |
 | `shared_memory.exe` | `crates/tools` (`shared_memory`) | Ported; output byte-identical to the C++ |
-| `common/repositories` | `crates/eq-db-repos` + generator `crates/eqdb-gen` | 223 tables generated |
+| `common/repositories` | `crates/eq-db-repos` + generator `crates/eqdb-gen` | 249 tables generated from the upstream 1d9cb5c base repository headers |
 | `common/patches/rof2.cpp` | `crates/eq-rof2` | Ported (113 encoders, 70 decoders); matches the C++ on 3,506 recorded vectors; not live-tested |
 | `world.exe` | `crates/world` (`rust-world`) | Ported: servertalk hub, loginserver link, RoF2 character select/create/enter world; live-tested 2026-11-29 (RoF2 client logged in through rust-login + rust-world and entered a C++ zone) |
 | `zone.exe` | `crates/zone` (`rust-zone`) | Core only: boot, zone-in, movement, camp, zoning, chat, /who all; no NPCs/items/spells; not live-tested |
@@ -45,7 +45,7 @@ an EQEmu server folder with a reachable MariaDB:
 | Variable | What it is | Used by |
 |---|---|---|
 | `EQEMU_SERVER_DIR` | the server folder (`eqemu_config.json`, `login.json`, `shared/`, `maps/`) | database tests, the shared_memory comparison, `eqdb-gen`, the `eq-map` oracle and real-file fuzz tests |
-| `EQEMU_CPP_DIR` | the C++ source tree the server was built from | the `eq-db-repos` header comparison |
+| `EQEMU_CPP_DIR` | an upstream EQEmu source tree (1d9cb5c) | the `eq-db-repos` header comparison |
 
 Database tests never write to real tables: they create `zz_*` copies with `CREATE TABLE ... LIKE`, use
 them, and drop them, even when the test fails. No test binds a port a running server uses.

@@ -147,36 +147,6 @@ impl Repo<SpellsNew> {
         }
         Ok(out)
     }
-
-    /// GetSpellFileLinesMulticlass. Where the C++ std::stoi would throw (non-numeric class
-    /// level) this reads 0 via atoi.
-    pub async fn get_spell_file_lines_multiclass(&self, db: &mut impl Queryable) -> R<Vec<String>> {
-        let n = |c: &[String], i| super::to_int(get(c, i));
-        let mut out = Vec::new();
-        for mut c in self.spell_fields(db).await? {
-            if matches!(get(&c, 98), "14" | "38") {
-                set(&mut c, 98, "6");
-            }
-            set(&mut c, 149, "1");
-            if get(&c, 168) == "-1" {
-                let valid: Vec<usize> = (104..=119)
-                    .filter(|&i| cparse::atoi(get(&c, i).as_bytes()) <= 70)
-                    .collect();
-                if valid.len() == 1 {
-                    let class_id = valid[0] - 104;
-                    let v = (n(&c, 167) + 20 * (class_id as i32 + 1)).to_string();
-                    set(&mut c, 167, &v);
-                }
-            } else if n(&c, 20) < 0 && get(&c, 86) == "0" && n(&c, 17) == 0 && n(&c, 13) > 3000 {
-                // a nuke with cast time > 3s: the extra cast time moves to recast
-                let v = (n(&c, 15) + (n(&c, 13) - 3000)).to_string();
-                set(&mut c, 15, &v);
-                set(&mut c, 13, "3000");
-            }
-            out.push(c.join("^"));
-        }
-        Ok(out)
-    }
 }
 
 #[cfg(test)]

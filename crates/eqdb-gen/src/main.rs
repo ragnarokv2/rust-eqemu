@@ -1,7 +1,15 @@
-//! eqdb-gen: writes eq-db-repos/src/tables from information_schema, with the rules of
+//! eqdb-gen: writes eq-db-repos/src/tables with the rules of
 //! utils/scripts/generators/repository-generator.pl (types, defaults, primary key, column quoting).
+//! The input is either an EQEmu tree's `common/repositories/base/base_*_repository.h` headers
+//! (`--from-headers <tree>`; the public tables come from upstream EQEmu this way) or
+//! information_schema of a live database (`--config`).
 //!
-//! usage: eqdb-gen [--config eqemu_config.json] [--tables crates/eqdb-gen/tables.txt] [--out crates/eq-db-repos/src/tables] (run from the workspace root)
+//! usage (from the workspace root):
+//!   eqdb-gen --from-headers <EQEmu tree> [--tables crates/eqdb-gen/tables.txt] [--out crates/eq-db-repos/src/tables]
+//!   eqdb-gen [--config eqemu_config.json] [--tables ...] [--out ...] [--extern]
+//!
+//! `--extern` writes modules for another crate: they use `eq_db_repos::` paths, so a crate of
+//! extra tables can implement the public `Entity` and use `Repo<T>`.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -22,6 +30,18 @@ const RUST_KEYWORDS: &[&str] = &[
 const TAKEN: &[&str] = &[
     "Cells", "Col", "Entity", "Value", "Repo", "String", "Vec", "Self", "Default", "Ty",
 ];
+/// MariaDB reserved words that EQEmu headers use as column names. The C++ leaves them unquoted
+/// (its SQL for those tables fails); the Rust backticks them. `--config` mode finds them with a
+/// `SELECT <col> ... LIMIT 0` probe instead.
+const SQL_RESERVED: &[&str] = &["from", "to", "mod"];
+/// Header columns that do not compile, with the information_schema type to use instead:
+/// `graveyard_radius` is a `std::string` written with `std::to_string` (the column is a float).
+const HEADER_FIXES: &[(&str, &str, &str, &str)] = &[(
+    "adventure_template",
+    "graveyard_radius",
+    "float",
+    "float unsigned",
+)];
 
 struct Column {
     name: String,
@@ -30,6 +50,9 @@ struct Column {
     key: String,
     default: Option<String>,
     extra: String,
+    /// The row read, when a header reads the column other than the generator rules do
+    /// (`--from-headers` only; those headers were edited by hand).
+    read: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -247,6 +270,216 @@ fn config_opts(path: &str) -> OptsBuilder {
         .db_name(Some(g("db")))
 }
 
+fn between<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
+    let Some(i) = s.find(start).map(|i| i + start.len()) else {
+        return "";
+    };
+    s[i..].find(end).map_or("", |j| &s[i..i + j])
+}
+
+/// The quoted strings of a `return { "a", "b", };` block.
+fn quoted(block: &str) -> Vec<String> {
+    block
+        .lines()
+        .filter_map(|l| {
+            l.trim()
+                .strip_prefix('"')
+                .and_then(|l| l.strip_suffix("\","))
+                .map(String::from)
+        })
+        .collect()
+}
+
+/// A base repository header's columns, described as information_schema would describe them, so
+/// the information_schema rules below produce the code: the type from the C++ type and its
+/// row-read and insert forms, the default from NewEntity, the key from PrimaryKey(),
+/// auto_increment = left out of UpdateOne. Also each SQL name, from Columns().
+/// `None` when the header is missing.
+fn header_columns(tree: &str, table: &str) -> Option<(Vec<Column>, Vec<String>)> {
+    let path = format!("{tree}/common/repositories/base/base_{table}_repository.h");
+    let h = std::fs::read_to_string(&path).ok()?.replace("\r\n", "\n");
+    let pk = between(&h, "PrimaryKey()\n\t{\n\t\treturn std::string(\"", "\"");
+    let names = quoted(between(&h, "Columns()\n\t{\n\t\treturn {", "};"));
+    let types: Vec<&str> = between(&h, "\tstruct ", "\n\t};")
+        .lines()
+        .skip(1)
+        .take_while(|l| !l.trim().is_empty()) // a cereal serialize() may follow
+        .filter_map(|l| l.split_whitespace().next())
+        .collect();
+    // `e.<field> = <expr>;` (the legacy hand-written header writes `entry.`)
+    let assigns = |block: &str| -> Vec<String> {
+        block
+            .lines()
+            .filter_map(|l| {
+                let l = l.trim();
+                let l = l.strip_prefix("e.").or_else(|| l.strip_prefix("entry."))?;
+                Some(
+                    l.split_once('=')?
+                        .1
+                        .trim()
+                        .trim_end_matches(';')
+                        .to_string(),
+                )
+            })
+            .collect()
+    };
+    let defaults = assigns(between(&h, "NewEntity()", "return e"));
+    let reads = assigns(between(&h, "FindOne(", "return NewEntity();"));
+    let inserts: Vec<&str> = between(&h, "InsertOne(", "auto results")
+        .lines()
+        .filter_map(|l| l.split_once("push_back(").map(|x| x.1))
+        .collect();
+    let updated: Vec<usize> = between(&h, "UpdateOne(", "auto results")
+        .lines()
+        .filter_map(|l| {
+            l.split_once("push_back(columns[")?
+                .1
+                .split(']')
+                .next()?
+                .parse()
+                .ok()
+        })
+        .collect();
+    assert!(
+        names.len() == types.len() && names.len() == defaults.len(),
+        "{path}: {} columns, {} fields, {} defaults",
+        names.len(),
+        types.len(),
+        defaults.len()
+    );
+
+    if names
+        .iter()
+        .zip(&types)
+        .any(|(n, t)| n.trim_matches('`') == pk && *t == "std::string")
+    {
+        return Some((Vec::new(), Vec::new())); // no integer key: skipped as in the C++
+    }
+    let mut cols = Vec::new();
+    for (i, (sql, cty)) in names.iter().zip(&types).enumerate() {
+        let name = sql.trim_matches('`').to_string();
+        let ix = format!("row[{i}]");
+        let read = reads
+            .iter()
+            .find(|r| r.contains(&ix))
+            .map_or("", String::as_str);
+        let insert = inserts.get(i).copied().unwrap_or("");
+        let (data_type, unsigned) = match *cty {
+            "int8_t" => ("tinyint", false),
+            "int16_t" => ("smallint", false),
+            "int32_t" | "int" => ("int", false),
+            "int64_t" => ("bigint", false),
+            "uint8_t" => ("tinyint", true),
+            "uint16_t" => ("smallint", true),
+            "uint32_t" => ("int", true),
+            "uint64_t" => ("bigint", true),
+            // an unsigned float reads `strtof(..) > 0.0f ? ..`; an unsigned double has no read line
+            "float" => ("float", read.contains("> 0.0f")),
+            "double" => ("double", read.is_empty()),
+            "time_t" => ("datetime", false),
+            "std::string" if insert.starts_with("\"'\" + e.") => ("blob", false),
+            "std::string" => ("text", false),
+            t => panic!("{path}: {name}: C++ type {t}"),
+        };
+        // a header that does not read the column (FindOne leaves the `e{}` zero), or reads an
+        // unsigned column with atoi
+        let rust = match *cty {
+            "uint8_t" => "u8",
+            "uint16_t" => "u16",
+            "uint32_t" => "u32",
+            "uint64_t" => "u64",
+            _ => "",
+        };
+        let read_as = if read.is_empty() && *cty != "double" {
+            Some(match (*cty, data_type) {
+                ("std::string", "blob") => "Vec::new()".to_string(),
+                ("std::string", _) => "String::new()".to_string(),
+                ("float", _) => "0.0".to_string(),
+                _ => "0".to_string(),
+            })
+        } else if !rust.is_empty() && read.contains("(atoi(") {
+            let fallback = read.rsplit_once(" : ").map_or("0", |x| x.1);
+            Some(format!(
+                "r.raw({i}).map_or({fallback}, |b| crate::cparse::atoi(b) as {rust})"
+            ))
+        } else {
+            None
+        };
+        // back to the information_schema default the C++ generator started from
+        let d = defaults[i].as_str();
+        let default = if d == "std::time(nullptr)" {
+            "current_timestamp()".to_string()
+        } else if let Some(s) = d.strip_prefix('"').and_then(|d| d.strip_suffix('"')) {
+            assert!(!s.contains('\\'), "{path}: {name}: escaped default {d}");
+            format!("'{}'", s.replace('\'', "''"))
+        } else {
+            d.to_string()
+        };
+        let fix = HEADER_FIXES.iter().find(|f| f.0 == table && f.1 == name);
+        let (data_type, column_type, read_as) = match fix {
+            Some(f) => (f.2.to_string(), f.3.to_string(), None),
+            None if unsigned => (
+                data_type.to_string(),
+                format!("{data_type} unsigned"),
+                read_as,
+            ),
+            None => (data_type.to_string(), data_type.to_string(), read_as),
+        };
+        cols.push(Column {
+            data_type,
+            column_type,
+            key: if name == pk {
+                "PRI".into()
+            } else {
+                String::new()
+            },
+            default: Some(default),
+            extra: if updated.contains(&i) {
+                String::new()
+            } else {
+                "auto_increment".into()
+            },
+            name,
+            read: read_as,
+        });
+    }
+    let sql_names = names
+        .iter()
+        .map(|n| {
+            if SQL_RESERVED.contains(&n.as_str()) {
+                format!("`{n}`")
+            } else {
+                n.clone()
+            }
+        })
+        .collect();
+    Some((cols, sql_names))
+}
+
+/// information_schema of the configured database, by table.
+async fn schema(db: &mut mysql_async::Conn) -> BTreeMap<String, Vec<Column>> {
+    let rows: Vec<Row> = db
+        .query(
+            "SELECT COLUMN_NAME, TABLE_NAME, DATA_TYPE, COLUMN_TYPE, COLUMN_KEY, COLUMN_DEFAULT, EXTRA \
+             FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION",
+        )
+        .await
+        .expect("information_schema");
+    let mut schema: BTreeMap<String, Vec<Column>> = BTreeMap::new();
+    for r in &rows {
+        schema.entry(s(r, 1)).or_default().push(Column {
+            name: s(r, 0),
+            data_type: s(r, 2),
+            column_type: s(r, 3),
+            key: s(r, 4),
+            default: r.get::<Option<String>, _>(5).flatten(),
+            extra: s(r, 6),
+            read: None,
+        });
+    }
+    schema
+}
+
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -265,36 +498,48 @@ async fn main() {
     );
     let tables_file = arg("--tables", "crates/eqdb-gen/tables.txt");
     let out = arg("--out", "crates/eq-db-repos/src/tables");
+    let headers = arg("--from-headers", "");
+    let ext = args.iter().any(|a| a == "--extern");
 
     let wanted =
         std::fs::read_to_string(&tables_file).unwrap_or_else(|e| panic!("{tables_file}: {e}"));
-    let pool = mysql_async::Pool::new(config_opts(&config));
-    let mut db = pool.get_conn().await.expect("connect");
-
-    let rows: Vec<Row> = db
-        .query(
-            "SELECT COLUMN_NAME, TABLE_NAME, DATA_TYPE, COLUMN_TYPE, COLUMN_KEY, COLUMN_DEFAULT, EXTRA \
-             FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION",
-        )
-        .await
-        .expect("information_schema");
-    let mut schema: BTreeMap<String, Vec<Column>> = BTreeMap::new();
-    for r in &rows {
-        schema.entry(s(r, 1)).or_default().push(Column {
-            name: s(r, 0),
-            data_type: s(r, 2),
-            column_type: s(r, 3),
-            key: s(r, 4),
-            default: r.get::<Option<String>, _>(5).flatten(),
-            extra: s(r, 6),
-        });
+    let mut live = None;
+    if headers.is_empty() {
+        let pool = mysql_async::Pool::new(config_opts(&config));
+        let mut db = pool.get_conn().await.expect("connect");
+        let schema = schema(&mut db).await;
+        live = Some((pool, db, schema));
     }
 
     let mut done = Vec::new();
     for table in wanted.split_whitespace() {
-        let Some(cols) = schema.get(table) else {
-            println!("skip {table}: not in the database");
-            continue;
+        let (cols, sql_names) = if let Some((_, db, schema)) = &mut live {
+            let Some(cols) = schema.remove(table) else {
+                println!("skip {table}: not in the database");
+                continue;
+            };
+            let mut sql_names = Vec::new();
+            for c in &cols {
+                // the C++ backticks only its own reserved list; a column name that is a MariaDB
+                // reserved word (mail.from, mail.to) would break its SQL, so those are backticked too
+                let quote = CPP_RESERVED.contains(&c.name.as_str())
+                    || db
+                        .query_drop(format!("SELECT {} FROM {table} LIMIT 0", c.name))
+                        .await
+                        .is_err();
+                sql_names.push(if quote {
+                    format!("`{}`", c.name)
+                } else {
+                    c.name.clone()
+                });
+            }
+            (cols, sql_names)
+        } else {
+            let Some(c) = header_columns(&headers, table) else {
+                println!("skip {table}: no base_{table}_repository.h");
+                continue;
+            };
+            c
         };
         // first `PRI` int column (the `ordinal_position == 0` arm can never match: positions start at 1)
         let Some(pk) = cols
@@ -309,24 +554,12 @@ async fn main() {
             !TAKEN.contains(&camel_name.as_str()),
             "{table}: struct name {camel_name} collides"
         );
-
-        let mut sql_names = Vec::new();
-        for c in cols {
-            // the C++ backticks only its own reserved list; a column name that is a MariaDB
-            // reserved word (mail.from, mail.to) would break its SQL, so those are backticked too
-            let quote = CPP_RESERVED.contains(&c.name.as_str())
-                || db
-                    .query_drop(format!("SELECT {} FROM {table} LIMIT 0", c.name))
-                    .await
-                    .is_err();
-            sql_names.push(if quote {
-                format!("`{}`", c.name)
-            } else {
-                c.name.clone()
-            });
-        }
-
-        let code = module(table, &camel_name, cols, pk, &sql_names);
+        let source = if headers.is_empty() {
+            "information_schema".to_string()
+        } else {
+            format!("base_{table}_repository.h")
+        };
+        let code = module(table, &camel_name, &cols, pk, &sql_names, &source, ext);
         std::fs::write(format!("{out}/{table}.rs"), code).expect("write module");
         done.push((table.to_string(), camel_name));
     }
@@ -342,11 +575,21 @@ async fn main() {
     m.push_str("        );\n    };\n}\n");
     std::fs::write(format!("{out}/mod.rs"), m).expect("write mod.rs");
     println!("generated {} tables into {out}", done.len());
-    drop(db);
-    pool.disconnect().await.ok();
+    if let Some((pool, db, _)) = live {
+        drop(db);
+        pool.disconnect().await.ok();
+    }
 }
 
-fn module(table: &str, name: &str, cols: &[Column], pk: &Column, sql_names: &[String]) -> String {
+fn module(
+    table: &str,
+    name: &str,
+    cols: &[Column],
+    pk: &Column,
+    sql_names: &[String],
+    source: &str,
+    ext: bool,
+) -> String {
     let tys: Vec<Ty> = cols.iter().map(Ty::of).collect();
     let fields: Vec<String> = cols.iter().map(|c| field_name(&c.name)).collect();
     let defaults: Vec<(String, String)> = cols
@@ -360,7 +603,7 @@ fn module(table: &str, name: &str, cols: &[Column], pk: &Column, sql_names: &[St
     let mut o = String::new();
     writeln!(
         o,
-        "//! `{table}`: generated by eqdb-gen from information_schema. Do not edit."
+        "//! `{table}`: generated by eqdb-gen from {source}. Do not edit."
     )
     .unwrap();
     o.push_str("#![allow(non_snake_case, unused_imports)]\n\nuse crate::repo::{text, time, Cells, Col, Entity, Ty};\nuse mysql_async::Value;\n\n");
@@ -404,6 +647,7 @@ fn module(table: &str, name: &str, cols: &[Column], pk: &Column, sql_names: &[St
     for (i, ((f, t), d)) in fields.iter().zip(&tys).zip(&defaults).enumerate() {
         let d = &d.1;
         let read = match t {
+            _ if cols[i].read.is_some() => cols[i].read.clone().unwrap_or_default(),
             Ty::Time => format!("r.time({i})"),
             Ty::UF64 => "0.0".to_string(),
             Ty::Str => format!("r.string({i}, {d})"),
@@ -443,5 +687,8 @@ fn module(table: &str, name: &str, cols: &[Column], pk: &Column, sql_names: &[St
     )
     .unwrap();
     writeln!(o, "pub type {name}Repository = crate::Repo<{name}>;").unwrap();
+    if ext {
+        o = o.replace("crate::", "eq_db_repos::");
+    }
     o
 }

@@ -5,10 +5,8 @@ pub mod aa_rank_effects;
 pub mod aa_rank_prereqs;
 pub mod aa_ranks;
 pub mod account;
-pub mod account_alt_currency;
 pub mod account_flags;
 pub mod account_ip;
-pub mod account_kill_counts;
 pub mod account_rewards;
 pub mod adventure_details;
 pub mod adventure_members;
@@ -21,6 +19,29 @@ pub mod auras;
 pub mod base_data;
 pub mod blocked_spells;
 pub mod books;
+pub mod bot_blocked_buffs;
+pub mod bot_buffs;
+pub mod bot_create_combinations;
+pub mod bot_data;
+pub mod bot_group_members;
+pub mod bot_groups;
+pub mod bot_guild_members;
+pub mod bot_heal_rotation_members;
+pub mod bot_heal_rotation_targets;
+pub mod bot_heal_rotations;
+pub mod bot_inspect_messages;
+pub mod bot_inventories;
+pub mod bot_owner_options;
+pub mod bot_pet_buffs;
+pub mod bot_pet_inventories;
+pub mod bot_pets;
+pub mod bot_settings;
+pub mod bot_spell_casting_chances;
+pub mod bot_spell_settings;
+pub mod bot_spells_entries;
+pub mod bot_stances;
+pub mod bot_starting_items;
+pub mod bot_timers;
 pub mod bug_reports;
 pub mod bugs;
 pub mod buyer;
@@ -29,7 +50,6 @@ pub mod buyer_trade_items;
 pub mod char_create_combinations;
 pub mod char_create_point_allocations;
 pub mod char_recipe_list;
-pub mod character_aa_disabled;
 pub mod character_activities;
 pub mod character_alt_currency;
 pub mod character_alternate_abilities;
@@ -42,7 +62,6 @@ pub mod character_corpses;
 pub mod character_currency;
 pub mod character_data;
 pub mod character_disciplines;
-pub mod character_dynamic_aa_timers;
 pub mod character_evolving_items;
 pub mod character_exp_modifiers;
 pub mod character_expedition_lockouts;
@@ -57,7 +76,6 @@ pub mod character_parcels;
 pub mod character_parcels_containers;
 pub mod character_peqzone_flags;
 pub mod character_pet_buffs;
-pub mod character_pet_command_states;
 pub mod character_pet_info;
 pub mod character_pet_inventory;
 pub mod character_pet_name;
@@ -91,11 +109,9 @@ pub mod faction_base_data;
 pub mod faction_list;
 pub mod faction_list_mod;
 pub mod faction_values;
-pub mod familiar_names;
 pub mod fishing;
 pub mod forage;
 pub mod friends;
-pub mod global_buffs;
 pub mod global_loot;
 pub mod gm_ips;
 pub mod graveyard;
@@ -135,16 +151,26 @@ pub mod lootdrop_entries;
 pub mod loottable;
 pub mod loottable_entries;
 pub mod mail;
+pub mod merc_armorinfo;
 pub mod merc_buffs;
+pub mod merc_inventory;
+pub mod merc_merchant_entries;
+pub mod merc_merchant_template_entries;
+pub mod merc_merchant_templates;
+pub mod merc_name_types;
+pub mod merc_npc_types;
+pub mod merc_spell_list_entries;
+pub mod merc_spell_lists;
+pub mod merc_stance_entries;
+pub mod merc_stats;
+pub mod merc_subtypes;
+pub mod merc_templates;
+pub mod merc_types;
+pub mod merc_weaponinfo;
 pub mod merchantlist;
 pub mod merchantlist_temp;
 pub mod mercs;
 pub mod name_filter;
-pub mod nms_waypoints;
-pub mod nms_waypoints_account;
-pub mod nms_waypoints_categories;
-pub mod nms_waypoints_character;
-pub mod nms_waypoints_default;
 pub mod npc_emotes;
 pub mod npc_faction;
 pub mod npc_faction_entries;
@@ -234,10 +260,8 @@ macro_rules! all_tables {
             $crate::tables::aa_rank_prereqs::AaRankPrereqs,
             $crate::tables::aa_ranks::AaRanks,
             $crate::tables::account::Account,
-            $crate::tables::account_alt_currency::AccountAltCurrency,
             $crate::tables::account_flags::AccountFlags,
             $crate::tables::account_ip::AccountIp,
-            $crate::tables::account_kill_counts::AccountKillCounts,
             $crate::tables::account_rewards::AccountRewards,
             $crate::tables::adventure_details::AdventureDetails,
             $crate::tables::adventure_members::AdventureMembers,
@@ -250,6 +274,29 @@ macro_rules! all_tables {
             $crate::tables::base_data::BaseData,
             $crate::tables::blocked_spells::BlockedSpells,
             $crate::tables::books::Books,
+            $crate::tables::bot_blocked_buffs::BotBlockedBuffs,
+            $crate::tables::bot_buffs::BotBuffs,
+            $crate::tables::bot_create_combinations::BotCreateCombinations,
+            $crate::tables::bot_data::BotData,
+            $crate::tables::bot_group_members::BotGroupMembers,
+            $crate::tables::bot_groups::BotGroups,
+            $crate::tables::bot_guild_members::BotGuildMembers,
+            $crate::tables::bot_heal_rotation_members::BotHealRotationMembers,
+            $crate::tables::bot_heal_rotation_targets::BotHealRotationTargets,
+            $crate::tables::bot_heal_rotations::BotHealRotations,
+            $crate::tables::bot_inspect_messages::BotInspectMessages,
+            $crate::tables::bot_inventories::BotInventories,
+            $crate::tables::bot_owner_options::BotOwnerOptions,
+            $crate::tables::bot_pet_buffs::BotPetBuffs,
+            $crate::tables::bot_pet_inventories::BotPetInventories,
+            $crate::tables::bot_pets::BotPets,
+            $crate::tables::bot_settings::BotSettings,
+            $crate::tables::bot_spell_casting_chances::BotSpellCastingChances,
+            $crate::tables::bot_spell_settings::BotSpellSettings,
+            $crate::tables::bot_spells_entries::BotSpellsEntries,
+            $crate::tables::bot_stances::BotStances,
+            $crate::tables::bot_starting_items::BotStartingItems,
+            $crate::tables::bot_timers::BotTimers,
             $crate::tables::bug_reports::BugReports,
             $crate::tables::bugs::Bugs,
             $crate::tables::buyer::Buyer,
@@ -258,7 +305,6 @@ macro_rules! all_tables {
             $crate::tables::char_create_combinations::CharCreateCombinations,
             $crate::tables::char_create_point_allocations::CharCreatePointAllocations,
             $crate::tables::char_recipe_list::CharRecipeList,
-            $crate::tables::character_aa_disabled::CharacterAaDisabled,
             $crate::tables::character_activities::CharacterActivities,
             $crate::tables::character_alt_currency::CharacterAltCurrency,
             $crate::tables::character_alternate_abilities::CharacterAlternateAbilities,
@@ -271,7 +317,6 @@ macro_rules! all_tables {
             $crate::tables::character_currency::CharacterCurrency,
             $crate::tables::character_data::CharacterData,
             $crate::tables::character_disciplines::CharacterDisciplines,
-            $crate::tables::character_dynamic_aa_timers::CharacterDynamicAaTimers,
             $crate::tables::character_evolving_items::CharacterEvolvingItems,
             $crate::tables::character_exp_modifiers::CharacterExpModifiers,
             $crate::tables::character_expedition_lockouts::CharacterExpeditionLockouts,
@@ -286,7 +331,6 @@ macro_rules! all_tables {
             $crate::tables::character_parcels_containers::CharacterParcelsContainers,
             $crate::tables::character_peqzone_flags::CharacterPeqzoneFlags,
             $crate::tables::character_pet_buffs::CharacterPetBuffs,
-            $crate::tables::character_pet_command_states::CharacterPetCommandStates,
             $crate::tables::character_pet_info::CharacterPetInfo,
             $crate::tables::character_pet_inventory::CharacterPetInventory,
             $crate::tables::character_pet_name::CharacterPetName,
@@ -320,11 +364,9 @@ macro_rules! all_tables {
             $crate::tables::faction_list::FactionList,
             $crate::tables::faction_list_mod::FactionListMod,
             $crate::tables::faction_values::FactionValues,
-            $crate::tables::familiar_names::FamiliarNames,
             $crate::tables::fishing::Fishing,
             $crate::tables::forage::Forage,
             $crate::tables::friends::Friends,
-            $crate::tables::global_buffs::GlobalBuffs,
             $crate::tables::global_loot::GlobalLoot,
             $crate::tables::gm_ips::GmIps,
             $crate::tables::graveyard::Graveyard,
@@ -364,16 +406,26 @@ macro_rules! all_tables {
             $crate::tables::loottable::Loottable,
             $crate::tables::loottable_entries::LoottableEntries,
             $crate::tables::mail::Mail,
+            $crate::tables::merc_armorinfo::MercArmorinfo,
             $crate::tables::merc_buffs::MercBuffs,
+            $crate::tables::merc_inventory::MercInventory,
+            $crate::tables::merc_merchant_entries::MercMerchantEntries,
+            $crate::tables::merc_merchant_template_entries::MercMerchantTemplateEntries,
+            $crate::tables::merc_merchant_templates::MercMerchantTemplates,
+            $crate::tables::merc_name_types::MercNameTypes,
+            $crate::tables::merc_npc_types::MercNpcTypes,
+            $crate::tables::merc_spell_list_entries::MercSpellListEntries,
+            $crate::tables::merc_spell_lists::MercSpellLists,
+            $crate::tables::merc_stance_entries::MercStanceEntries,
+            $crate::tables::merc_stats::MercStats,
+            $crate::tables::merc_subtypes::MercSubtypes,
+            $crate::tables::merc_templates::MercTemplates,
+            $crate::tables::merc_types::MercTypes,
+            $crate::tables::merc_weaponinfo::MercWeaponinfo,
             $crate::tables::merchantlist::Merchantlist,
             $crate::tables::merchantlist_temp::MerchantlistTemp,
             $crate::tables::mercs::Mercs,
             $crate::tables::name_filter::NameFilter,
-            $crate::tables::nms_waypoints::NmsWaypoints,
-            $crate::tables::nms_waypoints_account::NmsWaypointsAccount,
-            $crate::tables::nms_waypoints_categories::NmsWaypointsCategories,
-            $crate::tables::nms_waypoints_character::NmsWaypointsCharacter,
-            $crate::tables::nms_waypoints_default::NmsWaypointsDefault,
             $crate::tables::npc_emotes::NpcEmotes,
             $crate::tables::npc_faction::NpcFaction,
             $crate::tables::npc_faction_entries::NpcFactionEntries,

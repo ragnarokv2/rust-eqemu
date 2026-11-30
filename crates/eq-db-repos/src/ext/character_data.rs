@@ -14,18 +14,6 @@ pub struct InstancePlayerCount {
 }
 
 impl Repo<CharacterData> {
-    pub async fn get_all_characters_for_account(
-        &self,
-        db: &mut impl Queryable,
-        account_id: u32,
-    ) -> R<Vec<CharacterData>> {
-        self.get_where(
-            db,
-            &format!("`account_id` = {account_id} AND `deleted_at` IS NULL ORDER BY `name`"),
-        )
-        .await
-    }
-
     pub async fn get_seconds_since_last_login(
         &self,
         db: &mut impl Queryable,

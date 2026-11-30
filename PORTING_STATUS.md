@@ -16,8 +16,8 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 | Perl quest engine | 30k lines + 4,106 quest files | No good Rust embedding: Perl quests need converting to Lua, or a C bridge. |
 | Lua quest engine | 41k lines + 3,997 quest files | Not started; `mlua` with LuaJIT is the planned route. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
-| Database tables missing from the local schema | 41 C++ headers | Not generated: 26 `bot_*`, 12 `merc_*`, 3 `account_character_set*` (not in `peq`); `launcher` has no integer key (the C++ skips it too). The other 223 are ported (`crates/eq-db-repos`). |
-| Hand-written repository extensions | 71 files, 235 methods | 9 files / 29 methods ported (the tables the ports use); 62 files / about 206 methods remain. |
+| Database tables | 250 upstream headers | All generated (`crates/eq-db-repos`) except `launcher`, which has no integer key (the C++ skips it too). |
+| Hand-written repository extensions | 71 files, 235 methods | 9 files / 27 methods ported (the tables the ports use); 62 files / about 206 methods remain. |
 | EQEmu log system (`logsys_categories`, file logs, log reload) | - | Not ported anywhere: every Rust program logs to stdout. |
 | Discord webhooks + player event formatter | 1,374 lines | Not ported (queryserv, ucs). |
 | `utils/` (map tools, scripts, combat sim) | 28k lines | Not planned. |
@@ -96,9 +96,14 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 - Extra flag: `--shared-dir=PATH`.
 
 ### database layer (`crates/eq-db-repos`, generator `crates/eqdb-gen`)
-- 223 tables generated from the live schema with the C++ generator's type rules and full method set
+- 249 tables generated from upstream EQEmu 1d9cb5c's `common/repositories/base/base_*_repository.h`
+  (`eqdb-gen --from-headers`), with the C++ generator's type rules and full method set
   (FindOne, GetWhere, InsertOne/Many, UpdateOne, DeleteOne/Where, Count, ReplaceOne/Many, ...).
-  Regenerate from the workspace root: `cargo run -p eqdb-gen`.
+  Regenerate from the workspace root: `cargo run -p eqdb-gen -- --from-headers <EQEmu tree>`.
+  `tests/cpp_parity.rs` checks every table against its header (`EQEMU_CPP_DIR` = that tree).
+- `eqdb-gen` still reads information_schema when given no `--from-headers`; `--extern` writes the
+  modules with `eq_db_repos::` paths, for a crate of extra tables (a fork's) that implements the
+  public `Entity` and uses `Repo<T>`.
 - Differences: methods return `Result`; FindOne/DeleteOne take the key's own type; writes bind values
   (`Stmt::to_cpp_text()` gives the C++ text); InsertMany/ReplaceMany split above 65,535 values;
   reserved-word columns (`from`, `to`, `mod`) are quoted (the C++ SQL for `mail` and
@@ -106,8 +111,16 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 - Kept C++ behavior: the key is the first integer primary-key column (`rule_values` UpdateOne/DeleteOne
   act on the whole ruleset); InsertOne returns 0 for tables without auto-increment; insert id cut to
   32 bits; `decimal` is f32; datetime as UNIX time (NULL = -1).
-- 6 C++ headers are out of date with the live schema (account, character_data, character_pet_name,
-  player_event_npc_handin_entries, sharedbank, spell_buckets): the Rust follows the live schema.
+- The header is the spec. A database at an older schema lacks columns the upstream tables read
+  (before 9326-9328: `character_stats_record.heal_amount`, `character_parcels{,_containers}.evolve_amount`),
+  and repo calls on those tables fail there. `tests/live.rs` tests such tables, and tables the
+  database lacks (bots, mercs), on a scratch table made from the entity's columns.
+- Hand-edited upstream headers, followed as written: `tool_game_objects` (plain `int` fields:
+  `i32`); `bot_heal_rotations` FindOne does not read its 10 float columns (they stay 0);
+  `bot_blocked_buffs` reads its unsigned columns with `atoi`. Fixed vs C++: `merc_stats` reads
+  three floats with `strtof` and no NULL check (a NULL crashes the C++; the Rust reads 0);
+  `adventure_template.graveyard_radius` is a `std::string` written with `std::to_string`, which
+  does not compile, so the Rust uses the column's type (`float unsigned`).
 - Uncertain: charset is latin1 (the C++ client library default, not observed live), set through
   mysql_async `setup` so pooled connections keep it; floats are bound exactly where the C++ writes 6
   decimals; zero bytes and blobs stored exactly (the C++ writes `x00` and does not escape blobs);

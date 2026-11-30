@@ -22,7 +22,16 @@ use rust_world::structs::emu::*;
 use rust_world::{World, ops, world};
 use tokio::net::{TcpListener, UdpSocket};
 
-const PREFIX: &str = "zz_rustworld_";
+/// A scratch table-name prefix made unique per test process (`<base><pid>_`), so two agents
+/// running the tests against one database never share `zz_*` tables.
+#[derive(Clone, Copy)]
+struct Scratch(pub &'static str);
+impl std::fmt::Display for Scratch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}{}_", self.0, std::process::id())
+    }
+}
+const PREFIX: Scratch = Scratch("zz_rustworld_");
 /// copied with their rows (content the flow reads)
 const COPY: &[&str] = &[
     "zone",
@@ -205,7 +214,7 @@ async fn flow(pool: mysql_async::Pool) {
     ))
     .unwrap();
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    let db = Db::with_scratch_prefix(pool.clone(), PREFIX);
+    let db = Db::with_scratch_prefix(pool.clone(), &PREFIX.to_string());
     let mut w = World::new(cfg, Rules::default(), db, tx.clone());
     w.zone_rows = w.db.zones().await;
     assert!(!w.zone_rows.is_empty(), "zone table copied");

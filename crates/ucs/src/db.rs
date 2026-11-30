@@ -11,7 +11,7 @@ use mysql_async::{Params, Pool, Row, Value};
 pub struct Db {
     pool: Option<Pool>,
     /// Table name prefix. Always "" in the binary; tests point it at zz_rustucs_* scratch copies.
-    p: &'static str,
+    p: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -67,21 +67,24 @@ impl Db {
             .db_name(Some(db));
         Db {
             pool: Some(Pool::new(o)),
-            p: "",
+            p: String::new(),
         }
     }
 
     /// No database: reads find nothing, writes do nothing (unit tests of the channel logic).
     #[cfg(test)]
     pub fn none() -> Db {
-        Db { pool: None, p: "" }
+        Db {
+            pool: None,
+            p: String::new(),
+        }
     }
 
     #[cfg(test)]
     pub fn scratch(pool: Pool) -> Db {
         Db {
             pool: Some(pool),
-            p: "zz_rustucs_",
+            p: format!("zz_rustucs_{}_", std::process::id()),
         }
     }
 

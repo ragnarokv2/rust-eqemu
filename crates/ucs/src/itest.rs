@@ -55,7 +55,16 @@ fn pool() -> Option<Pool> {
     Some(Pool::new(o))
 }
 
+/// Scratch tables are per test process (`zz_rustucs_<pid>_*`) so two runs on one database never collide.
+fn zz(sql: &str) -> String {
+    sql.replace(
+        "zz_rustucs_",
+        &format!("zz_rustucs_{}_", std::process::id()),
+    )
+}
+
 async fn q(pool: &Pool, sql: &str) -> Vec<Row> {
+    let sql = &zz(sql);
     let mut c = pool.get_conn().await.expect("db");
     c.query(sql).await.unwrap_or_else(|e| panic!("{sql}: {e}"))
 }
@@ -66,7 +75,7 @@ async fn teardown(pool: &Pool) {
     };
     for t in TABLES {
         let _ = c
-            .query_drop(format!("DROP TABLE IF EXISTS `zz_rustucs_{t}`"))
+            .query_drop(zz(&format!("DROP TABLE IF EXISTS `zz_rustucs_{t}`")))
             .await;
     }
 }

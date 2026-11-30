@@ -950,3 +950,5 @@ zero when max HP is below 2; Rust returns 0 there.
   `RemoveDuplicateLore` and `IsAugmentSlotAvailable` shift by more than the type width (UB); a
   failed inventory query at zone-in looks like an empty inventory, and later saves overwrite the
   stored rows.
+
+- Tests bind loopback only: every test and helper uses 127.0.0.1; the only test that spawns a server binary (loginserver e2e) sets `general.bind_address` (optional, default 0.0.0.0, Rust-only). The 0.0.0.0 binds in zone/world/ucs/queryserv `main`/`open_net` are not reachable from any test.

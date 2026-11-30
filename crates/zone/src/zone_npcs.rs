@@ -676,6 +676,7 @@ impl Server {
         }
         // AddLootTable (global loot: not ported)
         self.npc_add_loot_table(&mut npc).await;
+        self.npc_add_spells(&mut npc).await;
         npc.spawn_group_id = gid;
         npc.guard_anim = anim;
         npc.appearance = anim;

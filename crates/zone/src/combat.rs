@@ -1261,6 +1261,9 @@ impl Server {
         }
         for n in self.entity.npcs.values_mut() {
             n.buffs.detach_caster(id);
+            if let Some(ai) = n.spell_ai.as_mut() {
+                ai.detach_target(id);
+            }
             n.combat.hate.remove(id);
             // RemoveFromRampageList
             n.combat.rampage.retain(|&r| r != id);

@@ -110,6 +110,18 @@ impl Server {
         m: &Mob,
         entry: &SpellData,
     ) {
+        self.land_spell_with(caster, target, m, entry, None).await;
+    }
+
+    /// SpellOnTarget with the resist adjustment an NPC spell list entry carries.
+    pub(crate) async fn land_spell_with(
+        &mut self,
+        caster: u16,
+        target: u16,
+        m: &Mob,
+        entry: &SpellData,
+        resist_adjust: Option<i32>,
+    ) {
         let Some(defender) = self.spell_mob(target) else {
             return;
         };
@@ -130,6 +142,8 @@ impl Server {
                 None,
                 ResistOptions {
                     is_root: s.effect_id.contains(&ROOT),
+                    use_resist_override: resist_adjust.is_some(),
+                    resist_override: resist_adjust.unwrap_or(0),
                     ..Default::default()
                 },
                 &mut rng,

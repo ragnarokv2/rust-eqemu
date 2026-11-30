@@ -736,6 +736,7 @@ impl Server {
         let faction = 0;
         npc.guard_point = npc.position;
         self.npc_add_loot_table(&mut npc).await;
+        self.npc_add_spells(&mut npc).await;
         let nid = self.add_npc(npc);
         let name = self
             .entity

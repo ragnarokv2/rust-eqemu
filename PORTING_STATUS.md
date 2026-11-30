@@ -1411,6 +1411,18 @@ Client-owned pets ported from `zone/pets.cpp`, the SummonPet / Familiar / Summon
 - Not ported: NPC / bot / merc owners, charmed pets (`PetType::Charmed`, `BuffFadeByEffect(Charm)`), swarm and temp pets, suspended minions (`/pet suspend`, `m_suspendedminion`), `focusPetPower` pet power from foci (power -1 reads as 0), Elemental Durability / `PetMaxHP` and the other pet AA bonuses (`PetFlurry`, `PC_Pet_Rampage`, `PetCommands`, `FeignedMinionChance`), pet spell casting (`AI_IdleCastCheck` for pets, `nocast` has no effect), pet assist caps and rampage / flurry specials, `OP_PetHoTT`, the XTarget "my pet" slot, `Pets:PetsRequireLoS` uses the melee LoS (no `DoLosChecks`), pet regen / hp ticks, pet-on-owner-buffs (`SendPetBuffsToClient` only shows buffs the NPC already has: nothing in this port casts buffs on a pet), `Pet::CheckSpellLevelRestriction`, vanity-name rename commands and `Pets:AlwaysAllowPetRename`.
 - Tests: `PetState::command` state machine (sit toggling and previous-order memory, guard / follow, taunt toggle and button, back off, stop / regroup / hold / ghold / spellhold / focus / feign with and without the AA, familiar / target-lock / animation / feared restrictions, attack wake-up), naming (all six modes, truncation lengths, random-name exclusions), stat scaling; `itest_pets.rs` fake RoF2 client against scratch `zz_<pid>_` copies of the pet tables: casts a pet spell (pet spawns as `<owner>`s_pet` next to the owner, button reset, buff window), `/pet leader` names the owner, `/pet taunt` button, `/pet attack` makes the pet damage an NPC, back off, camp saves `character_pet_info`, zone-in restores the pet, `/pet get lost` depops it and the next save clears the row; a second test has the pet kill a level 5 NPC and checks the death packet source, the owner's `OP_ExpUpdate` and the corpse.
 
+### Zone spells, slice 2: NPC spellcasting (`crates/zone`: npc_spells.rs) - upstream 1d9cb5c, unit-tested
+NPCs with an `npc_spells_id` load their list (npc_spells, one parent list deep, npc_spells_entries filtered by level and content, the
+resist adjustment defaulting to the spell's `resist_difficulty`, priority-0 fix-up, sorted by priority) when they spawn
+(`AI_AddNPCSpells`, with the `Spells:AI_*` rule defaults for the casting variables). Each loop pass the AI runs `AI_EngagedCastCheck` /
+`AI_PursueCastCheck` / `AI_IdleCastCheck` on its autocast timer: `AICastSpell` with upstream's chances and gates per spell type (heal, root,
+buff, in-combat buff, escape, slow/debuff, nuke, dispel, mez, charm, pet, lifetap, snare, DoT; the `min_hp`/`max_hp` window, the 0-2 s random
+delay, `recast_delay` and the spell's own recast, "don't heal/buff/dot/root/snare me before" gates, `CanBuffStack` as a dry run of the buff
+comparison, line of sight for detrimental casts). A cast sends `OP_BeginCast`, takes the cast time and lands through `land_spell` with the
+list entry's resist adjustment (`ResistSpell` of eq-formulas); a stun or a target that left cancels it. `QueueCloseClients` now takes an NPC
+sender. Not ported: NPC mana (never runs out), `AICheckCloseBeneficialSpells` (NPCs help only themselves), cure/resurrect types, spell-list
+procs, `npc_spells_effects`, interrupts of an NPC cast other than a stun, and the "pursue" test is a 35 unit distance rather than combat range.
+
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
 (the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`

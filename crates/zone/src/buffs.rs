@@ -143,13 +143,13 @@ impl Buffs {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Stack {
+pub(crate) enum Stack {
     Coexist,
     Reject,
     Replace,
 }
 
-fn compare(
+pub(crate) fn compare(
     old: (&SpellData, &Buff),
     new: (&SpellData, &Buff),
     npc: bool,

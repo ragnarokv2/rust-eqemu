@@ -258,6 +258,8 @@ pub struct Npc {
     /// Mob::nexthpevent / nextinchpevent (`eq.set_next_hp_event`): -1 = none
     pub next_hp_event: i32,
     pub next_inc_hp_event: i32,
+    /// the spell list and casting state (npc_spells.rs)
+    pub spell_ai: Option<Box<crate::npc_spells::NpcAi>>,
     /// the pet state when a client owns this NPC (pets.rs)
     pub pet: Option<crate::pets::PetState>,
 }
@@ -405,6 +407,7 @@ impl Npc {
             equipment: Default::default(),
             next_hp_event: -1,
             next_inc_hp_event: -1,
+            spell_ai: None,
             pet: None,
         };
         n.ai_think_timer.trigger();

@@ -62,6 +62,7 @@ pub mod movement;
 pub mod net;
 pub mod npc;
 pub mod npc_hooks;
+pub mod npc_spells;
 pub mod npc_types;
 #[cfg(test)]
 mod oracle_tests;
@@ -391,6 +392,7 @@ impl Server {
             self.update_frame_time();
             self.check_spawn_queue();
             self.process_client_spells().await;
+            self.process_npc_spells().await;
             self.process_clients().await;
             self.npc_process_all().await;
             self.process_spell_ticks().await;

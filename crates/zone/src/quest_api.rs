@@ -301,6 +301,7 @@ impl Server {
         let mut npc = Npc::new(Arc::clone(&t), 0, pos, None);
         npc.guard_point = npc.position;
         self.npc_add_loot_table(&mut npc).await;
+        self.npc_add_spells(&mut npc).await;
         Some(self.add_npc(npc))
     }
 }

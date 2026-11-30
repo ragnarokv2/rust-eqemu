@@ -133,7 +133,13 @@ impl EntityList {
         op: EmuOp,
         data: &[u8],
     ) {
-        let Some(pos) = self.clients.get(&sender).map(|c| c.position) else {
+        // the sender is any mob (QueueCloseClients(sender): a client or an NPC)
+        let Some(pos) = self
+            .clients
+            .get(&sender)
+            .map(|c| c.position)
+            .or_else(|| self.npcs.get(&sender).map(|n| n.position))
+        else {
             return;
         };
         let d2 = distance * distance;

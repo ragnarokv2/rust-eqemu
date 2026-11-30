@@ -1444,6 +1444,16 @@ and a vanished target (scrubbed in `clear_combat_target`), an interrupt, or a fa
 instrument mods (SPA 179, 260, 118 Amplification, 261 song cap, 413 base effects focus), song skill ups, the divine aura/fear/charm cases of a
 pulse, bard songs cast from items.
 
+### Zone spells, slice 2d: runes, damage shields, item focus effects (`crates/zone`: spell_mods.rs) - upstream 1d9cb5c, unit-tested
+SE_Rune (55) and SE_AbsorbMagicAtt (78) buffs start with their value in `melee_rune` / `magic_rune` and soak melee / spell damage in slot order
+(`RuneAbsorb`, in `apply_damage` before the damage is applied); an emptied buff fades. SE_DamageShield (59) buffs and the worn items' damage shield
+hurt the melee attacker after a hit that did not kill (`Mob::DamageShield`; the damage goes through the spell damage path, no packet). Item focus
+effects: the worn items' `Focus.Effect` spells give SE_ImprovedDamage (124, 461) and SE_ImprovedHeal (125) to direct casts, SE_IncreaseSpellHaste
+(127), SE_IncreaseSpellDuration (128), SE_IncreaseRange (129) and SE_ReduceManaCost (132) through the `focus` inputs of the caster's formula `Mob`
+(`spell_mob_for`), with the limit effects 134-144 (include-lists any-of, exclude-lists none-of), the best item winning, base/limit ranges random.
+Not ported: spell and AA focus effects, focus of augments, critical spells (eq-formulas has no spell critical computation, only the melee one),
+rune and damage shield messages and packets, `dot_rune` and `numhits`, and the 0 percent focus for NPC casters.
+
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
 (the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`
@@ -1557,6 +1567,7 @@ system that keeps entity ids and is not scrubbed here will point at whatever reu
 - [ ] XTargets (`Client::RemoveXTarget`, auto XTargets)
 - [x] pets: a removed pet is scrubbed from hate lists, targets and other pets' target locks (`take_npc` + `clear_combat_target`, id freed once); a removed owner depops its pet (`clear_combat_target` clears `Npc::pet` and sets `p_depop`, as `SetPet(0)`); charm fade and temp pets / `DestroyTempPets` stay unticked (not ported)
 - [x] trade (`FinishTrade` and reset for the other side): `trade_npc_removed` from `clear_combat_target` closes the window, refunds the coin and returns the items at the next `quest_flush`
+- [x] spell-holding ids: buff caster ids (`Buffs::detach_caster`: a DoT of a removed caster keeps ticking without credit), a client's active cast target and bard song target (`CastingState::detach_target`), an NPC's cast target and its "don't heal/dot/root/snare me before" gates (`NpcAi::detach_target`); `assert_scrubbed` checks the NPC cast and the bard song. Charm and root caster ids are not kept anywhere yet (charm is not ported)
 - [ ] auras (`RemoveAuraFromMobs`)
 
 ## Open items

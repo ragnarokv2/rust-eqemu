@@ -176,7 +176,7 @@ impl Server {
                 .clients
                 .get(&caster)
                 .map_or_else(String::new, |c| eq_db_repos::latin1_decode(&c.name));
-            let buff = Buff {
+            let mut buff = Buff {
                 row: CharacterBuffs {
                     spell_id: entry.id,
                     caster_level: m.level,
@@ -191,6 +191,7 @@ impl Server {
                 },
                 caster,
             };
+            self.init_buff_runes(&mut buff, entry, &defender);
             if !self.add_spell_buff(target, entry, buff) {
                 return;
             }
@@ -251,11 +252,21 @@ impl Server {
             );
             match effect {
                 se::CURRENT_HP | se::CURRENT_HP_ONCE => {
-                    let hp = if amount < 0 {
+                    let mut hp = if amount < 0 {
                         (amount as f64 * f64::from(resist) * 0.01) as i64
                     } else {
                         amount
                     };
+                    // item focus effects: improved damage / improved heal (a direct cast of a client)
+                    if !timed && self.entity.clients.contains_key(&caster) {
+                        let kind = if hp < 0 {
+                            crate::spell_mods::FocusKind::Damage
+                        } else {
+                            crate::spell_mods::FocusKind::Heal
+                        };
+                        let f = i64::from(self.focus_effect(caster, kind, entry));
+                        hp = hp * (100 + f) / 100;
+                    }
                     self.spell_hit_points(caster, target, hp, entry.id, false)
                         .await;
                 }

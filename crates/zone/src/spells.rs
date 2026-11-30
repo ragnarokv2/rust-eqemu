@@ -164,7 +164,7 @@ impl Server {
         let Some(entry) = self.spells.get(spell_id).cloned() else {
             return;
         };
-        let Some(mob) = self.spell_mob(id) else {
+        let Some(mob) = self.spell_mob_for(id, &entry) else {
             return;
         };
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -321,7 +321,7 @@ impl Server {
             self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
             return;
         }
-        let Some(mob) = self.spell_mob(id) else {
+        let Some(mob) = self.spell_mob_for(id, entry) else {
             return;
         };
         let Some(center) = cast

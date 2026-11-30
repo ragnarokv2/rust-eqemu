@@ -234,7 +234,22 @@ impl Server {
                 c.id
             );
         }
+        for c in self.entity.clients.values() {
+            debug_assert!(
+                c.casting.song.as_ref().is_none_or(|s| s.target != id),
+                "client {} still sings to {id}",
+                c.id
+            );
+        }
         for n in self.entity.npcs.values() {
+            debug_assert!(
+                n.spell_ai
+                    .as_ref()
+                    .and_then(|a| a.casting.as_ref())
+                    .is_none_or(|c| c.target != id),
+                "npc {} still casts at {id}",
+                n.id
+            );
             debug_assert!(
                 n.combat.target != Some(id),
                 "npc {} still targets {id}",

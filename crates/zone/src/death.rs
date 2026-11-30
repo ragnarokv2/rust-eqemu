@@ -104,6 +104,16 @@ impl Server {
         let Some(to) = self.combat_body(target) else {
             return;
         };
+        // runes take their share first (Mob::RuneAbsorb)
+        let absorbed = self.rune_absorb(target, hit.damage_done, spell.is_some());
+        let mut reduced;
+        let hit = if absorbed != hit.damage_done {
+            reduced = hit.clone();
+            reduced.damage_done = absorbed;
+            &reduced
+        } else {
+            hit
+        };
         let from = match self.combat_body(source) {
             Some(from) => from,
             None if spell.is_some() => to,
@@ -174,6 +184,10 @@ impl Server {
                 let max = (c.vitals.max_hp - c.vitals.item.hp) as i32;
                 group_hp_update = Some((cur, max));
             }
+        }
+        // a melee hit that did not kill: the defender's damage shield hurts the attacker
+        if spell.is_none() && hit.damage_done > 0 && source != target {
+            Box::pin(self.damage_shield(target, source)).await;
         }
         if npc_hit {
             // Mob::SendHPUpdate's EVENT_HP

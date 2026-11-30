@@ -92,19 +92,29 @@ impl WorldContent {
     /// ContentFilterCriteria::apply(""): the SQL appended to content queries. Flag names are
     /// pasted as the C++ does (they come from the content_flags table).
     pub fn filter_criteria(&self) -> String {
+        self.filter_criteria_for("")
+    }
+
+    /// ContentFilterCriteria::apply(table_prefix): the columns as `<prefix>.column`.
+    pub fn filter_criteria_for(&self, table_prefix: &str) -> String {
+        let p = if table_prefix.is_empty() {
+            String::new()
+        } else {
+            format!("{table_prefix}.")
+        };
         let mut e = self.current_expansion;
         if e == EXPANSION_ALL {
             e = EXPANSION_FILTER_MAX;
         }
-        let mut c = format!(" AND (min_expansion <= {e} OR min_expansion = -1)");
-        c += &format!(" AND (max_expansion >= {e} OR max_expansion = -1)");
+        let mut c = format!(" AND ({p}min_expansion <= {e} OR {p}min_expansion = -1)");
+        c += &format!(" AND ({p}max_expansion >= {e} OR {p}max_expansion = -1)");
         let en = self.flags_enabled();
         let dis = self.flags_disabled();
         let fe = if en.is_empty() {
             String::new()
         } else {
             format!(
-                " OR CONCAT(',', content_flags, ',') REGEXP ',({}),' ",
+                " OR CONCAT(',', {p}content_flags, ',') REGEXP ',({}),' ",
                 en.join("|")
             )
         };
@@ -112,13 +122,14 @@ impl WorldContent {
             String::new()
         } else {
             format!(
-                " OR CONCAT(',', content_flags_disabled, ',') REGEXP ',({}),' ",
+                " OR CONCAT(',', {p}content_flags_disabled, ',') REGEXP ',({}),' ",
                 dis.join("|")
             )
         };
-        c += &format!(" AND ((content_flags IS NULL OR content_flags = ''){fe}) ");
-        c +=
-            &format!(" AND ((content_flags_disabled IS NULL OR content_flags_disabled = ''){fd}) ");
+        c += &format!(" AND (({p}content_flags IS NULL OR {p}content_flags = ''){fe}) ");
+        c += &format!(
+            " AND (({p}content_flags_disabled IS NULL OR {p}content_flags_disabled = ''){fd}) "
+        );
         c
     }
 

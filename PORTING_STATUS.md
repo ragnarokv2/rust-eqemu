@@ -9,7 +9,7 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 | Component | C++ size | State |
 |---|---|---|
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
-| zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat, items and inventory (load, move, stack, bank, destroy, summon, save). No NPCs, spells, combat, quests, trades, merchants, loot. Includes the Perl (30k) and Lua (41k) quest engines. |
+| zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat, items and inventory (load, move, stack, bank, destroy, summon, save), NPCs (spawning, respawn, idle movement). No spells, combat, quests, trades, merchants, loot. Includes the Perl (30k) and Lua (41k) quest engines. |
 | world | 23k lines | Next. Needs the RoF2 packet layer and the database layer. |
 | zone (the game) | 350k lines | Not started, except its geometry (`crates/eq-map`, below). Includes the Perl (30k) and Lua (41k) quest engines. |
 | zone (the game) | 350k lines | Not started; its game formulas are in `crates/eq-formulas` (see below). Includes the Perl (30k) and Lua (41k) quest engines. |
@@ -431,9 +431,8 @@ fork. What each C++ function became:
   - `DropItem`, `NukeItem`, `MoveItemCharges`, loot (`PutLootInInventory`,
     `AutoPutLootInInventory`), bandoliers, dyes, `OP_MoveMultipleItems`, `DecreaseByID`, merchants,
     parcels, and the lazy bank load near a banker.
-- `EntityList::GetClosestBanker`: NPCs are not ported, so `Items::bankers` stands in. It is empty in
-  a live zone, so every bank or shared-bank move kicks the client ("Inventory desync"), exactly as
-  zone.exe does with no banker in range. The NPC port fills it.
+- `EntityList::GetClosestBanker`: the nearest class 40 NPC by X/Y distance, from the NPC list; with
+  none in range a bank or shared-bank move kicks the client ("Inventory desync"), as in zone.exe.
 
 Hooks for forks: the NMS behaviours that differ from vanilla here are not ported. A fork registers
 `item_data::register_hooks(Box<dyn ItemHooks>)` once at startup. Every method defaults to the vanilla
@@ -534,9 +533,179 @@ Least certain with a real client:
   from this zone's counter.
 - that no OP_CharInventory is sent for an empty character (the C++ does the same).
 - the resync packets.
-- bank moves: they need a banker NPC, which this port does not have yet, so live they kick, as
-  zone.exe does with no banker near.
-### zone geometry (`crates/eq-map`) - library, not yet used by a zone; oracle-tested 2026-11-29
+- bank moves next to a banker NPC (GetClosestBanker reads the NPC list; the itest spawns one).
+
+### zone NPCs and spawning (`crates/zone`: spawn2.rs, spawngroup.rs, npc_types.rs, npc.rs, movement.rs, zone_npcs.rs) - not live-tested
+Ported from **vanilla upstream EQEmu** (github.com/EQEmu/EQEmu main 1d9cb5c, 2026-11-17), not the
+NMS fork; where NMS differs it goes through `NpcHooks` (below). No combat, spells, loot or quests.
+What each C++ function became:
+
+- **zone/zone.cpp**: in `Init`, after the zone cfg: the map, water map and pathfinder for
+  `map_name` (`Map::LoadMapFile`, `WaterMap::LoadWaterMapfile`, `IPathfinder::Load`, from
+  `server.directories.maps`), `LoadGrids`, `RespawnTimesRepository::ClearExpiredRespawnTimers`,
+  `spawn_conditions.LoadSpawnConditions`, `LoadSpawnGroups` (Init fails when it fails, as in the
+  C++), `PopulateZoneSpawnList`. In `Process`: `spawn_conditions.Process`, the 1 s `spawn2_timer`
+  pass (a point whose Process returns false is removed), the 10 s `initgrids_timer` (then
+  `LoadGrid` for every point), and `mMovementManager->Process()` last. `Depop`, `Repop(is_forced)`
+  (with `ClearSpawnTimers`), `Despawn`, `SpawnConditionChanged`, `InstantGrids`.
+- **zone/spawn2.cpp**: `Spawn2` (constructor with time left / disabled / triggered timer,
+  `resetTimer`, `despawnTimer`, `Process` with every early return of the C++, `Reset`, `Depop`,
+  `Repop`, `ForceDespawn`, `DeathReset` with `UpdateRespawnTime`, `LoadGrid`,
+  `SpawnConditionChanged` for DoNothing/DoDepop/DoRepop/DoRepopIfReady/signals),
+  `PopulateZoneSpawnList` (bulk npc_types load, respawn_times for the instance, spawn2 with the
+  content filter, spawn2_disabled, the list built with `Insert` = newest first, each point
+  processed as it is added), `SpawnConditionManager` (`Process`, `ExecEvent`,
+  `UpdateSpawnEvent`, `UpdateSpawnCondition`, `LoadSpawnConditions` with the catch-up of events,
+  `FindNearestEvent`, `SetCondition` local/world/remote, `ReloadEvent`, `GetCondition` for this
+  zone, `Check`). World's `ServerOP_SpawnCondition` and `ServerOP_SpawnEvent` (worldserver.cpp).
+- **zone/spawngroup.cpp**: `SpawnEntry`, `SpawnGroup::GetNPCType` (group and type limits, the
+  min/max time window, the condition filter, the chance roll), `SpawnGroupList`,
+  `LoadSpawnGroups` and `LoadSpawnGroupsByID` (the same SQL text, `Strings::ToInt/ToFloat` on
+  the cells).
+- **zone/zonedb.cpp** `LoadNPCTypesData` (single and bulk, the zone's `npctable` cache, the
+  aggro/assist radius defaults, the armor tint and npc_types_tint rows, `NPC:DisableLastNames`),
+  `UpdateRespawnTime`, `GetSpawnTimeLeft`; **waypoints.cpp** `GetRandomWaypointFromGrid`.
+- **zone/npc.cpp** `NPC::NPC` (the fields the spawn packet and movement read: size defaults by
+  race/gender incl. the lava dragon and wurm sizes, the Mob speeds, flymode from npc_types or
+  Floating for boats, `RemoveNumbers` + `MakeNameUnique`, the AI_Init roambox defaults,
+  `AI_Start`'s timers, `SendTo` and the guard spot), `LevelScale`'s level roll (level only),
+  `FillSpawnStruct`, `Depop`, `SendPositionToClients`, `HandleRoambox`, `CanPathTo`,
+  `GetEquipmentMaterial` (no items). **zone/mob.cpp** `FillSpawnStruct` (every field incl. the
+  texture/equipment rules, hero's forge models, the destructible-object block when special
+  ability 34 is set, cross-class trainers for the zone-in bulk), both `CreateSpawnPacket`s with
+  `SetSpawnLastNameByClass`, `CreateDespawnPacket`, `MakeSpawnUpdate`, `GetAppearanceValue`,
+  `SetAppearance` (its packet), `GetHPRatio`, `RandomTimer`, `GetGroundZ`, `FindDestGroundZ`,
+  `GetZOffset`, `GetRaceGenderDefaultHeight` (common/races.cpp, generated by
+  `tools/gen_race_heights.py`), `IsPlayerRace`, `IsBoat`. **mob_appearance.cpp**
+  `GetHerosForgeModel`, `GetEquipmentColor` (no items).
+- **zone/entity.cpp**: `AddNPC` (spawn queue, `SendPositionToClients`, spawned-in-water),
+  `AddToSpawnQueue`/`CheckSpawnQueue` (50 ms, `OP_NewSpawn` + guard-point appearance +
+  `OP_Untargetable` + position), `MobProcess` for NPCs with the idle-zone rule (60 s settle,
+  `path_when_zone_idle`), `RemoveNPC`/`RemoveMob` (`OP_DeleteSpawn`, id back to the pool, the
+  limit record), `Depop`, `LimitAddNPC`, `LimitCheckType/Group/Name`, `MakeNameUnique`,
+  `RemoveNumbers`, `GetFreeID` (NPC ids taken), and `SendZoneSpawnsBulk` now with the NPCs.
+- **zone/waypoints.cpp**: `AI_SetRoambox`, `UpdateWaypoint`, `CalculateNewWaypoint` (all ten
+  wander types), `GetClosestWaypoint(s)`, `SetWaypointPause`, `AssignWaypoints`, `WalkTo`,
+  `RunTo`, `NavigateTo`, `RotateTo`, `StopNavigation`, `SendTo`, `GetFixedZ`, `FixZ`.
+- **zone/mob_ai.cpp**: `AI_Process`'s idle branch for an NPC (think and movement timers,
+  `time_until_can_move`), `AI_DoMovement` (roambox first, then grids incl. quest-control
+  states and GridRandomPath's forced pause, then the guard point), `AI_SetupNextWaypoint`
+  (one-way grids depop with or without the spawn timer).
+- **zone/mob_movement_manager.cpp**: everything but the stats dump: the Rotate/MoveTo/FlyTo/
+  SwimTo/TeleportTo/StopMoving/EvadeCombat commands (the C++ float/double mix kept, so positions
+  are bit-identical), `NavigateTo` (0.5 s / cylinder / heading re-path rule), `RotateTo`,
+  `Teleport`, `StopNavigation`, `UpdatePath` (no map: move + stop; ground with the navmesh,
+  AdjustRoute, the "no valid path" teleport and stuck behaviors; underwater; boats; swim when
+  in liquid with line of sight), `SendCommandToClients` (close/medium/long ranges from
+  `Pathing:ShortMovementUpdateRange` and `Range:MobCloseScanDistance`, the last-seen-position
+  skip), `FillCommandStruct`, both `FixHeading`s. **client.cpp** `CheckSendBulkNpcPositions`
+  (60 s or a move of MobCloseScanDistance, from `Handle_OP_ClientUpdate`) and the
+  `m_last_seen_mob_position` set at CompleteConnect.
+
+**Hooks for forks** (`src/npc_hooks.rs`, `Server::npc_hooks: Arc<dyn NpcHooks>`, default `Vanilla`):
+- `fn content_version(&self, rules: &Rules, version: u16) -> u16` - the instance version spawn
+  data is read with (spawn2, spawn groups, the bulk npc_types load). Vanilla: unchanged. NMS:
+  `Custom:StaticInstanceVersion` / `FarmingInstanceVersion` map to their template versions
+  (NMS spawn2.cpp PopulateZoneSpawnList, spawngroup.cpp LoadSpawnGroups, zonedb.cpp
+  LoadNPCTypesData).
+- `fn spawn2_row(&self, rules: &Rules, version: u16, row: &mut Spawn2Row, enabled: &mut bool)` -
+  each spawn2 row before its point is built. Vanilla: nothing. NMS: a static instance never
+  respawns (respawntime 604800000, variance 0); a farming instance disables spawns with a
+  respawn of 2 hours or more.
+- `fn after_populate<'a>(&'a self, s: &'a mut Server) -> HookFuture<'a>` - after
+  PopulateZoneSpawnList's normal load. Vanilla: nothing. NMS: `Zone::SpawnWaypointNPC`
+  (nms_waypoints.cpp: NPC type 26999 at the zone's nms_waypoints row).
+- Not hooked because nothing here reaches it: NMS's npc_scale_manager instance-version scaling
+  (scaling is not ported at all), NMS pet/swarm/target changes in npc.cpp (pets and combat are
+  not ported), NMS multiclass (only in the who-list path, not spawning).
+
+Not ported: loot (`AddLootTable`, global loot), factions, merchants, NPC spells and spell
+effects, special abilities other than DestructibleObject, emotes, quests (EVENT_SPAWN, waypoint
+arrive/depart, signals, spawn condition signals, `ToggleEvent`), **npc_scale_manager
+(`ScaleNPC`): an npc_types row with hp 0 spawns with curHp 0 here, the C++ fills its HP from
+npc_scale_global_base (100%)**, LevelScale's HP/damage/stat scaling (the level roll is ported),
+traps and LDoN traps, pets, mercs, bots, the zone controller NPC (`Zone:UseZoneController`),
+zone state save/restore (`Zone:StateSavingOnShutdown`: no zone_state_spawns read or written),
+aggro, combat, fear, flee, follow, leash, NPCs opening doors, proximities (`ProcessMove`),
+findable/trackable lists, wear changes (`SendArmorAppearance` sends nothing without items or
+texture profiles), HP/mana regen and buff ticks, the client idle/AFK state (`IsIdle` is never
+true here), `#repop` and every other GM command, the remote branch of `GetCondition`, the
+UpdatePath fly-to-target branch (no targets), the `NPC::NPC` removal of an existing mob with
+the same name, the `AI_scan_area_timer` roll of npc_aggro NPCs (so the RNG sequence differs
+from the C++ for them; there is no NPC aggro here anyway), MovementStats/`DumpStats`.
+
+Kept C++ behavior worth knowing:
+- `LoadNPCTypesData`: a type already cached stops a load there (returns nothing), so a bulk
+  load after a type was cached loses the rest of the zone's types until they load one by one.
+- `Spawn2::Process` reloads a missing group (`LoadSpawnGroupsByID`) only when a *copy* of the
+  initgrids timer says it fired: in practice only on the frame the 10 s timer elapses.
+- PopulateZoneSpawnList logs "Loaded [n] spawn2 entries" with the respawn timer count.
+- `resetTimer` with a variance larger than the respawn time: the uint32 range wraps below 0
+  and a negative roll becomes a huge timer (the 100 ms floor does not catch it).
+- `SetWaypointPause` pause type 0: `pause - roll / 2` (the `/ 2` binds to the roll).
+- `CalculateNewWaypoint` GridRandom/GridCenterPoint with an empty list: `Waypoints.size() - 1`
+  wraps (Int(0, -1), then cur_wp 1).
+- `LoadSpawnConditions` writes spawn_condition_values at boot when an event resets a condition,
+  `spawn_conditions[id]` inserts a default condition for an unknown id, and a Repop appends
+  the zone's events again (the list is not cleared).
+- spawn_condition_values.value is uint8: `UpdateSpawnCondition` truncates the int16.
+- `HandleStuckBehavior` switches on the raw stuck_behavior: an out-of-range value pushes nothing.
+- `ForceDespawn` with a despawn value other than 1-4 restarts the timer at 100000 ms.
+- `MakeNameUnique` matches names case-insensitively and a suffix like "1.5" counts as 0
+  (Strings::ToInt fails, returns 0).
+- `SendCommandToClients` skips a client that already saw the mob at that position only when
+  the animation is 0.
+- `AddNPC` sends the NPC's position (OP_ClientUpdate) before its OP_NewSpawn (queued 50 ms).
+- Zone-in: NPCs within 600 units go in OP_ZoneSpawns via FillSpawnStruct (no class last name,
+  cross-class trainer class), farther ones as OP_NewSpawn via CreateSpawnPacket (class last
+  name, no cross-class) once connected.
+
+Fixed vs C++ (crashes, hangs, out-of-bounds reads):
+- `MakeNameUnique` ignores a numeric suffix outside 0..299 (the C++ indexes `used[300]` with it).
+- `ForceDespawn` on a point whose spawn group is gone does nothing (the C++ dereferences null).
+- `UpdateWaypoint` with a negative index, `GridRandomCenterPoint` with cur_wp out of range and
+  `GridRandomPath`'s forced pause read past `Waypoints`; GridRandomPath with no candidate loops
+  forever (`while (patrol == cur_wp)` over an empty list): these keep the current target.
+- Spawn event `ActionDivide` by 0 keeps the value (integer division by zero in the C++).
+- MobProcess casts every mob, clients included, to NPC to read `respawn2` (undefined
+  behavior); here only NPCs are read.
+
+Differences: `mob_list`/`npc_list` are std::unordered_map in the C++ (implementation-defined
+order); here entities are walked in id order (zone-in spawn order, NPC process order), and
+clients are processed before NPCs in a frame (the C++ interleaves them). The movement manager
+walks mobs in `std::map<Mob*>` pointer order in the C++, id order here, and sends to clients in
+id order (the C++ uses AddClient order). `frame_time` comes from a monotonic clock
+(system_clock in the C++). `zone->random` is std::mt19937 in the C++ and rand's StdRng here:
+same ranges, different sequences.
+
+Tests: unit tests pinned to the C++ source (spawn group roll, limits and time windows, row
+parsing, npc_types fields and tints, spawn struct fields, names, speeds, flymode, condition and
+event logic, respawn time math, movement steps, waypoint pauses); **oracles** (`oracle/build.sh`,
+MSVC, from the upstream sources, vectors in `oracle/vectors/`): `spawngroup.txt` - the real
+`spawngroup.cpp` (4,000 GetNPCType calls with scripted rolls, limits and hours; the
+LoadSpawnGroups/ByID SQL and parsed rows); `movement.txt` - the real `mob_movement_manager.cpp`
+with `position.cpp` (600 scenarios of NavigateTo/RotateTo/StopNavigation/Teleport/Process with
+varied frame times and 0-3 clients: every position bit-identical, 2,285 OP_ClientUpdate packets
+byte-identical; 400 FixHeading pairs); `waypoints.txt` - functions extracted verbatim from
+waypoints.cpp, entity.cpp, eqtime.cpp, spawn2.cpp and strings.cpp (3,891 CalculateNewWaypoint,
+600 SetWaypointPause, 1,363 AssignWaypoints, 1,500 Spawn2 timer, 800 MakeNameUnique, 1,500
+EQTime cases; the C++ inputs that hang or read out of bounds are not generated): 14,659
+vectors in all. The movement oracle runs without a map (FixZ is then a no-op in the C++).
+Integration (`itest_npcs.rs`, with `EQEMU_SERVER_DIR`): felwitheb (zone 62) from
+`zz_rustnpcs_*` copies of its spawn2/spawngroup/spawnentry/npc_types/grid rows, a fake world
+and a fake RoF2 client: the client gets the NPCs in OP_ZoneSpawns with MakeNameUnique names; a
+point changed to despawn 3 with a 2 s respawn despawns (OP_DeleteSpawn), writes its
+respawn_times row and respawns (OP_NewSpawn, new entity id); a roambox NPC walks (OP_ClientUpdate,
+animation = walk speed 18) on the navmesh; a grid NPC starts walking after the 10 s delayed grid
+load (turn update then walk updates). The DB tests in this crate now use the `zz_rustnpcs_`
+prefix and BOOT_TABLES copies the (empty) spawn tables, because Zone::Init reads them.
+
+Least certain with a real client: hp-0 NPCs showing 0% HP (ScaleNPC not ported); whether the
+client accepts NPC spawns with no equipment items for player-race NPCs (texture fields only);
+the OP_ClientUpdate rate and animation values while walking (pinned to the C++, not watched in a
+client); RoF2 OP_ZoneSpawns for many NPCs (one OP_ZoneEntry per spawn via eq-rof2).
+
+### zone geometry (`crates/eq-map`) - library, used by rust-zone's NPC movement; oracle-tested 2026-11-29
 Ported from NMS-Release `origin/main` (ed00ac1; same logic as upstream EQEmu main, which only
 differs in headers/includes and two log lines):
 - `zone/map.cpp` + `raycast_mesh.cpp`: `.map` V1 (raw faces) and V2 (zlib: terrain tiles,
@@ -605,7 +774,7 @@ differs in headers/includes and two log lines):
   implements FindPath). Ported with boost's A* (4-ary heap, relax rules) and the rtree nearest as
   a linear scan (ties to the lowest index); not oracle-tested (no boost here, no `.path` files).
   Its FindPath = FindRoute, GetRandomLocation takes a [0,1) float instead of random.Int.
-- Not tested live: nothing uses the crate yet.
+- Not tested live: rust-zone uses it for NPC movement (FindBestZ, water, navmesh paths), which is not live-tested.
 
 ### shared crates
 - `eq-stream`: `Opts::outgoing_data_rate` (KB/s, default 0 = the previous behaviour; world sets it

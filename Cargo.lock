@@ -1198,6 +1198,7 @@ name = "rust-zone"
 version = "0.1.0"
 dependencies = [
  "eq-db-repos",
+ "eq-map",
  "eq-rof2",
  "eq-servertalk",
  "eq-stream",

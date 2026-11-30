@@ -27,12 +27,25 @@ mod itest;
 mod itest_client;
 #[cfg(test)]
 mod itest_items;
+#[cfg(test)]
+mod itest_npcs;
+pub mod movement;
 pub mod net;
+pub mod npc;
+pub mod npc_hooks;
+pub mod npc_types;
+#[cfg(test)]
+mod oracle_tests;
+#[rustfmt::skip]
+pub mod race_heights;
 pub mod pod;
+pub mod random;
 #[rustfmt::skip]
 pub mod rule_defaults;
 pub mod rules;
 pub mod servertalk;
+pub mod spawn2;
+pub mod spawngroup;
 pub mod strings;
 #[rustfmt::skip]
 #[allow(clippy::all)]
@@ -41,6 +54,7 @@ pub mod timer;
 pub mod worldserver;
 pub mod zone;
 pub mod zone_boot;
+pub mod zone_npcs;
 pub mod zone_store;
 pub mod zonedb;
 pub mod zoning;
@@ -108,6 +122,13 @@ pub struct Server {
     pub udp_rx: Option<Receiver<(std::net::SocketAddr, Vec<u8>)>>,
     /// item data, the item serial numbers (inventory.rs)
     pub items: inventory::Items,
+    /// EntityList's NPCs
+    pub npcs: zone_npcs::NpcList,
+    /// fork hooks (vanilla by default)
+    pub npc_hooks: std::sync::Arc<dyn npc_hooks::NpcHooks>,
+    /// tests without a database: Zone::Init skips the spawn loads (which fail Init there)
+    #[cfg(test)]
+    pub skip_npc_load: bool,
 }
 
 impl Server {
@@ -138,6 +159,10 @@ impl Server {
             udp_tx,
             udp_rx: Some(udp_rx),
             items: inventory::Items::default(),
+            npcs: zone_npcs::NpcList::default(),
+            npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),
+            #[cfg(test)]
+            skip_npc_load: false,
         }
     }
 
@@ -236,7 +261,7 @@ impl Server {
     pub fn client_new(&mut self, addr: std::net::SocketAddr) -> u16 {
         let c = client::Client::new(addr, net::cpp_ip(&addr), &self.rules);
         self.numclients += 1;
-        self.entity.add_client(c)
+        self.entity.add_client_with(c, &self.npcs.npcs)
     }
 
     /// The body of main.cpp's 32 ms loop_fn.
@@ -270,7 +295,11 @@ impl Server {
             self.world_was_connected = false;
         }
         if self.is_zone_loaded() {
+            // entity_list.Process (CheckSpawnQueue), then MobProcess: clients, then NPCs
+            self.update_frame_time();
+            self.check_spawn_queue();
             self.process_clients().await;
+            self.npc_process_all().await;
             if !self.zone_process().await {
                 self.zone_shutdown(false).await;
             }

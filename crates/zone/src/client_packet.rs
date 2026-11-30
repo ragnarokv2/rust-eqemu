@@ -553,35 +553,58 @@ impl Server {
         // guild members/URL/channel/LFGuild and SendGuildMOTD: guilds are not ported
     }
 
-    /// EntityList::SendZoneSpawnsBulk: the spawned clients, up to 100 per OP_ZoneSpawns.
+    /// EntityList::SendZoneSpawnsBulk: every spawned mob (clients and NPCs, in entity id order),
+    /// up to 100 per OP_ZoneSpawns; far ones (and illusion-race clients) as OP_NewSpawn later.
     fn send_zone_spawns_bulk(&mut self, id: u16) {
         let Some(me) = self.entity.clients.get(&id) else {
             return;
         };
-        let (pos, admin) = (me.position, me.admin);
-        let max = 100.min(self.entity.clients.len());
+        let (pos, admin, my_class) = (me.position, me.admin, me.class_);
+        let max = 100.min(self.entity.clients.len() + self.npcs.npcs.len());
+        let cross = self.rules.b("Character:AllowCrossClassTrainers");
         let mut bulk: Vec<u8> = vec![];
         let mut n = 0;
         let mut delayed: Vec<Vec<u8>> = vec![];
         let mut full: Vec<Vec<u8>> = vec![];
-        for s in self.entity.clients.values() {
-            if s.id == 0 || !s.spawned {
+        // mob_list is a std::unordered_map in the C++ (implementation-defined order); this walks
+        // the ids in order (see PORTING_STATUS.md)
+        let mut ids: Vec<u16> = self
+            .entity
+            .clients
+            .keys()
+            .chain(self.npcs.npcs.keys())
+            .copied()
+            .collect();
+        ids.sort_unstable();
+        for sid in ids {
+            let (spos, ns, illusion, far_ns) = if let Some(s) = self.entity.clients.get(&sid) {
+                if s.id == 0 || !s.spawned {
+                    continue;
+                }
+                // Client::ShouldISpawnFor: not GM-hidden from this client
+                if s.gm_hide_me && s.admin > admin {
+                    continue;
+                }
+                let ns = s.fill_spawn_struct(false);
+                (s.position, ns, s.race == 142 || s.race == 143, ns)
+            } else if let Some(npc) = self.npcs.npcs.get(&sid) {
+                if npc.id == 0 || !npc.spawned {
+                    continue;
+                }
+                (
+                    npc.position,
+                    npc.fill_spawn_struct(Some(my_class), cross),
+                    false,
+                    npc.create_spawn_packet(&self.rules),
+                )
+            } else {
                 continue;
-            }
-            // Client::ShouldISpawnFor: not GM-hidden from this client
-            if s.gm_hide_me && s.admin > admin {
-                continue;
-            }
-            let (dx, dy, dz) = (
-                s.position[0] - pos[0],
-                s.position[1] - pos[1],
-                s.position[2] - pos[2],
-            );
+            };
+            let (dx, dy, dz) = (spos[0] - pos[0], spos[1] - pos[1], spos[2] - pos[2]);
             let far = dx * dx + dy * dy + dz * dz > 600.0 * 600.0;
-            let ns = s.fill_spawn_struct(false);
-            if far || s.race == 142 || s.race == 143 {
-                // MINOR_ILL_OBJ / TREE, or far away: an OP_NewSpawn once connected
-                delayed.push(pod::to_vec(&ns));
+            if far || illusion {
+                // Race::MinorIllusion / Tree clients, or far away: an OP_NewSpawn once connected
+                delayed.push(pod::to_vec(&far_ns));
             } else {
                 bulk.extend_from_slice(pod::bytes(&ns));
                 n += 1;
@@ -590,6 +613,7 @@ impl Server {
                     n = 0;
                 }
             }
+            // SendArmorAppearance: no items or texture profiles here, so no wear changes
         }
         let Some(c) = self.cl(id) else { return };
         for b in full {
@@ -690,6 +714,8 @@ impl Server {
         if self.rules.b("Custom:ServerAuthStats") {
             // SendDisciplineUpdate: disciplines are not ported
         }
+        // set initial position for mob tracking
+        self.init_last_seen(id);
         if !self.can_enter_zone(id, "", -1) {
             log!(
                 Info,

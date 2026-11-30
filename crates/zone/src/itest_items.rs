@@ -175,6 +175,21 @@ async fn run(db: Db, name: String, cid: u32, aid: u32) {
             .await
             .unwrap();
         }
+        // a banker (class 40) spawned where the character stands, for the bank move
+        for q in [
+            format!(
+                "INSERT INTO {P}npc_types (id, name, class, race, level, gender) VALUES (1900001, 'Test_Banker', 40, 1, 20, 0)"
+            ),
+            format!("INSERT INTO {P}spawngroup (id, name) VALUES (1900001, 'zz_test_banker')"),
+            format!(
+                "INSERT INTO {P}spawnentry (spawngroupID, npcID, chance) VALUES (1900001, 1900001, 100)"
+            ),
+            format!(
+                "INSERT INTO {P}spawn2 (id, spawngroupID, zone, version, x, y, z, respawntime) VALUES (1900001, 1900001, 'bazaar', 0, 1, 2, 3, 600)"
+            ),
+        ] {
+            c.query_drop(q).await.unwrap();
+        }
         // offline for an hour: no-rent items go at zone-in (NoRentExpired)
         c.query_drop(format!(
             "UPDATE {P}character_data SET x = 1, y = 2, z = 3, heading = 0, last_login = UNIX_TIMESTAMP() - 3600"
@@ -186,8 +201,6 @@ async fn run(db: Db, name: String, cid: u32, aid: u32) {
     let wport = l.local_addr().unwrap().port();
     let (mut s, rx) = server(wport, db.clone(), vec![]);
     assert!(s.startup().await);
-    // a banker where the character stands (EntityList::GetClosestBanker stand-in)
-    s.items.bankers.push(("Banker".into(), [1.0, 2.0, 3.0]));
     let zone_id = 151u32;
     let task = tokio::spawn(serve(s, rx, ".".into(), 0));
     let mut w = FakeWorld::accept(&l).await;

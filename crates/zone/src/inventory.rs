@@ -53,10 +53,6 @@ pub const USE_NPC_RANGE2: f32 = 200.0 * 200.0;
 pub struct Items {
     pub source: Box<dyn ItemSource>,
     pub serials: Serials,
-    /// EntityList::GetClosestBanker stand-in until NPCs are ported: the banker NPCs (name and
-    /// position). Empty in a live zone, so bank moves are refused as the C++ refuses them with no
-    /// banker near.
-    pub bankers: Vec<(String, [f32; 3])>,
     /// The connection of an open transaction (Handle_OP_MoveItem's TransactionBegin).
     tx: Option<Conn>,
     tx_open: bool,
@@ -67,7 +63,6 @@ impl Default for Items {
         Items {
             source: Box::new(DbItems::default()),
             serials: Serials::default(),
-            bankers: vec![],
             tx: None,
             tx_open: false,
         }
@@ -1069,17 +1064,19 @@ impl Server {
         self.send_item_packet(id, 0, &inst, packet_type::VIEW_LINK);
     }
 
-    /// EntityList::GetClosestBanker: the nearest banker and the squared distance.
+    /// EntityList::GetClosestBanker: the nearest Class::Banker NPC and its squared X/Y distance
+    /// (a uint32 in the C++).
     fn closest_banker(&self, id: u16) -> Option<(String, f32)> {
         let p = self.entity.clients.get(&id)?.position;
-        self.items
-            .bankers
-            .iter()
-            .map(|(n, b)| {
-                let (dx, dy, dz) = (b[0] - p[0], b[1] - p[1], b[2] - p[2]);
-                (n.clone(), dx * dx + dy * dy + dz * dz)
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1))
+        let mut best: Option<(String, u32)> = None;
+        for n in self.npcs.npcs.values().filter(|n| n.class_ == 40) {
+            let (dx, dy) = (n.position[0] - p[0], n.position[1] - p[1]);
+            let d = (dy * dy + dx * dx) as u32;
+            if best.as_ref().is_none_or(|b| d < b.1) {
+                best = Some((eq_db_repos::latin1_decode(&n.name), d));
+            }
+        }
+        best.map(|(n, d)| (n, d as f32))
     }
 
     /// Client::SwapItem

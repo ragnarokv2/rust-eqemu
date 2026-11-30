@@ -1,0 +1,801 @@
+//! NPC (zone/npc.cpp, the Mob parts of zone/mob.cpp and zone/mob_appearance.cpp): an NPC built
+//! from its NPCType at a spawn point, its spawn packet (Mob/NPC::FillSpawnStruct,
+//! CreateSpawnPacket), the name rules (EntityList::RemoveNumbers/MakeNameUnique) and the race
+//! tables movement reads (GetZOffset, GetRaceGenderDefaultHeight).
+
+use std::sync::Arc;
+
+use crate::client::{float_to_eq12, float_to_eq19};
+use crate::movement::{Movement, Waypoints};
+use crate::npc_types::NpcType;
+use crate::pod::{self, strcpy, strn0cpy};
+use crate::race_heights::{FEMALE_HEIGHT, MALE_HEIGHT};
+use crate::structs::emu::NewSpawn_Struct;
+use crate::timer::Timer;
+
+/// EmuAppearance
+pub const EA_STANDING: u8 = 0;
+
+/// GravityBehavior
+pub const GRAVITY_GROUND: i8 = 0;
+pub const GRAVITY_FLYING: i8 = 1;
+pub const GRAVITY_WATER: i8 = 3;
+pub const GRAVITY_FLOATING: i8 = 4;
+
+/// AppearanceType::Animation
+pub const APPEARANCE_ANIMATION: u16 = 14;
+
+/// Mob::GetAppearanceValue: the Animation value of an EmuAppearance.
+pub fn appearance_value(a: u8) -> u32 {
+    match a {
+        1 => 110, // Sitting
+        2 => 111, // Crouching
+        3 => 115, // Lying
+        4 => 105, // Looting
+        _ => 100, // Standing
+    }
+}
+
+/// IsPlayerRace (common/races.cpp)
+pub fn is_player_race(r: u16) -> bool {
+    (1..=12).contains(&r) || r == 128 || r == 130 || r == 330 || r == 522
+}
+
+/// GetRaceGenderDefaultHeight
+pub fn race_gender_default_height(race: i32, gender: i32) -> f32 {
+    if race < 0 || race as usize >= MALE_HEIGHT.len() {
+        return 6.0;
+    }
+    if gender == 1 {
+        return FEMALE_HEIGHT[race as usize];
+    }
+    MALE_HEIGHT[race as usize]
+}
+
+/// Mob::IsBoat
+pub fn is_boat_race(r: u16) -> bool {
+    matches!(r, 72 | 73 | 114 | 404 | 550 | 551 | 552 | 533)
+}
+
+/// The per-model offset of Mob::GetZOffset (times 0.2 * size there).
+pub fn z_offset_factor(model: u16) -> f32 {
+    match model {
+        436 => 0.577,
+        430 => 0.5,
+        432 => 1.9,
+        435 => 0.93,
+        450 => 0.938,
+        479 => 0.8,
+        451 => 0.816,
+        437 => 0.527,
+        439 => 1.536,
+        415 => 1.0,
+        438 | 452 => 0.776,
+        441 => 0.816,
+        440 => 0.938,
+        46 | 468 | 459 => 1.0,
+        462 => 1.5,
+        530 => 1.2,
+        549 | 548 => 0.5,
+        547 => 0.5,
+        604 => 1.2,
+        653 => 5.9,
+        658 => 4.0,
+        323 | 663 => 5.0,
+        147 | 664 => 4.0,
+        49 | 703 => 9.0,
+        668 => 5.0,
+        158 | 669 => 7.0,
+        187 | 90 | 190 => 0.5,
+        183 => 0.6,
+        14 => 1.2,
+        8 => 0.7,
+        216 => 1.4,
+        175 | 63 => 1.75,
+        66 => 1.0,
+        687 | 686 => 2.0,
+        _ => 3.125,
+    }
+}
+
+/// EntityList::RemoveNumbers: the name without its digits (at most 63 bytes kept).
+pub fn remove_numbers(name: &[u8]) -> Vec<u8> {
+    let mut v: Vec<u8> = name
+        .iter()
+        .take(64)
+        .copied()
+        .filter(|c| !c.is_ascii_digit())
+        .collect();
+    v.truncate(63);
+    v
+}
+
+/// Seperator::IsNumber
+fn sep_is_number(s: &[u8]) -> bool {
+    if s.is_empty() {
+        return false;
+    }
+    let mut seen_dec = false;
+    for (i, &c) in s.iter().enumerate() {
+        if !c.is_ascii_digit() {
+            if c == b'.' && !seen_dec {
+                seen_dec = true;
+            } else if i == 0 && (c == b'-' || c == b'+') && s.len() > 1 {
+            } else {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// EntityList::MakeNameUnique: `name` + the first free 3-digit suffix among the mobs whose
+/// names start with it (case-insensitive). `names` are every mob's name in the zone.
+/// Fixed vs C++: a suffix outside 0..299 is ignored (the C++ indexes `used[300]` with it).
+pub fn make_name_unique<'a>(name: &[u8], names: impl Iterator<Item = &'a [u8]>) -> Vec<u8> {
+    let mut name = name.to_vec();
+    name.truncate(61);
+    let mut used = [false; 300];
+    let len = name.len();
+    for n in names {
+        if n.len() >= len && n[..len].eq_ignore_ascii_case(&name) && sep_is_number(&n[len..]) {
+            let v = crate::strings::to_int(&String::from_utf8_lossy(&n[len..]));
+            if (0..300).contains(&v) {
+                used[v as usize] = true;
+            }
+        }
+    }
+    match used.iter().position(|u| !u) {
+        Some(i) => {
+            name.extend(format!("{i:03}").bytes());
+            name.truncate(63);
+            name
+        }
+        // all 300 taken: the C++ prefixes '!' and tries again; the caller retries the same way
+        None => {
+            let mut v = b"!".to_vec();
+            v.extend_from_slice(&name);
+            v
+        }
+    }
+}
+
+/// Parsed npc_types.special_abilities: only what the spawn packet needs here
+/// (SpecialAbility::DestructibleObject = 34; ProcessSpecialAbilities, last entry wins).
+pub fn destructible_from_special_abilities(s: &str) -> bool {
+    let mut d = false;
+    for e in s.split('^') {
+        let sub: Vec<&str> = e.split(',').collect();
+        if sub.len() >= 2 && crate::strings::is_number(sub[0]) && crate::strings::is_number(sub[1])
+        {
+            let id = crate::strings::to_int(sub[0]);
+            if id == 34 {
+                d = crate::strings::to_int(sub[1]) != 0;
+            }
+        }
+    }
+    d
+}
+
+/// m_roambox
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Roambox {
+    pub max_x: f32,
+    pub max_y: f32,
+    pub min_x: f32,
+    pub min_y: f32,
+    pub distance: f32,
+    pub dest_x: f32,
+    pub dest_y: f32,
+    pub dest_z: f32,
+    pub delay: u32,
+    pub min_delay: u32,
+}
+
+pub struct Npc {
+    pub id: u16,
+    pub npc_type: Arc<NpcType>,
+    pub name: Vec<u8>,
+    pub lastname: Vec<u8>,
+    pub position: [f32; 4],
+    /// m_SpawnPoint
+    pub spawn_point: [f32; 4],
+    /// m_GuardPoint
+    pub guard_point: [f32; 4],
+    pub race: u16,
+    pub gender: u8,
+    pub class_: u8,
+    pub level: u8,
+    pub bodytype: u8,
+    pub deity: u32,
+    pub size: f32,
+    pub runspeed: f32,
+    pub walkspeed: f32,
+    pub base_runspeed: i32,
+    pub base_walkspeed: i32,
+    pub texture: u8,
+    pub helmtexture: u8,
+    pub armtexture: u8,
+    pub bracertexture: u8,
+    pub handtexture: u8,
+    pub legtexture: u8,
+    pub feettexture: u8,
+    pub multitexture: bool,
+    pub herosforgemodel: u32,
+    pub d_melee_texture1: u32,
+    pub d_melee_texture2: u32,
+    pub armor_tint: [u32; 9],
+    pub light: u8,
+    pub use_model: u16,
+    pub findable: bool,
+    pub targetable: bool,
+    pub no_target_hotkey: bool,
+    pub destructible: bool,
+    pub flymode: i8,
+    pub is_boat: bool,
+    pub max_hp: i64,
+    pub current_hp: i64,
+    /// _appearance
+    pub appearance: u8,
+    pub guard_anim: u8,
+    /// respawn2 (the spawn point's id; 0 = not from a spawn point)
+    pub spawn2_id: u32,
+    pub spawn_group_id: u32,
+    pub ignore_despawn: bool,
+    pub p_depop: bool,
+    pub spawned: bool,
+    pub spawned_in_water: bool,
+    pub moving: bool,
+    pub moved: bool,
+    pub turning: bool,
+    pub is_running: bool,
+    pub delta: [f32; 4],
+    pub roambox: Roambox,
+    pub wp: Waypoints,
+    pub mv: Movement,
+    pub ai_think_timer: Timer,
+    pub ai_movement_timer: Timer,
+    pub ai_walking_timer: Timer,
+    pub time_until_can_move: u32,
+}
+
+impl Npc {
+    /// NPC::NPC(npc_type, respawn2, position, GravityBehavior::Water) up to AI_Start: the
+    /// fields the spawn packet and movement read. `level_roll` is LevelScale's
+    /// zone->random.Int(level, maxlevel) when maxlevel > level. The name is made unique by
+    /// the caller (it needs the entity list).
+    pub fn new(t: Arc<NpcType>, spawn2_id: u32, position: [f32; 4], level_roll: Option<u8>) -> Npc {
+        // Mob::Mob speeds
+        let mut runspeed = t.runspeed;
+        if !(0.0..=20.0).contains(&runspeed) {
+            runspeed = 1.25;
+        }
+        let mut base_runspeed = (runspeed * 40.0) as i32;
+        let (base_walkspeed, walkspeed);
+        if runspeed == 0.7 {
+            base_runspeed = 28;
+            walkspeed = 0.3;
+            base_walkspeed = 12;
+        } else {
+            base_walkspeed = base_runspeed * 100 / 265;
+            walkspeed = base_walkspeed as f32 * 0.025;
+        }
+        let multitexture = t.armtexture != 0
+            || t.bracertexture != 0
+            || t.handtexture != 0
+            || t.legtexture != 0
+            || t.feettexture != 0;
+        let mut size = t.size;
+        if size <= 0.0 {
+            size = race_gender_default_height(t.race as i32, t.gender as i32);
+        }
+        if t.race == 49 {
+            size = 5.0; // LavaDragon
+        }
+        if t.race == 158 {
+            size = 15.0; // Wurm
+        }
+        let is_boat = is_boat_race(t.race);
+        let mut flymode = GRAVITY_WATER;
+        if t.flymode >= 0 {
+            flymode = t.flymode;
+        } else if is_boat {
+            flymode = GRAVITY_FLOATING;
+        }
+        let mut level = t.level;
+        if let Some(r) = level_roll
+            && t.maxlevel > t.level
+        {
+            // LevelScale: only the level is ported (its HP/damage/stat scaling is not)
+            level = r;
+        }
+        let mut name = eq_db_repos::latin1_encode(&t.name);
+        name.truncate(63);
+        let mut lastname = eq_db_repos::latin1_encode(&t.lastname);
+        lastname.truncate(63);
+        let mut n = Npc {
+            id: 0,
+            npc_type: t.clone(),
+            name: remove_numbers(&name),
+            lastname,
+            position,
+            spawn_point: position,
+            guard_point: [-1.0, -1.0, -1.0, 0.0],
+            race: t.race,
+            gender: t.gender,
+            class_: t.class_,
+            level,
+            bodytype: t.bodytype,
+            deity: t.deity,
+            size,
+            runspeed,
+            walkspeed,
+            base_runspeed,
+            base_walkspeed,
+            texture: t.texture,
+            helmtexture: t.helmtexture,
+            armtexture: t.armtexture,
+            bracertexture: t.bracertexture,
+            handtexture: t.handtexture,
+            legtexture: t.legtexture,
+            feettexture: t.feettexture,
+            multitexture,
+            herosforgemodel: t.herosforgemodel,
+            d_melee_texture1: t.d_melee_texture1,
+            d_melee_texture2: t.d_melee_texture2,
+            armor_tint: t.armor_tint,
+            light: t.light,
+            use_model: t.use_model,
+            findable: t.findable,
+            targetable: !t.untargetable,
+            no_target_hotkey: t.no_target_hotkey,
+            destructible: false,
+            flymode,
+            is_boat,
+            max_hp: t.max_hp,
+            current_hp: t.max_hp,
+            appearance: EA_STANDING,
+            guard_anim: EA_STANDING,
+            spawn2_id,
+            spawn_group_id: 0,
+            ignore_despawn: t.ignore_despawn,
+            p_depop: false,
+            spawned: false,
+            spawned_in_water: false,
+            moving: false,
+            moved: false,
+            turning: false,
+            is_running: false,
+            delta: [0.0; 4],
+            // NPC::AI_Init (after the constructor's -2 defaults)
+            roambox: Roambox {
+                delay: 2500,
+                min_delay: 2500,
+                ..Roambox::default()
+            },
+            wp: Waypoints::default(),
+            mv: Movement::default(),
+            // Mob::AI_Start: think 50 ms (triggered), walking 0 (disabled), movement 100 ms
+            ai_think_timer: Timer::new(50),
+            ai_movement_timer: Timer::new(100),
+            ai_walking_timer: Timer::new(0),
+            time_until_can_move: 0,
+        };
+        n.ai_think_timer.trigger();
+        n.destructible = destructible_from_special_abilities(&t.special_abilities);
+        n
+    }
+
+    pub fn get_model(&self) -> u16 {
+        if self.use_model == 0 {
+            self.race
+        } else {
+            self.use_model
+        }
+    }
+
+    /// Mob::GetZOffset
+    pub fn z_offset(&self) -> f32 {
+        let s = if self.size > 0.0 {
+            self.size
+        } else {
+            race_gender_default_height(self.race as i32, self.gender as i32)
+        };
+        (0.2 * s as f64 * z_offset_factor(self.get_model()) as f64) as f32
+    }
+
+    /// Mob::GetWalkspeed / GetRunspeed without buffs (the speed modifiers are not ported).
+    pub fn walkspeed_int(&self) -> i32 {
+        if self.base_walkspeed < 1 {
+            0
+        } else {
+            self.base_walkspeed
+        }
+    }
+    pub fn runspeed_int(&self) -> i32 {
+        if self.base_runspeed < 1 {
+            0
+        } else {
+            self.base_runspeed
+        }
+    }
+    /// Mob::GetMovespeed
+    pub fn movespeed(&self) -> f32 {
+        if self.is_running {
+            self.runspeed_int() as f32
+        } else {
+            self.walkspeed_int() as f32
+        }
+    }
+
+    /// Mob::GetHPRatio, as the uint8 the spawn packet holds.
+    pub fn hp_ratio(&self) -> u8 {
+        if self.max_hp == 0 {
+            return 0;
+        }
+        (self.current_hp as f32 / self.max_hp as f32 * 100.0) as u8
+    }
+
+    /// Mob::GetHerosForgeModel for an NPC (no items).
+    pub fn heros_forge_model(&self, slot: u8) -> u32 {
+        let mut h = 0;
+        if slot <= 7 {
+            h = self.herosforgemodel;
+            if h > 1000 && !matches!(slot, 1 | 2 | 3 | 5) {
+                h = 0;
+            }
+        }
+        if (1..=999).contains(&h) {
+            h = h * 100 + slot as u32;
+        }
+        h
+    }
+
+    /// NPC::GetEquipmentMaterial with nothing equipped (loot is not ported) and no texture profile.
+    pub fn equipment_material(&self, slot: u8) -> u32 {
+        match slot {
+            0 => self.helmtexture as u32,
+            1 => self.texture as u32,
+            2 => self.armtexture as u32,
+            3 => self.bracertexture as u32,
+            4 => self.handtexture as u32,
+            5 => self.legtexture as u32,
+            6 => self.feettexture as u32,
+            7 => self.d_melee_texture1,
+            8 => self.d_melee_texture2,
+            _ => 0,
+        }
+    }
+
+    /// NPC::FillSpawnStruct (Mob::FillSpawnStruct then the NPC fields). `for_who_class` is the
+    /// receiving client's class when the C++ passes ForWho (the zone-in bulk), else None.
+    pub fn fill_spawn_struct(
+        &self,
+        for_who_class: Option<u8>,
+        cross_class_trainers: bool,
+    ) -> NewSpawn_Struct {
+        let mut ns: NewSpawn_Struct = pod::zeroed();
+        let s = &mut ns.spawn;
+        strcpy(&mut s.name, &self.name);
+        s.set_heading(float_to_eq12(self.position[3]));
+        s.set_x(float_to_eq19(self.position[0]));
+        s.set_y(float_to_eq19(self.position[1]));
+        s.set_z(float_to_eq19(self.position[2]));
+        s.spawnId = self.id as u32;
+        s.curHp = self.hp_ratio();
+        s.max_hp = 100;
+        s.race = self.get_model() as u32;
+        s.runspeed = self.runspeed;
+        s.walkspeed = self.walkspeed;
+        s.class_ = self.class_;
+        s.gender = self.gender;
+        s.level = self.level;
+        s.PlayerState = 0;
+        s.deity = self.deity as u16;
+        s.set_animation(0);
+        s.findable = self.findable as u8;
+        s.npc_tint_id = self.npc_type.m_npc_tint_id;
+        s.light = self.light;
+        s.showhelm = (self.helmtexture != 0xFF) as u8;
+        s.invis = 0;
+        s.NPC = 1;
+        s.IsMercenary = 0;
+        s.targetable_with_hotkey = if self.no_target_hotkey { 0 } else { 1 };
+        s.untargetable = self.targetable as u8;
+        s.petOwnerId = 0;
+        let t = &self.npc_type;
+        s.haircolor = t.haircolor;
+        s.beardcolor = t.beardcolor;
+        s.eyecolor1 = t.eyecolor1;
+        s.eyecolor2 = t.eyecolor2;
+        s.hairstyle = t.hairstyle;
+        s.face = t.luclinface;
+        s.beard = t.beard;
+        s.StandState = appearance_value(self.appearance) as u8;
+        s.drakkin_heritage = t.drakkin_heritage;
+        s.drakkin_tattoo = t.drakkin_tattoo;
+        s.drakkin_details = t.drakkin_details;
+        // equip_chest2 (a union with mount_color)
+        s.mount_color = if self.heros_forge_model(1) != 0 || self.multitexture {
+            0xFF
+        } else {
+            self.texture
+        };
+        s.helm = if self.helmtexture != 0
+            && self.helmtexture != 0xFF
+            && self.heros_forge_model(0) == 0
+        {
+            self.helmtexture
+        } else {
+            0
+        };
+        s.guildrank = 0xFF;
+        s.size = self.size;
+        s.bodytype = self.bodytype;
+        s.flymode = self.flymode as u8;
+        strn0cpy(&mut s.lastName, &self.lastname);
+        let player_race = is_player_race(self.race);
+        for i in 0..9u8 {
+            if player_race || i > 6 {
+                let sl = &mut s.equipment.Slot[i as usize];
+                sl.Material = self.equipment_material(i);
+                sl.EliteModel = 0;
+                sl.HerosForgeModel = self.heros_forge_model(i);
+                s.equipment_tint.Slot[i as usize].Color = self.armor_tint[i as usize];
+            }
+        }
+        #[allow(clippy::needless_range_loop)]
+        for i in 0..7usize {
+            if self.texture == 0xFF {
+                continue;
+            }
+            let m = match i {
+                0 if self.helmtexture != self.texture => self.helmtexture,
+                2 if self.armtexture != 0 => self.armtexture,
+                3 if self.bracertexture != 0 => self.bracertexture,
+                4 if self.handtexture != 0 => self.handtexture,
+                5 if self.legtexture != 0 => self.legtexture,
+                6 if self.feettexture != 0 => self.feettexture,
+                _ => self.texture,
+            };
+            s.equipment.Slot[i].Material = m as u32;
+        }
+        s.set_to_0xFF = [0xFF; 8];
+        if self.destructible {
+            s.DestructibleObject = 1;
+            strcpy(&mut s.DestructibleModel, &self.lastname);
+            let name = pod::cstr(&s.name);
+            strcpy(&mut s.DestructibleName2, &name);
+            s.DestructibleString[0] = 0;
+            s.DestructibleAppearance = t.luclinface as u32;
+            s.DestructibleUnk1 = 0x0000_0224;
+            s.DestructibleID1 = 1968;
+            s.DestructibleID2 = 1969;
+            s.DestructibleID3 = 1970;
+            s.DestructibleID4 = 1971;
+            s.DestructibleUnk2 = 0x13f7_9d00;
+            s.DestructibleUnk3 = 0;
+            s.DestructibleUnk4 = 0x13f7_9d58;
+            s.DestructibleUnk5 = 0x13c5_5b00;
+            s.DestructibleUnk6 = 0x0012_8860;
+            s.DestructibleUnk7 = 0x005a_8f66;
+            s.DestructibleUnk8 = 0x01;
+            s.DestructibleUnk9 = 0x0000_0002;
+            s.flymode = 0;
+        }
+        if cross_class_trainers
+            && let Some(c) = for_who_class
+            && (20..=35).contains(&s.class_)
+        {
+            s.class_ = 20u8.wrapping_add(c.wrapping_sub(1));
+        }
+        // NPC::FillSpawnStruct: PetOnSpawn (no pets here: is_pet 0), then
+        s.is_pet = 0;
+        s.is_npc = 1;
+        s.light = self.light;
+        s.show_name = t.show_name as u8;
+        s.trader = 0;
+        s.npc_tint_id = t.m_npc_tint_id;
+        ns
+    }
+
+    /// Mob::CreateSpawnPacket(app, ForWho): FillSpawnStruct then the class last name.
+    pub fn create_spawn_packet(&self, rules: &crate::rules::Rules) -> NewSpawn_Struct {
+        let mut ns = self.fill_spawn_struct(None, rules.b("Character:AllowCrossClassTrainers"));
+        class_last_name(&mut ns, rules);
+        ns
+    }
+}
+
+/// Mob::SetSpawnLastNameByClass when NPC:UseClassAsLastName and the last name is empty.
+pub fn class_last_name(ns: &mut NewSpawn_Struct, rules: &crate::rules::Rules) {
+    if rules.b("NPC:DisableLastNames")
+        || !rules.b("NPC:UseClassAsLastName")
+        || ns.spawn.lastName[0] != 0
+    {
+        return;
+    }
+    let n: &[u8] = match ns.spawn.class_ {
+        63 => b"Tribute Master",
+        64 => b"Guild Tribute Master",
+        66 => b"Guild Banker",
+        60 => b"Adventure Recruiter",
+        61 => b"Adventure Merchant",
+        40 => b"Banker",
+        20 => b"Warrior Guildmaster",
+        21 => b"Cleric Guildmaster",
+        22 => b"Paladin Guildmaster",
+        23 => b"Ranger Guildmaster",
+        24 => b"Shadow Knight Guildmaster",
+        25 => b"Druid Guildmaster",
+        26 => b"Monk Guildmaster",
+        27 => b"Bard Guildmaster",
+        28 => b"Rogue Guildmaster",
+        29 => b"Shaman Guildmaster",
+        30 => b"Necromancer Guildmaster",
+        31 => b"Wizard Guildmaster",
+        32 => b"Magician Guildmaster",
+        33 => b"Enchanter Guildmaster",
+        34 => b"Beastlord Guildmaster",
+        35 => b"Berserker Guildmaster",
+        71 => b"Mercenary Liaison",
+        _ => return,
+    };
+    strcpy(&mut ns.spawn.lastName, n);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn npc_type() -> NpcType {
+        NpcType {
+            npc_id: 1,
+            name: "a_rat".into(),
+            race: 36,
+            gender: 2,
+            class_: 1,
+            level: 3,
+            bodytype: 1,
+            texture: 0,
+            helmtexture: 0,
+            max_hp: 20,
+            current_hp: 20,
+            runspeed: 1.25,
+            show_name: true,
+            light: 0,
+            flymode: -1,
+            ..NpcType::default()
+        }
+    }
+
+    #[test]
+    fn names_follow_entity_cpp() {
+        assert_eq!(remove_numbers(b"a_rat012"), b"a_rat");
+        let names: Vec<&[u8]> = vec![
+            b"a_rat000",
+            b"A_RAT001",
+            b"a_ratx002",
+            b"a_rat-1",
+            b"a_rat999",
+        ];
+        assert_eq!(make_name_unique(b"a_rat", names.into_iter()), b"a_rat002");
+        assert_eq!(make_name_unique(b"guard", std::iter::empty()), b"guard000");
+        assert!(
+            sep_is_number(b"12")
+                && sep_is_number(b"1.5")
+                && !sep_is_number(b"")
+                && !sep_is_number(b"1x")
+        );
+    }
+
+    #[test]
+    fn constructor_speeds_size_and_flymode() {
+        let n = Npc::new(Arc::new(npc_type()), 0, [1.0, 2.0, 3.0, 4.0], None);
+        // runspeed 1.25: base_runspeed 50, base_walkspeed 50*100/265 = 18, walkspeed 0.45
+        assert_eq!((n.base_runspeed, n.base_walkspeed), (50, 18));
+        assert_eq!(n.walkspeed, 18.0 * 0.025);
+        assert_eq!(n.size, race_gender_default_height(36, 2));
+        assert_eq!(
+            n.flymode, GRAVITY_WATER,
+            "GravityBehavior::Water unless the type sets one"
+        );
+        let mut t = npc_type();
+        t.runspeed = 0.7;
+        t.race = 72;
+        t.size = 0.0;
+        t.maxlevel = 9;
+        let n = Npc::new(Arc::new(t), 0, [0.0; 4], Some(7));
+        assert_eq!(
+            (n.base_runspeed, n.base_walkspeed, n.walkspeed),
+            (28, 12, 0.3)
+        );
+        assert_eq!((n.flymode, n.is_boat, n.level), (GRAVITY_FLOATING, true, 7));
+        let mut t = npc_type();
+        t.runspeed = 25.0;
+        assert_eq!(Npc::new(Arc::new(t), 0, [0.0; 4], None).runspeed, 1.25);
+    }
+
+    #[test]
+    fn spawn_struct_npc_fields() {
+        let mut t = npc_type();
+        t.race = 1; // a player race: every slot filled
+        t.texture = 3;
+        t.helmtexture = 2;
+        t.legtexture = 5;
+        t.d_melee_texture1 = 11;
+        t.herosforgemodel = 12;
+        t.armor_tint = [0xFF00_0001; 9];
+        t.class_ = 26;
+        t.special_abilities = "34,1^1,1".into();
+        t.lastname = "Tent".into();
+        let mut n = Npc::new(Arc::new(t), 0, [10.0, -20.0, 5.0, 128.0], None);
+        n.id = 42;
+        n.name = b"a_rat000".to_vec();
+        let ns = n.fill_spawn_struct(Some(4), true);
+        let s = &ns.spawn;
+        assert_eq!(pod::cstr(&s.name), b"a_rat000");
+        assert_eq!((s.x(), s.y(), s.z(), s.heading()), (80, -160, 40, 512));
+        assert_eq!(
+            ({ s.spawnId }, s.curHp, s.max_hp, s.NPC, s.is_npc),
+            (42, 100, 100, 1, 1)
+        );
+        let eq = s.equipment;
+        let m: Vec<u32> = eq.Slot.iter().map(|x| x.Material).collect();
+        // slots 0..6 from the texture rule (helm 2 != texture 3, legs 5), weapons from d_melee
+        assert_eq!(m, vec![2, 3, 3, 3, 3, 5, 3, 11, 0]);
+        let h: Vec<u32> = eq.Slot.iter().map(|x| x.HerosForgeModel).collect();
+        assert_eq!(h, vec![1200, 1201, 1202, 1203, 1204, 1205, 1206, 1207, 0]);
+        assert_eq!({ s.equipment_tint.Slot[8].Color }, 0xFF00_0001);
+        assert_eq!(
+            (s.mount_color, s.helm, s.showhelm),
+            (0xFF, 0, 1),
+            "HF model blanks the helm"
+        );
+        // cross-class trainer: a monk GM (26) shown to a ranger (4) is a ranger GM (23)
+        assert_eq!(s.class_, 23);
+        assert_eq!((s.DestructibleObject, s.flymode), (1, 0));
+        assert_eq!(pod::cstr(&s.DestructibleModel), b"Tent");
+        assert_eq!(s.set_to_0xFF, [0xFF; 8]);
+        assert_eq!(
+            (s.targetable_with_hotkey, s.untargetable, s.show_name),
+            (1, 1, 1)
+        );
+        assert_eq!(s.StandState, 100);
+    }
+
+    /// The database bytes reach the packet unchanged (npc_types is latin1: E9 stays E9, not the
+    /// UTF-8 C3 A9).
+    #[test]
+    fn non_ascii_names_keep_their_bytes() {
+        let mut t = npc_type();
+        t.name = eq_db_repos::latin1_decode(b"Gu\xe9rd");
+        t.lastname = eq_db_repos::latin1_decode(b"Tent\xe9");
+        t.special_abilities = "34,1".into();
+        let n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        let ns = n.fill_spawn_struct(None, true);
+        let s = &ns.spawn;
+        assert_eq!(pod::cstr(&s.name), b"Gu\xe9rd");
+        assert_eq!(pod::cstr(&s.lastName), b"Tent\xe9");
+        assert_eq!(pod::cstr(&s.DestructibleModel), b"Tent\xe9");
+        assert_eq!(pod::cstr(&s.DestructibleName2), b"Gu\xe9rd");
+    }
+
+    #[test]
+    fn class_last_names() {
+        let mut ns: NewSpawn_Struct = pod::zeroed();
+        ns.spawn.class_ = 40;
+        let r = crate::rules::Rules::default();
+        class_last_name(&mut ns, &r);
+        assert_eq!(pod::cstr(&ns.spawn.lastName), b"Banker");
+    }
+
+    #[test]
+    fn z_offset_uses_size_and_model() {
+        let mut t = npc_type();
+        t.race = 415; // Rat
+        t.size = 2.0;
+        let n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        assert_eq!(n.z_offset(), (0.2f64 * 2.0 * 1.0) as f32);
+    }
+}

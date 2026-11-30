@@ -1,6 +1,6 @@
 //! The zone-in integration test: a fake world (TCP) and two fake RoF2 clients (UDP) through
 //! boot -> incoming client -> zone-in -> spawns -> movement -> say/ooc -> /who all -> camp/logout,
-//! with the rows the zone writes checked in zz_rustzone_* scratch copies. The packet order is the
+//! with the rows the zone writes checked in scratch copies (itest::PREFIX). The packet order is the
 //! C++'s (Handle_Connect_OP_ZoneEntry, ReqClientSpawn, WorldObjectsSent, CompleteConnect).
 
 use std::time::{Duration, Instant};
@@ -89,6 +89,19 @@ impl FakeClient {
                 t0.elapsed() < Duration::from_secs(10),
                 "no {op:?}; got {seen:?}"
             );
+            self.pump(30).await;
+        }
+    }
+
+    /// Wait until one of `ops` arrives; returns what came before it and the packet.
+    pub async fn wait_for_any(&mut self, ops: &[EmuOp]) -> (Vec<EmuOp>, (EmuOp, Vec<u8>)) {
+        let t0 = Instant::now();
+        loop {
+            if let Some(i) = self.got.iter().position(|(o, _)| ops.contains(o)) {
+                let before: Vec<EmuOp> = self.got.drain(..i).map(|(o, _)| o).collect();
+                return (before, self.got.remove(0));
+            }
+            assert!(t0.elapsed() < Duration::from_secs(10), "none of {ops:?}");
             self.pump(30).await;
         }
     }

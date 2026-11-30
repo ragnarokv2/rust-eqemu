@@ -272,6 +272,9 @@ impl Server {
                 let newwid = u32::from_le_bytes([b[4], b[5], b[6], b[7]]);
                 self.set_client_wid(charid, newwid);
             }
+            OP_SPAWN_CONDITION | OP_SPAWN_EVENT => {
+                self.defer(Deferred::Spawn(op, d.to_vec()));
+            }
             OP_OOC_MUTE => {
                 // ServerOP_OOCMute (ServerOOCMute_Struct { bool is_muted; })
                 if let Some(&m) = d.first() {
@@ -410,6 +413,8 @@ pub enum Deferred {
     ShutdownAll,
     KickLsid(u32, &'static str),
     ZoneToZoneReply(Box<ZoneToZone_Struct>),
+    /// ServerOP_SpawnCondition / ServerOP_SpawnEvent (they touch the database)
+    Spawn(u16, Vec<u8>),
 }
 
 impl Server {
@@ -445,6 +450,8 @@ impl Server {
                 }
                 Deferred::KickLsid(lsid, why) => self.kick_and_save_lsid(lsid, why).await,
                 Deferred::ZoneToZoneReply(z) => self.zone_to_zone_reply(&z).await,
+                Deferred::Spawn(OP_SPAWN_CONDITION, d) => self.world_spawn_condition(&d).await,
+                Deferred::Spawn(_, d) => self.world_spawn_event(&d).await,
             }
         }
     }

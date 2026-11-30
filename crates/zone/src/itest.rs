@@ -145,7 +145,8 @@ fn set_zone(zone_id: u32, instance_id: u16, is_static: bool) -> Vec<u8> {
 async fn boot_lifecycle_against_a_fake_world() {
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = l.local_addr().unwrap().port();
-    let (s, rx) = server(port, dead_db(), vec![test_zone_row()]);
+    let (mut s, rx) = server(port, dead_db(), vec![test_zone_row()]);
+    s.skip_npc_load = true;
     let task = tokio::spawn(serve(s, rx, ".".into(), 0));
     let mut w = FakeWorld::accept(&l).await;
 
@@ -296,7 +297,7 @@ pub async fn db_pool() -> Option<mysql_async::Pool> {
     }
 }
 
-/// Scratch copies `zz_rustzone_<table>` (CREATE TABLE ... LIKE), each filled from the real table
+/// Scratch copies `<PREFIX><table>` (CREATE TABLE ... LIKE), each filled from the real table
 /// with `INSERT ... SELECT * ... <filter>` (filter "" = empty copy, "*" = every row). The copies
 /// are dropped after `body`, even when it panics.
 pub async fn with_scratch<F, Fut>(tables: &[(&str, &str)], body: F)
@@ -361,6 +362,19 @@ pub const BOOT_TABLES: &[(&str, &str)] = &[
     ("zone_points", "*"),
     ("content_flags", "*"),
     ("instance_list", "never_expires = 1 AND is_global = 1"),
+    // the spawn tables Zone::Init reads (empty: no NPCs)
+    ("spawn2", ""),
+    ("spawngroup", ""),
+    ("spawnentry", ""),
+    ("npc_types", ""),
+    ("npc_types_tint", ""),
+    ("spawn2_disabled", ""),
+    ("spawn_conditions", ""),
+    ("spawn_condition_values", ""),
+    ("spawn_events", ""),
+    ("respawn_times", ""),
+    ("grid", ""),
+    ("grid_entries", ""),
 ];
 
 #[tokio::test]
@@ -452,6 +466,50 @@ async fn failed_character_loads_are_independent_and_never_saved() {
             .await
             .unwrap();
         assert_eq!(plat, Some(123));
+    })
+    .await;
+}
+
+/// Zone::Init applies the zone's timezone before LoadSpawnConditions: an event with no next time
+/// gets "now + period" in zone time (here 10 EQ hours ahead) and that is what is saved.
+#[tokio::test]
+async fn spawn_events_use_the_zone_timezone() {
+    with_scratch(BOOT_TABLES, |db| async move {
+        use mysql_async::prelude::Queryable;
+        let mut c = db.conn().await.unwrap();
+        c.query_drop(format!(
+            "UPDATE {PREFIX}zone SET timezone = 600 WHERE short_name = 'qeynos2'"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "INSERT INTO {PREFIX}spawn_events (id, zone, cond_id, name, period, next_minute, next_hour, next_day, next_month, next_year, enabled, action, argument, strict) VALUES (1, 'qeynos2', 1, 'test', 60, 0, 0, 0, 0, 0, 1, 0, 0, 0)"
+        ))
+        .await
+        .unwrap();
+        let (mut s, _rx) = server(0, db.clone(), vec![]);
+        assert!(s.startup().await);
+        let zid = s.store.zone_id("qeynos2");
+        let t0 = crate::unix_now();
+        assert!(s.zone_bootup(zid, 0, false).await);
+        let t1 = crate::unix_now();
+        let z = s.zone.as_ref().unwrap();
+        assert_eq!(z.zone_time.timezone, 600);
+        // now + 60 EQ minutes, in zone time, at either end of the boot
+        let want: Vec<u8> = [t0, t1]
+            .iter()
+            .map(|&t| {
+                let mut tod = z.zone_time.get_current_eq_time_of_day(t).unwrap();
+                crate::eqtime::add_minutes(60, &mut tod);
+                tod.hour
+            })
+            .collect();
+        let got: Option<u8> = c
+            .query_first(format!("SELECT next_hour FROM {PREFIX}spawn_events WHERE id = 1"))
+            .await
+            .unwrap();
+        assert!(want.contains(&got.unwrap()), "next_hour {got:?}, want one of {want:?}");
+        s.zone_shutdown(true).await;
     })
     .await;
 }

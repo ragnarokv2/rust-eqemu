@@ -149,6 +149,11 @@ pub struct Client {
     pub close_stream: bool,
     /// m_inv and the item packet references (inventory.rs)
     pub items: crate::inventory::ClientItems,
+    /// m_last_seen_mob_position: where each NPC was when this client last got its position
+    pub last_seen_mob_position: std::collections::HashMap<u16, [f32; 4]>,
+    /// m_last_position_before_bulk_update and m_client_bulk_npc_pos_update_timer (60 s)
+    pub last_bulk_position: [f32; 4],
+    pub bulk_npc_pos_update_timer: Timer,
 }
 
 impl Client {
@@ -238,6 +243,9 @@ impl Client {
             outbox: vec![],
             close_stream: false,
             items: Default::default(),
+            last_seen_mob_position: std::collections::HashMap::new(),
+            last_bulk_position: [0.0; 4],
+            bulk_npc_pos_update_timer: Timer::new(60 * 1000),
         };
         c.linkdead_timer.disable();
         c.camp_timer.disable();

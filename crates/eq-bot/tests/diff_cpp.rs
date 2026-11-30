@@ -634,10 +634,11 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
                     break;
                 };
                 tried.push(id);
-                if let Err(e) = bot
-                    .move_to_and_wait(nx + 2.0, ny, nz, Duration::from_secs(30))
-                    .await
-                {
+                // the straight walk takes distance / speed (28 units a second) and some slack
+                let dist =
+                    bot.with_model(|m| ((nx - m.me.x).powi(2) + (ny - m.me.y).powi(2)).sqrt());
+                let walk = Duration::from_secs_f32(dist / 28.0 + 15.0);
+                if let Err(e) = bot.move_to_and_wait(nx + 2.0, ny, nz, walk).await {
                     last = format!("walk to the NPC: {e}");
                     continue;
                 }

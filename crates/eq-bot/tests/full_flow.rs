@@ -656,7 +656,7 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
         // the spell is cast from gem 0 at the NPC; a fizzle is possible, so try a few times
         let mut begun = false;
         for _ in 0..6 {
-            bot.cast_spell(0, sid, npc);
+            bot.cast_spell(sid, u32::from(npc), 0);
             if ev
                 .wait_for(
                     |e| matches!(e, Event::Other(o) if *o == eq_rof2::ops::OP_BeginCast.0),

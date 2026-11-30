@@ -56,10 +56,79 @@ async fn pool_with(charset: Option<&str>) -> Option<Pool> {
     }
 }
 
+async fn create_vanilla_by_table_name(c: &mut Conn, t: &str) -> Result<bool, mysql_async::Error> {
+    macro_rules! try_vanilla {
+        ($($entity:path),* $(,)?) => {
+            $(
+                if <$entity>::TABLE == t {
+                    create_vanilla::<$entity>(c).await?;
+                    return Ok(true);
+                }
+            )*
+        };
+    }
+    try_vanilla!(
+        eq_db_repos::tables::account_flags::AccountFlags,
+        eq_db_repos::tables::adventure_stats::AdventureStats,
+        eq_db_repos::tables::bot_data::BotData,
+        eq_db_repos::tables::bot_inspect_messages::BotInspectMessages,
+        eq_db_repos::tables::bot_inventories::BotInventories,
+        eq_db_repos::tables::bot_spell_settings::BotSpellSettings,
+        eq_db_repos::tables::char_recipe_list::CharRecipeList,
+        eq_db_repos::tables::character_corpses::CharacterCorpses,
+        eq_db_repos::tables::character_evolving_items::CharacterEvolvingItems,
+        eq_db_repos::tables::character_parcels::CharacterParcels,
+        eq_db_repos::tables::command_subsettings::CommandSubsettings,
+        eq_db_repos::tables::inventory_snapshots::InventorySnapshots,
+        eq_db_repos::tables::merc_stance_entries::MercStanceEntries,
+        eq_db_repos::tables::merc_subtypes::MercSubtypes,
+        eq_db_repos::tables::mercs::Mercs,
+    );
+    Ok(false)
+}
+
+async fn check_and_fix_vanilla(c: &mut Conn, t: &str) -> Result<bool, mysql_async::Error> {
+    macro_rules! check_vanilla {
+        ($($entity:path),* $(,)?) => {
+            $(
+                if <$entity>::TABLE == t {
+                    let missing = missing_columns::<$entity>(c).await?;
+                    if !missing.is_empty() {
+                        create_vanilla::<$entity>(c).await?;
+                        return Ok(true);
+                    }
+                }
+            )*
+        };
+    }
+    check_vanilla!(
+        eq_db_repos::tables::character_parcels::CharacterParcels,
+        eq_db_repos::tables::character_evolving_items::CharacterEvolvingItems,
+        eq_db_repos::tables::merc_subtypes::MercSubtypes,
+        eq_db_repos::tables::mercs::Mercs,
+        eq_db_repos::tables::bot_inspect_messages::BotInspectMessages,
+        eq_db_repos::tables::bot_inventories::BotInventories,
+        eq_db_repos::tables::bot_spell_settings::BotSpellSettings,
+    );
+    Ok(false)
+}
+
 async fn create(c: &mut Conn, t: &str) -> Result<(), mysql_async::Error> {
     let z = zz(t);
     c.query_drop(format!("DROP TABLE IF EXISTS {z}")).await?;
-    c.query_drop(format!("CREATE TABLE {z} LIKE {t}")).await
+    match c.query_drop(format!("CREATE TABLE {z} LIKE {t}")).await {
+        Ok(_) => {
+            check_and_fix_vanilla(c, t).await?;
+            Ok(())
+        }
+        Err(e) => {
+            if create_vanilla_by_table_name(c, t).await? {
+                Ok(())
+            } else {
+                Err(e)
+            }
+        }
+    }
 }
 
 /// A scratch table with exactly the entity's columns (types from `Ty`), for a table the

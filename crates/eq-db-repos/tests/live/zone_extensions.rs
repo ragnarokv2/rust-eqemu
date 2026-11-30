@@ -1,23 +1,58 @@
 //! Live fixtures for the extension headers in upstream 1d9cb5c.
 
 use super::{with_scratch, zz};
+use eq_db_repos::ext::account_features::LDoNTheme;
 use eq_db_repos::ext::bazaar::{BuyerLineItem, BuyerLineTradeItem};
 use eq_db_repos::ext::dynamic_zones::{CharacterDzLockout, DzLockoutEntry};
 use eq_db_repos::ext::guild::GuildMembershipStats;
 use eq_db_repos::ext::zone_spawns::ExpModifier;
 use eq_db_repos::tables::{
-    buyer::Buyer, buyer_buy_lines::BuyerBuyLines, buyer_trade_items::BuyerTradeItems,
-    character_data::CharacterData, character_exp_modifiers::CharacterExpModifiers,
+    account_flags::AccountFlags,
+    adventure_stats::AdventureStats,
+    bot_data::BotData,
+    bot_inspect_messages::BotInspectMessages,
+    bot_inventories::BotInventories,
+    bot_spell_settings::BotSpellSettings,
+    buyer::Buyer,
+    buyer_buy_lines::BuyerBuyLines,
+    buyer_trade_items::BuyerTradeItems,
+    char_recipe_list::{CharRecipeList, CharRecipeListRepository},
+    character_corpses::CharacterCorpses,
+    character_data::CharacterData,
+    character_evolving_items::CharacterEvolvingItems,
+    character_exp_modifiers::CharacterExpModifiers,
     character_expedition_lockouts::CharacterExpeditionLockouts,
     character_instance_safereturns::CharacterInstanceSafereturns,
-    dynamic_zone_lockouts::DynamicZoneLockouts, dynamic_zone_members::DynamicZoneMembers,
-    dynamic_zones::DynamicZones, grid::Grid, grid_entries::GridEntries, group_id::GroupId,
-    group_leaders::GroupLeaders, guild_members::GuildMembers, guild_permissions::GuildPermissions,
-    guild_ranks::GuildRanks, guild_tributes::GuildTributes, guilds::Guilds,
-    instance_list::InstanceList, instance_list_player::InstanceListPlayer,
-    lootdrop_entries::LootdropEntries, merchantlist_temp::MerchantlistTemp, npc_types::NpcTypes,
-    raid_details::RaidDetails, raid_members::RaidMembers, respawn_times::RespawnTimes,
-    skill_caps::SkillCaps, spawn2::Spawn2, trader::Trader, zone::Zone,
+    character_parcels::CharacterParcels,
+    command_subsettings::CommandSubsettings,
+    dynamic_zone_lockouts::DynamicZoneLockouts,
+    dynamic_zone_members::DynamicZoneMembers,
+    dynamic_zones::DynamicZones,
+    grid::Grid,
+    grid_entries::GridEntries,
+    group_id::GroupId,
+    group_leaders::GroupLeaders,
+    guild_members::GuildMembers,
+    guild_permissions::GuildPermissions,
+    guild_ranks::GuildRanks,
+    guild_tributes::GuildTributes,
+    guilds::Guilds,
+    instance_list::InstanceList,
+    instance_list_player::InstanceListPlayer,
+    inventory_snapshots::InventorySnapshots,
+    lootdrop_entries::LootdropEntries,
+    merc_stance_entries::MercStanceEntries,
+    merc_subtypes::MercSubtypes,
+    merchantlist_temp::MerchantlistTemp,
+    mercs::Mercs,
+    npc_types::NpcTypes,
+    raid_details::RaidDetails,
+    raid_members::RaidMembers,
+    respawn_times::RespawnTimes,
+    skill_caps::SkillCaps,
+    spawn2::Spawn2,
+    trader::Trader,
+    zone::Zone,
     zone_state_spawns::ZoneStateSpawns,
 };
 use eq_db_repos::{Entity, Repo};
@@ -1245,6 +1280,573 @@ async fn zone_spawns() {
                 exp_mods.get_exp_modifier(c, 1, 151, 0).await.unwrap(),
                 custom_mod
             );
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn character_corpses() {
+    with_scratch(&["character_corpses"], |pool| async move {
+        let c = &mut pool.get_conn().await.unwrap();
+        let repo = scratch::<CharacterCorpses>();
+
+        // 1. Insert initial corpse
+        let mut corpse = CharacterCorpses {
+            id: 101,
+            charid: 42,
+            charname: "Testchar".into(),
+            zone_id: 151,
+            instance_id: 5,
+            x: 100.0,
+            y: 200.0,
+            z: 300.0,
+            heading: 45.0,
+            time_of_death: 1000000,
+            guild_consent_id: 0,
+            is_rezzed: 0,
+            is_buried: 0,
+            was_at_graveyard: 0,
+            is_locked: 0,
+            entity_variables: "{}".into(),
+            ..Default::default()
+        };
+        repo.insert_one(c, corpse.clone()).await.unwrap();
+
+        // 2. get_decay_timer
+        let dt = repo.get_decay_timer(c, 101).await.unwrap();
+        assert!(dt > 0);
+
+        // 3. bury_corpse
+        assert_eq!(repo.bury_corpse(c, 101).await.unwrap(), 1);
+        assert_eq!(repo.find_one(c, 101).await.unwrap().is_buried, 1);
+
+        // 4. resurrect_corpse
+        assert_eq!(repo.resurrect_corpse(c, 101).await.unwrap(), 1);
+        assert_eq!(repo.find_one(c, 101).await.unwrap().is_rezzed, 1);
+
+        // 5. send_to_graveyard
+        let ret_id = repo
+            .send_to_graveyard(c, 101, 202, 0, 10.0, 20.0, 30.0, 40.0)
+            .await
+            .unwrap();
+        assert_eq!(ret_id, 101);
+        let found = repo.find_one(c, 101).await.unwrap();
+        assert_eq!((found.zone_id, found.was_at_graveyard), (202, 1));
+
+        // 6. send_adventure_corpses_to_graveyard
+        corpse.id = 102;
+        corpse.instance_id = 99;
+        corpse.was_at_graveyard = 0;
+        repo.insert_one(c, corpse.clone()).await.unwrap();
+        assert_eq!(
+            repo.send_adventure_corpses_to_graveyard(c, 303, 99, 1.0, 2.0, 3.0, 4.0)
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(repo.find_one(c, 102).await.unwrap().zone_id, 303);
+
+        // 7. send_to_non_instance
+        corpse.id = 103;
+        corpse.instance_id = 55;
+        repo.insert_one(c, corpse.clone()).await.unwrap();
+        assert_eq!(repo.send_to_non_instance(c, 103).await.unwrap(), 1);
+        assert_eq!(repo.find_one(c, 103).await.unwrap().instance_id, 0);
+
+        // 8. set_guild_consent_id
+        assert_eq!(repo.set_guild_consent_id(c, 42, 999).await.unwrap(), 3);
+        assert_eq!(repo.find_one(c, 101).await.unwrap().guild_consent_id, 999);
+
+        // 9. update_entity_variables
+        assert_eq!(
+            repo.update_entity_variables(c, 101, "{\"tested\":true}")
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            repo.find_one(c, 101).await.unwrap().entity_variables,
+            "{\"tested\":true}"
+        );
+
+        // 10. unbury_corpse
+        assert_eq!(
+            repo.unbury_corpse(c, 101, 151, 1, 50.0, 60.0, 70.0, 80.0, Some(12345678))
+                .await
+                .unwrap(),
+            1
+        );
+        let unburied = repo.find_one(c, 101).await.unwrap();
+        assert_eq!(
+            (
+                unburied.is_buried,
+                unburied.zone_id,
+                unburied.instance_id,
+                unburied.time_of_death
+            ),
+            (0, 151, 1, 12345678)
+        );
+
+        // 11. bury_instance & bury_instances
+        corpse.id = 104;
+        corpse.instance_id = 77;
+        corpse.is_buried = 0;
+        repo.insert_one(c, corpse.clone()).await.unwrap();
+        assert_eq!(repo.bury_instance(c, 77).await.unwrap(), 1);
+        assert_eq!(repo.find_one(c, 104).await.unwrap().is_buried, 1);
+
+        corpse.id = 105;
+        corpse.instance_id = 88;
+        corpse.is_buried = 0;
+        repo.insert_one(c, corpse.clone()).await.unwrap();
+        assert_eq!(repo.bury_instances(c, &[88, 89]).await.unwrap(), 1);
+        assert_eq!(repo.find_one(c, 105).await.unwrap().is_buried, 1);
+
+        // 12. bury_decayed_corpses
+        corpse.id = 106;
+        corpse.time_of_death = 1000;
+        corpse.is_buried = 0;
+        repo.insert_one(c, corpse.clone()).await.unwrap();
+        assert!(repo.bury_decayed_corpses(c, 100).await.unwrap() >= 1);
+        assert_eq!(repo.find_one(c, 106).await.unwrap().is_buried, 1);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn character_items_and_recipes() {
+    with_scratch(
+        &[
+            "character_evolving_items",
+            "character_parcels",
+            "character_data",
+            "char_recipe_list",
+            "inventory_snapshots",
+        ],
+        |pool| async move {
+            let c = &mut pool.get_conn().await.unwrap();
+
+            // 1. CharacterEvolvingItems
+            let evo = scratch::<CharacterEvolvingItems>();
+            let item = CharacterEvolvingItems {
+                id: 1001,
+                character_id: 10,
+                item_id: 500,
+                activated: 1,
+                equipped: 0,
+                current_amount: 100,
+                progression: 25.5,
+                final_item_id: 600,
+                deleted_at: 0,
+            };
+            evo.insert_one(c, item).await.unwrap();
+
+            let updated = evo
+                .set_current_amount_and_progression(c, 1001, 200, 50.0)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!((updated.current_amount, updated.progression), (200, 50.0));
+
+            let eq_res = evo.set_equipped(c, 1001, true).await.unwrap().unwrap();
+            assert_eq!(eq_res.equipped, 1);
+
+            assert!(evo.update_char_id(c, 1001, 20).await.unwrap());
+            assert_eq!(evo.find_one(c, 1001).await.unwrap().character_id, 20);
+
+            let soft = evo
+                .soft_delete(c, 1001, Some(99999))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(soft.deleted_at, 99999);
+
+            // 2. CharacterParcels
+            let parcels = scratch::<CharacterParcels>();
+            let chars = scratch::<CharacterData>();
+            chars
+                .insert_one(
+                    c,
+                    CharacterData {
+                        id: 20,
+                        name: "ParcelReceiver".into(),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            parcels
+                .insert_one(
+                    c,
+                    CharacterParcels {
+                        id: 1,
+                        char_id: 20,
+                        slot_id: 1,
+                        item_id: 100,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            parcels
+                .insert_one(
+                    c,
+                    CharacterParcels {
+                        id: 2,
+                        char_id: 20,
+                        slot_id: 2,
+                        item_id: 101,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+
+            let info = parcels
+                .get_parcel_count_and_character_name(c, chars.table_name(), "ParcelReceiver")
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                (
+                    info.character_name.as_str(),
+                    info.char_id,
+                    info.parcel_count
+                ),
+                ("ParcelReceiver", 20, 2)
+            );
+
+            let next_slot = parcels.get_next_free_parcel_slot(c, 20, 10).await.unwrap();
+            assert_eq!(next_slot, 3);
+
+            // 3. CharRecipeList
+            let recipes = scratch::<CharRecipeList>();
+            let entries = vec![
+                CharRecipeList {
+                    char_id: 20,
+                    recipe_id: 101,
+                    madecount: 1,
+                },
+                CharRecipeList {
+                    char_id: 20,
+                    recipe_id: 102,
+                    madecount: 3,
+                },
+            ];
+            assert_eq!(recipes.insert_update_many(c, &entries).await.unwrap(), 2);
+            let all_recipes = recipes.all(c).await.unwrap();
+            assert_eq!(all_recipes.len(), 2);
+            assert_eq!(
+                CharRecipeListRepository::get_char_recipe_list_entry(&all_recipes, 102)
+                    .unwrap()
+                    .madecount,
+                3
+            );
+
+            // 4. InventorySnapshots
+            let snaps = scratch::<InventorySnapshots>();
+            snaps
+                .insert_one(
+                    c,
+                    InventorySnapshots {
+                        charid: 20,
+                        time_index: 1,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            snaps
+                .insert_one(
+                    c,
+                    InventorySnapshots {
+                        charid: 20,
+                        time_index: 2,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            assert_eq!(snaps.count_inventory_snapshots(c).await.unwrap(), 2);
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn account_and_features() {
+    with_scratch(
+        &["account_flags", "adventure_stats", "command_subsettings"],
+        |pool| async move {
+            let c = &mut pool.get_conn().await.unwrap();
+
+            // 1. AccountFlags
+            let flags = scratch::<AccountFlags>();
+            assert_eq!(
+                flags.replace_flag(c, 10, "TestFlag", "Val1").await.unwrap(),
+                1
+            );
+            let all_flags = flags.all(c).await.unwrap();
+            assert_eq!(all_flags.len(), 1);
+            assert_eq!(all_flags[0].p_value, "Val1");
+            assert_eq!(flags.clear_flag(c, 10, "TestFlag").await.unwrap(), 1);
+            assert!(flags.all(c).await.unwrap().is_empty());
+
+            // 2. AdventureStats
+            let adv = scratch::<AdventureStats>();
+            // Insert new record on win
+            assert_eq!(
+                adv.update_adventure_stats_entry(c, 100, LDoNTheme::Guk, true, false)
+                    .await
+                    .unwrap(),
+                1
+            );
+            let stats = adv.find_one(c, 100).await.unwrap();
+            assert_eq!(stats.guk_wins, 1);
+            // Increment win
+            assert_eq!(
+                adv.update_adventure_stats_entry(c, 100, LDoNTheme::Guk, true, false)
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(adv.find_one(c, 100).await.unwrap().guk_wins, 2);
+            // Decrement win
+            assert_eq!(
+                adv.update_adventure_stats_entry(c, 100, LDoNTheme::Guk, true, true)
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(adv.find_one(c, 100).await.unwrap().guk_wins, 1);
+
+            // 3. CommandSubsettings
+            let subsettings = scratch::<CommandSubsettings>();
+            let all_sub = subsettings.get_all(c).await.unwrap();
+            assert_eq!(
+                all_sub.len(),
+                eq_db_repos::ext::account_features::STATIC_COMMAND_SUBSETTINGS.len()
+            );
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn mercs_and_bots() {
+    with_scratch(
+        &[
+            "merc_stance_entries",
+            "merc_subtypes",
+            "mercs",
+            "bot_data",
+            "bot_inspect_messages",
+            "bot_inventories",
+            "bot_spell_settings",
+        ],
+        |pool| async move {
+            let c = &mut pool.get_conn().await.unwrap();
+
+            // 1. MercStanceEntries
+            let stances = scratch::<MercStanceEntries>();
+            stances
+                .insert_one(
+                    c,
+                    MercStanceEntries {
+                        merc_stance_entry_id: 1,
+                        class_id: 2,
+                        proficiency_id: 1,
+                        stance_id: 2,
+                        isdefault: 0,
+                    },
+                )
+                .await
+                .unwrap();
+            stances
+                .insert_one(
+                    c,
+                    MercStanceEntries {
+                        merc_stance_entry_id: 2,
+                        class_id: 1,
+                        proficiency_id: 1,
+                        stance_id: 1,
+                        isdefault: 1,
+                    },
+                )
+                .await
+                .unwrap();
+            let ordered = stances.get_all_ordered(c).await.unwrap();
+            assert_eq!(ordered.len(), 2);
+            assert_eq!(ordered[0].class_id, 1);
+
+            // 2. MercSubtypes
+            let subtypes = scratch::<MercSubtypes>();
+            subtypes
+                .insert_one(
+                    c,
+                    MercSubtypes {
+                        merc_subtype_id: 77,
+                        class_id: 1,
+                        tier_id: 3,
+                        confidence_id: 1,
+                    },
+                )
+                .await
+                .unwrap();
+            assert_eq!(subtypes.get_subtype(c, 1, 3).await.unwrap(), 77);
+            assert_eq!(subtypes.get_subtype(c, 1, 99).await.unwrap(), 0);
+
+            // 3. Mercs
+            let mercs = scratch::<Mercs>();
+            mercs
+                .insert_one(
+                    c,
+                    Mercs {
+                        MercID: 10,
+                        OwnerCharacterID: 55,
+                        Slot: 1,
+                        Name: "A_Mercenary".into(),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            let found_merc = mercs
+                .get_mercenary_by_slot(c, 55, 1)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(found_merc.Name, "A_Mercenary");
+            assert!(
+                mercs
+                    .get_mercenary_by_slot(c, 55, 2)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+
+            // 4. BotInspectMessages
+            let bot_data = scratch::<BotData>();
+            let inspect = scratch::<BotInspectMessages>();
+            bot_data
+                .insert_one(
+                    c,
+                    BotData {
+                        bot_id: 1,
+                        owner_id: 99,
+                        name: "Bot1".into(),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            bot_data
+                .insert_one(
+                    c,
+                    BotData {
+                        bot_id: 2,
+                        owner_id: 99,
+                        name: "Bot2".into(),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                inspect
+                    .save_all_inspect_messages(c, bot_data.table_name(), 99, "A bot inspect")
+                    .await
+                    .unwrap(),
+                2
+            );
+            assert_eq!(inspect.all(c).await.unwrap().len(), 2);
+            assert_eq!(
+                inspect
+                    .delete_all_inspect_messages(c, bot_data.table_name(), 99)
+                    .await
+                    .unwrap(),
+                2
+            );
+            assert!(inspect.all(c).await.unwrap().is_empty());
+
+            // 5. BotInventories
+            let bot_inv = scratch::<BotInventories>();
+            bot_inv
+                .insert_one(
+                    c,
+                    BotInventories {
+                        inventories_index: 1,
+                        bot_id: 1,
+                        slot_id: 2,
+                        inst_color: 0,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            bot_inv
+                .insert_one(
+                    c,
+                    BotInventories {
+                        inventories_index: 2,
+                        bot_id: 1,
+                        slot_id: 17,
+                        inst_color: 0,
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+
+            assert_eq!(
+                bot_inv
+                    .update_item_colors(c, 1, 0x123456, "= 2")
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(bot_inv.find_one(c, 1).await.unwrap().inst_color, 0x123456);
+
+            assert_eq!(
+                bot_inv
+                    .save_all_armor_colors_by_slot(c, bot_data.table_name(), 99, 17, 0xABCDEF)
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(bot_inv.find_one(c, 2).await.unwrap().inst_color, 0xABCDEF);
+
+            assert_eq!(
+                bot_inv
+                    .save_all_armor_colors(c, bot_data.table_name(), 99, 0xFFFFFF)
+                    .await
+                    .unwrap(),
+                2
+            );
+            assert_eq!(bot_inv.find_one(c, 1).await.unwrap().inst_color, 0xFFFFFF);
+
+            // 6. BotSpellSettings
+            let bss = scratch::<BotSpellSettings>();
+            let setting = BotSpellSettings {
+                id: 1,
+                bot_id: 1,
+                spell_id: 10,
+                priority: 1,
+                min_hp: 0,
+                max_hp: 100,
+                is_enabled: 1,
+            };
+            bss.insert_one(c, setting.clone()).await.unwrap();
+            let mut updated_setting = setting;
+            updated_setting.priority = 5;
+            updated_setting.min_hp = 25;
+            assert_eq!(
+                bss.update_spell_setting(c, &updated_setting).await.unwrap(),
+                1
+            );
+            let found_bss = bss.find_one(c, 1).await.unwrap();
+            assert_eq!((found_bss.priority, found_bss.min_hp), (5, 25));
         },
     )
     .await;

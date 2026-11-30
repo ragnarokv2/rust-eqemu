@@ -6,14 +6,18 @@
 //! Rust escapes it: same text for ordinary values, no injection.
 
 pub mod account;
+pub mod account_features;
 pub mod bazaar;
+pub mod character_corpses;
 pub mod character_data;
+pub mod character_items;
 pub mod content;
 pub mod dynamic_zones;
 pub mod groups_raids;
 pub mod guild;
 pub mod instances;
 pub mod login;
+pub mod mercs_bots;
 pub mod rules;
 pub mod zone_content;
 pub mod zone_spawns;

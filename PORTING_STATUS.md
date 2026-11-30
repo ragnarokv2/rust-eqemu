@@ -16,7 +16,7 @@ live tests compare against a C++ build of it.
 | Lua quest engine | 41k lines + 3,997 quest files | First slice in `crates/eq-quest-lua` (below): script discovery and load order, say/spawn/death/enter_zone/timer events, encounters, a small Mob/Client/NPC binding surface; not wired into the zone yet. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
 | Database tables | 250 upstream headers | All generated (`crates/eq-db-repos`) except `launcher`, which has no integer key (the C++ skips it too). |
-| Hand-written repository extensions | 71 files, 235 methods (inventory estimate) | 40 files / 122 upstream methods ported, excluding Rust SQL builders. |
+| Hand-written repository extensions | 71 files, 235 methods (inventory estimate) | 54 files / 156 upstream methods ported (all custom table extensions complete), excluding Rust SQL builders. |
 | EQEmu log system (`logsys_categories`, file logs, log reload) | - | Not ported anywhere: every Rust program logs to stdout. |
 | Discord webhooks + player event formatter | 1,374 lines | Not ported (queryserv, ucs). |
 | `utils/` (map tools, scripts, combat sim) | 28k lines | Not planned. |
@@ -201,8 +201,44 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   - `NpcTypesRepository::GetOpenIDInZoneRange` partitions IDs by zone range `[zone_id * 1000, zone_id * 1000 + 999]`
     and returns 0 on overflow.
   - `BuyerBuyLinesRepository::GetWelcomeData` queries distinct buyers and row count from the buyer table.
-- Next repository extension candidates include `character_corpses`, `character_evolving_items`,
-  `character_parcels`, `char_recipe_list`, and bot repository extensions.
+- The third zone repository batch ports 34 methods from 14 hand-written upstream headers:
+  `character_corpses`, `character_evolving_items`, `character_parcels`, `char_recipe_list`,
+  `inventory_snapshots`, `account_flags`, `adventure_stats`, `command_subsettings`,
+  `merc_stance_entries`, `merc_subtypes`, `mercs`, `bot_inspect_messages`,
+  `bot_inventories`, and `bot_spell_settings`.
+  With this batch, all 54 hand-written repositories in upstream EQEmu 1d9cb5c `common/repositories/`
+  with custom persistence logic are ported. The remaining candidate headers from the original 71-file
+  estimate (spells/buffs, permanent merchantlist, loot tables, AA abilities/ranks, tasks/activities,
+  factions, pets, data buckets) define only base methods in upstream C++, which are generated
+  directly into `crates/eq-db-repos/src/tables` and supported by base `Repo<T>` methods.
+- Fixed vs C++ in batch 3:
+  - In `BotInventoriesRepository::SaveAllArmorColors`: C++ wrote only 7 format placeholders `{}`
+    in `IN (...)` while passing 8 armor slot arguments (`slotHead`, `slotChest`, `slotArms`, `slotWrist1`,
+    `slotWrist2`, `slotHands`, `slotLegs`, `slotFeet`). This shifted `slotFeet` (19) into the
+    `owner_id = {}` placeholder and dropped the real `owner_id` argument entirely, updating only bots
+    owned by id 19 and omitting `slotFeet`. Fixed to format all 8 slots in `IN (...)` and match the
+    owner's bots properly.
+  - In `MercSubtypesRepository::GetSubtype`: C++ generated `WHERE class_id = {} AND proficiency_id = {}`,
+    but column `proficiency_id` does not exist in `merc_subtypes` (which has `tier_id`), causing a MySQL
+    error 1054. Fixed to query `tier_id` matching caller `m->GetTierID()`.
+  - In `BotInspectMessagesRepository::SaveAllInspectMessages`: C++ generated `INSERT INTO ... VALUES (SELECT ...)`,
+    which is invalid MySQL syntax for subqueries in `VALUES`, and failed to escape `inspect_message`.
+    Fixed to valid `INSERT INTO ... SELECT ...` with escaped message.
+  - Escaped string inputs across `CharacterParcels` (`character_name`), `AccountFlags` (`p_flag`, `p_value`),
+    `CommandSubsettings` (`parent_command`, `sub_command`), `CharacterCorpses` (`entity_variables`), and
+    `BotInspectMessages` (`inspect_message`), preventing SQL injection and quote truncation.
+  - Guarded against empty input slices in `bury_instances` and `insert_update_many`, preventing MySQL
+    syntax errors from empty `IN ()` or `VALUES ()`.
+- Kept C++ behavior in batch 3:
+  - `AdventureStatsRepository::update_adventure_stats_entry` maintains LDoN theme prefix mapping
+    (GUK, MIR, MMC, RUJ, TAK) with win/loss counters, inserting row on first win/loss or updating counter.
+  - `CharacterParcelsRepository::get_next_free_parcel_slot` searches starting from slot 1 up to `max_slots`,
+    returning -1 (`INVALID_INDEX`) when full.
+  - `CharRecipeListRepository::insert_update_many` performs `ON DUPLICATE KEY UPDATE char_id = char_id` to
+    leave existing recipe records unchanged.
+  - `CommandSubsettingsRepository::get_all` synchronizes the database with default static records, inserting
+    missing base entries and deleting unlisted commands.
+- Next repository work: complete bot subsystem repository integration when porting the bot SDK and zone bots.
 
 ### RoF2 packet layer (`crates/eq-rof2`) - not live-tested
 - Ported from upstream EQEmu 1d9cb5c `common/patches/rof2.cpp` (with `rof2_ops.h`, `rof2_structs.h`,

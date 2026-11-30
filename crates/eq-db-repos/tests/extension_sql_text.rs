@@ -217,3 +217,164 @@ fn zone_spawn_queries() {
         "SELECT `aa_modifier`, `exp_modifier` FROM `character_exp_modifiers` WHERE `character_id` = 1 AND (`zone_id` = 151 OR `zone_id` = 0) AND (`instance_version` = 0 OR `instance_version` = -1) ORDER BY `zone_id` DESC, `instance_version` DESC LIMIT 1"
     );
 }
+
+#[test]
+fn character_corpses_queries() {
+    let repo = Repo::<eq_db_repos::tables::character_corpses::CharacterCorpses>::new();
+    assert_eq!(
+        repo.bury_corpse_sql(42),
+        "UPDATE `character_corpses` SET `is_buried` = 1 WHERE `id` = 42"
+    );
+    assert_eq!(
+        repo.bury_decayed_corpses_sql(3600),
+        "UPDATE `character_corpses` SET `is_buried` = 1 WHERE `is_buried` = 0 AND (UNIX_TIMESTAMP() - UNIX_TIMESTAMP(time_of_death)) > 3600 AND time_of_death != 0"
+    );
+    assert_eq!(
+        repo.bury_instance_sql(5),
+        "UPDATE `character_corpses` SET is_buried = 1, instance_id = 0 WHERE instance_id = 5"
+    );
+    assert_eq!(
+        repo.bury_instances_sql(&[5, 6, 7]),
+        "UPDATE `character_corpses` SET is_buried = 1, instance_id = 0 WHERE instance_id IN (5,6,7)"
+    );
+    assert_eq!(
+        repo.get_decay_timer_sql(42),
+        "SELECT (UNIX_TIMESTAMP() - UNIX_TIMESTAMP(time_of_death)) FROM `character_corpses` WHERE `id` = 42 AND `time_of_death` != 0"
+    );
+    assert_eq!(
+        repo.resurrect_corpse_sql(42),
+        "UPDATE `character_corpses` SET `is_rezzed` = 1 WHERE `id` = 42"
+    );
+    assert_eq!(
+        repo.send_adventure_corpses_to_graveyard_sql(151, 5, 10.0, 20.0, 30.0, 40.0),
+        "UPDATE `character_corpses` SET `zone_id` = 151, `instance_id` = 0, `x` = 10.00, `y` = 20.00, `z` = 30.00, `heading` = 40.00, `was_at_graveyard` = 1 WHERE `instance_id` = 5"
+    );
+    assert_eq!(
+        repo.send_to_graveyard_sql(42, 151, 5, 10.0, 20.0, 30.0, 40.0),
+        "UPDATE `character_corpses` SET `zone_id` = 151, `instance_id` = 5, `x` = 10.00, `y` = 20.00, `z` = 30.00, `heading` = 40.00, `was_at_graveyard` = 1 WHERE `id` = 42"
+    );
+    assert_eq!(
+        repo.send_to_non_instance_sql(42),
+        "UPDATE `character_corpses` SET `instance_id` = 0 WHERE `id` = 42"
+    );
+    assert_eq!(
+        repo.set_guild_consent_id_sql(100, 200),
+        "UPDATE `character_corpses` SET `guild_consent_id` = 200 WHERE `charid` = 100"
+    );
+    assert_eq!(
+        repo.update_entity_variables_sql(42, "{\"key\":\"val'ue\"}"),
+        "UPDATE `character_corpses` SET `entity_variables` = '{\\\"key\\\":\\\"val\\\'ue\\\"}' WHERE `id` = 42"
+    );
+}
+
+#[test]
+fn character_items_and_recipes_queries() {
+    let cp = Repo::<eq_db_repos::tables::character_parcels::CharacterParcels>::new();
+    assert_eq!(
+        cp.get_parcel_count_and_character_name_sql("character_data", "Fippy"),
+        "SELECT c.name, COUNT(p.id), c.id FROM character_data c LEFT JOIN `character_parcels` p ON p.char_id = c.id WHERE c.name = 'Fippy' LIMIT 1"
+    );
+
+    let crl = Repo::<eq_db_repos::tables::char_recipe_list::CharRecipeList>::new();
+    let entries = vec![
+        eq_db_repos::tables::char_recipe_list::CharRecipeList {
+            char_id: 1,
+            recipe_id: 10,
+            madecount: 2,
+        },
+        eq_db_repos::tables::char_recipe_list::CharRecipeList {
+            char_id: 1,
+            recipe_id: 20,
+            madecount: 5,
+        },
+    ];
+    assert_eq!(
+        crl.insert_update_many_sql(&entries),
+        "INSERT INTO char_recipe_list (char_id, recipe_id, madecount) VALUES (1,10,2),(1,20,5) ON DUPLICATE KEY UPDATE char_id=char_id"
+    );
+    assert_eq!(
+        eq_db_repos::tables::char_recipe_list::CharRecipeListRepository::get_char_recipe_list_entry(
+            &entries, 20
+        ),
+        Some(&entries[1])
+    );
+
+    let snap = Repo::<eq_db_repos::tables::inventory_snapshots::InventorySnapshots>::new();
+    assert_eq!(
+        snap.count_inventory_snapshots_sql(),
+        "SELECT COUNT(*) FROM (SELECT * FROM `inventory_snapshots` a GROUP BY `charid`, `time_index`) b"
+    );
+}
+
+#[test]
+fn account_and_features_queries() {
+    let flags = Repo::<eq_db_repos::tables::account_flags::AccountFlags>::new();
+    assert_eq!(
+        flags.clear_flag_sql(10, "GM'Flag"),
+        "DELETE FROM account_flags WHERE p_accid = 10 AND p_flag = 'GM\\'Flag'"
+    );
+    assert_eq!(
+        flags.replace_flag_sql(10, "GM", "1"),
+        "REPLACE INTO account_flags (p_accid, p_flag, p_value) VALUES (10, 'GM', '1')"
+    );
+}
+
+#[test]
+fn mercs_and_bots_queries() {
+    let stance = Repo::<eq_db_repos::tables::merc_stance_entries::MercStanceEntries>::new();
+    assert_eq!(
+        stance.get_all_ordered_sql(),
+        "SELECT merc_stance_entry_id, class_id, proficiency_id, stance_id, isdefault FROM merc_stance_entries ORDER BY `class_id`, `proficiency_id`, `stance_id`"
+    );
+
+    let subtype = Repo::<eq_db_repos::tables::merc_subtypes::MercSubtypes>::new();
+    assert_eq!(
+        subtype.get_subtype_sql(1, 2),
+        "SELECT merc_subtype_id, class_id, tier_id, confidence_id FROM merc_subtypes WHERE `class_id` = 1 AND `tier_id` = 2 LIMIT 1"
+    );
+
+    let mercs = Repo::<eq_db_repos::tables::mercs::Mercs>::new();
+    assert_eq!(
+        mercs.get_mercenary_by_slot_sql(50, 1),
+        "SELECT MercID, OwnerCharacterID, Slot, Name, TemplateID, SuspendedTime, IsSuspended, TimerRemaining, Gender, MercSize, StanceID, HP, Mana, Endurance, Face, LuclinHairStyle, LuclinHairColor, LuclinEyeColor, LuclinEyeColor2, LuclinBeardColor, LuclinBeard, DrakkinHeritage, DrakkinTattoo, DrakkinDetails FROM mercs WHERE `OwnerCharacterID` = 50 AND `Slot` = 1 LIMIT 1"
+    );
+
+    let bim = Repo::<eq_db_repos::tables::bot_inspect_messages::BotInspectMessages>::new();
+    assert_eq!(
+        bim.save_all_inspect_messages_sql("bot_data", 100, "Inspect'Message"),
+        "INSERT INTO `bot_inspect_messages` (`bot_id`, `inspect_message`) SELECT `bot_id`, 'Inspect\\'Message' FROM `bot_data` WHERE `owner_id` = 100"
+    );
+    assert_eq!(
+        bim.delete_all_inspect_messages_sql("bot_data", 100),
+        "DELETE FROM `bot_inspect_messages` WHERE `bot_id` IN (SELECT `bot_id` FROM `bot_data` WHERE `owner_id` = 100)"
+    );
+
+    let binv = Repo::<eq_db_repos::tables::bot_inventories::BotInventories>::new();
+    assert_eq!(
+        binv.update_item_colors_sql(10, 0xFF00FF, "= 2"),
+        "UPDATE `bot_inventories` SET `inst_color` = 16711935 WHERE `bot_id` = 10 AND `slot_id` = 2"
+    );
+    assert_eq!(
+        binv.save_all_armor_colors_sql("bot_data", 100, 0xFF00FF),
+        "UPDATE `bot_inventories` SET `inst_color` = 16711935 WHERE `slot_id` IN (2, 17, 7, 9, 10, 12, 18, 19) AND `bot_id` IN (SELECT `bot_id` FROM `bot_data` WHERE `owner_id` = 100)"
+    );
+    assert_eq!(
+        binv.save_all_armor_colors_by_slot_sql("bot_data", 100, 2, 0xFF00FF),
+        "UPDATE `bot_inventories` SET `inst_color` = 16711935 WHERE `slot_id` = 2 AND `bot_id` IN (SELECT `bot_id` FROM `bot_data` WHERE `owner_id` = 100)"
+    );
+
+    let bss = Repo::<eq_db_repos::tables::bot_spell_settings::BotSpellSettings>::new();
+    let spell_setting = eq_db_repos::tables::bot_spell_settings::BotSpellSettings {
+        id: 1,
+        bot_id: 10,
+        spell_id: 15,
+        priority: 1,
+        min_hp: 20,
+        max_hp: 80,
+        is_enabled: 1,
+    };
+    assert_eq!(
+        bss.update_spell_setting_sql(&spell_setting),
+        "UPDATE `bot_spell_settings` SET priority = 1, min_hp = 20, max_hp = 80, is_enabled = 1 WHERE `bot_id` = 10 AND `spell_id` = 15"
+    );
+}

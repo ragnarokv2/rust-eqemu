@@ -40,6 +40,7 @@ const FULL: &[&str] = &[
     "variables",
     "command_settings",
     "command_subsettings",
+    "base_data",
 ];
 /// empty copies: what the flows write or look up
 const EMPTY: &[&str] = &[
@@ -186,6 +187,10 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
             .await
             .unwrap();
     }
+    // the zone boots with combat on (the cast below is a detrimental spell)
+    c.query_drop(format!("UPDATE {prefix}zone SET cancombat = 1"))
+        .await
+        .unwrap();
 
     // ---- world, loaded from the scratch tables, to pick a start zone that has NPCs
     let wcfg_ls_port = free_tcp();
@@ -270,6 +275,21 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
             .unwrap();
     }
 
+    // the last spell row of the scratch table becomes a wizard nuke: 40 damage, 0.5 s, range 300
+    let sid: u32 = c
+        .query_first(format!("SELECT MAX(id) FROM {prefix}spells_new"))
+        .await
+        .unwrap()
+        .expect("a spell row");
+    c.query_drop(format!(
+        "UPDATE {prefix}spells_new SET classes12 = 1, effectid1 = 0, effect_base_value1 = -40, formula1 = 100, \
+         targettype = 5, mana = 5, cast_time = 500, recovery_time = 0, recast_time = 0, goodEffect = 0, \
+         buffduration = 0, buffdurationformula = 0, resisttype = 0, uninterruptable = 1, `range` = 300, \
+         skill = 24, basediff = 0, components1 = -1, components2 = -1, components3 = -1, components4 = -1 \
+         WHERE id = {sid}"
+    ))
+    .await
+    .unwrap();
     // ---- rust-login (the real binary) on loopback ports, scratch login tables
     let tmp = std::env::temp_dir().join(format!("eq-bot-login-{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
@@ -563,6 +583,100 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
         assert_eq!(report["ok"], true, "{character}: {report:#}");
         drop(ctx);
         tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+
+    // ---- a spell: a level 20 wizard casts a direct damage spell at an NPC and the NPC takes it
+    {
+        let mut cfg = Config::new(world_udp);
+        cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
+        cfg.timeout = Duration::from_secs(20);
+        let mut maker = Bot::connect(cfg.clone()).await.expect("connect");
+        maker.login("castuser", "castpass").await.expect("login");
+        maker
+            .create_character(&CharSpec {
+                name: "Castbot".into(),
+                race: { combo.Race },
+                class: { combo.Class },
+                deity: { combo.Deity },
+                start_zone: zid,
+                gender: 0,
+                stats: [b[0], b[1], b[2], b[3], b[4], b[5], b[6]],
+            })
+            .await
+            .expect("create the caster");
+        drop(maker);
+        c.query_drop(format!(
+            "UPDATE {prefix}character_data SET class = 12, level = 20, mana = 200 WHERE name = 'Castbot'"
+        ))
+        .await
+        .unwrap();
+        let cid: u32 = c
+            .query_first(format!(
+                "SELECT id FROM {prefix}character_data WHERE name = 'Castbot'"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        for t in ["character_spells", "character_memmed_spells"] {
+            c.query_drop(format!(
+                "INSERT INTO {prefix}{t} (id, slot_id, spell_id) VALUES ({cid}, 0, {sid})"
+            ))
+            .await
+            .unwrap();
+        }
+        let mut bot = Bot::connect(cfg).await.expect("connect");
+        bot.login("castuser", "castpass").await.expect("login");
+        let mut ev = bot.events();
+        bot.enter_world("Castbot").await.expect("enter world");
+        bot.wait_until(
+            |m| m.spawns.values().any(|s| s.info.is_npc),
+            Duration::from_secs(15),
+        )
+        .await
+        .expect("NPC spawns");
+        // the nearest NPC (the spell reaches 300 units)
+        let npc = bot
+            .with_model(|m| {
+                let (x, y, z) = (m.me.x, m.me.y, m.me.z);
+                let d = |s: &&eq_bot::model::Spawn| {
+                    (s.info.x - x).powi(2) + (s.info.y - y).powi(2) + (s.info.z - z).powi(2)
+                };
+                m.spawns
+                    .values()
+                    .filter(|s| s.info.is_npc)
+                    .min_by(|a, b| d(a).total_cmp(&d(b)))
+                    .map(|s| s.info.id)
+            })
+            .unwrap() as u16;
+        // the zone tells the targeters of an NPC when its health changes
+        bot.target_id(npc);
+        bot.wait_until(|m| m.target == Some(npc), Duration::from_secs(5))
+            .await
+            .expect("target");
+        // the spell is cast from gem 0 at the NPC; a fizzle is possible, so try a few times
+        let mut begun = false;
+        for _ in 0..6 {
+            bot.cast_spell(0, sid, npc);
+            if ev
+                .wait_for(
+                    |e| matches!(e, Event::Other(o) if *o == eq_rof2::ops::OP_BeginCast.0),
+                    Duration::from_secs(3),
+                )
+                .await
+                .is_ok()
+            {
+                begun = true;
+                break;
+            }
+        }
+        assert!(begun, "OP_BeginCast: the zone started the cast");
+        let mut ev = bot.events();
+        ev.wait_for(
+            |e| matches!(e, Event::Hp { id } if *id == npc),
+            Duration::from_secs(5),
+        )
+        .await
+        .expect("the NPC's health changed: the spell landed");
     }
 
     world_task.abort();

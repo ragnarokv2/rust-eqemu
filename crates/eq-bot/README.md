@@ -65,6 +65,10 @@ Runs `login, zone_in, sees_spawns, say, move, target, camp` in order (a failure 
 a JSON report: `{"server": "...", "ok": true, "scenarios": [{"name", "ok", "ms", "detail"}]}`. Exit code
 0 all passed, 1 a scenario failed, 2 usage. Add a scenario in `src/scenario.rs`.
 
+`Bot::cast_spell(gem, spell, target)` sends OP_CastSpell (RoF2, 44 bytes); `tests/full_flow.rs` has a level 20 wizard cast a direct damage spell
+at an NPC (the spell row, the memorized gem and mana are seeded in the scratch tables) and checks `OP_BeginCast` and the NPC's health. The C++
+diff harness has no cast step: the characters it compares are created at run time on both stacks, with no spell seeded.
+
 GM command scenarios (not in the default list): `gm_commands` on a GM account (`scenario::GM`: login, zone_in,
 sees_spawns, gm_commands, camp) says `#gm`, `#level`, `#heal`, `#spawn`, `#npctypespawn`, `#summonitem`, `#kill` and others and checks
 the server's text answers; `gm_refused` on a player account (`scenario::GM_REFUSED`) checks the refusals. The bot decodes `OP_SpecialMesg`

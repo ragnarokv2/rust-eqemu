@@ -388,6 +388,18 @@ impl Bot {
     pub fn send_raw(&self, op: EmuOp, body: Vec<u8>) {
         self.cmd(Cmd::Send(op, body));
     }
+    /// OP_CastSpell for the spell in gem `gem` at a target (0 = none): RoF2 CastSpell_Struct, 44 bytes.
+    pub fn cast_spell(&self, gem: u32, spell: u32, target: u16) {
+        let mut b = gem.to_le_bytes().to_vec();
+        b.extend(spell.to_le_bytes());
+        // InventorySlot_Struct {Type, Unknown02, Slot, SubIndex, AugIndex, Unknown01}: no item
+        b.extend([0xFF, 0xFF, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0]);
+        b.extend(u32::from(target).to_le_bytes());
+        b.extend([0u8; 8]);
+        b.extend([0u8; 12]);
+        debug_assert_eq!(b.len(), 44);
+        self.send_raw(ops::OP_CastSpell, b);
+    }
     pub fn say(&self, text: &str) {
         self.cmd(Cmd::Chat(8, String::new(), text.into()));
     }

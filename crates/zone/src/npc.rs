@@ -254,6 +254,8 @@ pub struct Npc {
     pub wp: Waypoints,
     pub mv: Movement,
     pub ai_think_timer: Timer,
+    /// AI_scan_door_open_timer (1000 ms)
+    pub ai_scan_door_timer: Timer,
     pub combat: crate::combat::NpcCombat,
     pub buffs: crate::buffs::Buffs,
     pub ai_movement_timer: Timer,
@@ -390,6 +392,7 @@ impl Npc {
             mv: Movement::default(),
             // Mob::AI_Start: think 50 ms (triggered), walking 0 (disabled), movement 100 ms
             ai_think_timer: Timer::new(50),
+            ai_scan_door_timer: Timer::new(1000),
             combat: crate::combat::NpcCombat::default(),
             buffs: crate::buffs::Buffs::default(),
             ai_movement_timer: Timer::new(100),

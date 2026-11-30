@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use eq_bot::diff::{self, Mask, Rows};
 use eq_bot::net::{Capture, Captured};
-use eq_bot::{Bot, BotError, CharSpec, Config};
+use eq_bot::{Bot, BotError, CharSpec, Config, Event};
 use mysql_async::prelude::Queryable;
 use rust_world::config::Config as WorldConfig;
 use rust_world::db::Db as WorldDb;
@@ -188,9 +188,45 @@ fn masks() -> Vec<Mask> {
             false,
             "birthday and last login timestamps",
         ),
+        m(
+            "OP_ManaUpdate",
+            0,
+            4,
+            false,
+            "current mana: depends on the regen tics so far",
+        ),
+        m(
+            "OP_EnduranceUpdate",
+            0,
+            4,
+            false,
+            "current endurance: depends on the regen tics so far",
+        ),
+        m(
+            "OP_ManaChange",
+            0,
+            8,
+            false,
+            "current mana and endurance: the regen tics so far",
+        ),
         m("OP_ManaUpdate", 8, 2, false, "our spawn (entity) id"),
         m("OP_EnduranceUpdate", 8, 2, false, "our spawn (entity) id"),
         m("OP_HPUpdate", 0, 2, false, "our spawn (entity) id"),
+        Mask {
+            op: "OP_GroundSpawn",
+            from: 0,
+            len: 0,
+            after_name: false,
+            custom: Some(blank_object_ids),
+            why: "entity ids, and where a ground spawn rolled its position",
+        },
+        m(
+            "OP_ClickObject",
+            0,
+            8,
+            false,
+            "entity ids of the object and the clicker",
+        ),
         Mask {
             op: "OP_CharInventory",
             from: 0,
@@ -246,7 +282,52 @@ const KNOWN_DB_DIFFS: &[(&str, &str)] = &[
 ];
 
 /// Opcodes compared as sets: the order the zone walks its spawns in is not defined.
-const UNORDERED: &[&str] = &["OP_ZoneEntry", "OP_WearChange", "OP_GroundSpawn"];
+const UNORDERED: &[&str] = &[
+    "OP_ZoneEntry",
+    "OP_WearChange",
+    "OP_GroundSpawn",
+    "OP_SpawnDoor(door)",
+];
+
+/// OP_GroundSpawn: the drop ids (entity ids) are blanked, and for ground spawns (object type 1) the
+/// random position too. The C++ allocates `name + sizeof(Object_Struct) - 1` bytes and writes less:
+/// what follows the object type is uninitialised heap there, so it is blanked as well.
+fn blank_object_ids(b: &mut [u8]) {
+    let Some(n) = b.get(4..).and_then(|r| r.iter().position(|&c| c == 0)) else {
+        return;
+    };
+    let name_end = 4 + n + 1;
+    // zone, instance, drop id, 0, heading, tilt x, tilt y, size, y, x, z, object type
+    let end = name_end + 2 + 2 + 4 + 4 + 4 * 4 + 4 * 3 + 4;
+    if b.len() < end {
+        return;
+    }
+    b[end..].fill(0);
+    b[..4].fill(0);
+    b[name_end + 4..name_end + 8].fill(0);
+    if b[end - 4] == 1 {
+        b[end - 16..end - 4].fill(0);
+    }
+}
+
+/// One OP_SpawnDoor entry per door (the packet is a bare array of 100 byte records).
+fn split_doors(t: &mut Vec<diff::Entry>) {
+    let mut out = Vec::with_capacity(t.len());
+    for e in t.drain(..) {
+        if e.op == "OP_SpawnDoor" && !e.sent {
+            for c in e.body.chunks(100) {
+                out.push(diff::Entry {
+                    op: "OP_SpawnDoor(door)".into(),
+                    body: c.to_vec(),
+                    ..e.clone()
+                });
+            }
+        } else {
+            out.push(e);
+        }
+    }
+    *t = out;
+}
 
 /// Packets of the fight and its aftermath, which depend on the damage rolls.
 const COMBAT_OPS: &[&str] = &[
@@ -369,7 +450,9 @@ async fn seed_database(admin: &mysql_async::Pool, src: &str, scratch: &str) {
             continue;
         }
         let filter = if t == "items" {
-            format!(" WHERE id IN (SELECT item_id FROM {src}.starting_items)")
+            format!(
+                " WHERE id IN (SELECT item_id FROM {src}.starting_items) OR id IN (SELECT item FROM {src}.ground_spawns) OR id IN (SELECT itemid FROM {src}.object)"
+            )
         } else {
             String::new()
         };
@@ -465,6 +548,66 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
                 None => Some("no inventory item seen".to_string()),
             },
         ));
+
+        // doors: click the nearest ones (not teleports) until one moves
+        let r = async {
+            let (mx, my) = bot.with_model(|m| (m.me.x, m.me.y));
+            let mut doors: Vec<_> = bot.with_model(|m| {
+                m.doors
+                    .values()
+                    .filter(|d| !matches!(d.open_type, 57 | 58))
+                    .cloned()
+                    .collect()
+            });
+            if doors.is_empty() {
+                return Err("no doors seen".to_string());
+            }
+            doors.sort_by(|a, b| {
+                let d = |x: &eq_bot::wire::DoorInfo| (x.x - mx).powi(2) + (x.y - my).powi(2);
+                d(a).total_cmp(&d(b))
+            });
+            for d in doors.iter().take(40) {
+                let mut ev = bot.events();
+                bot.click_door(d.id);
+                let moved = ev
+                    .wait_for(
+                        |e| matches!(e, Event::DoorMoved { id, .. } if *id == d.id),
+                        Duration::from_millis(1500),
+                    )
+                    .await;
+                if moved.is_ok() {
+                    return Ok(());
+                }
+            }
+            Err("no door opened".to_string())
+        }
+        .await;
+        steps.push(("doors", r.err()));
+
+        // the ground spawn: pick it up (it goes to the cursor, everyone is told it is gone)
+        let r = async {
+            let obj = bot
+                // a ground spawn goes out with object type 0 and a bare model name ("IT63")
+                .with_model(|m| {
+                    m.objects
+                        .values()
+                        .find(|o| o.kind == 0 && o.name.starts_with("IT") && !o.name.contains('_'))
+                        .cloned()
+                })
+                .ok_or("no ground spawn seen")?;
+            let mut ev = bot.events();
+            bot.click_object(obj.drop_id);
+            ev.wait_for(
+                |e| matches!(e, Event::ObjectGone(id) if *id == obj.drop_id),
+                Duration::from_secs(3),
+            )
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+        }
+        .await;
+        steps.push(("ground_spawn", r.err()));
+        tokio::time::sleep(Duration::from_millis(300)).await;
 
         // combat: the nearest NPCs of level <= 3, one after the other until one dies
         let r = async {
@@ -796,6 +939,9 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
         "npc_faction",
         "faction_list",
         "faction_list_mod",
+        "doors",
+        "object",
+        "ground_spawns",
     ] {
         tables.push(t.into());
     }
@@ -997,7 +1143,18 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     s.rules.set("Logging:PlayerEventsQSProcess", "false");
     s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
     assert!(s.startup().await, "zone startup");
-    let zone_task = tokio::spawn(rust_zone::serve(s, zrx, ".".into(), 0));
+    // the zone's timers use a per-thread clock (the server runs on one thread): give it its own
+    // current-thread runtime instead of the shared multi-thread one
+    let _zone_thread = std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(rust_zone::serve(s, zrx, ".".into(), 0))
+        })
+        .unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
     let mut rcfg = Config::new(world_udp);
     rcfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
@@ -1014,13 +1171,14 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
         );
     }
     world_task.abort();
-    zone_task.abort();
     let _ = std::fs::remove_dir_all(&ztmp);
 
     // ---- compare
     let full_a = diff::trace(&cpp_cap);
     let full_b = diff::trace(&rust_cap);
     let (mut ta, mut tb) = (full_a.clone(), full_b.clone());
+    split_doors(&mut ta);
+    split_doors(&mut tb);
     ta.retain(|e| !timing_only(e));
     tb.retain(|e| !timing_only(e));
     if std::env::var("EQBOT_DEBUG_PACKETS").is_ok() {
@@ -1028,7 +1186,12 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
             for e in t.iter().filter(|e| {
                 matches!(
                     e.op.as_str(),
-                    "OP_EnduranceUpdate" | "OP_ManaChange" | "OP_ManaUpdate" | "OP_HPUpdate"
+                    "OP_EnduranceUpdate"
+                        | "OP_ManaChange"
+                        | "OP_ManaUpdate"
+                        | "OP_HPUpdate"
+                        | "OP_GroundSpawn"
+                        | "OP_MoveDoor"
                 )
             }) {
                 let hex: String = e.body.iter().map(|b| format!("{b:02x}")).collect();
@@ -1134,6 +1297,32 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
             .parse::<u64>()
             .unwrap_or(0);
         assert!(exp > 0, "{side}: the kill gave no experience");
+    }
+    // doors, world objects and the clicks on them: the same packets in both
+    for (k, must_exist) in [
+        ("zone < OP_SpawnDoor(door)", true),
+        ("zone < OP_GroundSpawn", true),
+        ("zone < OP_ClickObject", true),
+        ("zone > OP_ClickDoor", true),
+    ] {
+        let d = report.ops.get(k);
+        assert!(
+            !must_exist || d.is_some_and(|d| d.count_a > 0),
+            "{k}: the C++ sent none"
+        );
+        if let Some(d) = d {
+            assert_eq!(d.count_a, d.count_b, "{k}: counts differ");
+            assert!(d.unexplained.is_empty(), "{k}: {:?}", d.unexplained);
+        }
+    }
+    // NPCs open doors as they walk, near whoever is within 200 units: how many MoveDoors a bot sees
+    // depends on where it went, so only "the click was answered" is compared
+    for (side, t) in [("C++", &full_a), ("Rust", &full_b)] {
+        assert!(
+            t.iter()
+                .any(|e| e.link == "zone" && !e.sent && e.op == "OP_MoveDoor"),
+            "{side}: no OP_MoveDoor"
+        );
     }
     let unexpected: Vec<_> = rows
         .iter()

@@ -83,6 +83,10 @@ pub struct Waypoints {
     pub current: [f32; 4],
     pub pause_timer_complete: bool,
     pub distracted_from_grid: bool,
+    /// entity_list.OpenDoorsNear(this) is due (the server does it: doors live in the entity list)
+    pub open_doors_near: bool,
+    /// Mob::HandleDoorOpen is due (the server does it)
+    pub scan_doors: bool,
 }
 
 /// The commands of mob_movement_manager.cpp.
@@ -1240,6 +1244,9 @@ pub fn ai_process(
     if !n.ai_think_timer.check() {
         return None;
     }
+    if n.moving && n.ai_scan_door_timer.check() {
+        n.wp.scan_doors = true;
+    }
     if n.ai_movement_timer.check() && n.time_until_can_move < ctx.now {
         return ai_do_movement(ctx, n, rng, appearance_changes);
     }
@@ -1372,7 +1379,7 @@ fn ai_setup_next_waypoint(
         n.wp.cur_wp = 0;
     }
     set_standing(n, appearance_changes);
-    // entity_list.OpenDoorsNear: doors are not ported
+    n.wp.open_doors_near = true; // entity_list.OpenDoorsNear(this)
     if !n.wp.distracted_from_grid {
         // EVENT_WAYPOINT_DEPART: quests are not ported
         if n.wp.grid > 0 {

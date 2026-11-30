@@ -1121,6 +1121,24 @@ impl Server {
         for (id, a) in appearance {
             self.npc_appearance_packet(id, a, false);
         }
+        let openers: Vec<u16> = self
+            .npcs
+            .npcs
+            .iter_mut()
+            .filter_map(|(id, n)| std::mem::take(&mut n.wp.open_doors_near).then_some(*id))
+            .collect();
+        for id in openers {
+            self.open_doors_near(id);
+        }
+        let scanners: Vec<u16> = self
+            .npcs
+            .npcs
+            .iter_mut()
+            .filter_map(|(id, n)| std::mem::take(&mut n.wp.scan_doors).then_some(*id))
+            .collect();
+        for id in scanners {
+            self.handle_door_open(id);
+        }
         for (id, o) in outcomes {
             match o {
                 Some(Outcome::Depop(start)) => {

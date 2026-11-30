@@ -10,6 +10,9 @@ pub const ALL: &[&str] = &[
     "login",
     "zone_in",
     "sees_spawns",
+    "sees_doors",
+    "click_door",
+    "pickup",
     "say",
     "move",
     "target",
@@ -79,6 +82,66 @@ async fn run_one(name: &str, c: &mut Ctx) -> Result<String, BotError> {
                 .await?;
             let n = b.with_model(|m| m.spawns.len());
             Ok(format!("{n} spawn(s) in the zone"))
+        }
+        "sees_doors" => {
+            let b = bot(c)?;
+            b.wait_until(|m| !m.doors.is_empty(), t).await?;
+            let (d, o) = b.with_model(|m| (m.doors.len(), m.objects.len()));
+            Ok(format!("{d} door(s), {o} object(s)"))
+        }
+        "click_door" => {
+            let b = bot(c)?;
+            let (mx, my) = b.with_model(|m| (m.me.x, m.me.y));
+            let mut doors: Vec<_> = b.with_model(|m| {
+                m.doors
+                    .values()
+                    .filter(|d| !matches!(d.open_type, 57 | 58)) // not the teleport doors
+                    .cloned()
+                    .collect()
+            });
+            doors.sort_by(|a, b| {
+                let d = |x: &crate::wire::DoorInfo| (x.x - mx).powi(2) + (x.y - my).powi(2);
+                d(a).total_cmp(&d(b))
+            });
+            for d in doors.iter().take(40) {
+                let mut ev = b.events();
+                b.click_door(d.id);
+                let moved = ev
+                    .wait_for(
+                        |e| matches!(e, Event::DoorMoved { id, .. } if *id == d.id),
+                        Duration::from_millis(1500),
+                    )
+                    .await;
+                if let Ok(Event::DoorMoved { open, .. }) = moved {
+                    return Ok(format!(
+                        "door {} {} ({})",
+                        d.id,
+                        if open { "opened" } else { "closed" },
+                        d.name
+                    ));
+                }
+            }
+            Err("no door moved (all locked?)".into())
+        }
+        "pickup" => {
+            let b = bot(c)?;
+            // a ground spawn goes out with object type 0 and a bare model name such as "IT63"
+            let Some(o) = b.with_model(|m| {
+                m.objects
+                    .values()
+                    .find(|o| o.kind == 0 && o.name.starts_with("IT") && !o.name.contains('_'))
+                    .cloned()
+            }) else {
+                return Ok("no ground spawn in this zone".into());
+            };
+            let mut ev = b.events();
+            b.click_object(o.drop_id);
+            ev.wait_for(
+                |e| matches!(e, Event::ObjectGone(id) if *id == o.drop_id),
+                Duration::from_secs(3),
+            )
+            .await?;
+            Ok(format!("picked up {}", o.name))
         }
         "say" => {
             let b = bot(c)?;

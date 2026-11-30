@@ -436,6 +436,16 @@ impl Bot {
         b.extend(count.to_le_bytes());
         self.send_raw(ops::OP_MoveItem, b);
     }
+    /// OP_ClickDoor for the door with this id (a door of the zone's OP_SpawnDoor).
+    pub fn click_door(&self, door_id: u8) {
+        let me = self.with_model(|m| m.me.id);
+        self.send_raw(ops::OP_ClickDoor, wire::click_door(door_id, me));
+    }
+    /// OP_ClickObject for an object or ground spawn (its drop id).
+    pub fn click_object(&self, drop_id: u32) {
+        let me = self.with_model(|m| u32::from(m.me.id));
+        self.send_raw(ops::OP_ClickObject, wire::click_object(drop_id, me));
+    }
     pub fn auto_attack(&self, on: bool) {
         self.cmd(Cmd::Attack(on));
     }

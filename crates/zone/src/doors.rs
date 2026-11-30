@@ -202,6 +202,11 @@ impl Object {
     }
 }
 
+/// Strings::RemoveNumbers
+fn strip_numbers(s: &str) -> String {
+    s.chars().filter(|c| !c.is_ascii_digit()).collect()
+}
+
 fn fix_z(map: Option<&eq_map::Map>, o: &mut Object) {
     if let Some(map) = map {
         let (x, y, z) = (o.data.x, o.data.y, o.data.z);
@@ -304,6 +309,7 @@ impl Server {
         }
         o.respawn_timer.disable();
         if send_packet {
+            log!(Info, "[objects] ground spawn {} respawns", o.entity_id);
             self.entity
                 .queue_clients(None, false, OP_GroundSpawn, &o.spawn_packet());
         }
@@ -533,6 +539,108 @@ impl Server {
             } else {
                 self.entity.free_ids.push_back(id);
             }
+        }
+    }
+
+    /// EntityList::OpenDoorsNear + Doors::Open for an NPC that departs a waypoint: doors within 10
+    /// units (and a few in z) that anyone may open swing open for the clients within 200 units.
+    pub fn open_doors_near(&mut self, npc_id: u16) {
+        let Some(n) = self.npcs.npcs.get(&npc_id) else {
+            return;
+        };
+        // Mob::CanOpenDoors: animals only when NPC:AnimalsOpenDoors
+        if n.bodytype == 21 && !self.rules.b("NPC:AnimalsOpenDoors") {
+            return;
+        }
+        let p = n.position;
+        let mut moves = vec![];
+        for d in self.entity.doors.values_mut() {
+            if d.open {
+                continue;
+            }
+            let (dx, dy, dz) = (p[0] - d.row.pos_x, p[1] - d.row.pos_y, p[2] - d.row.pos_z);
+            if !(dz * dz < 10.0 && dx * dx + dy * dy <= 100.0) {
+                continue;
+            }
+            // Doors::Open: locked, triggered and teleport doors stay shut for NPCs
+            let r = &d.row;
+            if r.triggertype == 255
+                || r.triggerdoor > 0
+                || r.lockpick != 0
+                || r.keyitem != 0
+                || r.opentype == 59
+                || r.opentype == 58
+            {
+                continue;
+            }
+            moves.push(d.move_packet(d.open_action()));
+            if r.disable_timer != 1 {
+                d.close_timer.start(0);
+            }
+            d.open = true;
+        }
+        let d2 = 200.0f32 * 200.0;
+        for m in moves {
+            for c in self.entity.clients.values_mut() {
+                let (dx, dy, dz) = (
+                    c.position[0] - p[0],
+                    c.position[1] - p[1],
+                    c.position[2] - p[2],
+                );
+                if dx * dx + dy * dy + dz * dz < d2 && c.connected() {
+                    c.queue(OP_MoveDoor, m.clone());
+                }
+            }
+        }
+    }
+
+    /// Mob::HandleDoorOpen: a moving NPC that comes within 20 units of a plain door opens it (the
+    /// move goes to every client)
+    pub fn handle_door_open(&mut self, npc_id: u16) {
+        let Some(n) = self.npcs.npcs.get(&npc_id) else {
+            return;
+        };
+        if n.bodytype == 21 && !self.rules.b("NPC:AnimalsOpenDoors") {
+            return;
+        }
+        let p = n.position;
+        let names: std::collections::HashMap<u8, String> = self
+            .entity
+            .doors
+            .values()
+            .map(|d| (d.door_id, strip_numbers(&d.row.name)))
+            .collect();
+        let mut moves = vec![];
+        for d in self.entity.doors.values_mut() {
+            let r = &d.row;
+            if r.keyitem != 0 || r.lockpick != 0 || d.open {
+                continue;
+            }
+            if r.name == "TOGGLE" || r.name == "PNDRESSER101" {
+                continue;
+            }
+            if r.triggerdoor > 0
+                && let Some(t) = names.get(&(r.triggerdoor as u8))
+                && *t != strip_numbers(&r.name)
+            {
+                continue;
+            }
+            if r.door_param > 0 {
+                continue;
+            }
+            let (dx, dy, dz) = (p[0] - r.pos_x, p[1] - r.pos_y, p[2] - r.pos_z);
+            if dx * dx + dy * dy + dz * dz > 400.0 || dz.abs() > 10.0 {
+                continue;
+            }
+            // Doors::ForceOpen
+            moves.push(d.move_packet(d.open_action()));
+            if r.disable_timer != 1 {
+                d.close_timer.start(0);
+            }
+            d.open = true;
+        }
+        for m in moves {
+            self.entity.queue_clients(None, false, OP_MoveDoor, &m);
         }
     }
 
@@ -849,6 +957,11 @@ impl Server {
         };
         if o.ground_spawn {
             o.respawn_timer.start(0);
+            log!(
+                Info,
+                "[objects] ground spawn {oid} picked up, respawn in {} ms",
+                o.respawn_timer.duration()
+            );
         }
         if o.kind == OBJECT_TEMPORARY {
             // pickup: the item goes to the cursor (unless it is a lore duplicate)
@@ -1187,6 +1300,16 @@ mod tests {
         );
         // a ground spawn stays (hidden by the click) and respawns after its timer
         assert!(s.entity.objects[&oid].respawn_timer.enabled());
+        let before = sent(&mut s, id, OP_GroundSpawn).len();
+        crate::timer::set_for_test(20_000);
+        s.door_object_process();
+        assert_eq!(
+            sent(&mut s, id, OP_GroundSpawn).len(),
+            before,
+            "not before 30 s"
+        );
+        crate::timer::set_for_test(31_000);
+        s.door_object_process();
     }
 
     #[test]
@@ -1232,6 +1355,47 @@ mod tests {
         s.handle_click_object_action(id, &[]);
         assert_eq!(s.entity.objects[&oid].user, None);
         assert_eq!(sent(&mut s, id, OP_ClearObject).len(), 1);
+    }
+
+    #[test]
+    fn npcs_open_plain_doors_they_walk_to() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        let (mut s, id) = zone_server();
+        // a plain door, a locked one, a door far away
+        s.add_door(Door::new(row(|r| {
+            r.pos_x = 5.0;
+            r.pos_y = 5.0;
+        })));
+        s.add_door(Door::new(row(|r| {
+            r.doorid = 8;
+            r.keyitem = 55;
+            r.pos_x = 5.0;
+        })));
+        s.add_door(Door::new(row(|r| {
+            r.doorid = 9;
+            r.pos_x = 500.0;
+        })));
+        let npc = s.add_npc(Npc::new(
+            std::sync::Arc::new(NpcType::default()),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        s.handle_door_open(npc);
+        assert_eq!(sent(&mut s, id, OP_MoveDoor), vec![vec![7, OPEN_DOOR]]);
+        // it is open now: a second scan does nothing
+        s.handle_door_open(npc);
+        s.open_doors_near(npc);
+        assert_eq!(sent(&mut s, id, OP_MoveDoor).len(), 1);
+        let open: Vec<u8> = s
+            .entity
+            .doors
+            .values()
+            .filter(|d| d.open)
+            .map(|d| d.door_id)
+            .collect();
+        assert_eq!(open, vec![7]);
     }
 
     #[test]

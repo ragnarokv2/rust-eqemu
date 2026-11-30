@@ -25,6 +25,9 @@ const KEY: &str = "eqbottestkey";
 const FULL: &[&str] = &[
     "zone",
     "zone_points",
+    "doors",
+    "object",
+    "ground_spawns",
     "start_zones",
     "starting_items",
     "char_create_combinations",
@@ -245,7 +248,7 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
         ("grid_entries", format!("zoneid = {zid}")),
         (
             "items",
-            "id IN (SELECT item_id FROM starting_items)".to_string(),
+            "id IN (SELECT item_id FROM starting_items) OR id IN (SELECT item FROM ground_spawns) OR id IN (SELECT itemid FROM object)".to_string(),
         ),
         (
             "spells_new",
@@ -352,7 +355,18 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
     s.rules.set("Logging:PlayerEventsQSProcess", "false");
     s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
     assert!(s.startup().await, "zone startup");
-    let zone_task = tokio::spawn(rust_zone::serve(s, zrx, ".".into(), 0));
+    // the zone's timers use a per-thread clock (the server runs on one thread): give it its own
+    // current-thread runtime instead of the shared multi-thread one
+    let _zone_thread = std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(rust_zone::serve(s, zrx, ".".into(), 0))
+        })
+        .unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
 
     // ---- the bot
@@ -400,6 +414,12 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
     .expect("NPC spawns");
     let npcs = bot.with_model(|m| m.spawns.values().filter(|s| s.info.is_npc).count());
     eprintln!("zone {short}: {npcs} NPC spawns");
+
+    // doors and objects: the zone tells us about them at zone-in
+    bot.wait_until(|m| !m.doors.is_empty(), Duration::from_secs(10))
+        .await
+        .expect("doors");
+    assert!(bot.with_model(|m| !m.objects.is_empty()), "world objects");
 
     // say: the zone echoes it back to us
     bot.say("hello from eq-bot");
@@ -471,5 +491,4 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
     assert_eq!(out.len(), eq_bot::scenario::ALL.len());
 
     world_task.abort();
-    zone_task.abort();
 }

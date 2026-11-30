@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use eq_rof2::{EmuOp, ops};
 
-use crate::wire::{self, Chat, SpawnInfo, ZonePoint};
+use crate::wire::{self, Chat, DoorInfo, ObjectInfo, SpawnInfo, ZonePoint};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Me {
@@ -44,6 +44,9 @@ pub struct Model {
     pub zone_short: String,
     pub zone_long: String,
     pub zone_points: Vec<ZonePoint>,
+    /// doors by door id, and objects / ground spawns by drop id
+    pub doors: BTreeMap<u8, DoorInfo>,
+    pub objects: BTreeMap<u32, ObjectInfo>,
     /// item count and first item's (inventory type, slot) from OP_CharInventory
     pub inventory: Option<(u32, Option<(u8, u16)>)>,
     pub packets_seen: u64,
@@ -85,6 +88,17 @@ pub enum Event {
         count: u32,
     },
     ZonePoints(usize),
+    /// OP_SpawnDoor arrived with this many doors
+    Doors(usize),
+    /// a door opened or closed
+    DoorMoved {
+        id: u8,
+        open: bool,
+    },
+    /// a world object or ground spawn appeared
+    Object(u32),
+    /// one went away (picked up, decayed)
+    ObjectGone(u32),
     /// we sent OP_ClientReady: in the zone
     ZonedIn,
     /// the server asked us to change zone
@@ -226,6 +240,40 @@ impl Model {
                     self.zone_points = z;
                 }
             }
+            ops::OP_SpawnDoor => {
+                let v = wire::doors(d);
+                ev.push(Event::Doors(v.len()));
+                for x in v {
+                    self.doors.insert(x.id, x);
+                }
+            }
+            ops::OP_MoveDoor => {
+                if let [id, action, ..] = *d
+                    && let Some(door) = self.doors.get_mut(&id)
+                {
+                    // OPEN_DOOR (2) opens, CLOSE_DOOR (3) closes; an inverted door is the other way
+                    door.open = (action == 2) != door.invert;
+                    ev.push(Event::DoorMoved {
+                        id,
+                        open: door.open,
+                    });
+                }
+            }
+            ops::OP_GroundSpawn => {
+                if let Some(o) = wire::ground_spawn(d) {
+                    let id = o.drop_id;
+                    self.objects.insert(id, o);
+                    ev.push(Event::Object(id));
+                }
+            }
+            ops::OP_ClickObject => {
+                // the server's click removes the object from every client
+                if let Some(id) = wire::u32_at(d, 0)
+                    && self.objects.remove(&id).is_some()
+                {
+                    ev.push(Event::ObjectGone(id));
+                }
+            }
             ops::OP_CharInventory => {
                 if let Some(i) = wire::inventory_summary(d) {
                     ev.push(Event::Inventory { count: i.0 });
@@ -260,6 +308,8 @@ impl Model {
         self.spawns.clear();
         self.target = None;
         self.zone_points.clear();
+        self.doors.clear();
+        self.objects.clear();
         self.inventory = None;
         self.me.id = 0;
     }
@@ -296,6 +346,43 @@ mod tests {
             m.apply(op, &[1, 2, 3]);
         }
         assert!(m.spawns.is_empty());
+    }
+
+    #[test]
+    fn doors_and_objects_follow_the_packets() {
+        let mut m = Model::default();
+        let mut d = vec![0u8; 200];
+        d[..5].copy_from_slice(b"DOOR1");
+        d[60] = 4;
+        d[100..105].copy_from_slice(b"DOOR2");
+        d[160] = 5;
+        d[163] = 1; // inverted
+        let ev = m.apply(ops::OP_SpawnDoor, &d);
+        assert_eq!(ev, vec![Event::Doors(2)]);
+        assert!(!m.doors[&4].open);
+        let ev = m.apply(ops::OP_MoveDoor, &[4, 2]);
+        assert_eq!(ev, vec![Event::DoorMoved { id: 4, open: true }]);
+        m.apply(ops::OP_MoveDoor, &[4, 3]);
+        assert!(!m.doors[&4].open);
+        // an inverted door: action 3 opens it
+        m.apply(ops::OP_MoveDoor, &[5, 3]);
+        assert!(m.doors[&5].open);
+        let mut o = 9u32.to_le_bytes().to_vec();
+        o.extend(b"IT63 ");
+        o.extend([0u8; 12]);
+        o.extend([0u8; 16]);
+        o.extend([0u8; 12]);
+        o.extend(0u32.to_le_bytes());
+        assert_eq!(m.apply(ops::OP_GroundSpawn, &o), vec![Event::Object(9)]);
+        let click = [9u8, 0, 0, 0, 1, 0, 0, 0];
+        assert_eq!(
+            m.apply(ops::OP_ClickObject, &click),
+            vec![Event::ObjectGone(9)]
+        );
+        assert!(m.objects.is_empty());
+        // unknown ids and short packets are ignored
+        assert!(m.apply(ops::OP_MoveDoor, &[99, 2]).is_empty());
+        assert!(m.apply(ops::OP_GroundSpawn, &[1, 2]).is_empty());
     }
 
     #[test]

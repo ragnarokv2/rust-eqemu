@@ -422,6 +422,86 @@ pub fn inventory_summary(d: &[u8]) -> Option<(u32, Option<(u8, u16)>)> {
     Some((n, first))
 }
 
+/// A door from OP_SpawnDoor (RoF2 Door_Struct, 100 bytes each).
+#[derive(Clone, Debug, PartialEq)]
+pub struct DoorInfo {
+    pub id: u8,
+    pub name: String,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub heading: f32,
+    pub open_type: u8,
+    pub invert: bool,
+    /// the state the server spawned it in
+    pub open: bool,
+}
+
+pub fn doors(d: &[u8]) -> Vec<DoorInfo> {
+    let f = |c: &[u8], at: usize| f32::from_le_bytes([c[at], c[at + 1], c[at + 2], c[at + 3]]);
+    d.chunks_exact(100)
+        .map(|c| DoorInfo {
+            id: c[60],
+            name: cstr_fixed(&c[..32]),
+            y: f(c, 32),
+            x: f(c, 36),
+            z: f(c, 40),
+            heading: f(c, 44),
+            open_type: c[61],
+            invert: c[63] != 0,
+            // state_at_spawn is "open" XOR invert
+            open: (c[62] != 0) != (c[63] != 0),
+        })
+        .collect()
+}
+
+/// A world object or ground spawn from OP_GroundSpawn (the RoF2 layout of `ground_spawn` in eq-rof2).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ObjectInfo {
+    pub drop_id: u32,
+    pub name: String,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub heading: f32,
+    /// ObjectTypes: 1 is a ground spawn / dropped item, higher ones tradeskill containers
+    pub kind: u32,
+}
+
+pub fn ground_spawn(d: &[u8]) -> Option<ObjectInfo> {
+    let mut c = Cur::new(d);
+    let drop_id = c.u32()?;
+    let name = c.cstr()?;
+    c.skip(2 + 2 + 4 + 4)?; // zone, instance, drop id, 0
+    let heading = c.f32()?;
+    c.skip(4 + 4 + 4)?; // tilt x, tilt y, size
+    let (y, x, z) = (c.f32()?, c.f32()?, c.f32()?);
+    Some(ObjectInfo {
+        drop_id,
+        name,
+        x,
+        y,
+        z,
+        heading,
+        kind: c.u32()?,
+    })
+}
+
+/// The OP_ClickDoor the client sends (ClickDoor_Struct, 16 bytes).
+pub fn click_door(door_id: u8, player_id: u16) -> Vec<u8> {
+    let mut b = vec![0u8; 16];
+    b[0] = door_id;
+    b[12..14].copy_from_slice(&player_id.to_le_bytes());
+    b
+}
+
+/// The OP_ClickObject the client sends (ClickObject_Struct: drop id, player id).
+pub fn click_object(drop_id: u32, player_id: u32) -> Vec<u8> {
+    let mut b = drop_id.to_le_bytes().to_vec();
+    b.extend(player_id.to_le_bytes());
+    b
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -469,6 +549,38 @@ mod tests {
         let m = channel_message_out(8, "", "hello there");
         let c = channel_message(&m).unwrap();
         assert_eq!((c.channel, c.text.as_str()), (8, "hello there"));
+    }
+
+    #[test]
+    fn door_and_object_readers() {
+        let mut d = vec![0u8; 100];
+        d[..5].copy_from_slice(b"DOOR1");
+        d[32..36].copy_from_slice(&2.0f32.to_le_bytes());
+        d[36..40].copy_from_slice(&1.0f32.to_le_bytes());
+        d[60] = 9;
+        d[61] = 5;
+        d[62] = 1;
+        let v = doors(&d);
+        assert_eq!(v.len(), 1);
+        assert_eq!((v[0].id, v[0].x, v[0].y, v[0].open), (9, 1.0, 2.0, true));
+        assert!(doors(&d[..99]).is_empty());
+        let mut o = 12u32.to_le_bytes().to_vec();
+        o.extend(b"IT63_ACTORDEF ");
+        o.extend([0u8; 12]);
+        o.extend(64.0f32.to_le_bytes());
+        o.extend([0u8; 12]);
+        for v in [4.0f32, 3.0, 5.0] {
+            o.extend(v.to_le_bytes());
+        }
+        o.extend(1u32.to_le_bytes());
+        let g = ground_spawn(&o).unwrap();
+        assert_eq!(
+            (g.drop_id, g.name.as_str(), g.x, g.y, g.z, g.kind),
+            (12, "IT63_ACTORDEF", 3.0, 4.0, 5.0, 1)
+        );
+        assert!(ground_spawn(&o[..20]).is_none());
+        assert_eq!(click_door(3, 7).len(), 16);
+        assert_eq!(click_object(1, 2).len(), 8);
     }
 
     #[test]

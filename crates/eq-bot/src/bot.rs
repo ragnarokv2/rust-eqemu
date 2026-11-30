@@ -466,6 +466,63 @@ impl Bot {
     pub fn zone_to(&self, zone_id: u16, instance: u16) {
         self.cmd(Cmd::ZoneTo(zone_id, instance));
     }
+    /// Request to loot a corpse (OP_LootRequest).
+    pub fn loot_request(&self, corpse_id: u32) {
+        self.send_raw(ops::OP_LootRequest, corpse_id.to_le_bytes().to_vec());
+    }
+    /// Take an item from a corpse (OP_LootItem).
+    pub fn loot_item(&self, corpse_id: u32, slot_id: u16) {
+        let me = self.with_model(|m| m.me.id as u32);
+        self.send_raw(ops::OP_LootItem, wire::loot_item(corpse_id, me, slot_id));
+    }
+    /// End looting a corpse (OP_EndLootRequest).
+    pub fn end_loot(&self, corpse_id: u32) {
+        self.send_raw(ops::OP_EndLootRequest, corpse_id.to_le_bytes().to_vec());
+    }
+    /// Open a merchant shop window (OP_ShopRequest).
+    pub fn open_shop(&self, merchant_id: u32) {
+        let me = self.with_model(|m| m.me.id as u32);
+        self.send_raw(ops::OP_ShopRequest, wire::click_merchant(merchant_id, me));
+    }
+    /// Buy an item from a merchant (OP_ShopPlayerBuy).
+    pub fn buy_item(&self, merchant_id: u32, slot_id: u32) {
+        self.send_raw(ops::OP_ShopPlayerBuy, wire::buy_item(merchant_id, slot_id));
+    }
+    /// Sell an item to a merchant (OP_ShopPlayerSell).
+    pub fn sell_item(&self, merchant_id: u32, inventory_slot: u32) {
+        self.send_raw(ops::OP_ShopPlayerSell, wire::sell_item(merchant_id, inventory_slot));
+    }
+    /// Close a merchant shop window (OP_ShopEnd).
+    pub fn close_shop(&self) {
+        self.send_raw(ops::OP_ShopEnd, vec![]);
+    }
+    /// Cast a spell (OP_CastSpell).
+    pub fn cast_spell(&self, spell_id: u32, target_id: u32, slot: u32) {
+        self.send_raw(ops::OP_CastSpell, wire::cast_spell(spell_id, target_id, slot));
+    }
+    /// Invite a player to group (OP_GroupInvite).
+    pub fn group_invite(&self, target_name: &str) {
+        let my_name = self.with_model(|m| m.me.name.clone());
+        self.send_raw(ops::OP_GroupInvite, wire::group_invite(target_name, &my_name));
+    }
+    /// Accept a group invite (OP_GroupFollow).
+    pub fn group_accept(&self, inviter_name: &str) {
+        let my_name = self.with_model(|m| m.me.name.clone());
+        self.send_raw(ops::OP_GroupFollow, wire::group_follow(inviter_name, &my_name));
+    }
+    /// Disband from group (OP_GroupDisband).
+    pub fn group_disband(&self) {
+        let my_name = self.with_model(|m| m.me.name.clone());
+        self.send_raw(ops::OP_GroupDisband, wire::group_disband(&my_name));
+    }
+    /// Send group chat (/gsay).
+    pub fn group_say(&self, text: &str) {
+        self.cmd(Cmd::Chat(2, String::new(), text.into()));
+    }
+    /// Total incoming packets decoded into the model.
+    pub fn packets_seen(&self) -> u64 {
+        self.with_model(|m| m.packets_seen)
+    }
 }
 
 impl Drop for Bot {
@@ -604,8 +661,14 @@ impl ZoneTask {
     async fn rezone(&mut self) -> Result<()> {
         let t = self.cfg.timeout;
         let (id, key) = self.auth.clone();
+        let name = self.name();
         self.world = None;
         let mut w = world_login(&self.cfg, id, &key, true).await?;
+        // World sends OP_EnterWorld to a zoning client; client replies with OP_EnterWorld
+        let _ = expect(&mut w, ops::OP_EnterWorld, t, |_, _| {}).await?;
+        let mut ew = vec![0u8; 72];
+        ew[..name.len().min(63)].copy_from_slice(&name.as_bytes()[..name.len().min(63)]);
+        send(&w, ops::OP_EnterWorld, &ew);
         let d = expect(&mut w, ops::OP_ZoneServerInfo, t, |_, _| {}).await?;
         let (ip, port) = wire::zone_server_info(&d).ok_or("bad OP_ZoneServerInfo")?;
         let addr = zone_addr(&self.cfg, &ip, port)?;

@@ -516,6 +516,105 @@ pub fn click_object(drop_id: u32, player_id: u32) -> Vec<u8> {
     b
 }
 
+fn str_to_i8_slice(dest: &mut [i8], s: &str) {
+    for (d, &b) in dest.iter_mut().zip(s.as_bytes().iter()) {
+        *d = b as i8;
+    }
+}
+
+pub fn loot_item(lootee: u32, looter: u32, slot_id: u16) -> Vec<u8> {
+    let mut item: eq_rof2::structs::rof2::LootingItem_Struct = eq_rof2::pod::zeroed();
+    item.lootee = lootee;
+    item.looter = looter;
+    item.slot_id = slot_id;
+    eq_rof2::pod::bytes(&item).to_vec()
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MerchantClick_Struct {
+    pub npc_id: u32,
+    pub player_id: u32,
+    pub command: u32,
+    pub rate: f32,
+    pub tab_display: u32,
+    pub unknown020: u32,
+}
+unsafe impl eq_rof2::pod::Pod for MerchantClick_Struct {}
+
+pub fn click_merchant(npc_id: u32, player_id: u32) -> Vec<u8> {
+    let click = MerchantClick_Struct {
+        npc_id,
+        player_id,
+        command: 1, // MERCHANT_OPEN
+        rate: 1.0,
+        tab_display: 0,
+        unknown020: 0,
+    };
+    eq_rof2::pod::bytes(&click).to_vec()
+}
+
+pub fn buy_item(merchant_id: u32, slot_id: u32) -> Vec<u8> {
+    let mut buy: eq_rof2::structs::rof2::Merchant_Sell_Struct = eq_rof2::pod::zeroed();
+    buy.npcid = merchant_id;
+    buy.itemslot = slot_id;
+    buy.quantity = 1;
+    eq_rof2::pod::bytes(&buy).to_vec()
+}
+
+pub fn sell_item(merchant_id: u32, inventory_slot: u32) -> Vec<u8> {
+    let mut sell: eq_rof2::structs::rof2::Merchant_Purchase_Struct = eq_rof2::pod::zeroed();
+    sell.npcid = merchant_id;
+    sell.inventory_slot = eq_rof2::slots::server_to_rof2_typeless_slot(
+        inventory_slot,
+        eq_rof2::consts::eq::invtype::typePossessions,
+    );
+    sell.quantity = 1;
+    eq_rof2::pod::bytes(&sell).to_vec()
+}
+
+pub fn cast_spell(spell_id: u32, target_id: u32, slot: u32) -> Vec<u8> {
+    let mut packet: eq_rof2::structs::rof2::CastSpell_Struct = eq_rof2::pod::zeroed();
+    packet.slot = slot;
+    packet.spell_id = spell_id;
+    packet.target_id = target_id;
+    eq_rof2::pod::bytes(&packet).to_vec()
+}
+
+pub fn group_invite(invitee: &str, inviter: &str) -> Vec<u8> {
+    let mut gi: eq_rof2::structs::rof2::GroupInvite_Struct = eq_rof2::pod::zeroed();
+    str_to_i8_slice(&mut gi.invitee_name, invitee);
+    str_to_i8_slice(&mut gi.inviter_name, inviter);
+    eq_rof2::pod::bytes(&gi).to_vec()
+}
+
+pub fn group_follow(inviter: &str, invitee: &str) -> Vec<u8> {
+    let mut gf: eq_rof2::structs::rof2::GroupFollow_Struct = eq_rof2::pod::zeroed();
+    str_to_i8_slice(&mut gf.name1, inviter);
+    str_to_i8_slice(&mut gf.name2, invitee);
+    eq_rof2::pod::bytes(&gf).to_vec()
+}
+
+pub fn group_disband(name: &str) -> Vec<u8> {
+    let mut gd: eq_rof2::structs::rof2::GroupGeneric_Struct = eq_rof2::pod::zeroed();
+    str_to_i8_slice(&mut gd.name1, name);
+    eq_rof2::pod::bytes(&gd).to_vec()
+}
+
+pub fn group_invite_names(d: &[u8]) -> (String, String) {
+    if let Ok(gi) = eq_rof2::pod::read::<eq_rof2::structs::rof2::GroupInvite_Struct>(d) {
+        let inviter = cstr_fixed(unsafe {
+            std::slice::from_raw_parts(gi.inviter_name.as_ptr() as *const u8, 64)
+        });
+        let invitee = cstr_fixed(unsafe {
+            std::slice::from_raw_parts(gi.invitee_name.as_ptr() as *const u8, 64)
+        });
+        (inviter, invitee)
+    } else {
+        (String::new(), String::new())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -579,7 +678,7 @@ mod tests {
         assert_eq!((v[0].id, v[0].x, v[0].y, v[0].open), (9, 1.0, 2.0, true));
         assert!(doors(&d[..99]).is_empty());
         let mut o = 12u32.to_le_bytes().to_vec();
-        o.extend(b"IT63_ACTORDEF ");
+        o.extend(b"IT63_ACTORDEF\x00");
         o.extend([0u8; 12]);
         o.extend(64.0f32.to_le_bytes());
         o.extend([0u8; 12]);

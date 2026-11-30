@@ -375,6 +375,7 @@ dependencies = [
  "rand 0.9.5",
  "rust-world",
  "rust-zone",
+ "serde",
  "serde_json",
  "tokio",
 ]

@@ -14,7 +14,9 @@ pub mod login;
 pub mod model;
 pub mod net;
 pub mod scenario;
+pub mod soak;
 pub mod wire;
 
 pub use bot::{Bot, BotError, CharSpec, Config, Events};
 pub use model::{Event, Model};
+pub use soak::{MultiBotRunner, ServerLogCollector, SoakConfig, SoakReport, StepKind, StepLatency};

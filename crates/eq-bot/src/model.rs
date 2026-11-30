@@ -114,6 +114,24 @@ pub enum Event {
     Arrived,
     /// we left (camp or logout finished) or the session ended
     Disconnected,
+    Death {
+        spawn_id: u32,
+    },
+    LootRequest,
+    LootItem,
+    LootComplete,
+    ShopRequest,
+    ShopPlayerBuy,
+    ShopPlayerSell,
+    ShopEndConfirm,
+    GroupInvite {
+        inviter: String,
+        invitee: String,
+    },
+    GroupFollow,
+    GroupAcknowledge,
+    GroupUpdateB,
+    GroupDisband,
     /// anything else, by emu opcode
     Other(u16),
 }
@@ -308,6 +326,47 @@ impl Model {
                     });
                 }
             }
+            ops::OP_Death => {
+                let spawn_id = wire::u32_at(d, 0).unwrap_or(0);
+                ev.push(Event::Death { spawn_id });
+            }
+            ops::OP_LootRequest => {
+                ev.push(Event::LootRequest);
+            }
+            ops::OP_LootItem => {
+                ev.push(Event::LootItem);
+            }
+            ops::OP_LootComplete => {
+                ev.push(Event::LootComplete);
+            }
+            ops::OP_ShopRequest => {
+                ev.push(Event::ShopRequest);
+            }
+            ops::OP_ShopPlayerBuy => {
+                ev.push(Event::ShopPlayerBuy);
+            }
+            ops::OP_ShopPlayerSell => {
+                ev.push(Event::ShopPlayerSell);
+            }
+            ops::OP_ShopEndConfirm => {
+                ev.push(Event::ShopEndConfirm);
+            }
+            ops::OP_GroupInvite => {
+                let (inviter, invitee) = wire::group_invite_names(d);
+                ev.push(Event::GroupInvite { inviter, invitee });
+            }
+            ops::OP_GroupFollow => {
+                ev.push(Event::GroupFollow);
+            }
+            ops::OP_GroupAcknowledge => {
+                ev.push(Event::GroupAcknowledge);
+            }
+            ops::OP_GroupUpdateB => {
+                ev.push(Event::GroupUpdateB);
+            }
+            ops::OP_GroupDisbandYou | ops::OP_GroupDisbandOther => {
+                ev.push(Event::GroupDisband);
+            }
             _ => ev.push(Event::Other(op.0)),
         }
         ev
@@ -378,7 +437,7 @@ mod tests {
         m.apply(ops::OP_MoveDoor, &[5, 3]);
         assert!(m.doors[&5].open);
         let mut o = 9u32.to_le_bytes().to_vec();
-        o.extend(b"IT63 ");
+        o.extend(b"IT63\x00");
         o.extend([0u8; 12]);
         o.extend([0u8; 16]);
         o.extend([0u8; 12]);

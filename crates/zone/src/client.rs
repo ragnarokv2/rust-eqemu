@@ -155,6 +155,18 @@ pub struct Client {
     pub merchant_session_entity_id: u32,
     /// the NPC trade window (trade.rs)
     pub trade: crate::trade::TradeState,
+    /// DraggedCorpses: (corpse name, corpse entity id)
+    pub dragged_corpses: Vec<(String, u16)>,
+    /// RespawnFromHoverTimer (None = disabled)
+    pub hover_timer: Option<Timer>,
+    /// PendingRezzXP (-1: no OP_RezzAnswer is expected), PendingRezzSpellID, PendingRezzDBID and
+    /// PendingRezzCorpseName
+    pub pending_rezz_exp: i32,
+    pub pending_rezz_spell_id: u16,
+    pub pending_rezz_corpse_db_id: u32,
+    pub pending_rezz_corpse_name: String,
+    /// consent_throttle_timer (2000 ms)
+    pub consent_throttle_timer: Timer,
     /// Mob::aa_ranks: the purchased alternate advancement ranks (aa.rs)
     pub aa: crate::aa::ClientAa,
     pub tasks: crate::tasks::ClientTaskState,
@@ -262,6 +274,13 @@ impl Client {
             bulk_npc_pos_update_timer: Timer::new(60 * 1000),
             merchant_session_entity_id: 0,
             trade: Default::default(),
+            dragged_corpses: Vec::new(),
+            hover_timer: None,
+            pending_rezz_exp: -1,
+            pending_rezz_spell_id: 0,
+            pending_rezz_corpse_db_id: 0,
+            pending_rezz_corpse_name: String::new(),
+            consent_throttle_timer: Timer::new(2000),
             aa: Default::default(),
             tasks: crate::tasks::ClientTaskState::default(),
             task_periodic_timer: Timer::new(
@@ -272,6 +291,14 @@ impl Client {
         c.camp_timer.disable();
         c.autosave_timer.disable();
         c
+    }
+
+    pub fn clear_dragged_corpses(&mut self) {
+        self.dragged_corpses.clear();
+    }
+
+    pub fn is_dragging_corpse(&self, corpse_id: u16) -> bool {
+        self.dragged_corpses.iter().any(|(_, id)| *id == corpse_id)
     }
 
     pub fn get_gm(&self) -> bool {

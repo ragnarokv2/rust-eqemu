@@ -898,7 +898,7 @@ RoF2 client and an unowned NPC, and solo kill credit.
 | `mob_ai.cpp` — `Mob::AI_Process` engaged branch, `npc.cpp` — `NPC::Process`, `mob.cpp` — `SendHPUpdate` | NPC selects a client from hate, stops and turns in reach, or chases through the movement manager. Retaliation reports absolute HP to the client and percentage HP to targeters. The slice sends updates after damage. The full HP timer cadence and recipient list are deferred. Flee, regeneration and spell AI are deferred (summon, leash, tether, enrage, flurry and rampage are in the second slice). |
 | `attack.cpp` — `NPC::Death`, `spawn2.cpp` — `Spawn2::DeathReset`, `corpse.cpp` — `Corpse::Corpse`, `FillSpawnStruct` | `OP_Death`, respawn record and timer, and an NPC corpse on the dead spawn's ID with the client rename workaround. The corpse appears to clients zoning in before it decays. Death releases spawn limits and clears per-client position caches through the same cleanup as despawn while retaining the corpse ID. The corpse now holds the NPC's loot and coin (see "NPC loot and corpses"); kill quests and faction changes are deferred. |
 | `exp.cpp` — `GetExperienceForKill`, `CalculateExp`, `AddEXP`, `SetEXP` | Solo kill XP uses the top damage dealer, con, zone and character experience rules, then sends `OP_ExpUpdate` and saves `character_data`. Group kill XP split (`Group::SplitExp`) divides experience across in-zone group members proportional to level with group bonuses. AA uses standard or normalized formulas, optional modern scaling, kill and unused-point limits, point conversion and `OP_AAExpUpdate`. XP is banked across level thresholds and applies `SetLevel`. Raid splits, AA advancement and gain messages/events, localized XP gain messages, and level-based and per-character zone modifiers are deferred. |
-| `attack.cpp` — `Client::Death`, `zoning.cpp` — `GoToDeath` | Minimal non-hover path with logout, `OP_BecomeCorpse`, `OP_Death`, bind transfer, HP/position save and hate removal. Signed combat HP survives through -10 and death begins at -11. The dead mob uses the upstream -500 sentinel. The bind packet sends zero coordinates, while the zone saves the bind position immediately. A missing bind ends with timed disconnect. DelayDeath bonuses, player corpse persistence, hover/rez, XP loss, spell handling and item/currency loss are deferred. |
+| `attack.cpp` — `Client::Death`, `zoning.cpp` — `GoToDeath` | Non-hover path with logout, `OP_BecomeCorpse`, `OP_Death`, experience loss, the player corpse, bind transfer, HP/position save and hate removal; the hover window with `Character:RespawnFromHover` (see "Player death, corpses, consent, drag, resurrection"). Signed combat HP survives through -10 and death begins at -11. The dead mob uses the upstream -500 sentinel. The bind packet sends zero coordinates, while the zone saves the bind position immediately. A missing bind ends with timed disconnect. DelayDeath bonuses, player corpse persistence, hover/rez, XP loss, spell handling and item/currency loss are deferred. |
 
 Kept C++ quirks include the strict facing wrap thresholds near 0/512, the reach reduction
 for very large hit boxes, the first-entry tie in ordinary hate selection, and the last-entry
@@ -1020,7 +1020,7 @@ Not ported: global loot (`global_loot`), quest `AddItem`/`RemoveItem`/`CheckGlob
 player states of worn loot (`SetBowEquipped`, `SendAddPlayerState`, facestab), the NPC's own
 `InventoryProfile` and `CalcBonuses` from worn loot, wear change packets when a worn item is taken
 from a corpse or made trivial, `OP_ItemLinkText` (no RoF2 opcode), group and raid loot permission,
-group/raid coin split and "has looted" messages, player corpses, consent, GM lock, PVP loot,
+group/raid coin split and "has looted" messages, PVP loot,
 bag contents on NPC corpses, `LootCoin`, adventure/dynamic zone loot rules, and player event logs.
 `AutoPutLootInInventory`'s equip step skips `SendWearChange` and the equip quest event. The
 item link in "You have looted" has no augment ids (`CreateItemLink`).
@@ -1339,6 +1339,60 @@ Guilds ported from upstream `common/guild_base.cpp`, `zone/guild.cpp`, `zone/gui
 - Not ported: Guild bank, guild halls, guild tributes (all explicitly out of scope).
 - Tests: Unit tests for rank permission bit calculations and cereal wire serialization in `guilds.rs`. Integration test `itest_guilds.rs` with fake world and two fake RoF2 clients verifying GM guild creation, invite/accept handshake, `/gu` cross-zone chat heard by both, rank promotion, and member removal with database verification against scratch tables (`zz_*`).
 
+### Player death, corpses, consent, drag, resurrection (`crates/zone`: `player_corpse.rs`, `respawn.rs`, `death.rs`, `corpse.rs`) - upstream 1d9cb5c, fake-client and unit tested, not live-tested
+
+- `zone/attack.cpp` - `Client::Death`: the experience loss (`UseDeathExpLossMult` with the 11 percentages and
+  `DeathExpLossMultiplier`, else `level * (level / 18.0) * 12000`; `DeathKeepLevel`; none outside
+  `DeathExpLossLevel..=DeathExpLossMaxLevel`, for a GM, or when a client or a client's pet kills you) is applied with
+  `SetEXP` (a level can drop; `death.rs::set_exp` is the tail of `AddEXP` split out), non-persistent buffs fade
+  (`Spells:BuffsFadeOnDeath`), and a non-GM with `LeaveCorpses` at `DeathItemLossLevel` or more (or
+  `LeaveNakedCorpses`) leaves a corpse. As in the C++ the corpse takes the dead player's entity id (the other clients
+  know the player by it) and the player gets a fresh one at once (the C++ sets 0 and picks one in `ClearHover`);
+  `death.rs::client_melee_death` returns the new id and `EntityList::rekey_client` does the move.
+- `zone/corpse.cpp` - `Corpse::Corpse(Client*)` (coin unless `RespawnFromHover`, `LeaveCursorMoneyOnCorpse`, every
+  possession slot 0..=33 and the 200 sub-slots of every bag, tints, auto-consent of guild and group, decay from
+  `Character:CorpseDecayTime`, rez timer from `CorpseResTime`/`DuelCorpseResTime`, the removed slots deleted from
+  `inventory` and the cursor saved), `MoveItemToCorpse`, `Save` (a new row and its items, or the row only),
+  `Delete`, `Bury`, `Process` (owner-online check through world `ServerOP_IsOwnerOnline`, rez timer pause while the
+  owner is offline, `CompleteResurrection`, decay: buried with `Zone:EnableShadowrest` else deleted),
+  `LoadCharacterCorpse`/`ZoneDatabase::LoadCharacterCorpses` (at zone boot, unburied rows of this zone and instance, the
+  decay time from the row's age), `Summon`, `CastRezz`, `SetRezTimer`, `AddConsentName`/`RemoveConsentName`.
+- Looting (`corpse.rs`): a player corpse opens for its owner (`LootRequestType::SelfLoot`) and a GM; the coin goes to
+  the player and the row, items leave the rows one by one (`DeleteItemOffCharacterCorpse`), a looted bag brings its
+  content (`GetItem`'s bag data), an emptied corpse is deleted at `EndLoot`, the locked flag refuses non-admins.
+  Consent does NOT let anyone loot (upstream: `CanPlayerLoot` is the PVP item rule); it lets the consented player
+  summon and drag the corpse (`Corpse::Summon`), as in the C++.
+- `zone/client_packet.cpp` - `OP_CorpseDrag`, `OP_CorpseDrop`, `Client::DragCorpses` (every Process), `OP_Consent`,
+  `OP_ConsentDeny` (`ConsentCorpses`, the 2 s throttle timer starts closed as in the C++, `ServerOP_Consent` and
+  `ServerOP_Consent_Response` through world), `OP_RezzAnswer`, `OP_RespawnWindow`; `client_process.cpp`
+  `OPRezzAnswer` (marks the corpse rezzed, HP/mana/endurance, resurrection sickness through `land_spell`, the
+  experience back with the C++'s `pending / 100 * base` integer math, `MovePC` to the corpse),
+  `HandleRespawnFromHover`, `ClearHover`, `SendRespawnBinds` (the two default options, bind and resurrect) and the
+  `RespawnFromHoverTimer` in `Process`.
+- The rez hook for the spell code: `Server::cast_rezz(caster_id, corpse_entity_id, spell_id)` (`Corpse::CastRezz`) sends
+  the offer through world as `ServerOP_RezzPlayer`; `corpse_by_name` finds the corpse entity of a name. The spell
+  effect (`SE_Revive` etc.) is the spell worker's to call it from.
+- Without a world link (tests) consent, the rez offer and the owner check are applied in this zone directly; the C++
+  always goes through world.
+- Not ported: PVP loot (`PlayerKillItem`), the graveyard (the zone has none), `SummonAllCharacterCorpses`, `#corpse`
+  commands, the corpse depop packets to other zones (`ServerOP_DepopAll*` are dropped), `UpdateCharacterCorpseConsent`
+  for buried corpses, Become-NPC corpses, `Zone:LevelBasedEXPMods`, `Character:UnmemSpellsOnDeath`, group/raid
+  `MemberZoned` on death, duel handling (`KilledByTypes::Killed_DUEL` is stored but nothing sets it), EVENT_DEATH on
+  players, the corpse light, `AddRespawnOption` scripting, `SPELL_DIVINE_REZ` heals only by id (2738), spell
+  `effectdescnum` (a rez spell is recognised by having `SE_Revive` 81, the data has no description number), the
+  `RezzPlayerAccept` and `SummonToCorpse` paths, corpse appearance beyond worn materials and tints.
+- Kept C++ behavior: the exp loss uses the level after `SetEXP` for `DeathItemLossLevel`; `UpdateCharacterCorpse` writes
+  only the row, not the items; the first consent inside 2 s of login is refused; a resurrection with the corpse's
+  experience under 100 divides before multiplying.
+- Tests: `player_corpse.rs` unit tests (the loss rules and numbers, the rez percentage math, consent matching, the rez
+  timer), `itest_player_corpse.rs`: with `EQEMU_SERVER_DIR` (scratch `zz_<pid>_` tables, loopback) a fake client dies to
+  an NPC (corpse row with exp, coin and every item including a bag's content, the inventory and coin gone, the exp loss
+  saved), is sent to the bind point, zones back, sees the corpse under its old id, loots all of it back (coin, items,
+  bag content in `inventory`), and the emptied corpse's rows are deleted; a stored corpse loads at boot and decays into a
+  buried row; without a database: consent and drag (a stranger is refused, deny takes it back, no loot for the
+  consented), the hover window (respawn window packet, rez offer and answer with the experience back, the timer
+  running out).
+
 ### zone doors, world objects and ground spawns (`crates/zone/src/doors.rs`) - upstream 1d9cb5c, not live-tested
 Ported: `Zone::LoadZoneDoors`, `LoadZoneObjects` (static objects also become doors, as upstream), `LoadGroundSpawns` (50 rows, `max_allowed`
 objects each, random position inside the box, respawn timers), `EntityList::MakeDoorSpawnPacket` / `SendZoneObjects` at
@@ -1564,6 +1618,7 @@ zone/mob.cpp:533 at 1d9cb5c); the port does the same in `clear_combat_target` (c
 removal path calls (client leave, `take_npc`, combat death). Ids are plain u16 with no generation check, so a
 system that keeps entity ids and is not scrubbed here will point at whatever reuses the id. When porting:
 - [x] rampage lists (`RemoveFromRampageList`): `clear_combat_target` drops the id from every `NpcCombat::rampage` and `assert_scrubbed` checks it (tested in `special_attacks.rs`); hate ageing (`HateList::remove_stale`) keeps no ids beyond the hate entries `clear_combat_target` already removes
+- [x] corpse state: a client's dragged corpses (`Client::dragged_corpses`) and a corpse's looter (`CorpseLoot::being_looted_by`) are scrubbed by `clear_combat_target` and checked by `assert_scrubbed`
 - [ ] XTargets (`Client::RemoveXTarget`, auto XTargets)
 - [x] pets: a removed pet is scrubbed from hate lists, targets and other pets' target locks (`take_npc` + `clear_combat_target`, id freed once); a removed owner depops its pet (`clear_combat_target` clears `Npc::pet` and sets `p_depop`, as `SetPet(0)`); charm fade and temp pets / `DestroyTempPets` stay unticked (not ported)
 - [x] trade (`FinishTrade` and reset for the other side): `trade_npc_removed` from `clear_combat_target` closes the window, refunds the coin and returns the items at the next `quest_flush`

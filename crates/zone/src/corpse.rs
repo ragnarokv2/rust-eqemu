@@ -123,6 +123,22 @@ pub fn decay_times(vars: &std::collections::HashMap<String, String>) -> Vec<(i32
 }
 
 impl CorpseLoot {
+    /// A corpse with nothing on it yet (a player's): `unlock_ms` is NPC:CorpseUnlockTimer.
+    pub fn empty(level: u8, unlock_ms: u32) -> CorpseLoot {
+        CorpseLoot {
+            npc_type_id: 0,
+            level,
+            items: Vec::new(),
+            coin: Coin::default(),
+            allowed_looters: [0; MAX_LOOTERS],
+            being_looted_by: None,
+            request_type: LootRequestType::Forbidden,
+            delay: Timer::new(unlock_ms),
+            cooldown: Timer::new(10),
+            depop: false,
+        }
+    }
+
     /// Corpse::Corpse(NPC*, LootItems*, ...): takes the NPC's loot and coin. Returns the corpse
     /// state and its decay time in ms.
     pub fn from_npc(n: &mut Npc, rules: &Rules, times: &[(i32, i32, i32)]) -> (CorpseLoot, u32) {
@@ -280,6 +296,16 @@ impl Server {
             loot_req_error(self, id, response::SOMEONE_ELSE);
             return;
         }
+        if cp.player.as_ref().is_some_and(|p| p.locked) && admin < crate::chat::STATUS_GM_ADMIN {
+            loot_req_error(self, id, response::SOMEONE_ELSE);
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    crate::inventory::chat_color::RED,
+                    "Error: Corpse locked by GM.",
+                );
+            }
+            return;
+        }
         if looter_gone {
             cp.loot.being_looted_by = None;
         }
@@ -308,6 +334,11 @@ impl Server {
                     "Your GM flag allows you to look at the items on this corpse.".into(),
                 ));
             }
+        } else if let Some(p) = &cp.player {
+            // a player corpse: its owner (the PVP loot rules are not ported)
+            if p.character_id == cid {
+                cp.loot.request_type = LootRequestType::SelfLoot;
+            }
         } else if cp.loot.can_player_loot(cid) {
             cp.loot.request_type = LootRequestType::AllowedPve;
         }
@@ -330,7 +361,12 @@ impl Server {
             ));
         } else {
             cp.loot.coin = Coin::default();
+            // RemoveCash
+            if let Some(p) = cp.player.as_mut() {
+                p.changed = true;
+            }
         }
+        let player_corpse = cp.player.is_some();
         // the items get corpse slots in list order
         let mask = corpse_bitmask(possessions);
         let mut loot_slot = CORPSE_BEGIN;
@@ -341,6 +377,12 @@ impl Server {
                 loot_slot += 1;
             }
             if loot_slot > CORPSE_END {
+                continue;
+            }
+            // a player corpse lists what the player carried; bag contents go with their bag
+            if player_corpse
+                && !(invslot::POSSESSIONS_BEGIN..=invslot::POSSESSIONS_END).contains(&i.equip_slot)
+            {
                 continue;
             }
             sends.push((loot_slot, i.clone()));
@@ -374,6 +416,10 @@ impl Server {
             let mut b = vec![response::LOOT_ALL, 0x5a, 0x40, 0];
             b.extend([0u8; 16]);
             c.queue(OP_MoneyOnCorpse, b);
+        }
+        if player_corpse {
+            // Corpse::Save after the coin left it
+            self.save_player_corpse(corpse).await;
         }
     }
 
@@ -452,11 +498,32 @@ impl Server {
             .iter()
             .find(|i| i.lootslot == slot_id)
             .cloned();
+        let player_db_id = cp.player.as_ref().map(|p| p.db_id);
         let made = found.as_ref().and_then(|li| self.create_loot_item(li));
         let (Some(li), Some(mut inst)) = (found, made) else {
             end_loot_error(self, id);
             return;
         };
+        // Corpse::GetItem(lootslot, bag_item_data): a bag takes what the corpse holds in it
+        let mut bag_items: Vec<LootItem> = vec![];
+        if player_db_id.is_some() && InventoryProfile::supports_containers(li.equip_slot) {
+            let start = InventoryProfile::calc_slot_id2(li.equip_slot, 0);
+            let all: Vec<LootItem> = self
+                .entity
+                .corpses
+                .get(&lootee)
+                .map(|c| c.loot.items.clone())
+                .unwrap_or_default();
+            for b in all
+                .into_iter()
+                .filter(|b| b.equip_slot >= start && b.equip_slot < start + 200)
+            {
+                if let Some(sub) = self.create_loot_item(&b) {
+                    inst.put((b.equip_slot - start) as u8, sub);
+                }
+                bag_items.push(b);
+            }
+        }
         let item = inst.item.clone();
         let Some(me) = self.entity.clients.get(&id) else {
             return;
@@ -506,9 +573,30 @@ impl Server {
             self.put_loot_in_inventory(id, invslot::slotCursor, inst.clone())
                 .await;
         }
-        // remove it from the corpse
+        // remove it from the corpse (the database first for a player corpse)
+        if let Some(db_id) = player_db_id {
+            self.delete_item_off_corpse(db_id, li.equip_slot, li.item_id)
+                .await;
+            for b in &bag_items {
+                self.delete_item_off_corpse(db_id, b.equip_slot, b.item_id)
+                    .await;
+            }
+        }
         if let Some(cp) = self.entity.corpses.get_mut(&lootee) {
             cp.loot.remove_item(li.lootslot);
+            for b in &bag_items {
+                if let Some(i) = cp
+                    .loot
+                    .items
+                    .iter()
+                    .position(|i| i.equip_slot == b.equip_slot && i.item_id == b.item_id)
+                {
+                    cp.loot.items.remove(i);
+                }
+            }
+            if let Some(p) = cp.player.as_mut() {
+                p.changed = true;
+            }
         }
         let link: Vec<u8> = item_link(Some(&item))
             .chars()
@@ -517,12 +605,14 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.message_string_args(crate::inventory::chat_color::LOOT, LOOTED_MESSAGE, &[&link]);
         }
-        self.handle_task_loot(id, li.item_id).await;
+        if player_db_id.is_none() {
+            self.handle_task_loot(id, li.item_id).await;
+        }
         // SendItemLink (OP_ItemLinkText) has no RoF2 opcode; group/raid messages: not ported
     }
 
     /// Client::Handle_OP_EndLootRequest -> Corpse::EndLoot
-    pub(crate) fn handle_end_loot_request(&mut self, id: u16, d: &[u8]) {
+    pub(crate) async fn handle_end_loot_request(&mut self, id: u16, d: &[u8]) {
         if d.len() != 4 {
             log!(
                 Error,
@@ -556,7 +646,15 @@ impl Server {
             c.queue(OP_LootComplete, vec![]);
         }
         cp.loot.being_looted_by = None;
-        if cp.loot.is_empty() {
+        let (empty, player) = (cp.loot.is_empty(), cp.player.is_some());
+        if player {
+            // EndLoot: an emptied player corpse is deleted, else saved
+            if empty {
+                self.delete_player_corpse(corpse).await;
+            } else {
+                self.save_player_corpse(corpse).await;
+            }
+        } else if empty {
             cp.loot.depop = true;
         }
     }

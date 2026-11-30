@@ -1,0 +1,1722 @@
+//! Player corpses: the player parts of zone/corpse.cpp (Corpse::Corpse(Client*), MoveItemToCorpse,
+//! Save/Delete/Bury, Process, Summon, CastRezz, CompleteResurrection, LoadCharacterCorpse,
+//! SetRezTimer, CheckIsOwnerOnline), the corpse storage of zone/zonedb.cpp, the experience loss of
+//! Client::Death (zone/attack.cpp), and the handlers of zone/client_packet.cpp / client.cpp /
+//! client_process.cpp for OP_CorpseDrag, OP_CorpseDrop, OP_Consent, OP_ConsentDeny,
+//! OP_RezzAnswer, Client::DragCorpses, Client::ConsentCorpses and Client::OPRezzAnswer. The
+//! hover window (OP_RespawnWindow) is in respawn.rs.
+//!
+//! Looting a player corpse goes through corpse.rs (the loot packets are shared with NPC corpses).
+//!
+//! Not ported: PVP loot (PlayerKillItem), the graveyard (this zone has none), GM corpse commands,
+//! SummonAllCharacterCorpses and the corpse depop messages to other zones, Become-NPC corpses,
+//! Zone:LevelBasedEXPMods, the corpse light, quest/Lua corpse events, player event logs.
+//! Without a world link, consent and resurrection requests are applied in this zone directly
+//! (the C++ sends them through world and gets them back).
+
+use eq_db_repos::tables::character_corpse_items::CharacterCorpseItems;
+use eq_db_repos::tables::character_corpses::CharacterCorpses;
+use eq_rof2::ops::*;
+use eq_rof2::structs::emu::Resurrect_Struct;
+
+use crate::Server;
+use crate::death::Corpse;
+use crate::inventory::Save;
+use crate::inventory_profile::{InventoryProfile, invbag, invslot};
+use crate::log;
+use crate::loot::{Coin, LootItem};
+use crate::pod;
+use crate::rules::Rules;
+use crate::servertalk::*;
+use crate::structs::emu::NewSpawn_Struct;
+use crate::timer::Timer;
+use crate::worldserver::chat;
+
+/// string_ids.h
+pub const CORPSE_TOO_OLD: u32 = 231;
+pub const CORPSE_TOO_FAR: u32 = 389;
+pub const CONSENT_DENIED: u32 = 390;
+pub const CONSENT_YOURSELF: u32 = 399;
+pub const CONSENT_WAIT: u32 = 400;
+pub const REZZ_ALREADY_PENDING: u32 = 1379;
+pub const CORPSEDRAG_LIMIT: u32 = 4061;
+pub const CORPSEDRAG_ALREADY: u32 = 4062;
+pub const CORPSEDRAG_SOMEONE_ELSE: u32 = 4063;
+pub const CORPSEDRAG_BEGIN: u32 = 4064;
+pub const CORPSEDRAG_STOPALL: u32 = 4065;
+pub const CORPSEDRAG_STOP: u32 = 4066;
+
+/// Chat::SpellWornOff
+const CHAT_SPELL_WORN_OFF: u32 = 284;
+
+/// KilledByTypes
+pub mod killed_by {
+    pub const NONE: u8 = 0;
+    pub const NPC: u8 = 1;
+    pub const PVP: u8 = 2;
+    pub const DUEL: u8 = 3;
+}
+
+/// EQ::consent
+mod consent {
+    pub const NORMAL: u8 = 0;
+    pub const GROUP: u8 = 1;
+    pub const RAID: u8 = 2;
+}
+
+/// What a player corpse is on top of the shared corpse state (the `m_is_player_corpse` half of
+/// `Corpse`).
+pub struct PlayerCorpseData {
+    pub character_id: u32,
+    pub account_id: u32,
+    /// m_corpse_db_id (character_corpses.id; 0 = not stored)
+    pub db_id: u32,
+    /// corpse_name: the owner's name
+    pub owner: Vec<u8>,
+    pub rezzable: bool,
+    /// IsRezzed
+    pub rezzed: bool,
+    pub locked: bool,
+    pub rezzed_exp: u32,
+    pub gm_exp: u32,
+    pub remaining_rez_time: u32,
+    pub killed_by: u8,
+    pub consent_names: Vec<String>,
+    pub consent_guild: u32,
+    pub consent_group: u32,
+    pub consent_raid: u32,
+    /// m_item_tint (the nine wc_ columns)
+    pub tint: [u32; 9],
+    pub entity_variables: String,
+    /// m_corpse_rezzable_timer (disabled until SetRezTimer)
+    pub rez_timer: Timer,
+    pub check_rezzable_timer: Timer,
+    pub check_owner_online_timer: Timer,
+    pub owner_online: bool,
+    /// m_is_corpse_changed
+    pub changed: bool,
+}
+
+impl PlayerCorpseData {
+    fn new(character_id: u32, account_id: u32, owner: Vec<u8>, owner_check_ms: u32) -> Self {
+        PlayerCorpseData {
+            character_id,
+            account_id,
+            db_id: 0,
+            owner,
+            rezzable: true,
+            rezzed: false,
+            locked: false,
+            rezzed_exp: 0,
+            gm_exp: 0,
+            remaining_rez_time: 0,
+            killed_by: killed_by::NONE,
+            consent_names: vec![],
+            consent_guild: 0,
+            consent_group: 0,
+            consent_raid: 0,
+            tint: [0; 9],
+            entity_variables: "{}".into(),
+            rez_timer: Timer::disabled(),
+            check_rezzable_timer: Timer::new(1000),
+            check_owner_online_timer: Timer::new(owner_check_ms),
+            owner_online: false,
+            changed: false,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_test(character_id: u32, owner: &[u8]) -> Self {
+        Self::new(character_id, 0, owner.to_vec(), 300_000)
+    }
+
+    /// Corpse::Summon's consent test: a listed name, or the guild/group/raid the owner consented
+    pub fn is_consented(&self, name: &[u8], guild: u32, group: u32, raid: u32) -> bool {
+        self.consent_names
+            .iter()
+            .any(|n| n.as_bytes().eq_ignore_ascii_case(name))
+            || (self.consent_guild != 0
+                && self.consent_guild != u32::MAX
+                && guild == self.consent_guild)
+            || (self.consent_group != 0 && group == self.consent_group)
+            || (self.consent_raid != 0 && raid == self.consent_raid)
+    }
+
+    /// Corpse::AddConsentName
+    pub fn add_consent_name(&mut self, name: &str) {
+        if !self
+            .consent_names
+            .iter()
+            .any(|n| n.eq_ignore_ascii_case(name))
+        {
+            self.consent_names.push(name.to_string());
+        }
+    }
+
+    /// Corpse::RemoveConsentName
+    pub fn remove_consent_name(&mut self, name: &str) {
+        self.consent_names.retain(|n| !n.eq_ignore_ascii_case(name));
+    }
+
+    /// Corpse::CompleteResurrection(timer_expired)
+    pub fn complete_resurrection(&mut self, timer_expired: bool) {
+        self.remaining_rez_time = self.rez_timer.remaining();
+        if timer_expired {
+            self.remaining_rez_time = 0;
+            self.rezzable = false; // players can no longer rez this corpse
+            self.rez_timer.disable();
+        }
+        self.rezzed = true;
+        self.rezzed_exp = 0;
+        self.changed = true;
+    }
+
+    /// Corpse::SetRezTimer (the owner's online state is already in `owner_online`)
+    pub fn set_rez_timer(&mut self, duel_ms: u32, rez_ms: u32, initial: bool) {
+        if !self.rezzable {
+            self.rez_timer.disable();
+            return;
+        }
+        if !self.owner_online && !initial {
+            self.rez_timer.disable();
+            return;
+        }
+        if self.rez_timer.enabled() && !initial {
+            return;
+        }
+        if initial {
+            self.remaining_rez_time = if self.killed_by == killed_by::DUEL {
+                duel_ms
+            } else {
+                rez_ms
+            };
+        }
+        if self.remaining_rez_time < 1 {
+            self.complete_resurrection(true);
+            return;
+        }
+        self.rez_timer.set_timer(self.remaining_rez_time);
+    }
+}
+
+/// The experience Client::Death takes: the loss before the level, GM, PVP and `DeathKeepLevel`
+/// rules apply to the player's experience (`exp`, with `exp_for_level` the experience the
+/// current level starts at). 0 outside Character:DeathExpLossLevel..=DeathExpLossMaxLevel and
+/// when a client (or its pet) killed the player.
+pub fn death_exp_loss(
+    level: u8,
+    exp: u32,
+    exp_for_level: u32,
+    rules: &Rules,
+    killed_by_client: bool,
+) -> i32 {
+    let mut loss = if rules.b("Character:UseDeathExpLossMult") {
+        const LOSSES: [f32; 11] = [
+            0.005, 0.015, 0.025, 0.035, 0.045, 0.055, 0.065, 0.075, 0.085, 0.095, 0.110,
+        ];
+        let m = rules.i("Character:DeathExpLossMultiplier");
+        let m = if (0..=10).contains(&m) { m as usize } else { 3 };
+        (exp as f32 * LOSSES[m]) as i32
+    } else {
+        (f64::from(level) * (f64::from(level) / 18.0) * 12000.0) as i32
+    };
+    if loss > 0 && rules.b("Character:DeathKeepLevel") {
+        let level_exp = (exp as i32).wrapping_sub(exp_for_level as i32);
+        if loss > level_exp {
+            loss = level_exp;
+        }
+    }
+    if i32::from(level) < rules.i("Character:DeathExpLossLevel")
+        || i32::from(level) > rules.i("Character:DeathExpLossMaxLevel")
+        || killed_by_client
+    {
+        return 0;
+    }
+    loss
+}
+
+/// The experience a resurrection spell with `base` percent restores from the `pending` on the
+/// corpse (Client::OPRezzAnswer): a spell under 100% scales it (the C++ divides the integer by
+/// 100 before multiplying), 100% restores all of it.
+pub fn rez_exp_restore(pending: i32, base: i32) -> i32 {
+    if pending > 0 && base > 0 && base < 100 {
+        pending / 100 * base
+    } else if base == 100 && pending > 0 {
+        pending
+    } else {
+        0
+    }
+}
+
+/// A `LootItem` for what a client holds in `inst` (Corpse::MoveItemToCorpse -> AddItem).
+fn loot_item_of(inst: &crate::item_instance::ItemInstance, slot: i16) -> LootItem {
+    let mut li = LootItem::new(inst.id());
+    li.equip_slot = slot;
+    li.charges = inst.charges as u16;
+    li.augs = inst.augment_ids();
+    li.attuned = inst.attuned;
+    li.custom_data = inst.custom_data_string();
+    li.ornament_icon = inst.ornament_icon;
+    li.ornament_idfile = inst.ornament_idfile;
+    li.ornament_hero_model = inst.ornament_hero_model;
+    li
+}
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+/// Corpse::CalcCorpseName for a player: RemoveNumbers(name) + "'s corpse" + id, 63 characters
+fn corpse_entity_name(owner: &[u8], id: u16) -> Vec<u8> {
+    let mut tail = format!("'s corpse{id}").into_bytes();
+    let mut name = crate::npc::remove_numbers(owner);
+    name.truncate(63usize.saturating_sub(tail.len()));
+    name.append(&mut tail);
+    name
+}
+
+fn set_spawn_position(c: &mut Corpse) {
+    use crate::client::{float_to_eq12, float_to_eq19};
+    let s = &mut c.spawn.spawn;
+    s.set_heading(float_to_eq12(c.position[3]));
+    s.set_x(float_to_eq19(c.position[0]));
+    s.set_y(float_to_eq19(c.position[1]));
+    s.set_z(float_to_eq19(c.position[2]));
+}
+
+impl Server {
+    /// Corpse::Corpse(Client*, rez_exp, killed_by): the corpse of client `id`, taking what the
+    /// C++ moves off the player (coin unless RespawnFromHover, every possession and bag content)
+    /// and removing it from the inventory (and the inventory table). `corpse_id` is the entity id
+    /// the corpse will have (the dead player's old id). None when the client is gone. The corpse
+    /// is not stored or added to the zone yet.
+    pub(crate) async fn make_player_corpse(
+        &mut self,
+        id: u16,
+        corpse_id: u16,
+        rez_exp: i32,
+        killed_by: u8,
+    ) -> Option<Corpse> {
+        let from_hover = self.rules.b("Character:RespawnFromHover");
+        let leave_cursor_money = self.rules.b("Character:LeaveCursorMoneyOnCorpse");
+        let decay = self.rules.i("Character:CorpseDecayTime").max(1) as u32;
+        let (duel, res) = (
+            self.rules.i("Character:DuelCorpseResTime").max(0) as u32,
+            self.rules.i("Character:CorpseResTime").max(0) as u32,
+        );
+        let owner_check = self.rules.i("Character:CorpseOwnerOnlineCheckTime").max(0) as u32 * 1000;
+        let unlock = self.rules.i("NPC:CorpseUnlockTimer").max(0) as u32;
+        let take_things = (!self.rules.b("Character:LeaveNakedCorpses")
+            || self.rules.b("Character:LeaveCorpses"))
+            && i32::from(self.entity.clients.get(&id)?.level)
+                >= self.rules.i("Character:DeathItemLossLevel");
+        let group = {
+            let c = self.entity.clients.get(&id)?;
+            self.groups
+                .get_group_by_client_name(&String::from_utf8_lossy(&c.name))
+                .map_or(0, |g| g.id)
+        };
+        let c = self.entity.clients.get_mut(&id)?;
+        let mut spawn: NewSpawn_Struct = c.fill_spawn_struct(false);
+        let owner = c.name.clone();
+        let mut loot = crate::corpse::CorpseLoot::empty(c.level, unlock);
+        let mut p = PlayerCorpseData::new(c.character_id, c.account_id, owner.clone(), owner_check);
+        p.changed = true;
+        p.owner_online = true;
+        p.rezzed_exp = rez_exp.max(0) as u32;
+        p.killed_by = killed_by;
+        p.consent_guild = if c.pp.guildAutoconsent != 0 {
+            c.guild_id
+        } else {
+            0
+        };
+        p.consent_group = if c.pp.groupAutoconsent != 0 { group } else { 0 };
+        let mut removed: Vec<i16> = vec![];
+        if take_things {
+            // the C++ keeps the coin on a SoF+ client that respawns from hover
+            if !from_hover {
+                loot.coin = Coin {
+                    copper: c.pp.copper.max(0) as u32,
+                    silver: c.pp.silver.max(0) as u32,
+                    gold: c.pp.gold.max(0) as u32,
+                    platinum: c.pp.platinum.max(0) as u32,
+                };
+                c.pp.copper = 0;
+                c.pp.silver = 0;
+                c.pp.gold = 0;
+                c.pp.platinum = 0;
+                if leave_cursor_money {
+                    loot.coin.copper += c.pp.copper_cursor.max(0) as u32;
+                    loot.coin.silver += c.pp.silver_cursor.max(0) as u32;
+                    loot.coin.gold += c.pp.gold_cursor.max(0) as u32;
+                    loot.coin.platinum += c.pp.platinum_cursor.max(0) as u32;
+                    c.pp.copper_cursor = 0;
+                    c.pp.silver_cursor = 0;
+                    c.pp.gold_cursor = 0;
+                    c.pp.platinum_cursor = 0;
+                }
+            }
+            let tints = c.pp.item_tint.Slot;
+            for (i, t) in tints.iter().enumerate() {
+                p.tint[i] = t.Color;
+            }
+            for slot in invslot::POSSESSIONS_BEGIN..=invslot::POSSESSIONS_END {
+                let Some(inst) = c.items.inv.get(slot) else {
+                    continue;
+                };
+                loot.items.push(loot_item_of(inst, slot));
+                removed.push(slot);
+                if inst.is_class_bag()
+                    && (invslot::GENERAL_BEGIN..=invslot::slotCursor).contains(&slot)
+                {
+                    for sub in invbag::SLOT_BEGIN..=invbag::SLOT_END {
+                        let real = InventoryProfile::calc_slot_id2(slot, sub as u8);
+                        if let Some(b) = c.items.inv.get(real) {
+                            loot.items.push(loot_item_of(b, real));
+                            removed.push(real);
+                        }
+                    }
+                }
+                // DeleteItemInInventory: a bag goes with its contents
+                c.items.inv.pop_item(slot);
+            }
+        }
+        let name = corpse_entity_name(&owner, corpse_id);
+        pod::strcpy(&mut spawn.spawn.name, &name);
+        spawn.spawn.spawnId = u32::from(corpse_id);
+        spawn.spawn.NPC = 2;
+        spawn.spawn.max_hp = 120;
+        spawn.spawn.curHp = 0;
+        let mut corpse = Corpse {
+            position: c.position,
+            spawn,
+            decay: Timer::new(decay),
+            loot,
+            player: Some(p),
+        };
+        set_spawn_position(&mut corpse);
+        self.fill_corpse_equipment(&mut corpse);
+        if let Some(p) = corpse.player.as_mut() {
+            p.set_rez_timer(duel, res, true);
+        }
+        // the inventory table: the removed slots, then the cursor queue
+        for slot in removed {
+            self.inv_save(id, Save::Clear(slot)).await;
+        }
+        self.inv_save(id, Save::Cursor).await;
+        Some(corpse)
+    }
+
+    /// The materials a corpse shows: what its worn items look like
+    pub(crate) fn fill_corpse_equipment(&mut self, corpse: &mut Corpse) {
+        let tint = corpse.player.as_ref().map_or([0; 9], |p| p.tint);
+        for m in 0..9u8 {
+            let slot = InventoryProfile::calc_slot_from_material(m);
+            let item = corpse
+                .loot
+                .items
+                .iter()
+                .find(|i| i.equip_slot == slot)
+                .and_then(|i| self.get_item(i.item_id));
+            let s = &mut corpse.spawn.spawn;
+            if let Some(item) = item {
+                s.equipment.Slot[m as usize].Material = item.Material as _;
+            }
+            s.equipment_tint.Slot[m as usize].Color = tint[m as usize];
+        }
+    }
+
+    /// The `character_corpses` row (with the look the spawn carries) and item rows of a corpse
+    fn corpse_rows(
+        corpse: &Corpse,
+        zone_id: u32,
+        instance_id: u16,
+    ) -> Option<(CharacterCorpses, Vec<CharacterCorpseItems>)> {
+        let p = corpse.player.as_ref()?;
+        let s = &corpse.spawn.spawn;
+        let (size, race, gender, class, deity, level) =
+            (s.size, s.race, s.gender, s.class_, s.deity, s.level);
+        let row = CharacterCorpses {
+            id: p.db_id,
+            charid: p.character_id,
+            charname: String::from_utf8_lossy(&p.owner).into_owned(),
+            zone_id: zone_id as i16,
+            instance_id,
+            x: corpse.position[0],
+            y: corpse.position[1],
+            z: corpse.position[2],
+            heading: corpse.position[3],
+            time_of_death: now_secs(),
+            guild_consent_id: p.consent_guild,
+            is_rezzed: u8::from(p.rezzed),
+            is_buried: 0,
+            was_at_graveyard: 0,
+            is_locked: i8::from(p.locked),
+            exp: p.rezzed_exp,
+            size: size as u32,
+            level: u32::from(level),
+            race,
+            gender: u32::from(gender),
+            class_: u32::from(class),
+            deity: u32::from(deity),
+            texture: 0xFF,
+            helm_texture: 0xFF,
+            copper: corpse.loot.coin.copper,
+            silver: corpse.loot.coin.silver,
+            gold: corpse.loot.coin.gold,
+            platinum: corpse.loot.coin.platinum,
+            hair_color: u32::from(s.haircolor),
+            beard_color: u32::from(s.beardcolor),
+            eye_color_1: u32::from(s.eyecolor1),
+            eye_color_2: u32::from(s.eyecolor2),
+            hair_style: u32::from(s.hairstyle),
+            face: u32::from(s.face),
+            beard: u32::from(s.beard),
+            drakkin_heritage: s.drakkin_heritage,
+            drakkin_tattoo: s.drakkin_tattoo,
+            drakkin_details: s.drakkin_details,
+            wc_1: p.tint[0],
+            wc_2: p.tint[1],
+            wc_3: p.tint[2],
+            wc_4: p.tint[3],
+            wc_5: p.tint[4],
+            wc_6: p.tint[5],
+            wc_7: p.tint[6],
+            wc_8: p.tint[7],
+            wc_9: p.tint[8],
+            rez_time: p.remaining_rez_time,
+            gm_exp: p.gm_exp,
+            killed_by: u32::from(p.killed_by),
+            rezzable: u8::from(p.rezzable),
+            entity_variables: p.entity_variables.clone(),
+        };
+        let items = corpse
+            .loot
+            .items
+            .iter()
+            .map(|i| CharacterCorpseItems {
+                corpse_id: p.db_id,
+                equip_slot: i.equip_slot as u32,
+                item_id: i.item_id,
+                charges: u32::from(i.charges),
+                aug_1: i.augs[0],
+                aug_2: i.augs[1],
+                aug_3: i.augs[2],
+                aug_4: i.augs[3],
+                aug_5: i.augs[4],
+                aug_6: i.augs[5] as i32,
+                attuned: i16::from(i.attuned),
+                custom_data: i.custom_data.clone(),
+                ornamenticon: i.ornament_icon,
+                ornamentidfile: i.ornament_idfile,
+                ornament_hero_model: i.ornament_hero_model,
+            })
+            .collect();
+        Some((row, items))
+    }
+
+    /// Corpse::Save: SaveCharacterCorpse (a new row and its items) or UpdateCharacterCorpse (the
+    /// row only; items go away one by one through `delete_item_off_corpse`)
+    pub(crate) async fn save_player_corpse(&mut self, id: u16) {
+        let Some(z) = self
+            .zone
+            .as_ref()
+            .map(|z| (z.zone_id, z.instance_id as u16))
+        else {
+            return;
+        };
+        let Some(c) = self.entity.corpses.get(&id) else {
+            return;
+        };
+        if !c.player.as_ref().is_some_and(|p| p.changed) {
+            return;
+        }
+        let Some((row, items)) = Self::corpse_rows(c, z.0, z.1) else {
+            return;
+        };
+        let db = self.db.clone();
+        let mut conn = match db.conn().await {
+            Ok(c) => c,
+            Err(e) => {
+                log!(Error, "MySQL connection failed (corpse save): {e}");
+                return;
+            }
+        };
+        let corpses = db.repo::<CharacterCorpses>();
+        let new_id = if row.id == 0 {
+            let r = crate::db::ok(
+                corpses.insert_one(&mut conn, row).await,
+                "SaveCharacterCorpse",
+            );
+            if r.id == 0 {
+                return;
+            }
+            let mut items = items;
+            for i in &mut items {
+                i.corpse_id = r.id;
+            }
+            if !items.is_empty() {
+                crate::db::ok(
+                    db.repo::<CharacterCorpseItems>()
+                        .replace_many(&mut conn, &items)
+                        .await,
+                    "SaveCharacterCorpse items",
+                );
+            }
+            r.id
+        } else {
+            // UpdateCharacterCorpse changes the columns it lists and keeps the rest
+            let id = row.id;
+            let old = crate::db::ok(corpses.find_one(&mut conn, id).await, "FindOne");
+            if old.id != 0 {
+                let e = CharacterCorpses {
+                    time_of_death: old.time_of_death,
+                    is_rezzed: old.is_rezzed,
+                    is_buried: old.is_buried,
+                    was_at_graveyard: old.was_at_graveyard,
+                    rezzable: old.rezzable,
+                    rez_time: old.rez_time,
+                    killed_by: old.killed_by,
+                    gm_exp: old.gm_exp,
+                    entity_variables: old.entity_variables,
+                    ..row
+                };
+                crate::db::ok(
+                    corpses.update_one(&mut conn, &e).await,
+                    "UpdateCharacterCorpse",
+                );
+            }
+            id
+        };
+        if let Some(p) = self
+            .entity
+            .corpses
+            .get_mut(&id)
+            .and_then(|c| c.player.as_mut())
+        {
+            p.db_id = new_id;
+            p.changed = false;
+        }
+    }
+
+    /// Corpse::Delete: the rows go, and the next Process removes the corpse
+    pub(crate) async fn delete_player_corpse(&mut self, id: u16) {
+        let Some(c) = self.entity.corpses.get_mut(&id) else {
+            return;
+        };
+        c.loot.depop = true;
+        let Some(p) = c.player.as_mut() else { return };
+        let db_id = std::mem::take(&mut p.db_id);
+        if db_id == 0 {
+            return;
+        }
+        let db = self.db.clone();
+        if let Ok(mut conn) = db.conn().await {
+            crate::db::ok(
+                db.repo::<CharacterCorpses>()
+                    .delete_one(&mut conn, db_id)
+                    .await,
+                "DeleteCharacterCorpse",
+            );
+            crate::db::ok(
+                db.repo::<CharacterCorpseItems>()
+                    .delete_where(&mut conn, &format!("`corpse_id` = {db_id}"))
+                    .await,
+                "DeleteCharacterCorpse items",
+            );
+        }
+    }
+
+    /// ZoneDatabase::BuryCharacterCorpse: true when it worked
+    async fn bury_player_corpse(&mut self, db_id: u32) -> bool {
+        let db = self.db.clone();
+        let Ok(mut conn) = db.conn().await else {
+            return false;
+        };
+        crate::db::ok(
+            db.repo::<CharacterCorpses>()
+                .bury_corpse(&mut conn, db_id)
+                .await,
+            "BuryCharacterCorpse",
+        ) > 0
+    }
+
+    /// ZoneDatabase::DeleteItemOffCharacterCorpse
+    pub(crate) async fn delete_item_off_corpse(
+        &mut self,
+        db_id: u32,
+        equip_slot: i16,
+        item_id: u32,
+    ) {
+        if db_id == 0 {
+            return;
+        }
+        let db = self.db.clone();
+        if let Ok(mut conn) = db.conn().await {
+            crate::db::ok(
+                db.repo::<CharacterCorpseItems>()
+                    .delete_where(
+                        &mut conn,
+                        &format!(
+                            "`corpse_id` = {db_id} AND `equip_slot` = {equip_slot} AND `item_id` = {item_id} LIMIT 1"
+                        ),
+                    )
+                    .await,
+                "DeleteItemOffCharacterCorpse",
+            );
+        }
+    }
+
+    /// Corpse::LoadCharacterCorpse: the corpse entity a `character_corpses` row describes
+    async fn corpse_from_row(&mut self, cc: &CharacterCorpses) -> Option<Corpse> {
+        if cc.id == 0 {
+            return None;
+        }
+        let db = self.db.clone();
+        let mut conn = db.conn().await.ok()?;
+        let rows = crate::db::ok(
+            db.repo::<CharacterCorpseItems>()
+                .get_where(&mut conn, &format!("`corpse_id` = {}", cc.id))
+                .await,
+            "LoadCharacterCorpse items",
+        );
+        let decay_secs = crate::db::ok(
+            db.repo::<CharacterCorpses>()
+                .get_decay_timer(&mut conn, cc.id)
+                .await,
+            "GetCharacterCorpseDecayTimer",
+        );
+        drop(conn);
+        let ids: Vec<u32> = rows
+            .iter()
+            .flat_map(|r| [r.item_id, r.aug_1, r.aug_2, r.aug_3, r.aug_4, r.aug_5])
+            .filter(|&i| i != 0)
+            .collect();
+        self.load_items(ids).await;
+        let mut loot = crate::corpse::CorpseLoot::empty(
+            cc.level as u8,
+            self.rules.i("NPC:CorpseUnlockTimer").max(0) as u32,
+        );
+        loot.coin = Coin {
+            copper: cc.copper,
+            silver: cc.silver,
+            gold: cc.gold,
+            platinum: cc.platinum,
+        };
+        for r in &rows {
+            let mut li = LootItem::new(r.item_id);
+            li.equip_slot = r.equip_slot as i16;
+            li.charges = r.charges as u16;
+            li.lootslot = 0;
+            li.augs = [r.aug_1, r.aug_2, r.aug_3, r.aug_4, r.aug_5, r.aug_6 as u32];
+            li.attuned = r.attuned != 0;
+            loot.items.push(li);
+        }
+        // LoadPlayerCorpseDecayTime
+        let decay_rule = self.rules.i("Character:CorpseDecayTime").max(0) as u32;
+        let decay_ms = if decay_secs > 0 && decay_rule > decay_secs.saturating_mul(1000) {
+            decay_rule - decay_secs * 1000
+        } else {
+            2000
+        };
+        let owner_check = self.rules.i("Character:CorpseOwnerOnlineCheckTime").max(0) as u32 * 1000;
+        let mut p =
+            PlayerCorpseData::new(cc.charid, 0, cc.charname.clone().into_bytes(), owner_check);
+        p.db_id = cc.id;
+        p.rezzable = cc.rezzable != 0;
+        p.rezzed = cc.is_rezzed != 0;
+        p.locked = cc.is_locked != 0;
+        p.rezzed_exp = cc.exp;
+        p.gm_exp = cc.gm_exp;
+        p.remaining_rez_time = cc.rez_time;
+        p.killed_by = cc.killed_by as u8;
+        p.consent_guild = cc.guild_consent_id;
+        p.tint = [
+            cc.wc_1, cc.wc_2, cc.wc_3, cc.wc_4, cc.wc_5, cc.wc_6, cc.wc_7, cc.wc_8, cc.wc_9,
+        ];
+        if !cc.entity_variables.is_empty() {
+            p.entity_variables = cc.entity_variables.clone();
+        }
+        p.owner_online = self
+            .entity
+            .clients
+            .values()
+            .any(|c| c.character_id == cc.charid);
+        let mut spawn: NewSpawn_Struct = pod::zeroed();
+        {
+            let s = &mut spawn.spawn;
+            s.race = cc.race;
+            s.gender = cc.gender as u8;
+            s.class_ = cc.class_ as u8;
+            s.deity = cc.deity as u16;
+            s.level = cc.level as u8;
+            s.size = cc.size as f32;
+            s.haircolor = cc.hair_color as u8;
+            s.beardcolor = cc.beard_color as u8;
+            s.eyecolor1 = cc.eye_color_1 as u8;
+            s.eyecolor2 = cc.eye_color_2 as u8;
+            s.hairstyle = cc.hair_style as u8;
+            s.face = cc.face as u8;
+            s.beard = cc.beard as u8;
+            s.drakkin_heritage = cc.drakkin_heritage;
+            s.drakkin_tattoo = cc.drakkin_tattoo;
+            s.drakkin_details = cc.drakkin_details;
+            s.NPC = 2;
+            s.max_hp = 120;
+            s.bodytype = 1;
+            s.show_name = 1;
+            s.guildrank = 0xFF;
+            s.set_to_0xFF = [0xFF; 8];
+            s.mount_color = 0xFF;
+        }
+        let (duel, res) = (
+            self.rules.i("Character:DuelCorpseResTime").max(0) as u32,
+            self.rules.i("Character:CorpseResTime").max(0) as u32,
+        );
+        let mut corpse = Corpse {
+            position: [cc.x, cc.y, cc.z, cc.heading],
+            spawn,
+            decay: Timer::new(decay_ms.max(1)),
+            loot,
+            player: Some(p),
+        };
+        self.fill_corpse_equipment(&mut corpse);
+        if let Some(p) = corpse.player.as_mut() {
+            p.set_rez_timer(duel, res, false);
+        }
+        Some(corpse)
+    }
+
+    /// EntityList::AddCorpse: the corpse takes `id` (or a fresh entity id), its name and place
+    pub(crate) fn add_player_corpse(&mut self, mut corpse: Corpse, id: Option<u16>) -> u16 {
+        let id = id.unwrap_or_else(|| self.entity.get_free_id());
+        if let Some(p) = &corpse.player {
+            pod::strcpy(
+                &mut corpse.spawn.spawn.name,
+                &corpse_entity_name(&p.owner, id),
+            );
+        }
+        corpse.spawn.spawn.spawnId = u32::from(id);
+        set_spawn_position(&mut corpse);
+        self.entity.corpses.insert(id, corpse);
+        id
+    }
+
+    /// ZoneDatabase::LoadCharacterCorpses(zone_id, instance_id): at zone boot
+    pub async fn load_character_corpses(&mut self) {
+        let Some((zone_id, instance_id)) = self.zone.as_ref().map(|z| (z.zone_id, z.instance_id))
+        else {
+            return;
+        };
+        let shadow = if self.rules.b("Zone:EnableShadowrest") {
+            " AND `is_buried` = 0"
+        } else {
+            ""
+        };
+        let db = self.db.clone();
+        let Ok(mut conn) = db.conn().await else {
+            return;
+        };
+        let rows = crate::db::ok(
+            db.repo::<CharacterCorpses>()
+                .get_where(
+                    &mut conn,
+                    &format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id}{shadow}"),
+                )
+                .await,
+            "LoadCharacterCorpses",
+        );
+        drop(conn);
+        for cc in rows {
+            if let Some(corpse) = self.corpse_from_row(&cc).await {
+                self.add_player_corpse(corpse, None);
+            }
+        }
+    }
+
+    /// EntityList::GetCorpseByName
+    pub(crate) fn corpse_by_name(&self, name: &[u8]) -> Option<u16> {
+        self.entity.corpses.iter().find_map(|(&id, c)| {
+            pod::cstr(&c.spawn.spawn.name)
+                .eq_ignore_ascii_case(name)
+                .then_some(id)
+        })
+    }
+
+    /// Corpse::Process for a player corpse (the NPC half is in death.rs): the owner check, the rez
+    /// timer and the decay. True = remove the corpse.
+    pub(crate) async fn process_player_corpse(&mut self, id: u16) -> bool {
+        let shadow = self.rules.b("Zone:EnableShadowrest");
+        let (duel, res) = (
+            self.rules.i("Character:DuelCorpseResTime").max(0) as u32,
+            self.rules.i("Character:CorpseResTime").max(0) as u32,
+        );
+        let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+        let online: Vec<u32> = self
+            .entity
+            .clients
+            .values()
+            .map(|c| c.character_id)
+            .collect();
+        let (mut ask, mut save, depop, decayed);
+        {
+            let Some(c) = self.entity.corpses.get_mut(&id) else {
+                return false;
+            };
+            let Some(p) = c.player.as_mut() else {
+                return false;
+            };
+            ask = None;
+            save = false;
+            if c.loot.depop {
+                depop = true;
+                decayed = false;
+                // ~Corpse saves a changed corpse that still has a row
+                save = p.changed && p.db_id != 0;
+            } else {
+                depop = false;
+                if p.check_owner_online_timer.check() && p.rezzable {
+                    // CheckIsOwnerOnline: not in this zone, so ask world
+                    if online.contains(&p.character_id) {
+                        p.owner_online = true;
+                    } else {
+                        let mut b = vec![0u8; 75];
+                        let n = p.owner.len().min(63);
+                        b[..n].copy_from_slice(&p.owner[..n]);
+                        b[64..68].copy_from_slice(&u32::from(id).to_le_bytes());
+                        b[68..70].copy_from_slice(&(zone_id as u16).to_le_bytes());
+                        b[71..75].copy_from_slice(&p.account_id.to_le_bytes());
+                        ask = Some(b);
+                    }
+                }
+                c.loot.process();
+                if p.rezzable && p.check_rezzable_timer.check() {
+                    if !p.owner_online {
+                        // the owner is offline: the rez timer stops and keeps what is left
+                        if p.rez_timer.enabled() {
+                            p.remaining_rez_time = p.rez_timer.remaining();
+                            p.rez_timer.disable();
+                            p.changed = true;
+                            save = true;
+                        }
+                    } else if p.rez_timer.enabled() {
+                        p.remaining_rez_time = p.rez_timer.remaining();
+                    } else {
+                        p.set_rez_timer(duel, res, false);
+                    }
+                }
+                if p.rez_timer.check() {
+                    p.complete_resurrection(true);
+                    save = true;
+                }
+                decayed = c.decay.check();
+            }
+        }
+        if let Some(b) = ask {
+            self.world.send(OP_IS_OWNER_ONLINE, &b);
+        }
+        if save {
+            self.save_player_corpse(id).await;
+        }
+        if depop {
+            return true;
+        }
+        if !decayed {
+            return false;
+        }
+        if let Some(c) = self.entity.corpses.get_mut(&id) {
+            c.decay.disable();
+        }
+        if !shadow {
+            self.delete_player_corpse(id).await;
+            return true;
+        }
+        let db_id = self
+            .entity
+            .corpses
+            .get(&id)
+            .and_then(|c| c.player.as_ref())
+            .map_or(0, |p| p.db_id);
+        if self.bury_player_corpse(db_id).await {
+            // Save() after the bury keeps the row, flagged buried by the database
+            if let Some(p) = self
+                .entity
+                .corpses
+                .get_mut(&id)
+                .and_then(|c| c.player.as_mut())
+            {
+                p.db_id = 0;
+            }
+            return true;
+        }
+        // not buried: the corpse stays and tries again
+        if let Some(c) = self.entity.corpses.get_mut(&id) {
+            c.decay.start(1000);
+        }
+        false
+    }
+
+    /// ServerOP_IsOwnerOnline's answer: the corpse's owner is (not) online
+    pub(crate) fn world_owner_online(&mut self, d: &[u8]) {
+        if d.len() < 75 {
+            return;
+        }
+        let corpse = u32::from_le_bytes(d[64..68].try_into().unwrap()) as u16;
+        if let Some(p) = self
+            .entity
+            .corpses
+            .get_mut(&corpse)
+            .and_then(|c| c.player.as_mut())
+        {
+            p.owner_online = d[70] != 0;
+        }
+    }
+
+    /// Mob::GMMove for a corpse: the new place, in the spawn and to every client
+    fn gm_move_corpse(&mut self, id: u16, to: [f32; 3]) {
+        let Some(c) = self.entity.corpses.get_mut(&id) else {
+            return;
+        };
+        c.position[..3].copy_from_slice(&to);
+        set_spawn_position(c);
+        use crate::client::{float_to_eq10, float_to_eq12, float_to_eq19};
+        let mut u: crate::structs::emu::PlayerPositionUpdateServer_Struct = pod::zeroed();
+        u.spawn_id = id;
+        u.set_x_pos(float_to_eq19(c.position[0]));
+        u.set_y_pos(float_to_eq19(c.position[1]));
+        u.set_z_pos(float_to_eq19(c.position[2]));
+        u.set_heading(float_to_eq12(c.position[3]));
+        u.set_delta_heading(float_to_eq10(0.0));
+        self.entity
+            .queue_clients(None, false, OP_ClientUpdate, pod::bytes(&u));
+    }
+
+    /// Corpse::Summon(client, spell = false, check_distance)
+    pub(crate) async fn summon_corpse(
+        &mut self,
+        id: u16,
+        corpse: u16,
+        check_distance: bool,
+    ) -> bool {
+        let Some(me) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let (cid, name, pos, admin, guild) = (
+            me.character_id,
+            me.name.clone(),
+            me.position,
+            me.admin,
+            me.guild_id,
+        );
+        let group = self
+            .groups
+            .get_group_by_client_name(&String::from_utf8_lossy(&name))
+            .map_or(0, |g| g.id);
+        let Some(c) = self.entity.corpses.get_mut(&corpse) else {
+            return false;
+        };
+        let Some(p) = c.player.as_mut() else {
+            return false;
+        };
+        let (dx, dy) = (pos[0] - c.position[0], pos[1] - c.position[1]);
+        let near = !check_distance || dx * dx + dy * dy <= 10000.0;
+        let denied = if p.character_id == cid {
+            if p.locked && admin < crate::chat::STATUS_GM_ADMIN {
+                if let Some(cl) = self.cl(id) {
+                    cl.message(chat::RED, "That corpse is locked by a GM.");
+                }
+                return false;
+            }
+            false
+        } else {
+            !p.is_consented(&name, guild, group, 0)
+        };
+        if denied {
+            if let Some(cl) = self.cl(id) {
+                cl.message_string(chat::RED, CONSENT_DENIED);
+            }
+            return false;
+        }
+        if !near {
+            if let Some(cl) = self.cl(id) {
+                cl.message_string(chat::RED, CORPSE_TOO_FAR);
+            }
+            return false;
+        }
+        p.changed = true;
+        self.gm_move_corpse(corpse, [pos[0], pos[1], pos[2]]);
+        self.save_player_corpse(corpse).await;
+        true
+    }
+
+    /// Client::Handle_OP_CorpseDrag
+    pub(crate) async fn handle_corpse_drag(&mut self, id: u16, d: &[u8]) {
+        let max = self.rules.i("Character:MaxDraggedCorpses").max(0) as usize;
+        let Some(me) = self.entity.clients.get(&id) else {
+            return;
+        };
+        if me.dragged_corpses.len() >= max {
+            if let Some(c) = self.cl(id) {
+                c.message_string(chat::RED, CORPSEDRAG_LIMIT);
+            }
+            return;
+        }
+        if d.len() != 152 {
+            log!(
+                Error,
+                "Wrong size: OP_CorpseDrag, size={}, expected 152",
+                d.len()
+            );
+            return;
+        }
+        let name = pod::cstr_u8(&d[..64]);
+        let Some(corpse) = self.corpse_by_name(&name) else {
+            return;
+        };
+        let Some(c) = self.entity.corpses.get(&corpse) else {
+            return;
+        };
+        if c.player.is_none() || c.loot.being_looted_by.is_some() {
+            return;
+        }
+        let clean = pod::cstr(&c.spawn.spawn.name);
+        let dragger = self
+            .entity
+            .clients
+            .values()
+            .find(|cl| cl.is_dragging_corpse(corpse))
+            .map(|cl| cl.id);
+        if let Some(other) = dragger {
+            if let Some(cl) = self.cl(id) {
+                cl.message_string_args(
+                    chat::DEFAULT_TEXT,
+                    if other == id {
+                        CORPSEDRAG_ALREADY
+                    } else {
+                        CORPSEDRAG_SOMEONE_ELSE
+                    },
+                    &[&clean],
+                );
+            }
+            return;
+        }
+        if !self.summon_corpse(id, corpse, true).await {
+            return;
+        }
+        if let Some(cl) = self.cl(id) {
+            cl.dragged_corpses
+                .push((String::from_utf8_lossy(&name).into_owned(), corpse));
+            cl.message_string_args(chat::DEFAULT_TEXT, CORPSEDRAG_BEGIN, &[&name]);
+        }
+    }
+
+    /// Client::Handle_OP_CorpseDrop
+    pub(crate) fn handle_corpse_drop(&mut self, id: u16, d: &[u8]) {
+        let Some(c) = self.cl(id) else { return };
+        if d.len() == 1 {
+            c.message_string(chat::DEFAULT_TEXT, CORPSEDRAG_STOPALL);
+            c.clear_dragged_corpses();
+            return;
+        }
+        let name = pod::cstr_u8(d);
+        if let Some(i) = c
+            .dragged_corpses
+            .iter()
+            .position(|(n, _)| n.as_bytes().eq_ignore_ascii_case(&name))
+        {
+            c.message_string(chat::DEFAULT_TEXT, CORPSEDRAG_STOP);
+            c.dragged_corpses.remove(i);
+        }
+    }
+
+    /// Client::DragCorpses (every Process while a corpse is dragged)
+    pub(crate) async fn drag_corpses(&mut self, id: u16) {
+        let dist = self.rules.r("Character:DragCorpseDistance");
+        let Some(me) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let pos = me.position;
+        let dragged: Vec<(String, u16)> = me.dragged_corpses.clone();
+        for (name, corpse) in dragged {
+            let near = self
+                .entity
+                .corpses
+                .get(&corpse)
+                .filter(|c| c.player.is_some())
+                .map(|c| {
+                    let (dx, dy) = (pos[0] - c.position[0], pos[1] - c.position[1]);
+                    (dx * dx + dy * dy <= dist, c.loot.being_looted_by.is_some())
+                });
+            if near.is_some_and(|(near, _)| near) {
+                continue;
+            }
+            let moved = match near {
+                Some((_, false)) => self.summon_corpse(id, corpse, false).await,
+                _ => false,
+            };
+            if !moved && let Some(c) = self.cl(id) {
+                c.message_string(chat::DEFAULT_TEXT, CORPSEDRAG_STOP);
+                c.dragged_corpses.retain(|(n, _)| *n != name);
+            }
+        }
+    }
+
+    /// Client::Handle_OP_Consent / Handle_OP_ConsentDeny
+    pub(crate) fn handle_consent(&mut self, id: u16, d: &[u8], deny: bool) {
+        if d.len() >= 64 {
+            return;
+        }
+        let name = String::from_utf8_lossy(&pod::cstr_u8(d)).into_owned();
+        self.consent_corpses(id, &name, deny);
+    }
+
+    /// Client::ConsentCorpses
+    pub(crate) fn consent_corpses(&mut self, id: u16, grant: &str, deny: bool) {
+        let Some(me) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (owner, guild) = (me.name.clone(), me.guild_id);
+        let group = self
+            .groups
+            .get_group_by_client_name(&String::from_utf8_lossy(&owner))
+            .map_or(0, |g| g.id);
+        let Some(c) = self.cl(id) else { return };
+        if owner.eq_ignore_ascii_case(grant.as_bytes()) {
+            c.message_string(chat::RED, CONSENT_YOURSELF);
+            return;
+        }
+        if !c.consent_throttle_timer.check() {
+            c.message_string(chat::RED, CONSENT_WAIT);
+            return;
+        }
+        let (zone_id, instance_id) = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+        let (kind, consent_id) = match grant.to_ascii_lowercase().as_str() {
+            "group" => (consent::GROUP, if deny { 0 } else { group }),
+            "raid" => (consent::RAID, 0),
+            "guild" => (3, if deny { 0 } else { guild }),
+            _ => (consent::NORMAL, 0),
+        };
+        let mut b = vec![0u8; 172];
+        let n = grant.len().min(63);
+        b[..n].copy_from_slice(&grant.as_bytes()[..n]);
+        let n = owner.len().min(63);
+        b[64..64 + n].copy_from_slice(&owner[..n]);
+        b[128..135].copy_from_slice(b"Unknown");
+        b[160] = u8::from(!deny);
+        b[161..165].copy_from_slice(&zone_id.to_le_bytes());
+        b[165..167].copy_from_slice(&(instance_id as u16).to_le_bytes());
+        b[167] = kind;
+        b[168..172].copy_from_slice(&consent_id.to_le_bytes());
+        // the C++ always goes through world; without a link this zone applies it itself
+        if !self.world.send(OP_CONSENT, &b) {
+            self.world_consent(&b);
+        }
+    }
+
+    /// ServerOP_Consent (WorldServer::HandleMessage): the owner's corpses in this zone take the
+    /// consent, and a reply goes to world (or, without a link, straight to the clients)
+    pub(crate) fn world_consent(&mut self, d: &[u8]) {
+        if d.len() < 172 {
+            return;
+        }
+        let grant = String::from_utf8_lossy(&pod::cstr_u8(&d[..64])).into_owned();
+        let owner = pod::cstr_u8(&d[64..128]);
+        let (permission, kind) = (d[160], d[167]);
+        let id = u32::from_le_bytes(d[168..172].try_into().unwrap());
+        let mut found = false;
+        for c in self.entity.corpses.values_mut() {
+            let Some(p) = c.player.as_mut().filter(|p| p.owner == owner) else {
+                continue;
+            };
+            match kind {
+                consent::NORMAL if permission == 1 => p.add_consent_name(&grant),
+                consent::NORMAL => p.remove_consent_name(&grant),
+                consent::GROUP => p.consent_group = id,
+                consent::RAID => p.consent_raid = id,
+                _ => p.consent_guild = id,
+            }
+            found = true;
+        }
+        if found {
+            let mut r = d[..172].to_vec();
+            let long = self
+                .zone
+                .as_ref()
+                .map(|z| z.long_name.clone())
+                .unwrap_or_default();
+            r[128..160].fill(0);
+            let n = long.len().min(31);
+            r[128..128 + n].copy_from_slice(&long.as_bytes()[..n]);
+            if !self.world.send(OP_CONSENT_RESPONSE, &r) {
+                self.world_consent_response(&r);
+            }
+        }
+    }
+
+    /// ServerOP_Consent_Response: OP_ConsentResponse to the owner and the grantee
+    pub(crate) fn world_consent_response(&mut self, d: &[u8]) {
+        if d.len() < 172 {
+            return;
+        }
+        let grant = pod::cstr_u8(&d[..64]);
+        let owner = pod::cstr_u8(&d[64..128]);
+        let kind = d[167];
+        let mut b = vec![0u8; 161];
+        b[..128].copy_from_slice(&d[..128]);
+        b[128] = d[160];
+        b[129..161].copy_from_slice(&d[128..160]);
+        let who = [Some(owner), (kind == consent::NORMAL).then_some(grant)];
+        for w in who.into_iter().flatten() {
+            if let Some(i) = self.entity.by_name(&w)
+                && let Some(c) = self.cl(i)
+            {
+                c.queue(OP_ConsentResponse, b.clone());
+            }
+        }
+    }
+
+    /// Corpse::CastRezz: the resurrection offer for the owner of corpse `corpse`, cast by
+    /// `caster` with `spell_id`. This is the entry point a resurrection spell effect calls. The
+    /// offer reaches the owner through world (or this zone, without a link).
+    pub async fn cast_rezz(&mut self, caster: u16, corpse: u16, spell_id: u16) {
+        let Some(db_id) = self
+            .entity
+            .corpses
+            .get(&corpse)
+            .and_then(|c| c.player.as_ref())
+            .map(|p| p.db_id)
+        else {
+            return;
+        };
+        let db = self.db.clone();
+        // the C++ refreshes the corpse's rezzed state from the database
+        let row = match db.conn().await {
+            Ok(mut conn) => crate::db::ok(
+                db.repo::<CharacterCorpses>()
+                    .find_one(&mut conn, db_id)
+                    .await,
+                "CastRezz",
+            ),
+            Err(_) => CharacterCorpses::default(),
+        };
+        let say = |s: &mut Server, id: u32| {
+            if let Some(c) = s.cl(caster) {
+                c.message_string(chat::WHITE, id);
+            }
+        };
+        let Some(row) = Some(row).filter(|r| r.id != 0) else {
+            say(self, REZZ_ALREADY_PENDING);
+            return;
+        };
+        let gm = self.entity.clients.get(&caster).is_some_and(|c| c.get_gm());
+        let (rezzable, rezzed) = (row.rezzable != 0, row.is_rezzed != 0);
+        let (mut exp, mut gm_exp) = (row.exp, row.gm_exp);
+        if !rezzable {
+            if !gm {
+                say(self, REZZ_ALREADY_PENDING);
+                say(self, CORPSE_TOO_OLD);
+                return;
+            }
+            if let Some(c) = self.cl(caster) {
+                c.message(
+                    chat::WHITE,
+                    "Your GM flag allows you to resurrect this corpse.",
+                );
+            }
+        }
+        if rezzed && self.entity.clients.contains_key(&caster) {
+            exp = 0;
+            if gm {
+                exp = gm_exp;
+                gm_exp = 0;
+                if let Some(c) = self.cl(caster) {
+                    c.message(
+                        chat::WHITE,
+                        "Your GM flag allows you to resurrect this corpse and return experience.",
+                    );
+                }
+            }
+        }
+        let Some(c) = self.entity.corpses.get_mut(&corpse) else {
+            return;
+        };
+        let Some(p) = c.player.as_mut() else { return };
+        p.rezzed_exp = exp;
+        p.gm_exp = gm_exp;
+        p.rezzable = rezzable;
+        p.rezzed = rezzed;
+        let mut r: Resurrect_Struct = eq_rof2::pod::zeroed();
+        pod::strn0cpy(&mut r.your_name, &p.owner);
+        pod::strn0cpy(&mut r.corpse_name, &pod::cstr(&c.spawn.spawn.name));
+        (r.x, r.y, r.z) = (c.position[0], c.position[1], c.position[2]);
+        if let Some(cl) = self.entity.clients.get(&caster) {
+            pod::strn0cpy(&mut r.rezzer_name, &cl.name);
+        } else if let Some(n) = self.entity.npcs.get(&caster) {
+            pod::strn0cpy(&mut r.rezzer_name, &n.name);
+        }
+        if let Some(z) = &self.zone {
+            r.zone_id = z.zone_id as u16;
+            r.instance_id = z.instance_id as u16;
+        }
+        r.spellid = u32::from(spell_id);
+        // WorldServer::RezzPlayer: RezzPlayer_Struct { dbid, exp, rezzopcode, rez }
+        let b = rezz_player_packet(db_id, exp, OP_RezzRequest.0, &r);
+        if !self.world.send(OP_REZZ_PLAYER, &b) {
+            self.world_rezz_player(&b);
+        }
+    }
+
+    /// ServerOP_RezzPlayer (WorldServer::HandleMessage)
+    pub(crate) fn world_rezz_player(&mut self, d: &[u8]) {
+        if d.len() < 238 {
+            return;
+        }
+        let dbid = u32::from_le_bytes(d[0..4].try_into().unwrap());
+        let exp = u32::from_le_bytes(d[4..8].try_into().unwrap());
+        let op = u16::from_le_bytes(d[8..10].try_into().unwrap());
+        let Ok(r) = eq_rof2::pod::read::<Resurrect_Struct>(&d[10..238]) else {
+            return;
+        };
+        if op == OP_RezzRequest.0 {
+            // the request reached the zone the player is in: their client gets the offer
+            let your = pod::cstr(&r.your_name);
+            let Some(id) = self.entity.by_name(&your) else {
+                return;
+            };
+            let rezzer = pod::cstr(&r.rezzer_name);
+            let Some(c) = self.cl(id) else { return };
+            if c.pending_rezz_spell_id > 0 {
+                let mut b = rezzer.clone();
+                b.push(0);
+                self.world.send(OP_REZZ_PLAYER_REJECT, &b);
+                self.world_rezz_reject(&rezzer);
+                return;
+            }
+            c.pending_rezz_exp = exp as i32;
+            c.pending_rezz_corpse_db_id = dbid;
+            c.pending_rezz_spell_id = r.spellid as u16;
+            c.pending_rezz_corpse_name =
+                String::from_utf8_lossy(&pod::cstr(&r.corpse_name)).into_owned();
+            c.queue(OP_RezzRequest, eq_rof2::pod::to_vec(&r));
+        } else if op == OP_RezzComplete.0 {
+            // the answer came back to the zone the corpse is in
+            let name = pod::cstr(&r.corpse_name);
+            if let Some(cid) = self.corpse_by_name(&name)
+                && let Some(p) = self
+                    .entity
+                    .corpses
+                    .get_mut(&cid)
+                    .and_then(|c| c.player.as_mut())
+            {
+                // spells that summon to a corpse are not ported: every rez completes it
+                p.rezzed = true;
+                p.complete_resurrection(false);
+            }
+        }
+    }
+
+    /// ServerOP_RezzPlayerReject: "you were unable to restore the corpse" to the rezzer
+    pub(crate) fn world_rezz_reject(&mut self, rezzer: &[u8]) {
+        if let Some(i) = self.entity.by_name(rezzer)
+            && let Some(c) = self.cl(i)
+        {
+            c.message_string(CHAT_SPELL_WORN_OFF, REZZ_ALREADY_PENDING);
+        }
+    }
+
+    /// Client::Handle_OP_RezzAnswer
+    pub(crate) async fn handle_rezz_answer(&mut self, id: u16, d: &[u8]) {
+        let Ok(r) = eq_rof2::pod::read::<Resurrect_Struct>(d) else {
+            log!(
+                Error,
+                "Wrong size: OP_RezzAnswer, size={}, expected 228",
+                d.len()
+            );
+            return;
+        };
+        let (action, spell, zone, instance, pos) = (
+            r.action,
+            r.spellid as u16,
+            u32::from(r.zone_id),
+            u32::from(r.instance_id),
+            [r.x, r.y, r.z],
+        );
+        let dbid = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(0, |c| c.pending_rezz_corpse_db_id);
+        self.rezz_answer(id, action, spell, zone, instance, pos)
+            .await;
+        if action == 1 {
+            // OP_RezzComplete goes to the zone the corpse is in, through world
+            let b = rezz_player_packet(dbid, 0, OP_RezzComplete.0, &r);
+            if !self.world.send(OP_REZZ_PLAYER, &b) {
+                self.world_rezz_player(&b);
+            }
+        }
+    }
+
+    /// Client::OPRezzAnswer
+    pub(crate) async fn rezz_answer(
+        &mut self,
+        id: u16,
+        action: u32,
+        spell_id: u16,
+        zone_id: u32,
+        instance_id: u32,
+        pos: [f32; 3],
+    ) {
+        let Some(c) = self.cl(id) else { return };
+        if c.pending_rezz_exp < 0 {
+            // pending is -1 when no OP_RezzAnswer is expected
+            c.message(chat::RED, "You have already been resurrected.\n");
+            return;
+        }
+        let (pending, db_id) = (c.pending_rezz_exp, c.pending_rezz_corpse_db_id);
+        if action == 1 {
+            // marked in the database in case the corpse has buried or the zone shut down
+            let db = self.db.clone();
+            if let Ok(mut conn) = db.conn().await {
+                crate::db::ok(
+                    db.repo::<CharacterCorpses>()
+                        .resurrect_corpse(&mut conn, db_id)
+                        .await,
+                    "MarkCorpseAsResurrected",
+                );
+            }
+            let percent = self
+                .spells
+                .get(spell_id)
+                .map_or(0, |s| s.formula.base_value[0]);
+            self.rez_restore_vitals(id, spell_id).await;
+            let restored = rez_exp_restore(pending, percent);
+            if restored > 0 {
+                self.add_resurrection_exp(id, restored).await;
+            }
+            // MovePC(zone, instance, x, y, z, heading, ZoneSolicited): to the corpse
+            let heading = self.entity.clients.get(&id).map_or(0.0, |c| c.position[3]);
+            self.move_pc(id, zone_id, instance_id, [pos[0], pos[1], pos[2], heading]);
+        }
+        if let Some(c) = self.cl(id) {
+            c.pending_rezz_exp = -1;
+            c.pending_rezz_spell_id = 0;
+        }
+    }
+
+    /// The hit points, mana and endurance a resurrection leaves (Client::OPRezzAnswer), and the
+    /// resurrection sickness buff when the spells table has it.
+    async fn rez_restore_vitals(&mut self, id: u16, spell_id: u16) {
+        let sickness_rule = self.rules.b("Character:UseResurrectionSickness");
+        let sickness = if self.rules.b("Character:UseOldRaceRezEffects")
+            && self
+                .entity
+                .clients
+                .get(&id)
+                .is_some_and(|c| matches!(c.race, 2 | 8 | 9 | 10))
+        {
+            self.rules.i("Character:OldResurrectionSicknessSpellID")
+        } else {
+            self.rules.i("Character:ResurrectionSicknessSpellID")
+        };
+        let fade = self.rules.b("Spells:BuffsFadeOnDeath");
+        // effectdescnum 82 / 39067 marks a rez spell; the spell data here has its Revive effect
+        let is_rez = self
+            .spells
+            .get(spell_id)
+            .is_some_and(|s| s.formula.effect_id.contains(&81));
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let (max_hp, max_mana, max_end) = (c.vitals.max_hp, c.vitals.max_mana, c.vitals.max_end);
+        // spell 2738 is Divine Resurrection (SPELL_DIVINE_REZ)
+        let (hp, mana, end, with_sickness, fade_buffs) = if sickness_rule && is_rez {
+            (max_hp / 5, 0, c.vitals.endurance, true, fade)
+        } else if spell_id == 2738 {
+            (max_hp, max_mana, max_end, false, fade)
+        } else {
+            (max_hp / 20, max_mana / 20, max_end / 20, false, false)
+        };
+        c.set_hp(hp);
+        c.set_mana(mana);
+        c.set_endurance(end);
+        c.pp.cur_hp = hp.max(0) as u32;
+        if fade_buffs {
+            self.fade_non_persist_buffs(id);
+        }
+        if with_sickness || (sickness_rule && self.has_rez_sickness(id)) {
+            self.land_rez_sickness(id, sickness as u16).await;
+        }
+    }
+
+    /// IsResurrectionSicknessSpell on a buff the client carries
+    fn has_rez_sickness(&self, id: u16) -> bool {
+        let rez = [
+            self.rules.i("Character:ResurrectionSicknessSpellID"),
+            self.rules.i("Character:OldResurrectionSicknessSpellID"),
+        ];
+        self.entity.clients.get(&id).is_some_and(|c| {
+            c.buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| rez.contains(&i32::from(b.row.spell_id)))
+        })
+    }
+
+    /// SpellOnTarget(rez sickness, self)
+    async fn land_rez_sickness(&mut self, id: u16, spell: u16) {
+        let Some(entry) = self.spells.get(spell).cloned() else {
+            return;
+        };
+        let Some(m) = self.spell_mob(id) else { return };
+        self.land_spell(id, id, &m, &entry).await;
+    }
+
+    /// BuffFadeNonPersistDeath
+    pub(crate) fn fade_non_persist_buffs(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let slots: Vec<usize> = c
+            .buffs
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, b)| b.as_ref().filter(|b| b.row.persistent == 0).map(|_| slot))
+            .collect();
+        for slot in slots {
+            self.fade_spell_buff(id, slot);
+        }
+    }
+
+    /// SetEXP(ExpSource::Resurrection, exp + restored): the experience a rez returns
+    async fn add_resurrection_exp(&mut self, id: u16, restored: i32) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let old_level = c.level;
+        let xp = u64::from(c.pp.exp) + restored.max(0) as u64;
+        crate::death::set_exp(c, &self.combat_data, &self.rules, xp);
+        let new_level = c.level;
+        if new_level != old_level {
+            self.send_appearance(id, 22, u32::from(new_level), false); // AppearanceType::WhoLevel
+        }
+        self.client_save_character_data(id).await;
+    }
+}
+
+/// WorldServer::RezzPlayer's RezzPlayer_Struct { dbid, exp, rezzopcode, rez }
+pub(crate) fn rezz_player_packet(
+    dbid: u32,
+    exp: u32,
+    opcode: u16,
+    r: &Resurrect_Struct,
+) -> Vec<u8> {
+    let mut b = vec![];
+    b.extend(dbid.to_le_bytes());
+    b.extend(exp.to_le_bytes());
+    b.extend(opcode.to_le_bytes());
+    b.extend(eq_rof2::pod::bytes(r));
+    b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rules() -> Rules {
+        Rules::default()
+    }
+
+    #[test]
+    fn level_based_loss_is_level_times_level_over_18_times_12000() {
+        // level 20: 20 * (20 / 18.0) * 12000 = 266666
+        assert_eq!(death_exp_loss(20, 5_000_000, 0, &rules(), false), 266_666);
+    }
+
+    #[test]
+    fn no_loss_below_the_level_rule_or_when_a_client_killed_you() {
+        assert_eq!(death_exp_loss(9, 1_000, 0, &rules(), false), 0);
+        assert_eq!(death_exp_loss(30, 1_000_000, 0, &rules(), true), 0);
+    }
+
+    #[test]
+    fn multiplier_rule_takes_a_percent_of_the_experience() {
+        let mut r = rules();
+        r.set("Character:UseDeathExpLossMult", "true");
+        // multiplier 3 = 3.5%
+        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false), 35_000);
+        r.set("Character:DeathExpLossMultiplier", "11");
+        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false), 35_000);
+        r.set("Character:DeathExpLossMultiplier", "10");
+        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false), 110_000);
+    }
+
+    #[test]
+    fn keep_level_stops_the_loss_at_the_level_floor() {
+        let mut r = rules();
+        r.set("Character:DeathKeepLevel", "true");
+        assert_eq!(death_exp_loss(20, 5_000_000, 4_999_000, &r, false), 1_000);
+        assert_eq!(death_exp_loss(20, 5_000_000, 5_000_000, &r, false), 0);
+    }
+
+    #[test]
+    fn rez_returns_a_percent_of_the_corpse_experience() {
+        assert_eq!(rez_exp_restore(10_000, 50), 5_000);
+        assert_eq!(rez_exp_restore(10_050, 90), 9_000); // the C++ divides by 100 first
+        assert_eq!(rez_exp_restore(10_000, 100), 10_000);
+        assert_eq!(rez_exp_restore(0, 100), 0);
+        assert_eq!(rez_exp_restore(10_000, 0), 0);
+        assert_eq!(rez_exp_restore(10_000, 150), 0);
+    }
+
+    #[test]
+    fn consent_by_name_guild_and_group() {
+        let mut p = PlayerCorpseData::new(1, 1, b"Owner".to_vec(), 1000);
+        assert!(!p.is_consented(b"Friend", 0, 0, 0));
+        p.add_consent_name("Friend");
+        p.add_consent_name("friend");
+        assert_eq!(p.consent_names.len(), 1);
+        assert!(p.is_consented(b"FRIEND", 0, 0, 0));
+        p.remove_consent_name("friend");
+        assert!(!p.is_consented(b"Friend", 0, 0, 0));
+        p.consent_guild = 7;
+        p.consent_group = 3;
+        assert!(p.is_consented(b"x", 7, 0, 0));
+        assert!(p.is_consented(b"x", 0, 3, 0));
+        assert!(!p.is_consented(b"x", 8, 4, 0));
+    }
+
+    #[test]
+    fn corpse_name_follows_the_entity_id() {
+        assert_eq!(corpse_entity_name(b"Bob", 12), b"Bob's corpse12");
+        assert_eq!(corpse_entity_name(b"Bob7", 12), b"Bob's corpse12");
+    }
+
+    #[test]
+    fn rez_timer_runs_while_the_owner_is_online_and_expires_the_corpse() {
+        let mut p = PlayerCorpseData::new(1, 1, b"Owner".to_vec(), 1000);
+        p.owner_online = true;
+        p.set_rez_timer(600_000, 10_800_000, true);
+        assert!(p.rez_timer.enabled());
+        assert_eq!(p.remaining_rez_time, 10_800_000);
+        // a duel death gets the short window
+        p.killed_by = killed_by::DUEL;
+        p.set_rez_timer(600_000, 10_800_000, true);
+        assert_eq!(p.remaining_rez_time, 600_000);
+        // an offline owner pauses it
+        p.owner_online = false;
+        p.set_rez_timer(600_000, 10_800_000, false);
+        assert!(!p.rez_timer.enabled());
+        // a 0 ms window ends it at once
+        p.owner_online = true;
+        p.set_rez_timer(0, 0, true);
+        assert!(!p.rezzable && p.rezzed && p.rezzed_exp == 0);
+    }
+}

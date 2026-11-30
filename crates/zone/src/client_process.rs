@@ -275,6 +275,23 @@ impl Server {
             if !c.is_ld() && c.zoneinpacket_timer.check() {
                 c.send_all_packets();
             }
+            // RespawnFromHoverTimer: the window ran out, so the bind point
+            if c.combat.dead
+                && c.hover_timer
+                    .as_mut()
+                    .is_some_and(crate::timer::Timer::check)
+            {
+                self.respawn_from_hover(id, 0).await;
+            }
+            if self
+                .entity
+                .clients
+                .get(&id)
+                .is_some_and(|c| !c.dragged_corpses.is_empty())
+            {
+                self.drag_corpses(id).await;
+            }
+            let Some(c) = self.cl(id) else { return false };
             // hpupdate_timer: SendHPUpdate (it restarts the timer itself)
             if c.hpupdate_timer.check_reset(false) {
                 let health = c.send_hp_update(false);

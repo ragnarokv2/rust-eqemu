@@ -15,12 +15,22 @@ use crate::pod;
 use crate::structs::emu::{ExpUpdate_Struct, NewSpawn_Struct};
 use crate::timer::Timer;
 
-pub struct NpcCorpse {
+/// A corpse in the zone: an NPC's (loot from the NPC) or a player's (`player`, player_corpse.rs).
+pub struct Corpse {
     pub position: [f32; 4],
     pub spawn: NewSpawn_Struct,
-    decay: Timer,
+    pub(crate) decay: Timer,
     /// the items, coin and loot permissions (corpse.rs)
     pub loot: crate::corpse::CorpseLoot,
+    pub player: Option<crate::player_corpse::PlayerCorpseData>,
+}
+
+pub type NpcCorpse = Corpse;
+
+impl Corpse {
+    pub fn is_player(&self) -> bool {
+        self.player.is_some()
+    }
 }
 
 pub(crate) fn death_packet(
@@ -162,7 +172,8 @@ impl Server {
             let current = previous.saturating_sub(hit.damage_done.max(0));
             c.set_combat_hp(current);
             if current <= -11 && hit.damage_done > 0 {
-                self.client_melee_death(target, source, hit, death_spell)
+                let target = self
+                    .client_melee_death(target, source, hit, death_spell)
                     .await;
                 if self.entity.npcs.contains_key(&source) {
                     // EVENT_SLAY: an NPC killed a player
@@ -304,11 +315,12 @@ impl Server {
                 }
                 self.entity.corpses.insert(
                     target,
-                    NpcCorpse {
+                    Corpse {
                         position: n.position,
                         spawn,
                         decay: Timer::new(delay),
                         loot,
+                        player: None,
                     },
                 );
                 self.entity
@@ -323,13 +335,21 @@ impl Server {
         self.quest_flush().await;
     }
 
-    pub(crate) fn process_corpses(&mut self) {
-        let expired: Vec<_> = self
-            .entity
-            .corpses
-            .iter_mut()
-            .filter_map(|(&id, c)| (!c.loot.process() | c.decay.check()).then_some(id))
-            .collect();
+    pub(crate) async fn process_corpses(&mut self) {
+        let mut expired = Vec::new();
+        let ids: Vec<u16> = self.entity.corpses.keys().copied().collect();
+        for id in ids {
+            let player = self.entity.corpses.get(&id).is_some_and(|c| c.is_player());
+            if player {
+                if self.process_player_corpse(id).await {
+                    expired.push(id);
+                }
+            } else if let Some(c) = self.entity.corpses.get_mut(&id)
+                && (!c.loot.process() | c.decay.check())
+            {
+                expired.push(id);
+            }
+        }
         for id in expired {
             self.remove_entity(id, Some(0));
         }
@@ -376,13 +396,16 @@ impl Server {
         }
     }
 
+    /// Client::Death for a client. Returns the client's entity id afterwards: a player who leaves
+    /// a corpse hands the id to it (the other clients know the corpse by the player's old id) and
+    /// gets a fresh one (Client::SetID(0), then ClearHover's GetFreeID, at once here).
     async fn client_melee_death(
         &mut self,
         target: u16,
         source: u16,
         hit: &DamageHitInfo,
         spell: Option<u16>,
-    ) {
+    ) -> u16 {
         // Client::Death: SetPet(0), so a normal pet depops
         if self
             .entity
@@ -398,18 +421,19 @@ impl Server {
             .get_mut(&target)
             .filter(|c| !c.combat.dead)
         else {
-            return;
+            return target;
         };
         c.combat.dead = true;
         c.combat.death_timer = Some(Timer::new(5000));
         c.combat.auto_attack = false;
         c.combat.target = None;
         c.moving = false;
+        c.clear_dragged_corpses();
         c.send_logout_packets();
         let [x, y, z, _] = c.position;
         let mut become_packet = u32::from(target).to_le_bytes().to_vec();
         become_packet.extend([y, x, z].into_iter().flat_map(f32::to_le_bytes));
-        c.queue(OP_BecomeCorpse, become_packet);
+        c.queue(OP_BecomeCorpse, become_packet.clone());
         let bind = c.pp.binds[0];
         let m = client_mob(c, &self.combat_data, &self.rules);
         let max_hp = Vanilla
@@ -418,7 +442,92 @@ impl Server {
         // Save the respawn HP in the unsigned profile while the old mob is dead.
         c.combat.hp = Some(-500);
         c.pp.cur_hp = max_hp.clamp(1, i64::from(u32::MAX)) as u32;
-        if bind.zone_id != 0 && self.store.zone_name(bind.zone_id).is_some() {
+        let is_gm = c.get_gm();
+        self.entity.queue_clients(
+            None,
+            false,
+            OP_Death,
+            &death_packet(target, source, bind.zone_id, hit, spell),
+        );
+        // who killed the player (a pet counts as its owner)
+        let owner = self.ultimate_owner(source);
+        let by_client = self.entity.clients.contains_key(&owner);
+        let killed_by = if by_client {
+            crate::player_corpse::killed_by::PVP
+        } else if self.entity.npcs.contains_key(&source) {
+            crate::player_corpse::killed_by::NPC
+        } else {
+            crate::player_corpse::killed_by::NONE
+        };
+        self.interrupt_active_spell(target);
+        // experience loss, buffs and the corpse: not for a GM
+        let mut exp_loss = 0;
+        let mut leave_corpse = false;
+        if !is_gm {
+            let c = &self.entity.clients[&target];
+            let exp_for_level = Vanilla.exp_for_level(&m, &self.rules.formula, u16::from(c.level));
+            exp_loss = crate::player_corpse::death_exp_loss(
+                c.level,
+                c.pp.exp,
+                exp_for_level,
+                &self.rules,
+                by_client,
+            );
+            if exp_loss > 0 {
+                let c = self.entity.clients.get_mut(&target).unwrap();
+                let old_level = c.level;
+                let left = if exp_loss as u32 > c.pp.exp {
+                    1
+                } else {
+                    c.pp.exp - exp_loss as u32
+                };
+                set_exp(c, &self.combat_data, &self.rules, u64::from(left));
+                let new_level = c.level;
+                if new_level != old_level {
+                    self.send_appearance(target, 22, u32::from(new_level), false);
+                }
+            }
+            if self.rules.b("Spells:BuffsFadeOnDeath") {
+                self.fade_non_persist_buffs(target);
+            }
+            let level = i32::from(self.entity.clients[&target].level);
+            leave_corpse = (self.rules.b("Character:LeaveCorpses")
+                && level >= self.rules.i("Character:DeathItemLossLevel"))
+                || self.rules.b("Character:LeaveNakedCorpses");
+        }
+        let mut id = target;
+        if leave_corpse {
+            // AddCorpse(corpse, GetID()), SetID(0): the corpse takes the old id
+            if let Some(new_id) = self.entity.rekey_client(target) {
+                id = new_id;
+                self.clear_combat_target(target);
+                if let Some(corpse) = self
+                    .make_player_corpse(id, target, exp_loss, killed_by)
+                    .await
+                {
+                    self.add_player_corpse(corpse, Some(target));
+                    self.save_player_corpse(target).await;
+                    // the become corpse packet to everybody else in the zone
+                    self.entity
+                        .queue_clients(Some(id), true, OP_BecomeCorpse, &become_packet);
+                } else {
+                    self.entity.release_id(target);
+                }
+            }
+        }
+        // Finally, send em home
+        let hover = leave_corpse && self.rules.b("Character:RespawnFromHover");
+        if hover {
+            let secs = self.rules.i("Character:RespawnFromHoverTimer").max(0) as u32;
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.combat.death_timer = None;
+                c.hover_timer = Some(Timer::new(secs * 1000));
+            }
+            self.send_respawn_binds(id);
+        } else if let Some(c) = self.entity.clients.get_mut(&id)
+            && bind.zone_id != 0
+            && self.store.zone_name(bind.zone_id).is_some()
+        {
             let same_zone = self
                 .zone
                 .as_ref()
@@ -442,42 +551,13 @@ impl Server {
             c.zonesummon_ignorerestrictions = 1;
             c.zone_summon_location = c.position;
             c.zonesummon_id = bind.zone_id as u16;
-            self.entity.queue_clients(
-                None,
-                false,
-                OP_Death,
-                &death_packet(target, source, bind.zone_id, hit, spell),
-            );
-            self.entity
-                .clients
-                .get_mut(&target)
-                .unwrap()
-                .queue(OP_ZonePlayerToBind, packet);
-        } else {
-            self.entity.queue_clients(
-                None,
-                false,
-                OP_Death,
-                &death_packet(target, source, bind.zone_id, hit, spell),
-            );
+            c.queue(OP_ZonePlayerToBind, packet);
         }
-        self.interrupt_active_spell(target);
-        let slots: Vec<_> = self.entity.clients[&target]
-            .buffs
-            .slots
-            .iter()
-            .enumerate()
-            .filter_map(|(slot, buff)| {
-                buff.as_ref()
-                    .filter(|b| b.row.persistent == 0)
-                    .map(|_| slot)
-            })
-            .collect();
-        for slot in slots {
-            self.fade_spell_buff(target, slot);
+        if !leave_corpse {
+            self.clear_combat_target(id);
         }
-        self.clear_combat_target(target);
-        self.client_save(target, 0).await;
+        self.client_save(id, 0).await;
+        id
     }
 }
 
@@ -564,17 +644,42 @@ pub(crate) fn apply_exp(
             c.message_string_args(334, 8021, &[gained_text.as_bytes(), total_text.as_bytes()]);
         }
     }
+    finish_set_exp(c, data, rules, &m, xp);
+    true
+}
+
+/// Client::SetEXP(set_exp) for the experience alone (a death or a resurrection): the level the
+/// experience is worth, the cap, then the experience bar.
+pub(crate) fn set_exp(
+    c: &mut crate::client::Client,
+    data: &crate::combat_data::CombatData,
+    rules: &crate::rules::Rules,
+    xp: u64,
+) {
+    let m = client_mob(c, data, rules);
+    finish_set_exp(c, data, rules, &m, xp);
+}
+
+fn finish_set_exp(
+    c: &mut crate::client::Client,
+    data: &crate::combat_data::CombatData,
+    rules: &crate::rules::Rules,
+    m: &eq_formulas::mob::Mob,
+    xp: u64,
+) {
+    let r = &rules.formula;
+    let required = Vanilla.required_aa_experience(m, r);
     let cap_level = rules.i("Character:MaxExpLevel");
     let cap_level = if cap_level > 0 {
         cap_level
     } else {
         rules.i("Character:MaxLevel")
     };
-    let cap = Vanilla.exp_for_level(&m, r, cap_level.clamp(1, 254) as u16 + 1);
+    let cap = Vanilla.exp_for_level(m, r, cap_level.clamp(1, 254) as u16 + 1);
     let mut set_exp = xp.min(u64::from(cap)) as u32;
     // Client::SetEXP: the level the experience is worth (gained and lost levels), capped at the
     // maximum level, then SetLevel
-    let exp_for = |l: u16| Vanilla.exp_for_level(&m, r, l);
+    let exp_for = |l: u16| Vanilla.exp_for_level(m, r, l);
     let mut check_level = u16::from(c.level) + 1;
     while set_exp >= exp_for(check_level) {
         check_level += 1;
@@ -617,8 +722,7 @@ pub(crate) fn apply_exp(
     if c.level >= 51 {
         c.send_aa_stats(required);
     }
-    send_exp_bar(c, &m, r);
-    true
+    send_exp_bar(c, m, r);
 }
 
 fn send_exp_bar(c: &mut crate::client::Client, m: &eq_formulas::mob::Mob, r: &eq_formulas::Rules) {

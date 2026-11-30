@@ -78,6 +78,24 @@ impl EntityList {
         self.clients.remove(&id)
     }
 
+    /// Client::SetID for a client whose id a corpse takes over (Client::Death calls
+    /// `AddCorpse(corpse, GetID())` and then `SetID(0)`; ClearHover gives the client a free id
+    /// again). This port moves the client to a fresh id at once and leaves the old one to the
+    /// caller, who must scrub it (`clear_combat_target`) and give it to the corpse.
+    pub(crate) fn rekey_client(&mut self, old: u16) -> Option<u16> {
+        if !self.clients.contains_key(&old) {
+            return None;
+        }
+        let new = self.get_free_id();
+        let mut c = self.clients.remove(&old)?;
+        c.id = new;
+        self.clients.insert(new, c);
+        for other in self.clients.values_mut() {
+            other.last_seen_mob_position.remove(&old);
+        }
+        Some(new)
+    }
+
     /// GetClientByName (case-insensitive, like strcasecmp)
     pub fn by_name(&self, name: &[u8]) -> Option<u16> {
         self.clients
@@ -224,6 +242,11 @@ impl Server {
     fn assert_scrubbed(&self, id: u16) {
         for c in self.entity.clients.values() {
             debug_assert!(
+                !c.dragged_corpses.iter().any(|(_, cid)| *cid == id),
+                "client {} still dragging corpse {id}",
+                c.id
+            );
+            debug_assert!(
                 c.combat.target != Some(id),
                 "client {} still targets {id}",
                 c.id
@@ -239,6 +262,12 @@ impl Server {
                 c.casting.song.as_ref().is_none_or(|s| s.target != id),
                 "client {} still sings to {id}",
                 c.id
+            );
+        }
+        for corpse in self.entity.corpses.values() {
+            debug_assert!(
+                corpse.loot.being_looted_by != Some(id),
+                "corpse still being looted by {id}"
             );
         }
         for n in self.entity.npcs.values() {

@@ -1253,10 +1253,16 @@ impl Server {
         // FinishTrade and reset for the other side of a give window
         self.trade_npc_removed(id);
         for c in self.entity.clients.values_mut() {
+            c.dragged_corpses.retain(|(_, cid)| *cid != id);
             c.casting.detach_target(id);
             c.buffs.detach_caster(id);
             if c.combat.target == Some(id) {
                 c.combat.target = None;
+            }
+        }
+        for corpse in self.entity.corpses.values_mut() {
+            if corpse.loot.being_looted_by == Some(id) {
+                corpse.loot.being_looted_by = None;
             }
         }
         for n in self.entity.npcs.values_mut() {

@@ -120,6 +120,12 @@ impl Server {
                 self.world.send(op, pod::bytes(&wtz));
             }
             OP_ZONE_TO_ZONE_REQUEST => self.world_zone_to_zone(d),
+            OP_CONSENT => self.world_consent(d),
+            OP_CONSENT_RESPONSE => self.world_consent_response(d),
+            OP_REZZ_PLAYER => self.world_rezz_player(d),
+            OP_REZZ_PLAYER_REJECT => self.world_rezz_reject(&pod::cstr_u8(d)),
+            OP_IS_OWNER_ONLINE => self.world_owner_online(d),
+            OP_DEPOP_ALL_PLAYERS_CORPSES | OP_DEPOP_PLAYER_CORPSE => {}
             OP_SHUTDOWN_ALL => {
                 self.defer(Deferred::ShutdownAll);
             }

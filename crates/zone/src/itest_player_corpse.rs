@@ -1,0 +1,784 @@
+//! Player death, corpses, consent, drag and resurrection. The database tests use a fake RoF2
+//! client against `zz_<pid>_` scratch tables (loopback only): the player dies to an NPC, the
+//! corpse row and items are stored, the player respawns at the bind point, zones back, loots the
+//! corpse and the coin and items are back; a stored corpse loads at boot and decays. The
+//! in-memory tests cover consent and drag, the hover window and a resurrection.
+
+use eq_rof2::ops;
+use eq_rof2::structs::rof2;
+use mysql_async::prelude::Queryable;
+use tokio::net::{TcpListener, UdpSocket};
+
+use crate::db::Db;
+use crate::inventory_profile::InventoryProfile;
+use crate::itest::{BOOT_TABLES, FakeWorld, Scratch, db_pool, server, with_scratch_at};
+use crate::itest_client::FakeClient;
+use crate::pod;
+use crate::serve;
+use crate::servertalk::*;
+use crate::structs::emu::{ServerConnectInfo, ServerZoneIncomingClient_Struct};
+
+const ZONE_ID: u32 = 2;
+const BLADE: u32 = 1_900_011;
+const TOKEN: u32 = 1_900_012;
+const BAG: u32 = 1_900_013;
+const INNER: u32 = 1_900_014;
+const GEM: u32 = 1_900_015;
+
+/// the loss for a level 20 player with the default rules: 20 * (20 / 18.0) * 12000
+const LOSS: u32 = 266_666;
+
+fn spawn_id(b: &[u8]) -> u32 {
+    let off = b.iter().position(|&c| c == 0).unwrap() + 1;
+    u32::from_le_bytes(b[off..off + 4].try_into().unwrap())
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+/// The first character in the test database (the tests skip without one).
+async fn character() -> Option<(u32, String, u32)> {
+    let pool = db_pool().await?;
+    let found: Option<(u32, String, u32)> = pool.get_conn().await.unwrap().query_first(
+        "SELECT c.id, c.name, c.account_id FROM character_data c JOIN account a ON a.id = c.account_id WHERE c.deleted_at IS NULL AND c.name <> '' ORDER BY c.id LIMIT 1",
+    ).await.unwrap();
+    pool.disconnect().await.ok();
+    if found.is_none() {
+        eprintln!("test database has no usable character, skipping player corpse integration");
+    }
+    found
+}
+
+fn tables(id: u32, account: u32) -> Vec<(String, String)> {
+    let mut t: Vec<(String, String)> = BOOT_TABLES
+        .iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+    let id_filter = format!("id = {id}");
+    let char_filter = format!("char_id = {id}");
+    let acct_filter = format!("id = {account}");
+    for (name, filter) in [
+        ("character_data", id_filter.as_str()),
+        ("account", acct_filter.as_str()),
+        ("guild_members", char_filter.as_str()),
+        ("character_bind", id_filter.as_str()),
+        ("base_data", "level = 20 AND class = 1"),
+        ("npc_faction", ""),
+        ("faction_list", ""),
+        ("faction_list_mod", ""),
+        ("faction_values", ""),
+        ("skill_caps", ""),
+        ("character_currency", ""),
+        ("character_skills", ""),
+        ("character_spells", ""),
+        ("character_memmed_spells", ""),
+        ("character_languages", ""),
+        ("character_material", ""),
+        ("character_bandolier", ""),
+        ("character_potionbelt", ""),
+        ("character_leadership_abilities", ""),
+        ("zone_flags", ""),
+        ("data_buckets", ""),
+        ("trader", ""),
+        ("spells_new", ""),
+        ("inventory", ""),
+        ("sharedbank", ""),
+        ("items", ""),
+        ("character_item_recast", ""),
+        ("character_evolving_items", ""),
+        ("inventory_snapshots", ""),
+        ("character_corpses", ""),
+        ("character_corpse_items", ""),
+    ] {
+        t.push((name.to_string(), filter.to_string()));
+    }
+    t
+}
+
+async fn seed_common(db: &Db, id: u32, decay_ms: Option<u32>) {
+    let mut conn = db.conn().await.unwrap();
+    let character = db.t("character_data");
+    let zone = db.t("zone");
+    let rules = db.t("rule_values");
+    let items = db.t("items");
+    let bind = db.t("character_bind");
+    let mut statements = vec![
+        format!(
+            "UPDATE {zone} SET cancombat = 1, ruleset = 0, zone_exp_multiplier = 1 WHERE zoneidnumber = {ZONE_ID}"
+        ),
+        format!(
+            "UPDATE {character} SET level = 20, class = 1, race = 1, gm = 0, exp = 9000000, e_percent_to_aa = 0, exp_enabled = 1, cur_hp = 20, zone_id = {ZONE_ID}, x = 1, y = 2, z = 3, heading = 0 WHERE id = {id}"
+        ),
+        format!(
+            "UPDATE {bind} SET zone_id = {ZONE_ID}, x = 5, y = 6, z = 3, heading = 0 WHERE id = {id} AND slot = 0"
+        ),
+        format!("DELETE FROM {rules} WHERE rule_name = 'Aggro:ClientAggroCheckIdleInterval'"),
+        format!(
+            "INSERT INTO {items} (id, Name, idfile, nodrop, norent, size) VALUES ({BLADE}, 'Corpse Test Blade', 'IT63', 1, 1, 1), ({TOKEN}, 'Corpse Test Token', 'IT63', 1, 1, 1), ({INNER}, 'Corpse Test Inner', 'IT63', 1, 1, 1), ({GEM}, 'Corpse Test Gem', 'IT63', 1, 1, 1), (22292, 'Copper Coin', 'IT63', 1, 1, 1)"
+        ),
+        format!(
+            "INSERT INTO {items} (id, Name, idfile, nodrop, norent, size, itemclass, bagslots, bagsize, bagwr, bagtype) VALUES ({BAG}, 'Corpse Test Bag', 'IT63', 1, 1, 3, 1, 4, 4, 0, 0)"
+        ),
+    ];
+    // the rules the test relies on, in every rule set (the local database may differ from upstream)
+    let mut wanted: Vec<(&str, String)> = vec![
+        ("Character:LeaveCorpses", "true".into()),
+        ("Character:LeaveNakedCorpses", "false".into()),
+        ("Character:DeathItemLossLevel", "10".into()),
+        ("Character:DeathExpLossLevel", "10".into()),
+        ("Character:DeathExpLossMaxLevel", "255".into()),
+        ("Character:UseDeathExpLossMult", "false".into()),
+        ("Character:DeathKeepLevel", "false".into()),
+        ("Character:RespawnFromHover", "false".into()),
+        ("Character:LeaveCursorMoneyOnCorpse", "false".into()),
+        ("Zone:EnableShadowrest", "true".into()),
+        (
+            "Character:CorpseDecayTime",
+            decay_ms.unwrap_or(604_800_000).to_string(),
+        ),
+        ("Character:CorpseResTime", "10800000".into()),
+        ("NPC:CorpseUnlockTimer", "150000".into()),
+        ("Spells:BuffsFadeOnDeath", "true".into()),
+        ("Character:CheckCursorEmptyWhenLooting", "true".into()),
+    ];
+    for (name, value) in wanted.drain(..) {
+        statements.push(format!("DELETE FROM {rules} WHERE rule_name = '{name}'"));
+        statements.push(format!(
+            "INSERT INTO {rules} (ruleset_id, rule_name, rule_value) SELECT ruleset_id, '{name}', '{value}' FROM {}",
+            db.t("rule_sets")
+        ));
+    }
+    for s in statements {
+        conn.query_drop(s).await.unwrap();
+    }
+}
+
+/// zone with a hostile NPC (hits for 3000, 100000 hp) and the character holding a blade (slot 13),
+/// a token (23), a bag (24) with an inner item, and coin
+async fn seed_death(db: &Db, id: u32) {
+    seed_common(db, id, None).await;
+    let mut conn = db.conn().await.unwrap();
+    let inner_slot = InventoryProfile::calc_slot_id2(24, 0);
+    for s in [
+        format!(
+            "INSERT INTO {} (id, name, level, race, class, hp, mindmg, maxdmg, attack_delay, Accuracy, AGI, npc_faction_id, bodytype, spawn_limit) VALUES (1, 'Corpse_Test_NPC', 1, 1, 1, 100000, 3000, 3000, 8, 10000, 1, 0, 1, 1)",
+            db.t("npc_types")
+        ),
+        format!(
+            "INSERT INTO {} (id, name) VALUES (1, 'Corpse test group')",
+            db.t("spawngroup")
+        ),
+        format!(
+            "INSERT INTO {} (spawngroupID, npcID, chance) VALUES (1, 1, 100)",
+            db.t("spawnentry")
+        ),
+        format!(
+            "INSERT INTO {} (id, spawngroupID, zone, x, y, z, respawntime, variance) VALUES (1, 1, 'qeynos2', 1.1, 6, 3, 60, 0)",
+            db.t("spawn2")
+        ),
+        format!(
+            "INSERT INTO {} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES ({id}, 13, {BLADE}, 0, '', 0), ({id}, 23, {TOKEN}, 0, '', 0), ({id}, 24, {BAG}, 0, '', 0), ({id}, {inner_slot}, {INNER}, 0, '', 0)",
+            db.t("inventory")
+        ),
+        format!(
+            "INSERT INTO {} (id, platinum, gold, silver, copper) VALUES ({id}, 5, 6, 7, 8) ON DUPLICATE KEY UPDATE platinum = 5, gold = 6, silver = 7, copper = 8",
+            db.t("character_currency")
+        ),
+        format!(
+            "INSERT INTO {} (id, skill_id, value) VALUES ({id}, {}, 100), ({id}, {}, 45)",
+            db.t("character_skills"),
+            eq_formulas::mob::skill::OFFENSE,
+            eq_formulas::mob::skill::HAND_TO_HAND
+        ),
+    ] {
+        conn.query_drop(s).await.unwrap();
+    }
+}
+
+/// The zone up and the fake world connected; returns the serve task, the world and the client port.
+async fn boot(db: &Db) -> (tokio::task::JoinHandle<i32>, FakeWorld, u16) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (mut zone, rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
+    assert!(zone.startup().await);
+    zone.rules.set("Combat:UseRevampHandToHand", "false");
+    zone.rules.set("Logging:PlayerEventsQSProcess", "false");
+    let task = tokio::spawn(serve(zone, rx, ".".into(), 0));
+    let mut world = FakeWorld::accept(&listener).await;
+    world.frame().await;
+    world.expect_any(OP_LS_ZONE_BOOT).await;
+    let port = UdpSocket::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let mut connect: ServerConnectInfo = pod::zeroed();
+    connect.port = port;
+    world.send(OP_SET_CONNECT_INFO, pod::bytes(&connect)).await;
+    (task, world, port)
+}
+
+/// world admits the character and the client walks the zone-in; returns the client, its own spawn
+/// id and every other spawn it was shown (spawn id, record)
+async fn login(
+    world: &mut FakeWorld,
+    port: u16,
+    id: u32,
+    name: &str,
+    account: u32,
+) -> (FakeClient, u32, Vec<(u32, Vec<u8>)>) {
+    let mut incoming: ServerZoneIncomingClient_Struct = pod::zeroed();
+    incoming.zoneid = ZONE_ID;
+    incoming.accid = account;
+    incoming.charid = id;
+    incoming.lsid = 1000;
+    incoming.wid = 50;
+    pod::strn0cpy(&mut incoming.charname, name.as_bytes());
+    pod::strn0cpy(&mut incoming.lskey, b"lskey");
+    world.send(OP_ZONE_INC_CLIENT, pod::bytes(&incoming)).await;
+    loop {
+        let (op, body) = world.msg().await;
+        if op == OP_SET_ZONE && body[2] != 0 {
+            break;
+        }
+    }
+    let mut client = FakeClient::connect(port).await;
+    client.zone_entry(name.as_bytes());
+    let (_, own) = client.wait_for(ops::OP_ZoneEntry).await;
+    let myself = spawn_id(&own);
+    let mut others = vec![];
+    loop {
+        let (_, (op, body)) = client
+            .wait_for_any(&[ops::OP_ZoneEntry, ops::OP_NewZone])
+            .await;
+        if op == ops::OP_NewZone {
+            break;
+        }
+        others.push((spawn_id(&body), body));
+    }
+    client.send(ops::OP_ReqClientSpawn, &[]);
+    client.wait_for(ops::OP_WorldObjectsSent).await;
+    client.send(ops::OP_WorldObjectsSent, &[]);
+    client.wait_for(ops::OP_SpawnAppearance).await;
+    client.send(ops::OP_ClientReady, &[]);
+    (client, myself, others)
+}
+
+#[tokio::test]
+async fn die_to_an_npc_respawn_at_bind_and_loot_the_corpse() {
+    let Some((id, name, account)) = character().await else {
+        return;
+    };
+    let t = tables(id, account);
+    let t: Vec<(&str, &str)> = t.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        seed_death(&db, id).await;
+        die_and_loot(db, id, name, account).await;
+    })
+    .await;
+}
+
+async fn die_and_loot(db: Db, id: u32, name: String, account: u32) {
+    let (task, mut world, port) = boot(&db).await;
+    let (mut client, myself, others) = login(&mut world, port, id, &name, account).await;
+    let npc = others
+        .iter()
+        .find(|(_, b)| b.starts_with(b"Corpse_Test_NPC"))
+        .expect("the hostile NPC")
+        .0;
+
+    // fight it until it kills us
+    client.send(ops::OP_TargetMouse, &npc.to_le_bytes());
+    client.wait_for(ops::OP_MobHealth).await;
+    client.send(ops::OP_AutoAttack, &[1, 0, 0, 0]);
+    let (_, death) = client.wait_for(ops::OP_Death).await;
+    assert_eq!(&death[..4], &myself.to_le_bytes(), "the player died");
+    client.wait_for(ops::OP_ZonePlayerToBind).await;
+
+    // the corpse row, with the coin and every possession (a bag with its content)
+    let mut conn = db.conn().await.unwrap();
+    type CorpseRow = (u32, u32, u32, u32, u32, u32, u32, i8);
+    let corpses: Vec<CorpseRow> = conn
+        .query(format!(
+            "SELECT id, charid, exp, platinum, gold, silver, copper, is_buried FROM {} WHERE charid = {id}",
+            db.t("character_corpses")
+        ))
+        .await
+        .unwrap();
+    assert_eq!(corpses.len(), 1, "one corpse row: {corpses:?}");
+    let (corpse_db, _, rez_exp, p, g, s, c, buried) = corpses[0];
+    assert_eq!(
+        (p, g, s, c, buried),
+        (5, 6, 7, 8, 0),
+        "the coin is on the corpse"
+    );
+    assert_eq!(
+        rez_exp, LOSS,
+        "the experience lost is what a rez gives back"
+    );
+    let inner_slot = InventoryProfile::calc_slot_id2(24, 0) as u32;
+    let items: Vec<(u32, u32)> = conn
+        .query(format!(
+            "SELECT equip_slot, item_id FROM {} WHERE corpse_id = {corpse_db} ORDER BY equip_slot",
+            db.t("character_corpse_items")
+        ))
+        .await
+        .unwrap();
+    // (the inventory load puts an item that cannot be worn in 13 into the first free slot)
+    assert_eq!(
+        items,
+        [(23, TOKEN), (24, BAG), (25, BLADE), (inner_slot, INNER)],
+        "the corpse holds what the player carried"
+    );
+    // and the player has none of it
+    let left: Vec<(i32, u32)> = conn
+        .query(format!(
+            "SELECT slot_id, item_id FROM {} WHERE character_id = {id}",
+            db.t("inventory")
+        ))
+        .await
+        .unwrap();
+    assert!(left.is_empty(), "inventory rows left: {left:?}");
+    let money: Vec<(i32, i32, i32, i32)> = conn
+        .query(format!(
+            "SELECT platinum, gold, silver, copper FROM {} WHERE id = {id}",
+            db.t("character_currency")
+        ))
+        .await
+        .unwrap();
+    assert_eq!(money, [(0, 0, 0, 0)], "the player has no coin");
+    let exp: Vec<u32> = conn
+        .query(format!(
+            "SELECT exp FROM {} WHERE id = {id}",
+            db.t("character_data")
+        ))
+        .await
+        .unwrap();
+    assert_eq!(exp, [9_000_000 - LOSS], "the experience loss is saved");
+
+    // the dead timer ends the session; the player zones back in at the bind point
+    client.pump(6000).await;
+    drop(client);
+    let (mut client, myself2, others) = login(&mut world, port, id, &name, account).await;
+    assert_ne!(myself2, myself);
+    let (corpse, record) = others
+        .iter()
+        .find(|(_, b)| contains(b, b"'s corpse"))
+        .expect("the corpse is shown to the player");
+    assert_eq!(*corpse, myself, "the corpse took the id the player had");
+    assert!(contains(
+        record,
+        name.trim_end_matches(char::is_numeric).as_bytes()
+    ));
+
+    // loot it: the coin, three items (the bag's content goes with the bag)
+    client.send(ops::OP_LootRequest, &corpse.to_le_bytes());
+    let (_, money) = client.wait_for(ops::OP_MoneyOnCorpse).await;
+    assert_eq!(&money[..4], &[1, 0x42, 0xef, 0], "LootResponse::Normal");
+    let coin: Vec<u32> = (0..4)
+        .map(|i| u32::from_le_bytes(money[4 + i * 4..8 + i * 4].try_into().unwrap()))
+        .collect();
+    assert_eq!(coin, [5, 6, 7, 8]);
+    let mut shown = vec![];
+    for _ in 0..3 {
+        let (_, item) = client.wait_for(ops::OP_ItemPacket).await;
+        assert_eq!(&item[..4], &0x66u32.to_le_bytes(), "ItemPacketLoot");
+        shown.push(item);
+    }
+    assert!(contains(&shown[0], b"Corpse Test Token"));
+    assert!(contains(&shown[1], b"Corpse Test Bag"));
+    assert!(contains(&shown[2], b"Corpse Test Blade"));
+    client.wait_for(ops::OP_LootRequest).await;
+    client.wait_for(ops::OP_MoneyOnCorpse).await;
+    for slot in [23u32, 24, 25] {
+        let take = rof2::LootingItem_Struct {
+            lootee: *corpse,
+            looter: myself2,
+            slot_id: slot as u16,
+            unknown10: 0,
+            auto_loot: 1,
+            unknown16: 0,
+        };
+        client.send(ops::OP_LootItem, eq_rof2::pod::bytes(&take));
+        client.wait_for(ops::OP_LootItem).await;
+        client.pump(60).await;
+    }
+    let mut got: Vec<u32> = conn
+        .query(format!(
+            "SELECT item_id FROM {} WHERE character_id = {id}",
+            db.t("inventory")
+        ))
+        .await
+        .unwrap();
+    got.sort_unstable();
+    assert_eq!(
+        got,
+        [BLADE, TOKEN, BAG, INNER],
+        "the inventory is back, bag content too"
+    );
+    let money: Vec<(i32, i32, i32, i32)> = conn
+        .query(format!(
+            "SELECT platinum, gold, silver, copper FROM {} WHERE id = {id}",
+            db.t("character_currency")
+        ))
+        .await
+        .unwrap();
+    assert_eq!(money, [(5, 6, 7, 8)], "the coin is back");
+    let left: Vec<u32> = conn
+        .query(format!(
+            "SELECT item_id FROM {} WHERE corpse_id = {corpse_db}",
+            db.t("character_corpse_items")
+        ))
+        .await
+        .unwrap();
+    assert!(
+        left.is_empty(),
+        "looted items leave the corpse rows: {left:?}"
+    );
+
+    // closing the empty corpse deletes it
+    client.send(ops::OP_EndLootRequest, &corpse.to_le_bytes());
+    client.wait_for(ops::OP_LootComplete).await;
+    let (_, deleted) = client.wait_for(ops::OP_DeleteSpawn).await;
+    assert_eq!(&deleted[..4], &corpse.to_le_bytes());
+    let rows: Vec<u32> = conn
+        .query(format!(
+            "SELECT id FROM {} WHERE charid = {id}",
+            db.t("character_corpses")
+        ))
+        .await
+        .unwrap();
+    assert!(rows.is_empty(), "the emptied corpse row is gone");
+    task.abort();
+    let _ = task.await;
+}
+
+#[tokio::test]
+async fn a_stored_corpse_loads_at_boot_and_decays_into_a_buried_row() {
+    let Some((id, name, account)) = character().await else {
+        return;
+    };
+    let t = tables(id, account);
+    let t: Vec<(&str, &str)> = t.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        // a short decay time (the load adds nothing for a corpse that just died: 2 s)
+        seed_common(&db, id, Some(3000)).await;
+        let mut conn = db.conn().await.unwrap();
+        conn.query_drop(format!(
+            "INSERT INTO {} (id, charid, charname, zone_id, instance_id, x, y, z, heading, time_of_death, is_rezzed, is_buried, exp, size, level, race, gender, class, deity, texture, helm_texture, copper, silver, gold, platinum, rezzable, rez_time) VALUES (7001, 4000000, 'Zzcorpseowner', {ZONE_ID}, 0, 3, 4, 3, 0, NOW(), 0, 0, 1000, 6, 20, 1, 0, 1, 396, 255, 255, 1, 2, 3, 4, 1, 600000)",
+            db.t("character_corpses")
+        ))
+        .await
+        .unwrap();
+        conn.query_drop(format!(
+            "INSERT INTO {} (corpse_id, equip_slot, item_id, charges, aug_1, aug_2, aug_3, aug_4, aug_5, aug_6, attuned, custom_data, ornamenticon, ornamentidfile, ornament_hero_model) VALUES (7001, 13, {BLADE}, 0, 0, 0, 0, 0, 0, 0, 0, '', 0, 0, 0)",
+            db.t("character_corpse_items")
+        ))
+        .await
+        .unwrap();
+        drop(conn);
+        decay_run(db, id, name, account).await;
+    })
+    .await;
+}
+
+async fn decay_run(db: Db, id: u32, name: String, account: u32) {
+    let (task, mut world, port) = boot(&db).await;
+    let (mut client, _, others) = login(&mut world, port, id, &name, account).await;
+    let (corpse, record) = others
+        .iter()
+        .find(|(_, b)| contains(b, b"Zzcorpseowner's corpse"))
+        .expect("the stored corpse is in the zone");
+    let _ = record;
+    // it decays: the corpse goes from the zone and the row is buried (Zone:EnableShadowrest)
+    let (_, deleted) = client.wait_for(ops::OP_DeleteSpawn).await;
+    assert_eq!(&deleted[..4], &corpse.to_le_bytes());
+    let mut conn = db.conn().await.unwrap();
+    let buried: Vec<i8> = conn
+        .query(format!(
+            "SELECT is_buried FROM {} WHERE id = 7001",
+            db.t("character_corpses")
+        ))
+        .await
+        .unwrap();
+    assert_eq!(buried, [1], "the decayed corpse is buried, not deleted");
+    task.abort();
+    let _ = task.await;
+}
+
+// ---- in-memory tests
+
+use crate::Server;
+use crate::client::{Client, ClientState, ConnState};
+use crate::itest::{dead_db, test_zone_row};
+
+fn add_client(s: &mut Server, name: &str, character_id: u32, at: [f32; 4]) -> u16 {
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.name = name.as_bytes().to_vec();
+    c.character_id = character_id;
+    c.level = 20;
+    c.position = at;
+    s.entity.add_client(c)
+}
+
+fn ops_of(s: &Server, id: u16) -> Vec<eq_rof2::EmuOp> {
+    s.entity.clients[&id]
+        .outbox
+        .iter()
+        .map(|&(op, _)| op)
+        .collect()
+}
+
+fn owner_corpse(s: &mut Server, owner: &str, character_id: u32, at: [f32; 4]) -> u16 {
+    use crate::death::Corpse;
+    use crate::player_corpse::PlayerCorpseData;
+    let corpse = Corpse {
+        position: at,
+        spawn: pod::zeroed(),
+        decay: crate::timer::Timer::new(600_000),
+        loot: crate::corpse::CorpseLoot::empty(20, 0),
+        player: Some(PlayerCorpseData::for_test(character_id, owner.as_bytes())),
+    };
+    s.add_player_corpse(corpse, None)
+}
+
+#[tokio::test]
+async fn consent_lets_a_second_player_drag_the_corpse_and_deny_takes_it_back() {
+    let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+    let owner = add_client(&mut s, "Owner", 1, [0.0; 4]);
+    let friend = add_client(&mut s, "Friend", 2, [50.0, 50.0, 0.0, 0.0]);
+    let stranger = add_client(&mut s, "Stranger", 3, [50.0, 50.0, 0.0, 0.0]);
+    let corpse = owner_corpse(&mut s, "Owner", 1, [60.0, 60.0, 0.0, 0.0]);
+    let name = {
+        let c = &s.entity.corpses[&corpse];
+        pod::cstr(&c.spawn.spawn.name)
+    };
+    assert_eq!(
+        name,
+        b"Owner's corpse"
+            .iter()
+            .copied()
+            .chain(corpse.to_string().bytes())
+            .collect::<Vec<u8>>()
+    );
+    let drag = |who: &[u8]| {
+        let mut b = vec![0u8; 152];
+        b[..who.len()].copy_from_slice(who);
+        b
+    };
+
+    // nobody consented: the stranger cannot drag it
+    s.handle_corpse_drag(stranger, &drag(&name)).await;
+    assert!(s.entity.clients[&stranger].dragged_corpses.is_empty());
+    assert_eq!(s.entity.corpses[&corpse].position[0], 60.0);
+
+    // the owner consents Friend; the zone applies it (no world link here); the two second
+    // throttle timer starts closed, as in the C++
+    s.entity
+        .clients
+        .get_mut(&owner)
+        .unwrap()
+        .consent_throttle_timer
+        .trigger();
+    s.handle_consent(owner, b"Friend\0", false);
+    assert!(ops_of(&s, owner).contains(&ops::OP_ConsentResponse));
+    assert!(ops_of(&s, friend).contains(&ops::OP_ConsentResponse));
+    // a second consent inside two seconds is refused
+    s.handle_consent(owner, b"Stranger\0", false);
+    // consenting yourself is refused
+    s.entity
+        .clients
+        .get_mut(&owner)
+        .unwrap()
+        .consent_throttle_timer
+        .trigger();
+    s.handle_consent(owner, b"Owner\0", false);
+
+    s.handle_corpse_drag(friend, &drag(&name)).await;
+    assert_eq!(
+        s.entity.clients[&friend].dragged_corpses,
+        [(String::from_utf8(name.clone()).unwrap(), corpse)]
+    );
+    assert_eq!(
+        &s.entity.corpses[&corpse].position[..2],
+        &[50.0, 50.0],
+        "summoned to Friend"
+    );
+    // the stranger is still refused, and someone else is dragging it
+    s.handle_corpse_drag(stranger, &drag(&name)).await;
+    assert!(s.entity.clients[&stranger].dragged_corpses.is_empty());
+
+    // dropping it, then the owner denies Friend
+    s.handle_corpse_drop(friend, &[0]);
+    assert!(s.entity.clients[&friend].dragged_corpses.is_empty());
+    s.entity
+        .clients
+        .get_mut(&owner)
+        .unwrap()
+        .consent_throttle_timer
+        .trigger();
+    s.handle_consent(owner, b"Friend\0", true);
+    s.entity.clients.get_mut(&friend).unwrap().position = [90.0, 90.0, 0.0, 0.0];
+    s.handle_corpse_drag(friend, &drag(&name)).await;
+    assert!(
+        s.entity.clients[&friend].dragged_corpses.is_empty(),
+        "consent was denied"
+    );
+
+    // consent does not let anyone loot (only the owner may, as upstream)
+    s.entity
+        .clients
+        .get_mut(&owner)
+        .unwrap()
+        .consent_throttle_timer
+        .trigger();
+    s.handle_consent(owner, b"Friend\0", false);
+    s.entity.clients.get_mut(&friend).unwrap().position = [60.0, 60.0, 0.0, 0.0];
+    s.entity.clients.get_mut(&friend).unwrap().outbox.clear();
+    s.handle_loot_request(friend, &(corpse as u32).to_le_bytes())
+        .await;
+    assert_eq!(s.entity.corpses[&corpse].loot.being_looted_by, None);
+    assert!(ops_of(&s, friend).contains(&ops::OP_MoneyOnCorpse));
+}
+
+#[tokio::test]
+async fn hover_window_respawns_at_bind_and_a_rez_brings_the_player_back_to_the_corpse() {
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+    use eq_formulas::combat::DamageHitInfo;
+    use std::sync::Arc;
+
+    let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+    s.rules.set("Character:RespawnFromHover", "true");
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.name = b"Hoverer".to_vec();
+    c.character_id = 9;
+    c.level = 20;
+    c.pp.cur_hp = 5;
+    c.pp.exp = 5_000_000;
+    c.pp.platinum = 7;
+    c.pp.binds[0].zone_id = 2;
+    c.pp.binds[0].x = 10.0;
+    let old = s.entity.add_client(c);
+    let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+    npc.id = 2;
+    s.entity.npcs.insert(2, npc);
+    // the world's rez data for the test: spell 1 revives for 90%
+    let mut spell = crate::spell_data::SpellData::from_row(Default::default(), 1);
+    spell.formula.effect_id = [254; 12];
+    spell.formula.effect_id[0] = 81;
+    spell.formula.base_value[0] = 90;
+    s.spells.insert_for_test(spell);
+
+    for damage_done in [5, 1, 9, 1] {
+        let hit = DamageHitInfo {
+            damage_done,
+            ..Default::default()
+        };
+        s.apply_melee_damage(2, old, &hit).await;
+    }
+    // the corpse has the player's old id; the player a new one
+    let corpse = &s.entity.corpses[&old];
+    assert!(corpse.player.is_some());
+    assert_eq!(
+        corpse.loot.coin.platinum, 0,
+        "RespawnFromHover keeps the coin on the player"
+    );
+    let id = s.entity.by_name(b"Hoverer").unwrap();
+    assert_ne!(id, old);
+    let c = &s.entity.clients[&id];
+    assert!(c.combat.dead && c.hover_timer.is_some());
+    assert_eq!({ c.pp.exp }, 5_000_000 - LOSS);
+    let sent = ops_of(&s, id);
+    assert!(sent.contains(&ops::OP_RespawnWindow));
+    assert!(
+        !sent.contains(&ops::OP_ZonePlayerToBind),
+        "no zoning while hovering"
+    );
+
+    // an offer to resurrect arrives (the rez spell effect calls cast_rezz); the player takes it
+    let mut r: eq_rof2::structs::emu::Resurrect_Struct = eq_rof2::pod::zeroed();
+    pod::strn0cpy(&mut r.your_name, b"Hoverer");
+    pod::strn0cpy(&mut r.rezzer_name, b"Cleric");
+    pod::strn0cpy(
+        &mut r.corpse_name,
+        &pod::cstr(&s.entity.corpses[&old].spawn.spawn.name),
+    );
+    r.spellid = 1;
+    r.zone_id = 2;
+    s.world_rezz_player(&crate::player_corpse::rezz_player_packet(
+        0,
+        LOSS,
+        ops::OP_RezzRequest.0,
+        &r,
+    ));
+    assert!(ops_of(&s, id).contains(&ops::OP_RezzRequest));
+    assert_eq!(s.entity.clients[&id].pending_rezz_exp, LOSS as i32);
+    // a second offer while one is pending is rejected
+    s.world_rezz_player(&crate::player_corpse::rezz_player_packet(
+        0,
+        LOSS,
+        ops::OP_RezzRequest.0,
+        &r,
+    ));
+
+    // choose "Resurrect" in the window
+    s.handle_respawn_window(id, &1u32.to_le_bytes()).await;
+    let c = &s.entity.clients[&id];
+    assert!(!c.combat.dead, "back among the living");
+    assert!(ops_of(&s, id).contains(&ops::OP_ZonePlayerToBind));
+    // 90% of the lost experience came back (the C++ divides by 100 first)
+    assert_eq!({ c.pp.exp }, 5_000_000 - LOSS + (LOSS / 100 * 90));
+    assert!(ops_of(&s, id).contains(&ops::OP_RequestClientZoneChange));
+    assert_eq!(s.entity.clients[&id].pending_rezz_exp, -1);
+    // answering again is refused
+    s.rezz_answer(id, 1, 1, 2, 0, [0.0; 3]).await;
+}
+
+#[tokio::test]
+async fn hover_timer_runs_out_and_the_player_goes_to_the_bind_point() {
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+    use eq_formulas::combat::DamageHitInfo;
+    use std::sync::Arc;
+
+    let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+    s.rules.set("Character:RespawnFromHover", "true");
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.name = b"Hoverer".to_vec();
+    c.level = 20;
+    c.pp.cur_hp = 5;
+    c.pp.exp = 5_000_000;
+    c.pp.binds[0].zone_id = 2;
+    let old = s.entity.add_client(c);
+    let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+    npc.id = 2;
+    s.entity.npcs.insert(2, npc);
+    for damage_done in [5, 1, 9, 1] {
+        let hit = DamageHitInfo {
+            damage_done,
+            ..Default::default()
+        };
+        s.apply_melee_damage(2, old, &hit).await;
+    }
+    let id = s.entity.by_name(b"Hoverer").unwrap();
+    s.entity
+        .clients
+        .get_mut(&id)
+        .unwrap()
+        .hover_timer
+        .as_mut()
+        .unwrap()
+        .trigger();
+    assert!(s.client_process(id).await);
+    // this test zone is not loaded, so the bind point (zone 2) is another zone: a zone change
+    assert!(s.entity.clients[&id].hover_timer.is_none());
+    assert!(ops_of(&s, id).contains(&ops::OP_RequestClientZoneChange));
+}

@@ -67,6 +67,8 @@ pub mod npc_spells;
 pub mod npc_types;
 #[cfg(test)]
 mod oracle_tests;
+pub mod player_corpse;
+pub mod respawn;
 pub mod special_attacks;
 pub mod spell_data;
 pub mod spell_effects;
@@ -118,6 +120,8 @@ mod itest_guilds;
 mod itest_loot;
 #[cfg(test)]
 mod itest_pets;
+#[cfg(test)]
+mod itest_player_corpse;
 #[cfg(test)]
 mod itest_spells;
 #[cfg(test)]
@@ -401,7 +405,7 @@ impl Server {
             self.npc_process_all().await;
             self.process_spell_ticks().await;
             self.door_object_process();
-            self.process_corpses();
+            self.process_corpses().await;
             self.quest_process().await;
             if !self.zone_process().await {
                 self.zone_shutdown(false).await;

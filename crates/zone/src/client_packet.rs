@@ -41,6 +41,15 @@ impl Server {
         }
     }
 
+    /// OP_Logout, once the character's saves are written: the reply and the disconnect.
+    pub(crate) fn logout_reply(&mut self, id: u16) {
+        if let Some(c) = self.cl(id) {
+            c.send_logout_packets();
+            c.queue(OP_LogoutReply, vec![]);
+            c.disconnect();
+        }
+    }
+
     /// An opcode without a handler: logged by name the first time (the C++ only raises
     /// EVENT_UNHANDLED_OPCODE; its PacketClientServer category is off by default, so this uses
     /// Info to reach a default log), counted for the summary at shutdown.
@@ -227,18 +236,25 @@ impl Server {
             OP_Logout => {
                 log!(Debug, "[{}] sent a logout packet", self.name_of(id));
                 // the client goes to character select on the reply and world reads the rows there:
-                // the C++ has saved by then (synchronously), so the queued saves are written first
+                // the C++ has saved by then (synchronously), so the reply waits for the queued
+                // saves, without holding the loop (the writer reports back through an event)
                 self.client_save(id, 0).await;
                 if let Some(cid) = self.cl(id).map(|c| c.character_id) {
                     self.writer
                         .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
                         .await;
-                    self.writer.flush(cid).await;
-                }
-                if let Some(c) = self.cl(id) {
-                    c.send_logout_packets();
-                    c.queue(OP_LogoutReply, vec![]);
-                    c.disconnect();
+                    if self.writer.is_sync() {
+                        self.logout_reply(id);
+                    } else {
+                        let (w, ev) = (self.writer.clone(), self.events.clone());
+                        tokio::spawn(async move {
+                            w.flush(cid).await;
+                            let _ = ev.send((
+                                "logout",
+                                crate::servertalk::LinkEvent::Message(0, id.to_le_bytes().to_vec()),
+                            ));
+                        });
+                    }
                 }
             }
             OP_Save | OP_SaveOnZoneReq => {

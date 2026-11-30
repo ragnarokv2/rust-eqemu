@@ -129,6 +129,26 @@ impl Buffs {
         }
     }
 
+    /// The rows `save` would write (None when there is nothing to save); marks them saved, the
+    /// write-behind queue retries a failed write.
+    pub(crate) fn take_save_rows(&mut self, character_id: u32) -> Option<Vec<CharacterBuffs>> {
+        if !self.loaded || !self.dirty {
+            return None;
+        }
+        self.dirty = false;
+        Some(
+            self.slots
+                .iter()
+                .flatten()
+                .map(|buff| {
+                    let mut row = buff.row.clone();
+                    row.character_id = character_id;
+                    row
+                })
+                .collect(),
+        )
+    }
+
     pub(crate) fn mark_dirty(&mut self) {
         self.dirty = true;
     }

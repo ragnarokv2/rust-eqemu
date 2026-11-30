@@ -423,6 +423,23 @@ impl TaskManager {
         record_completed: bool,
         record_optional: bool,
     ) -> Result<(), String> {
+        for sql in self.client_state_sql(db, character_id, cts, record_completed, record_optional) {
+            let _ = query_affected(conn, &sql).await;
+        }
+        Ok(())
+    }
+
+    /// The statements of ClientTaskState::SaveClientState, in order; the updated flags are cleared
+    /// as the C++ clears them after each write (the caller runs the statements).
+    pub fn client_state_sql(
+        &self,
+        db: &crate::db::Db,
+        character_id: u32,
+        cts: &mut ClientTaskState,
+        record_completed: bool,
+        record_optional: bool,
+    ) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
         let ct_table = db.t("character_tasks");
         let ca_table = db.t("character_activities");
         let comp_table = db.t("completed_tasks");
@@ -453,7 +470,7 @@ impl TaskManager {
                     task_info.accepted_time,
                     if task_info.was_rewarded { 1 } else { 0 }
                 );
-                let _ = query_affected(conn, &sql).await;
+                out.push(sql);
                 task_info.updated = false;
             }
 
@@ -483,7 +500,7 @@ impl TaskManager {
                 let sql = format!(
                     "REPLACE INTO {ca_table} (charid, taskid, activityid, donecount, completed) VALUES {joined}"
                 );
-                let _ = query_affected(conn, &sql).await;
+                out.push(sql);
             }
         }
 
@@ -498,7 +515,7 @@ impl TaskManager {
                     "REPLACE INTO {comp_table} (charid, completedtime, taskid, activityid) VALUES ({}, {}, {}, -1)",
                     character_id, comp.completed_time, task_id
                 );
-                let _ = query_affected(conn, &sql).await;
+                out.push(sql);
 
                 if record_optional {
                     for act_id in 0..task_data.activity_count {
@@ -507,7 +524,7 @@ impl TaskManager {
                                 "REPLACE INTO {comp_table} (charid, completedtime, taskid, activityid) VALUES ({}, {}, {}, {})",
                                 character_id, comp.completed_time, task_id, act_id
                             );
-                            let _ = query_affected(conn, &sql).await;
+                            out.push(sql);
                         }
                     }
                 }
@@ -515,7 +532,7 @@ impl TaskManager {
             cts.last_completed_task_loaded = cts.completed_tasks.len();
         }
 
-        Ok(())
+        out
     }
 
     pub fn build_task_description(

@@ -67,19 +67,29 @@ impl Server {
         let epp = c.epp.clone();
         let (exp_enabled, mail, ib) = (c.exp_enabled, c.mail_key_full.clone(), c.illusion_block);
         let db = self.db.clone();
-        if let Some(c) = self.cl(id) {
-            c.buffs.save(&db, cid).await;
-            c.ptimers.store(&db, cid, unix_now() as u32).await;
-        }
+        self.queue_buff_save(id).await;
+        self.queue_ptimer_save(id).await;
         // the pet rows (character_pet_info, _buffs, _inventory)
         self.save_pet_info(id).await;
         if self.rules.b("TaskSystem:EnableTaskSystem")
             && let Some(c) = self.entity.clients.get_mut(&id)
         {
-            let _ = self
+            let sqls = self
                 .tasks
-                .save_client_state(&self.db, cid, &mut c.tasks, true, false)
-                .await;
+                .client_state_sql(&self.db, cid, &mut c.tasks, true, false);
+            if !sqls.is_empty() {
+                let sqls = std::sync::Arc::new(sqls);
+                self.writer
+                    .submit(cid, move |db| {
+                        let sqls = sqls.clone();
+                        async move {
+                            for q in sqls.iter() {
+                                db.raw(q).await;
+                            }
+                        }
+                    })
+                    .await;
+            }
         }
         // Fixed vs C++: a table whose load failed is not saved (the C++ writes zeros over it).
         // The currency, binds and character row are queued together, in the C++ order.
@@ -109,6 +119,61 @@ impl Server {
         ok
     }
 
+    /// Buffs::save through the write-behind queue.
+    /// PTimerList::Store, queued behind the character's earlier saves (the persistent timers: AA
+    /// re-use and the like).
+    pub(crate) async fn queue_ptimer_save(&mut self, id: u16) {
+        let now = unix_now() as u32;
+        let Some(c) = self.cl(id) else { return };
+        let cid = c.character_id;
+        let (stale, rows) = c.ptimers.take_store(cid, now);
+        if stale.is_empty() && rows.is_empty() {
+            return;
+        }
+        let data = std::sync::Arc::new((stale, rows));
+        self.writer
+            .submit(cid, move |db| {
+                let data = data.clone();
+                async move {
+                    crate::ptimer::PTimers::write_store(&db, cid, data.0.clone(), data.1.clone())
+                        .await;
+                }
+            })
+            .await;
+    }
+
+    pub(crate) async fn queue_buff_save(&mut self, id: u16) {
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let Some(c) = self.cl(id) else { return };
+        let cid = c.character_id;
+        let Some(rows) = c.buffs.take_save_rows(cid) else {
+            return;
+        };
+        let rows = std::sync::Arc::new(rows);
+        self.writer
+            .submit(cid, move |db| {
+                let rows = rows.clone();
+                async move {
+                    let r: crate::db::R<()> = async {
+                        let mut conn = db.conn().await?;
+                        let mut tx = conn
+                            .start_transaction(mysql_async::TxOpts::default())
+                            .await?;
+                        let repo = db.repo::<CharacterBuffs>();
+                        repo.delete_where(&mut tx, &format!("character_id = {cid}"))
+                            .await?;
+                        if !rows.is_empty() {
+                            repo.replace_many(&mut tx, &rows).await?;
+                        }
+                        tx.commit().await
+                    }
+                    .await;
+                    crate::db::ok(r, "SaveBuffs");
+                }
+            })
+            .await;
+    }
+
     /// Client::SaveCharacterData (DoZoneSuccess): only the character_data row.
     pub async fn client_save_character_data(&mut self, id: u16) {
         let Some(c) = self.cl(id) else { return };
@@ -119,9 +184,7 @@ impl Server {
         let (cid, aid, pp, epp) = (c.character_id, c.account_id, c.pp.clone(), c.epp.clone());
         let (exp_enabled, mail, ib) = (c.exp_enabled, c.mail_key_full.clone(), c.illusion_block);
         let db = self.db.clone();
-        if let Some(c) = self.cl(id) {
-            c.buffs.save(&db, cid).await;
-        }
+        self.queue_buff_save(id).await;
         let (pp, epp, mail) = (
             std::sync::Arc::new(pp),
             std::sync::Arc::new(epp),

@@ -1717,83 +1717,88 @@ impl Server {
             return;
         }
         let saved = self.pet_to_save(owner);
-        let db = self.db.clone();
-        let r: crate::db::R<()> = async {
-            let mut conn = db.conn().await?;
-            let mut tx = conn
-                .start_transaction(mysql_async::TxOpts::default())
-                .await?;
-            let filter = format!("`char_id` = {cid} AND `pet` = 0");
-            db.repo::<CharacterPetInfo>()
-                .delete_where(&mut tx, &filter)
-                .await?;
-            db.repo::<CharacterPetBuffs>()
-                .delete_where(&mut tx, &filter)
-                .await?;
-            db.repo::<CharacterPetInventory>()
-                .delete_where(&mut tx, &filter)
-                .await?;
-            if let Some(p) = saved {
-                let mut info = db.repo::<CharacterPetInfo>().new_entity();
-                info.char_id = cid as i32;
-                info.pet = 0;
-                info.petname = p.name.clone();
-                info.petpower = i32::from(p.power);
-                info.spell_id = i32::from(p.spell_id);
-                info.hp = p.hp as i32;
-                info.mana = p.mana as i32;
-                info.size = p.size;
-                info.taunting = i8::from(p.taunting);
-                db.repo::<CharacterPetInfo>()
-                    .insert_many(&mut tx, &[info])
-                    .await?;
-                let buffs: Vec<_> = p
-                    .buffs
-                    .iter()
-                    .map(|&(slot, spell, level, tics, counters, imod)| {
-                        let mut b = db.repo::<CharacterPetBuffs>().new_entity();
-                        b.char_id = cid as i32;
-                        b.pet = 0;
-                        b.slot = i32::from(slot);
-                        b.spell_id = i32::from(spell);
-                        b.caster_level = level as i8;
-                        b.ticsremaining = tics;
-                        b.counters = counters;
-                        b.instrument_mod = imod;
-                        b
-                    })
-                    .collect();
-                if !buffs.is_empty() {
-                    db.repo::<CharacterPetBuffs>()
-                        .insert_many(&mut tx, &buffs)
-                        .await?;
+        let saved = std::sync::Arc::new(saved);
+        self.writer
+            .submit(cid, move |db| {
+                let saved = (*saved).clone();
+                async move {
+                    let r: crate::db::R<()> = async {
+                        let mut conn = db.conn().await?;
+                        let mut tx = conn
+                            .start_transaction(mysql_async::TxOpts::default())
+                            .await?;
+                        let filter = format!("`char_id` = {cid} AND `pet` = 0");
+                        db.repo::<CharacterPetInfo>()
+                            .delete_where(&mut tx, &filter)
+                            .await?;
+                        db.repo::<CharacterPetBuffs>()
+                            .delete_where(&mut tx, &filter)
+                            .await?;
+                        db.repo::<CharacterPetInventory>()
+                            .delete_where(&mut tx, &filter)
+                            .await?;
+                        if let Some(p) = saved {
+                            let mut info = db.repo::<CharacterPetInfo>().new_entity();
+                            info.char_id = cid as i32;
+                            info.pet = 0;
+                            info.petname = p.name.clone();
+                            info.petpower = i32::from(p.power);
+                            info.spell_id = i32::from(p.spell_id);
+                            info.hp = p.hp as i32;
+                            info.mana = p.mana as i32;
+                            info.size = p.size;
+                            info.taunting = i8::from(p.taunting);
+                            db.repo::<CharacterPetInfo>()
+                                .insert_many(&mut tx, &[info])
+                                .await?;
+                            let buffs: Vec<_> = p
+                                .buffs
+                                .iter()
+                                .map(|&(slot, spell, level, tics, counters, imod)| {
+                                    let mut b = db.repo::<CharacterPetBuffs>().new_entity();
+                                    b.char_id = cid as i32;
+                                    b.pet = 0;
+                                    b.slot = i32::from(slot);
+                                    b.spell_id = i32::from(spell);
+                                    b.caster_level = level as i8;
+                                    b.ticsremaining = tics;
+                                    b.counters = counters;
+                                    b.instrument_mod = imod;
+                                    b
+                                })
+                                .collect();
+                            if !buffs.is_empty() {
+                                db.repo::<CharacterPetBuffs>()
+                                    .insert_many(&mut tx, &buffs)
+                                    .await?;
+                            }
+                            let items: Vec<_> = p
+                                .items
+                                .iter()
+                                .map(|&(slot, item)| {
+                                    let mut i = db.repo::<CharacterPetInventory>().new_entity();
+                                    i.char_id = cid as i32;
+                                    i.pet = 0;
+                                    i.slot = i32::from(slot);
+                                    i.item_id = item as i32;
+                                    i
+                                })
+                                .collect();
+                            if !items.is_empty() {
+                                db.repo::<CharacterPetInventory>()
+                                    .insert_many(&mut tx, &items)
+                                    .await?;
+                            }
+                        }
+                        tx.commit().await
+                    }
+                    .await;
+                    if db.pool.is_some() {
+                        crate::db::ok(r, "SavePetInfo");
+                    }
                 }
-                let items: Vec<_> = p
-                    .items
-                    .iter()
-                    .map(|&(slot, item)| {
-                        let mut i = db.repo::<CharacterPetInventory>().new_entity();
-                        i.char_id = cid as i32;
-                        i.pet = 0;
-                        i.slot = i32::from(slot);
-                        i.item_id = item as i32;
-                        i
-                    })
-                    .collect();
-                if !items.is_empty() {
-                    db.repo::<CharacterPetInventory>()
-                        .insert_many(&mut tx, &items)
-                        .await?;
-                }
-            }
-            tx.commit().await
-        }
-        .await;
-        if let Err(e) = r
-            && db.pool.is_some()
-        {
-            crate::log!(Error, "SavePetInfo: {e}");
-        }
+            })
+            .await;
     }
 
     /// ZoneDatabase::LoadPetInfo for the current pet.

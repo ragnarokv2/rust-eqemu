@@ -144,6 +144,13 @@ impl PTimers {
     /// PTimerList::Store: every timer that has not expired is written (REPLACE), the cleared ones
     /// are deleted
     pub async fn store(&mut self, db: &Db, char_id: u32, now: u32) {
+        let (stale, rows) = self.take_store(char_id, now);
+        Self::write_store(db, char_id, stale, rows).await;
+    }
+
+    /// The synchronous half of `store`: the rows to write and the types to delete (the
+    /// write-behind queue runs `write_store` later).
+    pub fn take_store(&mut self, char_id: u32, now: u32) -> (Vec<u32>, Vec<Timers>) {
         let mut stale = std::mem::take(&mut self.clears);
         let mut rows = vec![];
         for (&ty, t) in &self.list {
@@ -162,6 +169,11 @@ impl PTimers {
                 });
             }
         }
+        (stale, rows)
+    }
+
+    /// The database half of `store`.
+    pub async fn write_store(db: &Db, char_id: u32, stale: Vec<u32>, rows: Vec<Timers>) {
         let Ok(mut c) = db.conn().await else { return };
         let repo = db.repo::<Timers>();
         for ty in stale {

@@ -395,6 +395,13 @@ impl Server {
                     LinkEvent::Disconnected => {}
                 }
             }
+            "logout" => {
+                if let LinkEvent::Message(_, d) = e
+                    && let Ok(b) = <[u8; 2]>::try_from(d.as_slice())
+                {
+                    self.logout_reply(u16::from_le_bytes(b));
+                }
+            }
             _ => {
                 self.qs.on_event(&e);
                 match e {

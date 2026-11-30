@@ -1,0 +1,1211 @@
+#![allow(clippy::collapsible_if, clippy::manual_range_contains)]
+//! Player groups (zone/groups.cpp, client_packet.cpp group handlers, world/zone servertalk, exp.cpp):
+//! invite, accept (follow), decline (cancel invite), disband, leave, group chat (/gsay),
+//! group XP split on kill, and group HP updates.
+
+use std::collections::HashMap;
+
+use eq_db_repos::escape;
+use eq_db_repos::tables::group_id::GroupId;
+use eq_db_repos::tables::group_leaders::GroupLeaders;
+use eq_formulas::exp::con;
+use eq_formulas::{Formulas, Vanilla};
+use eq_rof2::EmuOp;
+use eq_rof2::ops::*;
+use eq_rof2::structs::emu::*;
+
+use crate::chat::CHAN_GROUP;
+use crate::pod::{self, Pod, cstr, strcpy, to_vec};
+use crate::servertalk::*;
+use crate::structs::emu::SpawnHPUpdate_Struct;
+use crate::worldserver::chat;
+use crate::{Server, log};
+
+pub const MAX_GROUP_MEMBERS: usize = 6;
+
+pub const GROUP_ACT_JOIN: u32 = 0;
+pub const GROUP_ACT_LEAVE: u32 = 1;
+pub const GROUP_ACT_DISBAND: u32 = 6;
+pub const GROUP_ACT_UPDATE: u32 = 7;
+pub const GROUP_ACT_MAKE_LEADER: u32 = 8;
+pub const GROUP_ACT_INVITE_INITIAL: u32 = 9;
+pub const GROUP_ACT_AA_UPDATE: u32 = 10;
+
+unsafe impl Pod for GroupGeneric_Struct {}
+unsafe impl Pod for GroupJoin_Struct {}
+unsafe impl Pod for GroupCancel_Struct {}
+unsafe impl Pod for GroupUpdate2_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct GroupLeaderChange_Struct {
+    pub unknown000: [i8; 64],
+    pub leader_name: [i8; 64],
+    pub unknown128: [i8; 20],
+}
+const _: () = {
+    assert!(core::mem::size_of::<GroupLeaderChange_Struct>() == 148);
+};
+unsafe impl Pod for GroupLeaderChange_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerGroupIDReply_Struct {
+    pub start: u32,
+    pub end: u32,
+}
+unsafe impl Pod for ServerGroupIDReply_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerGroupLeave_Struct {
+    pub zoneid: u32,
+    pub instance_id: u16,
+    pub gid: u32,
+    pub member_name: [i8; 64],
+}
+unsafe impl Pod for ServerGroupLeave_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerGroupJoin_Struct {
+    pub zoneid: u32,
+    pub instance_id: u16,
+    pub gid: u32,
+    pub member_name: [i8; 64],
+}
+unsafe impl Pod for ServerGroupJoin_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerForceGroupUpdate_Struct {
+    pub orig_zone_id: u32,
+    pub instance_id: u16,
+    pub gid: u32,
+}
+unsafe impl Pod for ServerForceGroupUpdate_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerDisbandGroup_Struct {
+    pub zoneid: u32,
+    pub instance_id: u16,
+    pub groupid: u32,
+}
+unsafe impl Pod for ServerDisbandGroup_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerGroupInvite_Struct {
+    pub invitee_name: [i8; 64],
+    pub inviter_name: [i8; 64],
+}
+unsafe impl Pod for ServerGroupInvite_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerGroupFollow_Struct {
+    pub character_id: u32,
+    pub gf: GroupGeneric_Struct,
+}
+unsafe impl Pod for ServerGroupFollow_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerGroupFollowAck_Struct {
+    pub name: [i8; 64],
+}
+unsafe impl Pod for ServerGroupFollowAck_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerGroupChannelMessage_Struct {
+    pub zoneid: u32,
+    pub instanceid: u16,
+    pub groupid: u32,
+    pub from: [i8; 64],
+}
+unsafe impl Pod for ServerGroupChannelMessage_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct MobManaUpdate_Struct {
+    pub spawn_id: u16,
+    pub mana: u8,
+}
+unsafe impl Pod for MobManaUpdate_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct MobEnduranceUpdate_Struct {
+    pub spawn_id: u16,
+    pub endurance: u8,
+}
+unsafe impl Pod for MobEnduranceUpdate_Struct {}
+
+const _: () = {
+    assert!(core::mem::size_of::<ServerGroupIDReply_Struct>() == 8);
+    assert!(core::mem::size_of::<ServerGroupLeave_Struct>() == 74);
+    assert!(core::mem::size_of::<ServerGroupJoin_Struct>() == 74);
+    assert!(core::mem::size_of::<ServerForceGroupUpdate_Struct>() == 10);
+    assert!(core::mem::size_of::<ServerDisbandGroup_Struct>() == 10);
+    assert!(core::mem::size_of::<ServerGroupInvite_Struct>() == 128);
+    assert!(core::mem::size_of::<ServerGroupFollow_Struct>() == 132);
+    assert!(core::mem::size_of::<ServerGroupFollowAck_Struct>() == 64);
+    assert!(core::mem::size_of::<ServerGroupChannelMessage_Struct>() == 74);
+    assert!(core::mem::size_of::<MobManaUpdate_Struct>() == 3);
+    assert!(core::mem::size_of::<MobEnduranceUpdate_Struct>() == 3);
+};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GroupMember {
+    pub name: String,
+    pub character_id: u32,
+    pub is_merc: bool,
+    pub roles: u8,
+}
+
+#[derive(Clone, Debug)]
+pub struct Group {
+    pub id: u32,
+    pub leader_name: String,
+    pub members: Vec<GroupMember>,
+}
+
+impl Group {
+    pub fn new(id: u32, leader_name: String) -> Self {
+        Self {
+            id,
+            leader_name,
+            members: Vec::new(),
+        }
+    }
+
+    pub fn count(&self) -> usize {
+        self.members.len()
+    }
+
+    pub fn is_leader(&self, name: &str) -> bool {
+        self.leader_name.eq_ignore_ascii_case(name)
+    }
+
+    pub fn has_member(&self, name: &str) -> bool {
+        self.members
+            .iter()
+            .any(|m| m.name.eq_ignore_ascii_case(name))
+    }
+
+    pub fn add_member(&mut self, name: String, character_id: u32, is_merc: bool) -> bool {
+        if self.members.len() >= MAX_GROUP_MEMBERS || self.has_member(&name) {
+            return false;
+        }
+        self.members.push(GroupMember {
+            name,
+            character_id,
+            is_merc,
+            roles: 0,
+        });
+        true
+    }
+
+    pub fn remove_member(&mut self, name: &str) -> Option<GroupMember> {
+        if let Some(pos) = self
+            .members
+            .iter()
+            .position(|m| m.name.eq_ignore_ascii_case(name))
+        {
+            Some(self.members.remove(pos))
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct GroupManager {
+    pub groups: HashMap<u32, Group>,
+    pub cur_groupid: u32,
+    pub last_groupid: u32,
+}
+
+impl GroupManager {
+    pub fn next_group_id(&mut self, world: &mut crate::servertalk::Link) -> u32 {
+        if self.cur_groupid == 0 || self.cur_groupid >= self.last_groupid {
+            world.send(OP_GROUP_ID_REQ, &[]);
+            if self.cur_groupid == 0 {
+                self.cur_groupid = 1;
+                self.last_groupid = 1000;
+            }
+        }
+        if self.cur_groupid > self.last_groupid.saturating_sub(995) {
+            world.send(OP_GROUP_ID_REQ, &[]);
+        }
+        let id = self.cur_groupid;
+        self.cur_groupid += 1;
+        id
+    }
+
+    pub fn get_group(&self, id: u32) -> Option<&Group> {
+        self.groups.get(&id)
+    }
+
+    pub fn get_group_mut(&mut self, id: u32) -> Option<&mut Group> {
+        self.groups.get_mut(&id)
+    }
+
+    pub fn get_group_by_client_name(&self, name: &str) -> Option<&Group> {
+        self.groups.values().find(|g| g.has_member(name))
+    }
+
+    pub fn get_group_by_client_name_mut(&mut self, name: &str) -> Option<&mut Group> {
+        self.groups.values_mut().find(|g| g.has_member(name))
+    }
+
+    pub fn get_group_by_char_id(&self, char_id: u32) -> Option<&Group> {
+        self.groups
+            .values()
+            .find(|g| g.members.iter().any(|m| m.character_id == char_id))
+    }
+
+    pub fn remove_group(&mut self, id: u32) -> Option<Group> {
+        self.groups.remove(&id)
+    }
+}
+
+pub fn send_group_update_packet(client: &mut crate::client::Client, group: &Group) {
+    let mut gu: GroupUpdate2_Struct = pod::zeroed();
+    gu.action = GROUP_ACT_UPDATE;
+    strcpy(&mut gu.yourname, &client.name);
+    strcpy(&mut gu.leadersname, group.leader_name.as_bytes());
+    let mut idx = 0;
+    for m in &group.members {
+        if !m
+            .name
+            .eq_ignore_ascii_case(&String::from_utf8_lossy(&client.name))
+            && idx < 5
+        {
+            strcpy(&mut gu.membername[idx], m.name.as_bytes());
+            idx += 1;
+        }
+    }
+    client.queue(OP_GroupUpdate, to_vec(&gu));
+}
+
+pub fn send_group_join_packet(client: &mut crate::client::Client, member_name: &str) {
+    let mut gj: GroupJoin_Struct = pod::zeroed();
+    gj.action = GROUP_ACT_JOIN;
+    strcpy(&mut gj.yourname, &client.name);
+    strcpy(&mut gj.membername, member_name.as_bytes());
+    client.queue(OP_GroupUpdate, to_vec(&gj));
+}
+
+pub fn send_group_leave_packet(client: &mut crate::client::Client, member_name: &str) {
+    let mut gj: GroupJoin_Struct = pod::zeroed();
+    gj.action = GROUP_ACT_LEAVE;
+    strcpy(&mut gj.yourname, &client.name);
+    strcpy(&mut gj.membername, member_name.as_bytes());
+    client.queue(OP_GroupUpdate, to_vec(&gj));
+}
+
+pub fn send_group_disband_packet(client: &mut crate::client::Client) {
+    let mut gj: GroupJoin_Struct = pod::zeroed();
+    gj.action = GROUP_ACT_DISBAND;
+    strcpy(&mut gj.yourname, &client.name);
+    strcpy(&mut gj.membername, &client.name);
+    client.queue(OP_GroupUpdate, to_vec(&gj));
+}
+
+pub fn send_group_leader_change(client: &mut crate::client::Client, leader_name: &str) {
+    let mut gl: GroupLeaderChange_Struct = pod::zeroed();
+    strcpy(&mut gl.leader_name, leader_name.as_bytes());
+    client.queue(OP_GroupLeaderChange, to_vec(&gl));
+}
+
+pub fn send_group_acknowledge(client: &mut crate::client::Client) {
+    client.queue(OP_GroupAcknowledge, vec![0u8; 4]);
+}
+
+// Database operations
+async fn db_add_member(db: &crate::db::Db, gid: u32, name: &str, char_id: u32) {
+    if let Some(pool) = &db.pool {
+        if let Ok(mut conn) = pool.get_conn().await {
+            let row = GroupId {
+                group_id: gid,
+                name: name.to_string(),
+                character_id: char_id,
+                bot_id: 0,
+                merc_id: 0,
+            };
+            let _ = db.repo::<GroupId>().replace_one(&mut conn, &row).await;
+        }
+    }
+}
+
+async fn db_remove_member(db: &crate::db::Db, char_id: u32) {
+    if let Some(pool) = &db.pool {
+        if let Ok(mut conn) = pool.get_conn().await {
+            let _ = db
+                .repo::<GroupId>()
+                .delete_where(&mut conn, &format!("character_id = {char_id}"))
+                .await;
+        }
+    }
+}
+
+async fn db_clear_group(db: &crate::db::Db, gid: u32) {
+    if let Some(pool) = &db.pool {
+        if let Ok(mut conn) = pool.get_conn().await {
+            let _ = db
+                .repo::<GroupId>()
+                .delete_where(&mut conn, &format!("group_id = {gid}"))
+                .await;
+            let _ = db
+                .repo::<GroupLeaders>()
+                .delete_where(&mut conn, &format!("gid = {gid}"))
+                .await;
+        }
+    }
+}
+
+async fn db_set_leader(db: &crate::db::Db, gid: u32, leader_name: &str) {
+    if let Some(pool) = &db.pool {
+        if let Ok(mut conn) = pool.get_conn().await {
+            let row = GroupLeaders {
+                gid: gid as i32,
+                leadername: leader_name.to_string(),
+                ..Default::default()
+            };
+            let _ = db.repo::<GroupLeaders>().replace_one(&mut conn, &row).await;
+        }
+    }
+}
+
+pub async fn db_get_client_group_id(db: &crate::db::Db, name: &str) -> u32 {
+    if let Some(pool) = &db.pool {
+        if let Ok(mut conn) = pool.get_conn().await {
+            let esc = escape(name);
+            if let Ok(rows) = db
+                .repo::<GroupId>()
+                .get_where(&mut conn, &format!("name = '{esc}' LIMIT 1"))
+                .await
+            {
+                if let Some(row) = rows.first() {
+                    return row.group_id;
+                }
+            }
+        }
+    }
+    0
+}
+
+pub async fn db_load_members(db: &crate::db::Db, gid: u32) -> Vec<GroupId> {
+    if let Some(pool) = &db.pool {
+        if let Ok(mut conn) = pool.get_conn().await {
+            if let Ok(rows) = db
+                .repo::<GroupId>()
+                .get_where(&mut conn, &format!("group_id = {gid}"))
+                .await
+            {
+                return rows;
+            }
+        }
+    }
+    vec![]
+}
+
+pub async fn db_get_leader(db: &crate::db::Db, gid: u32) -> Option<String> {
+    if let Some(pool) = &db.pool {
+        if let Ok(mut conn) = pool.get_conn().await {
+            if let Ok(rows) = db
+                .repo::<GroupLeaders>()
+                .get_where(&mut conn, &format!("gid = {gid} LIMIT 1"))
+                .await
+            {
+                if let Some(row) = rows.first() {
+                    return Some(row.leadername.clone());
+                }
+            }
+        }
+    }
+    None
+}
+
+impl Server {
+    pub fn client_max_hp(&self, id: u16) -> i32 {
+        if let Some(c) = self.entity.clients.get(&id) {
+            let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+            let hp =
+                eq_formulas::Vanilla.calc_max_hp(&m, &self.rules.formula, &self.combat_data.base);
+            (hp.max - m.itembonuses.hp).max(1) as i32
+        } else {
+            100
+        }
+    }
+
+    pub fn send_group_hp_update(&mut self, source_id: u16, cur_hp: u32, max_hp: i32) {
+        let source_name = self.name_of(source_id);
+        if let Some(gid) = self
+            .groups
+            .get_group_by_client_name(&source_name)
+            .map(|g| g.id)
+        {
+            let other_ids: Vec<u16> = if let Some(group) = self.groups.get_group(gid) {
+                group
+                    .members
+                    .iter()
+                    .filter(|m| !m.name.eq_ignore_ascii_case(&source_name))
+                    .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                    .collect()
+            } else {
+                vec![]
+            };
+            let packet = SpawnHPUpdate_Struct {
+                cur_hp,
+                max_hp,
+                spawn_id: source_id as i16,
+            };
+            let bytes = to_vec(&packet);
+            for other_id in other_ids {
+                if let Some(other) = self.cl(other_id) {
+                    other.queue(OP_HPUpdate, bytes.clone());
+                }
+            }
+        }
+    }
+
+    pub fn send_hp_mana_end_packets_to(&mut self, target_id: u16, gid: u32) {
+        let Some(group) = self.groups.get_group(gid).cloned() else {
+            return;
+        };
+        let target_name = self.name_of(target_id);
+        let target_cur_hp = self
+            .cl(target_id)
+            .and_then(|c| c.combat.hp)
+            .unwrap_or_else(|| self.client_max_hp(target_id) as i64);
+        let target_max_hp = self.client_max_hp(target_id);
+
+        for m in &group.members {
+            if !m.name.eq_ignore_ascii_case(&target_name) {
+                if let Some(other_id) = self.entity.by_name(m.name.as_bytes()) {
+                    let other_cur_hp = self
+                        .cl(other_id)
+                        .and_then(|c| c.combat.hp)
+                        .unwrap_or_else(|| self.client_max_hp(other_id) as i64);
+                    let other_max_hp = self.client_max_hp(other_id);
+
+                    // Send other's HP to target
+                    let other_pkt = SpawnHPUpdate_Struct {
+                        cur_hp: other_cur_hp as u32,
+                        max_hp: other_max_hp,
+                        spawn_id: other_id as i16,
+                    };
+                    if let Some(target) = self.cl(target_id) {
+                        target.queue(OP_HPUpdate, to_vec(&other_pkt));
+                    }
+
+                    // Send target's HP to other
+                    let target_pkt = SpawnHPUpdate_Struct {
+                        cur_hp: target_cur_hp as u32,
+                        max_hp: target_max_hp,
+                        spawn_id: target_id as i16,
+                    };
+                    if let Some(other) = self.cl(other_id) {
+                        other.queue(OP_HPUpdate, to_vec(&target_pkt));
+                    }
+                }
+            }
+        }
+    }
+
+    pub async fn handle_group_invite(&mut self, id: u16, _op: EmuOp, d: &[u8]) {
+        let Some(gg) = pod::read::<GroupGeneric_Struct>(d) else {
+            return;
+        };
+        let invitee_name = String::from_utf8_lossy(&cstr(&gg.name1)).to_string();
+        let sender_name = self.name_of(id);
+        if invitee_name.is_empty() {
+            return;
+        }
+        if invitee_name.eq_ignore_ascii_case(&sender_name) {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::DEFAULT_TEXT, "You cannot invite yourself to a group.");
+            }
+            return;
+        }
+        if let Some(invitee_id) = self.entity.by_name(invitee_name.as_bytes()) {
+            if self
+                .groups
+                .get_group_by_client_name(&invitee_name)
+                .is_some()
+            {
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        chat::DEFAULT_TEXT,
+                        &format!("{invitee_name} is already in a group or raid."),
+                    );
+                }
+                return;
+            }
+            let mut invite_pkt: GroupGeneric_Struct = pod::zeroed();
+            strcpy(&mut invite_pkt.name1, invitee_name.as_bytes());
+            strcpy(&mut invite_pkt.name2, sender_name.as_bytes());
+            if let Some(invitee) = self.cl(invitee_id) {
+                invitee.queue(OP_GroupInvite, to_vec(&invite_pkt));
+            }
+        } else {
+            // Cross-zone invite
+            let mut sgi: ServerGroupInvite_Struct = pod::zeroed();
+            strcpy(&mut sgi.invitee_name, invitee_name.as_bytes());
+            strcpy(&mut sgi.inviter_name, sender_name.as_bytes());
+            self.world.send(OP_SERVER_GROUP_INVITE, pod::bytes(&sgi));
+        }
+    }
+
+    pub async fn handle_group_follow(&mut self, id: u16, d: &[u8]) {
+        let Some(gg) = pod::read::<GroupGeneric_Struct>(d) else {
+            return;
+        };
+        let inviter_name = String::from_utf8_lossy(&cstr(&gg.name1)).to_string();
+        let invitee_name = self.name_of(id);
+        let invitee_char_id = self.cl(id).map_or(0, |c| c.character_id);
+        if inviter_name.is_empty() || invitee_name.is_empty() {
+            return;
+        }
+        if let Some(inviter_id) = self.entity.by_name(inviter_name.as_bytes()) {
+            let inviter_char_id = self.cl(inviter_id).map_or(0, |c| c.character_id);
+            let gid = if let Some(g) = self.groups.get_group_by_client_name(&inviter_name) {
+                g.id
+            } else {
+                let new_id = self.groups.next_group_id(&mut self.world);
+                let mut g = Group::new(new_id, inviter_name.clone());
+                g.add_member(inviter_name.clone(), inviter_char_id, false);
+                self.groups.groups.insert(new_id, g);
+                db_add_member(&self.db, new_id, &inviter_name, inviter_char_id).await;
+                db_set_leader(&self.db, new_id, &inviter_name).await;
+                if let Some(inviter) = self.cl(inviter_id) {
+                    send_group_leader_change(inviter, &inviter_name);
+                    send_group_acknowledge(inviter);
+                }
+                new_id
+            };
+            if let Some(group) = self.groups.get_group_mut(gid) {
+                if !group.add_member(invitee_name.clone(), invitee_char_id, false) {
+                    return;
+                }
+            }
+            db_add_member(&self.db, gid, &invitee_name, invitee_char_id).await;
+
+            // Notify inviter
+            if let Some(inviter) = self.cl(inviter_id) {
+                let mut gf: GroupGeneric_Struct = pod::zeroed();
+                strcpy(&mut gf.name1, inviter_name.as_bytes());
+                strcpy(&mut gf.name2, invitee_name.as_bytes());
+                inviter.queue(OP_GroupFollow, to_vec(&gf));
+            }
+            // Acknowledge to invitee
+            if let Some(invitee) = self.cl(id) {
+                send_group_acknowledge(invitee);
+            }
+            // Send group updates to all members
+            if let Some(group) = self.groups.get_group(gid).cloned() {
+                for m in &group.members {
+                    if let Some(mid) = self.entity.by_name(m.name.as_bytes()) {
+                        if let Some(c) = self.cl(mid) {
+                            send_group_update_packet(c, &group);
+                        }
+                    }
+                }
+            }
+            // Send HP updates
+            self.send_hp_mana_end_packets_to(id, gid);
+            // Inform world about the join
+            let (zid, inst) = self
+                .zone
+                .as_ref()
+                .map_or((0, 0), |z| (z.zone_id, z.instance_id as u16));
+            let mut sj: ServerGroupJoin_Struct = pod::zeroed();
+            sj.zoneid = zid;
+            sj.instance_id = inst;
+            sj.gid = gid;
+            strcpy(&mut sj.member_name, invitee_name.as_bytes());
+            self.world.send(OP_GROUP_JOIN, pod::bytes(&sj));
+        } else {
+            // Cross-zone follow
+            let mut sgf: ServerGroupFollow_Struct = pod::zeroed();
+            sgf.character_id = invitee_char_id;
+            strcpy(&mut sgf.gf.name1, inviter_name.as_bytes());
+            strcpy(&mut sgf.gf.name2, invitee_name.as_bytes());
+            self.world.send(OP_SERVER_GROUP_FOLLOW, pod::bytes(&sgf));
+        }
+    }
+
+    pub async fn handle_group_cancel_invite(&mut self, _id: u16, d: &[u8]) {
+        let Some(gc) = pod::read::<GroupCancel_Struct>(d) else {
+            return;
+        };
+        let inviter_name = cstr(&gc.name1);
+        if let Some(inviter_id) = self.entity.by_name(&inviter_name) {
+            if let Some(inviter) = self.cl(inviter_id) {
+                inviter.queue(OP_GroupCancelInvite, to_vec(&gc));
+            }
+        } else {
+            self.world
+                .send(OP_SERVER_GROUP_CANCEL_INVITE, pod::bytes(&gc));
+        }
+    }
+
+    pub async fn handle_group_disband(&mut self, id: u16, _d: &[u8]) {
+        let client_name = self.name_of(id);
+        let Some(gid) = self
+            .groups
+            .get_group_by_client_name(&client_name)
+            .map(|g| g.id)
+        else {
+            return;
+        };
+        let Some(group) = self.groups.get_group(gid).cloned() else {
+            return;
+        };
+        let is_leader = group.is_leader(&client_name);
+        let member_count = group.count();
+        let target_id = self.cl(id).and_then(|c| c.combat.target);
+        let target_name = target_id.map(|tid| self.name_of(tid));
+
+        if member_count < 3
+            || (is_leader
+                && (target_name.is_none() || target_name.as_deref() == Some(&client_name)))
+        {
+            self.disband_group(gid, true).await;
+        } else {
+            let member_to_remove = match (is_leader, target_name) {
+                (true, Some(tn)) => tn,
+                _ => client_name,
+            };
+            self.remove_group_member(gid, &member_to_remove).await;
+        }
+    }
+
+    pub async fn handle_group_update(&mut self, id: u16, d: &[u8]) {
+        if d.len() < 4 {
+            return;
+        }
+        let action = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+        if action == GROUP_ACT_MAKE_LEADER && d.len() >= 68 {
+            let client_name = self.name_of(id);
+            let Some(gid) = self
+                .groups
+                .get_group_by_client_name(&client_name)
+                .map(|g| g.id)
+            else {
+                return;
+            };
+            let group = self.groups.get_group(gid).cloned().unwrap();
+            if !group.is_leader(&client_name) {
+                return;
+            }
+            // Membername begins at offset 4
+            let new_leader_bytes = &d[4..68.min(d.len())];
+            let new_leader = String::from_utf8_lossy(&cstr(
+                &pod::read::<[i8; 64]>(new_leader_bytes).unwrap_or([0; 64]),
+            ))
+            .to_string();
+            if group.has_member(&new_leader) {
+                if let Some(g) = self.groups.get_group_mut(gid) {
+                    g.leader_name = new_leader.clone();
+                }
+                db_set_leader(&self.db, gid, &new_leader).await;
+                for m in &group.members {
+                    if let Some(mid) = self.entity.by_name(m.name.as_bytes()) {
+                        if let Some(c) = self.cl(mid) {
+                            send_group_leader_change(c, &new_leader);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pub async fn disband_group(&mut self, gid: u32, send_world: bool) {
+        let Some(group) = self.groups.remove_group(gid) else {
+            return;
+        };
+        for m in &group.members {
+            if let Some(mid) = self.entity.by_name(m.name.as_bytes()) {
+                if let Some(c) = self.cl(mid) {
+                    send_group_disband_packet(c);
+                }
+            }
+        }
+        if send_world {
+            let (zid, inst) = self
+                .zone
+                .as_ref()
+                .map_or((0, 0), |z| (z.zone_id, z.instance_id as u16));
+            let sd = ServerDisbandGroup_Struct {
+                zoneid: zid,
+                instance_id: inst,
+                groupid: gid,
+            };
+            self.world.send(OP_DISBAND_GROUP, pod::bytes(&sd));
+            db_clear_group(&self.db, gid).await;
+        }
+    }
+
+    pub async fn remove_group_member(&mut self, gid: u32, member_name: &str) {
+        let (char_id, remaining_members, new_leader, should_disband) = {
+            let Some(group) = self.groups.get_group_mut(gid) else {
+                return;
+            };
+            let Some(removed) = group.remove_member(member_name) else {
+                return;
+            };
+            let char_id = removed.character_id;
+            let mut new_leader = None;
+            if group.is_leader(member_name) {
+                if let Some(leader) = group.members.first().map(|m| m.name.clone()) {
+                    group.leader_name = leader.clone();
+                    new_leader = Some(leader);
+                }
+            }
+            let remaining: Vec<String> = group.members.iter().map(|m| m.name.clone()).collect();
+            let should_disband = group.count() < 2;
+            (char_id, remaining, new_leader, should_disband)
+        };
+
+        // Send leave packet to removed member
+        if let Some(mid) = self.entity.by_name(member_name.as_bytes()) {
+            if let Some(c) = self.cl(mid) {
+                send_group_leave_packet(c, member_name);
+            }
+        }
+
+        if let Some(leader) = &new_leader {
+            db_set_leader(&self.db, gid, leader).await;
+            for m in &remaining_members {
+                if let Some(mid) = self.entity.by_name(m.as_bytes()) {
+                    if let Some(c) = self.cl(mid) {
+                        send_group_leader_change(c, leader);
+                    }
+                }
+            }
+        }
+
+        // Send leave packet to remaining members
+        for m in &remaining_members {
+            if let Some(mid) = self.entity.by_name(m.as_bytes()) {
+                if let Some(c) = self.cl(mid) {
+                    send_group_leave_packet(c, member_name);
+                }
+            }
+        }
+
+        // Send to world
+        let (zid, inst) = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id as u16));
+        let mut sl: ServerGroupLeave_Struct = pod::zeroed();
+        sl.zoneid = zid;
+        sl.instance_id = inst;
+        sl.gid = gid;
+        strcpy(&mut sl.member_name, member_name.as_bytes());
+        self.world.send(OP_GROUP_LEAVE, pod::bytes(&sl));
+
+        db_remove_member(&self.db, char_id).await;
+
+        if should_disband {
+            self.disband_group(gid, true).await;
+        }
+    }
+
+    pub async fn client_leave_group(&mut self, id: u16) {
+        let client_name = self.name_of(id);
+        if let Some(gid) = self
+            .groups
+            .get_group_by_client_name(&client_name)
+            .map(|g| g.id)
+        {
+            let Some(group) = self.groups.get_group(gid).cloned() else {
+                return;
+            };
+            if group.count() < 3 || group.is_leader(&client_name) {
+                self.disband_group(gid, true).await;
+            } else {
+                self.remove_group_member(gid, &client_name).await;
+            }
+        }
+    }
+
+    pub async fn client_connect_group(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        let name = String::from_utf8_lossy(&c.name).to_string();
+        let gid = db_get_client_group_id(&self.db, &name).await;
+        if gid == 0 {
+            return;
+        }
+        let rows = db_load_members(&self.db, gid).await;
+        if rows.is_empty() {
+            return;
+        }
+        let leader_name = db_get_leader(&self.db, gid).await.unwrap_or_default();
+        let group = self
+            .groups
+            .groups
+            .entry(gid)
+            .or_insert_with(|| Group::new(gid, leader_name.clone()));
+        if group.leader_name.is_empty() && !leader_name.is_empty() {
+            group.leader_name = leader_name;
+        }
+        for r in rows {
+            if !group.has_member(&r.name) {
+                group.add_member(r.name, r.character_id, r.merc_id != 0);
+            }
+        }
+        if let Some(group) = self.groups.get_group(gid).cloned() {
+            if let Some(c) = self.cl(id) {
+                send_group_update_packet(c, &group);
+            }
+            self.send_hp_mana_end_packets_to(id, gid);
+        }
+    }
+
+    pub fn send_group_chat(&mut self, id: u16, message: &[u8]) {
+        let sender_name = self.name_of(id);
+        let Some(gid) = self
+            .groups
+            .get_group_by_client_name(&sender_name)
+            .map(|g| g.id)
+        else {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::DEFAULT_TEXT, "You are not in a group.");
+            }
+            return;
+        };
+        let Some(group) = self.groups.get_group(gid).cloned() else {
+            return;
+        };
+        for m in &group.members {
+            if let Some(member_id) = self.entity.by_name(m.name.as_bytes()) {
+                if let Some(member) = self.cl(member_id) {
+                    member.channel_message_send(
+                        Some(sender_name.as_bytes()),
+                        Some(m.name.as_bytes()),
+                        CHAN_GROUP,
+                        0,
+                        100,
+                        message,
+                    );
+                }
+            }
+        }
+        let (zone_id, instance_id) = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id as u16));
+        let mut msg_packet: ServerGroupChannelMessage_Struct = pod::zeroed();
+        msg_packet.zoneid = zone_id;
+        msg_packet.instanceid = instance_id;
+        msg_packet.groupid = gid;
+        strcpy(&mut msg_packet.from, sender_name.as_bytes());
+        let mut data = to_vec(&msg_packet);
+        data.extend_from_slice(message);
+        data.push(0);
+        self.world.send(OP_OOZ_GROUP_MESSAGE, &data);
+    }
+
+    pub fn handle_remote_ooz_group_message(&mut self, d: &[u8]) {
+        if d.len() < core::mem::size_of::<ServerGroupChannelMessage_Struct>() {
+            return;
+        }
+        let Some(msg) = pod::read::<ServerGroupChannelMessage_Struct>(d) else {
+            return;
+        };
+        let from = String::from_utf8_lossy(&cstr(&msg.from)).to_string();
+        let message_bytes = &d[core::mem::size_of::<ServerGroupChannelMessage_Struct>()..];
+        let message = pod::cstr_u8(message_bytes);
+        if let Some(group) = self.groups.get_group(msg.groupid).cloned() {
+            for m in &group.members {
+                if let Some(member_id) = self.entity.by_name(m.name.as_bytes()) {
+                    if let Some(member) = self.cl(member_id) {
+                        member.channel_message_send(
+                            Some(from.as_bytes()),
+                            Some(m.name.as_bytes()),
+                            CHAN_GROUP,
+                            0,
+                            100,
+                            &message,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    pub async fn split_group_exp(&mut self, gid: u32, npc: &crate::npc::Npc, raw_exp: u64) {
+        let Some(group) = self.groups.get_group(gid) else {
+            return;
+        };
+        let member_count = group.count();
+        if member_count == 0 {
+            return;
+        }
+
+        let in_zone_ids: Vec<u16> = group
+            .members
+            .iter()
+            .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+            .collect();
+
+        if in_zone_ids.is_empty() {
+            return;
+        }
+
+        let mut highest_level: u8 = 1;
+        for &cid in &in_zone_ids {
+            if let Some(c) = self.cl(cid) {
+                highest_level = highest_level.max(c.level);
+            }
+        }
+
+        let mut group_modifier = 1.0f32;
+        if self.rules.b("Character:EnableGroupMemberEXPModifier") {
+            if member_count >= 2 && member_count <= 5 {
+                group_modifier = 1.0
+                    + self.rules.r("Character:GroupMemberEXPModifier") * (member_count - 1) as f32;
+            } else if member_count == 6 {
+                group_modifier = self.rules.r("Character:FullGroupEXPModifier");
+            }
+        }
+
+        let mut group_experience = raw_exp;
+        if member_count >= 2 && member_count <= 6 {
+            if self.rules.b("Character:EnableGroupEXPModifier") {
+                group_experience = group_experience.saturating_add(
+                    (raw_exp as f32 * group_modifier * self.rules.r("Character:GroupExpMultiplier"))
+                        as u64,
+                );
+            } else {
+                group_experience =
+                    group_experience.saturating_add((raw_exp as f32 * group_modifier) as u64);
+            }
+        }
+
+        let consider = Vanilla.level_con(&self.rules.formula, highest_level, npc.level);
+        if consider == con::GRAY {
+            return;
+        }
+
+        let Some(zone) = &self.zone else { return };
+        let z = eq_formulas::exp::ExpZone {
+            zone_exp_multiplier: zone.newzone_data.zone_exp_multiplier,
+            hotzone: zone.is_hotzone,
+            ..eq_formulas::exp::ExpZone::default()
+        };
+
+        let mut saved_ids = vec![];
+        for cid in in_zone_ids {
+            let Some(c) = self
+                .entity
+                .clients
+                .get_mut(&cid)
+                .filter(|c| c.exp_enabled && c.data_loaded)
+            else {
+                continue;
+            };
+            let diff = c.level as i32 - highest_level as i32;
+            let mut max_diff = -(c.level as i32 * 15 / 10 - c.level as i32);
+            if max_diff > -5 {
+                max_diff = -5;
+            }
+            if diff >= max_diff {
+                let tmp = (c.level as u64 + 3) * (c.level as u64 + 3) * 75 * 35 / 10;
+                let tmp2 = group_experience / member_count as u64;
+                let award = tmp.min(tmp2);
+                if crate::death::apply_exp(
+                    c,
+                    &self.combat_data,
+                    &self.rules,
+                    &z,
+                    award,
+                    consider as u8,
+                ) {
+                    saved_ids.push(cid);
+                }
+            }
+        }
+
+        for cid in saved_ids {
+            self.client_save_character_data(cid).await;
+        }
+    }
+
+    pub async fn world_handle_group_message(&mut self, op: u16, d: &[u8]) {
+        let (zid, inst) = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id as u16));
+
+        match op {
+            OP_GROUP_ID_REPLY => {
+                if let Some(r) = pod::read::<ServerGroupIDReply_Struct>(d) {
+                    self.groups.cur_groupid = r.start;
+                    self.groups.last_groupid = r.end;
+                }
+            }
+            OP_GROUP_LEAVE => {
+                let Some(gl) = pod::read::<ServerGroupLeave_Struct>(d) else {
+                    return;
+                };
+                if gl.zoneid == zid && gl.instance_id == inst {
+                    return;
+                }
+                let member_name = String::from_utf8_lossy(&cstr(&gl.member_name)).to_string();
+                if let Some(group) = self.groups.get_group_mut(gl.gid) {
+                    group.remove_member(&member_name);
+                }
+                for c in self.entity.clients.values_mut() {
+                    let cname = String::from_utf8_lossy(&c.name).to_string();
+                    if let Some(group) = self.groups.get_group(gl.gid) {
+                        if group.has_member(&cname) {
+                            send_group_leave_packet(c, &member_name);
+                        }
+                    }
+                }
+            }
+            OP_GROUP_JOIN => {
+                let Some(gj) = pod::read::<ServerGroupJoin_Struct>(d) else {
+                    return;
+                };
+                if gj.zoneid == zid && gj.instance_id == inst {
+                    return;
+                }
+                let member_name = String::from_utf8_lossy(&cstr(&gj.member_name)).to_string();
+                if let Some(group) = self.groups.get_group_mut(gj.gid) {
+                    group.add_member(member_name.clone(), 0, false);
+                }
+                for c in self.entity.clients.values_mut() {
+                    let cname = String::from_utf8_lossy(&c.name).to_string();
+                    if let Some(group) = self.groups.get_group(gj.gid) {
+                        if group.has_member(&cname) {
+                            send_group_join_packet(c, &member_name);
+                        }
+                    }
+                }
+            }
+            OP_FORCE_GROUP_UPDATE => {
+                let Some(fgu) = pod::read::<ServerForceGroupUpdate_Struct>(d) else {
+                    return;
+                };
+                if fgu.orig_zone_id == zid && fgu.instance_id == inst {
+                    return;
+                }
+                let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+                for id in ids {
+                    self.client_connect_group(id).await;
+                }
+            }
+            OP_OOZ_GROUP_MESSAGE => {
+                if let Some(msg) = pod::read::<ServerGroupChannelMessage_Struct>(d) {
+                    if msg.zoneid == zid && msg.instanceid == inst {
+                        return;
+                    }
+                }
+                self.handle_remote_ooz_group_message(d);
+            }
+            OP_DISBAND_GROUP => {
+                let Some(dg) = pod::read::<ServerDisbandGroup_Struct>(d) else {
+                    return;
+                };
+                if dg.zoneid == zid && dg.instance_id == inst {
+                    return;
+                }
+                self.disband_group(dg.groupid, false).await;
+            }
+            OP_SERVER_GROUP_INVITE => {
+                let Some(gi) = pod::read::<ServerGroupInvite_Struct>(d) else {
+                    return;
+                };
+                let invitee_name = cstr(&gi.invitee_name);
+                if let Some(invitee_id) = self.entity.by_name(&invitee_name) {
+                    let gg = GroupGeneric_Struct {
+                        name1: gi.invitee_name,
+                        name2: gi.inviter_name,
+                    };
+                    if let Some(invitee) = self.cl(invitee_id) {
+                        invitee.queue(OP_GroupInvite, to_vec(&gg));
+                    }
+                }
+            }
+            OP_SERVER_GROUP_FOLLOW => {
+                let Some(gf) = pod::read::<ServerGroupFollow_Struct>(d) else {
+                    return;
+                };
+                let inviter_name = String::from_utf8_lossy(&cstr(&gf.gf.name1)).to_string();
+                let invitee_name = String::from_utf8_lossy(&cstr(&gf.gf.name2)).to_string();
+                if let Some(inviter_id) = self.entity.by_name(inviter_name.as_bytes()) {
+                    let gid = if let Some(g) = self.groups.get_group_by_client_name(&inviter_name) {
+                        g.id
+                    } else {
+                        let new_id = self.groups.next_group_id(&mut self.world);
+                        let mut g = Group::new(new_id, inviter_name.clone());
+                        let inviter_char_id = self.cl(inviter_id).map_or(0, |c| c.character_id);
+                        g.add_member(inviter_name.clone(), inviter_char_id, false);
+                        self.groups.groups.insert(new_id, g);
+                        db_add_member(&self.db, new_id, &inviter_name, inviter_char_id).await;
+                        db_set_leader(&self.db, new_id, &inviter_name).await;
+                        if let Some(inviter) = self.cl(inviter_id) {
+                            send_group_leader_change(inviter, &inviter_name);
+                            send_group_acknowledge(inviter);
+                        }
+                        new_id
+                    };
+                    if let Some(group) = self.groups.get_group_mut(gid) {
+                        group.add_member(invitee_name.clone(), gf.character_id, false);
+                    }
+                    db_add_member(&self.db, gid, &invitee_name, gf.character_id).await;
+
+                    let group = self.groups.get_group(gid).cloned();
+                    if let Some(inviter) = self.cl(inviter_id) {
+                        inviter.queue(OP_GroupFollow, to_vec(&gf.gf));
+                        if let Some(group) = &group {
+                            send_group_update_packet(inviter, group);
+                        }
+                    }
+
+                    let mut sj: ServerGroupJoin_Struct = pod::zeroed();
+                    sj.zoneid = zid;
+                    sj.instance_id = inst;
+                    sj.gid = gid;
+                    strcpy(&mut sj.member_name, invitee_name.as_bytes());
+                    self.world.send(OP_GROUP_JOIN, pod::bytes(&sj));
+
+                    let mut ack: ServerGroupFollowAck_Struct = pod::zeroed();
+                    strcpy(&mut ack.name, invitee_name.as_bytes());
+                    self.world
+                        .send(OP_SERVER_GROUP_FOLLOW_ACK, pod::bytes(&ack));
+                }
+            }
+            OP_SERVER_GROUP_FOLLOW_ACK => {
+                let Some(ack) = pod::read::<ServerGroupFollowAck_Struct>(d) else {
+                    return;
+                };
+                let invitee_name = String::from_utf8_lossy(&cstr(&ack.name)).to_string();
+                if let Some(invitee_id) = self.entity.by_name(invitee_name.as_bytes()) {
+                    self.client_connect_group(invitee_id).await;
+                }
+            }
+            OP_SERVER_GROUP_CANCEL_INVITE => {
+                let Some(gc) = pod::read::<GroupCancel_Struct>(d) else {
+                    return;
+                };
+                let inviter_name = cstr(&gc.name1);
+                if let Some(inviter_id) = self.entity.by_name(&inviter_name) {
+                    if let Some(inviter) = self.cl(inviter_id) {
+                        inviter.queue(OP_GroupCancelInvite, to_vec(&gc));
+                    }
+                }
+            }
+            _ => log!(Info, "Unhandled group servertalk message [{op:#06x}]"),
+        }
+    }
+}

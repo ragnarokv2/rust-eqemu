@@ -25,6 +25,7 @@ pub mod db;
 pub mod death;
 pub mod entity;
 pub mod eqtime;
+pub mod groups;
 pub mod hate_list;
 pub mod hooks;
 pub mod innates;
@@ -37,6 +38,8 @@ pub mod item_instance;
 mod itest;
 #[cfg(test)]
 mod itest_client;
+#[cfg(test)]
+mod itest_groups;
 #[cfg(test)]
 mod itest_items;
 #[cfg(test)]
@@ -159,6 +162,7 @@ pub struct Server {
     /// EntityList's NPCs
     pub npcs: zone_npcs::NpcList,
     pub merchants: merchant::Merchants,
+    pub groups: groups::GroupManager,
     pub combat_data: combat_data::CombatData,
     /// fork hooks (vanilla by default)
     pub hooks: std::sync::Arc<dyn hooks::ZoneHooks>,
@@ -202,6 +206,7 @@ impl Server {
             items: inventory::Items::default(),
             npcs: zone_npcs::NpcList::default(),
             merchants: merchant::Merchants::default(),
+            groups: groups::GroupManager::default(),
             combat_data: combat_data::CombatData::default(),
             hooks: std::sync::Arc::new(hooks::Vanilla),
             npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),

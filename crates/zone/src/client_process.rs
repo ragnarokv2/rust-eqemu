@@ -204,7 +204,7 @@ impl Server {
     pub async fn on_disconnect(&mut self, id: u16, _hard: bool) {
         let cid = self.cl(id).map_or(0, |c| c.character_id);
         if self.hooks.leave_group_on_disconnect() {
-            // LeaveGroup(): groups are not ported
+            self.client_leave_group(id).await;
         }
         // auras, trades, proximities, raids, mercs: not in this port
         self.db.set_ingame(cid, 0).await;

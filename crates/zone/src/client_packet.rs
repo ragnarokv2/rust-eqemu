@@ -186,6 +186,12 @@ impl Server {
             OP_ShopEnd => self.handle_shop_end(id, d),
             OP_ShopPlayerBuy => self.handle_shop_player_buy(id, d).await,
             OP_ShopPlayerSell => self.handle_shop_player_sell(id, d).await,
+            OP_GroupInvite | OP_GroupInvite2 => self.handle_group_invite(id, op, d).await,
+            OP_GroupFollow | OP_GroupFollow2 => self.handle_group_follow(id, d).await,
+            OP_GroupCancelInvite => self.handle_group_cancel_invite(id, d).await,
+            OP_GroupDisband => self.handle_group_disband(id, d).await,
+            OP_GroupUpdate => self.handle_group_update(id, d).await,
+            OP_GroupAcknowledge | OP_GroupDelete => {}
             OP_Jump => {}
             _ => return false,
         }
@@ -740,7 +746,8 @@ impl Server {
                 c.message(chat::RED, &m);
             }
         }
-        // raids, groups, buffs, zone appearances, nimbus/illusion effects, wear change: not ported
+        self.client_connect_group(id).await;
+        // raids, buffs, zone appearances, nimbus/illusion effects, wear change: not ported
         if let Some(c) = self.cl(id) {
             c.conn_state = ConnState::ClientConnectFinished;
         }

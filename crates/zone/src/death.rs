@@ -115,6 +115,8 @@ impl Server {
             0
         };
         let death_spell = spell.map(|(spell, _)| spell);
+        let mut group_hp_update = None;
+        let mut targeter_health = None;
         if let Some(n) = self.npcs.npcs.get_mut(&target) {
             let previous = mob_health(target, n.current_hp, n.max_hp);
             n.current_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
@@ -150,9 +152,17 @@ impl Server {
             }
             if current != previous {
                 // Mob::SendHPUpdate: our own OP_HPUpdate, and OP_MobHealth for whoever targets us
-                let health = c.send_hp_update(false);
-                self.send_health_to_targeters(target, health);
+                targeter_health = c.send_hp_update(false);
+                let cur = current.saturating_sub(c.vitals.item.hp) as u32;
+                let max = (c.vitals.max_hp - c.vitals.item.hp) as i32;
+                group_hp_update = Some((cur, max));
             }
+        }
+        if let Some(health) = targeter_health {
+            self.send_health_to_targeters(target, Some(health));
+        }
+        if let Some((cur, max)) = group_hp_update {
+            self.send_group_hp_update(target, cur, max);
         }
         if let Some((spell, tick)) = spell {
             if !tick {
@@ -294,6 +304,14 @@ impl Server {
         else {
             return;
         };
+        let cname = String::from_utf8_lossy(&c.name).to_string();
+        let group_id = self.groups.get_group_by_client_name(&cname).map(|g| g.id);
+        if let Some(gid) = group_id {
+            let raw =
+                Vanilla.experience_for_kill(Some(&npc_mob(n, &self.combat_data, &self.rules)));
+            self.split_group_exp(gid, n, raw).await;
+            return;
+        }
         let Some(zone) = &self.zone else { return };
         let npc = npc_mob(n, &self.combat_data, &self.rules);
         let z = ExpZone {

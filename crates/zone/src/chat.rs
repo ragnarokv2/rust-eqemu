@@ -228,7 +228,8 @@ impl Server {
                     c.message_string(chat::DEFAULT_TEXT, GUILD_NOT_MEMBER2);
                 }
             }
-            CHAN_GROUP | CHAN_RAID => {} // groups and raids are not ported
+            CHAN_GROUP => self.send_group_chat(id, &message),
+            CHAN_RAID => {} // raids are not ported
             CHAN_SHOUT => self.entity_channel_message(id, chan, language, lang_skill, &message),
             CHAN_AUCTION | CHAN_OOC => {
                 let wide = if chan == CHAN_AUCTION {

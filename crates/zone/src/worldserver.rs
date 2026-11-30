@@ -304,6 +304,18 @@ impl Server {
                     );
                 }
             }
+            OP_GROUP_ID_REPLY
+            | OP_GROUP_LEAVE
+            | OP_GROUP_JOIN
+            | OP_FORCE_GROUP_UPDATE
+            | OP_OOZ_GROUP_MESSAGE
+            | OP_DISBAND_GROUP
+            | OP_SERVER_GROUP_INVITE
+            | OP_SERVER_GROUP_FOLLOW
+            | OP_SERVER_GROUP_FOLLOW_ACK
+            | OP_SERVER_GROUP_CANCEL_INVITE => {
+                self.defer(Deferred::Group(op, d.to_vec()));
+            }
             _ => self.world_handle_client_message(op, d),
         }
     }
@@ -419,6 +431,7 @@ pub enum Deferred {
     ZoneToZoneReply(Box<ZoneToZone_Struct>),
     /// ServerOP_SpawnCondition / ServerOP_SpawnEvent (they touch the database)
     Spawn(u16, Vec<u8>),
+    Group(u16, Vec<u8>),
 }
 
 impl Server {
@@ -456,6 +469,7 @@ impl Server {
                 Deferred::ZoneToZoneReply(z) => self.zone_to_zone_reply(&z).await,
                 Deferred::Spawn(OP_SPAWN_CONDITION, d) => self.world_spawn_condition(&d).await,
                 Deferred::Spawn(_, d) => self.world_spawn_event(&d).await,
+                Deferred::Group(op, d) => self.world_handle_group_message(op, &d).await,
             }
         }
     }

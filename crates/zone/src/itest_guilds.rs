@@ -267,8 +267,9 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         .await;
 
     // Client B receives OP_GuildMemberList and OP_GuildMOTD
-    client_b.wait_for(ops::OP_GuildMemberList).await;
+    // (the zone sends the MOTD first; wait_for skips what it passes)
     client_b.wait_for(ops::OP_GuildMOTD).await;
+    client_b.wait_for(ops::OP_GuildMemberList).await;
 
     // Client A receives join notification message
     let (_, join_msg) = client_a.wait_for(ops::OP_SpecialMesg).await;
@@ -352,7 +353,10 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     strcpy(&mut gr.othername, names[1].as_bytes());
     strcpy(&mut gr.myname, names[0].as_bytes());
     gr.guildeqid = gid as u16;
-    client_a.send(ops::OP_GuildRemove, pod::bytes(&gr));
+    // the RoF2 GuildCommand_Struct is 140 bytes (unknown136 is new in RoF2): a 136 byte packet is rejected
+    let mut wire = pod::bytes(&gr).to_vec();
+    wire.extend([0u8; 4]);
+    client_a.send(ops::OP_GuildRemove, &wire);
     client_a.pump(100).await;
 
     // World server receives OP_GUILD_CHAR_REFRESH (char removed)

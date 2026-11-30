@@ -862,7 +862,7 @@ impl GuildManager {
     pub async fn set_guild(&mut self, db: &Db, char_id: u32, guild_id: u32, rank: u8) -> bool {
         let banker = if rank == GUILD_LEADER { 1 } else { 0 };
         db.raw(&format!(
-            "REPLACE INTO {} (`char_id`, `guild_id`, `rank`, `banker`, `online`) VALUES ({char_id}, {guild_id}, {rank}, {banker}, 1)",
+            "REPLACE INTO {} (`char_id`, `guild_id`, `rank`, `tribute_enable`, `total_tribute`, `last_tribute`, `banker`, `public_note`, `alt`, `online`) VALUES ({char_id}, {guild_id}, {rank}, 0, 0, 0, {banker}, '', 0, 1)",
             db.t("guild_members")
         ))
         .await;

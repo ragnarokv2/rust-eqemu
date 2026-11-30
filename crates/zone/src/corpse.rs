@@ -517,6 +517,7 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.message_string_args(crate::inventory::chat_color::LOOT, LOOTED_MESSAGE, &[&link]);
         }
+        self.handle_task_loot(id, li.item_id).await;
         // SendItemLink (OP_ItemLinkText) has no RoF2 opcode; group/raid messages: not ported
     }
 

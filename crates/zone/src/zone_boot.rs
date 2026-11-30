@@ -288,6 +288,9 @@ impl Server {
         self.load_ground_spawns().await;
         self.load_zone_objects().await;
         self.load_zone_doors().await;
+        if self.rules.b("TaskSystem:EnableTaskSystem") {
+            let _ = self.tasks.load_tasks(&self.db).await;
+        }
         let Some(z) = self.zone.as_mut() else {
             return false;
         };

@@ -258,6 +258,7 @@ impl Server {
             if n.npc_type.merchanttype == 0 && n.class_ != 62 {
                 self.award_kill_exp(winner, &n).await;
             }
+            self.handle_task_kill(winner, n.npc_type.npc_id).await;
             if !merchant || self.rules.b("Merchant:AllowCorpse") {
                 let mut spawn = n.create_spawn_packet(&self.rules);
                 spawn.spawn.NPC = 2;

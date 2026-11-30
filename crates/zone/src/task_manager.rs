@@ -1,0 +1,1521 @@
+//! Task manager and client task state handling.
+//! Ported from upstream zone/task_manager.cpp and zone/task_client_state.cpp.
+
+use std::collections::HashMap;
+
+use eq_db_repos::repo::query_affected;
+use eq_db_repos::tables::character_activities::CharacterActivities;
+use eq_db_repos::tables::character_tasks::CharacterTasks;
+use eq_db_repos::tables::completed_tasks::CompletedTasks;
+use eq_db_repos::tables::task_activities::TaskActivities;
+use eq_db_repos::tables::tasks::Tasks;
+use eq_db_repos::{Cells, Entity};
+use eq_rof2::ops::*;
+use mysql_async::prelude::Queryable;
+
+use crate::Server;
+use crate::client::Client;
+use crate::tasks::*;
+
+#[derive(Clone, Debug, Default)]
+pub struct TaskManager {
+    pub tasks: HashMap<u32, TaskInformation>,
+}
+
+impl TaskManager {
+    pub fn new() -> Self {
+        Self {
+            tasks: HashMap::new(),
+        }
+    }
+
+    pub fn get_task(&self, task_id: u32) -> Option<&TaskInformation> {
+        self.tasks.get(&task_id)
+    }
+
+    pub fn get_task_name(&self, task_id: u32) -> String {
+        self.tasks
+            .get(&task_id)
+            .map(|t| t.title.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn is_task_repeatable(&self, task_id: u32) -> bool {
+        self.tasks.get(&task_id).is_some_and(|t| t.repeatable)
+    }
+
+    pub fn validate_level(&self, task_id: u32, player_level: u8) -> bool {
+        let Some(t) = self.tasks.get(&task_id) else {
+            return false;
+        };
+        if t.min_level > 0 && player_level < t.min_level {
+            return false;
+        }
+        if t.max_level > 0 && player_level > t.max_level {
+            return false;
+        }
+        true
+    }
+
+    pub async fn load_tasks(&mut self, db: &crate::db::Db) -> Result<(), String> {
+        let mut conn = db.conn().await.map_err(|e| e.to_string())?;
+        self.load_tasks_conn(&mut conn, db).await
+    }
+
+    pub async fn load_tasks_conn(
+        &mut self,
+        conn: &mut impl Queryable,
+        db: &crate::db::Db,
+    ) -> Result<(), String> {
+        let tasks_repo = db.repo::<Tasks>();
+        let act_repo = db.repo::<TaskActivities>();
+
+        let db_tasks = tasks_repo
+            .get_enabled_tasks(conn)
+            .await
+            .map_err(|e| format!("get_enabled_tasks: {e}"))?;
+
+        let task_ids: Vec<u32> = db_tasks.iter().map(|t| t.id).collect();
+        let db_activities = act_repo
+            .get_activities_by_task_ids(conn, &task_ids)
+            .await
+            .map_err(|e| format!("get_activities_by_task_ids: {e}"))?;
+
+        let mut acts_by_task: HashMap<u32, Vec<TaskActivities>> = HashMap::new();
+        for a in db_activities {
+            acts_by_task.entry(a.taskid).or_default().push(a);
+        }
+
+        self.tasks.clear();
+
+        for dt in db_tasks {
+            let mut info = TaskInformation {
+                id: dt.id,
+                type_: TaskType::from_u32(dt.r#type as u32),
+                duration: dt.duration,
+                duration_code: DurationCode::from_u32(dt.duration_code as u32),
+                title: dt.title,
+                description: dt.description,
+                reward: dt.reward_text,
+                item_link: String::new(),
+                completion_emote: dt.completion_emote,
+                reward_id_list: dt.reward_id_list,
+                cash_reward: dt.cash_reward,
+                experience_reward: dt.exp_reward,
+                faction_reward: dt.faction_reward,
+                faction_amount: dt.faction_amount,
+                reward_method: TaskMethodType::from_u32(dt.reward_method as u32),
+                reward_points: dt.reward_points,
+                reward_point_type: dt.reward_point_type,
+                activity_count: 0,
+                min_level: dt.min_level,
+                max_level: dt.max_level,
+                repeatable: dt.repeatable != 0,
+                replay_timer_group: dt.replay_timer_group,
+                replay_timer_seconds: dt.replay_timer_seconds,
+                request_timer_group: dt.request_timer_group,
+                request_timer_seconds: dt.request_timer_seconds,
+                activities: Vec::new(),
+                selector_ids: Vec::new(),
+                selector_step: i32::MAX,
+            };
+
+            if let Some(acts) = acts_by_task.remove(&dt.id) {
+                for a in acts {
+                    if info.activities.len() >= MAXACTIVITIESPERTASK {
+                        break;
+                    }
+                    let activity_id = info.activities.len();
+                    let mut act_info = ActivityInformation {
+                        req_activity_id: a.req_activity_id,
+                        step: a.step,
+                        activity_type: TaskActivityType::from_i32(a.activitytype.into()),
+                        target_name: a.target_name,
+                        item_list: a.item_list,
+                        skill_list: a.skill_list,
+                        spell_list: a.spell_list,
+                        description_override: a.description_override,
+                        skill_id: -1,
+                        spell_id: 0,
+                        goal_method: TaskMethodType::from_u32(a.goalmethod),
+                        goal_count: a.goalcount,
+                        npc_match_list: a.npc_match_list,
+                        item_id_list: a.item_id_list,
+                        dz_switch_id: a.dz_switch_id,
+                        min_x: a.min_x,
+                        min_y: a.min_y,
+                        min_z: a.min_z,
+                        max_x: a.max_x,
+                        max_y: a.max_y,
+                        max_z: a.max_z,
+                        zone_ids: Vec::new(),
+                        zones: a.zones.clone(),
+                        zone_version: a.zone_version,
+                        optional: a.optional != 0,
+                        list_group: a.list_group,
+                        has_area: false,
+                    };
+
+                    if (act_info.max_x - act_info.min_x).abs() > 0.0
+                        && (act_info.max_y - act_info.min_y).abs() > 0.0
+                        && (act_info.max_z - act_info.min_z).abs() > 0.0
+                    {
+                        act_info.has_area = true;
+                    }
+
+                    for part in a.zones.split(';') {
+                        if let Ok(zid) = part.trim().parse::<i32>() {
+                            act_info.zone_ids.push(zid);
+                        }
+                    }
+
+                    if act_info.req_activity_id < 0 && act_info.step <= info.selector_step {
+                        if act_info.step < info.selector_step {
+                            info.selector_step = act_info.step;
+                            info.selector_ids.clear();
+                        }
+                        info.selector_ids.push(activity_id);
+                    }
+
+                    info.activities.push(act_info);
+                }
+            }
+
+            info.activity_count = info.activities.len();
+            self.tasks.insert(dt.id, info);
+        }
+
+        Ok(())
+    }
+
+    pub async fn load_client_state(
+        &self,
+        db: &crate::db::Db,
+        character_id: u32,
+        cts: &mut ClientTaskState,
+        record_completed: bool,
+    ) -> Result<(), String> {
+        let mut conn = db.conn().await.map_err(|e| e.to_string())?;
+        self.load_client_state_conn(&mut conn, db, character_id, cts, record_completed)
+            .await
+    }
+
+    pub async fn load_client_state_conn(
+        &self,
+        conn: &mut impl Queryable,
+        db: &crate::db::Db,
+        character_id: u32,
+        cts: &mut ClientTaskState,
+        record_completed: bool,
+    ) -> Result<(), String> {
+        let ct_repo = db.repo::<CharacterTasks>();
+        let ca_repo = db.repo::<CharacterActivities>();
+        let comp_repo = db.repo::<CompletedTasks>();
+
+        *cts = ClientTaskState::new();
+
+        let character_tasks = ct_repo
+            .get_character_tasks(conn, character_id)
+            .await
+            .map_err(|e| format!("get_character_tasks: {e}"))?;
+
+        let mut remove = Vec::new();
+
+        for ct in character_tasks {
+            let task_id = ct.taskid;
+            let slot = ct.slot as usize;
+            let Some(task) = self.tasks.get(&task_id) else {
+                remove.push(task_id);
+                continue;
+            };
+
+            let type_ = task.type_;
+            let Some(task_info) = cts.get_client_task_info_mut(type_, slot) else {
+                continue;
+            };
+
+            if task_info.task_id != TASKSLOTEMPTY {
+                remove.push(task_id);
+                continue;
+            }
+
+            task_info.task_id = task_id;
+            task_info.accepted_time = ct.acceptedtime;
+            task_info.updated = false;
+            task_info.was_rewarded = ct.was_rewarded != 0;
+
+            for (i, act) in task_info.activity.iter_mut().enumerate() {
+                act.activity_id = if i < task.activity_count {
+                    i as i32
+                } else {
+                    -1
+                };
+            }
+
+            if type_ == TaskType::Quest {
+                cts.active_task_count += 1;
+            }
+        }
+
+        if !remove.is_empty() {
+            let ids_str = remove
+                .iter()
+                .map(|id| id.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            let ct_table = db.t("character_tasks");
+            let ca_table = db.t("character_activities");
+            let _ = query_affected(
+                conn,
+                &format!(
+                    "DELETE FROM {ct_table} WHERE charid = {character_id} AND taskid IN ({ids_str})"
+                ),
+            )
+            .await;
+            let _ = query_affected(
+                conn,
+                &format!(
+                    "DELETE FROM {ca_table} WHERE charid = {character_id} AND taskid IN ({ids_str})"
+                ),
+            )
+            .await;
+        }
+
+        let sql = format!(
+            "SELECT {} FROM {} WHERE `charid` = {character_id} ORDER BY `taskid` ASC, `activityid` ASC",
+            ca_repo.columns_raw(),
+            ca_repo.table_name()
+        );
+        let rows = eq_db_repos::repo::query_raw(conn, &sql)
+            .await
+            .map_err(|e| format!("character_activities query: {e}"))?;
+        let character_activities: Vec<CharacterActivities> = rows
+            .iter()
+            .map(|r| CharacterActivities::from_row(&Cells(r)))
+            .collect();
+
+        for ca in character_activities {
+            let task_id = ca.taskid;
+            let act_id = ca.activityid as usize;
+            if act_id >= MAXACTIVITIESPERTASK {
+                continue;
+            }
+
+            let task_info = if cts.active_task.task_id == task_id {
+                Some(&mut cts.active_task)
+            } else {
+                cts.active_quests.iter_mut().find(|q| q.task_id == task_id)
+            };
+
+            let Some(task_info) = task_info else {
+                continue;
+            };
+
+            task_info.activity[act_id].activity_id = act_id as i32;
+            task_info.activity[act_id].done_count = ca.donecount as i32;
+            task_info.activity[act_id].activity_state = if ca.completed != 0 {
+                ActivityState::Completed
+            } else {
+                ActivityState::Hidden
+            };
+            task_info.activity[act_id].updated = false;
+        }
+
+        if record_completed {
+            let sql = format!(
+                "SELECT {} FROM {} WHERE `charid` = {character_id} ORDER BY `completedtime` ASC, `taskid` ASC, `activityid` ASC",
+                comp_repo.columns_raw(),
+                comp_repo.table_name()
+            );
+            if let Ok(rows) = eq_db_repos::repo::query_raw(conn, &sql).await {
+                let comp_rows: Vec<CompletedTasks> = rows
+                    .iter()
+                    .map(|r| CompletedTasks::from_row(&Cells(r)))
+                    .collect();
+
+                let mut cur_cti: Option<CompletedTaskInformation> = None;
+                for row in comp_rows {
+                    let task_id = row.taskid;
+                    let completed_time = row.completedtime;
+                    let activity_id = row.activityid;
+
+                    if let Some(ref mut cur) = cur_cti
+                        && (cur.task_id != task_id || cur.completed_time != completed_time)
+                    {
+                        cts.completed_tasks.push(cur_cti.take().unwrap());
+                    }
+
+                    if cur_cti.is_none() {
+                        cur_cti = Some(CompletedTaskInformation {
+                            task_id,
+                            completed_time,
+                            activity_done: [false; MAXACTIVITIESPERTASK],
+                        });
+                    }
+
+                    if let Some(ref mut cur) = cur_cti {
+                        if activity_id < 0 {
+                            if let Some(t) = self.tasks.get(&task_id) {
+                                for i in 0..t.activity_count {
+                                    if !t.activities[i].optional {
+                                        cur.activity_done[i] = true;
+                                    }
+                                }
+                            }
+                        } else if (activity_id as usize) < MAXACTIVITIESPERTASK {
+                            cur.activity_done[activity_id as usize] = true;
+                        }
+                    }
+                }
+
+                if let Some(cur) = cur_cti {
+                    cts.completed_tasks.push(cur);
+                }
+                cts.last_completed_task_loaded = cts.completed_tasks.len();
+            }
+        }
+
+        // Unlock active elements
+        if cts.active_task.task_id != TASKSLOTEMPTY
+            && let Some(task) = self.tasks.get(&cts.active_task.task_id)
+        {
+            let _ = unlock_activities_internal(task, &mut cts.active_task);
+        }
+        for q in cts.active_quests.iter_mut() {
+            if q.task_id != TASKSLOTEMPTY
+                && let Some(task) = self.tasks.get(&q.task_id)
+            {
+                let _ = unlock_activities_internal(task, q);
+            }
+        }
+
+        cts.has_explore_task = has_explore_task_check(cts, self);
+
+        Ok(())
+    }
+
+    pub async fn save_client_state(
+        &self,
+        db: &crate::db::Db,
+        character_id: u32,
+        cts: &mut ClientTaskState,
+        record_completed: bool,
+        record_optional: bool,
+    ) -> Result<(), String> {
+        let mut conn = db.conn().await.map_err(|e| e.to_string())?;
+        self.save_client_state_conn(
+            &mut conn,
+            db,
+            character_id,
+            cts,
+            record_completed,
+            record_optional,
+        )
+        .await
+    }
+
+    pub async fn save_client_state_conn(
+        &self,
+        conn: &mut impl Queryable,
+        db: &crate::db::Db,
+        character_id: u32,
+        cts: &mut ClientTaskState,
+        record_completed: bool,
+        record_optional: bool,
+    ) -> Result<(), String> {
+        let ct_table = db.t("character_tasks");
+        let ca_table = db.t("character_activities");
+        let comp_table = db.t("completed_tasks");
+
+        let mut all_tasks = Vec::new();
+        if cts.active_task.task_id != TASKSLOTEMPTY {
+            all_tasks.push(&mut cts.active_task);
+        }
+        for q in cts.active_quests.iter_mut() {
+            if q.task_id != TASKSLOTEMPTY {
+                all_tasks.push(q);
+            }
+        }
+
+        for task_info in all_tasks {
+            let task_id = task_info.task_id;
+            let Some(task_data) = self.tasks.get(&task_id) else {
+                continue;
+            };
+
+            if task_info.updated {
+                let sql = format!(
+                    "REPLACE INTO {ct_table} (charid, taskid, slot, type, acceptedtime, was_rewarded) VALUES ({}, {}, {}, {}, {}, {})",
+                    character_id,
+                    task_id,
+                    task_info.slot,
+                    task_data.type_ as u32,
+                    task_info.accepted_time,
+                    if task_info.was_rewarded { 1 } else { 0 }
+                );
+                let _ = query_affected(conn, &sql).await;
+                task_info.updated = false;
+            }
+
+            let mut values = Vec::new();
+            for (act_idx, ca) in task_info
+                .activity
+                .iter_mut()
+                .enumerate()
+                .take(task_data.activity_count)
+            {
+                if ca.updated {
+                    let completed = if ca.activity_state == ActivityState::Completed {
+                        1
+                    } else {
+                        0
+                    };
+                    values.push(format!(
+                        "({}, {}, {}, {}, {})",
+                        character_id, task_id, act_idx, ca.done_count, completed
+                    ));
+                    ca.updated = false;
+                }
+            }
+
+            if !values.is_empty() {
+                let joined = values.join(", ");
+                let sql = format!(
+                    "REPLACE INTO {ca_table} (charid, taskid, activityid, donecount, completed) VALUES {joined}"
+                );
+                let _ = query_affected(conn, &sql).await;
+            }
+        }
+
+        if record_completed && cts.last_completed_task_loaded < cts.completed_tasks.len() {
+            for comp in &cts.completed_tasks[cts.last_completed_task_loaded..] {
+                let task_id = comp.task_id;
+                let Some(task_data) = self.tasks.get(&task_id) else {
+                    continue;
+                };
+
+                let sql = format!(
+                    "REPLACE INTO {comp_table} (charid, completedtime, taskid, activityid) VALUES ({}, {}, {}, -1)",
+                    character_id, comp.completed_time, task_id
+                );
+                let _ = query_affected(conn, &sql).await;
+
+                if record_optional {
+                    for act_id in 0..task_data.activity_count {
+                        if task_data.activities[act_id].optional && comp.activity_done[act_id] {
+                            let sql = format!(
+                                "REPLACE INTO {comp_table} (charid, completedtime, taskid, activityid) VALUES ({}, {}, {}, {})",
+                                character_id, comp.completed_time, task_id, act_id
+                            );
+                            let _ = query_affected(conn, &sql).await;
+                        }
+                    }
+                }
+            }
+            cts.last_completed_task_loaded = cts.completed_tasks.len();
+        }
+
+        Ok(())
+    }
+
+    pub fn build_task_description(
+        &self,
+        task: &TaskInformation,
+        slot: usize,
+        start_time: u32,
+        bring_up_task_journal: bool,
+    ) -> Vec<u8> {
+        let mut buf = TaskBuffer::with_capacity(256);
+
+        // Header: 17 bytes
+        buf.write_u32(slot as u32);
+        buf.write_u32(task.id);
+        buf.write_u8(if bring_up_task_journal { 1 } else { 0 });
+        buf.write_u32(task.type_ as u32);
+        buf.write_u32(0); // reward_type
+
+        // title
+        buf.write_string(&task.title);
+
+        // Data1: 12 bytes
+        buf.write_u32(task.duration);
+        buf.write_u32(task.duration_code as u32);
+        buf.write_u32(start_time);
+
+        // description
+        buf.write_string(&task.description);
+
+        // Data2: 13 bytes
+        buf.write_u8(1); // has_rewards
+        buf.write_u32(task.cash_reward);
+        buf.write_u32(if task.experience_reward != 0 { 1 } else { 0 });
+        buf.write_u32(if task.faction_reward != 0 { 1 } else { 0 });
+
+        // reward string
+        buf.write_string(&task.reward);
+
+        // item_link string
+        buf.write_string(&task.item_link);
+
+        // Trailer: 5 bytes
+        buf.write_u32(0); // points
+        buf.write_u8(0); // has_reward_selection
+
+        buf.into_vec()
+    }
+
+    pub fn build_task_activity_short(
+        &self,
+        task: &TaskInformation,
+        task_id: u32,
+        activity_id: usize,
+        slot: usize,
+    ) -> Vec<u8> {
+        let mut buf = TaskBuffer::with_capacity(25);
+        buf.write_u32(slot as u32);
+        buf.write_u32(task.type_ as u32);
+        buf.write_u32(task_id);
+        buf.write_u32(activity_id as u32);
+        let list_group = task.activities.get(activity_id).map_or(0, |a| a.list_group);
+        buf.write_u32(list_group as u32);
+        buf.write_u32(0xFFFFFFFF);
+        let optional = task.activities.get(activity_id).is_some_and(|a| a.optional);
+        buf.write_u8(if optional { 1 } else { 0 });
+        buf.into_vec()
+    }
+
+    pub fn build_task_activity_long(
+        &self,
+        task: &TaskInformation,
+        task_id: u32,
+        activity_id: usize,
+        slot: usize,
+        done_count: i32,
+    ) -> Vec<u8> {
+        let mut buf = TaskBuffer::with_capacity(128);
+        buf.write_u32(slot as u32);
+        buf.write_u32(task.type_ as u32);
+        buf.write_u32(task_id);
+        buf.write_u32(activity_id as u32);
+        let list_group = task.activities.get(activity_id).map_or(0, |a| a.list_group);
+        buf.write_u32(list_group as u32);
+
+        if let Some(act) = task.activities.get(activity_id) {
+            act.serialize_objective(&mut buf, done_count);
+        }
+
+        buf.into_vec()
+    }
+
+    pub fn build_completed_tasks(&self, cts: &ClientTaskState) -> Vec<u8> {
+        let mut count = cts.completed_tasks.len();
+        let mut first = 0;
+        if count > 50 {
+            first = count - 50;
+            count = 50;
+        }
+
+        let mut buf = TaskBuffer::with_capacity(4 + count * 64);
+        buf.write_u32(count as u32);
+
+        for comp in &cts.completed_tasks[first..] {
+            let task_id = comp.task_id;
+            buf.write_u32(task_id);
+            let title = self.get_task_name(task_id);
+            buf.write_string(&title);
+            buf.write_u32(comp.completed_time);
+        }
+
+        buf.into_vec()
+    }
+
+    pub fn build_task_activity_complete(
+        &self,
+        task_index: usize,
+        task_type: TaskType,
+        task_id: u32,
+        activity_id: u32,
+        task_completed: bool,
+        stage_complete: bool,
+    ) -> Vec<u8> {
+        let mut buf = TaskBuffer::with_capacity(24);
+        buf.write_u32(task_index as u32);
+        buf.write_u32(task_type as u32);
+        buf.write_u32(task_id);
+        buf.write_u32(activity_id);
+        buf.write_u32(if task_completed { 1 } else { 0 });
+        buf.write_u32(if stage_complete { 1 } else { 0 });
+        buf.into_vec()
+    }
+
+    pub fn build_cancel_task(&self, sequence_number: usize, task_type: TaskType) -> Vec<u8> {
+        let mut buf = TaskBuffer::with_capacity(8);
+        buf.write_u32(sequence_number as u32);
+        buf.write_u32(task_type as u32);
+        buf.into_vec()
+    }
+
+    pub fn build_task_select_window(&self, mob_entity_id: u16, task_ids: &[u32]) -> Vec<u8> {
+        let mut buf = TaskBuffer::with_capacity(512);
+        buf.write_u32(task_ids.len() as u32);
+        buf.write_u32(TaskType::Quest as u32);
+        buf.write_u32(mob_entity_id as u32);
+
+        for &id in task_ids {
+            buf.write_u32(id);
+            if let Some(task) = self.tasks.get(&id) {
+                task.serialize_selector(&mut buf);
+            }
+        }
+
+        buf.into_vec()
+    }
+
+    pub fn send_active_tasks_to_client(&self, client: &mut Client) {
+        let mut to_send = Vec::new();
+        if client.tasks.active_task.task_id != TASKSLOTEMPTY {
+            to_send.push(client.tasks.active_task.clone());
+        }
+        for q in &client.tasks.active_quests {
+            if q.task_id != TASKSLOTEMPTY {
+                to_send.push(q.clone());
+            }
+        }
+        for task_info in to_send {
+            self.send_active_task_to_client(client, &task_info);
+        }
+    }
+
+    pub fn send_active_task_to_client(
+        &self,
+        client: &mut Client,
+        task_info: &ClientTaskInformation,
+    ) {
+        let task_id = task_info.task_id;
+        let Some(task) = self.tasks.get(&task_id) else {
+            return;
+        };
+
+        let desc_bytes =
+            self.build_task_description(task, task_info.slot, task_info.accepted_time, false);
+        client.queue(OP_TaskDescription, desc_bytes);
+
+        for (act_id, act_state) in task_info
+            .activity
+            .iter()
+            .enumerate()
+            .take(task.activity_count)
+        {
+            if act_state.activity_state != ActivityState::Hidden {
+                let act_bytes = self.build_task_activity_long(
+                    task,
+                    task_id,
+                    act_id,
+                    task_info.slot,
+                    act_state.done_count,
+                );
+                client.queue(OP_TaskActivity, act_bytes);
+            } else {
+                let act_bytes =
+                    self.build_task_activity_short(task, task_id, act_id, task_info.slot);
+                client.queue(OP_TaskActivity, act_bytes);
+            }
+        }
+    }
+
+    pub fn send_single_active_task_to_client(
+        &self,
+        client: &mut Client,
+        task_info: &ClientTaskInformation,
+        bring_up_journal: bool,
+    ) {
+        let task_id = task_info.task_id;
+        let Some(task) = self.tasks.get(&task_id) else {
+            return;
+        };
+
+        let desc_bytes = self.build_task_description(
+            task,
+            task_info.slot,
+            task_info.accepted_time,
+            bring_up_journal,
+        );
+        client.queue(OP_TaskDescription, desc_bytes);
+
+        for (act_id, act_state) in task_info
+            .activity
+            .iter()
+            .enumerate()
+            .take(task.activity_count)
+        {
+            if act_state.activity_state != ActivityState::Hidden {
+                let act_bytes = self.build_task_activity_long(
+                    task,
+                    task_id,
+                    act_id,
+                    task_info.slot,
+                    act_state.done_count,
+                );
+                client.queue(OP_TaskActivity, act_bytes);
+            } else {
+                let act_bytes =
+                    self.build_task_activity_short(task, task_id, act_id, task_info.slot);
+                client.queue(OP_TaskActivity, act_bytes);
+            }
+        }
+    }
+
+    pub fn send_completed_tasks_to_client(&self, client: &mut Client) {
+        let bytes = self.build_completed_tasks(&client.tasks);
+        client.queue(OP_CompletedTasks, bytes);
+    }
+}
+
+pub fn unlock_activities_internal(
+    task: &TaskInformation,
+    client_task: &mut ClientTaskInformation,
+) -> bool {
+    let res = get_active_elements(&task.activities, &client_task.activity);
+    for act_id in res.active {
+        let ca = &mut client_task.activity[act_id];
+        if ca.activity_state == ActivityState::Hidden {
+            ca.activity_state = ActivityState::Active;
+            ca.updated = true;
+        }
+    }
+    res.is_task_complete
+}
+
+pub fn has_explore_task_check(cts: &ClientTaskState, tm: &TaskManager) -> bool {
+    let check_task = |t_info: &ClientTaskInformation| -> bool {
+        if t_info.task_id == TASKSLOTEMPTY {
+            return false;
+        }
+        let Some(task) = tm.get_task(t_info.task_id) else {
+            return false;
+        };
+        for (i, act) in task.activities.iter().enumerate() {
+            if act.activity_type == TaskActivityType::Explore
+                && t_info.activity[i].activity_state == ActivityState::Active
+            {
+                return true;
+            }
+        }
+        false
+    };
+
+    if check_task(&cts.active_task) {
+        return true;
+    }
+    for q in &cts.active_quests {
+        if check_task(q) {
+            return true;
+        }
+    }
+    false
+}
+
+impl Server {
+    pub async fn load_tasks(&mut self) -> Result<(), String> {
+        self.tasks.load_tasks(&self.db).await
+    }
+
+    pub fn handle_task_quest_set_selector(
+        &mut self,
+        client_id: u16,
+        mob_id: u16,
+        tasks: &[u32],
+        _ignore_cooldown: bool,
+    ) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        let Some(c) = self.entity.clients.get_mut(&client_id) else {
+            return;
+        };
+        let level = c.level;
+        let mut available = Vec::new();
+        for &tid in tasks {
+            if available.len() >= 40 {
+                break;
+            }
+            if let Some(task) = self.tasks.get_task(tid)
+                && self.tasks.validate_level(tid, level)
+                && !c.tasks.is_task_active(tid)
+                && c.tasks.has_slot_for_task(task)
+                && (task.repeatable || !c.tasks.is_task_completed(tid))
+            {
+                available.push(tid);
+            }
+        }
+        if available.is_empty() {
+            c.message(
+                crate::worldserver::chat::YELLOW,
+                "There are no tasks available at this time.",
+            );
+            return;
+        }
+        c.tasks.last_offers.clear();
+        for &tid in &available {
+            c.tasks.last_offers.push(TaskOffer {
+                task_id: tid,
+                npc_entity_id: mob_id,
+            });
+        }
+        let pkt = self.tasks.build_task_select_window(mob_id, &available);
+        c.queue(OP_TaskSelectWindow, pkt);
+    }
+
+    pub async fn handle_assign_task(
+        &mut self,
+        client_id: u16,
+        mob_id: u16,
+        task_id: u32,
+        enforce_level_requirement: bool,
+    ) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        let level = self.cl(client_id).map_or(0, |c| c.level);
+        if enforce_level_requirement && !self.tasks.validate_level(task_id, level) {
+            return;
+        }
+        self.accept_task(client_id, task_id, mob_id, false).await;
+    }
+
+    pub async fn handle_accept_new_task(&mut self, client_id: u16, d: &[u8]) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") || d.len() < 12 {
+            return;
+        }
+        let _task_type = u32::from_le_bytes(d[0..4].try_into().unwrap());
+        let task_id = u32::from_le_bytes(d[4..8].try_into().unwrap());
+        let mob_id = u32::from_le_bytes(d[8..12].try_into().unwrap());
+
+        let Some(c) = self.cl(client_id) else { return };
+        if task_id == 0 {
+            c.tasks.clear_last_offers();
+            return;
+        }
+        if !c.tasks.can_accept_new_task(task_id, mob_id as u16) {
+            c.tasks.clear_last_offers();
+            return;
+        }
+        c.tasks.clear_last_offers();
+        self.accept_task(client_id, task_id, mob_id as u16, true)
+            .await;
+    }
+
+    pub async fn accept_task(
+        &mut self,
+        client_id: u16,
+        task_id: u32,
+        mob_id: u16,
+        _from_offer: bool,
+    ) {
+        let Some(task) = self.tasks.get_task(task_id).cloned() else {
+            return;
+        };
+        let now = crate::unix_now() as u32;
+        let cid = self.cl(client_id).map_or(0, |c| c.character_id);
+
+        let Some(task_snapshot) = ({
+            let Some(c) = self.entity.clients.get_mut(&client_id) else {
+                return;
+            };
+            if !c.tasks.has_slot_for_task(&task) {
+                c.message(
+                    crate::worldserver::chat::YELLOW,
+                    "You cannot accept any more tasks.",
+                );
+                return;
+            }
+            let task_info = c.tasks.accept_task_slot(&task, now);
+            let Some(task_info) = task_info else {
+                return;
+            };
+            unlock_activities_internal(&task, task_info);
+            let snapshot = task_info.clone();
+            c.tasks.has_explore_task = has_explore_task_check(&c.tasks, &self.tasks);
+            Some(snapshot)
+        }) else {
+            return;
+        };
+
+        if let Some(c) = self.entity.clients.get_mut(&client_id) {
+            self.tasks
+                .send_single_active_task_to_client(c, &task_snapshot, false);
+            c.message(
+                crate::worldserver::chat::DEFAULT_TEXT,
+                &format!("You have been assigned the task '{}'.", task.title),
+            );
+        }
+
+        // Save state to DB
+        if let Some(c) = self.entity.clients.get_mut(&client_id) {
+            let _ = self
+                .tasks
+                .save_client_state(&self.db, cid, &mut c.tasks, true, false)
+                .await;
+        }
+
+        // Fire events
+        let tid_str = task_id.to_string();
+        self.quest_event_player(crate::quest::Event::TaskAccepted, client_id, &tid_str);
+        if mob_id != 0 {
+            self.quest_event_npc(
+                crate::quest::Event::TaskAccepted,
+                mob_id,
+                Some(crate::quest::EntRef::client(client_id as u32)),
+                &tid_str,
+                0,
+                &[],
+            );
+        }
+    }
+
+    pub async fn handle_cancel_task(&mut self, client_id: u16, d: &[u8]) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") || d.len() < 8 {
+            return;
+        }
+        let seq = u32::from_le_bytes(d[0..4].try_into().unwrap());
+        let type_ = u32::from_le_bytes(d[4..8].try_into().unwrap());
+        self.cancel_task(client_id, seq as usize, TaskType::from_u32(type_))
+            .await;
+    }
+
+    pub async fn cancel_task(&mut self, client_id: u16, slot: usize, task_type: TaskType) {
+        let cid = self.cl(client_id).map_or(0, |c| c.character_id);
+        let removed_task_id = {
+            let Some(c) = self.entity.clients.get_mut(&client_id) else {
+                return;
+            };
+            let tid = c.tasks.cancel_task_slot(slot, task_type);
+            let pkt = self.tasks.build_cancel_task(slot, task_type);
+            c.queue(OP_CancelTask, pkt);
+            c.tasks.has_explore_task = has_explore_task_check(&c.tasks, &self.tasks);
+            tid
+        };
+        if let Some(tid) = removed_task_id {
+            let db = self.db.clone();
+            let ct_table = db.t("character_tasks");
+            let ca_table = db.t("character_activities");
+            let _ = async {
+                let mut conn = db.conn().await?;
+                let _ = query_affected(
+                    &mut conn,
+                    &format!("DELETE FROM {ct_table} WHERE charid = {cid} AND taskid = {tid}"),
+                )
+                .await;
+                let _ = query_affected(
+                    &mut conn,
+                    &format!("DELETE FROM {ca_table} WHERE charid = {cid} AND taskid = {tid}"),
+                )
+                .await;
+                Ok::<(), mysql_async::Error>(())
+            }
+            .await;
+        }
+    }
+
+    pub async fn update_task_activity(
+        &mut self,
+        client_id: u16,
+        task_id: u32,
+        activity_id: usize,
+        count: i32,
+    ) {
+        let Some(task) = self.tasks.get_task(task_id).cloned() else {
+            return;
+        };
+        let act = &task.activities[activity_id];
+        let cid = self.cl(client_id).map_or(0, |c| c.character_id);
+
+        // Fire before update
+        let before_str = format!("{count} {activity_id} {task_id}");
+        self.quest_event_player(
+            crate::quest::Event::TaskBeforeUpdate,
+            client_id,
+            &before_str,
+        );
+
+        let (slot, type_, done, is_act_complete, is_stage_complete, is_task_complete, newly_active) = {
+            let Some(c) = self.entity.clients.get_mut(&client_id) else {
+                return;
+            };
+            let Some(ti) = c.tasks.get_task_mut(task_id) else {
+                return;
+            };
+            let slot = ti.slot;
+            let type_ = task.type_;
+            let ca = &mut ti.activity[activity_id];
+            ca.done_count = (ca.done_count + count).min(act.goal_count);
+            ca.updated = true;
+            ti.updated = true;
+            let done = ca.done_count;
+            let is_act_complete = done >= act.goal_count;
+            if is_act_complete {
+                ca.activity_state = ActivityState::Completed;
+            }
+
+            let is_task_complete = unlock_activities_internal(&task, ti);
+            let is_stage_complete = is_act_complete
+                && ti.activity.iter().enumerate().all(|(i, a)| {
+                    if i >= task.activities.len() {
+                        return true;
+                    }
+                    if task.activities[i].step == act.step && !task.activities[i].optional {
+                        a.activity_state == ActivityState::Completed
+                    } else {
+                        true
+                    }
+                });
+
+            let mut newly_active = Vec::new();
+            for (idx, a) in ti.activity.iter_mut().enumerate() {
+                if idx < task.activities.len()
+                    && a.activity_state == ActivityState::Active
+                    && a.updated
+                {
+                    a.updated = false;
+                    newly_active.push((idx, a.done_count));
+                }
+            }
+
+            c.tasks.has_explore_task = has_explore_task_check(&c.tasks, &self.tasks);
+            (
+                slot,
+                type_,
+                done,
+                is_act_complete,
+                is_stage_complete,
+                is_task_complete,
+                newly_active,
+            )
+        };
+
+        if let Some(c) = self.entity.clients.get_mut(&client_id) {
+            let pkt = self
+                .tasks
+                .build_task_activity_long(&task, task_id, activity_id, slot, done);
+            c.queue(OP_TaskActivity, pkt);
+
+            if is_act_complete {
+                let complete_pkt = self.tasks.build_task_activity_complete(
+                    slot,
+                    type_,
+                    task_id,
+                    activity_id as u32,
+                    true,
+                    true,
+                );
+                c.queue(OP_TaskActivityComplete, complete_pkt);
+            }
+
+            for (idx, done_cnt) in newly_active {
+                let pkt = self
+                    .tasks
+                    .build_task_activity_long(&task, task_id, idx, slot, done_cnt);
+                c.queue(OP_TaskActivity, pkt);
+            }
+        }
+
+        // Fire TaskUpdate event
+        let upd_str = format!("{count} {activity_id} {task_id}");
+        self.quest_event_player(crate::quest::Event::TaskUpdate, client_id, &upd_str);
+
+        if is_stage_complete {
+            let stage_str = format!("{task_id} {activity_id}");
+            self.quest_event_player(
+                crate::quest::Event::TaskStageComplete,
+                client_id,
+                &stage_str,
+            );
+        }
+
+        if is_task_complete {
+            self.complete_task(client_id, task_id).await;
+        } else if let Some(c) = self.entity.clients.get_mut(&client_id) {
+            let _ = self
+                .tasks
+                .save_client_state(&self.db, cid, &mut c.tasks, true, false)
+                .await;
+        }
+    }
+
+    pub async fn complete_task(&mut self, client_id: u16, task_id: u32) {
+        let Some(task) = self.tasks.get_task(task_id).cloned() else {
+            return;
+        };
+        let cid = self.cl(client_id).map_or(0, |c| c.character_id);
+        let now = crate::unix_now() as u32;
+
+        // Fire TaskComplete event
+        let complete_str = format!("0 0 {task_id}");
+        let event_res =
+            self.quest_event_player(crate::quest::Event::TaskComplete, client_id, &complete_str);
+
+        // If event returns 0, give rewards
+        if event_res == 0 {
+            // Emote
+            if !task.completion_emote.is_empty()
+                && let Some(c) = self.cl(client_id)
+            {
+                c.message(crate::worldserver::chat::YELLOW, &task.completion_emote);
+            }
+            // Cash
+            if task.cash_reward > 0 {
+                let mut copper = task.cash_reward;
+                let plat = copper / 1000;
+                copper -= plat * 1000;
+                let gold = copper / 100;
+                copper -= gold * 100;
+                let silver = copper / 10;
+                copper -= silver * 10;
+                if let Some(c) = self.cl(client_id) {
+                    c.pp.copper = c.pp.copper.saturating_add(copper as i32);
+                    c.pp.silver = c.pp.silver.saturating_add(silver as i32);
+                    c.pp.gold = c.pp.gold.saturating_add(gold as i32);
+                    c.pp.platinum = c.pp.platinum.saturating_add(plat as i32);
+                    c.send_money_update();
+                }
+            }
+            // Exp
+            if task.experience_reward > 0 {
+                self.client_add_exp(client_id, task.experience_reward as u32)
+                    .await;
+            }
+            // Items
+            if task.reward_method != TaskMethodType::Quest && !task.reward_id_list.is_empty() {
+                for item_entry in task.reward_id_list.split('|') {
+                    let mut parts = item_entry.split(',');
+                    if let Some(id_str) = parts.next()
+                        && let Ok(item_id) = id_str.trim().parse::<u32>()
+                    {
+                        let charges = parts
+                            .next()
+                            .and_then(|c| c.trim().parse::<i16>().ok())
+                            .unwrap_or(-1);
+                        self.summon_item(
+                            client_id,
+                            item_id,
+                            charges,
+                            [0; 6],
+                            false,
+                            crate::inventory_profile::invslot::slotCursor as u16,
+                            (0, 0, 0),
+                        )
+                        .await;
+                    }
+                }
+            }
+        }
+
+        // Add to completed_tasks
+        let (slot, type_) = {
+            let Some(c) = self.entity.clients.get_mut(&client_id) else {
+                return;
+            };
+            let (slot, type_) = c.tasks.complete_task(task_id, now, &task);
+            self.tasks.send_completed_tasks_to_client(c);
+            let cancel_pkt = self.tasks.build_cancel_task(slot, type_);
+            c.queue(OP_CancelTask, cancel_pkt);
+            c.tasks.has_explore_task = has_explore_task_check(&c.tasks, &self.tasks);
+            (slot, type_)
+        };
+        let _ = (slot, type_);
+
+        // Save DB: record in completed_tasks and delete from character_tasks/activities
+        let db = self.db.clone();
+        let comp_table = db.t("completed_tasks");
+        let ct_table = db.t("character_tasks");
+        let ca_table = db.t("character_activities");
+        let _ = async {
+            let mut conn = db.conn().await?;
+            let _ = query_affected(
+                &mut conn,
+                &format!(
+                    "REPLACE INTO {comp_table} (charid, completedtime, taskid, activityid) VALUES ({cid}, {now}, {task_id}, -1)"
+                ),
+            )
+            .await;
+            let _ = query_affected(
+                &mut conn,
+                &format!("DELETE FROM {ct_table} WHERE charid = {cid} AND taskid = {task_id}"),
+            )
+            .await;
+            let _ = query_affected(
+                &mut conn,
+                &format!(
+                    "DELETE FROM {ca_table} WHERE charid = {cid} AND taskid = {task_id}"
+                ),
+            )
+            .await;
+            Ok::<(), mysql_async::Error>(())
+        }
+        .await;
+    }
+
+    pub async fn handle_task_kill(&mut self, client_id: u16, npc_type_id: u32) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
+        let updates = {
+            let Some(c) = self.entity.clients.get(&client_id) else {
+                return;
+            };
+            let mut to_update = Vec::new();
+            let all_tasks = c.tasks.all_active_tasks();
+            for ti in all_tasks {
+                let Some(task) = self.tasks.get_task(ti.task_id) else {
+                    continue;
+                };
+                for (act_id, act) in task.activities.iter().enumerate() {
+                    if act.activity_type != TaskActivityType::Kill {
+                        continue;
+                    }
+                    if ti.activity[act_id].activity_state != ActivityState::Active {
+                        continue;
+                    }
+                    if !act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id) {
+                        continue;
+                    }
+                    if is_in_match_list_u32(&act.npc_match_list, npc_type_id)
+                        || (!act.target_name.is_empty()
+                            && act.target_name.parse::<u32>().ok() == Some(npc_type_id))
+                    {
+                        to_update.push((ti.task_id, act_id));
+                    }
+                }
+            }
+            to_update
+        };
+        for (task_id, act_id) in updates {
+            self.update_task_activity(client_id, task_id, act_id, 1)
+                .await;
+        }
+    }
+
+    pub async fn handle_task_loot(&mut self, client_id: u16, item_id: u32) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
+        let updates = {
+            let Some(c) = self.entity.clients.get(&client_id) else {
+                return;
+            };
+            let mut to_update = Vec::new();
+            let all_tasks = c.tasks.all_active_tasks();
+            for ti in all_tasks {
+                let Some(task) = self.tasks.get_task(ti.task_id) else {
+                    continue;
+                };
+                for (act_id, act) in task.activities.iter().enumerate() {
+                    if act.activity_type != TaskActivityType::Loot {
+                        continue;
+                    }
+                    if ti.activity[act_id].activity_state != ActivityState::Active {
+                        continue;
+                    }
+                    if !act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id) {
+                        continue;
+                    }
+                    if is_in_match_list_u32(&act.item_id_list, item_id) {
+                        to_update.push((ti.task_id, act_id));
+                    }
+                }
+            }
+            to_update
+        };
+        for (task_id, act_id) in updates {
+            self.update_task_activity(client_id, task_id, act_id, 1)
+                .await;
+        }
+    }
+
+    pub async fn handle_task_speak_with(&mut self, client_id: u16, npc_type_id: u32) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
+        let updates = {
+            let Some(c) = self.entity.clients.get(&client_id) else {
+                return;
+            };
+            let mut to_update = Vec::new();
+            let all_tasks = c.tasks.all_active_tasks();
+            for ti in all_tasks {
+                let Some(task) = self.tasks.get_task(ti.task_id) else {
+                    continue;
+                };
+                for (act_id, act) in task.activities.iter().enumerate() {
+                    if act.activity_type != TaskActivityType::SpeakWith {
+                        continue;
+                    }
+                    if ti.activity[act_id].activity_state != ActivityState::Active {
+                        continue;
+                    }
+                    if !act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id) {
+                        continue;
+                    }
+                    if is_in_match_list_u32(&act.npc_match_list, npc_type_id)
+                        || (!act.target_name.is_empty()
+                            && act.target_name.parse::<u32>().ok() == Some(npc_type_id))
+                    {
+                        to_update.push((ti.task_id, act_id));
+                    }
+                }
+            }
+            to_update
+        };
+        for (task_id, act_id) in updates {
+            self.update_task_activity(client_id, task_id, act_id, 1)
+                .await;
+        }
+    }
+
+    pub async fn handle_task_deliver(
+        &mut self,
+        client_id: u16,
+        npc_type_id: u32,
+        item_id: u32,
+        _cash: u32,
+    ) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
+        let updates = {
+            let Some(c) = self.entity.clients.get(&client_id) else {
+                return;
+            };
+            let mut to_update = Vec::new();
+            let all_tasks = c.tasks.all_active_tasks();
+            for ti in all_tasks {
+                let Some(task) = self.tasks.get_task(ti.task_id) else {
+                    continue;
+                };
+                for (act_id, act) in task.activities.iter().enumerate() {
+                    if act.activity_type != TaskActivityType::Deliver {
+                        continue;
+                    }
+                    if ti.activity[act_id].activity_state != ActivityState::Active {
+                        continue;
+                    }
+                    if !act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id) {
+                        continue;
+                    }
+                    if (is_in_match_list_u32(&act.npc_match_list, npc_type_id)
+                        || (!act.target_name.is_empty()
+                            && act.target_name.parse::<u32>().ok() == Some(npc_type_id)))
+                        && (item_id == 0 || is_in_match_list_u32(&act.item_id_list, item_id))
+                    {
+                        to_update.push((ti.task_id, act_id));
+                    }
+                }
+            }
+            to_update
+        };
+        for (task_id, act_id) in updates {
+            self.update_task_activity(client_id, task_id, act_id, 1)
+                .await;
+        }
+    }
+
+    pub async fn handle_task_explore(&mut self, client_id: u16, pos: [f32; 3]) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
+        let updates = {
+            let Some(c) = self.entity.clients.get(&client_id) else {
+                return;
+            };
+            if !c.tasks.has_explore_task {
+                return;
+            }
+            let mut to_update = Vec::new();
+            let all_tasks = c.tasks.all_active_tasks();
+            for ti in all_tasks {
+                let Some(task) = self.tasks.get_task(ti.task_id) else {
+                    continue;
+                };
+                for (act_id, act) in task.activities.iter().enumerate() {
+                    if act.activity_type != TaskActivityType::Explore {
+                        continue;
+                    }
+                    if ti.activity[act_id].activity_state != ActivityState::Active {
+                        continue;
+                    }
+                    if !act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id) {
+                        continue;
+                    }
+                    let inside = if act.has_area {
+                        pos[0] >= act.min_x
+                            && pos[0] <= act.max_x
+                            && pos[1] >= act.min_y
+                            && pos[1] <= act.max_y
+                            && pos[2] >= act.min_z
+                            && pos[2] <= act.max_z
+                    } else {
+                        let dx = pos[0] - act.min_x;
+                        let dy = pos[1] - act.min_y;
+                        let dz = pos[2] - act.min_z;
+                        dx * dx + dy * dy + dz * dz <= 50.0 * 50.0
+                    };
+                    if inside {
+                        to_update.push((ti.task_id, act_id));
+                    }
+                }
+            }
+            to_update
+        };
+        for (task_id, act_id) in updates {
+            self.update_task_activity(client_id, task_id, act_id, 1)
+                .await;
+        }
+    }
+
+    pub async fn task_periodic_checks(&mut self, client_id: u16) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        let now = crate::unix_now() as u32;
+        let mut failed = Vec::new();
+        let mut check_explore = false;
+        let mut pos = [0.0; 3];
+
+        if let Some(c) = self.entity.clients.get(&client_id) {
+            if c.tasks.active_task.task_id != TASKSLOTEMPTY {
+                let tid = c.tasks.active_task.task_id;
+                if let Some(task) = self.tasks.get_task(tid)
+                    && task.duration > 0
+                    && now >= c.tasks.active_task.accepted_time + task.duration
+                {
+                    failed.push((tid, 0, TaskType::Task, task.title.clone()));
+                }
+            }
+            if c.tasks.has_explore_task {
+                check_explore = true;
+                pos = [c.position[0], c.position[1], c.position[2]];
+            }
+        }
+
+        for (tid, slot, task_type, title) in failed {
+            if let Some(c) = self.cl(client_id) {
+                c.message(
+                    crate::worldserver::chat::RED,
+                    &format!("You have failed the task '{}'.", title),
+                );
+            }
+            let tid_str = tid.to_string();
+            self.quest_event_player(crate::quest::Event::TaskFail, client_id, &tid_str);
+            self.cancel_task(client_id, slot, task_type).await;
+        }
+
+        if check_explore {
+            self.handle_task_explore(client_id, pos).await;
+        }
+    }
+}

@@ -85,6 +85,14 @@ impl Server {
         if loaded.2 {
             db.save_character_binds(cid, &pp).await;
         }
+        if self.rules.b("TaskSystem:EnableTaskSystem")
+            && let Some(c) = self.entity.clients.get_mut(&id)
+        {
+            let _ = self
+                .tasks
+                .save_client_state(&self.db, cid, &mut c.tasks, true, false)
+                .await;
+        }
         let ok = loaded.0
             && db
                 .save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
@@ -292,6 +300,10 @@ impl Server {
                 }
                 let hooks = self.hooks.clone();
                 hooks.client_tick(self, id).await;
+            }
+            let task_periodic = self.cl(id).is_some_and(|c| c.task_periodic_timer.check());
+            if task_periodic {
+                self.task_periodic_checks(id).await;
             }
         }
         let Some(c) = self.cl(id) else { return false };

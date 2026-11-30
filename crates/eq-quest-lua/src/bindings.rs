@@ -10,7 +10,9 @@
 
 use crate::host::{EntKind, EntRef, QuestHost, SummonItem};
 use crate::{Event, Inner, RegEvent, TimerOwner};
-use mlua::{AnyUserData, Function, Lua, MetaMethod, UserData, UserDataMethods, Value, Variadic};
+use mlua::{
+    AnyUserData, Function, Lua, MetaMethod, Table, UserData, UserDataMethods, Value, Variadic,
+};
 use std::rc::{Rc, Weak};
 
 pub(crate) struct Ent {
@@ -125,6 +127,26 @@ impl UserData for Ent {
             Ok(())
         });
         crate::api::add_ent_methods(m);
+        m.add_method("AssignTask", |_, e, args: Variadic<Value>| {
+            e.client_only("AssignTask")?;
+            let task_id = match args.first() {
+                Some(Value::Integer(i)) => *i as u32,
+                Some(Value::Number(n)) => *n as u32,
+                _ => return Err(mlua::Error::runtime("AssignTask: task_id expected")),
+            };
+            let npc_id = match args.get(1) {
+                Some(Value::Integer(i)) => Some(*i as u32),
+                Some(Value::Number(n)) => Some(*n as u32),
+                _ => None,
+            };
+            let enforce = match args.get(2) {
+                Some(Value::Boolean(b)) => *b,
+                _ => false,
+            };
+            e.host
+                .assign_task(e.r.id, npc_id.unwrap_or(0), task_id, enforce);
+            Ok(())
+        });
         // luabind objects compare by the wrapped pointer
         m.add_meta_method(MetaMethod::Eq, |_, e, other: AnyUserData| {
             Ok(other
@@ -270,7 +292,7 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
                 Ok(())
             })?,
         )?;
-        let i = inner;
+        let i = inner.clone();
         eq.set(
             "unregister_player_event",
             lua.create_function(move |_, args: Variadic<Value>| {
@@ -285,6 +307,29 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
                     }
                 };
                 inn.unregister_event("player", &name, evt);
+                Ok(())
+            })?,
+        )?;
+
+        let i = inner.clone();
+        eq.set(
+            "task_selector",
+            lua.create_function(move |_, (table, ignore_cooldown): (Table, Option<bool>)| {
+                let mut tasks = Vec::new();
+                for idx in 1..=40 {
+                    if let Ok(tid) = table.get::<i64>(idx) {
+                        tasks.push(tid as u32);
+                    }
+                }
+                i("task_selector")?.task_selector(&tasks, ignore_cooldown.unwrap_or(false));
+                Ok(())
+            })?,
+        )?;
+        let i = inner;
+        eq.set(
+            "assign_task",
+            lua.create_function(move |_, (task_id, enforce_level): (u32, Option<bool>)| {
+                i("assign_task")?.assign_task(task_id, enforce_level.unwrap_or(false));
                 Ok(())
             })?,
         )?;

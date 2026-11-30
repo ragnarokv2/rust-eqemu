@@ -167,6 +167,8 @@ pub struct Client {
     pub trade: crate::trade::TradeState,
     /// Mob::aa_ranks: the purchased alternate advancement ranks (aa.rs)
     pub aa: crate::aa::ClientAa,
+    pub tasks: crate::tasks::ClientTaskState,
+    pub task_periodic_timer: Timer,
 }
 
 impl Client {
@@ -267,6 +269,10 @@ impl Client {
             merchant_session_entity_id: 0,
             trade: Default::default(),
             aa: Default::default(),
+            tasks: crate::tasks::ClientTaskState::default(),
+            task_periodic_timer: Timer::new(
+                (rules.i("TaskSystem:PeriodicCheckTimer") as u32).wrapping_mul(1000),
+            ),
         };
         c.linkdead_timer.disable();
         c.camp_timer.disable();

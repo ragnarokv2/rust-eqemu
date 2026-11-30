@@ -62,10 +62,11 @@ pub enum Event {
     EncounterLoad = 62,
     EncounterUnload = 63,
     DeathComplete = 78,
+    TaskBeforeUpdate = 103,
 }
 
 impl Event {
-    pub const ALL: [Event; 31] = [
+    pub const ALL: [Event; 32] = [
         Event::Say,
         Event::Trade,
         Event::Death,
@@ -97,6 +98,7 @@ impl Event {
         Event::EncounterLoad,
         Event::EncounterUnload,
         Event::DeathComplete,
+        Event::TaskBeforeUpdate,
     ];
 
     pub fn id(self) -> i32 {
@@ -140,6 +142,7 @@ impl Event {
             Event::EncounterLoad => "event_encounter_load",
             Event::EncounterUnload => "event_encounter_unload",
             Event::DeathComplete => "event_death_complete",
+            Event::TaskBeforeUpdate => "event_task_before_update",
         }
     }
 
@@ -175,6 +178,7 @@ pub(crate) struct QTimer {
 #[derive(Clone, Debug)]
 pub(crate) struct Running {
     pub owner: Option<EntRef>,
+    pub initiator: Option<EntRef>,
     pub encounter: String,
 }
 
@@ -866,12 +870,17 @@ impl Inner {
         if let Some(k) = a.extra_pointers.get(1) {
             t.set("killed", self.ent(lua, *k)?)?;
         }
+        if a.event == Event::TaskAccepted {
+            let tid: i32 = a.data.trim().parse().unwrap_or(0);
+            t.set("task_id", tid)?;
+        }
         Ok(())
     }
 
     fn running_for_npc(&self, a: &NpcArgs) -> Running {
         Running {
             owner: Some(EntRef::npc(a.npc)),
+            initiator: a.init,
             encounter: String::new(),
         }
     }
@@ -972,6 +981,26 @@ impl Inner {
                 }
             }
             Event::Signal => t.set("signal", data.trim().parse::<i32>().unwrap_or(0))?,
+            Event::TaskAccepted | Event::TaskFail => {
+                let tid: i32 = data.trim().parse().unwrap_or(0);
+                t.set("task_id", tid)?;
+            }
+            Event::TaskStageComplete => {
+                let mut parts = data.split_whitespace();
+                let tid: i32 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+                let aid: i32 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+                t.set("task_id", tid)?;
+                t.set("activity_id", aid)?;
+            }
+            Event::TaskUpdate | Event::TaskComplete | Event::TaskBeforeUpdate => {
+                let mut parts = data.split_whitespace();
+                let count: i32 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+                let aid: i32 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+                let tid: i32 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+                t.set("count", count)?;
+                t.set("activity_id", aid)?;
+                t.set("task_id", tid)?;
+            }
             _ => {}
         }
         Ok(())
@@ -980,6 +1009,7 @@ impl Inner {
     fn running_for_player(client: u32) -> Running {
         Running {
             owner: Some(EntRef::client(client)),
+            initiator: Some(EntRef::client(client)),
             encounter: String::new(),
         }
     }
@@ -1024,6 +1054,7 @@ impl Inner {
         };
         let running = Running {
             owner: None,
+            initiator: None,
             encounter: name.to_string(),
         };
         self.run(f, running, |_, t| {
@@ -1079,6 +1110,34 @@ impl Inner {
             Some(TimerOwner::Encounter(r.encounter.clone()))
         } else {
             r.owner.map(TimerOwner::Mob)
+        }
+    }
+
+    pub(crate) fn running_initiator(&self) -> Option<EntRef> {
+        self.st.borrow().running.last().and_then(|r| r.initiator)
+    }
+
+    pub(crate) fn running_owner(&self) -> Option<EntRef> {
+        self.st.borrow().running.last().and_then(|r| r.owner)
+    }
+
+    pub(crate) fn task_selector(&self, tasks: &[u32], ignore_cooldown: bool) {
+        if let Some(init) = self.running_initiator()
+            && init.kind == EntKind::Client
+        {
+            let owner_id = self.running_owner().map(|o| o.id).unwrap_or(0);
+            self.host
+                .task_selector(init.id, owner_id, tasks, ignore_cooldown);
+        }
+    }
+
+    pub(crate) fn assign_task(&self, task_id: u32, enforce_level_req: bool) {
+        if let Some(init) = self.running_initiator()
+            && init.kind == EntKind::Client
+        {
+            let owner_id = self.running_owner().map(|o| o.id).unwrap_or(0);
+            self.host
+                .assign_task(init.id, owner_id, task_id, enforce_level_req);
         }
     }
 

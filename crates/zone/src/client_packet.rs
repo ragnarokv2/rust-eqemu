@@ -205,6 +205,8 @@ impl Server {
             OP_RecipesFavorite => self.handle_recipes_favorite(id, d).await,
             OP_RecipesSearch => self.handle_recipes_search(id, d).await,
             OP_RecipeDetails => self.handle_recipe_details(id, d).await,
+            OP_AcceptNewTask => self.handle_accept_new_task(id, d).await,
+            OP_CancelTask => self.handle_cancel_task(id, d).await,
             OP_Jump => {}
             _ => return false,
         }
@@ -794,6 +796,20 @@ impl Server {
         if let Some(c) = self.cl(id) {
             // client_data_loaded: Save() writes from now on
             c.client_data_loaded = true;
+        }
+        if self.rules.b("TaskSystem:EnableTaskSystem") {
+            let mut cts = crate::tasks::ClientTaskState::new();
+            if self
+                .tasks
+                .load_client_state(&self.db, cid, &mut cts, true)
+                .await
+                .is_ok()
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                c.tasks = cts;
+                self.tasks.send_active_tasks_to_client(c);
+                self.tasks.send_completed_tasks_to_client(c);
+            }
         }
         // alternate currency, guilds, dynamic zones, adventures, buffs packet, bazaar: not ported
         // worldserver.RequestTellQueue(GetName())

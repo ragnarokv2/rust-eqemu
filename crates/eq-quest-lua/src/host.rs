@@ -228,6 +228,18 @@ pub trait QuestHost {
     /// `Client:AddEXP(exp)` (ExpSource::Quest).
     fn client_add_exp(&self, id: u32, exp: u32);
     fn client_summon_item(&self, id: u32, item: &SummonItem);
+    fn task_selector(&self, client_id: u32, mob_id: u32, tasks: &[u32], ignore_cooldown: bool) {
+        let _ = (client_id, mob_id, tasks, ignore_cooldown);
+    }
+    fn assign_task(
+        &self,
+        client_id: u32,
+        mob_id: u32,
+        task_id: u32,
+        enforce_level_requirement: bool,
+    ) {
+        let _ = (client_id, mob_id, task_id, enforce_level_requirement);
+    }
 
     /// The snapshot of one entity (None when it is not in the zone).
     fn mob_info(&self, _id: u32) -> Option<MobInfo> {

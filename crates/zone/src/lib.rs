@@ -84,6 +84,8 @@ pub mod strings;
 #[rustfmt::skip]
 #[allow(clippy::all)]
 pub mod structs;
+pub mod task_manager;
+pub mod tasks;
 pub mod timer;
 pub mod tradeskills;
 pub mod vitals;
@@ -107,6 +109,8 @@ mod itest_loot;
 mod itest_pets;
 #[cfg(test)]
 mod itest_spells;
+#[cfg(test)]
+mod itest_tasks;
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -187,6 +191,8 @@ pub struct Server {
     pub quest_pending: Vec<quest::Action>,
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
+    /// the zone task manager
+    pub tasks: task_manager::TaskManager,
     /// tests without a database: Zone::Init skips the spawn loads (which fail Init there)
     #[cfg(test)]
     pub skip_npc_load: bool,
@@ -230,6 +236,7 @@ impl Server {
             quests: None,
             quest_pending: vec![],
             tradeskills: tradeskills::State::default(),
+            tasks: task_manager::TaskManager::new(),
             #[cfg(test)]
             skip_npc_load: false,
         }

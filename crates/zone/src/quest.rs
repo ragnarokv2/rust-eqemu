@@ -53,6 +53,19 @@ pub enum Action {
     Summon(u32, SummonItem),
     /// everything else a script can ask for (applied by `quest_flush`)
     Do(HostAction),
+    TaskSelector {
+        client_id: u32,
+        mob_id: u32,
+        tasks: Vec<u32>,
+        ignore_cooldown: bool,
+    },
+    AssignTask {
+        client_id: u32,
+        mob_id: u32,
+        task_id: u32,
+        enforce_level_requirement: bool,
+    },
+    SpeakWith(u32, u32),
 }
 
 struct Reply {
@@ -216,6 +229,28 @@ impl QuestHost for ThreadHost {
     }
     fn client_has_item(&self, id: u32, item_id: u32) -> bool {
         self.get(id, |e| e.items.contains(&item_id), false)
+    }
+    fn task_selector(&self, client_id: u32, mob_id: u32, tasks: &[u32], ignore_cooldown: bool) {
+        self.actions.borrow_mut().push(Action::TaskSelector {
+            client_id,
+            mob_id,
+            tasks: tasks.to_vec(),
+            ignore_cooldown,
+        });
+    }
+    fn assign_task(
+        &self,
+        client_id: u32,
+        mob_id: u32,
+        task_id: u32,
+        enforce_level_requirement: bool,
+    ) {
+        self.actions.borrow_mut().push(Action::AssignTask {
+            client_id,
+            mob_id,
+            task_id,
+            enforce_level_requirement,
+        });
     }
     fn log_quest_error(&self, msg: &str) {
         log!(Quests, "{}", msg.trim());
@@ -551,9 +586,22 @@ impl Server {
                         c.message(ty, &msg);
                     }
                 }
-                Action::AddExp(..) | Action::Summon(..) | Action::Do(_) => {
-                    self.quest_pending.push(a)
-                }
+                Action::TaskSelector {
+                    client_id,
+                    mob_id,
+                    tasks,
+                    ignore_cooldown,
+                } => self.handle_task_quest_set_selector(
+                    client_id as u16,
+                    mob_id as u16,
+                    &tasks,
+                    ignore_cooldown,
+                ),
+                Action::AddExp(..)
+                | Action::Summon(..)
+                | Action::Do(_)
+                | Action::AssignTask { .. }
+                | Action::SpeakWith(..) => self.quest_pending.push(a),
             }
         }
     }
@@ -595,7 +643,7 @@ impl Server {
     /// Client::AddEXP(ExpSource::Quest, exp): the same path as kill experience (con 0xFF = none),
     /// then SetEXP's GAIN_XP message. shortcut: level-ups, group/raid shares, evolving items and the
     /// lose-experience message are not ported (as for kills).
-    async fn client_add_exp(&mut self, id: u16, exp: u32) {
+    pub(crate) async fn client_add_exp(&mut self, id: u16, exp: u32) {
         let Some(zone) = &self.zone else { return };
         let z = eq_formulas::exp::ExpZone {
             zone_exp_multiplier: zone.newzone_data.zone_exp_multiplier,
@@ -608,6 +656,10 @@ impl Server {
             .get_mut(&id)
             .filter(|c| c.exp_enabled && c.data_loaded)
         else {
+            println!(
+                "[Exp] client_add_exp early return: client {} not found or exp disabled/not loaded",
+                id
+            );
             return;
         };
         let before = c.pp.exp;
@@ -657,6 +709,23 @@ impl Server {
                     (0, 0, 0),
                 )
                 .await;
+            } else if let Action::AssignTask {
+                client_id,
+                mob_id,
+                task_id,
+                enforce_level_requirement,
+            } = a
+            {
+                self.handle_assign_task(
+                    client_id as u16,
+                    mob_id as u16,
+                    task_id,
+                    enforce_level_requirement,
+                )
+                .await;
+            } else if let Action::SpeakWith(client_id, npc_type_id) = a {
+                self.handle_task_speak_with(client_id as u16, npc_type_id)
+                    .await;
             }
         }
     }
@@ -686,6 +755,7 @@ impl Server {
         if t.is_engaged() {
             return;
         }
+        let npc_type_id = t.npc_type.npc_id;
         self.quest_event_npc(
             Event::Say,
             target,
@@ -694,6 +764,8 @@ impl Server {
             language as u32,
             &[],
         );
+        self.quest_pending
+            .push(Action::SpeakWith(id as u32, npc_type_id));
     }
 
     fn killer_ref(&self, killer: Option<u16>) -> Option<EntRef> {

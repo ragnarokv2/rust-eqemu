@@ -153,6 +153,22 @@ impl QuestHost for Fake {
     fn zone_ids(&self) -> (u32, u32, String) {
         (77, 3, "Test Zone".into())
     }
+    fn task_selector(&self, client_id: u32, mob_id: u32, tasks: &[u32], ignore_cooldown: bool) {
+        self.rec(format!(
+            "task_selector {client_id} {mob_id} {tasks:?} {ignore_cooldown}"
+        ));
+    }
+    fn assign_task(
+        &self,
+        client_id: u32,
+        mob_id: u32,
+        task_id: u32,
+        enforce_level_requirement: bool,
+    ) {
+        self.rec(format!(
+            "assign_task {client_id} {mob_id} {task_id} {enforce_level_requirement}"
+        ));
+    }
     fn log_quest_error(&self, msg: &str) {
         self.log.borrow_mut().push(msg.to_string());
     }
@@ -628,6 +644,7 @@ fn event_ids_match_upstream_enum() {
         (62, "event_encounter_load"),
         (63, "event_encounter_unload"),
         (78, "event_death_complete"),
+        (103, "event_task_before_update"),
     ];
     let ids: Vec<(i32, &str)> = Event::ALL.iter().map(|e| (e.id(), e.lua_name())).collect();
     assert_eq!(ids, want);
@@ -954,4 +971,41 @@ function event_signal(e) e.self:Message(1, "sig " .. e.signal) end"#,
         ]
     );
     assert!(q.errors().is_empty(), "{:?}", q.errors());
+}
+
+#[test]
+fn task_lua_bindings() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"
+function event_say(e)
+    if e.message == "tasks" then
+        eq.task_selector({101, 102}, true)
+    elseif e.message == "assign" then
+        eq.assign_task(101)
+    elseif e.message == "client_assign" then
+        e.other:AssignTask(103, 7, false)
+    end
+end
+"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "tasks", 0, &[]);
+    assert_eq!(h.calls(), vec!["task_selector 3 7 [101, 102] true"]);
+    h.calls.borrow_mut().clear();
+
+    q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "assign", 0, &[]);
+    assert_eq!(h.calls(), vec!["assign_task 3 7 101 false"]);
+    h.calls.borrow_mut().clear();
+
+    q.event_npc(
+        Event::Say,
+        7,
+        Some(EntRef::client(3)),
+        "client_assign",
+        0,
+        &[],
+    );
+    assert_eq!(h.calls(), vec!["assign_task 3 7 103 false"]);
 }

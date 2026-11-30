@@ -1011,6 +1011,7 @@ impl Server {
 
             // Send OP_GuildMemberList
             let name_str = String::from_utf8_lossy(&c_name).to_string();
+            self.writer.flush_all().await;
             if let Some(buf) =
                 crate::guilds::GuildManager::make_guild_members(&self.db, guild_id, &name_str).await
                 && let Some(c) = self.cl(id)
@@ -1371,8 +1372,7 @@ impl Server {
         };
         let target_name = crate::pod::cstr(&promote.target);
         let target_str = String::from_utf8_lossy(&target_name).to_string();
-        let target_info =
-            crate::guilds::GuildManager::get_char_info_by_name(&self.db, &target_str).await;
+        let target_info = self.char_info_by_name(&target_str).await;
         let Some(gci) = target_info else {
             if let Some(c) = self.cl(id) {
                 c.message(chat::RED, &format!("Unable to find '{target_str}'"));
@@ -1438,8 +1438,7 @@ impl Server {
         };
         let target_name = crate::pod::cstr(&demote.target);
         let target_str = String::from_utf8_lossy(&target_name).to_string();
-        let target_info =
-            crate::guilds::GuildManager::get_char_info_by_name(&self.db, &target_str).await;
+        let target_info = self.char_info_by_name(&target_str).await;
         let Some(gci) = target_info else {
             if let Some(c) = self.cl(id) {
                 c.message(chat::RED, &format!("Unable to find '{target_str}'"));
@@ -1541,8 +1540,7 @@ impl Server {
             }
             return;
         }
-        let target_info =
-            crate::guilds::GuildManager::get_char_info_by_name(&self.db, &other_str).await;
+        let target_info = self.char_info_by_name(&other_str).await;
         let Some(gci) = target_info else {
             if let Some(c) = self.cl(id) {
                 c.message(chat::RED, &format!("Unable to find '{other_str}'"));
@@ -1653,8 +1651,7 @@ impl Server {
         let target = crate::pod::cstr(&d[256..320].iter().map(|&b| b as i8).collect::<Vec<_>>());
         let target_str = String::from_utf8_lossy(&target).to_string();
         let note_str = String::from_utf8_lossy(&note).to_string();
-        if let Some(gci) =
-            crate::guilds::GuildManager::get_char_info_by_name(&self.db, &target_str).await
+        if let Some(gci) = self.char_info_by_name(&target_str).await
             && gci.guild_id == gid
         {
             self.guilds

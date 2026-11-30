@@ -463,6 +463,7 @@ impl Server {
         let mut t = Some(Tgt::Client(id));
         if args == 1 {
             let name = sep.a(1);
+            self.writer.flush_all().await;
             let rows = self
                 .db
                 .raw(&format!(
@@ -1591,6 +1592,7 @@ impl Server {
 
     /// #show who: characters that logged in during the last 10 minutes (no saylinks)
     async fn show_who(&mut self, id: u16, sep: &Sep) {
+        self.writer.flush_all().await;
         let rows = self
             .db
             .raw(&format!(

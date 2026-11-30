@@ -245,6 +245,8 @@ impl Server {
                 crate::unix_now() as u32,
             );
         }
+        // the logout reply sends the client to character select, where world reads the rows
+        self.writer.flush(cid).await;
         if let Some(c) = self.cl(id) {
             c.queue(OP_LogoutReply, vec![]);
         }
@@ -474,6 +476,8 @@ impl Server {
                     && a.lskey.eq_ignore_ascii_case(&c.lskey))
             });
         }
+        // world reads the saved rows when the client comes back to character select
+        self.writer.flush(c.character_id).await;
         self.release_stream(&c);
         log!(Info, "Dropping client: Process=false, port=[{}]", c.port);
     }
@@ -568,5 +572,56 @@ mod tests {
         ppu.delta_x = 0.0;
         assert_eq!(send(&mut s, &ppu), 1);
         assert_eq!(send(&mut s, &ppu), 0);
+    }
+}
+
+#[cfg(test)]
+mod flush_tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Duration;
+
+    use crate::itest::{dead_db, server};
+
+    /// A slow writer: when a client camps (on_disconnect) or is dropped (client_destroy), the
+    /// character's queued saves are in the database before world can read them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn camp_and_drop_wait_for_the_characters_saves() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        s.writer.set_sync(false);
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        s.cl(id).unwrap().character_id = 77;
+        let done = Arc::new(AtomicU32::new(0));
+        for _ in 0..3 {
+            let d = done.clone();
+            s.writer
+                .submit(77, move |_| async move {
+                    tokio::time::sleep(Duration::from_millis(60)).await;
+                    d.fetch_add(1, Ordering::SeqCst);
+                })
+                .await;
+        }
+        assert_eq!(done.load(Ordering::SeqCst), 0);
+        s.on_disconnect(id, true).await;
+        assert_eq!(
+            done.load(Ordering::SeqCst),
+            3,
+            "camp: saves written before the logout reply"
+        );
+        for _ in 0..2 {
+            let d = done.clone();
+            s.writer
+                .submit(77, move |_| async move {
+                    tokio::time::sleep(Duration::from_millis(60)).await;
+                    d.fetch_add(1, Ordering::SeqCst);
+                })
+                .await;
+        }
+        s.client_destroy(id).await;
+        assert_eq!(
+            done.load(Ordering::SeqCst),
+            5,
+            "drop: saves written before the stream is released"
+        );
     }
 }

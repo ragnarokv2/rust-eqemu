@@ -858,9 +858,9 @@ impl Server {
                 let target_arg = parts[1];
                 let guild_name = parts[2..].join(" ");
                 let leader_info = if let Ok(cid) = target_arg.parse::<u32>() {
-                    crate::guilds::GuildManager::get_char_info(&self.db, cid).await
+                    self.char_info(cid).await
                 } else {
-                    crate::guilds::GuildManager::get_char_info_by_name(&self.db, target_arg).await
+                    self.char_info_by_name(target_arg).await
                 };
                 let Some(leader) = leader_info else {
                     if let Some(c) = self.cl(id) {
@@ -1055,9 +1055,9 @@ impl Server {
                     return;
                 };
                 let target_info = if let Ok(cid) = target_arg.parse::<u32>() {
-                    crate::guilds::GuildManager::get_char_info(&self.db, cid).await
+                    self.char_info(cid).await
                 } else {
-                    crate::guilds::GuildManager::get_char_info_by_name(&self.db, target_arg).await
+                    self.char_info_by_name(target_arg).await
                 };
                 let Some(target) = target_info else {
                     if let Some(c) = self.cl(id) {
@@ -1162,9 +1162,9 @@ impl Server {
                     return;
                 }
                 let target_info = if let Ok(cid) = target_arg.parse::<u32>() {
-                    crate::guilds::GuildManager::get_char_info(&self.db, cid).await
+                    self.char_info(cid).await
                 } else {
-                    crate::guilds::GuildManager::get_char_info_by_name(&self.db, target_arg).await
+                    self.char_info_by_name(target_arg).await
                 };
                 let Some(target) = target_info else {
                     if let Some(c) = self.cl(id) {
@@ -1232,9 +1232,9 @@ impl Server {
                 };
                 let target_arg = parts[2];
                 let target_info = if let Ok(cid) = target_arg.parse::<u32>() {
-                    crate::guilds::GuildManager::get_char_info(&self.db, cid).await
+                    self.char_info(cid).await
                 } else {
-                    crate::guilds::GuildManager::get_char_info_by_name(&self.db, target_arg).await
+                    self.char_info_by_name(target_arg).await
                 };
                 let Some(target) = target_info else {
                     if let Some(c) = self.cl(id) {

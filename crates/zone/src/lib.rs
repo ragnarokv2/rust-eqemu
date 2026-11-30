@@ -30,6 +30,7 @@ pub mod gmcmd;
 mod gmcmd_cmds;
 mod gmcmd_table;
 pub mod groups;
+pub mod guilds;
 pub mod hate_list;
 pub mod hooks;
 pub mod innates;
@@ -104,6 +105,8 @@ pub mod zoning;
 mod itest_aa;
 #[cfg(test)]
 mod itest_combat;
+#[cfg(test)]
+mod itest_guilds;
 #[cfg(test)]
 mod itest_loot;
 #[cfg(test)]
@@ -183,6 +186,7 @@ pub struct Server {
     pub npcs: zone_npcs::NpcList,
     pub merchants: merchant::Merchants,
     pub groups: groups::GroupManager,
+    pub guilds: guilds::GuildManager,
     pub combat_data: combat_data::CombatData,
     /// fork hooks (vanilla by default)
     pub hooks: std::sync::Arc<dyn hooks::ZoneHooks>,
@@ -232,6 +236,7 @@ impl Server {
             npcs: zone_npcs::NpcList::default(),
             merchants: merchant::Merchants::default(),
             groups: groups::GroupManager::default(),
+            guilds: guilds::GuildManager::default(),
             combat_data: combat_data::CombatData::default(),
             hooks: std::sync::Arc::new(hooks::Vanilla),
             npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),

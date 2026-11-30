@@ -375,16 +375,43 @@ impl World {
                     );
                 }
             }
-            ops::GuildMemberLevelUpdate
+            ops::GuildRankUpdate
+            | ops::GuildMemberLevelUpdate
             | ops::GuildMemberPublicNote
             | ops::GuildChannel
             | ops::GuildURL
-            | ops::GuildMemberRemove
             | ops::GuildMembersList => self.zones_send_with_guild(gid(p), op, p),
+            ops::GuildMemberRemove => {
+                let id = gid(p);
+                if p.len() == size::<ServerOP_GuildMessage_Struct>() {
+                    let s: ServerOP_GuildMessage_Struct = read_padded(p);
+                    let name = crate::pod::cstr(&s.player_name);
+                    if let Some(c) = self.find_character(&name)
+                        && let Some(c) = self.cle_mut(c)
+                    {
+                        c.guild_id = 0;
+                    }
+                }
+                self.zones_send_with_guild(id, op, p);
+            }
             ops::GuildMemberAdd => {
                 let id = gid(p);
                 if !self.guilds.guilds.contains_key(&id) {
                     self.guild_refresh(id, false).await;
+                }
+                if p.len() == size::<ServerOP_GuildMessage_Struct>() {
+                    let s: ServerOP_GuildMessage_Struct = read_padded(p);
+                    let name = crate::pod::cstr(&s.player_name);
+                    let mut sid = None;
+                    if let Some(c) = self.find_character(&name)
+                        && let Some(c) = self.cle_mut(c)
+                    {
+                        c.guild_id = id;
+                        sid = c.server;
+                    }
+                    if let Some(s) = sid {
+                        self.guild_zone_server_ids.entry(id).or_default().insert(s);
+                    }
                 }
                 self.zones_send_with_guild(id, op, p);
             }

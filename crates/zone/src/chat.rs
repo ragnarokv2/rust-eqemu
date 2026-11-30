@@ -41,6 +41,8 @@ const QUEUE_TELL_FULL: u32 = 2459;
 const TOLD_NOT_ONLINE: u32 = 5046;
 const TELL_QUEUED_MESSAGE: u32 = 5045;
 const GUILD_NOT_MEMBER2: u32 = 12966;
+const NO_PROPER_ACCESS: u32 = 5410;
+const ECHO_GUILD: u32 = 310;
 
 /// CleanMobName: '_' becomes a space; letters and '`' stay; everything else is dropped.
 pub fn clean_mob_name(n: &[u8]) -> Vec<u8> {
@@ -190,6 +192,11 @@ impl Server {
             return;
         }
         if capture && message.first() == Some(&b'#') {
+            let cmd_line = eq_db_repos::latin1_decode(&message);
+            if let Some(rest) = cmd_line.strip_prefix("#guild") {
+                self.handle_gm_guild_command(id, rest.trim()).await;
+                return;
+            }
             self.command_not_found(id, &message, suppress).await;
             return;
         }
@@ -211,17 +218,43 @@ impl Server {
             language = LANG_COMMON;
             lang_skill = LANG_MAX;
         }
-        let Some(c) = self.cl(id) else { return };
-        let (admin, revoked, level, karma) = (c.admin, c.revoked, c.level, c.total_karma);
+        let Some((admin, revoked, level, karma)) = self
+            .cl(id)
+            .map(|c| (c.admin, c.revoked, c.level, c.total_karma))
+        else {
+            return;
+        };
         let karma_limit = self.rules.i("Chat:KarmaGlobalChatLimit");
         let level_limit = self.rules.i("Chat:GlobalChatLevelLimit");
         let low = (karma as i64) < karma_limit as i64 && (level as i32) < level_limit;
         let ooc_muted = self.ooc_muted;
         match chan {
             CHAN_GUILD => {
-                // guilds are not ported: nobody is in a guild here
-                if let Some(c) = self.cl(id) {
-                    c.message_string(chat::DEFAULT_TEXT, GUILD_NOT_MEMBER2);
+                let Some((gid, rank, in_guild)) = self
+                    .cl(id)
+                    .map(|c| (c.guild_id, c.guildrank, c.is_in_a_guild()))
+                else {
+                    return;
+                };
+                if !in_guild {
+                    if let Some(c) = self.cl(id) {
+                        c.message_string(chat::DEFAULT_TEXT, GUILD_NOT_MEMBER2);
+                    }
+                } else if !self.guilds.check_permission(
+                    gid,
+                    rank,
+                    crate::guilds::GUILD_ACTION_GUILD_CHAT_SPEAK_IN,
+                ) {
+                    if let Some(c) = self.cl(id) {
+                        c.message_string(ECHO_GUILD, NO_PROPER_ACCESS);
+                    }
+                } else {
+                    if !self
+                        .send_channel_message(id, None, chan, gid, language, lang_skill, &message)
+                        && let Some(c) = self.cl(id)
+                    {
+                        c.message(0, "Error: World server disconnected");
+                    }
                 }
             }
             CHAN_GROUP => self.send_group_chat(id, &message),
@@ -768,6 +801,487 @@ impl Server {
                     String::from_utf8_lossy(&name)
                 ),
             );
+        }
+    }
+
+    pub async fn handle_gm_guild_command(&mut self, id: u16, rest: &str) {
+        let is_gm = self.cl(id).is_some_and(|c| c.get_gm());
+        if !is_gm {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Command '#guild' not recognized.");
+            }
+            return;
+        }
+        let parts: Vec<&str> = rest.split_whitespace().collect();
+        if parts.is_empty() || parts[0].eq_ignore_ascii_case("help") {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::WHITE,
+                    "#guild create [Character ID|Character Name] [Guild Name]",
+                );
+                c.message(chat::WHITE, "#guild delete [Guild ID]");
+                c.message(chat::WHITE, "#guild info [Guild ID]");
+                c.message(chat::WHITE, "#guild list");
+                c.message(
+                    chat::WHITE,
+                    "#guild set [Character ID|Character Name] [Guild ID] (Guild ID 0 is Guildless)",
+                );
+                c.message(
+                    chat::WHITE,
+                    "#guild setleader [Guild ID] [Character ID|Character Name]",
+                );
+                c.message(
+                    chat::WHITE,
+                    "#guild setrank [Character ID|Character Name] [Rank]",
+                );
+            }
+            return;
+        }
+        match parts[0].to_ascii_lowercase().as_str() {
+            "create" => {
+                if parts.len() < 3 {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::WHITE,
+                            "Usage: #guild create [Character ID|Character Name] [Guild Name]",
+                        );
+                    }
+                    return;
+                }
+                let target_arg = parts[1];
+                let guild_name = parts[2..].join(" ");
+                let leader_info = if let Ok(cid) = target_arg.parse::<u32>() {
+                    crate::guilds::GuildManager::get_char_info(&self.db, cid).await
+                } else {
+                    crate::guilds::GuildManager::get_char_info_by_name(&self.db, target_arg).await
+                };
+                let Some(leader) = leader_info else {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::WHITE,
+                            &format!("Character {target_arg} could not be found."),
+                        );
+                    }
+                    return;
+                };
+                if let Some(existing) = self.guilds.find_guild_by_leader(leader.char_id) {
+                    let gname = self
+                        .guilds
+                        .get_guild_name(existing)
+                        .unwrap_or("Unknown")
+                        .to_string();
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::WHITE,
+                            &format!(
+                                "{} ({}) is already the leader of {} ({})",
+                                leader.char_name, leader.char_id, gname, existing
+                            ),
+                        );
+                    }
+                    return;
+                }
+                match self
+                    .guilds
+                    .create_guild(&self.db, &guild_name, leader.char_id)
+                    .await
+                {
+                    Ok(new_id) => {
+                        self.guilds
+                            .set_guild(
+                                &self.db,
+                                leader.char_id,
+                                new_id,
+                                crate::guilds::GUILD_LEADER,
+                            )
+                            .await;
+                        if let Some(c) = self.cl(id) {
+                            c.message(
+                                chat::WHITE,
+                                &format!(
+                                    "Guild Created | Name: {} ({}) Leader: {} ({})",
+                                    guild_name, new_id, leader.char_name, leader.char_id
+                                ),
+                            );
+                        }
+                        crate::guilds::GuildManager::send_guild_refresh(
+                            &self.world,
+                            new_id,
+                            true,
+                            true,
+                            true,
+                            true,
+                        );
+                        crate::guilds::GuildManager::send_to_world_send_guild_list(&self.world);
+                        if let Some(lid) = self.entity.by_char_id(leader.char_id) {
+                            if let Some(lc) = self.cl(lid) {
+                                lc.guild_id = new_id;
+                                lc.guildrank = crate::guilds::GUILD_LEADER;
+                                lc.guild_show = true;
+                            }
+                            self.send_appearance(
+                                lid,
+                                crate::guilds::APPEARANCE_GUILD_ID,
+                                new_id,
+                                true,
+                            );
+                            self.send_appearance(
+                                lid,
+                                crate::guilds::APPEARANCE_GUILD_RANK,
+                                crate::guilds::GUILD_LEADER as u32,
+                                true,
+                            );
+                            self.send_appearance(
+                                lid,
+                                crate::guilds::APPEARANCE_GUILD_SHOW,
+                                1,
+                                true,
+                            );
+                            self.send_guild_zone_in_packets(lid).await;
+                        }
+                    }
+                    Err(e) => {
+                        if let Some(c) = self.cl(id) {
+                            c.message(chat::WHITE, &format!("Guild creation failed: {e}"));
+                        }
+                    }
+                }
+            }
+            "delete" => {
+                if parts.len() < 2 {
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::WHITE, "Usage: #guild delete [Guild ID]");
+                    }
+                    return;
+                }
+                let Ok(gid) = parts[1].parse::<u32>() else {
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::WHITE, "Usage: #guild delete [Guild ID]");
+                    }
+                    return;
+                };
+                if !self.guilds.guild_exists(gid) {
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::WHITE, &format!("Guild ID {gid} could not be found."));
+                    }
+                    return;
+                }
+                let gname = self
+                    .guilds
+                    .get_guild_name(gid)
+                    .unwrap_or("Unknown")
+                    .to_string();
+                let ok = self.guilds.delete_guild(&self.db, gid).await;
+                crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
+                let list = self.guilds.make_guild_list();
+                for c in self.entity.clients.values_mut() {
+                    if c.guild_id == gid {
+                        c.guild_id = crate::guilds::GUILD_NONE;
+                        c.guildrank = crate::guilds::GUILD_RANK_NONE;
+                        c.queue(eq_rof2::ops::OP_GuildsList, list.clone());
+                    }
+                }
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        chat::WHITE,
+                        &format!(
+                            "Guild {} Deleted | Name: {} ({})",
+                            if ok { "Successfully" } else { "Unsuccessfully" },
+                            gname,
+                            gid
+                        ),
+                    );
+                }
+            }
+            "list" => {
+                if self.guilds.guilds.is_empty() {
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::WHITE, "There are no Guilds to list.");
+                    }
+                } else {
+                    let lines: Vec<String> = self
+                        .guilds
+                        .guilds
+                        .values()
+                        .map(|g| {
+                            format!("Guild {} | Leader: ({}) Name: {}", g.id, g.leader, g.name)
+                        })
+                        .collect();
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::WHITE, &format!("Listing {} Guilds.", lines.len()));
+                        for line in lines {
+                            c.message(chat::WHITE, &line);
+                        }
+                    }
+                }
+            }
+            "info" => {
+                let gid = if parts.len() >= 2 {
+                    parts[1].parse::<u32>().unwrap_or(0)
+                } else {
+                    self.cl(id).map_or(0, |c| c.guild_id)
+                };
+                if let Some(g) = self.guilds.get_guild(gid) {
+                    let msg = format!(
+                        "Guild {} | Name: {} Leader: ({}) MOTD: {}",
+                        g.id, g.name, g.leader, g.motd
+                    );
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::WHITE, &msg);
+                    }
+                } else if let Some(c) = self.cl(id) {
+                    c.message(chat::WHITE, &format!("Guild ID {gid} does not exist."));
+                }
+            }
+            "set" => {
+                if parts.len() < 3 {
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::WHITE, "#guild set [Character ID|Character Name] [Guild ID] (Guild ID 0 is Guildless)");
+                    }
+                    return;
+                }
+                let target_arg = parts[1];
+                let Ok(gid) = parts[2].parse::<u32>() else {
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::WHITE, "Invalid Guild ID.");
+                    }
+                    return;
+                };
+                let target_info = if let Ok(cid) = target_arg.parse::<u32>() {
+                    crate::guilds::GuildManager::get_char_info(&self.db, cid).await
+                } else {
+                    crate::guilds::GuildManager::get_char_info_by_name(&self.db, target_arg).await
+                };
+                let Some(target) = target_info else {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::WHITE,
+                            &format!("Character {target_arg} could not be found."),
+                        );
+                    }
+                    return;
+                };
+                let cid = target.char_id;
+                let cname = target.char_name.clone();
+                if gid == 0 || gid == crate::guilds::GUILD_NONE {
+                    self.guilds.remove_member(&self.db, cid).await;
+                    if let Some(tid) = self.entity.by_char_id(cid) {
+                        if let Some(tc) = self.cl(tid) {
+                            tc.guild_id = crate::guilds::GUILD_NONE;
+                            tc.guildrank = crate::guilds::GUILD_RANK_NONE;
+                        }
+                        self.send_appearance(
+                            tid,
+                            crate::guilds::APPEARANCE_GUILD_ID,
+                            crate::guilds::GUILD_NONE,
+                            true,
+                        );
+                        self.send_appearance(tid, crate::guilds::APPEARANCE_GUILD_RANK, 0, true);
+                    }
+                    crate::guilds::GuildManager::send_char_refresh(
+                        &self.world,
+                        target.guild_id,
+                        crate::guilds::GUILD_NONE,
+                        cid,
+                    );
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::WHITE, &format!("{cname} ({cid}) is now Guildless."));
+                    }
+                } else {
+                    if !self.guilds.guild_exists(gid) {
+                        if let Some(c) = self.cl(id) {
+                            c.message(chat::WHITE, &format!("Guild ID {gid} could not be found."));
+                        }
+                        return;
+                    }
+                    self.guilds
+                        .set_guild(&self.db, cid, gid, crate::guilds::GUILD_MEMBER)
+                        .await;
+                    if let Some(tid) = self.entity.by_char_id(cid) {
+                        if let Some(tc) = self.cl(tid) {
+                            tc.guild_id = gid;
+                            tc.guildrank = crate::guilds::GUILD_MEMBER;
+                            tc.guild_show = true;
+                        }
+                        self.send_appearance(tid, crate::guilds::APPEARANCE_GUILD_ID, gid, true);
+                        self.send_appearance(
+                            tid,
+                            crate::guilds::APPEARANCE_GUILD_RANK,
+                            crate::guilds::GUILD_MEMBER as u32,
+                            true,
+                        );
+                        self.send_guild_zone_in_packets(tid).await;
+                    }
+                    crate::guilds::GuildManager::send_char_refresh(
+                        &self.world,
+                        target.guild_id,
+                        gid,
+                        cid,
+                    );
+                    let gname = self
+                        .guilds
+                        .get_guild_name(gid)
+                        .unwrap_or("Unknown")
+                        .to_string();
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::WHITE,
+                            &format!("{cname} ({cid}) has been put into {gname} ({gid})."),
+                        );
+                    }
+                }
+            }
+            "setrank" => {
+                if parts.len() < 3 {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::WHITE,
+                            "#guild setrank [Character ID|Character Name] [Rank]",
+                        );
+                    }
+                    return;
+                }
+                let target_arg = parts[1];
+                let Ok(rank) = parts[2].parse::<u8>() else {
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::WHITE, "Invalid rank number (1-8).");
+                    }
+                    return;
+                };
+                if !(1..=crate::guilds::GUILD_MAX_RANK).contains(&rank) {
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::WHITE, "Rank must be between 1 and 8.");
+                    }
+                    return;
+                }
+                let target_info = if let Ok(cid) = target_arg.parse::<u32>() {
+                    crate::guilds::GuildManager::get_char_info(&self.db, cid).await
+                } else {
+                    crate::guilds::GuildManager::get_char_info_by_name(&self.db, target_arg).await
+                };
+                let Some(target) = target_info else {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::WHITE,
+                            &format!("Character {target_arg} could not be found."),
+                        );
+                    }
+                    return;
+                };
+                if target.guild_id == crate::guilds::GUILD_NONE || target.guild_id == 0 {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::WHITE,
+                            &format!("{} is not in a guild.", target.char_name),
+                        );
+                    }
+                    return;
+                }
+                self.guilds
+                    .set_guild_rank(&self.db, target.char_id, rank)
+                    .await;
+                if let Some(tid) = self.entity.by_char_id(target.char_id) {
+                    if let Some(tc) = self.cl(tid) {
+                        tc.guildrank = rank;
+                    }
+                    self.send_appearance(
+                        tid,
+                        crate::guilds::APPEARANCE_GUILD_RANK,
+                        rank as u32,
+                        false,
+                    );
+                }
+                crate::guilds::GuildManager::send_rank_update(
+                    &self.world,
+                    target.guild_id,
+                    target.char_name.as_bytes(),
+                    rank,
+                    target.banker,
+                    target.alt,
+                );
+                self.send_guild_members_list_to_guild(target.guild_id).await;
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        chat::WHITE,
+                        &format!("Set rank of {} to {rank}.", target.char_name),
+                    );
+                }
+            }
+            "setleader" => {
+                if parts.len() < 3 {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::WHITE,
+                            "#guild setleader [Guild ID] [Character ID|Character Name]",
+                        );
+                    }
+                    return;
+                }
+                let Ok(gid) = parts[1].parse::<u32>() else {
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::WHITE, "Invalid Guild ID.");
+                    }
+                    return;
+                };
+                let target_arg = parts[2];
+                let target_info = if let Ok(cid) = target_arg.parse::<u32>() {
+                    crate::guilds::GuildManager::get_char_info(&self.db, cid).await
+                } else {
+                    crate::guilds::GuildManager::get_char_info_by_name(&self.db, target_arg).await
+                };
+                let Some(target) = target_info else {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::WHITE,
+                            &format!("Character {target_arg} could not be found."),
+                        );
+                    }
+                    return;
+                };
+                self.db
+                    .raw(&format!(
+                        "UPDATE {} SET `leader` = {} WHERE `id` = {gid}",
+                        self.db.t("guilds"),
+                        target.char_id
+                    ))
+                    .await;
+                self.guilds
+                    .set_guild_rank(&self.db, target.char_id, crate::guilds::GUILD_LEADER)
+                    .await;
+                if let Some(g) = self.guilds.guilds.get_mut(&gid) {
+                    g.leader = target.char_id;
+                }
+                if let Some(tid) = self.entity.by_char_id(target.char_id) {
+                    if let Some(tc) = self.cl(tid) {
+                        tc.guildrank = crate::guilds::GUILD_LEADER;
+                    }
+                    self.send_appearance(
+                        tid,
+                        crate::guilds::APPEARANCE_GUILD_RANK,
+                        crate::guilds::GUILD_LEADER as u32,
+                        false,
+                    );
+                }
+                crate::guilds::GuildManager::send_guild_refresh(
+                    &self.world,
+                    gid,
+                    false,
+                    false,
+                    true,
+                    false,
+                );
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        chat::WHITE,
+                        &format!("{} is now leader of guild {gid}.", target.char_name),
+                    );
+                }
+            }
+            _ => {
+                if let Some(c) = self.cl(id) {
+                    c.message(chat::WHITE, "Unknown #guild subcommand. Use #guild help.");
+                }
+            }
         }
     }
 }

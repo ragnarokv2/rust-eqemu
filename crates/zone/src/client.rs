@@ -90,6 +90,7 @@ pub struct Client {
     pub guild_id: u32,
     pub guildrank: u8,
     pub guild_tribute_opt_in: bool,
+    pub guild_show: bool,
     pub lfg: bool,
     pub lfp: bool,
     pub exp_enabled: bool,
@@ -205,6 +206,7 @@ impl Client {
             guild_id: GUILD_NONE,
             guildrank: 0,
             guild_tribute_opt_in: false,
+            guild_show: true,
             lfg: false,
             lfp: false,
             exp_enabled: true,
@@ -391,7 +393,13 @@ impl Client {
         s.set_to_0xFF = [0xFF; 8];
         s.mount_color = 0xFF; // union with equip_chest2
         s.helm = 0;
-        s.guildrank = 0xFF;
+        if !self.is_in_a_guild() {
+            s.guildrank = 0xFF;
+            s.guild_show = 0;
+        } else {
+            s.guildrank = self.guildrank;
+            s.guild_show = if self.guild_show { 1 } else { 0 };
+        }
         s.bodytype = 1; // BodyType::Humanoid
         s.flymode = 0;
         // Client::FillSpawnStruct

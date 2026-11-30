@@ -1195,6 +1195,7 @@ impl World {
             | ops::GuildMemberUpdate
             | ops::GuildPermissionUpdate
             | ops::GuildRankNameChange
+            | ops::GuildRankUpdate
             | ops::RefreshGuild
             | ops::GuildMemberLevelUpdate
             | ops::GuildMemberPublicNote
@@ -1471,7 +1472,6 @@ impl World {
             | ops::Consent
             | ops::DepopAllPlayersCorpses
             | ops::DepopPlayerCorpse
-            | ops::GuildRankUpdate
             | ops::ItemStatus
             | ops::KickPlayer
             | ops::KillPlayer

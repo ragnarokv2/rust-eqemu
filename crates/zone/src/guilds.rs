@@ -1,0 +1,1628 @@
+#![allow(clippy::collapsible_if, clippy::manual_range_contains)]
+//! Guild management for zone (zone/guild.cpp, zone/guild_mgr.cpp, common/guild_base.cpp).
+//! Handles guild loading, rank permissions, member management, invite/accept/remove/promote/demote,
+//! MOTD, packet generation (OP_GuildsList, OP_GuildMemberList, OP_GuildMOTD, OP_GuildUpdate),
+//! and world servertalk synchronization.
+
+use std::collections::{BTreeMap, HashMap};
+
+use eq_rof2::EmuOp;
+use eq_rof2::ops::*;
+use eq_rof2::structs::emu::{Internal_GuildMemberEntry_Struct, Internal_GuildMembers_Struct};
+
+use crate::db::{Db, cell};
+use crate::pod::{self, Pod, strcpy, to_vec, zeroed};
+
+unsafe impl Pod for Internal_GuildMembers_Struct {}
+unsafe impl Pod for Internal_GuildMemberEntry_Struct {}
+
+pub const GUILD_NONE: u32 = 0xFFFF_FFFF;
+
+pub const GUILD_RANK_NONE: u8 = 0;
+pub const GUILD_LEADER: u8 = 1;
+pub const GUILD_SENIOR_OFFICER: u8 = 2;
+pub const GUILD_OFFICER: u8 = 3;
+pub const GUILD_SENIOR_MEMBER: u8 = 4;
+pub const GUILD_MEMBER: u8 = 5;
+pub const GUILD_JUNIOR_MEMBER: u8 = 6;
+pub const GUILD_INITIATE: u8 = 7;
+pub const GUILD_RECRUIT: u8 = 8;
+pub const GUILD_MAX_RANK: u8 = 8;
+
+pub const GUILD_MAX_FUNCTIONS: u32 = 30;
+pub const GUILD_INVITE_ACCEPT: u32 = 1;
+pub const GUILD_INVITE_DECLINE: u32 = 9;
+
+pub const MAX_GUILD_ID: u32 = 50_000;
+
+// Actions from common/guilds.h (GuildAction)
+pub const GUILD_ACTION_BANNER_CHANGE: u32 = 1;
+pub const GUILD_ACTION_BANNER_PLANT: u32 = 2;
+pub const GUILD_ACTION_BANNER_REMOVE: u32 = 3;
+pub const GUILD_ACTION_DISPLAY_GUILD_NAME: u32 = 4;
+pub const GUILD_ACTION_RANKS_CHANGE_PERMISSIONS: u32 = 5;
+pub const GUILD_ACTION_RANKS_CHANGE_RANK_NAMES: u32 = 6;
+pub const GUILD_ACTION_MEMBERS_INVITE: u32 = 7;
+pub const GUILD_ACTION_MEMBERS_PROMOTE: u32 = 8;
+pub const GUILD_ACTION_MEMBERS_DEMOTE: u32 = 9;
+pub const GUILD_ACTION_MEMBERS_REMOVE: u32 = 10;
+pub const GUILD_ACTION_EDIT_RECRUITING_SETTINGS: u32 = 11;
+pub const GUILD_ACTION_EDIT_PUBLIC_NOTES: u32 = 12;
+pub const GUILD_ACTION_BANK_DEPOSIT_ITEMS: u32 = 13;
+pub const GUILD_ACTION_BANK_WITHDRAW_ITEMS: u32 = 14;
+pub const GUILD_ACTION_BANK_VIEW_ITEMS: u32 = 15;
+pub const GUILD_ACTION_BANK_PROMOTE_ITEMS: u32 = 16;
+pub const GUILD_ACTION_BANK_CHANGE_ITEM_PERMISSIONS: u32 = 17;
+pub const GUILD_ACTION_CHANGE_THE_MOTD: u32 = 18;
+pub const GUILD_ACTION_GUILD_CHAT_SEE: u32 = 19;
+pub const GUILD_ACTION_GUILD_CHAT_SPEAK_IN: u32 = 20;
+pub const GUILD_ACTION_SEND_THE_WHOLE_GUILD_E_MAIL: u32 = 21;
+pub const GUILD_ACTION_TRIBUTE_CHANGE_FOR_OTHERS: u32 = 22;
+pub const GUILD_ACTION_TRIBUTE_CHANGE_ACTIVE_BENEFIT: u32 = 23;
+pub const GUILD_ACTION_TROPHY_TRIBUTE_CHANGE_FOR_OTHERS: u32 = 24;
+pub const GUILD_ACTION_TROPHY_TRIBUTE_CHANGE_ACTIVE_BENEFIT: u32 = 25;
+pub const GUILD_ACTION_MEMBERS_CHANGE_ALT_FLAG_FOR_OTHER: u32 = 26;
+pub const GUILD_ACTION_REAL_ESTATE_GUILD_PLOT_BUY: u32 = 27;
+pub const GUILD_ACTION_REAL_ESTATE_GUILD_PLOT_SELL: u32 = 28;
+pub const GUILD_ACTION_REAL_ESTATE_MODIFY_TROPHIES: u32 = 29;
+pub const GUILD_ACTION_MEMBERS_DEMOTE_SELF: u32 = 30;
+
+// GuildInformationActions
+pub const GUILD_UPDATE_URL: u32 = 0;
+pub const GUILD_UPDATE_CHANNEL: u32 = 1;
+pub const GUILD_UPDATE_RANKS: u32 = 4;
+pub const GUILD_UPDATE_PERMISSIONS: u32 = 5;
+
+// Appearance Types
+pub const APPEARANCE_GUILD_ID: u16 = 22;
+pub const APPEARANCE_GUILD_RANK: u16 = 23;
+pub const APPEARANCE_GUILD_SHOW: u16 = 52;
+
+pub const DEFAULT_PERMISSIONS: &[(u32, u8)] = &[
+    (GUILD_ACTION_BANNER_CHANGE, 224),
+    (GUILD_ACTION_BANNER_PLANT, 224),
+    (GUILD_ACTION_BANNER_REMOVE, 224),
+    (GUILD_ACTION_DISPLAY_GUILD_NAME, 255),
+    (GUILD_ACTION_RANKS_CHANGE_PERMISSIONS, 128),
+    (GUILD_ACTION_RANKS_CHANGE_RANK_NAMES, 128),
+    (GUILD_ACTION_MEMBERS_INVITE, 224),
+    (GUILD_ACTION_MEMBERS_PROMOTE, 224),
+    (GUILD_ACTION_MEMBERS_DEMOTE, 128),
+    (GUILD_ACTION_MEMBERS_REMOVE, 128),
+    (GUILD_ACTION_EDIT_RECRUITING_SETTINGS, 224),
+    (GUILD_ACTION_EDIT_PUBLIC_NOTES, 224),
+    (GUILD_ACTION_BANK_DEPOSIT_ITEMS, 248),
+    (GUILD_ACTION_BANK_WITHDRAW_ITEMS, 224),
+    (GUILD_ACTION_BANK_VIEW_ITEMS, 248),
+    (GUILD_ACTION_BANK_PROMOTE_ITEMS, 128),
+    (GUILD_ACTION_BANK_CHANGE_ITEM_PERMISSIONS, 128),
+    (GUILD_ACTION_CHANGE_THE_MOTD, 224),
+    (GUILD_ACTION_GUILD_CHAT_SEE, 255),
+    (GUILD_ACTION_GUILD_CHAT_SPEAK_IN, 255),
+    (GUILD_ACTION_SEND_THE_WHOLE_GUILD_E_MAIL, 224),
+    (GUILD_ACTION_TRIBUTE_CHANGE_FOR_OTHERS, 224),
+    (GUILD_ACTION_TRIBUTE_CHANGE_ACTIVE_BENEFIT, 224),
+    (GUILD_ACTION_TROPHY_TRIBUTE_CHANGE_FOR_OTHERS, 224),
+    (GUILD_ACTION_TROPHY_TRIBUTE_CHANGE_ACTIVE_BENEFIT, 224),
+    (GUILD_ACTION_MEMBERS_CHANGE_ALT_FLAG_FOR_OTHER, 224),
+    (GUILD_ACTION_REAL_ESTATE_GUILD_PLOT_BUY, 128),
+    (GUILD_ACTION_REAL_ESTATE_GUILD_PLOT_SELL, 128),
+    (GUILD_ACTION_REAL_ESTATE_MODIFY_TROPHIES, 224),
+    (GUILD_ACTION_MEMBERS_DEMOTE_SELF, 224),
+];
+
+pub const DEFAULT_RANK_NAMES: &[(u8, &str)] = &[
+    (1, "Leader"),
+    (2, "Senior Officer"),
+    (3, "Officer"),
+    (4, "Senior Member"),
+    (5, "Member"),
+    (6, "Junior Member"),
+    (7, "Initiate"),
+    (8, "Recruit"),
+];
+
+/// Checks permission: ((perm_value >> (8 - rank)) & 1) != 0.
+/// Ranks range from 1 (Leader) to 8 (Recruit). Rank 0 (none) is denied.
+pub fn check_permission_val(perm_value: u8, rank: u8) -> bool {
+    if rank == 0 || rank > GUILD_MAX_RANK {
+        return false;
+    }
+    ((perm_value >> (8 - rank)) & 1) != 0
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct GuildMOTD_Struct {
+    pub unknown0: u32,
+    pub name: [i8; 64],
+    pub setby_name: [i8; 64],
+    pub unknown132: u32,
+    pub motd: [i8; 512],
+}
+const _: () = {
+    assert!(core::mem::size_of::<GuildMOTD_Struct>() == 648);
+    assert!(core::mem::offset_of!(GuildMOTD_Struct, unknown0) == 0);
+    assert!(core::mem::offset_of!(GuildMOTD_Struct, name) == 4);
+    assert!(core::mem::offset_of!(GuildMOTD_Struct, setby_name) == 68);
+    assert!(core::mem::offset_of!(GuildMOTD_Struct, unknown132) == 132);
+    assert!(core::mem::offset_of!(GuildMOTD_Struct, motd) == 136);
+};
+unsafe impl Pod for GuildMOTD_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+#[allow(non_snake_case)]
+pub struct GuildUpdateRanks_Struct {
+    pub Action: u32,
+    pub Unknown0004: u32,
+    pub Unknown0008: u32,
+    pub Unknown0012: [i8; 64],
+    pub GuildID: u32,
+    pub RankID: u32,
+    pub PermissionID: u32,
+    pub PermissionVal: u8,
+    pub Unknown0089: [u8; 3],
+}
+const _: () = {
+    assert!(core::mem::size_of::<GuildUpdateRanks_Struct>() == 92);
+    assert!(core::mem::offset_of!(GuildUpdateRanks_Struct, Action) == 0);
+    assert!(core::mem::offset_of!(GuildUpdateRanks_Struct, Unknown0012) == 12);
+    assert!(core::mem::offset_of!(GuildUpdateRanks_Struct, GuildID) == 76);
+    assert!(core::mem::offset_of!(GuildUpdateRanks_Struct, RankID) == 80);
+    assert!(core::mem::offset_of!(GuildUpdateRanks_Struct, PermissionID) == 84);
+    assert!(core::mem::offset_of!(GuildUpdateRanks_Struct, PermissionVal) == 88);
+    assert!(core::mem::offset_of!(GuildUpdateRanks_Struct, Unknown0089) == 89);
+};
+unsafe impl Pod for GuildUpdateRanks_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct GuildUpdateUCPStruct {
+    pub action: u32,
+    pub unknown: [u8; 76],
+    pub payload: [u8; 512],
+}
+const _: () = {
+    assert!(core::mem::size_of::<GuildUpdateUCPStruct>() == 592);
+    assert!(core::mem::offset_of!(GuildUpdateUCPStruct, action) == 0);
+    assert!(core::mem::offset_of!(GuildUpdateUCPStruct, unknown) == 4);
+    assert!(core::mem::offset_of!(GuildUpdateUCPStruct, payload) == 80);
+};
+unsafe impl Pod for GuildUpdateUCPStruct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct GuildInviteAccept_Struct {
+    pub inviter: [i8; 64],
+    pub new_member: [i8; 64],
+    pub response: u32,
+    pub guild_id: u32,
+}
+const _: () = {
+    assert!(core::mem::size_of::<GuildInviteAccept_Struct>() == 136);
+    assert!(core::mem::offset_of!(GuildInviteAccept_Struct, inviter) == 0);
+    assert!(core::mem::offset_of!(GuildInviteAccept_Struct, new_member) == 64);
+    assert!(core::mem::offset_of!(GuildInviteAccept_Struct, response) == 128);
+    assert!(core::mem::offset_of!(GuildInviteAccept_Struct, guild_id) == 132);
+};
+unsafe impl Pod for GuildInviteAccept_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct GuildPromoteStruct {
+    pub name: [i8; 64],
+    pub target: [i8; 64],
+    pub myrank: u32,
+    pub rank: u32,
+}
+const _: () = {
+    assert!(core::mem::size_of::<GuildPromoteStruct>() == 136);
+    assert!(core::mem::offset_of!(GuildPromoteStruct, name) == 0);
+    assert!(core::mem::offset_of!(GuildPromoteStruct, target) == 64);
+    assert!(core::mem::offset_of!(GuildPromoteStruct, myrank) == 128);
+    assert!(core::mem::offset_of!(GuildPromoteStruct, rank) == 132);
+};
+unsafe impl Pod for GuildPromoteStruct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct GuildDemoteStruct {
+    pub name: [i8; 64],
+    pub target: [i8; 64],
+    pub rank: u32,
+}
+const _: () = {
+    assert!(core::mem::size_of::<GuildDemoteStruct>() == 132);
+    assert!(core::mem::offset_of!(GuildDemoteStruct, name) == 0);
+    assert!(core::mem::offset_of!(GuildDemoteStruct, target) == 64);
+    assert!(core::mem::offset_of!(GuildDemoteStruct, rank) == 128);
+};
+unsafe impl Pod for GuildDemoteStruct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct GuildCommand_Struct {
+    pub othername: [i8; 64],
+    pub myname: [i8; 64],
+    pub guildeqid: u16,
+    pub unknown: [u8; 2],
+    pub officer: u32,
+}
+const _: () = {
+    assert!(core::mem::size_of::<GuildCommand_Struct>() == 136);
+    assert!(core::mem::offset_of!(GuildCommand_Struct, othername) == 0);
+    assert!(core::mem::offset_of!(GuildCommand_Struct, myname) == 64);
+    assert!(core::mem::offset_of!(GuildCommand_Struct, guildeqid) == 128);
+    assert!(core::mem::offset_of!(GuildCommand_Struct, officer) == 132);
+};
+unsafe impl Pod for GuildCommand_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct GuildMemberDelete_Struct {
+    pub guild_id: u32,
+    pub player_name: [i8; 64],
+}
+const _: () = {
+    assert!(core::mem::size_of::<GuildMemberDelete_Struct>() == 68);
+    assert!(core::mem::offset_of!(GuildMemberDelete_Struct, guild_id) == 0);
+    assert!(core::mem::offset_of!(GuildMemberDelete_Struct, player_name) == 4);
+};
+unsafe impl Pod for GuildMemberDelete_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct GuildMemberAdd_Struct {
+    pub guild_id: u32,
+    pub unknown04: u32,
+    pub unknown08: u32,
+    pub unknown12: u32,
+    pub level: u32,
+    pub class_: u32,
+    pub rank_: u32,
+    pub guild_show: u32,
+    pub zone_id: u32,
+    pub last_on: u32,
+    pub player_name: [i8; 64],
+}
+const _: () = {
+    assert!(core::mem::size_of::<GuildMemberAdd_Struct>() == 104);
+    assert!(core::mem::offset_of!(GuildMemberAdd_Struct, guild_id) == 0);
+    assert!(core::mem::offset_of!(GuildMemberAdd_Struct, level) == 16);
+    assert!(core::mem::offset_of!(GuildMemberAdd_Struct, class_) == 20);
+    assert!(core::mem::offset_of!(GuildMemberAdd_Struct, rank_) == 24);
+    assert!(core::mem::offset_of!(GuildMemberAdd_Struct, guild_show) == 28);
+    assert!(core::mem::offset_of!(GuildMemberAdd_Struct, zone_id) == 32);
+    assert!(core::mem::offset_of!(GuildMemberAdd_Struct, last_on) == 36);
+    assert!(core::mem::offset_of!(GuildMemberAdd_Struct, player_name) == 40);
+};
+unsafe impl Pod for GuildMemberAdd_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerGuildMemberUpdate_Struct {
+    pub guild_id: u32,
+    pub member_name: [i8; 64],
+    pub zone_id: u32,
+    pub last_seen: u32,
+}
+const _: () = {
+    assert!(core::mem::size_of::<ServerGuildMemberUpdate_Struct>() == 76);
+    assert!(core::mem::offset_of!(ServerGuildMemberUpdate_Struct, guild_id) == 0);
+    assert!(core::mem::offset_of!(ServerGuildMemberUpdate_Struct, member_name) == 4);
+    assert!(core::mem::offset_of!(ServerGuildMemberUpdate_Struct, zone_id) == 68);
+    assert!(core::mem::offset_of!(ServerGuildMemberUpdate_Struct, last_seen) == 72);
+};
+unsafe impl Pod for ServerGuildMemberUpdate_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerGuildRankUpdate_Struct {
+    pub guild_id: u32,
+    pub member_name: [i8; 64],
+    pub rank: u32,
+    pub banker: u32,
+    pub alt: u32,
+    pub no_update: u8,
+}
+const _: () = {
+    assert!(core::mem::size_of::<ServerGuildRankUpdate_Struct>() == 81);
+    assert!(core::mem::offset_of!(ServerGuildRankUpdate_Struct, guild_id) == 0);
+    assert!(core::mem::offset_of!(ServerGuildRankUpdate_Struct, member_name) == 4);
+    assert!(core::mem::offset_of!(ServerGuildRankUpdate_Struct, rank) == 68);
+    assert!(core::mem::offset_of!(ServerGuildRankUpdate_Struct, banker) == 72);
+    assert!(core::mem::offset_of!(ServerGuildRankUpdate_Struct, alt) == 76);
+    assert!(core::mem::offset_of!(ServerGuildRankUpdate_Struct, no_update) == 80);
+};
+unsafe impl Pod for ServerGuildRankUpdate_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerOP_GuildMessage_Struct {
+    pub guild_id: u32,
+    pub player_name: [i8; 64],
+    pub player_level: u32,
+    pub player_class: u32,
+    pub player_rank: u32,
+    pub player_zone_id: u32,
+    pub player_offline: u8,
+    pub player_new_name: [i8; 64],
+    pub new_guild_name: [i8; 64],
+    pub note: [i8; 256],
+    pub channel: [i8; 2048],
+    pub url: [i8; 2048],
+}
+const _: () = {
+    assert!(core::mem::size_of::<ServerOP_GuildMessage_Struct>() == 4565);
+    assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, guild_id) == 0);
+    assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, player_name) == 4);
+    assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, player_level) == 68);
+    assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, player_class) == 72);
+    assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, player_rank) == 76);
+    assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, player_zone_id) == 80);
+    assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, player_offline) == 84);
+    assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, player_new_name) == 85);
+    assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, new_guild_name) == 149);
+    assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, note) == 213);
+    assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, channel) == 469);
+    assert!(core::mem::offset_of!(ServerOP_GuildMessage_Struct, url) == 2517);
+};
+unsafe impl Pod for ServerOP_GuildMessage_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerGuildRefresh_Struct {
+    pub guild_id: u32,
+    pub name: u8,
+    pub motd: u8,
+    pub rank: u8,
+    pub relation: u8,
+}
+const _: () = {
+    assert!(core::mem::size_of::<ServerGuildRefresh_Struct>() == 8);
+    assert!(core::mem::offset_of!(ServerGuildRefresh_Struct, guild_id) == 0);
+};
+unsafe impl Pod for ServerGuildRefresh_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerRequestOnlineGuildMembers_Struct {
+    pub from_id: u32,
+    pub guild_id: u32,
+}
+const _: () = {
+    assert!(core::mem::size_of::<ServerRequestOnlineGuildMembers_Struct>() == 8);
+    assert!(core::mem::offset_of!(ServerRequestOnlineGuildMembers_Struct, from_id) == 0);
+    assert!(core::mem::offset_of!(ServerRequestOnlineGuildMembers_Struct, guild_id) == 4);
+};
+unsafe impl Pod for ServerRequestOnlineGuildMembers_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerGuildCharRefresh_Struct {
+    pub guild_id: u32,
+    pub old_guild_id: u32,
+    pub char_id: u32,
+}
+const _: () = {
+    assert!(core::mem::size_of::<ServerGuildCharRefresh_Struct>() == 12);
+    assert!(core::mem::offset_of!(ServerGuildCharRefresh_Struct, guild_id) == 0);
+    assert!(core::mem::offset_of!(ServerGuildCharRefresh_Struct, old_guild_id) == 4);
+    assert!(core::mem::offset_of!(ServerGuildCharRefresh_Struct, char_id) == 8);
+};
+unsafe impl Pod for ServerGuildCharRefresh_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerGuildPermissionUpdate_Struct {
+    pub guild_id: u32,
+    pub member_name: [i8; 64],
+    pub rank: u32,
+    pub function_id: u32,
+    pub function_value: u32,
+}
+const _: () = {
+    assert!(core::mem::size_of::<ServerGuildPermissionUpdate_Struct>() == 80);
+    assert!(core::mem::offset_of!(ServerGuildPermissionUpdate_Struct, guild_id) == 0);
+    assert!(core::mem::offset_of!(ServerGuildPermissionUpdate_Struct, member_name) == 4);
+    assert!(core::mem::offset_of!(ServerGuildPermissionUpdate_Struct, rank) == 68);
+    assert!(core::mem::offset_of!(ServerGuildPermissionUpdate_Struct, function_id) == 72);
+    assert!(core::mem::offset_of!(ServerGuildPermissionUpdate_Struct, function_value) == 76);
+};
+unsafe impl Pod for ServerGuildPermissionUpdate_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerGuildRankNameChange {
+    pub guild_id: u32,
+    pub rank: u32,
+    pub rank_name: [i8; 51],
+}
+const _: () = {
+    assert!(core::mem::size_of::<ServerGuildRankNameChange>() == 59);
+    assert!(core::mem::offset_of!(ServerGuildRankNameChange, guild_id) == 0);
+    assert!(core::mem::offset_of!(ServerGuildRankNameChange, rank) == 4);
+    assert!(core::mem::offset_of!(ServerGuildRankNameChange, rank_name) == 8);
+};
+unsafe impl Pod for ServerGuildRankNameChange {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct GuildMemberUpdate_Struct {
+    pub guild_id: u32,
+    pub member_name: [i8; 64],
+    pub zone_id: u16,
+    pub instance_id: u16,
+    pub last_seen: u32,
+}
+const _: () = {
+    assert!(core::mem::size_of::<GuildMemberUpdate_Struct>() == 76);
+    assert!(core::mem::offset_of!(GuildMemberUpdate_Struct, guild_id) == 0);
+    assert!(core::mem::offset_of!(GuildMemberUpdate_Struct, member_name) == 4);
+    assert!(core::mem::offset_of!(GuildMemberUpdate_Struct, zone_id) == 68);
+    assert!(core::mem::offset_of!(GuildMemberUpdate_Struct, instance_id) == 70);
+    assert!(core::mem::offset_of!(GuildMemberUpdate_Struct, last_seen) == 72);
+};
+unsafe impl Pod for GuildMemberUpdate_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct GuildPermission_Struct {
+    pub action: u32,
+    pub unknown0004: [i8; 76],
+    pub rank: u32,
+    pub function_id: u32,
+    pub value: u32,
+}
+const _: () = {
+    assert!(core::mem::size_of::<GuildPermission_Struct>() == 92);
+    assert!(core::mem::offset_of!(GuildPermission_Struct, action) == 0);
+    assert!(core::mem::offset_of!(GuildPermission_Struct, unknown0004) == 4);
+    assert!(core::mem::offset_of!(GuildPermission_Struct, rank) == 80);
+    assert!(core::mem::offset_of!(GuildPermission_Struct, function_id) == 84);
+    assert!(core::mem::offset_of!(GuildPermission_Struct, value) == 88);
+};
+unsafe impl Pod for GuildPermission_Struct {}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct GuildUpdateURLAndChannel_Struct {
+    pub action: u32,
+    pub unknown0004: [i8; 76],
+    pub text: [i8; 512],
+    pub unknown0592: [i8; 3584],
+}
+const _: () = {
+    assert!(core::mem::size_of::<GuildUpdateURLAndChannel_Struct>() == 4176);
+    assert!(core::mem::offset_of!(GuildUpdateURLAndChannel_Struct, action) == 0);
+    assert!(core::mem::offset_of!(GuildUpdateURLAndChannel_Struct, unknown0004) == 4);
+    assert!(core::mem::offset_of!(GuildUpdateURLAndChannel_Struct, text) == 80);
+    assert!(core::mem::offset_of!(GuildUpdateURLAndChannel_Struct, unknown0592) == 592);
+};
+unsafe impl Pod for GuildUpdateURLAndChannel_Struct {}
+
+#[derive(Clone, Debug, Default)]
+pub struct CharGuildInfo {
+    pub char_id: u32,
+    pub char_name: String,
+    pub class_: u8,
+    pub level: u16,
+    pub time_last_on: u32,
+    pub zone_id: u32,
+    pub guild_id: u32,
+    pub rank: u8,
+    pub tribute_enable: bool,
+    pub total_tribute: u32,
+    pub last_tribute: u32,
+    pub banker: bool,
+    pub alt: bool,
+    pub public_note: String,
+    pub online: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Guild {
+    pub id: u32,
+    pub name: String,
+    pub leader: u32,
+    pub minstatus: u8,
+    pub motd: String,
+    pub motd_setter: String,
+    pub channel: String,
+    pub url: String,
+    pub rank_names: [String; 9],
+    pub permissions: [u8; 31],
+}
+
+impl Default for Guild {
+    fn default() -> Self {
+        let mut rank_names: [String; 9] = Default::default();
+        for &(r, n) in DEFAULT_RANK_NAMES {
+            rank_names[r as usize] = n.to_string();
+        }
+        let mut permissions = [0u8; 31];
+        for &(action, val) in DEFAULT_PERMISSIONS {
+            if (action as usize) < permissions.len() {
+                permissions[action as usize] = val;
+            }
+        }
+        Self {
+            id: 0,
+            name: String::new(),
+            leader: 0,
+            minstatus: 0,
+            motd: String::new(),
+            motd_setter: String::new(),
+            channel: String::new(),
+            url: String::new(),
+            rank_names,
+            permissions,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct GuildManager {
+    pub guilds: BTreeMap<u32, Guild>,
+    /// Pending invites: invitee char_id -> (guild_id, rank)
+    pub pending_invites: HashMap<u32, (u32, u8)>,
+}
+
+impl GuildManager {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn guild_exists(&self, guild_id: u32) -> bool {
+        self.guilds.contains_key(&guild_id)
+    }
+
+    pub fn get_guild(&self, guild_id: u32) -> Option<&Guild> {
+        self.guilds.get(&guild_id)
+    }
+
+    pub fn get_guild_name(&self, guild_id: u32) -> Option<&str> {
+        self.guilds.get(&guild_id).map(|g| g.name.as_str())
+    }
+
+    pub fn get_guild_id_by_name(&self, name: &str) -> Option<u32> {
+        self.guilds
+            .values()
+            .find(|g| g.name.eq_ignore_ascii_case(name))
+            .map(|g| g.id)
+    }
+
+    pub fn find_guild_by_leader(&self, leader: u32) -> Option<u32> {
+        self.guilds
+            .values()
+            .find(|g| g.leader == leader)
+            .map(|g| g.id)
+    }
+
+    pub fn get_rank_name(&self, guild_id: u32, rank: u8) -> &str {
+        if rank > GUILD_MAX_RANK {
+            return "Invalid Rank";
+        }
+        let Some(g) = self.guilds.get(&guild_id) else {
+            return "Invalid Guild Rank";
+        };
+        let n = &g.rank_names[rank as usize];
+        if n.is_empty() { "Member" } else { n.as_str() }
+    }
+
+    pub fn check_permission(&self, guild_id: u32, rank: u8, action: u32) -> bool {
+        if rank == 0 || rank > GUILD_MAX_RANK {
+            return false;
+        }
+        let Some(g) = self.guilds.get(&guild_id) else {
+            return false;
+        };
+        if action == 0 || action as usize >= g.permissions.len() {
+            return false;
+        }
+        let perm_value = g.permissions[action as usize];
+        check_permission_val(perm_value, rank)
+    }
+
+    pub fn get_motd(&self, guild_id: u32) -> Option<(&str, &str)> {
+        self.guilds
+            .get(&guild_id)
+            .map(|g| (g.motd.as_str(), g.motd_setter.as_str()))
+    }
+
+    pub fn record_invite(&mut self, char_id: u32, guild_id: u32, rank: u8) {
+        self.pending_invites.insert(char_id, (guild_id, rank));
+    }
+
+    pub fn verify_and_clear_invite(&mut self, char_id: u32, guild_id: u32) -> Option<u8> {
+        if let Some(&(gid, rank)) = self.pending_invites.get(&char_id) {
+            if gid == guild_id {
+                self.pending_invites.remove(&char_id);
+                return Some(rank);
+            }
+        }
+        None
+    }
+
+    /// Loads all guilds from database.
+    pub async fn load_guilds(&mut self, db: &Db) {
+        self.guilds.clear();
+        let rows = db
+            .raw(&format!(
+                "SELECT id, name, leader, minstatus, motd, motd_setter, channel, url FROM {} WHERE `id` < '{MAX_GUILD_ID}'",
+                db.t("guilds")
+            ))
+            .await;
+        for r in rows {
+            let id = num(cell(&r, 0)) as u32;
+            let name = str_val(cell(&r, 1));
+            let leader = num(cell(&r, 2)) as u32;
+            let minstatus = num(cell(&r, 3)) as u8;
+            let motd = str_val(cell(&r, 4));
+            let motd_setter = str_val(cell(&r, 5));
+            let channel = str_val(cell(&r, 6));
+            let url = str_val(cell(&r, 7));
+
+            let g = Guild {
+                id,
+                name,
+                leader,
+                minstatus,
+                motd,
+                motd_setter,
+                channel,
+                url,
+                ..Default::default()
+            };
+
+            self.guilds.insert(id, g);
+        }
+
+        // Load ranks
+        let rank_rows = db
+            .raw(&format!(
+                "SELECT guild_id, `rank`, title FROM {} WHERE `guild_id` < '{MAX_GUILD_ID}'",
+                db.t("guild_ranks")
+            ))
+            .await;
+        for r in rank_rows {
+            let gid = num(cell(&r, 0)) as u32;
+            let rank = num(cell(&r, 1)) as u8;
+            let title = str_val(cell(&r, 2));
+            if let Some(g) = self.guilds.get_mut(&gid) {
+                if (rank as usize) < g.rank_names.len() && !title.is_empty() {
+                    g.rank_names[rank as usize] = title;
+                }
+            }
+        }
+
+        // Load permissions
+        let perm_rows = db
+            .raw(&format!(
+                "SELECT guild_id, perm_id, permission FROM {} WHERE `guild_id` < '{MAX_GUILD_ID}'",
+                db.t("guild_permissions")
+            ))
+            .await;
+        for r in perm_rows {
+            let gid = num(cell(&r, 0)) as u32;
+            let perm_id = num(cell(&r, 1)) as u32;
+            let perm_val = num(cell(&r, 2)) as u8;
+            if let Some(g) = self.guilds.get_mut(&gid) {
+                if (perm_id as usize) < g.permissions.len() {
+                    g.permissions[perm_id as usize] = perm_val;
+                }
+            }
+        }
+    }
+
+    /// Re-reads one guild from database.
+    pub async fn refresh_guild(&mut self, db: &Db, guild_id: u32) -> bool {
+        if guild_id == 0 {
+            return false;
+        }
+        let rows = db
+            .raw(&format!(
+                "SELECT id, name, leader, minstatus, motd, motd_setter, channel, url FROM {} WHERE `id` = {guild_id}",
+                db.t("guilds")
+            ))
+            .await;
+        let Some(r) = rows.first() else {
+            self.guilds.remove(&guild_id);
+            return false;
+        };
+        let mut g = Guild {
+            id: num(cell(r, 0)) as u32,
+            name: str_val(cell(r, 1)),
+            leader: num(cell(r, 2)) as u32,
+            minstatus: num(cell(r, 3)) as u8,
+            motd: str_val(cell(r, 4)),
+            motd_setter: str_val(cell(r, 5)),
+            channel: str_val(cell(r, 6)),
+            url: str_val(cell(r, 7)),
+            ..Default::default()
+        };
+
+        // Ranks
+        for r in db
+            .raw(&format!(
+                "SELECT `rank`, title FROM {} WHERE guild_id = {guild_id}",
+                db.t("guild_ranks")
+            ))
+            .await
+        {
+            let rank = num(cell(&r, 0)) as u8;
+            let title = str_val(cell(&r, 1));
+            if (rank as usize) < g.rank_names.len() && !title.is_empty() {
+                g.rank_names[rank as usize] = title;
+            }
+        }
+
+        // Permissions
+        for r in db
+            .raw(&format!(
+                "SELECT perm_id, permission FROM {} WHERE guild_id = {guild_id}",
+                db.t("guild_permissions")
+            ))
+            .await
+        {
+            let perm_id = num(cell(&r, 0)) as u32;
+            let perm_val = num(cell(&r, 1)) as u8;
+            if (perm_id as usize) < g.permissions.len() {
+                g.permissions[perm_id as usize] = perm_val;
+            }
+        }
+
+        self.guilds.insert(guild_id, g);
+        true
+    }
+
+    /// Creates a guild in the database with default ranks and permissions.
+    pub async fn create_guild(&mut self, db: &Db, name: &str, leader: u32) -> Result<u32, String> {
+        if name.trim().is_empty() {
+            return Err("Guild name cannot be empty.".to_string());
+        }
+        if self.get_guild_id_by_name(name).is_some() {
+            return Err("Guild name already in use.".to_string());
+        }
+        if let Some(existing) = self.find_guild_by_leader(leader) {
+            let existing_name = self.get_guild_name(existing).unwrap_or("Unknown");
+            return Err(format!(
+                "Character is already leader of guild {existing_name} ({existing})."
+            ));
+        }
+
+        let esc_name = eq_db_repos::escape(name);
+        db.raw(&format!(
+            "INSERT INTO {} (`name`, `leader`, `minstatus`, `motd`, `motd_setter`, `channel`, `url`) VALUES ('{esc_name}', {leader}, 0, '', '', '', '')",
+            db.t("guilds")
+        ))
+        .await;
+
+        let rows = db
+            .raw(&format!(
+                "SELECT id FROM {} WHERE `name` = '{esc_name}'",
+                db.t("guilds")
+            ))
+            .await;
+        let Some(r) = rows.first() else {
+            return Err("Failed to retrieve created guild ID.".to_string());
+        };
+        let guild_id = num(cell(r, 0)) as u32;
+
+        // Insert default rank names
+        for &(r, t) in DEFAULT_RANK_NAMES {
+            db.raw(&format!(
+                "INSERT INTO {} (`guild_id`, `rank`, `title`) VALUES ({guild_id}, {r}, '{t}')",
+                db.t("guild_ranks")
+            ))
+            .await;
+        }
+
+        // Insert default permissions
+        for &(action, val) in DEFAULT_PERMISSIONS {
+            db.raw(&format!(
+                "INSERT INTO {} (`guild_id`, `perm_id`, `permission`) VALUES ({guild_id}, {action}, {val})",
+                db.t("guild_permissions")
+            ))
+            .await;
+        }
+
+        self.refresh_guild(db, guild_id).await;
+        Ok(guild_id)
+    }
+
+    /// Deletes a guild from the database and local cache.
+    pub async fn delete_guild(&mut self, db: &Db, guild_id: u32) -> bool {
+        db.raw(&format!(
+            "DELETE FROM {} WHERE `id` = {guild_id}",
+            db.t("guilds")
+        ))
+        .await;
+        db.raw(&format!(
+            "DELETE FROM {} WHERE `guild_id` = {guild_id}",
+            db.t("guild_ranks")
+        ))
+        .await;
+        db.raw(&format!(
+            "DELETE FROM {} WHERE `guild_id` = {guild_id}",
+            db.t("guild_permissions")
+        ))
+        .await;
+        db.raw(&format!(
+            "DELETE FROM {} WHERE `guild_id` = {guild_id}",
+            db.t("guild_members")
+        ))
+        .await;
+        self.guilds.remove(&guild_id);
+        true
+    }
+
+    /// Puts a character into a guild with a specified rank.
+    pub async fn set_guild(&mut self, db: &Db, char_id: u32, guild_id: u32, rank: u8) -> bool {
+        let banker = if rank == GUILD_LEADER { 1 } else { 0 };
+        db.raw(&format!(
+            "REPLACE INTO {} (`char_id`, `guild_id`, `rank`, `banker`, `online`) VALUES ({char_id}, {guild_id}, {rank}, {banker}, 1)",
+            db.t("guild_members")
+        ))
+        .await;
+        true
+    }
+
+    /// Updates member rank in the database.
+    pub async fn set_guild_rank(&mut self, db: &Db, char_id: u32, rank: u8) -> bool {
+        db.raw(&format!(
+            "UPDATE {} SET `rank` = {rank} WHERE `char_id` = {char_id}",
+            db.t("guild_members")
+        ))
+        .await;
+        true
+    }
+
+    /// Removes a member from their guild.
+    pub async fn remove_member(&mut self, db: &Db, char_id: u32) -> bool {
+        db.raw(&format!(
+            "DELETE FROM {} WHERE `char_id` = {char_id}",
+            db.t("guild_members")
+        ))
+        .await;
+        true
+    }
+
+    /// Updates MOTD in database and local cache.
+    pub async fn set_motd(&mut self, db: &Db, guild_id: u32, motd: &str, setter: &str) -> bool {
+        let esc_motd = eq_db_repos::escape(motd);
+        let esc_setter = eq_db_repos::escape(setter);
+        db.raw(&format!(
+            "UPDATE {} SET `motd` = '{esc_motd}', `motd_setter` = '{esc_setter}' WHERE `id` = {guild_id}",
+            db.t("guilds")
+        ))
+        .await;
+        if let Some(g) = self.guilds.get_mut(&guild_id) {
+            g.motd = motd.to_string();
+            g.motd_setter = setter.to_string();
+        }
+        true
+    }
+
+    /// Sets member public note.
+    pub async fn set_public_note(&mut self, db: &Db, char_id: u32, note: &str) -> bool {
+        let esc_note = eq_db_repos::escape(note);
+        db.raw(&format!(
+            "UPDATE {} SET `public_note` = '{esc_note}' WHERE `char_id` = {char_id}",
+            db.t("guild_members")
+        ))
+        .await;
+        true
+    }
+
+    /// Sets member online status.
+    pub async fn update_member_online(&self, db: &Db, char_id: u32, online: bool) {
+        let status = if online { 1 } else { 0 };
+        db.raw(&format!(
+            "UPDATE {} SET `online` = {status} WHERE `char_id` = {char_id}",
+            db.t("guild_members")
+        ))
+        .await;
+    }
+
+    /// Gets guild member info for a character by ID.
+    pub async fn get_char_info(db: &Db, char_id: u32) -> Option<CharGuildInfo> {
+        let rows = db
+            .raw(&format!(
+                "SELECT c.`id`, c.`name`, c.`class`, c.`level`, c.`last_login`, c.`zone_id`, \
+                 g.`guild_id`, g.`rank`, g.`tribute_enable`, g.`total_tribute`, g.`last_tribute`, \
+                 g.`banker`, g.`public_note`, g.`alt`, g.`online` \
+                 FROM `{}` AS c LEFT JOIN `{}` AS g ON c.`id` = g.`char_id` \
+                 WHERE c.`id` = {char_id} AND c.deleted_at IS NULL",
+                db.t("character_data"),
+                db.t("guild_members")
+            ))
+            .await;
+        rows.first().map(|r| process_guild_member_row(r))
+    }
+
+    /// Gets guild member info for a character by name.
+    pub async fn get_char_info_by_name(db: &Db, char_name: &str) -> Option<CharGuildInfo> {
+        let esc_name = eq_db_repos::escape(char_name);
+        let rows = db
+            .raw(&format!(
+                "SELECT c.`id`, c.`name`, c.`class`, c.`level`, c.`last_login`, c.`zone_id`, \
+                 g.`guild_id`, g.`rank`, g.`tribute_enable`, g.`total_tribute`, g.`last_tribute`, \
+                 g.`banker`, g.`public_note`, g.`alt`, g.`online` \
+                 FROM `{}` AS c LEFT JOIN `{}` AS g ON c.`id` = g.`char_id` \
+                 WHERE c.`name` = '{esc_name}' AND c.deleted_at IS NULL",
+                db.t("character_data"),
+                db.t("guild_members")
+            ))
+            .await;
+        rows.first().map(|r| process_guild_member_row(r))
+    }
+
+    /// Retrieves all members of a guild from database.
+    pub async fn get_entire_guild(db: &Db, guild_id: u32) -> Vec<CharGuildInfo> {
+        let rows = db
+            .raw(&format!(
+                "SELECT c.`id`, c.`name`, c.`class`, c.`level`, c.`last_login`, c.`zone_id`, \
+                 g.`guild_id`, g.`rank`, g.`tribute_enable`, g.`total_tribute`, g.`last_tribute`, \
+                 g.`banker`, g.`public_note`, g.`alt`, g.`online` \
+                 FROM `{}` AS c LEFT JOIN `{}` AS g ON c.`id` = g.`char_id` \
+                 WHERE g.`guild_id` = {guild_id} AND c.deleted_at IS NULL",
+                db.t("character_data"),
+                db.t("guild_members")
+            ))
+            .await;
+        rows.iter().map(|r| process_guild_member_row(r)).collect()
+    }
+
+    /// Builds cereal binary format for OP_GuildsList.
+    pub fn make_guild_list(&self) -> Vec<u8> {
+        let mut b = vec![0u8; 64];
+        let strlen: u32 = self.guilds.values().map(|g| g.name.len() as u32 + 1).sum();
+        b.extend((self.guilds.len() as u32).to_le_bytes());
+        b.extend(strlen.to_le_bytes());
+        b.extend((self.guilds.len() as u64).to_le_bytes());
+        for (id, g) in &self.guilds {
+            b.extend(id.to_le_bytes());
+            b.extend((g.name.len() as u64).to_le_bytes());
+            b.extend_from_slice(g.name.as_bytes());
+        }
+        b
+    }
+
+    /// Builds OP_GuildMemberList wire buffer (Internal_GuildMembers_Struct + members + strings).
+    pub async fn make_guild_members(db: &Db, guild_id: u32, prefix_name: &str) -> Option<Vec<u8>> {
+        let members = Self::get_entire_guild(db, guild_id).await;
+        let count = members.len();
+
+        let name_len: usize = members.iter().map(|m| m.char_name.len()).sum();
+        let note_len: usize = members.iter().map(|m| m.public_note.len()).sum();
+
+        let hdr_sz = core::mem::size_of::<Internal_GuildMembers_Struct>();
+        let entry_sz = core::mem::size_of::<Internal_GuildMemberEntry_Struct>();
+        let fixed_len = hdr_sz + count * entry_sz;
+        let total_len = fixed_len + name_len + note_len + count * 2; // + null terminators
+
+        let mut buf = vec![0u8; total_len];
+
+        // Header
+        let mut hdr: Internal_GuildMembers_Struct = zeroed();
+        strcpy(&mut hdr.player_name, prefix_name.as_bytes());
+        hdr.count = count as u32;
+        hdr.name_length = name_len as u32;
+        hdr.note_length = note_len as u32;
+
+        let hdr_bytes = pod::bytes(&hdr);
+        buf[..hdr_bytes.len()].copy_from_slice(hdr_bytes);
+
+        // String buffers positions
+        let mut name_offset = fixed_len;
+        let mut note_offset = fixed_len + name_len + count;
+
+        for (i, m) in members.iter().enumerate() {
+            let mut entry: Internal_GuildMemberEntry_Struct = zeroed();
+            entry.level = m.level as u32;
+            entry.banker = (m.banker as u32) + ((m.alt as u32) * 2);
+            entry.class_ = m.class_ as u32;
+            entry.rank = m.rank as u32;
+            entry.time_last_on = m.time_last_on;
+            entry.tribute_enable = if m.tribute_enable { 1 } else { 0 };
+            entry.total_tribute = m.total_tribute;
+            entry.last_tribute = m.last_tribute;
+            entry.zoneinstance = 0;
+            entry.zone_id = if m.online { m.zone_id as u16 } else { 0 };
+            entry.online = if m.online { 1 } else { 0 };
+
+            let entry_bytes = pod::bytes(&entry);
+            let pos = hdr_sz + i * entry_sz;
+            buf[pos..pos + entry_sz].copy_from_slice(entry_bytes);
+
+            // Write name
+            let n_bytes = m.char_name.as_bytes();
+            buf[name_offset..name_offset + n_bytes.len()].copy_from_slice(n_bytes);
+            buf[name_offset + n_bytes.len()] = 0;
+            name_offset += n_bytes.len() + 1;
+
+            // Write note
+            let nt_bytes = m.public_note.as_bytes();
+            buf[note_offset..note_offset + nt_bytes.len()].copy_from_slice(nt_bytes);
+            buf[note_offset + nt_bytes.len()] = 0;
+            note_offset += nt_bytes.len() + 1;
+        }
+
+        Some(buf)
+    }
+
+    /// Builds OP_GuildMOTD packet buffer.
+    pub fn make_guild_motd(&self, guild_id: u32, viewer_name: &[u8]) -> Vec<u8> {
+        let mut motd_struct: GuildMOTD_Struct = zeroed();
+        strcpy(&mut motd_struct.name, viewer_name);
+
+        if guild_id != GUILD_NONE && guild_id != 0 {
+            if let Some((motd, setter)) = self.get_motd(guild_id) {
+                strcpy(&mut motd_struct.motd, motd.as_bytes());
+                strcpy(&mut motd_struct.setby_name, setter.as_bytes());
+            } else {
+                strcpy(&mut motd_struct.motd, b"ERROR GETTING MOTD!");
+            }
+        }
+        to_vec(&motd_struct)
+    }
+
+    /// Builds OP_GuildUpdate packets for rank permissions (RoF2 client).
+    pub fn make_guild_ranks_packets(
+        &self,
+        guild_id: u32,
+        client_name: &[u8],
+    ) -> Vec<(EmuOp, Vec<u8>)> {
+        let mut out = Vec::new();
+        if guild_id == GUILD_NONE || guild_id == 0 {
+            return out;
+        }
+        for rank in 1..=GUILD_MAX_RANK {
+            for action in 1..=GUILD_MAX_FUNCTIONS {
+                let mut pkt: GuildUpdateRanks_Struct = zeroed();
+                strcpy(&mut pkt.Unknown0012, client_name);
+                pkt.Action = GUILD_UPDATE_PERMISSIONS;
+                pkt.RankID = rank as u32;
+                pkt.GuildID = guild_id;
+                pkt.PermissionID = action;
+                pkt.PermissionVal = if self.check_permission(guild_id, rank, action) {
+                    1
+                } else {
+                    0
+                };
+                pkt.Unknown0089 = [0x2c, 0x01, 0x00];
+                out.push((OP_GuildUpdate, to_vec(&pkt)));
+            }
+        }
+        out
+    }
+
+    /// Builds OP_GuildUpdate packets for rank names (RoF2 client).
+    pub fn make_guild_rank_names_packets(&self, guild_id: u32) -> Vec<(EmuOp, Vec<u8>)> {
+        let mut out = Vec::new();
+        let Some(g) = self.guilds.get(&guild_id) else {
+            return out;
+        };
+        for rank in 1..=GUILD_MAX_RANK {
+            let name = &g.rank_names[rank as usize];
+            if name.is_empty() {
+                continue;
+            }
+            let mut pkt: GuildUpdateUCPStruct = zeroed();
+            pkt.action = GUILD_UPDATE_RANKS;
+            // First 4 bytes of payload = rank: u32
+            let r_bytes = (rank as u32).to_le_bytes();
+            pkt.payload[0..4].copy_from_slice(&r_bytes);
+            // Next 76 bytes = rank_name
+            let n_bytes = name.as_bytes();
+            let limit = n_bytes.len().min(75);
+            pkt.payload[4..4 + limit].copy_from_slice(&n_bytes[..limit]);
+            pkt.payload[4 + limit] = 0;
+            out.push((OP_GuildUpdate, to_vec(&pkt)));
+        }
+        out
+    }
+
+    pub fn send_member_update_to_world(
+        world: &crate::servertalk::Link,
+        name: &[u8],
+        guild_id: u32,
+        zone_id: u16,
+        last_seen: u32,
+    ) {
+        let mut s: ServerGuildMemberUpdate_Struct = zeroed();
+        s.guild_id = guild_id;
+        s.zone_id = zone_id as u32;
+        s.last_seen = last_seen;
+        strcpy(&mut s.member_name, name);
+        world.send(crate::servertalk::OP_GUILD_MEMBER_UPDATE, pod::bytes(&s));
+    }
+
+    pub fn request_online_guild_members(
+        world: &crate::servertalk::Link,
+        from_id: u32,
+        guild_id: u32,
+    ) {
+        let mut s: ServerRequestOnlineGuildMembers_Struct = zeroed();
+        s.from_id = from_id;
+        s.guild_id = guild_id;
+        world.send(
+            crate::servertalk::OP_REQUEST_ONLINE_GUILD_MEMBERS,
+            pod::bytes(&s),
+        );
+    }
+
+    pub fn send_guild_refresh(
+        world: &crate::servertalk::Link,
+        guild_id: u32,
+        name: bool,
+        motd: bool,
+        rank: bool,
+        relation: bool,
+    ) {
+        let mut s: ServerGuildRefresh_Struct = zeroed();
+        s.guild_id = guild_id;
+        s.name = name as u8;
+        s.motd = motd as u8;
+        s.rank = rank as u8;
+        s.relation = relation as u8;
+        world.send(crate::servertalk::OP_REFRESH_GUILD, pod::bytes(&s));
+    }
+
+    pub fn send_to_world_send_guild_list(world: &crate::servertalk::Link) {
+        world.send(crate::servertalk::OP_GUILD_SEND_GUILD_LIST, &[]);
+    }
+
+    pub fn send_char_refresh(
+        world: &crate::servertalk::Link,
+        old_guild_id: u32,
+        guild_id: u32,
+        char_id: u32,
+    ) {
+        let mut s: ServerGuildCharRefresh_Struct = zeroed();
+        s.old_guild_id = old_guild_id;
+        s.guild_id = guild_id;
+        s.char_id = char_id;
+        world.send(crate::servertalk::OP_GUILD_CHAR_REFRESH, pod::bytes(&s));
+    }
+
+    pub fn send_guild_delete(world: &crate::servertalk::Link, guild_id: u32) {
+        world.send(crate::servertalk::OP_DELETE_GUILD, &guild_id.to_le_bytes());
+    }
+
+    pub fn send_rank_update(
+        world: &crate::servertalk::Link,
+        guild_id: u32,
+        char_name: &[u8],
+        rank: u8,
+        banker: bool,
+        alt: bool,
+    ) {
+        let mut s: ServerGuildRankUpdate_Struct = zeroed();
+        s.guild_id = guild_id;
+        s.rank = rank as u32;
+        s.banker = if banker { 1 } else { 0 };
+        s.alt = if alt { 1 } else { 0 };
+        s.no_update = 1;
+        strcpy(&mut s.member_name, char_name);
+        world.send(crate::servertalk::OP_GUILD_RANK_UPDATE, pod::bytes(&s));
+    }
+}
+
+impl crate::Server {
+    pub async fn world_handle_guild_message(&mut self, op: u16, d: &[u8]) {
+        use crate::servertalk::*;
+        match op {
+            OP_REFRESH_GUILD => {
+                let Some(s) = pod::read::<ServerGuildRefresh_Struct>(d) else {
+                    return;
+                };
+                self.guilds.refresh_guild(&self.db, s.guild_id).await;
+                if s.motd != 0 {
+                    self.send_guild_motd_to_guild(s.guild_id);
+                }
+                if s.name != 0 {
+                    let list = self.guilds.make_guild_list();
+                    for c in self.entity.clients.values_mut() {
+                        c.queue(OP_GuildsList, list.clone());
+                    }
+                }
+                if s.rank != 0 {
+                    self.send_guild_spawn_appearance_for_guild(s.guild_id);
+                }
+            }
+            OP_GUILD_CHAR_REFRESH => {
+                let Some(s) = pod::read::<ServerGuildCharRefresh_Struct>(d) else {
+                    return;
+                };
+                let gid = s.guild_id;
+                let old_gid = s.old_guild_id;
+                self.guilds.refresh_guild(&self.db, gid).await;
+                if let Some(id) = self.entity.by_char_id(s.char_id) {
+                    let c_name = self.cl(id).map(|c| c.name.clone());
+                    if let Some(name) = c_name {
+                        let motd = if gid == GUILD_NONE || gid == 0 {
+                            self.guilds.make_guild_motd(GUILD_NONE, &name)
+                        } else {
+                            self.guilds.make_guild_motd(gid, &name)
+                        };
+                        let ranks = if gid != GUILD_NONE && gid != 0 {
+                            self.guilds.make_guild_ranks_packets(gid, &name)
+                        } else {
+                            vec![]
+                        };
+                        let rank_names = if gid != GUILD_NONE && gid != 0 {
+                            self.guilds.make_guild_rank_names_packets(gid)
+                        } else {
+                            vec![]
+                        };
+                        if let Some(c) = self.cl(id) {
+                            c.guild_id = gid;
+                            if gid == GUILD_NONE || gid == 0 {
+                                c.guildrank = GUILD_RANK_NONE;
+                            }
+                            c.queue(OP_GuildMOTD, motd);
+                            for (op, pkt) in ranks {
+                                c.queue(op, pkt);
+                            }
+                            for (op, pkt) in rank_names {
+                                c.queue(op, pkt);
+                            }
+                        }
+                    }
+                    self.send_appearance(id, APPEARANCE_GUILD_ID, gid, true);
+                }
+                if gid != GUILD_NONE && gid != 0 {
+                    self.send_guild_members_list_to_guild(gid).await;
+                }
+                if old_gid != 0 && old_gid != GUILD_NONE && old_gid != gid {
+                    self.send_guild_members_list_to_guild(old_gid).await;
+                }
+            }
+            OP_DELETE_GUILD => {
+                if d.len() < 4 {
+                    return;
+                }
+                let gid = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+                let list = self.guilds.make_guild_list();
+                for c in self.entity.clients.values_mut() {
+                    if c.guild_id == gid {
+                        c.guild_id = GUILD_NONE;
+                        c.guildrank = GUILD_RANK_NONE;
+                        c.message(0, "Your guild has been disbanded!");
+                        c.queue(OP_GuildsList, list.clone());
+                    }
+                }
+                self.guilds.guilds.remove(&gid);
+            }
+            OP_GUILD_RANK_UPDATE => {
+                let Some(s) = pod::read::<ServerGuildRankUpdate_Struct>(d) else {
+                    return;
+                };
+                let name = pod::cstr(&s.member_name);
+                if let Some(id) = self.entity.by_name(&name) {
+                    if let Some(c) = self.cl(id) {
+                        c.guildrank = s.rank as u8;
+                    }
+                    self.send_appearance(id, APPEARANCE_GUILD_RANK, s.rank, false);
+                }
+            }
+            OP_GUILD_MEMBER_UPDATE => {
+                let Some(s) = pod::read::<ServerGuildMemberUpdate_Struct>(d) else {
+                    return;
+                };
+                let mut gmus: GuildMemberUpdate_Struct = pod::zeroed();
+                gmus.guild_id = s.guild_id;
+                gmus.zone_id = s.zone_id as u16;
+                gmus.instance_id = 0;
+                gmus.last_seen = s.last_seen;
+                gmus.member_name = s.member_name;
+                let pkt = pod::to_vec(&gmus);
+                for c in self.entity.clients.values_mut() {
+                    if c.guild_id == s.guild_id {
+                        c.queue(OP_GuildMemberUpdate, pkt.clone());
+                    }
+                }
+            }
+            OP_ONLINE_GUILD_MEMBERS_RESPONSE => {
+                if d.len() < 8 {
+                    return;
+                }
+                let from_id = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+                let count = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
+                let Some(cid) = self.entity.by_char_id(from_id) else {
+                    return;
+                };
+                let Some(client) = self.cl(cid) else { return };
+                let gid = client.guild_id;
+                let mut offset = 8;
+                for _ in 0..count {
+                    let mut end = offset;
+                    while end < d.len() && d[end] != 0 {
+                        end += 1;
+                    }
+                    if end + 1 + 4 > d.len() {
+                        break;
+                    }
+                    let name_bytes = &d[offset..end];
+                    let zid = u32::from_le_bytes([d[end + 1], d[end + 2], d[end + 3], d[end + 4]]);
+                    offset = end + 1 + 4;
+
+                    let mut gmus: GuildMemberUpdate_Struct = pod::zeroed();
+                    gmus.guild_id = gid;
+                    gmus.zone_id = zid as u16;
+                    gmus.instance_id = 1;
+                    gmus.last_seen = crate::unix_now() as u32;
+                    crate::pod::strcpy(&mut gmus.member_name, name_bytes);
+                    client.queue(OP_GuildMemberUpdate, pod::to_vec(&gmus));
+                }
+            }
+            OP_GUILD_PERMISSION_UPDATE => {
+                let Some(s) = pod::read::<ServerGuildPermissionUpdate_Struct>(d) else {
+                    return;
+                };
+                let gid = s.guild_id;
+                let rank = s.rank;
+                let func_id = s.function_id;
+                let func_val = s.function_value;
+                if let Some(g) = self.guilds.guilds.get_mut(&gid) {
+                    if (func_id as usize) < g.permissions.len() {
+                        if func_val != 0 {
+                            g.permissions[func_id as usize] |= 1 << (8 - rank);
+                        } else {
+                            g.permissions[func_id as usize] &= !(1 << (8 - rank));
+                        }
+                    }
+                }
+                let mut gu: GuildPermission_Struct = pod::zeroed();
+                gu.action = GUILD_UPDATE_PERMISSIONS;
+                gu.rank = rank;
+                gu.function_id = func_id;
+                gu.value = func_val;
+                let pkt = pod::to_vec(&gu);
+                for c in self.entity.clients.values_mut() {
+                    if c.guild_id == gid {
+                        c.queue(OP_GuildUpdate, pkt.clone());
+                    }
+                }
+                if func_id == GUILD_ACTION_DISPLAY_GUILD_NAME {
+                    self.send_guild_spawn_appearance_for_guild(gid);
+                }
+            }
+            OP_GUILD_RANK_NAME_CHANGE => {
+                let Some(s) = pod::read::<ServerGuildRankNameChange>(d) else {
+                    return;
+                };
+                let gid = s.guild_id;
+                let rank = s.rank;
+                let rank_name = pod::cstr(&s.rank_name);
+                let name_str = String::from_utf8_lossy(&rank_name).to_string();
+                if let Some(g) = self.guilds.guilds.get_mut(&gid) {
+                    if (rank as usize) < g.rank_names.len() {
+                        g.rank_names[rank as usize] = name_str;
+                    }
+                }
+                let mut pkt: GuildUpdateUCPStruct = pod::zeroed();
+                pkt.action = GUILD_UPDATE_RANKS;
+                pkt.payload[0..4].copy_from_slice(&rank.to_le_bytes());
+                let limit = rank_name.len().min(75);
+                pkt.payload[4..4 + limit].copy_from_slice(&rank_name[..limit]);
+                let b = pod::to_vec(&pkt);
+                for c in self.entity.clients.values_mut() {
+                    if c.guild_id == gid {
+                        c.queue(OP_GuildUpdate, b.clone());
+                    }
+                }
+            }
+            OP_GUILD_SEND_GUILD_LIST => {
+                let list = self.guilds.make_guild_list();
+                for c in self.entity.clients.values_mut() {
+                    c.queue(OP_GuildsList, list.clone());
+                }
+            }
+            OP_GUILD_MEMBERS_LIST
+            | OP_GUILD_MEMBER_LEVEL_UPDATE
+            | OP_GUILD_MEMBER_PUBLIC_NOTE
+            | OP_GUILD_MEMBER_REMOVE
+            | OP_GUILD_MEMBER_ADD
+                if d.len() >= 4 =>
+            {
+                let gid = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+                self.send_guild_members_list_to_guild(gid).await;
+            }
+            _ => {}
+        }
+    }
+
+    pub fn send_guild_motd_to_guild(&mut self, guild_id: u32) {
+        if guild_id == GUILD_NONE || guild_id == 0 {
+            return;
+        }
+        for c in self.entity.clients.values_mut() {
+            if c.guild_id == guild_id {
+                let motd = self.guilds.make_guild_motd(guild_id, &c.name);
+                c.queue(OP_GuildMOTD, motd);
+            }
+        }
+    }
+
+    pub fn send_guild_spawn_appearance_for_guild(&mut self, guild_id: u32) {
+        if guild_id == GUILD_NONE || guild_id == 0 {
+            return;
+        }
+        let client_ids: Vec<u16> = self
+            .entity
+            .clients
+            .iter()
+            .filter(|(_, c)| c.guild_id == guild_id)
+            .map(|(&id, _)| id)
+            .collect();
+        for id in client_ids {
+            let Some(c) = self.cl(id) else { continue };
+            let rank = c.guildrank;
+            let display =
+                if self
+                    .guilds
+                    .check_permission(guild_id, rank, GUILD_ACTION_DISPLAY_GUILD_NAME)
+                {
+                    1
+                } else {
+                    0
+                };
+            self.send_appearance(id, APPEARANCE_GUILD_ID, guild_id, true);
+            self.send_appearance(id, APPEARANCE_GUILD_RANK, rank as u32, true);
+            self.send_appearance(id, APPEARANCE_GUILD_SHOW, display, true);
+        }
+    }
+
+    pub async fn send_guild_members_list_to_guild(&mut self, guild_id: u32) {
+        if guild_id == GUILD_NONE || guild_id == 0 {
+            return;
+        }
+        for c in self.entity.clients.values_mut() {
+            if c.guild_id == guild_id {
+                let name = String::from_utf8_lossy(&c.name).to_string();
+                if let Some(buf) = GuildManager::make_guild_members(&self.db, guild_id, &name).await
+                {
+                    c.queue(OP_GuildMemberList, buf);
+                }
+            }
+        }
+    }
+}
+
+fn num(c: Option<String>) -> i64 {
+    c.and_then(|s| s.trim().parse::<i64>().ok()).unwrap_or(0)
+}
+
+fn str_val(c: Option<String>) -> String {
+    c.unwrap_or_default()
+}
+
+fn process_guild_member_row(row: &[Option<Vec<u8>>]) -> CharGuildInfo {
+    let mut info = CharGuildInfo {
+        char_id: num(cell(row, 0)) as u32,
+        char_name: str_val(cell(row, 1)),
+        class_: num(cell(row, 2)) as u8,
+        level: num(cell(row, 3)) as u16,
+        time_last_on: num(cell(row, 4)) as u32,
+        zone_id: num(cell(row, 5)) as u32,
+        guild_id: num(cell(row, 6)) as u32,
+        rank: num(cell(row, 7)) as u8,
+        tribute_enable: num(cell(row, 8)) != 0,
+        total_tribute: num(cell(row, 9)) as u32,
+        last_tribute: num(cell(row, 10)) as u32,
+        banker: num(cell(row, 11)) != 0,
+        public_note: str_val(cell(row, 12)),
+        alt: num(cell(row, 13)) != 0,
+        online: num(cell(row, 14)) != 0,
+    };
+    if info.guild_id == 0 {
+        info.guild_id = GUILD_NONE;
+    }
+    if info.rank > GUILD_MAX_RANK + 1 {
+        info.rank = GUILD_RANK_NONE;
+    }
+    info
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn permission_bit_checks_all_ranks() {
+        // perm_value = 128 (0b10000000): rank 1 only
+        assert!(check_permission_val(128, 1));
+        assert!(!check_permission_val(128, 2));
+        assert!(!check_permission_val(128, 3));
+        assert!(!check_permission_val(128, 4));
+        assert!(!check_permission_val(128, 5));
+        assert!(!check_permission_val(128, 6));
+        assert!(!check_permission_val(128, 7));
+        assert!(!check_permission_val(128, 8));
+
+        // perm_value = 224 (0b11100000): ranks 1, 2, 3 (Leader, Senior Officer, Officer)
+        assert!(check_permission_val(224, 1));
+        assert!(check_permission_val(224, 2));
+        assert!(check_permission_val(224, 3));
+        assert!(!check_permission_val(224, 4));
+        assert!(!check_permission_val(224, 5));
+        assert!(!check_permission_val(224, 6));
+        assert!(!check_permission_val(224, 7));
+        assert!(!check_permission_val(224, 8));
+
+        // perm_value = 248 (0b11111000): ranks 1..=5
+        assert!(check_permission_val(248, 1));
+        assert!(check_permission_val(248, 2));
+        assert!(check_permission_val(248, 3));
+        assert!(check_permission_val(248, 4));
+        assert!(check_permission_val(248, 5));
+        assert!(!check_permission_val(248, 6));
+        assert!(!check_permission_val(248, 7));
+        assert!(!check_permission_val(248, 8));
+
+        // perm_value = 255 (0b11111111): ranks 1..=8
+        for rank in 1..=8 {
+            assert!(check_permission_val(255, rank));
+        }
+
+        // Rank 0 (none) and rank > 8 must always be denied
+        assert!(!check_permission_val(255, 0));
+        assert!(!check_permission_val(255, 9));
+        assert!(!check_permission_val(128, 0));
+        assert!(!check_permission_val(224, 0));
+    }
+
+    #[test]
+    fn default_permissions_verify_upstream_behavior() {
+        let mut mgr = GuildManager::new();
+        let g = Guild {
+            id: 1,
+            name: "Test Guild".to_string(),
+            leader: 100,
+            ..Default::default()
+        };
+        mgr.guilds.insert(1, g);
+
+        // MembersInvite (7): default 224 -> Leader (1), Sr Officer (2), Officer (3) allowed; Member (5) denied
+        assert!(mgr.check_permission(1, GUILD_LEADER, GUILD_ACTION_MEMBERS_INVITE));
+        assert!(mgr.check_permission(1, GUILD_SENIOR_OFFICER, GUILD_ACTION_MEMBERS_INVITE));
+        assert!(mgr.check_permission(1, GUILD_OFFICER, GUILD_ACTION_MEMBERS_INVITE));
+        assert!(!mgr.check_permission(1, GUILD_MEMBER, GUILD_ACTION_MEMBERS_INVITE));
+        assert!(!mgr.check_permission(1, GUILD_RECRUIT, GUILD_ACTION_MEMBERS_INVITE));
+
+        // MembersDemote (9): default 128 -> Leader (1) only
+        assert!(mgr.check_permission(1, GUILD_LEADER, GUILD_ACTION_MEMBERS_DEMOTE));
+        assert!(!mgr.check_permission(1, GUILD_OFFICER, GUILD_ACTION_MEMBERS_DEMOTE));
+
+        // GuildChatSpeakIn (20): default 255 -> everyone in guild allowed
+        for rank in 1..=8 {
+            assert!(mgr.check_permission(1, rank, GUILD_ACTION_GUILD_CHAT_SPEAK_IN));
+        }
+        assert!(!mgr.check_permission(1, GUILD_RANK_NONE, GUILD_ACTION_GUILD_CHAT_SPEAK_IN));
+    }
+
+    #[test]
+    fn guild_list_cereal_serialization() {
+        let mut mgr = GuildManager::new();
+        mgr.guilds.insert(
+            10,
+            Guild {
+                id: 10,
+                name: "Knights".to_string(),
+                ..Default::default()
+            },
+        );
+        let b = mgr.make_guild_list();
+        assert_eq!(b.len(), 64 + 4 + 4 + 8 + 4 + 8 + 7);
+        assert_eq!(&b[64..68], &1u32.to_le_bytes()); // 1 guild
+        assert_eq!(&b[68..72], &8u32.to_le_bytes()); // "Knights\0" len = 8
+        assert_eq!(&b[72..80], &1u64.to_le_bytes()); // vector count = 1
+        assert_eq!(&b[80..84], &10u32.to_le_bytes()); // id = 10
+        assert_eq!(&b[84..92], &7u64.to_le_bytes()); // string len = 7
+        assert_eq!(&b[92..], b"Knights");
+    }
+}

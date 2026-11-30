@@ -208,6 +208,18 @@ impl Server {
             OP_AcceptNewTask => self.handle_accept_new_task(id, d).await,
             OP_CancelTask => self.handle_cancel_task(id, d).await,
             OP_Jump => {}
+            OP_GetGuildsList => self.handle_get_guilds_list(id),
+            OP_GetGuildMOTD => self.handle_get_guild_motd(id),
+            OP_SetGuildMOTD => self.handle_set_guild_motd(id, d).await,
+            OP_GuildCreate => self.handle_guild_create(id, d).await,
+            OP_GuildInvite => self.handle_guild_invite(id, d).await,
+            OP_GuildInviteAccept => self.handle_guild_invite_accept(id, d).await,
+            OP_GuildPromote => self.handle_guild_promote(id, d).await,
+            OP_GuildDemote => self.handle_guild_demote(id, d).await,
+            OP_GuildRemove => self.handle_guild_remove(id, d).await,
+            OP_GuildPublicNote => self.handle_guild_public_note(id, d).await,
+            OP_GuildDelete => self.handle_guild_delete(id, d).await,
+            OP_GuildUpdate => self.handle_guild_update(id, d).await,
             _ => return false,
         }
         true
@@ -296,22 +308,41 @@ impl Server {
             c.total_karma = a.karma;
         }
         for row in db.zone_entry_row(cid).await {
+            let (g_info, exp, illusion, lfp_val, lfg_val, first_login) = (
+                row.guild,
+                row.exp_enabled,
+                row.illusion_block,
+                row.lfp,
+                row.lfg,
+                row.first_login,
+            );
+            let guild_show = if let Some((g, rank, _)) = g_info {
+                let grank = rank.map_or(0, |r| r as u8);
+                self.guilds.check_permission(
+                    g,
+                    grank,
+                    crate::guilds::GUILD_ACTION_DISPLAY_GUILD_NAME,
+                )
+            } else {
+                false
+            };
             let Some(c) = self.cl(id) else { return };
-            if let Some((g, rank, opt)) = row.guild {
+            if let Some((g, rank, opt)) = g_info {
                 c.guild_id = g;
-                c.guildrank = rank.map_or(0xFF, |r| r as u8); // GUILD_RANK_NONE
+                c.guildrank = rank.map_or(0, |r| r as u8);
                 c.guild_tribute_opt_in = opt.unwrap_or(false);
+                c.guild_show = guild_show;
             }
-            c.exp_enabled = row.exp_enabled;
-            c.illusion_block = row.illusion_block;
+            c.exp_enabled = exp;
+            c.illusion_block = illusion;
             // kept C++ quirk: LFP/LFG only change when already set (they start false)
             if c.lfp {
-                c.lfp = row.lfp != 0;
+                c.lfp = lfp_val != 0;
             }
             if c.lfg {
-                c.lfg = row.lfg != 0;
+                c.lfg = lfg_val != 0;
             }
-            if let Some(f) = row.first_login {
+            if let Some(f) = first_login {
                 c.first_login = f;
             }
             if let Some(i) = row.ingame {
@@ -400,8 +431,10 @@ impl Server {
         pp.InnateSkills = innates;
         if !c.is_in_a_guild() {
             pp.guild_id = crate::client::GUILD_NONE;
+            pp.guildrank = 0;
         } else {
             pp.guild_id = c.guild_id;
+            pp.guildrank = c.guildrank;
         }
         pp.guildbanker = 0;
         c.size = race_size(c.race);
@@ -766,6 +799,7 @@ impl Server {
         }
         self.client_connect_group(id).await;
         self.send_pet_buff_window_to(id);
+        self.send_guild_zone_in_packets(id).await;
         // raids, buffs, zone appearances, nimbus/illusion effects, wear change: not ported
         if let Some(c) = self.cl(id) {
             c.conn_state = ConnState::ClientConnectFinished;
@@ -875,6 +909,799 @@ pub fn race_size(race: u16) -> f32 {
         11 => 3.5,                    // HALFLING
         12 => 3.0,                    // GNOME
         _ => 0.0,
+    }
+}
+
+impl Server {
+    pub async fn send_guild_zone_in_packets(&mut self, id: u16) {
+        let Some((char_id, guild_id, c_name, in_guild)) = self.cl(id).map(|c| {
+            (
+                c.character_id,
+                c.guild_id,
+                c.name.clone(),
+                c.is_in_a_guild(),
+            )
+        }) else {
+            return;
+        };
+
+        // 1. Send OP_GuildMOTD (always, even if not in a guild)
+        let motd = self.guilds.make_guild_motd(guild_id, &c_name);
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_GuildMOTD, motd);
+        }
+
+        if in_guild {
+            // Update DB member online
+            self.guilds
+                .update_member_online(&self.db, char_id, true)
+                .await;
+
+            // Notify world server that this guild member is in this zone
+            let zid = self.zone.as_ref().map_or(0, |z| z.zone_id as u16);
+            crate::guilds::GuildManager::send_member_update_to_world(
+                &self.world,
+                &c_name,
+                guild_id,
+                zid,
+                crate::unix_now() as u32,
+            );
+
+            // Send OP_GuildsList
+            let list = self.guilds.make_guild_list();
+            if let Some(c) = self.cl(id) {
+                c.queue(OP_GuildsList, list);
+            }
+
+            // Send OP_GuildMemberList
+            let name_str = String::from_utf8_lossy(&c_name).to_string();
+            if let Some(buf) =
+                crate::guilds::GuildManager::make_guild_members(&self.db, guild_id, &name_str).await
+                && let Some(c) = self.cl(id)
+            {
+                c.queue(OP_GuildMemberList, buf);
+            }
+
+            // Request online guild members from world
+            crate::guilds::GuildManager::request_online_guild_members(
+                &self.world,
+                char_id,
+                guild_id,
+            );
+
+            // Send rank permissions & rank names
+            let rank_pkts = self.guilds.make_guild_ranks_packets(guild_id, &c_name);
+            let name_pkts = self.guilds.make_guild_rank_names_packets(guild_id);
+            if let Some(c) = self.cl(id) {
+                for (op, pkt) in rank_pkts {
+                    c.queue(op, pkt);
+                }
+                for (op, pkt) in name_pkts {
+                    c.queue(op, pkt);
+                }
+            }
+
+            // Send URL and Channel if set
+            if let Some(g) = self.guilds.get_guild(guild_id) {
+                let url = g.url.clone();
+                let channel = g.channel.clone();
+                if let Some(c) = self.cl(id) {
+                    if !url.is_empty() {
+                        let mut pkt: crate::guilds::GuildUpdateURLAndChannel_Struct =
+                            crate::pod::zeroed();
+                        pkt.action = crate::guilds::GUILD_UPDATE_URL;
+                        crate::pod::strcpy(&mut pkt.text, url.as_bytes());
+                        c.queue(OP_GuildUpdate, crate::pod::to_vec(&pkt));
+                    }
+                    if !channel.is_empty() {
+                        let mut pkt: crate::guilds::GuildUpdateURLAndChannel_Struct =
+                            crate::pod::zeroed();
+                        pkt.action = crate::guilds::GUILD_UPDATE_CHANNEL;
+                        crate::pod::strcpy(&mut pkt.text, channel.as_bytes());
+                        c.queue(OP_GuildUpdate, crate::pod::to_vec(&pkt));
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn handle_get_guilds_list(&mut self, id: u16) {
+        let list = self.guilds.make_guild_list();
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_GuildsList, list);
+        }
+    }
+
+    pub fn handle_get_guild_motd(&mut self, id: u16) {
+        let Some((guild_id, name, in_guild)) = self
+            .cl(id)
+            .map(|c| (c.guild_id, c.name.clone(), c.is_in_a_guild()))
+        else {
+            return;
+        };
+        let motd = self.guilds.make_guild_motd(guild_id, &name);
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_GetGuildMOTDReply, motd);
+        }
+        if in_guild && let Some(g) = self.guilds.get_guild(guild_id) {
+            let url = g.url.clone();
+            let channel = g.channel.clone();
+            if let Some(c) = self.cl(id) {
+                if !url.is_empty() {
+                    let mut pkt: crate::guilds::GuildUpdateURLAndChannel_Struct =
+                        crate::pod::zeroed();
+                    pkt.action = crate::guilds::GUILD_UPDATE_URL;
+                    crate::pod::strcpy(&mut pkt.text, url.as_bytes());
+                    c.queue(OP_GuildUpdate, crate::pod::to_vec(&pkt));
+                }
+                if !channel.is_empty() {
+                    let mut pkt: crate::guilds::GuildUpdateURLAndChannel_Struct =
+                        crate::pod::zeroed();
+                    pkt.action = crate::guilds::GUILD_UPDATE_CHANNEL;
+                    crate::pod::strcpy(&mut pkt.text, channel.as_bytes());
+                    c.queue(OP_GuildUpdate, crate::pod::to_vec(&pkt));
+                }
+            }
+        }
+    }
+
+    pub async fn handle_set_guild_motd(&mut self, id: u16, d: &[u8]) {
+        let Some((guild_id, guildrank, name, in_guild)) = self
+            .cl(id)
+            .map(|c| (c.guild_id, c.guildrank, c.name.clone(), c.is_in_a_guild()))
+        else {
+            return;
+        };
+        if !in_guild {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Error: You aren't in a guild!");
+            }
+            return;
+        }
+        if !self.guilds.check_permission(
+            guild_id,
+            guildrank,
+            crate::guilds::GUILD_ACTION_CHANGE_THE_MOTD,
+        ) {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    "You do not have permissions to edit your guild's MOTD.",
+                );
+            }
+            return;
+        }
+        let Some(gmotd) = crate::pod::read::<crate::guilds::GuildMOTD_Struct>(d) else {
+            return;
+        };
+        let motd_str = String::from_utf8_lossy(&crate::pod::cstr(&gmotd.motd)).to_string();
+        let setter_str = String::from_utf8_lossy(&name).to_string();
+        if self
+            .guilds
+            .set_motd(&self.db, guild_id, &motd_str, &setter_str)
+            .await
+        {
+            crate::guilds::GuildManager::send_guild_refresh(
+                &self.world,
+                guild_id,
+                false,
+                true,
+                false,
+                false,
+            );
+            self.send_guild_motd_to_guild(guild_id);
+        } else if let Some(c) = self.cl(id) {
+            c.message(chat::RED, "MOTD update failed.");
+        }
+    }
+
+    pub async fn handle_guild_create(&mut self, id: u16, d: &[u8]) {
+        let Some((char_id, in_guild)) = self.cl(id).map(|c| (c.character_id, c.is_in_a_guild()))
+        else {
+            return;
+        };
+        if in_guild {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "You are already in a guild!");
+            }
+            return;
+        }
+        let raw_name = crate::pod::cstr_u8(d);
+        let guild_name = String::from_utf8_lossy(&raw_name).trim().to_string();
+        if guild_name.is_empty() || guild_name.len() > 60 {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Guild name invalid or too long.");
+            }
+            return;
+        }
+        match self
+            .guilds
+            .create_guild(&self.db, &guild_name, char_id)
+            .await
+        {
+            Ok(new_id) => {
+                self.guilds
+                    .set_guild(&self.db, char_id, new_id, crate::guilds::GUILD_LEADER)
+                    .await;
+                if let Some(c) = self.cl(id) {
+                    c.guild_id = new_id;
+                    c.guildrank = crate::guilds::GUILD_LEADER;
+                    c.guild_show = true;
+                    c.message(
+                        chat::YELLOW,
+                        &format!("You are now the leader of {guild_name}"),
+                    );
+                }
+                self.send_appearance(id, crate::guilds::APPEARANCE_GUILD_ID, new_id, true);
+                self.send_appearance(
+                    id,
+                    crate::guilds::APPEARANCE_GUILD_RANK,
+                    crate::guilds::GUILD_LEADER as u32,
+                    true,
+                );
+                self.send_appearance(id, crate::guilds::APPEARANCE_GUILD_SHOW, 1, true);
+                crate::guilds::GuildManager::send_guild_refresh(
+                    &self.world,
+                    new_id,
+                    true,
+                    true,
+                    true,
+                    true,
+                );
+                crate::guilds::GuildManager::send_to_world_send_guild_list(&self.world);
+                self.send_guild_zone_in_packets(id).await;
+            }
+            Err(e) => {
+                if let Some(c) = self.cl(id) {
+                    c.message(chat::RED, &e);
+                }
+            }
+        }
+    }
+
+    pub async fn handle_guild_invite(&mut self, id: u16, d: &[u8]) {
+        let Some((gid, myrank, in_guild)) = self
+            .cl(id)
+            .map(|c| (c.guild_id, c.guildrank, c.is_in_a_guild()))
+        else {
+            return;
+        };
+        if !in_guild {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Error: You are not in a guild!");
+            }
+            return;
+        }
+        if !self
+            .guilds
+            .check_permission(gid, myrank, crate::guilds::GUILD_ACTION_MEMBERS_INVITE)
+        {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Invalid rank.");
+            }
+            return;
+        }
+        let Some(gc) = crate::pod::read::<crate::guilds::GuildCommand_Struct>(d) else {
+            return;
+        };
+        let othername = crate::pod::cstr(&gc.othername);
+        let Some(target_id) = self.entity.by_name(&othername) else {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    &format!(
+                        "Prospective guild member {} must be in zone.",
+                        String::from_utf8_lossy(&othername)
+                    ),
+                );
+            }
+            return;
+        };
+        let Some((target_in_guild, target_gid, target_cid)) = self
+            .cl(target_id)
+            .map(|tc| (tc.is_in_a_guild(), tc.guild_id, tc.character_id))
+        else {
+            return;
+        };
+        if target_in_guild {
+            if let Some(c) = self.cl(id) {
+                if target_gid == gid {
+                    c.message(chat::RED, "That member is already in your guild.");
+                } else {
+                    c.message(chat::RED, "Player is in a guild.");
+                }
+            }
+            return;
+        }
+        let rank = if gc.officer == 0 {
+            crate::guilds::GUILD_RECRUIT
+        } else {
+            gc.officer as u8
+        };
+        self.guilds.record_invite(target_cid, gid, rank);
+
+        // Forward invite packet to target
+        let mut fwd = gc;
+        fwd.guildeqid = gid as u16;
+        if let Some(target) = self.cl(target_id) {
+            target.queue(OP_GuildInvite, crate::pod::to_vec(&fwd));
+        }
+    }
+
+    pub async fn handle_guild_invite_accept(&mut self, id: u16, d: &[u8]) {
+        let Some(char_id) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        let Some(gj) = crate::pod::read::<crate::guilds::GuildInviteAccept_Struct>(d) else {
+            return;
+        };
+        let gid = gj.guild_id;
+        let response = gj.response;
+        let inviter_name = crate::pod::cstr(&gj.inviter);
+
+        if response >= crate::guilds::GUILD_INVITE_DECLINE {
+            self.guilds.verify_and_clear_invite(char_id, gid);
+            if let Some(c) = self.cl(id) {
+                c.message(chat::YELLOW, "You declined the guild invite.");
+            }
+            if let Some(inv_id) = self.entity.by_name(&inviter_name)
+                && let Some(inv) = self.cl(inv_id)
+            {
+                inv.message(chat::YELLOW, "The player declined the guild invite.");
+            }
+            return;
+        }
+
+        let Some(rank) = self.guilds.verify_and_clear_invite(char_id, gid) else {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "No valid guild invitation found.");
+            }
+            return;
+        };
+
+        self.guilds.set_guild(&self.db, char_id, gid, rank).await;
+        let gname = self.guilds.get_guild_name(gid).map(|s| s.to_string());
+        if let Some(c) = self.cl(id) {
+            c.guild_id = gid;
+            c.guildrank = rank;
+            c.guild_show = true;
+            let display_name = gname.as_deref().unwrap_or("the guild");
+            c.message(
+                chat::YELLOW,
+                &format!("You are now a member of {display_name}!"),
+            );
+        }
+        self.send_appearance(id, crate::guilds::APPEARANCE_GUILD_ID, gid, true);
+        self.send_appearance(id, crate::guilds::APPEARANCE_GUILD_RANK, rank as u32, true);
+        self.send_appearance(id, crate::guilds::APPEARANCE_GUILD_SHOW, 1, true);
+
+        // Notify world server of new member
+        crate::guilds::GuildManager::send_char_refresh(&self.world, 0, gid, char_id);
+
+        if let Some(inv_id) = self.entity.by_name(&inviter_name) {
+            let name = self.name_of(id);
+            if let Some(inv) = self.cl(inv_id) {
+                inv.message(chat::YELLOW, &format!("{name} has joined the guild!"));
+            }
+        }
+        self.send_guild_zone_in_packets(id).await;
+    }
+
+    pub async fn handle_guild_promote(&mut self, id: u16, d: &[u8]) {
+        let Some((gid, guildrank, in_guild)) = self
+            .cl(id)
+            .map(|c| (c.guild_id, c.guildrank, c.is_in_a_guild()))
+        else {
+            return;
+        };
+        if !in_guild {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Error: You aren't in a guild!");
+            }
+            return;
+        }
+        if !self.guilds.check_permission(
+            gid,
+            guildrank,
+            crate::guilds::GUILD_ACTION_MEMBERS_PROMOTE,
+        ) {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "You don't have permission to promote.");
+            }
+            return;
+        }
+        let Some(promote) = crate::pod::read::<crate::guilds::GuildPromoteStruct>(d) else {
+            return;
+        };
+        let target_name = crate::pod::cstr(&promote.target);
+        let target_str = String::from_utf8_lossy(&target_name).to_string();
+        let target_info =
+            crate::guilds::GuildManager::get_char_info_by_name(&self.db, &target_str).await;
+        let Some(gci) = target_info else {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, &format!("Unable to find '{target_str}'"));
+            }
+            return;
+        };
+        if gci.guild_id != gid {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "You aren't in the same guild!");
+            }
+            return;
+        }
+        let new_rank = promote.myrank as u8;
+        if new_rank == crate::guilds::GUILD_LEADER {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    "You cannot promote someone to be guild leader. You must use #guild setleader.",
+                );
+            }
+            return;
+        }
+        self.guilds
+            .set_guild_rank(&self.db, gci.char_id, new_rank)
+            .await;
+        if let Some(tid) = self.entity.by_name(&target_name) {
+            if let Some(tc) = self.cl(tid) {
+                tc.guildrank = new_rank;
+            }
+            self.send_appearance(
+                tid,
+                crate::guilds::APPEARANCE_GUILD_RANK,
+                new_rank as u32,
+                false,
+            );
+        }
+        crate::guilds::GuildManager::send_rank_update(
+            &self.world,
+            gid,
+            &target_name,
+            new_rank,
+            gci.banker,
+            gci.alt,
+        );
+        self.send_guild_members_list_to_guild(gid).await;
+    }
+
+    pub async fn handle_guild_demote(&mut self, id: u16, d: &[u8]) {
+        let Some((gid, guildrank, in_guild)) = self
+            .cl(id)
+            .map(|c| (c.guild_id, c.guildrank, c.is_in_a_guild()))
+        else {
+            return;
+        };
+        if !in_guild {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Error: You aren't in a guild!");
+            }
+            return;
+        }
+        let Some(demote) = crate::pod::read::<crate::guilds::GuildDemoteStruct>(d) else {
+            return;
+        };
+        let target_name = crate::pod::cstr(&demote.target);
+        let target_str = String::from_utf8_lossy(&target_name).to_string();
+        let target_info =
+            crate::guilds::GuildManager::get_char_info_by_name(&self.db, &target_str).await;
+        let Some(gci) = target_info else {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, &format!("Unable to find '{target_str}'"));
+            }
+            return;
+        };
+        if gci.guild_id != gid {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "You aren't in the same guild!");
+            }
+            return;
+        }
+        if gci.rank == crate::guilds::GUILD_LEADER {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "You cannot demote the guild leader.");
+            }
+            return;
+        }
+        let my_name = self.name_of(id);
+        let is_self = target_str.eq_ignore_ascii_case(&my_name);
+        let permitted = if is_self {
+            self.guilds.check_permission(
+                gid,
+                guildrank,
+                crate::guilds::GUILD_ACTION_MEMBERS_DEMOTE_SELF,
+            )
+        } else {
+            self.guilds
+                .check_permission(gid, guildrank, crate::guilds::GUILD_ACTION_MEMBERS_DEMOTE)
+                && gci.rank > guildrank
+        };
+        if !permitted {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    &format!("You do not have sufficient privileges to demote '{target_str}'."),
+                );
+            }
+            return;
+        }
+        let new_rank = demote.rank as u8;
+        self.guilds
+            .set_guild_rank(&self.db, gci.char_id, new_rank)
+            .await;
+        if let Some(tid) = self.entity.by_name(&target_name) {
+            if let Some(tc) = self.cl(tid) {
+                tc.guildrank = new_rank;
+            }
+            self.send_appearance(
+                tid,
+                crate::guilds::APPEARANCE_GUILD_RANK,
+                new_rank as u32,
+                false,
+            );
+        }
+        crate::guilds::GuildManager::send_rank_update(
+            &self.world,
+            gid,
+            &target_name,
+            new_rank,
+            gci.banker,
+            gci.alt,
+        );
+        self.send_guild_members_list_to_guild(gid).await;
+    }
+
+    pub async fn handle_guild_remove(&mut self, id: u16, d: &[u8]) {
+        let Some((gid, guildrank, in_guild)) = self
+            .cl(id)
+            .map(|c| (c.guild_id, c.guildrank, c.is_in_a_guild()))
+        else {
+            return;
+        };
+        if !in_guild {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Error: You aren't in a guild!");
+            }
+            return;
+        }
+        let Some(gc) = crate::pod::read::<crate::guilds::GuildCommand_Struct>(d) else {
+            return;
+        };
+        let othername = crate::pod::cstr(&gc.othername);
+        let other_str = String::from_utf8_lossy(&othername).to_string();
+        let my_name = self.name_of(id);
+        let is_self = other_str.eq_ignore_ascii_case(&my_name);
+        if !is_self
+            && !self.guilds.check_permission(
+                gid,
+                guildrank,
+                crate::guilds::GUILD_ACTION_MEMBERS_REMOVE,
+            )
+        {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    "You don't have permission to remove guild members.",
+                );
+            }
+            return;
+        }
+        let target_info =
+            crate::guilds::GuildManager::get_char_info_by_name(&self.db, &other_str).await;
+        let Some(gci) = target_info else {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, &format!("Unable to find '{other_str}'"));
+            }
+            return;
+        };
+        if gci.guild_id != gid {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "You aren't in the same guild!");
+            }
+            return;
+        }
+        self.guilds.remove_member(&self.db, gci.char_id).await;
+        if let Some(tid) = self.entity.by_name(&othername) {
+            let empty_motd = self
+                .guilds
+                .make_guild_motd(crate::guilds::GUILD_NONE, &othername);
+            let list = self.guilds.make_guild_list();
+            if let Some(tc) = self.cl(tid) {
+                tc.guild_id = crate::guilds::GUILD_NONE;
+                tc.guildrank = crate::guilds::GUILD_RANK_NONE;
+                tc.message(chat::YELLOW, "You have been removed from the guild.");
+                tc.queue(OP_GuildMOTD, empty_motd);
+                tc.queue(OP_GuildsList, list);
+            }
+            self.send_appearance(
+                tid,
+                crate::guilds::APPEARANCE_GUILD_ID,
+                crate::guilds::GUILD_NONE,
+                true,
+            );
+            self.send_appearance(
+                tid,
+                crate::guilds::APPEARANCE_GUILD_RANK,
+                crate::guilds::GUILD_RANK_NONE as u32,
+                true,
+            );
+            self.send_appearance(tid, crate::guilds::APPEARANCE_GUILD_SHOW, 0, true);
+        }
+        crate::guilds::GuildManager::send_char_refresh(
+            &self.world,
+            gid,
+            crate::guilds::GUILD_NONE,
+            gci.char_id,
+        );
+        self.send_guild_members_list_to_guild(gid).await;
+    }
+
+    pub async fn handle_guild_delete(&mut self, id: u16, _d: &[u8]) {
+        let Some((gid, guildrank, admin, in_guild)) = self
+            .cl(id)
+            .map(|c| (c.guild_id, c.guildrank, c.admin, c.is_in_a_guild()))
+        else {
+            return;
+        };
+        if !in_guild {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Error: You aren't in a guild!");
+            }
+            return;
+        }
+        if guildrank != crate::guilds::GUILD_LEADER && admin < crate::chat::STATUS_GM_ADMIN {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    "Only the guild leader or a GM can delete the guild.",
+                );
+            }
+            return;
+        }
+        self.guilds.delete_guild(&self.db, gid).await;
+        crate::guilds::GuildManager::send_guild_delete(&self.world, gid);
+        let list = self.guilds.make_guild_list();
+        for c in self.entity.clients.values_mut() {
+            if c.guild_id == gid {
+                c.guild_id = crate::guilds::GUILD_NONE;
+                c.guildrank = crate::guilds::GUILD_RANK_NONE;
+                c.message(chat::WHITE, "Guild successfully deleted.");
+                c.queue(OP_GuildsList, list.clone());
+            }
+        }
+    }
+
+    pub async fn handle_guild_public_note(&mut self, id: u16, d: &[u8]) {
+        let Some((gid, guildrank, in_guild)) = self
+            .cl(id)
+            .map(|c| (c.guild_id, c.guildrank, c.is_in_a_guild()))
+        else {
+            return;
+        };
+        if !in_guild {
+            return;
+        }
+        if !self.guilds.check_permission(
+            gid,
+            guildrank,
+            crate::guilds::GUILD_ACTION_EDIT_PUBLIC_NOTES,
+        ) {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "You don't have permission to edit public notes.");
+            }
+            return;
+        }
+        if d.len() < 320 {
+            return;
+        }
+        let note = crate::pod::cstr(&d[..256].iter().map(|&b| b as i8).collect::<Vec<_>>());
+        let target = crate::pod::cstr(&d[256..320].iter().map(|&b| b as i8).collect::<Vec<_>>());
+        let target_str = String::from_utf8_lossy(&target).to_string();
+        let note_str = String::from_utf8_lossy(&note).to_string();
+        if let Some(gci) =
+            crate::guilds::GuildManager::get_char_info_by_name(&self.db, &target_str).await
+            && gci.guild_id == gid
+        {
+            self.guilds
+                .set_public_note(&self.db, gci.char_id, &note_str)
+                .await;
+            self.send_guild_members_list_to_guild(gid).await;
+        }
+    }
+
+    pub async fn handle_guild_update(&mut self, id: u16, d: &[u8]) {
+        let Some((gid, guildrank, in_guild)) = self
+            .cl(id)
+            .map(|c| (c.guild_id, c.guildrank, c.is_in_a_guild()))
+        else {
+            return;
+        };
+        if !in_guild {
+            return;
+        }
+        if d.len() < 4 {
+            return;
+        }
+        let action = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+        if action == crate::guilds::GUILD_UPDATE_PERMISSIONS {
+            if !self.guilds.check_permission(
+                gid,
+                guildrank,
+                crate::guilds::GUILD_ACTION_RANKS_CHANGE_PERMISSIONS,
+            ) {
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        chat::RED,
+                        "You don't have permission to change rank permissions.",
+                    );
+                }
+                return;
+            }
+            let Some(gu) = crate::pod::read::<crate::guilds::GuildPermission_Struct>(d) else {
+                return;
+            };
+            let rank = gu.rank;
+            let func_id = gu.function_id;
+            let val = gu.value as u8;
+            let mut perm_val = 0u8;
+            if let Some(g) = self.guilds.guilds.get_mut(&gid)
+                && (func_id as usize) < g.permissions.len()
+            {
+                if val != 0 {
+                    g.permissions[func_id as usize] |= 1 << (8 - rank);
+                } else {
+                    g.permissions[func_id as usize] &= !(1 << (8 - rank));
+                }
+                perm_val = g.permissions[func_id as usize];
+            }
+            self.db.raw(&format!(
+                "REPLACE INTO {} (`guild_id`, `perm_id`, `permission`) VALUES ({gid}, {func_id}, {perm_val})",
+                self.db.t("guild_permissions")
+            )).await;
+            // Send update to world
+            let mut sgpus: crate::guilds::ServerGuildPermissionUpdate_Struct = crate::pod::zeroed();
+            sgpus.guild_id = gid;
+            sgpus.rank = rank;
+            sgpus.function_id = func_id;
+            sgpus.function_value = val as u32;
+            self.world.send(
+                crate::servertalk::OP_GUILD_PERMISSION_UPDATE,
+                crate::pod::bytes(&sgpus),
+            );
+        } else if action == crate::guilds::GUILD_UPDATE_RANKS {
+            if !self.guilds.check_permission(
+                gid,
+                guildrank,
+                crate::guilds::GUILD_ACTION_RANKS_CHANGE_RANK_NAMES,
+            ) {
+                if let Some(c) = self.cl(id) {
+                    c.message(chat::RED, "You don't have permission to change rank names.");
+                }
+                return;
+            }
+            if d.len() >= 8 {
+                let rank = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
+                let rank_name_bytes = crate::pod::cstr_u8(&d[8..]);
+                let name_str = String::from_utf8_lossy(&rank_name_bytes).to_string();
+                if let Some(g) = self.guilds.guilds.get_mut(&gid)
+                    && (rank as usize) < g.rank_names.len()
+                {
+                    g.rank_names[rank as usize] = name_str.clone();
+                }
+                let esc = eq_db_repos::escape(&name_str);
+                self.db.raw(&format!(
+                    "REPLACE INTO {} (`guild_id`, `rank`, `title`) VALUES ({gid}, {rank}, '{esc}')",
+                    self.db.t("guild_ranks")
+                )).await;
+                let mut s: crate::guilds::ServerGuildRankNameChange = crate::pod::zeroed();
+                s.guild_id = gid;
+                s.rank = rank;
+                crate::pod::strcpy(&mut s.rank_name, &rank_name_bytes);
+                self.world.send(
+                    crate::servertalk::OP_GUILD_RANK_NAME_CHANGE,
+                    crate::pod::bytes(&s),
+                );
+            }
+        }
     }
 }
 

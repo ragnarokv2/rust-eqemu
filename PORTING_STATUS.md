@@ -1296,6 +1296,14 @@ Player groups ported from upstream `zone/groups.cpp`, `zone/client_packet.cpp`, 
 - Not ported: Raid groups (out of scope), leadership AA abilities / group mentor bonuses, group dynamic zones.
 - Tests: `itest_groups.rs` integration test verifying two clients in a zone doing invite, accept, database persistence verification (`group_id`/`group_leaders`), `/gsay` delivery to both clients, NPC kill with split XP awarded and saved, and disband with database cleanup.
 
+### zone guilds (`crates/zone`: guilds.rs, `crates/world`: guilds.rs) - upstream 1d9cb5c, integration-tested
+Guilds ported from upstream `common/guild_base.cpp`, `zone/guild.cpp`, `zone/guild_mgr.cpp`, `world/wguild_mgr.cpp`, and `zone/client_packet.cpp`.
+- Ported: Guild loading (guilds, ranks, permissions from database repositories), `OP_GuildsList` (cereal binary wire serialization) sent at world/zone entry, PlayerProfile/spawn guild appearance updates (`guild_id`, `guildrank`, `guild_show`), `OP_GuildMemberList`, `OP_GuildMOTD`, and `OP_GuildUpdate` (rank permissions and rank names) at zone-in.
+- Management & permissions: GM `#guild` command (`create`, `delete`, `info`, `list`, `set`, `setrank`, `setleader`, `help`) and client packet equivalents (`OP_GuildCreate`, `OP_GuildDelete`, `OP_GuildInvite`, `OP_GuildInviteAccept`, `OP_GuildPromote`, `OP_GuildDemote`, `OP_GuildRemove`, `OP_SetGuildMOTD`, `OP_GuildUpdate`). Upstream rank permission evaluation based on bitmask flags (`GUILD_ACTION_*`).
+- Cross-zone servertalk: Guild chat (`/gu`, `CHAN_GUILD`) relayed through world servertalk to members across zones; world member presence updates (`OP_GUILD_MEMBER_UPDATE`, `OP_REQUEST_ONLINE_GUILD_MEMBERS`, `OP_ONLINE_GUILD_MEMBERS_RESPONSE`); rank updates, member add/remove, motd refresh, and guild delete synchronization across zone servers.
+- Not ported: Guild bank, guild halls, guild tributes (all explicitly out of scope).
+- Tests: Unit tests for rank permission bit calculations and cereal wire serialization in `guilds.rs`. Integration test `itest_guilds.rs` with fake world and two fake RoF2 clients verifying GM guild creation, invite/accept handshake, `/gu` cross-zone chat heard by both, rank promotion, and member removal with database verification against scratch tables (`zz_*`).
+
 ### zone doors, world objects and ground spawns (`crates/zone/src/doors.rs`) - upstream 1d9cb5c, not live-tested
 Ported: `Zone::LoadZoneDoors`, `LoadZoneObjects` (static objects also become doors, as upstream), `LoadGroundSpawns` (50 rows, `max_allowed`
 objects each, random position inside the box, respawn timers), `EntityList::MakeDoorSpawnPacket` / `SendZoneObjects` at

@@ -221,6 +221,23 @@ impl Server {
         }
         // auras, trades, proximities, raids, mercs: not in this port
         self.db.set_ingame(cid, 0).await;
+        let guild_info = self.cl(id).and_then(|c| {
+            if c.is_in_a_guild() {
+                Some((c.name.clone(), c.guild_id))
+            } else {
+                None
+            }
+        });
+        if let Some((name, gid)) = guild_info {
+            self.guilds.update_member_online(&self.db, cid, false).await;
+            crate::guilds::GuildManager::send_member_update_to_world(
+                &self.world,
+                &name,
+                gid,
+                0,
+                crate::unix_now() as u32,
+            );
+        }
         if let Some(c) = self.cl(id) {
             c.queue(OP_LogoutReply, vec![]);
         }

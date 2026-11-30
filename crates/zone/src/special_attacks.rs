@@ -439,7 +439,14 @@ impl Server {
             return false;
         }
         let client = |id| self.entity.clients.contains_key(&id);
-        !(client(source) && client(target))
+        // a player's pet (their own too) is not a target outside PvP: IsAttackAllowed
+        let pet_of_player = self
+            .entity
+            .npcs
+            .get(&target)
+            .and_then(|n| n.pet.as_ref())
+            .is_some_and(|p| client(p.owner));
+        !(client(source) && (client(target) || pet_of_player))
     }
 
     /// `EntityList::MessageCloseString(sender, skipsender, range, type, string_id, name...)`
@@ -3364,5 +3371,56 @@ mod tests {
         clear(&mut s, c);
         s.npc_class_attacks(n, c).await;
         assert!(damage_packets(&mut s, c).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod attack_allowed_tests {
+    use std::sync::Arc;
+
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+    use crate::pets::PetState;
+    use crate::{Server, itest};
+
+    fn add_client(s: &mut Server, name: &[u8]) -> u16 {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = name.to_vec();
+        c.level = 10;
+        c.current_hp = 100;
+        c.max_hp = 100;
+        s.entity.add_client(c)
+    }
+
+    fn add_npc(s: &mut Server, id: u16, owner: Option<u16>) {
+        let t = NpcType {
+            max_hp: 100,
+            current_hp: 100,
+            level: 10,
+            ..Default::default()
+        };
+        let mut n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        n.id = id;
+        n.current_hp = 100;
+        n.pet = owner.map(|o| PetState::new(o, b"Owner".to_vec(), 0, 0, 0));
+        s.entity.npcs.insert(id, n);
+    }
+
+    /// F-CMB-1: players may fight monsters, not another player's pet (nor their own).
+    #[test]
+    fn a_players_pet_is_not_a_legal_target_for_players() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let a = add_client(&mut s, b"Attacker");
+        let b = add_client(&mut s, b"Owner");
+        add_npc(&mut s, 900, None);
+        add_npc(&mut s, 901, Some(b));
+        assert!(s.attack_allowed(a, 900), "a monster");
+        assert!(!s.attack_allowed(a, 901), "somebody else's pet");
+        assert!(!s.attack_allowed(b, 901), "your own pet");
+        // the monster may attack the pet
+        assert!(s.attack_allowed(900, 901));
     }
 }

@@ -735,7 +735,7 @@ impl Server {
             .entity
             .npcs
             .get(&target)
-            .filter(|n| !n.p_depop && n.targetable)
+            .filter(|n| !n.p_depop && n.targetable && self.attack_allowed(id, target))
         else {
             return;
         };

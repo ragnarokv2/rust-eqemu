@@ -53,7 +53,7 @@ impl Server {
         };
         let buffs = if let Some(c) = self.entity.clients.get(&id) {
             &c.buffs
-        } else if let Some(n) = self.npcs.npcs.get(&id) {
+        } else if let Some(n) = self.entity.npcs.get(&id) {
             &n.buffs
         } else {
             return;
@@ -95,7 +95,7 @@ impl Server {
         buffs.mana_regen = mana_regen;
         buffs.rooted = rooted;
         buffs.speed = if slow < 0 { slow } else { fast };
-        if rooted && let Some(n) = self.npcs.npcs.get_mut(&id) {
+        if rooted && let Some(n) = self.entity.npcs.get_mut(&id) {
             crate::movement::stop_navigation(n);
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -137,7 +137,7 @@ impl Server {
         } else {
             100.0
         };
-        if s.detrimental && self.npcs.npcs.contains_key(&target) {
+        if s.detrimental && self.entity.npcs.contains_key(&target) {
             self.spell_hate(caster, target, i64::from(entry.extra_hate.max(0)) + 1, 0);
         }
         if resist <= 0.0 {
@@ -262,7 +262,7 @@ impl Server {
         {
             return;
         }
-        let Some(n) = self.npcs.npcs.get_mut(&target) else {
+        let Some(n) = self.entity.npcs.get_mut(&target) else {
             return;
         };
         let (abilities, _) = crate::combat_data::abilities(&n.npc_type.special_abilities);
@@ -304,7 +304,7 @@ impl Server {
                     .calc_max_hp(&m, &self.rules.formula, &self.combat_data.base)
                     .max
             } else {
-                self.npcs.npcs[&target].max_hp
+                self.entity.npcs[&target].max_hp
             };
             if let Some(c) = self.entity.clients.get_mut(&target) {
                 let hp = c
@@ -318,7 +318,7 @@ impl Server {
                     spawn_id: target as i16,
                 };
                 c.queue(OP_HPUpdate, crate::pod::to_vec(&packet));
-            } else if let Some(n) = self.npcs.npcs.get_mut(&target) {
+            } else if let Some(n) = self.entity.npcs.get_mut(&target) {
                 n.current_hp = n.current_hp.saturating_add(amount).min(max);
             }
             let hp = self
@@ -326,7 +326,7 @@ impl Server {
                 .clients
                 .get(&target)
                 .map(|c| c.combat_hp())
-                .or_else(|| self.npcs.npcs.get(&target).map(|n| n.current_hp))
+                .or_else(|| self.entity.npcs.get(&target).map(|n| n.current_hp))
                 .unwrap_or(0);
             let packet = mob_health(target, hp, max);
             for c in self
@@ -399,7 +399,7 @@ impl Server {
             let mut packet: Stun_Struct = pod::zeroed();
             packet.duration = duration as u32;
             c.queue(OP_Stun, pod::bytes(&packet).to_vec());
-        } else if let Some(n) = self.npcs.npcs.get_mut(&id) {
+        } else if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.combat.stun.start(duration);
             crate::movement::stop_navigation(n);
         }
@@ -429,7 +429,7 @@ impl Server {
             .filter(|c| c.in_zone() && !c.combat.dead && !c.zoning)
             .filter_map(|c| c.buffs.tick.check().then_some(c.id))
             .chain(
-                self.npcs
+                self.entity
                     .npcs
                     .values_mut()
                     .filter(|n| !n.p_depop)
@@ -599,12 +599,12 @@ mod tests {
         s.spells.insert_for_test(dot.clone());
         let mob = s.spell_mob(caster).unwrap();
         s.land_spell(caster, npc, &mob, &dot).await;
-        assert!(s.npcs.npcs[&npc].combat.hate.contains(caster));
-        assert_eq!(s.npcs.npcs[&npc].current_hp, 100);
+        assert!(s.entity.npcs[&npc].combat.hate.contains(caster));
+        assert_eq!(s.entity.npcs[&npc].current_hp, 100);
         for (time, hp, ticks) in [(6001, 93, Some(0)), (12002, 86, None)] {
             crate::timer::set_for_test(time);
             s.process_spell_ticks().await;
-            let n = &s.npcs.npcs[&npc];
+            let n = &s.entity.npcs[&npc];
             assert_eq!(n.current_hp, hp);
             assert_eq!(
                 n.buffs.slots[0].as_ref().map(|b| b.row.ticsremaining),
@@ -634,17 +634,17 @@ mod tests {
             s.spells.insert_for_test(entry.clone());
             s.land_spell(caster, npc, &mob, entry).await;
         }
-        assert!(s.npcs.npcs[&npc].buffs.rooted);
-        assert_eq!(s.npcs.npcs[&npc].buffs.speed, -35);
+        assert!(s.entity.npcs[&npc].buffs.rooted);
+        assert_eq!(s.entity.npcs[&npc].buffs.speed, -35);
         s.fade_spell_buff(npc, 0);
-        assert!(!s.npcs.npcs[&npc].buffs.rooted);
-        assert_eq!(s.npcs.npcs[&npc].buffs.speed, -35);
+        assert!(!s.entity.npcs[&npc].buffs.rooted);
+        assert_eq!(s.entity.npcs[&npc].buffs.speed, -35);
         let mut stun = spell(103, STUN, 3000, 0, true);
         stun.formula.max_value[0] = 9;
         s.land_spell(caster, npc, &mob, &stun).await;
-        assert!(!s.npcs.npcs.get_mut(&npc).unwrap().combat.stun.active());
+        assert!(!s.entity.npcs.get_mut(&npc).unwrap().combat.stun.active());
         stun.formula.max_value[0] = 10;
         s.land_spell(caster, npc, &mob, &stun).await;
-        assert!(s.npcs.npcs.get_mut(&npc).unwrap().combat.stun.active());
+        assert!(s.entity.npcs.get_mut(&npc).unwrap().combat.stun.active());
     }
 }

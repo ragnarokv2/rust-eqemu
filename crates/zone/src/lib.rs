@@ -338,7 +338,7 @@ impl Server {
     pub fn client_new(&mut self, addr: std::net::SocketAddr) -> u16 {
         let c = client::Client::new(addr, net::cpp_ip(&addr), &self.rules);
         self.numclients += 1;
-        self.entity.add_client_with(c, &self.npcs.npcs)
+        self.entity.add_client(c)
     }
 
     /// The body of main.cpp's 32 ms loop_fn.

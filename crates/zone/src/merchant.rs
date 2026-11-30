@@ -609,7 +609,7 @@ impl Server {
         };
 
         let (npc_class, merchant_id, is_parcel, npc_pos, npc_type_id, npc_faction, is_engaged) = {
-            let Some(npc) = self.npcs.npcs.get(&(mc.npc_id as u16)) else {
+            let Some(npc) = self.entity.npcs.get(&(mc.npc_id as u16)) else {
                 return;
             };
             (
@@ -771,7 +771,7 @@ impl Server {
         self.load_items(item_ids).await;
 
         let npc_faction = self
-            .npcs
+            .entity
             .npcs
             .values()
             .find(|n| n.npc_type.npc_id == npcid)
@@ -870,7 +870,7 @@ impl Server {
         };
 
         let (npc_class, merchant_id, npc_pos, npc_type_id, npc_faction, npc_name) = {
-            let Some(npc) = self.npcs.npcs.get(&(mp.npcid as u16)) else {
+            let Some(npc) = self.entity.npcs.get(&(mp.npcid as u16)) else {
                 self.send_merchant_end(id);
                 return;
             };
@@ -1086,7 +1086,7 @@ impl Server {
         };
 
         let (npc_id, npc_class, merchant_id, npc_pos, npc_type_id, npc_faction, keeps_sold_items) = {
-            let Some(npc) = self.npcs.npcs.get(&(mp.npcid as u16)) else {
+            let Some(npc) = self.entity.npcs.get(&(mp.npcid as u16)) else {
                 return;
             };
             (

@@ -76,7 +76,7 @@ impl Server {
             return;
         }
         let id16 = id as u16;
-        if let Some(n) = self.npcs.npcs.get(&id16) {
+        if let Some(n) = self.entity.npcs.get(&id16) {
             snap.insert(id, self.npc_info(n));
         } else if let Some(c) = self.entity.clients.get(&id16) {
             snap.insert(id, self.client_info(c));
@@ -88,7 +88,7 @@ impl Server {
     pub(crate) fn snap_for(&self, all: bool) -> Snapshot {
         let mut snap = Snapshot::new();
         if all {
-            for n in self.npcs.npcs.values() {
+            for n in self.entity.npcs.values() {
                 snap.insert(u32::from(n.id), self.npc_info(n));
             }
             for (&id, c) in &self.entity.clients {
@@ -104,7 +104,7 @@ impl Server {
             HostAction::SignalNpcType { npc_type, signal } => {
                 // QuestManager::signalwith: the first NPC of that type
                 let id = self
-                    .npcs
+                    .entity
                     .npcs
                     .values()
                     .filter(|n| n.npc_type.npc_id == npc_type)
@@ -126,7 +126,7 @@ impl Server {
                 all,
             } => {
                 let mut ids: Vec<u16> = self
-                    .npcs
+                    .entity
                     .npcs
                     .values()
                     .filter(|n| n.npc_type.npc_id == npc_type)
@@ -147,7 +147,7 @@ impl Server {
             } => {
                 if unique
                     && self
-                        .npcs
+                        .entity
                         .npcs
                         .values()
                         .any(|n| n.npc_type.npc_id == npc_type)
@@ -162,7 +162,7 @@ impl Server {
                 }
             }
             HostAction::SetNextHpEvent { npc, percent, inc } => {
-                if let Some(n) = self.npcs.npcs.get_mut(&(npc as u16)) {
+                if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     if inc {
                         n.next_inc_hp_event = percent;
                     } else {
@@ -172,7 +172,7 @@ impl Server {
             }
             HostAction::SetHp { id, hp } => {
                 let id = id as u16;
-                if let Some(n) = self.npcs.npcs.get_mut(&id) {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.current_hp = hp.min(n.max_hp);
                     self.npc_hp_events(id);
                 } else if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -183,7 +183,7 @@ impl Server {
             }
             HostAction::SetLevel { id, level } => {
                 let id = id as u16;
-                if let Some(n) = self.npcs.npcs.get_mut(&id) {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.level = level;
                 } else if let Some(c) = self.entity.clients.get_mut(&id) {
                     let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
@@ -196,7 +196,7 @@ impl Server {
             }
             HostAction::Teleport { id, pos } => {
                 let id = id as u16;
-                if let Some(n) = self.npcs.npcs.get_mut(&id) {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.position = pos;
                     let p = crate::zone_npcs::npc_position_update(n);
                     self.entity
@@ -231,12 +231,12 @@ impl Server {
                 .await;
             }
             HostAction::AddToHateList { npc, target, hate } => {
-                if let Some(n) = self.npcs.npcs.get_mut(&(npc as u16)) {
+                if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     n.combat.hate.add(target as u16, hate.max(1), 0);
                 }
             }
             HostAction::WipeHateList { npc } => {
-                if let Some(n) = self.npcs.npcs.get_mut(&(npc as u16)) {
+                if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     let ids: Vec<u16> = n.combat.hate.ids().collect();
                     for i in ids {
                         n.combat.hate.remove(i);
@@ -245,7 +245,7 @@ impl Server {
                 }
             }
             HostAction::Attack { npc, target } => {
-                if let Some(n) = self.npcs.npcs.get_mut(&(npc as u16)) {
+                if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     n.combat.hate.add(target as u16, 1, 0);
                 }
             }
@@ -260,7 +260,7 @@ impl Server {
     /// NPC::CheckHPEvents (Mob::SendHPUpdate's EVENT_HP): the percentage dropped below, or rose above,
     /// the one a script asked for.
     pub(crate) fn npc_hp_events(&mut self, id: u16) {
-        let Some(n) = self.npcs.npcs.get_mut(&id) else {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
         let ratio = if n.max_hp > 0 {

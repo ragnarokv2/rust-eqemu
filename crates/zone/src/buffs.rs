@@ -264,7 +264,7 @@ impl Server {
         if let Some(c) = self.entity.clients.get_mut(&id) {
             return Some(&mut c.buffs);
         }
-        self.npcs.npcs.get_mut(&id).map(|n| &mut n.buffs)
+        self.entity.npcs.get_mut(&id).map(|n| &mut n.buffs)
     }
 
     pub(crate) fn add_spell_buff(&mut self, id: u16, spell: &SpellData, buff: Buff) -> bool {
@@ -285,7 +285,7 @@ impl Server {
         };
         let buffs = if let Some(c) = self.entity.clients.get_mut(&id) {
             &mut c.buffs
-        } else if let Some(n) = self.npcs.npcs.get_mut(&id) {
+        } else if let Some(n) = self.entity.npcs.get_mut(&id) {
             &mut n.buffs
         } else {
             return false;

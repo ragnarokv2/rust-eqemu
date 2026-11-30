@@ -317,7 +317,7 @@ impl Server {
 
     /// EntityList::AddObject
     pub fn add_object(&mut self, mut o: Object, send_spawn_packet: bool) -> u16 {
-        let id = self.entity.get_free_id_with(&self.npcs.npcs);
+        let id = self.entity.get_free_id();
         o.entity_id = id;
         o.data.drop_id = u32::from(id);
         if send_spawn_packet {
@@ -330,7 +330,7 @@ impl Server {
 
     /// EntityList::AddDoor
     pub fn add_door(&mut self, mut d: Door) -> u16 {
-        let id = self.entity.get_free_id_with(&self.npcs.npcs);
+        let id = self.entity.get_free_id();
         d.entity_id = id;
         self.entity.doors.insert(id, d);
         id
@@ -549,7 +549,7 @@ impl Server {
     /// EntityList::OpenDoorsNear + Doors::Open for an NPC that departs a waypoint: doors within 10
     /// units (and a few in z) that anyone may open swing open for the clients within 200 units.
     pub fn open_doors_near(&mut self, npc_id: u16) {
-        let Some(n) = self.npcs.npcs.get(&npc_id) else {
+        let Some(n) = self.entity.npcs.get(&npc_id) else {
             return;
         };
         // Mob::CanOpenDoors: animals only when NPC:AnimalsOpenDoors
@@ -601,7 +601,7 @@ impl Server {
     /// Mob::HandleDoorOpen: a moving NPC that comes within 20 units of a plain door opens it (the
     /// move goes to every client)
     pub fn handle_door_open(&mut self, npc_id: u16) {
-        let Some(n) = self.npcs.npcs.get(&npc_id) else {
+        let Some(n) = self.entity.npcs.get(&npc_id) else {
             return;
         };
         if n.bodytype == 21 && !self.rules.b("NPC:AnimalsOpenDoors") {

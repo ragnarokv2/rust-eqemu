@@ -10,13 +10,15 @@ use crate::client::Client;
 use crate::pod;
 use crate::servertalk::*;
 use crate::structs::emu::{
-    ServerClientList_Struct, SpawnAppearance_Struct, TimeOfDay_Struct, ZoneChange_Struct,
-    ZoneToZone_Struct,
+    DeleteSpawn_Struct, ServerClientList_Struct, SpawnAppearance_Struct, TimeOfDay_Struct,
+    ZoneChange_Struct, ZoneToZone_Struct,
 };
 use crate::{Server, log};
 
 pub struct EntityList {
     pub clients: BTreeMap<u16, Client>,
+    /// the NPCs (ids come from the one allocator)
+    pub npcs: BTreeMap<u16, crate::npc::Npc>,
     pub corpses: BTreeMap<u16, crate::death::NpcCorpse>,
     pub doors: BTreeMap<u16, crate::doors::Door>,
     pub objects: BTreeMap<u16, crate::doors::Object>,
@@ -28,6 +30,7 @@ impl Default for EntityList {
     fn default() -> Self {
         EntityList {
             clients: BTreeMap::new(),
+            npcs: BTreeMap::new(),
             corpses: BTreeMap::new(),
             doors: BTreeMap::new(),
             objects: BTreeMap::new(),
@@ -37,7 +40,8 @@ impl Default for EntityList {
 }
 
 impl EntityList {
-    /// GetFreeID: the pool, else the first unused id above 1500.
+    /// GetFreeID: the pool, else the first unused id above 1500. Clients, NPCs, corpses, doors and
+    /// objects all draw from this one allocator.
     pub fn get_free_id(&mut self) -> u16 {
         if let Some(id) = self.free_ids.pop_front() {
             return id;
@@ -46,6 +50,7 @@ impl EntityList {
         loop {
             id = id.wrapping_add(1);
             if !self.clients.contains_key(&id)
+                && !self.npcs.contains_key(&id)
                 && !self.corpses.contains_key(&id)
                 && !self.doors.contains_key(&id)
                 && !self.objects.contains_key(&id)
@@ -53,33 +58,6 @@ impl EntityList {
                 return id;
             }
         }
-    }
-
-    /// GetFreeID with the NPCs counted as used ids above the pool.
-    pub fn get_free_id_with(&mut self, npcs: &BTreeMap<u16, crate::npc::Npc>) -> u16 {
-        if let Some(id) = self.free_ids.pop_front() {
-            return id;
-        }
-        let mut id: u16 = 1500;
-        loop {
-            id = id.wrapping_add(1);
-            if !self.clients.contains_key(&id)
-                && !npcs.contains_key(&id)
-                && !self.corpses.contains_key(&id)
-                && !self.doors.contains_key(&id)
-                && !self.objects.contains_key(&id)
-            {
-                return id;
-            }
-        }
-    }
-
-    /// AddClient, with the NPC ids taken.
-    pub fn add_client_with(&mut self, mut c: Client, npcs: &BTreeMap<u16, crate::npc::Npc>) -> u16 {
-        let id = self.get_free_id_with(npcs);
-        c.id = id;
-        self.clients.insert(id, c);
-        id
     }
 
     /// AddClient
@@ -90,11 +68,9 @@ impl EntityList {
         id
     }
 
-    /// RemoveMob for a client: the id goes back to the pool.
-    pub fn remove_client(&mut self, id: u16) -> Option<Client> {
-        let c = self.clients.remove(&id)?;
-        self.free_ids.push_back(id);
-        Some(c)
+    /// The client out of the map. The id stays taken until `Server::release_entity_id`.
+    pub(crate) fn detach_client(&mut self, id: u16) -> Option<Client> {
+        self.clients.remove(&id)
     }
 
     /// GetClientByName (case-insensitive, like strcasecmp)
@@ -173,13 +149,94 @@ impl EntityList {
     }
 }
 
+/// What `Server::remove_entity` took out of the zone.
+#[derive(Default)]
+pub struct Removed {
+    pub npc: Option<crate::npc::Npc>,
+    pub client: Option<Client>,
+    pub corpse: Option<crate::death::NpcCorpse>,
+}
+
 impl Server {
+    /// The one removal path for a client, an NPC or an NPC corpse (EntityList::RemoveMob and
+    /// Mob::~Mob): it leaves the entity maps, everything that remembers the id forgets it
+    /// (`clear_combat_target`: targets, hate lists, casts, buffs, pets, trades), the quest timers
+    /// and spawn limit go, and the id goes back to the pool. `decay` Some sends OP_DeleteSpawn with
+    /// that decay flag first. Callers that need more of the entity (a client's save, auth entry
+    /// and stream) do that around this call.
+    pub fn remove_entity(&mut self, id: u16, decay: Option<u8>) -> Removed {
+        let r = self.detach_entity(id);
+        if r.npc.is_some() || r.client.is_some() || r.corpse.is_some() {
+            match decay {
+                Some(d) => self.release_entity_id(id, d),
+                None => self.entity.free_ids.push_back(id),
+            }
+        }
+        r
+    }
+
+    /// First half of `remove_entity`: out of the maps and scrubbed, the id still taken (a corpse
+    /// takes an NPC's id over; `release_entity_id` finishes it).
+    pub(crate) fn detach_entity(&mut self, id: u16) -> Removed {
+        let r = Removed {
+            npc: self.entity.npcs.remove(&id),
+            client: self.entity.detach_client(id),
+            corpse: self.entity.corpses.remove(&id),
+        };
+        self.clear_combat_target(id);
+        self.quest_mob_removed(id);
+        self.npcs.limits.remove(&id);
+        for c in self.entity.clients.values_mut() {
+            c.last_seen_mob_position.remove(&id);
+        }
+        #[cfg(debug_assertions)]
+        self.assert_scrubbed(id);
+        r
+    }
+
+    /// Second half: OP_DeleteSpawn to everyone and the id back to the pool (delete_combat_spawn).
+    pub(crate) fn release_entity_id(&mut self, id: u16, decay: u8) {
+        let packet = DeleteSpawn_Struct {
+            spawn_id: u32::from(id),
+            Decay: decay,
+        };
+        self.entity
+            .queue_clients(None, false, OP_DeleteSpawn, pod::bytes(&packet));
+        self.entity.free_ids.push_back(id);
+    }
+
+    /// Debug builds: nothing the zone keeps still points at a removed id (the generational check
+    /// ids would give, without widening the ids).
+    #[cfg(debug_assertions)]
+    fn assert_scrubbed(&self, id: u16) {
+        for c in self.entity.clients.values() {
+            debug_assert!(
+                c.combat.target != Some(id),
+                "client {} still targets {id}",
+                c.id
+            );
+            debug_assert!(
+                c.trade.with != Some(id),
+                "client {} still trades with {id}",
+                c.id
+            );
+        }
+        for n in self.entity.npcs.values() {
+            debug_assert!(
+                n.combat.target != Some(id),
+                "npc {} still targets {id}",
+                n.id
+            );
+            debug_assert!(!n.combat.hate.contains(id), "npc {} still hates {id}", n.id);
+        }
+    }
+
     /// The shared mob state of an entity (client or NPC), for code that does not care which.
     pub fn mob_mut(&mut self, id: u16) -> Option<&mut crate::mob::MobState> {
         if let Some(c) = self.entity.clients.get_mut(&id) {
             return Some(&mut c.mob);
         }
-        self.npcs.npcs.get_mut(&id).map(|n| &mut n.mob)
+        self.entity.npcs.get_mut(&id).map(|n| &mut n.mob)
     }
 
     /// EntityList::UpdateWho(iSendFullUpdate)
@@ -348,7 +405,7 @@ impl Server {
         self.entity.corpses.clear();
         let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
         for id in ids {
-            if let Some(c) = self.entity.remove_client(id) {
+            if let Some(c) = self.remove_entity(id, None).client {
                 self.release_stream(&c);
             }
         }
@@ -363,5 +420,47 @@ impl Server {
         sa.parameter = value;
         self.entity
             .queue_clients(Some(id), !to_self, OP_SpawnAppearance, pod::bytes(&sa));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use crate::client::Client;
+    use crate::itest;
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    #[test]
+    fn clients_and_npcs_share_one_allocator_and_one_removal_path() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let cid = s.entity.add_client(c);
+        let nid = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        assert_ne!(cid, nid);
+        assert!(s.entity.npcs.contains_key(&nid));
+        // the NPC hates the client and the client targets it: removing the client scrubs both
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .combat
+            .hate
+            .add(cid, 5, 0);
+        s.entity.npcs.get_mut(&nid).unwrap().combat.target = Some(cid);
+        s.entity.clients.get_mut(&cid).unwrap().combat.target = Some(nid);
+        let gone = s.remove_entity(cid, Some(1));
+        assert!(gone.client.is_some() && gone.npc.is_none());
+        assert!(!s.entity.npcs[&nid].combat.hate.contains(cid));
+        assert_eq!(s.entity.npcs[&nid].combat.target, None);
+        assert_eq!(s.entity.free_ids.iter().filter(|&&i| i == cid).count(), 1);
+        // removing it again changes nothing (no second release)
+        assert!(s.remove_entity(cid, Some(1)).client.is_none());
+        assert_eq!(s.entity.free_ids.iter().filter(|&&i| i == cid).count(), 1);
+        // the NPC through the same path, then its id is free exactly once
+        assert!(s.remove_entity(nid, Some(1)).npc.is_some());
+        assert_eq!(s.entity.free_ids.iter().filter(|&&i| i == nid).count(), 1);
+        assert!(s.entity.npcs.is_empty());
     }
 }

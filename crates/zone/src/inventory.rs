@@ -1072,7 +1072,7 @@ impl Server {
     fn closest_banker(&self, id: u16) -> Option<(String, f32)> {
         let p = self.entity.clients.get(&id)?.position;
         let mut best: Option<(String, u32)> = None;
-        for n in self.npcs.npcs.values().filter(|n| n.class_ == 40) {
+        for n in self.entity.npcs.values().filter(|n| n.class_ == 40) {
             let (dx, dy) = (n.position[0] - p[0], n.position[1] - p[1]);
             let d = (dy * dy + dx * dx) as u32;
             if best.as_ref().is_none_or(|b| d < b.1) {

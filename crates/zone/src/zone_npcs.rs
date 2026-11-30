@@ -3,7 +3,6 @@
 //! ForceDespawn, PopulateZoneSpawnList, the condition loads) and entity.cpp (AddNPC, the spawn
 //! queue, MobProcess for NPCs, RemoveNPC and the despawn packet) do with the global state.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -28,9 +27,7 @@ use crate::pod;
 use crate::random::{StdRandom, ZoneRandom};
 use crate::spawn2::{CondAction, CondEffect, Spawn2, SpawnConditionManager, condition_action};
 use crate::spawngroup::{LimitList, SpawnGroupList};
-use crate::structs::emu::{
-    DeleteSpawn_Struct, NewSpawn_Struct, SpawnAppearance_Struct, TimeOfDay_Struct,
-};
+use crate::structs::emu::{NewSpawn_Struct, SpawnAppearance_Struct, TimeOfDay_Struct};
 use crate::timer::{Timer, current_time};
 use crate::{Server, log, unix_now};
 
@@ -90,7 +87,6 @@ impl Default for ZoneSpawns {
 /// The NPC side of EntityList.
 #[derive(Default)]
 pub struct NpcList {
-    pub npcs: BTreeMap<u16, Npc>,
     /// npc_limit_list
     pub limits: LimitList,
     /// SpawnQueue / tsFirstSpawnOnQueue
@@ -609,7 +605,7 @@ impl Server {
         }
         if tmp.unique_spawn_by_name
             && self
-                .npcs
+                .entity
                 .npcs
                 .values()
                 .any(|n| n.npc_type.name.eq_ignore_ascii_case(&tmp.name))
@@ -629,7 +625,7 @@ impl Server {
         }
         let ignore_despawn = sp.spawn2_list[idx]
             .npc
-            .and_then(|n| self.npcs.npcs.get(&n))
+            .and_then(|n| self.entity.npcs.get(&n))
             .is_some_and(|n| n.ignore_despawn);
         if ignore_despawn {
             return true;
@@ -693,7 +689,7 @@ impl Server {
             return true;
         };
         if group.roamdist > 0.0
-            && let Some(n) = self.npcs.npcs.get_mut(&nid)
+            && let Some(n) = self.entity.npcs.get_mut(&nid)
         {
             movement::ai_set_roambox(
                 n,
@@ -752,7 +748,7 @@ impl Server {
         if grid < 1 {
             return;
         }
-        let Some(n) = self.npcs.npcs.get_mut(&nid) else {
+        let Some(n) = self.entity.npcs.get_mut(&nid) else {
             return;
         };
         n.wp.grid = grid as i32;
@@ -791,7 +787,7 @@ impl Server {
         };
         let (despawn, dtimer) = (g.despawn, g.despawn_timer);
         if let Some(nid) = s.npc {
-            if self.npcs.npcs.get(&nid).is_some_and(|n| n.ignore_despawn) {
+            if self.entity.npcs.get(&nid).is_some_and(|n| n.ignore_despawn) {
                 return;
             }
             // !IsEngaged(): no hate lists here, so always
@@ -827,7 +823,7 @@ impl Server {
     /// NPC::Depop(start_spawn_timer): marked for removal at the next MobProcess; its spawn
     /// point is reset (DeathReset, which stores the respawn time) or stopped (Depop).
     pub async fn npc_depop(&mut self, nid: u16, start_spawn_timer: bool) {
-        let Some(n) = self.npcs.npcs.get_mut(&nid) else {
+        let Some(n) = self.entity.npcs.get_mut(&nid) else {
             return;
         };
         // emotes, EVENT_DESPAWN / EVENT_DESPAWN_ZONE: not ported
@@ -859,7 +855,7 @@ impl Server {
 
     /// EntityList::AddNPC(npc, send_spawn_packet = true, dont_queue = false). Returns its id.
     pub fn add_npc(&mut self, mut npc: Npc) -> u16 {
-        let id = self.entity.get_free_id_with(&self.npcs.npcs);
+        let id = self.entity.get_free_id();
         npc.id = id;
         // NPC::NPC: RemoveNumbers then MakeNameUnique over the mob list (clients and NPCs)
         let names: Vec<Vec<u8>> = self
@@ -867,7 +863,7 @@ impl Server {
             .clients
             .values()
             .map(|c| c.name.clone())
-            .chain(self.npcs.npcs.values().map(|n| n.name.clone()))
+            .chain(self.entity.npcs.values().map(|n| n.name.clone()))
             .collect();
         // all 300 suffixes taken: the C++ prefixes '!' and recurses
         let mut name = npc.name.clone();
@@ -901,7 +897,7 @@ impl Server {
             ));
         }
         let upd = npc_position_update(&npc);
-        self.npcs.npcs.insert(id, npc);
+        self.entity.npcs.insert(id, npc);
         // EVENT_SPAWN (after the NPC is in the list, so the script can Say and set timers)
         self.quest_event_npc(crate::quest::Event::Spawn, id, None, "", 0, &[]);
         // NPC::SendPositionToClients: every client, straight away
@@ -927,7 +923,7 @@ impl Server {
             self.entity
                 .queue_clients(None, false, OP_NewSpawn, pod::bytes(&ns));
             let sid = ns.spawn.spawnId as u16;
-            let Some(n) = self.npcs.npcs.get_mut(&sid) else {
+            let Some(n) = self.entity.npcs.get_mut(&sid) else {
                 log!(
                     Error,
                     "Error in EntityList::CheckSpawnQueue: Unable to find NPC for spawnId [{sid}]"
@@ -945,7 +941,7 @@ impl Server {
                 b.extend(0u32.to_le_bytes());
                 self.entity.queue_clients(None, false, OP_Untargetable, &b);
             }
-            if let Some(n) = self.npcs.npcs.get(&sid) {
+            if let Some(n) = self.entity.npcs.get(&sid) {
                 let b = pod::to_vec(&npc_position_update(n));
                 for c in self.entity.clients.values_mut() {
                     c.queue(OP_ClientUpdate, b.clone());
@@ -968,28 +964,18 @@ impl Server {
 
     /// EntityList::RemoveNPC + RemoveMob + Mob::~Mob for an NPC: the despawn packet to every
     /// client, the id back to the pool, the limit record dropped.
+    /// EntityList::RemoveNPC / Mob::~Mob for an NPC: the one removal path (`remove_entity`).
     pub fn remove_npc(&mut self, id: u16) {
-        if self.take_npc(id).is_none() {
-            return;
+        if self.entity.npcs.contains_key(&id) {
+            self.remove_entity(id, Some(1));
         }
-        let mut ds: DeleteSpawn_Struct = pod::zeroed();
-        ds.spawn_id = id as u32;
-        ds.Decay = 1;
-        self.entity
-            .queue_clients(None, false, OP_DeleteSpawn, pod::bytes(&ds));
-        self.entity.free_ids.push_back(id);
     }
 
-    /// Remove the living entity while leaving its ID reserved for the caller.
+    /// An NPC taken out of the zone with everyone's references to it scrubbed, but its id and the
+    /// delete packet kept for the caller (a corpse takes the id over, or `release_entity_id` frees it).
     pub(crate) fn take_npc(&mut self, id: u16) -> Option<Npc> {
-        let npc = self.npcs.npcs.remove(&id)?;
-        self.clear_combat_target(id);
-        self.quest_mob_removed(id);
-        self.npcs.limits.remove(&id);
-        for c in self.entity.clients.values_mut() {
-            c.last_seen_mob_position.remove(&id);
-        }
-        Some(npc)
+        self.entity.npcs.contains_key(&id).then_some(())?;
+        self.detach_entity(id).npc
     }
 
     /// EntityList::MobProcess for the NPCs (clients are processed in process_clients), with
@@ -999,7 +985,7 @@ impl Server {
         self.pets_tick();
         self.scan_npc_aggro();
         self.sync_aggro();
-        let ids: Vec<u16> = self.npcs.npcs.keys().copied().collect();
+        let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for &id in &ids {
             self.npc_melee_tick(id).await;
         }
@@ -1024,7 +1010,7 @@ impl Server {
                 out: &mut updates,
             };
             for id in ids {
-                let Some(n) = self.npcs.npcs.get_mut(&id) else {
+                let Some(n) = self.entity.npcs.get_mut(&id) else {
                     continue;
                 };
                 if !n.p_depop && n.combat.stun.active() {
@@ -1142,7 +1128,7 @@ impl Server {
             self.npc_appearance_packet(id, a, false);
         }
         let openers: Vec<u16> = self
-            .npcs
+            .entity
             .npcs
             .iter_mut()
             .filter_map(|(id, n)| std::mem::take(&mut n.wp.open_doors_near).then_some(*id))
@@ -1151,7 +1137,7 @@ impl Server {
             self.open_doors_near(id);
         }
         let scanners: Vec<u16> = self
-            .npcs
+            .entity
             .npcs
             .iter_mut()
             .filter_map(|(id, n)| std::mem::take(&mut n.wp.scan_doors).then_some(*id))
@@ -1161,7 +1147,7 @@ impl Server {
         }
         // EVENT_WAYPOINT_ARRIVE (the waypoint number the NPC reached)
         let arrivals: Vec<(u16, i32)> = self
-            .npcs
+            .entity
             .npcs
             .iter_mut()
             .filter_map(|(id, n)| n.wp.arrived.take().map(|w| (*id, w)))
@@ -1181,7 +1167,7 @@ impl Server {
                 Some(Outcome::Depop(start)) => {
                     self.npc_depop(id, start).await;
                     // AI_SetupNextWaypoint: found_spawn->SetNPCPointerNull()
-                    let s2 = self.npcs.npcs.get(&id).map_or(0, |n| n.spawn2_id);
+                    let s2 = self.entity.npcs.get(&id).map_or(0, |n| n.spawn2_id);
                     if let Some(z) = self.zone.as_mut()
                         && let Some(s) = z
                             .spawns
@@ -1237,7 +1223,7 @@ impl Server {
                 now: current_time(),
                 out: &mut updates,
             };
-            for n in self.npcs.npcs.values_mut() {
+            for n in self.entity.npcs.values_mut() {
                 movement::process(&mut ctx, n);
             }
         }
@@ -1298,7 +1284,7 @@ impl Server {
     /// Zone::Depop(StartSpawnTimer): every NPC depops, the type cache is cleared and the
     /// spawn groups are reloaded.
     pub async fn zone_depop(&mut self, start_spawn_timer: bool) {
-        let ids: Vec<u16> = self.npcs.npcs.keys().copied().collect();
+        let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for id in ids {
             // EntityList::Depop: player pets and horses are kept (none here)
             self.npcs.limits.remove(&id);
@@ -1360,7 +1346,7 @@ impl Server {
     /// The zone-in half of CompleteConnect: m_last_seen_mob_position starts at every NPC's spot.
     pub fn init_last_seen(&mut self, id: u16) {
         let seen: Vec<(u16, [f32; 4])> = self
-            .npcs
+            .entity
             .npcs
             .values()
             .map(|n| (n.id, n.position))
@@ -1389,7 +1375,7 @@ impl Server {
             return;
         }
         let mut updates = vec![];
-        for n in self.npcs.npcs.values() {
+        for n in self.entity.npcs.values() {
             let anim = if n.moving {
                 if n.is_running {
                     n.runspeed_int()

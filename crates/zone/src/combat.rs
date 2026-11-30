@@ -470,7 +470,7 @@ impl Server {
         let target = u16::try_from(u32::from_le_bytes(data)).ok();
         let c = &self.entity.clients[&id];
         let npc = target
-            .and_then(|t| self.npcs.npcs.get(&t))
+            .and_then(|t| self.entity.npcs.get(&t))
             .filter(|n| n.targetable && !n.p_depop);
         let client = target
             .and_then(|t| self.entity.clients.get(&t))
@@ -608,7 +608,7 @@ impl Server {
             return;
         }
         let Some(n) = self
-            .npcs
+            .entity
             .npcs
             .get(&target)
             .filter(|n| !n.p_depop && n.targetable)
@@ -680,7 +680,7 @@ impl Server {
             return;
         };
         let Some(target) = self
-            .npcs
+            .entity
             .npcs
             .get(&id)
             .filter(|n| !n.p_depop && n.spawned)
@@ -695,7 +695,7 @@ impl Server {
             }
             c.into()
         } else if let Some(t) = self
-            .npcs
+            .entity
             .npcs
             .get(&target)
             .filter(|t| t.id != id && !t.p_depop && t.spawned && t.current_hp > 0)
@@ -704,7 +704,7 @@ impl Server {
         } else {
             return;
         };
-        let Some(n) = self.npcs.npcs.get_mut(&id) else {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
         // a stopped, regrouping or feigning pet does not fight
@@ -825,9 +825,9 @@ impl Server {
                 .clients
                 .get(&source)
                 .is_some_and(|c| !c.combat.dead)
-                || self.npcs.npcs.contains_key(&source))
+                || self.entity.npcs.contains_key(&source))
                 && let Some(hate) = hate
-                && let Some(n) = self.npcs.npcs.get_mut(&target)
+                && let Some(n) = self.entity.npcs.get_mut(&target)
             {
                 first_hate = n.combat.hate.is_empty();
                 let initial = if n.combat.hate.contains(source) {
@@ -867,7 +867,7 @@ impl Server {
             .clients
             .get(&id)
             .map(Body::from)
-            .or_else(|| self.npcs.npcs.get(&id).map(Body::from))
+            .or_else(|| self.entity.npcs.get(&id).map(Body::from))
     }
 
     fn single_swing(
@@ -884,7 +884,7 @@ impl Server {
                 .filter(|c| c.connected() && !c.combat.dead)
         };
         let npc = |id| {
-            self.npcs
+            self.entity
                 .npcs
                 .get(&id)
                 .filter(|n| !n.p_depop && n.current_hp > 0)
@@ -1038,7 +1038,7 @@ impl Server {
             }
             c.combat.timers.animation.check()
         } else {
-            self.npcs
+            self.entity
                 .npcs
                 .get_mut(&source)?
                 .combat
@@ -1055,7 +1055,7 @@ impl Server {
             &mut FormulaRandom(rng),
         );
         if let Some(ms) = stun {
-            if let Some(n) = self.npcs.npcs.get_mut(&target) {
+            if let Some(n) = self.entity.npcs.get_mut(&target) {
                 n.combat.stun.start(ms);
             }
             if let Some(c) = self.entity.clients.get_mut(&target) {
@@ -1137,7 +1137,7 @@ impl Server {
                 c.combat.target = None;
             }
         }
-        for n in self.npcs.npcs.values_mut() {
+        for n in self.entity.npcs.values_mut() {
             n.buffs.detach_caster(id);
             n.combat.hate.remove(id);
             if n.combat.target == Some(id) {
@@ -1188,8 +1188,8 @@ impl Server {
             .collect();
         // NPCs that can be on a hate list (a pet's fight): only looked up when a pet exists
         let alive: std::collections::HashSet<u16> =
-            if self.npcs.npcs.values().any(|n| n.pet.is_some()) {
-                self.npcs
+            if self.entity.npcs.values().any(|n| n.pet.is_some()) {
+                self.entity
                     .npcs
                     .iter()
                     .filter(|(_, n)| n.spawned && !n.p_depop && n.current_hp > 0)
@@ -1199,7 +1199,7 @@ impl Server {
                 Default::default()
             };
         for n in self
-            .npcs
+            .entity
             .npcs
             .values_mut()
             .filter(|n| n.spawned && !n.p_depop && n.current_hp > 0)
@@ -1523,7 +1523,7 @@ mod tests {
         assert!(s.entity.clients[&id].combat.timers.primary.remaining() > 0);
 
         // Target steps into range: nothing until the timer is ready again.
-        s.npcs.npcs.get_mut(&npc).unwrap().position = [1.0, 2.0, 3.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [1.0, 2.0, 3.0, 0.0];
         s.entity.clients.get_mut(&id).unwrap().outbox.clear();
         s.client_melee_tick(id).await;
         assert_eq!(damage(&mut s), 0);

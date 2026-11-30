@@ -243,7 +243,7 @@ impl Server {
         let corpse = u32::from_le_bytes(raw) as u16;
         if !self.entity.corpses.contains_key(&corpse) {
             let known =
-                self.entity.clients.contains_key(&corpse) || self.npcs.npcs.contains_key(&corpse);
+                self.entity.clients.contains_key(&corpse) || self.entity.npcs.contains_key(&corpse);
             if let Some(c) = self.cl(id) {
                 c.message(
                     crate::inventory::chat_color::RED,
@@ -391,7 +391,7 @@ impl Server {
         let slot_id = u16::from_le_bytes(d[8..10].try_into().unwrap());
         let auto_loot = i32::from_le_bytes(d[12..16].try_into().unwrap());
         if !self.entity.corpses.contains_key(&lootee) {
-            if self.entity.clients.contains_key(&lootee) || self.npcs.npcs.contains_key(&lootee) {
+            if self.entity.clients.contains_key(&lootee) || self.entity.npcs.contains_key(&lootee) {
                 end_loot_error(self, id);
             } else if let Some(c) = self.cl(id) {
                 c.queue(OP_LootComplete, vec![]);
@@ -534,7 +534,7 @@ impl Server {
         let corpse = u16::from_le_bytes([d[0], d[1]]);
         let Some(cp) = self.entity.corpses.get_mut(&corpse) else {
             let known =
-                self.entity.clients.contains_key(&corpse) || self.npcs.npcs.contains_key(&corpse);
+                self.entity.clients.contains_key(&corpse) || self.entity.npcs.contains_key(&corpse);
             if let Some(c) = self.cl(id) {
                 c.message(
                     crate::inventory::chat_color::RED,

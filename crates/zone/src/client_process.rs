@@ -414,8 +414,8 @@ impl Server {
         self.client_update_who(id, 2);
         self.client_save(id, 2).await;
         self.pet_owner_left(id).await;
-        self.clear_combat_target(id);
-        let Some(c) = self.entity.remove_client(id) else {
+        // Mob::~Mob: CreateDespawnPacket(Decay = !IsCorpse()) to everyone else, scrubbed once
+        let Some(c) = self.remove_entity(id, Some(1)).client else {
             return;
         };
         self.numclients = self.numclients.saturating_sub(1);
@@ -426,12 +426,6 @@ impl Server {
                     && a.lskey.eq_ignore_ascii_case(&c.lskey))
             });
         }
-        // Mob::~Mob: CreateDespawnPacket(Decay = !IsCorpse()) to everyone else
-        let mut ds: DeleteSpawn_Struct = pod::zeroed();
-        ds.spawn_id = id as u32;
-        ds.Decay = 1;
-        self.entity
-            .queue_clients(None, false, OP_DeleteSpawn, pod::bytes(&ds));
         self.release_stream(&c);
         log!(Info, "Dropping client: Process=false, port=[{}]", c.port);
     }

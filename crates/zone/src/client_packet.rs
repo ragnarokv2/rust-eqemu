@@ -647,7 +647,7 @@ impl Server {
         };
         let (pos, admin, my_class) = (me.position, me.admin, me.class_);
         let max =
-            100.min(self.entity.clients.len() + self.npcs.npcs.len() + self.entity.corpses.len());
+            100.min(self.entity.clients.len() + self.entity.npcs.len() + self.entity.corpses.len());
         let cross = self.rules.b("Character:AllowCrossClassTrainers");
         let mut bulk: Vec<u8> = vec![];
         let mut n = 0;
@@ -659,7 +659,7 @@ impl Server {
             .entity
             .clients
             .keys()
-            .chain(self.npcs.npcs.keys())
+            .chain(self.entity.npcs.keys())
             .chain(self.entity.corpses.keys())
             .copied()
             .collect();
@@ -675,7 +675,7 @@ impl Server {
                 }
                 let ns = s.fill_spawn_struct(false);
                 (s.position, ns, s.race == 142 || s.race == 143, ns)
-            } else if let Some(npc) = self.npcs.npcs.get(&sid) {
+            } else if let Some(npc) = self.entity.npcs.get(&sid) {
                 if npc.id == 0 || !npc.spawned {
                     continue;
                 }

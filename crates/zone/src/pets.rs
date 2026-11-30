@@ -721,7 +721,7 @@ fn nearest(a: [f32; 4], b: [f32; 4]) -> f32 {
 impl Server {
     /// Mob::GetPet for a client: the live pet NPC whose owner it is.
     pub(crate) fn pet_of(&self, owner: u16) -> Option<u16> {
-        self.npcs
+        self.entity
             .npcs
             .iter()
             .find(|(_, n)| !n.p_depop && n.pet.as_ref().is_some_and(|p| p.owner == owner))
@@ -730,7 +730,7 @@ impl Server {
 
     /// Mob::GetUltimateOwner for the damage and kill credit: a pet's owning client, else `id`.
     pub(crate) fn ultimate_owner(&self, id: u16) -> u16 {
-        self.npcs
+        self.entity
             .npcs
             .get(&id)
             .and_then(|n| n.pet.as_ref())
@@ -742,7 +742,7 @@ impl Server {
     fn clean_name(&self, id: u16) -> Vec<u8> {
         if let Some(c) = self.entity.clients.get(&id) {
             remove_numbers(&c.name)
-        } else if let Some(n) = self.npcs.npcs.get(&id) {
+        } else if let Some(n) = self.entity.npcs.get(&id) {
             remove_numbers(&n.name)
         } else {
             vec![]
@@ -805,7 +805,7 @@ impl Server {
 
     /// Mob::SendPetBuffsToClient: OP_PetBuffWindow to the owner.
     pub(crate) fn send_pet_buffs(&mut self, pet: u16) {
-        let Some(n) = self.npcs.npcs.get(&pet) else {
+        let Some(n) = self.entity.npcs.get(&pet) else {
             return;
         };
         let Some(owner) = n.pet.as_ref().map(|p| p.owner) else {
@@ -1148,7 +1148,7 @@ impl Server {
             if let Some(t) = target.filter(|&t| t != owner)
                 && let (Some(tb), true) = (
                     self.combat_body(t),
-                    self.npcs.npcs.contains_key(&t) || self.entity.clients.contains_key(&t),
+                    self.entity.npcs.contains_key(&t) || self.entity.clients.contains_key(&t),
                 )
             {
                 activate = if target_type == Some(6) {
@@ -1157,7 +1157,7 @@ impl Server {
                 } else {
                     true
                 };
-                if activate && let Some(p) = self.npcs.npcs.get_mut(&id) {
+                if activate && let Some(p) = self.entity.npcs.get_mut(&id) {
                     p.combat.hate.add(t, 1, 0);
                     p.combat.target = Some(t);
                     if let Some(ps) = p.pet.as_mut() {
@@ -1229,7 +1229,7 @@ impl Server {
             if command == cmd::LEADER {
                 // we either send the ID of an NPC we're interested in or no ID for our own pet
                 let target_owner = self
-                    .npcs
+                    .entity
                     .npcs
                     .get(&target)
                     .map(|n| n.pet.as_ref().map(|p| p.owner));
@@ -1251,7 +1251,7 @@ impl Server {
             return;
         }
         let pet = pet.unwrap();
-        let Some(state) = self.npcs.npcs.get(&pet).and_then(|n| n.pet.clone()) else {
+        let Some(state) = self.entity.npcs.get(&pet).and_then(|n| n.pet.clone()) else {
             return;
         };
         if state.pet_type == pet_type::TARGET_LOCK
@@ -1277,7 +1277,7 @@ impl Server {
         };
         let mut st = state;
         let effects = st.command(command, &cx);
-        if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+        if let Some(n) = self.entity.npcs.get_mut(&pet) {
             n.pet = Some(st);
         }
         self.run_pet_effects(id, pet, effects);
@@ -1302,30 +1302,30 @@ impl Server {
                 Effect::Button(b, s) => self.pet_button(owner, b, s),
                 Effect::Appearance(a) => self.set_pet_appearance(pet, a),
                 Effect::StopNavigation => {
-                    if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+                    if let Some(n) = self.entity.npcs.get_mut(&pet) {
                         movement::stop_navigation(n);
                     }
                 }
                 Effect::StopNavigationIfIdle => {
-                    if let Some(n) = self.npcs.npcs.get_mut(&pet)
+                    if let Some(n) = self.entity.npcs.get_mut(&pet)
                         && n.combat.target.is_none()
                     {
                         movement::stop_navigation(n);
                     }
                 }
                 Effect::ClearTarget => {
-                    if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+                    if let Some(n) = self.entity.npcs.get_mut(&pet) {
                         n.combat.target = None;
                     }
                 }
                 Effect::WipeHate => {
-                    if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+                    if let Some(n) = self.entity.npcs.get_mut(&pet) {
                         n.combat.hate = Default::default();
                         n.combat.target = None;
                     }
                 }
                 Effect::SaveGuardSpot => {
-                    if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+                    if let Some(n) = self.entity.npcs.get_mut(&pet) {
                         n.guard_point = n.position;
                         if n.guard_point[3] == 0.0 {
                             n.guard_point[3] = 0.0001;
@@ -1333,7 +1333,7 @@ impl Server {
                     }
                 }
                 Effect::Report => {
-                    let ratio = self.npcs.npcs.get(&pet).map_or(0, |n| n.hp_ratio());
+                    let ratio = self.entity.npcs.get(&pet).map_or(0, |n| n.hp_ratio());
                     if let Some(c) = self.entity.clients.get_mut(&owner) {
                         c.message_string_args(
                             PET_RESPONSE,
@@ -1345,7 +1345,7 @@ impl Server {
                     self.send_pet_buffs(pet);
                 }
                 Effect::GetLost => {
-                    if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+                    if let Some(n) = self.entity.npcs.get_mut(&pet) {
                         n.p_depop = true;
                         // SetPet(nullptr): the owner link is gone
                         n.pet = None;
@@ -1373,7 +1373,7 @@ impl Server {
 
     /// Mob::SetAppearance for a pet: the animation to everyone when it changes.
     fn set_pet_appearance(&mut self, pet: u16, a: u8) {
-        let Some(n) = self.npcs.npcs.get_mut(&pet) else {
+        let Some(n) = self.entity.npcs.get_mut(&pet) else {
             return;
         };
         if n.appearance == a {
@@ -1413,7 +1413,7 @@ impl Server {
         // owner and not another client's pet (no PVP pets here), not a corpse
         let legal = target != owner
             && target != pet
-            && self.npcs.npcs.get(&target).is_some_and(|n| {
+            && self.entity.npcs.get(&target).is_some_and(|n| {
                 !n.p_depop
                     && n.current_hp > 0
                     && n.pet.as_ref().is_none_or(|p| p.owner != owner)
@@ -1424,7 +1424,7 @@ impl Server {
             return;
         }
         let ptype = self
-            .npcs
+            .entity
             .npcs
             .get(&pet)
             .and_then(|n| n.pet.as_ref())
@@ -1449,12 +1449,12 @@ impl Server {
         if !close {
             return;
         }
-        let Some(mut st) = self.npcs.npcs.get(&pet).and_then(|n| n.pet.clone()) else {
+        let Some(mut st) = self.entity.npcs.get(&pet).and_then(|n| n.pet.clone()) else {
             return;
         };
         let effects = st.attack_started();
         let initial = i64::from(self.rules.i("Aggro:InitialAggroBonus"));
-        if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+        if let Some(n) = self.entity.npcs.get_mut(&pet) {
             n.pet = Some(st);
             // classic acts like qattack
             let mut hate = 1;
@@ -1492,7 +1492,7 @@ impl Server {
             return;
         }
         let attacker_ok = self
-            .npcs
+            .entity
             .npcs
             .get(&attacker)
             .is_some_and(|n| !n.p_depop && n.current_hp > 0 && n.pet.is_none());
@@ -1500,7 +1500,7 @@ impl Server {
             return;
         }
         let initial = i64::from(self.rules.i("Aggro:InitialAggroBonus"));
-        let Some(n) = self.npcs.npcs.get_mut(&pet) else {
+        let Some(n) = self.entity.npcs.get_mut(&pet) else {
             return;
         };
         let engaged = n.is_engaged();
@@ -1534,7 +1534,7 @@ impl Server {
     /// "if other is a pet, add the pet owner".
     pub(crate) fn pet_owner_joins_hate(&mut self, pet: u16, target: u16) {
         let owner = self
-            .npcs
+            .entity
             .npcs
             .get(&pet)
             .and_then(|n| n.pet.as_ref())
@@ -1545,7 +1545,7 @@ impl Server {
                     .get(o)
                     .is_some_and(|c| !c.combat.dead && c.in_zone())
             });
-        let (Some(owner), Some(t)) = (owner, self.npcs.npcs.get_mut(&target)) else {
+        let (Some(owner), Some(t)) = (owner, self.entity.npcs.get_mut(&target)) else {
             return;
         };
         if !t.combat.hate.contains(owner) {
@@ -1557,7 +1557,7 @@ impl Server {
     /// a non-charmed pet), and a stopped or regrouping pet is not engaged.
     pub(crate) fn pets_tick(&mut self) {
         let clients = &self.entity.clients;
-        for n in self.npcs.npcs.values_mut() {
+        for n in self.entity.npcs.values_mut() {
             let Some(p) = n.pet.as_ref() else { continue };
             // (a camping owner stays until ~Client has saved the pet: client_destroy)
             let gone = clients.get(&p.owner).is_none_or(|c| c.combat.dead);
@@ -1626,7 +1626,7 @@ impl Server {
     /// The pet of a dying owner (Client::Death's SetPet(0)) or leaving owner (~Client).
     pub(crate) fn depop_pet_of(&mut self, owner: u16) {
         if let Some(pet) = self.pet_of(owner)
-            && let Some(n) = self.npcs.npcs.get_mut(&pet)
+            && let Some(n) = self.entity.npcs.get_mut(&pet)
         {
             n.p_depop = true;
         }
@@ -1650,7 +1650,7 @@ impl Server {
             OP_Death,
             &crate::death::death_packet(target, source, 0, hit, spell),
         );
-        self.delete_combat_spawn(target, 1);
+        self.release_entity_id(target, 1);
         if let Some(o) = owner {
             // the sit / taunt buttons fall back with the pet gone
             self.pet_button(o, button::SIT, 0);
@@ -1666,7 +1666,7 @@ impl Server {
             return None;
         }
         let pet = self.pet_of(owner)?;
-        let n = self.npcs.npcs.get(&pet)?;
+        let n = self.entity.npcs.get(&pet)?;
         let p = n.pet.as_ref().filter(|p| p.spell_id != 0)?;
         let buffs = n
             .buffs
@@ -1887,7 +1887,7 @@ impl Server {
         };
         self.set_pet_state(pet, &p);
         self.recalculate_buffs(pet);
-        if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+        if let Some(n) = self.entity.npcs.get_mut(&pet) {
             n.current_hp = p.hp.clamp(0, n.max_hp);
             if let Some(st) = n.pet.as_mut() {
                 st.taunting = p.taunting;
@@ -1941,7 +1941,7 @@ impl Server {
                 worn.push(it);
             }
         }
-        let Some(n) = self.npcs.npcs.get_mut(&pet) else {
+        let Some(n) = self.entity.npcs.get_mut(&pet) else {
             return;
         };
         for (slot, b) in buffs {
@@ -1966,10 +1966,10 @@ impl Server {
     /// The Body of a pet's target or owner for the movement pass.
     pub(crate) fn pet_bodies(&self) -> std::collections::HashMap<u16, Body> {
         let mut m = std::collections::HashMap::new();
-        for n in self.npcs.npcs.values() {
+        for n in self.entity.npcs.values() {
             if let Some(t) = n.combat.target
                 && !self.entity.clients.contains_key(&t)
-                && let Some(x) = self.npcs.npcs.get(&t)
+                && let Some(x) = self.entity.npcs.get(&t)
             {
                 m.insert(t, Body::from(x));
             }
@@ -1979,7 +1979,7 @@ impl Server {
 
     /// The positions of pet owners for the follow branch.
     pub(crate) fn pet_owner_positions(&self) -> std::collections::HashMap<u16, [f32; 4]> {
-        self.npcs
+        self.entity
             .npcs
             .values()
             .filter_map(|n| n.pet.as_ref())
@@ -2308,16 +2308,16 @@ mod tests {
         pet2.pet = Some(PetState::new(other, vec![], pet_type::NORMAL, 5, 0));
         pet2.combat.target = Some(pet);
         let pet2 = s.add_npc(pet2);
-        s.npcs
+        s.entity
             .npcs
             .get_mut(&foe)
             .unwrap()
             .combat
             .hate
             .add(pet, 5, 1);
-        s.npcs.npcs.get_mut(&foe).unwrap().combat.target = Some(pet);
+        s.entity.npcs.get_mut(&foe).unwrap().combat.target = Some(pet);
         s.entity.clients.get_mut(&other).unwrap().combat.target = Some(pet);
-        s.npcs
+        s.entity
             .npcs
             .get_mut(&pet2)
             .unwrap()
@@ -2326,11 +2326,11 @@ mod tests {
             .unwrap()
             .target_lock = pet;
         s.pet_death(pet, foe, &Default::default(), None);
-        assert!(!s.npcs.npcs.contains_key(&pet));
-        assert!(!s.npcs.npcs[&foe].combat.hate.contains(pet));
-        assert_eq!(s.npcs.npcs[&foe].combat.target, None);
-        assert_eq!(s.npcs.npcs[&pet2].combat.target, None);
-        assert_eq!(s.npcs.npcs[&pet2].pet.as_ref().unwrap().target_lock, 0);
+        assert!(!s.entity.npcs.contains_key(&pet));
+        assert!(!s.entity.npcs[&foe].combat.hate.contains(pet));
+        assert_eq!(s.entity.npcs[&foe].combat.target, None);
+        assert_eq!(s.entity.npcs[&pet2].combat.target, None);
+        assert_eq!(s.entity.npcs[&pet2].pet.as_ref().unwrap().target_lock, 0);
         assert_eq!(s.entity.clients[&other].combat.target, None);
         // the id is released once, and its next user starts clean
         assert_eq!(s.entity.free_ids.iter().filter(|&&i| i == pet).count(), 1);
@@ -2339,19 +2339,18 @@ mod tests {
         s.entity.free_ids.push_front(pet);
         let reuse = s.add_npc(Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None));
         assert_eq!(reuse, pet);
-        assert!(!s.npcs.npcs[&foe].combat.hate.contains(reuse));
-        assert_ne!(s.npcs.npcs[&foe].combat.target, Some(reuse));
+        assert!(!s.entity.npcs[&foe].combat.hate.contains(reuse));
+        assert_ne!(s.entity.npcs[&foe].combat.target, Some(reuse));
         assert_ne!(s.entity.clients[&other].combat.target, Some(reuse));
     }
 
     #[test]
     fn a_removed_owner_depops_its_pet_before_the_id_is_reused() {
         let (mut s, owner, other, pet) = fixture();
-        s.clear_combat_target(owner);
-        s.entity.remove_client(owner);
+        s.remove_entity(owner, Some(1));
         assert!(s.pet_of(owner).is_none());
         // a new client that reuses the owner's id does not inherit the pet
-        let n = &s.npcs.npcs[&pet];
+        let n = &s.entity.npcs[&pet];
         assert!(n.p_depop && n.pet.is_none());
         s.pets_tick();
         assert!(s.pet_of(other).is_none());

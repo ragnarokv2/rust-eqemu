@@ -46,7 +46,7 @@ impl Server {
         }
         let to = u32::from_le_bytes([d[0], d[1], d[2], d[3]]) as u16;
         let from = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
-        let Some(n) = self.npcs.npcs.get(&to) else {
+        let Some(n) = self.entity.npcs.get(&to) else {
             return;
         };
         // an untargetable (body type 11) mob is ignored; a fighting NPC does not trade
@@ -133,7 +133,7 @@ impl Server {
                 self.inv_save(id, Save::Clear(slot)).await;
             }
         }
-        if !self.npcs.npcs.contains_key(&npc) {
+        if !self.entity.npcs.contains_key(&npc) {
             return;
         }
         let trade = TradeData {
@@ -264,7 +264,7 @@ mod tests {
         };
         let mut npc = Npc::new(Arc::new(t), 0, [0.0; 4], None);
         npc.id = 500;
-        s.npcs.npcs.insert(500, npc);
+        s.entity.npcs.insert(500, npc);
         let dir = script_dir(script);
         s.quests = Some(Quests::start(
             vec![dir],
@@ -345,7 +345,7 @@ end"#,
     #[tokio::test(flavor = "current_thread")]
     async fn a_fighting_npc_does_not_trade_and_cancel_returns_the_coin() {
         let (mut s, cid, nid) = setup("function event_trade(e) end");
-        s.npcs
+        s.entity
             .npcs
             .get_mut(&nid)
             .unwrap()
@@ -364,7 +364,7 @@ end"#,
         s.handle_move_coin(cid, &coin);
         assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
         // a calm NPC: the window opens, coin goes in, cancel gives it back
-        s.npcs.npcs.get_mut(&nid).unwrap().combat.hate.remove(cid);
+        s.entity.npcs.get_mut(&nid).unwrap().combat.hate.remove(cid);
         s.handle_trade_request(cid, &req).await;
         s.handle_move_coin(cid, &coin);
         assert_eq!({ s.entity.clients[&cid].pp.platinum }, 7);
@@ -382,18 +382,18 @@ function event_signal(e) e.self:Say("signal " .. e.signal) end"#,
         );
         s.quest_event_npc(crate::quest::Event::Spawn, nid, None, "", 0, &[]);
         s.quest_flush().await;
-        assert_eq!(s.npcs.npcs[&nid].next_hp_event, 60);
+        assert_eq!(s.entity.npcs[&nid].next_hp_event, 60);
         // 70 percent: nothing; 50 percent: the event, then the signal it sent
-        s.npcs.npcs.get_mut(&nid).unwrap().current_hp = 70;
+        s.entity.npcs.get_mut(&nid).unwrap().current_hp = 70;
         s.npc_hp_events(nid);
         s.quest_flush().await;
         assert!(!texts(&mut s, cid).contains("hp event"));
-        s.npcs.npcs.get_mut(&nid).unwrap().current_hp = 50;
+        s.entity.npcs.get_mut(&nid).unwrap().current_hp = 50;
         s.npc_hp_events(nid);
         s.quest_flush().await;
         let t = texts(&mut s, cid);
         assert!(t.contains("hp event 60") && t.contains("signal 7"), "{t}");
-        assert_eq!(s.npcs.npcs[&nid].next_hp_event, -1);
+        assert_eq!(s.entity.npcs[&nid].next_hp_event, -1);
         s.npc_hp_events(nid);
         s.quest_flush().await;
         assert_eq!(texts(&mut s, cid).matches("hp event").count(), 1);
@@ -437,7 +437,7 @@ function event_signal(e) e.self:Say("signal " .. e.signal) end"#,
         };
         let mut npc = Npc::new(Arc::new(t), 0, [0.0; 4], None);
         npc.id = nid;
-        s.npcs.npcs.insert(nid, npc);
+        s.entity.npcs.insert(nid, npc);
         s.cl(cid).unwrap().outbox.clear();
         s.handle_trade_accept_click(cid, &[]).await;
         assert!(s.entity.clients[&cid].outbox.is_empty());

@@ -80,7 +80,7 @@ mod tests {
         let cid = s.entity.add_client(c);
         let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [1.0, 2.0, 3.0, 4.0], None);
         npc.id = 900;
-        s.npcs.npcs.insert(900, npc);
+        s.entity.npcs.insert(900, npc);
         s.mob_mut(cid).unwrap().level = 12;
         s.mob_mut(cid).unwrap().name = b"Renamed".to_vec();
         s.mob_mut(900).unwrap().position[0] = 55.0;
@@ -95,6 +95,6 @@ mod tests {
         other.race = 5;
         c.mob.from_pp(&other);
         assert_eq!(c.race, 5);
-        assert_eq!(s.npcs.npcs[&900].position, [55.0, 2.0, 3.0, 4.0]);
+        assert_eq!(s.entity.npcs[&900].position, [55.0, 2.0, 3.0, 4.0]);
     }
 }

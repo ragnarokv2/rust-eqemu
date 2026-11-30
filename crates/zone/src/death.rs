@@ -12,7 +12,7 @@ use crate::client::ZoneMode;
 use crate::combat::{client_mob, damage_type, mob_health, npc_mob};
 use crate::npc::Npc;
 use crate::pod;
-use crate::structs::emu::{DeleteSpawn_Struct, ExpUpdate_Struct, NewSpawn_Struct};
+use crate::structs::emu::{ExpUpdate_Struct, NewSpawn_Struct};
 use crate::timer::Timer;
 
 pub struct NpcCorpse {
@@ -118,7 +118,7 @@ impl Server {
         let mut group_hp_update = None;
         let mut targeter_health = None;
         let mut npc_hit = false;
-        if let Some(n) = self.npcs.npcs.get_mut(&target) {
+        if let Some(n) = self.entity.npcs.get_mut(&target) {
             let previous = mob_health(target, n.current_hp, n.max_hp);
             n.current_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
             if n.current_hp <= 0 {
@@ -150,7 +150,7 @@ impl Server {
             if current <= -11 && hit.damage_done > 0 {
                 self.client_melee_death(target, source, hit, death_spell)
                     .await;
-                if self.npcs.npcs.contains_key(&source) {
+                if self.entity.npcs.contains_key(&source) {
                     // EVENT_SLAY: an NPC killed a player
                     self.quest_event_npc(
                         crate::quest::Event::Slay,
@@ -212,17 +212,22 @@ impl Server {
         hit: &DamageHitInfo,
         spell: Option<u16>,
     ) {
-        if !self.npcs.npcs.contains_key(&target) {
+        if !self.entity.npcs.contains_key(&target) {
             return;
         }
         // a pet dies without a corpse, quest events or XP (pets.rs)
-        if self.npcs.npcs.get(&target).is_some_and(|n| n.pet.is_some()) {
+        if self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.pet.is_some())
+        {
             self.pet_death(target, source, hit, spell);
             return;
         }
         // EVENT_DEATH: a script returning non-zero keeps the NPC alive at 0 hp (NPC::Death)
         if self.quest_npc_death(target, Some(source), hit) != 0 {
-            if let Some(n) = self.npcs.npcs.get_mut(&target) {
+            if let Some(n) = self.entity.npcs.get_mut(&target) {
                 n.current_hp = 0;
             }
             return;
@@ -295,19 +300,9 @@ impl Server {
                 return;
             }
         }
-        self.delete_combat_spawn(target, 1);
+        self.release_entity_id(target, 1);
         self.quest_npc_death_complete(&n, Some(source), hit, None);
         self.quest_flush().await;
-    }
-
-    pub(crate) fn delete_combat_spawn(&mut self, id: u16, decay: u8) {
-        let packet = DeleteSpawn_Struct {
-            spawn_id: u32::from(id),
-            Decay: decay,
-        };
-        self.entity
-            .queue_clients(None, false, OP_DeleteSpawn, pod::bytes(&packet));
-        self.entity.free_ids.push_back(id);
     }
 
     pub(crate) fn process_corpses(&mut self) {
@@ -318,9 +313,7 @@ impl Server {
             .filter_map(|(&id, c)| (!c.loot.process() | c.decay.check()).then_some(id))
             .collect();
         for id in expired {
-            self.clear_combat_target(id);
-            self.entity.corpses.remove(&id);
-            self.delete_combat_spawn(id, 0);
+            self.remove_entity(id, Some(0));
         }
     }
 
@@ -663,7 +656,7 @@ mod tests {
         npc.id = 2;
         npc.combat.hate.add(client, 10, 0);
         npc.combat.target = Some(client);
-        s.npcs.npcs.insert(2, npc);
+        s.entity.npcs.insert(2, npc);
 
         for (damage_done, remaining) in [(5, 0), (1, -1), (9, -10)] {
             let hit = DamageHitInfo {
@@ -674,7 +667,7 @@ mod tests {
             let c = &s.entity.clients[&client];
             assert_eq!(c.combat_hp(), remaining);
             assert!(!c.combat.dead);
-            assert!(s.npcs.npcs[&2].combat.hate.contains(client));
+            assert!(s.entity.npcs[&2].combat.hate.contains(client));
         }
         let hit = DamageHitInfo {
             damage_done: 1,
@@ -686,7 +679,7 @@ mod tests {
         assert!(c.combat.dead && !c.combat.auto_attack);
         assert_eq!(c.combat.target, None);
         assert_eq!(c.position[0], 10.0);
-        assert_eq!(s.npcs.npcs[&2].combat.hate.target(), None);
+        assert_eq!(s.entity.npcs[&2].combat.hate.target(), None);
         let ops: Vec<_> = c.outbox.iter().map(|&(op, _)| op).collect();
         assert!(ops.ends_with(&[OP_BecomeCorpse, OP_Death, OP_ZonePlayerToBind]));
     }
@@ -712,7 +705,7 @@ mod tests {
         );
         let npc = s.add_npc(npc);
         s.npcs.limits.insert(npc, (17, 24));
-        let n = s.npcs.npcs.get_mut(&npc).unwrap();
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
         n.current_hp = 1;
         n.combat.hate.add(id, 1, 1);
         s.entity

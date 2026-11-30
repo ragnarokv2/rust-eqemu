@@ -139,7 +139,7 @@ impl Server {
         if let Some(c) = self.entity.clients.get(&id).filter(|c| !c.combat.dead) {
             return Some(crate::combat::client_mob(c, &self.combat_data, &self.rules));
         }
-        self.npcs
+        self.entity
             .npcs
             .get(&id)
             .filter(|n| !n.p_depop && n.current_hp > 0)
@@ -333,7 +333,7 @@ impl Server {
                 .entity
                 .clients
                 .keys()
-                .chain(self.npcs.npcs.keys())
+                .chain(self.entity.npcs.keys())
                 .copied()
                 .filter(|&target| {
                     self.combat_body(target).is_some_and(|b| {

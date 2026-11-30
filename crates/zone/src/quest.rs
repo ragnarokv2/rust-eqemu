@@ -607,7 +607,7 @@ impl Server {
     }
 
     fn mob_clean_name(&self, id: u16) -> String {
-        if let Some(n) = self.npcs.npcs.get(&id) {
+        if let Some(n) = self.entity.npcs.get(&id) {
             clean_mob_name(&String::from_utf8_lossy(&n.name))
         } else if let Some(c) = self.entity.clients.get(&id) {
             clean_mob_name(&String::from_utf8_lossy(&c.name))
@@ -618,7 +618,7 @@ impl Server {
 
     /// EntityList::MessageCloseString(sender, false, dist, type, string_id, clean name, msg).
     fn mob_message_close(&mut self, sender: u16, dist: f32, typ: u32, string_id: u32, msg: &str) {
-        let pos = if let Some(n) = self.npcs.npcs.get(&sender) {
+        let pos = if let Some(n) = self.entity.npcs.get(&sender) {
             n.position
         } else if let Some(c) = self.entity.clients.get(&sender) {
             c.position
@@ -742,7 +742,7 @@ impl Server {
             return;
         };
         let (pos, target) = (c.position, c.combat.target.unwrap_or(0));
-        let Some(t) = self.npcs.npcs.get(&target) else {
+        let Some(t) = self.entity.npcs.get(&target) else {
             return;
         };
         // DistanceNoZ <= Range:Say

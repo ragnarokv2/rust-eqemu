@@ -579,7 +579,7 @@ impl crate::Server {
     /// hate list entry comes and goes).
     pub(crate) fn sync_aggro(&mut self) {
         let mut counts: std::collections::HashMap<u16, u32> = Default::default();
-        for n in self.npcs.npcs.values() {
+        for n in self.entity.npcs.values() {
             for id in n.combat.hate.ids() {
                 *counts.entry(id).or_default() += 1;
             }

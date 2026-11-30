@@ -44,7 +44,7 @@ impl Server {
         let t = self.entity.clients.get(&id)?.combat.target?;
         if self.entity.clients.contains_key(&t) {
             Some(Tgt::Client(t))
-        } else if self.npcs.npcs.contains_key(&t) {
+        } else if self.entity.npcs.contains_key(&t) {
             Some(Tgt::Npc(t))
         } else {
             None
@@ -55,7 +55,7 @@ impl Server {
         let n = match t {
             Tgt::Client(i) => self.entity.clients.get(&i).map(|c| c.name.clone()),
             Tgt::Npc(i) => self
-                .npcs
+                .entity
                 .npcs
                 .get(&i)
                 .map(|n| crate::chat::clean_mob_name(&n.name)),
@@ -80,14 +80,14 @@ impl Server {
     fn gm_position(&self, t: Tgt) -> [f32; 4] {
         match t {
             Tgt::Client(i) => self.entity.clients.get(&i).map_or([0.0; 4], |c| c.position),
-            Tgt::Npc(i) => self.npcs.npcs.get(&i).map_or([0.0; 4], |n| n.position),
+            Tgt::Npc(i) => self.entity.npcs.get(&i).map_or([0.0; 4], |n| n.position),
         }
     }
 
     fn gm_max_hp(&self, t: Tgt) -> i64 {
         match t {
             Tgt::Client(i) => self.entity.clients.get(&i).map_or(0, |c| c.vitals.max_hp),
-            Tgt::Npc(i) => self.npcs.npcs.get(&i).map_or(0, |n| n.max_hp),
+            Tgt::Npc(i) => self.entity.npcs.get(&i).map_or(0, |n| n.max_hp),
         }
     }
 
@@ -103,7 +103,7 @@ impl Server {
                 self.send_health_to_targeters(i, health);
             }
             Tgt::Npc(i) => {
-                let Some(n) = self.npcs.npcs.get_mut(&i) else {
+                let Some(n) = self.entity.npcs.get_mut(&i) else {
                     return;
                 };
                 n.current_hp = hp.min(n.max_hp);
@@ -122,7 +122,7 @@ impl Server {
 
     /// Mob::GMMove for an NPC: the new place and its position update
     fn gm_move_npc(&mut self, nid: u16, to: [f32; 4]) {
-        let Some(n) = self.npcs.npcs.get_mut(&nid) else {
+        let Some(n) = self.entity.npcs.get_mut(&nid) else {
             return;
         };
         n.position = to;
@@ -530,7 +530,7 @@ impl Server {
             let e = to_int(&sep.a(1)) as u16;
             let t = if self.entity.clients.contains_key(&e) {
                 Some(Tgt::Client(e))
-            } else if self.npcs.npcs.contains_key(&e) {
+            } else if self.entity.npcs.contains_key(&e) {
                 Some(Tgt::Npc(e))
             } else {
                 None
@@ -575,7 +575,7 @@ impl Server {
         }
         let hp = match t {
             Tgt::Client(i) => self.entity.clients.get(&i).map_or(0, |c| c.combat_hp()),
-            Tgt::Npc(i) => self.npcs.npcs.get(&i).map_or(0, |n| n.current_hp),
+            Tgt::Npc(i) => self.entity.npcs.get(&i).map_or(0, |n| n.current_hp),
         };
         self.apply_spell_damage(0, t.id(), hp.max(0) + 20, SPELL_UNKNOWN, true)
             .await;
@@ -738,7 +738,7 @@ impl Server {
         self.npc_add_loot_table(&mut npc).await;
         let nid = self.add_npc(npc);
         let name = self
-            .npcs
+            .entity
             .npcs
             .get(&nid)
             .map(|n| eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&n.name)))
@@ -813,7 +813,7 @@ impl Server {
         let mut npc = Npc::new(Arc::new(t), 0, pos, None);
         npc.guard_point = npc.position;
         let nid = self.add_npc(npc);
-        let Some(n) = self.npcs.npcs.get(&nid) else {
+        let Some(n) = self.entity.npcs.get(&nid) else {
             return;
         };
         let lines = [
@@ -936,7 +936,7 @@ impl Server {
         match t {
             Tgt::Client(i) => self.client_set_level(i, level),
             Tgt::Npc(i) => {
-                if let Some(n) = self.npcs.npcs.get_mut(&i) {
+                if let Some(n) = self.entity.npcs.get_mut(&i) {
                     n.level = level;
                 }
             }
@@ -1508,7 +1508,7 @@ impl Server {
         };
         let lines = match t {
             Tgt::Npc(i) => {
-                let Some(n) = self.npcs.npcs.get(&i) else {
+                let Some(n) = self.entity.npcs.get(&i) else {
                     return;
                 };
                 vec![

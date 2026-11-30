@@ -100,3 +100,120 @@ fn instance_queries() {
         "SELECT (`expire_at` - UNIX_TIMESTAMP()) AS `remaining` FROM `instance_list` WHERE `id` = 10",
     );
 }
+
+#[test]
+fn bazaar_queries() {
+    let buyer = Repo::<eq_db_repos::tables::buyer::Buyer>::new();
+    assert_eq!(
+        buyer.get_welcome_message_sql(42),
+        "SELECT `welcome_message` FROM `buyer` WHERE `char_id` = '42' LIMIT 1"
+    );
+
+    let trade_items = Repo::<eq_db_repos::tables::buyer_trade_items::BuyerTradeItems>::new();
+    assert_eq!(
+        trade_items.get_trade_items_sql(42, "buyer_buy_lines"),
+        "SELECT bti.id, bti.buyer_buy_lines_id, bti.item_id, bti.item_qty, bti.item_icon, bti.item_name FROM `buyer_trade_items` AS bti INNER JOIN `buyer_buy_lines` AS bbl ON bti.buyer_buy_lines_id = bbl.id WHERE bbl.char_id = '42'"
+    );
+
+    let buy_lines = Repo::<eq_db_repos::tables::buyer_buy_lines::BuyerBuyLines>::new();
+    assert_eq!(
+        buy_lines.get_welcome_data_sql("buyer"),
+        "SELECT COUNT(DISTINCT char_id), COUNT(char_id) FROM `buyer`"
+    );
+
+    let trader = Repo::<eq_db_repos::tables::trader::Trader>::new();
+    assert_eq!(
+        trader.get_welcome_data_sql(),
+        "SELECT COUNT(DISTINCT char_id), COUNT(char_id) FROM `trader`"
+    );
+    assert_eq!(
+        trader.get_distinct_traders_sql(Some(1), Some(50), "character_data"),
+        "SELECT DISTINCT(t.char_id), t.char_zone_id, t.char_zone_instance_id, t.char_entity_id, c.name FROM `trader` AS t JOIN `character_data` AS c ON t.char_id = c.id WHERE t.char_zone_instance_id = 1 ORDER BY t.char_zone_instance_id ASC LIMIT 50"
+    );
+    assert_eq!(
+        trader.get_trader_item_sql(10, 1001, 5000),
+        "SELECT t.char_id, t.item_id, t.item_sn, t.item_charges, t.item_cost, t.slot_id, t.char_entity_id FROM `trader` AS t WHERE t.char_entity_id = 10 AND t.item_id = 1001 AND t.item_cost = 5000 LIMIT 1"
+    );
+}
+
+#[test]
+fn dynamic_zone_queries() {
+    let dz = Repo::<eq_db_repos::tables::dynamic_zones::DynamicZones>::new();
+    assert!(
+        dz.select_dynamic_zone_join_instance_sql("instance_list")
+            .starts_with("SELECT dynamic_zones.id, dynamic_zones.uuid, dynamic_zones.name")
+    );
+    assert_eq!(
+        dz.update_compass_sql(1, 151, 10.5, 20.0, -5.0).unwrap(),
+        "UPDATE `dynamic_zones` SET compass_zone_id = 151, compass_x = 10.500000, compass_y = 20.000000, compass_z = -5.000000 WHERE `id` = 1"
+    );
+    assert_eq!(
+        dz.update_leader_id_sql(5, 100).unwrap(),
+        "UPDATE `dynamic_zones` SET leader_id = 100 WHERE `id` = 5"
+    );
+
+    let dz_members = Repo::<eq_db_repos::tables::dynamic_zone_members::DynamicZoneMembers>::new();
+    assert_eq!(
+        dz_members.delete_by_instance_sql(10, "dynamic_zones"),
+        "DELETE dynamic_zone_members FROM `dynamic_zone_members` AS dynamic_zone_members INNER JOIN `dynamic_zones` AS dynamic_zones ON dynamic_zone_members.dynamic_zone_id = dynamic_zones.id WHERE dynamic_zones.instance_id = 10"
+    );
+    assert_eq!(
+        dz_members
+            .delete_by_many_instances_sql(&[10, 20], "dynamic_zones")
+            .unwrap(),
+        "DELETE dynamic_zone_members FROM `dynamic_zone_members` AS dynamic_zone_members INNER JOIN `dynamic_zones` AS dynamic_zones ON dynamic_zone_members.dynamic_zone_id = dynamic_zones.id WHERE dynamic_zones.instance_id IN (10,20)"
+    );
+}
+
+#[test]
+fn zone_spawn_queries() {
+    let rt = Repo::<eq_db_repos::tables::respawn_times::RespawnTimes>::new();
+    assert_eq!(
+        rt.clear_expired_respawn_timers_sql(),
+        "DELETE FROM `respawn_times` WHERE `expire_at` < UNIX_TIMESTAMP(NOW())"
+    );
+    assert_eq!(
+        rt.clear_instance_timers_sql(42),
+        "DELETE FROM `respawn_times` WHERE `instance_id` = 42"
+    );
+
+    let sp2 = Repo::<eq_db_repos::tables::spawn2::Spawn2>::new();
+    assert_eq!(
+        sp2.get_pathgrid_by_spawn2_id_sql(99),
+        "SELECT `pathgrid` FROM `spawn2` WHERE `id` = 99"
+    );
+    assert_eq!(
+        sp2.set_pathgrid_by_spawn2_id_sql(99, 12),
+        "UPDATE `spawn2` SET `pathgrid` = 12 WHERE `id` = 99"
+    );
+
+    let grid = Repo::<eq_db_repos::tables::grid::Grid>::new();
+    assert_eq!(
+        grid.get_highest_grid_sql(151),
+        "SELECT COALESCE(MAX(`id`), 0) FROM `grid` WHERE `zoneid` = 151"
+    );
+
+    let ge = Repo::<eq_db_repos::tables::grid_entries::GridEntries>::new();
+    assert_eq!(
+        ge.get_highest_waypoint_sql(151, 10),
+        "SELECT COALESCE(MAX(`number`), 0) FROM `grid_entries` WHERE `zoneid` = 151 AND `gridid` = 10"
+    );
+
+    let z = Repo::<eq_db_repos::tables::zone::Zone>::new();
+    assert_eq!(
+        z.set_time_zone_sql(151, 0, 5),
+        "UPDATE `zone` SET `timezone` = 5 WHERE `zoneidnumber` = 151 AND `version` = 0"
+    );
+
+    let npc = Repo::<eq_db_repos::tables::npc_types::NpcTypes>::new();
+    assert_eq!(
+        npc.get_open_id_in_zone_range_sql(151000, 151999),
+        "SELECT MAX(`id`) FROM `npc_types` WHERE `id` BETWEEN 151000 AND 151999"
+    );
+
+    let exp = Repo::<eq_db_repos::tables::character_exp_modifiers::CharacterExpModifiers>::new();
+    assert_eq!(
+        exp.get_exp_modifier_sql(1, 151, 0),
+        "SELECT `aa_modifier`, `exp_modifier` FROM `character_exp_modifiers` WHERE `character_id` = 1 AND (`zone_id` = 151 OR `zone_id` = 0) AND (`instance_version` = 0 OR `instance_version` = -1) ORDER BY `zone_id` DESC, `instance_version` DESC LIMIT 1"
+    );
+}

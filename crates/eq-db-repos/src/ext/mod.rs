@@ -6,14 +6,17 @@
 //! Rust escapes it: same text for ordinary values, no injection.
 
 pub mod account;
+pub mod bazaar;
 pub mod character_data;
 pub mod content;
+pub mod dynamic_zones;
 pub mod groups_raids;
 pub mod guild;
 pub mod instances;
 pub mod login;
 pub mod rules;
 pub mod zone_content;
+pub mod zone_spawns;
 
 /// `Strings::IsNumber`: digits, where any `-` passes when the string starts with one.
 fn is_number(s: &str) -> bool {

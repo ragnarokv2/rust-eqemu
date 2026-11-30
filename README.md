@@ -15,7 +15,7 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `ucs.exe` | `crates/ucs` (`rust-ucs`) | Ported; live-tested (chat channels) |
 | `queryserv.exe` | `crates/queryserv` (`rust-queryserv`) | Ported; live-tested (player event rows) |
 | `eqlaunch.exe` | `crates/tools` (`eqlaunch`) | Ported; live-tested (starts the zones) |
-| `shared_memory.exe` | `crates/tools` (`shared_memory`) | Ported; output byte-identical to the C++ |
+| `shared_memory.exe` | `crates/tools` (`shared_memory`) | Ported; items and spells files byte-identical to upstream's `shared_memory.exe` on the same database |
 | `common/repositories` | `crates/eq-db-repos` + generator `crates/eqdb-gen` | 249 tables generated from the upstream 1d9cb5c base repository headers |
 | `common/patches/rof2.cpp` | `crates/eq-rof2` | Ported (113 encoders, 70 decoders); matches the C++ on 3,506 recorded vectors; not live-tested |
 | `world.exe` | `crates/world` (`rust-world`) | Ported: servertalk hub, loginserver link, RoF2 character select/create/enter world; live-tested 2026-11-29 (RoF2 client logged in through rust-login + rust-world and entered a C++ zone) |
@@ -46,6 +46,7 @@ an EQEmu server folder with a reachable MariaDB:
 |---|---|---|
 | `EQEMU_SERVER_DIR` | the server folder (`eqemu_config.json`, `login.json`, `shared/`, `maps/`) | database tests, the shared_memory comparison, `eqdb-gen`, the `eq-map` oracle and real-file fuzz tests |
 | `EQEMU_CPP_DIR` | an upstream EQEmu source tree (1d9cb5c) | the `eq-db-repos` header comparison |
+| `EQEMU_UPSTREAM_SHARED_MEMORY` | `shared_memory.exe` built from upstream 1d9cb5c (default: the WP-UP scratch build) | the shared_memory comparison (skipped when the exe is missing) |
 
 Database tests never write to real tables: they create `zz_*` copies with `CREATE TABLE ... LIKE`, use
 them, and drop them, even when the test fails. No test binds a port a running server uses.
@@ -127,7 +128,7 @@ Accepted(ident) / Malformed / BadCredentials. Each caller still decides what to 
   chains differ:
   - loginserver and queryserv set `wait_timeout(None)`.
   - ucs does not.
-  - shared_memory adds `init(["SET NAMES latin1"])` and uses one `Conn` instead of a `Pool`.
+  - shared_memory sets `SET NAMES utf8mb4` (the charset of upstream's libmariadb) in `setup` and uses one `Conn` instead of a `Pool`.
 
   The others send no `SET NAMES` and keep mysql_async's default charset, and that is unchanged. A wrapper
   would be as long as each chain. The scratch-table test harnesses are tied to each crate's own `Tables`

@@ -27,6 +27,8 @@ pub mod corpse;
 pub mod db;
 pub mod death;
 pub mod doors;
+pub mod dz;
+pub mod dz_db;
 pub mod entity;
 pub mod eqtime;
 pub mod faction;
@@ -130,6 +132,8 @@ mod itest_combat;
 #[cfg(test)]
 mod itest_combat2;
 #[cfg(test)]
+mod itest_dz;
+#[cfg(test)]
 mod itest_guilds;
 #[cfg(test)]
 mod itest_instances;
@@ -221,6 +225,8 @@ pub struct Server {
     pub merchants: merchant::Merchants,
     pub groups: groups::GroupManager,
     pub raids: raids::RaidManager,
+    /// the dynamic zones this zone knows (dz.rs)
+    pub dzs: std::collections::HashMap<u32, dz_db::Dz>,
     pub guilds: guilds::GuildManager,
     pub combat_data: combat_data::CombatData,
     /// the extra attack options of the special attack running now (special_attacks.rs)
@@ -283,6 +289,7 @@ impl Server {
             merchants: merchant::Merchants::default(),
             groups: groups::GroupManager::default(),
             raids: raids::RaidManager::default(),
+            dzs: Default::default(),
             guilds: guilds::GuildManager::default(),
             combat_data: combat_data::CombatData::default(),
             attack_ctx: special_attacks::AttackCtx::default(),

@@ -88,6 +88,8 @@ pub struct Client {
     pub gminvul: bool,
     pub flymode: u8,
     pub guild_id: u32,
+    /// the expedition invitation waiting for an answer (dz.rs)
+    pub pending_dz_invite: Option<crate::dz::PendingDzInvite>,
     pub guildrank: u8,
     pub guild_tribute_opt_in: bool,
     pub guild_show: bool,
@@ -228,6 +230,7 @@ impl Client {
             gminvul: false,
             flymode: 0,
             guild_id: GUILD_NONE,
+            pending_dz_invite: None,
             guildrank: 0,
             guild_tribute_opt_in: false,
             guild_show: true,

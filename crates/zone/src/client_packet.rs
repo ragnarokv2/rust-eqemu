@@ -178,6 +178,19 @@ impl Server {
             OP_CastSpell => Box::pin(self.handle_cast_spell(id, d)).await,
             OP_MemorizeSpell => Box::pin(self.handle_memorize_spell(id, d)).await,
             OP_PetCommands => Box::pin(self.handle_pet_commands(id, d)).await,
+            OP_DzAddPlayer => {
+                let name =
+                    String::from_utf8_lossy(&crate::pod::cstr_u8(d.get(8..72).unwrap_or_default()))
+                        .to_string();
+                Box::pin(self.handle_dz_add_player(id, &name, "")).await
+            }
+            OP_DzRemovePlayer => Box::pin(self.handle_dz_remove_player(id, d)).await,
+            OP_DzMakeLeader => Box::pin(self.handle_dz_make_leader(id, d)).await,
+            OP_DzSwapPlayer => Box::pin(self.handle_dz_swap_player(id, d)).await,
+            OP_DzQuit => Box::pin(self.handle_dz_quit(id)).await,
+            OP_DzPlayerList => self.handle_dz_player_list(id),
+            OP_DzListTimers => Box::pin(self.handle_dz_list_timers(id)).await,
+            OP_DzExpeditionInviteResponse => Box::pin(self.handle_dz_invite_response(id, d)).await,
             OP_AutoAttack => self.handle_auto_attack(id, d),
             OP_CombatAbility => Box::pin(self.handle_combat_ability(id, d)).await,
             OP_Taunt => self.handle_taunt(id, d),
@@ -879,6 +892,7 @@ impl Server {
         self.client_connect_group(id).await;
         self.client_connect_raid(id).await;
         self.send_instance_expiry_notice(id).await;
+        self.dz_client_connect(id).await;
         self.send_pet_buff_window_to(id);
         self.send_guild_zone_in_packets(id).await;
         // raids, buffs, zone appearances, nimbus/illusion effects, wear change: not ported

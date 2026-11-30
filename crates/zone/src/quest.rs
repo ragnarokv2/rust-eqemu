@@ -260,6 +260,13 @@ impl QuestHost for ThreadHost {
     fn instance_call(&self, call: eq_quest_lua::InstanceCall) -> u32 {
         self.instances.call(call)
     }
+    fn expedition_call(&self, call: eq_quest_lua::ExpCall) -> eq_quest_lua::ExpReply {
+        let (reply, actions) = self.instances.expedition(call);
+        for a in actions {
+            self.act(a);
+        }
+        reply
+    }
 }
 
 fn engine_thread(

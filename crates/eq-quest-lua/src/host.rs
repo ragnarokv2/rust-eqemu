@@ -163,6 +163,30 @@ pub enum HostAction {
         zone_id: u32,
         pos: [f32; 4],
     },
+    /// `Expedition:AddLockout` and the other changes of a dynamic zone
+    DzOp {
+        dz_id: u32,
+        op: DzOpKind,
+    },
+    /// A new expedition (the zone loads it and tells its members)
+    DzCreated {
+        dz_id: u32,
+    },
+    /// What the leader of a request is told: (string id or 0 for a plain line, arguments)
+    DzMessages {
+        character_id: u32,
+        messages: Vec<(u32, Vec<String>)>,
+    },
+    /// Client:MovePCDynamicZone(zone)
+    MovePcDynamicZone {
+        client: u32,
+        zone: String,
+    },
+    /// ServerOP_InstanceUpdateTime for `eq.update_instance_timer`
+    InstanceUpdateTime {
+        instance_id: u32,
+        seconds: u32,
+    },
     /// Client:MovePCInstance(zone_id, instance_id, x, y, z, heading)
     MovePcInstance {
         client: u32,
@@ -237,6 +261,86 @@ pub enum HostAction {
     },
 }
 
+/// What a script reads about a dynamic zone (the Expedition object's getters).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DzInfo {
+    pub name: String,
+    pub leader: String,
+    pub zone_id: u32,
+    pub instance_id: u32,
+    pub version: u32,
+    pub min_players: u32,
+    pub max_players: u32,
+    pub seconds_remaining: u32,
+    pub locked: bool,
+    pub members: Vec<String>,
+    /// the event names of its unexpired lockouts
+    pub lockouts: Vec<String>,
+}
+
+/// What a script asks of the dynamic zone database (answered at once: the script uses the answer).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ExpCall {
+    Create {
+        requester: u32,
+        character_id: u32,
+        character_name: String,
+        gm: bool,
+        zone: String,
+        version: i32,
+        duration: u32,
+        name: String,
+        min_players: u32,
+        max_players: u32,
+    },
+    Info(u32),
+    Exists(u32),
+    ByCharacter(u32),
+    ByZoneInstance {
+        zone: u32,
+        instance: u32,
+    },
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ExpReply {
+    /// the dynamic zone id (0 = none)
+    pub id: u32,
+    pub info: Option<DzInfo>,
+}
+
+/// What a script changes in a dynamic zone (applied by the zone after the event).
+#[derive(Clone, Debug, PartialEq)]
+pub enum DzOpKind {
+    AddLockout {
+        event: String,
+        seconds: u32,
+    },
+    SetLocked(bool),
+    SetReplayOnJoin(bool),
+    SetCompass {
+        zone: String,
+        x: f32,
+        y: f32,
+        z: f32,
+    },
+    SetSafeReturn {
+        zone: String,
+        x: f32,
+        y: f32,
+        z: f32,
+        heading: f32,
+    },
+    SetZoneIn {
+        x: f32,
+        y: f32,
+        z: f32,
+        heading: f32,
+    },
+    RemoveAllMembers,
+    SetDuration(u32),
+}
+
 /// A database call of the instance functions (create_instance and the like), answered at once.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InstanceCall {
@@ -283,6 +387,10 @@ pub enum InstanceCall {
 }
 
 pub trait QuestHost {
+    /// The expedition functions that read or create (see ExpCall).
+    fn expedition_call(&self, _call: ExpCall) -> ExpReply {
+        ExpReply::default()
+    }
     /// The instance functions: the result is the instance id, a count or a flag by call (0 = nothing).
     fn instance_call(&self, _call: InstanceCall) -> u32 {
         0

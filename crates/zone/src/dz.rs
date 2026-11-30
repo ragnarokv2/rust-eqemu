@@ -1,0 +1,1255 @@
+//! Dynamic zones and expeditions in the zone (zone/dynamic_zone.cpp, expedition_request.cpp and the DZ
+//! handlers of client_packet.cpp).
+//!
+//! `Server::dzs` caches the dynamic zones (dz_db.rs loads them). A change is written to the database and
+//! announced to the other zones with the `ServerOP_Dz*` code that fits it, with a fixed header (dz id,
+//! sender zone, sender instance): they reload that dynamic zone from the database and refresh the
+//! expedition windows of their clients. World's own cache of dynamic zones (member statuses, the
+//! expiry warnings of expeditions, the leader change check) is not ported: the instance timer of the
+//! zone that hosts the dynamic zone ends it, and the leader is changed by the zone that gets the request.
+//!
+//! Entity ids are never held here (members are character ids), so nothing needs scrubbing.
+
+use std::collections::HashMap;
+
+use eq_rof2::ops::{
+    OP_DzCompass, OP_DzExpeditionInfo, OP_DzExpeditionInvite, OP_DzExpeditionLockoutTimers,
+    OP_DzMemberList, OP_DzMemberListName, OP_DzSetLeaderName,
+};
+use eq_rof2::structs::emu::{
+    DynamicZoneInfo_Struct, DynamicZoneLeaderName_Struct, DynamicZoneMemberEntry_Struct,
+    DynamicZoneMemberListName_Struct, ExpeditionInvite_Struct, ExpeditionLockoutTimerEntry_Struct,
+};
+
+use crate::dz_db::{
+    DZ_TYPE_EXPEDITION, Dz, DzLoc, DzLockout, DzMember, RequestMessage, status, str_id,
+};
+use crate::instances::unix_now;
+use crate::pod::{self, Pod, cstr, strcpy, to_vec};
+use crate::worldserver::chat::{RED, YELLOW};
+use crate::{Server, log};
+
+unsafe impl Pod for DynamicZoneInfo_Struct {}
+unsafe impl Pod for DynamicZoneLeaderName_Struct {}
+unsafe impl Pod for DynamicZoneMemberEntry_Struct {}
+unsafe impl Pod for DynamicZoneMemberListName_Struct {}
+unsafe impl Pod for ExpeditionInvite_Struct {}
+unsafe impl Pod for ExpeditionLockoutTimerEntry_Struct {}
+
+/// Chat::System
+pub const SYSTEM: u32 = 335;
+
+// ServerOP_Dz*
+pub const OP_DZ_ADD_REMOVE_MEMBER: u16 = 0x0450;
+pub const OP_DZ_REMOVE_ALL_MEMBERS: u16 = 0x0451;
+pub const OP_DZ_SET_COMPASS: u16 = 0x0454;
+pub const OP_DZ_SET_SAFE_RETURN: u16 = 0x0455;
+pub const OP_DZ_SET_ZONE_IN: u16 = 0x0456;
+pub const OP_DZ_SWAP_MEMBERS: u16 = 0x0457;
+pub const OP_DZ_UPDATE_MEMBER_STATUS: u16 = 0x0459;
+pub const OP_DZ_SET_SWITCH_ID: u16 = 0x045e;
+pub const OP_DZ_MOVE_PC: u16 = 0x045f;
+pub const OP_DZ_LOCK: u16 = 0x0460;
+pub const OP_DZ_REPLAY_ON_JOIN: u16 = 0x0461;
+pub const OP_DZ_LOCKOUT: u16 = 0x0462;
+pub const OP_DZ_LOCKOUT_DURATION: u16 = 0x0463;
+pub const OP_DZ_CHARACTER_LOCKOUT: u16 = 0x0464;
+pub const OP_DZ_ADD_PLAYER: u16 = 0x0465;
+
+/// a client's invitation to an expedition (Client::SetPendingDzInvite)
+#[derive(Clone, Debug, Default)]
+pub struct PendingDzInvite {
+    pub dz_id: u32,
+    pub inviter: String,
+    pub swap_name: String,
+}
+
+fn text(c: &mut crate::client::Client, color: u32, id: u32, args: &[&str]) {
+    let a: Vec<&[u8]> = args.iter().map(|s| s.as_bytes()).collect();
+    c.message_string_args(color, id, &a);
+}
+
+impl Server {
+    fn dz_zone_ident(&self) -> (u32, u16) {
+        self.zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id as u16))
+    }
+
+    /// The entity id of a character that is in this zone
+    pub fn dz_client_by_char(&self, char_id: u32) -> Option<u16> {
+        self.entity
+            .clients
+            .iter()
+            .find(|(_, c)| c.character_id == char_id)
+            .map(|(&id, _)| id)
+    }
+
+    /// Zone boot: every live dynamic zone (DynamicZone::CacheAllFromDatabase)
+    pub async fn dz_cache_all(&mut self) {
+        let all = self.db.dz_load_all().await;
+        log!(Info, "Loaded [{}] dynamic zone(s)", all.len());
+        self.dzs = all.into_iter().map(|d| (d.id, d)).collect();
+    }
+
+    /// The expedition a character belongs to (Client::GetExpeditionID)
+    pub fn dz_of_character(&self, char_id: u32) -> Option<&Dz> {
+        self.dzs
+            .values()
+            .find(|d| d.kind == DZ_TYPE_EXPEDITION && d.has_member(char_id))
+    }
+
+    /// The dynamic zone this zone is the instance of (Zone::GetDynamicZone)
+    pub fn dz_here(&self) -> Option<&Dz> {
+        let z = self.zone.as_ref().filter(|z| z.instance_id != 0)?;
+        self.dzs
+            .values()
+            .find(|d| d.zone_id == z.zone_id && d.instance_id == z.instance_id)
+    }
+
+    // ---- hooks of instance_zone.rs ----
+
+    pub(crate) async fn dz_instance_expired(&mut self, _instance_id: u32) {
+        if let Some(id) = self.dz_here().map(|d| d.id) {
+            self.dz_remove_all_members(id).await;
+        }
+    }
+
+    pub(crate) fn dz_has_expedition_here(&self) -> bool {
+        self.dz_here().is_some_and(|d| d.kind == DZ_TYPE_EXPEDITION)
+    }
+
+    pub(crate) fn dz_safe_return_here(&self) -> Option<(u32, f32, f32, f32, f32)> {
+        self.dz_here()
+            .filter(|d| d.safe_return.zone_id != 0)
+            .map(|d| {
+                (
+                    d.safe_return.zone_id,
+                    d.safe_return.x,
+                    d.safe_return.y,
+                    d.safe_return.z,
+                    d.safe_return.heading,
+                )
+            })
+    }
+
+    // ---- packets ----
+
+    pub fn dz_info_packet(dz: Option<&Dz>) -> Vec<u8> {
+        let mut p: DynamicZoneInfo_Struct = pod::zeroed();
+        if let Some(dz) = dz {
+            p.assigned = 1;
+            strcpy(&mut p.dz_name, dz.name.as_bytes());
+            strcpy(&mut p.leader_name, dz.leader.name.as_bytes());
+            p.max_players = dz.max_players;
+        }
+        to_vec(&p)
+    }
+
+    /// OP_DzMemberList: {client_id u32, member_count u32, entries {name[64], status u8}}
+    pub fn dz_member_list_packet(dz: Option<&Dz>) -> Vec<u8> {
+        let members: &[DzMember] = dz.map_or(&[], |d| &d.members);
+        let mut b = 0u32.to_le_bytes().to_vec();
+        b.extend((members.len() as u32).to_le_bytes());
+        for m in members {
+            let mut e: DynamicZoneMemberEntry_Struct = pod::zeroed();
+            strcpy(&mut e.name, m.name.as_bytes());
+            e.online_status = m.status;
+            b.extend(to_vec(&e));
+        }
+        b
+    }
+
+    fn dz_member_name_packet(name: &str, remove: bool) -> Vec<u8> {
+        let mut p: DynamicZoneMemberListName_Struct = pod::zeroed();
+        p.add_name = u32::from(!remove);
+        strcpy(&mut p.name, name.as_bytes());
+        to_vec(&p)
+    }
+
+    fn dz_leader_name_packet(dz: &Dz) -> Vec<u8> {
+        let mut p: DynamicZoneLeaderName_Struct = pod::zeroed();
+        strcpy(&mut p.leader_name, dz.leader.name.as_bytes());
+        to_vec(&p)
+    }
+
+    fn dz_invite_packet(dz: &Dz, inviter: &str, swap: &str) -> Vec<u8> {
+        let mut p: ExpeditionInvite_Struct = pod::zeroed();
+        strcpy(&mut p.inviter_name, inviter.as_bytes());
+        strcpy(&mut p.expedition_name, dz.name.as_bytes());
+        strcpy(&mut p.swap_name, swap.as_bytes());
+        p.swapping = u8::from(!swap.is_empty());
+        p.dz_zone_id = dz.zone_id as u16;
+        p.dz_instance_id = dz.instance_id as u16;
+        to_vec(&p)
+    }
+
+    /// OP_DzExpeditionLockoutTimers of one character's lockouts (Client::SendDzLockoutTimers)
+    pub fn dz_lockout_timers_packet(lockouts: &[DzLockout], now: i64) -> Vec<u8> {
+        let live: Vec<&DzLockout> = lockouts.iter().filter(|l| !l.is_expired(now)).collect();
+        let mut b = 0u32.to_le_bytes().to_vec();
+        b.extend((live.len() as u32).to_le_bytes());
+        for l in live {
+            let mut e: ExpeditionLockoutTimerEntry_Struct = pod::zeroed();
+            strcpy(&mut e.expedition_name, l.expedition.as_bytes());
+            // the client shows minutes rounded down: 60 s are added (live does too)
+            e.seconds_remaining = (l.expire_time - now).max(0) as u32 + 60;
+            e.event_type = i32::from(!l.is_replay());
+            strcpy(&mut e.event_name, l.event.as_bytes());
+            b.extend(to_vec(&e));
+        }
+        b
+    }
+
+    /// OP_DzCompass: the compass of every dynamic zone the client belongs to whose compass is in this zone
+    pub fn dz_compass_packet(&self, char_id: u32) -> Vec<u8> {
+        let cur = self.zone.as_ref().map_or(0, |z| z.zone_id);
+        let mut entries = vec![];
+        for d in self.dzs.values().filter(|d| d.has_member(char_id)) {
+            if d.compass.zone_id != 0 && d.compass.zone_id == cur {
+                let mut e = vec![];
+                e.extend((d.zone_id as u16).to_le_bytes());
+                e.extend((d.instance_id as u16).to_le_bytes());
+                e.extend(u32::from(d.kind).to_le_bytes());
+                e.extend(0u32.to_le_bytes());
+                for v in [d.compass.y, d.compass.x, d.compass.z] {
+                    e.extend(v.to_le_bytes());
+                }
+                entries.push(e);
+            }
+        }
+        let mut b = 0u32.to_le_bytes().to_vec();
+        b.extend((entries.len() as u32).to_le_bytes());
+        for e in entries {
+            b.extend(e);
+        }
+        b
+    }
+
+    /// The expedition window of a client: info, member list, leader, compass (Client::SendDzInfo...)
+    pub fn dz_send_window(&mut self, id: u16) {
+        let Some(char_id) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return;
+        };
+        let dz = self.dz_of_character(char_id).cloned();
+        let compass = self.dz_compass_packet(char_id);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        c.queue(OP_DzExpeditionInfo, Self::dz_info_packet(dz.as_ref()));
+        c.queue(OP_DzMemberList, Self::dz_member_list_packet(dz.as_ref()));
+        c.queue(OP_DzCompass, compass);
+    }
+
+    /// Everything a client who zones in needs about its expeditions (the lockout timers too)
+    pub async fn dz_client_connect(&mut self, id: u16) {
+        let Some(char_id) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return;
+        };
+        self.dz_set_member_online(char_id, true);
+        self.dz_send_window(id);
+        self.dz_send_lockout_timers(id).await;
+    }
+
+    pub async fn dz_send_lockout_timers(&mut self, id: u16) {
+        let Some(char_id) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return;
+        };
+        let l = self.db.dz_character_lockouts(char_id).await;
+        let p = Self::dz_lockout_timers_packet(&l, unix_now() as i64);
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.queue(OP_DzExpeditionLockoutTimers, p);
+        }
+    }
+
+    /// the member is in this zone: its status in the cached dynamic zones
+    fn dz_set_member_online(&mut self, char_id: u32, online: bool) {
+        let in_dz = self.zone.as_ref().is_some_and(|z| z.instance_id != 0);
+        for d in self.dzs.values_mut() {
+            if let Some(m) = d.members.iter_mut().find(|m| m.id == char_id) {
+                m.status = if !online {
+                    status::OFFLINE
+                } else if in_dz {
+                    status::IN_DZ
+                } else {
+                    status::ONLINE
+                };
+            }
+        }
+    }
+
+    // ---- change announcements ----
+
+    /// Tell the other zones a dynamic zone changed (they reload it from the database)
+    pub(crate) fn dz_announce(&mut self, op: u16, dz_id: u32) {
+        let (zone, inst) = self.dz_zone_ident();
+        let mut b = dz_id.to_le_bytes().to_vec();
+        b.extend(zone.to_le_bytes());
+        b.extend(inst.to_le_bytes());
+        b.resize(200, 0);
+        self.world.send(op, &b);
+    }
+
+    /// Reload one dynamic zone from the database into the cache and refresh the windows of everybody
+    /// in this zone it concerns (its old and new members).
+    pub async fn dz_reload(&mut self, dz_id: u32) {
+        let old: Vec<u32> = self
+            .dzs
+            .get(&dz_id)
+            .map(|d| d.members.iter().map(|m| m.id).collect())
+            .unwrap_or_default();
+        let old_status: HashMap<u32, u8> = self
+            .dzs
+            .get(&dz_id)
+            .map(|d| d.members.iter().map(|m| (m.id, m.status)).collect())
+            .unwrap_or_default();
+        match self.db.dz_load(dz_id).await {
+            Some(mut d) => {
+                for m in &mut d.members {
+                    m.status = old_status.get(&m.id).copied().unwrap_or(status::UNKNOWN);
+                    if self.dz_client_by_char(m.id).is_some() {
+                        m.status = status::ONLINE;
+                    }
+                }
+                if let Some(m) = d.members.iter().find(|m| m.id == d.leader.id) {
+                    d.leader.name = m.name.clone();
+                }
+                self.dzs.insert(dz_id, d);
+            }
+            None => {
+                self.dzs.remove(&dz_id);
+            }
+        }
+        let new: Vec<u32> = self
+            .dzs
+            .get(&dz_id)
+            .map(|d| d.members.iter().map(|m| m.id).collect())
+            .unwrap_or_default();
+        for char_id in old.into_iter().chain(new) {
+            if let Some(cid) = self.dz_client_by_char(char_id) {
+                self.dz_send_window(cid);
+            }
+        }
+    }
+
+    // ---- creating an expedition ----
+
+    /// Create an expedition for the requester (DynamicZone::TryCreate): the request is validated, the
+    /// instance, the row, the members and the inherited lockouts are written, the zones are told.
+    /// Returns the new dynamic zone's id (0 = refused, the leader was told why).
+    pub async fn dz_try_create(&mut self, requester: u16, mut dz: Dz) -> u32 {
+        let Some(c) = self.entity.clients.get(&requester) else {
+            return 0;
+        };
+        let (char_id, name) = (c.character_id, String::from_utf8_lossy(&c.name).to_string());
+        let bypass = c.get_gm()
+            && i64::from(c.admin)
+                >= i64::from(
+                    self.rules
+                        .i("Expedition:MinStatusToBypassPlayerCountRequirements"),
+                );
+        let now = unix_now() as i64;
+        let req = self.db.dz_request(&dz, char_id, &name, bypass, now).await;
+        let leader_client = self.dz_client_by_char(req.leader_id);
+        self.dz_tell_leader(leader_client, &req.messages);
+        if !req.allowed {
+            log!(Info, "[{}] request by [{name}] denied", dz.name);
+            return 0;
+        }
+        if bypass && let Some(c) = self.cl(requester) {
+            c.message(
+                crate::worldserver::chat::WHITE,
+                "Your GM Status allows you to bypass expedition minimum and maximum player restrictions.",
+            );
+        }
+        dz.kind = DZ_TYPE_EXPEDITION;
+        dz.leader = DzMember {
+            id: req.leader_id,
+            name: req.leader_name.clone(),
+            status: status::ONLINE,
+        };
+        let id = self.db.dz_create(&mut dz, &self.rules).await;
+        if id == 0 {
+            if let Some(c) = self.cl(requester) {
+                c.message_string(RED, str_id::DZ_PREVENT_ENTERING);
+            }
+            return 0;
+        }
+        for m in &req.members {
+            self.db.dz_add_member(&dz, m.id).await;
+        }
+        dz.members = req.members.clone();
+        let lockouts: Vec<DzLockout> = req
+            .lockouts
+            .iter()
+            .map(|l| DzLockout {
+                expedition: dz.name.clone(),
+                ..l.clone()
+            })
+            .collect();
+        self.db.dz_save_lockouts(id, &lockouts).await;
+        dz.lockouts = lockouts;
+        if let Some(c) = leader_client.and_then(|l| self.entity.clients.get_mut(&l)) {
+            text(c, SYSTEM, str_id::DZ_AVAILABLE, &[&dz.name]);
+        }
+        self.dzs.insert(id, dz);
+        self.dz_announce(OP_DZ_ADD_REMOVE_MEMBER, id);
+        self.dz_reload(id).await;
+        log!(Info, "Created new dz [{id}]");
+        id
+    }
+
+    fn dz_tell_leader(&mut self, leader: Option<u16>, msgs: &[RequestMessage]) {
+        let Some(c) = leader.and_then(|l| self.entity.clients.get_mut(&l)) else {
+            return;
+        };
+        for m in msgs {
+            match m {
+                RequestMessage::Str(id, args) => {
+                    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+                    text(c, RED, *id, &a);
+                }
+                RequestMessage::Text(t) => c.message(RED, t),
+            }
+        }
+    }
+
+    // ---- what scripts do to a dynamic zone ----
+
+    /// A script made an expedition (the backend wrote it): load it here and tell the zones
+    pub async fn dz_announce_created(&mut self, dz_id: u32) {
+        self.dz_announce(OP_DZ_ADD_REMOVE_MEMBER, dz_id);
+        self.dz_reload(dz_id).await;
+    }
+
+    /// What a request tells its leader (Client::SendCrossZoneMessageString): in this zone only
+    pub fn dz_tell_character(&mut self, char_id: u32, msgs: &[(u32, Vec<String>)]) {
+        let Some(c) = self
+            .dz_client_by_char(char_id)
+            .and_then(|id| self.entity.clients.get_mut(&id))
+        else {
+            return;
+        };
+        for (id, args) in msgs {
+            if *id == 0 {
+                c.message(RED, args.first().map_or("", String::as_str));
+            } else {
+                let a: Vec<&str> = args.iter().map(String::as_str).collect();
+                let color = if *id == str_id::DZ_AVAILABLE {
+                    SYSTEM
+                } else {
+                    RED
+                };
+                text(c, color, *id, &a);
+            }
+        }
+    }
+
+    fn dz_zone_arg(&self, zone: &str) -> u32 {
+        zone.parse::<u32>()
+            .ok()
+            .or_else(|| {
+                self.store
+                    .zones
+                    .iter()
+                    .find(|z| z.short_name.eq_ignore_ascii_case(zone))
+                    .map(|z| z.zoneidnumber as u32)
+            })
+            .unwrap_or(0)
+    }
+
+    pub async fn dz_apply_op(&mut self, dz_id: u32, op: eq_quest_lua::DzOpKind) {
+        use eq_quest_lua::DzOpKind::*;
+        match op {
+            AddLockout { event, seconds } => self.dz_add_lockout(dz_id, &event, seconds).await,
+            SetLocked(v) => self.dz_set_locked(dz_id, v).await,
+            SetReplayOnJoin(v) => self.dz_set_replay_on_join(dz_id, v).await,
+            SetCompass { zone, x, y, z } => {
+                let zone_id = self.dz_zone_arg(&zone);
+                self.dz_set_compass(
+                    dz_id,
+                    DzLoc {
+                        zone_id,
+                        x,
+                        y,
+                        z,
+                        heading: 0.0,
+                    },
+                )
+                .await
+            }
+            SetSafeReturn {
+                zone,
+                x,
+                y,
+                z,
+                heading,
+            } => {
+                let zone_id = self.dz_zone_arg(&zone);
+                self.dz_set_safe_return(
+                    dz_id,
+                    DzLoc {
+                        zone_id,
+                        x,
+                        y,
+                        z,
+                        heading,
+                    },
+                )
+                .await
+            }
+            SetZoneIn { x, y, z, heading } => {
+                self.dz_set_zone_in(
+                    dz_id,
+                    DzLoc {
+                        zone_id: 0,
+                        x,
+                        y,
+                        z,
+                        heading,
+                    },
+                )
+                .await
+            }
+            RemoveAllMembers => self.dz_remove_all_members(dz_id).await,
+            SetDuration(s) => self.dz_set_duration(dz_id, s).await,
+        }
+    }
+
+    /// Client:MovePCDynamicZone(zone): the client's dynamic zone of that zone
+    pub fn quest_move_pc_dynamic_zone(&mut self, client: u16, zone: &str) {
+        let zone_id = self.dz_zone_arg(zone);
+        let Some(char_id) = self.entity.clients.get(&client).map(|c| c.character_id) else {
+            return;
+        };
+        let dz = self
+            .dzs
+            .values()
+            .find(|d| d.has_member(char_id) && (zone_id == 0 || d.zone_id == zone_id))
+            .map(|d| d.id);
+        if let Some(dz) = dz {
+            self.dz_move_pc_into(client, dz);
+        }
+    }
+
+    // ---- members, leader, settings ----
+
+    /// DynamicZoneBase::AddMember
+    pub async fn dz_add_member(&mut self, dz_id: u32, add: DzMember) -> bool {
+        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
+            return false;
+        };
+        if dz.has_member(add.id) {
+            return false;
+        }
+        self.db.dz_add_member(&dz, add.id).await;
+        self.dz_announce(OP_DZ_ADD_REMOVE_MEMBER, dz_id);
+        self.dz_reload(dz_id).await;
+        true
+    }
+
+    /// DynamicZoneBase::RemoveMember: the character leaves; a client in the instance goes to the safe return
+    pub async fn dz_remove_member(&mut self, dz_id: u32, char_id: u32) -> bool {
+        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
+            return false;
+        };
+        if !dz.has_member(char_id) {
+            return false;
+        }
+        self.db.dz_remove_member(&dz, char_id).await;
+        // a new leader when the leader goes: the next member
+        if dz.leader.id == char_id
+            && let Some(next) = dz.members.iter().find(|m| m.id != char_id)
+        {
+            self.db.dz_set_leader(dz_id, next.id).await;
+        }
+        self.dz_announce(OP_DZ_ADD_REMOVE_MEMBER, dz_id);
+        self.dz_reload(dz_id).await;
+        self.dz_kick_if_inside(&dz, char_id);
+        true
+    }
+
+    /// DynamicZoneBase::RemoveAllMembers
+    pub async fn dz_remove_all_members(&mut self, dz_id: u32) {
+        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
+            return;
+        };
+        self.db.dz_remove_all_members(&dz).await;
+        self.dz_announce(OP_DZ_REMOVE_ALL_MEMBERS, dz_id);
+        self.dz_reload(dz_id).await;
+        for m in &dz.members {
+            self.dz_kick_if_inside(&dz, m.id);
+        }
+    }
+
+    /// A removed member who is inside the instance leaves it
+    fn dz_kick_if_inside(&mut self, dz: &Dz, char_id: u32) {
+        let inside = self
+            .zone
+            .as_ref()
+            .is_some_and(|z| z.zone_id == dz.zone_id && z.instance_id == dz.instance_id);
+        if !inside {
+            return;
+        }
+        if let Some(id) = self.dz_client_by_char(char_id) {
+            if dz.safe_return.zone_id != 0 {
+                let s = &dz.safe_return;
+                self.move_pc(id, s.zone_id, 0, [s.x, s.y, s.z, s.heading]);
+            } else {
+                self.go_to_bind(id);
+            }
+        }
+    }
+
+    pub async fn dz_set_leader(&mut self, dz_id: u32, char_id: u32) {
+        if !self.dzs.get(&dz_id).is_some_and(|d| d.has_member(char_id)) {
+            return;
+        }
+        self.db.dz_set_leader(dz_id, char_id).await;
+        self.dz_announce(OP_DZ_SET_COMPASS, dz_id);
+        self.dz_reload(dz_id).await;
+        if let (Some(d), Some(id)) = (
+            self.dzs.get(&dz_id).cloned(),
+            self.dz_client_by_char(char_id),
+        ) && let Some(c) = self.cl(id)
+        {
+            c.message_string(YELLOW, str_id::DZ_LEADER_YOU);
+        }
+        let p = self
+            .dzs
+            .get(&dz_id)
+            .map(Self::dz_leader_name_packet)
+            .unwrap_or_default();
+        let ids: Vec<u16> = self
+            .dzs
+            .get(&dz_id)
+            .map(|d| {
+                d.members
+                    .iter()
+                    .filter_map(|m| self.dz_client_by_char(m.id))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for id in ids {
+            if let Some(c) = self.cl(id) {
+                c.queue(OP_DzSetLeaderName, p.clone());
+            }
+        }
+    }
+
+    pub async fn dz_set_compass(&mut self, dz_id: u32, loc: DzLoc) {
+        self.db.dz_set_compass(dz_id, &loc).await;
+        self.dz_announce(OP_DZ_SET_COMPASS, dz_id);
+        self.dz_reload(dz_id).await;
+    }
+
+    pub async fn dz_set_safe_return(&mut self, dz_id: u32, loc: DzLoc) {
+        self.db.dz_set_safe_return(dz_id, &loc).await;
+        self.dz_announce(OP_DZ_SET_SAFE_RETURN, dz_id);
+        self.dz_reload(dz_id).await;
+    }
+
+    pub async fn dz_set_zone_in(&mut self, dz_id: u32, loc: DzLoc) {
+        self.db.dz_set_zone_in(dz_id, &loc, true).await;
+        self.dz_announce(OP_DZ_SET_ZONE_IN, dz_id);
+        self.dz_reload(dz_id).await;
+    }
+
+    pub async fn dz_set_locked(&mut self, dz_id: u32, locked: bool) {
+        self.db.dz_set_locked(dz_id, locked).await;
+        self.dz_announce(OP_DZ_LOCK, dz_id);
+        self.dz_reload(dz_id).await;
+    }
+
+    pub async fn dz_set_replay_on_join(&mut self, dz_id: u32, on: bool) {
+        self.db.dz_set_replay_on_join(dz_id, on).await;
+        self.dz_announce(OP_DZ_REPLAY_ON_JOIN, dz_id);
+        self.dz_reload(dz_id).await;
+    }
+
+    /// DynamicZone::SetUpdatedDuration: the instance lives `seconds` from now
+    pub async fn dz_set_duration(&mut self, dz_id: u32, seconds: u32) {
+        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
+            return;
+        };
+        self.db
+            .set_instance_duration(dz.instance_id as u16, seconds)
+            .await;
+        self.dz_announce(OP_DZ_LOCKOUT_DURATION, dz_id);
+        self.dz_reload(dz_id).await;
+        self.send_instance_update_time(dz.instance_id, seconds);
+    }
+
+    /// ServerOP_InstanceUpdateTime: the zone running the instance restarts its timer
+    pub fn send_instance_update_time(&mut self, instance_id: u32, seconds: u32) {
+        let mut b = (instance_id as u16).to_le_bytes().to_vec();
+        b.extend(seconds.to_le_bytes());
+        self.world
+            .send(crate::servertalk::OP_INSTANCE_UPDATE_TIME, &b);
+        if self
+            .zone
+            .as_ref()
+            .is_some_and(|z| z.instance_id == instance_id)
+        {
+            self.set_instance_timer(seconds);
+        }
+    }
+
+    // ---- lockouts ----
+
+    /// DynamicZone::AddLockout: an event lockout for the expedition and every member (members_only: not
+    /// for characters who join later)
+    pub async fn dz_add_lockout(&mut self, dz_id: u32, event: &str, seconds: u32) {
+        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
+            return;
+        };
+        let now = unix_now() as i64;
+        let l = DzLockout {
+            expedition: dz.name.clone(),
+            event: event.to_string(),
+            expire_time: now + i64::from(seconds),
+            duration: seconds,
+            uuid: dz.uuid.clone(),
+        };
+        self.db
+            .dz_save_lockouts(dz_id, std::slice::from_ref(&l))
+            .await;
+        let ids: Vec<u32> = dz.members.iter().map(|m| m.id).collect();
+        self.db.dz_add_character_lockout(&ids, &l).await;
+        self.dz_announce(OP_DZ_LOCKOUT, dz_id);
+        self.dz_reload(dz_id).await;
+        for id in ids {
+            if let Some(cid) = self.dz_client_by_char(id) {
+                self.dz_send_lockout_timers(cid).await;
+            }
+        }
+    }
+
+    /// DynamicZone::AddReplayLockout: the replay timer (RemoveMember gives it to nobody; members get it now)
+    pub async fn dz_add_replay_lockout(&mut self, dz_id: u32, seconds: u32) {
+        self.dz_add_lockout(dz_id, crate::dz_db::REPLAY_TIMER, seconds)
+            .await;
+    }
+
+    // ---- the client's commands ----
+
+    fn dz_leader_check(&mut self, id: u16, dz: &Dz) -> bool {
+        let char_id = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        if dz.leader.id != char_id {
+            let leader = dz.leader.name.clone();
+            if let Some(c) = self.cl(id) {
+                text(c, SYSTEM, str_id::DZ_NOT_LEADER, &[&leader]);
+            }
+            return false;
+        }
+        true
+    }
+
+    fn dz_command_name(d: &[u8]) -> String {
+        // ExpeditionCommand_Struct {unknown000, unknown004, name[64]}
+        d.get(8..72)
+            .map(|b| String::from_utf8_lossy(&pod::cstr_u8(b)).to_string())
+            .unwrap_or_default()
+    }
+
+    fn dz_of_client(&self, id: u16) -> Option<Dz> {
+        let cid = self.entity.clients.get(&id)?.character_id;
+        self.dz_of_character(cid).cloned()
+    }
+
+    /// Handle_OP_DzAddPlayer (and the swap with `swap`)
+    pub async fn handle_dz_add_player(&mut self, id: u16, add_name: &str, swap: &str) {
+        let Some(dz) = self.dz_of_client(id) else {
+            return;
+        };
+        if !self.dz_leader_check(id, &dz) {
+            return;
+        }
+        let fail = |s: &mut Self, msg: Option<u32>| {
+            if let Some(c) = s.entity.clients.get_mut(&id) {
+                if let Some(m) = msg {
+                    text(c, RED, m, &[add_name]);
+                }
+                text(c, RED, 3511, &[add_name]);
+            }
+        };
+        if dz.locked {
+            fail(self, Some(3585));
+            return;
+        }
+        if add_name.is_empty() {
+            fail(self, Some(3586));
+            return;
+        }
+        if dz.member_by_name(add_name).is_some() {
+            fail(self, Some(3588));
+            return;
+        }
+        let inviter = self.name_of(id);
+        if let Some(target) = self.entity.by_name(add_name.as_bytes()) {
+            self.dz_try_add_client(target, &dz, &inviter, swap, Some(id))
+                .await;
+        } else {
+            // another zone: world finds the character and sends ServerOP_DzAddPlayer to its zone
+            let mut b = dz.id.to_le_bytes().to_vec();
+            b.push(0);
+            for n in [inviter.as_str(), add_name, swap] {
+                let mut f = [0u8; 64];
+                f[..n.len().min(63)].copy_from_slice(&n.as_bytes()[..n.len().min(63)]);
+                b.extend(f);
+            }
+            self.world.send(OP_DZ_ADD_PLAYER, &b);
+        }
+    }
+
+    /// DynamicZone::TryAddClient: the conflicts, then the invitation
+    async fn dz_try_add_client(
+        &mut self,
+        target: u16,
+        dz: &Dz,
+        inviter: &str,
+        swap: &str,
+        leader: Option<u16>,
+    ) {
+        let leader = leader.or_else(|| self.entity.by_name(inviter.as_bytes()));
+        let Some(tc) = self.entity.clients.get(&target) else {
+            return;
+        };
+        let (tname, tchar) = (
+            String::from_utf8_lossy(&tc.name).to_string(),
+            tc.character_id,
+        );
+        let pending = tc.pending_dz_invite.as_ref().map(|p| p.dz_id);
+        let mut problems: Vec<(u32, Vec<String>)> = vec![];
+        if self
+            .zone
+            .as_ref()
+            .is_some_and(|z| z.zone_id == dz.zone_id && z.instance_id == dz.instance_id)
+        {
+            problems.push((3589, vec![tname.clone()]));
+        }
+        if let Some(other) = self.dz_of_character(tchar) {
+            let id = if other.id == dz.id { 3588 } else { 3590 };
+            problems.push((id, vec![tname.clone()]));
+        }
+        let now = unix_now() as i64;
+        for l in self.db.dz_character_lockouts(tchar).await {
+            if l.expedition != dz.name || l.is_expired(now) {
+                continue;
+            }
+            let (d, h, m) = l.time_remaining(now);
+            if l.is_replay() && l.uuid != dz.uuid {
+                problems.push((
+                    3591,
+                    vec![tname.clone(), d.to_string(), h.to_string(), m.to_string()],
+                ));
+            } else if !l.is_replay() && !dz.has_lockout(&l.event, now) {
+                problems.push((
+                    3592,
+                    vec![
+                        tname.clone(),
+                        l.event.clone(),
+                        d.to_string(),
+                        h.to_string(),
+                        m.to_string(),
+                    ],
+                ));
+            }
+        }
+        if swap.is_empty() && dz.members.len() as u32 >= dz.max_players {
+            problems.push((3587, vec![dz.max_players.to_string()]));
+        }
+        if let Some(p) = pending {
+            problems.push((if p == dz.id { 3593 } else { 3594 }, vec![tname.clone()]));
+        }
+        if !problems.is_empty() {
+            if let Some(c) = leader.and_then(|l| self.entity.clients.get_mut(&l)) {
+                for (id, args) in &problems {
+                    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+                    text(c, RED, *id, &a);
+                }
+                if swap.is_empty() {
+                    text(c, RED, 3511, &[&tname]);
+                }
+            }
+            return;
+        }
+        if let Some(c) = leader.and_then(|l| self.entity.clients.get_mut(&l)) {
+            text(
+                c,
+                YELLOW,
+                if swap.is_empty() { 3508 } else { 3517 },
+                &[&tname],
+            );
+        }
+        let packet = Self::dz_invite_packet(dz, inviter, swap);
+        if let Some(c) = self.entity.clients.get_mut(&target) {
+            c.pending_dz_invite = Some(PendingDzInvite {
+                dz_id: dz.id,
+                inviter: inviter.to_string(),
+                swap_name: swap.to_string(),
+            });
+            text(c, SYSTEM, str_id::DZ_INVITED, &[&dz.leader.name, &dz.name]);
+            c.queue(OP_DzExpeditionInvite, packet);
+        }
+    }
+
+    /// Handle_OP_DzExpeditionInviteResponse (DynamicZone::DzInviteResponse)
+    pub async fn handle_dz_invite_response(&mut self, id: u16, d: &[u8]) {
+        // ExpeditionInviteResponse_Struct {u32, u32, dz_zone u16, dz_inst u16, accepted u8, swapping u8, swap_name[64]}
+        if d.len() < 80 {
+            return;
+        }
+        let accepted = d[12] != 0;
+        let Some(invite) = self
+            .entity
+            .clients
+            .get_mut(&id)
+            .and_then(|c| c.pending_dz_invite.take())
+        else {
+            return;
+        };
+        let Some(dz) = self.dzs.get(&invite.dz_id).cloned() else {
+            return;
+        };
+        let name = self.name_of(id);
+        let leader = self.dz_client_by_char(dz.leader.id);
+        let tell = |s: &mut Self, color: u32, sid: u32, args: &[&str]| {
+            if let Some(c) = leader.and_then(|l| s.entity.clients.get_mut(&l)) {
+                text(c, color, sid, args);
+            }
+        };
+        if !accepted {
+            tell(self, RED, str_id::DZ_INVITE_DECLINED, &[&name]);
+            return;
+        }
+        let char_id = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        let swap = invite.swap_name;
+        let mut conflicts = dz.locked;
+        if dz.locked {
+            tell(self, RED, 3585, &[]);
+        } else if self.dz_of_character(char_id).is_some() {
+            conflicts = true;
+            tell(self, RED, 3590, &[&name]);
+        } else if swap.is_empty() && dz.members.len() as u32 >= dz.max_players {
+            conflicts = true;
+            tell(self, RED, 3587, &[&dz.max_players.to_string()]);
+        }
+        if !swap.is_empty() && dz.member_by_name(&swap).is_none() {
+            conflicts = true;
+        }
+        if conflicts {
+            tell(self, RED, 3524, &[&name]);
+            return;
+        }
+        tell(self, YELLOW, str_id::DZ_INVITE_ACCEPTED, &[&name]);
+        if dz.replay_on_join
+            && let Some(l) = dz
+                .lockouts
+                .iter()
+                .find(|l| l.is_replay() && l.uuid == dz.uuid)
+        {
+            let now = unix_now() as i64;
+            let mut fresh = l.clone();
+            fresh.expire_time = now + i64::from(l.duration);
+            self.db.dz_add_character_lockout(&[char_id], &fresh).await;
+        }
+        if !swap.is_empty()
+            && let Some(old) = dz.member_by_name(&swap).map(|m| m.id)
+        {
+            self.dz_remove_member(dz.id, old).await;
+        }
+        let add = DzMember {
+            id: char_id,
+            name: name.clone(),
+            status: status::ONLINE,
+        };
+        if self.dz_add_member(dz.id, add).await {
+            tell(self, YELLOW, str_id::DZ_ADDED, &[&name, &dz.name]);
+            self.dz_send_lockout_timers(id).await;
+        }
+    }
+
+    pub async fn handle_dz_remove_player(&mut self, id: u16, d: &[u8]) {
+        let name = Self::dz_command_name(d);
+        let Some(dz) = self.dz_of_client(id) else {
+            return;
+        };
+        if !self.dz_leader_check(id, &dz) {
+            return;
+        }
+        let target = dz.member_by_name(&name).map(|m| m.id);
+        let removed = match target {
+            Some(t) => self.dz_remove_member(dz.id, t).await,
+            None => false,
+        };
+        if let Some(c) = self.cl(id) {
+            if removed {
+                text(c, YELLOW, str_id::DZ_REMOVED, &[&name, &dz.name]);
+            } else {
+                text(c, RED, str_id::DZ_NOT_MEMBER, &[&name]);
+            }
+        }
+    }
+
+    pub async fn handle_dz_quit(&mut self, id: u16) {
+        let Some(dz) = self.dz_of_client(id) else {
+            return;
+        };
+        let char_id = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        self.dz_remove_member(dz.id, char_id).await;
+    }
+
+    pub async fn handle_dz_make_leader(&mut self, id: u16, d: &[u8]) {
+        let name = Self::dz_command_name(d);
+        let Some(dz) = self.dz_of_client(id) else {
+            return;
+        };
+        if !self.dz_leader_check(id, &dz) {
+            return;
+        }
+        let new = dz
+            .member_by_name(&name)
+            .filter(|m| self.dz_client_by_char(m.id).is_some())
+            .map(|m| m.id);
+        match new {
+            Some(n) => self.dz_set_leader(dz.id, n).await,
+            None => {
+                if let Some(c) = self.cl(id) {
+                    text(c, RED, str_id::DZ_LEADER_OFFLINE, &[&name]);
+                }
+            }
+        }
+    }
+
+    pub async fn handle_dz_swap_player(&mut self, id: u16, d: &[u8]) {
+        // ExpeditionCommandSwap_Struct {u32, u32, add[64], rem[64]}
+        if d.len() < 136 {
+            return;
+        }
+        let add = String::from_utf8_lossy(&pod::cstr_u8(&d[8..72])).to_string();
+        let rem = String::from_utf8_lossy(&pod::cstr_u8(&d[72..136])).to_string();
+        let Some(dz) = self.dz_of_client(id) else {
+            return;
+        };
+        if !self.dz_leader_check(id, &dz) {
+            return;
+        }
+        if rem.is_empty() || dz.member_by_name(&rem).is_none() {
+            if let Some(c) = self.cl(id) {
+                text(c, RED, 3595, &[&rem]);
+            }
+            return;
+        }
+        self.handle_dz_add_player(id, &add, &rem).await;
+    }
+
+    pub fn handle_dz_player_list(&mut self, id: u16) {
+        let Some(dz) = self.dz_of_client(id) else {
+            return;
+        };
+        let names: Vec<&str> = dz.members.iter().map(|m| m.name.as_str()).collect();
+        if let Some(c) = self.cl(id) {
+            text(c, YELLOW, 3552, &[&dz.leader.name]);
+            text(c, YELLOW, 3553, &[&names.join(", ")]);
+        }
+    }
+
+    /// Handle_OP_DzListTimers
+    pub async fn handle_dz_list_timers(&mut self, id: u16) {
+        let char_id = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        let l = self.db.dz_character_lockouts(char_id).await;
+        let now = unix_now() as i64;
+        let live: Vec<&DzLockout> = l.iter().filter(|l| !l.is_expired(now)).collect();
+        if let Some(c) = self.cl(id) {
+            if live.is_empty() {
+                c.message_string(YELLOW, str_id::DZ_NO_TIMERS);
+            }
+            for t in live {
+                let (d, h, m) = t.time_remaining(now);
+                text(
+                    c,
+                    YELLOW,
+                    str_id::DZ_TIMER,
+                    &[
+                        &d.to_string(),
+                        &h.to_string(),
+                        &m.to_string(),
+                        &t.expedition,
+                    ],
+                );
+            }
+        }
+        self.dz_send_lockout_timers(id).await;
+    }
+
+    /// DynamicZone::MovePCInto: the client enters the dynamic zone's instance
+    pub fn dz_move_pc_into(&mut self, id: u16, dz_id: u32) {
+        let Some(dz) = self.dzs.get(&dz_id) else {
+            return;
+        };
+        let (zone, inst) = (dz.zone_id, dz.instance_id);
+        let (pos, mode) = if dz.has_zone_in {
+            (
+                [dz.zone_in.x, dz.zone_in.y, dz.zone_in.z, dz.zone_in.heading],
+                crate::client::ZoneMode::ZoneSolicited,
+            )
+        } else {
+            ([0.0; 4], crate::client::ZoneMode::ZoneToSafeCoords)
+        };
+        self.move_pc_mode(id, zone, inst, pos, mode);
+    }
+
+    // ---- the world's messages ----
+
+    pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
+        let (zone, inst) = self.dz_zone_ident();
+        let dz_id = d
+            .get(..4)
+            .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        match op {
+            OP_DZ_ADD_PLAYER => {
+                // ServerDzCommand_Struct {dz_id, is_char_online u8, requester[64], target[64], remove[64]}
+                if d.len() < 197 {
+                    return;
+                }
+                let n =
+                    |o: usize| String::from_utf8_lossy(&pod::cstr_u8(&d[o..o + 64])).to_string();
+                let (inviter, target, swap) = (n(5), n(69), n(133));
+                let Some(dz) = self.dzs.get(&dz_id).cloned() else {
+                    return;
+                };
+                if let Some(t) = self.entity.by_name(target.as_bytes()) {
+                    self.dz_try_add_client(t, &dz, &inviter, &swap, None).await;
+                } else if let Some(l) = self.entity.by_name(inviter.as_bytes())
+                    && let Some(c) = self.cl(l)
+                {
+                    text(c, RED, 3586, &[&target]);
+                }
+            }
+            OP_DZ_MOVE_PC => {
+                // ServerDzMovePC_Struct {dz_id, sender zone u16, instance u16, character_id}
+                if d.len() < 12 {
+                    return;
+                }
+                let char_id = u32::from_le_bytes([d[8], d[9], d[10], d[11]]);
+                if let Some(id) = self.dz_client_by_char(char_id) {
+                    self.dz_move_pc_into(id, dz_id);
+                }
+            }
+            OP_DZ_CHARACTER_LOCKOUT => {
+                // ServerDzCharacterLockout_Struct {remove u8, char_id u32, ...}
+                if d.len() < 5 {
+                    return;
+                }
+                let char_id = u32::from_le_bytes([d[1], d[2], d[3], d[4]]);
+                if let Some(id) = self.dz_client_by_char(char_id) {
+                    self.dz_send_lockout_timers(id).await;
+                }
+            }
+            _ => {
+                // the sender zone already did it
+                let sz = d
+                    .get(4..8)
+                    .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+                let si = d.get(8..10).map_or(0, |b| u16::from_le_bytes([b[0], b[1]]));
+                if sz == zone && si == inst {
+                    return;
+                }
+                self.dz_reload(dz_id).await;
+                if op == OP_DZ_LOCKOUT || op == OP_DZ_LOCKOUT_DURATION {
+                    let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+                    for id in ids {
+                        self.dz_send_lockout_timers(id).await;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dz() -> Dz {
+        Dz {
+            id: 5,
+            name: "Test Exp".into(),
+            max_players: 6,
+            leader: DzMember {
+                id: 1,
+                name: "Lead".into(),
+                status: 1,
+            },
+            members: vec![
+                DzMember {
+                    id: 1,
+                    name: "Lead".into(),
+                    status: 1,
+                },
+                DzMember {
+                    id: 2,
+                    name: "Two".into(),
+                    status: 2,
+                },
+            ],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn info_and_member_list_packets_carry_the_names() {
+        let d = dz();
+        let info = Server::dz_info_packet(Some(&d));
+        assert_eq!(
+            u32::from_le_bytes(info[8..12].try_into().unwrap()),
+            1,
+            "assigned"
+        );
+        assert!(info.windows(8).any(|w| w == b"Test Exp"));
+        let empty = Server::dz_info_packet(None);
+        assert_eq!(u32::from_le_bytes(empty[8..12].try_into().unwrap()), 0);
+        let list = Server::dz_member_list_packet(Some(&d));
+        assert_eq!(u32::from_le_bytes(list[4..8].try_into().unwrap()), 2);
+        assert_eq!(list.len(), 8 + 2 * 65);
+        assert_eq!(list[8 + 64], 1);
+        assert_eq!(list[8 + 65 + 64], 2);
+        assert_eq!(Server::dz_member_list_packet(None).len(), 8);
+    }
+
+    #[test]
+    fn lockout_timers_skip_expired_and_add_the_rounding_minute() {
+        let now = 1000;
+        let live = DzLockout {
+            expedition: "Exp".into(),
+            event: "Boss".into(),
+            expire_time: now + 300,
+            ..Default::default()
+        };
+        let replay = DzLockout {
+            event: crate::dz_db::REPLAY_TIMER.into(),
+            expire_time: now + 10,
+            ..live.clone()
+        };
+        let dead = DzLockout {
+            expire_time: now - 1,
+            ..live.clone()
+        };
+        let p = Server::dz_lockout_timers_packet(&[live, replay, dead], now);
+        assert_eq!(u32::from_le_bytes(p[4..8].try_into().unwrap()), 2);
+        let first = &p[8..8 + 392];
+        assert_eq!(u32::from_le_bytes(first[128..132].try_into().unwrap()), 360);
+        assert_eq!(
+            i32::from_le_bytes(first[132..136].try_into().unwrap()),
+            1,
+            "event"
+        );
+        let second = &p[8 + 392..8 + 784];
+        assert_eq!(
+            i32::from_le_bytes(second[132..136].try_into().unwrap()),
+            0,
+            "replay"
+        );
+    }
+}

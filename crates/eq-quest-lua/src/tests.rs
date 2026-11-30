@@ -39,6 +39,7 @@ struct Fake {
     mobs: RefCell<std::collections::HashMap<u32, MobInfo>>,
     actions: RefCell<Vec<HostAction>>,
     instance_log: RefCell<Vec<String>>,
+    exp_log: RefCell<Vec<String>>,
 }
 
 impl Fake {
@@ -172,6 +173,30 @@ impl QuestHost for Fake {
     }
     fn log_quest_error(&self, msg: &str) {
         self.log.borrow_mut().push(msg.to_string());
+    }
+    fn expedition_call(&self, c: crate::ExpCall) -> crate::ExpReply {
+        use crate::ExpCall::*;
+        self.exp_log.borrow_mut().push(format!("{c:?}"));
+        match c {
+            Create { .. } => crate::ExpReply { id: 9, info: None },
+            Info(9) => crate::ExpReply {
+                id: 9,
+                info: Some(crate::DzInfo {
+                    name: "Test Exp".into(),
+                    leader: "Tester".into(),
+                    zone_id: 77,
+                    instance_id: 3,
+                    members: vec!["Tester".into(), "Other".into()],
+                    lockouts: vec!["Boss".into()],
+                    seconds_remaining: 120,
+                    ..Default::default()
+                }),
+            },
+            ByCharacter(555) | ByZoneInstance { .. } | Exists(9) => {
+                crate::ExpReply { id: 9, info: None }
+            }
+            _ => crate::ExpReply::default(),
+        }
     }
     fn instance_call(&self, c: crate::InstanceCall) -> u32 {
         use crate::InstanceCall::*;
@@ -1180,4 +1205,68 @@ end"#,
     );
     // the id and flags come back as the host answered
     assert_eq!(host.calls(), vec!["say 7 41 41 true None"]);
+}
+
+#[test]
+fn expedition_objects_read_the_host_and_queue_changes() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local exp = eq.create_expedition("testzone", 0, 3600, "Test Exp", 1, 6)
+  e.self:Say(exp:GetName() .. " " .. exp:GetLeaderName() .. " " .. exp:GetMemberCount() .. " " ..
+    exp:GetInstanceID() .. " " .. tostring(exp:HasLockout("Boss")) .. " " .. tostring(exp:HasLockout("x")) ..
+    " " .. exp:GetSecondsRemaining())
+  exp:AddLockout("Boss2", 60)
+  exp:SetCompass("testzone", 1, 2, 3)
+  exp:SetLocked(true)
+  exp:RemoveAllMembers()
+  local again = eq.get_expedition_by_char_id(555)
+  e.self:Say(tostring(again:GetID()) .. " " .. tostring(eq.get_expedition_by_char_id(1) == nil))
+  e.other:MovePCDynamicZone("testzone")
+end"#,
+    );
+    host.mobs
+        .borrow_mut()
+        .get_mut(&CLIENT)
+        .unwrap()
+        .character_id = 555;
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls(),
+        vec![
+            "say 7 Test Exp Tester 2 3 true false 120 None",
+            "say 7 9 true None"
+        ]
+    );
+    use crate::DzOpKind::*;
+    let acts = host.actions();
+    assert!(acts.contains(&HostAction::DzOp {
+        dz_id: 9,
+        op: AddLockout {
+            event: "Boss2".into(),
+            seconds: 60
+        }
+    }));
+    assert!(acts.contains(&HostAction::DzOp {
+        dz_id: 9,
+        op: SetCompass {
+            zone: "testzone".into(),
+            x: 1.0,
+            y: 2.0,
+            z: 3.0
+        }
+    }));
+    assert!(acts.contains(&HostAction::DzOp {
+        dz_id: 9,
+        op: SetLocked(true)
+    }));
+    assert!(acts.contains(&HostAction::DzOp {
+        dz_id: 9,
+        op: RemoveAllMembers
+    }));
+    assert!(acts.contains(&HostAction::MovePcDynamicZone {
+        client: CLIENT,
+        zone: "testzone".into()
+    }));
+    assert!(host.exp_log.borrow()[0].starts_with("Create { requester: 3, character_id: 555"));
 }

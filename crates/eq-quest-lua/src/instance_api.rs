@@ -78,6 +78,11 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
                 duration: arg(1) as u32,
             },
         );
+        // the zone running the instance restarts its timer (ServerOP_InstanceUpdateTime)
+        inn.host.act(crate::host::HostAction::InstanceUpdateTime {
+            instance_id: arg(0) as u32,
+            seconds: arg(1) as u32,
+        });
         Ok(())
     });
     def!("get_instance_id", |inn, a, arg| {

@@ -306,6 +306,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    crate::expedition_api::add_client_methods(m);
     m.add_method(
         "MovePCInstance",
         |_, e, (zone_id, instance_id, x, y, z, h): (u32, u32, f32, f32, f32, f32)| {
@@ -521,6 +522,7 @@ fn seconds(s: &str) -> u64 {
 /// The `eq.*` functions of lua_general.cpp this slice binds.
 pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Result<()> {
     crate::instance_api::install(lua, eq, me.clone())?;
+    crate::expedition_api::install(lua, eq, me.clone())?;
     let inner = move || -> mlua::Result<Rc<Inner>> {
         me.upgrade()
             .ok_or_else(|| mlua::Error::runtime("quest engine is gone"))

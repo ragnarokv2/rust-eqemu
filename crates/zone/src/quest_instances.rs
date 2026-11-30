@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use eq_quest_lua::InstanceCall;
+use eq_quest_lua::{DzInfo, ExpCall, ExpReply, HostAction, InstanceCall};
 use mysql_async::prelude::Queryable;
 
 use crate::db::Db;
@@ -36,6 +36,27 @@ impl InstanceBackend {
             slot,
             rt: RefCell::new(None),
         }
+    }
+
+    /// The expedition calls (create validates and writes at once); the zone follows up with the actions.
+    pub fn expedition(&self, c: ExpCall) -> (ExpReply, Vec<HostAction>) {
+        let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(cfg) = guard.as_ref() else {
+            return (ExpReply::default(), vec![]);
+        };
+        let mut rt = self.rt.borrow_mut();
+        if rt.is_none() {
+            let Ok(r) = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            else {
+                return (ExpReply::default(), vec![]);
+            };
+            let db = r.block_on(async { cfg.db.detached() });
+            *rt = Some((r, db));
+        }
+        let (r, db) = rt.as_ref().unwrap();
+        r.block_on(run_expedition(db, cfg, c))
     }
 
     pub fn call(&self, c: InstanceCall) -> u32 {
@@ -158,5 +179,156 @@ async fn run(db: &Db, cfg: &InstanceCfg, c: InstanceCall) -> u32 {
             db.check_instance_by_char_id(instance as u16, character)
                 .await,
         ),
+    }
+}
+
+fn dz_info(d: &crate::dz_db::Dz) -> DzInfo {
+    let now = crate::instances::unix_now() as i64;
+    DzInfo {
+        name: d.name.clone(),
+        leader: d.leader.name.clone(),
+        zone_id: d.zone_id,
+        instance_id: d.instance_id,
+        version: d.version,
+        min_players: d.min_players,
+        max_players: d.max_players,
+        seconds_remaining: d.seconds_remaining(now),
+        locked: d.locked,
+        members: d.members.iter().map(|m| m.name.clone()).collect(),
+        lockouts: d
+            .lockouts
+            .iter()
+            .filter(|l| !l.is_expired(now))
+            .map(|l| l.event.clone())
+            .collect(),
+    }
+}
+
+async fn run_expedition(db: &Db, cfg: &InstanceCfg, c: ExpCall) -> (ExpReply, Vec<HostAction>) {
+    use crate::dz_db::{DZ_TYPE_EXPEDITION, Dz, DzMember, RequestMessage, status, str_id};
+    let none = (ExpReply::default(), vec![]);
+    match c {
+        ExpCall::Create {
+            requester: _,
+            character_id,
+            character_name,
+            gm,
+            zone,
+            version,
+            duration,
+            name,
+            min_players,
+            max_players,
+        } => {
+            let zone_id = zone
+                .parse::<u32>()
+                .ok()
+                .or_else(|| cfg.zones.get(&zone.to_lowercase()).copied())
+                .unwrap_or(0);
+            if zone_id == 0 || character_id == 0 {
+                return none;
+            }
+            let mut dz = Dz {
+                kind: DZ_TYPE_EXPEDITION,
+                name,
+                min_players,
+                max_players,
+                zone_id,
+                version: version.max(0) as u32,
+                duration,
+                ..Default::default()
+            };
+            let now = crate::instances::unix_now() as i64;
+            let req = db
+                .dz_request(&dz, character_id, &character_name, gm, now)
+                .await;
+            let mut actions = vec![];
+            let mut msgs: Vec<(u32, Vec<String>)> = req
+                .messages
+                .iter()
+                .map(|m| match m {
+                    RequestMessage::Str(id, a) => (*id, a.clone()),
+                    RequestMessage::Text(t) => (0, vec![t.clone()]),
+                })
+                .collect();
+            if !req.allowed {
+                actions.push(HostAction::DzMessages {
+                    character_id: req.leader_id,
+                    messages: msgs,
+                });
+                return (ExpReply::default(), actions);
+            }
+            dz.leader = DzMember {
+                id: req.leader_id,
+                name: req.leader_name.clone(),
+                status: status::ONLINE,
+            };
+            let id = db.dz_create(&mut dz, &cfg.rules).await;
+            if id == 0 {
+                msgs.push((str_id::DZ_PREVENT_ENTERING, vec![]));
+                actions.push(HostAction::DzMessages {
+                    character_id: req.leader_id,
+                    messages: msgs,
+                });
+                return (ExpReply::default(), actions);
+            }
+            for m in &req.members {
+                db.dz_add_member(&dz, m.id).await;
+            }
+            let lockouts: Vec<_> = req
+                .lockouts
+                .iter()
+                .map(|l| crate::dz_db::DzLockout {
+                    expedition: dz.name.clone(),
+                    ..l.clone()
+                })
+                .collect();
+            db.dz_save_lockouts(id, &lockouts).await;
+            msgs.push((str_id::DZ_AVAILABLE, vec![dz.name.clone()]));
+            actions.push(HostAction::DzMessages {
+                character_id: req.leader_id,
+                messages: msgs,
+            });
+            actions.push(HostAction::DzCreated { dz_id: id });
+            (ExpReply { id, info: None }, actions)
+        }
+        ExpCall::Info(id) => match db.dz_load(id).await {
+            Some(d) => (
+                ExpReply {
+                    id,
+                    info: Some(dz_info(&d)),
+                },
+                vec![],
+            ),
+            None => none,
+        },
+        ExpCall::Exists(id) => (
+            ExpReply {
+                id: u32::from(db.dz_load(id).await.is_some()) * id,
+                info: None,
+            },
+            vec![],
+        ),
+        ExpCall::ByCharacter(cid) => {
+            let id = db
+                .dz_load_all()
+                .await
+                .into_iter()
+                .find(|d| d.kind == DZ_TYPE_EXPEDITION && d.has_member(cid))
+                .map_or(0, |d| d.id);
+            (ExpReply { id, info: None }, vec![])
+        }
+        ExpCall::ByZoneInstance { zone, instance } => {
+            let id = if instance == 0 {
+                0
+            } else {
+                db.dz_load_all()
+                    .await
+                    .into_iter()
+                    .find(|d| d.zone_id == zone && d.instance_id == instance)
+                    .map_or(0, |d| d.id)
+            };
+            (ExpReply { id, info: None }, vec![])
+        }
     }
 }

@@ -1,0 +1,269 @@
+//! lua_expedition.cpp: `eq.create_expedition`, `Client:CreateExpedition`, `eq.get_expedition*`,
+//! `Client:GetExpedition` and the `Expedition` object. The database work (a new expedition is
+//! validated and written at once, the script uses the object on the next line) is the host's
+//! (`QuestHost::expedition_call`); what changes the zone is queued as `HostAction::DzOp`.
+
+use std::rc::{Rc, Weak};
+
+use mlua::{Lua, UserData, UserDataMethods, Value, Variadic};
+
+use crate::Inner;
+use crate::bindings::Ent;
+use crate::host::{DzOpKind, EntKind, ExpCall, HostAction, QuestHost};
+
+/// Lua's `Expedition`
+pub(crate) struct Expedition {
+    host: Rc<dyn QuestHost>,
+    id: u32,
+}
+
+fn num(v: &Value) -> f64 {
+    match v {
+        Value::Integer(i) => *i as f64,
+        Value::Number(n) => *n,
+        Value::String(s) => s
+            .to_str()
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0.0),
+        _ => 0.0,
+    }
+}
+
+fn string(v: Option<&Value>) -> String {
+    match v {
+        Some(Value::String(s)) => s.to_str().map(|s| s.to_string()).unwrap_or_default(),
+        Some(v) => num(v).to_string(),
+        None => String::new(),
+    }
+}
+
+/// null object (nil) or the expedition object
+fn object(lua: &Lua, host: &Rc<dyn QuestHost>, id: u32) -> mlua::Result<Value> {
+    if id == 0 {
+        return Ok(Value::Nil);
+    }
+    Ok(Value::UserData(lua.create_userdata(Expedition {
+        host: host.clone(),
+        id,
+    })?))
+}
+
+impl Expedition {
+    fn info(&self) -> crate::host::DzInfo {
+        self.host
+            .expedition_call(ExpCall::Info(self.id))
+            .info
+            .unwrap_or_default()
+    }
+    fn op(&self, op: DzOpKind) {
+        self.host.act(HostAction::DzOp { dz_id: self.id, op });
+    }
+}
+
+impl UserData for Expedition {
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_method("GetID", |_, e, _: ()| Ok(e.id));
+        m.add_method("GetDynamicZoneID", |_, e, _: ()| Ok(e.id));
+        m.add_method("GetName", |_, e, _: ()| Ok(e.info().name));
+        m.add_method("GetLeaderName", |_, e, _: ()| Ok(e.info().leader));
+        m.add_method("GetZoneID", |_, e, _: ()| Ok(e.info().zone_id));
+        m.add_method("GetInstanceID", |_, e, _: ()| Ok(e.info().instance_id));
+        m.add_method("GetZoneVersion", |_, e, _: ()| Ok(e.info().version));
+        m.add_method("GetMemberCount", |_, e, _: ()| {
+            Ok(e.info().members.len() as u32)
+        });
+        m.add_method("GetMinPlayers", |_, e, _: ()| Ok(e.info().min_players));
+        m.add_method("GetMaxPlayers", |_, e, _: ()| Ok(e.info().max_players));
+        m.add_method("GetSecondsRemaining", |_, e, _: ()| {
+            Ok(e.info().seconds_remaining)
+        });
+        m.add_method("IsLocked", |_, e, _: ()| Ok(e.info().locked));
+        m.add_method("HasMember", |_, e, name: String| {
+            Ok(e.info()
+                .members
+                .iter()
+                .any(|m| m.eq_ignore_ascii_case(&name)))
+        });
+        m.add_method("GetMembers", |lua, e, _: ()| {
+            let t = lua.create_table()?;
+            for (i, n) in e.info().members.into_iter().enumerate() {
+                t.set(i + 1, n)?;
+            }
+            Ok(t)
+        });
+        m.add_method("HasLockout", |_, e, event: String| {
+            Ok(e.info().lockouts.contains(&event))
+        });
+        m.add_method("HasReplayLockout", |_, e, _: ()| {
+            Ok(e.info().lockouts.iter().any(|l| l == "Replay Timer"))
+        });
+        m.add_method("AddLockout", |_, e, (event, seconds): (String, u32)| {
+            e.op(DzOpKind::AddLockout { event, seconds });
+            Ok(())
+        });
+        m.add_method("AddReplayLockout", |_, e, seconds: u32| {
+            e.op(DzOpKind::AddLockout {
+                event: "Replay Timer".into(),
+                seconds,
+            });
+            Ok(())
+        });
+        m.add_method("SetLocked", |_, e, v: Variadic<Value>| {
+            let locked = !matches!(v.first(), Some(Value::Boolean(false)) | Some(Value::Nil));
+            e.op(DzOpKind::SetLocked(locked));
+            Ok(())
+        });
+        m.add_method("SetReplayLockoutOnMemberJoin", |_, e, on: bool| {
+            e.op(DzOpKind::SetReplayOnJoin(on));
+            Ok(())
+        });
+        m.add_method("SetCompass", |_, e, a: Variadic<Value>| {
+            // (zone, x, y, z) with a zone id or short name
+            e.op(DzOpKind::SetCompass {
+                zone: string(a.first()),
+                x: a.get(1).map_or(0.0, num) as f32,
+                y: a.get(2).map_or(0.0, num) as f32,
+                z: a.get(3).map_or(0.0, num) as f32,
+            });
+            Ok(())
+        });
+        m.add_method("SetSafeReturn", |_, e, a: Variadic<Value>| {
+            e.op(DzOpKind::SetSafeReturn {
+                zone: string(a.first()),
+                x: a.get(1).map_or(0.0, num) as f32,
+                y: a.get(2).map_or(0.0, num) as f32,
+                z: a.get(3).map_or(0.0, num) as f32,
+                heading: a.get(4).map_or(0.0, num) as f32,
+            });
+            Ok(())
+        });
+        m.add_method("SetZoneInLocation", |_, e, a: Variadic<Value>| {
+            e.op(DzOpKind::SetZoneIn {
+                x: a.first().map_or(0.0, num) as f32,
+                y: a.get(1).map_or(0.0, num) as f32,
+                z: a.get(2).map_or(0.0, num) as f32,
+                heading: a.get(3).map_or(0.0, num) as f32,
+            });
+            Ok(())
+        });
+        m.add_method("RemoveAllMembers", |_, e, _: ()| {
+            e.op(DzOpKind::RemoveAllMembers);
+            Ok(())
+        });
+        m.add_method("SetSecondsRemaining", |_, e, seconds: u32| {
+            e.op(DzOpKind::SetDuration(seconds));
+            Ok(())
+        });
+    }
+}
+
+/// The initiator's entity: the client a script call is about
+fn initiator(inn: &Inner) -> Option<crate::host::EntRef> {
+    inn.st.borrow().running.last().and_then(|r| r.initiator)
+}
+
+fn create(lua: &Lua, host: &Rc<dyn QuestHost>, client: u32, a: &[Value]) -> mlua::Result<Value> {
+    // (zone name or id, version, duration, expedition name, min players, max players)
+    let info = host.mob_info(client);
+    let id = host
+        .expedition_call(ExpCall::Create {
+            requester: client,
+            character_id: info.as_ref().map_or(0, |m| m.character_id),
+            character_name: info.as_ref().map_or_else(String::new, |m| m.name.clone()),
+            gm: info.as_ref().is_some_and(|m| m.gm),
+            zone: string(a.first()),
+            version: a.get(1).map_or(0.0, num) as i32,
+            duration: a.get(2).map_or(0.0, num) as u32,
+            name: string(a.get(3)),
+            min_players: a.get(4).map_or(0.0, num) as u32,
+            max_players: a.get(5).map_or(0.0, num) as u32,
+        })
+        .id;
+    object(lua, host, id)
+}
+
+/// `Client:CreateExpedition`, `Client:GetExpedition`, `Client:MovePCDynamicZone`
+pub(crate) fn add_client_methods<M: UserDataMethods<Ent>>(m: &mut M) {
+    m.add_method("CreateExpedition", |lua, e, a: Variadic<Value>| {
+        if e.r.kind != EntKind::Client {
+            return Ok(Value::Nil);
+        }
+        create(lua, &e.host, e.r.id, &a)
+    });
+    m.add_method("GetExpedition", |lua, e, _: ()| {
+        let cid = e.host.mob_info(e.r.id).map_or(0, |m| m.character_id);
+        let id = e.host.expedition_call(ExpCall::ByCharacter(cid)).id;
+        object(lua, &e.host, id)
+    });
+    m.add_method("MovePCDynamicZone", |_, e, a: Variadic<Value>| {
+        // (zone name or id [, zone_version, message_if_invalid])
+        e.host.act(HostAction::MovePcDynamicZone {
+            client: e.r.id,
+            zone: string(a.first()),
+        });
+        Ok(())
+    });
+}
+
+pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Result<()> {
+    let inner = move || -> mlua::Result<Rc<Inner>> {
+        me.upgrade()
+            .ok_or_else(|| mlua::Error::runtime("quest engine is gone"))
+    };
+    let i = inner.clone();
+    eq.set(
+        "create_expedition",
+        lua.create_function(move |lua, a: Variadic<Value>| {
+            let inn = i()?;
+            let Some(init) = initiator(&inn).filter(|r| r.kind == EntKind::Client) else {
+                return Ok(Value::Nil);
+            };
+            create(lua, &inn.host, init.id, &a)
+        })?,
+    )?;
+    let i = inner.clone();
+    eq.set(
+        "get_expedition",
+        lua.create_function(move |lua, _: ()| {
+            let inn = i()?;
+            let (zone, instance, _) = inn.host.zone_ids();
+            let id = inn
+                .host
+                .expedition_call(ExpCall::ByZoneInstance { zone, instance })
+                .id;
+            object(lua, &inn.host, id)
+        })?,
+    )?;
+    let i = inner.clone();
+    eq.set(
+        "get_expedition_by_char_id",
+        lua.create_function(move |lua, cid: u32| {
+            let inn = i()?;
+            let id = inn.host.expedition_call(ExpCall::ByCharacter(cid)).id;
+            object(lua, &inn.host, id)
+        })?,
+    )?;
+    let i = inner.clone();
+    eq.set(
+        "get_expedition_by_dz_id",
+        lua.create_function(move |lua, dz: u32| {
+            let inn = i()?;
+            let id = inn.host.expedition_call(ExpCall::Exists(dz)).id;
+            object(lua, &inn.host, id)
+        })?,
+    )?;
+    let i = inner.clone();
+    eq.set(
+        "get_expedition_by_zone_instance",
+        lua.create_function(move |lua, (zone, instance): (u32, u32)| {
+            let inn = i()?;
+            let id = inn
+                .host
+                .expedition_call(ExpCall::ByZoneInstance { zone, instance })
+                .id;
+            object(lua, &inn.host, id)
+        })?,
+    )?;
+    Ok(())
+}

@@ -188,18 +188,6 @@ impl Server {
             c.message(YELLOW, &msg);
         }
     }
-
-    // ---- the dynamic zone half: replaced by dz.rs ----
-
-    pub(crate) async fn dz_instance_expired(&mut self, _instance_id: u32) {}
-
-    pub(crate) fn dz_has_expedition_here(&self) -> bool {
-        false
-    }
-
-    pub(crate) fn dz_safe_return_here(&self) -> Option<(u32, f32, f32, f32, f32)> {
-        None
-    }
 }
 
 #[cfg(test)]

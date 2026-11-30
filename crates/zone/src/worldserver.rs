@@ -310,6 +310,9 @@ impl Server {
                     );
                 }
             }
+            0x0450..=0x0469 => {
+                self.defer(Deferred::Dz(op, d.to_vec()));
+            }
             OP_INSTANCE_UPDATE_TIME => {
                 // ServerInstanceUpdateTime_Struct {instance_id u16, new_duration u32}
                 if d.len() >= 6 {
@@ -475,6 +478,7 @@ pub enum Deferred {
     Spawn(u16, Vec<u8>),
     Group(u16, Vec<u8>),
     Raid(u16, Vec<u8>),
+    Dz(u16, Vec<u8>),
     Guild(u16, Vec<u8>),
 }
 
@@ -515,6 +519,7 @@ impl Server {
                 Deferred::Spawn(_, d) => self.world_spawn_event(&d).await,
                 Deferred::Group(op, d) => self.world_handle_group_message(op, &d).await,
                 Deferred::Raid(op, d) => self.world_handle_raid_message(op, &d).await,
+                Deferred::Dz(op, d) => self.world_handle_dz_message(op, &d).await,
                 Deferred::Guild(op, d) => self.world_handle_guild_message(op, &d).await,
             }
         }

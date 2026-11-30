@@ -45,6 +45,8 @@ pub struct Model {
     pub texts: Vec<String>,
     /// the extended target slots the zone sent: (spawn id, name), 0 = empty
     pub xtargets: Vec<(u32, String)>,
+    /// the raid we are in: member name -> raid group (0xFFFFFFFF = ungrouped)
+    pub raid: BTreeMap<String, u32>,
     pub zone_short: String,
     pub zone_long: String,
     pub zone_points: Vec<ZonePoint>,
@@ -137,6 +139,10 @@ pub enum Event {
         invitee: String,
     },
     GroupFollow,
+    /// somebody invited us to a raid
+    RaidInvite {
+        inviter: String,
+    },
     GroupAcknowledge,
     GroupUpdateB,
     GroupDisband,
@@ -258,6 +264,21 @@ impl Model {
                         if let Some(s) = self.xtargets.get_mut(slot as usize) {
                             *s = (id, name);
                         }
+                    }
+                }
+            }
+            ops::OP_RaidUpdate => {
+                if let Some((action, player, leader, param)) = wire::raid_update(d) {
+                    match action {
+                        0 => {
+                            self.raid.insert(player, param);
+                        }
+                        1 => {
+                            self.raid.remove(&player);
+                        }
+                        5 => self.raid.clear(),
+                        20 => ev.push(Event::RaidInvite { inviter: leader }),
+                        _ => {}
                     }
                 }
             }

@@ -100,6 +100,7 @@ pub mod strings;
 #[rustfmt::skip]
 #[allow(clippy::all)]
 pub mod structs;
+pub mod raids;
 pub mod task_manager;
 pub mod tasks;
 pub mod timer;
@@ -211,6 +212,7 @@ pub struct Server {
     pub npcs: zone_npcs::NpcList,
     pub merchants: merchant::Merchants,
     pub groups: groups::GroupManager,
+    pub raids: raids::RaidManager,
     pub guilds: guilds::GuildManager,
     pub combat_data: combat_data::CombatData,
     /// the extra attack options of the special attack running now (special_attacks.rs)
@@ -269,6 +271,7 @@ impl Server {
             npcs: zone_npcs::NpcList::default(),
             merchants: merchant::Merchants::default(),
             groups: groups::GroupManager::default(),
+            raids: raids::RaidManager::default(),
             guilds: guilds::GuildManager::default(),
             combat_data: combat_data::CombatData::default(),
             attack_ctx: special_attacks::AttackCtx::default(),

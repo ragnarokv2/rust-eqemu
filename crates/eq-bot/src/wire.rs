@@ -643,6 +643,26 @@ pub fn group_follow(inviter: &str, invitee: &str) -> Vec<u8> {
     eq_rof2::pod::bytes(&gf).to_vec()
 }
 
+/// OP_RaidInvite (RoF2 RaidGeneral_Struct): the raid commands the client sends
+pub fn raid_general(action: u32, player: &str, leader: &str, parameter: u32) -> Vec<u8> {
+    let mut g: eq_rof2::structs::rof2::RaidGeneral_Struct = eq_rof2::pod::zeroed();
+    g.action = action;
+    str_to_i8_slice(&mut g.player_name, player);
+    str_to_i8_slice(&mut g.leader_name, leader);
+    g.parameter = parameter;
+    eq_rof2::pod::bytes(&g).to_vec()
+}
+
+/// OP_RaidUpdate (server -> client): (action, player name, leader name, parameter)
+pub fn raid_update(d: &[u8]) -> Option<(u32, String, String, u32)> {
+    Some((
+        u32_at(d, 0)?,
+        cstr_fixed(d.get(4..68)?),
+        cstr_fixed(d.get(72..136)?),
+        u32_at(d, 136)?,
+    ))
+}
+
 pub fn group_disband(name: &str) -> Vec<u8> {
     let mut gd: eq_rof2::structs::rof2::GroupGeneric_Struct = eq_rof2::pod::zeroed();
     str_to_i8_slice(&mut gd.name1, name);

@@ -320,6 +320,10 @@ impl Server {
                     crate::corpse::CorpseLoot::from_npc(&mut n, &self.rules, &times);
                 if let Some(k) = killer {
                     loot.allow_player_loot(0, k.character_id);
+                    let kname = String::from_utf8_lossy(&k.name).to_string();
+                    for (slot, cid) in self.raid_corpse_looters(&kname).into_iter().enumerate() {
+                        loot.allow_player_loot(slot + 1, cid);
+                    }
                 }
                 self.entity.corpses.insert(
                     target,
@@ -373,6 +377,12 @@ impl Server {
             return;
         };
         let cname = String::from_utf8_lossy(&c.name).to_string();
+        if let Some(rid) = self.raids.by_member(&cname).map(|r| r.id) {
+            let raw =
+                Vanilla.experience_for_kill(Some(&npc_mob(n, &self.combat_data, &self.rules)));
+            self.split_raid_exp(rid, n, raw).await;
+            return;
+        }
         let group_id = self.groups.get_group_by_client_name(&cname).map(|g| g.id);
         if let Some(gid) = group_id {
             let raw =

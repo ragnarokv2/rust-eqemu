@@ -257,8 +257,15 @@ impl Server {
                     }
                 }
             }
-            CHAN_GROUP => self.send_group_chat(id, &message),
-            CHAN_RAID => {} // raids are not ported
+            CHAN_GROUP => {
+                let name = self.name_of(id);
+                if self.raid_id_of(&name).is_some() {
+                    self.send_raid_chat(id, true, language, lang_skill, &message);
+                } else {
+                    self.send_group_chat(id, &message);
+                }
+            }
+            CHAN_RAID => self.send_raid_chat(id, false, language, lang_skill, &message),
             CHAN_SHOUT => self.entity_channel_message(id, chan, language, lang_skill, &message),
             CHAN_AUCTION | CHAN_OOC => {
                 let wide = if chan == CHAN_AUCTION {

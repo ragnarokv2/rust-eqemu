@@ -221,6 +221,7 @@ impl Server {
             OP_ShopEnd => self.handle_shop_end(id, d),
             OP_ShopPlayerBuy => self.handle_shop_player_buy(id, d).await,
             OP_ShopPlayerSell => self.handle_shop_player_sell(id, d).await,
+            OP_RaidInvite => self.handle_raid_command(id, d).await,
             OP_GroupInvite | OP_GroupInvite2 => self.handle_group_invite(id, op, d).await,
             OP_GroupFollow | OP_GroupFollow2 => self.handle_group_follow(id, d).await,
             OP_GroupCancelInvite => self.handle_group_cancel_invite(id, d).await,
@@ -832,6 +833,7 @@ impl Server {
             }
         }
         self.client_connect_group(id).await;
+        self.client_connect_raid(id).await;
         self.send_pet_buff_window_to(id);
         self.send_guild_zone_in_packets(id).await;
         // raids, buffs, zone appearances, nimbus/illusion effects, wear change: not ported

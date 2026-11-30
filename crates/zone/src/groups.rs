@@ -443,6 +443,7 @@ impl Server {
     }
 
     pub fn send_group_hp_update(&mut self, source_id: u16, cur_hp: u32, max_hp: i32) {
+        self.send_raid_hp_update(source_id, cur_hp, max_hp);
         let source_name = self.name_of(source_id);
         if let Some(gid) = self
             .groups

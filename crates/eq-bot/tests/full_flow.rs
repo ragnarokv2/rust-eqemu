@@ -187,6 +187,17 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
             .await
             .unwrap();
     }
+    // the raid kill below is checked on the upstream raid experience rules (the real server may tune them)
+    for (rule, v) in [
+        ("Character:FinalRaidExpMultiplier", "1.0"),
+        ("Character:RaidExpMultiplier", "0.2"),
+    ] {
+        c.query_drop(format!(
+            "REPLACE INTO {prefix}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, '{rule}', '{v}')"
+        ))
+        .await
+        .unwrap();
+    }
     // the zone boots with combat on (the cast below is a detrimental spell)
     c.query_drop(format!("UPDATE {prefix}zone SET cancombat = 1"))
         .await
@@ -279,7 +290,7 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
 
     // no NPC of the zone ignores aggro (the cast below makes its target hate the caster)
     c.query_drop(format!(
-        "UPDATE {prefix}npc_types SET special_abilities = ''"
+        "UPDATE {prefix}npc_types SET special_abilities = '', hp = 3, level = 18, \n         merchant_id = 0, class = IF(class IN (40, 41, 61, 62), 1, class)"
     ))
     .await
     .unwrap();
@@ -790,6 +801,169 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
         }
         let _ = (me, &mut ev);
         assert!(bad.is_empty(), "songs interrupted or not begun: {bad:?}");
+    }
+
+    // ---- a raid: four level 20 wizards, two groups of two, join into one raid
+    {
+        let names = ["Raidbota", "Raidbotb", "Raidbotc", "Raidbotd"];
+        let mut cfg = Config::new(world_udp);
+        cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
+        cfg.timeout = Duration::from_secs(20);
+        for (i, n) in names.iter().enumerate() {
+            let mut maker = Bot::connect(cfg.clone()).await.expect("connect");
+            let user = format!("raiduser{i}");
+            maker.login(&user, "raidpass").await.expect("login");
+            maker
+                .create_character(&CharSpec {
+                    name: (*n).into(),
+                    race: { combo.Race },
+                    class: { combo.Class },
+                    deity: { combo.Deity },
+                    start_zone: zid,
+                    gender: 0,
+                    stats: [b[0], b[1], b[2], b[3], b[4], b[5], b[6]],
+                })
+                .await
+                .expect("create a raider");
+            drop(maker);
+            c.query_drop(format!(
+                "UPDATE {prefix}character_data SET class = 12, level = 20, mana = 200, exp = 0 WHERE name = '{n}'"
+            ))
+            .await
+            .unwrap();
+            let cid: u32 = c
+                .query_first(format!(
+                    "SELECT id FROM {prefix}character_data WHERE name = '{n}'"
+                ))
+                .await
+                .unwrap()
+                .unwrap();
+            for t in ["character_spells", "character_memmed_spells"] {
+                c.query_drop(format!(
+                    "INSERT INTO {prefix}{t} (id, slot_id, spell_id) VALUES ({cid}, 0, {sid})"
+                ))
+                .await
+                .unwrap();
+            }
+        }
+        let mut bots = vec![];
+        for (i, n) in names.iter().enumerate() {
+            let mut bot = Bot::connect(cfg.clone()).await.expect("connect");
+            bot.login(&format!("raiduser{i}"), "raidpass")
+                .await
+                .expect("login");
+            bot.enter_world(n).await.expect("enter world");
+            bot.wait_until(
+                |m| m.spawns.values().any(|s| s.info.is_npc),
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("NPC spawns");
+            bots.push(bot);
+        }
+        let mut evs: Vec<_> = bots.iter().map(|b| b.events()).collect();
+
+        // two groups: a+b, c+d
+        for (lead, member) in [(0usize, 1usize), (2, 3)] {
+            bots[lead].group_invite(names[member]);
+            evs[member]
+                .wait_for(
+                    |e| matches!(e, Event::GroupInvite { .. }),
+                    Duration::from_secs(5),
+                )
+                .await
+                .expect("group invite");
+            bots[member].group_accept(names[lead]);
+            evs[lead]
+                .wait_for(|e| matches!(e, Event::GroupFollow), Duration::from_secs(5))
+                .await
+                .expect("group joined");
+        }
+        // the first leader invites the other group's leader to the raid
+        bots[0].raid_invite(names[2]);
+        evs[2]
+            .wait_for(
+                |e| matches!(e, Event::RaidInvite { inviter } if inviter == names[0]),
+                Duration::from_secs(5),
+            )
+            .await
+            .expect("raid invite");
+        bots[2].raid_accept(names[0]);
+        for bot in &bots {
+            bot.wait_until(|m| m.raid.len() == 4, Duration::from_secs(10))
+                .await
+                .expect("every bot sees all four raid members");
+        }
+        let groups_of = |bot: &Bot| bot.with_model(|m| m.raid.clone());
+        let g = groups_of(&bots[3]);
+        assert_eq!(g[names[0]], g[names[1]], "a and b share a raid group");
+        assert_eq!(g[names[2]], g[names[3]], "c and d share a raid group");
+        assert_ne!(g[names[0]], g[names[2]], "two raid groups");
+
+        // /rs reaches the others
+        let mut evs: Vec<_> = bots.iter().map(|b| b.events()).collect();
+        bots[1].raid_say("raid hello");
+        for i in [0usize, 2, 3] {
+            evs[i]
+                .wait_for(
+                    |e| matches!(e, Event::Chat(c) if c.text == "raid hello" && c.channel == 15),
+                    Duration::from_secs(5),
+                )
+                .await
+                .unwrap_or_else(|_| panic!("{} heard the raid say", names[i]));
+        }
+
+        // d hits an NPC: the hater shows in everybody's extended targets and the kill pays the raid
+        let npc = bots[3]
+            .with_model(|m| {
+                let (x, y, z) = (m.me.x, m.me.y, m.me.z);
+                let d = |s: &&eq_bot::model::Spawn| {
+                    (s.info.x - x).powi(2) + (s.info.y - y).powi(2) + (s.info.z - z).powi(2)
+                };
+                m.spawns
+                    .values()
+                    .filter(|s| s.info.is_npc)
+                    .min_by(|a, b| d(a).total_cmp(&d(b)))
+                    .map(|s| s.info.id)
+            })
+            .unwrap() as u16;
+        bots[3].target_id(npc);
+        bots[3]
+            .wait_until(|m| m.target == Some(npc), Duration::from_secs(5))
+            .await
+            .expect("target");
+        let exp = |n: &'static str| {
+            let q = format!("SELECT exp FROM {prefix}character_data WHERE name = '{n}'");
+            let pool = pool.clone();
+            async move {
+                let mut c = pool.get_conn().await.unwrap();
+                c.query_first::<u64, _>(q).await.unwrap().unwrap_or(0)
+            }
+        };
+        let mut seen_hater = false;
+        let mut paid = false;
+        for _ in 0..20 {
+            bots[3].cast_spell(sid, u32::from(npc), 0);
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            if !seen_hater {
+                seen_hater =
+                    bots[0].with_model(|m| m.xtargets.iter().any(|(id, _)| *id == u32::from(npc)));
+            }
+            // the zone saves a client's experience when the kill pays it
+            let mut all = true;
+            for n in names {
+                all &= exp(n).await > 0;
+            }
+            if all {
+                paid = true;
+                break;
+            }
+        }
+        assert!(
+            seen_hater,
+            "the hater of a raid member shows in another member's extended targets"
+        );
+        assert!(paid, "the kill's experience was split over the whole raid");
     }
 
     world_task.abort();

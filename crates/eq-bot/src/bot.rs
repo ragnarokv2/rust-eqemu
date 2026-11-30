@@ -576,6 +576,34 @@ impl Bot {
     pub fn combine(&self, container_slot: i16) {
         self.send_raw(ops::OP_TradeSkillCombine, wire::combine(container_slot));
     }
+    /// Invite a player to the raid (OP_RaidInvite, RaidCommandInvite).
+    pub fn raid_invite(&self, target_name: &str) {
+        let my_name = self.with_model(|m| m.me.name.clone());
+        self.send_raw(
+            ops::OP_RaidInvite,
+            wire::raid_general(3, target_name, &my_name, 0),
+        );
+    }
+    /// Accept a raid invite (RaidCommandAcceptInvite).
+    pub fn raid_accept(&self, inviter_name: &str) {
+        let my_name = self.with_model(|m| m.me.name.clone());
+        self.send_raw(
+            ops::OP_RaidInvite,
+            wire::raid_general(1, inviter_name, &my_name, 0),
+        );
+    }
+    /// Move a raid member to a raid group, 0xFFFFFFFF = ungrouped (RaidCommandMoveGroup).
+    pub fn raid_move(&self, member: &str, group: u32) {
+        let my_name = self.with_model(|m| m.me.name.clone());
+        self.send_raw(
+            ops::OP_RaidInvite,
+            wire::raid_general(6, &my_name, member, group),
+        );
+    }
+    /// Raid chat (/rs).
+    pub fn raid_say(&self, text: &str) {
+        self.cmd(Cmd::Chat(15, String::new(), text.into()));
+    }
     /// Total incoming packets decoded into the model.
     pub fn packets_seen(&self) -> u64 {
         self.with_model(|m| m.packets_seen)

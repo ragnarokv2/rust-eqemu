@@ -897,7 +897,7 @@ RoF2 client and an unowned NPC, and solo kill credit.
 | `hate_list.cpp` — `AddEntToHateList`, `RemoveEntFromHateList`, `GetHateTop`, `GetDamageTopOnHateList`, `attack.cpp` — `AddToHateList` | ID-based entries, initial and per-swing hate, HP-capped damage credit, client-only smart hate modifiers, and stale-target cleanup. Group/raid credit (hate expiry and out-of-range pruning are in the second slice), frenzy, hate modifiers from bonuses, tunnel vision, improved taunt and special target preferences are deferred. |
 | `mob_ai.cpp` — `Mob::AI_Process` engaged branch, `npc.cpp` — `NPC::Process`, `mob.cpp` — `SendHPUpdate` | NPC selects a client from hate, stops and turns in reach, or chases through the movement manager. Retaliation reports absolute HP to the client and percentage HP to targeters. The slice sends updates after damage. The full HP timer cadence and recipient list are deferred. Flee, regeneration and spell AI are deferred (summon, leash, tether, enrage, flurry and rampage are in the second slice). |
 | `attack.cpp` — `NPC::Death`, `spawn2.cpp` — `Spawn2::DeathReset`, `corpse.cpp` — `Corpse::Corpse`, `FillSpawnStruct` | `OP_Death`, respawn record and timer, and an NPC corpse on the dead spawn's ID with the client rename workaround. The corpse appears to clients zoning in before it decays. Death releases spawn limits and clears per-client position caches through the same cleanup as despawn while retaining the corpse ID. The corpse now holds the NPC's loot and coin (see "NPC loot and corpses"); kill quests and faction changes are deferred. |
-| `exp.cpp` — `GetExperienceForKill`, `CalculateExp`, `AddEXP`, `SetEXP` | Solo kill XP uses the top damage dealer, con, zone and character experience rules, then sends `OP_ExpUpdate` and saves `character_data`. Group kill XP split (`Group::SplitExp`) divides experience across in-zone group members proportional to level with group bonuses. AA uses standard or normalized formulas, optional modern scaling, kill and unused-point limits, point conversion and `OP_AAExpUpdate`. XP is banked across level thresholds and applies `SetLevel`. Raid splits, AA advancement and gain messages/events, localized XP gain messages, and level-based and per-character zone modifiers are deferred. |
+| `exp.cpp` — `GetExperienceForKill`, `CalculateExp`, `AddEXP`, `SetEXP` | Solo kill XP uses the top damage dealer, con, zone and character experience rules, then sends `OP_ExpUpdate` and saves `character_data`. Group kill XP split (`Group::SplitExp`) divides experience across in-zone group members proportional to level with group bonuses. AA uses standard or normalized formulas, optional modern scaling, kill and unused-point limits, point conversion and `OP_AAExpUpdate`. XP is banked across level thresholds and applies `SetLevel`. AA advancement and gain messages/events, localized XP gain messages, and level-based and per-character zone modifiers are deferred. |
 | `attack.cpp` — `Client::Death`, `zoning.cpp` — `GoToDeath` | Non-hover path with logout, `OP_BecomeCorpse`, `OP_Death`, experience loss, the player corpse, bind transfer, HP/position save and hate removal; the hover window with `Character:RespawnFromHover` (see "Player death, corpses, consent, drag, resurrection"). Signed combat HP survives through -10 and death begins at -11. The dead mob uses the upstream -500 sentinel. The bind packet sends zero coordinates, while the zone saves the bind position immediately. A missing bind ends with timed disconnect. DelayDeath bonuses, player corpse persistence, hover/rez, XP loss, spell handling and item/currency loss are deferred. |
 
 Kept C++ quirks include the strict facing wrap thresholds near 0/512, the reach reduction
@@ -1329,7 +1329,7 @@ Player groups ported from upstream `zone/groups.cpp`, `zone/client_packet.cpp`, 
 - Servertalk / cross-zone: `ServerGroupIDReply_Struct`, `ServerGroupLeave_Struct`, `ServerGroupJoin_Struct`, `ServerForceGroupUpdate_Struct`, `ServerDisbandGroup_Struct`, `ServerGroupInvite_Struct`, `ServerGroupFollow_Struct`, `ServerGroupFollowAck_Struct`, `ServerGroupChannelMessage_Struct`, relayed through world servertalk to keep in-zone and out-of-zone group state synchronized.
 - Group chat: `/gsay` (`CHAN_GROUP`) delivered to all local group members and broadcast across zones via world servertalk.
 - Group combat and XP: group HP updates (`send_group_hp_update`) dispatched on client HP changes; group XP split on NPC kill (`Group::SplitExp`) calculated using con, group size, and level proportion, awarding split XP to group members in the same zone.
-- Not ported: Raid groups (out of scope), leadership AA abilities / group mentor bonuses, group dynamic zones.
+- Not ported: leadership AA abilities / group mentor bonuses, group dynamic zones.
 - Tests: `itest_groups.rs` integration test verifying two clients in a zone doing invite, accept, database persistence verification (`group_id`/`group_leaders`), `/gsay` delivery to both clients, NPC kill with split XP awarded and saved, and disband with database cleanup.
 
 ### zone guilds (`crates/zone`: guilds.rs, `crates/world`: guilds.rs) - upstream 1d9cb5c, integration-tested
@@ -1485,7 +1485,7 @@ single-target types (self, target, optional, tap, pet, pet master, targets targe
 (and the hate list type with an area), groups (members and their pets, `GroupNoPets`, range limited by `aoe_range`; the caster alone when
 ungrouped), cones (`ConeStartAngle`..`ConeStopAngle` relative to the caster's heading, wrapped) and beams (in front, `range` long, `aoe_range`
 wide). Clients and their pets are one side, other NPCs the other: detrimental spells hit the other side, beneficial ones the own side.
-`finish_client_spell` and the NPC cast use it. Not ported: raid groups, TGB, Project Illusion, body-type checks of the undead/summoned/plant/
+`finish_client_spell` and the NPC cast use it. Not ported: raid spell targets (see zone raids), TGB, Project Illusion, body-type checks of the undead/summoned/plant/
 dragon/giant types, faction checks for NPC-against-NPC areas, aura/trap exclusions, `CalcSpellPowerDistanceMod`.
 
 ### Zone spells, slice 2c: bard songs (`crates/zone`: bard.rs) - upstream 1d9cb5c, unit-tested
@@ -1570,6 +1570,21 @@ stopped hating the client or its group, close the gaps and take new haters (`Pro
 damage and healing); a mob that leaves the zone leaves every slot; a player slot follows the name when the player zones in (`RefreshClientXTargets`).
 Not ported: group tank / assist / puller / mark targets (no group roles), raid assist and mark targets, mercenary targets, a max other than 5, the auto hater
 manager shared by a group or raid (here: the hate lists are read each second), `#show xtargets`.
+
+### Zone raids (`crates/zone`: raids.rs) - upstream 1d9cb5c, unit-tested, eq-bot multi-bot scenario
+`OP_RaidInvite` (`Handle_OP_RaidCommand`): invite (an ungrouped player or a group leader), accept (a new raid with the inviter and their group, or the
+existing raid; a group joins as one raid group and the group is disbanded), disband/remove (leader and group-leader hand-over, the last member ends
+the raid), move between raid groups and the ungrouped bank, lock/unlock, loot type and looters, make leader, MOTD; `OP_RaidJoin`/`OP_RaidUpdate`
+sends (create, add, remove, disband, leader, lock, MOTD, `OP_GroupUpdate` for the raid group); `/rs` and `/gsay` while in a raid (`ServerOP_RaidSay`/
+`RaidGroupSay` through world, delivered by every zone); raid XP (`Raid::SplitExp`, the EnableRaid*EXPModifier rules); the corpse permission follows the
+raid loot type (leader only / leader and group leaders / selected looters / the entire raid, `allowed_looters`); HP of every member to the others
+(`OP_HPUpdate`); the raid's haters fill every member's extended targets. The raid is written through to `raid_members`/`raid_details`; a zone that
+hears `ServerOP_RaidAdd/Remove/Disband/LockFlag/ChangeGroup/UpdateGroup/Leader/GroupLeader/DetailsChange/MOTD` reloads it from the database
+(`Raid::LearnMembers`), and a client that zones in finds its raid there (`client_connect_raid`).
+Not ported: raid leadership AAs and group AAs, main assist / mark / puller delegation and the raid XTarget types (and so `raid_details` marked
+NPCs and the `is_marker`/`is_assister` columns), raid notes (`OP_RaidUpdate` set-note), the raid-wide money split, group mentor, bots, `ServerOP_RaidGroupAdd/
+Remove` senders (the handlers exist), raid-wide spell targets (group spells in a raid, `CastGroupSpell`, heal/balance), raid "engaged" checks for
+lockouts. The cross-zone messages are covered by reading the shared database; a two-zone eq-bot scenario is not part of the test suite.
 
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`

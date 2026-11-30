@@ -322,6 +322,9 @@ impl Server {
             | OP_SERVER_GROUP_CANCEL_INVITE => {
                 self.defer(Deferred::Group(op, d.to_vec()));
             }
+            0x0100..=0x010E | 0x0113 => {
+                self.defer(Deferred::Raid(op, d.to_vec()));
+            }
             OP_REFRESH_GUILD
             | OP_DELETE_GUILD
             | OP_GUILD_RANK_UPDATE
@@ -457,6 +460,7 @@ pub enum Deferred {
     /// ServerOP_SpawnCondition / ServerOP_SpawnEvent (they touch the database)
     Spawn(u16, Vec<u8>),
     Group(u16, Vec<u8>),
+    Raid(u16, Vec<u8>),
     Guild(u16, Vec<u8>),
 }
 
@@ -496,6 +500,7 @@ impl Server {
                 Deferred::Spawn(OP_SPAWN_CONDITION, d) => self.world_spawn_condition(&d).await,
                 Deferred::Spawn(_, d) => self.world_spawn_event(&d).await,
                 Deferred::Group(op, d) => self.world_handle_group_message(op, &d).await,
+                Deferred::Raid(op, d) => self.world_handle_raid_message(op, &d).await,
                 Deferred::Guild(op, d) => self.world_handle_guild_message(op, &d).await,
             }
         }

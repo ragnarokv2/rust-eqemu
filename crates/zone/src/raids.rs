@@ -1,0 +1,1643 @@
+#![allow(clippy::collapsible_if, clippy::manual_range_contains)]
+//! Raids (zone/raids.cpp, Handle_OP_RaidCommand, world/zone ServerOP_Raid* messages, exp.cpp
+//! Raid::SplitExp, the raid loot types of attack.cpp's corpse creation).
+//!
+//! The raid lives in `Server::raids` and is written through to `raid_members`/`raid_details`; the
+//! other zones learn about a change from a ServerOP_Raid* message and reload the raid from the
+//! database, the way `Raid::LearnMembers` does. Not ported: raid leadership AAs, main assist/mark
+//! delegation and the raid XTarget types, raid notes, bots, the raid-wide money split.
+
+use std::collections::HashMap;
+
+use eq_db_repos::escape;
+use eq_db_repos::tables::raid_details::RaidDetails;
+use eq_db_repos::tables::raid_members::RaidMembers;
+use eq_formulas::exp::con;
+use eq_formulas::{Formulas, Vanilla};
+use eq_rof2::EmuOp;
+use eq_rof2::ops::*;
+use eq_rof2::structs::emu::*;
+
+use crate::chat::CHAN_RAID;
+use crate::pod::{self, Pod, cstr, strcpy, to_vec};
+use crate::structs::emu::SpawnHPUpdate_Struct;
+use crate::worldserver::chat;
+use crate::{Server, log};
+
+pub const MAX_RAID_MEMBERS: usize = 72;
+pub const MAX_RAID_GROUPS: u32 = 12;
+pub const RAID_GROUPLESS: u32 = 0xFFFF_FFFF;
+
+// raid packet actions (common/raid.h)
+pub const RAID_ADD: u32 = 0;
+pub const RAID_REMOVE2: u32 = 1;
+pub const RAID_DISBAND: u32 = 5;
+pub const RAID_CREATE: u32 = 8;
+pub const RAID_LOCK: u32 = 17;
+pub const RAID_UNLOCK: u32 = 18;
+pub const RAID_SET_LEADER: u32 = 20; // also "invite to raid"
+pub const RAID_MAKE_LEADER: u32 = 30;
+pub const RAID_SET_MOTD: u32 = 35;
+
+// raid commands the client sends
+pub const CMD_INVITE_INTO_EXISTING: u32 = 0;
+pub const CMD_ACCEPT_INVITE: u32 = 1;
+pub const CMD_INVITE: u32 = 3;
+pub const CMD_DISBAND: u32 = 5;
+pub const CMD_MOVE_GROUP: u32 = 6;
+pub const CMD_LOCK: u32 = 8;
+pub const CMD_UNLOCK: u32 = 9;
+pub const CMD_LOOT_TYPE: u32 = 20;
+pub const CMD_ADD_LOOTER: u32 = 21;
+pub const CMD_REMOVE_LOOTER: u32 = 22;
+pub const CMD_MAKE_LEADER: u32 = 30;
+pub const CMD_LOOT_TYPE2: u32 = 32;
+pub const CMD_ADD_LOOTER2: u32 = 33;
+pub const CMD_REMOVE_LOOTER2: u32 = 34;
+pub const CMD_SET_MOTD: u32 = 35;
+
+// RaidLootType
+pub const LOOT_LEADER_ONLY: u32 = 1;
+pub const LOOT_LEADER_AND_GROUP_LEADERS: u32 = 2;
+pub const LOOT_LEADER_SELECTED: u32 = 3;
+pub const LOOT_ENTIRE_RAID: u32 = 4;
+
+// ServerOP_Raid*
+pub const OP_RAID_ADD: u16 = 0x0100;
+pub const OP_RAID_REMOVE: u16 = 0x0101;
+pub const OP_RAID_DISBAND: u16 = 0x0102;
+pub const OP_RAID_LOCK_FLAG: u16 = 0x0103;
+pub const OP_RAID_GROUP_LEADER: u16 = 0x0104;
+pub const OP_RAID_LEADER: u16 = 0x0105;
+pub const OP_RAID_GROUP_SAY: u16 = 0x0106;
+pub const OP_RAID_SAY: u16 = 0x0107;
+pub const OP_DETAILS_CHANGE: u16 = 0x0108;
+pub const OP_UPDATE_GROUP: u16 = 0x010A;
+pub const OP_RAID_GROUP_DISBAND: u16 = 0x010B;
+pub const OP_RAID_CHANGE_GROUP: u16 = 0x010C;
+pub const OP_RAID_GROUP_ADD: u16 = 0x010D;
+pub const OP_RAID_GROUP_REMOVE: u16 = 0x010E;
+pub const OP_RAID_MOTD: u16 = 0x0113;
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerRaidGeneralAction_Struct {
+    pub zoneid: u32,
+    pub instance_id: u16,
+    pub rid: u32,
+    pub gid: u32,
+    pub playername: [i8; 64],
+}
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerRaidMessage_Struct {
+    pub rid: u32,
+    pub gid: u32,
+    pub language: u8,
+    pub lang_skill: u8,
+    pub from: [i8; 64],
+}
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct ServerRaidGroupAction_Struct {
+    pub membername: [i8; 64],
+    pub gid: u32,
+    pub rid: u32,
+}
+const _: () = {
+    assert!(core::mem::size_of::<ServerRaidGeneralAction_Struct>() == 78);
+    assert!(core::mem::size_of::<ServerRaidMessage_Struct>() == 74);
+    assert!(core::mem::size_of::<ServerRaidGroupAction_Struct>() == 72);
+};
+unsafe impl Pod for RaidGeneral_Struct {}
+unsafe impl Pod for RaidAddMember_Struct {}
+unsafe impl Pod for RaidLeadershipUpdate_Struct {}
+unsafe impl Pod for RaidCreate_Struct {}
+unsafe impl Pod for RaidMOTD_Struct {}
+unsafe impl Pod for ServerRaidGeneralAction_Struct {}
+unsafe impl Pod for ServerRaidMessage_Struct {}
+unsafe impl Pod for ServerRaidGroupAction_Struct {}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RaidMember {
+    pub name: String,
+    pub character_id: u32,
+    pub group: u32,
+    pub class: u8,
+    pub level: u8,
+    pub is_group_leader: bool,
+    pub is_raid_leader: bool,
+    pub is_looter: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Raid {
+    pub id: u32,
+    pub leader: String,
+    pub members: Vec<RaidMember>,
+    pub loot_type: u32,
+    pub locked: bool,
+    pub motd: String,
+}
+
+impl Raid {
+    pub fn new(id: u32, leader: &str) -> Self {
+        Self {
+            id,
+            leader: leader.to_string(),
+            members: vec![],
+            loot_type: LOOT_ENTIRE_RAID,
+            locked: false,
+            motd: String::new(),
+        }
+    }
+    pub fn count(&self) -> usize {
+        self.members.len()
+    }
+    pub fn member(&self, name: &str) -> Option<&RaidMember> {
+        self.members
+            .iter()
+            .find(|m| m.name.eq_ignore_ascii_case(name))
+    }
+    fn member_mut(&mut self, name: &str) -> Option<&mut RaidMember> {
+        self.members
+            .iter_mut()
+            .find(|m| m.name.eq_ignore_ascii_case(name))
+    }
+    pub fn group_of(&self, name: &str) -> u32 {
+        self.member(name).map_or(RAID_GROUPLESS, |m| m.group)
+    }
+    pub fn group_count(&self, gid: u32) -> usize {
+        self.members.iter().filter(|m| m.group == gid).count()
+    }
+    /// Raid::GetFreeGroup: the first group without a member
+    pub fn free_group(&self) -> u32 {
+        (0..MAX_RAID_GROUPS)
+            .find(|&g| self.group_count(g) == 0)
+            .unwrap_or(RAID_GROUPLESS)
+    }
+    pub fn group_leader(&self, gid: u32) -> Option<&RaidMember> {
+        self.members
+            .iter()
+            .find(|m| m.group == gid && m.is_group_leader)
+    }
+    /// who may loot a kill: attack.cpp's switch over `GetLootType`
+    pub fn looters(&self) -> Vec<&RaidMember> {
+        self.members
+            .iter()
+            .filter(|m| match self.loot_type {
+                LOOT_LEADER_ONLY => m.is_raid_leader,
+                LOOT_LEADER_AND_GROUP_LEADERS => m.is_raid_leader || m.is_group_leader,
+                LOOT_LEADER_SELECTED => m.is_looter,
+                _ => true,
+            })
+            .collect()
+    }
+}
+
+#[derive(Default)]
+pub struct RaidManager {
+    pub raids: HashMap<u32, Raid>,
+}
+
+impl RaidManager {
+    pub fn by_member(&self, name: &str) -> Option<&Raid> {
+        self.raids.values().find(|r| r.member(name).is_some())
+    }
+    fn next_id(&self) -> u32 {
+        self.raids.keys().max().map_or(1, |m| m + 1)
+    }
+}
+
+fn general(action: u32, player: &str, leader: &str, parameter: u32) -> Vec<u8> {
+    let mut g: RaidGeneral_Struct = pod::zeroed();
+    g.action = action;
+    strcpy(&mut g.player_name, player.as_bytes());
+    strcpy(&mut g.leader_name, leader.as_bytes());
+    g.parameter = parameter;
+    to_vec(&g)
+}
+
+fn add_packet(m: &RaidMember) -> Vec<u8> {
+    let mut a: RaidAddMember_Struct = pod::zeroed();
+    a.raidGen.action = RAID_ADD;
+    a.raidGen.parameter = m.group;
+    strcpy(&mut a.raidGen.leader_name, m.name.as_bytes());
+    strcpy(&mut a.raidGen.player_name, m.name.as_bytes());
+    a._class = m.class;
+    a.level = m.level;
+    a.isGroupLeader = m.is_group_leader as u8;
+    to_vec(&a)
+}
+
+fn make_leader_packet(who: &str) -> Vec<u8> {
+    let mut l: RaidLeadershipUpdate_Struct = pod::zeroed();
+    l.action = RAID_MAKE_LEADER;
+    strcpy(&mut l.player_name, who.as_bytes());
+    strcpy(&mut l.leader_name, who.as_bytes());
+    to_vec(&l)
+}
+
+fn group_update_packet(raid: &Raid, to: &str) -> Option<Vec<u8>> {
+    let grp = raid.group_of(to);
+    if grp >= MAX_RAID_GROUPS {
+        return None;
+    }
+    let mut gu: GroupUpdate2_Struct = pod::zeroed();
+    gu.action = crate::groups::GROUP_ACT_UPDATE;
+    let mut i = 0;
+    for m in raid.members.iter().filter(|m| m.group == grp) {
+        if m.is_group_leader {
+            strcpy(&mut gu.leadersname, m.name.as_bytes());
+        }
+        if !m.name.eq_ignore_ascii_case(to) && i < 5 {
+            strcpy(&mut gu.membername[i], m.name.as_bytes());
+            i += 1;
+        }
+    }
+    if gu.leadersname[0] == 0 {
+        strcpy(&mut gu.leadersname, to.as_bytes());
+    }
+    strcpy(&mut gu.yourname, to.as_bytes());
+    Some(to_vec(&gu))
+}
+
+fn db_member_row(rid: u32, m: &RaidMember) -> RaidMembers {
+    RaidMembers {
+        raidid: rid as i32,
+        charid: m.character_id as i32,
+        groupid: m.group,
+        _class: m.class as i8,
+        level: m.level as i8,
+        name: m.name.clone(),
+        isgroupleader: m.is_group_leader as i8,
+        israidleader: m.is_raid_leader as i8,
+        islooter: m.is_looter as i8,
+        ..Default::default()
+    }
+}
+
+impl Server {
+    fn zone_ident(&self) -> (u32, u16) {
+        self.zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id as u16))
+    }
+
+    fn raid_world_send(&mut self, op: u16, rid: u32, gid: u32, name: &str) {
+        let (zoneid, instance_id) = self.zone_ident();
+        let mut r: ServerRaidGeneralAction_Struct = pod::zeroed();
+        r.zoneid = zoneid;
+        r.instance_id = instance_id;
+        r.rid = rid;
+        r.gid = gid;
+        strcpy(&mut r.playername, name.as_bytes());
+        self.world.send(op, pod::bytes(&r));
+    }
+
+    pub fn raid_id_of(&self, name: &str) -> Option<u32> {
+        self.raids.by_member(name).map(|r| r.id)
+    }
+
+    /// QueuePacket to every member that is in this zone
+    fn raid_queue(&mut self, rid: u32, op: EmuOp, data: &[u8]) {
+        let ids: Vec<u16> = self
+            .raids
+            .raids
+            .get(&rid)
+            .map(|r| {
+                r.members
+                    .iter()
+                    .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for id in ids {
+            if let Some(c) = self.cl(id) {
+                c.queue(op, data.to_vec());
+            }
+        }
+    }
+
+    fn raid_queue_to(&mut self, id: u16, op: EmuOp, data: Vec<u8>) {
+        if let Some(c) = self.cl(id) {
+            c.queue(op, data);
+        }
+    }
+
+    fn send_raid_create(&mut self, rid: u32, to: u16) {
+        let Some(leader) = self.raids.raids.get(&rid).map(|r| r.leader.clone()) else {
+            return;
+        };
+        let mut rc: RaidCreate_Struct = pod::zeroed();
+        rc.action = RAID_CREATE;
+        strcpy(&mut rc.leader_name, leader.as_bytes());
+        rc.leader_id = self
+            .entity
+            .by_name(leader.as_bytes())
+            .map_or(0, |i| i as u32);
+        self.raid_queue_to(to, OP_RaidJoin, to_vec(&rc));
+    }
+
+    fn send_raid_add_all(&mut self, rid: u32, who: &str) {
+        let Some(m) = self
+            .raids
+            .raids
+            .get(&rid)
+            .and_then(|r| r.member(who).cloned())
+        else {
+            return;
+        };
+        self.raid_queue(rid, OP_RaidUpdate, &add_packet(&m));
+    }
+
+    fn send_raid_remove_all(&mut self, rid: u32, who: &str) {
+        self.raid_queue(rid, OP_RaidUpdate, &general(RAID_REMOVE2, who, who, 0));
+    }
+
+    /// Raid::SendBulkRaid: everybody else, to one client
+    fn send_bulk_raid(&mut self, rid: u32, to: u16) {
+        let to_name = self.name_of(to);
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return;
+        };
+        let pkts: Vec<Vec<u8>> = r
+            .members
+            .iter()
+            .filter(|m| !m.name.eq_ignore_ascii_case(&to_name))
+            .map(add_packet)
+            .collect();
+        for p in pkts {
+            self.raid_queue_to(to, OP_RaidUpdate, p);
+        }
+    }
+
+    fn send_raid_motd_to(&mut self, rid: u32, to: u16) {
+        let Some(motd) = self.raids.raids.get(&rid).map(|r| r.motd.clone()) else {
+            return;
+        };
+        if motd.is_empty() {
+            return;
+        }
+        let name = self.name_of(to);
+        let mut m: RaidMOTD_Struct = pod::zeroed();
+        m.general.action = RAID_SET_MOTD;
+        strcpy(&mut m.general.player_name, name.as_bytes());
+        strcpy(&mut m.general.leader_name, name.as_bytes());
+        strcpy(&mut m.motd, motd.as_bytes());
+        self.raid_queue_to(to, OP_RaidUpdate, to_vec(&m));
+    }
+
+    fn send_raid_lock_to(&mut self, rid: u32, to: u16) {
+        let Some(locked) = self.raids.raids.get(&rid).map(|r| r.locked) else {
+            return;
+        };
+        let name = self.name_of(to);
+        let act = if locked { RAID_LOCK } else { RAID_UNLOCK };
+        self.raid_queue_to(to, OP_RaidUpdate, general(act, &name, &name, 0));
+    }
+
+    /// the packets a client gets when it becomes part of (or moves in) the raid
+    fn send_raid_state_to(&mut self, rid: u32, to: u16) {
+        self.send_raid_create(rid, to);
+        let Some(leader) = self.raids.raids.get(&rid).map(|r| r.leader.clone()) else {
+            return;
+        };
+        self.raid_queue_to(to, OP_RaidUpdate, make_leader_packet(&leader));
+        self.send_bulk_raid(rid, to);
+        if self.raids.raids.get(&rid).is_some_and(|r| r.locked) {
+            self.send_raid_lock_to(rid, to);
+        }
+    }
+
+    /// Raid::GroupUpdate: OP_GroupUpdate to everybody in the raid group
+    pub fn raid_group_update(&mut self, rid: u32, gid: u32, tell_world: bool) {
+        if gid >= MAX_RAID_GROUPS {
+            return;
+        }
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return;
+        };
+        let pkts: Vec<(String, Vec<u8>)> = r
+            .members
+            .iter()
+            .filter(|m| m.group == gid)
+            .filter_map(|m| group_update_packet(r, &m.name).map(|p| (m.name.clone(), p)))
+            .collect();
+        for (name, p) in pkts {
+            if let Some(id) = self.entity.by_name(name.as_bytes()) {
+                self.raid_queue_to(id, OP_GroupUpdate, p);
+            }
+        }
+        if tell_world {
+            self.raid_world_send(OP_UPDATE_GROUP, rid, gid, "");
+        }
+    }
+
+    fn send_group_disband_to(&mut self, id: u16) {
+        if let Some(c) = self.cl(id) {
+            crate::groups::send_group_disband_packet(c);
+        }
+    }
+
+    // ---- database ----
+
+    async fn raid_db_save_member(&self, rid: u32, m: &RaidMember) {
+        if let Ok(mut conn) = self.db.conn().await {
+            let _ = self
+                .db
+                .repo::<RaidMembers>()
+                .delete_where(&mut conn, &format!("name = '{}'", escape(&m.name)))
+                .await;
+            let _ = self
+                .db
+                .repo::<RaidMembers>()
+                .insert_one(&mut conn, db_member_row(rid, m))
+                .await;
+        }
+    }
+
+    async fn raid_db_save_details(&self, r: &Raid) {
+        if let Ok(mut conn) = self.db.conn().await {
+            let row = RaidDetails {
+                raidid: r.id as i32,
+                loottype: r.loot_type as i32,
+                locked: r.locked as i8,
+                motd: r.motd.clone(),
+                ..Default::default()
+            };
+            let _ = self
+                .db
+                .repo::<RaidDetails>()
+                .replace_one(&mut conn, &row)
+                .await;
+        }
+    }
+
+    async fn raid_db_delete_where(&self, filter: String) {
+        if let Ok(mut conn) = self.db.conn().await {
+            let _ = self
+                .db
+                .repo::<RaidMembers>()
+                .delete_where(&mut conn, &filter)
+                .await;
+        }
+    }
+
+    async fn raid_db_next_id(&self) -> u32 {
+        if let Ok(mut conn) = self.db.conn().await {
+            if let Ok(rows) = self
+                .db
+                .repo::<RaidDetails>()
+                .get_where(&mut conn, "1 = 1 ORDER BY raidid DESC LIMIT 1")
+                .await
+            {
+                if let Some(r) = rows.first() {
+                    return r.raidid as u32 + 1;
+                }
+            }
+        }
+        1
+    }
+
+    /// Raid::LearnMembers + GetRaidDetails: replace our copy with what the database says.
+    /// False when there is no database (or no such raid).
+    async fn raid_reload(&mut self, rid: u32) -> bool {
+        let Ok(mut conn) = self.db.conn().await else {
+            return false;
+        };
+        let Ok(rows) = self
+            .db
+            .repo::<RaidMembers>()
+            .get_where(&mut conn, &format!("raidid = {rid}"))
+            .await
+        else {
+            return false;
+        };
+        if rows.is_empty() {
+            return false;
+        }
+        let det = self
+            .db
+            .repo::<RaidDetails>()
+            .get_where(&mut conn, &format!("raidid = {rid}"))
+            .await
+            .ok()
+            .and_then(|d| d.into_iter().next());
+        let mut raid = Raid::new(rid, "");
+        for r in rows {
+            if r.israidleader != 0 {
+                raid.leader = r.name.clone();
+            }
+            raid.members.push(RaidMember {
+                name: r.name,
+                character_id: r.charid as u32,
+                group: r.groupid,
+                class: r._class as u8,
+                level: r.level as u8,
+                is_group_leader: r.isgroupleader != 0,
+                is_raid_leader: r.israidleader != 0,
+                is_looter: r.islooter != 0,
+            });
+        }
+        if let Some(d) = det {
+            raid.loot_type = d.loottype as u32;
+            raid.locked = d.locked != 0;
+            raid.motd = d.motd;
+        }
+        self.raids.raids.insert(rid, raid);
+        true
+    }
+
+    // ---- membership ----
+
+    /// Raid::AddMember + the sends that follow it in Handle_OP_RaidCommand
+    #[allow(clippy::too_many_arguments)]
+    pub async fn raid_add_member(
+        &mut self,
+        rid: u32,
+        id: u16,
+        group: u32,
+        rleader: bool,
+        gleader: bool,
+        looter: bool,
+    ) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let m = RaidMember {
+            name: String::from_utf8_lossy(&c.name).to_string(),
+            character_id: c.character_id,
+            group,
+            class: c.class_,
+            level: c.level,
+            is_group_leader: gleader,
+            is_raid_leader: rleader,
+            is_looter: looter,
+        };
+        let Some(r) = self.raids.raids.get_mut(&rid) else {
+            return;
+        };
+        if r.count() >= MAX_RAID_MEMBERS || r.member(&m.name).is_some() {
+            return;
+        }
+        r.members.push(m.clone());
+        if rleader {
+            r.leader = m.name.clone();
+        }
+        self.raid_db_save_member(rid, &m).await;
+        self.send_raid_create(rid, id);
+        self.send_raid_add_all(rid, &m.name);
+        self.send_raid_motd_to(rid, id);
+        self.send_raid_state_to(rid, id);
+        self.raid_group_update(rid, group, false);
+        self.send_raid_hp_to(rid, id);
+        self.raid_world_send(OP_RAID_ADD, rid, group, &m.name);
+    }
+
+    /// Raid::RemoveMember (+ SendRaidDisband to the member)
+    pub async fn raid_remove_member(&mut self, rid: u32, name: &str) {
+        let Some(old_group) = self
+            .raids
+            .raids
+            .get(&rid)
+            .and_then(|r| r.member(name))
+            .map(|m| m.group)
+        else {
+            return;
+        };
+        self.send_raid_remove_all(rid, name);
+        let mid = self.entity.by_name(name.as_bytes());
+        if let Some(mid) = mid {
+            self.raid_queue_to(mid, OP_RaidUpdate, general(RAID_DISBAND, name, name, 0));
+            self.send_group_disband_to(mid);
+        }
+        // a leaving leader hands over: first group leader duty, then the raid
+        let mut new_group_leader = None;
+        let mut new_leader = None;
+        if let Some(r) = self.raids.raids.get_mut(&rid) {
+            let was = r.member(name).cloned();
+            r.members.retain(|m| !m.name.eq_ignore_ascii_case(name));
+            if let Some(was) = was {
+                if was.is_group_leader && old_group < MAX_RAID_GROUPS {
+                    if let Some(n) = r.members.iter_mut().find(|m| m.group == old_group) {
+                        n.is_group_leader = true;
+                        new_group_leader = Some(n.name.clone());
+                    }
+                }
+                if was.is_raid_leader {
+                    // Raid::SetNewRaidLeader: next group leader, else anybody
+                    let pick = r
+                        .members
+                        .iter()
+                        .position(|m| m.is_group_leader)
+                        .or(if r.members.is_empty() { None } else { Some(0) });
+                    if let Some(p) = pick {
+                        r.members[p].is_raid_leader = true;
+                        r.leader = r.members[p].name.clone();
+                        new_leader = Some(r.leader.clone());
+                    }
+                }
+            }
+        }
+        self.raid_db_delete_where(format!("name = '{}'", escape(name)))
+            .await;
+        if let Some(n) = new_group_leader {
+            self.raid_db_set_flags(rid, &n).await;
+            self.raid_world_send(OP_RAID_GROUP_LEADER, rid, old_group, &n);
+        }
+        if let Some(n) = new_leader {
+            self.raid_db_set_flags(rid, &n).await;
+            self.raid_send_make_leader_all(rid, &n);
+            self.raid_world_send(OP_RAID_LEADER, rid, 0, &n);
+        }
+        self.raid_world_send(OP_RAID_REMOVE, rid, old_group, name);
+        self.raid_group_update(rid, old_group, true);
+        if self.raids.raids.get(&rid).is_some_and(|r| r.count() == 0) {
+            self.raid_disband(rid).await;
+        }
+    }
+
+    async fn raid_db_set_flags(&self, rid: u32, name: &str) {
+        let Some(m) = self
+            .raids
+            .raids
+            .get(&rid)
+            .and_then(|r| r.member(name).cloned())
+        else {
+            return;
+        };
+        self.raid_db_save_member(rid, &m).await;
+    }
+
+    fn raid_send_make_leader_all(&mut self, rid: u32, who: &str) {
+        self.raid_queue(rid, OP_RaidUpdate, &make_leader_packet(who));
+    }
+
+    /// Raid::DisbandRaid
+    pub async fn raid_disband(&mut self, rid: u32) {
+        let Some(r) = self.raids.raids.remove(&rid) else {
+            return;
+        };
+        let ids: Vec<u16> = r
+            .members
+            .iter()
+            .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+            .collect();
+        for id in ids {
+            self.raid_queue_to(
+                id,
+                OP_RaidUpdate,
+                general(RAID_DISBAND, "RaidMember", "RaidMember", 0),
+            );
+        }
+        self.raid_db_delete_where(format!("raidid = {rid}")).await;
+        if let Ok(mut conn) = self.db.conn().await {
+            let _ = self
+                .db
+                .repo::<RaidDetails>()
+                .delete_where(&mut conn, &format!("raidid = {rid}"))
+                .await;
+        }
+        self.raid_world_send(OP_RAID_DISBAND, rid, 0, " ");
+    }
+
+    /// Raid::MoveMember (and the group-leader bookkeeping of RaidCommandMoveGroup)
+    async fn raid_move_member(&mut self, rid: u32, name: &str, new_group: u32) {
+        let Some(r) = self.raids.raids.get_mut(&rid) else {
+            return;
+        };
+        let Some(me) = r.member(name).cloned() else {
+            return;
+        };
+        let old_group = me.group;
+        if old_group == new_group || (new_group < MAX_RAID_GROUPS && r.group_count(new_group) >= 6)
+        {
+            return;
+        }
+        let mut changed = vec![name.to_string()];
+        if me.is_group_leader {
+            if let Some(m) = r.member_mut(name) {
+                m.is_group_leader = false;
+            }
+            if old_group < MAX_RAID_GROUPS {
+                if let Some(n) = r
+                    .members
+                    .iter_mut()
+                    .find(|m| m.group == old_group && !m.name.eq_ignore_ascii_case(name))
+                {
+                    n.is_group_leader = true;
+                    changed.push(n.name.clone());
+                }
+            }
+        }
+        let new_empty = new_group < MAX_RAID_GROUPS && r.group_count(new_group) == 0;
+        if let Some(m) = r.member_mut(name) {
+            m.group = new_group;
+            if new_empty {
+                m.is_group_leader = true;
+            }
+        }
+        for n in &changed {
+            self.raid_db_set_flags(rid, n).await;
+        }
+        // SendRaidMoveAll
+        let mid = self.entity.by_name(name.as_bytes());
+        self.send_raid_remove_all(rid, name);
+        if let Some(mid) = mid {
+            self.send_group_disband_to(mid);
+            self.send_raid_state_to(rid, mid);
+        }
+        self.send_raid_add_all(rid, name);
+        for n in changed.iter().skip(1) {
+            if let Some(i) = self.entity.by_name(n.as_bytes()) {
+                self.send_raid_state_to(rid, i);
+            }
+        }
+        let leader = self.raids.raids[&rid].leader.clone();
+        self.raid_send_make_leader_all(rid, &leader);
+        self.raid_world_send(OP_RAID_CHANGE_GROUP, rid, new_group, name);
+        for n in changed.iter().skip(1) {
+            self.raid_world_send(OP_RAID_CHANGE_GROUP, rid, old_group, n);
+        }
+        self.raid_group_update(rid, new_group, true);
+        self.raid_group_update(rid, old_group, true);
+        if let Some(mid) = mid {
+            self.send_raid_hp_to(rid, mid);
+        }
+    }
+
+    async fn raid_set_leader(&mut self, rid: u32, name: &str) {
+        let Some(r) = self.raids.raids.get_mut(&rid) else {
+            return;
+        };
+        if r.member(name).is_none() {
+            return;
+        }
+        let old = r.leader.clone();
+        for m in &mut r.members {
+            m.is_raid_leader = m.name.eq_ignore_ascii_case(name);
+        }
+        r.leader = name.to_string();
+        self.raid_db_set_flags(rid, &old).await;
+        self.raid_db_set_flags(rid, name).await;
+        self.raid_send_make_leader_all(rid, name);
+        self.raid_world_send(OP_RAID_LEADER, rid, 0, name);
+    }
+
+    async fn raid_set_lock(&mut self, rid: u32, lock: bool) {
+        let Some(r) = self.raids.raids.get_mut(&rid) else {
+            return;
+        };
+        r.locked = lock;
+        let r = r.clone();
+        self.raid_db_save_details(&r).await;
+        self.raid_queue(
+            rid,
+            OP_RaidUpdate,
+            &general(
+                if lock { RAID_LOCK } else { RAID_UNLOCK },
+                &r.leader,
+                &r.leader,
+                0,
+            ),
+        );
+        self.raid_world_send(OP_RAID_LOCK_FLAG, rid, lock as u32, "");
+    }
+
+    // ---- the client's commands ----
+
+    /// Client::Handle_OP_RaidCommand
+    pub async fn handle_raid_command(&mut self, id: u16, d: &[u8]) {
+        let Some(g) = pod::read::<RaidGeneral_Struct>(d) else {
+            return;
+        };
+        let (action, parameter) = ({ g.action }, { g.parameter });
+        let player = String::from_utf8_lossy(&cstr(&g.player_name)).to_string();
+        let leader_name = String::from_utf8_lossy(&cstr(&g.leader_name)).to_string();
+        let me = self.name_of(id);
+        let my_raid = self.raid_id_of(&me);
+        match action {
+            CMD_INVITE_INTO_EXISTING | CMD_INVITE => {
+                let Some(inv) = self.entity.by_name(player.as_bytes()) else {
+                    return;
+                };
+                if self.raid_id_of(&player).is_some() {
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::RED, &format!("{player} is already in a raid."));
+                    }
+                    return;
+                }
+                let inv_group = self.groups.get_group_by_client_name(&player).cloned();
+                if let Some(g) = &inv_group {
+                    if g.has_member(&me) {
+                        if let Some(c) = self.cl(id) {
+                            c.message(chat::RED, "You are already in that group.");
+                        }
+                        return;
+                    }
+                    if !g.is_leader(&player) {
+                        if let Some(c) = self.cl(id) {
+                            c.message(
+                                chat::RED,
+                                "You can only invite an ungrouped player or group leader to join your raid.",
+                            );
+                        }
+                        return;
+                    }
+                }
+                self.raid_queue_to(
+                    inv,
+                    OP_RaidUpdate,
+                    general(RAID_SET_LEADER, &player, &leader_name, 0),
+                );
+            }
+            CMD_ACCEPT_INVITE => self.raid_accept(id, &player, &leader_name).await,
+            CMD_DISBAND => {
+                let Some(rid) = my_raid else { return };
+                self.raid_remove_member(rid, &leader_name).await;
+            }
+            CMD_MOVE_GROUP => {
+                let Some(rid) = my_raid else { return };
+                let target = if parameter < MAX_RAID_GROUPS {
+                    parameter
+                } else {
+                    RAID_GROUPLESS
+                };
+                self.raid_move_member(rid, &leader_name, target).await;
+            }
+            CMD_LOCK | CMD_UNLOCK => {
+                let Some(rid) = my_raid else { return };
+                let want = action == CMD_LOCK;
+                if self.raids.raids[&rid].locked != want {
+                    self.raid_set_lock(rid, want).await;
+                } else {
+                    self.send_raid_lock_to(rid, id);
+                }
+            }
+            CMD_LOOT_TYPE | CMD_LOOT_TYPE2 => {
+                let Some(rid) = my_raid else { return };
+                if let Some(c) = self.cl(id) {
+                    c.message(chat::YELLOW, &format!("Loot type changed to: {parameter}."));
+                }
+                self.raid_set_loot_type(rid, parameter).await;
+            }
+            CMD_ADD_LOOTER | CMD_ADD_LOOTER2 | CMD_REMOVE_LOOTER | CMD_REMOVE_LOOTER2 => {
+                let Some(rid) = my_raid else { return };
+                let add = action == CMD_ADD_LOOTER || action == CMD_ADD_LOOTER2;
+                if let Some(c) = self.cl(id) {
+                    let m = format!(
+                        "{} {leader_name} as a raid looter.",
+                        if add { "Adding" } else { "Removing" }
+                    );
+                    c.message(chat::YELLOW, &m);
+                }
+                if let Some(m) = self
+                    .raids
+                    .raids
+                    .get_mut(&rid)
+                    .and_then(|r| r.member_mut(&leader_name))
+                {
+                    m.is_looter = add;
+                }
+                self.raid_db_set_flags(rid, &leader_name).await;
+            }
+            CMD_MAKE_LEADER => {
+                let Some(rid) = my_raid else { return };
+                if self.raids.raids[&rid].leader.eq_ignore_ascii_case(&me) {
+                    self.raid_set_leader(rid, &leader_name).await;
+                }
+            }
+            CMD_SET_MOTD => {
+                let Some(rid) = my_raid else { return };
+                let at = core::mem::size_of::<RaidGeneral_Struct>();
+                let motd = d.get(at..).map(pod::cstr_u8).unwrap_or_default();
+                let motd = String::from_utf8_lossy(&motd).to_string();
+                if let Some(r) = self.raids.raids.get_mut(&rid) {
+                    r.motd = motd;
+                    let r = r.clone();
+                    self.raid_db_save_details(&r).await;
+                }
+                let ids: Vec<u16> = self.raid_local_ids(rid);
+                for i in ids {
+                    self.send_raid_motd_to(rid, i);
+                }
+                let mut w = rid.to_le_bytes().to_vec();
+                w.resize(1028, 0);
+                if let Some(r) = self.raids.raids.get(&rid) {
+                    let m = r.motd.as_bytes();
+                    let n = m.len().min(1023);
+                    w[4..4 + n].copy_from_slice(&m[..n]);
+                }
+                self.world.send(OP_RAID_MOTD, &w);
+            }
+            _ => {
+                if let Some(c) = self.cl(id) {
+                    c.message(chat::RED, &format!("Raid command ({action}) NYI"));
+                }
+            }
+        }
+    }
+
+    fn raid_local_ids(&self, rid: u32) -> Vec<u16> {
+        self.raids.raids.get(&rid).map_or(vec![], |r| {
+            r.members
+                .iter()
+                .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                .collect()
+        })
+    }
+
+    async fn raid_set_loot_type(&mut self, rid: u32, t: u32) {
+        let Some(r) = self.raids.raids.get_mut(&rid) else {
+            return;
+        };
+        r.loot_type = t;
+        let r = r.clone();
+        self.raid_db_save_details(&r).await;
+        self.raid_world_send(OP_DETAILS_CHANGE, rid, 0, "");
+    }
+
+    /// the accepting half of RaidCommandAcceptInvite: `inviter` sent the invite to `invitee`
+    async fn raid_accept(&mut self, _id: u16, inviter: &str, invitee: &str) {
+        let (Some(inviter_id), Some(invitee_id)) = (
+            self.entity.by_name(inviter.as_bytes()),
+            self.entity.by_name(invitee.as_bytes()),
+        ) else {
+            return;
+        };
+        if self.raid_id_of(invitee).is_some() {
+            if let Some(c) = self.cl(inviter_id) {
+                c.message(chat::WHITE, &format!("{invitee} is already in a raid."));
+            }
+            return;
+        }
+        let g_invitee = self.groups.get_group_by_client_name(invitee).cloned();
+        let g_inviter = self.groups.get_group_by_client_name(inviter).cloned();
+        if let (Some(a), Some(b)) = (&g_invitee, &g_inviter) {
+            if a.id == b.id {
+                if let Some(c) = self.cl(inviter_id) {
+                    c.message(chat::RED, "You must be the group leader to invite a group.");
+                }
+                return;
+            }
+        }
+        let existing = self.raid_id_of(inviter);
+        let join_count = g_invitee.as_ref().map_or(1, |g| g.count());
+        let have = existing.map_or(g_inviter.as_ref().map_or(1, |g| g.count()), |r| {
+            self.raids.raids[&r].count()
+        });
+        if have + join_count > MAX_RAID_MEMBERS {
+            if let Some(c) = self.cl(inviter_id) {
+                c.message(
+                    chat::RED,
+                    "Invite failed, the invite would create a raid larger than the maximum number of members allowed.",
+                );
+            }
+            return;
+        }
+        let rid = match existing {
+            Some(r) => r,
+            None => {
+                // a new raid: the inviter (and their group) found it
+                let mut rid = self.raids.next_id();
+                rid = rid.max(self.raid_db_next_id().await);
+                let r = Raid::new(rid, inviter);
+                self.raids.raids.insert(rid, r.clone());
+                self.raid_db_save_details(&r).await;
+                let group = if g_inviter.is_some() {
+                    self.raids.raids[&rid].free_group()
+                } else {
+                    RAID_GROUPLESS
+                };
+                self.raid_add_member(rid, inviter_id, group, true, group < MAX_RAID_GROUPS, true)
+                    .await;
+                if let Some(g) = &g_inviter {
+                    self.raid_add_group_members(rid, g, inviter, group).await;
+                    self.disband_group(g.id, true).await;
+                    self.raid_group_update(rid, group, true);
+                }
+                rid
+            }
+        };
+        match &g_invitee {
+            Some(g) => {
+                let group = self.raids.raids[&rid].free_group();
+                self.raid_add_member(rid, invitee_id, group, false, true, false)
+                    .await;
+                self.raid_add_group_members(rid, g, invitee, group).await;
+                self.disband_group(g.id, true).await;
+                self.raid_group_update(rid, group, true);
+            }
+            None => {
+                self.raid_add_member(rid, invitee_id, RAID_GROUPLESS, false, false, false)
+                    .await
+            }
+        }
+    }
+
+    /// the rest of a group, in this zone, into a raid group (the first one is added by the caller)
+    async fn raid_add_group_members(
+        &mut self,
+        rid: u32,
+        g: &crate::groups::Group,
+        first: &str,
+        group: u32,
+    ) {
+        for m in &g.members {
+            if m.name.eq_ignore_ascii_case(first) {
+                continue;
+            }
+            if let Some(i) = self.entity.by_name(m.name.as_bytes()) {
+                self.raid_add_member(rid, i, group, false, false, false)
+                    .await;
+            }
+        }
+    }
+
+    // ---- zoning in ----
+
+    /// the raid part of Client::CompleteConnect: pick the raid up from the database and tell the
+    /// client (and the rest of the raid) it is here
+    pub async fn client_connect_raid(&mut self, id: u16) {
+        let name = self.name_of(id);
+        if self.raid_id_of(&name).is_none() {
+            let rid = if let Ok(mut conn) = self.db.conn().await {
+                self.db
+                    .repo::<RaidMembers>()
+                    .get_where(&mut conn, &format!("name = '{}' LIMIT 1", escape(&name)))
+                    .await
+                    .ok()
+                    .and_then(|r| r.first().map(|m| m.raidid as u32))
+            } else {
+                None
+            };
+            let Some(rid) = rid else { return };
+            if !self.raid_reload(rid).await {
+                return;
+            }
+        }
+        let Some(rid) = self.raid_id_of(&name) else {
+            return;
+        };
+        // MemberZoned: refresh our copy of the entry, then show everything to the client
+        if let Some(c) = self.entity.clients.get(&id) {
+            let (lvl, cls) = (c.level, c.class_);
+            if let Some(m) = self
+                .raids
+                .raids
+                .get_mut(&rid)
+                .and_then(|r| r.member_mut(&name))
+            {
+                m.level = lvl;
+                m.class = cls;
+            }
+        }
+        self.send_raid_state_to(rid, id);
+        self.send_raid_add_all(rid, &name);
+        self.send_raid_motd_to(rid, id);
+        let gid = self.raids.raids[&rid].group_of(&name);
+        self.raid_group_update(rid, gid, false);
+        self.send_raid_hp_to(rid, id);
+    }
+
+    /// Client::SetLevel's `raid->UpdateLevel`
+    pub fn raid_update_level(&mut self, name: &str, level: u8) {
+        for r in self.raids.raids.values_mut() {
+            if let Some(m) = r.member_mut(name) {
+                m.level = level;
+            }
+        }
+    }
+
+    // ---- hp ----
+
+    fn client_hp_pair(&mut self, id: u16) -> SpawnHPUpdate_Struct {
+        let cur = self
+            .cl(id)
+            .and_then(|c| c.combat.hp)
+            .unwrap_or_else(|| self.client_max_hp(id) as i64);
+        SpawnHPUpdate_Struct {
+            cur_hp: cur as u32,
+            max_hp: self.client_max_hp(id),
+            spawn_id: id as i16,
+        }
+    }
+
+    /// Raid::SendHPManaEndPacketsTo + From: the client sees every other raid member's HP and
+    /// they see its
+    pub fn send_raid_hp_to(&mut self, rid: u32, id: u16) {
+        let others: Vec<u16> = self
+            .raid_local_ids(rid)
+            .into_iter()
+            .filter(|&o| o != id)
+            .collect();
+        let mine = self.client_hp_pair(id);
+        for o in others {
+            let theirs = self.client_hp_pair(o);
+            self.raid_queue_to(id, OP_HPUpdate, to_vec(&theirs));
+            self.raid_queue_to(o, OP_HPUpdate, to_vec(&mine));
+        }
+    }
+
+    /// the raid half of Mob::SendHPUpdate for a client: everybody else in the raid
+    pub fn send_raid_hp_update(&mut self, source: u16, cur_hp: u32, max_hp: i32) {
+        let name = self.name_of(source);
+        let Some(rid) = self.raid_id_of(&name) else {
+            return;
+        };
+        let pkt = to_vec(&SpawnHPUpdate_Struct {
+            cur_hp,
+            max_hp,
+            spawn_id: source as i16,
+        });
+        for o in self.raid_local_ids(rid) {
+            if o != source {
+                self.raid_queue_to(o, OP_HPUpdate, pkt.clone());
+            }
+        }
+    }
+
+    // ---- chat ----
+
+    /// /rs (ChatChannel_Raid) and the raid half of /gsay: one ServerOP_Raid*Say for every zone,
+    /// ours included (the world sends it back to everybody)
+    pub fn send_raid_chat(
+        &mut self,
+        id: u16,
+        group_only: bool,
+        language: u8,
+        lang_skill: u8,
+        msg: &[u8],
+    ) {
+        let name = self.name_of(id);
+        let Some(r) = self.raids.by_member(&name) else {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::DEFAULT_TEXT, "You are not in a raid.");
+            }
+            return;
+        };
+        let gid = if group_only {
+            r.group_of(&name)
+        } else {
+            RAID_GROUPLESS
+        };
+        if group_only && gid >= MAX_RAID_GROUPS {
+            return;
+        }
+        let rid = r.id;
+        let mut m: ServerRaidMessage_Struct = pod::zeroed();
+        m.rid = rid;
+        m.gid = gid;
+        m.language = language;
+        m.lang_skill = lang_skill;
+        strcpy(&mut m.from, name.as_bytes());
+        let mut data = to_vec(&m);
+        data.extend_from_slice(msg);
+        data.push(0);
+        self.world.send(
+            if group_only {
+                OP_RAID_GROUP_SAY
+            } else {
+                OP_RAID_SAY
+            },
+            &data,
+        );
+    }
+
+    fn raid_deliver_say(&mut self, op: u16, d: &[u8]) {
+        let hdr = core::mem::size_of::<ServerRaidMessage_Struct>();
+        let Some(m) = pod::read::<ServerRaidMessage_Struct>(d) else {
+            return;
+        };
+        let from = String::from_utf8_lossy(&cstr(&m.from)).to_string();
+        let text = d.get(hdr..).map(pod::cstr_u8).unwrap_or_default();
+        let (rid, gid, language, lang_skill) = ({ m.rid }, { m.gid }, m.language, m.lang_skill);
+        let group_say = op == OP_RAID_GROUP_SAY;
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return;
+        };
+        let to: Vec<String> = r
+            .members
+            .iter()
+            .filter(|x| !x.name.eq_ignore_ascii_case(&from) && (!group_say || x.group == gid))
+            .map(|x| x.name.clone())
+            .collect();
+        let chan = if group_say {
+            crate::chat::CHAN_GROUP
+        } else {
+            CHAN_RAID
+        };
+        for n in to {
+            if let Some(i) = self.entity.by_name(n.as_bytes()) {
+                if let Some(c) = self.cl(i) {
+                    c.channel_message_send(
+                        Some(from.as_bytes()),
+                        Some(n.as_bytes()),
+                        chan,
+                        language,
+                        lang_skill,
+                        &text,
+                    );
+                }
+            }
+        }
+    }
+
+    // ---- kills ----
+
+    /// character ids that may loot a corpse the raid of `killer` made (attack.cpp, by loot type)
+    pub fn raid_corpse_looters(&self, killer: &str) -> Vec<u32> {
+        self.raids.by_member(killer).map_or(vec![], |r| {
+            r.looters()
+                .iter()
+                .filter(|m| self.entity.by_name(m.name.as_bytes()).is_some())
+                .map(|m| m.character_id)
+                .collect()
+        })
+    }
+
+    /// Raid::SplitExp
+    pub async fn split_raid_exp(&mut self, rid: u32, npc: &crate::npc::Npc, raw_exp: u64) {
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return;
+        };
+        let member_count = r.count();
+        let names: Vec<String> = r.members.iter().map(|m| m.name.clone()).collect();
+        if member_count == 0 {
+            return;
+        }
+        let ids: Vec<u16> = names
+            .iter()
+            .filter_map(|n| self.entity.by_name(n.as_bytes()))
+            .collect();
+        let highest = r.members.iter().map(|m| m.level).max().unwrap_or(1);
+        let mut exp = raw_exp;
+        if self.rules.b("Character:EnableRaidEXPModifier") {
+            exp = (exp as f32 * (1.0 - self.rules.r("Character:RaidExpMultiplier"))) as u64;
+        }
+        exp = (exp as f32 * self.rules.r("Character:FinalRaidExpMultiplier")) as u64;
+        let consider = Vanilla.level_con(&self.rules.formula, highest, npc.level);
+        if consider == con::GRAY {
+            return;
+        }
+        let modifier = if self.rules.b("Character:EnableRaidMemberEXPModifier") {
+            member_count as u64
+        } else {
+            1
+        };
+        let Some(zone) = &self.zone else { return };
+        let z = eq_formulas::exp::ExpZone {
+            zone_exp_multiplier: zone.newzone_data.zone_exp_multiplier,
+            hotzone: zone.is_hotzone,
+            ..eq_formulas::exp::ExpZone::default()
+        };
+        let mut saved = vec![];
+        for cid in ids {
+            let Some(c) = self
+                .entity
+                .clients
+                .get_mut(&cid)
+                .filter(|c| c.exp_enabled && c.data_loaded)
+            else {
+                continue;
+            };
+            let lvl = c.level as i32;
+            let diff = lvl - highest as i32;
+            let max_diff = (-(lvl * 15 / 10 - lvl)).min(-5);
+            if diff >= max_diff {
+                let cap = (lvl as u64 + 3) * (lvl as u64 + 3) * 75 * 35 / 10;
+                let share = exp / modifier + 1;
+                if crate::death::apply_exp(
+                    c,
+                    &self.combat_data,
+                    &self.rules,
+                    &z,
+                    cap.min(share),
+                    consider as u8,
+                ) {
+                    saved.push(cid);
+                }
+            }
+        }
+        for cid in saved {
+            self.client_save_character_data(cid).await;
+        }
+    }
+
+    // ---- the world's raid messages ----
+
+    pub async fn world_handle_raid_message(&mut self, op: u16, d: &[u8]) {
+        match op {
+            OP_RAID_SAY | OP_RAID_GROUP_SAY => return self.raid_deliver_say(op, d),
+            OP_RAID_GROUP_ADD | OP_RAID_GROUP_REMOVE => {
+                let Some(g) = pod::read::<ServerRaidGroupAction_Struct>(d) else {
+                    return;
+                };
+                let (rid, gid) = ({ g.rid }, { g.gid });
+                let member = String::from_utf8_lossy(&cstr(&g.membername)).to_string();
+                let Some(r) = self.raids.raids.get(&rid) else {
+                    return;
+                };
+                let to: Vec<u16> = r
+                    .members
+                    .iter()
+                    .filter(|m| m.group == gid && !m.name.eq_ignore_ascii_case(&member))
+                    .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                    .collect();
+                for i in to {
+                    if let Some(c) = self.cl(i) {
+                        if op == OP_RAID_GROUP_ADD {
+                            crate::groups::send_group_join_packet(c, &member);
+                        } else {
+                            crate::groups::send_group_leave_packet(c, &member);
+                        }
+                    }
+                }
+                return;
+            }
+            OP_RAID_MOTD => {
+                // ServerRaidMOTD_Struct: rid + the text (the database has it too)
+                let Some(rid) = d
+                    .get(..4)
+                    .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+                else {
+                    return;
+                };
+                if self.raid_reload(rid).await {
+                    for i in self.raid_local_ids(rid) {
+                        self.send_raid_motd_to(rid, i);
+                    }
+                }
+                return;
+            }
+            _ => {}
+        }
+        let Some(g) = pod::read::<ServerRaidGeneralAction_Struct>(d) else {
+            return;
+        };
+        let (zid, inst) = self.zone_ident();
+        if { g.zoneid } == zid && { g.instance_id } == inst && op != OP_RAID_GROUP_DISBAND {
+            return;
+        }
+        let (rid, gid) = ({ g.rid }, { g.gid });
+        let name = String::from_utf8_lossy(&cstr(&g.playername)).to_string();
+        match op {
+            OP_RAID_ADD => {
+                if self.raid_reload(rid).await {
+                    self.send_raid_add_all(rid, &name);
+                }
+            }
+            OP_RAID_REMOVE => {
+                self.send_raid_remove_all(rid, &name);
+                if let Some(i) = self.entity.by_name(name.as_bytes()) {
+                    self.raid_queue_to(i, OP_RaidUpdate, general(RAID_DISBAND, &name, &name, 0));
+                }
+                self.raid_reload(rid).await;
+            }
+            OP_RAID_DISBAND => {
+                if let Some(r) = self.raids.raids.remove(&rid) {
+                    for m in r.members {
+                        if let Some(i) = self.entity.by_name(m.name.as_bytes()) {
+                            self.raid_queue_to(
+                                i,
+                                OP_RaidUpdate,
+                                general(RAID_DISBAND, "RaidMember", "RaidMember", 0),
+                            );
+                        }
+                    }
+                }
+            }
+            OP_RAID_LOCK_FLAG => {
+                if self.raid_reload(rid).await {
+                    let lock = gid != 0;
+                    let leader = self.raids.raids[&rid].leader.clone();
+                    self.raid_queue(
+                        rid,
+                        OP_RaidUpdate,
+                        &general(
+                            if lock { RAID_LOCK } else { RAID_UNLOCK },
+                            &leader,
+                            &leader,
+                            0,
+                        ),
+                    );
+                }
+            }
+            OP_RAID_CHANGE_GROUP => {
+                self.send_raid_remove_all(rid, &name);
+                if self.raid_reload(rid).await {
+                    if let Some(i) = self.entity.by_name(name.as_bytes()) {
+                        self.send_group_disband_to(i);
+                        self.send_raid_state_to(rid, i);
+                    }
+                    self.send_raid_add_all(rid, &name);
+                }
+            }
+            OP_UPDATE_GROUP => {
+                if self.raid_reload(rid).await {
+                    self.raid_group_update(rid, gid, false);
+                }
+            }
+            OP_RAID_LEADER => {
+                if self.raid_reload(rid).await {
+                    self.raid_send_make_leader_all(rid, &name);
+                }
+            }
+            OP_RAID_GROUP_LEADER | OP_DETAILS_CHANGE => {
+                self.raid_reload(rid).await;
+            }
+            OP_RAID_GROUP_DISBAND => {
+                if let Some(i) = self.entity.by_name(name.as_bytes()) {
+                    self.send_group_disband_to(i);
+                }
+            }
+            _ => log!(Info, "Unhandled raid servertalk message [{op:#06x}]"),
+        }
+    }
+
+    /// is `a` in the same raid as `b`
+    pub fn same_raid(&self, a: &str, b: &str) -> bool {
+        self.raids
+            .by_member(a)
+            .is_some_and(|r| r.member(b).is_some())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::{Client, ClientState, ConnState};
+
+    fn fixture(n: usize) -> (Server, Vec<u16>) {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut ids = vec![];
+        for i in 0..n {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = format!("Raider{i}").into_bytes();
+            c.character_id = 100 + i as u32;
+            c.level = 20;
+            ids.push(s.entity.add_client(c));
+        }
+        (s, ids)
+    }
+
+    fn cmd(action: u32, player: &str, leader: &str, parameter: u32) -> Vec<u8> {
+        general(action, player, leader, parameter)
+    }
+
+    fn drain(s: &mut Server, id: u16) -> Vec<(EmuOp, Vec<u8>)> {
+        std::mem::take(&mut s.entity.clients.get_mut(&id).unwrap().outbox)
+    }
+
+    #[tokio::test]
+    async fn accept_creates_a_raid_and_adds_the_invitee() {
+        let (mut s, ids) = fixture(2);
+        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        let r = s.raids.by_member("Raider0").unwrap();
+        assert_eq!(r.leader, "Raider0");
+        assert_eq!(r.count(), 2);
+        assert!(r.member("Raider0").unwrap().is_raid_leader);
+        assert_eq!(r.group_of("Raider1"), RAID_GROUPLESS);
+        // the invitee got a create, a leader and an add for each member
+        let ops: Vec<_> = drain(&mut s, ids[1]).iter().map(|p| p.0).collect();
+        assert!(ops.contains(&OP_RaidJoin));
+        assert!(ops.iter().filter(|&&o| o == OP_RaidUpdate).count() >= 3);
+    }
+
+    #[tokio::test]
+    async fn groups_join_as_raid_groups_and_move_and_leave() {
+        let (mut s, ids) = fixture(4);
+        // two groups of two
+        for (gid, (a, b)) in [(1u32, ("Raider0", "Raider1")), (2, ("Raider2", "Raider3"))] {
+            let mut g = crate::groups::Group::new(gid, a.to_string());
+            g.add_member(a.to_string(), 0, false);
+            g.add_member(b.to_string(), 0, false);
+            s.groups.groups.insert(gid, g);
+        }
+        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
+            .await;
+        let r = s.raids.by_member("Raider0").unwrap().clone();
+        assert_eq!(r.count(), 4);
+        assert_eq!(r.group_of("Raider1"), 0);
+        assert_eq!(r.group_of("Raider3"), 1);
+        assert!(
+            r.member("Raider0").unwrap().is_group_leader
+                && r.member("Raider2").unwrap().is_group_leader
+        );
+        assert!(s.groups.groups.is_empty(), "the groups became raid groups");
+        // move Raider3 to group 0, then to the ungrouped bank
+        s.handle_raid_command(ids[0], &cmd(CMD_MOVE_GROUP, "Raider0", "Raider3", 0))
+            .await;
+        assert_eq!(s.raids.raids[&r.id].group_of("Raider3"), 0);
+        // Raider2 was the leader of group 1... Raider3 was not; Raider2 stays leader
+        s.handle_raid_command(ids[0], &cmd(CMD_MOVE_GROUP, "Raider0", "Raider2", 99))
+            .await;
+        let r2 = &s.raids.raids[&r.id];
+        assert_eq!(r2.group_of("Raider2"), RAID_GROUPLESS);
+        assert!(!r2.member("Raider2").unwrap().is_group_leader);
+        // a leaving raid leader hands the raid on; the last one out ends the raid
+        s.handle_raid_command(ids[0], &cmd(CMD_DISBAND, "Raider0", "Raider0", 0))
+            .await;
+        let r3 = &s.raids.raids[&r.id];
+        assert_eq!(r3.count(), 3);
+        assert_ne!(r3.leader, "Raider0");
+        assert!(r3.member(&r3.leader).unwrap().is_raid_leader);
+        for n in ["Raider1", "Raider2", "Raider3"] {
+            s.raid_remove_member(r.id, n).await;
+        }
+        assert!(s.raids.raids.is_empty());
+    }
+
+    #[tokio::test]
+    async fn loot_types_pick_who_may_loot() {
+        let (mut s, ids) = fixture(3);
+        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider2", 0))
+            .await;
+        let looters = |s: &Server| {
+            let mut v = s.raid_corpse_looters("Raider1");
+            v.sort();
+            v
+        };
+        assert_eq!(looters(&s), vec![100, 101, 102], "entire raid by default");
+        s.handle_raid_command(ids[0], &cmd(CMD_LOOT_TYPE, "", "", LOOT_LEADER_ONLY))
+            .await;
+        assert_eq!(looters(&s), vec![100]);
+        s.handle_raid_command(ids[0], &cmd(CMD_LOOT_TYPE, "", "", LOOT_LEADER_SELECTED))
+            .await;
+        s.handle_raid_command(ids[0], &cmd(CMD_ADD_LOOTER, "", "Raider2", 0))
+            .await;
+        assert_eq!(looters(&s), vec![100, 102], "the founder is a looter too");
+        s.handle_raid_command(
+            ids[0],
+            &cmd(CMD_LOOT_TYPE, "", "", LOOT_LEADER_AND_GROUP_LEADERS),
+        )
+        .await;
+        assert_eq!(looters(&s), vec![100]);
+    }
+
+    #[tokio::test]
+    async fn leader_commands_are_leader_only_and_lock_and_motd_reach_members() {
+        let (mut s, ids) = fixture(2);
+        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        // a member cannot hand the raid over
+        s.handle_raid_command(ids[1], &cmd(CMD_MAKE_LEADER, "", "Raider1", 0))
+            .await;
+        assert_eq!(s.raids.by_member("Raider0").unwrap().leader, "Raider0");
+        s.handle_raid_command(ids[0], &cmd(CMD_MAKE_LEADER, "", "Raider1", 0))
+            .await;
+        assert_eq!(s.raids.by_member("Raider0").unwrap().leader, "Raider1");
+        drain(&mut s, ids[0]);
+        s.handle_raid_command(ids[1], &cmd(CMD_LOCK, "", "", 0))
+            .await;
+        assert!(s.raids.by_member("Raider0").unwrap().locked);
+        let p = drain(&mut s, ids[0]);
+        assert!(p.iter().any(|(o, d)| *o == OP_RaidUpdate
+            && u32::from_le_bytes(d[0..4].try_into().unwrap()) == RAID_LOCK));
+    }
+
+    #[test]
+    fn raid_say_reaches_everybody_else() {
+        let (mut s, ids) = fixture(3);
+        let mut r = Raid::new(7, "Raider0");
+        for (i, n) in ["Raider0", "Raider1", "Raider2"].iter().enumerate() {
+            r.members.push(RaidMember {
+                name: n.to_string(),
+                character_id: 100 + i as u32,
+                group: if i == 2 { 1 } else { 0 },
+                class: 1,
+                level: 20,
+                is_group_leader: false,
+                is_raid_leader: i == 0,
+                is_looter: false,
+            });
+        }
+        s.raids.raids.insert(7, r);
+        let mk = |op_gid: u32, msg: &[u8]| {
+            let mut m: ServerRaidMessage_Struct = pod::zeroed();
+            m.rid = 7;
+            m.gid = op_gid;
+            strcpy(&mut m.from, b"Raider0");
+            let mut d = to_vec(&m);
+            d.extend_from_slice(msg);
+            d.push(0);
+            d
+        };
+        s.raid_deliver_say(OP_RAID_SAY, &mk(RAID_GROUPLESS, b"hello"));
+        assert!(
+            drain(&mut s, ids[0]).is_empty(),
+            "not echoed to the speaker"
+        );
+        assert_eq!(drain(&mut s, ids[1]).len(), 1);
+        assert_eq!(drain(&mut s, ids[2]).len(), 1);
+        s.raid_deliver_say(OP_RAID_GROUP_SAY, &mk(0, b"group"));
+        assert_eq!(drain(&mut s, ids[1]).len(), 1);
+        assert!(drain(&mut s, ids[2]).is_empty(), "other raid group");
+    }
+}

@@ -202,13 +202,21 @@ impl Server {
             .clients
             .get(&client)
             .map(|c| eq_db_repos::latin1_decode(&c.name))
-            && let Some(g) = self.groups.get_group_by_client_name(&name)
         {
-            members = g
-                .members
-                .iter()
-                .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
-                .collect();
+            // a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
+            if let Some(r) = self.raids.by_member(&name) {
+                members = r
+                    .members
+                    .iter()
+                    .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                    .collect();
+            } else if let Some(g) = self.groups.get_group_by_client_name(&name) {
+                members = g
+                    .members
+                    .iter()
+                    .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                    .collect();
+            }
         }
         let mut v: Vec<u16> = self
             .entity

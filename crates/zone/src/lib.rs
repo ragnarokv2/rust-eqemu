@@ -16,6 +16,9 @@ pub mod content;
 pub mod db;
 pub mod entity;
 pub mod eqtime;
+pub mod inventory_profile;
+pub mod item_data;
+pub mod item_instance;
 #[cfg(test)]
 mod itest;
 #[cfg(test)]

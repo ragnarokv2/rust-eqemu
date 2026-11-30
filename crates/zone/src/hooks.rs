@@ -43,6 +43,18 @@ pub trait ZoneHooks: Send + Sync {
         Box::pin(async {})
     }
 
+    /// The classes a character can use abilities of, as `1 << class` bits (a stock character is
+    /// its one class). Called after `character_loaded`; the AA rank checks use it.
+    fn class_mask(&self, client: u16, class: u8) -> u32 {
+        1u32 << class
+    }
+
+    /// Whether the usable AA ranks past the emu profile's array go into the RoF2 profile's extra
+    /// entries (`extra_aa`); stock sends zeros there.
+    fn send_extra_aa(&self) -> bool {
+        false
+    }
+
     /// Z3: OP_PlayerProfile is about to be queued. `extra_aa` is the RoF2 AA list past the
     /// emu struct's `MAX_PP_AA_ARRAY` entries (eq-rof2 `Context::extra_aa`); stock sends zeros
     fn before_profile_send<'a>(

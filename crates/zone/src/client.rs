@@ -125,6 +125,8 @@ pub struct Client {
     pub global_channel_timer: Timer,
     pub global_chat_limiter: Timer,
     pub hpupdate_timer: Timer,
+    /// `Hooks::class_mask` of the character (0: its one class)
+    pub class_mask: u32,
     /// Mob::mana_timer: CheckManaEndUpdate every 2 s
     pub mana_timer: Timer,
     pub camp_timer: Timer,
@@ -261,6 +263,7 @@ impl Client {
             global_channel_timer: Timer::new(1000),
             global_chat_limiter: Timer::new(rules.i("Chat:IntervalDurationMS") as u32),
             hpupdate_timer: Timer::new(2000),
+            class_mask: 0,
             mana_timer: Timer::new(2000),
             camp_timer: Timer::new(29000),
             autosave_timer: Timer::new(

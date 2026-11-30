@@ -31,6 +31,9 @@ use crate::rules::Rules;
 
 /// EQ::constants MAX_PP_AA_ARRAY of the emu structs
 pub const MAX_PP_AA_ARRAY: usize = 240;
+/// RoF2's 300-entry array minus the emu struct's
+#[allow(non_upper_case_globals)]
+const RoF2_EXTRA_AA: usize = 60;
 /// AccountStatus::Guide
 const STATUS_GUIDE: i16 = 50;
 /// AACategory
@@ -373,6 +376,8 @@ impl AaRules {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Subject {
     pub class: u8,
+    /// `1 << class` bits of every class the subject can use abilities of (Hooks::class_mask)
+    pub class_mask: u32,
     pub level: u8,
     pub base_race: u16,
     pub deity: u32,
@@ -385,6 +390,7 @@ impl Subject {
     pub fn of(c: &Client) -> Subject {
         Subject {
             class: c.class_,
+            class_mask: c.class_mask,
             level: c.level,
             base_race: c.pp.race as u16,
             deity: c.deity,
@@ -401,6 +407,9 @@ pub struct ClientAa {
     pub ranks: BTreeMap<i32, (u32, u32)>,
     /// CalcAABonuses of the purchased ranks (the data path for the bonus aggregation)
     pub bonuses: StatBonuses,
+    /// the usable ranks past the emu profile's `MAX_PP_AA_ARRAY` entries (at most the RoF2 array's
+    /// 60 more), in load order: `Hooks::send_extra_aa` puts them in the profile
+    pub overflow: Vec<(u32, u32, u32)>,
 }
 
 pub struct Env<'a> {
@@ -419,12 +428,11 @@ impl<'a> Env<'a> {
             return false;
         };
         let who = &self.who;
-        if (a.classes as u32)
-            .checked_shr(u32::from(who.class))
-            .unwrap_or(0)
-            & 1
-            == 0
-        {
+        let mask = match who.class_mask {
+            0 => 1u32.checked_shl(u32::from(who.class)).unwrap_or(0),
+            m => m,
+        };
+        if a.classes as u32 & mask == 0 {
             return false;
         }
         if a.category == CATEGORY_SHROUD_PASSIVE || a.category == CATEGORY_SHROUD_ACTIVE {
@@ -743,12 +751,15 @@ pub fn load_character_aa(
         };
         let rank = env.data.rank_by_points(ability, i32::from(e.aa_value));
         if env.can_use(rank) {
+            let entry = (
+                u32::from(e.aa_id),
+                u32::from(e.aa_value),
+                u32::from(e.charges),
+            );
             if slots.len() < MAX_PP_AA_ARRAY {
-                slots.push((
-                    u32::from(e.aa_id),
-                    u32::from(e.aa_value),
-                    u32::from(e.charges),
-                ));
+                slots.push(entry);
+            } else if state.overflow.len() < RoF2_EXTRA_AA {
+                state.overflow.push(entry);
             }
             env.set_aa(
                 &mut state,
@@ -965,6 +976,7 @@ impl Server {
             rules: AaRules::from_rules(&self.rules),
             who: Subject {
                 class: pp.class_ as u8,
+                class_mask: self.hooks.class_mask(id, pp.class_ as u8),
                 level: pp.level as u8,
                 base_race: pp.race as u16,
                 deity: pp.deity,

@@ -71,6 +71,7 @@ pub(crate) fn env(d: &AaData, class: u8, level: u8) -> Env<'_> {
         },
         who: Subject {
             class,
+            class_mask: 0,
             level,
             base_race: 1,
             deity: 0,
@@ -258,6 +259,35 @@ fn points_packet_stops_at_the_array_end() {
         assert!(e.set_aa(&mut st, i as i32, 1, 0));
     }
     assert_eq!(e.points_packet(&st, 0).len(), 2884);
+}
+
+#[test]
+fn ranks_past_the_emu_array_are_kept_for_the_extra_entries() {
+    let n = MAX_PP_AA_ARRAY as u32 + 5;
+    let ab = |id: u32| AaAbility {
+        id,
+        first_rank_id: id as i32,
+        classes: 65535,
+        ..Default::default()
+    };
+    let d = AaData::from_rows(
+        (1..=n).map(ab).collect(),
+        (1..=n).map(|i| rank(i, 1, 1, -1)).collect(),
+        vec![],
+        vec![],
+    );
+    let e = env(&d, 1, 60);
+    let rows: Vec<_> = (1..=n)
+        .map(|i| CharacterAlternateAbilities {
+            id: 1,
+            aa_id: i as u16,
+            aa_value: 1,
+            charges: 0,
+        })
+        .collect();
+    let (st, slots) = load_character_aa(&e, &rows);
+    assert_eq!((slots.len(), st.overflow.len()), (MAX_PP_AA_ARRAY, 5));
+    assert_eq!(st.overflow[0].0, MAX_PP_AA_ARRAY as u32 + 1);
 }
 
 #[test]

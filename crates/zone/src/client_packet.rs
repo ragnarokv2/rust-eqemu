@@ -549,14 +549,27 @@ impl Server {
             pp.RestTimer = 0;
         }
         pp.entityid = id as u32;
-        let mut extra_aa = Vec::new();
         let hooks = self.hooks.clone();
+        let mut extra_aa: Vec<eq_rof2::structs::emu::AA_Array> = if hooks.send_extra_aa() {
+            aa_state
+                .overflow
+                .iter()
+                .map(|&(aa, value, charges)| {
+                    let mut a: eq_rof2::structs::emu::AA_Array = eq_rof2::pod::zeroed();
+                    (a.AA, a.value, a.charges) = (aa, value, charges);
+                    a
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         hooks
             .before_profile_send(self, id, &mut pp, &mut extra_aa)
             .await;
         let Some(c) = self.cl(id) else { return };
         c.buffs = buffs;
         c.aa = aa_state;
+        c.class_mask = hooks.class_mask(id, pp.class_ as u8);
         c.pp = pp;
         c.current_hp = i64::from(c.pp.cur_hp);
         c.epp = epp;

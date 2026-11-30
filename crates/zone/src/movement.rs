@@ -766,13 +766,27 @@ fn run_command(ctx: &mut Ctx, n: &mut Npc, cmd: &mut Cmd) -> bool {
             moved_since_correction,
         } => {
             let now = current_time_s(ctx);
-            // fear speed is not ported (no fear): running uses the run speed
-            let current_speed = if *mode == Mode::Running {
+            // a running NPC that is fleeing (IsFeared) moves at GetFearSpeed
+            let feared = *mode == Mode::Running && n.ai.is_feared();
+            let current_speed = if feared {
+                crate::ai::fear_speed(
+                    crate::ai::base_fear_speed(n.runspeed, n.base_runspeed),
+                    n.base_walkspeed,
+                    n.base_runspeed,
+                    i32::from(n.hp_ratio()),
+                    n.buffs.speed,
+                    n.buffs.rooted,
+                )
+            } else if *mode == Mode::Running {
                 n.runspeed_int()
             } else {
                 n.walkspeed_int()
             };
-            let multiplier = (100i64 + i64::from(n.buffs.speed)).clamp(0, 300);
+            let multiplier = if feared {
+                100
+            } else {
+                (100i64 + i64::from(n.buffs.speed)).clamp(0, 300)
+            };
             let current_speed = (i64::from(current_speed) * multiplier / 100) as i32;
             let fixz = ctx.rules.b("Map:FixZWhenPathing");
             if !*started {

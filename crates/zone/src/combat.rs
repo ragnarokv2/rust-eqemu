@@ -370,7 +370,7 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         is_pet: n.pet.is_some(),
         pet_owner_client: n.pet.is_some(),
         kill_exp_mod: t.kill_exp_mod,
-        primary_faction: db.npc_factions.get(&t.faction).copied().unwrap_or(0),
+        primary_faction: db.primary_faction(t.faction),
         ..Mob::default()
     };
     for (i, v) in m.skill.iter_mut().take(HIGHEST_SKILL + 1).enumerate() {
@@ -930,6 +930,7 @@ impl Server {
                 && let Some(n) = self.entity.npcs.get_mut(&target)
             {
                 first_hate = n.combat.hate.is_empty();
+                n.ai.quest_sent |= first_hate;
                 let initial = if n.combat.hate.contains(source) {
                     0
                 } else {
@@ -1289,8 +1290,6 @@ impl Server {
     }
 
     pub(crate) fn scan_npc_aggro(&mut self) {
-        use eq_formulas::exp::con;
-        use eq_formulas::faction::value;
         let Some(z) = self.zone.as_mut().filter(|z| z.can_combat) else {
             return;
         };
@@ -1353,61 +1352,78 @@ impl Server {
                 if n.combat.hate.contains(c.id) || dist_squared(a, b) > radius * radius {
                     continue;
                 }
-                let mob = npc_mob(n, &self.combat_data, r);
-                if mob.special[24] != 0 || mob.special[49] != 0 {
+                // CheckWillAggro(client) then AddToHateList(client, 25); an NPC that cannot be
+                // drawn into a fight by a client (AggroImmunity, ClientAggroImmunity) stops the scan
+                let special = &n.ai.special;
+                if special[24] != 0 || special[49] != 0 {
                     break;
                 }
-                if n.combat.hate.target().is_some()
-                    && ((mob.special[PROXIMITY_AGGRO] == 0 && n.bodytype != 3)
-                        || (mob.special[PROXIMITY_AGGRO] != 0
-                            && !in_range(a, b, r.r("Combat:HitBoxMod"), true)))
-                {
-                    continue;
-                }
-                let faction = if mob.primary_faction < 0 {
-                    Vanilla.special_faction_con(&client_mob(c, &self.combat_data, r), Some(&mob))
-                } else if mob.merchant_type == 0
-                    && let Some(faction) = self.combat_data.factions.get(&mob.primary_faction)
-                {
-                    let mods = Vanilla.faction_data(
-                        Some(faction),
-                        u32::from(c.class_),
-                        u32::from(c.race),
-                        c.deity,
-                    );
-                    Vanilla.calculate_faction(
-                        &r.formula,
-                        mods.as_ref(),
-                        c.combat
-                            .factions
-                            .get(&mob.primary_faction)
-                            .copied()
-                            .unwrap_or(0),
-                    )
-                } else {
-                    value::INDIFFERENTLY
+                let target_in_reach = n.combat.target.and_then(|t| {
+                    self.entity
+                        .clients
+                        .get(&t)
+                        .map(Body::from)
+                        .or_else(|| alive.contains(&t).then(|| Body::from(&*n)))
+                });
+                let w = crate::aggro::WillAggro {
+                    victim_client: true,
+                    victim_blocked: !c.connected(),
+                    npc_owned: n.pet.is_some(),
+                    victim_pet_exempt: false,
+                    victim_npc_immune: false,
+                    victim_is_owner: false,
+                    axis: std::array::from_fn(|i| (b.pos[i] - a.pos[i]).abs()),
+                    dist2: dist_squared(a, b),
+                    aggro_range: radius,
+                    engaged: !n.combat.hate.is_empty(),
+                    proximity_aggro: special[PROXIMITY_AGGRO] != 0,
+                    undead: n.bodytype == 3,
+                    frustrated: n.buffs.rooted
+                        && target_in_reach
+                            .is_none_or(|t| !in_range(a, t, r.r("Combat:HitBoxMod"), true)),
+                    in_combat_range: in_range(a, b, r.r("Combat:HitBoxMod"), true),
+                    npc_level: n.level,
+                    npc_int: n.npc_type.combat.intelligence,
+                    always_aggro: n.npc_type.combat.always_aggro,
+                    victim_sitting: c.combat.sitting,
+                    con: Vanilla.level_con(&r.formula, c.level, n.level),
+                    victim_faction: 0,
+                    npc_faction: self.combat_data.primary_faction(n.npc_type.combat.faction),
                 };
-                let gray = Vanilla.level_con(&r.formula, c.level, n.level) == con::GRAY;
-                let can_aggro = !gray
-                    || c.combat.sitting
-                    || (n.bodytype == 3
-                        && (r.b("Aggro:UseLevelAggro") || r.b("Aggro:UndeadAlwaysAggro")))
-                    || (r.b("Aggro:UseLevelAggro")
-                        && i32::from(n.level) >= r.i("Aggro:MinAggroLevel"))
-                    || mob.int <= r.i("Aggro:IntAggroThreshold");
-                if can_aggro
-                    && (faction == value::SCOWLS
-                        || (faction == value::THREATENINGLY && z.spawns.random.int(0, 99) < 32))
-                    && (z.spawns.map.is_none()
-                        || crate::movement::check_los_fn(
-                            z.spawns.map.as_ref(),
+                let npc_faction = w.npc_faction;
+                let combat_data = &self.combat_data;
+                let rules = crate::aggro::AggroRules::from(r);
+                if w.pass(
+                    &rules,
+                    // mob->GetReverseFactionCon(this): the client's standing with the NPC
+                    || {
+                        crate::faction::client_reverse_faction_con(
+                            c,
                             n,
-                            b.pos[0],
-                            b.pos[1],
-                            b.pos[2],
-                            b.size,
-                        ))
+                            npc_faction,
+                            combat_data,
+                            r,
+                            z.can_combat,
+                        )
+                    },
+                    || {
+                        crate::bonuses::ItemBonuses::calc(c, r)
+                            .to_stat_bonuses()
+                            .heroic_cha
+                            / 25
+                    },
+                    z.spawns.random.as_mut(),
+                ) && (z.spawns.map.is_none()
+                    || crate::movement::check_los_fn(
+                        z.spawns.map.as_ref(),
+                        n,
+                        b.pos[0],
+                        b.pos[1],
+                        b.pos[2],
+                        b.size,
+                    ))
                 {
+                    n.ai.primary_aggro = true;
                     let rampage = n.rampage_ability();
                     n.combat.add_hate(
                         c.id,

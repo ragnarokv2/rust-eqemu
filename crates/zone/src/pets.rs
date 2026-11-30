@@ -24,7 +24,6 @@ use eq_rof2::structs::emu::PetBuff_Struct;
 
 use crate::Server;
 use crate::buffs::Buff;
-use crate::combat::Body;
 use crate::movement::{self, Ctx, Mode};
 use crate::npc::{EA_STANDING, Npc, remove_numbers};
 use crate::random::ZoneRandom;
@@ -1962,20 +1961,6 @@ impl Server {
     /// `save_pet_info`; a leaving owner's pet then depops.
     pub(crate) async fn pet_owner_left(&mut self, owner: u16) {
         self.depop_pet_of(owner);
-    }
-
-    /// The Body of a pet's target or owner for the movement pass.
-    pub(crate) fn pet_bodies(&self) -> std::collections::HashMap<u16, Body> {
-        let mut m = std::collections::HashMap::new();
-        for n in self.entity.npcs.values() {
-            if let Some(t) = n.combat.target
-                && !self.entity.clients.contains_key(&t)
-                && let Some(x) = self.entity.npcs.get(&t)
-            {
-                m.insert(t, Body::from(x));
-            }
-        }
-        m
     }
 
     /// The positions of pet owners for the follow branch.

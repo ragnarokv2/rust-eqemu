@@ -262,6 +262,8 @@ pub struct Npc {
     pub spell_ai: Option<Box<crate::npc_spells::NpcAi>>,
     /// the pet state when a client owns this NPC (pets.rs)
     pub pet: Option<crate::pets::PetState>,
+    /// the AI state beyond movement and hate (ai.rs)
+    pub ai: crate::ai::AiState,
 }
 
 impl Npc {
@@ -409,6 +411,7 @@ impl Npc {
             next_inc_hp_event: -1,
             spell_ai: None,
             pet: None,
+            ai: crate::ai::AiState::new(&t.special_abilities),
         };
         n.ai_think_timer.trigger();
         n.destructible = destructible_from_special_abilities(&t.special_abilities);

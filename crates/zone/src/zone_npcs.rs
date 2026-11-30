@@ -985,7 +985,9 @@ impl Server {
     pub async fn npc_process_all(&mut self) {
         self.pets_tick();
         self.scan_npc_aggro();
+        self.npc_to_npc_aggro_scan();
         self.sync_aggro();
+        self.ai_events();
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for &id in &ids {
             self.npc_engaged_upkeep(id);
@@ -993,7 +995,7 @@ impl Server {
         }
         let numclients = self.numclients;
         // what the pets (and whoever fights them) need: NPC targets' bodies, owners' positions
-        let npc_bodies = self.pet_bodies();
+        let target_bodies = self.ai_target_bodies();
         let owner_positions = self.pet_owner_positions();
         let mut outcomes = vec![];
         let mut appearance = vec![];
@@ -1021,45 +1023,26 @@ impl Server {
                     }
                     continue;
                 }
-                let target_body = n.combat.target.and_then(|id| {
-                    self.entity
-                        .clients
-                        .get(&id)
-                        .map(crate::combat::Body::from)
-                        .or_else(|| npc_bodies.get(&id).copied())
-                });
-                if let Some(to) = target_body {
-                    let from = crate::combat::Body::from(&*n);
-                    let los = ctx.map.is_none()
-                        || movement::check_los_fn(
-                            ctx.map, n, to.pos[0], to.pos[1], to.pos[2], to.size,
-                        );
-                    if n.buffs.rooted {
-                        if n.moving {
-                            movement::stop_navigation(n);
-                        }
+                // Mob::AI_Process's engaged part: fear, leash, pursuit (movement only; the
+                // swings are npc_melee_tick). An engaged or fleeing NPC runs on the think timer.
+                let target = n
+                    .combat
+                    .target
+                    .and_then(|id| target_bodies.get(&id).copied())
+                    .map(|to| {
+                        let los = ctx.map.is_none()
+                            || movement::check_los_fn(
+                                ctx.map, n, to.pos[0], to.pos[1], to.pos[2], to.size,
+                            );
+                        (to, los)
+                    });
+                if (target.is_some() || n.ai.currently_fleeing) && !n.p_depop {
+                    if !n.ai_think_timer.check() {
                         continue;
                     }
-                    if crate::combat::in_range(from, to, self.rules.r("Combat:HitBoxMod"), los) {
-                        if n.moving {
-                            movement::stop_navigation(n);
-                        }
-                        movement::rotate_to(
-                            n,
-                            crate::combat::heading(from, to),
-                            movement::Mode::Running,
-                        );
-                    } else if n.ai_movement_timer.check() {
-                        movement::navigate_to(
-                            &mut ctx,
-                            n,
-                            to.pos[0],
-                            to.pos[1],
-                            to.pos[2],
-                            movement::Mode::Running,
-                        );
+                    if crate::ai::engaged_step(&mut ctx, n, sp.random.as_mut(), target) {
+                        continue;
                     }
-                    continue;
                 }
                 if n.pet.is_some() {
                     // Mob::AI_Process's pet branch: do as we're told

@@ -1508,6 +1508,20 @@ effects: the worn items' `Focus.Effect` spells give SE_ImprovedDamage (124, 461)
 Not ported: spell and AA focus effects, focus of augments, critical spells (eq-formulas has no spell critical computation, only the melee one),
 rune and damage shield messages and packets, `dot_rune` and `numhits`, and the 0 percent focus for NPC casters.
 
+### Zone NPC AI, slice 2 (`crates/zone`: ai.rs, aggro.rs, faction.rs; tests in those files and itest_npc_ai.rs) - upstream 1d9cb5c, unit- and fake-client tested, not live-tested
+
+Ported from `aggro.cpp`, `mob_ai.cpp` (non-casting parts), `fearpath.cpp`, `faction.cpp`, `client.cpp` (`Handle_OP_Consider`, `SetFactionLevel`, `RewardFaction`), `hate_list.cpp` (`DoFactionHits`).
+- Faction aggro: `faction_list` / `npc_faction` / `npc_faction_entries` / `faction_base_data` / `faction_association` loaded into `CombatData`; `faction::client_reverse_faction_con` (`GetReverseFactionCon`), `check_npc_faction_ally`, `aggro::WillAggro` (`Mob::CheckWillAggro`: radius, level and con rules, `Aggro:*` rules, heroic CHA, line of sight). Client scan keeps the upstream cadence (`Aggro:ClientAggroCheckIdleInterval`).
+- NPC-vs-NPC aggro (`DoNpcToNpcAggroScan`, `NPCAggroImmunity`/`ClientAggroImmunity`), assist by faction and assist radius (`AIYellForHelp`, `NPCAssistCap` rules, 3 s assist timer), social aggro on first hate.
+- AI pass (`ai.rs`): engaged / no-longer-engaged edge, `AI_Event_Engaged` quest events, target check timer, `CheckFlee` on damage, flee percent / `FleePercent` / `AlwaysFlee` / `FleeIfNotAlone` ally count, fear speed, `CalculateNewFearpoint` (random points through the navmesh), 6 s flee tic, z-clip, rooted facing, pursuit with `navigate_to` (navmesh `FindPath`, straight line without a nav file) once the NPC is engaged.
+- Faction hits on kill: `HateList::DoFactionHits` (`faction_id` + `faction_amount` through `RewardFaction` with `faction_association`, else the npc_faction list), merit rule (`NPC:EnableMeritBasedFaction`, killer only), `character_faction_values`/`faction_values` row saved, personal faction clamp (+/-2000 or `faction_base_data`).
+- `/consider` (`OP_Consider`): faction and con colour, the remaps (Apprehensively/Scowls, Dubiously/Threateningly), hate-list override, own pet / PvP bytes, LDoN treasure name.
+- Tether and leash were ported in combat slice 2 (`special_attacks.rs`); this slice does not repeat them.
+- Kept upstream quirks: vanilla 1d9cb5c sends no `OP_FactionUpdate` (the hit is a `MessageString` FACTION_BETTER/WORSE/BEST/WORST, or the "adjusted by" text with `Client:UseLiveFactionMessage`); `Aggro:ExcludedFleeAllyFactionIDs` is split on ',' while its default uses '|', so only faction 0 is excluded; `CalculateNewFearpoint` passes `GetZOffset()` as z to the pathfinder. Not a quirk: the no-map fear fallback (C++ dereferences a null map).
+- Difference: the engaged events fire on the AI pass edge instead of inside `AddToHateList`; the "frustrated" NPC-target check is approximated.
+- Not ported: blind-fear branch, spell fear (`spellbonuses.IsFeared`, `ImmuneToFlee`), sneak pull, underwater-only NPC rule, invisibility/feign checks in aggro, raid/group merit faction, `EVENT_CONSIDER`, raid-target consider text, NPC regeneration, `AI_EngagedCastCheck` (spells worker).
+- Zone entity removal: `AiState` stores no entity ids (the fear point is a position); hate entries are already scrubbed by `clear_combat_target`.
+
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
 (the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`
@@ -1624,6 +1638,7 @@ system that keeps entity ids and is not scrubbed here will point at whatever reu
 - [x] trade (`FinishTrade` and reset for the other side): `trade_npc_removed` from `clear_combat_target` closes the window, refunds the coin and returns the items at the next `quest_flush`
 - [x] spell-holding ids: buff caster ids (`Buffs::detach_caster`: a DoT of a removed caster keeps ticking without credit), a client's active cast target and bard song target (`CastingState::detach_target`), an NPC's cast target and its "don't heal/dot/root/snare me before" gates (`NpcAi::detach_target`); `assert_scrubbed` checks the NPC cast and the bard song. Charm and root caster ids are not kept anywhere yet (charm is not ported)
 - [ ] auras (`RemoveAuraFromMobs`)
+- [x] NPC AI state (`ai.rs` `AiState`): keeps no entity ids (fear point and flags only), nothing to scrub
 
 ## Open items
 - Entity refactor, step 2 done: the NPC map lives in `EntityList` (`entity.npcs`; `NpcList` keeps the spawn limits and queue), clients, NPCs, corpses, doors and objects draw ids from the one `EntityList::get_free_id` (`get_free_id_with` and `add_client_with` are gone), and `Server::remove_entity(id, decay)` is the one removal path for a client, NPC or NPC corpse: out of the maps, `clear_combat_target` (targets, hate, casts, buffs, pets, trades), quest timers, spawn limit, the delete packet, and the id back to the pool once. Two-phase callers use `take_npc`/`detach_entity` then `release_entity_id` (was `delete_combat_spawn`) when a corpse takes the id over. Step 3 as a debug check: `assert_scrubbed` (debug builds) fails if a client or NPC still targets, hates or trades with a removed id; ids stay plain u16. World objects (ground spawns, temporary objects) go through `remove_entity` too; doors are never removed.

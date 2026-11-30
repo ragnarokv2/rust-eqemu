@@ -1,0 +1,1126 @@
+//! The NPC AI beyond the idle walk: engaged and no-longer-engaged events, calling for help,
+//! fleeing at low HP and the fear path, leash and tether, and the pursuit step of
+//! `Mob::AI_Process`. Ported from upstream EQEmu 1d9cb5c: zone/mob_ai.cpp (`AI_Process`,
+//! `AI_Event_Engaged`, `AI_Event_NoLongerEngaged`), zone/fearpath.cpp, zone/npc.cpp
+//! (`NPC::Process` assist timers), zone/mob.cpp (`_GetFearSpeed`, `GMMove`).
+//!
+//! Upstream runs `AI_Event_Engaged` from inside `AddToHateList`; the hate list here is filled in
+//! several places, so the events fire on the AI pass that first sees the hate list change (the
+//! same frame as the scan or swing that changed it).
+
+use eq_formulas::exp::con;
+use eq_formulas::mob::special as sp;
+use eq_map::{Vec3, map::BEST_Z_INVALID, pathfinder::PathfinderOptions};
+
+use crate::Server;
+use crate::combat::{Body, in_range};
+use crate::combat_data::abilities;
+use crate::movement::{self, Ctx, Mode, Update};
+use crate::npc::{EA_STANDING, Npc};
+use crate::random::ZoneRandom;
+use crate::rules::Rules;
+use crate::timer::{Timer, current_time};
+use eq_formulas::{Formulas, Vanilla};
+
+/// `AItarget_check_duration`
+pub const TARGET_CHECK_MS: u32 = 500;
+/// `AIassistcheck_delay`
+pub const ASSIST_CHECK_MS: u32 = 3000;
+
+/// `SpecialAbility::` ids this module reads
+pub mod spec {
+    pub const FLEEING_IMMUNITY: usize = 21;
+    pub const LEASH: usize = 32;
+    pub const TETHER: usize = 33;
+    pub const ALWAYS_FLEE: usize = 36;
+    pub const FLEE_PERCENT: usize = 37;
+}
+
+/// The AI state an NPC keeps besides its movement and hate list.
+pub struct AiState {
+    /// `ProcessSpecialAbilities(npc_types.special_abilities)`: value and parameters
+    pub special: [i32; sp::MAX],
+    pub special_param: [[i32; sp::MAX_PARAMETERS]; sp::MAX],
+    /// the hate list was not empty on the last pass (the engaged event ran)
+    pub engaged: bool,
+    /// `NPC::combat_event` (EVENT_COMBAT 1 was sent): pursuit waits for it
+    pub combat_event: bool,
+    /// EVENT_AGGRO / EVENT_COMBAT were already sent by the swing that drew the NPC in
+    pub quest_sent: bool,
+    /// `SetPrimaryAggro` / `SetAssistAggro`
+    pub primary_aggro: bool,
+    pub assist_aggro: bool,
+    /// `npc_assist_cap`, `assist_cap_timer`, `assist_timer`
+    pub assist_cap: i32,
+    pub assist_cap_timer: Timer,
+    pub assist_timer: Timer,
+    /// `AI_target_check_timer`
+    pub target_check: Timer,
+    /// `AI_scan_area_timer` (npc_aggro NPCs)
+    pub scan_area: Option<Timer>,
+    /// `m_z_clip_check_timer`
+    pub z_clip: Timer,
+    /// `tic_timer` for `ProcessFlee`
+    pub tic: Timer,
+    /// `flee_mode`, `currently_fleeing`, `m_FearWalkTarget`
+    pub flee_mode: bool,
+    pub currently_fleeing: bool,
+    pub fear_target: [f32; 3],
+    /// the HP at the last pass: a drop is a hit (`CheckFlee` runs when damaged)
+    pub last_hp: i64,
+}
+
+impl AiState {
+    pub fn new(special_abilities: &str) -> Self {
+        let (special, special_param) = abilities(special_abilities);
+        Self {
+            special,
+            special_param,
+            engaged: false,
+            combat_event: false,
+            quest_sent: false,
+            primary_aggro: false,
+            assist_aggro: false,
+            assist_cap: 0,
+            assist_cap_timer: Timer::disabled(),
+            assist_timer: Timer::new(ASSIST_CHECK_MS),
+            target_check: Timer::new(TARGET_CHECK_MS),
+            scan_area: None,
+            z_clip: Timer::new(1000),
+            tic: Timer::new(6000),
+            flee_mode: false,
+            currently_fleeing: false,
+            fear_target: [0.0; 3],
+            last_hp: -1,
+        }
+    }
+
+    /// `Mob::IsFeared` (spell fear is not ported): fleeing at low HP counts
+    pub fn is_feared(&self) -> bool {
+        self.flee_mode
+    }
+
+    pub fn ability(&self, id: usize) -> i32 {
+        self.special.get(id).copied().unwrap_or(0)
+    }
+
+    pub fn param(&self, id: usize, index: usize) -> i32 {
+        self.special_param
+            .get(id)
+            .and_then(|p| p.get(index))
+            .copied()
+            .unwrap_or(0)
+    }
+}
+
+/// The rules `GetFleeRatio` reads.
+#[derive(Clone, Copy, Debug)]
+pub struct FleeRules {
+    pub hp_ratio: i32,
+    pub flee_gray: bool,
+    pub gray_max_level: i32,
+    pub gray_hp_ratio: i32,
+    pub if_not_alone: bool,
+}
+
+impl FleeRules {
+    pub fn from(r: &Rules) -> Self {
+        Self {
+            hp_ratio: r.i("Combat:FleeHPRatio"),
+            flee_gray: r.b("Combat:FleeGray"),
+            gray_max_level: r.i("Combat:FleeGrayMaxLevel"),
+            gray_hp_ratio: r.i("Combat:FleeGrayHPRatio"),
+            if_not_alone: r.b("Combat:FleeIfNotAlone"),
+        }
+    }
+}
+
+/// `Mob::GetFleeRatio(hate_top)`: the FleePercent ability, else the rule (a gray con low level
+/// NPC uses the gray ratio).
+pub fn flee_ratio(flee_percent: i32, rules: &FleeRules, con_of_top: u32, level: u8) -> i32 {
+    if flee_percent != 0 {
+        return flee_percent;
+    }
+    if con_of_top == con::GRAY && rules.flee_gray && i32::from(level) <= rules.gray_max_level {
+        return rules.gray_hp_ratio;
+    }
+    rules.hp_ratio
+}
+
+/// The flee roll by the con of the top hater (`GetLevelCon(hate_top level, level)`).
+pub fn flee_chance(con_of_top: u32) -> i32 {
+    match con_of_top {
+        con::GRAY => 100,
+        con::GREEN | con::LIGHT_BLUE => 90,
+        con::DARK_BLUE => 80,
+        _ => 70,
+    }
+}
+
+/// What `Mob::CheckFlee` reads once the early returns passed.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FleeInput {
+    pub hp_ratio: i32,
+    pub flee_ratio: i32,
+    /// the top hater's `GetIntHPRatio()`
+    pub top_hp_ratio: i32,
+    pub con_of_top: u32,
+    pub always_flee: bool,
+}
+
+/// `Mob::CheckFlee` after the pet, casting, undead, immunity and already-fleeing returns: true
+/// when the NPC starts fleeing. `allies_nearby` is `FleeAllyCount(top, this) != 0` (read only
+/// when needed), `roll` is `zone->random.Roll`.
+pub fn check_flee(
+    i: &FleeInput,
+    flee_if_not_alone: bool,
+    allies_nearby: impl FnOnce() -> bool,
+    roll: impl FnOnce(i32) -> bool,
+) -> bool {
+    // (the C++ names this "has low enough health": it means the HP is NOT low enough)
+    if i.hp_ratio >= i.flee_ratio {
+        return false;
+    }
+    // a nearly dead top hater is finished off instead
+    if i.top_hp_ratio < 20 {
+        return false;
+    }
+    let chance = flee_chance(i.con_of_top);
+    i.always_flee || ((flee_if_not_alone || !allies_nearby()) && roll(chance))
+}
+
+/// `Mob::_GetFearSpeed` for an NPC: `base_fear` is `GetBaseFearSpeed()`, `spell_mod` the
+/// movement speed from spells and items (only a snare counts, capped at -85).
+pub fn fear_speed(
+    base_fear: i32,
+    base_walk: i32,
+    base_run: i32,
+    hp_ratio: i32,
+    spell_mod: i32,
+    immobile: bool,
+) -> i32 {
+    if immobile {
+        return 0;
+    }
+    let mut speed = base_fear;
+    let base_run = base_run.min(70);
+    let movemod = if spell_mod < 0 { spell_mod } else { 0 }.max(-85);
+    // very large snares (50% or higher) crawl
+    if movemod < -49 {
+        return if hp_ratio < 25 {
+            0
+        } else if hp_ratio < 50 {
+            8
+        } else {
+            12
+        };
+    }
+    if hp_ratio < 5 {
+        speed = base_walk / 3;
+    } else if hp_ratio < 15 {
+        speed = base_walk / 2;
+    } else if hp_ratio < 25 {
+        // the +1 makes them do the run animation
+        speed = base_walk + 1;
+    } else if hp_ratio < 50 {
+        speed = speed * 82 / 100;
+    }
+    if movemod < 0 {
+        speed += base_run * movemod / 100;
+    }
+    if speed < 1 { 0 } else { speed }
+}
+
+/// `GetBaseFearSpeed()` from the run speed the Mob constructor read.
+pub fn base_fear_speed(runspeed: f32, base_run: i32) -> i32 {
+    if runspeed == 0.7 {
+        25
+    } else {
+        base_run * 100 / 127
+    }
+}
+
+/// `Mob::GMMove(x, y, z, heading, save_guard_spot)` for an NPC: placed, told to every client.
+pub fn gm_move(ctx: &mut Ctx, n: &mut Npc, p: [f32; 4], save_guard: bool) {
+    n.position = p;
+    ctx.out.push(Update {
+        packet: movement::fill_command_struct(n, 0.0, 0.0, 0.0, 0.0, 0),
+        range: movement::RANGE_ANY,
+        mob_id: n.id,
+        position: n.position,
+        anim: 0,
+    });
+    if save_guard {
+        n.guard_point = p;
+    }
+}
+
+fn v3(p: &[f32; 4]) -> Vec3 {
+    Vec3::new(p[0], p[1], p[2])
+}
+
+fn dist_no_z(a: [f32; 3], b: [f32; 3]) -> f32 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
+}
+
+/// `Mob::CalculateNewFearpoint`: a pathable random place to run to (the blind branch is not
+/// ported). Returns false when none was found (`currently_fleeing` false).
+pub fn calculate_new_fearpoint(ctx: &mut Ctx, n: &mut Npc, rng: &mut dyn ZoneRandom) {
+    use eq_map::pathfinder::{PATHING_NOT_DISABLED, PATHING_ZONE_LINE};
+    let me = n.position;
+    let offset = n.z_offset();
+    if ctx.rules.b("Pathing:Fear") {
+        let flags = PATHING_NOT_DISABLED ^ PATHING_ZONE_LINE;
+        let mut real = || rng.real(0.0, 1.0) as f32;
+        // upstream passes GetZOffset() where the z belongs (kept)
+        let mut node =
+            ctx.pathing
+                .get_random_location(&Vec3::new(me[0], me[1], offset), flags, &mut real);
+        if node.x != 0.0 || node.y != 0.0 || node.z != 0.0 {
+            node.z = movement::get_fixed_z(ctx, n, node, 5);
+            let opts = PathfinderOptions {
+                smooth_path: true,
+                step_size: ctx.rules.r("Pathing:NavmeshStepSize"),
+                offset,
+                flags,
+                ..PathfinderOptions::default()
+            };
+            let (mut partial, mut stuck) = (false, false);
+            let route = ctx.pathing.find_path(
+                &Vec3::new(me[0], me[1], offset),
+                &node,
+                &mut partial,
+                &mut stuck,
+                &opts,
+            );
+            let mut last_good = node;
+            let size = route.len();
+            if size == 2 {
+                // a two node route often means FindPath failed: only trust it in line of sight
+                if movement::check_los_fn(ctx.map, n, node.x, node.y, node.z, 6.0)
+                    || ctx.map.is_none()
+                {
+                    n.ai.fear_target = [last_good.x, last_good.y, last_good.z];
+                    n.ai.currently_fleeing = true;
+                    return;
+                }
+            } else if !stuck {
+                let mut previous = Vec3::new(me[0], me[1], offset);
+                let mut count = 0;
+                let mut have_los = true;
+                let mut it = route.iter().peekable();
+                while let Some(cur) = it.next() {
+                    count += 1;
+                    let Some(next) = it.peek() else { break };
+                    previous = cur.pos;
+                    if next.teleport {
+                        continue;
+                    }
+                    if size - count < 5
+                        && let Some(m) = ctx.map
+                        && !m.check_los(previous, next.pos)
+                    {
+                        have_los = false;
+                        break;
+                    }
+                    last_good = next.pos;
+                }
+                let _ = previous;
+                if have_los || count > 2 {
+                    n.ai.fear_target = [last_good.x, last_good.y, last_good.z];
+                    n.ai.currently_fleeing = true;
+                    return;
+                }
+            }
+        }
+    }
+    // the fallback: a random place within 250 units whose line of sight has no z leaps
+    n.ai.currently_fleeing = false;
+    let myloc = Vec3::new(me[0], me[1], me[2]);
+    let mut myceil = myloc;
+    let ceil = ctx.map.map_or(BEST_Z_INVALID, |m| {
+        m.find_ceiling(&myloc, Some(&mut myceil))
+    });
+    let ceiling = if ceil != BEST_Z_INVALID {
+        ceil - 1.0
+    } else {
+        ceil
+    };
+    let (mut rx, mut ry, mut rz) = (0.0f32, 0.0f32, BEST_Z_INVALID);
+    for lp in 0..100 {
+        let ran = 250 - lp * 2;
+        rx = me[0] + (rng.int(0, ran - 1) - rng.int(0, ran - 1)) as f32;
+        ry = me[1] + (rng.int(0, ran - 1) - rng.int(0, ran - 1)) as f32;
+        let Some(map) = ctx.map else {
+            // no map (the C++ dereferences it): any place at the current height will do
+            rz = me[2];
+            n.ai.currently_fleeing = true;
+            break;
+        };
+        let mut newloc = Vec3::new(
+            rx,
+            ry,
+            if ceiling != BEST_Z_INVALID {
+                ceiling
+            } else {
+                me[2]
+            },
+        );
+        rz = if ceiling != BEST_Z_INVALID {
+            map.find_ground(&newloc, Some(&mut myceil))
+        } else {
+            map.find_best_z(&mut newloc, Some(&mut myceil))
+        };
+        if rz != BEST_Z_INVALID {
+            rz += offset;
+        }
+        if rz == BEST_Z_INVALID {
+            continue;
+        }
+        let fdist = rz - me[2];
+        if (-50.0..=50.0).contains(&fdist) {
+            // CheckCoordLosNoZLeaps(x, y, z, rx, ry, rz, 1.0): both ends 5 up
+            let (a, b) = (
+                Vec3::new(me[0], me[1], me[2] + 5.0),
+                Vec3::new(rx, ry, rz + 5.0),
+            );
+            if a == b || !map.line_intersects_zone_no_z_leaps(a, b, 1.0, None) {
+                n.ai.currently_fleeing = true;
+                break;
+            }
+        }
+    }
+    if n.ai.currently_fleeing {
+        n.ai.fear_target = [rx, ry, rz];
+    }
+}
+
+/// The pursuit and fear step of `Mob::AI_Process` for an engaged NPC (movement only: the swings
+/// are `npc_melee_tick`). `target` is the body of the NPC's target and whether it sees it.
+/// Returns false when the NPC is not engaged and the caller runs the idle walk.
+pub(crate) fn engaged_step(
+    ctx: &mut Ctx,
+    n: &mut Npc,
+    rng: &mut dyn ZoneRandom,
+    target: Option<(Body, bool)>,
+) -> bool {
+    let rooted = n.buffs.rooted;
+    let mut engaged = target.is_some();
+    // Begin: the fear code
+    if ctx.rules.b("Combat:EnableFearPathing") && n.ai.currently_fleeing {
+        if rooted {
+            if n.moving {
+                if let Some((to, _)) = target {
+                    let from = Body::from(&*n);
+                    movement::rotate_to(n, crate::combat::heading(from, to), Mode::Running);
+                }
+                movement::stop_navigation(n);
+                n.moved = false;
+            }
+            engaged = true;
+        } else {
+            if n.ai_movement_timer.check() {
+                let here = [n.position[0], n.position[1], n.position[2]];
+                if dist_no_z(here, n.ai.fear_target) <= 5.0 {
+                    movement::stop_navigation(n);
+                    calculate_new_fearpoint(ctx, n, rng);
+                }
+                let t = n.ai.fear_target;
+                movement::navigate_to(ctx, n, t[0], t[1], t[2], Mode::Running);
+            }
+            return true;
+        }
+    }
+    let Some((to, los)) = target.filter(|_| engaged) else {
+        return false;
+    };
+    let from = Body::from(&*n);
+    let hitbox = ctx.rules.r("Combat:HitBoxMod");
+    // NPCs in a z clip next to their target get put on the ground there
+    if n.ai.z_clip.check() && n.moving && !rooted {
+        let self_z = n.position[2] - n.z_offset();
+        let target_z = to.pos[2] - 0.2 * to.size;
+        let near = dist_no_z(
+            [n.position[0], n.position[1], 0.0],
+            [to.pos[0], to.pos[1], 0.0],
+        ) < 75.0;
+        if near
+            && (self_z - target_z).abs() >= 25.0
+            && !movement::can_path_to(ctx, n, to.pos[0], to.pos[1], to.pos[2])
+        {
+            let z = ctx.map.map_or(BEST_Z_INVALID, |m| {
+                let mut d = v3(&to.pos);
+                m.find_best_z(&mut d, None)
+            });
+            let z = if z == BEST_Z_INVALID {
+                to.pos[2]
+            } else {
+                z + n.z_offset()
+            };
+            gm_move(ctx, n, [to.pos[0], to.pos[1], z, to.pos[3]], false);
+            movement::rotate_to(
+                n,
+                crate::combat::heading(Body::from(&*n), to),
+                Mode::Running,
+            );
+        }
+    }
+    if in_range(from, to, hitbox, los) {
+        if n.moving {
+            movement::stop_navigation(n);
+        }
+        movement::rotate_to(n, crate::combat::heading(from, to), Mode::Running);
+    } else if n.ai_movement_timer.check() && (n.pet.is_some() || n.ai.combat_event) {
+        if rooted {
+            movement::rotate_to(n, crate::combat::heading(from, to), Mode::Running);
+        } else {
+            movement::navigate_to(ctx, n, to.pos[0], to.pos[1], to.pos[2], Mode::Running);
+        }
+    }
+    true
+}
+
+impl Server {
+    /// The per-pass AI work that needs the whole zone: engaged events, calling for help, flee
+    /// checks, wiping NPCs from the hate list of a non-aggro NPC, and the leash reset.
+    pub(crate) fn ai_events(&mut self) {
+        if !self.zone.as_ref().is_some_and(|z| z.can_combat) {
+            return;
+        }
+        let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
+        // scan timers of npc_aggro NPCs start with a random delay (AI_Start)
+        for &id in &ids {
+            let rules = &self.rules;
+            let Some(z) = self.zone.as_mut() else { return };
+            if let Some(n) = self.entity.npcs.get_mut(&id)
+                && n.npc_type.npc_aggro
+                && n.ai.scan_area.is_none()
+            {
+                n.ai.scan_area = Some(crate::aggro::new_scan_timer(
+                    z.spawns.random.as_mut(),
+                    rules,
+                ));
+            }
+        }
+        for id in ids {
+            self.ai_pass(id);
+        }
+    }
+
+    fn ai_pass(&mut self, id: u16) {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        if !n.spawned || n.p_depop || n.pet.is_some() {
+            return;
+        }
+        let engaged = !n.combat.hate.is_empty();
+        if engaged && !n.ai.engaged {
+            self.ai_event_engaged(id);
+        } else if !engaged && n.ai.engaged {
+            self.ai_event_no_longer_engaged(id);
+        }
+        // the tic timer: ProcessFlee (a fleeing NPC whose hate list emptied still stops)
+        if let Some(n) = self.entity.npcs.get_mut(&id)
+            && n.ai.tic.check()
+            && n.ai.currently_fleeing
+        {
+            self.process_flee(id);
+        }
+        if !self.entity.npcs.get(&id).is_some_and(|n| n.ai.engaged) {
+            return;
+        }
+        self.ai_assist_timers(id);
+        self.ai_target_check(id);
+        // CheckFlee runs when the NPC was damaged
+        let (hp, last) = self
+            .entity
+            .npcs
+            .get(&id)
+            .map_or((0, 0), |n| (n.current_hp, n.ai.last_hp));
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.ai.last_hp = hp;
+        }
+        if last >= 0 && hp < last {
+            self.check_flee(id);
+        }
+    }
+
+    /// `Mob::AI_Event_Engaged(attacker, yell_for_help)`
+    fn ai_event_engaged(&mut self, id: u16) {
+        let attacker = self
+            .entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.combat.hate.target());
+        let cap_rule = self.rules.i("Combat:NPCAssistCap");
+        let cap_timer = self.rules.i("Combat:NPCAssistCapTimer") as u32;
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        n.ai.engaged = true;
+        n.ai.last_hp = n.current_hp;
+        // SetAppearance(eaStanding)
+        let stand = n.appearance != EA_STANDING;
+        if stand {
+            n.appearance = EA_STANDING;
+        }
+        let yell = !n.ai.assist_aggro && n.ai.assist_cap < cap_rule;
+        if n.wp.grid > 0 {
+            n.wp.distracted_from_grid = true;
+        }
+        if stand {
+            self.npc_appearance_packet(id, EA_STANDING, false);
+        }
+        if yell && let Some(a) = attacker {
+            self.ai_yell_for_help(id, a);
+            if let Some(n) = self.entity.npcs.get_mut(&id)
+                && n.ai.assist_cap > 0
+                && !n.ai.assist_cap_timer.enabled()
+            {
+                n.ai.assist_cap_timer.start(cap_timer);
+            }
+        }
+        // EVENT_COMBAT 1 / EVENT_AGGRO (a swing already sent them when it drew the NPC in)
+        let alive = attacker.is_some_and(|a| {
+            self.entity
+                .clients
+                .get(&a)
+                .is_some_and(|c| c.combat_hp() > 0)
+                || self.entity.npcs.get(&a).is_some_and(|x| x.current_hp > 0)
+        });
+        if let Some(n) = self.entity.npcs.get_mut(&id)
+            && alive
+            && !n.ai.combat_event
+            && n.current_hp > 0
+        {
+            n.ai.combat_event = true;
+            let sent = std::mem::replace(&mut n.ai.quest_sent, true);
+            if !sent && let Some(a) = attacker {
+                let other = self
+                    .entity
+                    .clients
+                    .contains_key(&a)
+                    .then(|| crate::quest::EntRef::client(u32::from(a)));
+                if other.is_some() {
+                    self.quest_event_npc(crate::quest::Event::Aggro, id, other, "1", 0, &[]);
+                }
+                self.quest_event_npc(crate::quest::Event::Combat, id, other, "1", 0, &[]);
+            }
+        }
+    }
+
+    /// `Mob::AI_Event_NoLongerEngaged`
+    fn ai_event_no_longer_engaged(&mut self, id: u16) {
+        let (min, max) = (
+            self.rules.i("NPC:LastFightingDelayMovingMin"),
+            self.rules.i("NPC:LastFightingDelayMovingMax"),
+        );
+        let Some(z) = self.zone.as_mut() else { return };
+        let rng = z.spawns.random.as_mut();
+        let walking = movement::random_timer(rng, 3000, 20000);
+        let delay = if min == max {
+            min as u32
+        } else {
+            rng.int(min, max) as u32
+        };
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        n.ai.engaged = false;
+        n.ai_walking_timer.start(walking);
+        n.time_until_can_move = current_time().wrapping_add(delay);
+        movement::stop_navigation(n);
+        n.ai.primary_aggro = false;
+        n.ai.assist_aggro = false;
+        n.combat.target = None;
+        let was = std::mem::replace(&mut n.ai.combat_event, false);
+        let had_sent = std::mem::replace(&mut n.ai.quest_sent, false);
+        let _ = had_sent;
+        if was && n.current_hp > 0 {
+            self.quest_event_npc(crate::quest::Event::Combat, id, None, "0", 0, &[]);
+        }
+    }
+
+    /// The `NPC::Process` assist timers.
+    fn ai_assist_timers(&mut self, id: u16) {
+        let cap_rule = self.rules.i("Combat:NPCAssistCap");
+        let cap_timer = self.rules.i("Combat:NPCAssistCapTimer") as u32;
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if n.ai.assist_cap_timer.check() {
+            if n.ai.assist_cap > 0 {
+                n.ai.assist_cap -= 1;
+            } else {
+                n.ai.assist_cap_timer.disable();
+            }
+        }
+        if n.ai.assist_timer.check()
+            && !n.combat.hate.is_empty()
+            && !n.ai.assist_aggro
+            && n.ai.assist_cap < cap_rule
+        {
+            let top = n.combat.target.or_else(|| n.combat.hate.target());
+            if n.combat.target.is_none() {
+                n.combat.target = top;
+            }
+            if let Some(a) = top {
+                self.ai_yell_for_help(id, a);
+                if let Some(n) = self.entity.npcs.get_mut(&id)
+                    && n.ai.assist_cap > 0
+                    && !n.ai.assist_cap_timer.enabled()
+                {
+                    n.ai.assist_cap_timer.start(cap_timer);
+                }
+            }
+        }
+    }
+
+    /// The `AI_target_check_timer` part of `AI_Process`: an NPC that is not an `npc_aggro` one
+    /// wipes the NPCs from its hate list (to prevent a faction war) but keeps clients and
+    /// client pets.
+    fn ai_target_check(&mut self, id: u16) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if !n.ai.target_check.check() || n.npc_type.npc_aggro {
+            return;
+        }
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        let npcs: Vec<u16> = n
+            .combat
+            .hate
+            .ids()
+            .filter(|h| !self.entity.clients.contains_key(h))
+            .filter(|h| {
+                // the pet of a client stays on the list
+                !self
+                    .entity
+                    .npcs
+                    .get(h)
+                    .and_then(|o| o.pet.as_ref())
+                    .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
+            })
+            .collect();
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            for h in npcs {
+                n.combat.hate.remove(h);
+            }
+        }
+    }
+
+    /// `Mob::CheckFlee` for an NPC that was just damaged.
+    pub(crate) fn check_flee(&mut self, id: u16) {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        if n.pet.is_some() || n.current_hp == 0 || n.bodytype == 3 || n.npc_type.underwater {
+            return;
+        }
+        // already fleeing: only the speed matters (movement reads it)
+        if n.ai.flee_mode && n.ai.currently_fleeing {
+            return;
+        }
+        if n.ai.ability(spec::FLEEING_IMMUNITY) != 0 {
+            return;
+        }
+        let hp_ratio = i32::from(n.hp_ratio());
+        let top = n.combat.hate.target();
+        let Some(top) = top else {
+            // no one hates us (a race): just run
+            self.start_fleeing(id);
+            return;
+        };
+        let rules = FleeRules::from(&self.rules);
+        let Some((top_level, top_hp)) = self
+            .entity
+            .clients
+            .get(&top)
+            .map(|c| {
+                let max = c.vitals.max_hp;
+                (
+                    c.level,
+                    if max > 0 {
+                        (c.combat_hp() as f32 / max as f32 * 100.0) as i32
+                    } else {
+                        0
+                    },
+                )
+            })
+            .or_else(|| {
+                self.entity
+                    .npcs
+                    .get(&top)
+                    .map(|t| (t.level, i32::from(t.hp_ratio())))
+            })
+        else {
+            return;
+        };
+        let con_of_top = Vanilla.level_con(&self.rules.formula, top_level, n.level);
+        let input = FleeInput {
+            hp_ratio,
+            flee_ratio: flee_ratio(n.ai.flee_percent(), &rules, con_of_top, n.level),
+            top_hp_ratio: top_hp,
+            con_of_top,
+            always_flee: n.ai.ability(spec::ALWAYS_FLEE) != 0,
+        };
+        // the ally count is only read when the HP and the enemy allow a flee
+        let allies = input.hp_ratio < input.flee_ratio
+            && input.top_hp_ratio >= 20
+            && self.flee_ally_count(id) != 0;
+        let Some(z) = self.zone.as_mut() else { return };
+        let rng = z.spawns.random.as_mut();
+        if check_flee(
+            &input,
+            rules.if_not_alone,
+            || allies,
+            |c| crate::aggro::roll(rng, c),
+        ) {
+            self.start_fleeing(id);
+        }
+    }
+
+    /// `Mob::StartFleeing`: flee mode on and the first fear point (the next AI pass picks the
+    /// point: the movement step owns the pathfinder).
+    fn start_fleeing(&mut self, id: u16) {
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.ai.flee_mode = true;
+            n.ai.currently_fleeing = true;
+            // an unreachable fear point makes the step choose a new one at once
+            n.ai.fear_target = [n.position[0], n.position[1], n.position[2]];
+        }
+    }
+
+    /// `Mob::ProcessFlee` (every tic): stop fleeing once the HP is back above the flee ratio.
+    fn process_flee(&mut self, id: u16) {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        if !n.ai.flee_mode {
+            return;
+        }
+        if n.ai.ability(spec::FLEEING_IMMUNITY) != 0 {
+            if let Some(n) = self.entity.npcs.get_mut(&id) {
+                n.ai.currently_fleeing = false;
+            }
+            return;
+        }
+        let rules = FleeRules::from(&self.rules);
+        let top = n.combat.hate.target().and_then(|t| {
+            self.entity
+                .clients
+                .get(&t)
+                .map(|c| c.level)
+                .or_else(|| self.entity.npcs.get(&t).map(|x| x.level))
+        });
+        let ratio = match top {
+            Some(l) => flee_ratio(
+                n.ai.flee_percent(),
+                &rules,
+                Vanilla.level_con(&self.rules.formula, l, n.level),
+                n.level,
+            ),
+            // GetFleeRatio without a hate top is 0
+            None => 0,
+        };
+        let dying = i32::from(n.hp_ratio()) < ratio;
+        if dying {
+            return;
+        }
+        // StopFleeing (no spell fear or blindness here)
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.ai.flee_mode = false;
+            n.ai.currently_fleeing = false;
+            movement::stop_navigation(n);
+        }
+    }
+
+    /// The bodies the engaged step needs, by target id (clients and NPCs).
+    pub(crate) fn ai_target_bodies(&self) -> std::collections::HashMap<u16, Body> {
+        let mut m = std::collections::HashMap::new();
+        for n in self.entity.npcs.values() {
+            if let Some(t) = n.combat.target
+                && let Some(c) = self.entity.clients.get(&t)
+            {
+                m.insert(t, Body::from(c));
+            } else if let Some(t) = n.combat.target
+                && let Some(x) = self.entity.npcs.get(&t)
+            {
+                m.insert(t, Body::from(x));
+            }
+        }
+        m
+    }
+}
+
+impl AiState {
+    /// `GetSpecialAbility(SpecialAbility::FleePercent)`: the value is the percentage
+    pub fn flee_percent(&self) -> i32 {
+        self.ability(spec::FLEE_PERCENT)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rules() -> FleeRules {
+        FleeRules {
+            hp_ratio: 25,
+            flee_gray: true,
+            gray_max_level: 18,
+            gray_hp_ratio: 50,
+            if_not_alone: false,
+        }
+    }
+
+    #[test]
+    fn flee_ratio_uses_the_ability_then_the_gray_rule_then_the_default() {
+        assert_eq!(flee_ratio(40, &rules(), con::GRAY, 10), 40);
+        assert_eq!(flee_ratio(0, &rules(), con::GRAY, 10), 50);
+        // a gray con above FleeGrayMaxLevel uses the normal ratio
+        assert_eq!(flee_ratio(0, &rules(), con::GRAY, 19), 25);
+        assert_eq!(flee_ratio(0, &rules(), con::YELLOW, 10), 25);
+        let mut r = rules();
+        r.flee_gray = false;
+        assert_eq!(flee_ratio(0, &r, con::GRAY, 10), 25);
+    }
+
+    #[test]
+    fn flee_chance_follows_the_con() {
+        assert_eq!(flee_chance(con::GRAY), 100);
+        assert_eq!(flee_chance(con::GREEN), 90);
+        assert_eq!(flee_chance(con::LIGHT_BLUE), 90);
+        assert_eq!(flee_chance(con::DARK_BLUE), 80);
+        for c in [con::WHITE, con::YELLOW, con::RED] {
+            assert_eq!(flee_chance(c), 70);
+        }
+    }
+
+    fn input() -> FleeInput {
+        FleeInput {
+            hp_ratio: 20,
+            flee_ratio: 25,
+            top_hp_ratio: 80,
+            con_of_top: con::WHITE,
+            always_flee: false,
+        }
+    }
+
+    #[test]
+    fn flees_below_the_ratio_after_a_successful_roll() {
+        let mut asked = None;
+        assert!(check_flee(
+            &input(),
+            false,
+            || false,
+            |c| {
+                asked = Some(c);
+                true
+            }
+        ));
+        assert_eq!(asked, Some(70));
+        // a failed roll does not flee
+        assert!(!check_flee(&input(), false, || false, |_| false));
+    }
+
+    #[test]
+    fn does_not_flee_at_or_above_the_ratio_or_from_a_dying_enemy() {
+        let mut i = input();
+        i.hp_ratio = 25;
+        assert!(!check_flee(&i, false, || false, |_| true));
+        let mut i = input();
+        i.top_hp_ratio = 19;
+        assert!(!check_flee(&i, false, || false, |_| true));
+        i.top_hp_ratio = 20;
+        assert!(check_flee(&i, false, || false, |_| true));
+    }
+
+    #[test]
+    fn flee_if_not_alone_rule_and_always_flee() {
+        // allies nearby: no flee unless FleeIfNotAlone (the roll is not even made)
+        assert!(!check_flee(&input(), false, || true, |_| panic!("rolled")));
+        assert!(check_flee(&input(), true, || true, |_| true));
+        // AlwaysFlee skips the roll and the ally check
+        let mut i = input();
+        i.always_flee = true;
+        assert!(check_flee(
+            &i,
+            false,
+            || panic!("counted"),
+            |_| panic!("rolled")
+        ));
+        // but not above the ratio
+        i.hp_ratio = 30;
+        assert!(!check_flee(&i, false, || false, |_| true));
+    }
+
+    #[test]
+    fn fear_speed_follows_hp_and_snares() {
+        // run speed 1.25 -> base run 50, walk 18, fear 39
+        let f = |hp, mm| fear_speed(39, 18, 50, hp, mm, false);
+        assert_eq!(f(100, 0), 39);
+        assert_eq!(f(49, 0), 39 * 82 / 100);
+        assert_eq!(f(24, 0), 19);
+        assert_eq!(f(14, 0), 9);
+        assert_eq!(f(4, 0), 6);
+        // a 50% snare or worse crawls, and nothing at low HP
+        assert_eq!(f(60, -60), 12);
+        assert_eq!(f(40, -60), 8);
+        assert_eq!(f(10, -60), 0);
+        // a smaller snare scales the base run speed
+        assert_eq!(f(100, -20), 39 - 50 * 20 / 100);
+        assert_eq!(fear_speed(39, 18, 50, 100, 0, true), 0);
+        assert_eq!(base_fear_speed(1.25, 50), 39);
+        assert_eq!(base_fear_speed(0.7, 28), 25);
+    }
+
+    #[test]
+    fn special_ability_lookup_reads_value_and_params() {
+        let s = AiState::new("32,1,400^21,1^37,1,35");
+        assert_eq!(s.ability(spec::LEASH), 1);
+        assert_eq!(s.param(spec::LEASH, 0), 400);
+        assert_eq!(s.ability(spec::FLEEING_IMMUNITY), 1);
+        assert_eq!(s.flee_percent(), 1);
+        assert_eq!(s.ability(spec::TETHER), 0);
+    }
+
+    // ---- engaged_step ------------------------------------------------------------------------
+
+    use crate::npc_types::NpcType;
+    use eq_map::pathfinder::PathfinderNull;
+    use std::sync::Arc;
+
+    fn npc(special: &str) -> Npc {
+        let t = NpcType {
+            level: 10,
+            runspeed: 1.25,
+            flymode: -1,
+            aggroradius: 70,
+            assistradius: 70,
+            special_abilities: special.into(),
+            ..NpcType::default()
+        };
+        let mut n = Npc::new(Arc::new(t), 0, [0.0, 0.0, 0.0, 0.0], None);
+        n.id = 5;
+        n.spawn_point = [0.0, 0.0, 0.0, 128.0];
+        n
+    }
+
+    fn body(x: f32, y: f32) -> Body {
+        Body::from(&{
+            let mut t = npc("");
+            t.position = [x, y, 0.0, 0.0];
+            t
+        })
+    }
+
+    fn step(n: &mut Npc, target: Option<(Body, bool)>, now: u32) -> (bool, Vec<Update>) {
+        let rules = Rules::default();
+        let mut pf = PathfinderNull;
+        let mut out = vec![];
+        let mut ctx = Ctx {
+            map: None,
+            water: None,
+            pathing: &mut pf,
+            rules: &rules,
+            frame_time: 0.05,
+            now,
+            out: &mut out,
+        };
+        let mut rng = crate::random::Scripted::new(&[150.0, 10.0, 40.0, 90.0]);
+        let r = engaged_step(&mut ctx, n, &mut rng, target);
+        (r, out)
+    }
+
+    #[test]
+    fn pursuit_waits_for_the_combat_event_then_runs_to_the_target() {
+        let mut n = npc("");
+        n.position = [0.0, 0.0, 0.0, 0.0];
+        n.ai_movement_timer.trigger();
+        let t = Some((body(100.0, 0.0), true));
+        // not yet "in combat" (EVENT_COMBAT not sent): the NPC does not move
+        assert!(step(&mut n, t, 10_000).0);
+        assert!(n.mv.commands.is_empty());
+        n.ai.combat_event = true;
+        n.ai_movement_timer.trigger();
+        assert!(step(&mut n, t, 10_000).0);
+        assert!(!n.mv.commands.is_empty(), "no movement command queued");
+    }
+
+    #[test]
+    fn in_reach_the_npc_stops_and_faces_the_target() {
+        let mut n = npc("");
+        n.position = [0.0, 0.0, 0.0, 0.0];
+        n.ai.combat_event = true;
+        n.ai_movement_timer.trigger();
+        // 4 units east: in melee reach, heading 128 (east)
+        let (handled, _) = step(&mut n, Some((body(4.0, 0.0), true)), 10_000);
+        assert!(handled);
+        assert!(
+            n.mv.commands
+                .iter()
+                .any(|c| matches!(c, movement::Cmd::Rotate { .. })),
+            "{:?}",
+            n.mv.commands
+        );
+    }
+
+    #[test]
+    fn a_fleeing_npc_runs_to_its_fear_point_and_picks_a_new_one() {
+        let mut n = npc("");
+        n.position = [0.0, 0.0, 0.0, 0.0];
+        n.ai.flee_mode = true;
+        n.ai.currently_fleeing = true;
+        // the fear point is where the NPC stands: a new one is picked at once
+        n.ai.fear_target = [0.0, 0.0, 0.0];
+        n.ai_movement_timer.trigger();
+        let (handled, _) = step(&mut n, Some((body(5.0, 0.0), true)), 10_000);
+        assert!(handled, "a fleeing NPC never takes the pursuit branch");
+        let t = n.ai.fear_target;
+        assert!(n.ai.currently_fleeing);
+        // x = 150 - 10, y = 40 - 90 from the scripted rolls
+        assert_eq!((t[0], t[1]), (140.0, -50.0));
+        assert!(!n.mv.commands.is_empty());
+        // a far fear point is kept
+        let mut m = npc("");
+        m.ai.flee_mode = true;
+        m.ai.currently_fleeing = true;
+        m.ai.fear_target = [100.0, 0.0, 0.0];
+        m.ai_movement_timer.trigger();
+        step(&mut m, None, 10_000);
+        assert_eq!(m.ai.fear_target, [100.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_rooted_fleeing_npc_fights_where_it_stands() {
+        let mut n = npc("");
+        n.position = [0.0, 0.0, 0.0, 0.0];
+        n.ai.flee_mode = true;
+        n.ai.currently_fleeing = true;
+        n.buffs.rooted = true;
+        n.ai_movement_timer.trigger();
+        let (handled, _) = step(&mut n, Some((body(4.0, 0.0), true)), 10_000);
+        assert!(handled);
+        assert!(
+            n.mv.commands
+                .iter()
+                .all(|c| !matches!(c, movement::Cmd::Move { .. }))
+        );
+    }
+
+    #[test]
+    fn fleeing_moves_at_the_fear_speed() {
+        // 3 units/step check: run speed 1.25 -> base run 50 -> fear 39 at full HP, slower hurt
+        let n = npc("");
+        assert_eq!(base_fear_speed(n.runspeed, n.base_runspeed), 39);
+        assert_eq!(
+            fear_speed(39, n.base_walkspeed, n.base_runspeed, 100, 0, false),
+            39
+        );
+        assert!(fear_speed(39, n.base_walkspeed, n.base_runspeed, 10, 0, false) < 39);
+    }
+}

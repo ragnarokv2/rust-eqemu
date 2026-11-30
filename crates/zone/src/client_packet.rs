@@ -163,6 +163,7 @@ impl Server {
             OP_Taunt => self.handle_taunt(id, d),
             OP_Hide => self.handle_hide_sneak(id, false, d).await,
             OP_Sneak => self.handle_hide_sneak(id, true, d).await,
+            OP_Consider => self.handle_consider(id, d),
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
             OP_SpawnAppearance => self.handle_melee_appearance(id, d),
             OP_ClientUpdate => self.handle_client_update(id, d),

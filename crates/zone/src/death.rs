@@ -288,6 +288,16 @@ impl Server {
         }
 
         let merchant = matches!(n.class_, 41 | 61) || n.npc_type.merchanttype != 0;
+        // HateList::DoFactionHits: every client on the hate list, when a client got the kill (a
+        // merchant too); the merit rule moves the hits to the credited client instead
+        if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
+            if self.rules.b("NPC:EnableMeritBasedFaction") {
+                self.set_faction_level(winner, n.npc_type.combat.faction, false)
+                    .await;
+            } else {
+                self.do_faction_hits(&n).await;
+            }
+        }
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
             if n.npc_type.merchanttype == 0 && n.class_ != 62 {
                 self.award_kill_exp(winner, &n).await;

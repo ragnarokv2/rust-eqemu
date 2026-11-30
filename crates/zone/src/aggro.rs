@@ -1,0 +1,715 @@
+//! NPC aggro and social aggro (zone/aggro.cpp `CheckWillAggro`, `IsPetAggroExempt`,
+//! `EntityList::FleeAllyCount`; zone/npc.cpp `AIYellForHelp`, `DoNpcToNpcAggroScan`;
+//! zone/client.cpp `ClientToNpcAggroProcess`), upstream EQEmu 1d9cb5c.
+
+use eq_formulas::exp::con;
+use eq_formulas::faction::value;
+use eq_formulas::{Formulas, Vanilla};
+
+use crate::Server;
+use crate::combat::{Body, dist_squared, in_range};
+use crate::npc::Npc;
+use crate::random::ZoneRandom;
+use crate::rules::Rules;
+use crate::timer::Timer;
+
+/// `THREATENINGLY_AGGRO_CHANCE`
+pub const THREATENINGLY_AGGRO_CHANCE: i32 = 32;
+const PROXIMITY_AGGRO: usize = 45;
+const NPC_AGGRO_IMMUNITY: usize = 50;
+const AGGRO_IMMUNITY: usize = 24;
+const CLIENT_AGGRO_IMMUNITY: usize = 49;
+/// `BodyType::Undead`
+const UNDEAD: u8 = 3;
+
+/// `zone->random.Roll(chance)`
+pub(crate) fn roll(rng: &mut dyn ZoneRandom, chance: i32) -> bool {
+    if chance <= 0 {
+        return false;
+    }
+    if chance >= 100 {
+        return true;
+    }
+    rng.int(0, 99) < chance
+}
+
+/// What `Mob::CheckWillAggro(mob)` reads about the scanning NPC and the mob it considers.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WillAggro {
+    /// the mob is a client (else an NPC)
+    pub victim_client: bool,
+    /// a client that is not connected, linkdead, zoning or a GM (or invisible to the NPC)
+    pub victim_blocked: bool,
+    /// `GetOwner()` of the NPC: pets never scan
+    pub npc_owned: bool,
+    /// the mob is a client's pet that `IsPetAggroExempt` protects
+    pub victim_pet_exempt: bool,
+    /// an NPC victim with `NPCAggroImmunity`
+    pub victim_npc_immune: bool,
+    /// the mob is this NPC's owner
+    pub victim_is_owner: bool,
+    /// |dx|, |dy|, |dz| and the squared distance
+    pub axis: [f32; 3],
+    pub dist2: f32,
+    pub aggro_range: f32,
+    /// `IsEngaged()`
+    pub engaged: bool,
+    pub proximity_aggro: bool,
+    pub undead: bool,
+    /// `IsRooted() && !CombatRange(target)`
+    pub frustrated: bool,
+    /// `CombatRange(mob)`
+    pub in_combat_range: bool,
+    pub npc_level: u8,
+    pub npc_int: i32,
+    pub always_aggro: bool,
+    pub victim_sitting: bool,
+    /// `mob->GetLevelCon(npc level)`
+    pub con: u32,
+    pub victim_faction: i32,
+    pub npc_faction: i32,
+}
+
+/// The rules `CheckWillAggro` reads
+#[derive(Clone, Copy, Debug)]
+pub struct AggroRules {
+    pub use_level_aggro: bool,
+    pub min_aggro_level: i32,
+    pub undead_always_aggro: bool,
+    pub int_threshold: i32,
+}
+
+impl AggroRules {
+    pub fn from(r: &Rules) -> Self {
+        Self {
+            use_level_aggro: r.b("Aggro:UseLevelAggro"),
+            min_aggro_level: r.i("Aggro:MinAggroLevel"),
+            undead_always_aggro: r.b("Aggro:UndeadAlwaysAggro"),
+            int_threshold: r.i("Aggro:IntAggroThreshold"),
+        }
+    }
+}
+
+impl WillAggro {
+    /// `CheckWillAggro` up to (not including) the line of sight check. `heroic_cha_mod` is
+    /// `HeroicCHA / 25` (only read for a threateningly con), `faction` is
+    /// `mob->GetReverseFactionCon(this)` (only read once the cheap checks pass), `roll` is
+    /// `zone->random.Roll`. The caller checks `CheckLosFN` when this returns true.
+    pub fn pass(
+        &self,
+        r: &AggroRules,
+        faction: impl FnOnce() -> i32,
+        heroic_cha_mod: impl FnOnce() -> i32,
+        rng: &mut dyn ZoneRandom,
+    ) -> bool {
+        if self.npc_owned || self.victim_pet_exempt || self.victim_npc_immune {
+            return false;
+        }
+        if self.axis.iter().any(|&a| a > self.aggro_range) || self.victim_blocked {
+            return false;
+        }
+        // already fighting: only PROX_AGGRO (out of the mob's reach) or an undead picks up a
+        // new one; a rooted NPC with nobody in reach is frustrated and takes anyone
+        if !self.frustrated
+            && self.engaged
+            && ((!self.proximity_aggro && !self.undead)
+                || (self.proximity_aggro && !self.in_combat_range))
+        {
+            return false;
+        }
+        if self.victim_is_owner {
+            return false;
+        }
+        if self.dist2 > self.aggro_range * self.aggro_range {
+            return false;
+        }
+        let victim_faction = faction();
+        let special_minus_four =
+            self.victim_faction != self.npc_faction && self.victim_faction == -4 && !self.npc_owned;
+        let hostile = |rng: &mut dyn ZoneRandom| {
+            victim_faction == value::SCOWLS
+                || special_minus_four
+                || (victim_faction == value::THREATENINGLY
+                    && roll(
+                        rng,
+                        THREATENINGLY_AGGRO_CHANCE
+                            - heroic_cha_mod().min(THREATENINGLY_AGGRO_CHANCE),
+                    ))
+        };
+        let not_gray = self.con != con::GRAY;
+        if r.use_level_aggro {
+            (i32::from(self.npc_level) >= r.min_aggro_level
+                || self.undead
+                || self.always_aggro
+                || (self.victim_client && self.victim_sitting)
+                || not_gray)
+                && hostile(rng)
+        } else {
+            ((r.undead_always_aggro && self.undead)
+                || self.npc_int <= r.int_threshold
+                || self.always_aggro
+                || (self.victim_client && self.victim_sitting)
+                || not_gray)
+                && hostile(rng)
+        }
+    }
+}
+
+/// `Mob::IsPetAggroExempt(pet_owner)` for a pet of a client.
+pub(crate) fn pet_aggro_exempt(
+    aggro_player_pets: bool,
+    owner_gm: bool,
+    pet_aggro_immunity: bool,
+) -> bool {
+    !aggro_player_pets || owner_gm || pet_aggro_immunity
+}
+
+/// The `AIYellForHelp` candidate test for one NPC `mob` that may come to the sender's aid.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AssistCandidate {
+    pub is_sender_or_attacker: bool,
+    pub primary_faction: i32,
+    pub engaged: bool,
+    /// a pet whose owner is a client
+    pub client_pet: bool,
+    pub level: u8,
+    pub always_aggro: bool,
+    /// `attacker->GetLevelCon(mob level)`
+    pub attacker_con: u32,
+    pub same_faction_as_sender: bool,
+    /// `npc_faction.ignore_primary_assist` of the candidate
+    pub ignore_primary_assist: bool,
+}
+
+impl AssistCandidate {
+    /// Everything before the faction con and line of sight tests.
+    pub fn may_assist(&self) -> bool {
+        if self.is_sender_or_attacker
+            || self.primary_faction == 0
+            || self.engaged
+            || self.client_pet
+        {
+            return false;
+        }
+        if !(self.level >= 50 || self.always_aggro || self.attacker_con != con::GRAY) {
+            return false;
+        }
+        !(self.same_faction_as_sender && self.ignore_primary_assist)
+    }
+}
+
+/// `sender->GetReverseFactionCon(mob) <= FACTION_AMIABLY`: a friend
+pub(crate) fn is_friend(faction: i32) -> bool {
+    faction <= value::AMIABLY
+}
+
+impl Server {
+    /// A mob's body and level for the AI.
+    fn ai_level(&self, id: u16) -> Option<u8> {
+        self.entity
+            .clients
+            .get(&id)
+            .map(|c| c.level)
+            .or_else(|| self.entity.npcs.get(&id).map(|n| n.level))
+    }
+
+    /// `Mob::CheckLosFN(mob)` between two NPCs or an NPC and a client; true without a map.
+    pub(crate) fn npc_los_to(&self, npc: &Npc, other: Body) -> bool {
+        let Some(z) = self.zone.as_ref() else {
+            return true;
+        };
+        z.spawns.map.is_none()
+            || crate::movement::check_los_fn(
+                z.spawns.map.as_ref(),
+                npc,
+                other.pos[0],
+                other.pos[1],
+                other.pos[2],
+                other.size,
+            )
+    }
+
+    /// `Mob::AddToHateList(other, hate, 0, yell_for_help)` for an NPC drawn into a fight (not a
+    /// swing): the initial aggro bonus, the primary or assist aggro flag, and the owner of a pet
+    /// joining the list. The engaged event runs on the next AI pass.
+    pub(crate) fn npc_add_to_hate_list(
+        &mut self,
+        npc: u16,
+        other: u16,
+        hate: i64,
+        yell_for_help: bool,
+    ) {
+        if npc == other || !self.entity.npcs.contains_key(&npc) {
+            return;
+        }
+        let is_client = self.entity.clients.contains_key(&other);
+        if is_client {
+            let ok = self
+                .entity
+                .clients
+                .get(&other)
+                .is_some_and(|c| c.connected() && !c.zoning);
+            if !ok {
+                return;
+            }
+        } else if !self.entity.npcs.contains_key(&other) {
+            return;
+        }
+        let initial = i64::from(self.rules.i("Aggro:InitialAggroBonus"));
+        let Some(n) = self.entity.npcs.get_mut(&npc) else {
+            return;
+        };
+        if yell_for_help {
+            n.ai.primary_aggro = true;
+        } else {
+            n.ai.assist_aggro = true;
+        }
+        // AggroImmunity, the client/NPC immunities and a pet's own owner never get on the list
+        let s = &n.ai.special;
+        if s[AGGRO_IMMUNITY] != 0
+            || (is_client && s[CLIENT_AGGRO_IMMUNITY] != 0)
+            || (!is_client && s[NPC_AGGRO_IMMUNITY] != 0)
+            || n.pet.as_ref().is_some_and(|p| p.owner == other)
+        {
+            return;
+        }
+        let on_list = n.combat.hate.contains(other);
+        let add = if on_list { hate } else { hate + initial };
+        n.combat.hate.add(other, add, 0);
+        self.pet_owner_joins_hate(other, npc);
+    }
+
+    /// `NPC::AIYellForHelp(sender, attacker)`: nearby NPCs of a friendly faction join the fight.
+    pub(crate) fn ai_yell_for_help(&mut self, sender: u16, attacker: u16) {
+        let Some(s) = self.entity.npcs.get(&sender) else {
+            return;
+        };
+        // no faction: indifferent to everybody; an assist-aggro NPC does not call for more
+        if self.primary_faction_of(sender) == 0 || s.ai.assist_aggro {
+            return;
+        }
+        let Some(attacker_level) = self.ai_level(attacker) else {
+            return;
+        };
+        let sender_pos = s.position;
+        let sender_body: Body = s.into();
+        let cap = self.rules.i("Combat:NPCAssistCap");
+        let mut assisted = 0;
+        let mut cap_now = s.ai.assist_cap;
+        let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
+        let mut joins = vec![];
+        for id in ids {
+            let Some(mob) = self.entity.npcs.get(&id) else {
+                continue;
+            };
+            let [dx, dy, dz] = std::array::from_fn(|i| sender_pos[i] - mob.position[i]);
+            let assist_range = mob.npc_type.assistradius as f32;
+            if dx * dx + dy * dy + dz * dz > assist_range * assist_range {
+                continue;
+            }
+            if mob.combat.hate.contains(attacker) {
+                continue;
+            }
+            if cap_now >= cap {
+                break;
+            }
+            let client_pet = mob
+                .pet
+                .as_ref()
+                .is_some_and(|p| self.entity.clients.contains_key(&p.owner));
+            let cand = AssistCandidate {
+                is_sender_or_attacker: id == sender || id == attacker,
+                primary_faction: self.primary_faction_of(id),
+                engaged: !mob.combat.hate.is_empty(),
+                client_pet,
+                level: mob.level,
+                always_aggro: mob.npc_type.combat.always_aggro,
+                attacker_con: Vanilla.level_con(&self.rules.formula, attacker_level, mob.level),
+                same_faction_as_sender: self.primary_faction_of(id)
+                    == self.primary_faction_of(sender),
+                ignore_primary_assist: self
+                    .combat_data
+                    .ignore_primary_assist
+                    .get(&mob.npc_type.combat.faction)
+                    .copied()
+                    .unwrap_or(false),
+            };
+            if !cand.may_assist() {
+                continue;
+            }
+            if is_friend(self.reverse_faction_con(sender, id)) && self.npc_los_to(mob, sender_body)
+            {
+                joins.push(id);
+                cap_now += 1;
+                assisted += 1;
+            }
+        }
+        let _ = assisted;
+        for id in joins {
+            self.npc_add_to_hate_list(id, attacker, 25, false);
+        }
+        if let Some(s) = self.entity.npcs.get_mut(&sender) {
+            s.ai.assist_cap = cap_now;
+        }
+    }
+
+    /// `NPC::DoNpcToNpcAggroScan` for every idle `npc_aggro` NPC whose scan timer ran out.
+    pub(crate) fn npc_to_npc_aggro_scan(&mut self) {
+        if !self.zone.as_ref().is_some_and(|z| z.can_combat) {
+            return;
+        }
+        let due: Vec<u16> = self
+            .entity
+            .npcs
+            .iter_mut()
+            .filter_map(|(&id, n)| {
+                // the idle branch: not engaged (and not casting, not ported)
+                if !n.npc_type.npc_aggro
+                    || !n.spawned
+                    || n.p_depop
+                    || n.pet.is_some()
+                    || !n.combat.hate.is_empty()
+                {
+                    return None;
+                }
+                let due = n.ai.scan_area.as_mut().is_some_and(|t| t.check());
+                due.then_some(id)
+            })
+            .collect();
+        for id in due {
+            let victims: Vec<u16> = self
+                .entity
+                .npcs
+                .iter()
+                .filter(|&(&other, o)| other != id && o.spawned && !o.p_depop && o.current_hp > 0)
+                .map(|(&other, _)| other)
+                .collect();
+            let mut hits = vec![];
+            for other in victims {
+                if self.npc_will_aggro_npc(id, other) {
+                    hits.push(other);
+                }
+            }
+            for other in hits {
+                self.npc_add_to_hate_list(id, other, 0, true);
+            }
+            let (min, max) = (
+                self.rules.i("NPC:NPCToNPCAggroTimerMin"),
+                self.rules.i("NPC:NPCToNPCAggroTimerMax"),
+            );
+            let Some(z) = self.zone.as_mut() else { return };
+            let ms = crate::movement::random_timer(z.spawns.random.as_mut(), min, max);
+            if let Some(t) = self
+                .entity
+                .npcs
+                .get_mut(&id)
+                .and_then(|n| n.ai.scan_area.as_mut())
+            {
+                t.disable();
+                t.start(ms);
+            }
+        }
+    }
+
+    /// `CheckWillAggro(victim)` for an NPC scanner and an NPC victim.
+    fn npc_will_aggro_npc(&mut self, scanner: u16, victim: u16) -> bool {
+        let (Some(n), Some(v)) = (
+            self.entity.npcs.get(&scanner),
+            self.entity.npcs.get(&victim),
+        ) else {
+            return false;
+        };
+        let (a, b): (Body, Body) = (n.into(), v.into());
+        let reach = crate::combat::in_range(a, b, self.rules.r("Combat:HitBoxMod"), true);
+        let pet_owner_client = v
+            .pet
+            .as_ref()
+            .and_then(|p| self.entity.clients.get(&p.owner));
+        let victim_pet_exempt = pet_owner_client.is_some_and(|o| {
+            pet_aggro_exempt(
+                self.rules.b("Aggro:AggroPlayerPets"),
+                o.get_gm(),
+                v.ai.special[AGGRO_IMMUNITY] != 0,
+            )
+        });
+        let w = WillAggro {
+            victim_client: false,
+            victim_blocked: false,
+            npc_owned: n.pet.is_some(),
+            victim_pet_exempt,
+            victim_npc_immune: v.ai.special[NPC_AGGRO_IMMUNITY] != 0,
+            victim_is_owner: n.pet.as_ref().is_some_and(|p| p.owner == victim),
+            axis: std::array::from_fn(|i| (b.pos[i] - a.pos[i]).abs()),
+            dist2: dist_squared(a, b),
+            aggro_range: n.npc_type.aggroradius as f32,
+            engaged: !n.combat.hate.is_empty(),
+            proximity_aggro: n.ai.special[PROXIMITY_AGGRO] != 0,
+            undead: n.bodytype == UNDEAD,
+            frustrated: n.buffs.rooted
+                && n.combat.target.is_some_and(|t| {
+                    self.combat_body(t)
+                        .is_none_or(|tb| !in_range(a, tb, self.rules.r("Combat:HitBoxMod"), true))
+                }),
+            in_combat_range: reach,
+            npc_level: n.level,
+            npc_int: n.npc_type.combat.intelligence,
+            always_aggro: n.npc_type.combat.always_aggro,
+            victim_sitting: false,
+            con: Vanilla.level_con(&self.rules.formula, v.level, n.level),
+            victim_faction: self.primary_faction_of(victim),
+            npc_faction: self.primary_faction_of(scanner),
+        };
+        let rules = AggroRules::from(&self.rules);
+        let faction = self.reverse_faction_con(victim, scanner);
+        let Some(z) = self.zone.as_mut() else {
+            return false;
+        };
+        let pass = w.pass(&rules, || faction, || 0, z.spawns.random.as_mut());
+        pass && self.npc_los_to(
+            self.entity.npcs.get(&scanner).unwrap(),
+            self.entity.npcs.get(&victim).map(Body::from).unwrap(),
+        )
+    }
+
+    /// `EntityList::FleeAllyCount(attacker, skipped)`: NPCs on the same faction (or, for a faction
+    /// in `Aggro:ExcludedFleeAllyFactionIDs`, of the same race) within the larger of their aggro and
+    /// assist range of `skipped`.
+    pub(crate) fn flee_ally_count(&self, skipped: u16) -> i32 {
+        let Some(me) = self.entity.npcs.get(&skipped) else {
+            return 0;
+        };
+        let my_faction = self.primary_faction_of(skipped);
+        // Strings::Split(rule) splits on ',' and the stock value is '|' separated: its single
+        // token is not a number, so only faction 0 is "excluded" (kept)
+        let excluded = self
+            .rules
+            .s("Aggro:ExcludedFleeAllyFactionIDs")
+            .split(',')
+            .any(|t| crate::strings::to_unsigned_int(t) as i32 == my_faction);
+        let mut count = 0;
+        for (&id, n) in &self.entity.npcs {
+            if id == skipped {
+                continue;
+            }
+            let range = (n.npc_type.aggroradius.max(n.npc_type.assistradius)) as f32;
+            let [dx, dy, dz] = std::array::from_fn(|i| n.position[i] - me.position[i]);
+            if dx * dx + dy * dy + dz * dz > range * range {
+                continue;
+            }
+            if excluded {
+                if n.npc_type.race != me.npc_type.race || n.pet.is_some() {
+                    continue;
+                }
+            } else if self.primary_faction_of(id) != my_faction {
+                continue;
+            }
+            count += 1;
+        }
+        count
+    }
+}
+
+/// The timer a scan-area NPC starts with (`AI_Start`).
+pub(crate) fn new_scan_timer(rng: &mut dyn ZoneRandom, rules: &Rules) -> Timer {
+    Timer::new(crate::movement::random_timer(
+        rng,
+        rules.i("NPC:NPCToNPCAggroTimerMin"),
+        rules.i("NPC:NPCToNPCAggroTimerMax"),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::random::Scripted;
+
+    fn rules() -> AggroRules {
+        AggroRules {
+            use_level_aggro: true,
+            min_aggro_level: 18,
+            undead_always_aggro: true,
+            int_threshold: 75,
+        }
+    }
+
+    fn base() -> WillAggro {
+        WillAggro {
+            victim_client: true,
+            axis: [10.0, 10.0, 0.0],
+            dist2: 200.0,
+            aggro_range: 70.0,
+            npc_level: 10,
+            npc_int: 80,
+            con: con::DARK_BLUE,
+            victim_faction: 0,
+            ..Default::default()
+        }
+    }
+
+    fn rng(v: &[f64]) -> Scripted {
+        Scripted::new(v)
+    }
+
+    #[test]
+    fn kos_faction_aggros_a_visible_victim_in_range() {
+        let w = base();
+        assert!(w.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
+        // indifferent and amiable never aggro
+        assert!(!w.pass(&rules(), || value::INDIFFERENTLY, || 0, &mut rng(&[])));
+        assert!(!w.pass(&rules(), || value::AMIABLY, || 0, &mut rng(&[])));
+    }
+
+    #[test]
+    fn range_is_checked_per_axis_then_squared() {
+        let mut w = base();
+        w.axis = [71.0, 0.0, 0.0];
+        assert!(!w.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
+        // inside every axis but outside the sphere
+        let mut w = base();
+        w.axis = [60.0, 60.0, 0.0];
+        w.dist2 = 7200.0;
+        assert!(!w.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
+    }
+
+    #[test]
+    fn gray_con_aggros_only_for_the_upstream_exceptions() {
+        let mut w = base();
+        w.con = con::GRAY;
+        assert!(!w.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
+        // a sitting client, an undead, always_aggro or a level at MinAggroLevel
+        let mut s = w;
+        s.victim_sitting = true;
+        assert!(s.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
+        let mut u = w;
+        u.undead = true;
+        assert!(u.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
+        let mut a = w;
+        a.always_aggro = true;
+        assert!(a.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
+        let mut l = w;
+        l.npc_level = 18;
+        assert!(l.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
+        // without level aggro: the INT threshold lets a stupid NPC attack a gray con
+        let r = AggroRules {
+            use_level_aggro: false,
+            ..rules()
+        };
+        let mut stupid = w;
+        stupid.npc_int = 75;
+        assert!(stupid.pass(&r, || value::SCOWLS, || 0, &mut rng(&[])));
+        assert!(!w.pass(&r, || value::SCOWLS, || 0, &mut rng(&[])));
+    }
+
+    #[test]
+    fn threateningly_rolls_32_minus_the_heroic_charisma_mod() {
+        let w = base();
+        // Roll(32): Int(0, 99) < 32
+        assert!(w.pass(&rules(), || value::THREATENINGLY, || 0, &mut rng(&[31.0])));
+        assert!(!w.pass(&rules(), || value::THREATENINGLY, || 0, &mut rng(&[32.0])));
+        // heroic CHA 100 / 25 = 4: Roll(28)
+        assert!(w.pass(&rules(), || value::THREATENINGLY, || 4, &mut rng(&[27.0])));
+        assert!(!w.pass(&rules(), || value::THREATENINGLY, || 4, &mut rng(&[28.0])));
+        // the modifier is capped at the chance itself: Roll(0) never passes
+        assert!(!w.pass(&rules(), || value::THREATENINGLY, || 99, &mut rng(&[0.0])));
+    }
+
+    #[test]
+    fn special_faction_minus_four_aggros_whatever_the_con() {
+        let mut w = base();
+        w.victim_faction = -4;
+        w.npc_faction = 100;
+        assert!(w.pass(&rules(), || value::INDIFFERENTLY, || 0, &mut rng(&[])));
+        // the same special faction as the NPC does not
+        w.npc_faction = -4;
+        assert!(!w.pass(&rules(), || value::INDIFFERENTLY, || 0, &mut rng(&[])));
+    }
+
+    #[test]
+    fn an_engaged_npc_only_takes_new_victims_with_prox_aggro_or_undead() {
+        let mut w = base();
+        w.engaged = true;
+        assert!(!w.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
+        w.undead = true;
+        assert!(w.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
+        w.undead = false;
+        w.proximity_aggro = true;
+        w.in_combat_range = false;
+        assert!(!w.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
+        w.in_combat_range = true;
+        assert!(w.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
+        // a rooted NPC with no one in reach is frustrated and takes anyone
+        let mut f = base();
+        f.engaged = true;
+        f.frustrated = true;
+        assert!(f.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
+    }
+
+    #[test]
+    fn pets_owners_gms_and_immunities_never_aggro() {
+        for edit in [
+            |w: &mut WillAggro| w.npc_owned = true,
+            |w: &mut WillAggro| w.victim_pet_exempt = true,
+            |w: &mut WillAggro| w.victim_npc_immune = true,
+            |w: &mut WillAggro| w.victim_blocked = true,
+            |w: &mut WillAggro| w.victim_is_owner = true,
+        ] {
+            let mut w = base();
+            edit(&mut w);
+            assert!(!w.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
+        }
+        assert!(pet_aggro_exempt(false, false, false));
+        assert!(pet_aggro_exempt(true, true, false));
+        assert!(pet_aggro_exempt(true, false, true));
+        assert!(!pet_aggro_exempt(true, false, false));
+    }
+
+    #[test]
+    fn faction_is_only_evaluated_after_the_cheap_checks() {
+        let mut w = base();
+        w.victim_blocked = true;
+        assert!(!w.pass(
+            &rules(),
+            || panic!("faction read for a blocked victim"),
+            || 0,
+            &mut rng(&[])
+        ));
+    }
+
+    #[test]
+    fn assist_candidates_follow_ai_yell_for_help() {
+        let ok = AssistCandidate {
+            primary_faction: 5,
+            level: 10,
+            attacker_con: con::DARK_BLUE,
+            ..Default::default()
+        };
+        assert!(ok.may_assist());
+        let mut c = ok;
+        c.engaged = true;
+        assert!(!c.may_assist());
+        let mut c = ok;
+        c.primary_faction = 0;
+        assert!(!c.may_assist());
+        let mut c = ok;
+        c.client_pet = true;
+        assert!(!c.may_assist());
+        // a gray attacker does not draw a low level helper, a level 50 or always_aggro one does
+        let mut c = ok;
+        c.attacker_con = con::GRAY;
+        assert!(!c.may_assist());
+        c.level = 50;
+        assert!(c.may_assist());
+        c.level = 10;
+        c.always_aggro = true;
+        assert!(c.may_assist());
+        // the same faction as the sender with ignore_primary_assist stays out
+        let mut c = ok;
+        c.same_faction_as_sender = true;
+        c.ignore_primary_assist = true;
+        assert!(!c.may_assist());
+        c.ignore_primary_assist = false;
+        assert!(c.may_assist());
+        assert!(is_friend(value::ALLY) && is_friend(value::AMIABLY));
+        assert!(!is_friend(value::INDIFFERENTLY));
+    }
+}

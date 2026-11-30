@@ -1,0 +1,632 @@
+//! Factions: what a client or NPC thinks of an NPC (`Client::GetFactionLevel`,
+//! `GetReverseFactionCon`, `NPC::CheckNPCFactionAlly`), faction hits on a kill
+//! (`HateList::DoFactionHits`, `Client::SetFactionLevel`, `RewardFaction`, `UpdatePersonalFaction`,
+//! `SendFactionMessage`) and `Client::Handle_OP_Consider`. Ported from upstream EQEmu 1d9cb5c
+//! (zone/client.cpp, zone/npc.cpp, zone/hate_list.cpp, zone/client_packet.cpp, zone/zonedb.cpp).
+//!
+//! Upstream 1d9cb5c sends no `OP_FactionUpdate` for a faction hit: the client is told with a
+//! string message (`FACTION_BETTER` ...), as here.
+
+use eq_formulas::faction::{FactionMods, FactionTarget, value};
+use eq_formulas::mob::Mob;
+use eq_formulas::{Formulas, Vanilla};
+use eq_rof2::ops::OP_Consider;
+use eq_rof2::structs::emu::Consider_Struct;
+use mysql_async::prelude::Queryable;
+
+use crate::Server;
+use crate::client::Client;
+use crate::combat::FormulaRandom;
+use crate::combat_data::CombatData;
+use crate::npc::Npc;
+use crate::rules::Rules;
+use eq_rof2::pod;
+
+/// string ids (zone/string_ids.h)
+pub const FACTION_WORST: u32 = 469;
+pub const FACTION_WORSE: u32 = 470;
+pub const FACTION_BEST: u32 = 471;
+pub const FACTION_BETTER: u32 = 472;
+/// `Chat::Yellow`
+const YELLOW: u32 = 15;
+/// `Class::LDoNTreasure`
+const LDON_TREASURE: u8 = 62;
+
+/// `Mob::GetFactionRace`: a player race keeps its (illusion) race, anything else its base race.
+pub(crate) fn faction_race(c: &Client) -> u32 {
+    if crate::npc::is_player_race(c.race) {
+        u32::from(c.race)
+    } else {
+        c.pp.race
+    }
+}
+
+/// The client side of `GetFactionLevel` with only the fields it reads.
+fn client_faction_mob(c: &Client, faction_id: i32, npc_on_hate_list: bool) -> Mob {
+    let _ = npc_on_hate_list;
+    Mob {
+        is_client: true,
+        char_id: c.character_id,
+        char_faction: c.combat.factions.get(&faction_id).copied().unwrap_or(0),
+        gm: c.pp.gm,
+        deity: c.deity,
+        faction_race: faction_race(c),
+        ..Mob::default()
+    }
+}
+
+/// `Client::GetFactionLevel(char_id, 0, race, class, deity, faction_id, npc)`. `owner_char` is the
+/// character id of a client owning `npc` (a pet con amiably to its owner, indifferent to the
+/// rest).
+pub(crate) fn client_faction_con(
+    c: &Client,
+    npc: &Npc,
+    faction_id: i32,
+    data: &CombatData,
+    rules: &Rules,
+    can_combat: bool,
+    owner: Option<u32>,
+) -> i32 {
+    let me = client_faction_mob(c, faction_id, false);
+    let target = Mob {
+        is_npc: true,
+        merchant_type: npc.npc_type.merchanttype,
+        check_aggro: npc.combat.hate.contains(c.id),
+        ..Mob::default()
+    };
+    let owner_mob = owner.map(|char_id| Mob {
+        is_client: true,
+        char_id,
+        ..Mob::default()
+    });
+    Vanilla.faction_level(
+        &me,
+        &rules.formula,
+        c.character_id,
+        faction_race(c),
+        u32::from(c.class_),
+        c.deity,
+        faction_id,
+        data.factions.get(&faction_id),
+        Some(FactionTarget {
+            npc: &target,
+            owner: owner_mob.as_ref(),
+        }),
+        can_combat,
+    )
+}
+
+/// `Client::GetReverseFactionCon(npc)`: what the NPC thinks of the client, for an NPC whose
+/// primary faction is `npc_faction`.
+pub(crate) fn client_reverse_faction_con(
+    c: &Client,
+    npc: &Npc,
+    npc_faction: i32,
+    data: &CombatData,
+    rules: &Rules,
+    can_combat: bool,
+) -> i32 {
+    if npc_faction < 0 {
+        let me = Mob::default();
+        let other = Mob {
+            is_npc: true,
+            ai_controlled: true,
+            primary_faction: npc_faction,
+            ..Mob::default()
+        };
+        return Vanilla.special_faction_con(&me, Some(&other));
+    }
+    if npc_faction == 0 {
+        return value::INDIFFERENTLY;
+    }
+    client_faction_con(c, npc, npc_faction, data, rules, can_combat, None)
+}
+/// `NPC::CheckNPCFactionAlly(other_faction)`: what this NPC (faction list `entries`, primary
+/// faction `own_primary`) thinks of `other_faction`.
+pub(crate) fn check_npc_faction_ally(
+    entries: &[eq_db_repos::tables::npc_faction_entries::NpcFactionEntries],
+    own_primary: i32,
+    other_faction: i32,
+) -> i32 {
+    for e in entries {
+        if e.faction_id as i32 == other_faction {
+            return match e.npc_value.signum() {
+                1 => value::ALLY,
+                -1 => value::SCOWLS,
+                _ => value::INDIFFERENTLY,
+            };
+        }
+    }
+    // no entry: two NPCs on the same faction ally to each other
+    if own_primary == other_faction {
+        value::ALLY
+    } else {
+        value::INDIFFERENTLY
+    }
+}
+
+/// The `Mob::SendFactionMessage` text decision: the string id, or `None` for no message.
+pub(crate) fn faction_message(
+    value: i32,
+    before: i32,
+    after: i32,
+    temp: u8,
+    min: i32,
+    max: i32,
+    live_message: bool,
+) -> Option<u32> {
+    // after a drop from max, a rise from min or a repair, the message follows the new value
+    let faction_value = if before < min || before > max {
+        after
+    } else {
+        before
+    };
+    if value == 0 || temp == 1 || temp == 2 {
+        None
+    } else if faction_value >= max {
+        Some(FACTION_BEST)
+    } else if faction_value <= min {
+        Some(FACTION_WORST)
+    } else if live_message {
+        Some(0)
+    } else if value > 0 {
+        Some(FACTION_BETTER)
+    } else {
+        Some(FACTION_WORSE)
+    }
+}
+
+/// The personal faction range `SetFactionLevel` allows: `(min(0, min - base), max(0, max - base))`.
+pub(crate) fn personal_range(fm: &FactionMods) -> (i32, i32) {
+    (
+        0.min(i32::from(fm.min) - fm.base),
+        0.max(i32::from(fm.max) - fm.base),
+    )
+}
+
+/// `RewardFaction`'s associated hits: `max(1, |mod * amount|)` with the sign of `mod * amount`.
+pub(crate) fn association_value(modifier: f32, amount: i32) -> i32 {
+    let temporary = modifier * amount as f32;
+    let sign = if temporary < 0.0 { -1 } else { 1 };
+    (temporary.abs() as i32).max(1) * sign
+}
+
+impl Server {
+    /// `Mob::GetPrimaryFaction` of an NPC (clients: 0).
+    pub(crate) fn primary_faction_of(&self, id: u16) -> i32 {
+        self.entity.npcs.get(&id).map_or(0, |n| {
+            self.combat_data.primary_faction(n.npc_type.combat.faction)
+        })
+    }
+
+    /// `GetOwnerOrSelf`: the client or NPC that owns this pet, else the mob itself.
+    pub(crate) fn owner_or_self(&self, id: u16) -> u16 {
+        match self.entity.npcs.get(&id).and_then(|n| n.pet.as_ref()) {
+            Some(p) if p.owner != 0 => p.owner,
+            _ => id,
+        }
+    }
+
+    fn special_con_mob(&self, id: u16) -> Mob {
+        Mob {
+            is_npc: self.entity.npcs.contains_key(&id),
+            ai_controlled: self.entity.npcs.contains_key(&id),
+            primary_faction: self.primary_faction_of(id),
+            ..Mob::default()
+        }
+    }
+
+    /// `of.GetReverseFactionCon(looker)`: what `looker` (the one doing the looking, an NPC)
+    /// thinks of `of` (a client or an NPC).
+    pub(crate) fn reverse_faction_con(&self, of: u16, looker: u16) -> i32 {
+        let looker = self.owner_or_self(looker);
+        let looker_faction = self.primary_faction_of(looker);
+        let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
+        if let Some(c) = self.entity.clients.get(&of) {
+            if looker_faction < 0 {
+                return Vanilla.special_faction_con(
+                    &self.special_con_mob(of),
+                    Some(&self.special_con_mob(looker)),
+                );
+            }
+            if looker_faction == 0 {
+                return value::INDIFFERENTLY;
+            }
+            let Some(n) = self.entity.npcs.get(&looker) else {
+                return value::INDIFFERENTLY;
+            };
+            let owner = n
+                .pet
+                .as_ref()
+                .and_then(|p| self.entity.clients.get(&p.owner))
+                .map(|o| o.character_id);
+            return client_faction_con(
+                c,
+                n,
+                looker_faction,
+                &self.combat_data,
+                &self.rules,
+                can_combat,
+                owner,
+            );
+        }
+        let Some(n) = self.entity.npcs.get(&of) else {
+            return value::INDIFFERENTLY;
+        };
+        let me = self.owner_or_self(of);
+        if looker_faction < 0 {
+            return Vanilla.special_faction_con(
+                &self.special_con_mob(me),
+                Some(&self.special_con_mob(looker)),
+            );
+        }
+        if looker_faction == 0 {
+            return value::INDIFFERENTLY;
+        }
+        // a pet uses its owner's faction
+        if me != of {
+            return self.reverse_faction_con(me, looker);
+        }
+        let own = self.primary_faction_of(of);
+        let Some(l) = self.entity.npcs.get(&looker) else {
+            return value::INDIFFERENTLY;
+        };
+        if own == 0 {
+            return value::INDIFFERENTLY;
+        }
+        let _ = n;
+        let entries = self
+            .combat_data
+            .npc_faction_entries
+            .get(&l.npc_type.combat.faction)
+            .map_or(&[][..], |v| v.as_slice());
+        check_npc_faction_ally(entries, looker_faction, own)
+    }
+
+    /// `Client::SetFactionLevel2`: a faction hit of `amount` on `faction_id`.
+    pub(crate) async fn set_faction_level2(
+        &mut self,
+        id: u16,
+        faction_id: i32,
+        amount: i32,
+        temp: u8,
+    ) {
+        if faction_id <= 0 || amount == 0 {
+            return;
+        }
+        self.faction_hit(id, faction_id, amount, temp).await;
+    }
+
+    /// The common tail of `SetFactionLevel` and `SetFactionLevel2` for one faction.
+    async fn faction_hit(&mut self, id: u16, faction_id: i32, amount: i32, temp: u8) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let class = u32::from(c.class_);
+        let race = faction_race(c);
+        let fm = Vanilla
+            .faction_data(
+                self.combat_data.factions.get(&faction_id),
+                class,
+                race,
+                c.deity,
+            )
+            .unwrap_or_default();
+        let (min, max) = personal_range(&fm);
+        let before = c.combat.factions.get(&faction_id).copied().unwrap_or(0);
+        let mut m = Mob {
+            gm: c.pp.gm,
+            ..Mob::default()
+        };
+        m.itembonuses.heroic_cha = crate::bonuses::ItemBonuses::calc(c, &self.rules)
+            .to_stat_bonuses()
+            .heroic_cha;
+        let char_id = c.character_id;
+        let Some(z) = self.zone.as_mut() else { return };
+        let (after, write) = Vanilla.update_personal_faction(
+            &m,
+            amount,
+            before,
+            min,
+            max,
+            &mut FormulaRandom(z.spawns.random.as_mut()),
+        );
+        if write {
+            // ZoneDatabase::SetCharacterFactionLevel (temp 2 and 3 are stored as 0 and 1)
+            let stored = match temp {
+                2 => 0,
+                3 => 1,
+                t => t,
+            };
+            let table = self.db.t("faction_values");
+            let sql = format!(
+                "INSERT INTO `{table}` (`char_id`, `faction_id`, `current_value`, `temp`) VALUES ({char_id}, {faction_id}, {after}, {stored}) ON DUPLICATE KEY UPDATE `current_value`={after},`temp`={stored}"
+            );
+            let saved = match self.db.conn().await {
+                Ok(mut conn) => conn.query_drop(sql).await.is_ok(),
+                Err(_) => false,
+            };
+            if saved && let Some(c) = self.entity.clients.get_mut(&id) {
+                c.combat.factions.insert(faction_id, after);
+            }
+        }
+        self.send_faction_message(id, amount, faction_id, before, after, temp, min, max);
+    }
+
+    /// `Client::SendFactionMessage`
+    #[allow(clippy::too_many_arguments)]
+    fn send_faction_message(
+        &mut self,
+        id: u16,
+        amount: i32,
+        faction_id: i32,
+        before: i32,
+        after: i32,
+        temp: u8,
+        min: i32,
+        max: i32,
+    ) {
+        let name = self
+            .combat_data
+            .faction_names
+            .get(&faction_id)
+            .cloned()
+            .unwrap_or_else(|| format!("Faction{faction_id}"));
+        let live = self.rules.b("Client:UseLiveFactionMessage");
+        let Some(msg) = faction_message(amount, before, after, temp, min, max, live) else {
+            return;
+        };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if msg == 0 {
+            c.message(
+                YELLOW,
+                &format!("Your faction standing with {name} has been adjusted by {amount}."),
+            );
+        } else {
+            c.message_string_args(YELLOW, msg, &[name.as_bytes()]);
+        }
+    }
+
+    /// `Client::SetFactionLevel(char_id, npc_faction_id, class, race, deity, is_quest)`.
+    pub(crate) async fn set_faction_level(&mut self, id: u16, npc_faction_id: i32, is_quest: bool) {
+        let Some(entries) = self.combat_data.npc_faction_entries.get(&npc_faction_id) else {
+            return;
+        };
+        for e in entries.clone() {
+            if e.faction_id == 0 || e.value == 0 {
+                continue;
+            }
+            let mut value = e.value;
+            if is_quest {
+                value = if value > 0 { -value.abs() } else { value.abs() };
+            }
+            self.faction_hit(id, e.faction_id as i32, value, e.temp as u8)
+                .await;
+        }
+    }
+
+    /// `Client::RewardFaction`: the hit, then the faction association's hits on related factions.
+    pub(crate) async fn reward_faction(&mut self, id: u16, faction_id: i32, amount: i32) {
+        self.set_faction_level2(id, faction_id, amount, 0).await;
+        let Some(f) = self.combat_data.faction_associations.get(&faction_id) else {
+            return;
+        };
+        let slots = [
+            (f.id_1, f.mod_1),
+            (f.id_2, f.mod_2),
+            (f.id_3, f.mod_3),
+            (f.id_4, f.mod_4),
+            (f.id_5, f.mod_5),
+            (f.id_6, f.mod_6),
+            (f.id_7, f.mod_7),
+            (f.id_8, f.mod_8),
+            (f.id_9, f.mod_9),
+            (f.id_10, f.mod_10),
+        ];
+        for (faction, modifier) in slots {
+            if faction > 0 {
+                let v = association_value(modifier, amount);
+                self.set_faction_level2(id, faction, v, 0).await;
+            }
+        }
+    }
+
+    /// `HateList::DoFactionHits` for a dying NPC: every client on its hate list gets the NPC's
+    /// faction hits (`faction_id` with `faction_amount` when both are set, else the npc_faction
+    /// list). `NPC:EnableMeritBasedFaction` moves the hits to the kill credit instead.
+    pub(crate) async fn do_faction_hits(&mut self, n: &Npc) {
+        let npc_faction_id = n.npc_type.combat.faction;
+        let faction_id = self.combat_data.primary_faction(npc_faction_id);
+        let amount = n.npc_type.combat.faction_amount;
+        if npc_faction_id <= 0 && faction_id <= 0 && amount == 0 {
+            return;
+        }
+        let clients: Vec<u16> = n
+            .combat
+            .hate
+            .ids()
+            .filter(|id| self.entity.clients.contains_key(id))
+            .collect();
+        for id in clients {
+            if faction_id != 0 && amount != 0 {
+                self.reward_faction(id, faction_id, amount).await;
+            } else {
+                self.set_faction_level(id, npc_faction_id, false).await;
+            }
+        }
+    }
+
+    /// `Client::Handle_OP_Consider`
+    pub(crate) fn handle_consider(&mut self, id: u16, d: &[u8]) {
+        let Some(req) = pod::read::<Consider_Struct>(d)
+            .ok()
+            .filter(|_| d.len() == 28)
+        else {
+            crate::log!(
+                Debug,
+                "Size mismatch in Consider expected [{}] got [{}]",
+                core::mem::size_of::<Consider_Struct>(),
+                d.len()
+            );
+            return;
+        };
+        let target = req.targetid as u16;
+        let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (target_level, npc) = if let Some(t) = self.entity.clients.get(&target) {
+            (t.level, None)
+        } else if let Some(n) = self.entity.npcs.get(&target) {
+            (n.level, Some(n))
+        } else {
+            return;
+        };
+        if let Some(n) = npc
+            && n.class_ == LDON_TREASURE
+        {
+            let name = String::from_utf8_lossy(&crate::chat::clean_mob_name(&n.name)).into_owned();
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(YELLOW, &name);
+            }
+            return;
+        }
+        let mut out: Consider_Struct = pod::zeroed();
+        out.playerid = u32::from(id);
+        out.targetid = req.targetid;
+        let mut faction = 1;
+        if let Some(n) = npc {
+            let pf = self.primary_faction_of(target);
+            let owner = n
+                .pet
+                .as_ref()
+                .and_then(|p| self.entity.clients.get(&p.owner))
+                .map(|o| o.character_id);
+            // pFaction < 0 is GetSpecialFactionCon(tnpc); 0 is indifferent
+            faction = if pf < 0 {
+                Vanilla.special_faction_con(
+                    &self.special_con_mob(id),
+                    Some(&self.special_con_mob(target)),
+                )
+            } else if pf == 0 {
+                value::INDIFFERENTLY
+            } else {
+                client_faction_con(c, n, pf, &self.combat_data, &self.rules, can_combat, owner)
+            };
+        }
+        out.level = Vanilla.level_con(&self.rules.formula, c.level, target_level);
+        if faction != value::SCOWLS
+            && let Some(n) = npc
+            && n.combat.hate.contains(id)
+        {
+            faction = value::THREATENINGLY;
+        }
+        out.faction = match faction {
+            value::APPREHENSIVELY => value::SCOWLS,
+            value::DUBIOUSLY => value::THREATENINGLY,
+            value::SCOWLS => value::APPREHENSIVELY,
+            value::THREATENINGLY => value::DUBIOUSLY,
+            f => f,
+        } as u32;
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.queue(OP_Consider, pod::to_vec(&out));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eq_db_repos::tables::npc_faction_entries::NpcFactionEntries;
+
+    fn entry(faction_id: u32, npc_value: i8) -> NpcFactionEntries {
+        NpcFactionEntries {
+            faction_id,
+            npc_value,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn npc_faction_ally_follows_the_faction_list() {
+        let list = [entry(10, 1), entry(11, -1), entry(12, 0)];
+        assert_eq!(check_npc_faction_ally(&list, 5, 10), value::ALLY);
+        assert_eq!(check_npc_faction_ally(&list, 5, 11), value::SCOWLS);
+        assert_eq!(check_npc_faction_ally(&list, 5, 12), value::INDIFFERENTLY);
+        // no entry: the same primary faction allies, another is indifferent
+        assert_eq!(check_npc_faction_ally(&list, 5, 5), value::ALLY);
+        assert_eq!(check_npc_faction_ally(&list, 5, 6), value::INDIFFERENTLY);
+        assert_eq!(check_npc_faction_ally(&[], 0, 0), value::ALLY);
+    }
+
+    #[test]
+    fn faction_messages_follow_send_faction_message() {
+        // a hit inside the range: better / worse
+        assert_eq!(
+            faction_message(10, 0, 10, 0, -100, 100, false),
+            Some(FACTION_BETTER)
+        );
+        assert_eq!(
+            faction_message(-10, 0, -10, 0, -100, 100, false),
+            Some(FACTION_WORSE)
+        );
+        // at the cap before the hit: best / worst (even when the hit changed nothing)
+        assert_eq!(
+            faction_message(10, 100, 100, 0, -100, 100, false),
+            Some(FACTION_BEST)
+        );
+        assert_eq!(
+            faction_message(-10, -100, -100, 0, -100, 100, false),
+            Some(FACTION_WORST)
+        );
+        // a repair (before is out of range) reports the new value
+        assert_eq!(
+            faction_message(10, -500, -100, 0, -100, 100, false),
+            Some(FACTION_WORST)
+        );
+        // temporary hits and zero hits are silent
+        assert_eq!(faction_message(10, 0, 10, 1, -100, 100, false), None);
+        assert_eq!(faction_message(10, 0, 10, 2, -100, 100, false), None);
+        assert_eq!(faction_message(0, 0, 0, 0, -100, 100, false), None);
+        // the live message
+        assert_eq!(faction_message(10, 0, 10, 0, -100, 100, true), Some(0));
+    }
+
+    #[test]
+    fn personal_range_is_adjusted_by_the_base() {
+        let fm = FactionMods {
+            base: -500,
+            min: -2000,
+            max: 2000,
+            ..Default::default()
+        };
+        assert_eq!(personal_range(&fm), (-1500, 2500));
+        // a base below the personal min allows no losses; a base above the max no gains
+        let low = FactionMods {
+            base: -3000,
+            min: -2000,
+            max: 2000,
+            ..Default::default()
+        };
+        assert_eq!(personal_range(&low), (0, 5000));
+        let high = FactionMods {
+            base: 3000,
+            min: -2000,
+            max: 2000,
+            ..Default::default()
+        };
+        assert_eq!(personal_range(&high), (-5000, 0));
+    }
+
+    #[test]
+    fn association_hits_keep_the_sign_and_never_round_to_zero() {
+        assert_eq!(association_value(0.5, 10), 5);
+        assert_eq!(association_value(0.5, -10), -5);
+        assert_eq!(association_value(0.01, 10), 1);
+        assert_eq!(association_value(-0.01, 10), -1);
+        assert_eq!(association_value(0.0, 10), 1);
+        assert_eq!(association_value(-1.0, 7), -7);
+    }
+}

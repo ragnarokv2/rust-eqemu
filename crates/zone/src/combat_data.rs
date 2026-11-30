@@ -3,9 +3,10 @@
 use std::collections::HashMap;
 
 use eq_db_repos::tables::{
-    base_data::BaseData as BaseRow, faction_list::FactionList, faction_list_mod::FactionListMod,
-    faction_values::FactionValues, npc_faction::NpcFaction, npc_types::NpcTypes,
-    skill_caps::SkillCaps,
+    base_data::BaseData as BaseRow, faction_association::FactionAssociation,
+    faction_base_data::FactionBaseData, faction_list::FactionList,
+    faction_list_mod::FactionListMod, faction_values::FactionValues, npc_faction::NpcFaction,
+    npc_faction_entries::NpcFactionEntries, npc_types::NpcTypes, skill_caps::SkillCaps,
 };
 use eq_formulas::{faction::Faction, mob::special, stats::BaseData};
 
@@ -17,7 +18,19 @@ pub struct CombatData {
     pub caps: HashMap<(u8, u8, u8), u16>,
     pub npc_factions: HashMap<i32, i32>,
     pub factions: HashMap<i32, Faction>,
+    /// `faction_list.name` (`GetFactionName`)
+    pub faction_names: HashMap<i32, String>,
+    /// `Zone::GetNPCFactionEntries`: one entry per faction id, the first row wins
+    pub npc_faction_entries: HashMap<i32, Vec<NpcFactionEntries>>,
+    /// `npc_faction.ignore_primary_assist`
+    pub ignore_primary_assist: HashMap<i32, bool>,
+    /// `Zone::GetFactionAssociation`
+    pub faction_associations: HashMap<i32, FactionAssociation>,
 }
+
+/// `MIN_PERSONAL_FACTION` / `MAX_PERSONAL_FACTION` (common/features.h)
+pub const MIN_PERSONAL_FACTION: i16 = -2000;
+pub const MAX_PERSONAL_FACTION: i16 = 2000;
 
 impl CombatData {
     pub async fn load(db: &Db) -> Self {
@@ -38,6 +51,20 @@ impl CombatData {
             db.repo::<FactionListMod>().all(&mut conn).await,
             "LoadFactionMods",
         );
+        let base_data = ok(
+            db.repo::<FactionBaseData>().all(&mut conn).await,
+            "LoadFactionBaseData",
+        );
+        let entries = ok(
+            db.repo::<NpcFactionEntries>().all(&mut conn).await,
+            "LoadNPCFactionEntries",
+        );
+        let assoc = ok(
+            db.repo::<FactionAssociation>().all(&mut conn).await,
+            "LoadFactionAssociations",
+        );
+        let faction_names = rows.iter().map(|r| (r.id, r.name.clone())).collect();
+        // LoadFactionData: every faction starts at the personal min and max
         let mut factions: HashMap<_, _> = rows
             .into_iter()
             .map(|row| {
@@ -45,10 +72,33 @@ impl CombatData {
                     row.id,
                     Faction {
                         base: row.base,
+                        min: MIN_PERSONAL_FACTION,
+                        max: MAX_PERSONAL_FACTION,
                         ..Default::default()
                     },
                 )
             })
+            .collect();
+        // faction_base_data: the personal min and max
+        for row in base_data {
+            if let Some(faction) = factions.get_mut(&i32::from(row.client_faction_id)) {
+                faction.min = row.min;
+                faction.max = row.max;
+            }
+        }
+        let mut npc_faction_entries: HashMap<i32, Vec<NpcFactionEntries>> = HashMap::new();
+        for e in entries {
+            let list = npc_faction_entries
+                .entry(e.npc_faction_id as i32)
+                .or_default();
+            // GetNPCFactionEntries lists one entry for each faction id
+            if !list.iter().any(|x| x.faction_id == e.faction_id) {
+                list.push(e);
+            }
+        }
+        let ignore_primary_assist = npc
+            .iter()
+            .map(|r| (r.id, r.ignore_primary_assist != 0))
             .collect();
         for row in mods {
             if let Some(faction) = factions.get_mut(&(row.faction_id as i32)) {
@@ -80,6 +130,20 @@ impl CombatData {
                 .map(|row| (row.id, row.primaryfaction))
                 .collect(),
             factions,
+            faction_names,
+            npc_faction_entries,
+            ignore_primary_assist,
+            faction_associations: assoc.into_iter().map(|a| (a.id, a)).collect(),
+        }
+    }
+
+    /// `NPC::primary_faction` from `SetNPCFactionID` -> `GetFactionIDsForNPC`: a non-positive
+    /// npc_faction_id is its own (special) primary faction.
+    pub fn primary_faction(&self, npc_faction_id: i32) -> i32 {
+        if npc_faction_id <= 0 {
+            npc_faction_id
+        } else {
+            self.npc_factions.get(&npc_faction_id).copied().unwrap_or(0)
         }
     }
 
@@ -123,6 +187,10 @@ pub struct NpcCombatData {
     pub resists: [i32; 7],
     pub heroic_strikethrough: i32,
     pub faction: i32,
+    /// npc_types.faction_amount
+    pub faction_amount: i32,
+    /// npc_types.always_aggro
+    pub always_aggro: bool,
     pub kill_exp_mod: i32,
     pub skill: usize,
     pub secondary_skill: usize,
@@ -155,6 +223,8 @@ impl From<&NpcTypes> for NpcCombatData {
             ],
             heroic_strikethrough: n.heroic_strikethrough,
             faction: n.npc_faction_id,
+            faction_amount: n.faction_amount,
+            always_aggro: n.always_aggro != 0,
             kill_exp_mod: n.exp_mod,
             skill: n.prim_melee_type as usize,
             secondary_skill: n.sec_melee_type as usize,

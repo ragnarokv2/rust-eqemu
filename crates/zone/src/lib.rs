@@ -10,6 +10,8 @@
 pub mod aa;
 #[cfg(test)]
 mod aa_tests;
+pub mod aggro;
+pub mod ai;
 pub mod bard;
 pub mod bonuses;
 pub mod buffs;
@@ -27,6 +29,7 @@ pub mod death;
 pub mod doors;
 pub mod entity;
 pub mod eqtime;
+pub mod faction;
 pub mod gmcmd;
 mod gmcmd_cmds;
 mod gmcmd_table;
@@ -118,6 +121,8 @@ mod itest_combat2;
 mod itest_guilds;
 #[cfg(test)]
 mod itest_loot;
+#[cfg(test)]
+mod itest_npc_ai;
 #[cfg(test)]
 mod itest_pets;
 #[cfg(test)]

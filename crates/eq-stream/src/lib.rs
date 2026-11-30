@@ -260,16 +260,17 @@ impl Connection {
             self.incoming.push_back(p.to_vec());
             return;
         }
-        // Fixed vs C++ (unbounded recursion: a nested payload could overflow the stack before
-        // login). Clients nest at most Combined > Packet or Fragment > AppCombined.
-        if depth > MAX_NESTING {
-            println!("[net] dropped a packet nested deeper than {MAX_NESTING}");
-            return;
-        }
         if p.len() < 2 {
             return;
         }
         let op = p[1];
+        // Fixed vs C++ (unbounded recursion: a nested payload could overflow the stack before
+        // login). Clients nest at most Combined > Packet or Fragment > AppCombined. Padding only
+        // unwraps one app packet and never recurses, so it is allowed below the limit.
+        if depth > MAX_NESTING && op != OP_PADDING {
+            println!("[net] dropped a packet nested deeper than {MAX_NESTING}");
+            return;
+        }
         match op {
             OP_COMBINED => {
                 if self.status == Status::Disconnecting {
@@ -1082,12 +1083,28 @@ mod tests {
         comb.extend_from_slice(a);
         c.process_packet(&with_crc(comb.clone(), 0xdeadbeef), now);
         assert_eq!(c.incoming.drain(..).collect::<Vec<_>>(), vec![vec![7, 0]]);
-        // one level deeper is dropped
-        let mut deeper = vec![0, OP_COMBINED, 0];
+        // padding as the last level (Combined > Packet > AppCombined > Padding) is delivered;
+        // padding delivers everything after its first byte: [0, OP_PADDING, 9] -> app [0, 9]
+        let padded = [0, OP_PADDING, 9];
+        let mut ac = vec![0, OP_APP_COMBINED, padded.len() as u8];
+        ac.extend_from_slice(&padded);
+        let b = pkt(1, &ac);
+        let b = &b[..b.len() - 2];
+        let mut comb_pad = vec![0, OP_COMBINED, b.len() as u8];
+        comb_pad.extend_from_slice(b);
+        c.process_packet(&with_crc(comb_pad, 0xdeadbeef), now);
+        assert_eq!(c.incoming.drain(..).collect::<Vec<_>>(), vec![vec![0, 9]]);
+        // one level deeper is dropped. A fresh connection each time, so sequence 0 is the next
+        // expected one in both and only the depth decides (a dropped reliable packet still
+        // consumes its sequence, so the same connection could not show the difference).
+        let mut deeper = vec![0, OP_COMBINED, comb.len() as u8];
         deeper.extend_from_slice(&comb);
-        deeper[2] = comb.len() as u8;
-        c.process_packet(&with_crc(deeper, 0xdeadbeef), now);
-        assert!(c.incoming.is_empty());
+        let mut c2 = server(now);
+        c2.process_packet(&with_crc(deeper, 0xdeadbeef), now);
+        assert!(c2.incoming.is_empty());
+        let mut c3 = server(now);
+        c3.process_packet(&with_crc(comb.clone(), 0xdeadbeef), now);
+        assert_eq!(c3.incoming.drain(..).collect::<Vec<_>>(), vec![vec![7, 0]]);
         // a deep nest in one large payload does not overflow the stack (the C++ recurses)
         const N: u32 = 200_000;
         let mut p = vec![];

@@ -1,0 +1,346 @@
+//! The Lua-visible surface: `Mob`/`Client`/`NPC` objects (one userdata type, `EntKind` decides which
+//! methods exist, like Lua_Mob / Lua_Client / Lua_NPC), `Spell`, the `eq` table and the `Event` table.
+//!
+//! Mob:    GetName GetID GetHP GetLevel GetNPCTypeID Say Shout Emote Message
+//! Client: AddEXP SummonItem (calling them on a non-client is the luabind "nil value" error)
+//! Spell:  .valid .null ID()          (only what `e.spell` of the death events needs)
+//! eq:     set_timer stop_timer load_encounter unload_encounter load_encounter_with_data
+//!         unload_encounter_with_data register_npc_event unregister_npc_event register_player_event
+//!         unregister_player_event
+
+use crate::host::{EntKind, EntRef, QuestHost, SummonItem};
+use crate::{Event, Inner, RegEvent, TimerOwner};
+use mlua::{AnyUserData, Function, Lua, MetaMethod, UserData, UserDataMethods, Value, Variadic};
+use std::rc::{Rc, Weak};
+
+pub(crate) struct Ent {
+    pub r: EntRef,
+    pub host: Rc<dyn QuestHost>,
+}
+
+pub(crate) struct Spell {
+    pub id: u32,
+    pub valid: bool,
+}
+
+impl UserData for Spell {
+    fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("valid", |_, s| Ok(s.valid));
+        f.add_field_method_get("null", |_, s| Ok(!s.valid));
+    }
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_method("ID", |_, s, ()| Ok(if s.valid { s.id } else { 0 }));
+    }
+}
+
+impl Ent {
+    fn live(&self) -> bool {
+        self.r.kind != EntKind::Null
+    }
+
+    fn client_only(&self, method: &str) -> mlua::Result<()> {
+        if self.r.kind == EntKind::Client {
+            Ok(())
+        } else {
+            Err(mlua::Error::runtime(format!(
+                "attempt to call method '{method}' (a nil value)"
+            )))
+        }
+    }
+}
+
+impl UserData for Ent {
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        // Lua_Safe_Call_*: a null object returns the type's default (host is not asked).
+        m.add_method("GetName", |_, e, ()| {
+            Ok(if e.live() {
+                e.host.mob_name(e.r.id)
+            } else {
+                String::new()
+            })
+        });
+        m.add_method("GetID", |_, e, ()| Ok(if e.live() { e.r.id } else { 0 }));
+        m.add_method("GetHP", |_, e, ()| {
+            Ok(if e.live() { e.host.mob_hp(e.r.id) } else { 0 })
+        });
+        m.add_method("GetLevel", |_, e, ()| {
+            Ok(if e.live() {
+                e.host.mob_level(e.r.id)
+            } else {
+                0
+            })
+        });
+        m.add_method("GetNPCTypeID", |_, e, ()| {
+            Ok(if e.r.kind == EntKind::Npc {
+                e.host.npc_type_id(e.r.id)
+            } else {
+                0
+            })
+        });
+        m.add_method("Say", |_, e, (msg, lang): (String, Option<u8>)| {
+            if e.live() {
+                e.host.mob_say(e.r.id, &msg, lang);
+            }
+            Ok(())
+        });
+        m.add_method("Shout", |_, e, (msg, lang): (String, Option<u8>)| {
+            if e.live() {
+                e.host.mob_shout(e.r.id, &msg, lang);
+            }
+            Ok(())
+        });
+        m.add_method("Emote", |_, e, msg: String| {
+            if e.live() {
+                e.host.mob_emote(e.r.id, &msg);
+            }
+            Ok(())
+        });
+        m.add_method("Message", |_, e, (ty, msg): (u32, String)| {
+            if e.live() {
+                e.host.mob_message(e.r.id, ty, &msg);
+            }
+            Ok(())
+        });
+        m.add_method("AddEXP", |_, e, exp: u32| {
+            e.client_only("AddEXP")?;
+            e.host.client_add_exp(e.r.id, exp);
+            Ok(())
+        });
+        m.add_method("SummonItem", |_, e, args: Variadic<i64>| {
+            e.client_only("SummonItem")?;
+            // SummonItem(item_id[, charges[, aug1 .. aug5]]); charges is an int16 upstream (default -1)
+            let arg = |i: usize| args.get(i).copied();
+            let item_id =
+                arg(0).ok_or_else(|| mlua::Error::runtime("SummonItem: item_id expected"))? as u32;
+            let charges = arg(1).map_or(-1, |c| c as i16);
+            let augments = [2, 3, 4, 5, 6].map(|i| arg(i).map_or(0, |v| v as u32));
+            e.host.client_summon_item(
+                e.r.id,
+                &SummonItem {
+                    item_id,
+                    charges,
+                    augments,
+                },
+            );
+            Ok(())
+        });
+        // luabind objects compare by the wrapped pointer
+        m.add_meta_method(MetaMethod::Eq, |_, e, other: AnyUserData| {
+            Ok(other
+                .borrow::<Ent>()
+                .map(|o| o.r.id == e.r.id && o.r.kind == e.r.kind)
+                .unwrap_or(false))
+        });
+    }
+}
+
+/// `luabind::module(L, "eq")` + the `Event` class, as globals.
+pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
+    let r: mlua::Result<()> = (|| {
+        let g = lua.globals();
+
+        let ev = lua.create_table()?;
+        for e in Event::ALL {
+            ev.set(e.table_name(), e.id())?;
+        }
+        g.set("Event", ev)?;
+
+        let eq = lua.create_table()?;
+        let inner = move |lua_err: &str| -> mlua::Result<Rc<Inner>> {
+            me.upgrade()
+                .ok_or_else(|| mlua::Error::runtime(format!("{lua_err}: quest engine is gone")))
+        };
+        let timer_owner = |v: Option<AnyUserData>| -> Option<TimerOwner> {
+            v.and_then(|u| u.borrow::<Ent>().ok().map(|e| TimerOwner::Mob(e.r)))
+        };
+
+        let i = inner.clone();
+        eq.set(
+            "set_timer",
+            lua.create_function(
+                move |_, (name, ms, mob): (String, u32, Option<AnyUserData>)| {
+                    i("set_timer")?.set_timer(&name, ms, timer_owner(mob));
+                    Ok(())
+                },
+            )?,
+        )?;
+        let i = inner.clone();
+        eq.set(
+            "stop_timer",
+            lua.create_function(move |_, (name, mob): (String, Option<AnyUserData>)| {
+                i("stop_timer")?.stop_timer(&name, timer_owner(mob));
+                Ok(())
+            })?,
+        )?;
+
+        let i = inner.clone();
+        eq.set(
+            "load_encounter",
+            lua.create_function(move |_, name: String| {
+                i("load_encounter")?.load_encounter(&name, None);
+                Ok(())
+            })?,
+        )?;
+        let i = inner.clone();
+        eq.set(
+            "load_encounter_with_data",
+            lua.create_function(move |_, (name, info): (String, String)| {
+                i("load_encounter_with_data")?.load_encounter(&name, Some(&info));
+                Ok(())
+            })?,
+        )?;
+        let i = inner.clone();
+        eq.set(
+            "unload_encounter",
+            lua.create_function(move |_, name: String| {
+                i("unload_encounter")?.unload_encounter(&name, None);
+                Ok(())
+            })?,
+        )?;
+        let i = inner.clone();
+        eq.set(
+            "unload_encounter_with_data",
+            lua.create_function(move |_, (name, info): (String, String)| {
+                i("unload_encounter_with_data")?.unload_encounter(&name, Some(&info));
+                Ok(())
+            })?,
+        )?;
+
+        // register_npc_event([name,] evt, npc_id, func) / register_player_event([name,] evt, func):
+        // the name-less forms use the encounter that is currently running (quest_manager.GetEncounter()).
+        let i = inner.clone();
+        eq.set(
+            "register_npc_event",
+            lua.create_function(move |_, args: Variadic<Value>| {
+                let inn = i("register_npc_event")?;
+                let (name, evt, npc, func) = match &args[..] {
+                    [Value::String(n), e, p, Value::Function(f)] => {
+                        (n.to_str()?.to_string(), num(e), num(p), f.clone())
+                    }
+                    [e, p, Value::Function(f)] => {
+                        (inn.running_encounter(), num(e), num(p), f.clone())
+                    }
+                    _ => {
+                        return Err(mlua::Error::runtime(
+                            "register_npc_event: no matching overload",
+                        ));
+                    }
+                };
+                inn.register_event(&format!("npc_{npc}"), &name, evt, func);
+                Ok(())
+            })?,
+        )?;
+        let i = inner.clone();
+        eq.set(
+            "unregister_npc_event",
+            lua.create_function(move |_, args: Variadic<Value>| {
+                let inn = i("unregister_npc_event")?;
+                let (name, evt, npc) = match &args[..] {
+                    [Value::String(n), e, p] => (n.to_str()?.to_string(), num(e), num(p)),
+                    [e, p] => (inn.running_encounter(), num(e), num(p)),
+                    _ => {
+                        return Err(mlua::Error::runtime(
+                            "unregister_npc_event: no matching overload",
+                        ));
+                    }
+                };
+                inn.unregister_event(&format!("npc_{npc}"), &name, evt);
+                Ok(())
+            })?,
+        )?;
+        let i = inner.clone();
+        eq.set(
+            "register_player_event",
+            lua.create_function(move |_, args: Variadic<Value>| {
+                let inn = i("register_player_event")?;
+                let (name, evt, func) = match &args[..] {
+                    [Value::String(n), e, Value::Function(f)] => {
+                        (n.to_str()?.to_string(), num(e), f.clone())
+                    }
+                    [e, Value::Function(f)] => (inn.running_encounter(), num(e), f.clone()),
+                    _ => {
+                        return Err(mlua::Error::runtime(
+                            "register_player_event: no matching overload",
+                        ));
+                    }
+                };
+                inn.register_event("player", &name, evt, func);
+                Ok(())
+            })?,
+        )?;
+        let i = inner;
+        eq.set(
+            "unregister_player_event",
+            lua.create_function(move |_, args: Variadic<Value>| {
+                let inn = i("unregister_player_event")?;
+                let (name, evt) = match &args[..] {
+                    [Value::String(n), e] => (n.to_str()?.to_string(), num(e)),
+                    [e] => (inn.running_encounter(), num(e)),
+                    _ => {
+                        return Err(mlua::Error::runtime(
+                            "unregister_player_event: no matching overload",
+                        ));
+                    }
+                };
+                inn.unregister_event("player", &name, evt);
+                Ok(())
+            })?,
+        )?;
+
+        g.set("eq", eq)
+    })();
+    if let Err(e) = r {
+        // cannot happen with a fresh state; surfaced rather than swallowed
+        eprintln!("[quests] installing the Lua bindings failed: {e}");
+    }
+}
+
+fn num(v: &Value) -> i32 {
+    match v {
+        Value::Integer(i) => *i as i32,
+        Value::Number(n) => *n as i32,
+        _ => 0,
+    }
+}
+
+impl Inner {
+    /// `quest_manager.GetEncounter()`.
+    pub(crate) fn running_encounter(&self) -> String {
+        self.st
+            .borrow()
+            .running
+            .last()
+            .map(|r| r.encounter.clone())
+            .unwrap_or_default()
+    }
+
+    /// `register_event`: only for an encounter that is loaded; replaces an existing registration of the
+    /// same (encounter, event) under that package.
+    pub(crate) fn register_event(&self, package: &str, name: &str, event: i32, func: Function) {
+        if !self.st.borrow().encounters_loaded.contains(name) {
+            return;
+        }
+        self.unregister_event(package, name, event);
+        self.st
+            .borrow_mut()
+            .registered
+            .entry(package.to_string())
+            .or_default()
+            .push(RegEvent {
+                event,
+                encounter: name.to_string(),
+                func,
+            });
+    }
+
+    pub(crate) fn unregister_event(&self, package: &str, name: &str, event: i32) {
+        let mut st = self.st.borrow_mut();
+        if let Some(list) = st.registered.get_mut(package)
+            && let Some(pos) = list
+                .iter()
+                .position(|r| r.event == event && r.encounter == name)
+        {
+            list.remove(pos);
+        }
+    }
+}

@@ -1,0 +1,977 @@
+//! Lua quest engine: the first slice of upstream `zone/lua_parser.cpp`, `lua_parser_events.cpp`, the
+//! `lua_mob/lua_client/lua_npc/lua_entity` bindings and the Lua parts of `quest_parser_collection.cpp`,
+//! on mlua + LuaJIT. The zone is behind [`QuestHost`]; wiring it into the zone crate is a later task.
+//!
+//! Ported (upstream 1d9cb5c): script discovery (`GetQIByNPCQuest`, player, global_npc, global_player,
+//! encounters) and its precedence, one Lua environment per script ("package") that falls back to `_G`,
+//! `script_init.lua` loading, event dispatch local -> global -> encounter-registered (first non-zero
+//! return wins), the event argument tables for say/spawn/death/death_complete/enter_zone/timer/
+//! encounter_load/encounter_unload, `eq.set_timer/stop_timer`, `eq.load_encounter/unload_encounter`,
+//! `eq.register_npc_event/register_player_event`, and Mob/Client/NPC/Spell methods listed in
+//! `bindings.rs`. Lua errors are logged and kept (max 30, `#questerrors`), never propagated.
+
+mod bindings;
+mod host;
+
+pub use host::{EntKind, EntRef, QuestHost, SummonItem};
+
+use mlua::{Function, Lua, Table, Value};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
+use std::rc::{Rc, Weak};
+
+/// `ZONE_CONTROLLER_NPC_ID`.
+const ZONE_CONTROLLER_NPC_ID: u32 = 10;
+/// `RuleI(World, MaximumQuestErrors)` default.
+const MAX_QUEST_ERRORS: usize = 30;
+
+/// Quest event ids with the numeric values of `QuestEventID` (event_codes.h); only the events this
+/// slice dispatches. `lua_name` is the `LuaEvents[]` entry (the Lua function a script defines).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    Say = 0,
+    Death = 2,
+    Spawn = 3,
+    Timer = 11,
+    EnterZone = 16,
+    EncounterLoad = 62,
+    EncounterUnload = 63,
+    DeathComplete = 78,
+}
+
+impl Event {
+    pub const ALL: [Event; 8] = [
+        Event::Say,
+        Event::Death,
+        Event::Spawn,
+        Event::Timer,
+        Event::EnterZone,
+        Event::EncounterLoad,
+        Event::EncounterUnload,
+        Event::DeathComplete,
+    ];
+
+    pub fn id(self) -> i32 {
+        self as i32
+    }
+
+    pub fn from_id(id: i32) -> Option<Event> {
+        Event::ALL.into_iter().find(|e| e.id() == id)
+    }
+
+    pub fn lua_name(self) -> &'static str {
+        match self {
+            Event::Say => "event_say",
+            Event::Death => "event_death",
+            Event::Spawn => "event_spawn",
+            Event::Timer => "event_timer",
+            Event::EnterZone => "event_enter_zone",
+            Event::EncounterLoad => "event_encounter_load",
+            Event::EncounterUnload => "event_encounter_unload",
+            Event::DeathComplete => "event_death_complete",
+        }
+    }
+
+    /// The `Event.<name>` key of the Lua `Event` table.
+    pub fn table_name(self) -> &'static str {
+        &self.lua_name()[6..]
+    }
+}
+
+/// `PathManager::GetQuestPaths()` / `GetLuaModulePaths()`.
+#[derive(Clone, Debug, Default)]
+pub struct QuestPaths {
+    pub quest_dirs: Vec<PathBuf>,
+    pub lua_module_dirs: Vec<PathBuf>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TimerOwner {
+    Mob(EntRef),
+    Encounter(String),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct QTimer {
+    pub serial: u64,
+    pub owner: TimerOwner,
+    pub name: String,
+    pub interval: u64,
+    pub next: u64,
+}
+
+/// `RunningQuest` (quest_manager.StartQuest / EndQuest): who the running script belongs to.
+#[derive(Clone, Debug)]
+pub(crate) struct Running {
+    pub owner: Option<EntRef>,
+    pub encounter: String,
+}
+
+#[derive(Clone)]
+pub(crate) struct RegEvent {
+    pub event: i32,
+    pub encounter: String,
+    pub func: Function,
+}
+
+#[derive(Default)]
+pub(crate) struct State {
+    loaded: HashSet<String>,
+    errors: VecDeque<String>,
+    // None = QuestUnloaded, Some(false) = QuestFailedToLoad, Some(true) = loaded by the Lua parser.
+    npc: HashMap<u32, bool>,
+    player: Option<bool>,
+    global_player: Option<bool>,
+    global_npc: Option<bool>,
+    encounter: HashMap<String, bool>,
+    pub running: Vec<Running>,
+    pub timers: Vec<QTimer>,
+    next_serial: u64,
+    pub encounters_loaded: HashSet<String>,
+    pub registered: HashMap<String, Vec<RegEvent>>,
+}
+
+pub(crate) struct Inner {
+    me: Weak<Inner>,
+    pub host: Rc<dyn QuestHost>,
+    paths: QuestPaths,
+    lua: RefCell<Lua>,
+    pub st: RefCell<State>,
+}
+
+/// The engine. Single-threaded (the zone loop owns it); `Lua` is not `Send`.
+pub struct QuestEngine(Rc<Inner>);
+
+fn first_existing(candidates: &[String]) -> Option<PathBuf> {
+    candidates
+        .iter()
+        .map(|c| PathBuf::from(format!("{c}.lua")))
+        .find(|p| p.exists())
+}
+
+impl QuestEngine {
+    /// `QuestParserCollection::Init` -> `LuaParser::Init` -> `ReloadQuests`.
+    pub fn new(host: Rc<dyn QuestHost>, paths: QuestPaths) -> QuestEngine {
+        let inner = Rc::new_cyclic(|me: &Weak<Inner>| Inner {
+            me: me.clone(),
+            host,
+            paths,
+            lua: RefCell::new(Lua::new()),
+            st: RefCell::new(State::default()),
+        });
+        let e = QuestEngine(inner);
+        e.0.reload(false);
+        e
+    }
+
+    /// `QuestParserCollection::ReloadQuests(reset_timers)`: forget every loaded script and start a fresh
+    /// Lua state; scripts load again lazily on their next event.
+    pub fn reload_quests(&self, reset_timers: bool) {
+        self.0.reload(reset_timers);
+    }
+
+    /// Script errors so far, oldest first (`GetErrors`).
+    pub fn errors(&self) -> Vec<String> {
+        self.0.st.borrow().errors.iter().cloned().collect()
+    }
+
+    /// `LuaParser::HasQuestSub` after the collection has loaded the NPC's script.
+    pub fn has_npc_sub(&self, npc_type_id: u32, event: Event) -> bool {
+        self.0.ensure_npc(npc_type_id)
+            && self
+                .0
+                .has_function(event.lua_name(), &format!("npc_{npc_type_id}"))
+    }
+
+    /// `QuestParserCollection::EventNPC`: the NPC's own script, then `global/global_npc.lua`, then
+    /// encounter-registered handlers; the first non-zero return wins. `init` is the other party
+    /// (`e.other`), `extra_pointers` the C++ `extra_pointers` (death: `[corpse, killed npc]`).
+    pub fn event_npc(
+        &self,
+        event: Event,
+        npc: u32,
+        init: Option<EntRef>,
+        data: &str,
+        extra_data: u32,
+        extra_pointers: &[EntRef],
+    ) -> i32 {
+        self.0.event_npc_all(&NpcArgs {
+            event,
+            npc,
+            init,
+            data,
+            extra_data,
+            extra_pointers,
+        })
+    }
+
+    /// `QuestParserCollection::EventPlayer`: `player.lua`, then `global_player.lua`, then
+    /// encounter-registered handlers.
+    pub fn event_player(&self, event: Event, client: u32, data: &str, extra_data: u32) -> i32 {
+        let _ = extra_data;
+        self.0.event_player_all(event, client, data)
+    }
+
+    /// `QuestParserCollection::EventEncounter`; `info` is the string `eq.load_encounter_with_data` passes
+    /// (the `e.data` of event_encounter_load/unload).
+    pub fn event_encounter(&self, event: Event, name: &str, data: &str, info: Option<&str>) -> i32 {
+        self.0.event_encounter(event, name, data, info)
+    }
+
+    /// `eq.load_encounter` / `load_encounter_with_data` (also reachable from the zone side).
+    pub fn load_encounter(&self, name: &str, info: Option<&str>) {
+        self.0.load_encounter(name, info);
+    }
+
+    pub fn unload_encounter(&self, name: &str, info: Option<&str>) {
+        self.0.unload_encounter(name, info);
+    }
+
+    /// `QuestManager::Process` for the timer list: fires every due timer (reads `QuestHost::now_ms`).
+    pub fn process_timers(&self) {
+        self.0.process_timers();
+    }
+
+    /// Drop every quest timer of a mob (done when the mob is removed from the zone).
+    pub fn stop_mob_timers(&self, entity_id: u32) {
+        self.0
+            .st
+            .borrow_mut()
+            .timers
+            .retain(|t| !matches!(&t.owner, TimerOwner::Mob(m) if m.id == entity_id));
+    }
+
+    /// Names of the timers currently set for a mob (test/diagnostic helper).
+    pub fn mob_timers(&self, entity_id: u32) -> Vec<String> {
+        let st = self.0.st.borrow();
+        st.timers
+            .iter()
+            .filter(|t| matches!(&t.owner, TimerOwner::Mob(m) if m.id == entity_id))
+            .map(|t| t.name.clone())
+            .collect()
+    }
+}
+
+struct NpcArgs<'a> {
+    event: Event,
+    npc: u32,
+    init: Option<EntRef>,
+    data: &'a str,
+    extra_data: u32,
+    extra_pointers: &'a [EntRef],
+}
+
+#[derive(Clone, Copy)]
+enum PlayerPkg {
+    Local,
+    Global,
+}
+
+impl Inner {
+    fn lua(&self) -> Lua {
+        self.lua.borrow().clone()
+    }
+
+    pub(crate) fn add_error(&self, error: String) {
+        self.host.log_quest_error(&error);
+        let mut st = self.st.borrow_mut();
+        st.errors.push_back(error);
+        if st.errors.len() > MAX_QUEST_ERRORS {
+            st.errors.pop_front();
+        }
+    }
+}
+
+impl Inner {
+    // ---- LuaParser::ReloadQuests -------------------------------------------------------------
+
+    fn reload(&self, reset_timers: bool) {
+        {
+            let mut st = self.st.borrow_mut();
+            if reset_timers {
+                st.timers.clear();
+            } else {
+                st.timers
+                    .retain(|t| !matches!(t.owner, TimerOwner::Encounter(_)));
+            }
+            st.loaded.clear();
+            st.errors.clear();
+            st.npc.clear();
+            st.player = None;
+            st.global_player = None;
+            st.global_npc = None;
+            st.encounter.clear();
+            st.encounters_loaded.clear();
+            st.registered.clear();
+            st.running.clear();
+        }
+        // luaL_newstate + luaL_openlibs (all libraries, debug included, like upstream)
+        // SAFETY: loading the debug library is what upstream does; scripts are trusted server content.
+        let lua = unsafe { Lua::unsafe_new() };
+        *self.lua.borrow_mut() = lua.clone();
+        if let Err(e) = lua.load("math.randomseed(os.time())").exec() {
+            self.add_error(e.to_string());
+        }
+        self.set_module_paths(&lua);
+        bindings::install(&lua, self.me.clone());
+        self.run_init_scripts(&lua);
+    }
+
+    fn set_module_paths(&self, lua: &Lua) {
+        let result: mlua::Result<()> = (|| {
+            let package: Table = lua.globals().get("package")?;
+            let mut path: String = package.get("path")?;
+            let mut cpath: String = package.get("cpath")?;
+            for dir in &self.paths.lua_module_dirs {
+                let d = dir.display();
+                path += &format!(
+                    ";{d}/?.lua;{d}/?/init.lua;{d}/share/lua/5.1/?.lua;{d}/share/lua/5.1/?/init.lua"
+                );
+                cpath += &format!(";{d}/?.dll;{d}/lib/lua/5.1/?.dll");
+            }
+            package.set("path", path)?;
+            package.set("cpath", cpath)
+        })();
+        if let Err(e) = result {
+            self.add_error(e.to_string());
+        }
+    }
+
+    /// `quests/global/script_init.lua`, then the zone's `script_init_v<version>.lua` (else
+    /// `script_init.lua`), for every quest directory, in the global environment.
+    fn run_init_scripts(&self, lua: &Lua) {
+        let zone = self.host.zone_short_name();
+        let ver = self.host.instance_version();
+        let mut files = Vec::new();
+        for dir in &self.paths.quest_dirs {
+            files.push(dir.join("global").join("script_init.lua"));
+        }
+        for dir in &self.paths.quest_dirs {
+            let versioned = dir.join(&zone).join(format!("script_init_v{ver}.lua"));
+            files.push(if versioned.exists() {
+                versioned
+            } else {
+                dir.join(&zone).join("script_init.lua")
+            });
+        }
+        for f in files.into_iter().filter(|f| f.exists()) {
+            let r = std::fs::read(&f)
+                .map_err(mlua::Error::external)
+                .and_then(|src| lua.load(src).set_name(format!("@{}", f.display())).exec());
+            if let Err(e) = r {
+                self.add_error(e.to_string());
+            }
+        }
+    }
+
+    // ---- script discovery (GetQIBy*Quest, Lua is the only interface) -------------------------------
+
+    fn dirs(&self) -> impl Iterator<Item = String> + '_ {
+        self.paths
+            .quest_dirs
+            .iter()
+            .map(|d| d.display().to_string())
+    }
+
+    fn find_npc_script(&self, npc_id: u32) -> Option<PathBuf> {
+        let name = if npc_id == ZONE_CONTROLLER_NPC_ID {
+            "zone_controller".to_string()
+        } else {
+            self.host.npc_type_name(npc_id)?
+        }
+        .replace('`', "-");
+        let zone = self.host.zone_short_name();
+        let ver = self.host.instance_version();
+        for dir in self.dirs() {
+            let id_name = format!("{name}_{npc_id}");
+            let g = format!("{dir}/global");
+            let zp = format!("{dir}/{zone}");
+            let zv = format!("{dir}/{zone}/v{ver}");
+            let c = [
+                format!("{zv}/{npc_id}"),
+                format!("{zv}/{name}"),
+                format!("{zv}/{id_name}"),
+                format!("{zp}/{npc_id}"),
+                format!("{zp}/{name}"),
+                format!("{zp}/{id_name}"),
+                format!("{g}/{npc_id}"),
+                format!("{g}/{name}"),
+                format!("{g}/{id_name}"),
+                format!("{zv}/default"),
+                format!("{zp}/default"),
+                format!("{g}/default"),
+            ];
+            if let Some(p) = first_existing(&c) {
+                return Some(p);
+            }
+        }
+        None
+    }
+
+    fn find_player_script(&self) -> Option<PathBuf> {
+        if !self.host.zone_loaded() {
+            return None;
+        }
+        let zone = self.host.zone_short_name();
+        let ver = self.host.instance_version();
+        for dir in self.dirs() {
+            let c = [
+                format!("{dir}/{zone}/v{ver}/player"),
+                format!("{dir}/{zone}/player_v{ver}"),
+                format!("{dir}/{zone}/player"),
+                format!("{dir}/global/player"),
+            ];
+            if let Some(p) = first_existing(&c) {
+                return Some(p);
+            }
+        }
+        None
+    }
+
+    fn find_global(&self, file: &str) -> Option<PathBuf> {
+        self.dirs()
+            .map(|d| PathBuf::from(format!("{d}/global/{file}.lua")))
+            .find(|p| p.exists())
+    }
+
+    fn find_encounter_script(&self, name: &str) -> Option<PathBuf> {
+        let zone = self.host.zone_short_name();
+        let ver = self.host.instance_version();
+        for dir in self.dirs() {
+            let c = [
+                format!("{dir}/{zone}/v{ver}/encounters/{name}"),
+                format!("{dir}/{zone}/encounters/{name}"),
+                format!("{dir}/global/encounters/{name}"),
+            ];
+            if let Some(p) = first_existing(&c) {
+                return Some(p);
+            }
+        }
+        None
+    }
+
+    // ---- loading (LuaParser::LoadScript, QuestParserCollection status caches) ------------------------
+
+    /// Each script runs in its own environment table (`__index = _G`), kept in the Lua registry under
+    /// the package name; a script that fails to run is not marked loaded (so it has no subs).
+    fn load_script(&self, file: &std::path::Path, package: &str) {
+        if self.st.borrow().loaded.contains(package) {
+            return;
+        }
+        let lua = self.lua();
+        let result: mlua::Result<()> = (|| {
+            let src = std::fs::read(file).map_err(mlua::Error::external)?;
+            let env = lua.create_table()?;
+            let meta = lua.create_table()?;
+            meta.set("__index", lua.globals())?;
+            env.set_metatable(Some(meta));
+            lua.set_named_registry_value(package, env.clone())?;
+            lua.load(src)
+                .set_name(format!("@{}", file.display()))
+                .set_environment(env)
+                .exec()
+        })();
+        match result {
+            Ok(()) => {
+                self.st.borrow_mut().loaded.insert(package.to_string());
+            }
+            Err(e) => self.add_error(e.to_string()),
+        }
+    }
+
+    /// `HasFunction`: the package loaded and its environment (or `_G` behind it) has a function `sub`.
+    fn has_function(&self, sub: &str, package: &str) -> bool {
+        self.package_function(sub, package).is_some()
+    }
+
+    fn package_function(&self, sub: &str, package: &str) -> Option<Function> {
+        if !self.st.borrow().loaded.contains(package) {
+            return None;
+        }
+        let env: Table = self.lua().named_registry_value(package).ok()?;
+        match env.get::<Value>(sub) {
+            Ok(Value::Function(f)) => Some(f),
+            _ => None,
+        }
+    }
+
+    fn ensure_npc(&self, npc_type_id: u32) -> bool {
+        let cached = self.st.borrow().npc.get(&npc_type_id).copied();
+        if let Some(loaded) = cached {
+            return loaded;
+        }
+        match self.find_npc_script(npc_type_id) {
+            Some(file) => {
+                self.st.borrow_mut().npc.insert(npc_type_id, true);
+                self.load_script(&file, &format!("npc_{npc_type_id}"));
+                true
+            }
+            None => {
+                self.st.borrow_mut().npc.insert(npc_type_id, false);
+                false
+            }
+        }
+    }
+
+    fn ensure_global_npc(&self) -> bool {
+        self.ensure_simple(
+            |s| &mut s.global_npc,
+            || self.find_global("global_npc"),
+            "global_npc",
+        )
+    }
+
+    fn ensure_player(&self, pkg: PlayerPkg) -> bool {
+        match pkg {
+            PlayerPkg::Local => {
+                self.ensure_simple(|s| &mut s.player, || self.find_player_script(), "player")
+            }
+            PlayerPkg::Global => self.ensure_simple(
+                |s| &mut s.global_player,
+                || self.find_global("global_player"),
+                "global_player",
+            ),
+        }
+    }
+
+    fn ensure_simple(
+        &self,
+        slot: impl Fn(&mut State) -> &mut Option<bool>,
+        find: impl FnOnce() -> Option<PathBuf>,
+        package: &str,
+    ) -> bool {
+        if let Some(v) = *slot(&mut self.st.borrow_mut()) {
+            return v;
+        }
+        match find() {
+            Some(file) => {
+                *slot(&mut self.st.borrow_mut()) = Some(true);
+                self.load_script(&file, package);
+                true
+            }
+            None => {
+                // upstream only caches "failed" for global_npc and encounters; player scripts are looked
+                // up again on every event until one exists (cheap stat calls), so leave them unloaded.
+                if package == "global_npc" {
+                    *slot(&mut self.st.borrow_mut()) = Some(false);
+                }
+                false
+            }
+        }
+    }
+
+    fn ensure_encounter(&self, name: &str) -> bool {
+        let cached = self.st.borrow().encounter.get(name).copied();
+        if let Some(loaded) = cached {
+            return loaded;
+        }
+        match self.find_encounter_script(name) {
+            Some(file) => {
+                self.st
+                    .borrow_mut()
+                    .encounter
+                    .insert(name.to_string(), true);
+                self.load_script(&file, &format!("encounter_{name}"));
+                true
+            }
+            None => {
+                self.st
+                    .borrow_mut()
+                    .encounter
+                    .insert(name.to_string(), false);
+                false
+            }
+        }
+    }
+
+    // ---- running a handler (LuaParser::_EventNPC / _EventPlayer / _EventEncounter) ----------------------
+
+    /// Calls `func({...})` inside a running-quest context; a Lua error is logged (`AddError`) and the
+    /// event returns 0, a numeric return value is the event's result.
+    fn run(
+        &self,
+        func: Function,
+        running: Running,
+        fill: impl FnOnce(&Lua, &Table) -> mlua::Result<()>,
+    ) -> i32 {
+        let lua = self.lua();
+        self.st.borrow_mut().running.push(running);
+        let result = (|| -> mlua::Result<Value> {
+            let args = lua.create_table()?;
+            fill(&lua, &args)?;
+            func.call::<Value>(args)
+        })();
+        self.st.borrow_mut().running.pop();
+        match result {
+            Ok(Value::Integer(i)) => i as i32,
+            Ok(Value::Number(n)) => n as i32,
+            Ok(Value::String(s)) => s
+                .to_str()
+                .ok()
+                .and_then(|s| s.trim().parse::<f64>().ok())
+                .map_or(0, |n| n as i32),
+            Ok(_) => 0,
+            Err(e) => {
+                self.add_error(e.to_string());
+                0
+            }
+        }
+    }
+
+    fn ent(&self, lua: &Lua, r: EntRef) -> mlua::Result<mlua::AnyUserData> {
+        lua.create_userdata(bindings::Ent {
+            r,
+            host: self.host.clone(),
+        })
+    }
+
+    fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+        t.set("self", self.ent(lua, EntRef::npc(a.npc))?)?;
+        match a.event {
+            Event::Say => {
+                t.set(
+                    "other",
+                    self.ent(
+                        lua,
+                        a.init.unwrap_or(EntRef {
+                            id: 0,
+                            kind: EntKind::Client,
+                        }),
+                    )?,
+                )?;
+                t.set("message", a.data)?;
+                t.set("language", a.extra_data)?;
+            }
+            Event::Death | Event::DeathComplete => self.fill_death_args(lua, t, a)?,
+            Event::Timer => t.set("timer", a.data)?,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// `handle_npc_death`: `data` is "killer_id damage spell_id skill_id killed_entity_id combat_start
+    /// combat_end damage_received healing_received" (unparsable/missing fields are 0, like Strings::To*).
+    fn fill_death_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
+        let f: Vec<i64> = a
+            .data
+            .split_whitespace()
+            .map(|s| s.parse().unwrap_or(0))
+            .collect();
+        let n = |i: usize| f.get(i).copied().unwrap_or(0);
+        let other = a.init.unwrap_or(EntRef {
+            id: 0,
+            kind: EntKind::Null,
+        });
+        t.set("other", self.ent(lua, other)?)?;
+        t.set("killer_id", n(0) as i32)?;
+        t.set("damage", n(1) as i32)?;
+        let spell_id = n(2) as u32;
+        let spell = bindings::Spell {
+            id: spell_id,
+            valid: self.host.is_valid_spell(spell_id),
+        };
+        t.set("spell", lua.create_userdata(spell)?)?;
+        t.set("skill_id", n(3) as i32)?;
+        t.set("killed_entity_id", n(4) as u32)?;
+        t.set("combat_start_time", n(5) as u32)?;
+        t.set("combat_end_time", n(6) as u32)?;
+        t.set("damage_received", n(7))?;
+        t.set("healing_received", n(8))?;
+        if let Some(c) = a.extra_pointers.first() {
+            t.set("corpse", self.ent(lua, *c)?)?;
+        }
+        if let Some(k) = a.extra_pointers.get(1) {
+            t.set("killed", self.ent(lua, *k)?)?;
+        }
+        Ok(())
+    }
+
+    fn running_for_npc(&self, a: &NpcArgs) -> Running {
+        Running {
+            owner: Some(EntRef::npc(a.npc)),
+            encounter: String::new(),
+        }
+    }
+
+    fn event_npc_all(&self, a: &NpcArgs) -> i32 {
+        let local = self.event_npc_local(a);
+        let global = self.event_npc_global(a);
+        let default = self.dispatch_event_npc(a);
+        [local, global, default]
+            .into_iter()
+            .find(|r| *r != 0)
+            .unwrap_or(0)
+    }
+
+    fn event_npc_local(&self, a: &NpcArgs) -> i32 {
+        let type_id = self.host.npc_type_id(a.npc);
+        if !self.ensure_npc(type_id) {
+            return 0;
+        }
+        self.call_npc(&format!("npc_{type_id}"), a)
+    }
+
+    fn event_npc_global(&self, a: &NpcArgs) -> i32 {
+        if !self.ensure_global_npc() {
+            return 0;
+        }
+        self.call_npc("global_npc", a)
+    }
+
+    fn call_npc(&self, package: &str, a: &NpcArgs) -> i32 {
+        match self.package_function(a.event.lua_name(), package) {
+            Some(f) => self.run(f, self.running_for_npc(a), |lua, t| {
+                self.fill_npc_args(lua, t, a)
+            }),
+            None => 0,
+        }
+    }
+
+    /// `DispatchEventNPC`: handlers an encounter registered for this NPC type, then for npc id -1.
+    fn dispatch_event_npc(&self, a: &NpcArgs) -> i32 {
+        let type_id = self.host.npc_type_id(a.npc);
+        let mut ret = 0;
+        for key in [format!("npc_{type_id}"), "npc_-1".to_string()] {
+            for r in self.registered_for(&key, a.event) {
+                let i = self.run(r.func, self.running_for_npc(a), |lua, t| {
+                    self.fill_npc_args(lua, t, a)
+                });
+                if i != 0 {
+                    ret = i;
+                }
+            }
+        }
+        ret
+    }
+
+    fn registered_for(&self, key: &str, event: Event) -> Vec<RegEvent> {
+        // snapshot: a handler may (un)register events while we iterate
+        let st = self.st.borrow();
+        st.registered
+            .get(key)
+            .map(|l| {
+                l.iter()
+                    .filter(|r| r.event == event.id())
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    // ---- player ----------------------------------------------------------------------------------
+
+    fn fill_player_args(
+        &self,
+        lua: &Lua,
+        t: &Table,
+        event: Event,
+        client: u32,
+        data: &str,
+    ) -> mlua::Result<()> {
+        t.set("self", self.ent(lua, EntRef::client(client))?)?;
+        if event == Event::Timer {
+            t.set("timer", data)?;
+        }
+        Ok(())
+    }
+
+    fn running_for_player(client: u32) -> Running {
+        Running {
+            owner: Some(EntRef::client(client)),
+            encounter: String::new(),
+        }
+    }
+
+    fn event_player_pkg(&self, pkg: PlayerPkg, event: Event, client: u32, data: &str) -> i32 {
+        if !self.ensure_player(pkg) {
+            return 0;
+        }
+        let package = match pkg {
+            PlayerPkg::Local => "player",
+            PlayerPkg::Global => "global_player",
+        };
+        match self.package_function(event.lua_name(), package) {
+            Some(f) => self.run(f, Self::running_for_player(client), |lua, t| {
+                self.fill_player_args(lua, t, event, client, data)
+            }),
+            None => 0,
+        }
+    }
+
+    fn dispatch_event_player(&self, event: Event, client: u32, data: &str) -> i32 {
+        let mut ret = 0;
+        for r in self.registered_for("player", event) {
+            let i = self.run(r.func, Self::running_for_player(client), |lua, t| {
+                self.fill_player_args(lua, t, event, client, data)
+            });
+            if i != 0 {
+                ret = i;
+            }
+        }
+        ret
+    }
+
+    // ---- encounters ------------------------------------------------------------------------------------
+
+    fn event_encounter(&self, event: Event, name: &str, data: &str, info: Option<&str>) -> i32 {
+        if !self.ensure_encounter(name) {
+            return 0;
+        }
+        let Some(f) = self.package_function(event.lua_name(), &format!("encounter_{name}")) else {
+            return 0;
+        };
+        let running = Running {
+            owner: None,
+            encounter: name.to_string(),
+        };
+        self.run(f, running, |_, t| {
+            t.set("name", name)?;
+            match event {
+                Event::Timer => t.set("timer", data)?,
+                Event::EncounterLoad | Event::EncounterUnload => {
+                    if let Some(info) = info {
+                        t.set("data", info)?;
+                    }
+                }
+                _ => {}
+            }
+            Ok(())
+        })
+    }
+
+    pub(crate) fn load_encounter(&self, name: &str, info: Option<&str>) {
+        if !self
+            .st
+            .borrow_mut()
+            .encounters_loaded
+            .insert(name.to_string())
+        {
+            return;
+        }
+        self.event_encounter(Event::EncounterLoad, name, "", info);
+    }
+
+    pub(crate) fn unload_encounter(&self, name: &str, info: Option<&str>) {
+        if !self.st.borrow().encounters_loaded.contains(name) {
+            return;
+        }
+        {
+            let mut st = self.st.borrow_mut();
+            for list in st.registered.values_mut() {
+                list.retain(|r| r.encounter != name);
+            }
+            st.registered.retain(|_, l| !l.is_empty());
+            st.timers
+                .retain(|t| t.owner != TimerOwner::Encounter(name.to_string()));
+            st.encounters_loaded.remove(name);
+        }
+        self.event_encounter(Event::EncounterUnload, name, "", info);
+    }
+
+    // ---- timers (QuestManager::settimerMS / stoptimer / Process) -----------------------------------------
+
+    fn current_timer_owner(&self) -> Option<TimerOwner> {
+        let st = self.st.borrow();
+        let r = st.running.last()?;
+        if !r.encounter.is_empty() {
+            Some(TimerOwner::Encounter(r.encounter.clone()))
+        } else {
+            r.owner.map(TimerOwner::Mob)
+        }
+    }
+
+    /// `eq.set_timer(name, ms[, mob])`: a timer with the same owner and name is restarted.
+    pub(crate) fn set_timer(&self, name: &str, ms: u32, owner: Option<TimerOwner>) {
+        let Some(owner) = owner.or_else(|| self.current_timer_owner()) else {
+            return;
+        };
+        let now = self.host.now_ms();
+        let mut st = self.st.borrow_mut();
+        if let Some(t) = st
+            .timers
+            .iter_mut()
+            .find(|t| t.owner == owner && t.name == name)
+        {
+            t.interval = ms as u64;
+            t.next = now + ms as u64;
+            return;
+        }
+        st.next_serial += 1;
+        let serial = st.next_serial;
+        st.timers.push(QTimer {
+            serial,
+            owner,
+            name: name.to_string(),
+            interval: ms as u64,
+            next: now + ms as u64,
+        });
+    }
+
+    pub(crate) fn stop_timer(&self, name: &str, owner: Option<TimerOwner>) {
+        let Some(owner) = owner.or_else(|| self.current_timer_owner()) else {
+            return;
+        };
+        self.st
+            .borrow_mut()
+            .timers
+            .retain(|t| !(t.owner == owner && t.name == name));
+    }
+
+    /// Upstream restarts the scan from the start of the list after every fired timer (a script may have
+    /// changed the list); each timer fires at most once per call here so a 0 ms timer cannot spin.
+    fn process_timers(&self) {
+        let now = self.host.now_ms();
+        let mut fired: Vec<u64> = Vec::new();
+        loop {
+            let due = {
+                let mut st = self.st.borrow_mut();
+                match st
+                    .timers
+                    .iter_mut()
+                    .find(|t| t.next <= now && !fired.contains(&t.serial))
+                {
+                    Some(t) => {
+                        t.next = now + t.interval;
+                        fired.push(t.serial);
+                        Some((t.owner.clone(), t.name.clone()))
+                    }
+                    None => None,
+                }
+            };
+            let Some((owner, name)) = due else { break };
+            match owner {
+                TimerOwner::Encounter(enc) => {
+                    self.event_encounter(Event::Timer, &enc, &name, None);
+                }
+                TimerOwner::Mob(m) if m.kind == EntKind::Client => {
+                    self.event_player_all(Event::Timer, m.id, &name);
+                }
+                TimerOwner::Mob(m) => {
+                    let a = NpcArgs {
+                        event: Event::Timer,
+                        npc: m.id,
+                        init: None,
+                        data: &name,
+                        extra_data: 0,
+                        extra_pointers: &[],
+                    };
+                    self.event_npc_all(&a);
+                }
+            }
+        }
+    }
+
+    fn event_player_all(&self, event: Event, client: u32, data: &str) -> i32 {
+        let local = self.event_player_pkg(PlayerPkg::Local, event, client, data);
+        let global = self.event_player_pkg(PlayerPkg::Global, event, client, data);
+        let default = self.dispatch_event_player(event, client, data);
+        [local, global, default]
+            .into_iter()
+            .find(|r| *r != 0)
+            .unwrap_or(0)
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -14,7 +14,7 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 | zone (the game) | 350k lines | Not started, except its geometry (`crates/eq-map`, below). Includes the Perl (30k) and Lua (41k) quest engines. |
 | zone (the game) | 350k lines | Not started; its game formulas are in `crates/eq-formulas` (see below). Includes the Perl (30k) and Lua (41k) quest engines. |
 | Perl quest engine | 30k lines + 4,106 quest files | No good Rust embedding: Perl quests need converting to Lua, or a C bridge. |
-| Lua quest engine | 41k lines + 3,997 quest files | Not started; `mlua` with LuaJIT is the planned route. |
+| Lua quest engine | 41k lines + 3,997 quest files | First slice in `crates/eq-quest-lua` (below): script discovery and load order, say/spawn/death/enter_zone/timer events, encounters, a small Mob/Client/NPC binding surface; not wired into the zone yet. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
 | Database tables | 250 upstream headers | All generated (`crates/eq-db-repos`) except `launcher`, which has no integer key (the C++ skips it too). |
 | Hand-written repository extensions | 71 files, 235 methods | 9 files / 27 methods ported (the tables the ports use); 62 files / about 206 methods remain. |
@@ -825,6 +825,57 @@ Ported from upstream EQEmu 1d9cb5c:
   a linear scan (ties to the lowest index); not oracle-tested (no boost here, no `.path` files).
   Its FindPath = FindRoute, GetRandomLocation takes a [0,1) float instead of random.Int.
 - Not tested live: rust-zone uses it for NPC movement (FindBestZ, water, navmesh paths), which is not live-tested.
+
+### Lua quest engine, first slice (`crates/eq-quest-lua`) - upstream 1d9cb5c, unit-tested against a fake zone, NOT wired into `crates/zone`, not live-tested
+`mlua` 0.10 with vendored LuaJIT (builds with MSVC; see "Building" below). The zone is behind the `QuestHost` trait
+(entities are ids, `EntRef { id, kind }`), so the crate runs without a zone. Port of `lua_parser.cpp`,
+`lua_parser_events.cpp`, parts of `lua_general.cpp`/`lua_mob/client/npc/entity`, and the Lua rules of
+`quest_parser_collection.cpp` (Lua is the only interface, so "first interface with a file" is just the Lua file).
+- **Discovery** (`GetQIByNPCQuest`, `...PlayerQuest`, `...GlobalNPCQuest`, `...GlobalPlayerQuest`, `...EncounterQuest`),
+  per quest dir, exact order: NPC = `<zone>/v<ver>/{id,name,name_id}`, `<zone>/{id,name,name_id}`,
+  `global/{id,name,name_id}`, then `<zone>/v<ver>/default`, `<zone>/default`, `global/default`; the name has
+  backticks replaced by `-`; npc type 10 is `zone_controller`; no npc_types row means no script. Player =
+  `<zone>/v<ver>/player`, `<zone>/player_v<ver>`, `<zone>/player`, `global/player` (only once the zone is loaded).
+  `global/global_npc.lua`, `global/global_player.lua`. Encounter = `<zone>/v<ver>/encounters/<name>`,
+  `<zone>/encounters/<name>`, `global/encounters/<name>`.
+- **Loading**: lazy on first event, cached per NPC type / player / global (a failed lookup is cached for NPCs, global_npc
+  and encounters until `reload_quests`; player scripts are searched again until one exists, as upstream). Each script runs
+  in its own environment table (`__index = _G`) kept in the Lua registry under `npc_<type>`, `player`, `global_npc`,
+  `global_player`, `encounter_<name>`; a script that fails to run is not marked loaded (no subs). Reload makes a fresh
+  Lua state (`luaL_openlibs` equivalent, debug included, `math.randomseed(os.time())`), runs `global/script_init.lua`
+  then the zone's `script_init_v<ver>.lua` (else `script_init.lua`) for every quest dir, and adds `lua_modules` dirs to
+  `package.path`/`cpath`.
+- **Dispatch** (`QuestParserCollection::EventNPC`/`EventPlayer`): local script, then global, then handlers registered by
+  encounters (`npc_<type>` then `npc_-1`; `player`); all three always run, the first non-zero return wins. A Lua error is
+  logged through `QuestHost::log_quest_error` and kept in a list capped at 30 (`World:MaximumQuestErrors`), the event
+  returns 0 and the host keeps running.
+- **Events** with the numeric `QuestEventID`s and the `Event.<name>` table: say (`self, other, message, language`),
+  spawn (`self`), death and death_complete (`self, other, killer_id, damage, spell, skill_id, killed_entity_id,
+  combat_start_time, combat_end_time, damage_received, healing_received`, plus `corpse` and `killed` when the host passes
+  them), enter_zone (player, `self`), timer (`self, timer`; NPC and player), encounter_load/unload (`name`, `data`).
+  The death `data` string is parsed like C++ (space separated, bad/missing fields 0).
+- **Timers**: `eq.set_timer(name, ms[, mob])`, `eq.stop_timer(name[, mob])` (owner = the running quest's NPC/client/
+  encounter; setting an existing name restarts it); `QuestEngine::process_timers()` is `QuestManager::Process` (list order,
+  repeating). **Difference**: each timer fires at most once per `process_timers` call (upstream restarts the scan after
+  every fire, which spins forever on a 0 ms timer).
+- **Encounters**: `eq.load_encounter[_with_data]`, `eq.unload_encounter[_with_data]`, `eq.register_npc_event`,
+  `eq.unregister_npc_event`, `eq.register_player_event`, `eq.unregister_player_event` (both overloads each).
+- **Bindings**: Mob/NPC/Client objects (one userdata, `EntKind` decides): `GetName GetID GetHP GetLevel GetNPCTypeID Say
+  Shout Emote Message` (any mob), `AddEXP(exp)` and `SummonItem(item[, charges[, aug1..aug5]])` (clients only; on others
+  the luabind "nil value" error); a null object (`other` with no initiator) returns defaults. `Spell` (`.valid`, `.null`,
+  `ID()`) for `e.spell`.
+- **Not ported yet**: every other event (trade, attack/combat/aggro, signal, hp, item/spell/bot/merc/zone scripts, the
+  timer start/stop/pause events, ...), item/spell/bot/merc/zone script discovery, `load_order.txt` Lua mods and the
+  mod hooks (`LuaMod`), `luabind` classes other than the six methods above (no `Lua_EntityList`, `Lua_Item`, ...), the other
+  `eq.*` functions, `Lua_Encounter` (`e.encounter`, encounter-owned timers via `eq.set_timer(name, ms, encounter)`),
+  quest globals/`QuestManager` state (`depop`, signals), `SANITIZE_LUA_LIBS`, `#questerrors` command, and the
+  `IsResumedFromZoneSuspend` guard. `Say`/`Shout` with a language skip the channel-message path (the host decides).
+- **Building**: LuaJIT builds through `cc`/`msvcbuild.bat`; a shell with `NoDefaultCurrentDirectoryInExePath=1` makes
+  that batch file fail ("'minilua' is not recognized"), so unset it for the cargo command
+  (`env -u NoDefaultCurrentDirectoryInExePath cargo build`). The test binary links with a harmless LNK4098 (LIBCMT) warning.
+- **Tests** (`cargo test -p eq-quest-lua`, original scripts, fake zone): say with `findi`, discovery precedence file by
+  file, global and encounter dispatch and return values, spawn/death tables, timers, reload, Lua errors (runtime, syntax,
+  script_init) not crashing, error cap, player scripts and client methods, encounters.
 
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`

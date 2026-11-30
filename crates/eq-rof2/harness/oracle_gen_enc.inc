@@ -338,7 +338,7 @@ static void gen_encodes() {
 	}
 
 	// --- item packets ---
-	for (int i = 0; i < 40; ++i) { // OP_ItemPacket / OP_ItemLinkResponse
+	for (int i = 0; i < 180; ++i) { // OP_ItemPacket / OP_ItemLinkResponse
 		auto it = rnd_item(); g_items.push_back(it);
 		static const int32 types[] = {ItemPacketViewLink, ItemPacketMerchant, ItemPacketTradeView, ItemPacketLoot, ItemPacketTrade, ItemPacketCharInventory, ItemPacketLimbo, ItemPacketInvalid, ItemPacketParcel};
 		int32 t = types[rr(9)];

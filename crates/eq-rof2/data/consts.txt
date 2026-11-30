@@ -1,7 +1,7 @@
 eq AlternateCurrencyMode::Populate u32 8
 eq AppearanceType::Size u32 29
 eq Class::LDoNTreasure u8 62
-eq constants::SAY_LINK_BODY_SIZE u64 77
+eq constants::SAY_LINK_BODY_SIZE u64 56
 eq invaug::SOCKET_BEGIN i16 0
 eq invaug::SOCKET_END i16 5
 eq invbag::BANK_BAGS_BEGIN i16 6210
@@ -57,7 +57,7 @@ eq Race::Iksar u16 128
 eq Race::VahShir u16 130
 rof2 constants::CHARACTER_CREATION_LIMIT u64 12
 rof2 constants::MAX_GUILD_ID u32 50000
-rof2 constants::SAY_LINK_BODY_SIZE u64 77
+rof2 constants::SAY_LINK_BODY_SIZE u64 56
 rof2 invaug::SOCKET_BEGIN i16 0
 rof2 invaug::SOCKET_COUNT i16 6
 rof2 invaug::SOCKET_END i16 5
@@ -242,9 +242,9 @@ eq size::TaskDescriptionData1_Struct u64 12
 eq size::TaskDescriptionData2_Struct u64 13
 eq size::TaskDescriptionTrailer_Struct u64 5
 eq size::CharacterSelect_Struct u64 8
-eq size::CharacterSelectEntry_Struct u64 341
+eq size::CharacterSelectEntry_Struct u64 338
 eq size::Spawn_Struct u64 786
-eq size::PlayerProfile_Struct u64 34132
+eq size::PlayerProfile_Struct u64 28752
 eq size::AARankInfo_Struct u64 93
 eq size::AARankEffect_Struct u64 16
 eq size::Door_Struct u64 80
@@ -255,4 +255,4 @@ eq size::GroupJoin_Struct u64 452
 eq size::GroupLeadershipAAUpdate_Struct u64 320
 eq size::MercenaryMerchantList_Struct u64 13948
 eq size::MercenaryDataUpdate_Struct u64 20608
-eq size::ItemData u64 1332
+eq size::ItemData u64 1324

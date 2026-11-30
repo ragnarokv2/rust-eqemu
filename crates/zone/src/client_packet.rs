@@ -157,7 +157,8 @@ impl Server {
             OP_ZoneChange => self.handle_zone_change(id, d).await,
             OP_ChannelMessage => self.handle_channel_message(id, d).await,
             OP_WhoAllRequest => self.handle_who_all_request(id, d),
-            OP_CAuth => self.handle_cauth(id, d),
+            // a fork opcode (an eq-rof2 extension defines it): never matches when none is registered
+            o if Some(o) == EmuOp::from_name("OP_CAuth") => self.handle_cauth(id, d),
             OP_MoveItem => self.handle_move_item(id, d).await,
             OP_DeleteItem => self.handle_delete_item(id, d).await,
             OP_ItemLinkResponse => self.handle_item_link_response(id, d).await,

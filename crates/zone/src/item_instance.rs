@@ -463,7 +463,14 @@ impl ItemInstance {
         r.recast_timestamp = self.recast_timestamp;
         r.evolve_unique_id = self.evolving.id;
         r.evolve_final_item_id = self.evolving.final_item_id;
-        r.evolve_progression = self.evolving.progression;
+        // shortcut: eq-rof2 derives progress from the required amount the evolving-items cache holds
+        // (CalculateEvolveProgression); zone has no cache yet, so recover it from the stored progression.
+        r.evolve_current_amount = self.evolving.current_amount;
+        if self.evolving.progression > 0.0 {
+            r.evolve_required_amount = (self.evolving.current_amount as f64 * 100.0
+                / self.evolving.progression)
+                .round() as i64;
+        }
         r.evolve_activated = self.evolving.activated;
         r.contents = self
             .contents

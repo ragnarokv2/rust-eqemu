@@ -1,4 +1,4 @@
-//! Golden test: every vector recorded by the C++ oracle (harness/, the server's real rof2.cpp
+//! Golden test: every vector recorded by the C++ oracle (harness/, upstream EQEmu's real rof2.cpp
 //! compiled with MSVC) must be reproduced byte-for-byte by the Rust port.
 
 use eq_rof2::buf::R;
@@ -41,7 +41,8 @@ fn parse_item(r: &mut R) -> ItemInstance {
     it.recast_timestamp = r.u32().unwrap();
     it.evolve_unique_id = r.u64().unwrap();
     it.evolve_final_item_id = r.u32().unwrap();
-    it.evolve_progression = f64::from_bits(r.u64().unwrap());
+    it.evolve_current_amount = r.u64().unwrap();
+    it.evolve_required_amount = r.u64().unwrap() as i64;
     it.evolve_activated = r.u8().unwrap() != 0;
     for _ in 0..r.u8().unwrap() {
         let idx = r.u8().unwrap();
@@ -75,6 +76,7 @@ fn oracle_vectors() {
                     let ctx = Context {
                         now: 1_700_000_000,
                         items: Some(&items),
+                        ..Default::default()
                     };
                     let got = encode(&ctx, op(name), &input);
                     let want: Option<Vec<(EmuOp, Vec<u8>)>> = if rest[0] == "X" {

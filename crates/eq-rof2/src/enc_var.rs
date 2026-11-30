@@ -476,16 +476,18 @@ pub(super) fn mercenary_data_update(_: &Context, _op: EmuOp, d: &[u8], o: &mut O
     let stance_sz = crate::structs_extra::MERCENARY_STANCE as u32;
     let mut w;
     if emu.MercStatus >= 0 {
-        let mut size = (rs_size(crate::consts::rof2::size::MercenaryDataUpdate_Struct) as u32)
-            .wrapping_add(
-                (crate::consts::rof2::size::MercenaryData_Struct as u32 - stance_sz)
-                    .wrapping_mul(emu.MercCount),
-            );
+        // per merc: the struct minus Stances[1] and MercUnk05, plus the real stances and name;
+        // MercUnk05 is one trailing u32 after all mercs
+        let mut size = rs_size(crate::consts::rof2::size::MercenaryDataUpdate_Struct) as u32;
         for r in 0..emu.MercCount as usize {
             let m: En = at(d, off(r))?;
+            size = size.wrapping_add(
+                crate::consts::rof2::size::MercenaryData_Struct as u32 - stance_sz - 4,
+            );
             size = size.wrapping_add(stance_sz.wrapping_mul(m.StanceCount));
             size = size.wrapping_add(cstr_at(d, off(r) + offset_of!(En, MercName))?.len() as u32);
         }
+        size = size.wrapping_add(4);
         w = fixed(size as i64)?;
         w.i32(emu.MercStatus)?;
         w.u32(emu.MercCount)?;
@@ -518,8 +520,9 @@ pub(super) fn mercenary_data_update(_: &Context, _op: EmuOp, d: &[u8], o: &mut O
                 w.u32(s.StanceIndex)?;
                 w.u32(s.Stance)?;
             }
-            w.u32(1)?;
         }
+        let first: En = at(d, off(0))?;
+        w.u32(first.MercUnk05)?;
     } else {
         w = W::fixed(crate::consts::rof2::size::NoMercenaryHired_Struct as usize);
         w.i32(emu.MercStatus)?;

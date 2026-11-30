@@ -82,7 +82,7 @@ pub mod eq {
         pub const VahShir: u16 = 130;
     }
     pub mod constants {
-        pub const SAY_LINK_BODY_SIZE: u64 = 77;
+        pub const SAY_LINK_BODY_SIZE: u64 = 56;
     }
     pub mod invaug {
         pub const SOCKET_BEGIN: i16 = 0;
@@ -142,7 +142,7 @@ pub mod eq {
         pub const AARankInfo_Struct: u64 = 93;
         pub const BazaarSearchMessaging_Struct: u64 = 4;
         pub const BuyerGeneric_Struct: u64 = 4;
-        pub const CharacterSelectEntry_Struct: u64 = 341;
+        pub const CharacterSelectEntry_Struct: u64 = 338;
         pub const CharacterSelect_Struct: u64 = 8;
         pub const Door_Struct: u64 = 80;
         pub const EvolveXPWindowSendDetails_Struct: u64 = 30;
@@ -153,11 +153,11 @@ pub mod eq {
         pub const InternalVeteranReward: u64 = 588;
         pub const Internal_GuildMemberEntry_Struct: u64 = 40;
         pub const Internal_GuildMembers_Struct: u64 = 76;
-        pub const ItemData: u64 = 1332;
+        pub const ItemData: u64 = 1324;
         pub const ItemPacket_Struct: u64 = 5;
         pub const MercenaryDataUpdate_Struct: u64 = 20608;
         pub const MercenaryMerchantList_Struct: u64 = 13948;
-        pub const PlayerProfile_Struct: u64 = 34132;
+        pub const PlayerProfile_Struct: u64 = 28752;
         pub const Spawn_Struct: u64 = 786;
         pub const TaskDescriptionData1_Struct: u64 = 12;
         pub const TaskDescriptionData2_Struct: u64 = 13;
@@ -219,7 +219,7 @@ pub mod rof2 {
     pub mod constants {
         pub const CHARACTER_CREATION_LIMIT: u64 = 12;
         pub const MAX_GUILD_ID: u32 = 50000;
-        pub const SAY_LINK_BODY_SIZE: u64 = 77;
+        pub const SAY_LINK_BODY_SIZE: u64 = 56;
     }
     pub mod invaug {
         pub const SOCKET_BEGIN: i16 = 0;

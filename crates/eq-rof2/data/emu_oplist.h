@@ -1,3 +1,20 @@
+/*	EQEmu: EQEmulator
+
+	Copyright (C) 2001-2026 EQEmu Development Team
+
+	This program is free software; you can redistribute it and/or modify
+	it under the terms of the GNU General Public License as published by
+	the Free Software Foundation; either version 3 of the License, or
+	(at your option) any later version.
+
+	This program is distributed in the hope that it will be useful,
+	but WITHOUT ANY WARRANTY; without even the implied warranty of
+	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+	GNU General Public License for more details.
+
+	You should have received a copy of the GNU General Public License
+	along with this program. If not, see <http://www.gnu.org/licenses/>.
+*/
 // system use
 N(OP_ExploreUnknown),
 // start (please add new opcodes in descending order and re-order any name changes where applicable)
@@ -359,6 +376,7 @@ N(OP_MercenaryDismiss),
 N(OP_MercenaryHire),
 N(OP_MercenarySuspendRequest),
 N(OP_MercenarySuspendResponse),
+N(OP_MercenarySwitch),
 N(OP_MercenaryTimer),
 N(OP_MercenaryTimerRequest),
 N(OP_MercenaryUnknown1),
@@ -627,17 +645,4 @@ N(OP_ZoneSpawns),
 N(OP_ZoneUnavail),
 N(OP_ResetAA),
 N(OP_UnderWorld),
-N(OP_ServerAuthStats),
-N(OP_CAuth),
-N(OP_SkillTimers),
-N(OP_CustomDiscTimer),
-N(OP_PetList),
-N(OP_WaypointList),
-N(OP_WaypointRequest),
-N(OP_CharacterSetRequest),
-N(OP_SendCharacterSets),
-N(OP_CharacterSetCreateRequest),
-N(OP_CharacterSetMoveRequest),
-N(OP_CharacterSetUnlockRequest),
-N(OP_SuppressBuffNameInfo),
 // mail and chat opcodes located in ../mail_oplist.h

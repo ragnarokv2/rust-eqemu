@@ -39,7 +39,11 @@ static void rec_item(std::vector<uint8_t> &v, const EQ::ItemInstance *in) {
 	app32(v, in->GetRecastTimestamp());
 	uint64 eid = in->GetEvolveUniqueID(); app(v, &eid, 8);
 	app32(v, in->GetEvolveFinalItemID());
-	double pr = in->GetEvolveProgression(); app(v, &pr, 8);
+	{ // SerializeItem calls CalculateEvolveProgression(): current amount over the cache's required amount
+		uint64 cur = in->GetEvolveCurrentAmount(); app(v, &cur, 8);
+		auto &cache = EvolvingItemsManager::Instance()->GetEvolvingItemsCache();
+		int64 req = cache.contains(in->GetID()) ? cache.at(in->GetID()).required_amount : 0; app(v, &req, 8);
+	}
 	app8(v, in->GetEvolveActivated());
 	std::vector<std::pair<uint8, EQ::ItemInstance *>> kids;
 	for (int i = 0; i < 256; ++i) if (auto c = in->GetItem((uint8)i)) kids.push_back({(uint8)i, c});
@@ -52,7 +56,7 @@ static EQ::ItemData rnd_itemdata() {
 	RSTR(d.Name); RSTR(d.Lore); RSTR(d.IDFile); RSTR(d.CharmFile); RSTR(d.Filename); RSTR(d.Comment);
 	RSTR(d.ClickName); RSTR(d.ProcName); RSTR(d.WornName); RSTR(d.FocusName); RSTR(d.ScrollName);
 	if (rr(5) == 0) d.Name[0] = 0;
-	d.EvolvingItem = 0; // EvolvingItem_Struct has 4 uninitialised stack bytes in the C++
+	d.EvolvingItem = rr(4) == 0 ? 1 + rr(2) : 0;
 	d.Stackable = rr(2);
 	switch (rr(8)) { case 0: d.ID = PARCEL_MONEY_ITEM_ID; break; default: break; }
 	if (rr(4) == 0) { d.ItemType = EQ::item::ItemTypeFishingPole; d.SubType = rr(2); }
@@ -74,7 +78,11 @@ static EQ::ItemInstance *rnd_item(int depth = 0) {
 	in->SetRecastTimestamp(rnd());
 	in->SetEvolveUniqueID(((uint64)rnd() << 32) | rnd());
 	in->SetEvolveFinalItemID(rnd());
-	in->SetEvolveProgression((double)rnd() / 7.0);
+	in->SetEvolveCurrentAmount(rr(2) ? rnd() : (((uint64)rnd() << 32) | rnd()));
+	if (rr(4)) { // not every evolving item id is in the manager's cache; required_amount may be <= 0
+		auto &e = EvolvingItemsManager::Instance()->GetEvolvingItemsCache()[in->GetID()];
+		e.required_amount = rr(5) == 0 ? (int64)(int32)rnd() : (int64)(rnd() % 2000000);
+	}
 	in->SetEvolveActivated(rr(2));
 	if (depth < 2) for (int i = 0, n = rr(4); i < n; ++i) { auto c = rnd_item(depth + 1); in->PutItem((uint8)rr(12), *c); delete c; }
 	return in;

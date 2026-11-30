@@ -1,4 +1,4 @@
-// C++ oracle for eq-rof2: compiles the server's real common/patches/rof2.cpp and records what its
+// C++ oracle for eq-rof2: compiles upstream's real common/patches/rof2.cpp and records what its
 // encoders/decoders produce for generated inputs. Output: vectors file read by the Rust tests.
 #include <cstdlib>
 #include <cstring>
@@ -25,7 +25,7 @@ void operator delete[](void *p, size_t) noexcept { free(p); }
 static time_t g_now = 1700000000;
 static time_t fake_time(time_t *) { return g_now; }
 #define time(x) fake_time(x)
-#include "common/patches/rof2.cpp" // found through /I"%EQEMU_CPP_DIR%" (build.bat)
+#include "rof2_oracle.cpp" // upstream rof2.cpp with the one change of patch_rof2.py (build.bat)
 #undef time
 
 #include "oracle_cases.inc"

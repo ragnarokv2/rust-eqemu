@@ -271,7 +271,7 @@ async fn flow(pool: mysql_async::Pool) {
         op::OP_SendMaxCharacters,
         op::OP_SendMembership,
         op::OP_SendMembershipDetails,
-        op::OP_SendCharacterSets,
+        EmuOp::from_name("OP_SendCharacterSets").unwrap_or(EmuOp(u16::MAX)),
         op::OP_SendCharInfo,
     ];
     let mut got = vec![];

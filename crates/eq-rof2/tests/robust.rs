@@ -95,6 +95,7 @@ fn encoders_never_panic_on_garbage() {
     let ctx = Context {
         now: 0,
         items: None,
+        ..Default::default()
     };
     let encoders: Vec<EmuOp> = (0..ops::MAX_EMU_OPCODE)
         .map(EmuOp)

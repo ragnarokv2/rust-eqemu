@@ -44,7 +44,7 @@ async fn udp_reader(
         if queued.load(Ordering::Relaxed) >= cap {
             dropped += 1;
             if dropped.is_power_of_two() {
-                println!("[net] UDP queue full: {dropped} datagrams dropped so far");
+                eq_log::info!("[net] UDP queue full: {dropped} datagrams dropped so far");
             }
             continue;
         }
@@ -159,7 +159,7 @@ impl World {
         let sock = match UdpSocket::bind((bind, port)).await {
             Ok(s) => Arc::new(s),
             Err(e) => {
-                println!("[client] cannot bind UDP {port}: {e}");
+                eq_log::error!("[client] cannot bind UDP {port}: {e}");
                 std::process::exit(1);
             }
         };
@@ -205,7 +205,7 @@ impl World {
                 return;
             };
             conn.process_packet(data, now);
-            println!(
+            eq_log::info!(
                 "[client] New [EverQuest Client] connection from IP [{}:{}]",
                 addr.ip(),
                 addr.port()
@@ -244,7 +244,7 @@ impl World {
         for (a, p) in net.peers.iter_mut() {
             let Some(t) = p.ident.as_mut() else { continue };
             if t.check_no_reset() {
-                println!("[client] Unable to identify stream from [{a}] before timeout");
+                eq_log::error!("[client] Unable to identify stream from [{a}] before timeout");
                 p.conn.close(Instant::now());
                 done.push(*a);
                 continue;
@@ -266,7 +266,7 @@ impl World {
                 found.push(*a);
             } else {
                 // MatchFailed for the only patch: the C++ releases the stream (it then times out)
-                println!("[client] Unable to identify stream from [{a}], no match found");
+                eq_log::error!("[client] Unable to identify stream from [{a}], no match found");
                 p.conn.close(Instant::now());
                 done.push(*a);
             }
@@ -280,7 +280,7 @@ impl World {
             let ip = cpp_ip(&a);
             if self.rules.b("World:UseBannedIPsTable") {
                 if self.db.check_banned_ip(&long2ip(ip)).await {
-                    println!(
+                    eq_log::error!(
                         "[client] Connection from [{}] failed banned IPs check. Closing connection",
                         long2ip(ip)
                     );
@@ -290,7 +290,7 @@ impl World {
                     continue;
                 }
             } else {
-                println!(
+                eq_log::info!(
                     "[client] New connection from [{}]:[{}], processing connection",
                     a.ip(),
                     a.port()
@@ -351,7 +351,7 @@ impl World {
                             p.conn.queue_packet(&app, now);
                         }
                     }
-                    Err(e) => println!("[client] encode {o:?} failed: {e}"),
+                    Err(e) => eq_log::error!("[client] encode {o:?} failed: {e}"),
                 }
             }
             if c.close {
@@ -416,7 +416,7 @@ impl World {
             return;
         };
         let c = self.clients.remove(i);
-        println!(
+        eq_log::info!(
             "[client] Removing client from [{}]:[{}]",
             long2ip(c.ip),
             c.port
@@ -440,7 +440,7 @@ impl World {
             .client_mut(id)
             .is_some_and(|c| c.autobootup_timeout.check());
         if timed_out {
-            println!("[client] Zone bootup timer expired, bootup failed or too slow");
+            eq_log::error!("[client] Zone bootup timer expired, bootup failed or too slow");
             self.tell_client_zone_unavailable(id).await;
         }
         if let Some(cle) = self.client(id).and_then(|c| c.cle)
@@ -465,7 +465,7 @@ impl World {
                 p.lsaccount_id = self.client_ls_id(id);
                 self.ls_send_all(ops::LSPlayerLeftWorld, &to_vec(&p));
             }
-            println!("[client] Client disconnected (not active in process)");
+            eq_log::info!("[client] Client disconnected (not active in process)");
             return false;
         }
         ret
@@ -474,7 +474,7 @@ impl World {
     /// Client::HandlePacket
     async fn client_handle_packet(&mut self, id: u64, o: EmuOp, d: Vec<u8>) -> bool {
         if !self.client_established(id) {
-            println!("[client] Client disconnected (net inactive on send)");
+            eq_log::info!("[client] Client disconnected (net inactive on send)");
             return false;
         }
         let account = self.client_account_id(id);
@@ -483,14 +483,14 @@ impl World {
         {
             let ip = long2ip(self.client(id).map_or(0, |c| c.ip));
             if !self.db.check_gm_ip(&ip, account).await {
-                println!(
+                eq_log::info!(
                     "[client] GM Account not permited from source address [{ip}] and accountid [{account}]"
                 );
                 self.close_client(id);
             }
         }
         if account == 0 && o != op::OP_SendLoginInfo {
-            println!("[client] Expecting OP_SendLoginInfo, got [{o:?}]");
+            eq_log::info!("[client] Expecting OP_SendLoginInfo, got [{o:?}]");
             return false;
         }
         if o == op::OP_AckPacket {
@@ -520,7 +520,7 @@ impl World {
             op::OP_DeleteCharacter => {
                 let name = lossy(crate::text::cstr_at(&d));
                 if self.db.account_id_by_char(&name).await == account {
-                    println!("[client] Delete character: [{name}]");
+                    eq_log::info!("[client] Delete character: [{name}]");
                     self.db
                         .delete_character(&name, &self.rules, self.hooks.extra_character_tables())
                         .await;
@@ -583,7 +583,7 @@ impl World {
         let name = cpy(&raw, 18);
         let password = cpy(raw.get(name.len() + 1..).unwrap_or(&[]), 15);
         if password.len() <= 1 {
-            println!("[client] Login without a password");
+            eq_log::info!("[client] Login without a password");
             return false;
         }
         let zoning = r.zoning == 1;
@@ -592,13 +592,13 @@ impl World {
         }
         let ls_id = eq_db_repos::ext::to_int(&lossy(&name)) as u32;
         if ls_id == 0 {
-            println!(
+            eq_log::info!(
                 "[client] Receiving login info packet from client | account_id is 0 - disconnecting"
             );
             return false;
         }
         let Some(cle) = self.cl_check_auth(ls_id, &password).await else {
-            println!("[client] Bad/Expired session key [{}]", lossy(&name));
+            eq_log::info!("[client] Bad/Expired session key [{}]", lossy(&name));
             return false;
         };
         if let Some(c) = self.client_mut(id) {
@@ -610,7 +610,7 @@ impl World {
             let h = self.hooks.clone();
             h.client_connected(self, id).await;
             let c = self.cle(cle);
-            println!(
+            eq_log::info!(
                 "[client] Account ({}) Logging ({}) to character select :: LSID [{}]",
                 lossy(&c.map_or(vec![], |c| c.account_name.clone())),
                 if first { "in" } else { "out" },
@@ -685,7 +685,7 @@ impl World {
             1 => true,
             2 => admin as i32 >= self.rules.i("Character:MinStatusForNoDropExemptions"),
             n => {
-                println!("[client] Invalid value {n} set for FVNoDropFlag");
+                eq_log::error!("[client] Invalid value {n} set for FVNoDropFlag");
                 false
             }
         };
@@ -711,7 +711,7 @@ impl World {
                 self.close_client(id);
                 return;
             }
-            println!("[client] Zoning with live_name [{live}] account_id [{acct}]");
+            eq_log::info!("[client] Zoning with live_name [{live}] account_id [{acct}]");
         }
         if !zoning && self.rules.b("World:EnableAutoLogin") {
             live = self.db.auto_login_char(acct).await;
@@ -776,11 +776,11 @@ impl World {
         }
         let length = cstr(&n.name).len();
         if !crate::charcreate::is_player_race(n.race_id) {
-            println!("[client] Invalid Race ID.");
+            eq_log::error!("[client] Invalid Race ID.");
             return false;
         }
         if !(1..=16).contains(&{ n.class_id }) {
-            println!("[client] Invalid Class ID.");
+            eq_log::error!("[client] Invalid Class ID.");
             return false;
         }
         let s = lossy(&name);
@@ -873,11 +873,11 @@ impl World {
     /// HandleCharacterCreatePacket
     async fn handle_char_create(&mut self, id: u64, d: &[u8]) -> bool {
         if self.client_account_id(id) == 0 {
-            println!("[client] Account ID not set; unable to create character");
+            eq_log::error!("[client] Account ID not set; unable to create character");
             return false;
         }
         if d.len() != size::<CharCreate_Struct>() {
-            println!(
+            eq_log::info!(
                 "[client] Wrong size on OP_CharacterCreate. Got: [{}], Expected: [{}]",
                 d.len(),
                 size::<CharCreate_Struct>()
@@ -903,12 +903,12 @@ impl World {
     async fn handle_enter_world(&mut self, id: u64, d: &[u8]) -> bool {
         let acct = self.client_account_id(id);
         if acct == 0 {
-            println!("[client] Enter world with no logged in account.");
+            eq_log::info!("[client] Enter world with no logged in account.");
             self.close_client(id);
             return true;
         }
         if self.client_admin(id) < 0 {
-            println!("[client] Account [{acct}] is banned or suspended.");
+            eq_log::info!("[client] Account [{acct}] is banned or suspended.");
             self.close_client(id);
             return true;
         }
@@ -927,13 +927,13 @@ impl World {
         }
         let sname = lossy(&name);
         let Some(e) = self.db.character_by_name(&sname).await else {
-            println!("[client] Could not get CharInfo for [{sname}]");
+            eq_log::error!("[client] Could not get CharInfo for [{sname}]");
             self.close_client(id);
             return true;
         };
         // WorldContentService::FindZone remapping (static global instances): not ported
         if e.account_id as u32 != acct {
-            println!(
+            eq_log::info!(
                 "[client] Account [{acct}] does not own the character named [{sname}] from account [{}]",
                 e.account_id
             );
@@ -957,7 +957,7 @@ impl World {
                 if home {
                     zone_id = self.db.move_character_to_bind(charid, 4).await;
                 } else {
-                    println!("[client] [{sname}] is trying to go home before they're able.");
+                    eq_log::info!("[client] [{sname}] is trying to go home before they're able.");
                     self.record_possible_hack(
                         id,
                         charid,
@@ -974,7 +974,7 @@ impl World {
                     zone_id = self.rules.i("World:TutorialZoneID") as u32;
                     self.db.move_character_to_zone(charid, zone_id).await;
                 } else {
-                    println!(
+                    eq_log::info!(
                         "[client] [{sname}] is trying to go to the Tutorial but they are not allowed."
                     );
                     self.record_possible_hack(
@@ -992,7 +992,7 @@ impl World {
             // the C++ moves the character in the database but keeps zone_id (kept)
             let arena = self.zone_id_by_name(b"arena");
             self.db.move_character_to_zone(charid, arena).await;
-            println!("[client] Zone [{zone_id}] not found, moving [{sname}] to Arena.");
+            eq_log::info!("[client] Zone [{zone_id}] not found, moving [{sname}] to Arena.");
         }
         if instance_id != 0
             && (!self.db.verify_instance_alive(instance_id, charid).await
@@ -1125,7 +1125,9 @@ impl World {
         let zname = lossy(&self.zone_name_or_unknown(zone_id));
         let Some(zs) = zs else {
             if try_bootup {
-                println!("[client] Attempting autobootup of [{zname}] [{zone_id}] [{instance_id}]");
+                eq_log::info!(
+                    "[client] Attempting autobootup of [{zname}] [{zone_id}] [{instance_id}]"
+                );
                 if let Some(c) = self.client_mut(id) {
                     c.autobootup_timeout.restart();
                 }
@@ -1134,11 +1136,11 @@ impl World {
                     c.zone_waiting_for_bootup = w;
                 }
                 if w == 0 {
-                    println!("[client] No zoneserver available to boot up");
+                    eq_log::info!("[client] No zoneserver available to boot up");
                     self.tell_client_zone_unavailable(id).await;
                 }
             } else {
-                println!("[client] Requested zone [{zname}] is not running");
+                eq_log::info!("[client] Requested zone [{zname}] is not running");
                 self.tell_client_zone_unavailable(id).await;
             }
             return;
@@ -1155,7 +1157,7 @@ impl World {
             c.zone_waiting_for_bootup = 0;
         }
         if self.client_admin(id) < 80 && self.is_zone_locked(zone_id as u16) {
-            println!("[client] Enter world failed. Zone is locked");
+            eq_log::error!("[client] Enter world failed. Zone is locked");
             self.tell_client_zone_unavailable(id).await;
             return;
         }
@@ -1171,7 +1173,7 @@ impl World {
         let acct = self.client_account_id(id);
         self.db.update_live_char(&lossy(&name), acct).await;
         let seen = self.client(id).is_some_and(|c| c.seen_character_select);
-        println!(
+        eq_log::info!(
             "[client] ({}) [{}] [{zname}] (Zone ID [{zone_id}]: Instance ID: [{instance_id}])",
             lossy(&name),
             if seen {
@@ -1229,15 +1231,15 @@ impl World {
         };
         let Some(zs) = zs.filter(|_| response != -1 && response != 0) else {
             if zs.is_none() {
-                println!("[client] Unable to find zoneserver in Client::Clearance!!");
+                eq_log::error!("[client] Unable to find zoneserver in Client::Clearance!!");
             } else {
-                println!("[client] Invalid response [{response}] in Client::Clearance");
+                eq_log::error!("[client] Invalid response [{response}] in Client::Clearance");
             }
             self.clients_pending_unavail.push(id);
             return;
         };
         if zone_id == 0 || self.zone_name(zone_id).is_none() {
-            println!("[client] zonename is nullptr in Client::Clearance!!");
+            eq_log::info!("[client] zonename is nullptr in Client::Clearance!!");
             self.clients_pending_unavail.push(id);
             return;
         }
@@ -1261,7 +1263,7 @@ impl World {
         let mut zsi: ZoneServerInfo_Struct = zeroed();
         set_cstr(&mut zsi.ip, &bytes(&addr));
         zsi.port = z.client_port;
-        println!(
+        eq_log::info!(
             "[client] Sending client to zone [{}] ([{zone_id}]:[{instance_id}]) at [{addr}]:[{}]",
             lossy(&z.zone_name),
             { zsi.port }

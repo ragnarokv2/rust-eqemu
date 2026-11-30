@@ -1,0 +1,17 @@
+[package]
+name = "eq-log"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "EQEmu log system (common/eqemu_logsys): categories, per-category levels, console/file/gmsay/discord outputs"
+publish = false
+
+[dependencies]
+eq-db-repos = { path = "../eq-db-repos" }
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

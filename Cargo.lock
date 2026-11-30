@@ -393,6 +393,16 @@ name = "eq-formulas"
 version = "0.1.0"
 
 [[package]]
+name = "eq-log"
+version = "0.1.0"
+dependencies = [
+ "eq-db-repos",
+ "mysql_async",
+ "tokio",
+ "windows-sys",
+]
+
+[[package]]
 name = "eq-map"
 version = "0.1.0"
 dependencies = [
@@ -422,6 +432,7 @@ name = "eq-stream"
 version = "0.1.0"
 dependencies = [
  "crc32fast",
+ "eq-log",
  "flate2",
  "rand 0.9.5",
 ]
@@ -440,6 +451,7 @@ name = "eqemu-tools"
 version = "0.1.0"
 dependencies = [
  "eq-db-repos",
+ "eq-log",
  "eq-servertalk",
  "memmap2",
  "mysql_async",
@@ -1307,6 +1319,7 @@ dependencies = [
  "axum",
  "crc32fast",
  "des",
+ "eq-log",
  "eq-servertalk",
  "eq-stream",
  "md-5",
@@ -1324,6 +1337,7 @@ dependencies = [
 name = "rust-queryserv"
 version = "0.1.0"
 dependencies = [
+ "eq-log",
  "eq-servertalk",
  "mysql_async",
  "serde_json",
@@ -1334,6 +1348,7 @@ dependencies = [
 name = "rust-ucs"
 version = "0.1.0"
 dependencies = [
+ "eq-log",
  "eq-servertalk",
  "eq-stream",
  "mysql_async",
@@ -1347,6 +1362,7 @@ name = "rust-world"
 version = "0.1.0"
 dependencies = [
  "eq-db-repos",
+ "eq-log",
  "eq-rof2",
  "eq-servertalk",
  "eq-stream",
@@ -1362,6 +1378,7 @@ version = "0.1.0"
 dependencies = [
  "eq-db-repos",
  "eq-formulas",
+ "eq-log",
  "eq-map",
  "eq-quest-lua",
  "eq-rof2",

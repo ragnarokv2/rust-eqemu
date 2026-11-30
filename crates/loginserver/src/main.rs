@@ -1,52 +1,12 @@
 //! Throwaway spike: EQEmu's loginserver in Rust. See README.md.
 //! main.rs is the event loop (main.cpp, client_manager.cpp, client.cpp, world_server*.cpp glue).
 
-/// println!/eprintln! with a local-time stamp, `[YYYY-MM-DD HH:MM:SS] ...`.
+/// LogInfo / LogError through the EQEmu log system (eq-log): console, file and settings as upstream.
 macro_rules! log {
-    ($($a:tt)*) => { println!("[{}] {}", $crate::stamp(), format_args!($($a)*)) };
+    ($($a:tt)*) => { eq_log::info!($($a)*) };
 }
 macro_rules! elog {
-    ($($a:tt)*) => { eprintln!("[{}] {}", $crate::stamp(), format_args!($($a)*)) };
-}
-
-#[cfg(windows)]
-fn stamp() -> String {
-    // SYSTEMTIME: year, month, day of week, day, hour, minute, second, milliseconds
-    unsafe extern "system" {
-        fn GetLocalTime(t: *mut [u16; 8]);
-    }
-    let mut t = [0u16; 8];
-    // SAFETY: GetLocalTime only writes the 16-byte SYSTEMTIME it is given.
-    unsafe { GetLocalTime(&mut t) };
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
-        t[0], t[1], t[3], t[4], t[5], t[6]
-    )
-}
-
-/// shortcut: UTC off Windows (no local-time zone lookup without a dependency), add one if Linux is supported.
-#[cfg(not(windows))]
-fn stamp() -> String {
-    let s = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64);
-    let (days, rem) = (s.div_euclid(86400), s.rem_euclid(86400));
-    // civil_from_days (Howard Hinnant)
-    let z = days + 719468;
-    let era = z.div_euclid(146097);
-    let doe = z - era * 146097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + (m <= 2) as i64;
-    format!(
-        "{y:04}-{m:02}-{d:02} {:02}:{:02}:{:02}",
-        rem / 3600,
-        rem / 60 % 60,
-        rem % 60
-    )
+    ($($a:tt)*) => { eq_log::error!($($a)*) };
 }
 
 mod auth;
@@ -329,7 +289,7 @@ impl Server {
             }
             "OP_ServerListRequest" => {
                 if size < 4 {
-                    return log!("[client] server list request too small, discarding");
+                    return elog!("[client] server list request too small, discarding");
                 }
                 let seq = login::le32_lossy(payload, 0);
                 let version = self.ports[key.0].version;
@@ -363,7 +323,7 @@ impl Server {
             }
             "OP_PlayEverquestRequest" => {
                 if size < 14 {
-                    return log!("[client] play received but it is too small, discarding");
+                    return elog!("[client] play received but it is too small, discarding");
                 }
                 if c.status != CStatus::LoggedIn {
                     return log!("[client] play request when not logged in, discarding");
@@ -393,7 +353,7 @@ impl Server {
                         );
                         w.send(world::OP_USER_TO_WORLD_REQ, &req)
                     }
-                    None => log!("[client] user to world request for invalid server id {sid}"),
+                    None => elog!("[client] user to world request for invalid server id {sid}"),
                 }
             }
             _ => {}
@@ -425,7 +385,7 @@ impl Server {
         c.status = CStatus::WaitingForLogin;
         match r {
             LoginOutcome::Failed => {
-                log!("[client] login failed from {}", key.1);
+                elog!("[client] login failed from {}", key.1);
                 self.send_failed_login(key);
             }
             LoginOutcome::NoReply => c.status = CStatus::CreatingAccount,
@@ -533,7 +493,7 @@ impl Server {
         match op {
             world::OP_NEW_LS_INFO => {
                 let Some(mut r) = world::parse_new_ls_info(d) else {
-                    return log!("[world] NewLSInfo too small, discarded");
+                    return elog!("[world] NewLSInfo too small, discarded");
                 };
                 log!(
                     "[world] new world server info name [{}] shortname [{}] remote [{}] local [{}] account [{}] server_type [{}]",
@@ -556,7 +516,7 @@ impl Server {
                     || r.protocol_version.len() >= 25
                     || r.local_ip.len() > 125;
                 if too_long {
-                    return log!("[world] failed validation rules");
+                    return elog!("[world] failed validation rules");
                 }
                 w.local_ip = if r.local_ip.is_empty() {
                     "127.0.0.1".into()
@@ -618,7 +578,7 @@ impl Server {
                     })
                 };
                 let Some((acct, response, ls)) = parsed else {
-                    return log!("[world] UsertoWorldResp too small, discarded");
+                    return elog!("[world] UsertoWorldResp too small, discarded");
                 };
                 log!("[world] user to world response account [{acct}] response [{response}]");
                 let world_ip = w.peer_ip.clone();
@@ -794,6 +754,7 @@ async fn tcp_world(
 
 #[tokio::main]
 async fn main() {
+    eq_log::init(eq_log::Platform::Login);
     let dir = std::env::args().nth(1).unwrap_or_else(|| ".".into());
     let read = |f: &str| std::fs::read_to_string(std::path::Path::new(&dir).join(f));
     let cfg = match read("login.json").map(|t| serde_json::from_str(&t)) {
@@ -811,6 +772,19 @@ async fn main() {
         &cfg.str("database", "db", "peq"),
         db::Tables::configured(),
     );
+    // main.cpp: SetLogPath("logs")->LoadLogDatabaseSettings()->StartFileLogs()
+    match db.pool.get_conn().await {
+        Ok(mut c) => {
+            eq_log::start(
+                eq_log::Platform::Login,
+                &format!("{dir}/logs"),
+                &mut c,
+                false,
+            )
+            .await;
+        }
+        Err(e) => elog!("[db] log settings not loaded, no database connection: {e}"),
+    }
     let opts = Opts {
         mode: cfg.int("security", "mode", 13) as i32,
         auto_create: cfg.bool("account", "auto_create_accounts", true),
@@ -900,7 +874,7 @@ async fn main() {
         let tokens = match db.api_tokens().await {
             Ok(t) => t.into_iter().map(|t| (t.token.clone(), t)).collect(),
             Err(e) => {
-                log!("[api] could not load api tokens: {e}");
+                elog!("[api] could not load api tokens: {e}");
                 HashMap::new()
             }
         };
@@ -928,7 +902,7 @@ async fn main() {
                     let _ = axum::serve(l, web::router(api)).await;
                 });
             }
-            Err(e) => log!("[api] cannot bind web API port {web_port}: {e}"),
+            Err(e) => elog!("[api] cannot bind web API port {web_port}: {e}"),
         }
     }
 
@@ -1191,12 +1165,5 @@ mod tests {
             .await
             .unwrap();
         assert!(matches!(n, Ok(0) | Err(_)));
-    }
-
-    #[test]
-    fn stamp_format() {
-        let t = stamp();
-        assert_eq!(t.len(), 19, "{t}");
-        assert_eq!((&t[4..5], &t[10..11], &t[13..14]), ("-", " ", ":"));
     }
 }

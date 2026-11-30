@@ -21,7 +21,7 @@ fn now() -> i64 {
 }
 
 fn log_err<T>(what: &str, r: Result<T, mysql_async::Error>) -> Option<T> {
-    r.map_err(|e| log!("[db] {what} failed: {e}")).ok()
+    r.map_err(|e| elog!("[db] {what} failed: {e}")).ok()
 }
 
 #[derive(Debug, PartialEq)]

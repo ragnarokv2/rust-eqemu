@@ -20,6 +20,8 @@ pub struct Config {
     pub local_address: String,
     pub max_clients: i32,
     pub shared_key: String,
+    /// server.directories.logs
+    pub logs_dir: String,
     pub logins: Vec<LoginConfig>,
     pub locked: bool,
     pub world_ip: String,
@@ -70,6 +72,7 @@ impl Config {
             local_address: g(&["server", "world", "localaddress"], ""),
             max_clients: to_int(&g(&["server", "world", "maxclients"], "-1")),
             shared_key: g(&["server", "world", "key"], ""),
+            logs_dir: g(&["server", "directories", "logs"], "logs/"),
             locked: g(&["server", "world", "locked"], "false") == "true",
             world_ip: g(&["server", "world", "tcp", "ip"], "127.0.0.1"),
             world_tcp_port: to_uint(&g(&["server", "world", "tcp", "port"], "9000")) as u16,

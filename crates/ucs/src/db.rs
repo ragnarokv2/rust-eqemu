@@ -98,11 +98,11 @@ impl Db {
             .as_ref()?
             .get_conn()
             .await
-            .map_err(|e| println!("[db] {e}"))
+            .map_err(|e| eq_log::info!("[db] {e}"))
             .ok()?;
         c.exec(sql.as_str(), params)
             .await
-            .map_err(|e| println!("[db] query failed [{sql}]: {e}"))
+            .map_err(|e| eq_log::error!("[db] query failed [{sql}]: {e}"))
             .ok()
     }
 
@@ -113,13 +113,18 @@ impl Db {
             .as_ref()?
             .get_conn()
             .await
-            .map_err(|e| println!("[db] {e}"))
+            .map_err(|e| eq_log::info!("[db] {e}"))
             .ok()?;
         c.exec_drop(sql.as_str(), params)
             .await
-            .map_err(|e| println!("[db] query failed [{sql}]: {e}"))
+            .map_err(|e| eq_log::error!("[db] query failed [{sql}]: {e}"))
             .ok()?;
         Some((c.affected_rows(), c.last_insert_id().unwrap_or(0)))
+    }
+
+    /// A pooled connection for the log system (settings load and reload).
+    pub async fn conn(&self) -> Option<mysql_async::Conn> {
+        self.pool.as_ref()?.get_conn().await.ok()
     }
 
     pub async fn ping(&self) -> bool {
@@ -177,7 +182,7 @@ impl Db {
         }
         let ok = self.apply_rule_set(rules, id).await;
         if ok {
-            println!("[rules] loaded rule set [{set}] id [{id}]");
+            eq_log::info!("[rules] loaded rule set [{set}] id [{id}]");
         }
         ok
     }
@@ -189,7 +194,7 @@ impl Db {
         );
         let r = self.rows(sql, (account_id,).into()).await?;
         if r.len() != 1 {
-            println!("[db] Error in GetAccountStatus");
+            eq_log::error!("[db] Error in GetAccountStatus");
             return None;
         }
         Some(AccountStatus {
@@ -202,7 +207,7 @@ impl Db {
 
     /// FindAccount: (account id or -1, the characters it found; the logged-in one first).
     pub async fn find_account(&self, name: &[u8]) -> (i32, Vec<CharEntry>) {
-        println!("[db] FindAccount for character [{}]", latin1(name));
+        eq_log::info!("[db] FindAccount for character [{}]", latin1(name));
         let sql = format!(
             "SELECT `id`, `account_id`, `level` FROM {} WHERE `name` = ? LIMIT 1",
             self.t("character_data")
@@ -219,7 +224,7 @@ impl Db {
             level: int(&r[0], 2),
         }];
         let account = int(&r[0], 1);
-        println!("[db] Account ID for [{}] is [{account}]", latin1(name));
+        eq_log::info!("[db] Account ID for [{}] is [{account}]", latin1(name));
         let sql = format!(
             "SELECT `id`, `name`, `level` FROM {} WHERE `account_id` = ? AND `name` != ? AND deleted_at is NULL",
             self.t("character_data")
@@ -244,7 +249,7 @@ impl Db {
             return false;
         };
         let Some(row) = r.first() else {
-            println!("[db] No mailkeys found for [{}].", latin1(name));
+            eq_log::info!("[db] No mailkeys found for [{}].", latin1(name));
             return false;
         };
         let combined = if ip_check {
@@ -253,7 +258,7 @@ impl Db {
             key.to_vec()
         };
         let db_key = txt(row, 0);
-        println!(
+        eq_log::info!(
             "[db] DB key is [[{}]], Client key is [[{}]]",
             latin1(&db_key),
             latin1(&combined)
@@ -270,7 +275,7 @@ impl Db {
             return -1;
         };
         if r.len() != 1 {
-            println!(
+            eq_log::error!(
                 "[db] Bad result from FindCharacter query for character [{}]",
                 latin1(name)
             );
@@ -341,7 +346,7 @@ impl Db {
     pub async fn delete_chat_channel(&self, name: &[u8]) {
         let sql = format!("DELETE FROM {} WHERE `name` = ?", self.t("chatchannels"));
         self.exec(sql, (s(name),).into()).await;
-        println!(
+        eq_log::info!(
             "[db] Deleting channel [{}] from the database.",
             latin1(name)
         );
@@ -434,7 +439,7 @@ impl Db {
     }
 
     pub async fn set_message_status(&self, msg_id: i32, status: i32) {
-        println!("[db] SetMessageStatus [{msg_id}] [{status}]");
+        eq_log::info!("[db] SetMessageStatus [{msg_id}] [{status}]");
         if status == 0 {
             self.exec(
                 format!("DELETE FROM {} WHERE `msgid` = ?", self.t("mail")),
@@ -448,7 +453,7 @@ impl Db {
     }
 
     pub async fn expire_mail(&self, rules: &Rules) {
-        println!("[db] Expiring mail");
+        eq_log::info!("[db] Expiring mail");
         let Some(r) = self
             .rows(
                 format!("SELECT COUNT(*) FROM {}", self.t("mail")),
@@ -458,7 +463,7 @@ impl Db {
         else {
             return;
         };
-        println!(
+        eq_log::info!(
             "[db] There are [{}] messages in the database",
             r.first().map(|r| int(r, 0)).unwrap_or(0)
         );
@@ -478,7 +483,7 @@ impl Db {
                     .exec(sql, (status, (now - secs as i64) as i32).into())
                     .await
                 {
-                    println!("[db] Expired [{n}] {what} messages");
+                    eq_log::info!("[db] Expired [{n}] {what} messages");
                 }
             }
         }
@@ -494,7 +499,7 @@ impl Db {
             .await
             .is_some()
         {
-            println!(
+            eq_log::info!(
                 "[db] Wrote Friend/Ignore entry for charid [{char_id}], type [{kind}], name [{}] to database",
                 latin1(name)
             );
@@ -511,7 +516,7 @@ impl Db {
             .await
             .is_some()
         {
-            println!(
+            eq_log::info!(
                 "[db] Removed Friend/Ignore entry for charid [{char_id}], type [{kind}], name [{}] from database",
                 latin1(name)
             );

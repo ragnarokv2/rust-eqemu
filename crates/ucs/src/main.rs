@@ -20,6 +20,9 @@ use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 use ucs::{Timer, Ucs};
 
+/// `ServerReload::Type::Logs`
+const RELOAD_LOGS: i32 = 13;
+
 /// mail_opcodes.conf (RegularOpcodeManager::LoadOpcodes): "OP_Name=0x.." lines; ucs uses 1 byte opcodes.
 #[derive(Default)]
 pub struct Opcodes {
@@ -96,7 +99,7 @@ impl Net {
             };
             conn.process_packet(data, now);
             let cid = ucs.new_client(cpp_ip(&addr));
-            println!(
+            eq_log::info!(
                 "[client] New Client UDP connection from [{}] [{}]",
                 addr.ip(),
                 addr.port()
@@ -178,7 +181,7 @@ async fn process_clients(ucs: &mut Ucs, net: &mut Net) {
             .copied()
             .filter(|a| net.peers.contains_key(a))
         else {
-            println!("[client] Client connection closed");
+            eq_log::info!("[client] Client connection closed");
             ucs.delete_client(id).await;
             continue;
         };
@@ -199,7 +202,7 @@ async fn process_clients(ucs: &mut Ucs, net: &mut Net) {
         }
         let force = ucs.client(id).is_some_and(|c| c.force_disconnect);
         if ucs.client(id).is_some() && (!valid || force) {
-            println!(
+            eq_log::info!(
                 "[client] Force disconnecting client: [{addr}], KeyValid=[{valid}], GetForceDisconnect()=[{force}]"
             );
             ucs.delete_client(id).await;
@@ -215,16 +218,29 @@ async fn on_world(ucs: &mut Ucs, op: u16, d: &[u8]) {
         OP_UCS_MESSAGE => ucs.world_ucs_message(d).await,
         OP_UCS_MAIL_MESSAGE => ucs.world_mail_message(d).await,
         OP_SERVER_RELOAD_REQUEST => {
-            // ServerReload::Type::Logs reloads DB log settings; this port logs to stdout only
+            // ucs/worldserver.cpp: ServerReload::Type::Logs reloads the log settings (PlayerEventLogs are not ported)
             let t = d
                 .get(..4)
                 .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]));
-            println!("[world] ServerReloadRequest type [{t:?}] (nothing to reload)");
+            if t == Some(RELOAD_LOGS) {
+                match ucs.db.conn().await {
+                    Some(mut c) => {
+                        if let Err(e) = eq_log::instance().reload(&mut c).await {
+                            eq_log::log!(General, MySQLError, "Reloading log settings failed: {e}");
+                        }
+                    }
+                    None => {
+                        eq_log::error!("[world] cannot reload log settings, no database connection")
+                    }
+                }
+            } else {
+                eq_log::info!("[world] ServerReloadRequest type [{t:?}] (nothing to reload)");
+            }
         }
         OP_PLAYER_EVENT | OP_DISCORD_WEBHOOK_MESSAGE => {
-            println!("[world] opcode {op:#06x} is for Discord webhooks, not ported; ignored");
+            eq_log::info!("[world] opcode {op:#06x} is for Discord webhooks, not ported; ignored");
         }
-        _ => println!("[world] Received Opcode: {op:#06x}"),
+        _ => eq_log::info!("[world] Received Opcode: {op:#06x}"),
     }
 }
 
@@ -241,17 +257,17 @@ pub async fn load_chat_channels(ucs: &mut Ucs) -> bool {
     }
     if !ucs.rules.channels_ignore_name_filter {
         ucs.filtered = uniq(ucs.db.names("name_filter").await);
-        println!(
+        eq_log::info!(
             "[channel] Loaded [{}] filtered channel name(s)",
             ucs.filtered.len()
         );
     }
     ucs.blocked = uniq(ucs.db.names("chatchannel_reserved_names").await);
-    println!(
+    eq_log::info!(
         "[channel] Loaded [{}] reserved channel name(s)",
         ucs.blocked.len()
     );
-    println!("[channel] Loading chat channels from the database");
+    eq_log::info!("[channel] Loading chat channels from the database");
     let Some(rows) = ucs.db.chat_channels().await else {
         return false;
     };
@@ -347,12 +363,13 @@ fn jstr(v: &serde_json::Value, path: &[&str], default: &str) -> String {
 }
 
 fn die(msg: &str) -> ! {
-    eprintln!("{msg}");
+    eq_log::error!("{msg}");
     std::process::exit(1);
 }
 
 #[tokio::main]
 async fn main() {
+    eq_log::init(eq_log::Platform::Ucs);
     let mut config = "eqemu_config.json".to_string();
     let mut opcodes: Option<String> = None;
     let mut args = std::env::args().skip(1);
@@ -365,7 +382,7 @@ async fn main() {
             _ => die("usage: rust-ucs [--config eqemu_config.json] [--opcodes mail_opcodes.conf]"),
         }
     }
-    println!("[main] Starting EQEmu Universal Chat Server (rust-ucs)");
+    eq_log::info!("[main] Starting EQEmu Universal Chat Server (rust-ucs)");
     let cfg: serde_json::Value = std::fs::read_to_string(&config)
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
@@ -376,7 +393,7 @@ async fn main() {
         .unwrap_or_default();
     let g = |p: &[&str], d: &str| jstr(&cfg, p, d);
 
-    println!("[main] Connecting to MySQL");
+    eq_log::info!("[main] Connecting to MySQL");
     let db = db::Db::connect(
         &g(&["server", "database", "host"], "localhost"),
         text::to_int(g(&["server", "database", "port"], "3306").as_bytes()) as u16,
@@ -387,11 +404,17 @@ async fn main() {
     if !db.ping().await {
         die("Cannot continue without a database connection");
     }
+    // ucs.cpp: SetLogPath()->LoadLogDatabaseSettings()->StartFileLogs()
+    if let Some(mut c) = db.conn().await {
+        let logs =
+            eq_log::resolve_log_path(&server_dir, &g(&["server", "directories", "logs"], "logs/"));
+        eq_log::start(eq_log::Platform::Ucs, &logs, &mut c, false).await;
+    }
     let mut rules = Rules::default();
     let set = db.get_variable("RuleSet").await;
     let set = set.as_deref().unwrap_or("default");
     if !db.load_rules(&mut rules, set).await {
-        println!("[rules] Failed to load ruleset [{set}], falling back to defaults");
+        eq_log::error!("[rules] Failed to load ruleset [{set}], falling back to defaults");
     }
     db.expire_mail(&rules).await;
 
@@ -414,7 +437,7 @@ async fn main() {
             .to_string_lossy()
             .into_owned()
     });
-    println!("[main] Loading [{opcodes}]");
+    eq_log::info!("[main] Loading [{opcodes}]");
     let ops = Opcodes::parse(
         &std::fs::read_to_string(&opcodes)
             .unwrap_or_else(|_| die(&format!("cannot load {opcodes}"))),
@@ -426,7 +449,7 @@ async fn main() {
     let sock = UdpSocket::bind((bind.as_str(), port))
         .await
         .unwrap_or_else(|e| die(&format!("cannot bind UDP {port}: {e}")));
-    println!("[main] chat and mail clients on UDP {port}");
+    eq_log::info!("[main] chat and mail clients on UDP {port}");
 
     let short = g(&["server", "world", "shortname"], "");
     let mut u = Ucs::new(rules, db, &text::from_latin1(&short));
@@ -436,7 +459,7 @@ async fn main() {
         port: text::to_int(g(&["server", "world", "tcp", "port"], "9000").as_bytes()) as u16,
         key: g(&["server", "world", "key"], ""),
     };
-    println!(
+    eq_log::info!(
         "[main] world link to {}:{} as UCS, short name [{}]",
         world.host,
         world.port,
@@ -462,7 +485,7 @@ async fn udp_reader(sock: Arc<UdpSocket>, tx: mpsc::Sender<(SocketAddr, Vec<u8>)
             Err(mpsc::error::TrySendError::Full(_)) => {
                 dropped += 1;
                 if dropped.is_power_of_two() {
-                    println!("[net] UDP queue full: {dropped} datagrams dropped so far");
+                    eq_log::info!("[net] UDP queue full: {dropped} datagrams dropped so far");
                 }
             }
             Err(mpsc::error::TrySendError::Closed(_)) => return,

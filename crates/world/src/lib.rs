@@ -80,7 +80,7 @@ impl Hooks {
 }
 
 fn die(msg: &str) -> ! {
-    eprintln!("{msg}");
+    eq_log::error!("{msg}");
     std::process::exit(1);
 }
 
@@ -89,7 +89,8 @@ pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
     use crate::config::Config;
     use crate::db::Db;
     use crate::rules::Rules;
-    println!("[main] Loading server configuration");
+    eq_log::init(eq_log::Platform::World);
+    eq_log::info!("[main] Loading server configuration");
     let path = dir.join("eqemu_config.json");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
         die(&format!(
@@ -99,9 +100,11 @@ pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
     });
     let cfg = Config::parse(&text)
         .unwrap_or_else(|e| die(&format!("Loading server configuration failed: {e}")));
-    println!(
+    eq_log::info!(
         "[main] Connecting to MySQL [{}]@[{}]:[{}]",
-        cfg.db_user, cfg.db_host, cfg.db_port
+        cfg.db_user,
+        cfg.db_host,
+        cfg.db_port
     );
     let pool = mysql_async::Pool::new(eq_db_repos::conn::opts(
         &cfg.db_host,
@@ -114,8 +117,15 @@ pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
     if !db.ping().await {
         die("Cannot continue without a database connection");
     }
+    // world_boot.cpp: SetDatabase()->SetLogPath()->LoadLogDatabaseSettings(), then StartFileLogs()
+    if let Some(mut c) = db.conn().await {
+        let logs = eq_log::resolve_log_path(&dir, &cfg.logs_dir);
+        eq_log::start(eq_log::Platform::World, &logs, &mut c, false).await;
+    }
     if !cfg.content_db_host.is_empty() {
-        println!("[main] content_database is set: this port reads content from the main database");
+        eq_log::info!(
+            "[main] content_database is set: this port reads content from the main database"
+        );
     }
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let tcp_port = cfg.world_tcp_port;
@@ -134,19 +144,21 @@ pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
     let listener = tokio::net::TcpListener::bind((bind.as_str(), tcp_port))
         .await
         .unwrap_or_else(|e| die(&format!("World port [{tcp_port}] already in use ({e})")));
-    println!("[main] Server (TCP) listener started on port [{tcp_port}]");
+    eq_log::info!("[main] Server (TCP) listener started on port [{tcp_port}]");
     tokio::spawn(world::servertalk_server(
         listener,
         key.into_bytes(),
         tx.clone(),
     ));
     if w.cfg.telnet_enabled {
-        println!("[main] telnet console is enabled in the config but not ported; not listening");
+        eq_log::info!(
+            "[main] telnet console is enabled in the config but not ported; not listening"
+        );
     }
     for (i, (host, port)) in logins.into_iter().enumerate() {
-        println!("[main] Added loginserver [{host}]:[{port}]");
+        eq_log::info!("[main] Added loginserver [{host}]:[{port}]");
         if port == 0 || host.is_empty() {
-            println!("[main] Connect info incomplete, cannot connect: [{host}:{port}]");
+            eq_log::error!("[main] Connect info incomplete, cannot connect: [{host}:{port}]");
             continue;
         }
         tokio::spawn(world::ls_client(i, host, port, tx.clone()));
@@ -163,17 +175,17 @@ pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
 
 /// WorldBoot::DatabaseLoadRoutines + the main() loads, in the C++ order, for what is ported.
 pub async fn boot(w: &mut World) -> Result<(), String> {
-    println!("[boot] Loading variables");
+    eq_log::info!("[boot] Loading variables");
     w.variables = w.db.variables().await.into_iter().collect();
     if let Some(h) = w.variable("hotfix_name").filter(|h| !h.is_empty()) {
-        println!("[boot] Current hotfix in use: [{h}]");
+        eq_log::info!("[boot] Current hotfix in use: [{h}]");
     }
-    println!("[boot] Loading zones");
+    eq_log::info!("[boot] Loading zones");
     w.zone_rows = w.db.zones().await;
     if w.zone_rows.is_empty() {
         return Err("Failed to load zones data, check your schema for possible errors".into());
     }
-    println!("[boot] Loaded [{}] zones", w.zone_rows.len());
+    eq_log::info!("[boot] Loaded [{}] zones", w.zone_rows.len());
     w.db.boot_cleanup(&w.rules).await;
     w.guilds_load().await;
     // rules: UpdateOrphanedRules / UpdateInjectedRules / RestoreRuleNotes are not run (they would
@@ -182,38 +194,40 @@ pub async fn boot(w: &mut World) -> Result<(), String> {
     let mut c = w.db.conn().await.ok_or("no database connection")?;
     match set {
         Some(s) => {
-            println!("[boot] Loading rule set [{s}]");
+            eq_log::info!("[boot] Loading rule set [{s}]");
             if !w.rules.load(&mut c, &s, false).await {
-                println!("[boot] Failed to load ruleset [{s}], falling back to defaults");
+                eq_log::error!("[boot] Failed to load ruleset [{s}], falling back to defaults");
             }
         }
         None => {
             if !w.rules.load(&mut c, "default", false).await {
-                println!("[boot] No rule set configured, using default rules");
+                eq_log::info!("[boot] No rule set configured, using default rules");
             }
         }
     }
     drop(c);
+    eq_log::instance()
+        .set_print_file_function_and_line(w.rules.b("Logging:PrintFileFunctionAndLine"));
     if w.rules.b("World:ClearTempMerchantlist") {
-        println!("[boot] Clearing temporary merchant lists");
+        eq_log::info!("[boot] Clearing temporary merchant lists");
         w.db.clear_merchant_temp().await;
     }
-    println!("[boot] Loading EQ time of day");
+    eq_log::info!("[boot] Loading EQ time of day");
     let (tod, real) = w.db.load_time(w.rules.i("World:BootHour")).await;
     w.worldclock.set(tod, real);
-    println!(
+    eq_log::info!(
         "[boot] Deleted [{}] stale player corpses from database",
         w.db.delete_stale_player_corpses(&w.rules).await
     );
-    println!("[boot] Purging expired character expedition lockouts and task timers");
+    eq_log::info!("[boot] Purging expired character expedition lockouts and task timers");
     w.db.purge_timers().await;
-    println!("[boot] Purging expired instances");
+    eq_log::info!("[boot] Purging expired instances");
     w.db.purge_expired_instances(&w.rules).await;
-    println!("[boot] Loading char create info");
+    eq_log::info!("[boot] Loading char create info");
     w.load_char_create().await;
-    println!("[boot] Cleaning up instance corpses");
+    eq_log::info!("[boot] Cleaning up instance corpses");
     w.db.cleanup_instance_corpses().await;
-    println!("[boot] Loading launcher list");
+    eq_log::info!("[boot] Loading launcher list");
     w.launchers_load().await;
     Ok(())
 }

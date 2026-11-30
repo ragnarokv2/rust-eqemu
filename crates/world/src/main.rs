@@ -14,7 +14,7 @@ async fn world_main() {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
     if dir.to_string_lossy().starts_with('-') {
-        eprintln!("usage: rust-world [server folder]");
+        eq_log::error!("usage: rust-world [server folder]");
         std::process::exit(1);
     }
     rust_world::run(dir, rust_world::Hooks::vanilla()).await;

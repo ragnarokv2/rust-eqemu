@@ -21,8 +21,13 @@ const OP_LAUNCHER_ZONE_STATUS: u16 = 0x3002;
 const ZONE_REQUEST_SIZE: usize = 36; // sizeof(LauncherZoneRequest): u8, char[33], pad, u16
 const ZONE_STATUS_SIZE: usize = 44; // sizeof(LauncherZoneStatus): char[33], pad, u32, u8, pad
 
+/// `Log(Logs::Detail, Logs::Launcher, ..)`: upstream's launcher lines are Detail level, so nothing prints unless the
+/// Launcher category is enabled (the launcher never loads logsys_categories upstream either). Failures use `elog!`.
 macro_rules! log {
-    ($($t:tt)*) => { println!("[Launcher] {}", format!($($t)*)) };
+    ($($t:tt)*) => { eq_log::log!(Detail, Launcher, $($t)*) };
+}
+macro_rules! elog {
+    ($($t:tt)*) => { eq_log::error!($($t)*) };
 }
 
 /// common/timer.cpp Timer, on the launcher's millisecond clock.
@@ -140,7 +145,7 @@ impl Ctx {
                 Ok((a, b)) => {
                     cmd.stdin(Stdio::null()).stdout(a).stderr(b);
                 }
-                Err(e) => log!("Unable to open zone log {log_file}: {e}"),
+                Err(e) => elog!("Unable to open zone log {log_file}: {e}"),
             }
         }
         match cmd.spawn() {
@@ -150,7 +155,7 @@ impl Ctx {
                 Some(pid)
             }
             Err(e) => {
-                log!("CreateProcess failed for {}: {e}", program.display());
+                elog!("CreateProcess failed for {}: {e}", program.display());
                 None
             }
         }
@@ -208,14 +213,16 @@ impl Launcher {
     fn handle(&mut self, ev: Event) {
         let (op, data) = match ev {
             Event::Hello => return self.on_connected(),
-            Event::Malformed => return log!("Error parsing message from server: truncated packet"),
+            Event::Malformed => {
+                return elog!("Error parsing message from server: truncated packet")
+            }
             Event::Message(op, data) => (op, data),
         };
         match op {
             0 | OP_EMOTE_MESSAGE | OP_KEEP_ALIVE | OP_GROUP_ID_REPLY => {}
             OP_LAUNCHER_ZONE_REQUEST => {
                 if data.len() != ZONE_REQUEST_SIZE {
-                    return log!("Invalid size of LauncherZoneRequest: {}", data.len());
+                    return elog!("Invalid size of LauncherZoneRequest: {}", data.len());
                 }
                 let raw = &data[1..34];
                 let name = String::from_utf8_lossy(
@@ -225,7 +232,7 @@ impl Launcher {
                 let port = u16::from_le_bytes([data[34], data[35]]);
                 self.zone_request(data[0], name, port);
             }
-            _ => log!("Unknown opcode 0x{op:x} from World of len {}", data.len()),
+            _ => elog!("Unknown opcode 0x{op:x} from World of len {}", data.len()),
         }
     }
 
@@ -462,6 +469,7 @@ fn on_terminate(z: &mut Zone, c: &mut Ctx) {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
+    eq_log::init(eq_log::Platform::Launch);
     let args: Vec<String> = std::env::args().collect();
     if args.len() != 2 || args[1].is_empty() {
         log!("You must specfify a launcher name as the first argument to this program.");
@@ -471,7 +479,7 @@ async fn main() -> ExitCode {
     let cfg = match Config::load() {
         Ok(c) => c,
         Err(e) => {
-            log!("Loading server configuration failed. {e}");
+            elog!("Loading server configuration failed. {e}");
             return ExitCode::from(1);
         }
     };
@@ -509,7 +517,7 @@ async fn main() -> ExitCode {
                         l.ctx.connected = true;
                         l.on_connected();
                     }
-                    _ => log!("Error connecting to {}:{}, attempting to reconnect...", addr.0, addr.1),
+                    _ => elog!("Error connecting to {}:{}, attempting to reconnect...", addr.0, addr.1),
                 }
             }
             r = async { conn.as_mut().unwrap().read(&mut tmp).await }, if conn.is_some() => match r {

@@ -22,6 +22,8 @@ pub struct Config {
     pub bind_address: String,
     pub db: DbCfg,
     pub qs_db: DbCfg,
+    /// server.directories.logs
+    pub logs_dir: String,
 }
 
 /// jsoncpp get(k, default).asString(): numbers and bools are accepted as text too.
@@ -68,6 +70,7 @@ pub fn load(path: &Path) -> Result<Config, String> {
         bind_address: g(&s["queryserver"], "bind_address", "0.0.0.0"),
         db: db(&s["database"]),
         qs_db: db(&s["qsdatabase"]),
+        logs_dir: g(&s["directories"], "logs", "logs/"),
     })
 }
 

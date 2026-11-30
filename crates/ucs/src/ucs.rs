@@ -183,7 +183,7 @@ impl Client {
         self.conn_type = t;
         self.version = v;
         self.uf_or_later |= matches!(v, Version::UF | Version::RoF | Version::RoF2);
-        println!("[client] Connection type is {t:?} ({v:?})");
+        eq_log::info!("[client] Connection type is {t:?} ({v:?})");
     }
 }
 
@@ -624,7 +624,7 @@ impl Ucs {
     /// SaveChatChannel, including its block list check.
     async fn save_chat_channel(&self, name: &[u8], owner: &[u8], password: &[u8], min_status: u16) {
         if self.is_blocked(name) {
-            println!(
+            eq_log::info!(
                 "[channel] Channel [{}] already found on the block list, ignoring",
                 latin1(name)
             );
@@ -652,7 +652,7 @@ impl Ucs {
             return None;
         }
         if self.is_blocked(name) && owner != SYSTEM_OWNER {
-            println!(
+            eq_log::info!(
                 "[channel] Channel name [{}] is a reserved/blocked channel name. Channel creation canceled.",
                 latin1(name)
             );
@@ -685,7 +685,7 @@ impl Ucs {
                     .save_chat_channel(&cname, owner, password, min_status as u16)
                     .await;
             } else {
-                println!(
+                eq_log::info!(
                     "[channel] Maximum number of channels [{max_perm}] reached for player [{}]",
                     latin1(owner)
                 );
@@ -964,7 +964,7 @@ impl Ucs {
                     &name,
                 ]),
             );
-            println!(
+            eq_log::error!(
                 "[channel] Client [{}] refused [{}]: insufficient status.",
                 latin1(&owner),
                 latin1(&name)
@@ -1104,7 +1104,7 @@ impl Ucs {
             .iter()
             .map(|&c| if c == b'%' { b'/' } else { c })
             .collect();
-        println!(
+        eq_log::info!(
             "[client] [{}] joining channels [{}]",
             latin1(&self.name(id)),
             latin1(&names)
@@ -1140,7 +1140,7 @@ impl Ucs {
 
     /// Client::LeaveChannels
     pub async fn leave_channels(&mut self, id: u64, names: &[u8], directed: bool) {
-        println!(
+        eq_log::info!(
             "[client] [{}] leaving channels [{}]",
             latin1(&self.name(id)),
             latin1(names)
@@ -1862,7 +1862,7 @@ impl Ucs {
     fn change_mailbox(&mut self, id: u64, n: i32) {
         let Some(c) = self.cm(id) else { return };
         c.mailbox = n as u32;
-        println!("[client] New mailbox is [{}]", latin1(&c.mailbox_name()));
+        eq_log::info!("[client] New mailbox is [{}]", latin1(&c.mailbox_name()));
         c.send(OP_MAILBOX_CHANGE, pkt_mailbox_change(n));
     }
 
@@ -1878,7 +1878,7 @@ impl Ucs {
             .map(|o| o.id)
             .collect();
         for o in old {
-            println!("[client] Removing old connection for [{}]", latin1(&name));
+            eq_log::info!("[client] Removing old connection for [{}]", latin1(&name));
             self.delete_client(o).await;
         }
     }
@@ -1931,7 +1931,7 @@ impl Ucs {
             &recipient[p + 1..]
         });
         let char_id = self.db.find_character(&name).await;
-        println!(
+        eq_log::info!(
             "[mail] SendMail: CharacterID for recipient [{}] is [{char_id}]",
             latin1(&name)
         );
@@ -1941,7 +1941,7 @@ impl Ucs {
         let Some(msg_id) = self.db.insert_mail(char_id, from, subject, body, to).await else {
             return false;
         };
-        println!(
+        eq_log::info!(
             "[mail] MessageID [{msg_id}] generated, from [{}], to [{}]",
             latin1(from),
             latin1(recipient)
@@ -1992,7 +1992,7 @@ impl Ucs {
         let mut ok = true;
         for r in &list {
             if !self.send_mail(r, &from, &subject, &body, &to).await {
-                println!(
+                eq_log::error!(
                     "[mail] Failed in SendMail([{}], [{}], [{}])",
                     latin1(r),
                     latin1(&from),
@@ -2081,7 +2081,7 @@ impl Ucs {
                 true
             }
             _ => {
-                println!("[client] Unhandled chat opcode {op}");
+                eq_log::info!("[client] Unhandled chat opcode {op}");
                 true
             }
         }
@@ -2092,7 +2092,7 @@ impl Ucs {
         let mailbox = cstr(buf).to_vec();
         let rest = buf.get(mailbox.len() + 1..).unwrap_or_default();
         if cstr(rest).len() != 9 {
-            println!(
+            eq_log::info!(
                 "[client] Mail key is the wrong size. Version of world incompatible with UCS."
             );
             return false;
@@ -2107,7 +2107,7 @@ impl Ucs {
         } else {
             mailbox[lp + 1..].to_vec()
         };
-        println!(
+        eq_log::info!(
             "[client] Received login for user [{}] with key [{}]",
             latin1(&mailbox),
             latin1(&key)
@@ -2118,7 +2118,7 @@ impl Ucs {
             .verify_mail_key(&name, ip, &key, self.rules.enable_mail_key_ip_verification)
             .await
         {
-            println!(
+            eq_log::info!(
                 "[client] Chat Key for [{}] does not match, closing connection.",
                 latin1(&mailbox)
             );
@@ -2206,7 +2206,7 @@ impl Ucs {
             Some("getbody") => self.send_body(id, to_int(&params)).await,
             Some("mailto") => self.process_mail_to(id, &params).await,
             Some("setmessagestatus") => {
-                println!("[mail] Set Message Status, Params: [{}]", latin1(&params));
+                eq_log::info!("[mail] Set Message Status, Params: [{}]", latin1(&params));
                 self.process_set_message_status(&params).await;
             }
             Some("selectmailbox") => {
@@ -2220,7 +2220,7 @@ impl Ucs {
             Some("ignoreplayer") => self.command_ignore(id, &remove_apostrophes(&params)).await,
             _ => {
                 self.send_help(id);
-                println!("[client] Unhandled OP_Mail command: [{}]", latin1(cmd));
+                eq_log::info!("[client] Unhandled OP_Mail command: [{}]", latin1(cmd));
             }
         }
     }
@@ -2229,7 +2229,7 @@ impl Ucs {
     pub async fn world_ucs_message(&mut self, p: &[u8]) {
         let from = cstr(p).to_vec();
         let msg = cstr(p.get(from.len() + 1..).unwrap_or_default()).to_vec();
-        println!(
+        eq_log::info!(
             "[world] Player: [{}], Sent Message: [{}]",
             latin1(&from),
             latin1(&msg)
@@ -2239,7 +2239,7 @@ impl Ucs {
             return;
         }
         let Some(c) = c else {
-            println!("[world] Client not found");
+            eq_log::info!("[world] Client not found");
             return;
         };
         if msg[0] == b';' {
@@ -2254,7 +2254,7 @@ impl Ucs {
     /// ServerOP_UCSMailMessage from world: ServerMailMessageHeader_Struct {from[64], to[64], subject[128], message[]}
     pub async fn world_mail_message(&mut self, p: &[u8]) {
         if p.len() < 256 {
-            println!(
+            eq_log::info!(
                 "[world] short ServerOP_UCSMailMessage ({} bytes), ignored",
                 p.len()
             );

@@ -132,11 +132,11 @@ pub fn check_sof(
     let Some(combo) = combos.iter().find(|c| {
         c.Class == cc.class_ && c.Race == cc.race && c.Deity == cc.deity && c.Zone == cc.start_zone
     }) else {
-        println!("[create] Could not find class/race/deity/start_zone combination");
+        eq_log::error!("[create] Could not find class/race/deity/start_zone combination");
         return false;
     };
     let Some(a) = allocs.iter().find(|a| a.Index == combo.AllocationIndex) else {
-        println!(
+        eq_log::error!(
             "[create] Could not find starting stats for selected character combo, cannot verify stats"
         );
         return false;
@@ -148,13 +148,13 @@ pub fn check_sof(
     let base = a.BaseStats;
     for i in 0..7 {
         if st[i] > base[i].wrapping_add(max) || st[i] < base[i] {
-            println!("[create] stat {i} out of range");
+            eq_log::info!("[create] stat {i} out of range");
             return false;
         }
     }
     let cur = (0..7).fold(0u32, |s, i| s.wrapping_add(st[i].wrapping_sub(base[i])));
     if cur > max {
-        println!("[create] Current Stats > Maximum Stats");
+        eq_log::info!("[create] Current Stats > Maximum Stats");
         return false;
     }
     true
@@ -403,7 +403,7 @@ impl World {
             pp.binds[0].z = f(8);
             pp.binds[0].heading = f(3);
         } else {
-            println!("No start_zones entry in database, using defaults");
+            eq_log::info!("No start_zones entry in database, using defaults");
             let sof = self.rules.i("World:SoFStartZoneID");
             if sof > 0 {
                 pp.zone_id = sof as u32;
@@ -530,7 +530,7 @@ impl World {
         }
         let account_id = self.client_account_id(cid);
         let admin = self.client_admin(cid);
-        println!(
+        eq_log::info!(
             "[create] Name [{name}] race [{}] class [{}] gender [{}] deity [{}] start_zone [{}] tutorial [{}]",
             { cc.race },
             { cc.class_ },
@@ -540,14 +540,14 @@ impl World {
             if cc.tutorial != 0 { "true" } else { "false" }
         );
         if !check_sof(&cc, &self.char_create.combos, &self.char_create.allocations) {
-            println!(
+            eq_log::error!(
                 "[create] CheckCharCreateInfo did not validate the request (bad race/class/stats)"
             );
             return false;
         }
         let h = self.hooks.clone();
         if !h.allow_create(self, cid, &cc).await {
-            println!("[create] character creation refused by the server's create hook");
+            eq_log::error!("[create] character creation refused by the server's create hook");
             return false;
         }
         let now = eq_db_repos::now() as u32;
@@ -642,7 +642,7 @@ impl World {
             let id = self.db.character_id(&pp.name).await;
             h.after_create(self, cid, id, &cc).await;
         }
-        println!(
+        eq_log::error!(
             "[create] Character creation {} for [{}]",
             if ok { "succeeded" } else { "failed" },
             pp.name

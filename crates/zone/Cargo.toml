@@ -19,6 +19,7 @@ test-support = []
 
 [dependencies]
 eq-servertalk = { path = "../eq-servertalk" }
+eq-log = { path = "../eq-log" }
 eq-rof2 = { path = "../eq-rof2" }
 eq-stream = { path = "../eq-stream" }
 eq-db-repos = { path = "../eq-db-repos" }

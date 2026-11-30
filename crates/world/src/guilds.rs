@@ -130,7 +130,7 @@ impl World {
                 tiers.push((c.u32(1, 0), c.u32(2, 0)));
             }
         }
-        println!("[guilds] Loaded [{}] guilds", g.guilds.len());
+        eq_log::info!("[guilds] Loaded [{}] guilds", g.guilds.len());
         self.guilds = g;
     }
 
@@ -353,7 +353,7 @@ impl World {
                 if self.guilds.guilds.contains_key(&id) {
                     self.zones_send_with_guild(id, op, p);
                 } else {
-                    println!(
+                    eq_log::error!(
                         "[guilds] ServerOP_GuildPermissionUpdate for guild [{id}] but guild could not be found."
                     );
                 }
@@ -370,7 +370,7 @@ impl World {
                 if self.guilds.guilds.contains_key(&id) {
                     self.zones_send_with_guild(id, op, p);
                 } else {
-                    println!(
+                    eq_log::error!(
                         "[guilds] ServerOP_GuildRankNameChange for guild [{id}] but could not find guild."
                     );
                 }
@@ -432,7 +432,7 @@ impl World {
                     let mut x = Timer::new(t.time_remaining);
                     x.start(t.time_remaining);
                     t.timer = Some(x);
-                    println!("[guilds] Guild Tribute Timer Started.");
+                    eq_log::info!("[guilds] Guild Tribute Timer Started.");
                 } else {
                     if let Some(x) = t.timer.as_ref().filter(|x| x.enabled()) {
                         t.time_remaining = x.remaining();
@@ -443,7 +443,7 @@ impl World {
                     if let Some(x) = t.timer.as_mut() {
                         x.disable();
                     }
-                    println!(
+                    eq_log::info!(
                         "[guilds] Guild Tribute Timer Stopped with {} ms remaining.",
                         { d.time_remaining }
                     );

@@ -78,7 +78,7 @@ impl Db {
         match pool.get_conn().await {
             Ok(c) => Some(c),
             Err(e) => {
-                println!("[db] connection failed: {e}");
+                eq_log::error!("[db] connection failed: {e}");
                 None
             }
         }
@@ -91,7 +91,7 @@ impl Db {
         match query_raw(&mut c, sql).await {
             Ok(r) => r,
             Err(e) => {
-                println!("[db] query failed [{sql}]: {e}");
+                eq_log::error!("[db] query failed [{sql}]: {e}");
                 vec![]
             }
         }
@@ -105,7 +105,7 @@ impl Db {
         match query_affected(&mut c, sql).await {
             Ok(n) => n,
             Err(e) => {
-                println!("[db] query failed [{sql}]: {e}");
+                eq_log::error!("[db] query failed [{sql}]: {e}");
                 0
             }
         }
@@ -118,7 +118,7 @@ impl Db {
         match query_insert(&mut c, sql).await {
             Ok(n) => n,
             Err(e) => {
-                println!("[db] query failed [{sql}]: {e}");
+                eq_log::error!("[db] query failed [{sql}]: {e}");
                 (0, 0)
             }
         }
@@ -139,7 +139,7 @@ impl Db {
         match self.repo::<T>().get_where(&mut c, filter).await {
             Ok(v) => v,
             Err(e) => {
-                println!("[db] {} GetWhere [{filter}] failed: {e}", T::TABLE);
+                eq_log::error!("[db] {} GetWhere [{filter}] failed: {e}", T::TABLE);
                 vec![]
             }
         }
@@ -205,7 +205,7 @@ impl Db {
             time_creation: eq_db_repos::now() as u32,
             ..Default::default()
         };
-        println!(
+        eq_log::info!(
             "[db] Account attempting to be created loginserver [{}] name [{}] status [{}]",
             lossy(ls),
             lossy(name),
@@ -214,7 +214,7 @@ impl Db {
         match self.repo::<Account>().insert_one(&mut c, e).await {
             Ok(e) => e.id as u32,
             Err(e) => {
-                println!("[db] account insert failed: {e}");
+                eq_log::error!("[db] account insert failed: {e}");
                 0
             }
         }
@@ -312,7 +312,7 @@ impl Db {
             .await;
         let mut t: TimeOfDay_Struct = crate::pod::zeroed();
         let Some(r) = rows.first() else {
-            println!("[db] Loading EQ time of day failed. Using defaults");
+            eq_log::error!("[db] Loading EQ time of day failed. Using defaults");
             t.hour = 9;
             t.day = 1;
             t.month = 1;
@@ -356,26 +356,26 @@ impl Db {
     /// The boot-time cleanup (WorldBoot::DatabaseLoadRoutines), in its order.
     pub async fn boot_cleanup(&self, rules: &crate::rules::Rules) {
         let t = |n| self.t(n);
-        println!("[db] Purging expired data buckets");
+        eq_log::info!("[db] Purging expired data buckets");
         self.purge_deleted_data_buckets().await;
-        println!("[db] Clearing groups");
+        eq_log::info!("[db] Clearing groups");
         self.exec(&format!("DELETE FROM `{}`", t("group_leaders")))
             .await;
         self.exec(&format!("DELETE FROM `{}`", t("group_id"))).await;
-        println!("[db] Clearing raids");
+        eq_log::info!("[db] Clearing raids");
         self.exec(&format!("DELETE FROM `{}`", t("raid_members")))
             .await;
         self.exec(&format!("DELETE FROM `{}`", t("raid_details")))
             .await;
         self.exec(&format!("DELETE FROM `{}`", t("raid_leaders")))
             .await;
-        println!("[db] Clearing guild online status");
+        eq_log::info!("[db] Clearing guild online status");
         self.exec(&format!(
             "UPDATE {} SET `online` = 0 WHERE `online` = 1;",
             t("guild_members")
         ))
         .await;
-        println!("[db] Clearing inventory snapshots");
+        eq_log::info!("[db] Clearing inventory snapshots");
         let del = (eq_db_repos::now() as u32)
             .wrapping_sub((rules.i("Character:InvSnapshotHistoryD") as u32).wrapping_mul(86400));
         self.exec(&format!(
@@ -384,14 +384,14 @@ impl Db {
             del
         ))
         .await;
-        println!("[db] Clearing trader table details");
+        eq_log::info!("[db] Clearing trader table details");
         self.exec(&format!("TRUNCATE TABLE {}", t("trader"))).await;
         self.exec(&format!("TRUNCATE TABLE {}", t("buyer"))).await;
         self.exec(&format!("TRUNCATE TABLE {}", t("buyer_buy_lines")))
             .await;
         self.exec(&format!("TRUNCATE TABLE {}", t("buyer_trade_items")))
             .await;
-        println!("[db] Clearing buyer table details");
+        eq_log::info!("[db] Clearing buyer table details");
         if rules.b("Bots:Enabled") {
             self.exec("DELETE FROM bot_pet_buffs WHERE NOT EXISTS (SELECT * FROM bot_pets WHERE bot_pets.pets_index = bot_pet_buffs.pets_index)").await;
         }
@@ -493,11 +493,11 @@ impl Db {
         let _ = c.query_drop("START TRANSACTION").await;
         for s in &sql {
             if let Err(e) = c.query_drop(s).await {
-                println!("[db] query failed [{s}]: {e}");
+                eq_log::error!("[db] query failed [{s}]: {e}");
             }
         }
         let _ = c.query_drop("COMMIT").await;
-        println!("[db] Purged expired instances");
+        eq_log::info!("[db] Purged expired instances");
     }
 
     /// Database::CleanupInstanceCorpses
@@ -546,7 +546,7 @@ impl Db {
                 rules.i("Parcel:ParcelPruneDelay")
             ))
             .await;
-        println!("[db] Purged [{n}] parcels");
+        eq_log::info!("[db] Purged [{n}] parcels");
     }
 
     /// ZoneServer::CheckToClearTraderAndBuyerTables (a Bazaar zone went away)

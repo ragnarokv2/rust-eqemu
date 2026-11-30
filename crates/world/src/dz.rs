@@ -126,7 +126,7 @@ impl World {
                     self.zones_send_to_zone_instance(zone, inst, op, p);
                 }
             }
-            _ => println!(
+            _ => eq_log::info!(
                 "[dz] opcode {op:#06x} needs world's dynamic zone cache (not ported); dropped"
             ),
         }

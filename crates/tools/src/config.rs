@@ -18,6 +18,8 @@ pub struct Config {
     pub content_db_password: String,
     pub content_db_name: String,
     pub shared_mem_dir: String,
+    /// directories.logs
+    pub logs_dir: String,
     pub zone_exe: String,
     pub log_prefix: String,
     pub log_suffix: String,
@@ -55,6 +57,13 @@ pub fn find_config() -> Option<PathBuf> {
     .find(|p| p.is_file())
 }
 
+/// The folder holding eqemu_config.json (the current directory when it is not found).
+pub fn server_dir() -> PathBuf {
+    find_config()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_default()
+}
+
 impl Config {
     pub fn load() -> Result<Config, String> {
         let path = find_config().ok_or("eqemu_config.json not found in . or ..")?;
@@ -84,6 +93,7 @@ impl Config {
             content_db_password: s(&["content_database", "password"], ""),
             content_db_name: s(&["content_database", "db"], ""),
             shared_mem_dir: s(&["directories", "shared_memory"], "shared/"),
+            logs_dir: s(&["directories", "logs"], "logs/"),
             zone_exe: s(&["launcher", "exe"], "zone.exe"),
             log_prefix: s(&["launcher", "logprefix"], "logs/zone-"),
             log_suffix: s(&["launcher", "logsuffix"], ".log"),

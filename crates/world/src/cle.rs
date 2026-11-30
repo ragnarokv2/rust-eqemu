@@ -219,7 +219,7 @@ impl World {
     pub fn cle_set_online(&mut self, id: u32, status: Status) {
         let Some(c) = self.cle_mut(id) else { return };
         let was = c.online;
-        println!(
+        eq_log::info!(
             "[cle] Online status [{}] ({}) status [{:?}] ({})",
             String::from_utf8_lossy(&c.account_name),
             c.account_id,
@@ -449,7 +449,7 @@ impl World {
                 let (name, ls) = (c.login_account_name.clone(), c.source_loginserver.clone());
                 let aid = self.db.create_account(&name, status, &ls, ls_id).await;
                 if aid == 0 {
-                    println!(
+                    eq_log::error!(
                         "[cle] Error adding local account for LS login [{}] [{}], duplicate name",
                         String::from_utf8_lossy(&ls),
                         String::from_utf8_lossy(&name)

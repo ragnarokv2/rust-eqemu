@@ -15,7 +15,7 @@ impl Db {
         match self.repo::<T>().replace_one(&mut c, e).await {
             Ok(n) => n,
             Err(err) => {
-                println!("[db] {} ReplaceOne failed: {err}", T::TABLE);
+                eq_log::error!("[db] {} ReplaceOne failed: {err}", T::TABLE);
                 0
             }
         }
@@ -31,7 +31,7 @@ impl Db {
         match self.repo::<T>().replace_many(&mut c, v).await {
             Ok(n) => n,
             Err(err) => {
-                println!("[db] {} ReplaceMany failed: {err}", T::TABLE);
+                eq_log::error!("[db] {} ReplaceMany failed: {err}", T::TABLE);
                 0
             }
         }
@@ -47,7 +47,7 @@ impl Db {
         match self.repo::<T>().insert_many(&mut c, v).await {
             Ok(n) => n,
             Err(err) => {
-                println!("[db] {} InsertMany failed: {err}", T::TABLE);
+                eq_log::error!("[db] {} InsertMany failed: {err}", T::TABLE);
                 0
             }
         }
@@ -61,7 +61,7 @@ impl Db {
         match self.repo::<T>().insert_one(&mut c, e.clone()).await {
             Ok(e) => e,
             Err(err) => {
-                println!("[db] {} InsertOne failed: {err}", T::TABLE);
+                eq_log::error!("[db] {} InsertOne failed: {err}", T::TABLE);
                 T::default()
             }
         }
@@ -155,7 +155,7 @@ impl Db {
                 .await
                 .is_empty()
             {
-                println!(
+                eq_log::info!(
                     "[db] Account [{account_id}] requested name [{name}] but name is already taken ({t})"
                 );
                 return false;

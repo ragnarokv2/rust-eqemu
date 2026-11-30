@@ -59,7 +59,7 @@ impl Launchers {
         self.next_id = self.next_id.max(1);
         let id = self.next_id;
         self.next_id += 1;
-        println!("[launcher] Adding pending launcher [{id}]");
+        eq_log::info!("[launcher] Adding pending launcher [{id}]");
         self.pending.push(Link {
             id,
             conn,
@@ -183,7 +183,7 @@ impl World {
                     .link_mut(conn)
                     .map(|l| l.name.clone())
                     .unwrap_or_default();
-                println!(
+                eq_log::info!(
                     "[launcher] Got authentication from [{name}] when they are already authenticated"
                 );
             }
@@ -194,24 +194,27 @@ impl World {
                     return;
                 };
                 if !l.name.is_empty() {
-                    println!(
+                    eq_log::info!(
                         "[launcher] Launcher [{}] received an additional connect packet with name [{}]. Ignoring",
-                        l.name, name
+                        l.name,
+                        name
                     );
                     return;
                 }
                 l.name = name.clone();
                 let Some(cfg) = self.launchers.configs.get(&name).cloned() else {
-                    println!("[launcher] Unknown launcher [{name}] connected. Disconnecting");
+                    eq_log::info!("[launcher] Unknown launcher [{name}] connected. Disconnecting");
                     self.conn_disconnect(conn);
                     return;
                 };
-                println!("[launcher] Launcher Identified itself as [{name}]. Loading zone list");
+                eq_log::info!(
+                    "[launcher] Launcher Identified itself as [{name}]. Loading zone list"
+                );
                 let Some(l) = self.launchers.link_mut(conn) else {
                     return;
                 };
                 for (z, port) in &cfg.zones {
-                    println!("[launcher] [{name}] Loaded zone [{z}] on port [{port}]");
+                    eq_log::info!("[launcher] [{name}] Loaded zone [{z}] on port [{port}]");
                     l.states.insert(
                         z.clone(),
                         ZoneState {
@@ -233,13 +236,14 @@ impl World {
                     return;
                 };
                 let Some(st) = l.states.get_mut(&zname) else {
-                    println!(
+                    eq_log::info!(
                         "[launcher] [{}] reported state for zone [{}] which it does not have",
-                        l.name, zname
+                        l.name,
+                        zname
                     );
                     return;
                 };
-                println!(
+                eq_log::info!(
                     "[launcher] [{}] [{}] reported state [{}] ([{}] starts)",
                     l.name,
                     zname,
@@ -253,7 +257,7 @@ impl World {
                 st.up = it.running != 0;
                 st.starts = it.start_count;
             }
-            _ => println!(
+            _ => eq_log::info!(
                 "[launcher] Unknown ServerOPcode from launcher {op:#06x}, size [{}]",
                 p.len()
             ),
@@ -272,11 +276,12 @@ impl World {
             if self.launchers.active.contains_key(&l.name) {
                 // the C++ deletes the old LauncherLink while its connection stays open (its
                 // callbacks then point at freed memory); here the old link is just forgotten
-                println!("[launcher] Ghosting launcher [{}]", l.name);
+                eq_log::info!("[launcher] Ghosting launcher [{}]", l.name);
             }
-            println!(
+            eq_log::info!(
                 "[launcher] Removing pending launcher [{}]. Adding [{}] to active list",
-                l.id, l.name
+                l.id,
+                l.name
             );
             self.launchers.active.insert(l.name.clone(), l);
         }

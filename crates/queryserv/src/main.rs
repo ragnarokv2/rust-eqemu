@@ -24,9 +24,14 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use wire::*;
 
+/// LogInfo / LogError through the EQEmu log system (eq-log).
 #[macro_export]
 macro_rules! log {
-    ($($a:tt)*) => { println!("[QueryServ] {}", format!($($a)*)) };
+    ($($a:tt)*) => { eq_log::info!($($a)*) };
+}
+#[macro_export]
+macro_rules! elog {
+    ($($a:tt)*) => { eq_log::error!($($a)*) };
 }
 
 /// ServerReload::Type::Logs
@@ -53,21 +58,31 @@ fn now() -> i64 {
 
 #[tokio::main]
 async fn main() {
+    eq_log::init(eq_log::Platform::QueryServ);
     let dir = std::env::args().nth(1).unwrap_or_else(|| ".".into());
     log!("Starting EQEmu QueryServ (Rust)");
     let cfg = match config::load(std::path::Path::new(&dir)) {
         Ok(c) => c,
         Err(e) => {
-            log!("Loading server configuration failed: {e}");
+            elog!("Loading server configuration failed: {e}");
             std::process::exit(1);
         }
     };
-    let rules = Db::connect(&cfg.db).rules().await;
+    let main_db = Db::connect(&cfg.db);
+    // queryserv.cpp: SetLogPath()->LoadLogDatabaseSettings()->StartFileLogs()
+    match main_db.pool.get_conn().await {
+        Ok(mut c) => {
+            let logs = eq_log::resolve_log_path(std::path::Path::new(&dir), &cfg.logs_dir);
+            eq_log::start(eq_log::Platform::QueryServ, &logs, &mut c, false).await;
+        }
+        Err(e) => elog!("Log settings not loaded, no database connection: {e}"),
+    }
+    let rules = main_db.rules().await;
     log!("Rules {rules:?}");
     let listener = match TcpListener::bind((cfg.bind_address.as_str(), cfg.qs_port)).await {
         Ok(l) => l,
         Err(e) => {
-            log!("Cannot listen on port {}: {e}", cfg.qs_port);
+            elog!("Cannot listen on port {}: {e}", cfg.qs_port);
             std::process::exit(1);
         }
     };
@@ -89,7 +104,7 @@ async fn serve(cfg: Config, t: Tables, rules: Rules, listener: TcpListener) -> R
     let mut lf = LfGuild::new(t);
     match db.rows(&format!("{}{}", lfguild::SELECT, lf.table)).await {
         Ok(rows) => lf.load(&rows),
-        Err(e) => log!("LFGuild load failed: {e}"),
+        Err(e) => elog!("LFGuild load failed: {e}"),
     }
 
     // PlayerEventLogs::Init
@@ -152,17 +167,26 @@ async fn serve(cfg: Config, t: Tables, rules: Rules, listener: TcpListener) -> R
                 Some(Ev::Zone(op, p)) => match op {
                     OP_PLAYER_EVENT => match events::decode_player_event(&p) {
                         Some(e) => pe.queue.push(e),
-                        None => log!("Malformed ServerOP_PlayerEvent ({} bytes) dropped", p.len()),
+                        None => elog!("Malformed ServerOP_PlayerEvent ({} bytes) dropped", p.len()),
                     },
-                    _ => log!("Unknown ServerOP Received [{op}]"),
+                    _ => elog!("Unknown ServerOP Received [{op}]"),
                 },
                 Some(Ev::World(op, p)) => match op {
                     0 => {}
                     OP_SERVER_RELOAD_REQUEST => {
                         if Reader::new(&p).i32() == Some(RELOAD_LOGS) {
+                            // queryserv/worldserver.cpp: LoadLogDatabaseSettings() then PlayerEventLogs::ReloadSettings()
+                            match Db::connect(&cfg.db).pool.get_conn().await {
+                                Ok(mut c) => {
+                                    if let Err(e) = eq_log::instance().reload(&mut c).await {
+                                        eq_log::log!(General, MySQLError, "Reloading log settings failed: {e}");
+                                    }
+                                }
+                                Err(e) => elog!("Cannot reload log settings, no database connection: {e}"),
+                            }
                             match db.settings(&PlayerEvents::settings_select(t)).await {
                                 Ok(rows) => pe.apply(&rows),
-                                Err(e) => log!("Reload settings failed: {e}"),
+                                Err(e) => elog!("Reload settings failed: {e}"),
                             }
                             let pkt = message(OP_SEND_PLAYER_EVENT_SETTINGS, &events::settings_packet(&pe.settings));
                             for z in zones.values() {
@@ -181,16 +205,16 @@ async fn serve(cfg: Config, t: Tables, rules: Rules, listener: TcpListener) -> R
                                         send_world(&world, op, &b);
                                     }
                                 }
-                                None => log!("Malformed LFGuild packet ({} bytes) dropped", p.len()),
+                                None => elog!("Malformed LFGuild packet ({} bytes) dropped", p.len()),
                             },
                             Some(k) => log!("Received unhandled ServerOP_QueryServGeneric {k}"),
-                            None => log!("Malformed ServerOP_QueryServGeneric dropped"),
+                            None => elog!("Malformed ServerOP_QueryServGeneric dropped"),
                         }
                     }
                     // GeneralQueryReceive: uint32 length, then the query text. World is trusted (shared key).
                     OP_QS_SEND_QUERY => match p.get(4..) {
                         Some(rest) => db.exec(&[cstr(rest)]).await,
-                        None => log!("Malformed ServerOP_QSSendQuery dropped"),
+                        None => elog!("Malformed ServerOP_QSSendQuery dropped"),
                     },
                     _ => log!("Unhandled opcode: {op}"),
                 },

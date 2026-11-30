@@ -88,7 +88,7 @@ impl World {
             set_cstr(&mut l.local_ip_address, local_ip.as_bytes());
             self.cfg.local_address = local_ip.to_string();
         }
-        println!(
+        eq_log::info!(
             "[login] protocol_version [{}] server_version [{}] long_name [{}] short_name [{}] account_name [{}] remote_ip_address [{}] local_ip [{}]",
             PROTOCOL_VERSION,
             LOGIN_VERSION,
@@ -128,9 +128,10 @@ impl World {
         if l.dead {
             return;
         }
-        println!(
+        eq_log::info!(
             "[login] Connected to Loginserver [{}:{}]",
-            l.cfg.host, l.cfg.port
+            l.cfg.host,
+            l.cfg.port
         );
         l.tx = Some(tx);
         l.status_timer = Some(Timer::new(15000));
@@ -160,16 +161,19 @@ impl World {
 
     /// LoginServerList::SendAccountUpdate (ServerOP_LSAccountUpdate from a zone)
     pub fn ls_send_account_update(&mut self, p: &[u8]) {
-        println!("[login] Requested to send ServerOP_LSAccountUpdate packet to all loginservers");
+        eq_log::info!(
+            "[login] Requested to send ServerOP_LSAccountUpdate packet to all loginservers"
+        );
         for i in 0..self.ls.len() {
             if !self.ls[i].can_account_update || self.ls[i].tx.is_none() {
                 continue;
             }
             let mut req: LoginserverAccountUpdate = read_padded(p);
             let l = &self.ls[i].cfg;
-            println!(
+            eq_log::info!(
                 "[login] Sending ServerOP_LSAccountUpdate packet to loginserver: [{}]:[{}]",
-                l.host, l.port
+                l.host,
+                l.port
             );
             set_cstr(&mut req.world_account[..30], l.account.as_bytes());
             set_cstr(&mut req.world_password[..30], l.password.as_bytes());
@@ -247,7 +251,7 @@ impl World {
             ops::LSClientAuthLeg => {
                 // cereal binary archive of the packed fields (130 bytes)
                 if p.len() < 4 + 30 + 30 + 1 + 2 + 4 + 1 {
-                    println!("[login] Error parsing ClientAuthLegacy packet from world");
+                    eq_log::error!("[login] Error parsing ClientAuthLegacy packet from world");
                     return;
                 }
                 let u32at = |i: usize| u32::from_le_bytes([p[i], p[i + 1], p[i + 2], p[i + 3]]);
@@ -265,13 +269,13 @@ impl World {
             }
             ops::LSClientAuth => {
                 if p.len() < size::<ClientAuth>() {
-                    println!("[login] Error parsing ClientAuth packet from world");
+                    eq_log::error!("[login] Error parsing ClientAuth packet from world");
                     return;
                 }
                 let Some(r) = read::<ClientAuth>(p) else {
                     return;
                 };
-                println!(
+                eq_log::info!(
                     "[login] Processing Loginserver Auth | account_id [{}] account_name [{}] loginserver_name [{}]",
                     { r.loginserver_account_id },
                     lossy(&cstr(&r.account_name)),
@@ -299,9 +303,12 @@ impl World {
                 if err.contains("Worldserver Account / Password INVALID") {
                     reason = "Usually this indicates you do not have a valid [account] and [password] (worldserver) account associated with your loginserver configuration. ".into();
                 }
-                println!(
+                eq_log::error!(
                     "[login] Login server [{}:{}] responded with fatal error [{}] {}",
-                    l.cfg.host, l.cfg.port, err, reason
+                    l.cfg.host,
+                    l.cfg.port,
+                    err,
+                    reason
                 );
                 // m_client.release(): the link is abandoned (leaked, still connected, unused)
                 l.dead = true;
@@ -319,14 +326,14 @@ impl World {
             ops::LSRemoteAddr => {
                 if self.cfg.world_address.is_empty() {
                     self.cfg.world_address = lossy(cstr_at(p));
-                    println!(
+                    eq_log::info!(
                         "[login] Loginserver provided [{}] as world address",
                         self.cfg.world_address
                     );
                 }
             }
             ops::LSAccountUpdate => {
-                println!("[login] Received ServerOP_LSAccountUpdate packet from loginserver");
+                eq_log::info!("[login] Received ServerOP_LSAccountUpdate packet from loginserver");
                 self.ls[idx].can_account_update = true;
             }
             _ => {}

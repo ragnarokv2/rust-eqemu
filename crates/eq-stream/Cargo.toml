@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 crc32fast = "1"
+eq-log = { path = "../eq-log" }
 flate2 = "1"
 
 [dev-dependencies]

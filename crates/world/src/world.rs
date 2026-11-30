@@ -270,7 +270,7 @@ impl World {
         match &ident[..] {
             b"Zone" => {
                 self.numzones += 1;
-                println!(
+                eq_log::info!(
                     "[world] New Zone Server connection from [{}] at [{}] zone_count [{}]",
                     peer.ip(),
                     peer.port(),
@@ -279,7 +279,7 @@ impl World {
                 self.zones_add(id, peer);
             }
             b"Launcher" => {
-                println!(
+                eq_log::info!(
                     "[world] New Launcher connection from [{}] at [{}]",
                     peer.ip(),
                     peer.port()
@@ -287,7 +287,7 @@ impl World {
                 self.launchers.add(id);
             }
             b"QueryServ" => {
-                println!(
+                eq_log::info!(
                     "[world] New Query Server connection from [{}] at [{}]",
                     peer.ip(),
                     peer.port()
@@ -295,7 +295,7 @@ impl World {
                 self.qs.push(id);
             }
             b"UCS" => {
-                println!(
+                eq_log::info!(
                     "[world] New UCS Server connection from [{}] at [{}]",
                     peer.ip(),
                     peer.port()
@@ -303,7 +303,7 @@ impl World {
                 if let Some(old) = self.ucs
                     && old != id
                 {
-                    println!(
+                    eq_log::info!(
                         "[world] Incoming UCS Connection while we were already connected to a UCS"
                     );
                     self.conn_disconnect(old);
@@ -313,12 +313,12 @@ impl World {
             }
             b"WebInterface" => {
                 // shortcut: the EQW/web interface is not ported; the connection stays idle
-                println!(
+                eq_log::info!(
                     "[world] WebInterface connection from [{}] (not ported)",
                     peer.ip()
                 );
             }
-            other => println!(
+            other => eq_log::info!(
                 "[world] servertalk connection identified as [{}]; nothing handles it",
                 crate::text::lossy(other)
             ),
@@ -333,23 +333,23 @@ impl World {
             Some(b"Zone") => {
                 self.numzones = self.numzones.wrapping_sub(1);
                 self.zones_remove(id).await;
-                println!(
+                eq_log::info!(
                     "[world] Removed Zone Server connection total zone_count [{}]",
                     self.numzones
                 );
             }
             Some(b"Launcher") => {
-                println!("[world] Removed Launcher connection");
+                eq_log::info!("[world] Removed Launcher connection");
                 self.launchers.remove(id);
             }
             Some(b"QueryServ") => {
-                println!("[world] Removed Query Server connection");
+                eq_log::info!("[world] Removed Query Server connection");
                 self.qs.retain(|q| *q != id);
             }
             Some(b"UCS") => {
-                println!("[world] Connection lost from UCS Server");
+                eq_log::info!("[world] Connection lost from UCS Server");
                 if self.ucs == Some(id) {
-                    println!("[world] Removing currently active UCS connection");
+                    eq_log::info!("[world] Removing currently active UCS connection");
                     self.ucs = None;
                     self.update_ucs_available(false);
                 }
@@ -382,11 +382,11 @@ impl World {
             b"UCS" => match op {
                 0 | ops::KeepAlive => {}
                 ops::ZAAuth => {
-                    println!(
+                    eq_log::info!(
                         "[world] Got authentication from UCS when they are already authenticated"
                     )
                 }
-                _ => println!(
+                _ => eq_log::info!(
                     "[world] Unknown ServerOPcode from UCS {op:#06x}, size [{}]",
                     data.len()
                 ),
@@ -417,7 +417,7 @@ impl World {
             Ev::LsDown { idx } => self.ls_down(idx),
             Ev::Udp { addr, data } => self.udp_in(addr, &data),
             Ev::Shutdown => {
-                println!("[world] Caught signal");
+                eq_log::info!("[world] Caught signal");
                 self.run = false;
             }
         }
@@ -446,7 +446,7 @@ impl World {
                 .save_time(t.minute, t.hour, t.day, t.month, t.year as u16)
                 .await
         {
-            println!("[eqtime] Failed to save eqtime");
+            eq_log::error!("[eqtime] Failed to save eqtime");
         }
         self.zones_process();
         self.launchers_process();
@@ -509,7 +509,7 @@ async fn servertalk_conn(
             },
         };
         let Ok(frames) = fr.push(&buf[..n]) else {
-            println!("[servertalk] oversized frame from {peer}, dropping the connection");
+            eq_log::error!("[servertalk] oversized frame from {peer}, dropping the connection");
             break;
         };
         for (kind, p) in frames {
@@ -527,13 +527,13 @@ async fn servertalk_conn(
                         }
                     }
                     Handshake::Malformed => {
-                        println!(
+                        eq_log::error!(
                             "[servertalk] Error parsing handshake from client, dropping connection."
                         );
                         break 'conn;
                     }
                     Handshake::BadCredentials => {
-                        println!(
+                        eq_log::error!(
                             "[servertalk] Got incoming connection with invalid credentials during handshake, dropping connection."
                         );
                         break 'conn;
@@ -564,7 +564,7 @@ pub async fn ls_client(idx: usize, host: String, port: u16, ev: UnboundedSender<
             Ok(s) => s,
             Err(_) => {
                 if !logged {
-                    println!(
+                    eq_log::error!(
                         "[login] Error connecting to {host}:{port}, attempting to reconnect..."
                     );
                     logged = true;
@@ -626,7 +626,7 @@ pub async fn ls_client(idx: usize, host: String, port: u16, ev: UnboundedSender<
             }
         }
         writer.abort();
-        println!("[login] Connection lost to {host}:{port}, attempting to reconnect...");
+        eq_log::info!("[login] Connection lost to {host}:{port}, attempting to reconnect...");
         let _ = ev.send(Ev::LsDown { idx });
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
@@ -647,8 +647,8 @@ pub async fn run(mut w: World, mut ev_rx: UnboundedReceiver<Ev>) -> World {
         Box::pin(w.clients_pending()).await;
         w.net_pump();
     }
-    println!("[world] World main loop completed");
-    println!("[world] Shutting down zone connections (if any)");
+    eq_log::info!("[world] World main loop completed");
+    eq_log::info!("[world] Shutting down zone connections (if any)");
     w.zones_kill_all();
     w
 }

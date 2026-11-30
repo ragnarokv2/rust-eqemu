@@ -456,7 +456,7 @@ impl World {
             .find_cle_by_character_id(from_id)
             .and_then(|c| self.cle(c))
         else {
-            println!("[who] Invalid client. FromID=[{from_id}] GuildID=[{guild_id}]");
+            eq_log::error!("[who] Invalid client. FromID=[{from_id}] GuildID=[{guild_id}]");
             return;
         };
         let members: Vec<&Cle> = self

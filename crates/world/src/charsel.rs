@@ -386,7 +386,7 @@ impl World {
                         }
                     }
                 } else {
-                    println!(
+                    eq_log::info!(
                         "[charsel] No start zone found for class [{}] deity [{}] race [{}]",
                         { cse.Class },
                         { cse.Deity },
@@ -435,7 +435,7 @@ impl World {
                 .filter(|i| i.character_id == e.id && ![3, 4, 5, 6, 8, 15, 16].contains(&i.slot_id))
                 .collect();
             if inv.is_empty() {
-                println!("Error loading inventory for {}", e.name);
+                eq_log::error!("Error loading inventory for {}", e.name);
             } else {
                 for m in 0..9 {
                     let slot = slot_from_material(m);

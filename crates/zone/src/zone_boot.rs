@@ -181,6 +181,19 @@ impl Server {
             self.set_zone_data(0, 0);
             return false;
         }
+        // Zone::Init ends with the origination info; Zone::Bootup starts the per-zone file log
+        if let Some(z) = &self.zone {
+            let ls = eq_log::instance();
+            ls.set_origination_info(eq_log::OriginationInfo {
+                zone_short_name: z.short_name.clone(),
+                zone_long_name: z.long_name.clone(),
+                instance_id: z.instance_id as i32,
+            });
+            ls.start_file_logs(&format!(
+                "{}_version_{}_inst_id_{}_port_{}",
+                z.short_name, z.instance_version, z.instance_id, self.cfg.zone_port
+            ));
+        }
         if let Some(v) = self.variable("loglevel") {
             let l = parse_loglevel(v);
             log!(Info, "General logging level: [{}]", l[0]);

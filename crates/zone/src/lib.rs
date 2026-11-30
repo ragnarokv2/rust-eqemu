@@ -131,11 +131,12 @@ use crate::zone::Zone;
 use crate::zone_store::ZoneStore;
 use crate::zonedb::Spells;
 
-/// LogInfo/LogError/...: one line on stdout, `[Category] message`.
+/// `Log(Logs::General, Logs::<Category>, ..)` (LogInfo/LogError/...): through the EQEmu log system (eq-log), so a
+/// category prints, goes to the file or to gmsay only as `logsys_categories` says.
 #[macro_export]
 macro_rules! log {
     ($cat:ident, $($a:tt)*) => {
-        println!("[{}] {}", stringify!($cat), format!($($a)*))
+        eq_log::log!(General, $cat, $($a)*)
     };
 }
 
@@ -503,6 +504,7 @@ impl Hooks {
 /// Startup as main.cpp: config, database, rules, zone store, then the world link and the loop.
 /// `args` are the command line arguments after the program name.
 pub async fn run(args: Vec<String>, cfg_path: &std::path::Path, hooks: Hooks) -> i32 {
+    eq_log::init(eq_log::Platform::Zone);
     log!(Info, "Loading server configuration");
     let mut cfg = match Config::load(cfg_path) {
         Ok(c) => c,
@@ -529,6 +531,12 @@ pub async fn run(args: Vec<String>, cfg_path: &std::path::Path, hooks: Hooks) ->
     if let Err(e) = db.conn().await {
         log!(Error, "Cannot continue without a database connection: {e}");
         return 1;
+    }
+    // main.cpp: SetDatabase()->SetLogPath()->LoadLogDatabaseSettings()->SetGMSayHandler()->StartFileLogs()
+    // (the gmsay handler is registered by the zone's chat code through eq_log::instance().set_gmsay_handler)
+    if let Ok(mut c) = db.conn().await {
+        let logs = eq_log::resolve_log_path(&cfg.dir, &cfg.logs_dir);
+        eq_log::start(eq_log::Platform::Zone, &logs, &mut c, false).await;
     }
     let (tx, rx) = unbounded_channel();
     let mut s = Server::new(cfg, db, tx);

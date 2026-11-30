@@ -23,7 +23,7 @@ pub async fn run(host: String, port: u16, key: String, tx: UnboundedSender<(u16,
             Ok(s) => s,
             Err(e) => {
                 if !was_down_logged {
-                    println!(
+                    eq_log::error!(
                         "[world] Error connecting to {host}:{port} ({e}), attempting to reconnect..."
                     );
                     was_down_logged = true;
@@ -33,7 +33,7 @@ pub async fn run(host: String, port: u16, key: String, tx: UnboundedSender<(u16,
             }
         };
         was_down_logged = false;
-        println!("[world] Connected to {host}:{port}");
+        eq_log::info!("[world] Connected to {host}:{port}");
         let hs = handshake("UCS", &key);
         if s.write_all(&hs).await.is_err() {
             continue;
@@ -46,7 +46,7 @@ pub async fn run(host: String, port: u16, key: String, tx: UnboundedSender<(u16,
                 Ok(n) => n,
             };
             let Ok(frames) = rd.push(&buf[..n]) else {
-                println!("[world] oversized frame from world, dropping the link");
+                eq_log::error!("[world] oversized frame from world, dropping the link");
                 break;
             };
             for (kind, p) in frames {
@@ -63,13 +63,13 @@ pub async fn run(host: String, port: u16, key: String, tx: UnboundedSender<(u16,
                                 return;
                             }
                         }
-                        None => println!("[world] Error parsing message from server"),
+                        None => eq_log::error!("[world] Error parsing message from server"),
                     },
                     _ => {}
                 }
             }
         }
-        println!("[world] Connection lost to {host}:{port}, attempting to reconnect...");
+        eq_log::info!("[world] Connection lost to {host}:{port}, attempting to reconnect...");
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }

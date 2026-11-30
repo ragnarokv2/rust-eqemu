@@ -16,6 +16,7 @@ path = "src/bin/shared_memory.rs"
 
 [dependencies]
 eq-servertalk = { path = "../eq-servertalk" }
+eq-log = { path = "../eq-log" }
 eq-db-repos = { path = "../eq-db-repos" }
 tokio = { version = "1", features = ["rt", "macros", "net", "time", "io-util", "signal"] }
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }

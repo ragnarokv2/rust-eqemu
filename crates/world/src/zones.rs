@@ -457,7 +457,7 @@ impl World {
         let Some(z) = self.zone_mut(id) else { return };
         z.is_booting_up = false;
         if zone_id != 0 {
-            println!(
+            eq_log::info!(
                 "[zone] Setting zone process to Zone [{}] [{}] zone_id [{}]{}{}",
                 lossy(&long),
                 lossy(&short),
@@ -644,7 +644,7 @@ impl World {
     /// ZSList::Process + every zone's 100 ms boot timer
     pub fn zones_process(&mut self) {
         if self.shutdown_timer.check() {
-            println!(
+            eq_log::info!(
                 "[zone] Shutdown timer has expired. Telling all zones to shut down and exiting. (fake sigint)"
             );
             self.zones_send_all(ops::ShutdownAll, &[]);
@@ -792,7 +792,9 @@ impl World {
         const NO_BOOT: [i32; 11] = [21, 25, 6, 14, 5, 22, 7, 23, 24, 34, 35];
         r.requires_zone_booted = (!NO_BOOT.contains(&kind)) as u8;
         match kind {
-            21 => println!("[zone] Opcodes reload: the RoF2 opcode table is compiled in (eq-rof2)"),
+            21 => eq_log::info!(
+                "[zone] Opcodes reload: the RoF2 opcode table is compiled in (eq-rof2)"
+            ),
             25 => {
                 let set = self.rules.active_name.clone();
                 let db = self.db.clone();
@@ -800,8 +802,18 @@ impl World {
                 if let Some(c) = c.as_mut() {
                     self.rules.load(c, &set, true).await;
                 }
+                eq_log::instance().set_print_file_function_and_line(
+                    self.rules.b("Logging:PrintFileFunctionAndLine"),
+                );
             }
             14 => {
+                // zonelist.cpp: LoadLogDatabaseSettings() (PlayerEventLogs are not ported)
+                let db = self.db.clone();
+                if let Some(mut c) = db.conn().await
+                    && let Err(e) = eq_log::instance().reload(&mut c).await
+                {
+                    eq_log::log!(General, MySQLError, "Reloading log settings failed: {e}");
+                }
                 self.ucs_send(ops::ServerReloadRequest, &to_vec(&r));
                 self.qs_send(ops::ServerReloadRequest, &to_vec(&r));
             }
@@ -966,7 +978,7 @@ impl World {
                 self.zones_send_all(op, p);
                 if n >= sz!(RezzPlayer_Struct) {
                     let r: RezzPlayer_Struct = read_padded(p);
-                    println!(
+                    eq_log::info!(
                         "[zone] Sent Rez packet for [{}]",
                         lossy(&cstr(&r.rez.your_name))
                     );
@@ -1011,26 +1023,26 @@ impl World {
                     let mut r: ServerConnectInfo = zeroed();
                     r.port = port;
                     self.zone_send(zs, ops::SetConnectInfo, &to_vec(&r));
-                    println!(
+                    eq_log::info!(
                         "[zone] Auto zone port configuration. Telling zone to use port [{port}]"
                     );
                 } else {
                     if let Some(z) = self.zone_mut(zs) {
                         z.client_port = sci.port;
                     }
-                    println!("[zone] Zone specified port [{}]", { sci.port });
+                    eq_log::info!("[zone] Zone specified port [{}]", { sci.port });
                 }
                 let Some(z) = self.zone_mut(zs) else { return };
                 if sci.address[0] != 0 {
                     z.client_address = cpy(&cstr(&sci.address), 250);
-                    println!(
+                    eq_log::info!(
                         "[zone] Zone specified address [{}]",
                         lossy(&z.client_address)
                     );
                 }
                 if sci.local_address[0] != 0 {
                     z.client_local_address = cpy(&cstr(&sci.local_address), 250);
-                    println!(
+                    eq_log::info!(
                         "[zone] Zone specified local address [{}]",
                         lossy(&z.client_local_address)
                     );
@@ -1049,7 +1061,7 @@ impl World {
                 if let Some(z) = self.zone_mut(zs) {
                     z.launcher_name = cstr(&l.launcher_name);
                     z.launched_name = cstr(&l.zone_name);
-                    println!(
+                    eq_log::info!(
                         "[zone] Zone started with name [{}] by launcher [{}]",
                         lossy(&z.launched_name),
                         lossy(&z.launcher_name)
@@ -1139,7 +1151,7 @@ impl World {
             ops::ZoneToZoneRequest => self.zone_to_zone(zs, p),
             ops::ClientList => {
                 if n != sz!(ServerClientList_Struct) {
-                    println!(
+                    eq_log::info!(
                         "[zone] Wrong size on ServerOP_ClientList. Got: [{n}], Expected: [{}]",
                         sz!(ServerClientList_Struct)
                     );
@@ -1154,7 +1166,7 @@ impl World {
                     .get(..4)
                     .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
                 if n < 4 || n != 4 + 4 * count {
-                    println!("[zone] Wrong size on ServerOP_ClientListKA. Got: [{n}]");
+                    eq_log::info!("[zone] Wrong size on ServerOP_ClientListKA. Got: [{n}]");
                     return;
                 }
                 let wids: Vec<u32> = p[4..]
@@ -1207,7 +1219,7 @@ impl World {
             ops::GMGoto => self.gm_goto(zs, p),
             ops::Lock => {
                 if n != sz!(ServerLock_Struct) {
-                    println!("[zone] Wrong size on ServerOP_Lock. Got: [{n}]");
+                    eq_log::info!("[zone] Wrong size on ServerOP_Lock. Got: [{n}]");
                     return;
                 }
                 let l: ServerLock_Struct = read_padded(p);
@@ -1240,7 +1252,7 @@ impl World {
             }
             ops::Motd => {
                 if n != sz!(ServerMotd_Struct) {
-                    println!("[zone] Wrong size on ServerOP_Motd. Got: [{n}]");
+                    eq_log::info!("[zone] Wrong size on ServerOP_Motd. Got: [{n}]");
                     return;
                 }
                 // SetRule("MOTD", ...) names no rule, so it changes and saves nothing (kept C++ bug)
@@ -1250,7 +1262,7 @@ impl World {
             }
             ops::Uptime => {
                 if n != sz!(ServerUptime_Struct) {
-                    println!("[zone] Wrong size on ServerOP_Uptime. Got: [{n}]");
+                    eq_log::info!("[zone] Wrong size on ServerOP_Uptime. Got: [{n}]");
                     return;
                 }
                 let u: ServerUptime_Struct = read_padded(p);
@@ -1269,7 +1281,7 @@ impl World {
                 }
             }
             ops::GetWorldTime => {
-                println!("[zone] Broadcasting a world time update");
+                eq_log::info!("[zone] Broadcasting a world time update");
                 self.zone_send(zs, ops::SyncWorldTime, &to_vec(&self.worldclock.packet()));
             }
             ops::SetWorldTime => {
@@ -1279,7 +1291,7 @@ impl World {
                 let t: eqTimeOfDay = read_padded(p);
                 self.worldclock.set(t.start_eqtime, t.start_realtime);
                 let e = t.start_eqtime;
-                println!(
+                eq_log::info!(
                     "[zone] New time = [{}]-[{}]-[{}] [{}]:[{}] ([{}])",
                     { e.year },
                     e.month,
@@ -1295,7 +1307,7 @@ impl World {
             }
             ops::IPLookup => {
                 if n < sz!(ServerGenericWorldQuery_Struct) {
-                    println!("[zone] Wrong size on ServerOP_IPLookup. Got: [{n}]");
+                    eq_log::info!("[zone] Wrong size on ServerOP_IPLookup. Got: [{n}]");
                     return;
                 }
                 let q: ServerGenericWorldQuery_Struct = read_padded(p);
@@ -1308,7 +1320,7 @@ impl World {
             }
             ops::LockZone => {
                 if n < sz!(ServerLockZone_Struct) {
-                    println!("[zone] Wrong size on ServerOP_LockZone. Got: [{n}]");
+                    eq_log::info!("[zone] Wrong size on ServerOP_LockZone. Got: [{n}]");
                     return;
                 }
                 let l: ServerLockZone_Struct = read_padded(p);
@@ -1377,7 +1389,7 @@ impl World {
                 };
                 match owner {
                     Some(o) => self.zone_send(o, op, p),
-                    None => println!(
+                    None => eq_log::error!(
                         "[zone] Unable to locate zone record for zone id [{}] or instance id [{}] in zoneserver list for ServerOP_Consent_Response operation",
                         { s.zone_id },
                         { s.instance_id }
@@ -1426,7 +1438,9 @@ impl World {
             | ops::AdventureZoneData
             | ops::AdventureLeaderboard => {
                 // shortcut: AdventureManager (LDoN, 2.2k lines) is not ported; requests get no reply
-                println!("[zone] adventure opcode {op:#06x} ignored (AdventureManager not ported)");
+                eq_log::info!(
+                    "[zone] adventure opcode {op:#06x} ignored (AdventureManager not ported)"
+                );
             }
             ops::LSAccountUpdate => self.ls_send_account_update(p),
             ops::DiscordWebhookMessage | ops::UCSMailMessage => self.ucs_send(op, p),
@@ -1500,7 +1514,7 @@ impl World {
             ops::ChangeSharedMem => {
                 // world reloads its item cache (shared memory) here; this port reads items from
                 // the database when it needs them, so there is nothing to reload
-                println!("[zone] Loading items");
+                eq_log::info!("[zone] Loading items");
                 self.zones_send_all(op, p);
             }
             ops::RequestTellQueue => {
@@ -1532,7 +1546,7 @@ impl World {
             | ops::SharedTaskKickPlayers => {
                 // shortcut: SharedTaskManager (1.8k lines) is not ported; shared task requests
                 // from zones are dropped (solo tasks are zone-side and unaffected)
-                println!(
+                eq_log::info!(
                     "[zone] shared task opcode {op:#06x} ignored (SharedTaskManager not ported)"
                 );
             }
@@ -1567,7 +1581,7 @@ impl World {
             ops::ParcelDelivery => {
                 let s: Parcel_Struct = read_padded(p);
                 if cstr(&s.send_to).is_empty() {
-                    println!(
+                    eq_log::error!(
                         "[zone] ServerOP_ParcelDelivery pack received with invalid character name of []"
                     );
                     return;
@@ -1615,9 +1629,9 @@ impl World {
                 }
                 // the C++ BuyerMessaging case has no break after its inner switch, so it falls
                 // into default and logs the opcode as unknown
-                println!("[zone] Unknown ServerOPcode from zone {op:#06x}, size [{n}]");
+                eq_log::info!("[zone] Unknown ServerOPcode from zone {op:#06x}, size [{n}]");
             }
-            _ => println!("[zone] Unknown ServerOPcode from zone {op:#06x}, size [{n}]"),
+            _ => eq_log::info!("[zone] Unknown ServerOPcode from zone {op:#06x}, size [{n}]"),
         }
     }
 
@@ -1752,7 +1766,7 @@ impl World {
                 let id =
                     self.zones_trigger_bootup(ztz.requested_zone_id, ztz.requested_instance_id);
                 if id != 0 {
-                    println!(
+                    eq_log::info!(
                         "[zone] ZoneToZone successfully booted a zone for character [{}] zone [{}] ({}) instance [{}] ({})",
                         lossy(&cstr(&ztz.name)),
                         lossy(&self.zone_name_or_unknown(ztz.requested_zone_id)),
@@ -1763,7 +1777,7 @@ impl World {
                     ztz.response = 1;
                     ingress = self.zone(id).map(|z| z.id);
                 } else {
-                    println!(
+                    eq_log::error!(
                         "[zone] failed to boot a zone for [{}]",
                         lossy(&cstr(&ztz.name))
                     );
@@ -1794,7 +1808,7 @@ impl World {
 
     fn gm_goto(&mut self, zs: u32, p: &[u8]) {
         if p.len() != size::<ServerGMGoto_Struct>() {
-            println!("[zone] Wrong size on ServerOP_GMGoto. Got: [{}]", p.len());
+            eq_log::info!("[zone] Wrong size on ServerOP_GMGoto. Got: [{}]", p.len());
             return;
         }
         let Some(g) = read::<ServerGMGoto_Struct>(p) else {
@@ -1825,7 +1839,7 @@ impl World {
         } else {
             // shortcut: world's own PlayerEventLogs writer is not ported; turn on
             // Logging:PlayerEventsQSProcess so rust-queryserv records them
-            println!(
+            eq_log::info!(
                 "[zone] player event dropped: world-side PlayerEventLogs not ported (set Logging:PlayerEventsQSProcess)"
             );
         }

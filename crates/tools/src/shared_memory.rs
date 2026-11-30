@@ -20,7 +20,10 @@ use std::mem::size_of;
 use std::process::ExitCode;
 
 macro_rules! log {
-    ($($t:tt)*) => { println!("[SharedMemory] {}", format!($($t)*)) };
+    ($($t:tt)*) => { eq_log::info!($($t)*) };
+}
+macro_rules! elog {
+    ($($t:tt)*) => { eq_log::error!($($t)*) };
 }
 
 type Res<T> = Result<T, String>;
@@ -645,7 +648,7 @@ async fn load_items<L: SharedLayout>(
                 loaded += 1;
             }
             Err(err) => {
-                log!("Database::LoadItems: {err}");
+                elog!("Database::LoadItems: {err}");
                 break; // the C++ stops loading at the first failed insert
             }
         }
@@ -829,14 +832,14 @@ async fn load_spells<L: SharedLayout>(
         .first()
         .is_some_and(|r| r.len() <= SPELL_LOAD_FIELD_COUNT)
     {
-        log!("Fatal error loading spells: Spell field count < SPELL_LOAD_FIELD_COUNT({SPELL_LOAD_FIELD_COUNT})");
+        elog!("Fatal error loading spells: Spell field count < SPELL_LOAD_FIELD_COUNT({SPELL_LOAD_FIELD_COUNT})");
         return Ok(());
     }
     let mut counter = 0;
     for row in &rows {
         let id = to_int(bytes(row, 0));
         if id >= records || id < 0 {
-            log!("Non fatal error: spell.id >= max_spells, ignoring");
+            elog!("Non fatal error: spell.id >= max_spells, ignoring");
             continue;
         }
         counter += 1;
@@ -916,6 +919,7 @@ async fn run<L: SharedLayout>(layout: &L) -> Res<()> {
         }
     }
 
+    eq_log::init(eq_log::Platform::SharedMemory);
     log!("Connecting to database");
     let charset = layout.connection_charset();
     let mut db = connect(
@@ -927,6 +931,9 @@ async fn run<L: SharedLayout>(layout: &L) -> Res<()> {
         &cfg.db_name,
     )
     .await?;
+    // main.cpp: SetDatabase()->SetLogPath()->LoadLogDatabaseSettings()->StartFileLogs() (no file: shared_memory has no log name)
+    let logs = eq_log::resolve_log_path(&crate::config::server_dir(), &cfg.logs_dir);
+    eq_log::start(eq_log::Platform::SharedMemory, &logs, &mut db, false).await;
     let mut content = if cfg.content_db_host.is_empty() {
         None
     } else {
@@ -1002,7 +1009,7 @@ pub fn main<L: SharedLayout>(layout: L) -> ExitCode {
     match rt.block_on(run(&layout)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            log!("{e}");
+            elog!("{e}");
             ExitCode::from(1)
         }
     }

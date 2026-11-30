@@ -227,7 +227,7 @@ impl Connection {
         }
         if can_be_encoded(p) {
             if !self.validate_crc(p) {
-                println!("[net] tossed packet that failed CRC of type {:#x}", p[1]);
+                eq_log::warn!("[net] tossed packet that failed CRC of type {:#x}", p[1]);
                 return;
             }
             let mut body = p[..p.len() - self.crc_bytes].to_vec();
@@ -268,7 +268,7 @@ impl Connection {
         // login). Clients nest at most Combined > Packet or Fragment > AppCombined. Padding only
         // unwraps one app packet and never recurses, so it is allowed below the limit.
         if depth > MAX_NESTING && op != OP_PADDING {
-            println!("[net] dropped a packet nested deeper than {MAX_NESTING}");
+            eq_log::warn!("[net] dropped a packet nested deeper than {MAX_NESTING}");
             return;
         }
         match op {
@@ -337,9 +337,12 @@ impl Connection {
                     r.push(self.encode_passes[1]);
                     r.extend(self.max_packet_size.to_be_bytes());
                     self.internal_send(&r, now);
-                    println!(
+                    eq_log::log!(
+                        General,
+                        Netcode,
                         "[net] session {} started with encode key {}",
-                        self.connect_code, self.encode_key
+                        self.connect_code,
+                        self.encode_key
                     );
                 }
             }
@@ -393,7 +396,7 @@ impl Connection {
                             }
                             let total = be32(p, 4);
                             if total > self.opts.max_fragment_total {
-                                println!("[net] fragment total {total} too large, closing");
+                                eq_log::warn!("[net] fragment total {total} too large, closing");
                                 self.close(now);
                                 return;
                             }
@@ -426,7 +429,12 @@ impl Connection {
                     self.flush(now);
                     self.send_disconnect(now);
                 }
-                println!("[net] session {} disconnected by peer", self.connect_code);
+                eq_log::log!(
+                    General,
+                    Netcode,
+                    "[net] session {} disconnected by peer",
+                    self.connect_code
+                );
                 self.status = Status::Disconnecting;
                 // C++ never sets m_close_time on this path, so the session is reaped on the next tick
                 self.close_deadline = Some(now);
@@ -448,7 +456,11 @@ impl Connection {
                 self.internal_send(&r, now);
             }
             OP_SESSION_STAT_RESPONSE => {}
-            other => println!("[net] unhandled protocol opcode {other:#x}"),
+            other => eq_log::log!(
+                General,
+                Netcode,
+                "[net] unhandled protocol opcode {other:#x}"
+            ),
         }
     }
 
@@ -718,7 +730,9 @@ impl Connection {
             };
             let since_first = now.saturating_duration_since(first.first_sent).as_millis() as u64;
             if since_first >= RESEND_TIMEOUT_MS {
-                println!(
+                eq_log::log!(
+                    General,
+                    Netcode,
                     "[net] session {} resend timeout, closing",
                     self.connect_code
                 );

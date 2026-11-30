@@ -205,9 +205,10 @@ impl Rules {
                 self.set(&e.rule_name, &e.rule_value, reload);
             }
         }
-        println!(
+        eq_log::info!(
             "[rules] Loaded rule_set [{}] id [{}]",
-            self.active_name, self.active_ruleset
+            self.active_name,
+            self.active_ruleset
         );
         true
     }

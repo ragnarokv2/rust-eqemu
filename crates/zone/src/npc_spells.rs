@@ -774,8 +774,10 @@ impl Server {
             self.npc_cast_finished(id, false);
             return;
         };
-        self.land_spell_with(id, target, &mob, &spell, Some(adjust))
-            .await;
+        for t in self.spell_target_list(id, target, &spell) {
+            self.land_spell_with(id, t, &mob, &spell, Some(adjust))
+                .await;
+        }
         self.npc_cast_finished(id, true);
     }
 }

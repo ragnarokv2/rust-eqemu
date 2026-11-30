@@ -30,6 +30,15 @@ pub struct SpellData {
     pub suspendable: bool,
     pub persist_death: bool,
     pub extra_hate: i32,
+    /// aemaxtargets: the most targets an area spell hits (0 = no limit)
+    pub ae_max_targets: i32,
+    pub min_range: f32,
+    pub npc_no_los: bool,
+    /// pcnpc_only_flag: 1 = players only, 2 = NPCs only
+    pub pcnpc_only: i32,
+    /// ConeStartAngle / ConeStopAngle (degrees, relative to the caster's heading)
+    pub cone_start: i32,
+    pub cone_stop: i32,
     /// `teleport_zone`: the pets-table type of a pet spell
     pub teleport_zone: String,
 }
@@ -60,6 +69,12 @@ impl SpellData {
             suspendable: r.suspendable != 0,
             persist_death: r.persistdeath != 0,
             extra_hate: r.bonushate,
+            ae_max_targets: r.aemaxtargets,
+            min_range: r.min_range as f32,
+            npc_no_los: r.npc_no_los != 0,
+            pcnpc_only: r.pcnpc_only_flag,
+            cone_start: r.ConeStartAngle,
+            cone_stop: r.ConeStopAngle,
             teleport_zone: r.teleport_zone.clone(),
             formula: Spell {
                 valid: true,

@@ -259,21 +259,18 @@ impl Server {
         spell: &SpellData,
         mob: &Mob,
     ) -> Option<u16> {
-        match spell.formula.target_type {
-            4 | 6 => Some(caster),
-            5 | 8 => {
-                let target = if requested == 0 && !spell.formula.detrimental {
-                    caster
-                } else {
-                    requested
-                };
-                let (a, b) = self.combat_body(caster).zip(self.combat_body(target))?;
+        use crate::spell_targets::{CastAction, cast_action};
+        let aim = self.spell_aim(caster, requested, spell)?;
+        match cast_action(spell.formula.target_type, spell.range) {
+            // targeted: the target must be in range (and in sight for a detrimental spell)
+            CastAction::Single | CastAction::AeTarget if aim != caster => {
+                let (a, b) = self.combat_body(caster).zip(self.combat_body(aim))?;
                 let range = Vanilla.act_spell_range(mob, spell.range);
                 (distance(a, b) <= range * range
-                    && (target == caster || !spell.formula.detrimental || self.melee_los(a, b)))
-                .then_some(target)
+                    && (!spell.formula.detrimental || self.melee_los(a, b)))
+                .then_some(aim)
             }
-            _ => None,
+            _ => Some(aim),
         }
     }
 
@@ -322,36 +319,11 @@ impl Server {
             self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
             return;
         };
-        let mut targets = vec![center];
-        let ae = matches!(entry.formula.target_type, 4 | 8);
-        if ae {
-            let Some(pos) = self.combat_body(center) else {
-                return;
-            };
-            let range = Vanilla.act_spell_range(&mob, entry.aoe_range);
-            targets = self
-                .entity
-                .clients
-                .keys()
-                .chain(self.entity.npcs.keys())
-                .copied()
-                .filter(|&target| {
-                    self.combat_body(target).is_some_and(|b| {
-                        distance(pos, b) <= range * range
-                            && (target == center || self.melee_los(pos, b))
-                    })
-                })
-                .collect();
-        }
-        targets.retain(|&target| {
-            self.spell_mob(target).is_some_and(|d| {
-                if entry.formula.detrimental {
-                    d.is_npc || (target == id && !ae)
-                } else {
-                    d.is_client
-                }
-            })
-        });
+        let ae = !matches!(
+            crate::spell_targets::cast_action(entry.formula.target_type, entry.range),
+            crate::spell_targets::CastAction::Single
+        );
+        let targets = self.spell_target_list(id, center, entry);
         if targets.is_empty() && !ae {
             self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
             return;

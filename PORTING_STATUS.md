@@ -1423,6 +1423,16 @@ list entry's resist adjustment (`ResistSpell` of eq-formulas); a stun or a targe
 sender. Not ported: NPC mana (never runs out), `AICheckCloseBeneficialSpells` (NPCs help only themselves), cure/resurrect types, spell-list
 procs, `npc_spells_effects`, interrupts of an NPC cast other than a stun, and the "pursue" test is a 35 unit distance rather than combat range.
 
+### Zone spells, slice 2b: target selection (`crates/zone`: spell_targets.rs) - upstream 1d9cb5c, unit-tested
+One `spell_aim` + `spell_target_list` for client and NPC casters (`DetermineSpellTargets`, `AESpell`, `BeamDirectional`, `ConeDirectional`):
+single-target types (self, target, optional, tap, pet, pet master, targets target, group client and pet), area around the caster or the target
+(`aoe_range`, `min_range`, `aemaxtargets`, nearest first, `pcnpc_only_flag`, line of sight unless `npc_no_los`), the caster NPC's hate list
+(and the hate list type with an area), groups (members and their pets, `GroupNoPets`, range limited by `aoe_range`; the caster alone when
+ungrouped), cones (`ConeStartAngle`..`ConeStopAngle` relative to the caster's heading, wrapped) and beams (in front, `range` long, `aoe_range`
+wide). Clients and their pets are one side, other NPCs the other: detrimental spells hit the other side, beneficial ones the own side.
+`finish_client_spell` and the NPC cast use it. Not ported: raid groups, TGB, Project Illusion, body-type checks of the undead/summoned/plant/
+dragon/giant types, faction checks for NPC-against-NPC areas, aura/trap exclusions, `CalcSpellPowerDistanceMod`.
+
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
 (the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`

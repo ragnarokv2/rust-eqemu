@@ -1,0 +1,544 @@
+//! Spell target selection (zone/spells.cpp: DetermineSpellTargets, Mob::AESpell, BeamDirectional,
+//! ConeDirectional; entity.cpp: GetTargetsForConeArea): from the spell's target type to the entities
+//! it touches, for a client or an NPC caster alike.
+//!
+//! Handled: single target (self, target, optional, tap, body type, pet, targets target, pet master),
+//! area around the caster or the target (`aoe_range`, `min_range`, `aemaxtargets`, `pcnpc_only_flag`,
+//! line of sight unless `npc_no_los`), the caster NPC's hate list (and an area of it), a group (the
+//! caster's group members and their pets, only the caster when ungrouped), group client and pet,
+//! directional cones (`ConeStartAngle` .. `ConeStopAngle` relative to the caster's heading) and beams (a
+//! strip `aoe_range` wide and `range` long in front of the caster).
+//!
+//! Not ported: raid groups, `TGB` (target group buff), Project Illusion, body-type checks of the
+//! undead/summoned/plant/dragon/giant target types (they target like `Target`), aura and trap
+//! exclusions, faction checks for NPC against NPC area spells, and `CalcSpellPowerDistanceMod`.
+
+use crate::Server;
+use crate::spell_data::SpellData;
+use eq_map::position::calculate_heading_angle_between_positions as heading_between;
+
+/// SpellTargetType values (spdat.h)
+pub mod st {
+    pub const TARGET_OPTIONAL: i32 = 1;
+    pub const AE_CLIENT_V1: i32 = 2;
+    pub const GROUP_TELEPORT: i32 = 3;
+    pub const AE_CASTER: i32 = 4;
+    pub const TARGET: i32 = 5;
+    pub const SELF: i32 = 6;
+    pub const AE_TARGET: i32 = 8;
+    pub const ANIMAL: i32 = 9;
+    pub const UNDEAD: i32 = 10;
+    pub const SUMMONED: i32 = 11;
+    pub const TAP: i32 = 13;
+    pub const PET: i32 = 14;
+    pub const CORPSE: i32 = 15;
+    pub const PLANT: i32 = 16;
+    pub const GIANT: i32 = 17;
+    pub const DRAGON: i32 = 18;
+    pub const TARGET_AE_TAP: i32 = 20;
+    pub const UNDEAD_AE: i32 = 24;
+    pub const SUMMONED_AE: i32 = 25;
+    pub const AE_TARGET_HATE_LIST: i32 = 32;
+    pub const HATE_LIST: i32 = 33;
+    pub const AREA_CLIENT_ONLY: i32 = 36;
+    pub const AREA_NPC_ONLY: i32 = 37;
+    pub const SUMMONED_PET: i32 = 38;
+    pub const GROUP_NO_PETS: i32 = 39;
+    pub const AE_BARD: i32 = 40;
+    pub const GROUP: i32 = 41;
+    pub const DIRECTIONAL: i32 = 42;
+    pub const GROUP_CLIENT_AND_PET: i32 = 43;
+    pub const BEAM: i32 = 44;
+    pub const RING: i32 = 45;
+    pub const TARGETS_TARGET: i32 = 46;
+    pub const PET_MASTER: i32 = 47;
+    pub const TARGET_AE_NO_PLAYERS_PETS: i32 = 50;
+}
+
+/// CastAction_type
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CastAction {
+    Single,
+    AeCaster,
+    AeTarget,
+    HateList,
+    Group,
+    Beam,
+    Cone,
+}
+
+/// The cast action of a target type (`range` > 0 decides the area types that may be centered on a target).
+pub fn cast_action(target_type: i32, range: f32) -> CastAction {
+    use st::*;
+    match target_type {
+        AE_BARD | AE_CASTER | AE_CLIENT_V1 => CastAction::AeCaster,
+        HATE_LIST => CastAction::HateList,
+        AE_TARGET_HATE_LIST => {
+            if range > 0.0 {
+                CastAction::AeTarget
+            } else {
+                CastAction::HateList
+            }
+        }
+        AREA_CLIENT_ONLY | AREA_NPC_ONLY => {
+            if range > 0.0 {
+                CastAction::AeTarget
+            } else {
+                CastAction::AeCaster
+            }
+        }
+        UNDEAD_AE | SUMMONED_AE | TARGET_AE_TAP | AE_TARGET | TARGET_AE_NO_PLAYERS_PETS | RING => {
+            CastAction::AeTarget
+        }
+        GROUP_TELEPORT | GROUP | GROUP_NO_PETS => CastAction::Group,
+        BEAM => CastAction::Beam,
+        DIRECTIONAL => CastAction::Cone,
+        _ => CastAction::Single,
+    }
+}
+
+fn d2(a: [f32; 4], b: [f32; 4]) -> f32 {
+    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
+}
+
+impl Server {
+    fn mob_pos(&self, id: u16) -> Option<[f32; 4]> {
+        self.entity
+            .clients
+            .get(&id)
+            .filter(|c| !c.combat.dead)
+            .map(|c| c.position)
+            .or_else(|| {
+                self.entity
+                    .npcs
+                    .get(&id)
+                    .filter(|n| !n.p_depop && n.current_hp > 0)
+                    .map(|n| n.position)
+            })
+    }
+
+    /// The entity a caster aims at when the spell does not use the requested target
+    /// (DetermineSpellTargets' spell_target / ae_center).
+    pub(crate) fn spell_aim(&self, caster: u16, requested: u16, spell: &SpellData) -> Option<u16> {
+        use st::*;
+        let f = &spell.formula;
+        match f.target_type {
+            SELF | AE_CASTER | AE_CLIENT_V1 | AE_BARD | GROUP | GROUP_TELEPORT | GROUP_NO_PETS
+            | DIRECTIONAL | BEAM | HATE_LIST => Some(caster),
+            AE_TARGET_HATE_LIST | AREA_CLIENT_ONLY | AREA_NPC_ONLY => {
+                if spell.range > 0.0 {
+                    (requested != 0).then_some(requested)
+                } else {
+                    Some(caster)
+                }
+            }
+            PET => self.pet_of(caster),
+            PET_MASTER => self
+                .entity
+                .npcs
+                .get(&caster)
+                .and_then(|n| n.pet.as_ref())
+                .map(|p| p.owner),
+            TARGETS_TARGET => {
+                let t = if requested == 0 { caster } else { requested };
+                self.entity
+                    .clients
+                    .get(&t)
+                    .and_then(|c| c.combat.target)
+                    .or_else(|| self.entity.npcs.get(&t).and_then(|n| n.combat.target))
+            }
+            GROUP_CLIENT_AND_PET => (requested != 0).then_some(requested),
+            _ => {
+                if requested == 0 && !f.detrimental {
+                    Some(caster)
+                } else {
+                    (requested != 0).then_some(requested)
+                }
+            }
+        }
+    }
+
+    /// Is `cand` a legal victim (detrimental) or beneficiary of `caster`'s spell? Clients and their pets
+    /// are one side, other NPCs the other; nobody hurts their own side.
+    fn spell_affects(&self, caster: u16, cand: u16, detrimental: bool) -> bool {
+        let side = |id: u16| -> Option<bool> {
+            // true = the players' side
+            if self.entity.clients.contains_key(&id) {
+                Some(true)
+            } else {
+                self.entity.npcs.get(&id).map(|n| n.pet.is_some())
+            }
+        };
+        let (Some(a), Some(b)) = (side(caster), side(cand)) else {
+            return false;
+        };
+        if detrimental { a != b } else { a == b }
+    }
+
+    /// The group (member client ids and their pets) of a client; just the caster when ungrouped.
+    fn spell_group(&self, caster: u16, pets: bool) -> Vec<u16> {
+        let owner = self.ultimate_owner(caster);
+        let name = self
+            .entity
+            .clients
+            .get(&owner)
+            .map(|c| eq_db_repos::latin1_decode(&c.name));
+        let mut ids = vec![owner];
+        if let Some(g) = name.and_then(|n| self.groups.get_group_by_client_name(&n)) {
+            ids = g
+                .members
+                .iter()
+                .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                .collect();
+            if !ids.contains(&owner) {
+                ids.push(owner);
+            }
+        }
+        if pets {
+            let pet_ids: Vec<u16> = ids.iter().filter_map(|&o| self.pet_of(o)).collect();
+            ids.extend(pet_ids);
+        }
+        ids
+    }
+
+    /// Everything a spell touches: the entities in `targets`, in the order `SpellOnTarget` runs.
+    /// `aim` is `spell_aim`'s answer.
+    pub(crate) fn spell_target_list(&self, caster: u16, aim: u16, spell: &SpellData) -> Vec<u16> {
+        use st::*;
+        let f = &spell.formula;
+        let action = cast_action(f.target_type, spell.range);
+        let (Some(cpos), Some(apos)) = (self.mob_pos(caster), self.mob_pos(aim)) else {
+            return vec![];
+        };
+        let detrimental = f.detrimental;
+        let mut out: Vec<u16> = match action {
+            CastAction::Single => {
+                if f.target_type == GROUP_CLIENT_AND_PET && aim != caster {
+                    // a single target unless it is in the caster's group
+                    let g = self.spell_group(caster, true);
+                    if g.contains(&aim) { vec![aim] } else { vec![] }
+                } else {
+                    vec![aim]
+                }
+            }
+            CastAction::Group => self
+                .spell_group(caster, f.target_type != GROUP_NO_PETS)
+                .into_iter()
+                .filter(|&m| {
+                    self.mob_pos(m).is_some_and(|p| {
+                        m == caster
+                            || spell.aoe_range <= 0.0
+                            || d2(cpos, p) <= spell.aoe_range * spell.aoe_range
+                    })
+                })
+                .collect(),
+            CastAction::HateList => {
+                let list: Vec<u16> = self
+                    .entity
+                    .npcs
+                    .get(&caster)
+                    .map(|n| n.combat.hate.ids().collect())
+                    .unwrap_or_default();
+                list.into_iter()
+                    .filter(|&t| {
+                        self.mob_pos(t).is_some_and(|p| {
+                            spell.aoe_range <= 0.0
+                                || d2(cpos, p) <= spell.aoe_range * spell.aoe_range
+                        })
+                    })
+                    .collect()
+            }
+            CastAction::AeCaster | CastAction::AeTarget => {
+                let (center, cp) = if action == CastAction::AeCaster {
+                    (caster, cpos)
+                } else {
+                    (aim, apos)
+                };
+                let r2 = spell.aoe_range * spell.aoe_range;
+                let min2 = spell.min_range * spell.min_range;
+                let mut v: Vec<(f32, u16)> = self
+                    .entity
+                    .clients
+                    .keys()
+                    .chain(self.entity.npcs.keys())
+                    .copied()
+                    .filter(|&m| !(m == center && detrimental && action == CastAction::AeCaster))
+                    .filter(|&m| self.pc_npc_ok(m, spell))
+                    .filter_map(|m| {
+                        let p = self.mob_pos(m)?;
+                        let d = d2(cp, p);
+                        let in_area = d <= r2 && d >= min2;
+                        let los = m == center
+                            || spell.npc_no_los
+                            || self
+                                .combat_body(center)
+                                .zip(self.combat_body(m))
+                                .is_some_and(|(a, b)| self.melee_los(a, b));
+                        (in_area && los).then_some((d, m))
+                    })
+                    .collect();
+                if action == CastAction::AeTarget
+                    && self.pc_npc_ok(aim, spell)
+                    && !v.iter().any(|(_, m)| *m == aim)
+                {
+                    v.push((0.0, aim));
+                }
+                v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                v.into_iter().map(|(_, m)| m).collect()
+            }
+            CastAction::Beam | CastAction::Cone => {
+                let ch = cpos[3];
+                let (len, width) = if action == CastAction::Beam {
+                    (spell.range, spell.aoe_range)
+                } else {
+                    (spell.aoe_range, spell.aoe_range / 2.0)
+                };
+                let _ = width;
+                self.entity
+                    .clients
+                    .keys()
+                    .chain(self.entity.npcs.keys())
+                    .copied()
+                    .filter(|&m| m != caster && self.pc_npc_ok(m, spell))
+                    .filter(|&m| {
+                        let Some(p) = self.mob_pos(m) else {
+                            return false;
+                        };
+                        let flat = ((p[0] - cpos[0]).powi(2) + (p[1] - cpos[1]).powi(2)).sqrt();
+                        if flat > len
+                            || flat < spell.min_range
+                            || (p[2] - cpos[2]).abs() > len / 2.0
+                        {
+                            return false;
+                        }
+                        let to = heading_between(cpos[0], cpos[1], p[0], p[1]);
+                        let delta = ((to - ch + 256.0).rem_euclid(512.0) - 256.0)
+                            * std::f32::consts::TAU
+                            / 512.0;
+                        let inside = if action == CastAction::Beam {
+                            // in front, and within half the beam width of the line
+                            delta.abs() < std::f32::consts::FRAC_PI_2
+                                && (flat * delta.sin()).abs() <= spell.aoe_range
+                        } else {
+                            // degrees relative to the caster's heading, wrapped like the C++
+                            let start = spell.cone_start as f32;
+                            let stop = spell.cone_stop as f32;
+                            let deg = delta.to_degrees().rem_euclid(360.0);
+                            let (s, e) = (start.rem_euclid(360.0), stop.rem_euclid(360.0));
+                            if s <= e {
+                                deg >= s && deg <= e
+                            } else {
+                                deg >= s || deg <= e
+                            }
+                        };
+                        inside
+                            && (spell.npc_no_los
+                                || self
+                                    .combat_body(caster)
+                                    .zip(self.combat_body(m))
+                                    .is_some_and(|(a, b)| self.melee_los(a, b)))
+                    })
+                    .collect()
+            }
+        };
+        // a single target cast keeps the caster as its own target (a self buff, a self damage spell)
+        out.retain(|&m| {
+            (action == CastAction::Single && m == caster)
+                || self.spell_affects(caster, m, detrimental)
+        });
+        if spell.ae_max_targets > 0 {
+            out.truncate(spell.ae_max_targets as usize);
+        }
+        out
+    }
+
+    /// pcnpc_only_flag: 1 = players only, 2 = NPCs only
+    fn pc_npc_ok(&self, id: u16, spell: &SpellData) -> bool {
+        match spell.pcnpc_only {
+            1 => self.entity.clients.contains_key(&id),
+            2 => !self.entity.clients.contains_key(&id),
+            _ => true,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn target_types_map_to_cast_actions() {
+        assert_eq!(cast_action(st::SELF, 0.0), CastAction::Single);
+        assert_eq!(cast_action(st::AE_CASTER, 0.0), CastAction::AeCaster);
+        assert_eq!(cast_action(st::AE_TARGET, 100.0), CastAction::AeTarget);
+        assert_eq!(cast_action(st::GROUP, 0.0), CastAction::Group);
+        assert_eq!(cast_action(st::HATE_LIST, 0.0), CastAction::HateList);
+        // an area spell with a range is cast on a target, without one around the caster
+        assert_eq!(cast_action(st::AREA_NPC_ONLY, 50.0), CastAction::AeTarget);
+        assert_eq!(cast_action(st::AREA_NPC_ONLY, 0.0), CastAction::AeCaster);
+        assert_eq!(
+            cast_action(st::AE_TARGET_HATE_LIST, 0.0),
+            CastAction::HateList
+        );
+        assert_eq!(cast_action(st::BEAM, 0.0), CastAction::Beam);
+        assert_eq!(cast_action(st::DIRECTIONAL, 0.0), CastAction::Cone);
+    }
+
+    use std::sync::Arc;
+
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::groups::Group;
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+    use eq_db_repos::tables::spells_new::SpellsNew;
+
+    fn spell(target_type: i32, detrimental: bool) -> SpellData {
+        let mut s = SpellData::from_row(SpellsNew::default(), 700);
+        s.formula.target_type = target_type;
+        s.formula.detrimental = detrimental;
+        s.range = 200.0;
+        s.aoe_range = 50.0;
+        s
+    }
+
+    fn world() -> Server {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s
+    }
+
+    fn client(s: &mut Server, name: &str, pos: [f32; 4]) -> u16 {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = name.as_bytes().to_vec();
+        c.position = pos;
+        s.entity.add_client(c)
+    }
+
+    fn npc(s: &mut Server, pos: [f32; 4]) -> u16 {
+        s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                max_hp: 50,
+                current_hp: 50,
+                level: 5,
+                ..Default::default()
+            }),
+            0,
+            pos,
+            None,
+        ))
+    }
+
+    #[test]
+    fn area_around_the_caster_hits_the_enemies_in_range_nearest_first_up_to_the_limit() {
+        let mut s = world();
+        let me = client(&mut s, "Caster", [0.0; 4]);
+        let (near, mid, far) = (
+            npc(&mut s, [10.0, 0.0, 0.0, 0.0]),
+            npc(&mut s, [30.0, 0.0, 0.0, 0.0]),
+            npc(&mut s, [100.0, 0.0, 0.0, 0.0]),
+        );
+        let mut sp = spell(st::AE_CASTER, true);
+        assert_eq!(s.spell_target_list(me, me, &sp), vec![near, mid]);
+        sp.ae_max_targets = 1;
+        assert_eq!(s.spell_target_list(me, me, &sp), vec![near]);
+        // an area spell centered on a target hits around it (and the target)
+        sp.ae_max_targets = 0;
+        sp.formula.target_type = st::AE_TARGET;
+        assert_eq!(s.spell_target_list(me, far, &sp), vec![far]);
+        assert_eq!(s.spell_target_list(me, mid, &sp), vec![mid, near]);
+        // players only: no NPC is hit
+        sp.pcnpc_only = 1;
+        assert!(s.spell_target_list(me, mid, &sp).is_empty());
+    }
+
+    #[test]
+    fn group_spells_reach_members_and_pets_and_only_the_caster_when_alone() {
+        let mut s = world();
+        let a = client(&mut s, "Ann", [0.0; 4]);
+        let b = client(&mut s, "Bob", [10.0, 0.0, 0.0, 0.0]);
+        let far = client(&mut s, "Far", [400.0, 0.0, 0.0, 0.0]);
+        let sp = spell(st::GROUP, false);
+        assert_eq!(s.spell_target_list(a, a, &sp), vec![a]);
+        let mut g = Group::new(1, "Ann".into());
+        g.add_member("Ann".into(), 1, false);
+        g.add_member("Bob".into(), 2, false);
+        g.add_member("Far".into(), 3, false);
+        s.groups.groups.insert(1, g);
+        let got = s.spell_target_list(a, a, &sp);
+        assert!(
+            got.contains(&a) && got.contains(&b) && !got.contains(&far),
+            "{got:?}"
+        );
+        // a pet of a member comes along
+        let mut pet = Npc::new(
+            Arc::new(NpcType {
+                max_hp: 9,
+                current_hp: 9,
+                ..Default::default()
+            }),
+            0,
+            [5.0, 0.0, 0.0, 0.0],
+            None,
+        );
+        pet.pet = Some(crate::pets::PetState::new(b, b"Bob".to_vec(), 0, 1, 0));
+        let pid = s.add_npc(pet);
+        assert!(s.spell_target_list(a, a, &sp).contains(&pid));
+        let mut no_pets = sp.clone();
+        no_pets.formula.target_type = st::GROUP_NO_PETS;
+        assert!(!s.spell_target_list(a, a, &no_pets).contains(&pid));
+        // a heal never reaches a hostile NPC
+        let foe = npc(&mut s, [3.0, 0.0, 0.0, 0.0]);
+        assert!(!s.spell_target_list(a, a, &sp).contains(&foe));
+    }
+
+    #[test]
+    fn an_npc_hate_list_spell_hits_whoever_hates_it_in_range() {
+        let mut s = world();
+        let p1 = client(&mut s, "One", [10.0, 0.0, 0.0, 0.0]);
+        let p2 = client(&mut s, "Two", [20.0, 0.0, 0.0, 0.0]);
+        let _bystander = client(&mut s, "Three", [15.0, 0.0, 0.0, 0.0]);
+        let n = npc(&mut s, [0.0; 4]);
+        s.entity.npcs.get_mut(&n).unwrap().combat.hate.add(p1, 5, 0);
+        s.entity.npcs.get_mut(&n).unwrap().combat.hate.add(p2, 5, 0);
+        let mut sp = spell(st::HATE_LIST, true);
+        sp.aoe_range = 0.0;
+        let mut got = s.spell_target_list(n, n, &sp);
+        got.sort();
+        assert_eq!(got, vec![p1, p2]);
+    }
+
+    #[test]
+    fn cones_and_beams_cover_the_front_of_the_caster_only() {
+        let mut s = world();
+        let me = client(&mut s, "Caster", [0.0; 4]);
+        let a = npc(&mut s, [0.0, 20.0, 0.0, 0.0]);
+        let b = npc(&mut s, [0.0, -20.0, 0.0, 0.0]);
+        let mut cone = spell(st::DIRECTIONAL, true);
+        cone.cone_start = -60;
+        cone.cone_stop = 60;
+        let front = s.spell_target_list(me, me, &cone);
+        assert_eq!(front.len(), 1, "one of the two is in front: {front:?}");
+        let mut beam = spell(st::BEAM, true);
+        beam.range = 100.0;
+        beam.aoe_range = 10.0;
+        let line = s.spell_target_list(me, me, &beam);
+        assert_eq!(line, front);
+        let _ = (a, b);
+        // turned around, the other one is hit
+        s.entity.clients.get_mut(&me).unwrap().position[3] = 256.0;
+        let other = s.spell_target_list(me, me, &beam);
+        assert_eq!(other.len(), 1);
+        assert_ne!(other, front);
+        // out of reach: nothing
+        beam.range = 5.0;
+        assert!(s.spell_target_list(me, me, &beam).is_empty());
+    }
+}

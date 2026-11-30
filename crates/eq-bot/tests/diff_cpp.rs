@@ -201,7 +201,7 @@ fn masks() -> Vec<Mask> {
 
 /// RoF2 item headers start with the serial as 16 ASCII digits and hold the instance id (the same
 /// number) 44 bytes in: blank both.
-fn blank_item_serials(b: &mut Vec<u8>) {
+fn blank_item_serials(b: &mut [u8]) {
     let mut i = 0;
     while i + 48 <= b.len() {
         if b[i..i + 16].iter().all(u8::is_ascii_digit) && b[i + 16] == 0 {
@@ -216,6 +216,28 @@ fn blank_item_serials(b: &mut Vec<u8>) {
 
 /// Opcodes compared as sets: the order the zone walks its spawns in is not defined.
 const UNORDERED: &[&str] = &["OP_ZoneEntry", "OP_WearChange", "OP_GroundSpawn"];
+
+/// Packets of the fight and its aftermath, which depend on the damage rolls.
+const COMBAT_OPS: &[&str] = &[
+    "OP_Damage",
+    "OP_Animation",
+    "OP_MobHealth",
+    "OP_Death",
+    "OP_ExpUpdate",
+    "OP_Consider",
+    "OP_AutoAttack",
+    "OP_AutoAttack2",
+    "OP_TargetMouse",
+    "OP_TargetCommand",
+    "OP_HPUpdate",
+    "OP_MoveItem",
+    "OP_DeleteSpawn",
+    "OP_FormattedMessage",
+    "OP_SimpleMessage",
+    "OP_SpawnAppearance",
+    "OP_BecomeCorpse",
+    "OP_ItemPacket",
+];
 
 /// Zone packets that depend on timing (NPC movement) and are not compared.
 fn timing_only(e: &diff::Entry) -> bool {
@@ -357,11 +379,17 @@ async fn pick_spec(c: &mut mysql_async::Conn) -> (CharSpec, String) {
     )
 }
 
-/// The scenario: log in, create the character, zone in, wait for NPCs, say, move, camp.
-async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<String>) {
+/// What the optional steps did on one stack (None = ok).
+type Steps = Vec<(&'static str, Option<String>)>;
+
+/// The scenario: log in, create the character, zone in, wait for NPCs, say, move, then (soft steps,
+/// recorded and not fatal) pick the first inventory item up and put it back, fight the nearest weak
+/// NPC to its death, and camp.
+async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<String>, Steps) {
     let cap = Capture::default();
     cfg.capture = Some(cap.clone());
     cfg.timeout = Duration::from_secs(30);
+    let mut steps: Steps = vec![];
     let err = async {
         let mut bot = Bot::connect(cfg)
             .await
@@ -389,6 +417,56 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
             .await
             .map_err(|e| format!("move: {e}"))?;
         tokio::time::sleep(Duration::from_millis(300)).await;
+
+        // inventory: the first item to the cursor and back
+        let first = bot.with_model(|m| m.inventory.and_then(|i| i.1));
+        steps.push((
+            "inventory",
+            match first {
+                Some((t, slot)) => {
+                    let (t, slot) = (t as i16, slot as i16);
+                    bot.move_item((t, slot), (0, 33), 1);
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    bot.move_item((0, 33), (t, slot), 1);
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    None
+                }
+                None => Some("no inventory item seen".to_string()),
+            },
+        ));
+
+        // combat: the nearest NPC of level <= 3
+        let r = async {
+            let (id, nx, ny, nz) = bot
+                .with_model(|m| {
+                    let me = m.me.clone();
+                    m.spawns
+                        .values()
+                        .filter(|s| s.info.is_npc && s.info.level <= 3)
+                        .min_by(|a, b| {
+                            let d = |s: &eq_bot::model::Spawn| {
+                                (s.info.x - me.x).powi(2) + (s.info.y - me.y).powi(2)
+                            };
+                            d(a).total_cmp(&d(b))
+                        })
+                        .map(|s| (s.info.id as u16, s.info.x, s.info.y, s.info.z))
+                })
+                .ok_or("no NPC of level <= 3")?;
+            bot.move_to_and_wait(nx + 2.0, ny, nz, Duration::from_secs(40))
+                .await
+                .map_err(|e| format!("walk to the NPC: {e}"))?;
+            bot.target_id(id);
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            bot.auto_attack(true);
+            bot.wait_until(|m| !m.spawns.contains_key(&id), Duration::from_secs(60))
+                .await
+                .map_err(|e| format!("the NPC did not die: {e}"))?;
+            bot.auto_attack(false);
+            Ok::<(), String>(())
+        }
+        .await;
+        steps.push(("combat", r.err()));
+        tokio::time::sleep(Duration::from_secs(1)).await;
         bot.camp(Duration::from_millis(300))
             .await
             .map_err(|e| format!("camp: {e}"))?;
@@ -398,7 +476,7 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
     .await
     .err();
     let v = cap.lock().unwrap().clone();
-    (v, err)
+    (v, err, steps)
 }
 
 /// `SELECT *` of each dumped table as text, `<db>.<prefix><table>`.
@@ -610,11 +688,17 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     )
     .join("utils/patches");
     let cpp = start_cpp(Path::new(&bin), &tmp, &c, &scratch, &patches);
-    let (cpp_cap, cpp_err) = run_bot(cpp.cfg.clone(), &spec).await;
+    let (cpp_cap, cpp_err, cpp_steps) = run_bot(cpp.cfg.clone(), &spec).await;
     eprintln!("C++: {} packets, error {cpp_err:?}", cpp_cap.len());
     let cpp_rows = dump(&sp, &scratch, "").await;
     if std::env::var("EQBOT_DEBUG_SKILLS").is_ok() {
-        eprintln!("cpp skills {:?}", cpp_rows["character_skills"].iter().map(|r| format!("{}={}", r["skill_id"], r["value"])).collect::<Vec<_>>());
+        eprintln!(
+            "cpp skills {:?}",
+            cpp_rows["character_skills"]
+                .iter()
+                .map(|r| format!("{}={}", r["skill_id"], r["value"]))
+                .collect::<Vec<_>>()
+        );
     }
     drop(cpp);
 
@@ -851,11 +935,17 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     tokio::time::sleep(Duration::from_millis(500)).await;
     let mut rcfg = Config::new(world_udp);
     rcfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
-    let (rust_cap, rust_err) = run_bot(rcfg, &spec).await;
+    let (rust_cap, rust_err, rust_steps) = run_bot(rcfg, &spec).await;
     eprintln!("Rust: {} packets, error {rust_err:?}", rust_cap.len());
     let rust_rows = dump(&sp, &scratch, &prefix).await;
     if std::env::var("EQBOT_DEBUG_SKILLS").is_ok() {
-        eprintln!("rust skills {:?}", rust_rows["character_skills"].iter().map(|r| format!("{}={}", r["skill_id"], r["value"])).collect::<Vec<_>>());
+        eprintln!(
+            "rust skills {:?}",
+            rust_rows["character_skills"]
+                .iter()
+                .map(|r| format!("{}={}", r["skill_id"], r["value"]))
+                .collect::<Vec<_>>()
+        );
     }
     world_task.abort();
     zone_task.abort();
@@ -867,6 +957,20 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     ta.retain(|e| !timing_only(e));
     tb.retain(|e| !timing_only(e));
     let spawns = diff::compare_spawns(&ta, &tb);
+    // fight packets depend on the damage rolls: counted, not compared byte for byte
+    let mut counts: std::collections::BTreeMap<String, [usize; 2]> = Default::default();
+    for (i, t) in [&ta, &tb].into_iter().enumerate() {
+        for e in t.iter().filter(|e| COMBAT_OPS.contains(&e.op.as_str())) {
+            counts.entry(e.op.clone()).or_default()[i] += 1;
+        }
+    }
+    let combat_counts: serde_json::Value = counts
+        .iter()
+        .map(|(k, v)| (k.clone(), serde_json::json!({"cpp": v[0], "rust": v[1]})))
+        .collect::<serde_json::Map<_, _>>()
+        .into();
+    ta.retain(|e| !COMBAT_OPS.contains(&e.op.as_str()));
+    tb.retain(|e| !COMBAT_OPS.contains(&e.op.as_str()));
     ta.retain(|e| e.op != "OP_ZoneEntry" || e.sent);
     tb.retain(|e| e.op != "OP_ZoneEntry" || e.sent);
     // the first OP_ZoneEntry is our own spawn: compare it as a normal packet
@@ -881,10 +985,15 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
             let n = od.unexplained[0].0;
             let (link, op) = (
                 k.split(' ').next().unwrap(),
-                k.rsplit(' ').next().unwrap().replace(|c: char| !c.is_ascii_alphanumeric(), "_"),
+                k.rsplit(' ')
+                    .next()
+                    .unwrap()
+                    .replace(|c: char| !c.is_ascii_alphanumeric(), "_"),
             );
             for (side, t) in [("cpp", &ta), ("rust", &tb)] {
-                let want = |e: &&diff::Entry| format!("{} {} {}", e.link, if e.sent { ">" } else { "<" }, e.op) == *k;
+                let want = |e: &&diff::Entry| {
+                    format!("{} {} {}", e.link, if e.sent { ">" } else { "<" }, e.op) == *k
+                };
                 if let Some(e) = t.iter().filter(want).nth(n) {
                     std::fs::write(format!("{d}/{link}_{op}_{n}_{side}.bin"), &e.body).unwrap();
                 }
@@ -894,6 +1003,8 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     let rows = diff::compare_rows(&cpp_rows, &rust_rows, VOLATILE_COLS);
     let out = serde_json::json!({
         "scenario_errors": {"cpp": cpp_err, "rust": rust_err},
+        "steps": {"cpp": cpp_steps, "rust": rust_steps},
+        "combat_packets": combat_counts,
         "packets": report.to_json(),
         "spawns": {"same": spawns.same, "rng_pick": spawns.rng_pick, "only_cpp": spawns.only_cpp,
                    "only_rust": spawns.only_rust, "unexplained": spawns.unexplained},

@@ -18,8 +18,8 @@ use eq_db_repos::tables::character_material::CharacterMaterial;
 use eq_db_repos::tables::character_memmed_spells::CharacterMemmedSpells;
 use eq_db_repos::tables::character_potionbelt::CharacterPotionbelt;
 use eq_db_repos::tables::character_skills::CharacterSkills;
-use eq_db_repos::tables::character_tribute::CharacterTribute;
 use eq_db_repos::tables::character_spells::CharacterSpells;
+use eq_db_repos::tables::character_tribute::CharacterTribute;
 use eq_db_repos::tables::zone_flags::ZoneFlags;
 use eq_db_repos::{latin1_encode, now};
 
@@ -515,15 +515,14 @@ impl Db {
             tribute: u32::MAX,
             tier: 0,
         }; 5];
-        let mut ti = 0;
-        for e in tributes.iter().filter(|e| e.tribute != u32::MAX) {
-            if let Some(t) = trib.get_mut(ti) {
-                *t = crate::structs::emu::Tribute_Struct {
-                    tribute: e.tribute,
-                    tier: e.tier as u32,
-                };
-            }
-            ti += 1;
+        for (slot, e) in trib
+            .iter_mut()
+            .zip(tributes.iter().filter(|e| e.tribute != u32::MAX))
+        {
+            *slot = crate::structs::emu::Tribute_Struct {
+                tribute: e.tribute,
+                tier: e.tier as u32,
+            };
         }
         pp.tributes = trib;
         let mut book_ids = [u32::MAX; SPELLBOOK_SIZE];

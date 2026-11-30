@@ -36,31 +36,63 @@ spawn (entity) ids, the profile checksum. `OP_ZoneEntry`, `OP_WearChange` and `O
 NPC movement (`OP_ClientUpdate` from the server) is timing driven and not compared. DB columns: ids, timestamps,
 `guid`, `first_login`, `time_creation`, `e_last_invsnapshot` (`VOLATILE_COLS`).
 
-## Result (2026-11-30, first run): not zero. The unexplained differences are real
+## Result (2026-11-30, after the triage)
 
-Both scenarios complete. 46 of 67 (link, direction, opcode) groups are identical; login and world match
-completely after the masks (all 9 login packets and the whole character create / enter world exchange).
+Both stacks complete the scenario, including the combat step (the bot walks to the nearest NPC of level 3 or lower,
+auto-attacks and the NPC dies on both) and the inventory step (the first item to the cursor and back, `OP_MoveItem`).
+Packets of the fight are counted per opcode (`combat_packets` in the report), not compared byte for byte.
 
-Rust zone does not send (the C++ does) in this scenario: `OP_AltCurrency`, `OP_BuffCreate`, `OP_ChangeSize`,
-`OP_CompletedTasks`, `OP_DzCompass`, `OP_DzExpeditionLockoutTimers`, `OP_ExpUpdate`, `OP_GroundSpawn` (10),
-`OP_GuildMOTD`, `OP_HPUpdate`, `OP_SendFindableNPCs` (93), `OP_ShopParcelIcon`, `OP_SpawnDoor`, `OP_TributeTimer`,
-`OP_TributeUpdate`, `OP_WearChange` (9), 3 of the 4 `OP_SpawnAppearance`.
+Login and world: identical after the masks. Spawns (`OP_ZoneEntry`, now compared by spawn point and NPC, not by
+order): 168 identical, 4 spawn points where the spawn group picked another NPC (RNG), 1 spawn point only the C++ has (a
+spawn chance below 100). Unexplained: the player's own spawn and one NPC level roll (the level is random between the
+NPC's min and max level, so that one is RNG too).
 
-Same opcode, different body:
-- `OP_SendZonepoints`: the zone points come in a different order (C++'s query has no ORDER BY, Rust sorts by `number`).
-- `OP_PlayerProfile`: runs of 4 byte values from offset 5020 (stride 4); to triage (likely the spellbook or memorized-spell
-  fill value, 0xFFFFFFFF vs 0).
-- `OP_CharInventory`: item serial numbers (the same cause as the one-off `inventory.guid` values; masked in the DB rows).
-- `OP_ZoneEntry` (174 each): 74 differ. The NPC sets are not the same, because spawn groups pick their NPC at
-  random; a field by field comparison keyed on the spawn point is future work.
-- DB: `character_data.cur_hp` is 37 in C++ and 1000 in Rust right after creation (the Rust create path stores a
-  placeholder; the C++ zone recomputes on first load).
+### Fixed in this triage (rust-zone ports that did not match the C++)
+- **`OP_PlayerProfile` InnateSkills** (the 255 vs 0 runs from offset 5020): the Client constructor sets every slot to
+  `InnateDisabled` (255) and `Client::InitInnates` enables the racial and class ones. New `crates/zone/src/innates.rs`
+  (with tests pinned to the C++ switch), called where the C++ calls it in zone entry.
+- **`OP_PlayerProfile` tributes**: `LoadCharacterTribute` sets every slot to `TRIBUTE_NONE` (0xFFFFFFFF) and fills the
+  saved ones; the zone left zeros.
+- **`OP_PlayerProfile` expansions**: `ReloadExpansionProfileSetting` (client mask 0x7FFFF for RoF2, or the
+  `World:ExpansionSettings` rule); the zone sent 0.
+- **Empty buff slots** were 0xFFFFFFFE; upstream `SPELLBOOK_UNKNOWN` is 0xFFFFFFFF (the same fix landed on main in 6451546;
+  this branch dropped its copy).
+- Timestamps in the profile (birthday, last login) are masked, as are item serial numbers in `OP_CharInventory`.
+- `character_data.cur_hp` 37 vs 1000 is **not a world bug**: rust-world stores 1000 at creation exactly like
+  `world/client.cpp:1776`. The C++ zone then runs `SetHP(m_pp.cur_hp)`, which clamps to the computed max HP; the Rust zone
+  has no max HP calculation yet (stats, see below) and saves 1000 back.
 
-Fixed during the work (so they are not findings): the Rust test world now boots like the binary (rules and variables
-from the database): that removed the `OP_ExpansionInfo` and `OP_MOTD` differences. The earlier `OP_SendCharInfo`
-`Tutorial` difference disappeared with the same change.
+### Not ported yet (differences that are the missing feature, not a bug in what exists)
+- Max HP / mana / endurance and their regen: `character_data.cur_hp` (34 vs 998 after the fight), `endurance`, `RestTimer`;
+  packets `OP_HPUpdate`, `OP_ManaChange`, `OP_ManaUpdate`, `OP_EnduranceUpdate`, `OP_RestState`.
+- Equipment materials in spawns: the own spawn's primary-hand material and tint use byte differ (bytes 163 and 308 of the
+  spawn) and `OP_WearChange` (9) is not sent; the same feature.
+- World objects and doors: `OP_GroundSpawn` (10), `OP_SpawnDoor`, `OP_MoveDoor`.
+- `OP_SendFindableNPCs` (93), `OP_AggroMeterTargetInfo`/`OP_AggroMeterUpdate`, `OP_TargetBuffs`, `OP_TargetHoTT`,
+  `OP_XTargetResponse` (3 vs 1), `OP_PlayerStateAdd`, `OP_MobRename`.
+- Zone-in extras: `OP_AltCurrency`, `OP_BuffCreate`, `OP_ChangeSize`, `OP_CompletedTasks`, `OP_DzCompass`,
+  `OP_DzExpeditionLockoutTimers`, `OP_GuildMOTD`, `OP_ShopParcelIcon`, `OP_TributeTimer`, `OP_TributeUpdate`.
+- The combat aftermath that follows from the above: `OP_SimpleMessage` (a message the C++ sends after the kill), a second
+  `OP_DeleteSpawn`, a second `OP_ExpUpdate`, three more `OP_SpawnAppearance`.
+
+### Bugs still open (fix in zone/world)
+- `OP_SendZonepoints` order: fixed on main in 6451546 (zone points in reverse load order like upstream); the latest run, on
+  a tree that has it, shows no difference.
+- Nothing else is classified as a port bug at the moment; the `OP_MobRename` body differs (not triaged: it is an NPC name
+  string, likely the numbered name suffix).
+
+## Harness notes
+
+- The Rust test world now boots like the binary (`rust_world::boot`), the Rust copy of the database includes
+  `npc_types_tint`, and the seeding skips other workers' `zz_*` tables in the source database.
+- Spawn comparison is `diff::compare_spawns`; masks have a `custom` blanking function (item serials).
+- `EQBOT_DIFF_DUMP=<dir>` writes the first differing packet of every opcode, both sides, as `.bin`.
+- The C++ zone is only started after it registered with world (`Auto zone port configuration` in world's log); before that
+  world answers `OP_ZoneUnavail`.
 
 ## Next
 
-Triage the remaining diffs into Rust bugs (fix in the zone/world workers) and masked RNG; add the combat and inventory
-scenarios (WP-BOT4) by adding steps to `run_bot`; make the zone point and NPC comparisons structural.
+Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded from `std::random_device`, so a second small
+test-only patch like the UDP port one is needed; the Rust `random.rs` already is a port: with both seeded, level, spawn
+chance, damage and spawn picks become comparable), then drop the RNG masks. Add spells,
+trade and merchant steps (WP-BOT4) as those subsystems land.

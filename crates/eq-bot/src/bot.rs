@@ -424,6 +424,18 @@ impl Bot {
         let id = self.with_model(|m| m.spawn_by_name(name).map(|s| s.info.id as u16));
         id.map(|id| self.target_id(id)).is_some()
     }
+    /// OP_MoveItem between two (inventory type, slot) positions of the RoF2 numbering (main
+    /// inventory is type 0, the cursor is slot 33); sub and augment index are -1 (none).
+    pub fn move_item(&self, from: (i16, i16), to: (i16, i16), count: u32) {
+        let mut b = Vec::with_capacity(28);
+        for (t, sl) in [from, to] {
+            for v in [t, 0, sl, -1, -1, 0] {
+                b.extend(v.to_le_bytes());
+            }
+        }
+        b.extend(count.to_le_bytes());
+        self.send_raw(ops::OP_MoveItem, b);
+    }
     pub fn auto_attack(&self, on: bool) {
         self.cmd(Cmd::Attack(on));
     }

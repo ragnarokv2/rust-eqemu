@@ -1107,8 +1107,10 @@ A headless RoF2 bot SDK (`Bot::connect(cfg).login(..).enter_world(..)`, events, 
   `login_*` tables; unset (the default) it uses the real tables as before.
 - WP-BOT3 differential harness (`crates/eq-bot/DIFF.md`, `tests/diff_cpp.rs`, needs `EQBOT_CPP_BIN`): the same scenario against vanilla
   1d9cb5c C++ world/zone/loginserver (built in scratch-upstream-build, test-only world UDP port patch) and the Rust servers; packets
-  per opcode and DB rows diffed with masks. First run: login and world identical; the zone differs (16 opcodes Rust does not send yet,
-  zone point order, profile fill value, `cur_hp` after create); the list is in DIFF.md.
+  per opcode and DB rows diffed with masks, spawns compared by spawn point, plus inventory (move an item) and combat (kill an NPC) steps.
+  After the triage: login, world, profile and inventory packets identical; spawns 168 identical / 4 RNG picks; remaining diffs are
+  features not ported yet (max HP/mana/endurance, equipment materials, doors and objects, findable NPCs, zone-in extras), listed in DIFF.md.
+  Triage fixed three rust-zone profile bugs (InnateSkills, tributes, expansions: `innates.rs`).
 - Not live-tested against a real client.
 
 ### shared crates

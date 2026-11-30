@@ -48,7 +48,7 @@ pub struct Mask {
     /// `from` counts from the end of the body's leading NUL terminated name (spawn packets)
     pub after_name: bool,
     /// instead of a byte range: a function that blanks what may differ (item serial numbers...)
-    pub custom: Option<fn(&mut Vec<u8>)>,
+    pub custom: Option<fn(&mut [u8])>,
     pub why: &'static str,
 }
 
@@ -218,7 +218,8 @@ fn spawn_norm(body: &[u8]) -> Vec<u8> {
 }
 
 /// Compare OP_ZoneEntry / OP_NewSpawn bodies keyed by position (rounded to a unit) and NPC name.
-type SpawnGroups<'a> = std::collections::BTreeMap<(i32, i32, i32), Vec<(crate::wire::SpawnInfo, &'a Entry)>>;
+type SpawnGroups<'a> =
+    std::collections::BTreeMap<(i32, i32, i32), Vec<(crate::wire::SpawnInfo, &'a Entry)>>;
 
 fn group_spawns(v: &[Entry]) -> SpawnGroups<'_> {
     let mut m = SpawnGroups::new();
@@ -271,11 +272,20 @@ pub fn compare_spawns(cpp: &[Entry], rust: &[Entry]) -> SpawnReport {
                             j += 1;
                         }
                         let hx = |b: &[u8]| -> String {
-                            b.iter().skip(off).take(4).map(|v| format!("{v:02x}")).collect()
+                            b.iter()
+                                .skip(off)
+                                .take(4)
+                                .map(|v| format!("{v:02x}"))
+                                .collect()
                         };
                         runs.push(format!("cpp {} rust {}", hx(&x), hx(&y)));
-                        r.unexplained
-                            .push((sa.name.clone(), off, x.len(), y.len(), runs.join(",")));
+                        r.unexplained.push((
+                            sa.name.clone(),
+                            off,
+                            x.len(),
+                            y.len(),
+                            runs.join(","),
+                        ));
                     }
                 }
                 None => rest.push(sa),

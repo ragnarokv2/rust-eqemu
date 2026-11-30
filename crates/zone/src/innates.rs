@@ -26,12 +26,16 @@ pub fn init_innates(innate: &mut [u32; 25], race: u16, class_: u8) {
     on(OPEN);
     if race >= 330 {
         // Froglok2 or later: Skeleton2 and Froglok2 get ultravision, the rest infravision
-        on(if race == 367 || race == 330 { ULTRA_VISION } else { INFRAVISION });
+        on(if race == 367 || race == 330 {
+            ULTRA_VISION
+        } else {
+            INFRAVISION
+        });
     }
     match race {
-        2 | 90 => on(SLAM),            // Barbarian, HalasCitizen
-        3 | 78 => on(LORE),            // Erudite, EruditeCitizen
-        4 | 112 => on(INFRAVISION),    // WoodElf, Fayguard
+        2 | 90 => on(SLAM),         // Barbarian, HalasCitizen
+        3 | 78 => on(LORE),         // Erudite, EruditeCitizen
+        4 | 112 => on(INFRAVISION), // WoodElf, Fayguard
         12 | 5 | 106 => {
             // Gnome, HighElf, Felguard
             on(INFRAVISION);
@@ -43,7 +47,7 @@ pub fn init_innates(innate: &mut [u32; 25], race: u16, class_: u8) {
             on(SLAM);
             on(INFRAVISION);
         }
-        8 | 94 => on(INFRAVISION),     // Dwarf, KaladimCitizen
+        8 | 94 => on(INFRAVISION), // Dwarf, KaladimCitizen
         10 | 93 => {
             // Ogre, OggokCitizen
             on(INFRAVISION);
@@ -51,13 +55,13 @@ pub fn init_innates(innate: &mut [u32; 25], race: u16, class_: u8) {
             on(NO_BASH);
             on(BASH_DOOR);
         }
-        11 | 81 => on(INFRAVISION),    // Halfling, RivervaleCitizen
+        11 | 81 => on(INFRAVISION), // Halfling, RivervaleCitizen
         128 => {
             // Iksar
             on(REGEN);
             on(INFRAVISION);
         }
-        130 => on(INFRAVISION),        // VahShir
+        130 => on(INFRAVISION), // VahShir
         // DarkElf, NeriakCitizen, ElfVampire, FroglokGhoul, Ghost, Ghoul, Skeleton, Vampire, Wisp,
         // Zombie, Spectre, DwarfGhost, EruditeGhost, DragonSkeleton, Innoruuk
         6 | 77 | 98 | 27 | 32 | 33 | 60 | 65 | 69 | 70 | 85 | 117 | 118 | 122 | 123 => {
@@ -107,7 +111,10 @@ mod tests {
         assert_eq!(on, vec![INFRAVISION, REGEN, SLAM, INSPECT, OPEN]);
         init_innates(&mut p, 128, 7);
         let on: Vec<usize> = (0..25).filter(|&i| p[i] == INNATE_ENABLED).collect();
-        assert_eq!(on, vec![AWARENESS, SURPRISE, INFRAVISION, REGEN, INSPECT, OPEN]);
+        assert_eq!(
+            on,
+            vec![AWARENESS, INFRAVISION, REGEN, SURPRISE, INSPECT, OPEN]
+        );
     }
 
     #[test]

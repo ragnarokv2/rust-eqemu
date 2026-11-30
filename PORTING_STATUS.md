@@ -110,7 +110,8 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   (`eqdb-gen --from-headers`), with the C++ generator's type rules and full method set
   (FindOne, GetWhere, InsertOne/Many, UpdateOne, DeleteOne/Where, Count, ReplaceOne/Many, ...).
   Regenerate from the workspace root: `cargo run -p eqdb-gen -- --from-headers <EQEmu tree>`.
-  `tests/cpp_parity.rs` checks every table against its header (`EQEMU_CPP_DIR` = that tree).
+  `tests/cpp_parity.rs` checks every table against its header (`EQEMU_CPP_DIR` = that tree), except
+  `tool_game_objects` (hand-written legacy header, skipped by the test).
 - `eqdb-gen` still reads information_schema when given no `--from-headers`; `--extern` writes the
   modules with `eq_db_repos::` paths, for a crate of extra tables (a fork's) that implements the
   public `Entity` and uses `Repo<T>`.
@@ -122,7 +123,8 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   act on the whole ruleset); InsertOne returns 0 for tables without auto-increment; insert id cut to
   32 bits; `decimal` is f32; datetime as UNIX time (NULL = -1).
 - The header is the spec. A database at an older schema lacks columns the upstream tables read
-  (before 9326-9328: `character_stats_record.heal_amount`, `character_parcels{,_containers}.evolve_amount`),
+  (before 9326-9328: `character_stats_record.heal_amount`, `character_parcels{,_containers}.evolve_amount`;
+  `spell_buckets` is older still),
   and repo calls on those tables fail there. `tests/live.rs` tests such tables, and tables the
   database lacks (bots, mercs), on a scratch table made from the entity's columns.
 - Hand-edited upstream headers, followed as written: `tool_game_objects` (plain `int` fields:
@@ -136,6 +138,8 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   decimals; zero bytes and blobs stored exactly (the C++ writes `x00` and does not escape blobs);
   `bit`, `set`, unsigned `double` mappings untested (not in the schema).
 - `bugs` and `login_server_admins` cannot be inserted with default values (the C++ fails the same way).
+- Header-parity exception: `bugs.date` NewEntity is `e.date = 0` (a null `std::string`, undefined in C++); the
+  Rust default is the empty string, and a NULL column reads as an empty string.
 - The existing ports (loginserver, ucs, queryserv, tools) still use their own hand-written SQL; switching
   them to this layer is not done.
 
@@ -748,7 +752,7 @@ Ported from upstream EQEmu 1d9cb5c:
   are reused between queries like the C++, so query order matters as it does there.
   Upstream used the EQEmu fork of recastnavigation (submodule, 710dabe) until c84df0d moved it to
   vcpkg 1.6.0. Against the fork, 1.6.0 rounds off-mesh-edge link bounds (`roundf`; 37 FindPath
-  vectors changed), takes the random point's height from closestPointOnPoly, and refuses a tile
+  vectors changed: 32 FindPath + 5 FindRoute across 9 zones), takes the random point's height from closestPointOnPoly, and refuses a tile
   with more polys than maxPolys with a status. The fork's ref checks in the findPath neighbour
   loops (1.6.0: `getTileAndPolyByRefUnsafe`) stay, as a crash guard; valid refs behave the same.
 - Not ported: USE_MAP_MMFS (`.mmf` cache, off by default, no files exist); `#path` debug commands
@@ -772,7 +776,9 @@ Ported from upstream EQEmu 1d9cb5c:
   nodes). This relies on the same `cosf`/`sinf`/`atan2f` as the MSVC build (Rust calls the same
   UCRT functions on Windows); on another libm, V2 placeable rotation and water box matrices could
   differ in the last bit. Not checked: the oracle runs on Windows only.
-- Kept C++ behaviour: FindBestZ changes the caller's `start.z`; FindClosestZ etc. return the
+- Kept C++ behaviour: a navmesh tile Detour 1.6.0 refuses (more polys than the ref's poly bits hold, bad magic,
+  occupied slot) is skipped by the loader, leaving a partial mesh; the Rust returns the same status and logs
+  the dropped tile to stderr. FindBestZ changes the caller's `start.z`; FindClosestZ etc. return the
   C++ values on misses; LineIntersectsZoneNoZLeaps re-tests the whole line (done once here, same
   answer); FindRoute never clears `stuck`; FindPath passes AREA|ALL crossings (AREA wins);
   the waypoint route reads

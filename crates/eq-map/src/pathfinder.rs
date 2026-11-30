@@ -206,7 +206,12 @@ pub fn navmesh_from_bytes(file: &[u8]) -> Result<NavMesh, Error> {
         }
         let tile = b.bytes(size as usize)?;
         // like the C++, a tile Detour refuses (bad magic, occupied slot...) is skipped
-        let _ = nav.add_tile(tile, tile_ref)?;
+        let status = nav.add_tile(tile, tile_ref)?;
+        if status_failed(status) {
+            eprintln!(
+                "eq-map: navmesh tile ref {tile_ref} dropped (Detour status {status:#x}); the mesh is partial"
+            );
+        }
     }
     Ok(nav)
 }

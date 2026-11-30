@@ -294,10 +294,12 @@ fn quoted(block: &str) -> Vec<String> {
 /// the information_schema rules below produce the code: the type from the C++ type and its
 /// row-read and insert forms, the default from NewEntity, the key from PrimaryKey(),
 /// auto_increment = left out of UpdateOne. Also each SQL name, from Columns().
-/// `None` when the header is missing.
-fn header_columns(tree: &str, table: &str) -> Option<(Vec<Column>, Vec<String>)> {
+/// `Err` when the header cannot be read.
+fn header_columns(tree: &str, table: &str) -> Result<(Vec<Column>, Vec<String>), String> {
     let path = format!("{tree}/common/repositories/base/base_{table}_repository.h");
-    let h = std::fs::read_to_string(&path).ok()?.replace("\r\n", "\n");
+    let h = std::fs::read_to_string(&path)
+        .map_err(|e| format!("{path}: {e}"))?
+        .replace("\r\n", "\n");
     let pk = between(&h, "PrimaryKey()\n\t{\n\t\treturn std::string(\"", "\"");
     let names = quoted(between(&h, "Columns()\n\t{\n\t\treturn {", "};"));
     let types: Vec<&str> = between(&h, "\tstruct ", "\n\t};")
@@ -353,7 +355,7 @@ fn header_columns(tree: &str, table: &str) -> Option<(Vec<Column>, Vec<String>)>
         .zip(&types)
         .any(|(n, t)| n.trim_matches('`') == pk && *t == "std::string")
     {
-        return Some((Vec::new(), Vec::new())); // no integer key: skipped as in the C++
+        return Ok((Vec::new(), Vec::new())); // no integer key: skipped as in the C++
     }
     let mut cols = Vec::new();
     for (i, (sql, cty)) in names.iter().zip(&types).enumerate() {
@@ -453,7 +455,7 @@ fn header_columns(tree: &str, table: &str) -> Option<(Vec<Column>, Vec<String>)>
             }
         })
         .collect();
-    Some((cols, sql_names))
+    Ok((cols, sql_names))
 }
 
 /// information_schema of the configured database, by table.
@@ -535,11 +537,15 @@ async fn main() {
             }
             (cols, sql_names)
         } else {
-            let Some(c) = header_columns(&headers, table) else {
-                println!("skip {table}: no base_{table}_repository.h");
-                continue;
-            };
-            c
+            match header_columns(&headers, table) {
+                Ok(c) => c,
+                // the one intentional omission: launcher has no generated header
+                Err(_) if table == "launcher" => {
+                    println!("skip {table}: no base_{table}_repository.h");
+                    continue;
+                }
+                Err(e) => panic!("{table}: {e}"),
+            }
         };
         // first `PRI` int column (the `ordinal_position == 0` arm can never match: positions start at 1)
         let Some(pk) = cols

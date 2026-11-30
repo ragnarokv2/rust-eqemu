@@ -45,10 +45,13 @@ sed -i -e 's/glm::vec3 straight_path\[max_polys\];/glm::vec3 straight_path[2048]
 	"$B/src/zone/pathfinder_nav_mesh.cpp"
 [ "$(grep -c '\[2048\];' "$B/src/zone/pathfinder_nav_mesh.cpp")" -ge 3 ] || { echo "FindPath patch did not apply"; exit 1; }
 
-if ! ls "$B"/zlib/Release/zlib*.lib >/dev/null 2>&1; then
+# a reused build dir must hold zlib 1.3.1 (the version recorded next to its build)
+if ! ls "$B"/zlib/Release/zlib*.lib >/dev/null 2>&1 || ! grep -q '^#define ZLIB_VERSION "1.3.1"' "$DEPS/zlib/zlib.h" 	|| [ "$(cat "$B/zlib/.version" 2>/dev/null)" != "1.3.1" ]; then
+	grep -q '^#define ZLIB_VERSION "1.3.1"' "$DEPS/zlib/zlib.h" || { echo "zlib checkout is not v1.3.1"; exit 1; }
 	rm -rf "$B/zlib"
 	cmake -G "Visual Studio 17 2022" -A x64 -S "$DEPS/zlib" -B "$B/zlib" >/dev/null
 	cmake --build "$B/zlib" --config Release --target zlibstatic >/dev/null
+	echo 1.3.1 >"$B/zlib/.version"
 fi
 ZLIB=$(ls "$B"/zlib/Release/zlib*.lib | head -1)
 

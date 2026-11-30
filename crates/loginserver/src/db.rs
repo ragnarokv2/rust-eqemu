@@ -22,6 +22,19 @@ impl Tables {
             tokens: "login_api_tokens".into(),
         }
     }
+    /// The real names, or `<prefix>login_*` copies when RUST_LOGIN_TABLE_PREFIX is set to a `zz_` prefix
+    /// (test harnesses that run this binary, like eq-bot's, point it at scratch tables).
+    pub fn configured() -> Self {
+        match std::env::var("RUST_LOGIN_TABLE_PREFIX") {
+            Ok(p) if p.starts_with("zz_") => Tables {
+                accounts: format!("{p}login_accounts"),
+                worlds: format!("{p}login_world_servers"),
+                admins: format!("{p}login_server_admins"),
+                tokens: format!("{p}login_api_tokens"),
+            },
+            _ => Self::real(),
+        }
+    }
     #[cfg(test)]
     pub fn scratch() -> Self {
         Tables {

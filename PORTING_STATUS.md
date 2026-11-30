@@ -954,6 +954,21 @@ Ported from upstream EQEmu 1d9cb5c:
 - **Tests** (`cargo test -p eq-quest-lua`, original scripts, fake zone): say with `findi`, discovery precedence file by
   file, global and encounter dispatch and return values, spawn/death tables, timers, reload, Lua errors (runtime, syntax,
   script_init) not crashing, error cap, player scripts and client methods, encounters.
+### Tools: eq-bot (`crates/eq-bot`) - test tooling, not a port of an upstream program
+A headless RoF2 bot SDK (`Bot::connect(cfg).login(..).enter_world(..)`, events, model, actions) and the
+`eq-bot-run` scenario runner (JSON report), for testing the Rust servers and later the C++ ones. It reuses
+`eq-stream` for the client side of the stream and decodes server packets with its own readers over the
+`eq-rof2` layouts (eq-rof2 only decodes client to server).
+- Tested (2026-11-30): unit tests for the stream (acks, out of order, loss and resend, fragments), the
+  readers, the model, the login crypto; `tests/full_flow.rs` (with `EQEMU_SERVER_DIR`) runs rust-login (the
+  binary), rust-world and rust-zone on loopback with scratch `zz_rustzone_eqbot<pid>_*` tables: a bot logs
+  in, creates a character, zones into a start zone and sees its NPC spawns, says, moves (the zone saves the
+  new position), targets and camps; then the scenario runner passes against the same stack.
+- Limits: straight-line movement, inventory decoded to a count, the zone-change flow is written but not
+  covered by a test, no spells/trade/merchant/loot, not run against a C++ server yet. See its README.
+- Changed outside the crate: the loginserver reads `RUST_LOGIN_TABLE_PREFIX` (a `zz_` prefix) to use scratch
+  `login_*` tables; unset (the default) it uses the real tables as before.
+- Not live-tested against a real client or the C++ servers.
 
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`

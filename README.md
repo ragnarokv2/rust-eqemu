@@ -22,6 +22,7 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `zone.exe` | `crates/zone` (`rust-zone`) | Core: boot, zone-in, movement, camp, zoning, chat, /who all; live-tested 2026-11-29 (a RoF2 client zoned in, walked, chatted and camped; position saved, money unchanged). Items and inventory (vanilla upstream: load, move, stack, bag, bank, destroy, summon, save; matches a C++ oracle on 9,103 inventory vectors) and NPCs (vanilla upstream: spawn points, spawn groups, conditions/events, respawn timers, spawn/despawn packets, roambox/grid movement on the navmesh; matches C++ oracles on 14,659 vectors), both not live-tested; no spells/combat/loot/quests/trades/merchants |
 | zone geometry (`map.cpp`, `water_map*`, `pathfinder_*`, `position.cpp`) | `crates/eq-map` | Ported from upstream 1d9cb5c; bit-identical to a C++ oracle on 33 zones (~101k vectors) |
 | zone game formulas (combat, spells, experience, faction, stats) | `crates/eq-formulas` | Partly ported (126 C++ functions); exact on 19,012 C++ oracle cases |
+| (test tooling, no upstream program) | `crates/eq-bot` (`eq-bot-run`) | Headless RoF2 bot SDK and scenario runner for testing the servers; see its README |
 
 Shared libraries: `crates/eq-stream` (the EQ reliable-UDP client protocol), `crates/eq-servertalk`
 (the TCP link between the server programs) and `crates/eq-rof2` (RoF2 packet translation).

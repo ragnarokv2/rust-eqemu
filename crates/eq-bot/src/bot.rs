@@ -1,0 +1,695 @@
+//! The bot: login flow, then a zone task that keeps the world model current and carries out actions.
+
+use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use eq_rof2::{EmuOp, ops};
+use tokio::sync::broadcast;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+
+use crate::login;
+use crate::model::{Event, Model};
+use crate::net::Link;
+use crate::wire::{self, CharEntry};
+
+pub type Result<T> = std::result::Result<T, BotError>;
+
+#[derive(Debug, Clone)]
+pub struct BotError(pub String);
+impl std::fmt::Display for BotError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for BotError {}
+impl From<String> for BotError {
+    fn from(s: String) -> Self {
+        BotError(s)
+    }
+}
+impl From<&str> for BotError {
+    fn from(s: &str) -> Self {
+        BotError(s.into())
+    }
+}
+
+/// Where the bot may connect. It never talks to any other address: the zone server world names must
+/// be on the world's host (or one of `allowed_hosts`).
+#[derive(Clone, Debug)]
+pub struct Config {
+    /// the loginserver's RoF2 (SoD) UDP port; None to skip it and give world a session key
+    pub login_addr: Option<SocketAddr>,
+    /// world's client UDP port
+    pub world_addr: SocketAddr,
+    /// the server list id to play (default: the first listed)
+    pub server_id: Option<u32>,
+    /// hosts a zone server may be on besides world's and the loginserver's
+    pub allowed_hosts: Vec<IpAddr>,
+    /// connect to the zone at this host instead of the one in OP_ZoneServerInfo (must be allowed)
+    pub zone_host: Option<IpAddr>,
+    /// network and phase timeout
+    pub timeout: Duration,
+    /// movement speed in units per second (default 28 = run speed 0.7 * 40)
+    pub speed: f32,
+}
+
+impl Config {
+    pub fn new(world_addr: SocketAddr) -> Config {
+        Config {
+            login_addr: None,
+            world_addr,
+            server_id: None,
+            allowed_hosts: vec![],
+            zone_host: None,
+            timeout: Duration::from_secs(10),
+            speed: 28.0,
+        }
+    }
+
+    fn host_allowed(&self, ip: IpAddr) -> bool {
+        ip == self.world_addr.ip()
+            || self.login_addr.is_some_and(|l| l.ip() == ip)
+            || self.allowed_hosts.contains(&ip)
+    }
+}
+
+fn wop(op: EmuOp) -> u16 {
+    eq_rof2::opcodes().emu_to_eq(op)
+}
+fn eop(w: u16) -> EmuOp {
+    eq_rof2::opcodes().eq_to_emu(w)
+}
+fn send(l: &Link, op: EmuOp, body: &[u8]) {
+    l.send(wop(op), body)
+}
+
+/// Wait on a link for one packet with emu opcode `op`; others go to `other`.
+async fn expect(
+    l: &mut Link,
+    op: EmuOp,
+    t: Duration,
+    mut other: impl FnMut(EmuOp, &[u8]),
+) -> Result<Vec<u8>> {
+    let end = tokio::time::Instant::now() + t;
+    loop {
+        let left = end.saturating_duration_since(tokio::time::Instant::now());
+        match tokio::time::timeout(left, l.recv()).await {
+            Err(_) => return Err(format!("no {op:?} within {t:?}").into()),
+            Ok(None) => return Err(format!("session closed waiting for {op:?}").into()),
+            Ok(Some((w, d))) => {
+                let o = eop(w);
+                if o == op {
+                    return Ok(d);
+                }
+                other(o, &d);
+            }
+        }
+    }
+}
+
+/// Open the world session and log in with the loginserver's account id and key.
+async fn world_login(cfg: &Config, ls_id: u32, key: &str, zoning: bool) -> Result<Link> {
+    let mut l = Link::connect(cfg.world_addr, cfg.timeout).await?;
+    let mut li = vec![0u8; 464];
+    let s = format!("{ls_id}\0{key}");
+    li[..s.len().min(63)].copy_from_slice(&s.as_bytes()[..s.len().min(63)]);
+    li[188] = zoning as u8;
+    send(&l, ops::OP_SendLoginInfo, &li);
+    let _ = &mut l;
+    Ok(l)
+}
+
+/// The zone server world named, checked against the config.
+fn zone_addr(cfg: &Config, ip: &str, port: u16) -> Result<SocketAddr> {
+    let host: IpAddr = match cfg.zone_host {
+        Some(h) => h,
+        None => ip
+            .parse()
+            .map_err(|_| BotError(format!("zone server host {ip:?} is not an IP address")))?,
+    };
+    if !cfg.host_allowed(host) {
+        return Err(format!("world sent us to {host}, which is not in the bot's config").into());
+    }
+    Ok(SocketAddr::new(host, port))
+}
+
+#[derive(Debug)]
+enum Cmd {
+    Send(EmuOp, Vec<u8>),
+    Chat(u32, String, String),
+    MoveTo(f32, f32, f32),
+    Stop,
+    Target(u16),
+    Attack(bool),
+    Camp(Duration),
+    Logout,
+    ZoneTo(u16, u16),
+    Shutdown,
+}
+
+/// Subscription to the bot's events.
+pub struct Events {
+    rx: broadcast::Receiver<Event>,
+}
+
+impl Events {
+    pub async fn next(&mut self) -> Option<Event> {
+        loop {
+            match self.rx.recv().await {
+                Ok(e) => return Some(e),
+                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(_) => return None,
+            }
+        }
+    }
+
+    /// The first event matching `pred` within `timeout`.
+    pub async fn wait_for(
+        &mut self,
+        pred: impl Fn(&Event) -> bool,
+        timeout: Duration,
+    ) -> Result<Event> {
+        let end = tokio::time::Instant::now() + timeout;
+        loop {
+            let left = end.saturating_duration_since(tokio::time::Instant::now());
+            match tokio::time::timeout(left, self.next()).await {
+                Err(_) => return Err(format!("no matching event within {timeout:?}").into()),
+                Ok(None) => return Err("event stream closed".into()),
+                Ok(Some(e)) if pred(&e) => return Ok(e),
+                Ok(Some(_)) => {}
+            }
+        }
+    }
+}
+
+/// What OP_CharacterCreate needs (the combination and the stats come from the server's tables).
+#[derive(Clone, Debug, Default)]
+pub struct CharSpec {
+    pub name: String,
+    pub race: u32,
+    pub class: u32,
+    pub deity: u32,
+    pub start_zone: u32,
+    pub gender: u32,
+    /// STR, DEX, AGI, STA, INT, WIS, CHA
+    pub stats: [u32; 7],
+}
+
+pub struct Bot {
+    cfg: Config,
+    login: Option<Link>,
+    auth: Option<(u32, String)>,
+    world: Option<Link>,
+    model: Arc<Mutex<Model>>,
+    events: broadcast::Sender<Event>,
+    cmd: Option<UnboundedSender<Cmd>>,
+    task: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl Bot {
+    /// Open the first session: the loginserver when the config has one, else nothing yet (world is
+    /// contacted by `login_world`).
+    pub async fn connect(cfg: Config) -> Result<Bot> {
+        let login = match cfg.login_addr {
+            Some(a) => Some(Link::connect(a, cfg.timeout).await?),
+            None => None,
+        };
+        Ok(Bot {
+            cfg,
+            login,
+            auth: None,
+            world: None,
+            model: Arc::default(),
+            events: broadcast::channel(8192).0,
+            cmd: None,
+            task: None,
+        })
+    }
+
+    pub fn events(&self) -> Events {
+        Events {
+            rx: self.events.subscribe(),
+        }
+    }
+
+    /// A copy of the current world model.
+    pub fn model(&self) -> Model {
+        self.model.lock().unwrap().clone()
+    }
+
+    /// Read the model without cloning it.
+    pub fn with_model<T>(&self, f: impl FnOnce(&Model) -> T) -> T {
+        f(&self.model.lock().unwrap())
+    }
+
+    /// The first event matching `pred` within `timeout`, from now on. Subscribe first with
+    /// `events()` when the action that causes the event comes before this call; `wait_until` has no
+    /// such race.
+    pub async fn wait_for(
+        &self,
+        pred: impl Fn(&Event) -> bool,
+        timeout: Duration,
+    ) -> Result<Event> {
+        self.events().wait_for(pred, timeout).await
+    }
+
+    /// Poll the model until `pred` holds.
+    pub async fn wait_until(&self, pred: impl Fn(&Model) -> bool, timeout: Duration) -> Result<()> {
+        let end = tokio::time::Instant::now() + timeout;
+        loop {
+            if self.with_model(&pred) {
+                return Ok(());
+            }
+            if tokio::time::Instant::now() >= end {
+                return Err(format!("condition not met within {timeout:?}").into());
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    fn publish(&self, e: Event) {
+        let _ = self.events.send(e);
+    }
+
+    /// Log in at the loginserver, play on the configured server and open the world session. Returns
+    /// the account's characters.
+    pub async fn login(&mut self, user: &str, pass: &str) -> Result<Vec<CharEntry>> {
+        let t = self.cfg.timeout;
+        let mut l = self
+            .login
+            .take()
+            .ok_or("no login_addr in the config (use login_world)")?;
+        let r = login::login(&mut l, user, pass, t).await?;
+        self.publish(Event::LoginAccepted {
+            lsid: r.accepted.lsid,
+        });
+        let id = match self.cfg.server_id {
+            Some(id) => id,
+            None => r.servers.first().ok_or("the server list is empty")?.id,
+        };
+        login::play(&mut l, id, t).await?;
+        self.login = Some(l);
+        self.login_world(r.accepted.lsid, &r.accepted.key).await
+    }
+
+    /// Open the world session with a loginserver account id and key (what `login` obtains).
+    pub async fn login_world(&mut self, ls_id: u32, key: &str) -> Result<Vec<CharEntry>> {
+        let mut w = world_login(&self.cfg, ls_id, key, false).await?;
+        self.auth = Some((ls_id, key.to_string()));
+        let d = expect(&mut w, ops::OP_SendCharInfo, self.cfg.timeout, |_, _| {}).await?;
+        let chars = wire::char_select(&d).ok_or("bad OP_SendCharInfo")?;
+        self.world = Some(w);
+        self.publish(Event::CharacterList(chars.clone()));
+        Ok(chars)
+    }
+
+    /// Create a character (OP_ApproveName, then OP_CharacterCreate); returns the new character list.
+    pub async fn create_character(&mut self, c: &CharSpec) -> Result<Vec<CharEntry>> {
+        let t = self.cfg.timeout;
+        let w = self.world.as_mut().ok_or("not logged in to world")?;
+        let mut na = vec![0u8; 72];
+        na[..c.name.len().min(63)].copy_from_slice(&c.name.as_bytes()[..c.name.len().min(63)]);
+        na[64..68].copy_from_slice(&c.race.to_le_bytes());
+        na[68..72].copy_from_slice(&c.class.to_le_bytes());
+        send(w, ops::OP_ApproveName, &na);
+        let r = expect(w, ops::OP_ApproveName, t, |_, _| {}).await?;
+        if r != [1] {
+            return Err(format!("name {:?} was not approved", c.name).into());
+        }
+        let mut cc: eq_rof2::structs::rof2::CharCreate_Struct = eq_rof2::pod::zeroed();
+        (cc.gender, cc.race, cc.class_, cc.deity, cc.start_zone) =
+            (c.gender, c.race, c.class, c.deity, c.start_zone);
+        (cc.STR, cc.DEX, cc.AGI, cc.STA, cc.INT, cc.WIS, cc.CHA) = (
+            c.stats[0], c.stats[1], c.stats[2], c.stats[3], c.stats[4], c.stats[5], c.stats[6],
+        );
+        send(w, ops::OP_CharacterCreate, eq_rof2::pod::bytes(&cc));
+        let d = expect(w, ops::OP_SendCharInfo, t, |_, _| {}).await?;
+        let chars = wire::char_select(&d).ok_or("bad OP_SendCharInfo")?;
+        self.publish(Event::CharacterList(chars.clone()));
+        Ok(chars)
+    }
+
+    /// Enter the world as `name`, follow world to the zone server and zone in (through
+    /// OP_ClientReady).
+    pub async fn enter_world(&mut self, name: &str) -> Result<()> {
+        let t = self.cfg.timeout;
+        let mut w = self.world.take().ok_or("not logged in to world")?;
+        let mut ew = vec![0u8; 72];
+        ew[..name.len().min(63)].copy_from_slice(&name.as_bytes()[..name.len().min(63)]);
+        send(&w, ops::OP_EnterWorld, &ew);
+        let d = expect(&mut w, ops::OP_ZoneServerInfo, t, |_, _| {}).await?;
+        let (ip, port) = wire::zone_server_info(&d).ok_or("bad OP_ZoneServerInfo")?;
+        let addr = zone_addr(&self.cfg, &ip, port)?;
+        self.publish(Event::ZoneServer { ip, port });
+        self.model.lock().unwrap().me.name = name.to_string();
+        let zone = Link::connect(addr, t).await?;
+        let (cmd, rx) = unbounded_channel();
+        let mut sub = self.events();
+        let task = ZoneTask {
+            zone,
+            world: Some(w),
+            cfg: self.cfg.clone(),
+            auth: self.auth.clone().unwrap_or_default(),
+            model: self.model.clone(),
+            events: self.events.clone(),
+            cmd: rx,
+            stage: Stage::WaitProfile,
+            seq: 0,
+            walk: None,
+            attacking: false,
+            logout_at: None,
+            logout_sent: false,
+            zeros: 0,
+            ready_at: None,
+        };
+        self.task = Some(tokio::spawn(task.run()));
+        self.cmd = Some(cmd);
+        sub.wait_for(|e| *e == Event::ZonedIn, t + Duration::from_secs(5))
+            .await
+            .map_err(|e| BotError(format!("zone-in did not finish: {e}")))?;
+        Ok(())
+    }
+
+    fn cmd(&self, c: Cmd) {
+        if let Some(t) = &self.cmd {
+            let _ = t.send(c);
+        }
+    }
+
+    /// Send any client packet (emu opcode, RoF2 body).
+    pub fn send_raw(&self, op: EmuOp, body: Vec<u8>) {
+        self.cmd(Cmd::Send(op, body));
+    }
+    pub fn say(&self, text: &str) {
+        self.cmd(Cmd::Chat(8, String::new(), text.into()));
+    }
+    pub fn shout(&self, text: &str) {
+        self.cmd(Cmd::Chat(3, String::new(), text.into()));
+    }
+    pub fn ooc(&self, text: &str) {
+        self.cmd(Cmd::Chat(5, String::new(), text.into()));
+    }
+    pub fn tell(&self, to: &str, text: &str) {
+        self.cmd(Cmd::Chat(7, to.into(), text.into()));
+    }
+    /// Walk in a straight line to (x, y, z), sending position updates at the client's 10 Hz cadence.
+    pub fn move_to(&self, x: f32, y: f32, z: f32) {
+        self.cmd(Cmd::MoveTo(x, y, z));
+    }
+    /// `move_to`, then wait until the model says we are there.
+    pub async fn move_to_and_wait(&self, x: f32, y: f32, z: f32, timeout: Duration) -> Result<()> {
+        self.move_to(x, y, z);
+        self.wait_until(
+            |m| (m.me.x - x).abs() < 0.5 && (m.me.y - y).abs() < 0.5 && (m.me.z - z).abs() < 0.5,
+            timeout,
+        )
+        .await
+    }
+    pub fn stop(&self) {
+        self.cmd(Cmd::Stop);
+    }
+    pub fn target_id(&self, id: u16) {
+        self.cmd(Cmd::Target(id));
+    }
+    /// Target the spawn with this name (NPC names match with spaces for underscores); false if unknown.
+    pub fn target_name(&self, name: &str) -> bool {
+        let id = self.with_model(|m| m.spawn_by_name(name).map(|s| s.info.id as u16));
+        id.map(|id| self.target_id(id)).is_some()
+    }
+    pub fn auto_attack(&self, on: bool) {
+        self.cmd(Cmd::Attack(on));
+    }
+    /// /camp: send OP_Camp, then OP_Logout after `wait` (the real client's 30 s countdown; the Bazaar
+    /// camps instantly). Resolves when the server finished the logout.
+    pub async fn camp(&self, wait: Duration) -> Result<()> {
+        let mut e = self.events();
+        self.cmd(Cmd::Camp(wait));
+        e.wait_for(|e| *e == Event::Disconnected, wait + self.cfg.timeout)
+            .await
+            .map(|_| ())
+    }
+    /// OP_Logout without a camp countdown.
+    pub fn logout(&self) {
+        self.cmd(Cmd::Logout);
+    }
+    /// Ask to zone to `zone_id` (the client's OP_ZoneChange); follows world to the new zone on success.
+    pub fn zone_to(&self, zone_id: u16, instance: u16) {
+        self.cmd(Cmd::ZoneTo(zone_id, instance));
+    }
+}
+
+impl Drop for Bot {
+    fn drop(&mut self) {
+        self.cmd(Cmd::Shutdown);
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Stage {
+    WaitProfile,
+    WaitNewZone,
+    WaitObjects,
+    WaitReady,
+    InZone,
+}
+
+struct Walk {
+    to: (f32, f32, f32),
+}
+
+struct ZoneTask {
+    zone: Link,
+    world: Option<Link>,
+    cfg: Config,
+    auth: (u32, String),
+    model: Arc<Mutex<Model>>,
+    events: broadcast::Sender<Event>,
+    cmd: UnboundedReceiver<Cmd>,
+    stage: Stage,
+    seq: u16,
+    walk: Option<Walk>,
+    attacking: bool,
+    logout_at: Option<tokio::time::Instant>,
+    logout_sent: bool,
+    zeros: u32,
+    ready_at: Option<tokio::time::Instant>,
+}
+
+impl ZoneTask {
+    fn publish(&self, e: Event) {
+        let _ = self.events.send(e);
+    }
+
+    fn name(&self) -> String {
+        self.model.lock().unwrap().me.name.clone()
+    }
+
+    fn zone_entry(&self) {
+        let name = self.name();
+        let mut b = vec![0u8; 76];
+        b[4..4 + name.len().min(63)].copy_from_slice(&name.as_bytes()[..name.len().min(63)]);
+        send(&self.zone, ops::OP_ZoneEntry, &b);
+    }
+
+    async fn run(mut self) {
+        self.zone_entry();
+        let mut tick = tokio::time::interval(Duration::from_millis(100));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                p = self.zone.recv() => match p {
+                    Some((w, d)) => self.on_packet(w, d).await,
+                    None => break,
+                },
+                c = self.cmd.recv() => match c {
+                    Some(Cmd::Shutdown) | None => break,
+                    Some(c) => self.on_cmd(c),
+                },
+                _ = tick.tick() => self.on_tick(),
+            }
+            if self.stage == Stage::InZone && self.logout_sent && self.zeros >= 2 {
+                break;
+            }
+        }
+        self.publish(Event::Disconnected);
+    }
+
+    async fn on_packet(&mut self, w: u16, d: Vec<u8>) {
+        let op = eop(w);
+        if w == 0 {
+            // OP_PreLogoutReply / OP_LogoutReply share the unmapped wire opcode 0 in patch_RoF2.conf
+            self.zeros += 1;
+            return;
+        }
+        let events = self.model.lock().unwrap().apply(op, &d);
+        match op {
+            ops::OP_PlayerProfile if self.stage == Stage::WaitProfile => {
+                self.stage = Stage::WaitNewZone
+            }
+            ops::OP_NewZone if self.stage == Stage::WaitNewZone => {
+                send(&self.zone, ops::OP_ReqClientSpawn, &[]);
+                self.stage = Stage::WaitObjects;
+            }
+            ops::OP_WorldObjectsSent if self.stage == Stage::WaitObjects => {
+                send(&self.zone, ops::OP_WorldObjectsSent, &[]);
+                self.stage = Stage::WaitReady;
+                // the zone's last zone-in packet is OP_RaidUpdate; go ahead without it after 2 s
+                self.ready_at = Some(tokio::time::Instant::now() + Duration::from_secs(2));
+            }
+            ops::OP_RaidUpdate if self.stage == Stage::WaitReady => self.client_ready(),
+            ops::OP_RequestClientZoneChange => {
+                if let Some((z, i, x, y, zz)) = wire::request_zone_change(&d) {
+                    let n = self.name();
+                    send(
+                        &self.zone,
+                        ops::OP_ZoneChange,
+                        &wire::zone_change(&n, z, i, y, x, zz),
+                    );
+                }
+            }
+            ops::OP_ZoneChange => {
+                if let Some((_, _, success)) = wire::zone_change_reply(&d)
+                    && success == 1
+                    && let Err(e) = self.rezone().await
+                {
+                    eprintln!("[eq-bot] zoning failed: {e}");
+                    self.publish(Event::Disconnected);
+                }
+            }
+            _ => {}
+        }
+        for e in events {
+            self.publish(e);
+        }
+    }
+
+    fn client_ready(&mut self) {
+        send(&self.zone, ops::OP_ClientReady, &[]);
+        self.stage = Stage::InZone;
+        self.ready_at = None;
+        self.publish(Event::ZonedIn);
+    }
+
+    /// Reconnect to world as a zoning client and follow it to the next zone.
+    async fn rezone(&mut self) -> Result<()> {
+        let t = self.cfg.timeout;
+        let (id, key) = self.auth.clone();
+        self.world = None;
+        let mut w = world_login(&self.cfg, id, &key, true).await?;
+        let d = expect(&mut w, ops::OP_ZoneServerInfo, t, |_, _| {}).await?;
+        let (ip, port) = wire::zone_server_info(&d).ok_or("bad OP_ZoneServerInfo")?;
+        let addr = zone_addr(&self.cfg, &ip, port)?;
+        self.publish(Event::ZoneServer { ip, port });
+        self.zone = Link::connect(addr, t).await?;
+        self.world = Some(w);
+        self.model.lock().unwrap().reset_zone();
+        self.stage = Stage::WaitProfile;
+        self.walk = None;
+        self.zone_entry();
+        Ok(())
+    }
+
+    fn on_cmd(&mut self, c: Cmd) {
+        match c {
+            Cmd::Send(op, b) => send(&self.zone, op, &b),
+            Cmd::Chat(ch, target, text) => send(
+                &self.zone,
+                ops::OP_ChannelMessage,
+                &wire::channel_message_out(ch, &target, &text),
+            ),
+            Cmd::MoveTo(x, y, z) => self.walk = Some(Walk { to: (x, y, z) }),
+            Cmd::Stop => self.walk = None,
+            Cmd::Target(id) => {
+                send(&self.zone, ops::OP_TargetMouse, &(id as u32).to_le_bytes());
+                self.model.lock().unwrap().target = Some(id);
+                self.publish(Event::Target(Some(id)));
+            }
+            Cmd::Attack(on) => {
+                self.attacking = on;
+                send(&self.zone, ops::OP_AutoAttack, &(on as u32).to_le_bytes());
+            }
+            Cmd::Camp(wait) => {
+                send(&self.zone, ops::OP_Camp, &[]);
+                self.logout_at = Some(tokio::time::Instant::now() + wait);
+            }
+            Cmd::Logout => self.send_logout(),
+            Cmd::ZoneTo(z, i) => {
+                let (n, me) = {
+                    let m = self.model.lock().unwrap();
+                    (m.me.name.clone(), m.me.clone())
+                };
+                send(
+                    &self.zone,
+                    ops::OP_ZoneChange,
+                    &wire::zone_change(&n, z, i, me.y, me.x, me.z),
+                );
+            }
+            Cmd::Shutdown => {}
+        }
+    }
+
+    fn send_logout(&mut self) {
+        send(&self.zone, ops::OP_Logout, &[]);
+        self.logout_sent = true;
+        self.logout_at = None;
+    }
+
+    fn on_tick(&mut self) {
+        let now = tokio::time::Instant::now();
+        if self.stage == Stage::WaitReady && self.ready_at.is_some_and(|t| now >= t) {
+            self.client_ready();
+        }
+        if self.logout_at.is_some_and(|t| now >= t) {
+            self.send_logout();
+        }
+        if self.stage != Stage::InZone {
+            return;
+        }
+        let Some(walk) = &self.walk else { return };
+        let step = self.cfg.speed * 0.1;
+        let (id, from, heading) = {
+            let m = self.model.lock().unwrap();
+            (m.me.id, (m.me.x, m.me.y, m.me.z), m.me.heading)
+        };
+        let (dx, dy, dz) = (walk.to.0 - from.0, walk.to.1 - from.1, walk.to.2 - from.2);
+        let dist = (dx * dx + dy * dy + dz * dz).sqrt();
+        let arrived = dist <= step;
+        let (nx, ny, nz) = if arrived {
+            walk.to
+        } else {
+            (
+                from.0 + dx / dist * step,
+                from.1 + dy / dist * step,
+                from.2 + dz / dist * step,
+            )
+        };
+        // shortcut: heading is atan2(dx, dy) scaled to 0..512 (0 = +y); the real client's table is
+        // not reproduced
+        let h = if dx.abs() + dy.abs() > 0.01 {
+            ((dx.atan2(dy).to_degrees()).rem_euclid(360.0)) * 512.0 / 360.0
+        } else {
+            heading
+        };
+        let vel = if arrived {
+            (0.0, 0.0, 0.0)
+        } else {
+            (dx / dist * step, dy / dist * step, dz / dist * step)
+        };
+        self.seq = self.seq.wrapping_add(1);
+        send(
+            &self.zone,
+            ops::OP_ClientUpdate,
+            &wire::client_update(self.seq, id, nx, ny, nz, h, vel),
+        );
+        {
+            let mut m = self.model.lock().unwrap();
+            (m.me.x, m.me.y, m.me.z, m.me.heading) = (nx, ny, nz, h);
+        }
+        self.publish(Event::Position { id });
+        if arrived {
+            self.walk = None;
+            self.publish(Event::Arrived);
+        }
+    }
+}

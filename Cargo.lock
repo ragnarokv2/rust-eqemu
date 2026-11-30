@@ -363,6 +363,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c7f84e12ccf0a7ddc17a6c41c93326024c42920d7ee630d04950e6926645c0fe"
 
 [[package]]
+name = "eq-bot"
+version = "0.1.0"
+dependencies = [
+ "des",
+ "eq-db-repos",
+ "eq-rof2",
+ "eq-servertalk",
+ "eq-stream",
+ "mysql_async",
+ "rand 0.9.5",
+ "rust-world",
+ "rust-zone",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "eq-db-repos"
 version = "0.1.0"
 dependencies = [

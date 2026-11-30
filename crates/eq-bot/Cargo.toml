@@ -1,0 +1,30 @@
+[package]
+name = "eq-bot"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Headless RoF2 bot SDK: a scripted EverQuest client for testing the Rust and C++ servers"
+publish = false
+
+[lib]
+name = "eq_bot"
+path = "src/lib.rs"
+
+[[bin]]
+name = "eq-bot-run"
+path = "src/bin/eq-bot-run.rs"
+
+[dependencies]
+eq-stream = { path = "../eq-stream" }
+eq-rof2 = { path = "../eq-rof2" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
+des = "0.8"
+rand = "0.9"
+serde_json = "1"
+
+[dev-dependencies]
+eq-servertalk = { path = "../eq-servertalk" }
+eq-db-repos = { path = "../eq-db-repos" }
+rust-world = { path = "../world" }
+rust-zone = { path = "../zone", features = ["test-support"] }
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }

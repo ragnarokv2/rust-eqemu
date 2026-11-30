@@ -1,0 +1,310 @@
+//! The bot's picture of the world, fed by decoded server packets. `Model::apply` is a pure function of
+//! (model, packet): it updates the model and returns the events to publish, so it is unit-testable
+//! without a network.
+
+use std::collections::BTreeMap;
+
+use eq_rof2::{EmuOp, ops};
+
+use crate::wire::{self, Chat, SpawnInfo, ZonePoint};
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Me {
+    pub name: String,
+    /// our spawn id in this zone (from OP_SpawnAppearance SpawnID, or our own spawn)
+    pub id: u16,
+    pub zone_id: u16,
+    pub instance: u16,
+    pub level: u8,
+    pub class: u8,
+    pub race: u32,
+    pub gender: u8,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub heading: f32,
+    pub hp_pct: u8,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Spawn {
+    pub info: SpawnInfo,
+    pub hp_cur: Option<u32>,
+    pub hp_max: Option<i32>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Model {
+    pub me: Me,
+    pub spawns: BTreeMap<u16, Spawn>,
+    pub target: Option<u16>,
+    pub chat: Vec<Chat>,
+    /// OP_SimpleMessage / OP_FormattedMessage string ids seen
+    pub messages: Vec<u32>,
+    pub zone_short: String,
+    pub zone_long: String,
+    pub zone_points: Vec<ZonePoint>,
+    /// item count and first item's (inventory type, slot) from OP_CharInventory
+    pub inventory: Option<(u32, Option<(u8, u16)>)>,
+    pub packets_seen: u64,
+}
+
+/// What happened, for `Bot::events`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// login server accepted the credentials
+    LoginAccepted {
+        lsid: u32,
+    },
+    /// the character list at world
+    CharacterList(Vec<wire::CharEntry>),
+    /// world told us which zone process to join
+    ZoneServer {
+        ip: String,
+        port: u16,
+    },
+    /// the player profile arrived (we know who and where we are)
+    Profile,
+    NewZone {
+        short: String,
+        long: String,
+    },
+    Spawn(u16),
+    Despawn(u16),
+    Position {
+        id: u16,
+    },
+    Hp {
+        id: u16,
+    },
+    Target(Option<u16>),
+    Chat(Chat),
+    /// OP_SimpleMessage / OP_FormattedMessage with this string id
+    Message(u32),
+    Inventory {
+        count: u32,
+    },
+    ZonePoints(usize),
+    /// we sent OP_ClientReady: in the zone
+    ZonedIn,
+    /// the server asked us to change zone
+    ZoneChange {
+        zone_id: u16,
+        instance: u16,
+    },
+    /// move_to finished
+    Arrived,
+    /// we left (camp or logout finished) or the session ended
+    Disconnected,
+    /// anything else, by emu opcode
+    Other(u16),
+}
+
+impl Model {
+    pub fn spawn_by_name(&self, name: &str) -> Option<&Spawn> {
+        self.spawns
+            .values()
+            .find(|s| s.info.name.eq_ignore_ascii_case(name))
+            .or_else(|| {
+                // NPC names carry underscores and a number: "a_decaying_skeleton00"
+                let want = name.replace(' ', "_").to_lowercase();
+                self.spawns
+                    .values()
+                    .find(|s| s.info.name.to_lowercase().contains(&want))
+            })
+    }
+
+    /// Apply one decoded server packet.
+    pub fn apply(&mut self, op: EmuOp, d: &[u8]) -> Vec<Event> {
+        self.packets_seen += 1;
+        let mut ev = vec![];
+        match op {
+            ops::OP_PlayerProfile => {
+                if let Some(p) = wire::player_profile(d, &self.me.name) {
+                    let me = &mut self.me;
+                    (me.gender, me.race, me.class, me.level) = (p.gender, p.race, p.class, p.level);
+                    (me.zone_id, me.instance) = (p.zone_id, p.instance);
+                    (me.x, me.y, me.z, me.heading) = (p.x, p.y, p.z, p.heading);
+                    ev.push(Event::Profile);
+                }
+            }
+            ops::OP_ZoneEntry | ops::OP_NewSpawn => {
+                if let Some(s) = wire::spawn(d) {
+                    let id = s.id as u16;
+                    if s.name == self.me.name && !s.is_npc {
+                        self.me.id = id;
+                        self.me.hp_pct = s.hp_pct;
+                    }
+                    self.spawns.insert(
+                        id,
+                        Spawn {
+                            info: s,
+                            hp_cur: None,
+                            hp_max: None,
+                        },
+                    );
+                    ev.push(Event::Spawn(id));
+                }
+            }
+            ops::OP_DeleteSpawn => {
+                if let Some(id) = wire::u32_at(d, 0).map(|v| v as u16)
+                    && self.spawns.remove(&id).is_some()
+                {
+                    if self.target == Some(id) {
+                        self.target = None;
+                        ev.push(Event::Target(None));
+                    }
+                    ev.push(Event::Despawn(id));
+                }
+            }
+            ops::OP_ClientUpdate => {
+                if let Some(u) = wire::pos_update(d) {
+                    if let Some(s) = self.spawns.get_mut(&u.id) {
+                        (s.info.x, s.info.y, s.info.z, s.info.heading) = (u.x, u.y, u.z, u.heading);
+                    }
+                    if u.id == self.me.id && self.me.id != 0 {
+                        // the server's word on where we are (teleport, push)
+                        (self.me.x, self.me.y, self.me.z, self.me.heading) =
+                            (u.x, u.y, u.z, u.heading);
+                    }
+                    ev.push(Event::Position { id: u.id });
+                }
+            }
+            ops::OP_HPUpdate => {
+                if let Some((id, cur, max)) = wire::hp_update(d) {
+                    if let Some(s) = self.spawns.get_mut(&id) {
+                        (s.hp_cur, s.hp_max) = (Some(cur), Some(max));
+                    }
+                    ev.push(Event::Hp { id });
+                }
+            }
+            ops::OP_MobHealth => {
+                if let Some((id, pct)) = wire::mob_health(d) {
+                    if let Some(s) = self.spawns.get_mut(&id) {
+                        s.info.hp_pct = pct;
+                    }
+                    if id == self.me.id {
+                        self.me.hp_pct = pct;
+                    }
+                    ev.push(Event::Hp { id });
+                }
+            }
+            ops::OP_SpawnAppearance => {
+                // SpawnAppearance_Struct {spawn_id u16, type u16, parameter u32}; type 16 = SpawnID
+                if d.len() >= 8 && u16::from_le_bytes([d[2], d[3]]) == 16 && self.me.id == 0 {
+                    self.me.id = wire::u32_at(d, 4).unwrap_or(0) as u16;
+                }
+            }
+            ops::OP_ChannelMessage => {
+                if let Some(c) = wire::channel_message(d) {
+                    self.chat.push(c.clone());
+                    ev.push(Event::Chat(c));
+                }
+            }
+            ops::OP_SimpleMessage | ops::OP_FormattedMessage => {
+                // SimpleMessage {string_id, color, unknown}; FormattedMessage {unknown, string_id, type, ...}
+                let id = if op == ops::OP_SimpleMessage {
+                    wire::u32_at(d, 0)
+                } else {
+                    wire::u32_at(d, 4)
+                };
+                if let Some(id) = id {
+                    self.messages.push(id);
+                    ev.push(Event::Message(id));
+                }
+            }
+            ops::OP_NewZone => {
+                if let Some((short, long)) = wire::new_zone(d) {
+                    self.zone_short = short.clone();
+                    self.zone_long = long.clone();
+                    ev.push(Event::NewZone { short, long });
+                }
+            }
+            ops::OP_SendZonepoints => {
+                if let Some(z) = wire::zone_points(d) {
+                    ev.push(Event::ZonePoints(z.len()));
+                    self.zone_points = z;
+                }
+            }
+            ops::OP_CharInventory => {
+                if let Some(i) = wire::inventory_summary(d) {
+                    ev.push(Event::Inventory { count: i.0 });
+                    self.inventory = Some(i);
+                }
+            }
+            ops::OP_TargetCommand | ops::OP_TargetMouse => {
+                if let Some(id) = wire::u32_at(d, 0) {
+                    self.target = (id != 0).then_some(id as u16);
+                    ev.push(Event::Target(self.target));
+                }
+            }
+            ops::OP_TargetReject => {
+                self.target = None;
+                ev.push(Event::Target(None));
+            }
+            ops::OP_RequestClientZoneChange => {
+                if let Some((z, i, ..)) = wire::request_zone_change(d) {
+                    ev.push(Event::ZoneChange {
+                        zone_id: z,
+                        instance: i,
+                    });
+                }
+            }
+            _ => ev.push(Event::Other(op.0)),
+        }
+        ev
+    }
+
+    /// Forget the old zone's world (a new zone-in follows).
+    pub fn reset_zone(&mut self) {
+        self.spawns.clear();
+        self.target = None;
+        self.zone_points.clear();
+        self.inventory = None;
+        self.me.id = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spawn_appearance_sets_our_id_once() {
+        let mut m = Model::default();
+        let mut d = vec![0, 0, 16, 0];
+        d.extend(77u32.to_le_bytes());
+        m.apply(ops::OP_SpawnAppearance, &d);
+        assert_eq!(m.me.id, 77);
+    }
+
+    #[test]
+    fn chat_and_garbage() {
+        let mut m = Model::default();
+        let ev = m.apply(
+            ops::OP_ChannelMessage,
+            &wire::channel_message_out(8, "", "hi"),
+        );
+        assert!(matches!(&ev[0], Event::Chat(c) if c.text == "hi"));
+        // truncated and unknown packets never panic
+        for op in [
+            ops::OP_ZoneEntry,
+            ops::OP_ClientUpdate,
+            ops::OP_HPUpdate,
+            ops::OP_NewZone,
+        ] {
+            m.apply(op, &[1, 2, 3]);
+        }
+        assert!(m.spawns.is_empty());
+    }
+
+    #[test]
+    fn despawn_clears_target() {
+        let mut m = Model::default();
+        m.spawns.insert(5, Spawn::default());
+        m.target = Some(5);
+        let ev = m.apply(ops::OP_DeleteSpawn, &[5, 0, 0, 0, 1]);
+        assert_eq!(ev, vec![Event::Target(None), Event::Despawn(5)]);
+        assert_eq!(m.target, None);
+    }
+}

@@ -809,7 +809,7 @@ async fn main() {
         &cfg.str("database", "user", "root"),
         &cfg.str("database", "password", ""),
         &cfg.str("database", "db", "peq"),
-        db::Tables::real(),
+        db::Tables::configured(),
     );
     let opts = Opts {
         mode: cfg.int("security", "mode", 13) as i32,

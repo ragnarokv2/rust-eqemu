@@ -1,0 +1,475 @@
+//! Full stack on loopback: rust-login (the real binary), rust-world and rust-zone in this process,
+//! one scratch database prefix, and a bot that logs in, creates a character, zones in, sees NPCs,
+//! says something, moves and camps. Skips without EQEMU_SERVER_DIR or a reachable database.
+//!
+//! Safety: every listener is on 127.0.0.1 with an ephemeral or pid-derived port (never 5998 5999 6000
+//! 7778 9000 9001 9500 15900 or 7000-7100); every table is `zz_rustzone_eqbot<pid>_*`, dropped at the end.
+
+use std::io::{BufRead, BufReader};
+use std::net::SocketAddr;
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
+
+use eq_bot::{Bot, CharSpec, Config, Event};
+use mysql_async::prelude::Queryable;
+use rust_world::config::Config as WorldConfig;
+use rust_world::db::Db as WorldDb;
+use rust_world::rules::Rules;
+use rust_world::{World, world};
+use tokio::net::{TcpListener, UdpSocket};
+
+const KEY: &str = "eqbottestkey";
+
+/// copied with their rows (content the flows read), `*` = all rows
+const FULL: &[&str] = &[
+    "zone",
+    "zone_points",
+    "start_zones",
+    "starting_items",
+    "char_create_combinations",
+    "char_create_point_allocations",
+    "skill_caps",
+    "content_flags",
+    "name_filter",
+    "rule_sets",
+    "rule_values",
+    "variables",
+];
+/// empty copies: what the flows write or look up
+const EMPTY: &[&str] = &[
+    "account",
+    "character_data",
+    "character_bind",
+    "character_skills",
+    "character_languages",
+    "character_material",
+    "character_leadership_abilities",
+    "character_currency",
+    "character_spells",
+    "character_memmed_spells",
+    "character_bandolier",
+    "character_potionbelt",
+    "zone_flags",
+    "trader",
+    "inventory",
+    "sharedbank",
+    "character_item_recast",
+    "character_evolving_items",
+    "inventory_snapshots",
+    "data_buckets",
+    "guild_members",
+    "guilds",
+    "guild_tributes",
+    "tribute_levels",
+    "character_pet_name",
+    "account_ip",
+    "account_alt_currency",
+    "group_id",
+    "group_leaders",
+    "instance_list",
+    "instance_list_player",
+    "character_instance_safereturns",
+    "player_event_log_settings",
+    "npc_types_tint",
+    "spawn2_disabled",
+    "spawn_conditions",
+    "spawn_condition_values",
+    "spawn_events",
+    "respawn_times",
+    "login_accounts",
+    "login_world_servers",
+    "login_server_admins",
+    "login_api_tokens",
+];
+
+struct Child_(Child);
+impl Drop for Child_ {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+    }
+}
+
+fn free_udp() -> u16 {
+    UdpSocket::from_std(std::net::UdpSocket::bind("127.0.0.1:0").unwrap())
+        .map(|s| s.local_addr().unwrap().port())
+        .unwrap()
+}
+fn free_tcp() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+async fn wait_for(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>, needle: &str, secs: u64) {
+    let end = tokio::time::Instant::now() + Duration::from_secs(secs);
+    while let Ok(Some(l)) = tokio::time::timeout_at(end, rx.recv()).await {
+        if l.contains(needle) {
+            return;
+        }
+    }
+    panic!("rust-login never logged {needle:?}");
+}
+
+/// The rust-login executable: `cargo build -p rust-login` (a no-op when current) and its reported path.
+fn login_binary() -> std::path::PathBuf {
+    let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+        .args(["build", "-p", "rust-login", "--message-format=json"])
+        .output()
+        .expect("run cargo");
+    assert!(out.status.success(), "cargo build -p rust-login");
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter(|j| j["target"]["name"] == "rust-login")
+        .find_map(|j| j["executable"].as_str().map(Into::into))
+        .expect("rust-login executable path")
+}
+
+#[test]
+fn bot_logs_in_zones_in_and_acts() {
+    rust_world::run_big_stack(async {
+        let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+            eprintln!("EQEMU_SERVER_DIR not set, skipping the eq-bot full flow test");
+            return;
+        };
+        let Ok(opts) =
+            eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
+        else {
+            eprintln!("no eqemu_config.json, skipping");
+            return;
+        };
+        let pool = mysql_async::Pool::new(opts);
+        let Ok(mut c) = pool.get_conn().await else {
+            eprintln!("database not reachable, skipping");
+            return;
+        };
+        let prefix = format!("zz_rustzone_eqbot{}_", std::process::id());
+        let res = tokio::spawn(scenario(pool.clone(), dir, prefix.clone())).await;
+        // drop every scratch table, even when the scenario failed
+        let tables: Vec<String> = c
+            .query(format!("SHOW TABLES LIKE '{prefix}%'"))
+            .await
+            .unwrap_or_default();
+        for t in tables {
+            assert!(t.starts_with("zz_"));
+            let _ = c.query_drop(format!("DROP TABLE IF EXISTS {t}")).await;
+        }
+        drop(c);
+        pool.disconnect().await.ok();
+        if let Err(e) = res {
+            std::panic::resume_unwind(e.into_panic());
+        }
+    });
+}
+
+async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
+    let mut c = pool.get_conn().await.unwrap();
+    for t in FULL.iter().chain(EMPTY) {
+        let z = format!("{prefix}{t}");
+        c.query_drop(format!("DROP TABLE IF EXISTS {z}"))
+            .await
+            .unwrap();
+        c.query_drop(format!("CREATE TABLE {z} LIKE {t}"))
+            .await
+            .unwrap();
+    }
+    for t in FULL {
+        c.query_drop(format!("INSERT INTO {prefix}{t} SELECT * FROM {t}"))
+            .await
+            .unwrap();
+    }
+
+    // ---- world, loaded from the scratch tables, to pick a start zone that has NPCs
+    let wcfg_ls_port = free_tcp();
+    let zone_ports = free_udp();
+    let wdb = WorldDb::with_scratch_prefix(pool.clone(), &prefix);
+    let json = format!(
+        r#"{{"server":{{"world":{{"shortname":"tst","longname":"Bot Test World","key":"{KEY}",
+        "address":"127.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
+        "loginserver1":{{"host":"127.0.0.1","port":"{wcfg_ls_port}","account":"a","password":"p"}}}},
+        "ucs":{{"host":"127.0.0.1","port":"7778"}},
+        "zones":{{"ports":{{"low":"{zone_ports}","high":"{}"}}}}}}}}"#,
+        zone_ports + 8
+    );
+    let cfg = WorldConfig::parse(&json).unwrap();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut w = World::new(cfg, Rules::default(), wdb, tx.clone());
+    w.zone_rows = w.db.zones().await;
+    w.load_char_create().await;
+    w.guilds_load().await;
+
+    // a start zone with NPC spawns in the real database
+    let mut pick = None;
+    for combo in w.char_create.combos.iter() {
+        let zid = { combo.Zone };
+        let short: Option<String> = c
+            .query_first(format!(
+                "SELECT short_name FROM zone WHERE zoneidnumber = {zid} AND version = 0"
+            ))
+            .await
+            .unwrap();
+        let Some(short) = short else { continue };
+        let n: Option<u32> = c
+            .query_first(format!(
+                "SELECT COUNT(*) FROM spawn2 WHERE zone = '{short}' AND version = 0"
+            ))
+            .await
+            .unwrap();
+        if n.unwrap_or(0) > 5 {
+            pick = Some((*combo, short));
+            break;
+        }
+    }
+    let (combo, short) = pick.expect("a start zone with spawns");
+    let alloc = *w
+        .char_create
+        .allocations
+        .iter()
+        .find(|a| a.Index == combo.AllocationIndex)
+        .expect("allocation");
+    // the zone's content: this zone's spawn tables
+    let groups = format!("SELECT spawngroupID FROM spawn2 WHERE zone = '{short}'");
+    let zid = { combo.Zone };
+    let content: Vec<(&str, String)> = vec![
+        ("spawn2", format!("zone = '{short}'")),
+        ("spawngroup", format!("id IN ({groups})")),
+        ("spawnentry", format!("spawngroupID IN ({groups})")),
+        (
+            "npc_types",
+            format!("id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"),
+        ),
+        ("grid", format!("zoneid = {zid}")),
+        ("grid_entries", format!("zoneid = {zid}")),
+        (
+            "items",
+            "id IN (SELECT item_id FROM starting_items)".to_string(),
+        ),
+        (
+            "spells_new",
+            "id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t)".to_string(),
+        ),
+    ];
+    for (t, filter) in &content {
+        let z = format!("{prefix}{t}");
+        c.query_drop(format!("DROP TABLE IF EXISTS {z}"))
+            .await
+            .unwrap();
+        c.query_drop(format!("CREATE TABLE {z} LIKE {t}"))
+            .await
+            .unwrap();
+        c.query_drop(format!("INSERT INTO {z} SELECT * FROM {t} WHERE {filter}"))
+            .await
+            .unwrap();
+    }
+
+    // ---- rust-login (the real binary) on loopback ports, scratch login tables
+    let tmp = std::env::temp_dir().join(format!("eq-bot-login-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let ec: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(format!("{dir}/eqemu_config.json")).unwrap())
+            .unwrap();
+    let d = &ec["server"]["database"];
+    let sod = free_udp();
+    let login_cfg = serde_json::json!({
+        "database": {"host": d["host"], "port": d["port"].as_str().and_then(|p| p.parse::<u16>().ok()).unwrap_or(3306),
+                     "db": d["db"], "user": d["username"], "password": d["password"]},
+        "account": {"auto_create_accounts": true},
+        "worldservers": {"unregistered_allowed": true, "show_player_count": true},
+        "web_api": {"enabled": false},
+        "security": {"mode": 14},
+        "general": {"listen_port": wcfg_ls_port, "bind_address": "127.0.0.1"},
+        "client_configuration": {"titanium_port": free_udp(), "sod_port": sod, "larion_port": free_udp(),
+                                 "display_expansions": true, "max_expansions_mask": 524287}
+    });
+    std::fs::write(tmp.join("login.json"), login_cfg.to_string()).unwrap();
+    std::fs::write(
+        tmp.join("login_opcodes.conf"),
+        "OP_SessionReady=0x0001\nOP_Login=0x0002\nOP_ServerListRequest=0x0004\nOP_PlayEverquestRequest=0x000d\nOP_PlayEverquestResponse=0x0021\nOP_ChatMessage=0x0016\nOP_LoginAccepted=0x0017\nOP_ServerListResponse=0x0018\n",
+    )
+    .unwrap();
+    let sodconf = include_str!("../../loginserver/tests/sod_opcodes.conf");
+    std::fs::write(tmp.join("login_opcodes_sod.conf"), sodconf).unwrap();
+    std::fs::write(tmp.join("login_opcodes_larion.conf"), sodconf).unwrap();
+    let mut child = Command::new(login_binary())
+        .arg(&tmp)
+        .env("RUST_LOGIN_TABLE_PREFIX", &prefix)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let out = child.stdout.take().unwrap();
+    let _login = Child_(child);
+    let (ltx, mut lrx) = tokio::sync::mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        for l in BufReader::new(out).lines().map_while(Result::ok) {
+            eprintln!("login: {l}");
+            let _ = ltx.send(l);
+        }
+    });
+    wait_for(&mut lrx, "[main] server started", 20).await;
+    let _ = std::fs::remove_dir_all(&tmp);
+
+    // ---- world
+    let udp = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    let world_udp: SocketAddr = udp.local_addr().unwrap();
+    w.attach_client_socket(udp);
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let world_tcp = l.local_addr().unwrap().port();
+    tokio::spawn(world::servertalk_server(
+        l,
+        KEY.as_bytes().to_vec(),
+        tx.clone(),
+    ));
+    tokio::spawn(world::ls_client(
+        0,
+        "127.0.0.1".into(),
+        wcfg_ls_port,
+        tx.clone(),
+    ));
+    let world_task = tokio::spawn(world::run(w, rx));
+    wait_for(&mut lrx, "world registered", 20).await;
+
+    // ---- zone (a free dynamic process that connects to world)
+    let zcfg = rust_zone::config::Config {
+        shared_key: KEY.into(),
+        world_ip: "127.0.0.1".into(),
+        world_tcp_port: world_tcp,
+        qs_host: "127.0.0.1".into(),
+        qs_port: 0,
+        bind_address: "127.0.0.1".into(),
+        ..Default::default()
+    };
+    let (ztx, zrx) = tokio::sync::mpsc::unbounded_channel();
+    let mut s = rust_zone::Server::new(
+        zcfg,
+        rust_zone::db::Db::with_prefix(pool.clone(), &prefix),
+        ztx,
+    );
+    s.launcher_name = "NONE".into();
+    s.launched_name = "dynamic_eqbot".into();
+    s.rules.set("Logging:PlayerEventsQSProcess", "false");
+    s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
+    assert!(s.startup().await, "zone startup");
+    let zone_task = tokio::spawn(rust_zone::serve(s, zrx, ".".into(), 0));
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    // ---- the bot
+    let mut cfg = Config::new(world_udp);
+    cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
+    cfg.timeout = Duration::from_secs(20);
+    let mut bot = Bot::connect(cfg).await.expect("connect to loginserver");
+    let chars = bot.login("botuser", "botpass").await.expect("login");
+    assert!(chars.is_empty(), "new account has no characters");
+    let name = "Eqbottest";
+    let b = alloc.BaseStats;
+    let chars = bot
+        .create_character(&CharSpec {
+            name: name.into(),
+            race: { combo.Race },
+            class: { combo.Class },
+            deity: { combo.Deity },
+            start_zone: zid,
+            gender: 0,
+            stats: [b[0], b[1], b[2], b[3], b[4], b[5], b[6]],
+        })
+        .await
+        .expect("create character");
+    assert_eq!(chars.len(), 1);
+    assert_eq!(chars[0].name, name);
+
+    let mut ev = bot.events();
+    bot.enter_world(name).await.expect("enter world");
+    let m = bot.model();
+    assert_eq!(m.me.name, name);
+    assert_eq!(m.me.zone_id as u32, zid, "profile zone");
+    assert_eq!(m.zone_short, short, "NewZone names the zone");
+    assert!(m.me.id != 0, "we know our spawn id");
+    assert!(
+        !m.zone_points.is_empty() || short == "bazaar",
+        "zone points decoded"
+    );
+
+    // NPC spawns arrive (zone spawns are sent around zone-in)
+    bot.wait_until(
+        |m| m.spawns.values().any(|s| s.info.is_npc),
+        Duration::from_secs(15),
+    )
+    .await
+    .expect("NPC spawns");
+    let npcs = bot.with_model(|m| m.spawns.values().filter(|s| s.info.is_npc).count());
+    eprintln!("zone {short}: {npcs} NPC spawns");
+
+    // say: the zone echoes it back to us
+    bot.say("hello from eq-bot");
+    ev.wait_for(
+        |e| matches!(e, Event::Chat(c) if c.text == "hello from eq-bot"),
+        Duration::from_secs(10),
+    )
+    .await
+    .expect("say echo");
+
+    // move 12 units: our model follows, and the zone saves it on camp
+    let (x0, y0, z0) = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));
+    bot.move_to_and_wait(x0 + 12.0, y0, z0, Duration::from_secs(10))
+        .await
+        .expect("move");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    // target an NPC
+    let npc = bot
+        .with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.is_npc)
+                .map(|s| s.info.name.clone())
+        })
+        .unwrap();
+    assert!(bot.target_name(&npc));
+    bot.wait_until(|m| m.target.is_some(), Duration::from_secs(5))
+        .await
+        .expect("target");
+
+    // camp: OP_Camp then OP_Logout; the zone answers and we are disconnected
+    bot.camp(Duration::from_millis(300)).await.expect("camp");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let row: Option<(f32, u8)> = c
+        .query_first(format!(
+            "SELECT x, ingame FROM {prefix}character_data WHERE name = '{name}'"
+        ))
+        .await
+        .unwrap();
+    let (sx, ingame) = row.expect("character row");
+    assert_eq!(ingame, 0, "logged out");
+    assert!(
+        (sx - (x0 + 12.0)).abs() < 1.5,
+        "the zone saved the moved position (x {sx}, wanted {})",
+        x0 + 12.0
+    );
+
+    drop(bot);
+
+    // the scenario runner (what eq-bot-run runs) on the same account: it plays the character made above
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let mut cfg = Config::new(world_udp);
+    cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
+    cfg.timeout = Duration::from_secs(20);
+    let mut ctx = eq_bot::scenario::Ctx {
+        cfg,
+        auth: eq_bot::scenario::Auth::Login {
+            user: "botuser".into(),
+            pass: "botpass".into(),
+        },
+        character: Some(name.into()),
+        bot: None,
+        chosen: String::new(),
+    };
+    let out = eq_bot::scenario::run(eq_bot::scenario::ALL, &mut ctx).await;
+    let report = eq_bot::scenario::report("test", &out);
+    assert_eq!(report["ok"], true, "{report:#}");
+    assert_eq!(out.len(), eq_bot::scenario::ALL.len());
+
+    world_task.abort();
+    zone_task.abort();
+}

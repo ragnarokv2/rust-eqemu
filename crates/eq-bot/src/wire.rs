@@ -1,0 +1,482 @@
+//! Readers for the RoF2 packets the servers send (the inverse of eq-rof2's encoders; eq-rof2 itself
+//! only decodes client -> server). Every reader is bounds-checked: a short or odd packet is `None`,
+//! never a panic. Layouts come from `common/patches/rof2.cpp` as ported in eq-rof2's `enc_big.rs`.
+
+use eq_rof2::structs::rof2::CharacterSelectEntry_Struct;
+
+/// Position values are EQ19 fixed point (value * 8), heading is EQ12 (0..4096).
+pub fn eq19(v: i32) -> f32 {
+    v as f32 / 8.0
+}
+pub fn eq12_to_heading(v: i32) -> f32 {
+    v as f32 / 4.0
+}
+
+/// Sign-extended bit field of a little endian u32.
+fn bits(w: u32, shift: u32, width: u32) -> i32 {
+    ((w << (32 - shift - width)) as i32) >> (32 - width)
+}
+
+/// A bounds-checked cursor.
+pub struct Cur<'a> {
+    pub b: &'a [u8],
+    pub at: usize,
+}
+
+impl<'a> Cur<'a> {
+    pub fn new(b: &'a [u8]) -> Self {
+        Cur { b, at: 0 }
+    }
+    pub fn skip(&mut self, n: usize) -> Option<()> {
+        (self.at.checked_add(n)? <= self.b.len()).then(|| self.at += n)
+    }
+    pub fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+        let s = self.b.get(self.at..self.at.checked_add(n)?)?;
+        self.at += n;
+        Some(s)
+    }
+    pub fn u8(&mut self) -> Option<u8> {
+        Some(self.take(1)?[0])
+    }
+    pub fn u16(&mut self) -> Option<u16> {
+        Some(u16::from_le_bytes(self.take(2)?.try_into().ok()?))
+    }
+    pub fn u32(&mut self) -> Option<u32> {
+        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+    pub fn f32(&mut self) -> Option<f32> {
+        Some(f32::from_bits(self.u32()?))
+    }
+    /// A NUL terminated string (lossy UTF-8).
+    pub fn cstr(&mut self) -> Option<String> {
+        let rest = self.b.get(self.at..)?;
+        let n = rest.iter().position(|&c| c == 0)?;
+        self.at += n + 1;
+        Some(String::from_utf8_lossy(&rest[..n]).into_owned())
+    }
+}
+
+pub fn cstr_fixed(b: &[u8]) -> String {
+    let n = b.iter().position(|&c| c == 0).unwrap_or(b.len());
+    String::from_utf8_lossy(&b[..n]).into_owned()
+}
+
+pub fn u32_at(b: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
+}
+
+/// One entry of OP_SendCharInfo.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CharEntry {
+    pub name: String,
+    pub class: u8,
+    pub race: u32,
+    pub level: u8,
+    pub zone: u32,
+    pub gender: u8,
+}
+
+/// OP_SendCharInfo: u32 count, then per character the name and a CharacterSelectEntry_Struct
+/// whose first byte is the name's terminator.
+pub fn char_select(d: &[u8]) -> Option<Vec<CharEntry>> {
+    let mut c = Cur::new(d);
+    let n = c.u32()?;
+    let sz = eq_rof2::pod::size::<CharacterSelectEntry_Struct>();
+    let mut out = vec![];
+    for _ in 0..n.min(20) {
+        let rest = d.get(c.at..)?;
+        let nl = rest.iter().position(|&x| x == 0)?;
+        let name = String::from_utf8_lossy(&rest[..nl]).into_owned();
+        let e: CharacterSelectEntry_Struct = eq_rof2::pod::read_at(d, c.at + nl).ok()?;
+        c.skip(nl + sz)?;
+        out.push(CharEntry {
+            name,
+            class: e.Class,
+            race: e.Race,
+            level: e.Level,
+            zone: e.Zone as u32,
+            gender: e.Gender,
+        });
+    }
+    Some(out)
+}
+
+/// OP_ZoneServerInfo: ip[128], port u16.
+pub fn zone_server_info(d: &[u8]) -> Option<(String, u16)> {
+    let ip = cstr_fixed(d.get(..128)?);
+    Some((ip, u16::from_le_bytes(d.get(128..130)?.try_into().ok()?)))
+}
+
+/// A spawn as the client sees it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpawnInfo {
+    pub id: u32,
+    pub name: String,
+    pub last_name: String,
+    pub level: u8,
+    pub is_npc: bool,
+    pub race: u32,
+    pub class: u8,
+    pub gender: u8,
+    pub hp_pct: u8,
+    pub body_type: u32,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub heading: f32,
+}
+
+/// One RoF2 OP_ZoneEntry spawn (`zone_spawns` in eq-rof2's enc_big.rs). The position sits just before
+/// the optional title/suffix strings and a fixed 63 byte tail, so it is read from the end.
+pub fn spawn(d: &[u8]) -> Option<SpawnInfo> {
+    let mut c = Cur::new(d);
+    let mut s = SpawnInfo {
+        name: c.cstr()?,
+        id: c.u32()?,
+        level: c.u8()?,
+        ..Default::default()
+    };
+    c.skip(4)?; // size
+    s.is_npc = c.u8()? != 0;
+    let bf = c.u32()?;
+    s.gender = (bf & 3) as u8;
+    let other = c.u8()?;
+    c.skip(8)?;
+    let destructible = other & 0xe0 == 0xe0;
+    if destructible || other & 4 != 0 {
+        c.cstr()?;
+        c.cstr()?;
+        c.cstr()?;
+        c.skip(12 * 4 + 1 + 4)?;
+    }
+    if !destructible {
+        c.skip(1)?;
+        s.body_type = c.u32()?;
+    } else {
+        c.skip(1)?;
+    }
+    s.hp_pct = c.u8()?;
+    c.skip(6 + 12 + 4)?; // haircolor..beard, drakkin x3, mount_color/0/0/helm
+    c.skip(4 + 1 + 4 + 4)?; // size, face, walkspeed, runspeed
+    s.race = c.u32()?;
+    c.skip(1 + 4 + 4 + 4)?; // 0, deity, guild, guild rank
+    s.class = c.u8()?;
+    c.skip(4)?; // 0, standstate, light, flymode
+    s.last_name = c.cstr()?;
+    // position, read from the end
+    let mut tail = 63usize;
+    if !destructible {
+        // the title and suffix strings (flags 16 / 32) sit between the position and the tail
+        let mut end = d.len().checked_sub(tail)?;
+        for flag in [32u8, 16] {
+            if other & flag != 0 {
+                let body = d.get(..end.checked_sub(1)?)?;
+                let start = body.iter().rposition(|&x| x == 0).map_or(0, |p| p + 1);
+                tail += end - start;
+                end = start;
+            }
+        }
+    }
+    let pos_at = d.len().checked_sub(tail + 20)?;
+    let p = d.get(pos_at..pos_at + 20)?;
+    let w = |i: usize| u32::from_le_bytes([p[i], p[i + 1], p[i + 2], p[i + 3]]);
+    // Spawn_Struct_Position: [0] angle:12 y:19; [4] deltaZ:13 deltaX:13; [8] x:19 heading:12;
+    // [12] deltaHeading:10 z:19; [16] animation:10 deltaY:13
+    s.y = eq19(bits(w(0), 12, 19));
+    s.x = eq19(bits(w(8), 0, 19));
+    s.heading = eq12_to_heading(bits(w(8), 19, 12));
+    s.z = eq19(bits(w(12), 10, 19));
+    Some(s)
+}
+
+/// OP_ClientUpdate from the server (PlayerPositionUpdateServer_Struct, 24 bytes).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PosUpdate {
+    pub id: u16,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub heading: f32,
+}
+
+pub fn pos_update(d: &[u8]) -> Option<PosUpdate> {
+    if d.len() < 24 {
+        return None;
+    }
+    let w = |i: usize| u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
+    Some(PosUpdate {
+        id: u16::from_le_bytes([d[0], d[1]]),
+        y: eq19(bits(w(4), 12, 19)),
+        x: eq19(bits(w(12), 0, 19)),
+        heading: eq12_to_heading(bits(w(12), 19, 12)),
+        z: eq19(bits(w(16), 10, 19)),
+    })
+}
+
+/// OP_ClientUpdate from the client (PlayerPositionUpdateClient_Struct, 46 bytes): float coordinates.
+pub fn client_update(
+    seq: u16,
+    id: u16,
+    x: f32,
+    y: f32,
+    z: f32,
+    heading: f32,
+    vel: (f32, f32, f32),
+) -> Vec<u8> {
+    let mut b = vec![0u8; 46];
+    b[0..2].copy_from_slice(&seq.to_le_bytes());
+    b[2..4].copy_from_slice(&id.to_le_bytes());
+    b[10..14].copy_from_slice(&vel.0.to_le_bytes()); // delta_x
+    let h12 = ((heading * 4.0) as i64).rem_euclid(4096) as u32;
+    b[14..18].copy_from_slice(&h12.to_le_bytes());
+    b[18..22].copy_from_slice(&x.to_le_bytes());
+    b[22..26].copy_from_slice(&vel.2.to_le_bytes()); // delta_z
+    b[26..30].copy_from_slice(&z.to_le_bytes());
+    b[30..34].copy_from_slice(&y.to_le_bytes());
+    b[38..42].copy_from_slice(&vel.1.to_le_bytes()); // delta_y
+    b
+}
+
+/// The player's own data from OP_PlayerProfile (RoF2's variable layout; only the parts that matter).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Profile {
+    pub gender: u8,
+    pub race: u32,
+    pub class: u8,
+    pub level: u8,
+    pub name: String,
+    pub zone_id: u16,
+    pub instance: u16,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub heading: f32,
+}
+
+/// `name` is the character being played: the profile writes `u32 64` then the name, which anchors
+/// the variable-length part.
+pub fn player_profile(d: &[u8], name: &str) -> Option<Profile> {
+    let mut p = Profile {
+        gender: *d.get(16)?,
+        race: u32_at(d, 17)?,
+        class: *d.get(21)?,
+        level: *d.get(22)?,
+        name: name.to_string(),
+        ..Default::default()
+    };
+    let mut anchor = 64u32.to_le_bytes().to_vec();
+    anchor.extend(name.as_bytes());
+    anchor.push(0);
+    let at = d.windows(anchor.len()).rposition(|w| w == anchor)?;
+    // name[64], u32 32 + last_name[32], 6 u32, u32 language count, languages
+    let mut c = Cur::new(d);
+    c.at = at + 4 + 64 + 4 + 32 + 6 * 4;
+    let langs = c.u32()? as usize;
+    c.skip(langs)?;
+    p.zone_id = c.u16()?;
+    p.instance = c.u16()?;
+    p.y = c.f32()?;
+    p.x = c.f32()?;
+    p.z = c.f32()?;
+    p.heading = c.f32()?;
+    Some(p)
+}
+
+/// OP_ChannelMessage (server -> client): sender, target, 4 bytes, language, channel, 5 bytes, skill, text.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chat {
+    pub sender: String,
+    pub target: String,
+    pub language: u32,
+    pub channel: u32,
+    pub text: String,
+}
+
+pub fn channel_message(d: &[u8]) -> Option<Chat> {
+    let mut c = Cur::new(d);
+    let sender = c.cstr()?;
+    let target = c.cstr()?;
+    c.skip(4)?;
+    let language = c.u32()?;
+    let channel = c.u32()?;
+    c.skip(5 + 4)?;
+    let text = c
+        .cstr()
+        .unwrap_or_else(|| String::from_utf8_lossy(d.get(c.at..).unwrap_or_default()).into_owned());
+    Some(Chat {
+        sender,
+        target,
+        language,
+        channel,
+        text,
+    })
+}
+
+/// The packet the bot sends for /say, /shout, /ooc, /tell (the layout itest_client's `say` uses).
+pub fn channel_message_out(channel: u32, target: &str, text: &str) -> Vec<u8> {
+    let mut b = b"\0".to_vec();
+    b.extend_from_slice(target.as_bytes());
+    b.push(0);
+    b.extend([0u8; 4]);
+    b.extend(0u32.to_le_bytes());
+    b.extend(channel.to_le_bytes());
+    b.extend([0u8; 5]);
+    b.extend(100u32.to_le_bytes());
+    b.extend_from_slice(text.as_bytes());
+    b.push(0);
+    b
+}
+
+/// RoF2 SpawnHPUpdate_Struct: spawn_id i16, cur_hp u32, max_hp i32.
+pub fn hp_update(d: &[u8]) -> Option<(u16, u32, i32)> {
+    Some((
+        u16::from_le_bytes(d.get(0..2)?.try_into().ok()?),
+        u32_at(d, 2)?,
+        u32_at(d, 6)? as i32,
+    ))
+}
+
+/// OP_MobHealth: spawn_id u16, hp percent u8.
+pub fn mob_health(d: &[u8]) -> Option<(u16, u8)> {
+    Some((
+        u16::from_le_bytes(d.get(0..2)?.try_into().ok()?),
+        *d.get(2)?,
+    ))
+}
+
+/// OP_NewZone: (short name, long name) from the RoF2 NewZone_Struct (char_name[64], short[128], long[128]).
+pub fn new_zone(d: &[u8]) -> Option<(String, String)> {
+    Some((cstr_fixed(d.get(64..192)?), cstr_fixed(d.get(192..320)?)))
+}
+
+/// OP_SendZonepoints: u32 count, then RoF2 ZonePoint_Entry (32 bytes): iterator, y, x, z, heading, zone, instance.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ZonePoint {
+    pub id: u32,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub zone_id: u16,
+    pub instance: u16,
+}
+
+pub fn zone_points(d: &[u8]) -> Option<Vec<ZonePoint>> {
+    let mut c = Cur::new(d);
+    let n = c.u32()?;
+    let mut v = vec![];
+    for _ in 0..n.min(1000) {
+        let id = c.u32()?;
+        let (y, x, z) = (c.f32()?, c.f32()?, c.f32()?);
+        c.skip(4)?;
+        let (zone_id, instance) = (c.u16()?, c.u16()?);
+        c.skip(8)?;
+        v.push(ZonePoint {
+            id,
+            x,
+            y,
+            z,
+            zone_id,
+            instance,
+        });
+    }
+    Some(v)
+}
+
+/// OP_ZoneChange (RoF2, 100 bytes): char_name[64], zone u16, instance u16, 2 unknown u32, y, x, z,
+/// reason u32, success i32, unknown u32.
+pub fn zone_change(name: &str, zone_id: u16, instance: u16, y: f32, x: f32, z: f32) -> Vec<u8> {
+    let mut b = vec![0u8; 100];
+    let n = name.len().min(63);
+    b[..n].copy_from_slice(&name.as_bytes()[..n]);
+    b[64..66].copy_from_slice(&zone_id.to_le_bytes());
+    b[66..68].copy_from_slice(&instance.to_le_bytes());
+    b[76..80].copy_from_slice(&y.to_le_bytes());
+    b[80..84].copy_from_slice(&x.to_le_bytes());
+    b[84..88].copy_from_slice(&z.to_le_bytes());
+    b
+}
+
+/// (zone, instance, success) of a server OP_ZoneChange.
+pub fn zone_change_reply(d: &[u8]) -> Option<(u16, u16, i32)> {
+    Some((
+        u16::from_le_bytes(d.get(64..66)?.try_into().ok()?),
+        u16::from_le_bytes(d.get(66..68)?.try_into().ok()?),
+        u32_at(d, 92)? as i32,
+    ))
+}
+
+/// OP_RequestClientZoneChange: zone u16, instance u16, y, x, z, heading, type u32.
+pub fn request_zone_change(d: &[u8]) -> Option<(u16, u16, f32, f32, f32)> {
+    let mut c = Cur::new(d);
+    let (z, i) = (c.u16()?, c.u16()?);
+    Some((z, i, c.f32()?, c.f32()?, c.f32()?))
+}
+
+/// OP_CharInventory: the item count (u32) and the first item's slot (type, slot) from its
+/// ItemSerializationHeader. Item bodies are not decoded.
+pub fn inventory_summary(d: &[u8]) -> Option<(u32, Option<(u8, u16)>)> {
+    let n = u32_at(d, 0)?;
+    let first = d
+        .get(4 + 25..4 + 28)
+        .map(|h| (h[0], u16::from_le_bytes([h[1], h[2]])));
+    Some((n, first))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bitfield_sign_extension() {
+        assert_eq!(bits(0x7ffff000, 12, 19), -1);
+        assert_eq!(bits(1 << 12, 12, 19), 1);
+    }
+
+    #[test]
+    fn client_update_layout() {
+        let b = client_update(7, 12, 1.5, -2.5, 3.0, 128.0, (0.0, 0.0, 0.0));
+        assert_eq!(b.len(), 46);
+        assert_eq!(&b[2..4], &12u16.to_le_bytes());
+        assert_eq!(&b[18..22], &1.5f32.to_le_bytes());
+        assert_eq!(&b[30..34], &(-2.5f32).to_le_bytes());
+        assert_eq!(
+            u32::from_le_bytes(b[14..18].try_into().unwrap()) & 0xfff,
+            512
+        );
+    }
+
+    #[test]
+    fn server_position_update_round_trip() {
+        // the bit packing the zone sends (zone/src/structs.rs PlayerPositionUpdateServer_Struct)
+        let mut d = vec![0u8; 24];
+        d[0..2].copy_from_slice(&5u16.to_le_bytes());
+        let y: i32 = -162;
+        let (x, z, h): (i32, i32, i32) = (84, 24, 512);
+        d[4..8].copy_from_slice(&(((y & 0x7ffff) as u32) << 12).to_le_bytes());
+        d[12..16]
+            .copy_from_slice(&((x & 0x7ffff) as u32 | ((h as u32 & 0xfff) << 19)).to_le_bytes());
+        d[16..20].copy_from_slice(&(((z & 0x7ffff) as u32) << 10).to_le_bytes());
+        let u = pos_update(&d).unwrap();
+        assert_eq!(
+            (u.id, u.x, u.y, u.z, u.heading),
+            (5, 10.5, -20.25, 3.0, 128.0)
+        );
+        assert!(pos_update(&d[..23]).is_none());
+    }
+
+    #[test]
+    fn chat_round_trip() {
+        let m = channel_message_out(8, "", "hello there");
+        let c = channel_message(&m).unwrap();
+        assert_eq!((c.channel, c.text.as_str()), (8, "hello there"));
+    }
+
+    #[test]
+    fn short_packets_are_none() {
+        assert!(spawn(&[1, 2, 3]).is_none());
+        assert!(char_select(&[5, 0, 0, 0]).is_none());
+        assert!(player_profile(&[0; 10], "x").is_none());
+        assert!(zone_points(&[9, 0, 0, 0]).is_none());
+        assert!(zone_server_info(&[0; 10]).is_none());
+    }
+}

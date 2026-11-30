@@ -761,14 +761,12 @@ impl ClientTaskState {
         });
     }
 
+    /// ClientTaskState::CanAcceptNewTask (the offer part): only a task this client was offered, by
+    /// the NPC that offered it. Scripted assignment does not come through here.
     pub fn can_accept_new_task(&self, task_id: u32, npc_entity_id: u16) -> bool {
-        if self.last_offers.is_empty() {
-            // direct assignment doesn't require offer
-            return true;
-        }
-        self.last_offers.iter().any(|o| {
-            o.task_id == task_id && (npc_entity_id == 0 || o.npc_entity_id == npc_entity_id)
-        })
+        self.last_offers
+            .iter()
+            .any(|o| o.task_id == task_id && o.npc_entity_id == npc_entity_id)
     }
 }
 

@@ -891,18 +891,30 @@ impl Server {
         let task_id = u32::from_le_bytes(d[4..8].try_into().unwrap());
         let mob_id = u32::from_le_bytes(d[8..12].try_into().unwrap());
 
-        let Some(c) = self.cl(client_id) else { return };
+        let Some(c) = self.entity.clients.get_mut(&client_id) else {
+            return;
+        };
         if task_id == 0 {
-            c.tasks.clear_last_offers();
             return;
         }
-        if !c.tasks.can_accept_new_task(task_id, mob_id as u16) {
-            c.tasks.clear_last_offers();
-            return;
-        }
+        // CanAcceptNewTask: offered by this NPC, the NPC still there and within
+        // MAX_TASK_SELECT_DISTANCE (60)
+        let mob = u16::try_from(mob_id).ok();
+        let offered = mob.is_some_and(|m| c.tasks.can_accept_new_task(task_id, m));
         c.tasks.clear_last_offers();
-        self.accept_task(client_id, task_id, mob_id as u16, true)
-            .await;
+        let pos = c.position;
+        let near = mob.and_then(|m| self.entity.npcs.get(&m)).is_some_and(|n| {
+            let (dx, dy, dz) = (
+                pos[0] - n.position[0],
+                pos[1] - n.position[1],
+                pos[2] - n.position[2],
+            );
+            (dx * dx + dy * dy + dz * dz).sqrt() <= 60.0
+        });
+        let Some(mob) = mob.filter(|_| offered && near) else {
+            return;
+        };
+        self.accept_task(client_id, task_id, mob, true).await;
     }
 
     pub async fn accept_task(
@@ -910,7 +922,7 @@ impl Server {
         client_id: u16,
         task_id: u32,
         mob_id: u16,
-        _from_offer: bool,
+        enforce_level_requirement: bool,
     ) {
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
             return;
@@ -927,6 +939,24 @@ impl Server {
                     crate::worldserver::chat::YELLOW,
                     "You cannot accept any more tasks.",
                 );
+                return;
+            }
+            // AcceptNewTask: only one of a quest task, the level, one-time tasks once
+            if task.type_ == TaskType::Quest && c.tasks.is_task_active(task_id) {
+                c.message(
+                    crate::worldserver::chat::YELLOW,
+                    "You are already working on a task for this person, you must finish it before asking for another.",
+                );
+                return;
+            }
+            if enforce_level_requirement && !self.tasks.validate_level(task_id, c.level) {
+                c.message_string(
+                    crate::worldserver::chat::YELLOW,
+                    u32::from(crate::tasks::TASK_NOT_RIGHT_LEVEL),
+                );
+                return;
+            }
+            if !task.repeatable && c.tasks.is_task_completed(task_id) {
                 return;
             }
             let task_info = c.tasks.accept_task_slot(&task, now);
@@ -1517,5 +1547,115 @@ impl Server {
         if check_explore {
             self.handle_task_explore(client_id, pos).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod accept_tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+    use crate::tasks::TaskInformation;
+    use crate::{Server, itest};
+
+    const TASK: u32 = 500;
+    const NPC: u16 = 600;
+
+    fn setup(task: TaskInformation) -> (Server, u16) {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        s.rules.set("TaskSystem:EnableTaskSystem", "true");
+        s.tasks.tasks.insert(task.id, task);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.level = 10;
+        let id = s.entity.add_client(c);
+        let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+        npc.id = NPC;
+        s.entity.npcs.insert(NPC, npc);
+        (s, id)
+    }
+
+    fn quest(f: impl FnOnce(&mut TaskInformation)) -> TaskInformation {
+        let mut t = TaskInformation {
+            id: TASK,
+            type_: TaskType::Quest,
+            title: "Test".into(),
+            ..Default::default()
+        };
+        f(&mut t);
+        t
+    }
+
+    fn accept(task: u32, npc: u16) -> Vec<u8> {
+        let mut b = 2u32.to_le_bytes().to_vec();
+        b.extend(task.to_le_bytes());
+        b.extend(u32::from(npc).to_le_bytes());
+        b
+    }
+
+    /// F-TASK-1: with no offer open the client cannot take any task id.
+    #[tokio::test]
+    async fn a_task_that_was_never_offered_is_not_accepted() {
+        let (mut s, id) = setup(quest(|_| {}));
+        s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
+        assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
+    }
+
+    /// An offered task is taken once, only from the NPC that offered it and within 60 units;
+    /// the level, the one-time and the duplicate checks apply.
+    #[tokio::test]
+    async fn an_offered_task_is_accepted_with_the_upstream_checks() {
+        let offer = |s: &mut Server, id: u16| {
+            s.handle_task_quest_set_selector(id, NPC, &[TASK], false);
+            // the selector filters; put the offer back for the hostile cases
+            s.entity.clients.get_mut(&id).unwrap().tasks.last_offers =
+                vec![crate::tasks::TaskOffer {
+                    task_id: TASK,
+                    npc_entity_id: NPC,
+                }];
+        };
+        // wrong NPC id
+        let (mut s, id) = setup(quest(|_| {}));
+        offer(&mut s, id);
+        s.handle_accept_new_task(id, &accept(TASK, NPC + 1)).await;
+        assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
+        // out of range
+        let (mut s, id) = setup(quest(|_| {}));
+        offer(&mut s, id);
+        s.entity.clients.get_mut(&id).unwrap().position = [100.0, 0.0, 0.0, 0.0];
+        s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
+        assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
+        // wrong level
+        let (mut s, id) = setup(quest(|t| t.min_level = 40));
+        offer(&mut s, id);
+        s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
+        assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
+        // a one-time task already completed
+        let (mut s, id) = setup(quest(|_| {}));
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .tasks
+            .completed_tasks
+            .push(crate::tasks::CompletedTaskInformation {
+                task_id: TASK,
+                ..Default::default()
+            });
+        offer(&mut s, id);
+        s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
+        assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
+        // the good case, and the offer is used up
+        let (mut s, id) = setup(quest(|_| {}));
+        offer(&mut s, id);
+        s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
+        assert!(s.entity.clients[&id].tasks.is_task_active(TASK));
+        assert!(s.entity.clients[&id].tasks.last_offers.is_empty());
+        s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
+        assert_eq!(s.entity.clients[&id].tasks.active_task_count, 1);
     }
 }

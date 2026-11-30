@@ -13,7 +13,7 @@ use crate::combat::{client_mob, damage_type, mob_health, npc_mob};
 use crate::npc::Npc;
 use crate::pod;
 use crate::structs::emu::{
-    DeleteSpawn_Struct, ExpUpdate_Struct, NewSpawn_Struct, SpawnHPUpdate_Struct,
+    DeleteSpawn_Struct, ExpUpdate_Struct, NewSpawn_Struct,
 };
 use crate::timer::Timer;
 
@@ -151,25 +151,9 @@ impl Server {
                 return;
             }
             if current != previous {
-                let m = client_mob(c, &self.combat_data, &self.rules);
-                let hp = Vanilla.calc_max_hp(&m, &self.rules.formula, &self.combat_data.base);
-                let packet = SpawnHPUpdate_Struct {
-                    cur_hp: current.saturating_sub(m.itembonuses.hp) as u32,
-                    max_hp: (hp.max - m.itembonuses.hp) as i32,
-                    spawn_id: target as i16,
-                };
-                c.queue(OP_HPUpdate, pod::to_vec(&packet));
-                let percent = mob_health(target, current, hp.max);
-                if percent != mob_health(target, previous, hp.max) {
-                    for observer in self
-                        .entity
-                        .clients
-                        .values_mut()
-                        .filter(|c| c.combat.target == Some(target))
-                    {
-                        observer.queue_connected(OP_MobHealth, percent.clone());
-                    }
-                }
+                // Mob::SendHPUpdate: our own OP_HPUpdate, and OP_MobHealth for whoever targets us
+                let health = c.send_hp_update(false);
+                self.send_health_to_targeters(target, health);
             }
         }
         if let Some((spell, tick)) = spell {
@@ -319,7 +303,12 @@ impl Server {
             hotzone: zone.is_hotzone,
             ..ExpZone::default()
         };
+        let old_level = c.level;
         if apply_kill_exp(c, &self.combat_data, &self.rules, &z, &npc) {
+            let new_level = c.level;
+            if new_level != old_level {
+                self.send_appearance(id, 22, u32::from(new_level), false); // AppearanceType::WhoLevel
+            }
             self.client_save_character_data(id).await;
         }
     }
@@ -496,8 +485,49 @@ pub(crate) fn apply_exp(
         rules.i("Character:MaxLevel")
     };
     let cap = Vanilla.exp_for_level(&m, r, cap_level.clamp(1, 254) as u16 + 1);
-    // Preserve earned XP and keep both the live and saved level until SetLevel is available.
-    c.pp.exp = xp.min(u64::from(cap)) as u32;
+    let mut set_exp = xp.min(u64::from(cap)) as u32;
+    // Client::SetEXP: the level the experience is worth (gained and lost levels), capped at the
+    // maximum level, then SetLevel
+    let exp_for = |l: u16| Vanilla.exp_for_level(&m, r, l);
+    let mut check_level = u16::from(c.level) + 1;
+    while set_exp >= exp_for(check_level) {
+        check_level += 1;
+        if check_level > 127 {
+            check_level = 127;
+            break;
+        }
+    }
+    while set_exp < exp_for(check_level - 1) {
+        check_level -= 1;
+        if check_level < 2 {
+            check_level = 2;
+            break;
+        }
+    }
+    check_level -= 1;
+    let mut max_level = rules.i("Character:MaxExpLevel") as u8 as u16 + 1;
+    if max_level <= 1 {
+        max_level = rules.i("Character:MaxLevel") as u8 as u16 + 1;
+    }
+    if check_level > max_level {
+        check_level = max_level;
+        set_exp = if rules.b("Character:KeepLevelOverMax") {
+            exp_for(u16::from(c.level) + 1)
+        } else {
+            exp_for(max_level)
+        };
+    }
+    c.pp.exp = set_exp;
+    if c.level as u16 != check_level && check_level < max_level {
+        // the who-level appearance goes out from the caller (it needs the entity list)
+        c.set_level(check_level as u8, false, &exp_for, data, rules);
+    }
+    if c.level as u16 == max_level - 1 {
+        let needed = exp_for(max_level);
+        if c.pp.exp > needed {
+            c.pp.exp = needed;
+        }
+    }
     if c.level >= 51 {
         let mut packet = [0; 12];
         let bar = (330.0 * c.pp.expAA as f32 / required as f32) as u32;
@@ -637,7 +667,7 @@ mod tests {
     }
 
     #[test]
-    fn crossing_level_boundary_banks_experience_without_changing_level() {
+    fn crossing_level_boundary_applies_set_level() {
         use crate::client::Client;
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
         s.rules.set("Character:ExperiencePercentCapPerKill", "-1");
@@ -664,10 +694,13 @@ mod tests {
             &npc
         ));
         assert!(c.pp.exp >= threshold);
+        // SetLevel applies: the level, the profile and the points follow (5 per level)
         let profile_level = c.pp.level;
-        assert_eq!((c.level, profile_level, c.pp.level2), (1, 1, 1));
+        assert_eq!((c.level, profile_level, c.pp.level2), (2, 2, 2));
+        assert!(c.outbox.iter().any(|(op, _)| *op == OP_LevelUpdate));
+        // the bar is re-based on the new level
         let packet = c.outbox.iter().find(|(op, _)| *op == OP_ExpUpdate).unwrap();
-        assert_eq!(packet.1[..4], 330u32.to_le_bytes());
+        assert!(u32::from_le_bytes(packet.1[..4].try_into().unwrap()) < 330);
     }
 
     #[test]
@@ -681,8 +714,11 @@ mod tests {
         c.race = 1;
         c.pp.race = 1;
         c.level = 51;
+        c.pp.level = 51;
         c.epp.perAA = 100;
         c.pp.expAA = 95;
+        let m = client_mob(&c, &s.combat_data, &s.rules);
+        c.pp.exp = Vanilla.exp_for_level(&m, &s.rules.formula, 51);
         let npc = eq_formulas::Mob {
             is_npc: true,
             level: 51,
@@ -700,6 +736,9 @@ mod tests {
         assert!(c.outbox.iter().any(|(op, _)| *op == OP_AAExpUpdate));
 
         c.level = 50;
+        c.pp.level = 50;
+        let m = client_mob(&c, &s.combat_data, &s.rules);
+        c.pp.exp = Vanilla.exp_for_level(&m, &s.rules.formula, 50);
         assert!(apply_kill_exp(
             &mut c,
             &s.combat_data,

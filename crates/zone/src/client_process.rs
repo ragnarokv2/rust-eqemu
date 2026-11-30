@@ -19,6 +19,8 @@ impl Server {
         }
         // the inventory snapshot comes before SaveCharacterData (it updates m_epp)
         self.inv_snapshot_if_due(id).await;
+        let full_mana = self.rules.b("Character:FullManaOnDeath");
+        let full_end = self.rules.b("Character:FullEndurOnDeath");
         let Some(c) = self.cl(id) else { return false };
         if !c.lock_save_position {
             c.pp.x = c.position[0];
@@ -27,13 +29,34 @@ impl Server {
             c.pp.heading = c.position[3];
         }
         c.pp.guildrank = c.guildrank;
-        // cur_hp/mana/endurance: GetHP()/current_mana/current_endurance are the loaded values
+        // cur_hp/mana/endurance (Client::Save): a dead client with no HP is saved at full health
+        let (hp, max_hp) = (c.combat_hp(), c.vitals.max_hp);
+        if c.combat.dead && hp <= 0 {
+            c.pp.cur_hp = max_hp.max(0) as u32;
+            c.pp.mana = if full_mana {
+                c.vitals.max_mana
+            } else {
+                c.vitals.mana
+            } as u32;
+            c.pp.endurance = if full_end {
+                c.vitals.max_end
+            } else {
+                c.vitals.endurance
+            } as u32;
+        } else {
+            c.pp.cur_hp = hp.clamp(0, i64::from(u32::MAX)) as u32;
+            c.pp.mana = c.vitals.mana as u32;
+            c.pp.endurance = c.vitals.endurance as u32;
+        }
         let now = unix_now();
         c.total_seconds_played = c
             .total_seconds_played
             .wrapping_add((now - c.pp.lastlogin as i64) as u32);
         c.pp.timePlayedMin = c.total_seconds_played / 60;
-        // RestTimer: GetRestTimer() (rest state is not ported): unchanged
+        // RestTimer: GetRestTimer() (the saved value while a mob hates us, else the time left)
+        if c.vitals.aggro_count == 0 {
+            c.pp.RestTimer = c.vitals.rest_timer.remaining() / 1000;
+        }
         c.pp.lastlogin = now as u32;
         // tribute_timer is never started here: Disabled -> 0xFFFFFFFF, tribute_active 0
         c.pp.tribute_time_remaining = 0xFFFF_FFFF;
@@ -190,6 +213,19 @@ impl Server {
         }
     }
 
+    /// The OP_MobHealth part of Mob::SendHPUpdate: whoever targets this client
+    pub(crate) fn send_health_to_targeters(&mut self, id: u16, health: Option<Vec<u8>>) {
+        let Some(h) = health else { return };
+        for o in self
+            .entity
+            .clients
+            .values_mut()
+            .filter(|o| o.combat.target == Some(id))
+        {
+            o.queue_connected(OP_MobHealth, h.clone());
+        }
+    }
+
     /// Client::Process. False = remove the client (the caller then runs ~Client).
     pub async fn client_process(&mut self, id: u16) -> bool {
         let established = self
@@ -209,10 +245,12 @@ impl Server {
             if !c.is_ld() && c.zoneinpacket_timer.check() {
                 c.send_all_packets();
             }
-            // hpupdate_timer: SendHPUpdate needs max HP (not ported)
+            // hpupdate_timer: SendHPUpdate (it restarts the timer itself)
             if c.hpupdate_timer.check_reset(false) {
-                c.hpupdate_timer.start(0);
+                let health = c.send_hp_update(false);
+                self.send_health_to_targeters(id, health);
             }
+            let Some(c) = self.cl(id) else { return false };
             if !c.combat.dead && !c.moving && c.position_update_timer.check() {
                 // BroadcastPositionUpdate: the position to everyone else
                 let b = pod::to_vec(&c.make_spawn_update());
@@ -232,6 +270,16 @@ impl Server {
             }
             let Some(c) = self.cl(id) else { return false };
             if c.tic_timer.check() {
+                // CalcMaxHP/Mana/Endurance, CalcRestState and the three regens (not while dead)
+                let health = {
+                    let (data, rules) = (&self.combat_data, &self.rules);
+                    self.entity
+                        .clients
+                        .get_mut(&id)
+                        .and_then(|c| c.vitals_tic(data, rules))
+                };
+                self.send_health_to_targeters(id, health);
+                let Some(c) = self.cl(id) else { return false };
                 if c.autosave_timer.check() {
                     self.client_save(id, 0).await;
                 }

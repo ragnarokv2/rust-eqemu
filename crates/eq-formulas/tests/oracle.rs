@@ -509,6 +509,8 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
                         hp: g("hp"),
                         mana: g("mana"),
                         end: g("end"),
+                        hp_regen: 0.0,
+                        end_regen: 0.0,
                         hp_fac: g("hp_fac"),
                         mana_fac: g("mana_fac"),
                         end_fac: g("end_fac"),

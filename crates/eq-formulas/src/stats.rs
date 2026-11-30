@@ -16,6 +16,8 @@ pub struct BaseData {
     pub hp: f64,
     pub mana: f64,
     pub end: f64,
+    pub hp_regen: f64,
+    pub end_regen: f64,
     pub hp_fac: f64,
     pub mana_fac: f64,
     pub end_fac: f64,

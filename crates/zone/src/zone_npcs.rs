@@ -997,6 +997,7 @@ impl Server {
     /// unless their spawn point paths while idle.
     pub async fn npc_process_all(&mut self) {
         self.scan_npc_aggro();
+        self.sync_aggro();
         let ids: Vec<u16> = self.npcs.npcs.keys().copied().collect();
         for &id in &ids {
             self.npc_melee_tick(id).await;

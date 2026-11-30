@@ -19,6 +19,10 @@ impl HateList {
         self.0.iter().any(|e| e.id == id)
     }
 
+    pub fn ids(&self) -> impl Iterator<Item = u16> + '_ {
+        self.0.iter().map(|e| e.id)
+    }
+
     pub fn add(&mut self, id: u16, hate: i64, damage: i64) {
         let damage = damage.max(0);
         if let Some(e) = self.0.iter_mut().find(|e| e.id == id) {

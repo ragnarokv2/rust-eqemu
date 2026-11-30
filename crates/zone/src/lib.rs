@@ -23,6 +23,7 @@ pub mod entity;
 pub mod eqtime;
 pub mod hate_list;
 pub mod hooks;
+pub mod bonuses;
 pub mod innates;
 pub mod inventory;
 pub mod inventory_db;
@@ -66,6 +67,9 @@ pub mod strings;
 #[allow(clippy::all)]
 pub mod structs;
 pub mod timer;
+pub mod vitals;
+#[cfg(test)]
+mod vitals_tests;
 pub mod worldserver;
 pub mod zone;
 pub mod zone_boot;

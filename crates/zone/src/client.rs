@@ -160,6 +160,7 @@ pub struct Client {
     pub combat: crate::combat::ClientCombat,
     pub casting: crate::spells::CastingState,
     pub buffs: crate::buffs::Buffs,
+    pub vitals: crate::vitals::Vitals,
     pub bulk_npc_pos_update_timer: Timer,
 }
 
@@ -256,6 +257,7 @@ impl Client {
             combat: crate::combat::ClientCombat::default(),
             casting: crate::spells::CastingState::default(),
             buffs: crate::buffs::Buffs::default(),
+            vitals: crate::vitals::Vitals::default(),
             bulk_npc_pos_update_timer: Timer::new(60 * 1000),
         };
         c.linkdead_timer.disable();

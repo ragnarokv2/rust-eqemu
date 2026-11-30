@@ -1,0 +1,612 @@
+//! A client's hit points, mana and endurance: Client::CalcBonuses (the item part), CalcMaxHP/Mana/
+//! Endurance, CalcHP/Mana/EnduranceRegen and the regen ticks, the rest state, SetHP/SetMana/
+//! SetEndurance with their packets (OP_HPUpdate, OP_ManaChange, OP_ManaUpdate, OP_EnduranceUpdate,
+//! OP_RestState) and Client::SetLevel's effects. zone/client_mods.cpp, client_process.cpp,
+//! mob.cpp (SendHPUpdate), client.cpp and exp.cpp. Spell and AA bonuses, buffs, the tribute and
+//! group leadership parts are not ported (their sources are not), so they count as zero.
+
+use eq_formulas::{Formulas, Vanilla};
+use eq_rof2::ops::{
+    OP_EnduranceUpdate, OP_HPUpdate, OP_LevelUpdate, OP_ManaChange, OP_ManaUpdate, OP_MobHealth,
+    OP_RestState,
+};
+
+use crate::bonuses::ItemBonuses;
+use crate::client::Client;
+use crate::combat::{client_mob, mob_health};
+use crate::combat_data::CombatData;
+use crate::inventory_profile::{invbag, invslot};
+use crate::pod;
+use crate::rules::Rules;
+use crate::structs::emu::SpawnHPUpdate_Struct;
+use crate::timer::{Timer, current_time};
+
+/// The state CalcBonuses and the regen ticks keep per client.
+pub struct Vitals {
+    pub item: ItemBonuses,
+    pub max_hp: i64,
+    pub max_mana: i64,
+    pub max_end: i64,
+    pub mana: i64,
+    pub endurance: i64,
+    /// Mob::last_hp / last_hp_percent (SendHPUpdate), last_reported_* (CheckManaEndUpdate)
+    pub last_hp: i64,
+    pub last_hp_percent: i32,
+    pub last_reported_mana: i64,
+    pub last_reported_end: i64,
+    pub last_reported_mana_percent: u8,
+    pub last_reported_end_percent: u8,
+    /// Timer::GetCurrentTime() when the client sat down (tmSitting)
+    pub tm_sitting: u32,
+    pub rest_timer: Timer,
+    pub ooc_regen: bool,
+    pub aggro_count: u32,
+    /// CalcCurrentWeight() (tenths)
+    pub weight: i32,
+    /// the seven stats after CalcSTR..CalcCHA: STR STA DEX AGI INT WIS CHA
+    pub stats: [i32; 7],
+}
+
+impl Default for Vitals {
+    fn default() -> Self {
+        Vitals {
+            item: ItemBonuses::default(),
+            max_hp: 0,
+            max_mana: 0,
+            max_end: 0,
+            mana: 0,
+            endurance: 0,
+            last_hp: 0,
+            last_hp_percent: 0,
+            last_reported_mana: 0,
+            last_reported_end: 0,
+            last_reported_mana_percent: 0,
+            last_reported_end_percent: 0,
+            tm_sitting: 0,
+            rest_timer: Timer::new(1),
+            ooc_regen: false,
+            aggro_count: 0,
+            weight: 0,
+            stats: [0; 7],
+        }
+    }
+}
+
+/// SkillMeditate
+const MEDITATE: usize = 38;
+
+/// Client::CalcCurrentWeight (RoF2 coin has no weight; Packrat is not ported)
+pub fn current_weight(c: &Client) -> i32 {
+    let mut total: i32 = 0;
+    for slot in invslot::POSSESSIONS_BEGIN..=invslot::POSSESSIONS_END {
+        if let Some(i) = c.items.inv.get(slot) {
+            total += i.item.Weight;
+        }
+    }
+    for slot in invbag::GENERAL_BAGS_BEGIN..=invbag::CURSOR_BAG_END {
+        let Some(i) = c.items.inv.get(slot) else {
+            continue;
+        };
+        let mut w = i.item.Weight;
+        if w > 0 {
+            let mut bag = invslot::GENERAL_BEGIN;
+            let mut m = invbag::GENERAL_BAGS_BEGIN + invbag::SLOT_COUNT;
+            while m <= invbag::CURSOR_BAG_END {
+                if slot >= m {
+                    bag += 1;
+                }
+                m += invbag::SLOT_COUNT;
+            }
+            if let Some(b) = c.items.inv.get(bag).filter(|b| b.item.ItemClass == 1) {
+                let reduction = i32::from(b.item.BagWR);
+                if reduction > 0 {
+                    w -= w * reduction / 100;
+                }
+            }
+            total += w;
+        }
+    }
+    total
+}
+
+fn percent(cur: i64, max: i64) -> u8 {
+    if max <= 0 {
+        0
+    } else {
+        ((cur as f32 / max as f32) * 100.0) as u8
+    }
+}
+
+impl Client {
+    /// Mob::GetHP
+    pub fn hp(&self) -> i64 {
+        self.combat_hp()
+    }
+
+    pub fn is_sitting(&self) -> bool {
+        self.combat.sitting
+    }
+
+    /// Mob::SetHP (the HP can go negative)
+    pub fn set_hp(&mut self, hp: i64) {
+        let max = self.vitals.max_hp;
+        self.set_combat_hp(if hp >= max { max } else { hp });
+    }
+
+    /// Client::SetMana without the packets (the Mob part)
+    fn set_mana_raw(&mut self, amount: i64) {
+        self.vitals.mana = amount.clamp(0, self.vitals.max_mana.max(0));
+    }
+
+    /// Client::SetEndurance (clamped); the packets follow in `check_mana_end_update`
+    fn set_endurance_raw(&mut self, amount: i64) {
+        self.vitals.endurance = amount.clamp(0, self.vitals.max_end.max(0));
+    }
+
+    /// Client::SetMana + CheckManaEndUpdate
+    pub fn set_mana(&mut self, amount: i64) {
+        self.set_mana_raw(amount);
+        self.check_mana_end_update();
+    }
+
+    /// Client::SetEndurance + CheckManaEndUpdate
+    pub fn set_endurance(&mut self, amount: i64) {
+        self.set_endurance_raw(amount);
+        self.check_mana_end_update();
+    }
+
+    /// Client::CheckManaEndUpdate: OP_ManaUpdate, OP_EnduranceUpdate (SoD and later) and OP_ManaChange
+    /// when the mana or endurance changed since the last report.
+    pub fn check_mana_end_update(&mut self) {
+        if !self.connected() {
+            return;
+        }
+        let v = &self.vitals;
+        if v.last_reported_mana == v.mana && v.last_reported_end == v.endurance {
+            return;
+        }
+        let (mana, end, max_mana, max_end, id) = (v.mana, v.endurance, v.max_mana, v.max_end, self.id);
+        let upd = |cur: i64, max: i64| {
+            let mut b = (cur as u32).to_le_bytes().to_vec();
+            b.extend((max as u32).to_le_bytes());
+            b.extend(id.to_le_bytes());
+            b
+        };
+        self.queue(OP_ManaUpdate, upd(mana, max_mana));
+        self.queue(OP_EnduranceUpdate, upd(end, max_end));
+        // ManaChange_Struct {new_mana, stamina, spell_id, keepcasting, padding[3], slot}
+        let mut mc = (mana as u32).to_le_bytes().to_vec();
+        mc.extend((end as u32).to_le_bytes());
+        mc.extend(0u32.to_le_bytes());
+        mc.extend([1, 0, 0, 0]);
+        mc.extend((-1i32).to_le_bytes());
+        self.queue(OP_ManaChange, mc);
+        let mp = percent(mana, max_mana);
+        if mp != self.vitals.last_reported_mana_percent {
+            self.queue(OP_ManaUpdate, upd(mana, max_mana));
+            self.vitals.last_reported_mana_percent = mp;
+        }
+        let ep = percent(end, max_end);
+        if ep != self.vitals.last_reported_end_percent {
+            self.queue(OP_EnduranceUpdate, upd(end, max_end));
+            self.vitals.last_reported_end_percent = ep;
+        }
+        self.vitals.last_reported_mana = mana;
+        self.vitals.last_reported_end = end;
+    }
+
+    /// Client::CalcBonuses as far as it is ported: the item bonuses, the weight, the seven stats
+    /// and the three maximums.
+    pub fn calc_bonuses(&mut self, data: &CombatData, rules: &Rules) {
+        self.vitals.item = ItemBonuses::calc(self, rules);
+        self.vitals.weight = current_weight(self);
+        self.calc_max_values(data, rules);
+    }
+
+    /// CalcSTR..CalcCHA, CalcMaxHP, CalcMaxMana and CalcMaxEndurance (client_mod.cpp). The current
+    /// values are clamped to the new maximums like the C++ does.
+    pub fn calc_max_values(&mut self, data: &CombatData, rules: &Rules) {
+        let m = client_mob(self, data, rules);
+        let r = &rules.formula;
+        self.vitals.stats = [m.str, m.sta, m.dex, m.agi, m.int, m.wis, m.cha];
+        let hp = Vanilla.calc_max_hp(&m, r, &data.base);
+        self.vitals.max_hp = hp.max;
+        if self.combat_hp() > hp.current {
+            self.set_combat_hp(hp.current);
+        }
+        let mut m = m;
+        m.current_mana = self.vitals.mana;
+        m.current_endurance = self.vitals.endurance;
+        let mana = Vanilla.calc_max_mana(&m, r, &data.base);
+        self.vitals.max_mana = mana.max;
+        self.vitals.mana = mana.current;
+        let end = Vanilla.calc_max_endurance(&m, r, &data.base);
+        self.vitals.max_end = end.max;
+        self.vitals.endurance = end.current;
+    }
+
+    /// Client::LevelRegen is the C++'s fallback in `CalcHPRegen` callers; the live formula is
+    /// CalcHPRegen(bCombat).
+    pub fn calc_hp_regen(&self, data: &CombatData, rules: &Rules, in_combat: bool) -> i64 {
+        let v = &self.vitals;
+        let level = self.level;
+        let item_regen = i64::from(v.item.hp_regen) + v.item.heroic_hp_regen;
+        let mut base: i64 = 0;
+        let bd = Vanilla.base_data_for(&data.base, level, self.class_);
+        if bd.level == level {
+            base = bd.hp_regen as i64;
+        }
+        let innate_regen = self.pp.InnateSkills[10] != 255;
+        let mut skip_innate = false;
+        if self.is_sitting() {
+            if level >= 50 {
+                base += 1;
+                if level >= 65 {
+                    base += 1;
+                }
+            }
+            let sat = current_time().wrapping_sub(v.tm_sitting);
+            if sat > 60000 {
+                // (no Lich global group: buffs are not ported)
+                let tic_diff = (sat / 60000).min(9) as i64;
+                if tic_diff != 1 {
+                    let mut tic_bonus = (tic_diff as f64 * 1.5 * base as f64) as i64;
+                    if innate_regen {
+                        tic_bonus = (tic_bonus as f64 * 1.2) as i64;
+                    }
+                    base = tic_bonus;
+                    skip_innate = true;
+                } else if !innate_regen {
+                    base = (base as f64 * 1.5) as i64;
+                }
+            }
+        }
+        if !skip_innate && innate_regen {
+            if level >= 50 {
+                base += 1;
+                if level >= 55 {
+                    base += 1;
+                }
+            }
+            base *= 2;
+        }
+        // IsStarved(): hunger/thirst, not ported (never starved); AreaHPRegen is 1.0
+        base = (base as f32 * 100.0 * 1.0 * 0.01 + 0.5) as i64;
+        if !in_combat && self.vitals.ooc_regen && self.is_sitting() {
+            let fast = 6 * (self.vitals.max_hp / 180);
+            if base < fast {
+                base = fast;
+            }
+        }
+        let regen = base + item_regen;
+        regen * i64::from(rules.i("Character:HPRegenMultiplier")) / 100
+    }
+
+    pub fn calc_hp_regen_cap(&self, rules: &Rules) -> i64 {
+        let level = i64::from(self.level);
+        let mut cap = i64::from(rules.i("Character:ItemHealthRegenCap"));
+        if level > 60 {
+            cap = cap.max(level - 30);
+        }
+        if level > 65 {
+            cap += level - 65;
+        }
+        cap * i64::from(rules.i("Character:HPRegenMultiplier")) / 100
+    }
+
+    pub fn calc_mana_regen(&self, rules: &Rules, in_combat: bool) -> i64 {
+        let level = i64::from(self.level);
+        let mut regen: i64 = 0;
+        let old = rules.b("Character:OldMinMana");
+        // IsStarved(): not ported
+        if self.is_sitting() {
+            if self.class_ != 8 {
+                let skill = i64::from(self.pp.skills[MEDITATE]);
+                if skill > 0 {
+                    regen += 1;
+                    if skill > 1 {
+                        regen += 1;
+                    }
+                    if skill >= 15 {
+                        regen += skill / 15;
+                    }
+                }
+            }
+            if old {
+                regen = regen.max(2);
+            }
+        } else if old {
+            regen = regen.max(1);
+        }
+        if level > 61 {
+            regen += 1;
+            if level > 63 {
+                regen += 1;
+            }
+        }
+        regen += i64::from(self.vitals.item.mana_regen) + self.vitals.item.heroic_mana_regen;
+        if level <= 70 && regen > 65 {
+            regen = 65;
+        }
+        regen = (regen as f32 * 100.0 * 1.0 * 0.01 + 0.5) as i64;
+        if !in_combat && self.vitals.ooc_regen && self.is_sitting() {
+            // fast_regen_mana of the zone (newzone_data): 180 unless the zone says otherwise
+            let fast = 6 * (self.vitals.max_mana / 180);
+            if regen < fast {
+                regen = fast;
+            }
+        }
+        regen * i64::from(rules.i("Character:ManaRegenMultiplier")) / 100
+    }
+
+    pub fn calc_mana_regen_cap(&self, rules: &Rules) -> i64 {
+        i64::from(rules.i("Character:ItemManaRegenCap"))
+            * i64::from(rules.i("Character:ManaRegenMultiplier"))
+            / 100
+    }
+
+    pub fn calc_end_regen(&self, data: &CombatData, rules: &Rules, in_combat: bool) -> i64 {
+        let level = self.level;
+        let mut base: i64 = 0;
+        let bd = Vanilla.base_data_for(&data.base, level, self.class_);
+        if bd.level == level {
+            base = bd.end_regen as i64;
+            if !self.combat.auto_attack && base > 0 {
+                base += base / 2;
+            }
+        }
+        let is_running = self.moving && self.animation != 0;
+        let str_now = self.vitals.stats[0];
+        let weight_limit = if self.class_ == 7 {
+            match level {
+                100.. => 58,
+                95..=99 => 57,
+                90..=94 => 56,
+                85..=89 => 55,
+                80..=84 => 54,
+                65..=79 => 53,
+                64 => 50,
+                62..=63 => 47,
+                60..=61 => 45,
+                55..=59 => 40,
+                51..=54 => 38,
+                45..=50 => 36,
+                30..=44 => 34,
+                15..=29 => 32,
+                _ => 30,
+            }
+        } else {
+            str_now
+        };
+        let encumbered = self.vitals.weight / 10 >= weight_limit;
+        let lvl = i64::from(level);
+        if is_running {
+            base += lvl / -15;
+        }
+        if encumbered {
+            base += lvl / -15;
+        }
+        base += i64::from(self.vitals.item.end_regen) + self.vitals.item.heroic_end_regen;
+        base = (base as f64 * 1.0 + 0.5) as i64;
+        let mut aa_regen: i64 = 0;
+        if !in_combat && self.vitals.ooc_regen && self.is_sitting() {
+            let fast = 6 * (self.vitals.max_end / 180);
+            if aa_regen < fast {
+                aa_regen = fast;
+            }
+        }
+        (base + aa_regen) * i64::from(rules.i("Character:EnduranceRegenMultiplier")) / 100
+    }
+
+    /// Client::CalcRestState
+    fn calc_rest_state(&mut self, rules: &Rules) {
+        if !rules.b("Character:RestRegenEnabled") {
+            return;
+        }
+        self.vitals.ooc_regen = false;
+        if self.vitals.aggro_count != 0 || !self.is_sitting() {
+            return;
+        }
+        if !self.vitals.rest_timer.check_reset(false) {
+            return;
+        }
+        self.pp.RestTimer = 0;
+        // detrimental buffs would stop it: buffs are not ported
+        self.vitals.ooc_regen = true;
+    }
+
+    /// Client::IncrementAggroCount: the first mob that hates us ends the rest state
+    pub fn increment_aggro(&mut self, rules: &Rules) {
+        self.vitals.aggro_count += 1;
+        if !rules.b("Character:RestRegenEnabled") {
+            return;
+        }
+        let new_timer = rules.i("Character:RestRegenTimeToActivate") as u32;
+        if self.vitals.aggro_count == 1 && self.vitals.rest_timer.remaining() != 0 {
+            self.pp.RestTimer = (self.vitals.rest_timer.remaining() / 1000).max(1);
+        }
+        self.pp.RestTimer = self.pp.RestTimer.max(new_timer);
+        if self.vitals.aggro_count > 1 {
+            return;
+        }
+        self.queue(OP_RestState, vec![1]);
+    }
+
+    /// Client::DecrementAggroCount
+    pub fn decrement_aggro(&mut self, rules: &Rules) {
+        if self.vitals.aggro_count == 0 {
+            return;
+        }
+        self.vitals.aggro_count -= 1;
+        if !rules.b("Character:RestRegenEnabled") || self.vitals.aggro_count != 0 {
+            return;
+        }
+        let t = self.pp.RestTimer;
+        self.vitals.rest_timer.start(t * 1000);
+        let mut b = vec![0u8];
+        b.extend(t.to_le_bytes());
+        self.queue(OP_RestState, b);
+    }
+
+    /// Mob::SendHPUpdate for a client: the own OP_HPUpdate when the HP changed. Returns the
+    /// OP_MobHealth body to send to whoever targets us when the percentage changed.
+    pub fn send_hp_update(&mut self, force: bool) -> Option<Vec<u8>> {
+        let cur = self.combat_hp();
+        let max = self.vitals.max_hp;
+        if cur != self.vitals.last_hp || force {
+            let item_hp = self.vitals.item.hp;
+            let p = SpawnHPUpdate_Struct {
+                cur_hp: cur.saturating_sub(item_hp) as u32,
+                max_hp: (max - item_hp) as i32,
+                spawn_id: self.id as i16,
+            };
+            self.queue(OP_HPUpdate, pod::to_vec(&p));
+            self.hpupdate_timer.start(0);
+            self.vitals.last_hp = cur;
+        }
+        let pct = if max == 0 {
+            0
+        } else if cur <= 0 {
+            0
+        } else if cur >= max {
+            100
+        } else {
+            (cur as f32 * 100.0 / max as f32) as i32
+        };
+        if pct == self.vitals.last_hp_percent && !force {
+            self.hpupdate_timer.start(0);
+            return None;
+        }
+        self.vitals.last_hp_percent = pct;
+        Some(mob_health(self.id, cur, max))
+    }
+
+    /// The per-tic work of Client::Process: CalcMaxHP/Mana/Endurance, CalcRestState and the three
+    /// regens. The returned bytes go to the clients that target this one (OP_MobHealth).
+    pub fn vitals_tic(&mut self, data: &CombatData, rules: &Rules) -> Option<Vec<u8>> {
+        if self.combat.dead {
+            return None;
+        }
+        self.calc_max_values(data, rules);
+        self.calc_rest_state(rules);
+        // DoHPRegen
+        let regen = self.calc_hp_regen(data, rules, false);
+        self.set_hp(self.combat_hp() + regen);
+        let health = self.send_hp_update(false);
+        // DoManaRegen
+        if !(self.vitals.mana >= self.vitals.max_mana) {
+            let r = self.calc_mana_regen(rules, false);
+            self.set_mana(self.vitals.mana + r);
+        }
+        // DoEnduranceRegen
+        let regen = self.calc_end_regen(data, rules, false);
+        if regen < 0 || (regen > 0 && self.vitals.endurance < self.vitals.max_end) {
+            self.set_endurance(self.vitals.endurance + regen);
+        }
+        health
+    }
+
+    /// Client::SetLevel (exp.cpp): the level update packet, points, CalcBonuses, HP and mana to
+    /// the new maximums, who-level appearance. Quest events, player event logs, guild and merc
+    /// updates, PVP and tribute are not ported.
+    pub fn set_level(
+        &mut self,
+        set_level: u8,
+        command: bool,
+        exp_for_level: impl Fn(u16) -> u32,
+        data: &CombatData,
+        rules: &Rules,
+    ) -> Vec<(u16, Vec<u8>)> {
+        let mut out = vec![];
+        if exp_for_level(u16::from(set_level)) == u32::MAX {
+            return out;
+        }
+        // LevelUpdate_Struct {level, level_old, exp}
+        let old = if self.pp.level2 != 0 {
+            u32::from(self.pp.level2)
+        } else {
+            u32::from(self.level)
+        };
+        self.level = set_level;
+        let sl = u32::from(set_level);
+        let level2 = u32::from(self.pp.level2);
+        if sl > level2 {
+            if level2 == 0 {
+                self.pp.points += 5;
+            } else {
+                self.pp.points += 5 * (sl - level2);
+            }
+            self.pp.level2 = set_level;
+        }
+        self.pp.level = sl;
+        let floor = exp_for_level(u16::from(set_level));
+        let next = exp_for_level(u16::from(set_level) + 1);
+        let lu_exp = if command {
+            self.pp.exp = floor;
+            0
+        } else if next > floor && next != u32::MAX {
+            (330.0 * (self.pp.exp.wrapping_sub(floor) as f32 / (next - floor) as f32)) as u32
+        } else {
+            0
+        };
+        let mut lu = sl.to_le_bytes().to_vec();
+        lu.extend(old.to_le_bytes());
+        lu.extend(lu_exp.to_le_bytes());
+        self.queue(OP_LevelUpdate, lu);
+        // SendAppearancePacket(WhoLevel, level)
+        out.push((22, sl.to_le_bytes().to_vec()));
+        self.calc_bonuses(data, rules);
+        if !rules.b("Character:HealOnLevel") {
+            let max = self.vitals.max_hp;
+            if self.combat_hp() > max {
+                self.set_hp(max);
+            }
+        } else {
+            self.set_hp(self.vitals.max_hp);
+        }
+        self.send_hp_update(false);
+        let max_mana = self.vitals.max_mana;
+        self.set_mana(max_mana);
+        out
+    }
+}
+
+impl crate::Server {
+    /// Client::IncrementAggroCount / DecrementAggroCount for every client: the count of NPCs whose
+    /// hate list holds it, brought in line once per NPC process cycle (the C++ calls them as each
+    /// hate list entry comes and goes).
+    pub(crate) fn sync_aggro(&mut self) {
+        let mut counts: std::collections::HashMap<u16, u32> = Default::default();
+        for n in self.npcs.npcs.values() {
+            for id in n.combat.hate.ids() {
+                *counts.entry(id).or_default() += 1;
+            }
+        }
+        let rules = &self.rules;
+        for c in self.entity.clients.values_mut() {
+            let want = counts.get(&c.id).copied().unwrap_or(0);
+            while c.vitals.aggro_count < want {
+                c.increment_aggro(rules);
+            }
+            while c.vitals.aggro_count > want {
+                c.decrement_aggro(rules);
+            }
+        }
+    }
+}
+
+/// The OP_MobHealth packet type, for callers that only have the body.
+pub fn mob_health_op() -> eq_rof2::EmuOp {
+    OP_MobHealth
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn percent_handles_zero_max() {
+        assert_eq!(percent(5, 0), 0);
+        assert_eq!(percent(50, 100), 50);
+    }
+}

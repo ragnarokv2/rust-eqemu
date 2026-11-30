@@ -1,0 +1,212 @@
+//! Tests of vitals.rs and bonuses.rs. The expected numbers are worked out from the C++ formulas
+//! (zone/client_mods.cpp, bonuses.cpp, mob.cpp, exp.cpp), each test says which.
+
+use std::sync::Arc;
+
+use eq_formulas::stats::BaseData;
+use eq_rof2::ops::{OP_EnduranceUpdate, OP_HPUpdate, OP_LevelUpdate, OP_ManaChange};
+
+use crate::bonuses::ItemBonuses;
+use crate::client::{Client, ClientState, ConnState};
+use crate::item_instance::{ItemInstance, Serials};
+use crate::vitals::current_weight;
+
+fn client(level: u8, class: u8) -> (Client, crate::Server) {
+    let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    (c.level, c.class_, c.id) = (level, class, 7);
+    c.pp.race = 1;
+    c.race = 1;
+    c.pp.InnateSkills = [255; 25];
+    (c, s)
+}
+
+fn row(level: u8, class: u8, hp_regen: f64, end_regen: f64) -> BaseData {
+    BaseData {
+        level,
+        class,
+        hp_regen,
+        end_regen,
+        ..Default::default()
+    }
+}
+
+fn item(f: impl FnOnce(&mut eq_rof2::structs::emu::ItemData)) -> ItemInstance {
+    let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+    d.ID = 1;
+    d.ItemClass = 0;
+    d.Slots = 0x7f_ffff;
+    d.Races = 0xffff;
+    d.Classes = 0xffff;
+    f(&mut d);
+    ItemInstance::new(Arc::new(d), 0, &mut Serials::default())
+}
+
+#[test]
+fn hp_regen_follows_client_mods_cpp() {
+    let (mut c, mut s) = client(20, 1);
+    s.combat_data.base.push(row(20, 1, 2.0, 4.0));
+    let (d, r) = (&s.combat_data, &s.rules);
+    // standing: the base_data hp_regen; items and heroic stamina add on
+    assert_eq!(c.calc_hp_regen(d, r, true), 2);
+    c.vitals.item.hp_regen = 3;
+    c.vitals.item.heroic_hp_regen = 1;
+    assert_eq!(c.calc_hp_regen(d, r, true), 6);
+    // innate regen (a troll) doubles the base only
+    c.vitals.item = Default::default();
+    c.pp.InnateSkills[10] = 0;
+    assert_eq!(c.calc_hp_regen(d, r, true), 4);
+    // out of combat and sitting in the rest state: at least 6 * (max HP / 180)
+    c.pp.InnateSkills[10] = 255;
+    c.combat.sitting = true;
+    c.vitals.ooc_regen = true;
+    c.vitals.max_hp = 1800;
+    assert_eq!(c.calc_hp_regen(d, r, false), 60);
+    assert_eq!(c.calc_hp_regen(d, r, true), 2);
+}
+
+#[test]
+fn mana_and_endurance_regen() {
+    let (mut c, mut s) = client(10, 12);
+    s.combat_data.base.push(row(10, 12, 0.0, 4.0));
+    let (d, r) = (&s.combat_data, &s.rules);
+    c.combat.sitting = true;
+    c.pp.skills[38] = 30; // meditate: 1 + 1 + 30 / 15
+    assert_eq!(c.calc_mana_regen(r, true), 4);
+    c.vitals.item.mana_regen = 2;
+    assert_eq!(c.calc_mana_regen(r, true), 6);
+    c.class_ = 8; // bards do not meditate
+    assert_eq!(c.calc_mana_regen(r, true), 2);
+    // endurance: base_data end_regen, half again when not auto attacking
+    c.class_ = 12;
+    assert_eq!(c.calc_end_regen(d, r, true), 6);
+    c.combat.auto_attack = true;
+    assert_eq!(c.calc_end_regen(d, r, true), 4);
+}
+
+#[test]
+fn hp_update_packets_and_percent_gate() {
+    let (mut c, _s) = client(1, 1);
+    c.vitals.item.hp = 100;
+    c.vitals.max_hp = 200;
+    c.set_hp(150);
+    let health = c.send_hp_update(false).expect("75 percent is news");
+    assert_eq!(health, vec![7, 0, 75]);
+    let (_, hp) = c.outbox.iter().find(|(op, _)| *op == OP_HPUpdate).unwrap();
+    // emu SpawnHPUpdate_Struct: cur_hp and max_hp without the item HP, then the spawn id
+    assert_eq!(hp[..4], 50u32.to_le_bytes());
+    assert_eq!(hp[4..8], 100i32.to_le_bytes());
+    assert_eq!(hp[8..10], 7i16.to_le_bytes());
+    c.outbox.clear();
+    assert_eq!(c.send_hp_update(false), None);
+    assert!(c.outbox.is_empty());
+    // SetHP never goes above the maximum
+    c.set_hp(999);
+    assert_eq!(c.hp(), 200);
+}
+
+#[test]
+fn mana_endurance_updates_follow_the_last_report() {
+    let (mut c, _s) = client(1, 1);
+    c.vitals.max_mana = 100;
+    c.vitals.max_end = 50;
+    c.set_mana(40);
+    let ops: Vec<_> = c.outbox.iter().map(|(op, _)| *op).collect();
+    assert!(ops.contains(&OP_ManaChange) && ops.contains(&OP_EnduranceUpdate));
+    c.outbox.clear();
+    c.set_mana(40); // nothing changed: nothing sent
+    assert!(c.outbox.is_empty());
+    c.set_endurance(500); // clamped to the maximum
+    assert_eq!(c.vitals.endurance, 50);
+}
+
+#[test]
+fn rest_state_packets_and_timer() {
+    let (mut c, s) = client(1, 1);
+    c.increment_aggro(&s.rules);
+    assert_eq!({ c.pp.RestTimer }, 30);
+    assert_eq!(c.outbox.last().unwrap().1, vec![1]);
+    c.increment_aggro(&s.rules); // already in combat: no second packet
+    assert_eq!(c.outbox.len(), 1);
+    c.decrement_aggro(&s.rules);
+    c.decrement_aggro(&s.rules);
+    let (_, b) = c.outbox.last().unwrap();
+    assert_eq!(b[..], [0, 30, 0, 0, 0]);
+    assert_eq!(c.vitals.rest_timer.duration(), 30000);
+}
+
+#[test]
+fn set_level_applies_points_packet_and_hp() {
+    let (mut c, s) = client(1, 1);
+    c.pp.level = 1;
+    c.vitals.max_hp = 100;
+    c.set_combat_hp(100);
+    let out = c.set_level(2, false, |l| u32::from(l) * 1000, &s.combat_data, &s.rules);
+    assert_eq!((c.level, c.pp.level, c.pp.level2, c.pp.points), (2, 2, 2, 5));
+    assert_eq!(out, vec![(22, 2u32.to_le_bytes().to_vec())]);
+    let (_, lu) = c
+        .outbox
+        .iter()
+        .find(|(op, _)| *op == OP_LevelUpdate)
+        .unwrap();
+    assert_eq!(lu[..8], [2, 0, 0, 0, 1, 0, 0, 0]);
+    // HealOnLevel is off: HP only drops to the new maximum
+    assert!(c.hp() <= 100);
+    // levelling again from level2 = 2 adds 5 points per level gained
+    c.set_level(4, false, |l| u32::from(l) * 1000, &s.combat_data, &s.rules);
+    assert_eq!({ c.pp.points }, 15);
+    // a level with no experience value changes nothing
+    assert!(
+        c.set_level(5, false, |_| u32::MAX, &s.combat_data, &s.rules)
+            .is_empty()
+    );
+    assert_eq!(c.level, 4);
+}
+
+#[test]
+fn weight_counts_possessions_and_bag_reduction() {
+    let (mut c, _s) = client(1, 1);
+    c.items.inv.put_item(13, item(|d| d.Weight = 30));
+    c.items.inv.put_item(
+        23,
+        item(|d| {
+            d.ItemClass = 1;
+            d.BagSlots = 4;
+            d.BagSize = 4;
+            d.BagWR = 50;
+            d.Weight = 10;
+        }),
+    );
+    assert_eq!(current_weight(&c), 40);
+}
+
+#[test]
+fn item_bonuses_respect_level_requirements_and_recommended_levels() {
+    let (mut c, s) = client(10, 1);
+    c.items.inv.put_item(
+        13,
+        item(|d| {
+            d.HP = 100;
+            d.Mana = 20;
+            d.AStr = 10;
+            d.HeroicSta = 5;
+            d.ReqLevel = 5;
+            d.RecLevel = 20;
+        }),
+    );
+    // too high a required level: nothing
+    c.items.inv.put_item(
+        2,
+        item(|d| {
+            d.HP = 500;
+            d.ReqLevel = 11;
+        }),
+    );
+    let b = ItemBonuses::calc(&c, &s.rules);
+    // recommended level 20 at level 10: half of every stat (CalcRecommendedLevelBonus)
+    assert_eq!((b.hp, b.mana, b.stat[0], b.stat[1]), (50, 10, 5, 3));
+    assert_eq!(b.heroic[1], 3);
+    assert_eq!(b.stat_cap_mod[1], 5);
+}

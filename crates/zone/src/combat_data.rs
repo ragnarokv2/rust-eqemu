@@ -64,6 +64,8 @@ impl CombatData {
                     hp: row.hp,
                     mana: row.mana,
                     end: row.end,
+                    hp_regen: row.hp_regen,
+                    end_regen: row.end_regen,
                     hp_fac: row.hp_fac,
                     mana_fac: row.mana_fac,
                     end_fac: row.end_fac,

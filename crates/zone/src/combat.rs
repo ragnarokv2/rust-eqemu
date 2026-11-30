@@ -247,26 +247,13 @@ pub(crate) fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         m.skill[i] = v as u16;
         m.has_skill[i] = v != 0 || db.cap(c.class_, c.level, i) != 0;
     }
-    for slot in 0..=22 {
-        let Some(inst) = c.items.inv.get(slot) else {
-            continue;
-        };
-        for inst in std::iter::once(inst).chain((0..6).filter_map(|i| inst.augment(i))) {
-            let i = &inst.item;
-            let bonus = &mut m.itembonuses;
-            bonus.ac += i.AC;
-            bonus.atk += i.Attack;
-            bonus.hp += i64::from(i.HP);
-            bonus.haste = bonus.haste.max(i.Haste);
-            bonus.hit_chance += i32::from(i.Accuracy);
-            bonus.avoid_melee_chance += i32::from(i.Avoidance);
-            bonus.str += i32::from(i.AStr);
-            bonus.sta += i32::from(i.ASta);
-            bonus.dex += i32::from(i.ADex);
-            bonus.agi += i32::from(i.AAgi);
-            bonus.cha += i32::from(i.ACha);
-        }
-    }
+    let ib = crate::bonuses::ItemBonuses::calc(c, rules);
+    m.itembonuses = ib.to_stat_bonuses();
+    (m.heroic_str, m.heroic_agi, m.heroic_dex) = (ib.heroic[0], ib.heroic[3], ib.heroic[2]);
+    m.weight = c.vitals.weight;
+    m.intoxication = pp.intoxication as i32;
+    m.current_mana = c.vitals.mana;
+    m.current_endurance = c.vitals.endurance;
     m.atk = m.itembonuses.atk;
     m.two_hander = weapon(c, SLOT_PRIMARY).is_some_and(|i| matches!(i.item.ItemType, 1 | 4 | 35));
     m.two_hand_blunt = weapon(c, SLOT_PRIMARY).is_some_and(|i| i.item.ItemType == 4);
@@ -578,6 +565,9 @@ impl Server {
         let c = self.entity.clients.get_mut(&id).unwrap();
         if c.combat.dead {
             return;
+        }
+        if a.parameter == 110 {
+            c.vitals.tm_sitting = crate::timer::current_time(); // tmSitting
         }
         c.combat.sitting = a.parameter == 110;
         if a.parameter == 100 {

@@ -1,0 +1,379 @@
+//! zone/bonuses.cpp: Mob::CalcItemBonuses / AddItemBonuses (the item stats; the worn and focus spell
+//! effects need the spell system, which is not ported) and Mob::CalcHeroicBonuses. Only what the
+//! vitals (max HP/mana/endurance, regen) and the stats need is kept in [`ItemBonuses`]; the combat
+//! snapshot takes the same numbers through [`ItemBonuses::to_stat_bonuses`].
+
+use eq_formulas::StatBonuses;
+
+use crate::client::Client;
+use crate::item_data::ItemDataExt;
+use crate::item_instance::ItemInstance;
+use crate::rules::Rules;
+
+/// The slots CalcItemBonuses walks: BONUS_BEGIN..BONUS_SKILL_END (charm .. ammo, RoF2 numbering).
+const BONUS_END: i16 = 22;
+const SLOT_AMMO: i16 = 22;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ItemBonuses {
+    pub hp: i64,
+    pub mana: i64,
+    pub endurance: i64,
+    pub ac: i32,
+    pub atk: i32,
+    /// STR STA DEX AGI INT WIS CHA (the item stats plus their heroic part)
+    pub stat: [i32; 7],
+    pub heroic: [i32; 7],
+    pub stat_cap_mod: [i32; 7],
+    /// MR FR CR PR DR Corrup
+    pub resist: [i32; 6],
+    pub hp_regen: i32,
+    pub mana_regen: i32,
+    pub end_regen: i32,
+    pub damage_shield: i32,
+    pub spell_shield: i32,
+    pub melee_mitigation: i32,
+    pub stun_resist: i32,
+    pub strike_through: i32,
+    pub avoid_melee_chance: i32,
+    pub hit_chance: i32,
+    pub proc_chance: i32,
+    pub dot_shielding: i32,
+    pub heal_amt: i32,
+    pub spell_dmg: i32,
+    pub clairvoyance: i32,
+    pub ds_mitigation: i32,
+    pub haste: i32,
+    // CalcHeroicBonuses
+    pub heroic_max_hp: i64,
+    pub heroic_max_mana: i64,
+    pub heroic_max_end: i64,
+    pub heroic_hp_regen: i64,
+    pub heroic_mana_regen: i64,
+    pub heroic_end_regen: i64,
+    pub heroic_str_shield_ac: i32,
+    pub heroic_agi_avoidance: i32,
+}
+
+/// Mob::CalcRecommendedLevelBonus
+pub fn recommended_level_bonus(current_level: u8, recommended_level: i32, base_stat: i32) -> i32 {
+    let current = i32::from(current_level);
+    if recommended_level != 0 && current < recommended_level {
+        let mut m = (current * 10000 / recommended_level).wrapping_mul(base_stat);
+        m += if m < 0 { -5000 } else { 5000 };
+        return m / 10000;
+    }
+    0
+}
+
+fn max_rec_level(inst: &ItemInstance) -> i32 {
+    (0..6)
+        .filter_map(|i| inst.augment(i))
+        .map(|a| i32::from(a.item.RecLevel))
+        .fold(i32::from(inst.item.RecLevel), i32::max)
+}
+
+fn max_req_level(inst: &ItemInstance) -> i32 {
+    (0..6)
+        .filter_map(|i| inst.augment(i))
+        .map(|a| i32::from(a.item.ReqLevel))
+        .fold(i32::from(inst.item.ReqLevel), i32::max)
+}
+
+struct Ctx<'a> {
+    level: u8,
+    race: u16,
+    class: u8,
+    rules: &'a Rules,
+    /// itembonuses.ItemATKCap + spell and AA parts (none are ported)
+    atk_cap_extra: i32,
+}
+
+/// Mob::AddItemBonuses for a client. `recommended_override` is the parent's level for augments.
+fn add_item(
+    cx: &Ctx,
+    b: &mut ItemBonuses,
+    inst: &ItemInstance,
+    is_augment: bool,
+    recommended_override: i32,
+) {
+    let item = &inst.item;
+    if !item.is_class_common() || (item.AugType == 0 && is_augment) {
+        return;
+    }
+    // IsClient && !IsEquipable(base race, class): food and drink still count
+    if !item.is_equipable(cx.race, u16::from(cx.class))
+        && item.ItemType != 14 /* food */
+        && item.ItemType != 15
+    /* drink */
+    {
+        return;
+    }
+    let level = i32::from(cx.level);
+    if level < max_req_level(inst) {
+        return;
+    }
+    let recommended = if is_augment {
+        recommended_override
+    } else {
+        max_rec_level(inst)
+    };
+    let meets = level >= recommended;
+    let bonus = |v: i32| -> i32 {
+        if meets {
+            v
+        } else {
+            recommended_level_bonus(cx.level, recommended, v)
+        }
+    };
+    let capped = |cur: i32, v: i32, cap: i32| -> i32 { cap.min(cur + bonus(v)) };
+
+    b.hp += i64::from(bonus(item.HP));
+    b.mana += i64::from(bonus(item.Mana));
+    b.endurance += i64::from(bonus(item.Endur));
+    b.ac += bonus(item.AC);
+    let (a, h) = (
+        [
+            item.AStr as i32,
+            item.ASta as i32,
+            item.ADex as i32,
+            item.AAgi as i32,
+            item.AInt as i32,
+            item.AWis as i32,
+            item.ACha as i32,
+        ],
+        [
+            item.HeroicStr,
+            item.HeroicSta,
+            item.HeroicDex,
+            item.HeroicAgi,
+            item.HeroicInt,
+            item.HeroicWis,
+            item.HeroicCha,
+        ],
+    );
+    for i in 0..7 {
+        b.stat[i] += bonus(a[i] + h[i]);
+        b.heroic[i] += bonus(h[i]);
+        b.stat_cap_mod[i] += h[i];
+    }
+    let r = [
+        (item.MR as i32, item.HeroicMR),
+        (item.FR as i32, item.HeroicFR),
+        (item.CR as i32, item.HeroicCR),
+        (item.PR as i32, item.HeroicPR),
+        (item.DR as i32, item.HeroicDR),
+        (item.SVCorruption, item.HeroicSVCorrup),
+    ];
+    for (i, (v, hv)) in r.into_iter().enumerate() {
+        b.resist[i] += bonus(v + hv);
+    }
+    b.hp_regen += bonus(item.Regen);
+    b.mana_regen += bonus(item.ManaRegen);
+    b.end_regen += bonus(item.EnduranceRegen);
+
+    let ru = |n: &str| cx.rules.i(n);
+    b.atk = capped(
+        b.atk,
+        item.Attack,
+        ru("Character:ItemATKCap") + cx.atk_cap_extra,
+    );
+    b.damage_shield = capped(
+        b.damage_shield,
+        item.DamageShield,
+        ru("Character:ItemDamageShieldCap"),
+    );
+    b.spell_shield = capped(
+        b.spell_shield,
+        item.SpellShield as i32,
+        ru("Character:ItemSpellShieldingCap"),
+    );
+    b.melee_mitigation = capped(
+        b.melee_mitigation,
+        item.Shielding as i32,
+        ru("Character:ItemShieldingCap"),
+    );
+    b.stun_resist = capped(
+        b.stun_resist,
+        item.StunResist as i32,
+        ru("Character:ItemStunResistCap"),
+    );
+    b.strike_through = capped(
+        b.strike_through,
+        item.StrikeThrough as i32,
+        ru("Character:ItemStrikethroughCap"),
+    );
+    b.avoid_melee_chance = capped(
+        b.avoid_melee_chance,
+        item.Avoidance as i32,
+        ru("Character:ItemAvoidanceCap"),
+    );
+    b.hit_chance = capped(
+        b.hit_chance,
+        item.Accuracy as i32,
+        ru("Character:ItemAccuracyCap"),
+    );
+    b.proc_chance = capped(
+        b.proc_chance,
+        item.CombatEffects as i32,
+        ru("Character:ItemCombatEffectsCap"),
+    );
+    b.dot_shielding = capped(
+        b.dot_shielding,
+        item.DotShielding,
+        ru("Character:ItemDoTShieldingCap"),
+    );
+    b.heal_amt = capped(b.heal_amt, item.HealAmt, ru("Character:ItemHealAmtCap"));
+    b.spell_dmg = capped(b.spell_dmg, item.SpellDmg, ru("Character:ItemSpellDmgCap"));
+    b.clairvoyance = capped(
+        b.clairvoyance,
+        item.Clairvoyance as i32,
+        ru("Character:ItemClairvoyanceCap"),
+    );
+    b.ds_mitigation = capped(
+        b.ds_mitigation,
+        item.DSMitigation as i32,
+        ru("Character:ItemDSMitigationCap"),
+    );
+    if b.haste < item.Haste {
+        b.haste = item.Haste;
+    }
+    // worn/focus effects (ApplySpellsBonuses), bard instrument mods, skill mods and item faction
+    // bonuses: not ported here (no spell system); the faction bonus is combat's own
+    if !is_augment {
+        for i in 0..6 {
+            if let Some(aug) = inst.augment(i) {
+                add_item(cx, b, aug, true, recommended);
+            }
+        }
+    }
+}
+
+impl ItemBonuses {
+    /// Client::CalcItemBonuses + CalcHeroicBonuses (tribute items and the edible bonuses are not
+    /// ported: tribute is not, and food and drink in the general slots only matter for regen of
+    /// stats a stock server does not put on them).
+    pub fn calc(c: &Client, rules: &Rules) -> ItemBonuses {
+        let cx = Ctx {
+            level: c.level,
+            race: c.pp.race as u16,
+            class: c.class_,
+            rules,
+            atk_cap_extra: 0,
+        };
+        let mut b = ItemBonuses::default();
+        for slot in 0..=BONUS_END {
+            if slot == SLOT_AMMO {
+                continue; // is_ammo_item: no bonuses
+            }
+            if let Some(inst) = c.items.inv.get(slot) {
+                add_item(&cx, &mut b, inst, false, 0);
+            }
+        }
+        b.calc_heroic(c.class_, rules);
+        b
+    }
+
+    /// Mob::CalcHeroicBonuses (the data-bucket scaling rule is off by default and not ported)
+    fn calc_heroic(&mut self, class: u8, rules: &Rules) {
+        let [h_str, h_sta, _h_dex, _h_agi, h_int, h_wis, _] = self.heroic;
+        let [_, _, h_dex, h_agi, ..] = self.heroic;
+        let f = |v: i32| v as f32;
+        if h_wis != 0 {
+            let m = rules.r("Character:HeroicWisdomMultiplier");
+            let caster = matches!(class, 2 | 3 | 4 | 6 | 10 | 15);
+            if caster {
+                self.heroic_max_mana += (f(h_wis) * m * 10.0) as i64;
+                self.heroic_mana_regen += (f(h_wis) * m / 25.0) as i64;
+            }
+            self.heal_amt += (f(h_wis) * rules.r("Character:HeroicWisdomIncreaseHealAmtMultiplier")) as i32;
+        }
+        if h_int != 0 {
+            let m = rules.r("Character:HeroicIntelligenceMultiplier");
+            if matches!(class, 5 | 11 | 12 | 13 | 14) {
+                self.heroic_max_mana += (f(h_int) * m * 10.0) as i64;
+                self.heroic_mana_regen += (f(h_int) * m / 25.0) as i64;
+            }
+            self.spell_dmg += (f(h_int)
+                * rules.r("Character:HeroicIntelligenceIncreaseSpellDmgMultiplier"))
+                as i32;
+        }
+        if h_dex != 0 {
+            let m = rules.r("Character:HeroicDexterityMultiplier");
+            self.heroic_max_end += (f(h_dex) * m / 4.0 * 10.0) as i64;
+            self.heroic_end_regen += (f(h_dex) * m / 4.0 / 50.0) as i64;
+        }
+        if h_agi != 0 {
+            let m = rules.r("Character:HeroicAgilityMultiplier");
+            self.heroic_agi_avoidance += (f(h_agi) * m / 10.0) as i32;
+            self.heroic_max_end += (f(h_agi) * m / 4.0 * 10.0) as i64;
+            self.heroic_end_regen += (f(h_agi) * m / 4.0 / 50.0) as i64;
+        }
+        if h_sta != 0 {
+            let m = rules.r("Character:HeroicStaminaMultiplier");
+            self.heroic_max_hp += (f(h_sta) * m * 10.0) as i64;
+            self.heroic_hp_regen += (f(h_sta) * m / 20.0) as i64;
+            self.heroic_max_end += (f(h_sta) * m / 4.0 * 10.0) as i64;
+            self.heroic_end_regen += (f(h_sta) * m / 4.0 / 50.0) as i64;
+        }
+        if h_str != 0 {
+            let m = rules.r("Character:HeroicStrengthMultiplier");
+            self.heroic_str_shield_ac += (f(h_str) * m / 10.0) as i32;
+            self.heroic_max_end += (f(h_str) * m / 4.0 * 10.0) as i64;
+            self.heroic_end_regen += (f(h_str) * m / 4.0 / 50.0) as i64;
+        }
+    }
+
+    /// The numbers the formulas crate reads.
+    pub fn to_stat_bonuses(&self) -> StatBonuses {
+        StatBonuses {
+            hp: self.hp,
+            mana: self.mana,
+            endurance: self.endurance,
+            ac: self.ac,
+            atk: self.atk,
+            str: self.stat[0],
+            sta: self.stat[1],
+            dex: self.stat[2],
+            agi: self.stat[3],
+            int: self.stat[4],
+            wis: self.stat[5],
+            cha: self.stat[6],
+            str_cap_mod: self.stat_cap_mod[0],
+            sta_cap_mod: self.stat_cap_mod[1],
+            dex_cap_mod: self.stat_cap_mod[2],
+            agi_cap_mod: self.stat_cap_mod[3],
+            int_cap_mod: self.stat_cap_mod[4],
+            wis_cap_mod: self.stat_cap_mod[5],
+            cha_cap_mod: self.stat_cap_mod[6],
+            heroic_dex: self.heroic[2],
+            heroic_agi: self.heroic[3],
+            heroic_cha: self.heroic[6],
+            heroic_max_hp: self.heroic_max_hp,
+            heroic_max_mana: self.heroic_max_mana,
+            heroic_max_end: self.heroic_max_end,
+            heroic_str_shield_ac: self.heroic_str_shield_ac,
+            heroic_agi_avoidance: self.heroic_agi_avoidance,
+            haste: self.haste,
+            hit_chance: self.hit_chance,
+            avoid_melee_chance: self.avoid_melee_chance,
+            strike_through: self.strike_through,
+            clairvoyance: self.clairvoyance,
+            ..StatBonuses::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recommended_level_scaling_rounds_like_the_cpp() {
+        // level 10 wearing a level 20 item: half the stat, rounded half away from zero
+        assert_eq!(recommended_level_bonus(10, 20, 11), 6);
+        assert_eq!(recommended_level_bonus(10, 20, -11), -6);
+        assert_eq!(recommended_level_bonus(20, 20, 11), 0);
+        assert_eq!(recommended_level_bonus(10, 0, 11), 0);
+    }
+}

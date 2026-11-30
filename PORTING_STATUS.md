@@ -11,7 +11,7 @@ live tests compare against a C++ build of it.
 | Component | C++ size | State |
 |---|---|---|
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
-| zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat, items and inventory (load, move, stack, bank, destroy, summon, save), NPCs (spawning, respawn, idle movement), ordinary melee with solo kill XP, and an initial client spell and buff slice. NPC loot tables and looting NPC corpses are ported. Trading and merchants are pending. Includes the Perl (30k) and Lua (41k) quest engines. |
+| zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat, items and inventory (load, move, stack, bank, destroy, summon, save), NPCs (spawning, respawn, idle movement), ordinary melee with solo kill XP, an initial client spell and buff slice, NPC loot tables and looting NPC corpses, and NPC merchants. Trading is pending. Includes the Perl (30k) and Lua (41k) quest engines. |
 | Perl quest engine | 30k lines + 4,106 quest files | No good Rust embedding: Perl quests need converting to Lua, or a C bridge. |
 | Lua quest engine | 41k lines + 3,997 quest files | First slice in `crates/eq-quest-lua` (below): script discovery and load order, say/spawn/death/enter_zone/timer events, encounters, a small Mob/Client/NPC binding surface; wired into `crates/zone` for say/spawn/death/enter_zone/timer (`crates/zone/src/quest.rs`). |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
@@ -411,7 +411,7 @@ emu structs (`src/structs.rs`) are generated from a layoutdump of the upstream h
   `shutdowndelay`), `ChangeWeather/HasWeather/weatherSend`, `GetClosestZonePoint(WithoutZone)`,
   `GetZoneDescription`. Not ported: map/water/pathing, LDoN traps, DZ templates, global loot, grids,
   spawn conditions/groups/spawn2, corpses, traps, adventure, ground spawns, objects, doors, blocked
-  spells, veteran rewards, alt currencies, NPC emotes, AA, base data, merchants, global buffs,
+  spells, veteran rewards, alt currencies, NPC emotes, AA, base data, global buffs (merchants ported in merchant.rs),
   mercs, petitions, data bucket cache, instance timers, zone state saving, `ClearExpiredRespawnTimers`
   and `QGlobalPurge` (DELETEs the C++ runs at boot), quest hot reload.
 - **common/zone_store.cpp**, **common/content/world_content_service.cpp**,
@@ -1000,6 +1000,34 @@ corpse slot tests (`corpse.rs`). `itest_loot.rs` is a database-backed fake RoF2 
 `zz_<pid>_` tables): it kills an NPC with a known table, opens the corpse (coin 1p 2g 3s 4c, the
 blade in corpse slot 23), checks `character_currency`, takes the blade (saved on cursor slot 33),
 closes the corpse and sees `OP_DeleteSpawn`. Live UAT is pending.
+
+### zone NPC merchants (`crates/zone/src/merchant.rs`) - integration-tested with fake client
+Ported from **vanilla upstream EQEmu** (github.com/EQEmu/EQEmu main 1d9cb5c, 2026-11-17) `zone/client_packet.cpp`, `zone/zone.cpp`, and `zone/client.cpp`.
+Covers merchant list management, shop sessions, price calculation, buying, selling, and temporary merchant inventory persistence.
+
+| C++ source | Rust coverage |
+|---|---|
+| `client_packet.cpp` — `Handle_OP_ShopRequest` | Range check (`Range:Shop` rule, default 20.0), class 41 (merchant) check, NPC alive and valid, faction standing / greeting check (`Faction:GreetingProb`, `Merchant:GreetIndifferent`), session tracking on client, and bulk transmission of merchant inventory via `MerchantClick_Struct` and item packets. |
+| `client_packet.cpp` — `Handle_OP_ShopEnd` | Closes open merchant session, resets active merchant entity ID, and sends `OP_ShopEnd`. |
+| `client_packet.cpp` — `Handle_OP_ShopPlayerBuy` | Buy price calculation (`calc_buy_price` using `Merchant:UseClassicPriceMod`, `Merchant:SellCostMod`, `Merchant:UsePriceMod`, charisma and faction bonuses via `eq_formulas::Formulas`), money deduction via `take_money_from_pp` with coin conversion and `OP_MoneyUpdate`, inventory placement via `try_stacking` or free inventory/bag slots, temporary list charge decrement and deletion on exhaustion (`SaveTempItem`), currency DB persistence, and `OP_ShopPlayerBuy` confirmation. |
+| `client_packet.cpp` — `Handle_OP_ShopPlayerSell` | Nodrop and slot validation, sell price calculation (`calc_sell_price` with price modifiers), item removal via `DeleteItemInInventory`, money award via `add_money_to_pp` with `OP_MoneyUpdate`, temporary list insertion (`SaveTempItem`) for NPCs with `keeps_sold_items`, currency DB persistence, and `OP_ShopPlayerSell` confirmation. |
+| `zone.cpp` — `LoadMerchants`, `LoadTempMerchants`, `SaveTempItem` | Permanent merchant lists loaded from `merchantlist` with content filtering; temporary merchant inventory loaded from `merchantlist_temp` per zone and instance; `SaveTempItem` updates charges or inserts next available slot (skipping permanent items). |
+| `client.cpp` — `TakeMoneyFromPP`, `AddMoneyToPP`, `GetCarriedMoney` | Currency math taking largest denominations first and breaking down change into lower denominations; money update packets (`OP_MoneyUpdate`). |
+
+Kept C++ behavior:
+- Upstream `Zone::SaveTempItem` (`zone.cpp:400`) explicitly checks `if (ml.item == item) return 0;`: items permanently sold by the merchant are never added to `merchantlist_temp`.
+- Stackable items sold to the merchant find an existing temporary slot with matching item ID and add charges up to the item's stack size before allocating a new temporary slot.
+- In `calc_buy_price`, charged items (`max_charges > 1`, such as wands/potions) do not multiply single price by quantity, while stackable/common items multiply by quantity.
+- Client coin breakdown deducts higher denominations first, returning proper change into smaller coin pools.
+
+Not ported:
+- Bazaar trader / buyer integration.
+- Parcel merchant system (`is_parcel_merchant`).
+- Feign death / invisibility merchant trading restrictions (deferred pending spell invisibility detection).
+
+Tests:
+- Unit tests: classic and modern price modifier formulas across charisma and faction boundaries, buy and sell price calculations with sell rates and quantity multipliers, and coin deduction/change math.
+- Fake-client integration test (`crates/zone/src/itest_merchants.rs`): boots zone with a merchant NPC, connects a RoF2 client, opens the merchant (`OP_ShopRequest`), buys an item (verifies money decreased and item placed in inventory DB), sells the item back (verifies money refunded, item removed from inventory DB, and item recorded in scratch `zz_<pid>_merchantlist_temp`), and closes shop (`OP_ShopEnd`).
 
 ### zone geometry (`crates/eq-map`) - library, used by rust-zone's NPC movement; oracle-tested 2026-11-29
 Ported from upstream EQEmu 1d9cb5c:

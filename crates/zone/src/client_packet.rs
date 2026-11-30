@@ -178,6 +178,10 @@ impl Server {
             OP_LootRequest => self.handle_loot_request(id, d).await,
             OP_LootItem => self.handle_loot_item(id, d).await,
             OP_EndLootRequest => self.handle_end_loot_request(id, d),
+            OP_ShopRequest => self.handle_shop_request(id, d).await,
+            OP_ShopEnd => self.handle_shop_end(id, d),
+            OP_ShopPlayerBuy => self.handle_shop_player_buy(id, d).await,
+            OP_ShopPlayerSell => self.handle_shop_player_sell(id, d).await,
             OP_Jump => {}
             _ => return false,
         }

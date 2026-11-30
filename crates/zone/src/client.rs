@@ -162,6 +162,7 @@ pub struct Client {
     pub buffs: crate::buffs::Buffs,
     pub vitals: crate::vitals::Vitals,
     pub bulk_npc_pos_update_timer: Timer,
+    pub merchant_session_entity_id: u32,
 }
 
 impl Client {
@@ -259,6 +260,7 @@ impl Client {
             buffs: crate::buffs::Buffs::default(),
             vitals: crate::vitals::Vitals::default(),
             bulk_npc_pos_update_timer: Timer::new(60 * 1000),
+            merchant_session_entity_id: 0,
         };
         c.linkdead_timer.disable();
         c.camp_timer.disable();

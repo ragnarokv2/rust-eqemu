@@ -1,0 +1,1639 @@
+//! NPC merchants (zone/client_packet.cpp, zone/zone.cpp, zone/client_process.cpp, zone/client.cpp):
+//! merchant lists (merchantlist + temporary merchantlist_temp), OP_ShopRequest, OP_ShopPlayerBuy,
+//! OP_ShopPlayerSell, OP_ShopEnd, price math with charisma and faction modifiers, and money helpers.
+
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
+
+use eq_db_repos::tables::merchantlist::Merchantlist;
+use eq_db_repos::tables::merchantlist_temp::MerchantlistTemp;
+use eq_formulas::{Formulas, Vanilla};
+use eq_rof2::consts::rof2::invtype::MERCHANT_SIZE;
+use eq_rof2::ops::*;
+
+use crate::chat::clean_mob_name;
+use crate::client::Client;
+use crate::db::ok;
+use crate::inventory::{Save, USE_NPC_RANGE2, chat_color, check_lore_conflict, packet_type};
+use crate::inventory_profile::{INVALID_INDEX, invslot};
+use crate::item_data::ItemDataExt;
+use crate::item_instance::ItemInstance;
+use crate::pod;
+use crate::rules::Rules;
+use crate::{Server, log};
+
+/// string ids (zone/string_ids.h)
+pub const MERCHANT_BUSY: u32 = 1003;
+pub const ALREADY_SOLD: u32 = 1002;
+pub const DUPE_LORE_MERCHANT: u32 = 1205;
+
+/// Merchant actions (common/eq_packet_structs.h MerchantActions)
+pub const MERCHANT_CLOSE: u32 = 0;
+pub const MERCHANT_OPEN: u32 = 1;
+
+/// Tabs to display (MerchantClick_Struct tab_display)
+pub const TAB_SELL_BUY: i32 = 1;
+pub const TAB_PARCEL: i32 = 4;
+pub const TAB_SELL_BUY_PARCEL: i32 = TAB_SELL_BUY | TAB_PARCEL;
+
+/// MerchantClick_Struct (common/eq_packet_structs.h, 24 bytes)
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MerchantClick_Struct {
+    pub npc_id: u32,
+    pub player_id: u32,
+    pub command: u32,
+    pub rate: f32,
+    pub tab_display: i32,
+    pub unknown020: i32,
+}
+unsafe impl pod::Pod for MerchantClick_Struct {}
+
+const _: () = {
+    assert!(core::mem::size_of::<MerchantClick_Struct>() == 24);
+    assert!(core::mem::offset_of!(MerchantClick_Struct, npc_id) == 0);
+    assert!(core::mem::offset_of!(MerchantClick_Struct, player_id) == 4);
+    assert!(core::mem::offset_of!(MerchantClick_Struct, command) == 8);
+    assert!(core::mem::offset_of!(MerchantClick_Struct, rate) == 12);
+    assert!(core::mem::offset_of!(MerchantClick_Struct, tab_display) == 16);
+    assert!(core::mem::offset_of!(MerchantClick_Struct, unknown020) == 20);
+};
+
+/// Merchant_Sell_Struct (common/eq_packet_structs.h, 24 bytes)
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Merchant_Sell_Struct {
+    pub npcid: u32,
+    pub playerid: u32,
+    pub itemslot: u32,
+    pub unknown12: u32,
+    pub quantity: u32,
+    pub price: u32,
+}
+unsafe impl pod::Pod for Merchant_Sell_Struct {}
+
+const _: () = {
+    assert!(core::mem::size_of::<Merchant_Sell_Struct>() == 24);
+    assert!(core::mem::offset_of!(Merchant_Sell_Struct, npcid) == 0);
+    assert!(core::mem::offset_of!(Merchant_Sell_Struct, playerid) == 4);
+    assert!(core::mem::offset_of!(Merchant_Sell_Struct, itemslot) == 8);
+    assert!(core::mem::offset_of!(Merchant_Sell_Struct, unknown12) == 12);
+    assert!(core::mem::offset_of!(Merchant_Sell_Struct, quantity) == 16);
+    assert!(core::mem::offset_of!(Merchant_Sell_Struct, price) == 20);
+};
+
+/// Merchant_Purchase_Struct (common/eq_packet_structs.h, 16 bytes)
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Merchant_Purchase_Struct {
+    pub npcid: u32,
+    pub itemslot: u32,
+    pub quantity: u32,
+    pub price: u32,
+}
+unsafe impl pod::Pod for Merchant_Purchase_Struct {}
+
+const _: () = {
+    assert!(core::mem::size_of::<Merchant_Purchase_Struct>() == 16);
+    assert!(core::mem::offset_of!(Merchant_Purchase_Struct, npcid) == 0);
+    assert!(core::mem::offset_of!(Merchant_Purchase_Struct, itemslot) == 4);
+    assert!(core::mem::offset_of!(Merchant_Purchase_Struct, quantity) == 8);
+    assert!(core::mem::offset_of!(Merchant_Purchase_Struct, price) == 12);
+};
+
+/// Merchant_DelItem_Struct (common/eq_packet_structs.h, 16 bytes)
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Merchant_DelItem_Struct {
+    pub npcid: u32,
+    pub playerid: u32,
+    pub itemslot: u32,
+    pub unknown012: u32,
+}
+unsafe impl pod::Pod for Merchant_DelItem_Struct {}
+
+const _: () = {
+    assert!(core::mem::size_of::<Merchant_DelItem_Struct>() == 16);
+    assert!(core::mem::offset_of!(Merchant_DelItem_Struct, npcid) == 0);
+    assert!(core::mem::offset_of!(Merchant_DelItem_Struct, playerid) == 4);
+    assert!(core::mem::offset_of!(Merchant_DelItem_Struct, itemslot) == 8);
+    assert!(core::mem::offset_of!(Merchant_DelItem_Struct, unknown012) == 12);
+};
+
+/// MoneyUpdate_Struct (common/eq_packet_structs.h, 16 bytes)
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MoneyUpdate_Struct {
+    pub platinum: i32,
+    pub gold: i32,
+    pub silver: i32,
+    pub copper: i32,
+}
+unsafe impl pod::Pod for MoneyUpdate_Struct {}
+
+const _: () = {
+    assert!(core::mem::size_of::<MoneyUpdate_Struct>() == 16);
+    assert!(core::mem::offset_of!(MoneyUpdate_Struct, platinum) == 0);
+    assert!(core::mem::offset_of!(MoneyUpdate_Struct, gold) == 4);
+    assert!(core::mem::offset_of!(MoneyUpdate_Struct, silver) == 8);
+    assert!(core::mem::offset_of!(MoneyUpdate_Struct, copper) == 12);
+};
+
+fn exact<T: pod::Pod>(d: &[u8]) -> Option<T> {
+    (d.len() == size_of::<T>()).then(|| pod::read(d)).flatten()
+}
+
+/// One entry of a permanent merchant list (`merchantlist` table).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MerchantEntry {
+    pub merchant_id: u32,
+    pub slot: u32,
+    pub item: u32,
+    pub faction_required: i16,
+    pub level_required: u8,
+    pub min_status: u8,
+    pub max_status: u8,
+    pub alt_currency_cost: u16,
+    pub classes_required: u32,
+    pub probability: u8,
+    pub bucket_name: String,
+    pub bucket_value: String,
+    pub bucket_comparison: u8,
+}
+
+impl From<&Merchantlist> for MerchantEntry {
+    fn from(m: &Merchantlist) -> Self {
+        Self {
+            merchant_id: m.merchantid as u32,
+            slot: m.slot,
+            item: m.item as u32,
+            faction_required: m.faction_required,
+            level_required: m.level_required,
+            min_status: m.min_status,
+            max_status: m.max_status,
+            alt_currency_cost: m.alt_currency_cost,
+            classes_required: m.classes_required as u32,
+            probability: m.probability as u8,
+            bucket_name: m.bucket_name.clone(),
+            bucket_value: m.bucket_value.clone(),
+            bucket_comparison: m.bucket_comparison,
+        }
+    }
+}
+
+/// One entry of a temporary merchant list (`merchantlist_temp` table).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TempMerchantEntry {
+    pub npcid: u32,
+    pub slot: u32,
+    pub item: u32,
+    pub charges: u32,
+    pub origslot: u32,
+}
+
+impl From<&MerchantlistTemp> for TempMerchantEntry {
+    fn from(t: &MerchantlistTemp) -> Self {
+        Self {
+            npcid: t.npcid,
+            slot: t.slot,
+            item: t.itemid,
+            charges: t.charges,
+            origslot: t.slot,
+        }
+    }
+}
+
+/// The zone server's merchant data (zone.h merchanttable and tmpmerchanttable).
+#[derive(Clone, Debug, Default)]
+pub struct Merchants {
+    pub permanent: HashMap<u32, Vec<MerchantEntry>>,
+    pub temporary: HashMap<u32, Vec<TempMerchantEntry>>,
+}
+
+impl Merchants {
+    pub fn add_permanent(&mut self, row: Merchantlist) {
+        let entry = MerchantEntry::from(&row);
+        let list = self.permanent.entry(entry.merchant_id).or_default();
+        if !list
+            .iter()
+            .any(|m| m.item == entry.item && m.slot == entry.slot)
+        {
+            list.push(entry);
+        }
+    }
+
+    pub fn add_temporary(&mut self, row: MerchantlistTemp) {
+        let entry = TempMerchantEntry::from(&row);
+        let list = self.temporary.entry(entry.npcid).or_default();
+        if !list.iter().any(|t| t.origslot == entry.origslot) {
+            list.push(entry);
+        }
+    }
+
+    pub fn is_permanent_item(&self, merchant_id: u32, item_id: u32) -> bool {
+        self.permanent
+            .get(&merchant_id)
+            .is_some_and(|list| list.iter().any(|m| m.item == item_id))
+    }
+
+    pub fn temp_slot_start(&self, merchant_id: u32) -> u32 {
+        let max_perm = self
+            .permanent
+            .get(&merchant_id)
+            .and_then(|l| l.iter().map(|m| m.slot).max())
+            .unwrap_or(0);
+        max_perm + 1
+    }
+
+    pub fn get_temp_quantity(&self, npcid: u32, slot: u32) -> u32 {
+        self.temporary
+            .get(&npcid)
+            .and_then(|list| list.iter().find(|t| t.slot == slot))
+            .map_or(0, |t| t.charges)
+    }
+}
+
+// -------------------------------------------------------------------------
+// Price calculations (Client::CalcPriceMod, CalcNewPriceMod, CalcClassicPriceMod)
+// -------------------------------------------------------------------------
+
+/// Client::CalcNewPriceMod (zone/client.cpp:4239).
+pub fn calc_new_price_mod(cha: i32, faction_level: i32, reverse: bool, rules: &Rules) -> f32 {
+    let mut chaformula = 0.0f32;
+    let cha_bonus_mod = rules.r("Merchant:ChaBonusMod");
+    let price_bonus_pct = rules.i("Merchant:PriceBonusPct") as f32;
+    let cha_penalty_mod = rules.r("Merchant:ChaPenaltyMod");
+    let price_penalty_pct = rules.i("Merchant:PricePenaltyPct") as f32;
+
+    if faction_level >= 6 {
+        // Apprehensive or worse (>= 6)
+        if cha > 103 {
+            chaformula = (cha - 103) as f32 * ((-cha_bonus_mod / 100.0) * price_bonus_pct);
+            if chaformula < -price_bonus_pct {
+                chaformula = -price_bonus_pct;
+            }
+        } else if cha < 103 {
+            chaformula = (103 - cha) as f32 * ((cha_penalty_mod / 100.0) * price_penalty_pct);
+            if chaformula > price_penalty_pct {
+                chaformula = price_penalty_pct;
+            }
+        }
+    }
+    if faction_level <= 5 {
+        // Indifferent or better (<= 5)
+        if cha > 75 {
+            chaformula = (cha - 75) as f32 * ((-cha_bonus_mod / 100.0) * price_bonus_pct);
+            if chaformula < -price_bonus_pct {
+                chaformula = -price_bonus_pct;
+            }
+        } else if cha < 75 {
+            chaformula = (75 - cha) as f32 * ((cha_penalty_mod / 100.0) * price_penalty_pct);
+            if chaformula > price_penalty_pct {
+                chaformula = price_penalty_pct;
+            }
+        }
+    }
+
+    if reverse {
+        chaformula *= -1.0;
+    }
+    chaformula /= 100.0;
+    chaformula += 1.0;
+    chaformula
+}
+
+/// Client::CalcClassicPriceMod (zone/client.cpp:4163).
+pub fn calc_classic_price_mod(cha: i32, faction_level: i32, greed: u8, reverse: bool) -> f32 {
+    let mut cha = cha as f32;
+    if faction_level <= 4 {
+        // Amiable or better
+        cha += 11.0;
+    }
+    let greed = greed as f32;
+    let mut price_multiplier: f32;
+    if faction_level <= 5 {
+        // Indifferent or better
+        if cha > 75.0 {
+            if greed > 0.0 {
+                let denom = 1.0 + (cha / 135.1495).powf(1.001983);
+                price_multiplier = -0.2487768 + (1.599635 - -0.2487768) / denom;
+                price_multiplier += (greed + 25.0) / 100.0;
+                price_multiplier = 1.0 / price_multiplier;
+            } else {
+                price_multiplier = 1.0 - ((115.0 - cha) * 0.004);
+            }
+        } else if cha > 60.0 {
+            price_multiplier = 1.0 / (1.25 + (greed / 100.0));
+        } else {
+            price_multiplier = 1.0 / ((1.0 - (cha - 120.0) / 220.0) + (greed / 100.0));
+        }
+    } else {
+        // Apprehensive or worse
+        if cha > 75.0 {
+            if greed > 0.0 {
+                let denom = 1.0 + (cha / 135.0);
+                price_multiplier = -0.25 + (1.823662 - -0.25) / denom;
+                price_multiplier += (greed + 25.0) / 100.0;
+                price_multiplier = 1.0 / price_multiplier;
+            } else {
+                price_multiplier = (100.0 - (145.0 - cha) / 2.8) / 100.0;
+            }
+        } else if cha > 60.0 {
+            price_multiplier = 1.0 / (1.4 + greed / 100.0);
+        } else {
+            price_multiplier = 1.0 / ((1.0 + (143.574 - cha) / 196.434) + (greed / 100.0));
+        }
+    }
+
+    let max_result = 1.0 / 1.05;
+    if price_multiplier > max_result {
+        price_multiplier = max_result;
+    }
+    if !reverse {
+        price_multiplier = 1.0 / price_multiplier;
+    }
+    price_multiplier
+}
+
+/// Client::CalcPriceMod (zone/client.cpp:4285).
+pub fn calc_price_mod(
+    cha: i32,
+    faction_level: i32,
+    greed: u8,
+    reverse: bool,
+    rules: &Rules,
+) -> f32 {
+    if rules.b("Merchant:UseClassicPriceMod") {
+        calc_classic_price_mod(cha, faction_level, greed, reverse)
+    } else {
+        calc_new_price_mod(cha, faction_level, reverse, rules)
+    }
+}
+
+/// Price formula on player purchase (client_packet.cpp:14233).
+pub fn calc_buy_price(
+    item_price: u32,
+    sell_rate: f32,
+    quantity: u32,
+    max_charges: i16,
+    price_mod: f32,
+    rules: &Rules,
+) -> u32 {
+    let mut single_price = item_price as f32 * sell_rate;
+    if !rules.b("Merchant:UseClassicPriceMod") {
+        single_price *= rules.r("Merchant:SellCostMod");
+    }
+    if rules.b("Merchant:UsePriceMod") {
+        single_price *= price_mod;
+    }
+    let single = single_price.max(0.0) as u32;
+    if max_charges > 1 {
+        single
+    } else {
+        single.saturating_mul(quantity)
+    }
+}
+
+/// Price formula on player sell (client_packet.cpp:14436).
+pub fn calc_sell_price(item_price: u32, cost_quantity: u32, price_mod: f32, rules: &Rules) -> u32 {
+    let mut price = 0u32;
+    if rules.b("Merchant:UsePriceMod") {
+        for i in 1..=cost_quantity {
+            let mut p = (item_price.saturating_mul(i) as f32) * price_mod;
+            if !rules.b("Merchant:UseClassicPriceMod") {
+                p *= rules.r("Merchant:BuyCostMod");
+            }
+            price = (p + 0.5) as u32;
+            if price > 4_000_000_000 {
+                break;
+            }
+        }
+    } else {
+        for i in 1..=cost_quantity {
+            price = ((item_price.saturating_mul(i) as f32) * rules.r("Merchant:BuyCostMod") + 0.5)
+                as u32;
+            if price > 4_000_000_000 {
+                break;
+            }
+        }
+    }
+    price
+}
+
+// -------------------------------------------------------------------------
+// Client money helpers (client.cpp TakeMoneyFromPP, AddMoneyToPP, etc.)
+// -------------------------------------------------------------------------
+
+impl Client {
+    /// Client::GetCarriedMoney (total in copper).
+    pub fn get_carried_money(&self) -> u64 {
+        self.pp.copper.max(0) as u64
+            + (self.pp.silver.max(0) as u64 * 10)
+            + (self.pp.gold.max(0) as u64 * 100)
+            + (self.pp.platinum.max(0) as u64 * 1000)
+    }
+
+    /// Client::SendMoneyUpdate (zone/client.cpp:2975).
+    pub fn send_money_update(&mut self) {
+        let mus = MoneyUpdate_Struct {
+            platinum: self.pp.platinum,
+            gold: self.pp.gold,
+            silver: self.pp.silver,
+            copper: self.pp.copper,
+        };
+        self.queue(OP_MoneyUpdate, pod::to_vec(&mus));
+    }
+
+    /// Client::TakeMoneyFromPP (zone/client.cpp:2773).
+    pub fn take_money_from_pp(&mut self, mut copper: u64, update_client: bool) -> bool {
+        let mut player_copper = self.pp.copper as i64;
+        let mut silver = self.pp.silver as i64 * 10;
+        let mut gold = self.pp.gold as i64 * 100;
+        let mut platinum = self.pp.platinum as i64 * 1000;
+
+        let client_total = player_copper + silver + gold + platinum;
+        if client_total < copper as i64 {
+            return false;
+        }
+
+        player_copper -= copper as i64;
+        if player_copper <= 0 {
+            copper = player_copper.unsigned_abs();
+            self.pp.copper = 0;
+        } else {
+            self.pp.copper = player_copper as i32;
+            if update_client {
+                self.send_money_update();
+            }
+            return true;
+        }
+
+        silver -= copper as i64;
+        if silver <= 0 {
+            copper = silver.unsigned_abs();
+            self.pp.silver = 0;
+        } else {
+            self.pp.silver = (silver / 10) as i32;
+            self.pp.copper += (silver - (self.pp.silver as i64 * 10)) as i32;
+            if update_client {
+                self.send_money_update();
+            }
+            return true;
+        }
+
+        gold -= copper as i64;
+        if gold <= 0 {
+            copper = gold.unsigned_abs();
+            self.pp.gold = 0;
+        } else {
+            self.pp.gold = (gold / 100) as i32;
+            let silver_test = (gold - (self.pp.gold as i64 * 100)) / 10;
+            self.pp.silver += silver_test as i32;
+            let copper_test = gold - (self.pp.gold as i64 * 100 + silver_test * 10);
+            self.pp.copper += copper_test as i32;
+            if update_client {
+                self.send_money_update();
+            }
+            return true;
+        }
+
+        platinum -= copper as i64;
+        self.pp.platinum = (platinum / 1000) as i32;
+        let gold_test = (platinum - (self.pp.platinum as i64 * 1000)) / 100;
+        self.pp.gold += gold_test as i32;
+        let silver_test = (platinum - (self.pp.platinum as i64 * 1000 + gold_test * 100)) / 10;
+        self.pp.silver += silver_test as i32;
+        let copper_test =
+            platinum - (self.pp.platinum as i64 * 1000 + gold_test * 100 + silver_test * 10);
+        self.pp.copper += copper_test as i32;
+
+        if update_client {
+            self.send_money_update();
+        }
+        true
+    }
+
+    /// Client::AddMoneyToPP (zone/client.cpp:2864).
+    pub fn add_money_to_pp(&mut self, mut copper: u64, update_client: bool) {
+        let plat = copper / 1000;
+        self.pp.platinum = self.pp.platinum.saturating_add(plat as i32);
+        copper -= plat * 1000;
+
+        let gold = copper / 100;
+        self.pp.gold = self.pp.gold.saturating_add(gold as i32);
+        copper -= gold * 100;
+
+        let silver = copper / 10;
+        self.pp.silver = self.pp.silver.saturating_add(silver as i32);
+        copper -= silver * 10;
+
+        self.pp.copper = self.pp.copper.saturating_add(copper as i32);
+
+        if update_client {
+            self.send_money_update();
+        }
+    }
+}
+
+// -------------------------------------------------------------------------
+// Server merchant methods
+// -------------------------------------------------------------------------
+
+impl Server {
+    /// Computes effective price modifier for given charisma and faction.
+    #[allow(clippy::too_many_arguments)]
+    pub fn client_price_mod(
+        &self,
+        cha: i32,
+        class_: u8,
+        race: u16,
+        deity: u32,
+        client_faction_standing: Option<i32>,
+        npc_faction_id: i32,
+        reverse: bool,
+    ) -> f32 {
+        let primary_faction = self
+            .combat_data
+            .npc_factions
+            .get(&npc_faction_id)
+            .copied()
+            .unwrap_or(0);
+        let faction_level = if primary_faction > 0 {
+            let r = &self.rules.formula;
+            let faction = self.combat_data.factions.get(&primary_faction);
+            let mods = Vanilla.faction_data(faction, u32::from(class_), u32::from(race), deity);
+            let standing = client_faction_standing.unwrap_or(0);
+            Vanilla.calculate_faction(r, mods.as_ref(), standing)
+        } else {
+            eq_formulas::faction::value::INDIFFERENTLY
+        };
+        calc_price_mod(cha, faction_level, 0, reverse, &self.rules)
+    }
+
+    /// Helper to get client price mod by client id.
+    pub fn get_client_price_mod(&self, id: u16, npc_faction_id: i32, reverse: bool) -> f32 {
+        let Some(cl) = self.entity.clients.get(&id) else {
+            return 1.0;
+        };
+        let cha = cl.pp.CHA as i32;
+        let class_ = cl.class_;
+        let race = cl.race;
+        let deity = cl.deity;
+        let primary_faction = self
+            .combat_data
+            .npc_factions
+            .get(&npc_faction_id)
+            .copied()
+            .unwrap_or(0);
+        let standing = cl.combat.factions.get(&primary_faction).copied();
+        self.client_price_mod(cha, class_, race, deity, standing, npc_faction_id, reverse)
+    }
+
+    /// Client::SendMerchantEnd (zone/client.cpp:13276).
+    pub fn send_merchant_end(&mut self, id: u16) {
+        if let Some(cl) = self.entity.clients.get_mut(&id) {
+            cl.merchant_session_entity_id = 0;
+            cl.queue(OP_ShopEndConfirm, vec![]);
+        }
+    }
+
+    /// Client::Handle_OP_ShopEnd (zone/client_packet.cpp:14121).
+    pub fn handle_shop_end(&mut self, id: u16, _d: &[u8]) {
+        self.send_merchant_end(id);
+    }
+
+    /// Client::Handle_OP_ShopRequest (zone/client_packet.cpp:14589).
+    pub async fn handle_shop_request(&mut self, id: u16, d: &[u8]) {
+        let Some(mc) = exact::<MerchantClick_Struct>(d) else {
+            return;
+        };
+
+        let (npc_class, merchant_id, is_parcel, npc_pos, npc_type_id, npc_faction, is_engaged) = {
+            let Some(npc) = self.npcs.npcs.get(&(mc.npc_id as u16)) else {
+                return;
+            };
+            (
+                npc.class_,
+                npc.npc_type.merchanttype,
+                npc.npc_type.is_parcel_merchant,
+                npc.position,
+                npc.npc_type.npc_id,
+                npc.npc_type.combat.faction,
+                npc.combat.hate.target().is_some(),
+            )
+        };
+
+        // Must be merchant class
+        if npc_class != 41 && npc_class != 61 && merchant_id == 0 {
+            return;
+        }
+
+        // Distance check (USE_NPC_RANGE2 = 200 * 200)
+        let in_range = {
+            let Some(cl) = self.entity.clients.get(&id) else {
+                return;
+            };
+            let dx = cl.position[0] - npc_pos[0];
+            let dy = cl.position[1] - npc_pos[1];
+            let dz = cl.position[2] - npc_pos[2];
+            dx * dx + dy * dy + dz * dz <= USE_NPC_RANGE2
+        };
+        if !in_range {
+            return;
+        }
+
+        let tabs_to_display = if is_parcel {
+            TAB_SELL_BUY_PARCEL
+        } else {
+            TAB_SELL_BUY
+        };
+
+        let mut action = MERCHANT_OPEN;
+        if merchant_id == 0 {
+            let mco = MerchantClick_Struct {
+                npc_id: mc.npc_id,
+                player_id: 0,
+                command: MERCHANT_OPEN,
+                rate: 1.0,
+                tab_display: tabs_to_display,
+                unknown020: 0,
+            };
+            if let Some(cl) = self.entity.clients.get_mut(&id) {
+                cl.queue(OP_ShopRequest, pod::to_vec(&mco));
+            }
+            return;
+        }
+
+        if is_engaged {
+            if let Some(cl) = self.entity.clients.get_mut(&id) {
+                cl.message_string(chat_color::WHITE, MERCHANT_BUSY);
+            }
+            action = MERCHANT_CLOSE;
+        }
+
+        // Faction check
+        let faction_level = {
+            let Some(cl) = self.entity.clients.get(&id) else {
+                return;
+            };
+            let primary_faction = self
+                .combat_data
+                .npc_factions
+                .get(&npc_faction)
+                .copied()
+                .unwrap_or(0);
+            if primary_faction > 0 {
+                let r = &self.rules.formula;
+                let faction = self.combat_data.factions.get(&primary_faction);
+                let mods = Vanilla.faction_data(
+                    faction,
+                    u32::from(cl.class_),
+                    u32::from(cl.race),
+                    cl.deity,
+                );
+                let standing = cl
+                    .combat
+                    .factions
+                    .get(&primary_faction)
+                    .copied()
+                    .unwrap_or(0);
+                Vanilla.calculate_faction(r, mods.as_ref(), standing)
+            } else {
+                eq_formulas::faction::value::INDIFFERENTLY
+            }
+        };
+
+        if faction_level >= 7 {
+            // Dubious or worse (7, 8, 9)
+            if let Some(cl) = self.entity.clients.get_mut(&id) {
+                cl.message(chat_color::WHITE, "I will not deal with you.");
+            }
+            action = MERCHANT_CLOSE;
+        }
+
+        let buy_cost_mod = if !self.rules.b("Merchant:UseClassicPriceMod") {
+            self.rules.r("Merchant:BuyCostMod")
+        } else {
+            1.0
+        };
+        let price_mod = self.get_client_price_mod(id, npc_faction, true);
+        let rate = if self.rules.b("Merchant:UsePriceMod") {
+            1.0 / (buy_cost_mod * price_mod)
+        } else {
+            1.0 / buy_cost_mod
+        };
+
+        let mco = MerchantClick_Struct {
+            npc_id: mc.npc_id,
+            player_id: 0,
+            command: action,
+            rate,
+            tab_display: tabs_to_display,
+            unknown020: 0,
+        };
+        if let Some(cl) = self.entity.clients.get_mut(&id) {
+            cl.queue(OP_ShopRequest, pod::to_vec(&mco));
+        }
+
+        if action == MERCHANT_OPEN {
+            self.bulk_send_merchant_inventory(id, merchant_id, npc_type_id)
+                .await;
+            if let Some(cl) = self.entity.clients.get_mut(&id) {
+                cl.merchant_session_entity_id = mc.npc_id;
+            }
+        }
+    }
+
+    /// Client::BulkSendMerchantInventory (zone/client_process.cpp:839).
+    pub async fn bulk_send_merchant_inventory(&mut self, id: u16, merchant_id: u32, npcid: u32) {
+        if !self.merchants.permanent.contains_key(&merchant_id) {
+            self.load_new_merchant_data(merchant_id).await;
+        }
+        if !self.merchants.temporary.contains_key(&npcid) {
+            self.load_new_temp_merchant_data(npcid).await;
+        }
+
+        let perm_list = self
+            .merchants
+            .permanent
+            .get(&merchant_id)
+            .cloned()
+            .unwrap_or_default();
+        let temp_list = self
+            .merchants
+            .temporary
+            .get(&npcid)
+            .cloned()
+            .unwrap_or_default();
+
+        let mut item_ids: Vec<u32> = perm_list.iter().map(|m| m.item).collect();
+        item_ids.extend(temp_list.iter().map(|t| t.item));
+        self.load_items(item_ids).await;
+
+        let npc_faction = self
+            .npcs
+            .npcs
+            .values()
+            .find(|n| n.npc_type.npc_id == npcid)
+            .map(|n| n.npc_type.combat.faction)
+            .unwrap_or(0);
+        let price_mod = self.get_client_price_mod(id, npc_faction, false);
+
+        let (level, class_, admin) = match self.entity.clients.get(&id) {
+            Some(cl) => (cl.level, cl.class_, cl.admin),
+            None => return,
+        };
+
+        let merchant_slots = MERCHANT_SIZE as u32;
+        let mut slot_id = 1u32;
+
+        for ml in &perm_list {
+            if slot_id > merchant_slots {
+                break;
+            }
+            if level < ml.level_required {
+                continue;
+            }
+            if class_ > 0 && (ml.classes_required & (1 << (class_ - 1))) == 0 {
+                continue;
+            }
+            if admin < ml.min_status as i16 || admin > ml.max_status as i16 {
+                continue;
+            }
+
+            let Some(item) = self.get_item(ml.item) else {
+                continue;
+            };
+            let charges = if item.is_class_common() {
+                item.MaxCharges
+            } else {
+                1
+            };
+            let mut inst = ItemInstance::new(Arc::clone(&item), charges, &mut self.items.serials);
+            let item_price = calc_buy_price(
+                item.Price,
+                item.SellRate,
+                1,
+                item.MaxCharges,
+                price_mod,
+                &self.rules,
+            );
+            inst.charges = if charges != 0 { charges } else { 1 };
+            inst.merchant_count = -1;
+            inst.merchant_slot = ml.slot;
+            inst.price = item_price;
+
+            self.send_item_packet(id, (ml.slot - 1) as i16, &inst, packet_type::MERCHANT);
+
+            if ml.slot >= slot_id {
+                slot_id = ml.slot + 1;
+            }
+        }
+
+        // Temporary merchant items
+        let mut updated_temp = Vec::new();
+        for mut tl in temp_list {
+            if slot_id > merchant_slots {
+                break;
+            }
+            tl.slot = slot_id;
+            if let Some(item) = self.get_item(tl.item) {
+                let charges = item.MaxCharges;
+                let mut inst =
+                    ItemInstance::new(Arc::clone(&item), charges, &mut self.items.serials);
+                let item_price = calc_buy_price(
+                    item.Price,
+                    item.SellRate,
+                    1,
+                    item.MaxCharges,
+                    price_mod,
+                    &self.rules,
+                );
+                inst.charges = if charges != 0 { charges } else { 1 };
+                inst.merchant_count = tl.charges as i32;
+                inst.merchant_slot = tl.slot;
+                inst.price = item_price;
+
+                self.send_item_packet(id, (tl.slot - 1) as i16, &inst, packet_type::MERCHANT);
+            }
+            updated_temp.push(tl);
+            slot_id += 1;
+        }
+        self.merchants.temporary.insert(npcid, updated_temp);
+    }
+
+    /// Client::Handle_OP_ShopPlayerBuy (zone/client_packet.cpp:14126).
+    pub async fn handle_shop_player_buy(&mut self, id: u16, d: &[u8]) {
+        let Some(mp) = exact::<Merchant_Sell_Struct>(d) else {
+            log!(Error, "Invalid size on OP_ShopPlayerBuy");
+            return;
+        };
+
+        let (npc_class, merchant_id, npc_pos, npc_type_id, npc_faction, npc_name) = {
+            let Some(npc) = self.npcs.npcs.get(&(mp.npcid as u16)) else {
+                self.send_merchant_end(id);
+                return;
+            };
+            (
+                npc.class_,
+                npc.npc_type.merchanttype,
+                npc.position,
+                npc.npc_type.npc_id,
+                npc.npc_type.combat.faction,
+                npc.name.clone(),
+            )
+        };
+
+        if npc_class != 41 && npc_class != 61 && merchant_id == 0 {
+            self.send_merchant_end(id);
+            return;
+        }
+
+        if mp.quantity < 1 {
+            self.send_merchant_end(id);
+            return;
+        }
+
+        let in_range = {
+            let Some(cl) = self.entity.clients.get(&id) else {
+                return;
+            };
+            let dx = cl.position[0] - npc_pos[0];
+            let dy = cl.position[1] - npc_pos[1];
+            let dz = cl.position[2] - npc_pos[2];
+            dx * dx + dy * dy + dz * dz <= USE_NPC_RANGE2
+        };
+        if !in_range {
+            self.send_merchant_end(id);
+            return;
+        }
+
+        let (level, char_id) = match self.entity.clients.get(&id) {
+            Some(cl) => (cl.level, cl.character_id),
+            None => return,
+        };
+        let mut item_id = 0u32;
+        let mut tmpmer_used = false;
+        let mut prevcharges = 0u32;
+
+        if let Some(merlist) = self.merchants.permanent.get(&merchant_id) {
+            for ml in merlist {
+                if level < ml.level_required {
+                    continue;
+                }
+                if mp.itemslot == ml.slot {
+                    item_id = ml.item;
+                    break;
+                }
+            }
+        }
+
+        if item_id == 0
+            && let Some(tmp_merlist) = self.merchants.temporary.get(&npc_type_id)
+        {
+            for ml in tmp_merlist {
+                if mp.itemslot == ml.slot {
+                    item_id = ml.item;
+                    tmpmer_used = true;
+                    prevcharges = ml.charges;
+                    break;
+                }
+            }
+        }
+
+        self.load_items(vec![item_id]).await;
+        let item = self.get_item(item_id);
+        let Some(item) = item else {
+            if let Some(cl) = self.entity.clients.get_mut(&id) {
+                cl.message_string(chat_color::WHITE, ALREADY_SOLD);
+            }
+            self.send_merchant_end(id);
+            return;
+        };
+
+        let has_lore_conflict = {
+            let Some(cl) = self.entity.clients.get(&id) else {
+                return;
+            };
+            check_lore_conflict(&cl.items.inv, &item)
+        };
+        if has_lore_conflict {
+            if let Some(cl) = self.entity.clients.get_mut(&id) {
+                let mob_name = clean_mob_name(&npc_name);
+                let item_name = item.name();
+                cl.message_string_args(
+                    chat_color::WHITE,
+                    DUPE_LORE_MERCHANT,
+                    &[&mob_name, item_name.as_bytes()],
+                );
+            }
+            return;
+        }
+
+        let mut quantity = mp.quantity;
+        if tmpmer_used && (quantity > prevcharges || item.MaxCharges > 1) {
+            if prevcharges > item.MaxCharges as u32 && item.MaxCharges > 1 {
+                quantity = item.MaxCharges as u32;
+            } else {
+                quantity = prevcharges;
+            }
+        }
+        if item.Stackable != 0 && quantity > item.StackSize as u32 {
+            quantity = item.StackSize as u32;
+        }
+
+        let price_mod = self.get_client_price_mod(id, npc_faction, false);
+        let total_price = calc_buy_price(
+            item.Price,
+            item.SellRate,
+            quantity,
+            item.MaxCharges,
+            price_mod,
+            &self.rules,
+        );
+
+        let took_money = match self.entity.clients.get_mut(&id) {
+            Some(cl) => cl.take_money_from_pp(total_price as u64, true),
+            None => return,
+        };
+        if !took_money {
+            return;
+        }
+        if let Some(cl) = self.entity.clients.get_mut(&id) {
+            self.db.save_character_currency(char_id, &mut cl.pp).await;
+        }
+
+        let charges = if item.Stackable != 0 || tmpmer_used {
+            quantity as i16
+        } else if item.MaxCharges >= 1 {
+            item.MaxCharges
+        } else {
+            1
+        };
+
+        let mut inst = ItemInstance::new(Arc::clone(&item), charges, &mut self.items.serials);
+        let stacked = self.try_stacking_buy(id, &mut inst).await;
+
+        if !stacked {
+            let free_slot = match self.entity.clients.get(&id) {
+                Some(cl) => {
+                    let s = cl.items.inv.find_free_slot(false, true, item.Size, false);
+                    if s == invslot::slotCursor && cl.items.inv.get(invslot::slotCursor).is_some() {
+                        INVALID_INDEX
+                    } else {
+                        s
+                    }
+                }
+                None => return,
+            };
+            if free_slot == INVALID_INDEX {
+                if let Some(cl) = self.entity.clients.get_mut(&id) {
+                    cl.message(chat_color::RED, "You do not have room for any more items.");
+                }
+                return;
+            }
+            self.put_item_in_inventory(id, free_slot, inst.clone(), true)
+                .await;
+        }
+
+        let mpo = Merchant_Sell_Struct {
+            npcid: mp.npcid,
+            playerid: mp.playerid,
+            itemslot: mp.itemslot,
+            unknown12: 0,
+            quantity,
+            price: total_price,
+        };
+        if let Some(cl) = self.entity.clients.get_mut(&id) {
+            cl.queue(OP_ShopPlayerBuy, pod::to_vec(&mpo));
+        }
+
+        if tmpmer_used {
+            let new_charges = prevcharges.saturating_sub(quantity);
+            self.save_temp_item(merchant_id, npc_type_id, item_id, new_charges, false)
+                .await;
+            if new_charges == 0 {
+                let delitem = Merchant_DelItem_Struct {
+                    npcid: mp.npcid,
+                    playerid: mp.playerid,
+                    itemslot: mp.itemslot,
+                    unknown012: 0,
+                };
+                self.entity
+                    .queue_clients(None, false, OP_ShopDelItem, pod::bytes(&delitem));
+            } else {
+                inst.charges = new_charges as i16;
+                inst.price = calc_buy_price(
+                    item.Price,
+                    item.SellRate,
+                    1,
+                    item.MaxCharges,
+                    price_mod,
+                    &self.rules,
+                );
+                inst.merchant_slot = mp.itemslot;
+                inst.merchant_count = new_charges as i32;
+                self.send_item_packet(id, (mp.itemslot - 1) as i16, &inst, packet_type::MERCHANT);
+            }
+        }
+    }
+
+    /// Client::Handle_OP_ShopPlayerSell (zone/client_packet.cpp:14374).
+    pub async fn handle_shop_player_sell(&mut self, id: u16, d: &[u8]) {
+        let Some(mp) = exact::<Merchant_Purchase_Struct>(d) else {
+            log!(Error, "Invalid size on OP_ShopPlayerSell");
+            return;
+        };
+
+        let (npc_id, npc_class, merchant_id, npc_pos, npc_type_id, npc_faction, keeps_sold_items) = {
+            let Some(npc) = self.npcs.npcs.get(&(mp.npcid as u16)) else {
+                return;
+            };
+            (
+                npc.id,
+                npc.class_,
+                npc.npc_type.merchanttype,
+                npc.position,
+                npc.npc_type.npc_id,
+                npc.npc_type.combat.faction,
+                npc.npc_type.keeps_sold_items,
+            )
+        };
+
+        if npc_class != 41 && npc_class != 61 && merchant_id == 0 {
+            return;
+        }
+
+        let in_range = {
+            let Some(cl) = self.entity.clients.get(&id) else {
+                return;
+            };
+            let dx = cl.position[0] - npc_pos[0];
+            let dy = cl.position[1] - npc_pos[1];
+            let dz = cl.position[2] - npc_pos[2];
+            dx * dx + dy * dy + dz * dz <= USE_NPC_RANGE2
+        };
+        if !in_range {
+            return;
+        }
+
+        let inst = match self.entity.clients.get(&id) {
+            Some(cl) => cl.items.inv.get(mp.itemslot as i16).cloned(),
+            None => return,
+        };
+        let Some(inst) = inst else {
+            if let Some(cl) = self.entity.clients.get_mut(&id) {
+                cl.message(chat_color::RED, "You seem to have misplaced that item..");
+            }
+            return;
+        };
+
+        if inst.item.NoDrop == 0 {
+            return;
+        }
+
+        if mp.quantity > 1 && (inst.charges < 0 || mp.quantity > inst.charges as u32) {
+            return;
+        }
+
+        let cost_quantity = if inst.is_charged() { 1 } else { mp.quantity };
+        let price_mod = self.get_client_price_mod(id, npc_faction, true);
+        let price = calc_sell_price(inst.item.Price, cost_quantity, price_mod, &self.rules);
+
+        let char_id = match self.entity.clients.get_mut(&id) {
+            Some(cl) => {
+                cl.add_money_to_pp(price as u64, false);
+                cl.character_id
+            }
+            None => return,
+        };
+        if let Some(cl) = self.entity.clients.get_mut(&id) {
+            self.db.save_character_currency(char_id, &mut cl.pp).await;
+        }
+
+        let mut actual_qty = mp.quantity;
+        if inst.is_stackable() || inst.is_charged() {
+            let i_quan = inst.charges.max(0) as u32;
+            if actual_qty > i_quan || inst.is_charged() {
+                actual_qty = i_quan;
+            }
+        } else {
+            actual_qty = 1;
+        }
+
+        let charges = actual_qty;
+        if keeps_sold_items {
+            let freeslot = self
+                .save_temp_item(merchant_id, npc_type_id, inst.item.ID, charges, true)
+                .await;
+            if freeslot > 0 {
+                let mut inst2 = inst.clone();
+                let buy_price_mod = self.get_client_price_mod(id, npc_faction, false);
+                let item_price = calc_buy_price(
+                    inst2.item.Price,
+                    inst2.item.SellRate,
+                    1,
+                    inst2.item.MaxCharges,
+                    buy_price_mod,
+                    &self.rules,
+                );
+                inst2.price = item_price;
+                inst2.merchant_slot = freeslot;
+                let merchant_quantity = self.get_temp_merchant_quantity(npc_type_id, freeslot);
+                if inst2.is_stackable() {
+                    inst2.charges = merchant_quantity as i16;
+                }
+                inst2.merchant_count = merchant_quantity as i32;
+                self.send_item_packet(id, (freeslot - 1) as i16, &inst2, packet_type::MERCHANT);
+            }
+        }
+
+        let del_qty = if !inst.is_stackable() {
+            0
+        } else {
+            actual_qty as i16
+        };
+        self.delete_item_in_inventory(id, mp.itemslot as i16, del_qty, true, true)
+            .await;
+
+        if inst.is_charged() {
+            actual_qty = 1;
+        }
+
+        let mco = Merchant_Purchase_Struct {
+            npcid: npc_id as u32,
+            itemslot: mp.itemslot,
+            quantity: actual_qty,
+            price,
+        };
+        if let Some(cl) = self.entity.clients.get_mut(&id) {
+            cl.queue(OP_ShopPlayerSell, pod::to_vec(&mco));
+            cl.send_money_update();
+        }
+        self.client_save(id, 1).await;
+    }
+
+    /// Zone::SaveTempItem (zone/zone.cpp:390).
+    pub async fn save_temp_item(
+        &mut self,
+        merchant_id: u32,
+        npcid: u32,
+        item_id: u32,
+        charges: u32,
+        sold: bool,
+    ) -> u32 {
+        if self.merchants.is_permanent_item(merchant_id, item_id) {
+            return 0;
+        }
+
+        let temp_slot_index = self.merchants.temp_slot_start(merchant_id);
+        let list = self.merchants.temporary.entry(npcid).or_default();
+        let existing_pos = list.iter().position(|m| m.item == item_id);
+
+        let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id) as i32;
+        let instance_id = self.zone.as_ref().map_or(0, |z| z.instance_id) as i32;
+
+        if let Some(pos) = existing_pos {
+            let origslot = if list[pos].origslot != 0 {
+                list[pos].origslot
+            } else {
+                list[pos].slot
+            };
+            list[pos].origslot = origslot;
+
+            let new_charges = if sold {
+                list[pos].charges.saturating_add(charges)
+            } else {
+                charges
+            };
+            list[pos].charges = new_charges;
+            let mslot = list[pos].slot;
+
+            if new_charges > 0 {
+                let e = MerchantlistTemp {
+                    npcid,
+                    slot: origslot,
+                    zone_id,
+                    instance_id,
+                    itemid: item_id,
+                    charges: new_charges,
+                };
+                let db = self.db.clone();
+                let _ = ok(
+                    async {
+                        let mut c = db.conn().await?;
+                        db.repo::<MerchantlistTemp>().replace_one(&mut c, &e).await
+                    }
+                    .await,
+                    "SaveMerchantTemp",
+                );
+            } else {
+                let db = self.db.clone();
+                let w = format!(
+                    "`npcid` = {npcid} AND `slot` = {origslot} AND `zone_id` = {zone_id} AND `instance_id` = {instance_id}"
+                );
+                let _ = ok(
+                    async {
+                        let mut c = db.conn().await?;
+                        db.repo::<MerchantlistTemp>().delete_where(&mut c, &w).await
+                    }
+                    .await,
+                    "DeleteMerchantTemp",
+                );
+                list.remove(pos);
+            }
+            return mslot;
+        }
+
+        if !sold {
+            return 0;
+        }
+
+        // Find unused origslot and mslot
+        let orig_slots: BTreeSet<u32> = list.iter().map(|m| m.origslot).collect();
+        let mut first_empty_slot = temp_slot_index;
+        while orig_slots.contains(&first_empty_slot) {
+            first_empty_slot += 1;
+        }
+
+        let m_slots: BTreeSet<u32> = list.iter().map(|m| m.slot).collect();
+        let mut first_empty_mslot = temp_slot_index;
+        while m_slots.contains(&first_empty_mslot) {
+            first_empty_mslot += 1;
+        }
+
+        let e = MerchantlistTemp {
+            npcid,
+            slot: first_empty_slot,
+            zone_id,
+            instance_id,
+            itemid: item_id,
+            charges,
+        };
+        let db = self.db.clone();
+        let _ = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<MerchantlistTemp>().replace_one(&mut c, &e).await
+            }
+            .await,
+            "SaveMerchantTemp",
+        );
+
+        let ml2 = TempMerchantEntry {
+            npcid,
+            slot: first_empty_mslot,
+            item: item_id,
+            charges,
+            origslot: first_empty_slot,
+        };
+        list.push(ml2);
+        first_empty_mslot
+    }
+
+    /// Zone::GetTempMerchantQuantity (zone/zone.cpp:525).
+    pub fn get_temp_merchant_quantity(&self, npcid: u32, slot: u32) -> u32 {
+        self.merchants.get_temp_quantity(npcid, slot)
+    }
+
+    /// Client::TryStacking (zone/inventory.cpp:1154).
+    pub async fn try_stacking_buy(&mut self, id: u16, item: &mut ItemInstance) -> bool {
+        if !item.is_stackable() || item.charges >= item.item.StackSize {
+            return false;
+        }
+        let item_id = item.item.ID;
+        let stack_size = item.item.StackSize;
+
+        for slot in invslot::GENERAL_BEGIN..=invslot::slotGeneral10 {
+            let update = {
+                let Some(cl) = self.entity.clients.get_mut(&id) else {
+                    return false;
+                };
+                if !cl.items.inv.slot_enabled(slot) {
+                    None
+                } else if let Some(mut existing) = cl.items.inv.get(slot).cloned() {
+                    if existing.item.ID == item_id && existing.charges < stack_size {
+                        let room = stack_size - existing.charges;
+                        let to_move = item.charges.min(room);
+                        existing.charges += to_move;
+                        item.charges -= to_move;
+                        cl.items.inv.put_item(slot, existing.clone());
+                        Some(existing)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            };
+            if let Some(existing) = update {
+                self.send_item_packet(id, slot, &existing, packet_type::TRADE);
+                self.inv_save(id, Save::Inst(&existing, slot)).await;
+                if item.charges == 0 {
+                    return true;
+                }
+            }
+        }
+
+        for i in invslot::GENERAL_BEGIN..=invslot::slotGeneral10 {
+            let bag_info = {
+                let Some(cl) = self.entity.clients.get(&id) else {
+                    return false;
+                };
+                if !cl.items.inv.slot_enabled(i) {
+                    None
+                } else if let Some(bag) = cl.items.inv.get(i).cloned() {
+                    if bag.is_class_bag() {
+                        Some(bag.item.BagSlots)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            };
+            let Some(bag_slots) = bag_info else { continue };
+
+            let base = crate::inventory_profile::InventoryProfile::calc_slot_id2(i, 0);
+            for j in 0..bag_slots {
+                let slot = base.wrapping_add(j as i16);
+                let update = {
+                    let Some(cl) = self.entity.clients.get_mut(&id) else {
+                        return false;
+                    };
+                    if let Some(mut existing) = cl.items.inv.get(slot).cloned() {
+                        if existing.item.ID == item_id && existing.charges < stack_size {
+                            let room = stack_size - existing.charges;
+                            let to_move = item.charges.min(room);
+                            existing.charges += to_move;
+                            item.charges -= to_move;
+                            cl.items.inv.put_item(slot, existing.clone());
+                            Some(existing)
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                };
+                if let Some(existing) = update {
+                    self.send_item_packet(id, slot, &existing, packet_type::TRADE);
+                    self.inv_save(id, Save::Inst(&existing, slot)).await;
+                    if item.charges == 0 {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// Zone::LoadMerchants (zone/zone.cpp:660).
+    pub async fn load_merchants(&mut self) {
+        let (short_name, version) = match self.zone.as_ref() {
+            Some(z) => (z.short_name.clone(), z.instance_version as i32),
+            None => return,
+        };
+        let filter = self.content.filter_criteria();
+        let db = self.db.clone();
+        let query = format!(
+            "`merchantid` IN (\
+                SELECT `merchant_id` FROM `{}` WHERE `id` IN (\
+                    SELECT `npcID` FROM `{}` WHERE `spawngroupID` IN (\
+                        SELECT `spawngroupID` FROM `{}` WHERE `zone` = '{}' AND (`version` = {} OR `version` = -1)\
+                    )\
+                )\
+            ) {} ORDER BY `slot`",
+            db.t("npc_types"),
+            db.t("spawnentry"),
+            db.t("spawn2"),
+            eq_db_repos::escape(&short_name),
+            version,
+            filter
+        );
+        let entries = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<Merchantlist>().get_where(&mut c, &query).await
+            }
+            .await,
+            "LoadMerchants",
+        );
+        for e in entries {
+            self.merchants.add_permanent(e);
+        }
+    }
+
+    /// Zone::LoadTempMerchantData (zone/zone.cpp:539).
+    pub async fn load_temp_merchants(&mut self) {
+        let (zone_id, instance_id) = match self.zone.as_ref() {
+            Some(z) => (z.zone_id as i32, z.instance_id as i32),
+            None => return,
+        };
+        let db = self.db.clone();
+        let query =
+            format!("`zone_id` = {zone_id} AND `instance_id` = {instance_id} ORDER BY `slot`");
+        let entries = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<MerchantlistTemp>()
+                    .get_where(&mut c, &query)
+                    .await
+            }
+            .await,
+            "LoadTempMerchantData",
+        );
+        for e in entries {
+            self.merchants.add_temporary(e);
+        }
+    }
+
+    /// Zone::LoadNewMerchantData (zone/zone.cpp:622).
+    pub async fn load_new_merchant_data(&mut self, merchant_id: u32) {
+        let db = self.db.clone();
+        let filter = self.content.filter_criteria();
+        let query = format!("`merchantid` = {merchant_id} {filter} ORDER BY `slot`");
+        let entries = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<Merchantlist>().get_where(&mut c, &query).await
+            }
+            .await,
+            "LoadNewMerchantData",
+        );
+        for e in entries {
+            self.merchants.add_permanent(e);
+        }
+    }
+
+    /// On-demand load temporary merchant data for a single NPC.
+    pub async fn load_new_temp_merchant_data(&mut self, npcid: u32) {
+        let (zone_id, instance_id) = match self.zone.as_ref() {
+            Some(z) => (z.zone_id as i32, z.instance_id as i32),
+            None => (0, 0),
+        };
+        let db = self.db.clone();
+        let query = format!(
+            "`npcid` = {npcid} AND `zone_id` = {zone_id} AND `instance_id` = {instance_id} ORDER BY `slot`"
+        );
+        let entries = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<MerchantlistTemp>()
+                    .get_where(&mut c, &query)
+                    .await
+            }
+            .await,
+            "LoadTempMerchantDataForNPC",
+        );
+        for e in entries {
+            self.merchants.add_temporary(e);
+        }
+    }
+}
+
+// -------------------------------------------------------------------------
+// Unit tests
+// -------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_calc_new_price_mod_cases() {
+        let rules = Rules::default();
+        // Indifferent faction (<= 5)
+        // At CHA 75, neutral (1.0)
+        let mod_75 = calc_new_price_mod(75, 5, false, &rules);
+        assert!((mod_75 - 1.0).abs() < 1e-4);
+
+        // At CHA 100, bonus discount for buying (< 1.0)
+        let mod_100_buy = calc_new_price_mod(100, 5, false, &rules);
+        assert!(mod_100_buy < 1.0);
+
+        // At CHA 100, bonus markup for selling (> 1.0)
+        let mod_100_sell = calc_new_price_mod(100, 5, true, &rules);
+        assert!(mod_100_sell > 1.0);
+
+        // At CHA 50, penalty markup for buying (> 1.0)
+        let mod_50_buy = calc_new_price_mod(50, 5, false, &rules);
+        assert!(mod_50_buy > 1.0);
+
+        // At CHA 50, penalty discount for selling (< 1.0)
+        let mod_50_sell = calc_new_price_mod(50, 5, true, &rules);
+        assert!(mod_50_sell < 1.0);
+
+        // Apprehensive faction (>= 6)
+        // Neutral point shifts to 103
+        let mod_app_103 = calc_new_price_mod(103, 6, false, &rules);
+        assert!((mod_app_103 - 1.0).abs() < 1e-4);
+
+        let mod_app_75_buy = calc_new_price_mod(75, 6, false, &rules);
+        assert!(mod_app_75_buy > 1.0);
+    }
+
+    #[test]
+    fn test_calc_classic_price_mod_cases() {
+        // Indifferent faction, cha 100, no greed
+        let p_buy = calc_classic_price_mod(100, 5, 0, false);
+        let p_sell = calc_classic_price_mod(100, 5, 0, true);
+        assert!(p_buy > 0.0);
+        assert!(p_sell > 0.0);
+    }
+
+    #[test]
+    fn test_calc_buy_and_sell_prices() {
+        let rules = Rules::default();
+        // Item price 1000, sell rate 1.0, SellCostMod 1.05
+        let buy_price = calc_buy_price(1000, 1.0, 1, 1, 1.0, &rules);
+        assert_eq!(buy_price, 1050);
+
+        // 3 items bought
+        let buy_3 = calc_buy_price(1000, 1.0, 3, 1, 1.0, &rules);
+        assert_eq!(buy_3, 3150);
+
+        // Charged item (max_charges > 1) pays single price
+        let buy_charged = calc_buy_price(1000, 1.0, 5, 10, 1.0, &rules);
+        assert_eq!(buy_charged, 1050);
+
+        // Sell price: Item price 1000, BuyCostMod 0.95
+        let sell_price = calc_sell_price(1000, 1, 1.0, &rules);
+        assert_eq!(sell_price, 950);
+
+        let sell_3 = calc_sell_price(1000, 3, 1.0, &rules);
+        assert_eq!(sell_3, 2850);
+    }
+
+    #[test]
+    fn test_money_helpers() {
+        let rules = Rules::default();
+        let mut cl = Client::new("127.0.0.1:12345".parse().unwrap(), 0x7f000001, &rules);
+        // Start with 1 plat = 1000 copper
+        cl.pp.platinum = 1;
+        cl.pp.gold = 0;
+        cl.pp.silver = 0;
+        cl.pp.copper = 0;
+        assert_eq!(cl.get_carried_money(), 1000);
+
+        // Take 450 copper -> should leave 0 plat, 5 gold, 5 silver, 0 copper = 550 copper
+        assert!(cl.take_money_from_pp(450, false));
+        assert_eq!({ cl.pp.platinum }, 0);
+        assert_eq!({ cl.pp.gold }, 5);
+        assert_eq!({ cl.pp.silver }, 5);
+        assert_eq!({ cl.pp.copper }, 0);
+        assert_eq!(cl.get_carried_money(), 550);
+
+        // Cannot take more than total
+        assert!(!cl.take_money_from_pp(600, false));
+        assert_eq!(cl.get_carried_money(), 550);
+
+        // Add 1500 copper -> 1 plat, 5 gold
+        cl.add_money_to_pp(1500, false);
+        assert_eq!(cl.get_carried_money(), 2050);
+        assert_eq!({ cl.pp.platinum }, 1);
+        assert_eq!({ cl.pp.gold }, 10); // 5 + 5
+        assert_eq!({ cl.pp.silver }, 5);
+        assert_eq!({ cl.pp.copper }, 0);
+    }
+}

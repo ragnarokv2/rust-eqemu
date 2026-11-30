@@ -37,10 +37,13 @@ mod itest_client;
 #[cfg(test)]
 mod itest_items;
 #[cfg(test)]
+mod itest_merchants;
+#[cfg(test)]
 mod itest_npcs;
 #[cfg(test)]
 mod itest_quests;
 pub mod loot;
+pub mod merchant;
 pub mod movement;
 pub mod net;
 pub mod npc;
@@ -150,6 +153,7 @@ pub struct Server {
     pub items: inventory::Items,
     /// EntityList's NPCs
     pub npcs: zone_npcs::NpcList,
+    pub merchants: merchant::Merchants,
     pub combat_data: combat_data::CombatData,
     /// fork hooks (vanilla by default)
     pub hooks: std::sync::Arc<dyn hooks::ZoneHooks>,
@@ -192,6 +196,7 @@ impl Server {
             udp_rx: Some(udp_rx),
             items: inventory::Items::default(),
             npcs: zone_npcs::NpcList::default(),
+            merchants: merchant::Merchants::default(),
             combat_data: combat_data::CombatData::default(),
             hooks: std::sync::Arc::new(hooks::Vanilla),
             npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),

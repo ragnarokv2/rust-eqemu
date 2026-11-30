@@ -275,6 +275,8 @@ impl Server {
         if !self.zone_init_npcs().await {
             return false;
         }
+        self.load_merchants().await;
+        self.load_temp_merchants().await;
         let Some(z) = self.zone.as_mut() else {
             return false;
         };

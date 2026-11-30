@@ -147,8 +147,12 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   three floats with `strtof` and no NULL check (a NULL crashes the C++; the Rust reads 0);
   `adventure_template.graveyard_radius` is a `std::string` written with `std::to_string`, which
   does not compile, so the Rust uses the column's type (`float unsigned`).
-- Uncertain: charset is latin1 (the C++ client library default, not observed live), set through
-  mysql_async `setup` so pooled connections keep it; floats are bound exactly where the C++ writes 6
+- Charset: utf8mb4, upstream's (DBcore sets none; its vcpkg libmariadb 3.4.7 talks utf8mb4; observed by WP-SM: 42 item
+  names with curly quotes differ from a latin1 link). One hook, `conn::set_connection_charset` (a fork on libmariadb
+  3.1 passes `"latin1"`), applied through mysql_async `setup` so pooled connections keep it, by `conn::opts`
+  (world, zone, shared_memory). loginserver, ucs and queryserv build their own mysql_async options, which are
+  utf8mb4 already. Text stays raw bytes: a latin1 column's E9 reaches an upstream zone's spawn packet as C3 A9
+  (tests `charset_bytes_per_connection_setting`, zone `non_ascii_names_keep_their_bytes[_utf8mb4]`). Uncertain: floats are bound exactly where the C++ writes 6
   decimals; zero bytes and blobs stored exactly (the C++ writes `x00` and does not escape blobs);
   `bit`, `set`, unsigned `double` mappings untested (not in the schema).
 - `bugs` and `login_server_admins` cannot be inserted with default values (the C++ fails the same way).
@@ -177,7 +181,7 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
 - Server forks: opcodes and handlers that a server fork adds live in that fork's own
   extension crate, which registers them through `eq_rof2::register`. None of them are in this crate.
 
-### world (`crates/world`, `rust-world`) - live-tested 2026-11-29 (RoF2 login, character select, enter world into a C++ zone; with Rust loginserver, eqlaunch, queryserv, ucs and 5 C++ zones). Character creation live-tested too: a RoF2 client created a Human Warrior and entered West Freeport. Delete not live-tested yet
+### world (`crates/world`, `rust-world`) - live-tested 2026-11-29 (RoF2 login, character select, enter world into a C++ zone; with Rust loginserver, eqlaunch, queryserv, ucs and 5 C++ zones). Character creation live-tested too: a RoF2 client created a Human Warrior and entered West Freeport. Character delete live-tested 2026-11-29 (UAT suite chardelete 14/14: created a throwaway Human Warrior, deleted it through the client confirmation dialog, gone from character select, pre-existing characters preserved, DB soft delete: renamed to `<name>-deleted-<time>` with `deleted_at` set; results `C:\eqdev\uat\results\20261129_222201_chardelete.json`)
 Ported from the public NMS-Release tree (`origin/main`), including NMS's public world changes
 (multiclass via the `GestaltClasses` bucket with class stored as Bard, EoM character slot/set unlocks,
 character sets, seasonal characters). Struct layouts are generated from `world.pdb`/`zone.pdb`
@@ -927,7 +931,9 @@ for a level-zero mob, avoiding an out-of-bounds access.
 
 ## Open items
 - The public `shared_memory` now writes the UPSTREAM layout. A local NMS test server must use the C++ shared_memory or the private nms-shared-memory, not the public tool.
-- WP-SM finding: upstream's libmariadb connects as utf8mb4, but `eq-db-repos` `conn::opts` still sets latin1. Not decided or fixed yet.
+
+## Done
+- Connection charset follows upstream (utf8mb4) through one hook in `eq-db-repos`; the NMS binaries override it to latin1 in the private repo (was the WP-SM open item).
 
 ## Known test flakes
 - world `servertalk_hub::hub_and_loginserver_link` fails often ("no message" from a fake connection after ~0.3 s); it also fails in about 3 of 8 runs alone (checked on pre-merge main babdfe8 as well), so it is a timing race in the test, not load. Rerun it. Not investigated yet.

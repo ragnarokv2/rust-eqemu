@@ -232,16 +232,17 @@ impl Db {
         (full.get(8..).unwrap_or("").to_string(), full)
     }
 
-    /// SharedDatabase::GetTotalTimeEntitledOnAccount (sum of time_played, wrapping as uint32)
-    pub async fn time_entitled_on_account(&self, account_id: u32) -> u32 {
+    /// CharacterDataRepository::GetTotalTimePlayed: `SUM(time_played)` of the account, read with
+    /// Strings::ToUnsignedInt (0 when the sum does not fit 32 bits or the query fails)
+    pub async fn total_time_played(&self, account_id: u32) -> u32 {
         self.raw(&format!(
-            "SELECT `time_played` FROM `{}` WHERE `account_id` = {account_id}",
+            "SELECT SUM(`time_played`) FROM `{}` WHERE `account_id` = {account_id}",
             self.t("character_data")
         ))
         .await
-        .iter()
-        .map(|r| cell(r, 0).map_or(0, |v| strings::to_unsigned_int(&v)))
-        .fold(0u32, |a, b| a.wrapping_add(b))
+        .first()
+        .and_then(|r| cell(r, 0))
+        .map_or(0, |v| strings::to_unsigned_int(&v))
     }
 
     /// Item names for the bandolier and potion belt (database.GetItem(id)->Name).
@@ -408,18 +409,6 @@ impl Db {
         epp.next_invsnapshot_time = e
             .e_last_invsnapshot
             .wrapping_add((rules.i("Character:InvSnapshotMinIntervalM") as u32).wrapping_mul(60));
-        if rules.b("Custom:MulticlassingEnabled") {
-            let rows = self
-                .raw(&format!(
-                    "SELECT `value` FROM `{}` WHERE `key` = 'GestaltClasses' AND `character_id` = {cid}",
-                    self.t("data_buckets")
-                ))
-                .await;
-            pp.classes = match rows.iter().find_map(|r| cell(r, 0)) {
-                Some(v) => strings::to_int(&v) as u32,
-                None => player_class_bit(pp.class_),
-            };
-        }
         true
     }
 

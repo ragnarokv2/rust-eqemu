@@ -4,6 +4,6 @@
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let code = rust_zone::run(args, std::path::Path::new(".")).await;
+    let code = rust_zone::run(args, std::path::Path::new("."), rust_zone::Hooks::vanilla()).await;
     std::process::exit(code);
 }

@@ -1,0 +1,101 @@
+//! Extension points for a server fork (PLAN §5.6, Z1-Z9). Every default method is the upstream
+//! behaviour, so [`Vanilla`] is plain EQEmu `zone.exe`. NPC spawning has its own trait
+//! ([`crate::npc_hooks::NpcHooks`]).
+//!
+//! The hook is shared by every client; state that belongs to one client lives inside the hook,
+//! keyed by the client id (the entity id), and is dropped in [`ZoneHooks::client_dropped`]. Hooks
+//! that need the whole [`Server`] take it by reference and are called through a clone of
+//! `Server::hooks`.
+
+use std::future::Future;
+use std::pin::Pin;
+
+use eq_rof2::EmuOp;
+
+use crate::Server;
+use crate::rules::Rules;
+use crate::structs::emu::PlayerProfile_Struct;
+use eq_rof2::structs::emu::AA_Array;
+
+pub type Fut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+#[allow(unused_variables)]
+pub trait ZoneHooks: Send + Sync {
+    /// Z1: a packet of a connected client, before the stock dispatch; true = handled
+    fn client_packet<'a>(
+        &'a self,
+        z: &'a mut Server,
+        client: u16,
+        op: EmuOp,
+        d: &'a [u8],
+    ) -> Fut<'a, bool> {
+        Box::pin(async { false })
+    }
+
+    /// Z2: right after LoadCharacterData (OP_ZoneEntry), before the profile is finished
+    fn character_loaded<'a>(
+        &'a self,
+        z: &'a Server,
+        client: u16,
+        char_id: u32,
+        pp: &'a mut PlayerProfile_Struct,
+    ) -> Fut<'a, ()> {
+        Box::pin(async {})
+    }
+
+    /// Z3: OP_PlayerProfile is about to be queued. `extra_aa` is the RoF2 AA list past the
+    /// emu struct's `MAX_PP_AA_ARRAY` entries (eq-rof2 `Context::extra_aa`); stock sends zeros
+    fn before_profile_send<'a>(
+        &'a self,
+        z: &'a Server,
+        client: u16,
+        pp: &'a mut PlayerProfile_Struct,
+        extra_aa: &'a mut Vec<AA_Array>,
+    ) -> Fut<'a, ()> {
+        Box::pin(async {})
+    }
+
+    /// Z4: Client::CompleteConnect starts
+    fn complete_connect<'a>(&'a self, z: &'a mut Server, client: u16) -> Fut<'a, ()> {
+        Box::pin(async {})
+    }
+    /// Z4: the client's 6 second tic (Client::Process `tic_timer`), after the stock autosave
+    fn client_tick<'a>(&'a self, z: &'a mut Server, client: u16) -> Fut<'a, ()> {
+        Box::pin(async {})
+    }
+    /// Z4: the client is gone (`~Client`)
+    fn client_dropped<'a>(&'a self, z: &'a mut Server, client: u16) -> Fut<'a, ()> {
+        Box::pin(async {})
+    }
+
+    /// Z5: Handle_OP_Camp. `Some(ms)` starts the camp timer with that delay before the GM
+    /// fast-camp rule is looked at; `None` = stock (GM rule, else 29000 ms)
+    fn camp_delay_ms(&self, z: &Server, client: u16) -> Option<u32> {
+        None
+    }
+
+    /// Z6: the instance version ZoneStore::GetZone / GetZoneWithFallback look up
+    fn zone_version(&self, rules: &Rules, zone_id: u32, version: i32) -> i32 {
+        version
+    }
+
+    /// Z7: Client::OnDisconnect(hard) calls LeaveGroup()
+    fn leave_group_on_disconnect(&self) -> bool {
+        true
+    }
+
+    /// Z8: Zone::Shutdown, before the stock save and kick of every client
+    fn shutdown<'a>(&'a self, z: &'a mut Server) -> Fut<'a, ()> {
+        Box::pin(async {})
+    }
+
+    /// Z9: a servertalk message from world, before the stock HandleMessage; true = handled
+    fn world_message(&self, z: &mut Server, op: u16, d: &[u8]) -> bool {
+        false
+    }
+}
+
+/// Upstream EQEmu.
+pub struct Vanilla;
+
+impl ZoneHooks for Vanilla {}

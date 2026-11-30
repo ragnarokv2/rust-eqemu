@@ -578,6 +578,7 @@ mod tests {
                 canbind: 2,
                 ..Default::default()
             }],
+            hooks: None,
         }
     }
 

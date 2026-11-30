@@ -297,14 +297,9 @@ impl Server {
     }
 
     /// ZoneDatabase::LoadStaticZonePoints: every row, virtual ones included (the caller splits).
-    pub async fn load_static_zone_points(&self, zone: &str, mut version: u32) -> Vec<ZonePointRow> {
-        let r = &self.rules;
-        if r.i("Custom:StaticInstanceVersion") as u32 == version {
-            version = r.i("Custom:StaticInstanceTemplateVersion") as u32;
-        }
-        if r.i("Custom:FarmingInstanceVersion") as u32 == version {
-            version = r.i("Custom:FarmingInstanceTemplateVersion") as u32;
-        }
+    pub async fn load_static_zone_points(&self, zone: &str, version: u32) -> Vec<ZonePointRow> {
+        // a fork's instance template versions apply here as they do to spawn data
+        let version = self.npc_hooks.content_version(&self.rules, version as u16) as u32;
         // the C++ pastes the short name unescaped; it comes from the zone table
         let w = format!(
             "zone = '{}' AND (version = {version} OR version = -1) {} ORDER BY number",
@@ -467,6 +462,8 @@ impl Server {
         if self.zone.is_none() {
             return;
         }
+        let hooks = self.hooks.clone();
+        hooks.shutdown(self).await;
         self.save_and_world_kick_all().await;
         if let Some(z) = &self.zone {
             log!(

@@ -73,6 +73,20 @@ impl WorldContent {
         self.static_instances = inst;
     }
 
+    /// WorldContentService::IsContentFlagEnabled: the flag is present and `enabled == 1`
+    pub fn is_content_flag_enabled(&self, name: &str) -> bool {
+        self.content_flags
+            .iter()
+            .any(|f| f.flag_name == name && f.enabled == 1)
+    }
+
+    /// WorldContentService::IsContentFlagDisabled: the flag is present and `enabled == 0`
+    pub fn is_content_flag_disabled(&self, name: &str) -> bool {
+        self.content_flags
+            .iter()
+            .any(|f| f.flag_name == name && f.enabled == 0)
+    }
+
     pub fn flags_enabled(&self) -> Vec<&str> {
         self.content_flags
             .iter()
@@ -235,5 +249,10 @@ mod tests {
             ..Default::default()
         };
         assert!(w.does_zone_pass(&z));
+        // IsContentFlagEnabled wants `enabled == 1`, the enabled list takes any non-zero value
+        w.content_flags[1].enabled = 2;
+        assert!(w.is_content_flag_enabled("a") && !w.is_content_flag_enabled("b"));
+        assert!(w.flags_enabled().contains(&"b"));
+        assert!(w.is_content_flag_disabled("c") && !w.is_content_flag_disabled("a"));
     }
 }

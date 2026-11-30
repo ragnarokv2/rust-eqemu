@@ -41,11 +41,6 @@ pub mod packet_type {
     pub const LIMBO: i32 = 0x6A;
 }
 
-/// World:FVNoDropFlag.
-/// shortcut: the rule is not in this crate's rule table (generated from the NMS ruletypes.h), so
-/// its vanilla default 0 is used; read it once the table is regenerated from upstream.
-pub const FV_NO_DROP_FLAG: i32 = 0;
-
 /// USE_NPC_RANGE2 (200 squared)
 pub const USE_NPC_RANGE2: f32 = 200.0 * 200.0;
 
@@ -323,7 +318,7 @@ impl Server {
     pub async fn load_inventory(&mut self, id: u16) -> bool {
         let exp = self.rules.i("World:ExpansionSettings");
         let client_based = self.rules.b("World:UseClientBasedExpansionSettings");
-        let fv = FV_NO_DROP_FLAG;
+        let fv = self.rules.i("World:FVNoDropFlag");
         let Some(cl) = self.cl(id) else { return false };
         let cid = cl.character_id;
         let mut inv = InventoryProfile::new(exp, client_based, true);
@@ -1408,7 +1403,7 @@ impl Server {
 
     /// Client::CanTradeFVNoDropItem
     fn can_trade_fv_no_drop_item(&self, id: u16) -> bool {
-        let rule = FV_NO_DROP_FLAG;
+        let rule = self.rules.i("World:FVNoDropFlag");
         let gm_min = self.rules.i("Character:MinStatusForNoDropExemptions");
         let admin = self.entity.clients.get(&id).map_or(0, |c| c.admin as i32);
         match rule {

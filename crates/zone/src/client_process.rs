@@ -6,12 +6,7 @@ use eq_rof2::ops::*;
 use crate::client::*;
 use crate::pod;
 use crate::structs::emu::*;
-use crate::worldserver::chat;
 use crate::{Server, log, unix_now};
-
-/// Bazaar zone id (Zones::BAZAAR); camping there and in East Commonlands is instant
-const ZONE_BAZAAR: u32 = 151;
-const ZONE_ECOMMONS: u32 = 22;
 
 impl Server {
     /// Client::Save(iCommitNow): position, time played and the character rows.
@@ -116,23 +111,24 @@ impl Server {
         if rx > 5000.0 || ry > 5000.0 {
             c.rewind = [cx, cy, cz];
         }
+        let (prev_delta, prev_position) = (c.delta, c.position);
+        // SetMoving clears m_Delta
+        c.moving = !(cy == c.position[1] && cx == c.position[0]);
+        c.delta = [0.0; 4];
+        // CheckSendBulkNpcPositions() runs before the position is taken from the packet
+        self.check_send_bulk_npc_positions(id, false);
+        let Some(c) = self.cl(id) else { return };
+        c.position = [cx, cy, cz, new_heading];
         c.delta = [
             ppu.delta_x,
             ppu.delta_y,
             ppu.delta_z,
             eq10_to_float(ppu.delta_heading()),
         ];
-        c.moving = !(cy == c.position[1] && cx == c.position[0]);
-        let new_animation = ppu.animation() as i32;
-        // CheckSendBulkNpcPositions() runs before the position is taken from the packet
-        self.check_send_bulk_npc_positions(id, false);
-        let Some(c) = self.cl(id) else { return };
-        c.position[0] = cx;
-        c.position[1] = cy;
-        c.position[2] = cz;
-        if c.moving || new_heading != c.position[3] || new_animation != c.animation {
-            c.animation = new_animation;
-            c.position[3] = new_heading;
+        // upstream reads prevAnimation from the packet, not the old value (#4975): an animation
+        // change alone is never an update
+        c.animation = ppu.animation() as i32;
+        if c.position != prev_position || c.delta != prev_delta || c.delta != [0.0; 4] {
             let u = c.make_spawn_update();
             let hide = c.gm_hide_me;
             let b = pod::to_vec(&u);
@@ -153,12 +149,11 @@ impl Server {
 
     /// Handle_OP_Camp
     pub async fn handle_camp(&mut self, id: u16) {
-        let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
         let fast_gm = self.rules.b("Character:EnableHackedFastCampForGM");
+        let hook_delay = self.hooks.camp_delay_ms(self, id);
         let Some(c) = self.cl(id) else { return };
-        // RestTimer is not tracked (GetRestTimer() is 0 here)
-        if zone_id == ZONE_BAZAAR || zone_id == ZONE_ECOMMONS {
-            c.camp_timer.start(100);
+        if let Some(ms) = hook_delay {
+            c.camp_timer.start(ms);
         } else if c.get_gm() {
             if fast_gm {
                 c.camp_timer.start(100);
@@ -173,6 +168,9 @@ impl Server {
     /// Client::OnDisconnect
     pub async fn on_disconnect(&mut self, id: u16, _hard: bool) {
         let cid = self.cl(id).map_or(0, |c| c.character_id);
+        if self.hooks.leave_group_on_disconnect() {
+            // LeaveGroup(): groups are not ported
+        }
         // auras, trades, proximities, raids, mercs: not in this port
         self.db.set_ingame(cid, 0).await;
         if let Some(c) = self.cl(id) {
@@ -187,8 +185,6 @@ impl Server {
             .clients
             .get(&id)
             .is_some_and(|c| self.net.as_ref().is_some_and(|n| n.established(&c.addr)));
-        let auth_rule = self.rules.b("Custom:ServerAuthStats");
-        let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
         let Some(c) = self.cl(id) else { return false };
         if c.connected() || c.is_ld() {
             if !c.is_ld() && c.zoneinpacket_timer.check() {
@@ -222,28 +218,11 @@ impl Server {
                 }
                 self.inv_snapshot_if_due(id).await;
                 let Some(c) = self.cl(id) else { return false };
-                if auth_rule && c.in_zone() && !c.cauthorized {
-                    if c.cunauth_tics > 1 {
-                        if zone_id != ZONE_BAZAAR {
-                            if c.cunauth_tics >= 11 {
-                                // shortcut: the C++ MovePCs the client to the Bazaar (ZonePC is not
-                                // ported); this port logs it and keeps warning
-                                log!(
-                                    Info,
-                                    "Moving [{}] to Bazaar. Unauthorized Client. (not ported: not moved)",
-                                    String::from_utf8_lossy(&c.name)
-                                );
-                            } else {
-                                let secs = (11 - c.cunauth_tics) * 6;
-                                c.message(chat::SHOUT, &format!("You are not using the latest New Multiclass Server client. Visit https://your-server-website.example/install-help for more information. Moving to the Bazaar in {secs} seconds."));
-                            }
-                        } else if c.cunauth_tics % 2 == 0 {
-                            c.message(chat::SHOUT, "You are not using the latest New Multiclass Server client. Visit https://your-server-website.example/install-help for more information. You will be disconnected if you leave the Bazaar.");
-                        }
-                    }
-                    c.cunauth_tics += 1;
+                if c.clear_wearchange_cache_timer.check() {
+                    c.last_seen_wearchange.clear();
                 }
-                // SendBulkStatsUpdate: the stat formulas are not ported
+                let hooks = self.hooks.clone();
+                hooks.client_tick(self, id).await;
             }
         }
         let Some(c) = self.cl(id) else { return false };
@@ -336,6 +315,8 @@ impl Server {
     /// Client::~Client (and EntityList::RemoveMob / Mob::~Mob): who-list removal, the final save,
     /// the OP_DeleteSpawn to everyone else, the auth entry and the stream.
     pub async fn client_destroy(&mut self, id: u16) {
+        let hooks = self.hooks.clone();
+        hooks.client_dropped(self, id).await;
         if let Some(c) = self.cl(id)
             && c.conn_state != ConnState::ClientConnectFinished
         {
@@ -373,7 +354,7 @@ impl Server {
     pub fn release_stream(&mut self, c: &Client) {
         if let Some(n) = self.net.as_mut() {
             for (op, d) in &c.outbox {
-                n.send(&c.addr, *op, d, Some(&c.items.refs));
+                n.send(&c.addr, *op, d, Some(&c.items.refs), &c.extra_aa);
             }
             n.close(&c.addr);
         }
@@ -389,9 +370,10 @@ impl Server {
         let addr = c.addr;
         // the item packets just queued point into this; nothing references it once sent
         let refs = std::mem::take(&mut c.items.refs);
+        let extra_aa = c.extra_aa.clone();
         if let Some(n) = self.net.as_mut() {
             for (op, d) in out {
-                n.send(&addr, op, &d, Some(&refs));
+                n.send(&addr, op, &d, Some(&refs), &extra_aa);
             }
             if close {
                 n.close(&addr);
@@ -415,5 +397,46 @@ impl Server {
             }
         }
         self.pump_all();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::itest::{dead_db, server};
+
+    /// Handle_OP_ClientUpdate (upstream #4975): the broadcast follows the position and delta, a
+    /// new animation alone is not an update, and a non-zero delta always is.
+    #[tokio::test]
+    async fn client_update_broadcasts_only_on_position_or_delta_change() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = s.client_new("127.0.0.1:1".parse().unwrap());
+        let b = s.client_new("127.0.0.1:2".parse().unwrap());
+        s.cl(b).unwrap().client_state = ClientState::Connected;
+        let mut ppu: PlayerPositionUpdateClient_Struct = pod::zeroed();
+        ppu.spawn_id = a;
+        let send = |s: &mut Server, ppu: &PlayerPositionUpdateClient_Struct| {
+            s.cl(b).unwrap().outbox.clear();
+            s.handle_client_update(a, pod::bytes(ppu));
+            s.cl(b).unwrap().outbox.len()
+        };
+        // same place, delta 0, animation 0: nothing
+        assert_eq!(send(&mut s, &ppu), 0);
+        // an animation change on its own: nothing
+        ppu.set_animation(5);
+        assert_eq!(send(&mut s, &ppu), 0);
+        // a new position
+        ppu.x_pos = 10.0;
+        assert_eq!(send(&mut s, &ppu), 1);
+        // the same position again: nothing
+        assert_eq!(send(&mut s, &ppu), 0);
+        // a delta, even without a move, is an update (and again while it stays non-zero)
+        ppu.delta_x = 1.0;
+        assert_eq!(send(&mut s, &ppu), 1);
+        assert_eq!(send(&mut s, &ppu), 1);
+        // the delta going back to zero is a change too
+        ppu.delta_x = 0.0;
+        assert_eq!(send(&mut s, &ppu), 1);
+        assert_eq!(send(&mut s, &ppu), 0);
     }
 }

@@ -102,20 +102,19 @@ impl ItemDataExt for ItemData {
 /// What a server fork changes about items. Every method has the vanilla behaviour as its default;
 /// a fork registers its own with [`register_hooks`] once at startup.
 pub trait ItemHooks: Send + Sync {
-    /// SharedDatabase::LoadItems, after the vanilla fill of one `items` row (NMS: item mutations,
-    /// prices, the power source slot, tiered item ids).
+    /// SharedDatabase::LoadItems, after the vanilla fill of one `items` row (a fork may change prices, stack
+    /// sizes, slots or ids here).
     fn on_item_loaded(&self, _row: &Items, _item: &mut ItemData) {}
-    /// The race/class test of InventoryProfile::SwapItem for an equipment slot (NMS passes the
-    /// multiclass bitmask instead of the class).
+    /// The race/class test of InventoryProfile::SwapItem for an equipment slot (a fork may test other classes).
     fn is_equipable(&self, item: &ItemData, race: u16, class: u16) -> bool {
         item.is_equipable(race, class)
     }
-    /// ItemInstance::IsEquipable(slot_id)'s slot mask (NMS ands the augments' slots in).
+    /// ItemInstance::IsEquipable(slot_id)'s slot mask (a fork may widen it).
     fn equip_slots(&self, inst: &crate::item_instance::ItemInstance) -> u32 {
         inst.item.Slots
     }
     /// Client::SwapItem after the slot, stack and no-drop checks, before the move: a fork's own
-    /// move rules (NMS: stack-only bags, unattune/combine bags, pet bags, power source upgrades).
+    /// move rules.
     /// Some(result) ends the move there; the fork then saves what it changed.
     fn on_swap(
         &self,

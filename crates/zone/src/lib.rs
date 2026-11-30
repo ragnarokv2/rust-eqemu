@@ -16,6 +16,7 @@ pub mod content;
 pub mod db;
 pub mod entity;
 pub mod eqtime;
+pub mod hooks;
 pub mod inventory;
 pub mod inventory_db;
 pub mod inventory_profile;
@@ -125,6 +126,7 @@ pub struct Server {
     /// EntityList's NPCs
     pub npcs: zone_npcs::NpcList,
     /// fork hooks (vanilla by default)
+    pub hooks: std::sync::Arc<dyn hooks::ZoneHooks>,
     pub npc_hooks: std::sync::Arc<dyn npc_hooks::NpcHooks>,
     /// tests without a database: Zone::Init skips the spawn loads (which fail Init there)
     #[cfg(test)]
@@ -160,6 +162,7 @@ impl Server {
             udp_rx: Some(udp_rx),
             items: inventory::Items::default(),
             npcs: zone_npcs::NpcList::default(),
+            hooks: std::sync::Arc::new(hooks::Vanilla),
             npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),
             #[cfg(test)]
             skip_npc_load: false,
@@ -397,9 +400,27 @@ async fn udp_reader(
     }
 }
 
+/// What a server fork plugs into zone: its hooks and its rule table (PLAN §5.2, §5.6)
+pub struct Hooks {
+    pub zone: std::sync::Arc<dyn hooks::ZoneHooks>,
+    pub npc: std::sync::Arc<dyn npc_hooks::NpcHooks>,
+    pub rules: rules::RuleTable,
+}
+
+impl Hooks {
+    /// Upstream EQEmu: no hook changes anything, the table is upstream's ruletypes.h
+    pub fn vanilla() -> Self {
+        Hooks {
+            zone: std::sync::Arc::new(hooks::Vanilla),
+            npc: std::sync::Arc::new(npc_hooks::Vanilla),
+            rules: rule_defaults::DEFAULTS,
+        }
+    }
+}
+
 /// Startup as main.cpp: config, database, rules, zone store, then the world link and the loop.
 /// `args` are the command line arguments after the program name.
-pub async fn run(args: Vec<String>, cfg_path: &std::path::Path) -> i32 {
+pub async fn run(args: Vec<String>, cfg_path: &std::path::Path, hooks: Hooks) -> i32 {
     log!(Info, "Loading server configuration");
     let mut cfg = match Config::load(cfg_path) {
         Ok(c) => c,
@@ -429,6 +450,10 @@ pub async fn run(args: Vec<String>, cfg_path: &std::path::Path) -> i32 {
     }
     let (tx, rx) = unbounded_channel();
     let mut s = Server::new(cfg, db, tx);
+    s.rules = Rules::with_defaults(hooks.rules);
+    s.store.hooks = Some(hooks.zone.clone());
+    s.hooks = hooks.zone;
+    s.npc_hooks = hooks.npc;
     s.launcher_name = launcher;
     s.launched_name = launched;
     if !s.startup().await {

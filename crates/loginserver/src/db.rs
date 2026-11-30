@@ -25,10 +25,10 @@ impl Tables {
     #[cfg(test)]
     pub fn scratch() -> Self {
         Tables {
-            accounts: "zz_rustlogin_login_accounts".into(),
-            worlds: "zz_rustlogin_login_world_servers".into(),
-            admins: "zz_rustlogin_login_server_admins".into(),
-            tokens: "zz_rustlogin_login_api_tokens".into(),
+            accounts: format!("zz_rustlogin_{}_login_accounts", std::process::id()),
+            worlds: format!("zz_rustlogin_{}_login_world_servers", std::process::id()),
+            admins: format!("zz_rustlogin_{}_login_server_admins", std::process::id()),
+            tokens: format!("zz_rustlogin_{}_login_api_tokens", std::process::id()),
         }
     }
 }

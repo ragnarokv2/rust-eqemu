@@ -12,7 +12,11 @@ impl Tables {
     #[cfg(test)]
     pub const SCRATCH: Tables = Tables("zz_rustqs_");
     pub fn name(&self, base: &str) -> String {
-        format!("{}{base}", self.0)
+        // a scratch prefix (tests only) gets the pid so concurrent test runs never share tables
+        match self.0 {
+            "" => base.to_string(),
+            p => format!("{p}{}_{base}", std::process::id()),
+        }
     }
 }
 

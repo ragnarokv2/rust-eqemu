@@ -578,15 +578,19 @@ mod tests {
     /// the zone-wide cache.
     #[tokio::test]
     async fn unknown_ids_are_not_cached() {
-        crate::itest::with_scratch_at("zz_rustitems_", &[("items", "")], |db| async move {
-            let mut src = DbItems::default();
-            let rules = Rules::default();
-            for id in 5000..5100 {
-                src.load(&db, &rules, vec![id]).await.unwrap();
-                assert!(src.get_item(id).is_none());
-            }
-            assert_eq!(src.cache.len(), 0);
-        })
+        crate::itest::with_scratch_at(
+            crate::itest::Scratch("zz_rustitems_"),
+            &[("items", "")],
+            |db| async move {
+                let mut src = DbItems::default();
+                let rules = Rules::default();
+                for id in 5000..5100 {
+                    src.load(&db, &rules, vec![id]).await.unwrap();
+                    assert!(src.get_item(id).is_none());
+                }
+                assert_eq!(src.cache.len(), 0);
+            },
+        )
         .await;
     }
 }

@@ -15,7 +15,16 @@ fn config() -> String {
         std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into())
     )
 }
-const PREFIX: &str = "zz_rusteqdb_";
+/// A scratch table-name prefix made unique per test process (`<base><pid>_`), so two agents
+/// running the tests against one database never share `zz_*` tables.
+#[derive(Clone, Copy)]
+struct Scratch(pub &'static str);
+impl std::fmt::Display for Scratch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}{}_", self.0, std::process::id())
+    }
+}
+const PREFIX: Scratch = Scratch("zz_rusteqdb_");
 static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn zz(t: &str) -> String {
@@ -45,7 +54,7 @@ async fn create(c: &mut Conn, t: &str) -> Result<(), mysql_async::Error> {
 
 async fn drop_scratch(c: &mut Conn, t: &str) {
     let z = zz(t);
-    assert!(z.starts_with(PREFIX));
+    assert!(z.starts_with(&PREFIX.to_string()));
     c.query_drop(format!("DROP TABLE IF EXISTS {z}"))
         .await
         .expect("drop scratch table");

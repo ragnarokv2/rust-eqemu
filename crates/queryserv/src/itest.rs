@@ -112,6 +112,11 @@ impl Peer {
     }
 }
 
+/// Scratch tables are per test process, as `Tables::name` builds them.
+fn zz(sql: &str) -> String {
+    sql.replace("zz_rustqs_", &format!("zz_rustqs_{}_", std::process::id()))
+}
+
 async fn count(db: &Db, sql: &str) -> i64 {
     let mut c = db.pool.get_conn().await.unwrap();
     c.query_first::<i64, _>(sql).await.unwrap().unwrap_or(0)
@@ -122,7 +127,7 @@ async fn fake_world_and_zone_write_scratch_tables() {
     with_scratch(|mut cfg, db| async move {
         let mut c = db.pool.get_conn().await.unwrap();
         // Trade ETL on, so the trade rows are written too
-        c.query_drop("INSERT INTO zz_rustqs_player_event_log_settings (id, event_name, event_enabled, retention_days, discord_webhook_id, etl_enabled) VALUES (27, 'Trade', 1, 90, 0, 1)").await.unwrap();
+        c.query_drop(zz("INSERT INTO zz_rustqs_player_event_log_settings (id, event_name, event_enabled, retention_days, discord_webhook_id, etl_enabled) VALUES (27, 'Trade', 1, 90, 0, 1)")).await.unwrap();
 
         let world_l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let qs_l = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -138,10 +143,10 @@ async fn fake_world_and_zone_write_scratch_tables() {
         let (ws, _) = tokio::time::timeout(Duration::from_secs(10), world_l.accept()).await.unwrap().unwrap();
         let mut world = Peer::new(ws);
         assert_eq!(world.frame().await, Some((CLIENT_DOWNGRADE_HANDSHAKE, b"QueryServ\0testkey\0".to_vec())));
-        assert_eq!(count(&db, "SELECT COUNT(*) FROM zz_rustqs_player_event_log_settings").await, 49);
+        assert_eq!(count(&db, &zz("SELECT COUNT(*) FROM zz_rustqs_player_event_log_settings")).await, 49);
 
         // ServerOP_QSSendQuery: zone's QueryServ::SendQuery relayed by world
-        let q = "INSERT INTO zz_rustqs_lfguild (`type`, `name`, `comment`) VALUES (1, 'ViaQuery', 'x')";
+        let q = &zz("INSERT INTO zz_rustqs_lfguild (`type`, `name`, `comment`) VALUES (1, 'ViaQuery', 'x')");
         let mut p = (q.len() as u32).to_le_bytes().to_vec();
         put_cstr(&mut p, q.as_bytes());
         world.send(&message(OP_QS_SEND_QUERY, &p)).await;
@@ -176,7 +181,7 @@ async fn fake_world_and_zone_write_scratch_tables() {
 
         let mut n = 0;
         for _ in 0..50 {
-            n = count(&db, "SELECT COUNT(*) FROM zz_rustqs_player_event_logs").await;
+            n = count(&db, &zz("SELECT COUNT(*) FROM zz_rustqs_player_event_logs")).await;
             if n >= 2 {
                 break;
             }
@@ -184,21 +189,21 @@ async fn fake_world_and_zone_write_scratch_tables() {
         }
         assert_eq!(n, 2);
         let row: (i32, String, f32, i64, i64) = c
-            .query_first("SELECT event_type_id, event_type_name, x, etl_table_id, UNIX_TIMESTAMP(created_at) FROM zz_rustqs_player_event_logs WHERE event_type_id = 27")
+            .query_first(zz("SELECT event_type_id, event_type_name, x, etl_table_id, UNIX_TIMESTAMP(created_at) FROM zz_rustqs_player_event_logs WHERE event_type_id = 27"))
             .await
             .unwrap()
             .unwrap();
         assert_eq!(row, (27, "Trade".into(), 1.25, 1, 1700000000));
-        let data: String = c.query_first("SELECT event_data FROM zz_rustqs_player_event_logs WHERE event_type_id = 1").await.unwrap().unwrap();
+        let data: String = c.query_first(zz("SELECT event_data FROM zz_rustqs_player_event_logs WHERE event_type_id = 1")).await.unwrap().unwrap();
         assert_eq!(data, r##"{"message":"#it's","target":"x"}"##);
-        let t: (i64, u32, u32, u64, u64) = c.query_first("SELECT id, char1_id, char2_id, char1_copper, char1_platinum FROM zz_rustqs_player_event_trade").await.unwrap().unwrap();
+        let t: (i64, u32, u32, u64, u64) = c.query_first(zz("SELECT id, char1_id, char2_id, char1_copper, char1_platinum FROM zz_rustqs_player_event_trade")).await.unwrap().unwrap();
         assert_eq!(t, (1, 6, 7, 4, 1));
         // the item omits zero augments, so cereal stops after item_id: slot and item_id survive, charges is 0
-        let e: (u64, u32, i16, u32, i16) = c.query_first("SELECT player_event_trade_id, char_id, slot, item_id, charges FROM zz_rustqs_player_event_trade_entries").await.unwrap().unwrap();
+        let e: (u64, u32, i16, u32, i16) = c.query_first(zz("SELECT player_event_trade_id, char_id, slot, item_id, charges FROM zz_rustqs_player_event_trade_entries")).await.unwrap().unwrap();
         assert_eq!(e, (1, 6, 3000, 1001, 0));
 
-        assert_eq!(count(&db, "SELECT COUNT(*) FROM zz_rustqs_lfguild WHERE name IN ('Bob', 'ViaQuery')").await, 2);
-        let bob: (u32, u32, u32, u32) = c.query_first("SELECT fromlevel, classes, aacount, timezone FROM zz_rustqs_lfguild WHERE name = 'Bob'").await.unwrap().unwrap();
+        assert_eq!(count(&db, &zz("SELECT COUNT(*) FROM zz_rustqs_lfguild WHERE name IN ('Bob', 'ViaQuery')")).await, 2);
+        let bob: (u32, u32, u32, u32) = c.query_first(zz("SELECT fromlevel, classes, aacount, timezone FROM zz_rustqs_lfguild WHERE name = 'Bob'")).await.unwrap().unwrap();
         assert_eq!(bob, (50, 3, 100, 5));
 
         // world asks for a log reload: zones get the settings again

@@ -20,7 +20,7 @@ use crate::serve;
 use crate::servertalk::*;
 use crate::structs::emu::*;
 
-const P: &str = "zz_rustitems_";
+const P: Scratch = Scratch("zz_rustitems_");
 
 /// The synthetic `items` rows: (id, Name, columns).
 const ITEMS: &[(u32, &str, &str)] = &[

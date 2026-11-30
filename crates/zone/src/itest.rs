@@ -271,7 +271,16 @@ async fn boot_lifecycle_against_a_fake_world() {
 
 // ---- database-backed tests: scratch copies of the real tables -------------------------------
 
-pub const PREFIX: &str = "zz_rustzone_";
+/// A scratch table-name prefix made unique per test process (`<base><pid>_`), so two agents
+/// running the tests against one database never share `zz_*` tables.
+#[derive(Clone, Copy)]
+pub struct Scratch(pub &'static str);
+impl std::fmt::Display for Scratch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}{}_", self.0, std::process::id())
+    }
+}
+pub const PREFIX: Scratch = Scratch("zz_rustzone_");
 static DB_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// The pool for EQEMU_SERVER_DIR's database, or None (the test then skips, saying why).
@@ -309,12 +318,14 @@ where
 }
 
 /// with_scratch with another `zz_rust*_` prefix.
-pub async fn with_scratch_at<F, Fut>(prefix: &'static str, tables: &[(&str, &str)], body: F)
+pub async fn with_scratch_at<F, Fut>(prefix: Scratch, tables: &[(&str, &str)], body: F)
 where
     F: FnOnce(Db) -> Fut,
     Fut: std::future::Future<Output = ()> + Send + 'static,
 {
     use mysql_async::prelude::Queryable;
+    let prefix = prefix.to_string();
+    let prefix = prefix.as_str();
     let _g = DB_LOCK.lock().await;
     let Some(pool) = db_pool().await else { return };
     let mut c = pool.get_conn().await.unwrap();

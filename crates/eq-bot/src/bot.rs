@@ -52,6 +52,8 @@ pub struct Config {
     pub timeout: Duration,
     /// movement speed in units per second (default 28 = run speed 0.7 * 40)
     pub speed: f32,
+    /// record every packet (the differential harness)
+    pub capture: Option<crate::net::Capture>,
 }
 
 impl Config {
@@ -64,7 +66,12 @@ impl Config {
             zone_host: None,
             timeout: Duration::from_secs(10),
             speed: 28.0,
+            capture: None,
         }
+    }
+
+    pub(crate) async fn link(&self, to: SocketAddr, label: &'static str) -> Result<Link> {
+        Ok(Link::connect_cap(to, self.timeout, self.capture.clone().map(|c| (c, label))).await?)
     }
 
     fn host_allowed(&self, ip: IpAddr) -> bool {
@@ -110,7 +117,7 @@ async fn expect(
 
 /// Open the world session and log in with the loginserver's account id and key.
 async fn world_login(cfg: &Config, ls_id: u32, key: &str, zoning: bool) -> Result<Link> {
-    let mut l = Link::connect(cfg.world_addr, cfg.timeout).await?;
+    let mut l = cfg.link(cfg.world_addr, "world").await?;
     let mut li = vec![0u8; 464];
     let s = format!("{ls_id}\0{key}");
     li[..s.len().min(63)].copy_from_slice(&s.as_bytes()[..s.len().min(63)]);
@@ -212,7 +219,7 @@ impl Bot {
     /// contacted by `login_world`).
     pub async fn connect(cfg: Config) -> Result<Bot> {
         let login = match cfg.login_addr {
-            Some(a) => Some(Link::connect(a, cfg.timeout).await?),
+            Some(a) => Some(cfg.link(a, "login").await?),
             None => None,
         };
         Ok(Bot {
@@ -343,7 +350,7 @@ impl Bot {
         let addr = zone_addr(&self.cfg, &ip, port)?;
         self.publish(Event::ZoneServer { ip, port });
         self.model.lock().unwrap().me.name = name.to_string();
-        let zone = Link::connect(addr, t).await?;
+        let zone = self.cfg.link(addr, "zone").await?;
         let (cmd, rx) = unbounded_channel();
         let mut sub = self.events();
         let task = ZoneTask {
@@ -581,7 +588,7 @@ impl ZoneTask {
         let (ip, port) = wire::zone_server_info(&d).ok_or("bad OP_ZoneServerInfo")?;
         let addr = zone_addr(&self.cfg, &ip, port)?;
         self.publish(Event::ZoneServer { ip, port });
-        self.zone = Link::connect(addr, t).await?;
+        self.zone = self.cfg.link(addr, "zone").await?;
         self.world = Some(w);
         self.model.lock().unwrap().reset_zone();
         self.stage = Stage::WaitProfile;

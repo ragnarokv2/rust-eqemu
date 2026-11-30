@@ -9,16 +9,38 @@ use eq_stream::{Connection, Status};
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
+/// Every application packet a bot sends or receives, for the differential harness.
+#[derive(Clone, Debug)]
+pub struct Captured {
+    /// "login", "world" or "zone"
+    pub link: &'static str,
+    pub sent: bool,
+    pub wire: u16,
+    /// the body after the 2 byte opcode
+    pub body: Vec<u8>,
+}
+pub type Capture = std::sync::Arc<std::sync::Mutex<Vec<Captured>>>;
+
 /// One server session. Dropping it closes the session (OP_SessionDisconnect).
 pub struct Link {
     tx: UnboundedSender<Vec<u8>>,
     rx: UnboundedReceiver<Vec<u8>>,
     pub server: SocketAddr,
+    cap: Option<(Capture, &'static str)>,
 }
 
 impl Link {
     /// Open a session to `server` (an address from the bot's config, never anything else).
     pub async fn connect(server: SocketAddr, timeout: Duration) -> Result<Link, String> {
+        Self::connect_cap(server, timeout, None).await
+    }
+
+    /// `connect`, recording every packet into `cap` under the label.
+    pub async fn connect_cap(
+        server: SocketAddr,
+        timeout: Duration,
+        cap: Option<(Capture, &'static str)>,
+    ) -> Result<Link, String> {
         let bind = if server.ip().is_loopback() {
             "127.0.0.1:0"
         } else {
@@ -46,11 +68,17 @@ impl Link {
         let (tx, cmd_rx) = unbounded_channel();
         let (app_tx, rx) = unbounded_channel();
         tokio::spawn(run(sock, conn, cmd_rx, app_tx));
-        Ok(Link { tx, rx, server })
+        Ok(Link {
+            tx,
+            rx,
+            server,
+            cap,
+        })
     }
 
     /// Queue an application packet: the wire opcode (little endian) then the body.
     pub fn send(&self, wire_op: u16, body: &[u8]) {
+        self.record(true, wire_op, body);
         let mut app = wire_op.to_le_bytes().to_vec();
         app.extend_from_slice(body);
         let _ = self.tx.send(app);
@@ -62,7 +90,22 @@ impl Link {
         if a.len() < 2 {
             return Some((0, vec![]));
         }
-        Some((u16::from_le_bytes([a[0], a[1]]), a[2..].to_vec()))
+        let (w, b) = (u16::from_le_bytes([a[0], a[1]]), a[2..].to_vec());
+        self.record(false, w, &b);
+        Some((w, b))
+    }
+
+    fn record(&self, sent: bool, wire: u16, body: &[u8]) {
+        if let Some((c, link)) = &self.cap
+            && let Ok(mut v) = c.lock()
+        {
+            v.push(Captured {
+                link,
+                sent,
+                wire,
+                body: body.to_vec(),
+            });
+        }
     }
 }
 

@@ -1,0 +1,15 @@
+diff --git a/world/main.cpp b/world/main.cpp
+index 40abf525..73c70af8 100644
+--- a/world/main.cpp
++++ b/world/main.cpp
+@@ -305,7 +305,9 @@ int main(int argc, char **argv)
+ 
+ 	WorldBoot::CheckForPossibleConfigurationIssues();
+ 
+-	EQStreamManagerInterfaceOptions opts(9000, false, false);
++	// eq-bot differential harness (test-only): EQEMU_WORLD_UDP_PORT overrides the client port; unset = 9000
++	const char* eqbot_udp_port = std::getenv("EQEMU_WORLD_UDP_PORT");
++	EQStreamManagerInterfaceOptions opts(eqbot_udp_port ? std::atoi(eqbot_udp_port) : 9000, false, false);
+ 	opts.reliable_stream_options.resend_delay_ms     = RuleI(Network, ResendDelayBaseMS);
+ 	opts.reliable_stream_options.resend_delay_factor = RuleR(Network, ResendDelayFactor);
+ 	opts.reliable_stream_options.resend_delay_min    = RuleI(Network, ResendDelayMinMS);

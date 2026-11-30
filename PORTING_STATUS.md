@@ -1041,10 +1041,14 @@ A headless RoF2 bot SDK (`Bot::connect(cfg).login(..).enter_world(..)`, events, 
   in, creates a character, zones into a start zone and sees its NPC spawns, says, moves (the zone saves the
   new position), targets and camps; then the scenario runner passes against the same stack.
 - Limits: straight-line movement, inventory decoded to a count, the zone-change flow is written but not
-  covered by a test, no spells/trade/merchant/loot, not run against a C++ server yet. See its README.
+  covered by a test, no spells/trade/merchant/loot, see DIFF.md for the C++ comparison. See its README.
 - Changed outside the crate: the loginserver reads `RUST_LOGIN_TABLE_PREFIX` (a `zz_` prefix) to use scratch
   `login_*` tables; unset (the default) it uses the real tables as before.
-- Not live-tested against a real client or the C++ servers.
+- WP-BOT3 differential harness (`crates/eq-bot/DIFF.md`, `tests/diff_cpp.rs`, needs `EQBOT_CPP_BIN`): the same scenario against vanilla
+  1d9cb5c C++ world/zone/loginserver (built in scratch-upstream-build, test-only world UDP port patch) and the Rust servers; packets
+  per opcode and DB rows diffed with masks. First run: login and world identical; the zone differs (16 opcodes Rust does not send yet,
+  zone point order, profile fill value, `cur_hp` after create); the list is in DIFF.md.
+- Not live-tested against a real client.
 
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`

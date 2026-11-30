@@ -269,7 +269,7 @@ mod tests {
         let (hit, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut c.outbox)
             .into_iter()
             .partition(|(o, _)| *o == op);
-        c.outbox = rest.into();
+        c.outbox = rest;
         hit.into_iter().map(|(_, d)| d).collect()
     }
 

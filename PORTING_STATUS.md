@@ -1553,6 +1553,15 @@ Ported from `aggro.cpp`, `mob_ai.cpp` (non-casting parts), `fearpath.cpp`, `fact
   the MobState refactor). Not ported: area events (ENTER_AREA/LEAVE_AREA), task proximities, `eq.set_proximity_range`.
   The ranked list of what is still unbound: `C:\eqdev\uat\results\lua_api_missing.md`.
 
+### Zone spell book, live-test fixes (`crates/zone`: spell_book.rs, npc_stats.rs) - upstream 1d9cb5c, unit-tested
+`OP_MemorizeSpell` from the client (`OPMemorizeSpell`): scribe the scroll on the cursor into a book slot (and delete it), memorize a book spell, forget a gem;
+`Client::MemSpell/UnmemSpell/ScribeSpell` with their saves. `#memspell`, `#unmemspell`, `#castspell` (instant, or with the cast time as an item-slot cast).
+`NPC::ModifyNPCStat` applies ac, str, agi, dex, int, resists, max_hp, runspeed, attack speed/delay, atk, accuracy, avoidance, min/max hit, attack count, level,
+aggro/assist, special abilities, trackable, loottable, keeps_sold_items and heroic strikethrough to that NPC only (sta, wis, cha, regen, scale, charm_*, default_*,
+spell list ids and max_mana are not applied). `#set level` and the quest `SetLevel` send "Welcome to level N!", the exp bar, AA auto grant, the level-up quest event, the who
+update and the save (EVENT_LEVEL_DOWN, the guild level update and PVP/tribute updates are not ported). The bard song interrupt of the live run is not reproducible on current
+main (eq-bot sings one real song per target type, plus Magical Monologue, under movement updates).
+
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
 (the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`

@@ -1,26 +1,28 @@
 //! common/timer.cpp: millisecond timers on a process-wide clock that advances once per loop
 //! (Timer::SetCurrentTime), so every timer checked in one frame sees the same time.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::cell::Cell;
 use std::time::Instant;
 
-static CURRENT: AtomicU32 = AtomicU32::new(0);
+// Per thread: rust-zone runs on one current_thread runtime, and each #[tokio::test] zone (its own
+// thread) keeps its own clock instead of moving the others' back and forth.
+thread_local!(static CURRENT: Cell<u32> = const { Cell::new(0) });
 
 /// Timer::SetCurrentTime: elapsed ms since `start` (the C++ starts at 0 on the first call).
 pub fn set_current_time(start: Instant) -> u32 {
     let t = start.elapsed().as_millis() as u32;
-    CURRENT.store(t, Ordering::Relaxed);
+    CURRENT.set(t);
     t
 }
 
 /// Timer::GetCurrentTime
 pub fn current_time() -> u32 {
-    CURRENT.load(Ordering::Relaxed)
+    CURRENT.get()
 }
 
 #[cfg(test)]
 pub fn set_for_test(t: u32) {
-    CURRENT.store(t, Ordering::Relaxed);
+    CURRENT.set(t);
 }
 
 #[derive(Clone, Debug)]

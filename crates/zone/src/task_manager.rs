@@ -945,7 +945,6 @@ impl Server {
             return;
         };
         let now = crate::unix_now() as u32;
-        let cid = self.cl(client_id).map_or(0, |c| c.character_id);
 
         let Some(task_snapshot) = ({
             let Some(c) = self.entity.clients.get_mut(&client_id) else {
@@ -998,12 +997,7 @@ impl Server {
         }
 
         // Save state to DB
-        if let Some(c) = self.entity.clients.get_mut(&client_id) {
-            let _ = self
-                .tasks
-                .save_client_state(&self.db, cid, &mut c.tasks, true, false)
-                .await;
-        }
+        self.queue_task_state(client_id).await;
 
         // Fire events
         let tid_str = task_id.to_string();
@@ -1043,23 +1037,17 @@ impl Server {
             tid
         };
         if let Some(tid) = removed_task_id {
-            let db = self.db.clone();
-            let ct_table = db.t("character_tasks");
-            let ca_table = db.t("character_activities");
-            let _ = async {
-                let mut conn = db.conn().await?;
-                let _ = query_affected(
-                    &mut conn,
-                    &format!("DELETE FROM {ct_table} WHERE charid = {cid} AND taskid = {tid}"),
-                )
-                .await;
-                let _ = query_affected(
-                    &mut conn,
-                    &format!("DELETE FROM {ca_table} WHERE charid = {cid} AND taskid = {tid}"),
-                )
-                .await;
-                Ok::<(), mysql_async::Error>(())
-            }
+            let ct_table = self.db.t("character_tasks");
+            let ca_table = self.db.t("character_activities");
+            self.queue_sql(
+                cid,
+                format!("DELETE FROM {ct_table} WHERE charid = {cid} AND taskid = {tid}"),
+            )
+            .await;
+            self.queue_sql(
+                cid,
+                format!("DELETE FROM {ca_table} WHERE charid = {cid} AND taskid = {tid}"),
+            )
             .await;
         }
     }
@@ -1075,7 +1063,6 @@ impl Server {
             return;
         };
         let act = &task.activities[activity_id];
-        let cid = self.cl(client_id).map_or(0, |c| c.character_id);
 
         // Fire before update
         let before_str = format!("{count} {activity_id} {task_id}");
@@ -1181,11 +1168,8 @@ impl Server {
 
         if is_task_complete {
             self.complete_task(client_id, task_id).await;
-        } else if let Some(c) = self.entity.clients.get_mut(&client_id) {
-            let _ = self
-                .tasks
-                .save_client_state(&self.db, cid, &mut c.tasks, true, false)
-                .await;
+        } else {
+            self.queue_task_state(client_id).await;
         }
     }
 

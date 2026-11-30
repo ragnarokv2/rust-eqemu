@@ -391,32 +391,39 @@ impl Server {
     /// ZoneDatabase::UpdateRespawnTime: delete for 0, else REPLACE the row.
     pub async fn update_respawn_time(&self, spawn2_id: u32, time_left: u32) {
         let inst = self.zone.as_ref().map_or(0, |z| z.instance_id);
-        let db = &self.db;
         let now = unix_now() as u32;
-        ok(
-            async {
-                let mut c = db.conn().await?;
-                let repo = db.repo::<RespawnTimes>();
-                if time_left == 0 {
-                    return repo
-                        .delete_where(
-                            &mut c,
-                            &format!("`id` = {spawn2_id} AND `instance_id` = {}", inst as u16),
-                        )
-                        .await;
-                }
-                let row = RespawnTimes {
-                    id: spawn2_id as i32,
-                    start: now as i32,
-                    duration: time_left as i32,
-                    expire_at: now.wrapping_add(time_left),
-                    instance_id: inst as i16,
-                };
-                repo.replace_one(&mut c, &row).await
-            }
-            .await,
-            "UpdateRespawnTime",
-        );
+        // queued: the row is only read at the next zone boot
+        self.writer
+            .submit(0x2000_0000 | spawn2_id, move |db| async move {
+                ok(
+                    async {
+                        let mut c = db.conn().await?;
+                        let repo = db.repo::<RespawnTimes>();
+                        if time_left == 0 {
+                            return repo
+                                .delete_where(
+                                    &mut c,
+                                    &format!(
+                                        "`id` = {spawn2_id} AND `instance_id` = {}",
+                                        inst as u16
+                                    ),
+                                )
+                                .await;
+                        }
+                        let row = RespawnTimes {
+                            id: spawn2_id as i32,
+                            start: now as i32,
+                            duration: time_left as i32,
+                            expire_at: now.wrapping_add(time_left),
+                            instance_id: inst as i16,
+                        };
+                        repo.replace_one(&mut c, &row).await
+                    }
+                    .await,
+                    "UpdateRespawnTime",
+                );
+            })
+            .await;
     }
 
     /// ZoneDatabase::PopulateZoneSpawnList

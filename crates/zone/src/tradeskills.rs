@@ -88,6 +88,8 @@ pub struct WorldContainer {
     pub inst: Option<ItemInstance>,
 }
 
+type Rows = Vec<Vec<Option<Vec<u8>>>>;
+
 /// Tradeskill state on the [`Server`].
 #[derive(Default)]
 pub struct State {
@@ -96,7 +98,7 @@ pub struct State {
     /// Test hook: when set, the tradeskill rolls draw from this instead of `zone->random`.
     pub rng: Option<Box<dyn ZoneRandom>>,
     /// Recipe and component queries (content tables, unchanged while the zone runs) by SQL text.
-    pub content: std::sync::Mutex<HashMap<String, Vec<Vec<Option<Vec<u8>>>>>>,
+    pub content: std::sync::Mutex<HashMap<String, Rows>>,
 }
 
 /// DBTradeskillRecipe_Struct

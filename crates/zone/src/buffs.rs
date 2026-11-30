@@ -95,41 +95,7 @@ impl Buffs {
         }
     }
 
-    pub(crate) async fn save(&mut self, db: &Db, character_id: u32) {
-        if !self.loaded || !self.dirty {
-            return;
-        }
-        let result: R<()> = async {
-            let mut conn = db.conn().await?;
-            let mut tx = conn
-                .start_transaction(mysql_async::TxOpts::default())
-                .await?;
-            let repo = db.repo::<CharacterBuffs>();
-            repo.delete_where(&mut tx, &format!("character_id = {character_id}"))
-                .await?;
-            let rows: Vec<_> = self
-                .slots
-                .iter()
-                .flatten()
-                .map(|buff| {
-                    let mut row = buff.row.clone();
-                    row.character_id = character_id;
-                    row
-                })
-                .collect();
-            if !rows.is_empty() {
-                repo.replace_many(&mut tx, &rows).await?;
-            }
-            tx.commit().await
-        }
-        .await;
-        match result {
-            Ok(()) => self.dirty = false,
-            Err(error) => crate::log!(Error, "SaveBuffs: {error}"),
-        }
-    }
-
-    /// The rows `save` would write (None when there is nothing to save); marks them saved, the
+    /// The rows Buffs::SaveBuffs would write (None when there is nothing to save); marks them saved, the
     /// write-behind queue retries a failed write.
     pub(crate) fn take_save_rows(&mut self, character_id: u32) -> Option<Vec<CharacterBuffs>> {
         if !self.loaded || !self.dirty {

@@ -626,8 +626,9 @@ impl Server {
                 let mut g = Group::new(new_id, inviter_name.clone());
                 g.add_member(inviter_name.clone(), inviter_char_id, false);
                 self.groups.groups.insert(new_id, g);
-                db_add_member(&self.db, new_id, &inviter_name, inviter_char_id).await;
-                db_set_leader(&self.db, new_id, &inviter_name).await;
+                self.q_add_member(new_id, &inviter_name, inviter_char_id)
+                    .await;
+                self.q_set_leader(new_id, &inviter_name).await;
                 if let Some(inviter) = self.cl(inviter_id) {
                     send_group_leader_change(inviter, &inviter_name);
                     send_group_acknowledge(inviter);
@@ -639,7 +640,7 @@ impl Server {
                     return;
                 }
             }
-            db_add_member(&self.db, gid, &invitee_name, invitee_char_id).await;
+            self.q_add_member(gid, &invitee_name, invitee_char_id).await;
 
             // Notify inviter
             if let Some(inviter) = self.cl(inviter_id) {
@@ -764,7 +765,7 @@ impl Server {
                 if let Some(g) = self.groups.get_group_mut(gid) {
                     g.leader_name = new_leader.clone();
                 }
-                db_set_leader(&self.db, gid, &new_leader).await;
+                self.q_set_leader(gid, &new_leader).await;
                 for m in &group.members {
                     if let Some(mid) = self.entity.by_name(m.name.as_bytes()) {
                         if let Some(c) = self.cl(mid) {
@@ -800,7 +801,7 @@ impl Server {
                 groupid: gid,
             };
             self.world.send(OP_DISBAND_GROUP, pod::bytes(&sd));
-            db_clear_group(&self.db, gid).await;
+            self.q_clear_group(gid).await;
         }
     }
 
@@ -836,7 +837,7 @@ impl Server {
         self.group_check_small(gid).await;
 
         if let Some(leader) = &new_leader {
-            db_set_leader(&self.db, gid, leader).await;
+            self.q_set_leader(gid, leader).await;
             for m in &remaining_members {
                 if let Some(mid) = self.entity.by_name(m.as_bytes()) {
                     if let Some(c) = self.cl(mid) {
@@ -867,7 +868,7 @@ impl Server {
         strcpy(&mut sl.member_name, member_name.as_bytes());
         self.world.send(OP_GROUP_LEAVE, pod::bytes(&sl));
 
-        db_remove_member(&self.db, char_id).await;
+        self.q_remove_member(char_id).await;
 
         if should_disband {
             self.disband_group(gid, true).await;
@@ -895,6 +896,7 @@ impl Server {
     pub async fn client_connect_group(&mut self, id: u16) {
         let Some(c) = self.cl(id) else { return };
         let name = String::from_utf8_lossy(&c.name).to_string();
+        self.writer.flush(GROUP_KEY).await;
         let gid = db_get_client_group_id(&self.db, &name).await;
         if gid == 0 {
             return;
@@ -1225,8 +1227,9 @@ impl Server {
                         let inviter_char_id = self.cl(inviter_id).map_or(0, |c| c.character_id);
                         g.add_member(inviter_name.clone(), inviter_char_id, false);
                         self.groups.groups.insert(new_id, g);
-                        db_add_member(&self.db, new_id, &inviter_name, inviter_char_id).await;
-                        db_set_leader(&self.db, new_id, &inviter_name).await;
+                        self.q_add_member(new_id, &inviter_name, inviter_char_id)
+                            .await;
+                        self.q_set_leader(new_id, &inviter_name).await;
                         if let Some(inviter) = self.cl(inviter_id) {
                             send_group_leader_change(inviter, &inviter_name);
                             send_group_acknowledge(inviter);
@@ -1236,7 +1239,7 @@ impl Server {
                     if let Some(group) = self.groups.get_group_mut(gid) {
                         group.add_member(invitee_name.clone(), gf.character_id, false);
                     }
-                    db_add_member(&self.db, gid, &invitee_name, gf.character_id).await;
+                    self.q_add_member(gid, &invitee_name, gf.character_id).await;
 
                     let group = self.groups.get_group(gid).cloned();
                     if let Some(inviter) = self.cl(inviter_id) {
@@ -1281,6 +1284,46 @@ impl Server {
             }
             _ => log!(Info, "Unhandled group servertalk message [{op:#06x}]"),
         }
+    }
+}
+/// The key group table writes queue under: one queue, so the rows change in the order the C++ made them.
+const GROUP_KEY: u32 = 0x4000_0000;
+
+impl Server {
+    async fn q_add_member(&self, gid: u32, name: &str, char_id: u32) {
+        let name = name.to_string();
+        self.writer
+            .submit(GROUP_KEY, move |db| {
+                let name = name.clone();
+                async move { db_add_member(&db, gid, &name, char_id).await }
+            })
+            .await;
+    }
+
+    async fn q_remove_member(&self, char_id: u32) {
+        self.writer
+            .submit(GROUP_KEY, move |db| async move {
+                db_remove_member(&db, char_id).await
+            })
+            .await;
+    }
+
+    async fn q_clear_group(&self, gid: u32) {
+        self.writer
+            .submit(GROUP_KEY, move |db| async move {
+                db_clear_group(&db, gid).await
+            })
+            .await;
+    }
+
+    async fn q_set_leader(&self, gid: u32, leader: &str) {
+        let leader = leader.to_string();
+        self.writer
+            .submit(GROUP_KEY, move |db| {
+                let leader = leader.clone();
+                async move { db_set_leader(&db, gid, &leader).await }
+            })
+            .await;
     }
 }
 

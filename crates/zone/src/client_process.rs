@@ -66,31 +66,11 @@ impl Server {
         let pp = std::mem::replace(&mut c.pp, Box::new(pod::zeroed()));
         let epp = c.epp.clone();
         let (exp_enabled, mail, ib) = (c.exp_enabled, c.mail_key_full.clone(), c.illusion_block);
-        let db = self.db.clone();
         self.queue_buff_save(id).await;
         self.queue_ptimer_save(id).await;
         // the pet rows (character_pet_info, _buffs, _inventory)
         self.save_pet_info(id).await;
-        if self.rules.b("TaskSystem:EnableTaskSystem")
-            && let Some(c) = self.entity.clients.get_mut(&id)
-        {
-            let sqls = self
-                .tasks
-                .client_state_sql(&self.db, cid, &mut c.tasks, true, false);
-            if !sqls.is_empty() {
-                let sqls = std::sync::Arc::new(sqls);
-                self.writer
-                    .submit(cid, move |db| {
-                        let sqls = sqls.clone();
-                        async move {
-                            for q in sqls.iter() {
-                                db.raw(q).await;
-                            }
-                        }
-                    })
-                    .await;
-            }
-        }
+        self.queue_task_state(id).await;
         // Fixed vs C++: a table whose load failed is not saved (the C++ writes zeros over it).
         // The currency, binds and character row are queued together, in the C++ order.
         let ok = loaded.0;
@@ -117,6 +97,34 @@ impl Server {
             c.pp = pp;
         }
         ok
+    }
+
+    /// ClientTaskState::SaveClientState through the write-behind queue (when the task system is on).
+    pub(crate) async fn queue_task_state(&mut self, id: u16) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let cid = c.character_id;
+        let sqls = self
+            .tasks
+            .client_state_sql(&self.db, cid, &mut c.tasks, true, false);
+        if sqls.is_empty() {
+            return;
+        }
+        let sqls = std::sync::Arc::new(sqls);
+        self.writer
+            .submit(cid, move |db| {
+                let sqls = sqls.clone();
+                async move {
+                    for q in sqls.iter() {
+                        db.raw(q).await;
+                    }
+                }
+            })
+            .await;
     }
 
     /// Buffs::save through the write-behind queue.
@@ -183,7 +191,6 @@ impl Server {
         c.mob.fill_pp(&mut c.pp);
         let (cid, aid, pp, epp) = (c.character_id, c.account_id, c.pp.clone(), c.epp.clone());
         let (exp_enabled, mail, ib) = (c.exp_enabled, c.mail_key_full.clone(), c.illusion_block);
-        let db = self.db.clone();
         self.queue_buff_save(id).await;
         let (pp, epp, mail) = (
             std::sync::Arc::new(pp),

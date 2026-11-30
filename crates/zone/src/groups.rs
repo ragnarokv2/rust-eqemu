@@ -551,6 +551,18 @@ impl Server {
             }
             return;
         }
+        // only the leader of a group invites, and not into a full group
+        if let Some(g) = self.groups.get_group_by_client_name(&sender_name)
+            && (!g.is_leader(&sender_name) || g.count() >= 6)
+        {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::DEFAULT_TEXT,
+                    "Only the group leader can invite, and a group holds six.",
+                );
+            }
+            return;
+        }
         if let Some(invitee_id) = self.entity.by_name(invitee_name.as_bytes()) {
             if self
                 .groups
@@ -1329,5 +1341,24 @@ mod invite_tests {
             Some(2)
         );
         assert!(s.entity.clients[&guest].pending_group_invite.is_none());
+    }
+
+    /// F-GRP-2: a member who is not the leader cannot invite.
+    #[tokio::test]
+    async fn only_the_group_leader_invites() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let host = add(&mut s, b"Host");
+        let guest = add(&mut s, b"Guest");
+        let third = add(&mut s, b"Third");
+        s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Guest", b"Host"))
+            .await;
+        s.handle_group_follow(guest, &packet(b"Host", b"Guest"))
+            .await;
+        s.handle_group_invite(guest, eq_rof2::EmuOp(0), &packet(b"Third", b"Guest"))
+            .await;
+        assert!(s.entity.clients[&third].pending_group_invite.is_none());
+        s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Third", b"Host"))
+            .await;
+        assert!(s.entity.clients[&third].pending_group_invite.is_some());
     }
 }

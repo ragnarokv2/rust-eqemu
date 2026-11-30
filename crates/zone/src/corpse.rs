@@ -435,6 +435,11 @@ impl Server {
         }
         let lootee = u32::from_le_bytes(d[0..4].try_into().unwrap()) as u16;
         let slot_id = u16::from_le_bytes(d[8..10].try_into().unwrap());
+        if slot_id == 0xFFFF {
+            // the 'not offered' marker: no item sits in a slot the client was never shown
+            end_loot_error(self, id);
+            return;
+        }
         let auto_loot = i32::from_le_bytes(d[12..16].try_into().unwrap());
         if !self.entity.corpses.contains_key(&lootee) {
             if self.entity.clients.contains_key(&lootee) || self.entity.npcs.contains_key(&lootee) {

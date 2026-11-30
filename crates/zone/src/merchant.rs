@@ -886,7 +886,7 @@ impl Server {
             )
         };
 
-        if npc_class != 41 && npc_class != 61 && merchant_id == 0 {
+        if npc_class != 41 {
             self.send_merchant_end(id);
             return;
         }
@@ -1106,7 +1106,7 @@ impl Server {
             )
         };
 
-        if npc_class != 41 && npc_class != 61 && merchant_id == 0 {
+        if npc_class != 41 || mp.itemslot > i16::MAX as u32 {
             return;
         }
 

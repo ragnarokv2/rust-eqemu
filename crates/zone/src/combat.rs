@@ -1374,6 +1374,73 @@ mod tests {
         assert_eq!(mob_health(0x1234, 2, 3), [0x34, 0x12, 66]);
     }
 
+    // Upstream Client::Process (client_process.cpp:398-440): attack_timer.Check() resets the timer
+    // before the range/facing checks, so a failed check loses that round (only the primary hand
+    // prints the "too far" message) and the next swing comes on the next ready tick.
+    #[tokio::test]
+    async fn client_attack_timer_is_consumed_by_failed_range_check() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 1;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1.1, 6.0, 3.0, 256.0];
+        c.pp.gm = 1;
+        c.pp.cur_hp = 50;
+        let id = s.entity.add_client(c);
+        let t = NpcType {
+            class_: 1,
+            level: 1,
+            max_hp: 1000,
+            current_hp: 1000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [500.0, 500.0, 3.0, 0.0], None));
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.target = Some(npc);
+        c.combat.auto_attack = true;
+        s.refresh_client_attack_timers(id);
+        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        let damage = |s: &mut crate::Server| {
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == OP_Damage)
+                .count()
+        };
+
+        // Timer ready but target out of range: no swing, message once, timer consumed.
+        crate::timer::set_for_test(1000 + delay + 1);
+        s.client_melee_tick(id).await;
+        assert_eq!(damage(&mut s), 0);
+        assert!(!s.entity.clients[&id].outbox.is_empty());
+        assert!(s.entity.clients[&id].combat.timers.primary.remaining() > 0);
+
+        // Target steps into range: nothing until the timer is ready again.
+        s.npcs.npcs.get_mut(&npc).unwrap().position = [1.0, 2.0, 3.0, 0.0];
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.client_melee_tick(id).await;
+        assert_eq!(damage(&mut s), 0);
+
+        // Next ready tick: the swing happens.
+        crate::timer::set_for_test(1000 + 2 * delay + 2);
+        s.client_melee_tick(id).await;
+        assert!(damage(&mut s) > 0);
+    }
+
     #[tokio::test]
     async fn npc_riposte_lands_before_riposted_swing_and_respects_invul_not_gm() {
         use crate::client::{ClientState, ConnState};

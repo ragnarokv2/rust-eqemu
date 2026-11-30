@@ -782,3 +782,78 @@ async fn hover_timer_runs_out_and_the_player_goes_to_the_bind_point() {
     assert!(s.entity.clients[&id].hover_timer.is_none());
     assert!(ops_of(&s, id).contains(&ops::OP_RequestClientZoneChange));
 }
+
+fn rezz_answer_packet(corpse: &[u8], spell: u32, zone: u16, at: [f32; 3]) -> Vec<u8> {
+    let mut r: eq_rof2::structs::emu::Resurrect_Struct = eq_rof2::pod::zeroed();
+    pod::strn0cpy(&mut r.corpse_name, corpse);
+    r.action = 1;
+    r.spellid = spell;
+    r.zone_id = zone;
+    (r.x, r.y, r.z) = (at[0], at[1], at[2]);
+    eq_rof2::pod::to_vec(&r)
+}
+
+/// F-REZ-1: an OP_RezzAnswer with no offer pending neither moves the player nor touches the
+/// corpse its packet names.
+#[tokio::test]
+async fn an_unsolicited_rezz_answer_changes_nothing() {
+    let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+    let victim = add_client(&mut s, "Victim", 1, [0.0; 4]);
+    let hostile = add_client(&mut s, "Hostile", 2, [10.0, 10.0, 0.0, 0.0]);
+    let corpse = owner_corpse(&mut s, "Victim", 1, [60.0, 60.0, 0.0, 0.0]);
+    let _ = victim;
+    s.entity
+        .corpses
+        .get_mut(&corpse)
+        .unwrap()
+        .player
+        .as_mut()
+        .unwrap()
+        .rezzed_exp = 1000;
+    let name = pod::cstr(&s.entity.corpses[&corpse].spawn.spawn.name);
+    s.handle_rezz_answer(hostile, &rezz_answer_packet(&name, 1, 99, [5.0, 6.0, 7.0]))
+        .await;
+    assert!(
+        !ops_of(&s, hostile).contains(&ops::OP_RequestClientZoneChange),
+        "no teleport without an offer"
+    );
+    let p = s.entity.corpses[&corpse].player.as_ref().unwrap();
+    assert!(
+        !p.rezzed && p.rezzed_exp == 1000,
+        "the named corpse is untouched"
+    );
+}
+
+/// F-REZ-1: with an offer pending the answer takes the offered place, not the packet's.
+#[tokio::test]
+async fn a_rezz_answer_uses_the_offered_place_not_the_packets() {
+    let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+    let me = add_client(&mut s, "Dead", 1, [0.0; 4]);
+    let mut r: eq_rof2::structs::emu::Resurrect_Struct = eq_rof2::pod::zeroed();
+    pod::strn0cpy(&mut r.your_name, b"Dead");
+    pod::strn0cpy(&mut r.rezzer_name, b"Cleric");
+    pod::strn0cpy(&mut r.corpse_name, b"Dead's corpse9");
+    r.spellid = 1;
+    r.zone_id = 2;
+    (r.x, r.y, r.z) = (11.0, 22.0, 33.0);
+    s.world_rezz_player(&crate::player_corpse::rezz_player_packet(
+        77,
+        0,
+        ops::OP_RezzRequest.0,
+        &r,
+    ));
+    assert_eq!(s.entity.clients[&me].pending_rezz_corpse_db_id, 77);
+    s.handle_rezz_answer(
+        me,
+        &rezz_answer_packet(b"Other's corpse1", 5, 99, [1.0, 2.0, 3.0]),
+    )
+    .await;
+    let sent = &s.entity.clients[&me].outbox;
+    let (_, b) = sent
+        .iter()
+        .find(|(op, _)| *op == ops::OP_RequestClientZoneChange)
+        .expect("the accepted rez moves the player");
+    assert_eq!(u16::from_le_bytes([b[0], b[1]]), 2, "the offered zone");
+    let y = f32::from_le_bytes(b[4..8].try_into().unwrap());
+    assert_eq!(y, 22.0, "the offered position");
+}

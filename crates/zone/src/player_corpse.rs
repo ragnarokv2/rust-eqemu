@@ -1400,18 +1400,23 @@ impl Server {
             c.pending_rezz_exp = exp as i32;
             c.pending_rezz_corpse_db_id = dbid;
             c.pending_rezz_spell_id = r.spellid as u16;
+            c.pending_rezz_loc = (
+                u32::from(r.zone_id),
+                u32::from(r.instance_id),
+                [r.x, r.y, r.z],
+            );
             c.pending_rezz_corpse_name =
                 String::from_utf8_lossy(&pod::cstr(&r.corpse_name)).into_owned();
             c.queue(OP_RezzRequest, eq_rof2::pod::to_vec(&r));
         } else if op == OP_RezzComplete.0 {
-            // the answer came back to the zone the corpse is in
-            let name = pod::cstr(&r.corpse_name);
-            if let Some(cid) = self.corpse_by_name(&name)
-                && let Some(p) = self
-                    .entity
-                    .corpses
-                    .get_mut(&cid)
-                    .and_then(|c| c.player.as_mut())
+            // the answer came back to the zone the corpse is in: the corpse is the one the offer
+            // named (database id), never a name a client typed
+            if let Some(p) = self
+                .entity
+                .corpses
+                .values_mut()
+                .filter_map(|c| c.player.as_mut())
+                .find(|p| p.db_id == dbid && dbid != 0)
             {
                 // spells that summon to a corpse are not ported: every rez completes it
                 p.rezzed = true;
@@ -1431,7 +1436,7 @@ impl Server {
 
     /// Client::Handle_OP_RezzAnswer
     pub(crate) async fn handle_rezz_answer(&mut self, id: u16, d: &[u8]) {
-        let Ok(r) = eq_rof2::pod::read::<Resurrect_Struct>(d) else {
+        let Ok(mut r) = eq_rof2::pod::read::<Resurrect_Struct>(d) else {
             log!(
                 Error,
                 "Wrong size: OP_RezzAnswer, size={}, expected 228",
@@ -1439,22 +1444,27 @@ impl Server {
             );
             return;
         };
-        let (action, spell, zone, instance, pos) = (
-            r.action,
-            r.spellid as u16,
-            u32::from(r.zone_id),
-            u32::from(r.instance_id),
-            [r.x, r.y, r.z],
+        // only the offer the server made counts: the spell, the place and the corpse come from
+        // it, whatever the packet says (upstream trusts them: client_process.cpp OPRezzAnswer)
+        let Some(c) = self.cl(id) else { return };
+        if c.pending_rezz_exp < 0 || c.pending_rezz_spell_id == 0 {
+            log!(Debug, "Unexpected OP_RezzAnswer. Ignoring it");
+            c.message(chat::RED, "You have already been resurrected.\n");
+            return;
+        }
+        let (spell, (zone, instance, pos), dbid) = (
+            c.pending_rezz_spell_id,
+            c.pending_rezz_loc,
+            c.pending_rezz_corpse_db_id,
         );
-        let dbid = self
-            .entity
-            .clients
-            .get(&id)
-            .map_or(0, |c| c.pending_rezz_corpse_db_id);
+        let corpse_name = c.pending_rezz_corpse_name.clone();
+        let action = r.action;
         self.rezz_answer(id, action, spell, zone, instance, pos)
             .await;
         if action == 1 {
             // OP_RezzComplete goes to the zone the corpse is in, through world
+            pod::strn0cpy(&mut r.corpse_name, corpse_name.as_bytes());
+            r.spellid = u32::from(spell);
             let b = rezz_player_packet(dbid, 0, OP_RezzComplete.0, &r);
             if !self.world.send(OP_REZZ_PLAYER, &b) {
                 self.world_rezz_player(&b);

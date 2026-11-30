@@ -168,6 +168,8 @@ pub struct Client {
     pub pending_rezz_spell_id: u16,
     pub pending_rezz_corpse_db_id: u32,
     pub pending_rezz_corpse_name: String,
+    /// where the offered rez takes the player (zone, instance, x, y, z of the corpse): the answer never supplies it
+    pub pending_rezz_loc: (u32, u32, [f32; 3]),
     /// consent_throttle_timer (2000 ms)
     pub consent_throttle_timer: Timer,
     /// extended targets (xtargets.rs)
@@ -294,6 +296,7 @@ impl Client {
             pending_rezz_spell_id: 0,
             pending_rezz_corpse_db_id: 0,
             pending_rezz_corpse_name: String::new(),
+            pending_rezz_loc: (0, 0, [0.0; 3]),
             consent_throttle_timer: Timer::new(2000),
             xt: Default::default(),
             aa: Default::default(),

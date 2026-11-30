@@ -338,7 +338,7 @@ fork. What each C++ function became:
 - **common/shareddb.cpp, items** (`item_data.rs`): the `LoadItems` row fill (every vanilla field and
   the `Items:Disable*` rules; the `disable*` variables never apply, as in the C++, whose content_db
   variable cache is empty) from `ItemsRepository` rows, and `GetItem`. Items come from an
-  `ItemSource` trait. The stock `DbItems` reads rows by id on first use and keeps them; a failed
+  `ItemSource` trait. The stock `DbItems` reads rows by id on first use and keeps the ones found (unknown ids, which clients choose, are not kept); a failed
   items query at zone-in fails the inventory load (no inventory saves), never reads as a missing item. (Shortcut:
   the C++ maps all ~345k items from shared memory. A shared-memory `ItemSource` over the
   `crates/tools` layout can replace `DbItems` without other changes.)

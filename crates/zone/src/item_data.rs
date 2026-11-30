@@ -165,13 +165,14 @@ pub trait ItemSource: Send + Sync {
 /// items); upgrade with a shared-memory ItemSource.
 #[derive(Default)]
 pub struct DbItems {
-    cache: HashMap<u32, Option<Arc<ItemData>>>,
+    /// Found rows only: a miss is not kept (unknown ids come from clients), and is read again.
+    cache: HashMap<u32, Arc<ItemData>>,
 }
 
 impl DbItems {
     /// For tests: an item set without a database.
     pub fn insert(&mut self, item: ItemData) {
-        self.cache.insert(item.ID, Some(Arc::new(item)));
+        self.cache.insert(item.ID, Arc::new(item));
     }
 }
 
@@ -180,7 +181,7 @@ impl ItemSource for DbItems {
         if id == 0 {
             return None;
         }
-        self.cache.get(&id).cloned().flatten()
+        self.cache.get(&id).cloned()
     }
 
     fn load<'a>(&'a mut self, db: &'a Db, rules: &'a Rules, ids: Vec<u32>) -> Fut<'a> {
@@ -203,10 +204,7 @@ impl ItemSource for DbItems {
             let lr = LoadRules::from(rules);
             for row in &rows {
                 let it = fill_item(row, &lr);
-                self.cache.insert(it.ID, Some(Arc::new(it)));
-            }
-            for i in want {
-                self.cache.entry(i).or_insert(None);
+                self.cache.insert(it.ID, Arc::new(it));
             }
             Ok(())
         })
@@ -573,5 +571,22 @@ mod tests {
         assert_eq!(deity_bitmask(201), 2);
         assert_eq!(deity_bitmask(216), 65536);
         assert_eq!(deity_bitmask(0), u32::MAX);
+    }
+
+    /// GetItem of an id the items table lacks allocates nothing (the C++ looks it up in shared
+    /// memory): asking about many unknown ids, as OP_ItemLinkResponse lets a client, must not grow
+    /// the zone-wide cache.
+    #[tokio::test]
+    async fn unknown_ids_are_not_cached() {
+        crate::itest::with_scratch_at("zz_rustitems_", &[("items", "")], |db| async move {
+            let mut src = DbItems::default();
+            let rules = Rules::default();
+            for id in 5000..5100 {
+                src.load(&db, &rules, vec![id]).await.unwrap();
+                assert!(src.get_item(id).is_none());
+            }
+            assert_eq!(src.cache.len(), 0);
+        })
+        .await;
     }
 }

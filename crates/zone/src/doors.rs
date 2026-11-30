@@ -299,9 +299,9 @@ impl Server {
             if o.data.z == eq_map::BEST_Z_INVALID
                 && let Some(map) = z.spawns.map.as_ref()
             {
-                let mut me = eq_map::Vec3::new(o.data.x, o.data.y, 0.0);
+                let me = eq_map::Vec3::new(o.data.x, o.data.y, 0.0);
                 let mut hit = eq_map::Vec3::ZERO;
-                let best = map.find_closest_z(&mut me, Some(&mut hit));
+                let best = map.find_closest_z(&me, Some(&mut hit));
                 if best != eq_map::BEST_Z_INVALID {
                     o.data.z = best + 0.1;
                 }
@@ -367,16 +367,20 @@ impl Server {
                     .unwrap_or_default()
                     .to_string();
                 if !zone_short.is_empty() {
-                    let mut row = DoorRow::default();
-                    row.zone = zone_short;
-                    row.id = 1_000_000_000 + e.id;
-                    row.doorid = -1;
-                    (row.pos_x, row.pos_y, row.pos_z, row.heading) =
-                        (e.xpos, e.ypos, e.zpos, e.heading);
-                    row.name = e.objectname.replace("_ACTORDEF", "");
-                    row.dest_zone = "NONE".into();
-                    row.incline = e.incline;
-                    row.client_version_mask = 0xFFFF_FFFF;
+                    let mut row = DoorRow {
+                        zone: zone_short,
+                        id: 1_000_000_000 + e.id,
+                        doorid: -1,
+                        pos_x: e.xpos,
+                        pos_y: e.ypos,
+                        pos_z: e.zpos,
+                        heading: e.heading,
+                        name: e.objectname.replace("_ACTORDEF", ""),
+                        dest_zone: "NONE".into(),
+                        incline: e.incline,
+                        client_version_mask: 0xFFFF_FFFF,
+                        ..DoorRow::default()
+                    };
                     if e.size_percentage == 0.0 {
                         row.size = 100;
                     }
@@ -466,7 +470,7 @@ impl Server {
     /// EntityList::MakeDoorSpawnPacket: the OP_SpawnDoor body for a client (None: no doors for it)
     pub fn make_door_spawn_packet(&self) -> Option<Vec<u8>> {
         // the client version bit of a RoF2 client
-        let mask_test: u32 = crate::client::BIT_ROF2 as u32;
+        let mask_test: u32 = crate::client::BIT_ROF2;
         let doors: Vec<&Door> = self
             .entity
             .doors
@@ -1107,12 +1111,14 @@ mod tests {
     use super::*;
 
     fn row(f: impl FnOnce(&mut DoorRow)) -> DoorRow {
-        let mut r = DoorRow::default();
-        r.zone = "qeynos".into();
-        r.name = "DOOR1".into();
-        r.doorid = 7;
-        r.client_version_mask = 0xFFFF_FFFF;
-        r.size = 100;
+        let mut r = DoorRow {
+            zone: "qeynos".into(),
+            name: "DOOR1".into(),
+            doorid: 7,
+            client_version_mask: 0xFFFF_FFFF,
+            size: 100,
+            ..DoorRow::default()
+        };
         f(&mut r);
         r
     }

@@ -1253,6 +1253,21 @@ Player groups ported from upstream `zone/groups.cpp`, `zone/client_packet.cpp`, 
 - Not ported: Raid groups (out of scope), leadership AA abilities / group mentor bonuses, group dynamic zones.
 - Tests: `itest_groups.rs` integration test verifying two clients in a zone doing invite, accept, database persistence verification (`group_id`/`group_leaders`), `/gsay` delivery to both clients, NPC kill with split XP awarded and saved, and disband with database cleanup.
 
+### zone doors, world objects and ground spawns (`crates/zone/src/doors.rs`) - upstream 1d9cb5c, not live-tested
+Ported: `Zone::LoadZoneDoors`, `LoadZoneObjects` (static objects also become doors, as upstream), `LoadGroundSpawns` (50 rows, `max_allowed`
+objects each, random position inside the box, respawn timers), `EntityList::MakeDoorSpawnPacket` / `SendZoneObjects` at
+`OP_ReqClientSpawn`, doors and objects take entity ids like upstream, `Doors::Process` (close timers, `OP_MoveDoor` for type 40 and trigger
+doors), `Doors::HandleClick` (open and close, GM, guild doors, key item in the inventory or on the cursor, lock pick on the cursor, trigger
+doors, teleport doors through `OP_RequestClientZoneChange` and the existing `OP_ZoneChange` code), `Handle_OP_ClickDoor`,
+`Object::HandleClick` (ground spawn pickup to the cursor with the lore check, the click broadcast, the respawn timer, temporary objects and their
+decay; tradeskill containers only as objects: `OP_ClickObjectAction` open and close, one user at a time, nothing is combined),
+`Handle_OP_ClickObjectAction`, NPCs opening doors (`Mob::HandleDoorOpen`, `EntityList::OpenDoorsNear`).
+Not ported: the key ring, lock pick skill-ups and the pick timer, LDoN doors and dynamic zone switches, quest events, player event logs, object
+saving, dropping items on the ground, door editing commands, `#door`/`#object` dev tools, combining in containers.
+Kept C++ behaviour: `FindBestZ` replaces a static object's z even when it finds nothing; a ground spawn is sent with object type 0.
+Also fixed: the meditate and pick lock skill ids used by the vitals regen.
+Pinned in `doors.rs` tests and by the eq-bot diff harness (doors and ground spawns identical to the vanilla C++ zone).
+
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
 (the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`

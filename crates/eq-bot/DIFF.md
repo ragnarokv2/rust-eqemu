@@ -74,10 +74,20 @@ Still open from the same area: in two of the runs the C++ character's endurance 
 scenario while the Rust one regenerated (5 to 12); in a third C++ run it regenerated (17). Both zones tick every 6 seconds and the C++
 source says it must regenerate; the cause was not found, so `character_data.endurance` is on the known-differences list as timing.
 
+### Fixed by the doors port (zone/doors)
+`OP_SpawnDoor` (70 doors in qeynos, compared door by door), `OP_GroundSpawn` (the 10 world objects and the ground spawn, compared as a
+set with the entity ids and the C++'s uninitialised packet tail blanked), and the answers to a door click (`OP_MoveDoor`) and a ground spawn
+pickup (`OP_ClickObject`, the item on the cursor) are identical to the C++'s. The bot's door and pickup steps run on both stacks. NPCs open
+doors as they move (`OP_MoveDoor` to every client); how many of those a bot sees depends on where it is, so only "there were some" is asserted.
+The C++ zone leaves the tail of `OP_GroundSpawn` as heap garbage (it allocates name + sizeof(Object_Struct) - 1 and writes less); the Rust
+packet is zero-filled there.
+Also fixed in the harness: the Rust zone runs on its own current-thread runtime (its timers use a per-thread clock, so on the shared
+multi-thread runtime a timer could fire at once), which had made ground spawns respawn immediately.
+
 ### Not ported yet (differences that are the missing feature, not a bug in what exists)
 - Equipment materials in spawns: the own spawn's primary-hand material and tint use byte differ (bytes 163 and 308 of the
   spawn) and `OP_WearChange` (9) is not sent; the same feature.
-- World objects and doors: `OP_GroundSpawn` (10), `OP_SpawnDoor`, `OP_MoveDoor`.
+- Hunger and thirst (`DoStaminaHungerUpdate`, `OP_Stamina`): `character_data.hunger_level` / `thirst_level` differ after a long run.
 - `OP_SendFindableNPCs` (93), `OP_AggroMeterTargetInfo`/`OP_AggroMeterUpdate`, `OP_TargetBuffs`, `OP_TargetHoTT`,
   `OP_XTargetResponse` (3 vs 1), `OP_PlayerStateAdd`, `OP_MobRename`.
 - Zone-in extras: `OP_AltCurrency`, `OP_BuffCreate`, `OP_ChangeSize`, `OP_CompletedTasks`, `OP_DzCompass`,

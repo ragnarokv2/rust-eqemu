@@ -439,7 +439,9 @@ pub struct DoorInfo {
 
 pub fn doors(d: &[u8]) -> Vec<DoorInfo> {
     let f = |c: &[u8], at: usize| f32::from_le_bytes([c[at], c[at + 1], c[at + 2], c[at + 3]]);
-    d.chunks_exact(100)
+    d.as_chunks::<100>()
+        .0
+        .iter()
         .map(|c| DoorInfo {
             id: c[60],
             name: cstr_fixed(&c[..32]),

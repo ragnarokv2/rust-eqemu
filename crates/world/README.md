@@ -44,4 +44,4 @@ EQEMU_SERVER_DIR=C:\eqdev\server cargo test -p rust-world --test client_flow
 
 `rust_world::run(dir, Hooks)` takes a `WorldHooks` implementation (`src/hooks.rs`, every default
 method is the upstream behaviour) and a rule table. `main.rs` passes `Hooks::vanilla()`. A server
-fork (for example the private rust-eqemu-nms) supplies its own hooks and rule table and calls `run`.
+fork supplies its own hooks and rule table and calls `run`.

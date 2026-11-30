@@ -3,8 +3,8 @@
 What is ported, what is not, and the limits of what is. Updated as each piece lands.
 The public crates (eq-rof2, world, zone) are now vanilla upstream EQEmu 1d9cb5c ports with no fork behaviour; fork-specific
 behaviour lives in private add-on crates behind hooks.
-Upstream reference: EQEmu main (2026-11-17). The local server is built from
-`C:\eqdev\NMS-Release\Release-NMS-Server`, which differs from upstream (items, spells, servertalk).
+Ported from upstream 1d9cb5c (EQEmu main, 2026-11-17). The C++ spec is that commit; the oracles and the
+live tests compare against a C++ build of it.
 
 ## Not ported yet
 
@@ -166,7 +166,7 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   `SerializeItem`, and the slot converters are ported. Struct layouts come from a header dump (a
   header-only MSVC program that prints `sizeof`/`offsetof` of upstream's headers; `pdbgen --json`): 364
   structs with compile-time size and offset asserts, checked against an MSVC compile of the same headers.
-- Upstream changes since the NMS base (585ed3b) that are in: `OP_MercenarySwitch` (opcode 0x1b37; numbered
+- Upstream changes (newer than the 23.8.1 release) that are in: `OP_MercenarySwitch` (opcode 0x1b37; numbered
   mid-list, so every later emu opcode number moves up by one, which is internal only), the new
   `OP_MercenaryDataUpdate` size and the one trailing `MercUnk05`, and in `SerializeItem` the evolving block:
   `instance_id`/`parcel_item_id` carry the evolve unique id except in parcel and merchant packets, and the
@@ -193,9 +193,7 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   `encode_stock`/`decode_stock`/`decode_emu_stock` entry points skip them. `Context::extra_aa` carries the
   PlayerProfile AA entries beyond the emu struct's 240. Nothing is registered by default; no fork code is in
   this crate. The extension test registers two.
-- World now reads the vanilla emu layouts (CharacterSelectEntry_Struct 338 bytes); zone still reads the NMS
-  layouts and opcodes until its own work package (the NMS-only opcodes, e.g. CAuth, never match without an
-  extension; zone looks them up by name).
+- World reads the vanilla emu layouts (CharacterSelectEntry_Struct 338 bytes).
 
 ### world (`crates/world`, `rust-world`) - live-tested 2026-11-29 (RoF2 login, character select, enter world into a C++ zone; with Rust loginserver, eqlaunch, queryserv, ucs and 5 C++ zones). Character creation live-tested too: a RoF2 client created a Human Warrior and entered West Freeport. Character delete live-tested 2026-11-29 (UAT suite chardelete 14/14: created a throwaway Human Warrior, deleted it through the client confirmation dialog, gone from character select, pre-existing characters preserved, DB soft delete: renamed to `<name>-deleted-<time>` with `deleted_at` set; results `C:\eqdev\uat\results\20261129_222201_chardelete.json`)
 Ported from vanilla upstream EQEmu 1d9cb5c, with no fork behaviour (fork-specific character rules, per-IP policy changes and so on live in a private add-on crate that implements the
@@ -377,7 +375,7 @@ emu structs (`src/structs.rs`) are generated from a layoutdump of the upstream h
   (ZeroPlayerProfileCurrency), `SaveCharacterBinds`, `SetIngame`, `GetMailKey`, `GetSharedPlatinum`,
   `CharacterDataRepository::GetTotalTimePlayed`, `GetInstanceVersion`, `GetServerType`, `GetZoneTimezone`,
   `LoadZoneFlags`, a character-scoped data bucket read.
-- Upstream changes since the NMS base that the port follows: `Handle_OP_ClientUpdate` (#4975: the
+- Upstream changes (newer than the 23.8.1 release) that the port follows: `Handle_OP_ClientUpdate` (#4975: the
   position broadcast follows `m_Position`/`m_Delta` changes), `GetTotalTimePlayed` (`SUM(time_played)`
   read with `Strings::ToUnsignedInt`: a sum that does not fit 32 bits reads 0), the
   `m_clear_wearchange_cache_timer` (10 minutes, in the 6 s tic), `IsContentFlagEnabled` with
@@ -541,31 +539,13 @@ C++ function became:
 - `EntityList::GetClosestBanker`: the nearest class 40 NPC by X/Y distance, from the NPC list; with
   none in range a bank or shared-bank move kicks the client ("Inventory desync"), as in zone.exe.
 
-Hooks for forks: the NMS behaviours that differ from vanilla here are not ported. A fork registers
-`item_data::register_hooks(Box<dyn ItemHooks>)` once at startup. Every method defaults to the vanilla
-behaviour:
-- `on_item_loaded(&self, row: &Items, item: &mut ItemData)` (default: nothing). NMS uses it for the
-  Custom:UseNMSItemMutations stack size, sell rate and price formula; Custom:PowerSourceItemUpgrade
-  (the power source slot, cleared again for items without a +1000000 upgrade);
-  Custom:UseDynamicItemDiscoveryTags (the charm file tag); and the OriginalID/Season fields of its
-  ItemData.
-- `is_equipable(&self, item, race, class) -> bool` (default `ItemData::IsEquipable`). NMS: SwapItem
-  checks the multiclass bitmask (Custom:MulticlassingEnabled).
-- `equip_slots(&self, inst) -> u32` (default: the item's Slots). NMS: `IsEquipable(slot)` ands the
-  augments' slots in.
-- `on_swap(&self, inv, from, to, number) -> Option<bool>` (default None: the vanilla move). NMS:
-  Custom:StackOnlyBags, Custom:UseCustomUnattuneCombine (unattune and combine-to-next-tier bags,
-  with platinum costs), Custom:EnablePetBags, and the power source upgrade on (un)equip.
+Hooks for forks: a fork registers `item_data::register_hooks(Box<dyn ItemHooks>)` once at startup. Every
+method defaults to the vanilla behaviour:
+- `on_item_loaded(&self, row: &Items, item: &mut ItemData)` (default: nothing): adjust an item as it is loaded.
+- `is_equipable(&self, item, race, class) -> bool` (default `ItemData::IsEquipable`).
+- `equip_slots(&self, inst) -> u32` (default: the item's Slots).
+- `on_swap(&self, inv, from, to, number) -> Option<bool>` (default None: the vanilla move).
 - `ItemSource` (see above) and `Items::bankers` are the other extension points.
-- NMS differences with no hook, listed here:
-  - NMS `PutAugment` attunes attuneable augments.
-  - NMS ornamentation augment types are 524288/1048576 (ornamentation is not ported).
-  - the NMS `sharedbank.hardcore` column (written as its default 0) and its seasonal-character
-    shared bank.
-  - NMS item tiers (Enchanted/Legendary/Mythic as id + 1000000/2000000/...).
-  - NMS-only functions with no vanilla counterpart, which a fork adds on top: `SummonApocItem`,
-    `ReturnItem`, `GetApocItemUpgrade`, `CanSummonItem`, `ValidateAugments`,
-    `IsClickEffectEquipped`, `HasClickEffect`, `HasItemFuzzy`.
 
 Kept C++ behaviour worth knowing:
 - `SaveCursor` stores the cursor front at slot 33 and the queued items at 6011, 6012, ... Those are
@@ -634,7 +614,7 @@ Tests:
 
 Least certain with a real client:
 - whether the RoF2 client accepts the serialised items exactly as it does from zone.exe. The bytes
-  come from eq-rof2's SerializeItem (oracle-tested against the NMS rof2.cpp), with serial numbers
+  come from eq-rof2's SerializeItem (oracle-tested against the C++ rof2.cpp), with serial numbers
   from this zone's counter.
 - that no OP_CharInventory is sent for an empty character (the C++ does the same).
 - the resync packets.
@@ -642,8 +622,8 @@ Least certain with a real client:
 
 ### zone NPCs and spawning (`crates/zone`: spawn2.rs, spawngroup.rs, npc_types.rs, npc.rs, movement.rs, zone_npcs.rs) - live-tested 2026-11-29
 - Live-tested 2026-11-29 (UAT suite zonenpcs, 15/15; results `C:\eqdev\uat\results\20261129_215907_zonenpcs.json`): rust-zone with NPCs and real inventory in qeynos2: 177 NPC spawns, latin1 names, targeting, client currency/equipment/inventory = DB, camp, DB currency and 275 inventory rows unchanged, zone saved, re-entry. No crashes; only unhandled RoF2 opcodes were logged (such as OP_FloatListThing).
-Ported from **vanilla upstream EQEmu** (github.com/EQEmu/EQEmu main 1d9cb5c, 2026-11-17), not the
-NMS fork; where NMS differs it goes through `NpcHooks` (below). No combat, spells, loot or quests.
+Ported from **vanilla upstream EQEmu** (github.com/EQEmu/EQEmu main 1d9cb5c, 2026-11-17); a fork's
+differences go through `NpcHooks` (below). No combat, spells, loot or quests.
 What each C++ function became:
 
 - **zone/zone.cpp**: in `Init`, after the zone cfg: the map, water map and pathfinder for
@@ -710,20 +690,11 @@ What each C++ function became:
 
 **Hooks for forks** (`src/npc_hooks.rs`, `Server::npc_hooks: Arc<dyn NpcHooks>`, default `Vanilla`):
 - `fn content_version(&self, rules: &Rules, version: u16) -> u16` - the instance version spawn
-  data is read with (spawn2, spawn groups, the bulk npc_types load). Vanilla: unchanged. NMS:
-  `Custom:StaticInstanceVersion` / `FarmingInstanceVersion` map to their template versions
-  (NMS spawn2.cpp PopulateZoneSpawnList, spawngroup.cpp LoadSpawnGroups, zonedb.cpp
-  LoadNPCTypesData).
+  data is read with (spawn2, spawn groups, the bulk npc_types load). Default: unchanged.
 - `fn spawn2_row(&self, rules: &Rules, version: u16, row: &mut Spawn2Row, enabled: &mut bool)` -
-  each spawn2 row before its point is built. Vanilla: nothing. NMS: a static instance never
-  respawns (respawntime 604800000, variance 0); a farming instance disables spawns with a
-  respawn of 2 hours or more.
+  each spawn2 row before its point is built. Default: nothing.
 - `fn after_populate<'a>(&'a self, s: &'a mut Server) -> HookFuture<'a>` - after
-  PopulateZoneSpawnList's normal load. Vanilla: nothing. NMS: `Zone::SpawnWaypointNPC`
-  (nms_waypoints.cpp: NPC type 26999 at the zone's nms_waypoints row).
-- Not hooked because nothing here reaches it: NMS's npc_scale_manager instance-version scaling
-  (scaling is not ported at all), NMS pet/swarm/target changes in npc.cpp (pets and combat are
-  not ported), NMS multiclass (only in the who-list path, not spawning).
+  PopulateZoneSpawnList's normal load. Default: nothing.
 
 Not ported: loot (`AddLootTable`, global loot), factions, merchants, NPC spells and spell
 effects, special abilities other than DestructibleObject, emotes, quests (EVENT_SPAWN, waypoint
@@ -993,10 +964,10 @@ for a level-zero mob, avoiding an out-of-bounds access.
 - The Lua hooks (`LuaParser::CheckHitChance` and the like) are not called.
 
 ## Open items
-- The public `shared_memory` now writes the UPSTREAM layout. A local NMS test server must use the C++ shared_memory or the private nms-shared-memory, not the public tool.
+- The public `shared_memory` writes the UPSTREAM layout. A server built from a different layout must use its own shared_memory (see `SharedLayout` in the README).
 
 ## Done
-- Connection charset follows upstream (utf8mb4) through one hook in `eq-db-repos`; the NMS binaries override it to latin1 in the private repo (was the WP-SM open item).
+- Connection charset follows upstream (utf8mb4) through one hook in `eq-db-repos`; a fork can override it with `set_connection_charset` (see README, Extension model).
 
 ## Known test flakes
 - world `servertalk_hub::hub_and_loginserver_link` fails often ("no message" from a fake connection after ~0.3 s); it also fails in about 3 of 8 runs alone (checked on pre-merge main babdfe8 as well), so it is a timing race in the test, not load. Rerun it. Not investigated yet.

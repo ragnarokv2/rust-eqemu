@@ -7,5 +7,6 @@ publish = false
 
 [dependencies]
 pdb = "0.8"
+serde_json = "1"
 
 [workspace]

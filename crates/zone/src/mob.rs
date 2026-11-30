@@ -38,6 +38,8 @@ pub struct MobState {
     pub buffs: crate::buffs::Buffs,
     /// the cast in progress, the recast timers and the bard song (spells.rs)
     pub casting: crate::spells::CastingState,
+    /// target, attack timers, hate list, dead flag (combat.rs)
+    pub combat: crate::combat::Combat,
 }
 
 impl MobState {

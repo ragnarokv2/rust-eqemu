@@ -300,9 +300,8 @@ impl Server {
         } else {
             i64::from(self.rules.i("Aggro:InitialAggroBonus"))
         };
-        n.combat
-            .hate
-            .add(caster, hate + initial, damage.min(n.current_hp));
+        let dmg = damage.min(n.current_hp);
+        n.combat.hate.add(caster, hate + initial, dmg);
     }
 
     async fn spell_hit_points(

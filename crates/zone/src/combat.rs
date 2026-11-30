@@ -42,8 +42,9 @@ impl Default for AttackTimers {
     }
 }
 
-#[derive(Default)]
-pub struct ClientCombat {
+/// Mob's combat state: both kinds carry all of it (a client has no hate list or rampage array of its
+/// own to speak of, an NPC no faction cache or hide/sneak timers; the unused part stays at its default).
+pub struct Combat {
     pub target: Option<u16>,
     pub auto_attack: bool,
     pub dead: bool,
@@ -64,6 +65,17 @@ pub struct ClientCombat {
     pub(crate) ranged: TimerState,
     pub(crate) hidden: bool,
     pub(crate) sneaking: bool,
+    pub hate: HateList,
+    /// `RampageArray`: entity ids that hit this NPC, in order (scrubbed in `clear_combat_target`)
+    pub rampage: Vec<u16>,
+    pub(crate) enraged: bool,
+    pub(crate) enrage: TimerState,
+    /// `classattack_timer` (1000 ms from creation)
+    pub(crate) classattack: Timer,
+    /// `hate_list_cleanup_timer` (6000 ms)
+    pub(crate) hate_cleanup: Timer,
+    /// the summon special ability's timer
+    pub(crate) summon: Option<Timer>,
 }
 
 #[derive(Default)]
@@ -84,24 +96,7 @@ impl TimerState {
     }
 }
 
-pub struct NpcCombat {
-    pub hate: HateList,
-    pub target: Option<u16>,
-    pub(crate) timers: AttackTimers,
-    pub(crate) stun: TimerState,
-    /// `RampageArray`: entity ids that hit this NPC, in order (scrubbed in `clear_combat_target`)
-    pub rampage: Vec<u16>,
-    pub(crate) enraged: bool,
-    pub(crate) enrage: TimerState,
-    /// `classattack_timer` (1000 ms from creation)
-    pub(crate) classattack: Timer,
-    /// `hate_list_cleanup_timer` (6000 ms)
-    pub(crate) hate_cleanup: Timer,
-    /// the summon special ability's timer
-    pub(crate) summon: Option<Timer>,
-    pub(crate) ranged: TimerState,
-}
-impl NpcCombat {
+impl Combat {
     /// `Mob::AddToHateList` bookkeeping on the NPC: the entry, and `AddRampage` for an NPC with
     /// the rampage ability (an id already on the array is not added again).
     pub fn add_hate(&mut self, id: u16, hate: i64, damage: i64, rampage: bool) {
@@ -112,20 +107,34 @@ impl NpcCombat {
     }
 }
 
-impl Default for NpcCombat {
+impl Default for Combat {
     fn default() -> Self {
         Self {
-            hate: HateList::default(),
             target: None,
+            auto_attack: false,
+            dead: false,
+            death_timer: None,
+            sitting: false,
+            aggro_scan: None,
+            same_delay_wield: 0,
             timers: AttackTimers::default(),
             stun: TimerState::default(),
+            factions: HashMap::new(),
+            ability: TimerState::default(),
+            ability2: TimerState::default(),
+            taunt: TimerState::default(),
+            hide: TimerState::default(),
+            sneak: TimerState::default(),
+            ranged: TimerState::default(),
+            hidden: false,
+            sneaking: false,
+            hate: HateList::default(),
             rampage: Vec::new(),
             enraged: false,
             enrage: TimerState::default(),
             classattack: Timer::new(1000),
             hate_cleanup: Timer::new(6000),
             summon: None,
-            ranged: TimerState::default(),
         }
     }
 }
@@ -934,10 +943,11 @@ impl Server {
                     i64::from(self.rules.i("Aggro:InitialAggroBonus"))
                 };
                 let rampage = n.rampage_ability();
+                let dmg = hit.damage_done.min(n.current_hp);
                 n.combat.add_hate(
                     source,
                     hate + initial + i64::from(hit.damage_done < 0),
-                    hit.damage_done.min(n.current_hp),
+                    dmg,
                     rampage,
                 );
                 // a pet's target hates the pet's owner too (AddToHateList "if other is a pet")
@@ -1305,10 +1315,15 @@ impl Server {
                     "Aggro:ClientAggroCheckIdleInterval"
                 };
                 let ms = r.i(interval).max(1) as u32;
-                let timer = c.combat.aggro_scan.get_or_insert_with(|| Timer::new(ms));
+                let moving = c.mob.moving;
+                let timer = c
+                    .mob
+                    .combat
+                    .aggro_scan
+                    .get_or_insert_with(|| Timer::new(ms));
                 if timer.duration() != ms {
                     timer.start(ms);
-                    if c.mob.moving {
+                    if moving {
                         timer.trigger();
                     }
                 }

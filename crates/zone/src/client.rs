@@ -147,7 +147,6 @@ pub struct Client {
     pub last_seen_mob_position: std::collections::HashMap<u16, [f32; 4]>,
     /// m_last_position_before_bulk_update and m_client_bulk_npc_pos_update_timer (60 s)
     pub last_bulk_position: [f32; 4],
-    pub combat: crate::combat::ClientCombat,
     pub vitals: crate::vitals::Vitals,
     pub bulk_npc_pos_update_timer: Timer,
     pub merchant_session_entity_id: u32,
@@ -199,6 +198,7 @@ impl Client {
                 max_end: 0,
                 buffs: Default::default(),
                 casting: Default::default(),
+                combat: Default::default(),
             },
             addr,
             ip,
@@ -273,7 +273,6 @@ impl Client {
             items: Default::default(),
             last_seen_mob_position: std::collections::HashMap::new(),
             last_bulk_position: [0.0; 4],
-            combat: crate::combat::ClientCombat::default(),
             vitals: crate::vitals::Vitals::default(),
             bulk_npc_pos_update_timer: Timer::new(60 * 1000),
             merchant_session_entity_id: 0,

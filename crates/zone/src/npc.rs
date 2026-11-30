@@ -242,7 +242,6 @@ pub struct Npc {
     pub ai_think_timer: Timer,
     /// AI_scan_door_open_timer (1000 ms)
     pub ai_scan_door_timer: Timer,
-    pub combat: crate::combat::NpcCombat,
     pub ai_movement_timer: Timer,
     pub ai_walking_timer: Timer,
     pub time_until_can_move: u32,
@@ -354,6 +353,7 @@ impl Npc {
                 max_end: 0,
                 buffs: Default::default(),
                 casting: Default::default(),
+                combat: Default::default(),
             },
             npc_type: t.clone(),
             spawn_point: position,
@@ -402,7 +402,6 @@ impl Npc {
             // Mob::AI_Start: think 50 ms (triggered), walking 0 (disabled), movement 100 ms
             ai_think_timer: Timer::new(50),
             ai_scan_door_timer: Timer::new(1000),
-            combat: crate::combat::NpcCombat::default(),
             ai_movement_timer: Timer::new(100),
             ai_walking_timer: Timer::new(0),
             time_until_can_move: 0,

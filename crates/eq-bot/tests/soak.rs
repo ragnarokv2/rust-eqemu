@@ -46,8 +46,16 @@ fn safe_free_udp() -> u16 {
 }
 
 fn safe_free_udp_range(count: u16) -> u16 {
+    // Below the OS ephemeral range (Windows 49152+), so later `bind(:0)` calls (world UDP, bots)
+    // cannot land inside the zone port range and make a zone fail to bind.
+    let mut next = 20000 + (std::process::id() as u16 % 200) * 100;
     'outer: loop {
-        let base = safe_free_udp();
+        let base = next;
+        next = if next > 40000 {
+            20000
+        } else {
+            next + count + 1
+        };
         let mut sockets = Vec::with_capacity(count as usize);
         for offset in 0..count {
             let p = base.wrapping_add(offset);
@@ -349,15 +357,13 @@ async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
         ))
         .await;
     let _ = c
-        .query_drop(format!(
-            "UPDATE {z_sp} SET id=1 {classes_all} WHERE id=1"
-        ))
+        .query_drop(format!("UPDATE {z_sp} SET id=1 {classes_all} WHERE id=1"))
         .await;
 }
 
 async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
-    let dir = std::env::var("EQEMU_SERVER_DIR")
-        .expect("EQEMU_SERVER_DIR must be set to run soak tests");
+    let dir =
+        std::env::var("EQEMU_SERVER_DIR").expect("EQEMU_SERVER_DIR must be set to run soak tests");
     let opts = eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
         .expect("valid eqemu_config.json");
     let pool = mysql_async::Pool::new(opts);
@@ -549,7 +555,11 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
     // Save report to C:\eqdev\uat\results\
     let out_dir = PathBuf::from(r"C:\eqdev\uat\results");
     let (md_path, json_path) = report.save_to(&out_dir).expect("save soak report");
-    println!("Report written to {} and {}", md_path.display(), json_path.display());
+    println!(
+        "Report written to {} and {}",
+        md_path.display(),
+        json_path.display()
+    );
 
     world_task.abort();
 
@@ -577,10 +587,22 @@ fn test_soak_1_bot_1_loop() {
             eprintln!("EQEMU_SERVER_DIR not set, skipping soak test");
             return;
         }
-        let report = run_soak_stack(1, Duration::from_secs(35)).await;
+        // Long enough for a second loop, so camp -> relog -> target runs and relogs at least once.
+        let report = run_soak_stack(1, Duration::from_secs(70)).await;
         println!("{:#?}", report);
         assert_eq!(report.num_bots, 1);
-        assert!(report.total_loops >= 1, "expected at least 1 full loop completed");
+        assert!(
+            report.total_loops >= 1,
+            "expected at least 1 full loop completed"
+        );
+        let stuck: Vec<_> = report
+            .findings
+            .iter()
+            .filter(|f| {
+                f.kind == "StuckBot" || matches!(f.step.as_deref(), Some("camp_relog" | "target"))
+            })
+            .collect();
+        assert!(stuck.is_empty(), "relog/target findings: {stuck:#?}");
     });
 }
 

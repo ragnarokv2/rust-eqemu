@@ -1240,6 +1240,7 @@ A headless RoF2 bot SDK (`Bot::connect(cfg).login(..).enter_world(..)`, events, 
   covered by a test, no spells/trade/merchant/loot, see DIFF.md for the C++ comparison. See its README.
 - Changed outside the crate: the loginserver reads `RUST_LOGIN_TABLE_PREFIX` (a `zz_` prefix) to use scratch
   `login_*` tables; unset (the default) it uses the real tables as before.
+- WP-BOT5 soak harness (`src/soak.rs`, `tests/soak.rs`, ignored tests, need `EQEMU_SERVER_DIR`; `cargo test -p eq-bot --test soak -- --ignored test_soak_5_bots_2_min`): N bots loop zone-in, walk, say, target, combat, loot, merchant, spell, group, neighbour zone, camp and relog. Harness bug fixed 2026-11-30: the zone port range was released and then reused by `bind(:0)` sockets (the world UDP socket), so the second zone could not bind and every relog (and the target step after it) stalled; the range now comes from below the OS ephemeral range. Not a server bug (5 bots x 2 min: 41 loops, 0 findings).
 - WP-BOT3 differential harness (`crates/eq-bot/DIFF.md`, `tests/diff_cpp.rs`, needs `EQBOT_CPP_BIN`): the same scenario against vanilla
   1d9cb5c C++ world/zone/loginserver (built in scratch-upstream-build, test-only world UDP port patch) and the Rust servers; packets
   per opcode and DB rows diffed with masks, spawns compared by spawn point, plus inventory (move an item) and combat (kill an NPC) steps.

@@ -490,7 +490,10 @@ impl Bot {
     }
     /// Sell an item to a merchant (OP_ShopPlayerSell).
     pub fn sell_item(&self, merchant_id: u32, inventory_slot: u32) {
-        self.send_raw(ops::OP_ShopPlayerSell, wire::sell_item(merchant_id, inventory_slot));
+        self.send_raw(
+            ops::OP_ShopPlayerSell,
+            wire::sell_item(merchant_id, inventory_slot),
+        );
     }
     /// Close a merchant shop window (OP_ShopEnd).
     pub fn close_shop(&self) {
@@ -498,17 +501,26 @@ impl Bot {
     }
     /// Cast a spell (OP_CastSpell).
     pub fn cast_spell(&self, spell_id: u32, target_id: u32, slot: u32) {
-        self.send_raw(ops::OP_CastSpell, wire::cast_spell(spell_id, target_id, slot));
+        self.send_raw(
+            ops::OP_CastSpell,
+            wire::cast_spell(spell_id, target_id, slot),
+        );
     }
     /// Invite a player to group (OP_GroupInvite).
     pub fn group_invite(&self, target_name: &str) {
         let my_name = self.with_model(|m| m.me.name.clone());
-        self.send_raw(ops::OP_GroupInvite, wire::group_invite(target_name, &my_name));
+        self.send_raw(
+            ops::OP_GroupInvite,
+            wire::group_invite(target_name, &my_name),
+        );
     }
     /// Accept a group invite (OP_GroupFollow).
     pub fn group_accept(&self, inviter_name: &str) {
         let my_name = self.with_model(|m| m.me.name.clone());
-        self.send_raw(ops::OP_GroupFollow, wire::group_follow(inviter_name, &my_name));
+        self.send_raw(
+            ops::OP_GroupFollow,
+            wire::group_follow(inviter_name, &my_name),
+        );
     }
     /// Disband from group (OP_GroupDisband).
     pub fn group_disband(&self) {

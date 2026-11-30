@@ -124,16 +124,33 @@ impl SoakReport {
             self.duration_secs as f64 / 60.0
         ));
         md.push_str(&format!("- **Timestamp**: {}\n", self.timestamp));
-        md.push_str(&format!("- **Configured Duration**: {}s\n", self.duration_secs));
+        md.push_str(&format!(
+            "- **Configured Duration**: {}s\n",
+            self.duration_secs
+        ));
         md.push_str(&format!("- **Total Bots**: {}\n", self.num_bots));
-        md.push_str(&format!("- **Total Loops Completed**: {}\n", self.total_loops));
-        md.push_str(&format!("- **Total Packets Sent**: {}\n", self.total_packets_sent));
-        md.push_str(&format!("- **Total Packets Received**: {}\n", self.total_packets_recv));
+        md.push_str(&format!(
+            "- **Total Loops Completed**: {}\n",
+            self.total_loops
+        ));
+        md.push_str(&format!(
+            "- **Total Packets Sent**: {}\n",
+            self.total_packets_sent
+        ));
+        md.push_str(&format!(
+            "- **Total Packets Received**: {}\n",
+            self.total_packets_recv
+        ));
         md.push_str(&format!("- **Disconnects**: {}\n", self.disconnects));
-        md.push_str(&format!("- **Findings Count**: {}\n\n", self.findings_count));
+        md.push_str(&format!(
+            "- **Findings Count**: {}\n\n",
+            self.findings_count
+        ));
 
         md.push_str("## Per-Step Latency Summary\n\n");
-        md.push_str("| Step | Count | Success % | Min (ms) | Median (ms) | P95 (ms) | Max (ms) |\n");
+        md.push_str(
+            "| Step | Count | Success % | Min (ms) | Median (ms) | P95 (ms) | Max (ms) |\n",
+        );
         md.push_str("|---|---|---|---|---|---|---|\n");
 
         for step in StepKind::ALL {
@@ -530,7 +547,7 @@ impl BotWorker {
     }
 
     fn partner_name(&self) -> String {
-        let partner_idx = if self.idx % 2 == 0 {
+        let partner_idx = if self.idx.is_multiple_of(2) {
             self.idx + 1
         } else {
             self.idx - 1
@@ -590,7 +607,8 @@ impl BotWorker {
             match self.step_walk(&bot).await {
                 Ok(_) => self.metrics.record_step(StepKind::Walk, t0.elapsed(), true),
                 Err(e) => {
-                    self.metrics.record_step(StepKind::Walk, t0.elapsed(), false);
+                    self.metrics
+                        .record_step(StepKind::Walk, t0.elapsed(), false);
                     self.record_finding("Desync", "walk", &e);
                 }
             }
@@ -609,7 +627,9 @@ impl BotWorker {
             let t0 = Instant::now();
             let target_res = self.step_target(&bot).await;
             match &target_res {
-                Ok(_) => self.metrics.record_step(StepKind::Target, t0.elapsed(), true),
+                Ok(_) => self
+                    .metrics
+                    .record_step(StepKind::Target, t0.elapsed(), true),
                 Err(e) => {
                     self.metrics
                         .record_step(StepKind::Target, t0.elapsed(), false);
@@ -636,7 +656,8 @@ impl BotWorker {
             match self.step_loot(&bot, combat_res.ok().flatten()).await {
                 Ok(_) => self.metrics.record_step(StepKind::Loot, t0.elapsed(), true),
                 Err(e) => {
-                    self.metrics.record_step(StepKind::Loot, t0.elapsed(), false);
+                    self.metrics
+                        .record_step(StepKind::Loot, t0.elapsed(), false);
                     self.record_finding("Desync", "loot", &e);
                 }
             }
@@ -657,9 +678,12 @@ impl BotWorker {
             // 8. Cast a spell
             let t0 = Instant::now();
             match self.step_spell(&bot).await {
-                Ok(_) => self.metrics.record_step(StepKind::Spell, t0.elapsed(), true),
+                Ok(_) => self
+                    .metrics
+                    .record_step(StepKind::Spell, t0.elapsed(), true),
                 Err(e) => {
-                    self.metrics.record_step(StepKind::Spell, t0.elapsed(), false);
+                    self.metrics
+                        .record_step(StepKind::Spell, t0.elapsed(), false);
                     self.record_finding("Desync", "spell", &e);
                 }
             }
@@ -667,9 +691,12 @@ impl BotWorker {
             // 9. Group up in pairs and /gsay
             let t0 = Instant::now();
             match self.step_group(&bot).await {
-                Ok(_) => self.metrics.record_step(StepKind::Group, t0.elapsed(), true),
+                Ok(_) => self
+                    .metrics
+                    .record_step(StepKind::Group, t0.elapsed(), true),
                 Err(e) => {
-                    self.metrics.record_step(StepKind::Group, t0.elapsed(), false);
+                    self.metrics
+                        .record_step(StepKind::Group, t0.elapsed(), false);
                     self.record_finding("Desync", "group", &e);
                 }
             }
@@ -821,7 +848,9 @@ impl BotWorker {
                 let cid = bot.with_model(|m| {
                     m.spawns
                         .values()
-                        .find(|s| s.info.name.ends_with("'s corpse") || s.info.name.contains("corpse"))
+                        .find(|s| {
+                            s.info.name.ends_with("'s corpse") || s.info.name.contains("corpse")
+                        })
                         .map(|s| s.info.id)
                 });
                 match cid {
@@ -914,7 +943,7 @@ impl BotWorker {
         let barrier = &self.group_coord.barriers[pair_idx];
         let invite_notify = &self.group_coord.invites[pair_idx];
 
-        if self.idx % 2 == 0 {
+        if self.idx.is_multiple_of(2) {
             // Inviter
             let partner = self.partner_name();
             // Wait for both partners to be at group step
@@ -931,7 +960,12 @@ impl BotWorker {
             let mut ev = bot.events();
             let _ = ev
                 .wait_for(
-                    |e| matches!(e, Event::GroupUpdateB | Event::GroupFollow | Event::Other(_)),
+                    |e| {
+                        matches!(
+                            e,
+                            Event::GroupUpdateB | Event::GroupFollow | Event::Other(_)
+                        )
+                    },
                     Duration::from_secs(3),
                 )
                 .await;
@@ -965,7 +999,12 @@ impl BotWorker {
             let mut ev = bot.events();
             let _ = ev
                 .wait_for(
-                    |e| matches!(e, Event::GroupUpdateB | Event::GroupAcknowledge | Event::Other(_)),
+                    |e| {
+                        matches!(
+                            e,
+                            Event::GroupUpdateB | Event::GroupAcknowledge | Event::Other(_)
+                        )
+                    },
                     Duration::from_secs(3),
                 )
                 .await;

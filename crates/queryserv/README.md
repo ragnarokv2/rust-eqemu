@@ -1,8 +1,7 @@
 # rust-queryserv (spike)
 
 A throwaway port of EQEmu's `queryserv.exe` to Rust, written to show what porting the server is like.
-The spec was the C++ in EQEmu `main` (2026-11-17). The local NMS server source
-(`C:\eqdev\NMS-Release\Release-NMS-Server`) matches it apart from license headers.
+The spec was the C++ in EQEmu `main` (2026-11-17).
 
 ## What it does (same as the C++)
 

@@ -22,7 +22,6 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `zone.exe` | `crates/zone` (`rust-zone`) | Core: boot, zone-in, movement, camp, zoning, chat, /who all; live-tested 2026-11-29 (a RoF2 client zoned in, walked, chatted and camped; position saved, money unchanged). Items and inventory (vanilla upstream: load, move, stack, bag, bank, destroy, summon, save; matches a C++ oracle on 9,103 inventory vectors) and NPCs (vanilla upstream: spawn points, spawn groups, conditions/events, respawn timers, spawn/despawn packets, roambox/grid movement on the navmesh; matches C++ oracles on 14,659 vectors), both not live-tested; no spells/combat/loot/quests/trades/merchants |
 | zone geometry (`map.cpp`, `water_map*`, `pathfinder_*`, `position.cpp`) | `crates/eq-map` | Ported from upstream 1d9cb5c; bit-identical to a C++ oracle on 33 zones (~101k vectors) |
 | zone game formulas (combat, spells, experience, faction, stats) | `crates/eq-formulas` | Partly ported (126 C++ functions); exact on 19,012 C++ oracle cases |
-| zone game formulas | `crates/eq-formulas` (library) | Combat, spells, exp, faction, client stats; output identical to the C++ on 19,012 oracle cases |
 
 Shared libraries: `crates/eq-stream` (the EQ reliable-UDP client protocol), `crates/eq-servertalk`
 (the TCP link between the server programs) and `crates/eq-rof2` (RoF2 packet translation).
@@ -66,6 +65,34 @@ Stop the C++ program first: the Rust one binds the same ports. Run from the serv
 | `shared_memory.exe` | `shared_memory.exe [items] [spells] [-hotfix=<name>] [--shared-dir=<path>]` |
 
 The binaries are in `target/release/`. Each crate's README has the details.
+
+## Extension model for forks
+
+The public crates are vanilla upstream EQEmu 1d9cb5c and contain no fork behaviour. A fork keeps its own
+behaviour in its own crates and plugs it in through these extension points; every default is the upstream
+behaviour, so nothing changes until a fork overrides it.
+
+- **`WorldHooks`** (`crates/world/src/hooks.rs`): trait object held as `World::hooks`. Methods (async ones
+  return a boxed future) are called at the points where world decides character select, creation, entering
+  the world and the who list, so a fork can change those rules without editing world. A fork builds
+  `rust_world::Hooks { world, rules }` (its hooks plus its rule table) and calls `rust_world::run(dir, hooks)`;
+  `Hooks::vanilla()` is what the public `main.rs` passes.
+- **zone `Hooks { zone, npc, rules }`** (`crates/zone/src/lib.rs`): `ZoneHooks` (`src/hooks.rs`) covers the
+  client packet and process paths, `NpcHooks` (`src/npc_hooks.rs`) the spawn data (instance version, each
+  spawn2 row, after the zone populates), and `rules` is the zone rule table. A fork calls
+  `rust_zone::run(args, cfg_path, hooks)`; `Hooks::vanilla()` is the default. Item loading and swapping has a
+  separate `ItemHooks` (`src/item_data.rs`) registered once with `item_data::register_hooks`.
+- **`Formulas`** (`crates/eq-formulas/src/formulas.rs`): the zone formulas as a trait with the upstream
+  bodies as default methods. Composed formulas call each other through the trait, so overriding one method
+  also changes every formula built on it. Implement the trait on a type and override what differs.
+- **`SharedLayout`** (`crates/tools/src/shared_memory.rs`): the item and spell struct layout and load-time
+  behaviour of `shared_memory`. The tool is generic over it; the default is the upstream layout. A fork with
+  a different layout implements the trait (field fill, per-row and whole-set post-processing, extra rules)
+  and builds its own `shared_memory` binary on the library.
+- **`eq_rof2::Extension`** (`crates/eq-rof2`, see its README): extra opcodes, encoders and decoders,
+  `item_fixup`, `say_link_body_size` and `placeable`, registered with `eq_rof2::register` before first use.
+- **`eq_db_repos::set_connection_charset`** (`crates/eq-db-repos/src/conn.rs`): the charset of every
+  database connection, default upstream's `utf8mb4`. Call it before opening any pool.
 
 ## Contributing
 

@@ -209,6 +209,11 @@ impl Server {
         }
 
         for (i, &effect) in s.effect_id.iter().enumerate() {
+            // SE_SummonPet, SE_SummonBSTPet and SE_Familiar make the target's pet (pets.rs)
+            if matches!(effect, 33 | 106 | 108) {
+                self.summon_pet_effect(target, entry).await;
+                continue;
+            }
             if !matches!(effect, se::CURRENT_HP_ONCE | 358 | STUN)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {

@@ -312,6 +312,8 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         extra_haste: t.attack_speed as i32,
         hp_ratio: n.current_hp as f32 * 100.0 / n.max_hp.max(1) as f32,
         merchant_type: n.npc_type.merchanttype,
+        is_pet: n.pet.is_some(),
+        pet_owner_client: n.pet.is_some(),
         kill_exp_mod: t.kill_exp_mod,
         primary_faction: db.npc_factions.get(&t.faction).copied().unwrap_or(0),
         ..Mob::default()
@@ -421,7 +423,12 @@ fn resolve(
         return (hit, None);
     }
     Vanilla.apply_damage_table(a, r, &mut hit, rng);
-    let stun = Vanilla.try_critical_hit(a, r, d, &mut hit, rng);
+    // TryPetCriticalHit (a client's pet) is not ported: such a pet never crits
+    let stun = if a.is_pet {
+        None
+    } else {
+        Vanilla.try_critical_hit(a, r, d, &mut hit, rng)
+    };
     hit.damage_done += hit.min_damage;
     (hit, stun)
 }
@@ -672,27 +679,42 @@ impl Server {
         let Some(z) = self.zone.as_mut().filter(|z| z.can_combat) else {
             return;
         };
-        let Some(n) = self
+        let Some(target) = self
             .npcs
             .npcs
-            .get_mut(&id)
+            .get(&id)
             .filter(|n| !n.p_depop && n.spawned)
+            .and_then(|n| n.combat.target)
         else {
             return;
         };
-        let Some(target) = n.combat.target else {
-            return;
-        };
-        let Some(c) = self
-            .entity
-            .clients
+        // the target is a client, or (a pet's fight, or a fight with a pet) another NPC
+        let b: Body = if let Some(c) = self.entity.clients.get(&target) {
+            if !(c.in_zone() && !c.combat.dead && !c.zoning) {
+                return;
+            }
+            c.into()
+        } else if let Some(t) = self
+            .npcs
+            .npcs
             .get(&target)
-            .filter(|c| c.in_zone() && !c.combat.dead && !c.zoning)
-        else {
+            .filter(|t| t.id != id && !t.p_depop && t.spawned && t.current_hp > 0)
+        {
+            t.into()
+        } else {
             return;
         };
+        let Some(n) = self.npcs.npcs.get_mut(&id) else {
+            return;
+        };
+        // a stopped, regrouping or feigning pet does not fight
+        if n.pet
+            .as_ref()
+            .is_some_and(|p| p.stop || p.regroup || p.feigned)
+        {
+            return;
+        }
         let a: Body = (&*n).into();
-        let b: Body = c.into();
         let los = z.spawns.map.is_none()
             || crate::movement::check_los_fn(
                 z.spawns.map.as_ref(),
@@ -798,11 +820,12 @@ impl Server {
         }
         for (source, target, (hit, hate)) in pending.into_iter().rev() {
             let mut first_hate = false;
-            if self
+            if (self
                 .entity
                 .clients
                 .get(&source)
                 .is_some_and(|c| !c.combat.dead)
+                || self.npcs.npcs.contains_key(&source))
                 && let Some(hate) = hate
                 && let Some(n) = self.npcs.npcs.get_mut(&target)
             {
@@ -817,6 +840,8 @@ impl Server {
                     hate + initial + i64::from(hit.damage_done < 0),
                     hit.damage_done.min(n.current_hp),
                 );
+                // a pet's target hates the pet's owner too (AddToHateList "if other is a pet")
+                self.pet_owner_joins_hate(source, target);
             }
             if first_hate {
                 // EVENT_AGGRO and EVENT_COMBAT (joined) for the NPC that was just drawn into combat
@@ -925,7 +950,26 @@ impl Server {
                 s,
                 magical,
             )
-        } else if let (Some(n), Some(c)) = (npc(source), client(target)) {
+        } else if let Some(n) = npc(source)
+            && let Some((d, to, gminvul)) = client(target)
+                .map(|c| {
+                    (
+                        client_mob(c, &self.combat_data, &self.rules),
+                        Body::from(c),
+                        c.gminvul,
+                    )
+                })
+                // an NPC against another NPC: a pet and what fights it
+                .or_else(|| {
+                    npc(target).filter(|t| t.id != n.id).map(|t| {
+                        (
+                            npc_mob(t, &self.combat_data, &self.rules),
+                            Body::from(t),
+                            false,
+                        )
+                    })
+                })
+        {
             let t = &n.npc_type.combat;
             let low = t.min_damage.min(t.max_damage);
             let high = t.min_damage.max(t.max_damage);
@@ -943,10 +987,10 @@ impl Server {
             };
             (
                 npc_mob(n, &self.combat_data, &self.rules),
-                client_mob(c, &self.combat_data, &self.rules),
+                d,
                 n.into(),
-                c.into(),
-                if c.gminvul { -1 } else { base },
+                to,
+                if gminvul { -1 } else { base },
                 min,
                 base + min,
                 s,
@@ -1133,6 +1177,18 @@ impl Server {
                 timer.check().then_some(c.id)
             })
             .collect();
+        // NPCs that can be on a hate list (a pet's fight): only looked up when a pet exists
+        let alive: std::collections::HashSet<u16> =
+            if self.npcs.npcs.values().any(|n| n.pet.is_some()) {
+                self.npcs
+                    .npcs
+                    .iter()
+                    .filter(|(_, n)| n.spawned && !n.p_depop && n.current_hp > 0)
+                    .map(|(&id, _)| id)
+                    .collect()
+            } else {
+                Default::default()
+            };
         for n in self
             .npcs
             .npcs
@@ -1141,7 +1197,16 @@ impl Server {
         {
             let a: Body = (&*n).into();
             let radius = n.npc_type.aggroradius as f32;
-            for c in scanning.iter().filter_map(|id| self.entity.clients.get(id)) {
+            // a pet never aggros on a client by itself
+            let scan_clients: &[u16] = if n.pet.is_some() {
+                &[]
+            } else {
+                scanning.as_slice()
+            };
+            for c in scan_clients
+                .iter()
+                .filter_map(|id| self.entity.clients.get(id))
+            {
                 let b: Body = c.into();
                 if n.combat.hate.contains(c.id) || dist_squared(a, b) > radius * radius {
                     continue;
@@ -1206,7 +1271,15 @@ impl Server {
                         .add(c.id, 25 + i64::from(r.i("Aggro:InitialAggroBonus")), 0);
                 }
             }
+            let owner = n.pet.as_ref().map(|p| p.owner);
             n.combat.target = n.combat.hate.target_by(|id, hate| {
+                if !self.entity.clients.contains_key(&id) {
+                    // another NPC (a pet or what fights one): alive, not our own owner
+                    return alive.contains(&id).then_some(hate);
+                }
+                if owner == Some(id) {
+                    return None;
+                }
                 let c = self
                     .entity
                     .clients

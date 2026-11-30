@@ -157,6 +157,7 @@ impl Server {
             OP_AAAction => self.handle_aa_action(id, d).await,
             OP_ResetAA => self.handle_reset_aa(id).await,
             OP_CastSpell => self.handle_cast_spell(id, d).await,
+            OP_PetCommands => self.handle_pet_commands(id, d).await,
             OP_AutoAttack => self.handle_auto_attack(id, d),
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
             OP_SpawnAppearance => self.handle_melee_appearance(id, d),
@@ -496,8 +497,9 @@ impl Server {
         c.set_endurance(saved_end);
         c.queue(OP_PlayerProfile, ppb);
         self.recalculate_buffs(id);
+        // Load Pet (NPC:PetZoneWithOwner); familiars and suspended minions are not ported
+        self.restore_pet(id).await;
         let Some(c) = self.cl(id) else { return };
-        // pets, familiars: not ported
         // OP_ZoneEntry: our spawn, hp 1, NPC 0, z lifted by 6 (EQ19 units)
         let mut sze = c.fill_spawn_struct(true);
         sze.spawn.curHp = 1;
@@ -765,6 +767,7 @@ impl Server {
             }
         }
         self.client_connect_group(id).await;
+        self.send_pet_buff_window_to(id);
         // raids, buffs, zone appearances, nimbus/illusion effects, wear change: not ported
         if let Some(c) = self.cl(id) {
             c.conn_state = ConnState::ClientConnectFinished;

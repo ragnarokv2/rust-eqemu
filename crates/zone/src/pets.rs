@@ -1,0 +1,2279 @@
+//! Pets: zone/pets.cpp (MakePoweredPet, naming, the base pet items, PetRecord lookup), the pet
+//! parts of spell_effects.cpp (SE_SummonPet / SE_Familiar), Client::Handle_OP_PetCommands, the
+//! pet branches of mob_ai.cpp (follow / guard / sit, pets defending their owner), the pet parts of
+//! attack.cpp (owner XP credit, no corpse for a dead pet) and the pet rows Client::Save and
+//! Handle_Connect_OP_ZoneEntry keep in character_pet_info / character_pet_buffs /
+//! character_pet_inventory.
+//!
+//! A pet is an `Npc` whose `pet` field is set: the owner link (`PetState::owner`, the C++
+//! ownerid) lives on the pet, and `Server::pet_of(owner)` is the C++ `Mob::GetPet()`.
+//! Only clients own pets here (NPC, bot and merc owners, charmed pets, swarm pets and suspended
+//! minions are not ported: see PORTING_STATUS.md).
+
+use std::sync::Arc;
+
+use eq_db_repos::tables::character_pet_buffs::CharacterPetBuffs;
+use eq_db_repos::tables::character_pet_info::CharacterPetInfo;
+use eq_db_repos::tables::character_pet_inventory::CharacterPetInventory;
+use eq_db_repos::tables::character_pet_name::CharacterPetName;
+use eq_db_repos::tables::lootdrop_entries::LootdropEntries;
+use eq_db_repos::tables::pets::Pets;
+use eq_db_repos::tables::pets_beastlord_data::PetsBeastlordData;
+use eq_rof2::ops::*;
+use eq_rof2::structs::emu::PetBuff_Struct;
+
+use crate::Server;
+use crate::buffs::Buff;
+use crate::combat::Body;
+use crate::movement::{self, Ctx, Mode};
+use crate::npc::{EA_STANDING, Npc, remove_numbers};
+use crate::random::ZoneRandom;
+
+/// PET_* (zone/common.h): the commands the RoF2 client sends.
+pub mod cmd {
+    pub const HEALTHREPORT: u32 = 0;
+    pub const LEADER: u32 = 1;
+    pub const ATTACK: u32 = 2;
+    pub const QATTACK: u32 = 3;
+    pub const FOLLOWME: u32 = 4;
+    pub const GUARDHERE: u32 = 5;
+    pub const SIT: u32 = 6;
+    pub const SITDOWN: u32 = 7;
+    pub const STANDUP: u32 = 8;
+    pub const STOP: u32 = 9;
+    pub const STOP_ON: u32 = 10;
+    pub const STOP_OFF: u32 = 11;
+    pub const TAUNT: u32 = 12;
+    pub const TAUNT_ON: u32 = 13;
+    pub const TAUNT_OFF: u32 = 14;
+    pub const HOLD: u32 = 15;
+    pub const HOLD_ON: u32 = 16;
+    pub const HOLD_OFF: u32 = 17;
+    pub const GHOLD: u32 = 18;
+    pub const GHOLD_ON: u32 = 19;
+    pub const GHOLD_OFF: u32 = 20;
+    pub const SPELLHOLD: u32 = 21;
+    pub const SPELLHOLD_ON: u32 = 22;
+    pub const SPELLHOLD_OFF: u32 = 23;
+    pub const FOCUS: u32 = 24;
+    pub const FOCUS_ON: u32 = 25;
+    pub const FOCUS_OFF: u32 = 26;
+    pub const FEIGN: u32 = 27;
+    pub const BACKOFF: u32 = 28;
+    pub const GETLOST: u32 = 29;
+    pub const GUARDME: u32 = 30;
+    pub const REGROUP: u32 = 31;
+    pub const REGROUP_ON: u32 = 32;
+    pub const REGROUP_OFF: u32 = 33;
+}
+
+/// PET_BUTTON_* / PetButtonState
+pub mod button {
+    pub const SIT: u8 = 0;
+    pub const STOP: u8 = 1;
+    pub const REGROUP: u8 = 2;
+    pub const FOLLOW: u8 = 3;
+    pub const GUARD: u8 = 4;
+    pub const TAUNT: u8 = 5;
+    pub const HOLD: u8 = 6;
+    pub const GHOLD: u8 = 7;
+    pub const FOCUS: u8 = 8;
+    pub const SPELLHOLD: u8 = 9;
+}
+
+/// PetType (common/emu_constants.h)
+pub mod pet_type {
+    pub const FAMILIAR: u8 = 0;
+    pub const ANIMATION: u8 = 1;
+    pub const NORMAL: u8 = 2;
+    pub const CHARMED: u8 = 3;
+    pub const FOLLOW: u8 = 4;
+    pub const TARGET_LOCK: u8 = 5;
+}
+
+/// The eqstr ids the pet code uses (zone/string_ids.h).
+pub mod sid {
+    pub const ONLY_ONE_PET: u32 = 246;
+    pub const PET_REPORT_HP: u32 = 488;
+    pub const PET_NO_TAUNT: u32 = 489;
+    pub const PET_DO_TAUNT: u32 = 490;
+    pub const GENERIC_STRINGID_SAY: u32 = 554;
+    pub const CANNOT_WAKE: u32 = 555;
+    pub const PET_SIT_STRING: u32 = 1130;
+    pub const PET_CALMING: u32 = 1131;
+    pub const PET_FOLLOWING: u32 = 1132;
+    pub const PET_GUARDME_STRING: u32 = 1133;
+    pub const PET_GUARDINGLIFE: u32 = 1134;
+    pub const PET_GETLOST_STRING: u32 = 1135;
+    pub const PET_LEADERIS: u32 = 1136;
+    pub const I_FOLLOW_NOONE: u32 = 1137;
+    pub const NOT_LEGAL_TARGET: u32 = 1139;
+    pub const STRING_FEIGNFAILED: u32 = 1456;
+    pub const PET_ATTACKING: u32 = 5501;
+    pub const PET_NOW_HOLDING: u32 = 6834;
+    pub const PET_ON_HOLD: u32 = 1138;
+    pub const PET_ON_GHOLD: u32 = 6843;
+    pub const PET_OFF_GHOLD: u32 = 6846;
+    pub const PET_GHOLD_ON_MSG: u32 = 6847;
+    pub const PET_HOLD_SET_ON: u32 = 698;
+    pub const PET_HOLD_SET_OFF: u32 = 699;
+    pub const PET_CASTING: u32 = 9291;
+    pub const PET_NOT_CASTING: u32 = 9264;
+    pub const PET_SPELLHOLD_SET_ON: u32 = 702;
+    pub const PET_SPELLHOLD_SET_OFF: u32 = 703;
+    pub const PET_NOW_FOCUSING: u32 = 9254;
+    pub const PET_NOT_FOCUSING: u32 = 9263;
+    pub const PET_FOCUS_SET_ON: u32 = 700;
+    pub const PET_FOCUS_SET_OFF: u32 = 701;
+    pub const PET_ON_REGROUPING: u32 = 6854;
+    pub const PET_OFF_REGROUPING: u32 = 6855;
+}
+
+/// Chat::NPCQuestSay and Chat::PetResponse
+pub const NPC_QUEST_SAY: u32 = 10;
+pub const PET_RESPONSE: u32 = 337;
+
+/// PetOrder
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PetOrder {
+    Follow,
+    Sit,
+    Guard,
+    Feign,
+}
+
+/// What the C++ keeps on a pet NPC (Mob::ownerid, type_of_pet, pet_power, NPC::pet_spell_id,
+/// m_pet_order, held, gheld, nocast, focused, pet_stop, pet_regroup, taunting, ...).
+#[derive(Clone, Debug)]
+pub struct PetState {
+    /// the owning client's entity id (ownerid)
+    pub owner: u16,
+    pub owner_name: Vec<u8>,
+    pub pet_type: u8,
+    pub power: i16,
+    pub spell_id: u16,
+    pub order: PetOrder,
+    pub previous_order: PetOrder,
+    pub taunting: bool,
+    pub held: bool,
+    pub gheld: bool,
+    pub nocast: bool,
+    pub focused: bool,
+    pub stop: bool,
+    pub regroup: bool,
+    pub feigned: bool,
+    /// m_PetTargetLockID
+    pub target_lock: u16,
+}
+
+impl PetState {
+    pub fn new(owner: u16, owner_name: Vec<u8>, pet_type: u8, spell_id: u16, power: i16) -> Self {
+        PetState {
+            owner,
+            owner_name,
+            pet_type,
+            power,
+            spell_id,
+            order: PetOrder::Follow,
+            previous_order: PetOrder::Follow,
+            // Pet::Pet: "All pets start at false on newer clients"
+            taunting: false,
+            held: false,
+            gheld: false,
+            nocast: false,
+            focused: false,
+            stop: false,
+            regroup: false,
+            feigned: false,
+            target_lock: 0,
+        }
+    }
+
+    /// Mob::SetPetOrder
+    pub fn set_order(&mut self, order: PetOrder) {
+        if matches!(order, PetOrder::Sit | PetOrder::Feign)
+            && matches!(self.order, PetOrder::Follow | PetOrder::Guard)
+        {
+            self.previous_order = self.order;
+        }
+        self.order = order;
+    }
+}
+
+/// What a pet command does to the world; `PetState::command` returns these in the C++ order.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Effect {
+    /// `mypet->SayString(this, Chat::PetResponse, id)`
+    Say(u32, Vec<Vec<u8>>),
+    /// `MessageString(Chat::PetResponse, id)` to the owner
+    Msg(u32),
+    /// `SetPetCommandState(button, state)`
+    Button(u8, u8),
+    /// `mypet->SetAppearance(EmuAppearance)`
+    Appearance(u8),
+    StopNavigation,
+    /// StopNavigation unless the pet has a target ("they twitch if they're chasing something")
+    StopNavigationIfIdle,
+    ClearTarget,
+    WipeHate,
+    SaveGuardSpot,
+    /// `MessageString(PET_REPORT_HP, ratio)` and `ShowBuffs`
+    Report,
+    /// `SetPet(nullptr)`, the line, then `Depop()`
+    GetLost,
+    /// STRING_FEIGNFAILED to everyone within 200
+    FeignFailed,
+}
+
+/// The inputs of the command state machine that are not the pet's own state.
+pub struct CmdCtx<'a> {
+    pub feared: bool,
+    /// `aabonuses.PetCommands[command]`
+    pub aa: &'a dyn Fn(u32) -> bool,
+    /// `aabonuses.FeignedMinionChance` and the `zone->random.Int(0, 99)` roll for PET_FEIGN
+    pub feign_chance: i32,
+    pub feign_roll: i32,
+}
+
+impl PetState {
+    fn set_taunting(&mut self, on: bool, e: &mut Vec<Effect>) {
+        // NPC::SetTaunting: the client's taunt button follows
+        self.taunting = on;
+        e.push(Effect::Button(button::TAUNT, u8::from(on)));
+    }
+
+    /// The fix-the-GUI part shared by every command that makes the pet stand up
+    fn stand(&mut self, e: &mut Vec<Effect>) {
+        e.push(Effect::Button(button::SIT, 0));
+        e.push(Effect::Appearance(EA_STANDING));
+    }
+
+    fn stop_off(&mut self, e: &mut Vec<Effect>) {
+        if self.stop {
+            self.stop = false;
+            e.push(Effect::Button(button::STOP, 0));
+        }
+    }
+
+    fn regroup_off(&mut self, e: &mut Vec<Effect>) {
+        if self.regroup {
+            self.regroup = false;
+            e.push(Effect::Button(button::REGROUP, 0));
+        }
+    }
+
+    /// The bookkeeping of a legal /pet attack or /pet qattack, once the world checks passed
+    /// (feign off, stop / regroup off, the sit button up, and a sitting or feigning pet stands).
+    pub fn attack_started(&mut self) -> Vec<Effect> {
+        let mut e = vec![];
+        self.feigned = false;
+        self.stop_off(&mut e);
+        self.regroup_off(&mut e);
+        e.push(Effect::Button(button::SIT, 0));
+        if matches!(self.order, PetOrder::Sit | PetOrder::Feign) {
+            self.order = self.previous_order;
+            e.push(Effect::Appearance(EA_STANDING));
+        }
+        e
+    }
+
+    /// Handle_OP_PetCommands for every command that needs nothing from the world but the pet's
+    /// own state (everything but PET_LEADER, PET_ATTACK and PET_QATTACK, whose target checks the
+    /// server does).
+    pub fn command(&mut self, command: u32, cx: &CmdCtx) -> Vec<Effect> {
+        use cmd::*;
+        let mut e = vec![];
+        if self.pet_type == pet_type::TARGET_LOCK && command != HEALTHREPORT && command != GETLOST {
+            return e;
+        }
+        // "just let the command /pet get lost work for familiars"
+        if self.pet_type == pet_type::FAMILIAR && command != GETLOST {
+            return e;
+        }
+        let allowed = self.pet_type != pet_type::ANIMATION || (cx.aa)(command);
+        let aa = (cx.aa)(command);
+        let feared = cx.feared;
+        match command {
+            BACKOFF => {
+                if !feared && allowed {
+                    e.push(Effect::Say(sid::PET_CALMING, vec![]));
+                    e.push(Effect::WipeHate);
+                    e.push(Effect::ClearTarget);
+                    self.stop_off(&mut e);
+                }
+            }
+            HEALTHREPORT => {
+                if allowed {
+                    e.push(Effect::Report);
+                }
+            }
+            GETLOST => {
+                e.push(Effect::Say(sid::PET_GETLOST_STRING, vec![]));
+                e.push(Effect::GetLost);
+            }
+            GUARDHERE => {
+                if !feared && allowed {
+                    self.feigned = false;
+                    e.push(Effect::Button(button::SIT, 0));
+                    e.push(Effect::Appearance(EA_STANDING));
+                    e.push(Effect::Say(sid::PET_GUARDINGLIFE, vec![]));
+                    self.set_order(PetOrder::Guard);
+                    e.push(Effect::SaveGuardSpot);
+                    e.push(Effect::StopNavigationIfIdle);
+                    self.stop_off(&mut e);
+                }
+            }
+            FOLLOWME => {
+                if !feared && allowed {
+                    self.feigned = false;
+                    e.push(Effect::Say(sid::PET_FOLLOWING, vec![]));
+                    self.set_order(PetOrder::Follow);
+                    self.stand(&mut e);
+                    self.stop_off(&mut e);
+                }
+            }
+            TAUNT => {
+                if allowed {
+                    if self.taunting {
+                        e.push(Effect::Msg(sid::PET_NO_TAUNT));
+                        self.set_taunting(false, &mut e);
+                    } else {
+                        e.push(Effect::Msg(sid::PET_DO_TAUNT));
+                        self.set_taunting(true, &mut e);
+                    }
+                }
+            }
+            TAUNT_ON => {
+                if allowed {
+                    e.push(Effect::Msg(sid::PET_DO_TAUNT));
+                    self.set_taunting(true, &mut e);
+                }
+            }
+            TAUNT_OFF => {
+                if allowed {
+                    e.push(Effect::Msg(sid::PET_NO_TAUNT));
+                    self.set_taunting(false, &mut e);
+                }
+            }
+            GUARDME => {
+                if !feared && allowed {
+                    self.feigned = false;
+                    e.push(Effect::Say(sid::PET_GUARDME_STRING, vec![]));
+                    self.set_order(PetOrder::Follow);
+                    self.stand(&mut e);
+                    self.stop_off(&mut e);
+                }
+            }
+            SIT => {
+                if !feared && allowed {
+                    self.feigned = false;
+                    e.push(Effect::Say(sid::PET_SIT_STRING, vec![]));
+                    if self.order == PetOrder::Sit {
+                        self.order = self.previous_order;
+                        e.push(Effect::Appearance(EA_STANDING));
+                    } else {
+                        self.set_order(PetOrder::Sit);
+                        e.push(Effect::Appearance(1));
+                    }
+                }
+            }
+            STANDUP => {
+                if !feared && allowed {
+                    self.feigned = false;
+                    e.push(Effect::Say(sid::PET_SIT_STRING, vec![]));
+                    e.push(Effect::Button(button::SIT, 0));
+                    self.order = self.previous_order;
+                    e.push(Effect::Appearance(EA_STANDING));
+                }
+            }
+            SITDOWN => {
+                if !feared && allowed {
+                    self.feigned = false;
+                    e.push(Effect::Say(sid::PET_SIT_STRING, vec![]));
+                    e.push(Effect::Button(button::SIT, 1));
+                    self.set_order(PetOrder::Sit);
+                    e.push(Effect::Appearance(1));
+                }
+            }
+            HOLD => {
+                if aa {
+                    if self.held {
+                        e.push(Effect::Msg(sid::PET_HOLD_SET_OFF));
+                        self.held = false;
+                    } else {
+                        e.push(Effect::Msg(sid::PET_HOLD_SET_ON));
+                        e.push(Effect::Say(sid::PET_NOW_HOLDING, vec![]));
+                        self.held = true;
+                    }
+                    self.gheld = false;
+                    e.push(Effect::Button(button::GHOLD, 0));
+                }
+            }
+            HOLD_ON => {
+                if aa && !self.held {
+                    e.push(Effect::Msg(sid::PET_HOLD_SET_ON));
+                    e.push(Effect::Say(sid::PET_NOW_HOLDING, vec![]));
+                    self.held = true;
+                    self.gheld = false;
+                    e.push(Effect::Button(button::GHOLD, 0));
+                }
+            }
+            HOLD_OFF => {
+                if aa && self.held {
+                    e.push(Effect::Msg(sid::PET_HOLD_SET_OFF));
+                    self.held = false;
+                }
+            }
+            GHOLD => {
+                if aa {
+                    if self.gheld {
+                        e.push(Effect::Msg(sid::PET_OFF_GHOLD));
+                        self.gheld = false;
+                    } else {
+                        e.push(Effect::Msg(sid::PET_ON_GHOLD));
+                        e.push(Effect::Say(sid::PET_GHOLD_ON_MSG, vec![]));
+                        self.gheld = true;
+                    }
+                    self.held = false;
+                    e.push(Effect::Button(button::HOLD, 0));
+                }
+            }
+            GHOLD_ON => {
+                if aa {
+                    e.push(Effect::Msg(sid::PET_ON_GHOLD));
+                    e.push(Effect::Say(sid::PET_GHOLD_ON_MSG, vec![]));
+                    self.gheld = true;
+                    self.held = false;
+                    e.push(Effect::Button(button::HOLD, 0));
+                }
+            }
+            GHOLD_OFF => {
+                if aa && self.gheld {
+                    e.push(Effect::Msg(sid::PET_OFF_GHOLD));
+                    self.gheld = false;
+                }
+            }
+            SPELLHOLD => {
+                if aa && !feared {
+                    if self.nocast {
+                        e.push(Effect::Msg(sid::PET_CASTING));
+                        e.push(Effect::Msg(sid::PET_SPELLHOLD_SET_OFF));
+                        self.nocast = false;
+                    } else {
+                        e.push(Effect::Msg(sid::PET_NOT_CASTING));
+                        e.push(Effect::Msg(sid::PET_SPELLHOLD_SET_ON));
+                        self.nocast = true;
+                    }
+                }
+            }
+            SPELLHOLD_ON => {
+                if aa && !feared && !self.nocast {
+                    e.push(Effect::Msg(sid::PET_NOT_CASTING));
+                    e.push(Effect::Msg(sid::PET_SPELLHOLD_SET_ON));
+                    self.nocast = true;
+                }
+            }
+            SPELLHOLD_OFF => {
+                if aa && !feared && self.nocast {
+                    e.push(Effect::Msg(sid::PET_CASTING));
+                    e.push(Effect::Msg(sid::PET_SPELLHOLD_SET_OFF));
+                    self.nocast = false;
+                }
+            }
+            FOCUS => {
+                if aa && !feared {
+                    if self.focused {
+                        e.push(Effect::Msg(sid::PET_NOT_FOCUSING));
+                        e.push(Effect::Msg(sid::PET_FOCUS_SET_OFF));
+                        self.focused = false;
+                    } else {
+                        e.push(Effect::Msg(sid::PET_NOW_FOCUSING));
+                        e.push(Effect::Msg(sid::PET_FOCUS_SET_ON));
+                        self.focused = true;
+                    }
+                }
+            }
+            FOCUS_ON => {
+                if aa && !feared && !self.focused {
+                    e.push(Effect::Msg(sid::PET_NOW_FOCUSING));
+                    e.push(Effect::Msg(sid::PET_FOCUS_SET_ON));
+                    self.focused = true;
+                }
+            }
+            FOCUS_OFF => {
+                if aa && !feared && self.focused {
+                    e.push(Effect::Msg(sid::PET_NOT_FOCUSING));
+                    e.push(Effect::Msg(sid::PET_FOCUS_SET_OFF));
+                    self.focused = false;
+                }
+            }
+            FEIGN => {
+                if aa && !feared {
+                    if cx.feign_roll > cx.feign_chance {
+                        self.feigned = false;
+                        e.push(Effect::FeignFailed);
+                    } else {
+                        e.push(Effect::WipeHate);
+                        self.set_order(PetOrder::Feign);
+                        e.push(Effect::StopNavigation);
+                        e.push(Effect::Appearance(3));
+                        self.feigned = true;
+                        e.push(Effect::ClearTarget);
+                    }
+                }
+            }
+            STOP => {
+                if !feared && allowed {
+                    if self.stop {
+                        self.stop = false;
+                    } else {
+                        self.stop = true;
+                        e.push(Effect::StopNavigation);
+                        e.push(Effect::ClearTarget);
+                        self.regroup_off(&mut e);
+                    }
+                    e.push(Effect::Say(sid::PET_GETLOST_STRING, vec![]));
+                }
+            }
+            STOP_ON => {
+                if !feared && allowed {
+                    self.stop = true;
+                    e.push(Effect::StopNavigation);
+                    e.push(Effect::ClearTarget);
+                    e.push(Effect::Say(sid::PET_GETLOST_STRING, vec![]));
+                    self.regroup_off(&mut e);
+                }
+            }
+            STOP_OFF => {
+                if !feared && allowed {
+                    self.stop = false;
+                    e.push(Effect::Say(sid::PET_GETLOST_STRING, vec![]));
+                }
+            }
+            REGROUP => {
+                if !feared && aa {
+                    if self.regroup {
+                        self.regroup = false;
+                        e.push(Effect::Say(sid::PET_OFF_REGROUPING, vec![]));
+                    } else {
+                        self.regroup = true;
+                        e.push(Effect::ClearTarget);
+                        e.push(Effect::Say(sid::PET_ON_REGROUPING, vec![]));
+                        self.stop_off(&mut e);
+                    }
+                }
+            }
+            REGROUP_ON => {
+                if !feared && aa {
+                    self.regroup = true;
+                    e.push(Effect::ClearTarget);
+                    e.push(Effect::Say(sid::PET_ON_REGROUPING, vec![]));
+                    self.stop_off(&mut e);
+                }
+            }
+            REGROUP_OFF if !feared && aa => {
+                self.regroup = false;
+                e.push(Effect::Say(sid::PET_OFF_REGROUPING, vec![]));
+            }
+            _ => {}
+        }
+        e
+    }
+}
+
+/// GetRandPetName (zone/pets.cpp): "Gabtik"-style names from four syllable tables.
+pub fn rand_pet_name(rng: &mut dyn ZoneRandom) -> String {
+    const PART1: [&str; 7] = ["G", "J", "K", "L", "V", "X", "Z"];
+    const PART2: [Option<&str>; 9] = [
+        None,
+        Some("ab"),
+        Some("ar"),
+        Some("as"),
+        Some("eb"),
+        Some("en"),
+        Some("ib"),
+        Some("ob"),
+        Some("on"),
+    ];
+    const PART3: [Option<&str>; 5] = [None, Some("an"), Some("ar"), Some("ek"), Some("ob")];
+    const PART4: [&str; 4] = ["er", "ab", "n", "tik"];
+    let i1 = rng.int(0, PART1.len() as i32 - 1) as usize;
+    let i2 = rng.int(0, PART2.len() as i32 - 1) as usize;
+    let i3 = rng.int(0, PART3.len() as i32 - 1) as usize;
+    let mut i4 = rng.int(0, PART4.len() as i32 - 1) as usize;
+    // if both of these are empty, we would get an illegally short name
+    if i2 == 0 && i3 == 0 {
+        i4 = PART4.len() - 1;
+    }
+    // "ektik" isn't allowed either
+    if i3 == 3 && i4 == 3 {
+        i4 = rng.int(0, PART4.len() as i32 - 2) as usize;
+    }
+    // "Laser" isn't allowed either
+    if i1 == 3 && i2 == 3 && i3 == 0 && i4 == 0 {
+        i4 = rng.int(1, PART4.len() as i32 - 2) as usize;
+    }
+    let mut s = String::from(PART1[i1]);
+    s.push_str(PART2[i2].unwrap_or(""));
+    s.push_str(PART3[i3].unwrap_or(""));
+    s.push_str(PART4[i4]);
+    s
+}
+
+/// The pet name MakePoweredPet builds (without MakeNameUnique, which AddNPC does) for a pet that
+/// was not given a name. `owner` is the owner's name; `db_name` the NPC type's own name.
+/// Naming 0 `s pet, 1 `s familiar, 2 `s Warder, 3 random (client owners), 4 the DB name,
+/// 5 `s ward (client owners); anything else (and 3 / 5 for non-clients) `s pet.
+pub fn pet_name(
+    naming: i8,
+    owner: &[u8],
+    owner_is_client: bool,
+    db_name: &[u8],
+    rng: &mut dyn ZoneRandom,
+) -> Vec<u8> {
+    let clean = remove_numbers(owner);
+    let with = |base: &[u8], keep: usize, suffix: &[u8]| {
+        let mut v: Vec<u8> = base.iter().take(keep).copied().collect();
+        v.extend_from_slice(suffix);
+        v
+    };
+    match naming {
+        0 => with(&clean, 25, b"`s_pet"),
+        1 => with(owner, 19, b"`s_familiar"),
+        2 => with(owner, 21, b"`s_Warder"),
+        4 => db_name.to_vec(),
+        3 if owner_is_client => rand_pet_name(rng).into_bytes(),
+        5 if owner_is_client => with(owner, 24, b"`s_ward"),
+        _ => with(&clean, 25, b"`s_pet"),
+    }
+}
+
+/// Pet::Pet's "- (base) pet power" stat scaling for a pets row with petpower -1 (stat
+/// scaling): returns the scaled (max_hp, ac, level, min_dmg, max_dmg, size).
+#[allow(clippy::too_many_arguments)]
+pub fn scale_pet_stats(
+    act_power: i16,
+    level_cap: f32,
+    max_hp: i64,
+    ac: i32,
+    level: u8,
+    min_dmg: u32,
+    max_dmg: u32,
+    size: f32,
+) -> (i64, i32, u8, u32, u32, f32) {
+    let scale = f32::from(act_power) / 100.0;
+    if scale <= 0.0 {
+        return (max_hp, ac, level, min_dmg, max_dmg, size);
+    }
+    let hp = (max_hp as f32 * (1.0 + scale)) as i64;
+    let ac = (ac as f32 * (1.0 + scale)) as i32;
+    let gain = 1 + i32::from(act_power) / 25;
+    let add = if gain as f32 > f32::from(level) + level_cap {
+        level_cap
+    } else {
+        gain as f32
+    };
+    let level = (f32::from(level) + add) as u8;
+    let min_dmg = (min_dmg as f32 * (1.0 + scale / 2.0)) as u32;
+    let max_dmg = (max_dmg as f32 * (1.0 + scale / 2.0)) as u32;
+    let grown = size * (1.0 + scale / 2.0);
+    let size = if grown > size * 3.0 {
+        size * 3.0
+    } else {
+        grown
+    };
+    (hp, ac, level, min_dmg, max_dmg, size)
+}
+
+/// The slots a pet wears and carries in character_pet_inventory (invslot EQUIPMENT_BEGIN..=END).
+const EQUIPMENT_COUNT: usize = 23;
+
+/// `LootdropEntriesRepository::NewNpcEntity()` as the pet code uses it: worn, one charge.
+fn pet_loot_entry() -> LootdropEntries {
+    LootdropEntries {
+        equip_item: 1,
+        item_charges: 1,
+        ..Default::default()
+    }
+}
+
+/// A Client's pet rows (PetInfo): what Save writes and the zone-in reads.
+#[derive(Default, Clone, Debug)]
+pub struct SavedPet {
+    pub name: String,
+    pub power: i16,
+    pub spell_id: u16,
+    pub hp: i64,
+    pub mana: i64,
+    pub size: f32,
+    pub taunting: bool,
+    /// (slot, spell id, caster level, ticsremaining, counters, instrument mod)
+    pub buffs: Vec<(u16, u16, u8, i32, i32, u8)>,
+    /// (slot, item id)
+    pub items: Vec<(u8, u32)>,
+}
+
+fn nearest(a: [f32; 4], b: [f32; 4]) -> f32 {
+    let [dx, dy, dz] = std::array::from_fn(|i| a[i] - b[i]);
+    dx * dx + dy * dy + dz * dz
+}
+
+impl Server {
+    /// Mob::GetPet for a client: the live pet NPC whose owner it is.
+    pub(crate) fn pet_of(&self, owner: u16) -> Option<u16> {
+        self.npcs
+            .npcs
+            .iter()
+            .find(|(_, n)| !n.p_depop && n.pet.as_ref().is_some_and(|p| p.owner == owner))
+            .map(|(&id, _)| id)
+    }
+
+    /// Mob::GetUltimateOwner for the damage and kill credit: a pet's owning client, else `id`.
+    pub(crate) fn ultimate_owner(&self, id: u16) -> u16 {
+        self.npcs
+            .npcs
+            .get(&id)
+            .and_then(|n| n.pet.as_ref())
+            .map(|p| p.owner)
+            .filter(|o| self.entity.clients.contains_key(o))
+            .unwrap_or(id)
+    }
+
+    fn clean_name(&self, id: u16) -> Vec<u8> {
+        if let Some(c) = self.entity.clients.get(&id) {
+            remove_numbers(&c.name)
+        } else if let Some(n) = self.npcs.npcs.get(&id) {
+            remove_numbers(&n.name)
+        } else {
+            vec![]
+        }
+    }
+
+    /// Mob::SayString(Client *to, type, string_id, args...): the pet "says" a eqstr to its owner.
+    pub(crate) fn pet_say_to(&mut self, pet: u16, to: u16, typ: u32, id: u32, args: &[Vec<u8>]) {
+        let name = self.clean_name(pet);
+        let mut a: Vec<&[u8]> = vec![&name];
+        let id_str = id.to_string().into_bytes();
+        a.push(&id_str);
+        a.extend(args.iter().map(Vec::as_slice));
+        if let Some(c) = self.entity.clients.get_mut(&to) {
+            c.message_string_args(typ, sid::GENERIC_STRINGID_SAY, &a);
+        }
+    }
+
+    /// Mob::SayString(string_id, ...): MessageCloseString(this, false, 200, 10, ...)
+    pub(crate) fn pet_say_close(&mut self, pet: u16, id: u32, args: &[Vec<u8>]) {
+        let Some(at) = self.combat_body(pet).map(|b| b.pos) else {
+            return;
+        };
+        let name = self.clean_name(pet);
+        let id_str = id.to_string().into_bytes();
+        let mut a: Vec<&[u8]> = vec![&name, &id_str];
+        a.extend(args.iter().map(Vec::as_slice));
+        for c in self.entity.clients.values_mut() {
+            if nearest(c.position, at) < 200.0 * 200.0 {
+                c.message_string_args(NPC_QUEST_SAY, sid::GENERIC_STRINGID_SAY, &a);
+            }
+        }
+    }
+
+    /// Client::SetPetCommandState: OP_PetCommandState { button_id, state }
+    pub(crate) fn pet_button(&mut self, owner: u16, button: u8, state: u8) {
+        if let Some(c) = self.entity.clients.get_mut(&owner) {
+            let mut b = u32::from(button).to_le_bytes().to_vec();
+            b.extend(u32::from(state).to_le_bytes());
+            c.queue_connected(OP_PetCommandState, b);
+        }
+    }
+
+    /// The buttons a freshly summoned pet resets (SE_SummonPet, UF and later clients).
+    fn pet_reset_buttons(&mut self, owner: u16) {
+        for (b, s) in [
+            (button::SIT, 0),
+            (button::STOP, 0),
+            (button::REGROUP, 0),
+            (button::FOLLOW, 1),
+            (button::GUARD, 0),
+            (button::HOLD, 0),
+            (button::GHOLD, 0),
+            (button::FOCUS, 0),
+            (button::SPELLHOLD, 0),
+        ] {
+            self.pet_button(owner, b, s);
+        }
+    }
+
+    /// Mob::SendPetBuffsToClient: OP_PetBuffWindow to the owner.
+    pub(crate) fn send_pet_buffs(&mut self, pet: u16) {
+        let Some(n) = self.npcs.npcs.get(&pet) else {
+            return;
+        };
+        let Some(owner) = n.pet.as_ref().map(|p| p.owner) else {
+            return;
+        };
+        let mut pbs: PetBuff_Struct = eq_rof2::pod::zeroed();
+        pbs.petid = u32::from(pet);
+        let mut ids = [0u32; 30];
+        let mut tics = [0i32; 30];
+        let mut count = 0u32;
+        for (i, b) in n.buffs.slots.iter().take(30).enumerate() {
+            if let Some(b) = b {
+                ids[i] = u32::from(b.row.spell_id);
+                tics[i] = b.row.ticsremaining;
+                count += 1;
+            }
+        }
+        pbs.spellid = ids;
+        pbs.ticsremaining = tics;
+        pbs.buffcount = count;
+        if let Some(c) = self.entity.clients.get_mut(&owner) {
+            c.queue_connected(OP_PetBuffWindow, eq_rof2::pod::bytes(&pbs).to_vec());
+        }
+    }
+
+    /// CompleteConnect: the owner of a restored pet gets its buff window.
+    pub(crate) fn send_pet_buff_window_to(&mut self, owner: u16) {
+        if let Some(pet) = self.pet_of(owner) {
+            self.send_pet_buffs(pet);
+        }
+    }
+
+    /// The pets-table row for `pet_type`: ZoneDatabase::GetPoweredPetEntry.
+    async fn powered_pet_entry(&self, pet_type: &str, power: i16) -> Option<Pets> {
+        let mut conn = self.db.conn().await.ok()?;
+        crate::db::ok(
+            self.db
+                .repo::<Pets>()
+                .get_powered_pet_entry(&mut conn, pet_type, power)
+                .await,
+            "GetPoweredPetEntry",
+        )
+    }
+
+    /// ZoneDatabase::GetBasePetItems: the nested equipment sets (a slot keeps the first item).
+    async fn base_pet_items(&self, set: i32) -> Option<[u32; EQUIPMENT_COUNT]> {
+        if set < 0 {
+            return None;
+        }
+        let mut items = [0u32; EQUIPMENT_COUNT];
+        let (mut cur, mut depth) = (set, 0);
+        while cur >= 0 && depth < 5 {
+            let sets = self
+                .db
+                .raw_ok(&format!(
+                    "SELECT nested_set FROM {} WHERE set_id = '{cur}'",
+                    self.db.t("pets_equipmentset")
+                ))
+                .await?;
+            if sets.len() != 1 {
+                crate::log!(
+                    Error,
+                    "Error in GetBasePetItems equipment set [{cur}] does not exist"
+                );
+                return None;
+            }
+            let next = crate::strings::to_int(&crate::db::cell(&sets[0], 0).unwrap_or_default());
+            if let Some(rows) = self
+                .db
+                .raw_ok(&format!(
+                    "SELECT slot, item_id FROM {} WHERE set_id='{cur}'",
+                    self.db.t("pets_equipmentset_entries")
+                ))
+                .await
+            {
+                for r in rows {
+                    let slot = crate::strings::to_int(&crate::db::cell(&r, 0).unwrap_or_default());
+                    let item =
+                        crate::strings::to_int(&crate::db::cell(&r, 1).unwrap_or_default()) as u32;
+                    if (0..EQUIPMENT_COUNT as i32).contains(&slot) && items[slot as usize] == 0 {
+                        items[slot as usize] = item;
+                    }
+                }
+            }
+            cur = next;
+            depth += 1;
+        }
+        Some(items)
+    }
+
+    /// Mob::MakePoweredPet for a client owner (`petpower` -1 = the equipped pet focus, which this
+    /// port does not compute: 0). Returns the pet's entity id.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn make_powered_pet(
+        &mut self,
+        owner: u16,
+        spell_id: u16,
+        pettype: &str,
+        petpower: i16,
+        petname: Option<&[u8]>,
+        in_size: f32,
+    ) -> Option<u16> {
+        if self.pet_of(owner).is_some() {
+            return None;
+        }
+        let owner_name = self.entity.clients.get(&owner)?.name.clone();
+        // focus pet power (focusPetPower) is not ported: -1 reads as no power
+        let act_power: i16 = if petpower > 0 { petpower } else { 0 };
+        let Some(mut record) = self.powered_pet_entry(pettype, act_power).await else {
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message(13, &format!("Unable to find data for pet {pettype}"));
+            }
+            crate::log!(
+                Error,
+                "Unable to find data for pet [{pettype}], check pets table"
+            );
+            return None;
+        };
+        // find the NPC data for the specified NPC type
+        let disable_last = self.rules.b("NPC:DisableLastNames");
+        let mut table = std::mem::take(&mut self.zone.as_mut()?.spawns.npctable);
+        let base = self
+            .db
+            .load_npc_types_data(&mut table, record.npcID as u32, None, disable_last)
+            .await;
+        self.zone.as_mut()?.spawns.npctable = table;
+        let Some(base) = base else {
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message(13, &format!("Unable to load NPC data for pet {pettype}"));
+            }
+            crate::log!(
+                Error,
+                "Unable to load NPC data for pet [{pettype}] (NPC ID [{}]), check pets and npc_types tables",
+                record.npcID
+            );
+            return None;
+        };
+        // we copy the npc_type data because we need to edit it a bit
+        let mut t = (*base).clone();
+        // If pet power is set to -1 in the DB, use stat scaling
+        if record.petpower == -1 {
+            let cap = self.rules.r("Pets:PetPowerLevelCap");
+            let (hp, ac, level, min, max, size) = scale_pet_stats(
+                act_power,
+                cap,
+                t.max_hp,
+                t.combat.ac,
+                t.level,
+                t.combat.min_damage,
+                t.combat.max_damage,
+                t.size,
+            );
+            if act_power > 0 {
+                t.max_hp = hp;
+                t.current_hp = hp;
+                t.combat.ac = ac;
+                t.level = level;
+                t.combat.min_damage = min;
+                t.combat.max_damage = max;
+                t.size = size;
+            }
+            record.petpower = i32::from(act_power);
+        }
+        // (Live AA - Elemental Durability: PetMaxHP bonuses are not ported)
+
+        // Pet naming, the vanity name first
+        let mut name = petname.map(<[u8]>::to_vec);
+        if name.is_none() {
+            let vanity = async {
+                let mut conn = self.db.conn().await.ok()?;
+                let cid = self.entity.clients.get(&owner)?.character_id;
+                let row = self
+                    .db
+                    .repo::<CharacterPetName>()
+                    .get_where(&mut conn, &format!("character_id = {cid}"))
+                    .await
+                    .ok()?;
+                row.into_iter().next().map(|r| r.name)
+            }
+            .await;
+            name = vanity
+                .filter(|n| !n.is_empty())
+                .map(|n| eq_db_repos::latin1_encode(&n));
+        }
+        let pet_name_bytes = if let Some(n) = name {
+            let mut n = n;
+            n.truncate(63);
+            remove_numbers(&n)
+        } else {
+            let rng = self.zone.as_mut()?.spawns.random.as_mut();
+            pet_name(
+                record.petnaming,
+                &owner_name,
+                true,
+                &eq_db_repos::latin1_encode(&t.name),
+                rng,
+            )
+        };
+        t.name = eq_db_repos::latin1_decode(&pet_name_bytes);
+        // Beastlord pets
+        if record.petnaming == 2 {
+            let race = self.entity.clients.get(&owner)?.pp.race;
+            let d = async {
+                let mut conn = self.db.conn().await.ok()?;
+                self.db
+                    .repo::<PetsBeastlordData>()
+                    .get_where(&mut conn, &format!("player_race = {race}"))
+                    .await
+                    .ok()?
+                    .into_iter()
+                    .next()
+            }
+            .await;
+            // an unknown race leaves the PetStruct defaults (all zero, size modifier 0)
+            let d = d.unwrap_or(PetsBeastlordData {
+                player_race: 0,
+                pet_race: 0,
+                texture: 0,
+                helm_texture: 0,
+                gender: 0,
+                size_modifier: 0.0,
+                face: 0,
+            });
+            t.race = d.pet_race as u16;
+            t.texture = d.texture;
+            t.helmtexture = d.helm_texture;
+            t.gender = d.gender;
+            t.luclinface = d.face;
+            t.size *= d.size_modifier;
+        }
+        // monster summoning pet appearance
+        if record.monsterflag != 0 {
+            let zone_short = self
+                .zone
+                .as_ref()
+                .map(|z| z.short_name.clone())
+                .unwrap_or_default();
+            let q = format!(
+                "SELECT npcID FROM ({se} INNER JOIN {s2} ON {s2}.spawngroupID = {se}.spawngroupID) \
+                 INNER JOIN {nt} ON {nt}.id = {se}.npcID \
+                 WHERE {s2}.zone = '{}' AND {nt}.bodytype NOT IN (11, 33, 66, 67) \
+                 AND {nt}.race NOT IN (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 44, \
+                 55, 67, 71, 72, 73, 77, 78, 81, 90, 92, 93, 94, 106, 112, 114, 127, 128, \
+                 130, 139, 141, 183, 236, 237, 238, 239, 254, 266, 329, 330, 378, 379, \
+                 380, 381, 382, 383, 404, 522) ORDER BY RAND() LIMIT 1",
+                zone_short.replace('\'', "''"),
+                se = self.db.t("spawnentry"),
+                s2 = self.db.t("spawn2"),
+                nt = self.db.t("npc_types"),
+            );
+            let rows = self.db.raw_ok(&q).await?;
+            let mut monster = rows
+                .first()
+                .map(|r| crate::strings::to_int(&crate::db::cell(r, 0).unwrap_or_default()))
+                .unwrap_or(0);
+            // since we don't have any monsters, just make it look like an earth pet
+            if monster == 0 {
+                monster = 567;
+            }
+            let mut table = std::mem::take(&mut self.zone.as_mut()?.spawns.npctable);
+            let m = self
+                .db
+                .load_npc_types_data(&mut table, monster as u32, None, disable_last)
+                .await;
+            self.zone.as_mut()?.spawns.npctable = table;
+            if let Some(m) = m {
+                t.race = m.race;
+                t.size = m.size;
+                t.texture = m.texture;
+                t.gender = m.gender;
+                t.luclinface = m.luclinface;
+                t.helmtexture = m.helmtexture;
+                t.herosforgemodel = m.herosforgemodel;
+            } else {
+                crate::log!(
+                    Error,
+                    "Error loading NPC data for monster summoning pet (NPC ID [{monster}])"
+                );
+            }
+        }
+
+        // Pet::Pet: next to the owner (+2, +2), a pet of the record's control type
+        let opos = self.entity.clients.get(&owner)?.position;
+        let pos = [opos[0] + 2.0, opos[1] + 2.0, opos[2], opos[3]];
+        let mut npc = Npc::new(Arc::new(t), 0, pos, None);
+        npc.pet = Some(PetState::new(
+            owner,
+            owner_name.clone(),
+            record.petcontrol as u8,
+            spell_id,
+            record.petpower as i16,
+        ));
+        {
+            let sp = &self.zone.as_ref()?.spawns;
+            movement::send_to(
+                sp.map.as_ref(),
+                sp.water.as_ref(),
+                &self.rules,
+                &mut npc,
+                eq_map::Vec3::new(pos[0], pos[1], pos[2]),
+            );
+        }
+        // NPC::AI_Start: SaveGuardSpot
+        npc.guard_point = npc.position;
+        if npc.guard_point[3] == 0.0 {
+            npc.guard_point[3] = 0.0001;
+        }
+        if self.rules.b("Pets:ClientPetsUseOwnerNameInLastName") {
+            let mut last = owner_name.clone();
+            last.extend_from_slice(b"'s Pet");
+            if last.len() < 32 {
+                npc.lastname = last;
+            }
+        }
+        // the base items: always loaded
+        if let Some(items) = self.base_pet_items(record.equipmentset).await {
+            let entry = pet_loot_entry();
+            for id in items.into_iter().filter(|&i| i != 0) {
+                if let Some(item) = self.items.source.get_item(id) {
+                    crate::loot::add_loot_drop(&mut npc, &item, &entry);
+                }
+            }
+        }
+        // finally, override size if one was provided
+        if in_size > 0.0 {
+            npc.size = in_size;
+        }
+        let pet_type_now = npc.pet.as_ref().map_or(0, |p| p.pet_type);
+        let id = self.add_npc(npc);
+        self.flush_spawn_now();
+        // We need to handle PetType 5 (the owner's target is the only thing the pet fights)
+        if pet_type_now == pet_type::TARGET_LOCK {
+            let target = self
+                .entity
+                .clients
+                .get(&owner)
+                .and_then(|c| c.combat.target);
+            let target_type = self.spells.get(spell_id).map(|s| s.formula.target_type);
+            let mut activate = false;
+            if let Some(t) = target.filter(|&t| t != owner)
+                && let (Some(tb), true) = (
+                    self.combat_body(t),
+                    self.npcs.npcs.contains_key(&t) || self.entity.clients.contains_key(&t),
+                )
+            {
+                activate = if target_type == Some(6) {
+                    // ST_Self: "Live distance on targetlock pets that self cast"
+                    nearest(tb.pos, opos) <= 200.0 * 200.0
+                } else {
+                    true
+                };
+                if activate && let Some(p) = self.npcs.npcs.get_mut(&id) {
+                    p.combat.hate.add(t, 1, 0);
+                    p.combat.target = Some(t);
+                    if let Some(ps) = p.pet.as_mut() {
+                        ps.target_lock = t;
+                    }
+                }
+            }
+            if !activate {
+                // SPELL_UNSUMMON_SELF: the pet kills itself
+                self.remove_npc(id);
+                return None;
+            }
+        }
+        self.send_pet_buffs(id);
+        Some(id)
+    }
+
+    /// AddNPC(npc, true, dont_queue = true): the spawn packet goes out now, not after 50 ms.
+    fn flush_spawn_now(&mut self) {
+        if self.npcs.ts_first_spawn.is_some() {
+            self.npcs.ts_first_spawn = Some(crate::timer::current_time().wrapping_sub(100));
+            self.check_spawn_queue();
+        }
+    }
+
+    /// SE_SummonPet / SE_Familiar / SE_SummonBSTPet: `MakePet(spell_id, spell.teleport_zone)`
+    pub(crate) async fn summon_pet_effect(
+        &mut self,
+        owner: u16,
+        spell: &crate::spell_data::SpellData,
+    ) {
+        if !self.entity.clients.contains_key(&owner) {
+            // NPC owners are not ported
+            return;
+        }
+        if self.pet_of(owner).is_some() {
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message_string(chat_shout(), sid::ONLY_ONE_PET);
+            }
+            return;
+        }
+        if self
+            .make_powered_pet(owner, spell.id, &spell.teleport_zone, -1, None, 0.0)
+            .await
+            .is_some()
+        {
+            self.pet_reset_buttons(owner);
+        }
+    }
+
+    /// Handle_OP_PetCommands
+    pub(crate) async fn handle_pet_commands(&mut self, id: u16, d: &[u8]) {
+        // the decoder turned the RoF2 struct into the 8-byte emu struct
+        let Some(p) = eq_rof2::pod::read::<eq_rof2::structs::emu::PetCommand_Struct>(d)
+            .ok()
+            .filter(|_| d.len() == size_of::<eq_rof2::structs::emu::PetCommand_Struct>())
+        else {
+            crate::log!(
+                Error,
+                "Wrong size: OP_PetCommands, size=[{}], expected [{}]",
+                d.len(),
+                size_of::<eq_rof2::structs::emu::PetCommand_Struct>()
+            );
+            return;
+        };
+        let (command, target) = (p.command, p.target as u16);
+        let pet = self.pet_of(id);
+        if pet.is_none() || command == cmd::LEADER {
+            if command == cmd::LEADER {
+                // we either send the ID of an NPC we're interested in or no ID for our own pet
+                let target_owner = self
+                    .npcs
+                    .npcs
+                    .get(&target)
+                    .map(|n| n.pet.as_ref().map(|p| p.owner));
+                if let Some(owner) = target_owner {
+                    match owner.filter(|o| self.entity.clients.contains_key(o)) {
+                        Some(o) => {
+                            let nm = self.clean_name(o);
+                            self.pet_say_close(target, sid::PET_LEADERIS, &[nm]);
+                        }
+                        None => self.pet_say_close(target, sid::I_FOLLOW_NOONE, &[]),
+                    }
+                } else if self.entity.clients.contains_key(&target) {
+                    self.pet_say_close(target, sid::I_FOLLOW_NOONE, &[]);
+                } else if let Some(pet) = pet {
+                    let nm = self.entity.clients.get(&id).map(|c| c.name.clone());
+                    self.pet_say_close(pet, sid::PET_LEADERIS, &[nm.unwrap_or_default()]);
+                }
+            }
+            return;
+        }
+        let pet = pet.unwrap();
+        let Some(state) = self.npcs.npcs.get(&pet).and_then(|n| n.pet.clone()) else {
+            return;
+        };
+        if state.pet_type == pet_type::TARGET_LOCK
+            && command != cmd::HEALTHREPORT
+            && command != cmd::GETLOST
+        {
+            return;
+        }
+        if state.pet_type == pet_type::FAMILIAR && command != cmd::GETLOST {
+            return;
+        }
+        if command == cmd::ATTACK || command == cmd::QATTACK {
+            self.pet_attack_command(id, pet, command, target).await;
+            return;
+        }
+        let feign_roll = self.zone.as_mut().map_or(0, |z| z.spawns.random.int(0, 99));
+        let aa = |c: u32| self.aa_pet_command(id, c);
+        let cx = CmdCtx {
+            feared: false,
+            aa: &aa,
+            feign_chance: 0,
+            feign_roll,
+        };
+        let mut st = state;
+        let effects = st.command(command, &cx);
+        if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+            n.pet = Some(st);
+        }
+        self.run_pet_effects(id, pet, effects);
+    }
+
+    /// `aabonuses.PetCommands[command]`: AA bonuses are not computed in this port, so the AA-only
+    /// pet commands (hold, ghold, spellhold, focus, feign, regroup) never apply.
+    fn aa_pet_command(&self, _owner: u16, _command: u32) -> bool {
+        false
+    }
+
+    /// Apply a command's effects to the world.
+    pub(crate) fn run_pet_effects(&mut self, owner: u16, pet: u16, effects: Vec<Effect>) {
+        for e in effects {
+            match e {
+                Effect::Say(id, args) => self.pet_say_to(pet, owner, PET_RESPONSE, id, &args),
+                Effect::Msg(id) => {
+                    if let Some(c) = self.entity.clients.get_mut(&owner) {
+                        c.message_string(PET_RESPONSE, id);
+                    }
+                }
+                Effect::Button(b, s) => self.pet_button(owner, b, s),
+                Effect::Appearance(a) => self.set_pet_appearance(pet, a),
+                Effect::StopNavigation => {
+                    if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+                        movement::stop_navigation(n);
+                    }
+                }
+                Effect::StopNavigationIfIdle => {
+                    if let Some(n) = self.npcs.npcs.get_mut(&pet)
+                        && n.combat.target.is_none()
+                    {
+                        movement::stop_navigation(n);
+                    }
+                }
+                Effect::ClearTarget => {
+                    if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+                        n.combat.target = None;
+                    }
+                }
+                Effect::WipeHate => {
+                    if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+                        n.combat.hate = Default::default();
+                        n.combat.target = None;
+                    }
+                }
+                Effect::SaveGuardSpot => {
+                    if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+                        n.guard_point = n.position;
+                        if n.guard_point[3] == 0.0 {
+                            n.guard_point[3] = 0.0001;
+                        }
+                    }
+                }
+                Effect::Report => {
+                    let ratio = self.npcs.npcs.get(&pet).map_or(0, |n| n.hp_ratio());
+                    if let Some(c) = self.entity.clients.get_mut(&owner) {
+                        c.message_string_args(
+                            PET_RESPONSE,
+                            sid::PET_REPORT_HP,
+                            &[ratio.to_string().as_bytes()],
+                        );
+                    }
+                    // ShowBuffs: the pet buff window
+                    self.send_pet_buffs(pet);
+                }
+                Effect::GetLost => {
+                    if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+                        n.p_depop = true;
+                        // SetPet(nullptr): the owner link is gone
+                        n.pet = None;
+                    }
+                }
+                Effect::FeignFailed => {
+                    let name = self.clean_name(pet);
+                    self.pet_say_close_plain(pet, sid::STRING_FEIGNFAILED, &name);
+                }
+            }
+        }
+    }
+
+    /// MessageCloseString(this, false, 200, 10, id, name)
+    fn pet_say_close_plain(&mut self, pet: u16, id: u32, name: &[u8]) {
+        let Some(at) = self.combat_body(pet).map(|b| b.pos) else {
+            return;
+        };
+        for c in self.entity.clients.values_mut() {
+            if nearest(c.position, at) < 200.0 * 200.0 {
+                c.message_string_args(10, id, &[name]);
+            }
+        }
+    }
+
+    /// Mob::SetAppearance for a pet: the animation to everyone when it changes.
+    fn set_pet_appearance(&mut self, pet: u16, a: u8) {
+        let Some(n) = self.npcs.npcs.get_mut(&pet) else {
+            return;
+        };
+        if n.appearance == a {
+            return;
+        }
+        n.appearance = a;
+        self.npc_appearance_packet(pet, a, false);
+    }
+
+    /// PET_ATTACK and PET_QATTACK
+    async fn pet_attack_command(&mut self, owner: u16, pet: u16, command: u32, target_id: u16) {
+        // PET_QATTACK attacks the owner's own target
+        let target = if command == cmd::QATTACK {
+            match self
+                .entity
+                .clients
+                .get(&owner)
+                .and_then(|c| c.combat.target)
+            {
+                Some(t) => t,
+                None => return,
+            }
+        } else {
+            target_id
+        };
+        let Some(tbody) = self.combat_body(target) else {
+            return;
+        };
+        let Some(pbody) = self.combat_body(pet) else {
+            return;
+        };
+        if self.rules.b("Pets:PetsRequireLoS") && !self.melee_los(pbody, tbody) {
+            self.pet_say_to(pet, owner, NPC_QUEST_SAY, sid::NOT_LEGAL_TARGET, &[]);
+            return;
+        }
+        // IsAttackAllowed (simplified): a living NPC that is not the owner, not a pet of the
+        // owner and not another client's pet (no PVP pets here), not a corpse
+        let legal = target != owner
+            && target != pet
+            && self.npcs.npcs.get(&target).is_some_and(|n| {
+                !n.p_depop
+                    && n.current_hp > 0
+                    && n.pet.as_ref().is_none_or(|p| p.owner != owner)
+                    && n.targetable
+            });
+        if !legal {
+            self.pet_say_to(pet, owner, NPC_QUEST_SAY, sid::NOT_LEGAL_TARGET, &[]);
+            return;
+        }
+        let ptype = self
+            .npcs
+            .npcs
+            .get(&pet)
+            .and_then(|n| n.pet.as_ref())
+            .map_or(0, |p| p.pet_type);
+        if command == cmd::ATTACK {
+            // Aggro:PetAttackRange (squared distance, takes Z into account)
+            if nearest(pbody.pos, tbody.pos) >= self.rules.r("Aggro:PetAttackRange") {
+                return;
+            }
+        }
+        let range = self.rules.r("Pets:AttackCommandRange");
+        let close = if command == cmd::ATTACK {
+            nearest(pbody.pos, tbody.pos)
+        } else {
+            // DistanceSquaredNoZ
+            let (dx, dy) = (pbody.pos[0] - tbody.pos[0], pbody.pos[1] - tbody.pos[1]);
+            dx * dx + dy * dy
+        } <= range * range;
+        if ptype == pet_type::ANIMATION && !self.aa_pet_command(owner, command) {
+            return;
+        }
+        if !close {
+            return;
+        }
+        let Some(mut st) = self.npcs.npcs.get(&pet).and_then(|n| n.pet.clone()) else {
+            return;
+        };
+        let effects = st.attack_started();
+        let initial = i64::from(self.rules.i("Aggro:InitialAggroBonus"));
+        if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+            n.pet = Some(st);
+            // classic acts like qattack
+            let mut hate = 1;
+            if command == cmd::ATTACK && n.is_engaged() {
+                let top = n.combat.hate.target();
+                if let Some(top) = top.filter(|&t| t != target) {
+                    hate += n.combat.hate.hate_of(top) - n.combat.hate.hate_of(target) + 100;
+                }
+            }
+            let on_list = n.combat.hate.contains(target);
+            n.combat
+                .hate
+                .add(target, hate + if on_list { 0 } else { initial }, 0);
+            n.combat.target = n.combat.hate.target();
+            if command == cmd::ATTACK {
+                n.combat.target = Some(target);
+            }
+        }
+        self.run_pet_effects(owner, pet, effects);
+        let (pn, tn) = (self.clean_name(pet), self.clean_name(target));
+        if let Some(c) = self.entity.clients.get_mut(&owner) {
+            c.message_string_args(PET_RESPONSE, sid::PET_ATTACKING, &[&pn, &tn]);
+            if command == cmd::ATTACK {
+                c.combat.target = Some(target);
+            }
+        }
+    }
+
+    /// Mob::Damage's "Sending pet into battle due to attack": the owner was hurt by `attacker`.
+    pub(crate) fn pet_defend_owner(&mut self, owner: u16, attacker: u16) {
+        let Some(pet) = self.pet_of(owner) else {
+            return;
+        };
+        if attacker == pet || attacker == owner {
+            return;
+        }
+        let attacker_ok = self
+            .npcs
+            .npcs
+            .get(&attacker)
+            .is_some_and(|n| !n.p_depop && n.current_hp > 0 && n.pet.is_none());
+        if !attacker_ok {
+            return;
+        }
+        let initial = i64::from(self.rules.i("Aggro:InitialAggroBonus"));
+        let Some(n) = self.npcs.npcs.get_mut(&pet) else {
+            return;
+        };
+        let engaged = n.is_engaged();
+        let Some(st) = n.pet.as_mut() else { return };
+        if st.pet_type == pet_type::FAMILIAR
+            || engaged
+            || st.gheld
+            || st.held
+            // Mob::AddToHateList: stop / regroup pets are not engaged, so they refuse
+            || st.stop
+            || st.regroup
+        {
+            return;
+        }
+        let mut effects = vec![];
+        if st.order == PetOrder::Sit {
+            st.order = st.previous_order;
+        }
+        effects.push(Effect::Button(button::SIT, 0));
+        effects.push(Effect::Appearance(EA_STANDING));
+        n.combat.hate.add(attacker, 1 + initial, 0);
+        n.combat.target = Some(attacker);
+        self.run_pet_effects(owner, pet, effects);
+        let (pn, an) = (self.clean_name(pet), self.clean_name(attacker));
+        if let Some(c) = self.entity.clients.get_mut(&owner) {
+            c.message_string_args(NPC_QUEST_SAY, sid::PET_ATTACKING, &[&pn, &an]);
+        }
+    }
+
+    /// A pet hit `target`: the target also hates the pet's owner (hate 0), as AddToHateList does
+    /// "if other is a pet, add the pet owner".
+    pub(crate) fn pet_owner_joins_hate(&mut self, pet: u16, target: u16) {
+        let owner = self
+            .npcs
+            .npcs
+            .get(&pet)
+            .and_then(|n| n.pet.as_ref())
+            .map(|p| p.owner)
+            .filter(|o| {
+                self.entity
+                    .clients
+                    .get(o)
+                    .is_some_and(|c| !c.combat.dead && c.in_zone())
+            });
+        let (Some(owner), Some(t)) = (owner, self.npcs.npcs.get_mut(&target)) else {
+            return;
+        };
+        if !t.combat.hate.contains(owner) {
+            t.combat.hate.add(owner, 0, 0);
+        }
+    }
+
+    /// Each pass before the NPCs move: a pet whose owner is gone or dead depops (SetOwnerID(0) on
+    /// a non-charmed pet), and a stopped or regrouping pet is not engaged.
+    pub(crate) fn pets_tick(&mut self) {
+        let clients = &self.entity.clients;
+        for n in self.npcs.npcs.values_mut() {
+            let Some(p) = n.pet.as_ref() else { continue };
+            // (a camping owner stays until ~Client has saved the pet: client_destroy)
+            let gone = clients.get(&p.owner).is_none_or(|c| c.combat.dead);
+            if gone && !n.p_depop {
+                n.p_depop = true;
+            }
+            if p.stop || p.regroup || p.feigned {
+                n.combat.target = None;
+            }
+        }
+    }
+
+    /// Mob::AI_Process's idle pet branch: do as we're told (follow, sit, guard, feign).
+    pub(crate) fn pet_idle(
+        ctx: &mut Ctx,
+        n: &mut Npc,
+        owner_pos: Option<[f32; 4]>,
+        appearance: &mut Vec<(u16, u8)>,
+    ) {
+        let Some(p) = n.pet.as_ref() else { return };
+        if p.stop || n.buffs.rooted || !n.ai_movement_timer.check() {
+            return;
+        }
+        match p.order {
+            PetOrder::Follow => {
+                let Some(o) = owner_pos else { return };
+                let dist = nearest(n.position, o);
+                let z_distance = o[2] - n.position[2];
+                if dist >= 400.0 || z_distance > 100.0 {
+                    // Distance: >= 35 (run if far away)
+                    let mode = if dist >= 1225.0 {
+                        Mode::Running
+                    } else {
+                        Mode::Walking
+                    };
+                    movement::navigate_to(ctx, n, o[0], o[1], o[2], mode);
+                } else {
+                    movement::stop_navigation(n);
+                }
+            }
+            PetOrder::Sit => {
+                if n.appearance != 1 {
+                    n.appearance = 1;
+                    appearance.push((n.id, 1));
+                }
+            }
+            PetOrder::Guard => {
+                // NPC::NextGuardPosition
+                let g = n.guard_point;
+                let (dx, dy) = (n.position[0] - g[0], n.position[1] - g[1]);
+                if dx * dx + dy * dy > 25.0 {
+                    movement::navigate_to(ctx, n, g[0], g[1], g[2], Mode::Running);
+                } else {
+                    movement::stop_navigation(n);
+                }
+            }
+            PetOrder::Feign => {
+                if n.appearance != 3 {
+                    n.appearance = 3;
+                    appearance.push((n.id, 3));
+                }
+            }
+        }
+    }
+
+    /// The pet of a dying owner (Client::Death's SetPet(0)) or leaving owner (~Client).
+    pub(crate) fn depop_pet_of(&mut self, owner: u16) {
+        if let Some(pet) = self.pet_of(owner)
+            && let Some(n) = self.npcs.npcs.get_mut(&pet)
+        {
+            n.p_depop = true;
+        }
+    }
+
+    /// A pet dying (NPC::Death for a pet): OP_Death, no corpse, no XP, the owner link is gone with it.
+    pub(crate) fn pet_death(
+        &mut self,
+        target: u16,
+        source: u16,
+        hit: &eq_formulas::combat::DamageHitInfo,
+        spell: Option<u16>,
+    ) {
+        let Some(n) = self.take_npc(target) else {
+            return;
+        };
+        let owner = n.pet.as_ref().map(|p| p.owner);
+        self.entity.queue_clients(
+            None,
+            false,
+            OP_Death,
+            &crate::death::death_packet(target, source, 0, hit, spell),
+        );
+        self.delete_combat_spawn(target, 1);
+        if let Some(o) = owner {
+            // the sit / taunt buttons fall back with the pet gone
+            self.pet_button(o, button::SIT, 0);
+        }
+    }
+
+    // ---- character_pet_info / character_pet_buffs / character_pet_inventory ----
+
+    /// The pet's state for Client::Save (None when there is no saveable pet).
+    pub(crate) fn pet_to_save(&self, owner: u16) -> Option<SavedPet> {
+        let c = self.entity.clients.get(&owner)?;
+        if c.combat.dead {
+            return None;
+        }
+        let pet = self.pet_of(owner)?;
+        let n = self.npcs.npcs.get(&pet)?;
+        let p = n.pet.as_ref().filter(|p| p.spell_id != 0)?;
+        let buffs = n
+            .buffs
+            .slots
+            .iter()
+            .take(self.rules.i("Spells:MaxTotalSlotsPET").clamp(0, 30) as usize)
+            .enumerate()
+            .filter_map(|(i, b)| {
+                b.as_ref().map(|b| {
+                    (
+                        i as u16,
+                        b.row.spell_id,
+                        b.row.caster_level,
+                        b.row.ticsremaining,
+                        b.row.counters as i32,
+                        b.row.instrument_mod as u8,
+                    )
+                })
+            })
+            .collect();
+        let items = n
+            .equipment
+            .iter()
+            .enumerate()
+            .filter_map(|(i, e)| e.as_ref().map(|it| (i as u8, it.ID)))
+            .collect();
+        Some(SavedPet {
+            name: eq_db_repos::latin1_decode(&n.name),
+            power: p.power,
+            spell_id: p.spell_id,
+            hp: n.current_hp,
+            mana: 0,
+            size: n.size,
+            taunting: p.taunting,
+            buffs,
+            items,
+        })
+    }
+
+    /// ZoneDatabase::SavePetInfo for the current pet (PetInfoType::Current = 0). The suspended
+    /// minion rows are left as they are (suspended pets are not ported).
+    pub(crate) async fn save_pet_info(&mut self, owner: u16) {
+        let Some(c) = self.entity.clients.get(&owner) else {
+            return;
+        };
+        let cid = c.character_id;
+        if cid == 0 || !c.data_loaded {
+            return;
+        }
+        let saved = self.pet_to_save(owner);
+        let db = self.db.clone();
+        let r: crate::db::R<()> = async {
+            let mut conn = db.conn().await?;
+            let mut tx = conn
+                .start_transaction(mysql_async::TxOpts::default())
+                .await?;
+            let filter = format!("`char_id` = {cid} AND `pet` = 0");
+            db.repo::<CharacterPetInfo>()
+                .delete_where(&mut tx, &filter)
+                .await?;
+            db.repo::<CharacterPetBuffs>()
+                .delete_where(&mut tx, &filter)
+                .await?;
+            db.repo::<CharacterPetInventory>()
+                .delete_where(&mut tx, &filter)
+                .await?;
+            if let Some(p) = saved {
+                let mut info = db.repo::<CharacterPetInfo>().new_entity();
+                info.char_id = cid as i32;
+                info.pet = 0;
+                info.petname = p.name.clone();
+                info.petpower = i32::from(p.power);
+                info.spell_id = i32::from(p.spell_id);
+                info.hp = p.hp as i32;
+                info.mana = p.mana as i32;
+                info.size = p.size;
+                info.taunting = i8::from(p.taunting);
+                db.repo::<CharacterPetInfo>()
+                    .insert_many(&mut tx, &[info])
+                    .await?;
+                let buffs: Vec<_> = p
+                    .buffs
+                    .iter()
+                    .map(|&(slot, spell, level, tics, counters, imod)| {
+                        let mut b = db.repo::<CharacterPetBuffs>().new_entity();
+                        b.char_id = cid as i32;
+                        b.pet = 0;
+                        b.slot = i32::from(slot);
+                        b.spell_id = i32::from(spell);
+                        b.caster_level = level as i8;
+                        b.ticsremaining = tics;
+                        b.counters = counters;
+                        b.instrument_mod = imod;
+                        b
+                    })
+                    .collect();
+                if !buffs.is_empty() {
+                    db.repo::<CharacterPetBuffs>()
+                        .insert_many(&mut tx, &buffs)
+                        .await?;
+                }
+                let items: Vec<_> = p
+                    .items
+                    .iter()
+                    .map(|&(slot, item)| {
+                        let mut i = db.repo::<CharacterPetInventory>().new_entity();
+                        i.char_id = cid as i32;
+                        i.pet = 0;
+                        i.slot = i32::from(slot);
+                        i.item_id = item as i32;
+                        i
+                    })
+                    .collect();
+                if !items.is_empty() {
+                    db.repo::<CharacterPetInventory>()
+                        .insert_many(&mut tx, &items)
+                        .await?;
+                }
+            }
+            tx.commit().await
+        }
+        .await;
+        if let Err(e) = r
+            && db.pool.is_some()
+        {
+            crate::log!(Error, "SavePetInfo: {e}");
+        }
+    }
+
+    /// ZoneDatabase::LoadPetInfo for the current pet.
+    pub(crate) async fn load_pet_info(&self, cid: u32) -> Option<SavedPet> {
+        let mut conn = self.db.conn().await.ok()?;
+        let filter = format!("`char_id` = {cid} AND `pet` = 0");
+        let info = self
+            .db
+            .repo::<CharacterPetInfo>()
+            .get_where(&mut conn, &filter)
+            .await
+            .ok()?
+            .into_iter()
+            .next()?;
+        let mut p = SavedPet {
+            name: info.petname,
+            power: info.petpower as i16,
+            spell_id: info.spell_id as u16,
+            hp: i64::from(info.hp),
+            mana: i64::from(info.mana),
+            size: info.size,
+            taunting: info.taunting != 0,
+            ..Default::default()
+        };
+        for b in self
+            .db
+            .repo::<CharacterPetBuffs>()
+            .get_where(&mut conn, &filter)
+            .await
+            .ok()?
+        {
+            if (0..30).contains(&b.slot) {
+                p.buffs.push((
+                    b.slot as u16,
+                    b.spell_id as u16,
+                    b.caster_level as u8,
+                    b.ticsremaining,
+                    b.counters,
+                    b.instrument_mod,
+                ));
+            }
+        }
+        for i in self
+            .db
+            .repo::<CharacterPetInventory>()
+            .get_where(&mut conn, &filter)
+            .await
+            .ok()?
+        {
+            if (0..EQUIPMENT_COUNT as i32).contains(&i.slot) {
+                p.items.push((i.slot as u8, i.item_id as u32));
+            }
+        }
+        Some(p)
+    }
+
+    /// Handle_Connect_OP_ZoneEntry's "Load Pet": MakePoweredPet from the saved row, then
+    /// SetPetState (buffs, items), SetHP, and the taunting flag.
+    pub(crate) async fn restore_pet(&mut self, owner: u16) {
+        if !self.rules.b("Character:PetZoneWithOwner") {
+            return;
+        }
+        let Some(cid) = self.entity.clients.get(&owner).map(|c| c.character_id) else {
+            return;
+        };
+        let Some(p) = self.load_pet_info(cid).await else {
+            return;
+        };
+        if p.spell_id <= 1
+            || u32::from(p.spell_id) > self.spells.records
+            || self.pet_of(owner).is_some()
+        {
+            return;
+        }
+        let Some(spell) = self.spells.get(p.spell_id).cloned() else {
+            return;
+        };
+        let name = eq_db_repos::latin1_encode(&p.name);
+        let Some(pet) = self
+            .make_powered_pet(
+                owner,
+                p.spell_id,
+                &spell.teleport_zone,
+                p.power,
+                Some(&name),
+                p.size,
+            )
+            .await
+        else {
+            return;
+        };
+        self.set_pet_state(pet, &p);
+        self.recalculate_buffs(pet);
+        if let Some(n) = self.npcs.npcs.get_mut(&pet) {
+            n.current_hp = p.hp.clamp(0, n.max_hp);
+            if let Some(st) = n.pet.as_mut() {
+                st.taunting = p.taunting;
+            }
+        }
+        self.pet_reset_buttons(owner);
+    }
+
+    /// NPC::SetPetState: the saved buffs (no duplicates, valid spells, charm / rune / illusion /
+    /// negate dropped) and the saved equipment (no-drop items only when the rule allows).
+    fn set_pet_state(&mut self, pet: u16, p: &SavedPet) {
+        let can_take_no_drop = self.rules.b("Pets:CanTakeNoDrop");
+        let mut buffs: Vec<(u16, Buff)> = vec![];
+        for &(slot, spell, level, tics, counters, imod) in &p.buffs {
+            let Some(sp) = self.spells.get(spell) else {
+                continue;
+            };
+            if tics == 0 || buffs.iter().any(|(_, b)| b.row.spell_id == spell) {
+                continue;
+            }
+            // Charm, Rune, NegateAttacks, Illusion are not restored
+            if sp
+                .formula
+                .effect_id
+                .iter()
+                .any(|e| matches!(e, 22 | 55 | 169 | 58))
+            {
+                continue;
+            }
+            let level = if level == 0 || level > 100 { 1 } else { level };
+            buffs.push((
+                slot,
+                Buff {
+                    row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                        spell_id: spell,
+                        caster_level: level,
+                        ticsremaining: tics,
+                        counters: counters as u32,
+                        instrument_mod: i32::from(imod),
+                        ..Default::default()
+                    },
+                    caster: 0,
+                },
+            ));
+        }
+        let mut worn = vec![];
+        for &(_, item) in &p.items {
+            if let Some(it) = self.items.source.get_item(item)
+                && (it.NoDrop != 0 || can_take_no_drop)
+            {
+                worn.push(it);
+            }
+        }
+        let Some(n) = self.npcs.npcs.get_mut(&pet) else {
+            return;
+        };
+        for (slot, b) in buffs {
+            let slot = usize::from(slot);
+            if n.buffs.slots.len() <= slot {
+                n.buffs.slots.resize_with(slot + 1, || None);
+            }
+            n.buffs.slots[slot] = Some(b);
+        }
+        let entry = pet_loot_entry();
+        for it in worn {
+            crate::loot::add_loot_drop(n, &it, &entry);
+        }
+    }
+
+    /// Everything Client::Save and Client::~Client do for the pet: the rows are written by
+    /// `save_pet_info`; a leaving owner's pet then depops.
+    pub(crate) async fn pet_owner_left(&mut self, owner: u16) {
+        self.depop_pet_of(owner);
+    }
+
+    /// The Body of a pet's target or owner for the movement pass.
+    pub(crate) fn pet_bodies(&self) -> std::collections::HashMap<u16, Body> {
+        let mut m = std::collections::HashMap::new();
+        for n in self.npcs.npcs.values() {
+            if let Some(t) = n.combat.target
+                && !self.entity.clients.contains_key(&t)
+                && let Some(x) = self.npcs.npcs.get(&t)
+            {
+                m.insert(t, Body::from(x));
+            }
+        }
+        m
+    }
+
+    /// The positions of pet owners for the follow branch.
+    pub(crate) fn pet_owner_positions(&self) -> std::collections::HashMap<u16, [f32; 4]> {
+        self.npcs
+            .npcs
+            .values()
+            .filter_map(|n| n.pet.as_ref())
+            .filter_map(|p| {
+                self.entity
+                    .clients
+                    .get(&p.owner)
+                    .map(|c| (p.owner, c.position))
+            })
+            .collect()
+    }
+}
+
+fn chat_shout() -> u32 {
+    crate::worldserver::chat::SHOUT
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::random::Scripted;
+
+    fn state(t: u8) -> PetState {
+        PetState::new(7, b"Owner".to_vec(), t, 1234, 0)
+    }
+
+    fn cx<'a>(aa: &'a dyn Fn(u32) -> bool) -> CmdCtx<'a> {
+        CmdCtx {
+            feared: false,
+            aa,
+            feign_chance: 0,
+            feign_roll: 0,
+        }
+    }
+
+    #[test]
+    fn sit_toggles_and_remembers_the_previous_order() {
+        let none = |_| false;
+        let mut s = state(pet_type::NORMAL);
+        s.set_order(PetOrder::Guard);
+        let e = s.command(cmd::SIT, &cx(&none));
+        assert_eq!(s.order, PetOrder::Sit);
+        assert_eq!(s.previous_order, PetOrder::Guard);
+        assert_eq!(
+            e,
+            vec![
+                Effect::Say(sid::PET_SIT_STRING, vec![]),
+                Effect::Appearance(1)
+            ]
+        );
+        let e = s.command(cmd::SIT, &cx(&none));
+        assert_eq!(s.order, PetOrder::Guard);
+        assert_eq!(e.last(), Some(&Effect::Appearance(EA_STANDING)));
+        // sit twice more: previous order stays the standing one
+        s.command(cmd::SITDOWN, &cx(&none));
+        assert_eq!(s.previous_order, PetOrder::Guard);
+        s.command(cmd::STANDUP, &cx(&none));
+        assert_eq!(s.order, PetOrder::Guard);
+    }
+
+    #[test]
+    fn follow_and_guard_orders() {
+        let none = |_| false;
+        let mut s = state(pet_type::NORMAL);
+        let e = s.command(cmd::GUARDHERE, &cx(&none));
+        assert_eq!(s.order, PetOrder::Guard);
+        assert!(e.contains(&Effect::SaveGuardSpot));
+        assert!(e.contains(&Effect::Say(sid::PET_GUARDINGLIFE, vec![])));
+        let e = s.command(cmd::FOLLOWME, &cx(&none));
+        assert_eq!(s.order, PetOrder::Follow);
+        assert!(e.contains(&Effect::Say(sid::PET_FOLLOWING, vec![])));
+        let e = s.command(cmd::GUARDME, &cx(&none));
+        assert_eq!(s.order, PetOrder::Follow);
+        assert!(e.contains(&Effect::Say(sid::PET_GUARDME_STRING, vec![])));
+    }
+
+    #[test]
+    fn taunt_toggles_and_updates_the_button() {
+        let none = |_| false;
+        let mut s = state(pet_type::NORMAL);
+        assert!(!s.taunting);
+        let e = s.command(cmd::TAUNT, &cx(&none));
+        assert!(s.taunting);
+        assert_eq!(
+            e,
+            vec![
+                Effect::Msg(sid::PET_DO_TAUNT),
+                Effect::Button(button::TAUNT, 1)
+            ]
+        );
+        let e = s.command(cmd::TAUNT, &cx(&none));
+        assert!(!s.taunting);
+        assert_eq!(e[0], Effect::Msg(sid::PET_NO_TAUNT));
+        s.command(cmd::TAUNT_ON, &cx(&none));
+        assert!(s.taunting);
+        s.command(cmd::TAUNT_OFF, &cx(&none));
+        assert!(!s.taunting);
+    }
+
+    #[test]
+    fn backoff_wipes_hate_and_clears_stop() {
+        let none = |_| false;
+        let mut s = state(pet_type::NORMAL);
+        s.stop = true;
+        let e = s.command(cmd::BACKOFF, &cx(&none));
+        assert!(!s.stop);
+        assert_eq!(
+            e,
+            vec![
+                Effect::Say(sid::PET_CALMING, vec![]),
+                Effect::WipeHate,
+                Effect::ClearTarget,
+                Effect::Button(button::STOP, 0)
+            ]
+        );
+    }
+
+    #[test]
+    fn stop_toggles_and_regroup_needs_the_aa() {
+        let none = |_| false;
+        let mut s = state(pet_type::NORMAL);
+        s.regroup = true;
+        s.command(cmd::STOP, &cx(&none));
+        assert!(s.stop && !s.regroup);
+        s.command(cmd::STOP, &cx(&none));
+        assert!(!s.stop);
+        // regroup, hold, spellhold, focus and feign need the AA bonus
+        for c in [
+            cmd::REGROUP,
+            cmd::HOLD,
+            cmd::GHOLD,
+            cmd::SPELLHOLD,
+            cmd::FOCUS,
+            cmd::FEIGN,
+        ] {
+            assert!(s.command(c, &cx(&none)).is_empty());
+        }
+        let all = |_| true;
+        s.command(cmd::HOLD, &cx(&all));
+        assert!(s.held && !s.gheld);
+        s.command(cmd::GHOLD, &cx(&all));
+        assert!(s.gheld && !s.held);
+        s.command(cmd::SPELLHOLD, &cx(&all));
+        assert!(s.nocast);
+        s.command(cmd::FOCUS, &cx(&all));
+        assert!(s.focused);
+        s.command(cmd::REGROUP, &cx(&all));
+        assert!(s.regroup);
+    }
+
+    #[test]
+    fn feign_uses_the_roll_against_the_chance() {
+        let all = |_| true;
+        let mut s = state(pet_type::NORMAL);
+        let mut c = cx(&all);
+        c.feign_chance = 50;
+        c.feign_roll = 60;
+        assert_eq!(s.command(cmd::FEIGN, &c), vec![Effect::FeignFailed]);
+        assert!(!s.feigned);
+        c.feign_roll = 10;
+        let e = s.command(cmd::FEIGN, &c);
+        assert!(s.feigned && s.order == PetOrder::Feign);
+        assert!(e.contains(&Effect::Appearance(3)));
+    }
+
+    #[test]
+    fn familiar_and_target_lock_pets_only_listen_to_a_few_commands() {
+        let none = |_| false;
+        let mut f = state(pet_type::FAMILIAR);
+        assert!(f.command(cmd::SIT, &cx(&none)).is_empty());
+        assert!(f.command(cmd::TAUNT, &cx(&none)).is_empty());
+        assert_eq!(
+            f.command(cmd::GETLOST, &cx(&none)),
+            vec![
+                Effect::Say(sid::PET_GETLOST_STRING, vec![]),
+                Effect::GetLost
+            ]
+        );
+        let mut t = state(pet_type::TARGET_LOCK);
+        assert!(t.command(cmd::FOLLOWME, &cx(&none)).is_empty());
+        assert_eq!(
+            t.command(cmd::HEALTHREPORT, &cx(&none)),
+            vec![Effect::Report]
+        );
+        assert_eq!(t.command(cmd::GETLOST, &cx(&none)).len(), 2);
+        // an animation pet needs the AA for everything but get lost
+        let mut a = state(pet_type::ANIMATION);
+        assert!(a.command(cmd::FOLLOWME, &cx(&none)).is_empty());
+        let all = |_| true;
+        assert!(!a.command(cmd::FOLLOWME, &cx(&all)).is_empty());
+    }
+
+    #[test]
+    fn a_feared_pet_ignores_movement_commands() {
+        let none = |_| false;
+        let mut s = state(pet_type::NORMAL);
+        let mut c = cx(&none);
+        c.feared = true;
+        for cm in [
+            cmd::BACKOFF,
+            cmd::GUARDHERE,
+            cmd::FOLLOWME,
+            cmd::SIT,
+            cmd::STOP,
+        ] {
+            assert!(s.command(cm, &c).is_empty());
+        }
+        // but it still reports health and can be sent away
+        assert!(!s.command(cmd::GETLOST, &c).is_empty());
+    }
+
+    #[test]
+    fn attack_wakes_a_sitting_pet_and_clears_stop_and_regroup() {
+        let mut s = state(pet_type::NORMAL);
+        s.set_order(PetOrder::Guard);
+        s.set_order(PetOrder::Sit);
+        s.stop = true;
+        s.regroup = true;
+        let e = s.attack_started();
+        assert_eq!(s.order, PetOrder::Guard);
+        assert!(!s.stop && !s.regroup);
+        assert_eq!(
+            e,
+            vec![
+                Effect::Button(button::STOP, 0),
+                Effect::Button(button::REGROUP, 0),
+                Effect::Button(button::SIT, 0),
+                Effect::Appearance(EA_STANDING)
+            ]
+        );
+    }
+
+    #[test]
+    fn pet_names_follow_the_naming_column() {
+        let mut rng = Scripted::default();
+        let owner = b"Soandso";
+        assert_eq!(pet_name(0, owner, true, b"db", &mut rng), b"Soandso`s_pet");
+        assert_eq!(
+            pet_name(1, owner, true, b"db", &mut rng),
+            b"Soandso`s_familiar"
+        );
+        assert_eq!(
+            pet_name(2, owner, true, b"db", &mut rng),
+            b"Soandso`s_Warder"
+        );
+        assert_eq!(pet_name(4, owner, true, b"db", &mut rng), b"db");
+        assert_eq!(pet_name(5, owner, true, b"db", &mut rng), b"Soandso`s_ward");
+        // 3 and 5 for a non-client fall back to `s pet
+        assert_eq!(pet_name(3, owner, false, b"db", &mut rng), b"Soandso`s_pet");
+        assert_eq!(pet_name(9, owner, true, b"db", &mut rng), b"Soandso`s_pet");
+        // long names are cut like the C++ char arrays: 25 / 19 / 21 / 24 characters
+        let long = b"Abcdefghijklmnopqrstuvwxyzabcdef";
+        assert_eq!(pet_name(0, long, true, b"", &mut rng).len(), 25 + 6);
+        assert_eq!(pet_name(1, long, true, b"", &mut rng).len(), 19 + 11);
+        assert_eq!(pet_name(2, long, true, b"", &mut rng).len(), 21 + 9);
+        assert_eq!(pet_name(5, long, true, b"", &mut rng).len(), 24 + 7);
+        // the clean name has no digits
+        assert_eq!(pet_name(0, b"Bob123", true, b"", &mut rng), b"Bob`s_pet");
+    }
+
+    #[test]
+    fn random_pet_names_use_the_syllable_tables() {
+        // G + (no part 2) + (no part 3) -> forced "tik"... the all-empty case ends in "tik"
+        let mut rng = Scripted::default();
+        rng.values.extend([0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(rand_pet_name(&mut rng), "Gtik");
+        // J + ab + an + er
+        let mut rng = Scripted::default();
+        rng.values.extend([1.0, 1.0, 1.0, 0.0]);
+        assert_eq!(rand_pet_name(&mut rng), "Jabaner");
+        // "ektik" is redrawn: Z + ob + ek + tik -> the redraw (0..=2) picks "er"
+        let mut rng = Scripted::default();
+        rng.values.extend([6.0, 7.0, 3.0, 3.0, 0.0]);
+        assert_eq!(rand_pet_name(&mut rng), "Zobeker");
+        // "Laser" is redrawn too: L + as + (none) + er -> redraw (1..=2)
+        let mut rng = Scripted::default();
+        rng.values.extend([3.0, 3.0, 0.0, 0.0, 1.0]);
+        assert_eq!(rand_pet_name(&mut rng), "Lasab");
+    }
+
+    #[test]
+    fn stat_scaling_follows_pet_power() {
+        // no power: nothing changes
+        assert_eq!(
+            scale_pet_stats(0, 10.0, 1000, 100, 10, 10, 20, 5.0),
+            (1000, 100, 10, 10, 20, 5.0)
+        );
+        // power 50: x1.5 hp / ac, +3 levels, damage x1.25, size x1.25
+        let (hp, ac, level, min, max, size) = scale_pet_stats(50, 10.0, 1000, 100, 10, 10, 20, 4.0);
+        assert_eq!((hp, ac, level, min, max), (1500, 150, 13, 12, 25));
+        assert_eq!(size, 5.0);
+        // the level gain is capped by Pets:PetPowerLevelCap, the size at 3x
+        let (_, _, level, _, _, size) = scale_pet_stats(1000, 10.0, 100, 10, 10, 1, 1, 2.0);
+        assert_eq!(level, 20);
+        assert_eq!(size, 6.0);
+    }
+}

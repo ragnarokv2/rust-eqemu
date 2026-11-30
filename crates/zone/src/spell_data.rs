@@ -30,6 +30,8 @@ pub struct SpellData {
     pub suspendable: bool,
     pub persist_death: bool,
     pub extra_hate: i32,
+    /// `teleport_zone`: the pets-table type of a pet spell
+    pub teleport_zone: String,
 }
 
 impl SpellData {
@@ -58,6 +60,7 @@ impl SpellData {
             suspendable: r.suspendable != 0,
             persist_death: r.persistdeath != 0,
             extra_hate: r.bonushate,
+            teleport_zone: r.teleport_zone.clone(),
             formula: Spell {
                 valid: true,
                 detrimental: r.goodEffect == 0,

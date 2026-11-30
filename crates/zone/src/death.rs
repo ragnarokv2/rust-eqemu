@@ -23,7 +23,7 @@ pub struct NpcCorpse {
     pub loot: crate::corpse::CorpseLoot,
 }
 
-fn death_packet(
+pub(crate) fn death_packet(
     target: u16,
     source: u16,
     bind: u32,
@@ -175,6 +175,10 @@ impl Server {
             // Mob::SendHPUpdate's EVENT_HP
             self.npc_hp_events(target);
         }
+        if hit.damage_done > 0 && self.entity.clients.contains_key(&target) {
+            // Mob::Damage: a pet joins the fight when its owner is attacked
+            self.pet_defend_owner(target, source);
+        }
         if let Some(health) = targeter_health {
             self.send_health_to_targeters(target, Some(health));
         }
@@ -211,6 +215,11 @@ impl Server {
         if !self.npcs.npcs.contains_key(&target) {
             return;
         }
+        // a pet dies without a corpse, quest events or XP (pets.rs)
+        if self.npcs.npcs.get(&target).is_some_and(|n| n.pet.is_some()) {
+            self.pet_death(target, source, hit, spell);
+            return;
+        }
         // EVENT_DEATH: a script returning non-zero keeps the NPC alive at 0 hp (NPC::Death)
         if self.quest_npc_death(target, Some(source), hit) != 0 {
             if let Some(n) = self.npcs.npcs.get_mut(&target) {
@@ -221,7 +230,9 @@ impl Server {
         let Some(mut n) = self.take_npc(target) else {
             return;
         };
-        let credited = n.combat.hate.damage_top();
+        // a pet's damage and kills belong to its owner (GetUltimateOwner)
+        let credited = n.combat.hate.damage_top().map(|id| self.ultimate_owner(id));
+        let source_owner = self.ultimate_owner(source);
         self.entity.queue_clients(
             None,
             false,
@@ -254,7 +265,7 @@ impl Server {
                 spawn.spawn.curHp = 0;
                 pod::strn0cpy(&mut spawn.spawn.name, &corpse_name(&n, b'`'));
                 // the killer (a client) gets the loot; trivial items are dropped for a non-GM
-                let killer = [source, winner]
+                let killer = [source_owner, winner]
                     .into_iter()
                     .find(|id| self.entity.clients.contains_key(id));
                 let killer = killer.and_then(|id| self.entity.clients.get(&id));
@@ -288,7 +299,7 @@ impl Server {
         self.quest_flush().await;
     }
 
-    fn delete_combat_spawn(&mut self, id: u16, decay: u8) {
+    pub(crate) fn delete_combat_spawn(&mut self, id: u16, decay: u8) {
         let packet = DeleteSpawn_Struct {
             spawn_id: u32::from(id),
             Decay: decay,
@@ -360,6 +371,15 @@ impl Server {
         hit: &DamageHitInfo,
         spell: Option<u16>,
     ) {
+        // Client::Death: SetPet(0), so a normal pet depops
+        if self
+            .entity
+            .clients
+            .get(&target)
+            .is_some_and(|c| !c.combat.dead)
+        {
+            self.depop_pet_of(target);
+        }
         let Some(c) = self
             .entity
             .clients

@@ -270,6 +270,8 @@ pub struct Npc {
     /// Mob::nexthpevent / nextinchpevent (`eq.set_next_hp_event`): -1 = none
     pub next_hp_event: i32,
     pub next_inc_hp_event: i32,
+    /// the pet state when a client owns this NPC (pets.rs)
+    pub pet: Option<crate::pets::PetState>,
 }
 
 impl Npc {
@@ -406,6 +408,7 @@ impl Npc {
             equipment: Default::default(),
             next_hp_event: -1,
             next_inc_hp_event: -1,
+            pet: None,
         };
         n.ai_think_timer.trigger();
         n.destructible = destructible_from_special_abilities(&t.special_abilities);
@@ -549,7 +552,7 @@ impl Npc {
         s.IsMercenary = 0;
         s.targetable_with_hotkey = if self.no_target_hotkey { 0 } else { 1 };
         s.untargetable = self.targetable as u8;
-        s.petOwnerId = 0;
+        s.petOwnerId = self.pet.as_ref().map_or(0, |p| u32::from(p.owner));
         let t = &self.npc_type;
         s.haircolor = t.haircolor;
         s.beardcolor = t.beardcolor;
@@ -636,8 +639,8 @@ impl Npc {
         {
             s.class_ = 20u8.wrapping_add(c.wrapping_sub(1));
         }
-        // NPC::FillSpawnStruct: PetOnSpawn (no pets here: is_pet 0), then
-        s.is_pet = 0;
+        // NPC::FillSpawnStruct: PetOnSpawn (a client's pet: is_pet 1), then
+        s.is_pet = u8::from(self.pet.is_some());
         s.is_npc = 1;
         s.light = self.light;
         s.show_name = t.show_name as u8;

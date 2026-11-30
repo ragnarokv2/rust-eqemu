@@ -956,7 +956,7 @@ impl Server {
     }
 
     /// SetAppearance's SendAppearancePacket(Animation, value, whole_zone, ignore_self).
-    fn npc_appearance_packet(&mut self, id: u16, appearance: u8, _ignore_self: bool) {
+    pub(crate) fn npc_appearance_packet(&mut self, id: u16, appearance: u8, _ignore_self: bool) {
         let mut sa: SpawnAppearance_Struct = pod::zeroed();
         sa.spawn_id = id;
         sa.r#type = APPEARANCE_ANIMATION;
@@ -996,6 +996,7 @@ impl Server {
     /// the idle-zone rule: an empty zone stops processing NPCs after Zone::SecondsBeforeIdle
     /// unless their spawn point paths while idle.
     pub async fn npc_process_all(&mut self) {
+        self.pets_tick();
         self.scan_npc_aggro();
         self.sync_aggro();
         let ids: Vec<u16> = self.npcs.npcs.keys().copied().collect();
@@ -1003,6 +1004,9 @@ impl Server {
             self.npc_melee_tick(id).await;
         }
         let numclients = self.numclients;
+        // what the pets (and whoever fights them) need: NPC targets' bodies, owners' positions
+        let npc_bodies = self.pet_bodies();
+        let owner_positions = self.pet_owner_positions();
         let mut outcomes = vec![];
         let mut appearance = vec![];
         let mut updates = vec![];
@@ -1029,9 +1033,15 @@ impl Server {
                     }
                     continue;
                 }
-                if let Some(target) = n.combat.target.and_then(|id| self.entity.clients.get(&id)) {
+                let target_body = n.combat.target.and_then(|id| {
+                    self.entity
+                        .clients
+                        .get(&id)
+                        .map(crate::combat::Body::from)
+                        .or_else(|| npc_bodies.get(&id).copied())
+                });
+                if let Some(to) = target_body {
                     let from = crate::combat::Body::from(&*n);
-                    let to = crate::combat::Body::from(target);
                     let los = ctx.map.is_none()
                         || movement::check_los_fn(
                             ctx.map, n, to.pos[0], to.pos[1], to.pos[2], to.size,
@@ -1060,6 +1070,16 @@ impl Server {
                             to.pos[2],
                             movement::Mode::Running,
                         );
+                    }
+                    continue;
+                }
+                if n.pet.is_some() {
+                    // Mob::AI_Process's pet branch: do as we're told
+                    if n.p_depop {
+                        outcomes.push((id, None));
+                    } else {
+                        let owner = n.pet.as_ref().and_then(|p| owner_positions.get(&p.owner));
+                        Server::pet_idle(&mut ctx, n, owner.copied(), &mut appearance);
                     }
                     continue;
                 }

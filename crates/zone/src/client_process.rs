@@ -76,6 +76,8 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.buffs.save(&db, cid).await;
         }
+        // the pet rows (character_pet_info, _buffs, _inventory)
+        self.save_pet_info(id).await;
         // Fixed vs C++: a table whose load failed is not saved (the C++ writes zeros over it)
         if loaded.1 {
             db.save_character_currency(cid, &mut pp).await;
@@ -396,6 +398,7 @@ impl Server {
         }
         self.client_update_who(id, 2);
         self.client_save(id, 2).await;
+        self.pet_owner_left(id).await;
         self.clear_combat_target(id);
         let Some(c) = self.entity.remove_client(id) else {
             return;

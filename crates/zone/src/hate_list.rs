@@ -33,6 +33,11 @@ impl HateList {
         }
     }
 
+    /// GetEntHateAmount: the hate on the entry (0 when it is not on the list)
+    pub fn hate_of(&self, id: u16) -> i64 {
+        self.0.iter().find(|e| e.id == id).map_or(0, |e| e.hate)
+    }
+
     pub fn remove(&mut self, id: u16) {
         self.0.retain(|e| e.id != id);
     }

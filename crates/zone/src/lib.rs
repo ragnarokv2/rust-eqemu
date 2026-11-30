@@ -68,6 +68,7 @@ pub mod spell_effects;
 pub mod spells;
 #[rustfmt::skip]
 pub mod race_heights;
+pub mod pets;
 pub mod pod;
 pub mod quest;
 mod quest_api;
@@ -102,6 +103,8 @@ mod itest_aa;
 mod itest_combat;
 #[cfg(test)]
 mod itest_loot;
+#[cfg(test)]
+mod itest_pets;
 #[cfg(test)]
 mod itest_spells;
 

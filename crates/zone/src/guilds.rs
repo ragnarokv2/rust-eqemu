@@ -18,6 +18,12 @@ unsafe impl Pod for Internal_GuildMemberEntry_Struct {}
 
 pub const GUILD_NONE: u32 = 0xFFFF_FFFF;
 
+/// Whether `actor` may put someone at rank `new`: a real rank strictly below the actor's own, for
+/// someone who is strictly below the actor now (upstream takes any rank from the packet).
+pub fn may_set_rank(actor: u8, target_current: u8, new: u8) -> bool {
+    (GUILD_LEADER..=GUILD_RECRUIT).contains(&new) && new > actor && target_current > actor
+}
+
 pub const GUILD_RANK_NONE: u8 = 0;
 pub const GUILD_LEADER: u8 = 1;
 pub const GUILD_SENIOR_OFFICER: u8 = 2;
@@ -1617,6 +1623,24 @@ mod tests {
             assert!(mgr.check_permission(1, rank, GUILD_ACTION_GUILD_CHAT_SPEAK_IN));
         }
         assert!(!mgr.check_permission(1, GUILD_RANK_NONE, GUILD_ACTION_GUILD_CHAT_SPEAK_IN));
+    }
+
+    #[test]
+    fn rank_changes_only_go_below_the_actor() {
+        assert!(may_set_rank(
+            GUILD_LEADER,
+            GUILD_OFFICER,
+            GUILD_SENIOR_OFFICER
+        ));
+        assert!(may_set_rank(GUILD_OFFICER, GUILD_RECRUIT, GUILD_MEMBER));
+        // an officer cannot make someone leader, equal to himself, or touch a peer or superior
+        assert!(!may_set_rank(GUILD_OFFICER, GUILD_RECRUIT, GUILD_LEADER));
+        assert!(!may_set_rank(GUILD_OFFICER, GUILD_RECRUIT, GUILD_OFFICER));
+        assert!(!may_set_rank(GUILD_OFFICER, GUILD_OFFICER, GUILD_MEMBER));
+        assert!(!may_set_rank(GUILD_OFFICER, GUILD_LEADER, GUILD_MEMBER));
+        // not a rank at all
+        assert!(!may_set_rank(GUILD_LEADER, GUILD_RECRUIT, 0));
+        assert!(!may_set_rank(GUILD_LEADER, GUILD_RECRUIT, 9));
     }
 
     #[test]

@@ -1405,6 +1405,12 @@ impl Server {
         } else {
             gc.officer as u8
         };
+        if !crate::guilds::may_set_rank(myrank, u8::MAX, rank) {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "Invalid rank.");
+            }
+            return;
+        }
         self.guilds.record_invite(target_cid, gid, rank);
 
         // Forward invite packet to target
@@ -1516,6 +1522,14 @@ impl Server {
             return;
         }
         let new_rank = promote.myrank as u8;
+        if new_rank != crate::guilds::GUILD_LEADER
+            && !crate::guilds::may_set_rank(guildrank, gci.rank, new_rank)
+        {
+            if let Some(c) = self.cl(id) {
+                c.message(chat::RED, "You don't have permission to promote.");
+            }
+            return;
+        }
         if new_rank == crate::guilds::GUILD_LEADER {
             if let Some(c) = self.cl(id) {
                 c.message(
@@ -1680,6 +1694,15 @@ impl Server {
         if gci.guild_id != gid {
             if let Some(c) = self.cl(id) {
                 c.message(chat::RED, "You aren't in the same guild!");
+            }
+            return;
+        }
+        if !is_self && gci.rank <= guildrank {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat::RED,
+                    "You don't have permission to remove guild members.",
+                );
             }
             return;
         }
@@ -1989,5 +2012,44 @@ mod guild_create_tests {
         s.handle_guild_create(id, &name(&long)).await;
         assert!(texts(&mut s, id).contains("Guild name too long."));
         assert!(!s.entity.clients[&id].is_in_a_guild());
+    }
+
+    /// F-GLD-2: an invite cannot hand out a rank at or above the inviter's own.
+    #[tokio::test]
+    async fn a_guild_invite_cannot_grant_a_higher_rank_than_the_inviters() {
+        let (mut s, officer) = setup();
+        let mut g = crate::guilds::Guild::default();
+        g.id = 1;
+        s.guilds.guilds.insert(1, g);
+        {
+            let c = s.entity.clients.get_mut(&officer).unwrap();
+            c.name = b"Officer".to_vec();
+            c.guild_id = 1;
+            c.guildrank = crate::guilds::GUILD_OFFICER;
+        }
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Friend".to_vec();
+        c.character_id = 77;
+        let friend = s.entity.add_client(c);
+        let invite = |rank: u32| {
+            let mut gc: crate::guilds::GuildCommand_Struct = crate::pod::zeroed();
+            crate::pod::strn0cpy(&mut gc.othername, b"Friend");
+            gc.officer = rank;
+            crate::pod::to_vec(&gc)
+        };
+        // as a leader: refused, nothing recorded, the friend sees nothing
+        s.handle_guild_invite(officer, &invite(1)).await;
+        assert!(s.guilds.verify_and_clear_invite(77, 1).is_none());
+        assert!(
+            !s.entity.clients[&friend]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_GuildInvite)
+        );
+        // as a member: fine
+        s.handle_guild_invite(officer, &invite(5)).await;
+        assert_eq!(s.guilds.verify_and_clear_invite(77, 1), Some(5));
     }
 }

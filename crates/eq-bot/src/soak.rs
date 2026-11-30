@@ -945,25 +945,34 @@ impl BotWorker {
     /// the kill, experience). Returns the corpse id when the bot made the kill (loot rights).
     async fn step_combat(&self, bot: &Bot) -> Result<Option<u32>, String> {
         let me = bot.with_model(|m| m.me.id);
-        let npc = bot.with_model(|m| {
-            m.spawns
-                .values()
-                .filter(|s| {
-                    s.info.is_npc
-                        && s.info.name.contains("skeleton")
-                        && s.info.hp_pct > 0
-                        && !m.dead.contains_key(&(s.info.id as u16))
-                })
-                .min_by(|a, b| {
-                    let d = |s: &crate::model::Spawn| {
-                        (s.info.x - m.me.x).powi(2) + (s.info.y - m.me.y).powi(2)
-                    };
-                    d(a).total_cmp(&d(b))
-                })
-                .map(|s| s.info.id as u16)
-        });
+        // the bots share 19 skeletons: wait a few seconds for one to respawn
+        let mut npc = None;
+        for _ in 0..16 {
+            npc = bot.with_model(|m| {
+                m.spawns
+                    .values()
+                    .filter(|s| {
+                        s.info.is_npc
+                            && s.info.name.contains("skeleton")
+                            && s.info.hp_pct > 0
+                            && !m.dead.contains_key(&(s.info.id as u16))
+                    })
+                    .min_by(|a, b| {
+                        let d = |s: &crate::model::Spawn| {
+                            (s.info.x - m.me.x).powi(2) + (s.info.y - m.me.y).powi(2)
+                        };
+                        d(a).total_cmp(&d(b))
+                    })
+                    .map(|s| s.info.id as u16)
+            });
+            if npc.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
         let Some(npc_id) = npc else {
-            return Err("no live skeleton to fight".into());
+            self.out("combat_skipped_no_live_skeleton_for_8s");
+            return Ok(None);
         };
         self.walk_next_to(bot, npc_id).await;
         let xp0 = bot.op_count(ops::OP_ExpUpdate);
@@ -971,7 +980,11 @@ impl BotWorker {
         bot.auto_attack(true);
         self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
         let died = bot
-            .wait_until(|m| m.dead.contains_key(&npc_id), Duration::from_secs(20))
+            .wait_until(
+                // a spawn that is gone was killed (and its corpse removed) by another bot
+                |m| m.dead.contains_key(&npc_id) || !m.spawns.contains_key(&npc_id),
+                Duration::from_secs(20),
+            )
             .await
             .is_ok();
         bot.auto_attack(false);
@@ -988,8 +1001,12 @@ impl BotWorker {
                 bot.op_count(ops::OP_Damage)
             ));
         }
-        self.out("npc_deaths_seen");
         let killer = bot.with_model(|m| m.dead.get(&npc_id).copied());
+        if killer.is_none() {
+            self.out("npc_vanished_killed_by_another_bot");
+            return Ok(None);
+        }
+        self.out("npc_deaths_seen");
         if killer != Some(u32::from(me)) {
             self.out("kills_by_others");
             return Ok(None);
@@ -999,7 +1016,10 @@ impl BotWorker {
             .wait_op(ops::OP_ExpUpdate, xp0, Duration::from_secs(4))
             .await
         {
-            return Err("killed an NPC but no OP_ExpUpdate arrived".into());
+            // the experience goes to whoever did the most damage, not the last hit: with many
+            // bots on one skeleton that is not always the killer
+            self.out("kills_without_xp");
+            return Ok(Some(u32::from(npc_id)));
         }
         self.out("xp_updates");
         Ok(Some(u32::from(npc_id)))
@@ -1062,6 +1082,32 @@ impl BotWorker {
         Ok(())
     }
 
+    /// Open the merchant's window. A merchant serves one customer at a time (MERCHANT_BUSY,
+    /// string 1003), so with many bots wait and ask again.
+    async fn open_merchant(&self, bot: &Bot, mid: u32) -> Result<(), String> {
+        for attempt in 0..14u64 {
+            let open0 = bot.op_count(ops::OP_ShopRequest);
+            let n0 = bot.with_model(|m| m.messages.len());
+            bot.open_shop(mid);
+            self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
+            if bot
+                .wait_op(ops::OP_ShopRequest, open0, Duration::from_millis(1500))
+                .await
+            {
+                self.out("shops_opened");
+                return Ok(());
+            }
+            let busy = bot.with_model(|m| m.messages[n0..].contains(&1003));
+            self.out(if busy {
+                "merchant_busy_retries"
+            } else {
+                "merchant_open_unanswered_retries"
+            });
+            tokio::time::sleep(Duration::from_millis(300 + 150 * attempt)).await;
+        }
+        Err("merchant never opened in 14 tries".into())
+    }
+
     /// Buy the merchant's potion (it lands in general slot 2, slot 24) and sell it back.
     async fn step_merchant(&self, bot: &Bot) -> Result<(), String> {
         let merchant = bot.with_model(|m| {
@@ -1075,22 +1121,14 @@ impl BotWorker {
         };
         self.walk_next_to(bot, mid as u16).await;
         bot.target_id(mid as u16);
-        let open0 = bot.op_count(ops::OP_ShopRequest);
-        bot.open_shop(mid);
-        self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
-        if !bot
-            .wait_op(ops::OP_ShopRequest, open0, Duration::from_secs(2))
-            .await
-        {
-            return Err("merchant did not open (no OP_ShopRequest)".into());
-        }
-        self.out("shops_opened");
+        self.open_merchant(bot, mid).await?;
         let buy0 = bot.op_count(ops::OP_ShopPlayerBuy);
         bot.buy_item(mid, 1);
         if !bot
             .wait_op(ops::OP_ShopPlayerBuy, buy0, Duration::from_secs(2))
             .await
         {
+            bot.close_shop(); // never leave the merchant held
             return Err("buy: no OP_ShopPlayerBuy answer".into());
         }
         self.out("items_bought");
@@ -1212,14 +1250,7 @@ impl BotWorker {
         };
         self.walk_next_to(bot, mid as u16).await;
         bot.target_id(mid as u16);
-        let open0 = bot.op_count(ops::OP_ShopRequest);
-        bot.open_shop(mid);
-        if !bot
-            .wait_op(ops::OP_ShopRequest, open0, Duration::from_secs(2))
-            .await
-        {
-            return Err("merchant did not open for the ingredients".into());
-        }
+        self.open_merchant(bot, mid).await?;
         for (merchant_slot, bag_sub) in [(2u32, 0i16), (3, 1)] {
             let buy0 = bot.op_count(ops::OP_ShopPlayerBuy);
             bot.buy_item(mid, merchant_slot);
@@ -1227,6 +1258,7 @@ impl BotWorker {
                 .wait_op(ops::OP_ShopPlayerBuy, buy0, Duration::from_secs(2))
                 .await
             {
+                bot.close_shop();
                 return Err(format!("ingredient {merchant_slot} not sold"));
             }
             // it lands in general slot 2 (24) and goes into the oven
@@ -1287,10 +1319,11 @@ impl BotWorker {
 
     /// Dismiss a pet left from an earlier loop (/pet get lost), then summon one and see it spawn.
     async fn step_pet(&self, bot: &Bot) -> Result<(), String> {
+        let own = format!("{}`s_pet", self.charname());
         let has_pet = |m: &crate::model::Model| {
             m.spawns
                 .values()
-                .any(|s| s.info.is_npc && s.info.name.contains("pet"))
+                .any(|s| s.info.is_npc && s.info.name.starts_with(&own))
         };
         if bot.with_model(has_pet) {
             let n0 = bot.with_model(|m| m.messages.len());
@@ -1305,7 +1338,7 @@ impl BotWorker {
                     (
                         m.spawns
                             .values()
-                            .filter(|s| s.info.name.contains("pet"))
+                            .filter(|s| s.info.name.starts_with(&own))
                             .map(|s| format!("{}:{}", s.info.id, s.info.name))
                             .collect::<Vec<_>>(),
                         m.messages[n0..].to_vec(),
@@ -1425,37 +1458,35 @@ impl BotWorker {
         Ok(())
     }
 
+    /// Hop to the neighbour zone and back; the bot must be in the start zone again afterwards
+    /// (the NPC steps need its NPCs).
     async fn step_zone_neighbour(&self, bot: &Bot) -> Result<(), String> {
-        let (cur_zone, _) = bot.with_model(|m| (m.me.zone_id, m.me.instance));
         let neighbour = self.cfg.neighbour_zone_id as u16;
         let start = self.cfg.start_zone_id as u16;
-
-        let target_zone = if cur_zone == neighbour {
-            start
-        } else {
-            neighbour
-        };
-
-        let mut ev = bot.events();
-        bot.zone_to(target_zone, 0);
-        self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-
-        // Wait for ZonedIn event in target zone
-        let _ = ev
-            .wait_for(|e| matches!(e, Event::ZonedIn), Duration::from_secs(6))
-            .await;
-
-        // Zone back if we reached neighbour
-        let now_zone = bot.with_model(|m| m.me.zone_id);
-        if now_zone == target_zone && target_zone != start {
-            let mut ev2 = bot.events();
-            bot.zone_to(start, 0);
-            self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-            let _ = ev2
-                .wait_for(|e| matches!(e, Event::ZonedIn), Duration::from_secs(6))
-                .await;
+        for target in [neighbour, start] {
+            let mut ok = false;
+            for _ in 0..2 {
+                if bot.with_model(|m| m.me.zone_id) == target {
+                    ok = true;
+                    break;
+                }
+                let mut ev = bot.events();
+                bot.zone_to(target, 0);
+                self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+                let _ = ev
+                    .wait_for(|e| matches!(e, Event::ZonedIn), Duration::from_secs(12))
+                    .await;
+                ok = bot.with_model(|m| m.me.zone_id) == target;
+                if ok {
+                    break;
+                }
+            }
+            if !ok {
+                let at = bot.with_model(|m| m.me.zone_id);
+                return Err(format!("zone hop to {target} failed, still in zone {at}"));
+            }
+            self.out("zone_hops");
         }
-
         Ok(())
     }
 

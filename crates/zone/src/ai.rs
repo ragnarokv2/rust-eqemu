@@ -20,7 +20,6 @@ use crate::npc::{EA_STANDING, Npc};
 use crate::random::ZoneRandom;
 use crate::rules::Rules;
 use crate::timer::{Timer, current_time};
-use eq_formulas::{Formulas, Vanilla};
 
 /// `AItarget_check_duration`
 pub const TARGET_CHECK_MS: u32 = 500;
@@ -759,7 +758,10 @@ impl Server {
         else {
             return;
         };
-        let con_of_top = Vanilla.level_con(&self.rules.formula, top_level, n.level);
+        let con_of_top = self
+            .rules
+            .f()
+            .level_con(&self.rules.formula, top_level, n.level);
         let input = FleeInput {
             hp_ratio,
             flee_ratio: flee_ratio(n.ai.flee_percent(), &rules, con_of_top, n.level),
@@ -820,7 +822,7 @@ impl Server {
             Some(l) => flee_ratio(
                 n.ai.flee_percent(),
                 &rules,
-                Vanilla.level_con(&self.rules.formula, l, n.level),
+                self.rules.f().level_con(&self.rules.formula, l, n.level),
                 n.level,
             ),
             // GetFleeRatio without a hate top is 0

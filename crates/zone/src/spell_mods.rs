@@ -205,7 +205,8 @@ impl Server {
         for (i, &e) in spell.formula.effect_id.iter().enumerate() {
             if e == RUNE || e == ABSORB_MAGIC {
                 let v =
-                    crate::buffs::value(target, &spell.formula, i, buff, &mut rng).max(0) as u32;
+                    crate::buffs::value(self.rules.f(), target, &spell.formula, i, buff, &mut rng)
+                        .max(0) as u32;
                 if e == RUNE {
                     buff.row.melee_rune = v;
                 } else {
@@ -263,7 +264,8 @@ impl Server {
                 };
                 for (i, &e) in sd.formula.effect_id.iter().enumerate() {
                     if e == DAMAGE_SHIELD {
-                        let v = crate::buffs::value(&mob, &sd.formula, i, b, &mut rng);
+                        let v =
+                            crate::buffs::value(self.rules.f(), &mob, &sd.formula, i, b, &mut rng);
                         // the base value is negative: it is damage
                         if v < 0 {
                             total += -v;

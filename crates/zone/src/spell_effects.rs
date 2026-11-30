@@ -2,7 +2,7 @@
 
 use eq_db_repos::tables::character_buffs::CharacterBuffs;
 use eq_formulas::{
-    Formulas, Mob, StatBonuses, Vanilla,
+    Mob, StatBonuses,
     rng::EqRandom,
     spells::{EffectArgs, ResistOptions, se},
 };
@@ -69,7 +69,14 @@ impl Server {
                     if !matches!(effect, 1..=10 | 15 | 69 | 97 | ROOT) {
                         continue;
                     }
-                    let amount = crate::buffs::value(&mob, &entry.formula, i, buff, &mut rng);
+                    let amount = crate::buffs::value(
+                        self.rules.f(),
+                        &mob,
+                        &entry.formula,
+                        i,
+                        buff,
+                        &mut rng,
+                    );
                     match effect {
                         ROOT => rooted = true,
                         3 => {
@@ -129,7 +136,7 @@ impl Server {
         let r = &self.rules.formula;
         let mut rng = FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
         let resist = if s.detrimental && caster != target && s.resist_type != 0 {
-            Vanilla.resist_spell(
+            self.rules.f().resist_spell(
                 &defender,
                 r,
                 s.resist_type as u8,
@@ -158,9 +165,12 @@ impl Server {
             return;
         }
         let r = &self.rules.formula;
-        let duration = Vanilla.calc_buff_duration(r, entry.id, s, m, &defender, 0);
+        let duration = self
+            .rules
+            .f()
+            .calc_buff_duration(r, entry.id, s, m, &defender, 0);
         let duration = if duration > 0 {
-            Vanilla.act_spell_duration(m, entry.id, s, duration)
+            self.rules.f().act_spell_duration(m, entry.id, s, duration)
         } else {
             duration
         };
@@ -231,7 +241,7 @@ impl Server {
             {
                 continue;
             }
-            let amount = Vanilla.calc_spell_effect_value(
+            let amount = self.rules.f().calc_spell_effect_value(
                 &defender,
                 &self.rules.formula,
                 entry.id,
@@ -321,7 +331,8 @@ impl Server {
                 return;
             };
             let max = if m.is_client {
-                Vanilla
+                self.rules
+                    .f()
                     .calc_max_hp(&m, &self.rules.formula, &self.combat_data.base)
                     .max
             } else {
@@ -418,7 +429,9 @@ impl Server {
         let Some(mob) = self.spell_mob(id).filter(|m| m.is_client) else {
             return;
         };
-        let max = Vanilla
+        let max = self
+            .rules
+            .f()
             .calc_max_mana(&mob, &self.rules.formula, &self.combat_data.base)
             .max
             .max(0);
@@ -470,7 +483,7 @@ impl Server {
                         let mut rng =
                             FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
                         if rng.roll(self.rules.i("Spells:RootBreakCheckChance"))
-                            && Vanilla.resist_spell(
+                            && self.rules.f().resist_spell(
                                 &target,
                                 &self.rules.formula,
                                 entry.formula.resist_type as u8,
@@ -492,7 +505,7 @@ impl Server {
                     if !matches!(effect, se::CURRENT_HP | HEAL_OVER_TIME) {
                         continue;
                     }
-                    let amount = Vanilla.calc_spell_effect_value(
+                    let amount = self.rules.f().calc_spell_effect_value(
                         &target,
                         &self.rules.formula,
                         entry.id,

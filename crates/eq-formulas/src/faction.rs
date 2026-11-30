@@ -293,7 +293,7 @@ pub(crate) fn update_personal_faction<F: Formulas + ?Sized>(
     mut current: i32,
     min: i32,
     max: i32,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) -> (i32, bool) {
     let mob = m.as_ref();
     if mob.itembonuses.heroic_cha != 0 {

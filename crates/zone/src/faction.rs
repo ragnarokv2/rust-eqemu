@@ -9,7 +9,6 @@
 
 use eq_formulas::faction::{FactionMods, FactionTarget, value};
 use eq_formulas::mob::Mob;
-use eq_formulas::{Formulas, Vanilla};
 use eq_rof2::ops::OP_Consider;
 use eq_rof2::structs::emu::Consider_Struct;
 use mysql_async::prelude::Queryable;
@@ -79,7 +78,7 @@ pub(crate) fn client_faction_con(
         char_id,
         ..Mob::default()
     });
-    Vanilla.faction_level(
+    rules.f().faction_level(
         &me,
         &rules.formula,
         c.character_id,
@@ -114,7 +113,7 @@ pub(crate) fn client_reverse_faction_con(
             primary_faction: npc_faction,
             ..Mob::default()
         };
-        return Vanilla.special_faction_con(&me, Some(&other));
+        return rules.f().special_faction_con(&me, Some(&other));
     }
     if npc_faction == 0 {
         return value::INDIFFERENTLY;
@@ -224,7 +223,7 @@ impl Server {
         let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
         if let Some(c) = self.entity.clients.get(&of) {
             if looker_faction < 0 {
-                return Vanilla.special_faction_con(
+                return self.rules.f().special_faction_con(
                     &self.special_con_mob(of),
                     Some(&self.special_con_mob(looker)),
                 );
@@ -255,7 +254,7 @@ impl Server {
         };
         let me = self.owner_or_self(of);
         if looker_faction < 0 {
-            return Vanilla.special_faction_con(
+            return self.rules.f().special_faction_con(
                 &self.special_con_mob(me),
                 Some(&self.special_con_mob(looker)),
             );
@@ -304,7 +303,9 @@ impl Server {
         };
         let class = u32::from(c.class_);
         let race = faction_race(c);
-        let fm = Vanilla
+        let fm = self
+            .rules
+            .f()
             .faction_data(
                 self.combat_data.factions.get(&faction_id),
                 class,
@@ -323,7 +324,7 @@ impl Server {
             .heroic_cha;
         let char_id = c.character_id;
         let Some(z) = self.zone.as_mut() else { return };
-        let (after, write) = Vanilla.update_personal_faction(
+        let (after, write) = self.rules.f().update_personal_faction(
             &m,
             amount,
             before,
@@ -506,7 +507,7 @@ impl Server {
                 .map(|o| o.character_id);
             // pFaction < 0 is GetSpecialFactionCon(tnpc); 0 is indifferent
             faction = if pf < 0 {
-                Vanilla.special_faction_con(
+                self.rules.f().special_faction_con(
                     &self.special_con_mob(id),
                     Some(&self.special_con_mob(target)),
                 )
@@ -516,7 +517,10 @@ impl Server {
                 client_faction_con(c, n, pf, &self.combat_data, &self.rules, can_combat, owner)
             };
         }
-        out.level = Vanilla.level_con(&self.rules.formula, c.level, target_level);
+        out.level = self
+            .rules
+            .f()
+            .level_con(&self.rules.formula, c.level, target_level);
         if faction != value::SCOWLS
             && let Some(n) = npc
             && n.combat.hate.contains(id)

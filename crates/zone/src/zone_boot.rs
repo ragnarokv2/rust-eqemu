@@ -58,6 +58,7 @@ impl Server {
         self.store = ZoneStore::load(&self.db).await;
         self.spells = crate::zonedb::Spells::load(&self.db).await;
         self.combat_data = crate::combat_data::CombatData::load(&self.db).await;
+        self.combat_data.formulas = self.rules.formulas.clone();
         self.guilds.load_guilds(&self.db).await;
         true
     }

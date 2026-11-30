@@ -5,7 +5,6 @@
 //! mob.cpp (SendHPUpdate), client.cpp and exp.cpp. Spell and AA bonuses, buffs, the tribute and
 //! group leadership parts are not ported (their sources are not), so they count as zero.
 
-use eq_formulas::{Formulas, Vanilla};
 use eq_rof2::ops::{
     OP_EnduranceUpdate, OP_HPUpdate, OP_LevelUpdate, OP_ManaChange, OP_ManaUpdate, OP_MobHealth,
     OP_RestState,
@@ -206,7 +205,7 @@ impl Client {
         let m = client_mob(self, data, rules);
         let r = &rules.formula;
         self.vitals.stats = [m.str, m.sta, m.dex, m.agi, m.int, m.wis, m.cha];
-        let hp = Vanilla.calc_max_hp(&m, r, &data.base);
+        let hp = rules.f().calc_max_hp(&m, r, &data.base);
         self.max_hp = hp.max;
         if self.combat_hp() > hp.current {
             self.current_hp = hp.current;
@@ -214,10 +213,10 @@ impl Client {
         let mut m = m;
         m.current_mana = self.mana;
         m.current_endurance = self.endurance;
-        let mana = Vanilla.calc_max_mana(&m, r, &data.base);
+        let mana = rules.f().calc_max_mana(&m, r, &data.base);
         self.max_mana = mana.max;
         self.mana = mana.current;
-        let end = Vanilla.calc_max_endurance(&m, r, &data.base);
+        let end = rules.f().calc_max_endurance(&m, r, &data.base);
         self.max_end = end.max;
         self.endurance = end.current;
     }
@@ -229,7 +228,7 @@ impl Client {
         let level = self.level;
         let item_regen = i64::from(v.item.hp_regen) + v.item.heroic_hp_regen;
         let mut base: i64 = 0;
-        let bd = Vanilla.base_data_for(&data.base, level, self.class_);
+        let bd = rules.f().base_data_for(&data.base, level, self.class_);
         if bd.level == level {
             base = bd.hp_regen as i64;
         }
@@ -276,7 +275,21 @@ impl Client {
             }
         }
         let regen = base + item_regen;
-        regen * i64::from(rules.i("Character:HPRegenMultiplier")) / 100
+        let regen = regen * i64::from(rules.i("Character:HPRegenMultiplier")) / 100;
+        rules
+            .f()
+            .adjust_hp_regen(&self.regen_mob(), &rules.formula, regen, in_combat)
+    }
+
+    /// What the regen adjustments of `Formulas` see of this client.
+    fn regen_mob(&self) -> eq_formulas::Mob {
+        let mut m = crate::combat::mob_base(&self.mob);
+        m.is_client = true;
+        m.char_id = self.character_id;
+        m.current_hp = self.combat_hp();
+        m.current_mana = self.mana;
+        m.current_endurance = self.endurance;
+        m
     }
 
     pub fn calc_hp_regen_cap(&self, rules: &Rules) -> i64 {
@@ -335,7 +348,10 @@ impl Client {
         }
         // spellbonuses.ManaRegen (the buffs' mana regen), added before the multiplier
         regen += self.buffs.mana_regen;
-        regen * i64::from(rules.i("Character:ManaRegenMultiplier")) / 100
+        let regen = regen * i64::from(rules.i("Character:ManaRegenMultiplier")) / 100;
+        rules
+            .f()
+            .adjust_mana_regen(&self.regen_mob(), &rules.formula, regen, in_combat)
     }
 
     pub fn calc_mana_regen_cap(&self, rules: &Rules) -> i64 {
@@ -347,7 +363,7 @@ impl Client {
     pub fn calc_end_regen(&self, data: &CombatData, rules: &Rules, in_combat: bool) -> i64 {
         let level = self.level;
         let mut base: i64 = 0;
-        let bd = Vanilla.base_data_for(&data.base, level, self.class_);
+        let bd = rules.f().base_data_for(&data.base, level, self.class_);
         if bd.level == level {
             base = bd.end_regen as i64;
             if !self.combat.auto_attack && base > 0 {
@@ -394,7 +410,11 @@ impl Client {
                 aa_regen = fast;
             }
         }
-        (base + aa_regen) * i64::from(rules.i("Character:EnduranceRegenMultiplier")) / 100
+        let regen =
+            (base + aa_regen) * i64::from(rules.i("Character:EnduranceRegenMultiplier")) / 100;
+        rules
+            .f()
+            .adjust_end_regen(&self.regen_mob(), &rules.formula, regen, in_combat)
     }
 
     /// Client::CalcRestState

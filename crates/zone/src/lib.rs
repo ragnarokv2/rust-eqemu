@@ -570,6 +570,9 @@ pub struct Hooks {
     pub zone: std::sync::Arc<dyn hooks::ZoneHooks>,
     pub npc: std::sync::Arc<dyn npc_hooks::NpcHooks>,
     pub rules: rules::RuleTable,
+    /// the formulas for stats, experience, combat and spells (`eq_formulas::Formulas` over the
+    /// stock `Mob` and `Rules`); a fork overrides the ones it changes
+    pub formulas: std::sync::Arc<eq_formulas::DynFormulas>,
 }
 
 impl Hooks {
@@ -579,6 +582,7 @@ impl Hooks {
             zone: std::sync::Arc::new(hooks::Vanilla),
             npc: std::sync::Arc::new(npc_hooks::Vanilla),
             rules: rule_defaults::DEFAULTS,
+            formulas: eq_formulas::vanilla_formulas(),
         }
     }
 }
@@ -623,6 +627,7 @@ pub async fn run(args: Vec<String>, cfg_path: &std::path::Path, hooks: Hooks) ->
     let (tx, rx) = unbounded_channel();
     let mut s = Server::new(cfg, db, tx);
     s.rules = Rules::with_defaults(hooks.rules);
+    s.rules.formulas = rules::FormulaHandle(hooks.formulas);
     s.store.hooks = Some(hooks.zone.clone());
     s.hooks = hooks.zone;
     s.npc_hooks = hooks.npc;

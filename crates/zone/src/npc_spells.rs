@@ -353,7 +353,14 @@ impl Server {
             let Some(entry) = self.spells.get(old.row.spell_id) else {
                 continue;
             };
-            match crate::buffs::compare((entry, old), (spell, &new), mob.is_npc, &mob, &mut rng) {
+            match crate::buffs::compare(
+                self.rules.f(),
+                (entry, old),
+                (spell, &new),
+                mob.is_npc,
+                &mob,
+                &mut rng,
+            ) {
                 crate::buffs::Stack::Reject => return false,
                 crate::buffs::Stack::Replace if fail_if_overwrite => return false,
                 _ => {}

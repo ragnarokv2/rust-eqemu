@@ -9,7 +9,6 @@ use eq_db_repos::escape;
 use eq_db_repos::tables::group_id::GroupId;
 use eq_db_repos::tables::group_leaders::GroupLeaders;
 use eq_formulas::exp::con;
-use eq_formulas::{Formulas, Vanilla};
 use eq_rof2::EmuOp;
 use eq_rof2::ops::*;
 use eq_rof2::structs::emu::*;
@@ -451,8 +450,10 @@ impl Server {
     pub fn client_max_hp(&self, id: u16) -> i32 {
         if let Some(c) = self.entity.clients.get(&id) {
             let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
-            let hp =
-                eq_formulas::Vanilla.calc_max_hp(&m, &self.rules.formula, &self.combat_data.base);
+            let hp = self
+                .rules
+                .f()
+                .calc_max_hp(&m, &self.rules.formula, &self.combat_data.base);
             (hp.max - m.itembonuses.hp).max(1) as i32
         } else {
             100
@@ -1027,7 +1028,10 @@ impl Server {
             }
         }
 
-        let consider = Vanilla.level_con(&self.rules.formula, highest_level, npc.level);
+        let consider = self
+            .rules
+            .f()
+            .level_con(&self.rules.formula, highest_level, npc.level);
         if consider == con::GRAY {
             return;
         }

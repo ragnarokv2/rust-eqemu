@@ -213,3 +213,81 @@ fn item_bonuses_respect_level_requirements_and_recommended_levels() {
     assert_eq!(b.heroic[1], 3);
     assert_eq!(b.stat_cap_mod[1], 5);
 }
+
+/// A fork's formulas: overrides of the vitals, the regen, the item bonuses and the skill cap; the
+/// rest is upstream's.
+struct Fork;
+
+impl eq_formulas::Formulas for Fork {
+    type M = eq_formulas::Mob;
+    type R = eq_formulas::Rules;
+
+    fn calc_max_hp(
+        &self,
+        _m: &eq_formulas::Mob,
+        _r: &eq_formulas::Rules,
+        _rows: &[BaseData],
+    ) -> eq_formulas::stats::Pool {
+        eq_formulas::stats::Pool {
+            max: 13_030,
+            current: 13_030,
+        }
+    }
+
+    fn calc_max_endurance(
+        &self,
+        _m: &eq_formulas::Mob,
+        _r: &eq_formulas::Rules,
+        _rows: &[BaseData],
+    ) -> eq_formulas::stats::Pool {
+        eq_formulas::stats::Pool {
+            max: 11_117,
+            current: 11_117,
+        }
+    }
+
+    fn adjust_hp_regen(
+        &self,
+        _m: &eq_formulas::Mob,
+        _r: &eq_formulas::Rules,
+        regen: i64,
+        _in_combat: bool,
+    ) -> i64 {
+        regen + 100
+    }
+
+    fn adjust_item_bonuses(
+        &self,
+        _m: &eq_formulas::Mob,
+        _r: &eq_formulas::Rules,
+        b: &mut eq_formulas::StatBonuses,
+    ) {
+        b.ac += 7;
+    }
+
+    fn skill_cap(&self, _class_id: u8, _level: u8, skill: usize, db_cap: u16) -> u16 {
+        if skill == 5 { 250 } else { db_cap }
+    }
+}
+
+#[test]
+fn a_forks_formulas_decide_the_vitals_the_regen_the_bonuses_and_the_skill_caps() {
+    let (mut c, mut s) = client(20, 1);
+    s.combat_data.base.push(row(20, 1, 2.0, 4.0));
+    s.rules.formulas = crate::rules::FormulaHandle(Arc::new(Fork));
+    s.combat_data.formulas = s.rules.formulas.clone();
+    c.calc_max_values(&s.combat_data, &s.rules);
+    assert_eq!((c.max_hp, c.max_end), (13_030, 11_117));
+    // upstream's regen plus the fork's 100
+    let fork = c.calc_hp_regen(&s.combat_data, &s.rules, true);
+    s.rules.formulas = Default::default();
+    let stock = c.calc_hp_regen(&s.combat_data, &s.rules, true);
+    assert_eq!(fork, stock + 100);
+    // the item bonus adjustment reaches the mob the formulas see
+    s.rules.formulas = crate::rules::FormulaHandle(Arc::new(Fork));
+    let m = crate::combat::client_mob(&c, &s.combat_data, &s.rules);
+    assert_eq!(m.itembonuses.ac, 7);
+    // the skill cap
+    assert_eq!(s.combat_data.cap(1, 20, 5), 250);
+    assert_eq!(s.combat_data.cap(1, 20, 6), 0);
+}

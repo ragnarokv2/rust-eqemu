@@ -3,7 +3,7 @@ use crate::exp::{self, ExpShare, ExpZone, GroupMember, RaidMember, SplitTarget};
 use crate::faction::{self, Faction, FactionMods, FactionTarget};
 use crate::spells::{self, EffectArgs, EffectValue, ResistOptions, Spell};
 use crate::stats::{self, BaseData, Pool};
-use crate::{EqRandom, Mob, Rules, mob};
+use crate::{EqRandom, Mob, Rules, StatBonuses, mob};
 
 /// Zone formulas from upstream EQEmu. Composed formulas dispatch through this trait,
 /// so an override also applies when another formula calls it.
@@ -90,7 +90,7 @@ pub trait Formulas {
         r: &Self::R,
         _attacker: &Self::M,
         hit: &DamageHitInfo,
-        rng: &mut impl EqRandom,
+        rng: &mut dyn EqRandom,
     ) -> bool {
         combat::check_hit_chance(self, m, r, _attacker, hit, rng)
     }
@@ -104,8 +104,8 @@ pub trait Formulas {
         r: &Self::R,
         attacker: &mut Self::M,
         hit: &mut DamageHitInfo,
-        rng: &mut impl EqRandom,
-        skill_up: impl FnMut(usize),
+        rng: &mut dyn EqRandom,
+        skill_up: &mut dyn FnMut(usize),
     ) -> bool {
         combat::avoid_damage(self, m, r, attacker, hit, rng, skill_up)
     }
@@ -141,7 +141,7 @@ pub trait Formulas {
     }
 
     /// `Mob::RollD20`; `m` is the defender. Returns 0.1 to 2.0.
-    fn roll_d20(&self, m: &Self::M, offense: i32, mitigation: i32, rng: &mut impl EqRandom) -> f64 {
+    fn roll_d20(&self, m: &Self::M, offense: i32, mitigation: i32, rng: &mut dyn EqRandom) -> f64 {
         combat::roll_d20::<Self>(m, offense, mitigation, rng)
     }
 
@@ -153,7 +153,7 @@ pub trait Formulas {
         attacker: &Self::M,
         hit: &mut DamageHitInfo,
         opts: Option<&ArmorPen>,
-        rng: &mut impl EqRandom,
+        rng: &mut dyn EqRandom,
     ) {
         combat::melee_mitigation(self, m, r, attacker, hit, opts, rng)
     }
@@ -169,7 +169,7 @@ pub trait Formulas {
         m: &Self::M,
         r: &Self::R,
         hit: &mut DamageHitInfo,
-        rng: &mut impl EqRandom,
+        rng: &mut dyn EqRandom,
     ) {
         combat::apply_damage_table(self, m, r, hit, rng)
     }
@@ -196,7 +196,7 @@ pub trait Formulas {
         r: &Self::R,
         defender: &Self::M,
         damage: &mut i64,
-        rng: &mut impl EqRandom,
+        rng: &mut dyn EqRandom,
     ) -> bool {
         combat::try_finishing_blow::<Self>(m, r, defender, damage, rng)
     }
@@ -210,7 +210,7 @@ pub trait Formulas {
         r: &Self::R,
         defender: &Self::M,
         hit: &mut DamageHitInfo,
-        rng: &mut impl EqRandom,
+        rng: &mut dyn EqRandom,
     ) -> Option<i32> {
         combat::try_critical_hit(self, m, r, defender, hit, rng)
     }
@@ -220,7 +220,7 @@ pub trait Formulas {
         &self,
         m: &Self::M,
         _r: &Self::R,
-        rng: &mut impl EqRandom,
+        rng: &mut dyn EqRandom,
     ) -> bool {
         combat::client_check_double_attack::<Self>(m, rng)
     }
@@ -228,27 +228,22 @@ pub trait Formulas {
     /// `Client::CheckTripleAttack`. With `Combat:ClassicTripleAttack` the C++ reads an uninitialized
     /// chance unless the client is 60+ and its primary class is Warrior/Ranger/Monk/Berserker; Rust
     /// uses 0 (no triple attack) there.
-    fn client_check_triple_attack(
-        &self,
-        m: &Self::M,
-        r: &Self::R,
-        rng: &mut impl EqRandom,
-    ) -> bool {
+    fn client_check_triple_attack(&self, m: &Self::M, r: &Self::R, rng: &mut dyn EqRandom) -> bool {
         combat::client_check_triple_attack::<Self>(m, r, rng)
     }
 
     /// `Mob::CheckDoubleAttack` (NPCs, pets, bots)
-    fn check_double_attack(&self, m: &Self::M, rng: &mut impl EqRandom) -> bool {
+    fn check_double_attack(&self, m: &Self::M, rng: &mut dyn EqRandom) -> bool {
         combat::check_double_attack::<Self>(m, rng)
     }
 
     /// `Mob::CheckDualWield` (NPCs, pets, bots)
-    fn check_dual_wield(&self, m: &Self::M, rng: &mut impl EqRandom) -> bool {
+    fn check_dual_wield(&self, m: &Self::M, rng: &mut dyn EqRandom) -> bool {
         combat::check_dual_wield::<Self>(m, rng)
     }
 
     /// `Client::CheckDualWield`
-    fn client_check_dual_wield(&self, m: &Self::M, rng: &mut impl EqRandom) -> bool {
+    fn client_check_dual_wield(&self, m: &Self::M, rng: &mut dyn EqRandom) -> bool {
         combat::client_check_dual_wield::<Self>(m, rng)
     }
 
@@ -430,7 +425,7 @@ pub trait Formulas {
         current: i32,
         min: i32,
         max: i32,
-        rng: &mut impl EqRandom,
+        rng: &mut dyn EqRandom,
     ) -> (i32, bool) {
         faction::update_personal_faction::<Self>(m, npc_value, current, min, max, rng)
     }
@@ -491,7 +486,7 @@ pub trait Formulas {
         caster_level: i32,
         s: &Spell,
         ticsremaining: i32,
-        rng: &mut impl EqRandom,
+        rng: &mut dyn EqRandom,
     ) -> EffectValue {
         spells::calc_spell_effect_value_formula(
             self,
@@ -519,7 +514,7 @@ pub trait Formulas {
         s: &Spell,
         effect_id: i32,
         a: EffectArgs<'_, Self::M>,
-        rng: &mut impl EqRandom,
+        rng: &mut dyn EqRandom,
     ) -> i64 {
         spells::calc_spell_effect_value(self, m, spell_id, s, effect_id, a, rng)
     }
@@ -545,7 +540,7 @@ pub trait Formulas {
         m: &Self::M,
         spell_id: u16,
         s: &Spell,
-        rng: &mut impl EqRandom,
+        rng: &mut dyn EqRandom,
     ) -> bool {
         spells::try_spell_effect_resist(self, m, spell_id, s, rng)
     }
@@ -564,7 +559,7 @@ pub trait Formulas {
         caster: Option<&Self::M>,
         own_owner: Option<&Self::M>,
         o: ResistOptions,
-        rng: &mut impl EqRandom,
+        rng: &mut dyn EqRandom,
     ) -> f32 {
         spells::resist_spell(
             self,
@@ -594,7 +589,7 @@ pub trait Formulas {
         s: &Spell,
         cost: i32,
         full_focus_buff: bool,
-        rng: &mut impl EqRandom,
+        rng: &mut dyn EqRandom,
     ) -> i32 {
         spells::act_spell_cost(self, m, spell_id, s, cost, full_focus_buff, rng)
     }
@@ -856,6 +851,40 @@ pub trait Formulas {
     }
 
     /// `Zone::GetBaseData`: the row for (level, class), or an empty one (level 0).
+    // Extension points: what the zone computed is passed through these, and a fork changes
+    // it. Identity here, so upstream is unchanged.
+
+    /// The sum of a client's item bonuses (`Client::CalcItemBonuses`), before the stats and
+    /// the maximums are computed from it.
+    fn adjust_item_bonuses(&self, _m: &Self::M, _r: &Self::R, _bonuses: &mut StatBonuses) {}
+
+    /// A mob's AA bonuses (`Client::CalcAABonuses`).
+    fn adjust_aa_bonuses(&self, _m: &Self::M, _r: &Self::R, _bonuses: &mut StatBonuses) {}
+
+    /// A mob's buff bonuses (`Mob::CalcSpellBonuses`).
+    fn adjust_spell_bonuses(&self, _m: &Self::M, _r: &Self::R, _bonuses: &mut StatBonuses) {}
+
+    /// `Client::CalcHPRegen(bCombat)`, after the item regen and the rule multiplier.
+    fn adjust_hp_regen(&self, _m: &Self::M, _r: &Self::R, regen: i64, _in_combat: bool) -> i64 {
+        regen
+    }
+
+    /// `Client::CalcManaRegen(bCombat)`
+    fn adjust_mana_regen(&self, _m: &Self::M, _r: &Self::R, regen: i64, _in_combat: bool) -> i64 {
+        regen
+    }
+
+    /// `Client::CalcEnduranceRegen(bCombat)`
+    fn adjust_end_regen(&self, _m: &Self::M, _r: &Self::R, regen: i64, _in_combat: bool) -> i64 {
+        regen
+    }
+
+    /// `SkillCaps::GetSkillCap(class, skill, level)` after the `skill_caps` table lookup
+    /// (`db_cap`; 0 = the class cannot have the skill at that level).
+    fn skill_cap(&self, _class_id: u8, _level: u8, _skill: usize, db_cap: u16) -> u16 {
+        db_cap
+    }
+
     fn base_data_for(&self, rows: &[BaseData], level: u8, class_id: u8) -> BaseData {
         stats::base_data_for(rows, level, class_id)
     }
@@ -880,4 +909,12 @@ impl AsRef<Rules> for Rules {
     fn as_ref(&self) -> &Rules {
         self
     }
+}
+
+/// The trait object a zone holds: a fork's formulas behind one pointer.
+pub type DynFormulas = dyn Formulas<M = Mob, R = Rules> + Send + Sync;
+
+/// Upstream's formulas as the object a zone holds (the default of `Hooks::formulas`).
+pub fn vanilla_formulas() -> std::sync::Arc<DynFormulas> {
+    std::sync::Arc::new(Vanilla)
 }

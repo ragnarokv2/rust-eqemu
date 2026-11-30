@@ -22,10 +22,29 @@ enum Val {
     Str(String),
 }
 
+/// The formulas the zone calls (`Hooks::formulas`): upstream's unless a fork supplies its own. It
+/// travels with the rules because every place that computes a stat already has them.
+#[derive(Clone)]
+pub struct FormulaHandle(pub std::sync::Arc<eq_formulas::DynFormulas>);
+
+impl Default for FormulaHandle {
+    fn default() -> Self {
+        FormulaHandle(eq_formulas::vanilla_formulas())
+    }
+}
+
+impl std::fmt::Debug for FormulaHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FormulaHandle")
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Rules {
     values: HashMap<&'static str, Val>,
     pub(crate) formula: eq_formulas::Rules,
+    /// the formula implementation (`Hooks::formulas`)
+    pub formulas: FormulaHandle,
     pub active_ruleset: i32,
     pub active_name: String,
     /// the rule table: ruletypes.h order, name, kind, default text (a fork passes its own, U1)
@@ -60,6 +79,7 @@ impl Rules {
         }
         Rules {
             formula,
+            formulas: FormulaHandle::default(),
             values: defaults
                 .iter()
                 .map(|&(n, k, d)| {
@@ -80,6 +100,11 @@ impl Rules {
             active_name: String::new(),
             defaults,
         }
+    }
+
+    /// The formulas the zone computes stats, experience, combat and spell numbers with.
+    pub fn f(&self) -> &eq_formulas::DynFormulas {
+        &*self.formulas.0
     }
 
     /// SetRule: false for an empty name/value or an unknown rule.

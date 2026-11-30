@@ -1,7 +1,7 @@
 //! Buff slots, stacking and character_buffs round trips.
 
 use eq_db_repos::tables::character_buffs::CharacterBuffs;
-use eq_formulas::{Formulas, Mob, StatBonuses, Vanilla, rng::EqRandom, spells::se};
+use eq_formulas::{Mob, StatBonuses, rng::EqRandom, spells::se};
 use eq_rof2::{ops::OP_Buff, pod, structs::emu::SpellBuffPacket_Struct};
 
 use crate::Server;
@@ -150,6 +150,7 @@ pub(crate) enum Stack {
 }
 
 pub(crate) fn compare(
+    f: &eq_formulas::DynFormulas,
     old: (&SpellData, &Buff),
     new: (&SpellData, &Buff),
     npc: bool,
@@ -195,7 +196,7 @@ pub(crate) fn compare(
                 }
                 let j = s.formula[i].wrapping_sub(201) as usize;
                 if o.effect_id.get(j) == Some(&s.base_value[i])
-                    && value(mob, o, j, buff, rng) < i64::from(s.max_value[i])
+                    && value(f, mob, o, j, buff, rng) < i64::from(s.max_value[i])
                 {
                     return verdict;
                 }
@@ -203,8 +204,8 @@ pub(crate) fn compare(
         }
         let effect = a.effect_id[i];
         if effect != b.effect_id[i]
-            || Vanilla.is_blank_spell_effect(old.id, a, i)
-            || Vanilla.is_blank_spell_effect(new.id, b, i)
+            || f.is_blank_spell_effect(old.id, a, i)
+            || f.is_blank_spell_effect(new.id, b, i)
         {
             continue;
         }
@@ -219,8 +220,8 @@ pub(crate) fn compare(
                 continue;
             }
         }
-        let x = value(mob, a, i, existing, rng);
-        let y = value(mob, b, i, incoming, rng);
+        let x = value(f, mob, a, i, existing, rng);
+        let y = value(f, mob, b, i, incoming, rng);
         if effect == 3 {
             if x < 0 && y > 0 {
                 return Stack::Reject;
@@ -239,24 +240,24 @@ pub(crate) fn compare(
 }
 
 pub(crate) fn value(
+    f: &eq_formulas::DynFormulas,
     target: &Mob,
     spell: &eq_formulas::spells::Spell,
     slot: usize,
     buff: &Buff,
     rng: &mut impl EqRandom,
 ) -> i64 {
-    Vanilla
-        .calc_spell_effect_value_formula(
-            target,
-            spell.formula[slot],
-            i64::from(spell.base_value[slot]),
-            i64::from(spell.max_value[slot]),
-            i32::from(buff.row.caster_level),
-            spell,
-            buff.row.ticsremaining,
-            rng,
-        )
-        .value
+    f.calc_spell_effect_value_formula(
+        target,
+        spell.formula[slot],
+        i64::from(spell.base_value[slot]),
+        i64::from(spell.max_value[slot]),
+        i32::from(buff.row.caster_level),
+        spell,
+        buff.row.ticsremaining,
+        rng,
+    )
+    .value
 }
 
 impl Server {
@@ -296,7 +297,14 @@ impl Server {
             let Some(entry) = self.spells.get(old.row.spell_id) else {
                 continue;
             };
-            match compare((entry, old), (spell, &buff), npc, &mob, &mut rng) {
+            match compare(
+                self.rules.f(),
+                (entry, old),
+                (spell, &buff),
+                npc,
+                &mob,
+                &mut rng,
+            ) {
                 Stack::Coexist => {}
                 Stack::Reject => return false,
                 Stack::Replace => replace.push(i),
@@ -401,6 +409,7 @@ mod tests {
         let mut incoming = spell(101, 4, 14);
         let decide = |incoming: &SpellData, new_caster: &Buff| {
             compare(
+                &eq_formulas::Vanilla,
                 (&old, &caster),
                 (incoming, new_caster),
                 false,
@@ -422,6 +431,7 @@ mod tests {
         dot.formula.detrimental = true;
         let decide = |dot: &SpellData, caster: u16, npc| {
             compare(
+                &eq_formulas::Vanilla,
                 (dot, &buff(1, 10)),
                 (dot, &buff(caster, 10)),
                 npc,
@@ -445,6 +455,7 @@ mod tests {
         command.formula.detrimental = false;
         let decide = |first: &SpellData, second: &SpellData| {
             compare(
+                &eq_formulas::Vanilla,
                 (first, &buff(1, 10)),
                 (second, &buff(1, 10)),
                 false,

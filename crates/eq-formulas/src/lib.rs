@@ -13,7 +13,7 @@ pub mod rules;
 pub mod spells;
 pub mod stats;
 
-pub use formulas::{Formulas, Vanilla};
+pub use formulas::{DynFormulas, Formulas, Vanilla, vanilla_formulas};
 pub use input::Field;
 pub use mob::{Mob, StatBonuses};
 pub use rng::EqRandom;

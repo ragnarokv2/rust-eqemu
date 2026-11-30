@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use eq_formulas::{Formulas, Mob, Vanilla, rng::EqRandom};
+use eq_formulas::{Mob, rng::EqRandom};
 use eq_rof2::{
     ops::*,
     pod,
@@ -108,9 +108,9 @@ fn passes_fizzle(
         .and_then(|i| mob.skill.get(i))
         .copied()
         .unwrap_or(0);
-    let spec = f32::from(Vanilla.specialize_skill_value(mob, spell));
-    let int = Vanilla.is_intelligence_caster_class(mob, &rules.formula);
-    let wis = Vanilla.is_wisdom_caster_class(mob, &rules.formula);
+    let spec = f32::from(rules.f().specialize_skill_value(mob, spell));
+    let int = rules.f().is_intelligence_caster_class(mob, &rules.formula);
+    let wis = rules.f().is_wisdom_caster_class(mob, &rules.formula);
     let chance = if rules.b("Spells:UseLegacyFizzleCode") {
         let difficulty =
             (i32::from(spell.classes.iter().copied().min().unwrap_or(255)) * 5).min(255);
@@ -282,7 +282,7 @@ impl Server {
             || (slot >= 8 && self.rules.b("Spells:RequireMnemonicRetention"))
             || level.is_none_or(|level| level == 255 || mob.level < level)
             || f.endurance_cost != 0
-            || (Vanilla.is_bard_instrument_skill(f.skill) && mob.class != crate::bard::BARD)
+            || (self.rules.f().is_bard_instrument_skill(f.skill) && mob.class != crate::bard::BARD)
             || (f.detrimental && !self.zone.as_ref().is_some_and(|z| z.can_combat))
         {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
@@ -315,7 +315,9 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, msg);
             return;
         }
-        let duration = Vanilla
+        let duration = self
+            .rules
+            .f()
             .act_spell_casttime(&mob, &self.rules.formula, f, f.cast_time as i32)
             .max(0) as u32;
         let begin = BeginCast_Struct {
@@ -362,7 +364,7 @@ impl Server {
             // targeted: the target must be in range (and in sight for a detrimental spell)
             CastAction::Single | CastAction::AeTarget if aim != caster => {
                 let (a, b) = self.combat_body(caster).zip(self.combat_body(aim))?;
-                let range = Vanilla.act_spell_range(mob, spell.range);
+                let range = self.rules.f().act_spell_range(mob, spell.range);
                 (distance(a, b) <= range * range
                     && (!spell.formula.detrimental || self.melee_los(a, b)))
                 .then_some(aim)
@@ -463,7 +465,9 @@ impl Server {
                 .await;
         }
         let c = self.entity.clients.get_mut(&id).unwrap();
-        let cost = Vanilla
+        let cost = self
+            .rules
+            .f()
             .act_spell_cost(
                 &mob,
                 entry.id,

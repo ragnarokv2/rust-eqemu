@@ -356,7 +356,7 @@ pub(crate) fn check_hit_chance<F: Formulas + ?Sized>(
     r: &F::R,
     _attacker: &F::M,
     hit: &DamageHitInfo,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) -> bool {
     let mob = m.as_ref();
     if mob.is_of_client_bot_merc() && mob.sitting {
@@ -384,8 +384,8 @@ pub(crate) fn avoid_damage<F: Formulas + ?Sized>(
     r: &F::R,
     attacker: &F::M,
     hit: &mut DamageHitInfo,
-    rng: &mut impl EqRandom,
-    mut skill_up: impl FnMut(usize),
+    rng: &mut dyn EqRandom,
+    skill_up: &mut dyn FnMut(usize),
 ) -> bool {
     let rules = r.as_ref();
     let mob = m.as_ref();
@@ -811,7 +811,7 @@ pub(crate) fn roll_d20<F: Formulas + ?Sized>(
     m: &F::M,
     offense: i32,
     mitigation: i32,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) -> f64 {
     let mob = m.as_ref();
     if mob.is_of_client_bot_merc() && mob.sitting {
@@ -832,7 +832,7 @@ pub(crate) fn melee_mitigation<F: Formulas + ?Sized>(
     attacker: &F::M,
     hit: &mut DamageHitInfo,
     opts: Option<&ArmorPen>,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) {
     let rules = r.as_ref();
     let mob = m.as_ref();
@@ -886,7 +886,7 @@ pub(crate) fn apply_damage_table<F: Formulas + ?Sized>(
     m: &F::M,
     r: &F::R,
     hit: &mut DamageHitInfo,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) {
     let mob = m.as_ref();
     if !mob.is_client && !mob.is_bot {
@@ -939,7 +939,7 @@ pub(crate) fn try_finishing_blow<F: Formulas + ?Sized>(
     r: &F::R,
     defender: &F::M,
     damage: &mut i64,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) -> bool {
     let rules = r.as_ref();
     let mob = m.as_ref();
@@ -984,7 +984,7 @@ pub(crate) fn try_critical_hit<F: Formulas + ?Sized>(
     r: &F::R,
     defender: &F::M,
     hit: &mut DamageHitInfo,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) -> Option<i32> {
     let rules = r.as_ref();
     let mob = m.as_ref();
@@ -1094,7 +1094,7 @@ pub(crate) fn try_critical_hit<F: Formulas + ?Sized>(
 
 pub(crate) fn client_check_double_attack<F: Formulas + ?Sized>(
     m: &F::M,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) -> bool {
     let mob = m.as_ref();
     let bonus_give_double_attack = (mob.aabonuses.give_double_attack)
@@ -1123,7 +1123,7 @@ pub(crate) fn client_check_double_attack<F: Formulas + ?Sized>(
 pub(crate) fn client_check_triple_attack<F: Formulas + ?Sized>(
     m: &F::M,
     r: &F::R,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) -> bool {
     let rules = r.as_ref();
     let mob = m.as_ref();
@@ -1156,7 +1156,7 @@ pub(crate) fn client_check_triple_attack<F: Formulas + ?Sized>(
     rng.int(1, 100) <= chance
 }
 
-pub(crate) fn check_double_attack<F: Formulas + ?Sized>(m: &F::M, rng: &mut impl EqRandom) -> bool {
+pub(crate) fn check_double_attack<F: Formulas + ?Sized>(m: &F::M, rng: &mut dyn EqRandom) -> bool {
     let mob = m.as_ref();
     let mut chance = mob.get_skill(skill::DOUBLE_ATTACK);
     if mob.level > 35 {
@@ -1169,7 +1169,7 @@ pub(crate) fn check_double_attack<F: Formulas + ?Sized>(m: &F::M, rng: &mut impl
     rng.int(1, 500) <= chance
 }
 
-fn dual_wield_roll(m: &Mob, mut chance: i32, rng: &mut impl EqRandom) -> bool {
+fn dual_wield_roll(m: &Mob, mut chance: i32, rng: &mut dyn EqRandom) -> bool {
     let mob = m;
     chance += sum3(mob, |b| b.ambidexterity);
     let per_inc = sum3(mob, |b| b.dual_wield_chance);
@@ -1179,7 +1179,7 @@ fn dual_wield_roll(m: &Mob, mut chance: i32, rng: &mut impl EqRandom) -> bool {
     rng.int(1, 375) <= chance
 }
 
-pub(crate) fn check_dual_wield<F: Formulas + ?Sized>(m: &F::M, rng: &mut impl EqRandom) -> bool {
+pub(crate) fn check_dual_wield<F: Formulas + ?Sized>(m: &F::M, rng: &mut dyn EqRandom) -> bool {
     let mob = m.as_ref();
     let mut chance = mob.get_skill(skill::DUAL_WIELD);
     if mob.level > 35 {
@@ -1190,7 +1190,7 @@ pub(crate) fn check_dual_wield<F: Formulas + ?Sized>(m: &F::M, rng: &mut impl Eq
 
 pub(crate) fn client_check_dual_wield<F: Formulas + ?Sized>(
     m: &F::M,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) -> bool {
     let mob = m.as_ref();
     dual_wield_roll(

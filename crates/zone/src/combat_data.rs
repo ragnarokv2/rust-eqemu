@@ -26,6 +26,9 @@ pub struct CombatData {
     pub ignore_primary_assist: HashMap<i32, bool>,
     /// `Zone::GetFactionAssociation`
     pub faction_associations: HashMap<i32, FactionAssociation>,
+    /// the formulas that have the last word on a skill cap (`Formulas::skill_cap`); the zone sets it
+    /// at boot, upstream's until then
+    pub formulas: crate::rules::FormulaHandle,
 }
 
 /// `MIN_PERSONAL_FACTION` / `MAX_PERSONAL_FACTION` (common/features.h)
@@ -134,6 +137,7 @@ impl CombatData {
             npc_faction_entries,
             ignore_primary_assist,
             faction_associations: assoc.into_iter().map(|a| (a.id, a)).collect(),
+            formulas: Default::default(),
         }
     }
 
@@ -148,10 +152,12 @@ impl CombatData {
     }
 
     pub fn cap(&self, class: u8, level: u8, skill: usize) -> u16 {
-        self.caps
+        let db_cap = self
+            .caps
             .get(&(class, level, skill as u8))
             .copied()
-            .unwrap_or_default()
+            .unwrap_or_default();
+        self.formulas.0.skill_cap(class, level, skill, db_cap)
     }
 }
 

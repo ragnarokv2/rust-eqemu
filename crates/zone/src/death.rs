@@ -1,7 +1,6 @@
 //! The solo NPC death and non-hover client death paths from zone/attack.cpp.
 
 use eq_formulas::{
-    Formulas, Vanilla,
     combat::DamageHitInfo,
     exp::{ExpZone, con},
 };
@@ -385,8 +384,11 @@ impl Server {
         }
         let group_id = self.groups.get_group_by_client_name(&cname).map(|g| g.id);
         if let Some(gid) = group_id {
-            let raw =
-                Vanilla.experience_for_kill(Some(&npc_mob(n, &self.combat_data, &self.rules)));
+            let raw = self.rules.f().experience_for_kill(Some(&npc_mob(
+                n,
+                &self.combat_data,
+                &self.rules,
+            )));
             self.split_group_exp(gid, n, raw).await;
             return;
         }
@@ -454,7 +456,9 @@ impl Server {
         c.queue(OP_BecomeCorpse, become_packet.clone());
         let bind = c.pp.binds[0];
         let m = client_mob(c, &self.combat_data, &self.rules);
-        let max_hp = Vanilla
+        let max_hp = self
+            .rules
+            .f()
             .calc_max_hp(&m, &self.rules.formula, &self.combat_data.base)
             .max;
         // Save the respawn HP in the unsigned profile while the old mob is dead.
@@ -483,7 +487,10 @@ impl Server {
         let mut leave_corpse = false;
         if !is_gm {
             let c = &self.entity.clients[&target];
-            let exp_for_level = Vanilla.exp_for_level(&m, &self.rules.formula, u16::from(c.level));
+            let exp_for_level =
+                self.rules
+                    .f()
+                    .exp_for_level(&m, &self.rules.formula, u16::from(c.level));
             exp_loss = crate::player_corpse::death_exp_loss(
                 c.level,
                 c.pp.exp,
@@ -588,11 +595,11 @@ fn apply_kill_exp(
     npc: &eq_formulas::Mob,
 ) -> bool {
     let m = client_mob(c, data, rules);
-    let consider = Vanilla.level_con(&rules.formula, m.level, npc.level);
+    let consider = rules.f().level_con(&rules.formula, m.level, npc.level);
     if consider == con::GRAY {
         return false;
     }
-    let raw = Vanilla.experience_for_kill(Some(npc));
+    let raw = rules.f().experience_for_kill(Some(npc));
     apply_exp(c, data, rules, z, raw, consider as u8)
 }
 
@@ -612,22 +619,28 @@ pub(crate) fn apply_exp(
         c.epp.perAA = 0;
         m.per_aa = 0;
     }
-    let required = Vanilla.required_aa_experience(&m, r);
-    if required == 0 || Vanilla.exp_for_level(&m, r, u16::from(m.level)) == u32::MAX {
+    let required = rules.f().required_aa_experience(&m, r);
+    if required == 0 || rules.f().exp_for_level(&m, r, u16::from(m.level)) == u32::MAX {
         return false;
     }
-    let (xp, aa) = Vanilla.calculate_exp(&m, r, z, raw, consider, false);
+    let (xp, aa) = rules.f().calculate_exp(&m, r, z, raw, consider, false);
     let mut aa = if rules.b("AA:NormalizedAAEnabled") {
-        Vanilla.calculate_normalized_aa_exp(&m, r, aa, consider, false)
+        rules
+            .f()
+            .calculate_normalized_aa_exp(&m, r, aa, consider, false)
     } else {
-        Vanilla.calculate_standard_aa_exp(&m, r, z, aa, consider, false)
+        rules
+            .f()
+            .calculate_standard_aa_exp(&m, r, z, aa, consider, false)
     };
     if aa > 0 && rules.b("AA:ModernAAScalingEnabled") {
         let earned =
             c.pp.aapoints_spent
                 .saturating_add(c.pp.aapoints)
                 .min(i32::MAX as u32);
-        aa = Vanilla.scale_aa_xp_based_on_current_aa_total(&m, r, earned as i32, aa);
+        aa = rules
+            .f()
+            .scale_aa_xp_based_on_current_aa_total(&m, r, earned as i32, aa);
     }
     let per_kill = rules.i("AA:MaxAAEXPPerKill");
     if per_kill >= 0 {
@@ -686,18 +699,20 @@ fn finish_set_exp(
     xp: u64,
 ) {
     let r = &rules.formula;
-    let required = Vanilla.required_aa_experience(m, r);
+    let required = rules.f().required_aa_experience(m, r);
     let cap_level = rules.i("Character:MaxExpLevel");
     let cap_level = if cap_level > 0 {
         cap_level
     } else {
         rules.i("Character:MaxLevel")
     };
-    let cap = Vanilla.exp_for_level(m, r, cap_level.clamp(1, 254) as u16 + 1);
+    let cap = rules
+        .f()
+        .exp_for_level(m, r, cap_level.clamp(1, 254) as u16 + 1);
     let mut set_exp = xp.min(u64::from(cap)) as u32;
     // Client::SetEXP: the level the experience is worth (gained and lost levels), capped at the
     // maximum level, then SetLevel
-    let exp_for = |l: u16| Vanilla.exp_for_level(m, r, l);
+    let exp_for = |l: u16| rules.f().exp_for_level(m, r, l);
     let mut check_level = u16::from(c.level) + 1;
     while set_exp >= exp_for(check_level) {
         check_level += 1;
@@ -740,16 +755,17 @@ fn finish_set_exp(
     if c.level >= 51 {
         c.send_aa_stats(required);
     }
-    send_exp_bar(c, m, r);
+    send_exp_bar(c, m, rules);
 }
 
 pub(crate) fn send_exp_bar(
     c: &mut crate::client::Client,
     m: &eq_formulas::mob::Mob,
-    r: &eq_formulas::Rules,
+    rules: &crate::rules::Rules,
 ) {
-    let floor = Vanilla.exp_for_level(m, r, u16::from(c.level));
-    let next = Vanilla.exp_for_level(m, r, u16::from(c.level) + 1);
+    let r = &rules.formula;
+    let floor = rules.f().exp_for_level(m, r, u16::from(c.level));
+    let next = rules.f().exp_for_level(m, r, u16::from(c.level) + 1);
     if next > floor && next != u32::MAX {
         let exp = (330.0
             * ((c.pp.exp.clamp(floor, next) as f32 - floor as f32) / (next as f32 - floor as f32)))
@@ -764,6 +780,7 @@ pub(crate) fn send_exp_bar(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eq_formulas::{Formulas, Vanilla};
 
     #[test]
     fn ordinary_melee_death_fields_match_upstream() {

@@ -10,7 +10,6 @@
 
 use std::sync::Arc;
 
-use eq_formulas::Formulas;
 use eq_rof2::ops::OP_ClientUpdate;
 
 use crate::Server;
@@ -957,7 +956,7 @@ impl Server {
         let old_level = c.pp.level;
         let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
         let r = &self.rules.formula;
-        let exp_for = |l: u16| eq_formulas::Vanilla.exp_for_level(&m, r, l);
+        let exp_for = |l: u16| self.rules.f().exp_for_level(&m, r, l);
         let out = c.set_level(level, true, exp_for, &self.combat_data, &self.rules);
         let (class, lvl) = (c.class_, c.level);
         let mut skills = c.pp.skills;
@@ -972,7 +971,7 @@ impl Server {
         c.pp.skills = skills;
         // the exp bar follows the new level (SetEXP's tail)
         let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
-        crate::death::send_exp_bar(c, &m, &self.rules.formula);
+        crate::death::send_exp_bar(c, &m, &self.rules);
         let done = !out.is_empty();
         for (typ, v) in out {
             self.send_appearance(
@@ -1245,7 +1244,7 @@ impl Server {
         };
         let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
         let r = &self.rules.formula;
-        let exp_for = |l: u16| eq_formulas::Vanilla.exp_for_level(&m, r, l);
+        let exp_for = |l: u16| self.rules.f().exp_for_level(&m, r, l);
         let mut set_exp = set_exp;
         let mut check = u16::from(c.level) + 1;
         while set_exp >= exp_for(check) {
@@ -1924,7 +1923,6 @@ impl Server {
     /// Client::ScribeSpells(min_level, max_level) with Client::GetScribeableSpells. The
     /// Spells:EnableSpellGlobals / EnableSpellBuckets checks (both off by default) are not ported.
     async fn client_scribe_spells(&mut self, t: u16, min_level: u8, max_level: u8) -> u16 {
-        use eq_formulas::Formulas;
         let Some(c) = self.entity.clients.get(&t) else {
             return 0;
         };
@@ -1961,7 +1959,7 @@ impl Server {
             };
             let f = &sp.formula;
             let lvl = f.classes[class];
-            if eq_formulas::Vanilla.is_discipline(sid, f)
+            if self.rules.f().is_discipline(sid, f)
                 || f.classes[0] == 0
                 || (max_level != 0 && lvl > max_level)
                 || (min_level > 1 && lvl < min_level)

@@ -332,7 +332,7 @@ pub(crate) fn calc_spell_effect_value_formula<F: Formulas + ?Sized>(
     caster_level: i32,
     s: &Spell,
     ticsremaining: i32,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) -> EffectValue {
     let mob = m.as_ref();
     let ubase = base_value.abs();
@@ -462,7 +462,7 @@ pub(crate) fn calc_spell_effect_value<F: Formulas + ?Sized>(
     s: &Spell,
     effect_id: i32,
     a: EffectArgs<'_, F::M>,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) -> i64 {
     if !f.is_valid_spell(spell_id, s) || effect_id < 0 || effect_id >= EFFECT_COUNT as i32 {
         return 0;
@@ -543,7 +543,7 @@ pub(crate) fn try_spell_effect_resist<F: Formulas + ?Sized>(
     m: &F::M,
     spell_id: u16,
     s: &Spell,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) -> bool {
     let mob = m.as_ref();
     if !f.is_valid_spell(spell_id, s) {
@@ -590,7 +590,7 @@ pub(crate) fn resist_spell<F: Formulas + ?Sized>(
     caster: Option<&F::M>,
     own_owner: Option<&F::M>,
     o: ResistOptions,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) -> f32 {
     let rules = r.as_ref();
     let mob = m.as_ref();
@@ -814,7 +814,7 @@ pub(crate) fn act_spell_cost<F: Formulas + ?Sized>(
     s: &Spell,
     mut cost: i32,
     full_focus_buff: bool,
-    rng: &mut impl EqRandom,
+    rng: &mut dyn EqRandom,
 ) -> i32 {
     let mob = m.as_ref();
     let frenzied_devastation = sum3(mob, |b| b.frenzied_devastation) as i16;

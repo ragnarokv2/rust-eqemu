@@ -7,7 +7,6 @@ use std::sync::Arc;
 
 use eq_db_repos::tables::merchantlist::Merchantlist;
 use eq_db_repos::tables::merchantlist_temp::MerchantlistTemp;
-use eq_formulas::{Formulas, Vanilla};
 use eq_rof2::consts::rof2::invtype::MERCHANT_SIZE;
 use eq_rof2::ops::*;
 
@@ -561,9 +560,12 @@ impl Server {
         let faction_level = if primary_faction > 0 {
             let r = &self.rules.formula;
             let faction = self.combat_data.factions.get(&primary_faction);
-            let mods = Vanilla.faction_data(faction, u32::from(class_), u32::from(race), deity);
+            let mods =
+                self.rules
+                    .f()
+                    .faction_data(faction, u32::from(class_), u32::from(race), deity);
             let standing = client_faction_standing.unwrap_or(0);
-            Vanilla.calculate_faction(r, mods.as_ref(), standing)
+            self.rules.f().calculate_faction(r, mods.as_ref(), standing)
         } else {
             eq_formulas::faction::value::INDIFFERENTLY
         };
@@ -685,7 +687,7 @@ impl Server {
             if primary_faction > 0 {
                 let r = &self.rules.formula;
                 let faction = self.combat_data.factions.get(&primary_faction);
-                let mods = Vanilla.faction_data(
+                let mods = self.rules.f().faction_data(
                     faction,
                     u32::from(cl.class_),
                     u32::from(cl.race),
@@ -697,7 +699,7 @@ impl Server {
                     .get(&primary_faction)
                     .copied()
                     .unwrap_or(0);
-                Vanilla.calculate_faction(r, mods.as_ref(), standing)
+                self.rules.f().calculate_faction(r, mods.as_ref(), standing)
             } else {
                 eq_formulas::faction::value::INDIFFERENTLY
             }

@@ -17,7 +17,7 @@ use eq_db_repos::tables::aa_rank_effects::AaRankEffects;
 use eq_db_repos::tables::aa_rank_prereqs::AaRankPrereqs;
 use eq_db_repos::tables::aa_ranks::AaRanks;
 use eq_db_repos::tables::character_alternate_abilities::CharacterAlternateAbilities;
-use eq_formulas::{Formulas, StatBonuses, Vanilla};
+use eq_formulas::StatBonuses;
 use eq_rof2::ops::*;
 
 use crate::Server;
@@ -893,7 +893,10 @@ impl Server {
         let rules = AaRules::from_rules(&self.rules);
         let c = self.entity.clients.get(&id)?;
         let m = client_mob(c, &self.combat_data, &self.rules);
-        let required = Vanilla.required_aa_experience(&m, &self.rules.formula);
+        let required = self
+            .rules
+            .f()
+            .required_aa_experience(&m, &self.rules.formula);
         Some((data, rules, required))
     }
 

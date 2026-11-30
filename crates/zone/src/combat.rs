@@ -6,7 +6,7 @@ use eq_formulas::combat::{
     DMG_INVULNERABLE, DMG_RIPOSTED, DamageHitInfo, SLOT_PRIMARY, SLOT_SECONDARY,
 };
 use eq_formulas::mob::{HIGHEST_SKILL, Mob, PpStats, class, skill};
-use eq_formulas::{Formulas, Vanilla, rng::EqRandom};
+use eq_formulas::rng::EqRandom;
 use eq_map::{Vec3, position::calculate_heading_angle_between_positions};
 use eq_rof2::{
     ops::*,
@@ -274,7 +274,7 @@ impl Client {
 }
 
 /// What the formulas' `Mob` takes from the shared mob state, for a client and an NPC alike.
-fn mob_base(m: &crate::mob::MobState) -> Mob {
+pub(crate) fn mob_base(m: &crate::mob::MobState) -> Mob {
     Mob {
         level: m.level,
         class: m.class_,
@@ -316,7 +316,18 @@ pub(crate) fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         m.has_skill[i] = v != 0 || db.cap(c.class_, c.level, i) != 0;
     }
     let ib = crate::bonuses::ItemBonuses::calc(c, rules);
-    m.itembonuses = ib.to_stat_bonuses();
+    let f = rules.f();
+    let r = &rules.formula;
+    // the bonuses the formulas see are what a fork's adjustments leave
+    let mut item = ib.to_stat_bonuses();
+    f.adjust_item_bonuses(&m, r, &mut item);
+    m.itembonuses = item;
+    let mut aa = std::mem::take(&mut m.aabonuses);
+    f.adjust_aa_bonuses(&m, r, &mut aa);
+    m.aabonuses = aa;
+    let mut spell = std::mem::take(&mut m.spellbonuses);
+    f.adjust_spell_bonuses(&m, r, &mut spell);
+    m.spellbonuses = spell;
     (m.heroic_str, m.heroic_agi, m.heroic_dex) = (ib.heroic[0], ib.heroic[3], ib.heroic[2]);
     m.weight = c.vitals.weight;
     m.intoxication = pp.intoxication as i32;
@@ -333,16 +344,16 @@ pub(crate) fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         };
     }
     let r = &rules.formula;
-    m.str = Vanilla.calc_str(&m, r);
-    m.sta = Vanilla.calc_sta(&m, r);
-    m.dex = Vanilla.calc_dex(&m, r);
-    m.agi = Vanilla.calc_agi(&m, r);
-    m.cha = Vanilla.calc_cha(&m, r);
-    m.int = Vanilla.calc_int(&m, r);
-    m.wis = Vanilla.calc_wis(&m, r);
-    let hp = Vanilla.calc_max_hp(&m, r, &db.base).max.max(1);
+    m.str = rules.f().calc_str(&m, r);
+    m.sta = rules.f().calc_sta(&m, r);
+    m.dex = rules.f().calc_dex(&m, r);
+    m.agi = rules.f().calc_agi(&m, r);
+    m.cha = rules.f().calc_cha(&m, r);
+    m.int = rules.f().calc_int(&m, r);
+    m.wis = rules.f().calc_wis(&m, r);
+    let hp = rules.f().calc_max_hp(&m, r, &db.base).max.max(1);
     m.hp_ratio = m.current_hp as f32 * 100.0 / hp as f32;
-    m.mitigation_ac = Vanilla.ac_sum(&m, r, false);
+    m.mitigation_ac = rules.f().ac_sum(&m, r, false);
     m
 }
 
@@ -388,7 +399,13 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     if n.level > 3 {
         m.skill[skill::DUAL_WIELD] = m.skill[skill::DOUBLE_ATTACK];
     }
-    m.mitigation_ac = Vanilla.ac_sum(&m, &rules.formula, false);
+    // an NPC's buff bonuses pass through the same adjustment as a client's
+    let mut spell = std::mem::take(&mut m.spellbonuses);
+    rules
+        .f()
+        .adjust_spell_bonuses(&m, &rules.formula, &mut spell);
+    m.spellbonuses = spell;
+    m.mitigation_ac = rules.f().ac_sum(&m, &rules.formula, false);
     m
 }
 
@@ -472,6 +489,7 @@ pub(crate) fn delay_ms(units: i32, haste: i32, min: i32) -> u32 {
 }
 
 pub(crate) fn resolve(
+    f: &eq_formulas::DynFormulas,
     a: &mut Mob,
     d: &Mob,
     r: &eq_formulas::Rules,
@@ -479,11 +497,12 @@ pub(crate) fn resolve(
     riposte: bool,
     rng: &mut impl EqRandom,
 ) -> (DamageHitInfo, Option<i32>) {
-    resolve_with(a, d, r, hit, riposte, rng, &mut Vec::new())
+    resolve_with(f, a, d, r, hit, riposte, rng, &mut Vec::new())
 }
 
 /// `resolve`, also collecting the defensive skills `AvoidDamage` asked a client to skill up.
 pub(crate) fn resolve_with(
+    f: &eq_formulas::DynFormulas,
     a: &mut Mob,
     d: &Mob,
     r: &eq_formulas::Rules,
@@ -496,28 +515,28 @@ pub(crate) fn resolve_with(
         hit.damage_done = DMG_INVULNERABLE;
         return (hit, None);
     }
-    hit.offense = Vanilla.offense(a, r, hit.skill);
-    hit.tohit = Vanilla.total_to_hit(a, r, hit.skill, 0);
+    hit.offense = f.offense(a, r, hit.skill);
+    hit.tohit = f.total_to_hit(a, r, hit.skill, 0);
     hit.damage_done = 1;
     if !(riposte && r.combat_use_live_riposte_mechanics)
-        && Vanilla.avoid_damage(d, r, a, &mut hit, rng, |s| ups.push(s))
+        && f.avoid_damage(d, r, a, &mut hit, rng, &mut |s| ups.push(s))
     {
         return (hit, None);
     }
-    if !Vanilla.check_hit_chance(d, r, a, &hit, rng) {
+    if !f.check_hit_chance(d, r, a, &hit, rng) {
         hit.damage_done = 0;
         return (hit, None);
     }
-    Vanilla.melee_mitigation(d, r, a, &mut hit, None, rng);
+    f.melee_mitigation(d, r, a, &mut hit, None, rng);
     if hit.damage_done <= 0 {
         return (hit, None);
     }
-    Vanilla.apply_damage_table(a, r, &mut hit, rng);
+    f.apply_damage_table(a, r, &mut hit, rng);
     // TryPetCriticalHit (a client's pet) is not ported: such a pet never crits
     let stun = if a.is_pet {
         None
     } else {
-        Vanilla.try_critical_hit(a, r, d, &mut hit, rng)
+        f.try_critical_hit(a, r, d, &mut hit, rng)
     };
     hit.damage_done += hit.min_damage;
     (hit, stun)
@@ -635,7 +654,7 @@ impl Server {
             return;
         };
         let m = client_mob(c, &self.combat_data, &self.rules);
-        let haste = Vanilla.client_calc_haste(&m, &self.rules.formula);
+        let haste = self.rules.f().client_calc_haste(&m, &self.rules.formula);
         let min = self.rules.i("Combat:MinHastedDelay").max(1) as u32;
         let fist_delay = fist(c, &self.rules).1;
         let speed = |hand| {
@@ -747,7 +766,7 @@ impl Server {
                     m.has_skill[skill::TRIPLE_ATTACK]
                 };
                 if triple
-                    && Vanilla.client_check_triple_attack(
+                    && self.rules.f().client_check_triple_attack(
                         &m,
                         &self.rules.formula,
                         &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
@@ -758,7 +777,7 @@ impl Server {
             }
         }
         if off
-            && Vanilla.client_check_dual_wield(
+            && self.rules.f().client_check_dual_wield(
                 &m,
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             )
@@ -771,8 +790,8 @@ impl Server {
     }
 
     fn client_double_attack(&mut self, m: &Mob) -> bool {
-        Vanilla.can_this_class_double_attack(m)
-            && Vanilla.client_check_double_attack(
+        self.rules.f().can_this_class_double_attack(m)
+            && self.rules.f().client_check_double_attack(
                 m,
                 &self.rules.formula,
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
@@ -846,7 +865,7 @@ impl Server {
         if m.special[DISABLE_MELEE] != 0 {
             return;
         }
-        let haste = Vanilla.haste(&m, &self.rules.formula, None);
+        let haste = self.rules.f().haste(&m, &self.rules.formula, None);
         let delay = delay_ms(
             n.npc_type.combat.attack_delay as i32,
             haste,
@@ -865,7 +884,7 @@ impl Server {
         }
         let primary = n.combat.timers.primary.check();
         let secondary = dual && n.combat.timers.secondary.check();
-        let doubles = Vanilla.can_this_class_double_attack(&m);
+        let doubles = self.rules.f().can_this_class_double_attack(&m);
         self.npc_engaged_start(id);
         if primary {
             self.npc_main_hand_rounds(id, target, false).await;
@@ -873,7 +892,7 @@ impl Server {
             self.npc_special_round(id, target).await;
         }
         if secondary
-            && Vanilla.check_dual_wield(
+            && self.rules.f().check_dual_wield(
                 &m,
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             )
@@ -888,7 +907,7 @@ impl Server {
     }
 
     fn npc_double_attack(&mut self, m: &Mob) -> bool {
-        Vanilla.check_double_attack(
+        self.rules.f().check_double_attack(
             m,
             &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
         )
@@ -1027,7 +1046,7 @@ impl Server {
                         return -1;
                     }
                     if c.level < w.item.RecLevel {
-                        return i64::from(Vanilla.calc_recommended_level_bonus(
+                        return i64::from(self.rules.f().calc_recommended_level_bonus(
                             c.level,
                             w.item.RecLevel,
                             damage as i32,
@@ -1045,7 +1064,7 @@ impl Server {
             let m = client_mob(c, &self.combat_data, &self.rules);
             let bonus = if hand == SLOT_PRIMARY
                 && c.level >= 28
-                && Vanilla.is_warrior_class(&m, &self.rules.formula)
+                && self.rules.f().is_warrior_class(&m, &self.rules.formula)
             {
                 weapon_damage_bonus(c.level, w)
             } else {
@@ -1171,6 +1190,7 @@ impl Server {
         };
         let mut ups = Vec::new();
         let (mut hit, stun) = resolve_with(
+            self.rules.f(),
             &mut a,
             &d,
             &self.rules.formula,
@@ -1391,7 +1411,7 @@ impl Server {
                     npc_int: n.npc_type.combat.intelligence,
                     always_aggro: n.npc_type.combat.always_aggro,
                     victim_sitting: c.combat.sitting,
-                    con: Vanilla.level_con(&r.formula, c.level, n.level),
+                    con: self.rules.f().level_con(&r.formula, c.level, n.level),
                     victim_faction: 0,
                     npc_faction: self.combat_data.primary_faction(n.npc_type.combat.faction),
                 };
@@ -1613,14 +1633,14 @@ mod tests {
             skill: skill::HAND_TO_HAND,
             ..Default::default()
         };
-        let (immune, _) = resolve(&mut a, &d, &r, hit, false, &mut rng);
+        let (immune, _) = resolve(&eq_formulas::Vanilla, &mut a, &d, &r, hit, false, &mut rng);
         assert_eq!(immune.damage_done, DMG_INVULNERABLE);
         let hit = DamageHitInfo {
             base_damage: 5,
             skill: skill::HAND_TO_HAND,
             ..Default::default()
         };
-        let (landed, _) = resolve(&mut a, &d, &r, hit, false, &mut rng);
+        let (landed, _) = resolve(&eq_formulas::Vanilla, &mut a, &d, &r, hit, false, &mut rng);
         assert!(landed.damage_done > 0);
         assert_eq!(mob_health(0x1234, 2, 3), [0x34, 0x12, 66]);
     }

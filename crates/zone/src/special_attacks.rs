@@ -6,7 +6,7 @@
 
 use eq_formulas::combat::{DMG_INVULNERABLE, DMG_RIPOSTED, DamageHitInfo, SLOT_PRIMARY};
 use eq_formulas::mob::{HIGHEST_SKILL, Mob, class, skill};
-use eq_formulas::{Formulas, Vanilla, rng::EqRandom};
+use eq_formulas::rng::EqRandom;
 use eq_rof2::ops::*;
 use eq_rof2::{pod, structs::emu::Animation_Struct};
 
@@ -506,7 +506,10 @@ impl Server {
             let m = npc_mob(n, &self.combat_data, &self.rules);
             if m.special[spec::AGGRO_IMMUNITY] != 0
                 || m.special[spec::CLIENT_AGGRO_IMMUNITY] != 0
-                || Vanilla.level_con(&self.rules.formula, c.level, n.level)
+                || self
+                    .rules
+                    .f()
+                    .level_con(&self.rules.formula, c.level, n.level)
                     == eq_formulas::exp::con::GRAY
             {
                 return false;
@@ -577,7 +580,7 @@ impl Server {
         }
         let level_adjusted = |w: &ItemView| {
             let d = if a.is_client && a.level < w.rec_level {
-                i64::from(Vanilla.calc_recommended_level_bonus(
+                i64::from(self.rules.f().calc_recommended_level_bonus(
                     a.level,
                     w.rec_level,
                     w.damage as i32,
@@ -794,6 +797,7 @@ impl Server {
     ) {
         let Some(z) = self.zone.as_mut() else { return };
         let (hit, stun) = resolve(
+            self.rules.f(),
             &mut a,
             &d,
             &self.rules.formula,
@@ -897,7 +901,7 @@ impl Server {
             return;
         }
         let Some(m) = self.fighter(id) else { return };
-        let haste = Vanilla.haste(&m, &self.rules.formula, None);
+        let haste = self.rules.f().haste(&m, &self.rules.formula, None);
         // GetHaste() is 100-based, so this halves every reuse time at no haste: kept as it is
         let haste_modifier = if haste >= 0 {
             10000 / (100 + haste)
@@ -1121,8 +1125,8 @@ impl Server {
                 && self.entity.clients.contains_key(&source)
             {
                 let m = self.fighter(source).unwrap();
-                let double = Vanilla.can_this_class_double_attack(&m)
-                    && Vanilla.client_check_double_attack(
+                let double = self.rules.f().can_this_class_double_attack(&m)
+                    && self.rules.f().client_check_double_attack(
                         &m,
                         &self.rules.formula,
                         &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
@@ -1464,7 +1468,7 @@ impl Server {
     /// `SetAttackTimer` for the range weapon: the shot delay.
     fn start_ranged_timer(&mut self, id: u16, delay: i32) {
         let Some(m) = self.fighter(id) else { return };
-        let haste = Vanilla.haste(&m, &self.rules.formula, None);
+        let haste = self.rules.f().haste(&m, &self.rules.formula, None);
         let ms = crate::combat::delay_ms(100 * delay, haste, self.rules.i("Combat:MinHastedDelay"));
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.combat.ranged.start(ms as i32);
@@ -1682,7 +1686,7 @@ impl Server {
         } else {
             self.rules.i("Combat:MinRangedAttackDist") as f32
         };
-        let haste = Vanilla.haste(&m, &self.rules.formula, None);
+        let haste = self.rules.f().haste(&m, &self.rules.formula, None);
         let ms = crate::combat::delay_ms(delay, haste, self.rules.i("Combat:MinHastedDelay"));
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.combat.ranged.start(ms as i32);
@@ -1714,6 +1718,7 @@ impl Server {
                 ..Default::default()
             };
             let (hit, _) = resolve(
+                self.rules.f(),
                 &mut am,
                 &d,
                 &self.rules.formula,
@@ -1939,14 +1944,14 @@ impl Server {
         let dual = m.get_skill(skill::DUAL_WIELD) > 0
             && (m.special[8] != 0 || (live && m.special[7] != 0));
         if dual
-            && Vanilla.check_dual_wield(
+            && self.rules.f().check_dual_wield(
                 &m,
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             )
         {
             Box::pin(self.melee_swing(id, target, eq_formulas::combat::SLOT_SECONDARY)).await;
-            if m.level > 35 && Vanilla.can_this_class_double_attack(&m) && !rampage {
-                let d = Vanilla.check_double_attack(
+            if m.level > 35 && self.rules.f().can_this_class_double_attack(&m) && !rampage {
+                let d = self.rules.f().check_double_attack(
                     &m,
                     &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
                 );
@@ -2102,11 +2107,11 @@ impl Server {
         let atk_count = n.npc_type.combat.attack_count.max(1);
         let Some(m) = self.fighter(id) else { return };
         let live = self.rules.b("Combat:UseLiveCombatRounds");
-        let doubles = Vanilla.can_this_class_double_attack(&m);
+        let doubles = self.rules.f().can_this_class_double_attack(&m);
         if live {
             Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
             if doubles
-                && Vanilla.check_double_attack(
+                && self.rules.f().check_double_attack(
                     &m,
                     &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
                 )
@@ -2186,7 +2191,7 @@ impl Server {
         if !self.attack_allowed(id, target) {
             return;
         }
-        let haste_mod = Vanilla.haste(&m, &self.rules.formula, None) as f32 * 0.01;
+        let haste_mod = self.rules.f().haste(&m, &self.rules.formula, None) as f32 * 0.01;
         let level = i32::from(m.level);
         let min = self
             .entity

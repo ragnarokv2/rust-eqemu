@@ -179,7 +179,7 @@ fn run(f: &str, r: &Rules, c: &mut Case, rng: &mut Replay) -> Vec<String> {
         ),
         "AvoidDamage" => {
             let mut h = c.hit();
-            let ret = Vanilla.avoid_damage(&c.a, r, &mut c.o, &mut h, rng, |_| {});
+            let ret = Vanilla.avoid_damage(&c.a, r, &mut c.o, &mut h, rng, &mut |_| {});
             o!("ret", ret);
             o!("hit.damage_done", h.damage_done);
         }

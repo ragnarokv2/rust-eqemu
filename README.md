@@ -78,11 +78,22 @@ behaviour, so nothing changes until a fork overrides it.
   the world and the who list, so a fork can change those rules without editing world. A fork builds
   `rust_world::Hooks { world, rules }` (its hooks plus its rule table) and calls `rust_world::run(dir, hooks)`;
   `Hooks::vanilla()` is what the public `main.rs` passes.
-- **zone `Hooks { zone, npc, rules }`** (`crates/zone/src/lib.rs`): `ZoneHooks` (`src/hooks.rs`) covers the
+- **zone `Hooks { zone, npc, rules, formulas }`** (`crates/zone/src/lib.rs`): `ZoneHooks` (`src/hooks.rs`) covers the
   client packet and process paths, `NpcHooks` (`src/npc_hooks.rs`) the spawn data (instance version, each
   spawn2 row, after the zone populates), and `rules` is the zone rule table. A fork calls
   `rust_zone::run(args, cfg_path, hooks)`; `Hooks::vanilla()` is the default. Item loading and swapping has a
   separate `ItemHooks` (`src/item_data.rs`) registered once with `item_data::register_hooks`.
+  **`formulas`** is an `Arc<eq_formulas::DynFormulas>` (a `dyn Formulas<M = Mob, R = Rules>`): every number the
+  zone computes for a mob or a client goes through it (`Rules::f()`): max HP / mana / endurance, the seven
+  stats and their caps, AC and ATK, haste, to-hit, defense, mitigation and the damage table, experience and AA
+  experience, faction, spell effect values, durations, costs and resists. A fork implements `Formulas` for its
+  own type, overrides only the methods it changes (the rest is `Vanilla`) and passes
+  `Hooks { formulas: Arc::new(MyFormulas), ..Hooks::vanilla() }`. Besides the upstream formulas it has
+  extension points that are the identity by default: `adjust_item_bonuses`, `adjust_aa_bonuses`,
+  `adjust_spell_bonuses` (the sums of the item, AA and buff bonuses, before the stats and the maximums are
+  computed), `adjust_hp_regen` / `adjust_mana_regen` / `adjust_end_regen` (the regen after the rule
+  multiplier) and `skill_cap` (after the `skill_caps` lookup). The formulas see the `Mob` snapshot (its
+  `char_id` identifies a client, so a fork keeps per-character state in its own hooks, keyed by it).
 - **`Formulas`** (`crates/eq-formulas/src/formulas.rs`): the zone formulas as a trait with the upstream
   bodies as default methods. Composed formulas call each other through the trait, so overriding one method
   also changes every formula built on it. Implement the trait on a type and override what differs.

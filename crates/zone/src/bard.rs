@@ -55,7 +55,7 @@ impl Server {
         let Some(c) = self.entity.clients.get(&caster) else {
             return 10;
         };
-        if c.class_ != BARD || Vanilla.is_discipline(s.id, &s.formula) {
+        if c.class_ != BARD || self.rules.f().is_discipline(s.id, &s.formula) {
             return 10;
         }
         let rules = &self.rules;

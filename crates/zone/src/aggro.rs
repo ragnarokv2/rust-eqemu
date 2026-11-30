@@ -4,7 +4,6 @@
 
 use eq_formulas::exp::con;
 use eq_formulas::faction::value;
-use eq_formulas::{Formulas, Vanilla};
 
 use crate::Server;
 use crate::combat::{Body, dist_squared, in_range};
@@ -324,7 +323,11 @@ impl Server {
                 client_pet,
                 level: mob.level,
                 always_aggro: mob.npc_type.combat.always_aggro,
-                attacker_con: Vanilla.level_con(&self.rules.formula, attacker_level, mob.level),
+                attacker_con: self.rules.f().level_con(
+                    &self.rules.formula,
+                    attacker_level,
+                    mob.level,
+                ),
                 same_faction_as_sender: self.primary_faction_of(id)
                     == self.primary_faction_of(sender),
                 ignore_primary_assist: self
@@ -455,7 +458,10 @@ impl Server {
             npc_int: n.npc_type.combat.intelligence,
             always_aggro: n.npc_type.combat.always_aggro,
             victim_sitting: false,
-            con: Vanilla.level_con(&self.rules.formula, v.level, n.level),
+            con: self
+                .rules
+                .f()
+                .level_con(&self.rules.formula, v.level, n.level),
             victim_faction: self.primary_faction_of(victim),
             npc_faction: self.primary_faction_of(scanner),
         };

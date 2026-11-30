@@ -452,6 +452,12 @@ pub fn rotate_to(n: &mut Npc, to: f32, mode: Mode) {
     push_rotate(n, to, mode);
 }
 
+/// MobMovementManager::Teleport: the queue is replaced by the teleport.
+pub fn teleport(n: &mut Npc, x: f32, y: f32, z: f32, heading: f32) {
+    n.mv.commands.clear();
+    push_teleport(n, x, y, z, heading);
+}
+
 /// MobMovementManager::StopNavigation
 pub fn stop_navigation(n: &mut Npc) {
     n.mv.nav[..4].fill(0.0);
@@ -982,10 +988,18 @@ pub fn get_closest_waypoints(n: &Npc, count: usize, loc: Vec3) -> Vec<Wp> {
 
 /// NPC::CalculateNewWaypoint
 pub fn calculate_new_waypoint(n: &mut Npc, map: Option<&Map>, rng: &mut dyn ZoneRandom) {
+    let size = n.size;
+    calculate_new_waypoint_los(n, &|n, x, y, z| check_los_fn(map, n, x, y, z, size), rng);
+}
+
+/// Line of sight from the NPC to a point (Mob::CheckLosFN with the NPC's size).
+pub type Los<'a> = &'a dyn Fn(&Npc, f32, f32, f32) -> bool;
+
+/// CalculateNewWaypoint with the line-of-sight test given (GridRand5LoS uses it).
+pub fn calculate_new_waypoint_los(n: &mut Npc, los: Los, rng: &mut dyn ZoneRandom) {
     let old_wp = n.wp.cur_wp;
     let reached_end = n.wp.cur_wp == n.wp.max_wp - 1;
     let reached_beginning = n.wp.cur_wp == 0;
-    let len = n.wp.list.len() as i32;
     match n.wp.wandertype {
         GRID_CIRCULAR => {
             n.wp.cur_wp = if reached_end { 0 } else { n.wp.cur_wp + 1 };
@@ -1001,15 +1015,18 @@ pub fn calculate_new_waypoint(n: &mut Npc, map: Option<&Map>, rng: &mut dyn Zone
             if n.wp.wandertype == GRID_CENTER_POINT && !reached_beginning {
                 n.wp.cur_wp = 0;
             } else {
-                n.wp.cur_wp = rng.int(0, len - 1);
+                // Waypoints.size() - 1 is a size_t: -1 wraps (to -1 as the int argument, and
+                // to SIZE_MAX in the comparisons), as in the C++
+                let last = (n.wp.list.len() as u64).wrapping_sub(1);
+                n.wp.cur_wp = rng.int(0, last as i32);
                 if n.wp.cur_wp == old_wp
                     || (n.wp.wandertype == GRID_CENTER_POINT && n.wp.cur_wp == 0)
                 {
-                    if n.wp.cur_wp == len - 1 {
+                    if n.wp.cur_wp as i64 as u64 == last {
                         if n.wp.cur_wp > 0 {
                             n.wp.cur_wp -= 1;
                         }
-                    } else if n.wp.cur_wp == 0 && len - 1 > 0 {
+                    } else if n.wp.cur_wp == 0 && last > 0 {
                         n.wp.cur_wp += 1;
                     }
                 }
@@ -1045,8 +1062,7 @@ pub fn calculate_new_waypoint(n: &mut Npc, map: Option<&Map>, rng: &mut dyn Zone
         GRID_ONE_WAY_REPOP | GRID_ONE_WAY_DEPOP => n.wp.cur_wp += 1,
         GRID_RAND5_LOS => {
             let mut closest = get_closest_waypoints(n, 5, v3(&n.position));
-            let size = n.size;
-            closest.retain(|w| check_los_fn(map, n, w.x, w.y, w.z, size));
+            closest.retain(|w| los(n, w.x, w.y, w.z));
             if !closest.is_empty() {
                 let i = rng.int(0, closest.len() as i32 - 1);
                 n.wp.cur_wp = closest[i.clamp(0, closest.len() as i32 - 1) as usize].index;
@@ -1130,6 +1146,21 @@ pub fn assign_waypoints(
     map: Option<&Map>,
     rng: &mut dyn ZoneRandom,
 ) {
+    let size = n.size;
+    let los = |n: &Npc, x, y, z| check_los_fn(map, n, x, y, z, size);
+    assign_waypoints_los(n, grid_id, start_wp, grids, entries, &los, rng);
+}
+
+/// AssignWaypoints with the line-of-sight test given.
+pub fn assign_waypoints_los(
+    n: &mut Npc,
+    grid_id: i32,
+    start_wp: i32,
+    grids: &[Grid],
+    entries: &[GridEntries],
+    los: Los,
+    rng: &mut dyn ZoneRandom,
+) {
     if grid_id == 0 {
         return;
     }
@@ -1171,7 +1202,7 @@ pub fn assign_waypoints(
         n.wp.wandertype,
         GRID_RANDOM10 | GRID_RANDOM | GRID_RAND5_LOS
     ) {
-        calculate_new_waypoint(n, map, rng);
+        calculate_new_waypoint_los(n, los, rng);
     }
 }
 

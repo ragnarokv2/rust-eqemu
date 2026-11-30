@@ -13,7 +13,6 @@ use eq_db_repos::escape;
 use eq_db_repos::tables::raid_details::RaidDetails;
 use eq_db_repos::tables::raid_members::RaidMembers;
 use eq_formulas::exp::con;
-use eq_formulas::{Formulas, Vanilla};
 use eq_rof2::EmuOp;
 use eq_rof2::ops::*;
 use eq_rof2::structs::emu::*;
@@ -1354,7 +1353,10 @@ impl Server {
             exp = (exp as f32 * (1.0 - self.rules.r("Character:RaidExpMultiplier"))) as u64;
         }
         exp = (exp as f32 * self.rules.r("Character:FinalRaidExpMultiplier")) as u64;
-        let consider = Vanilla.level_con(&self.rules.formula, highest, npc.level);
+        let consider = self
+            .rules
+            .f()
+            .level_con(&self.rules.formula, highest, npc.level);
         if consider == con::GRAY {
             return;
         }

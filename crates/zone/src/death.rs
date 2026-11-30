@@ -377,8 +377,11 @@ impl Server {
         };
         let cname = String::from_utf8_lossy(&c.name).to_string();
         if let Some(rid) = self.raids.by_member(&cname).map(|r| r.id) {
-            let raw =
-                Vanilla.experience_for_kill(Some(&npc_mob(n, &self.combat_data, &self.rules)));
+            let raw = self.rules.f().experience_for_kill(Some(&npc_mob(
+                n,
+                &self.combat_data,
+                &self.rules,
+            )));
             self.split_raid_exp(rid, n, raw).await;
             return;
         }

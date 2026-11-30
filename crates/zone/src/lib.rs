@@ -22,6 +22,7 @@ pub mod entity;
 pub mod eqtime;
 pub mod hate_list;
 pub mod hooks;
+pub mod innates;
 pub mod inventory;
 pub mod inventory_db;
 pub mod inventory_profile;

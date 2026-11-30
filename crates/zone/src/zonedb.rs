@@ -18,6 +18,7 @@ use eq_db_repos::tables::character_material::CharacterMaterial;
 use eq_db_repos::tables::character_memmed_spells::CharacterMemmedSpells;
 use eq_db_repos::tables::character_potionbelt::CharacterPotionbelt;
 use eq_db_repos::tables::character_skills::CharacterSkills;
+use eq_db_repos::tables::character_tribute::CharacterTribute;
 use eq_db_repos::tables::character_spells::CharacterSpells;
 use eq_db_repos::tables::zone_flags::ZoneFlags;
 use eq_db_repos::{latin1_encode, now};
@@ -384,6 +385,10 @@ impl Db {
         let skills = self
             .rows::<CharacterSkills>(&w(" ORDER BY `skill_id`"))
             .await;
+        // LoadCharacterTribute: GetWhere(character_id = ...), no order
+        let tributes = self
+            .rows::<CharacterTribute>(&format!("`character_id` = {cid}"))
+            .await;
         let cur: R<CharacterCurrency> = async {
             let mut c = self.conn().await?;
             self.rp::<CharacterCurrency>().find_one(&mut c, cid).await
@@ -400,6 +405,7 @@ impl Db {
             .await;
         let binds = self.rows::<CharacterBind>(&w(" LIMIT 5")).await;
         let binds_ok = binds.is_ok();
+        let tributes = ok(tributes, "LoadCharacterTribute");
         let (mem, book, langs, lead, skills, mat, band, belt, binds) = (
             ok(mem, "LoadCharacterMemmedSpells"),
             ok(book, "LoadCharacterSpellBook"),
@@ -504,6 +510,22 @@ impl Db {
                 pp.skills[e.skill_id as usize] = e.value as u32;
             }
         }
+        // LoadCharacterTribute: every slot TRIBUTE_NONE (0xFFFFFFFF), tier 0, then the saved ones
+        let mut trib = [crate::structs::emu::Tribute_Struct {
+            tribute: u32::MAX,
+            tier: 0,
+        }; 5];
+        let mut ti = 0;
+        for e in tributes.iter().filter(|e| e.tribute != u32::MAX) {
+            if let Some(t) = trib.get_mut(ti) {
+                *t = crate::structs::emu::Tribute_Struct {
+                    tribute: e.tribute,
+                    tier: e.tier as u32,
+                };
+            }
+            ti += 1;
+        }
+        pp.tributes = trib;
         let mut book_ids = [u32::MAX; SPELLBOOK_SIZE];
         for e in &book {
             // the C++ accepts slot 720 (ValueWithin is inclusive) and writes past spell_book

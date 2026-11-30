@@ -47,6 +47,8 @@ pub struct Mask {
     pub len: usize,
     /// `from` counts from the end of the body's leading NUL terminated name (spawn packets)
     pub after_name: bool,
+    /// instead of a byte range: a function that blanks what may differ (item serial numbers...)
+    pub custom: Option<fn(&mut Vec<u8>)>,
     pub why: &'static str,
 }
 
@@ -92,6 +94,10 @@ impl Report {
 fn masked(op: &str, body: &[u8], masks: &[Mask]) -> Vec<u8> {
     let mut b = body.to_vec();
     for m in masks.iter().filter(|m| m.op == op) {
+        if let Some(f) = m.custom {
+            f(&mut b);
+            continue;
+        }
         if m.len == usize::MAX {
             return vec![];
         }
@@ -177,6 +183,118 @@ pub fn compare(a: &[Entry], b: &[Entry], masks: &[Mask], unordered: &[&str]) -> 
     r
 }
 
+/// The result of comparing spawn packets by spawn point instead of by order.
+#[derive(Debug, Default, PartialEq)]
+pub struct SpawnReport {
+    /// same spawn point, same NPC (name without its number): bodies equal after masking ids/numbers
+    pub same: usize,
+    /// same spawn point, a different NPC: the spawn group's random pick (explained by RNG)
+    pub rng_pick: usize,
+    /// a spawn point only one side has (a spawn chance below 100 rolled differently)
+    pub only_cpp: usize,
+    pub only_rust: usize,
+    /// same spawn point and NPC, different bytes: (name, first differing offset, len cpp, len rust, runs)
+    pub unexplained: Vec<(String, usize, usize, usize, String)>,
+}
+
+fn base_name(n: &str) -> &str {
+    n.trim_end_matches(|c: char| c.is_ascii_digit())
+}
+
+/// A spawn body with its id and the number at the end of the name zeroed.
+fn spawn_norm(body: &[u8]) -> Vec<u8> {
+    let mut b = body.to_vec();
+    if let Some(n) = b.iter().position(|&c| c == 0) {
+        let mut i = n;
+        while i > 0 && b[i - 1].is_ascii_digit() {
+            i -= 1;
+            b[i] = b'0';
+        }
+        for x in b.iter_mut().skip(n + 1).take(4) {
+            *x = 0;
+        }
+    }
+    b
+}
+
+/// Compare OP_ZoneEntry / OP_NewSpawn bodies keyed by position (rounded to a unit) and NPC name.
+type SpawnGroups<'a> = std::collections::BTreeMap<(i32, i32, i32), Vec<(crate::wire::SpawnInfo, &'a Entry)>>;
+
+fn group_spawns(v: &[Entry]) -> SpawnGroups<'_> {
+    let mut m = SpawnGroups::new();
+    for e in v.iter().filter(|e| e.op == "OP_ZoneEntry" && !e.sent) {
+        if let Some(s) = crate::wire::spawn(&e.body) {
+            m.entry((s.x.round() as i32, s.y.round() as i32, s.z.round() as i32))
+                .or_default()
+                .push((s, e));
+        }
+    }
+    for l in m.values_mut() {
+        l.sort_by(|a, b| a.0.name.cmp(&b.0.name));
+    }
+    m
+}
+
+pub fn compare_spawns(cpp: &[Entry], rust: &[Entry]) -> SpawnReport {
+    let (ga, gb) = (group_spawns(cpp), group_spawns(rust));
+    let mut r = SpawnReport::default();
+    for (k, la) in &ga {
+        let Some(lb) = gb.get(k) else {
+            r.only_cpp += la.len();
+            continue;
+        };
+        let mut used = vec![false; lb.len()];
+        let mut rest = vec![];
+        for (sa, ea) in la {
+            let hit = lb
+                .iter()
+                .enumerate()
+                .find(|(i, (sb, _))| !used[*i] && base_name(&sb.name) == base_name(&sa.name));
+            match hit {
+                Some((i, (_, eb))) => {
+                    used[i] = true;
+                    let (x, y) = (spawn_norm(&ea.body), spawn_norm(&eb.body));
+                    if x == y {
+                        r.same += 1;
+                    } else {
+                        let off = x.iter().zip(&y).position(|(p, q)| p != q).unwrap_or(0);
+                        let mut runs = vec![];
+                        let mut j = 0;
+                        while j < x.len().min(y.len()) && runs.len() < 8 {
+                            if x[j] != y[j] {
+                                let st = j;
+                                while j < x.len().min(y.len()) && x[j] != y[j] {
+                                    j += 1;
+                                }
+                                runs.push(format!("{st}+{}", j - st));
+                            }
+                            j += 1;
+                        }
+                        let hx = |b: &[u8]| -> String {
+                            b.iter().skip(off).take(4).map(|v| format!("{v:02x}")).collect()
+                        };
+                        runs.push(format!("cpp {} rust {}", hx(&x), hx(&y)));
+                        r.unexplained
+                            .push((sa.name.clone(), off, x.len(), y.len(), runs.join(",")));
+                    }
+                }
+                None => rest.push(sa),
+            }
+        }
+        let free = used.iter().filter(|u| !**u).count();
+        let paired = rest.len().min(free);
+        r.rng_pick += paired;
+        r.only_cpp += rest.len() - paired;
+        r.only_rust += free - paired;
+    }
+    for (k, lb) in &gb {
+        if !ga.contains_key(k) {
+            r.only_rust += lb.len();
+        }
+    }
+    r
+}
+
 /// Rows of the tables a scenario touched: table -> rows (column -> value as text).
 pub type Rows = BTreeMap<String, Vec<BTreeMap<String, String>>>;
 
@@ -254,6 +372,7 @@ mod tests {
             from: 1,
             len: 1,
             after_name: false,
+            custom: None,
             why: "test",
         }];
         let r = compare(&a, &b, &m, &[]);

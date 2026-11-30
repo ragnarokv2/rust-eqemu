@@ -137,6 +137,7 @@ fn masks() -> Vec<Mask> {
         from,
         len,
         after_name,
+        custom: None,
         why,
     };
     vec![
@@ -180,7 +181,37 @@ fn masks() -> Vec<Mask> {
             false,
             "profile checksum (covers the fields below)",
         ),
+        m(
+            "OP_PlayerProfile",
+            14348,
+            12,
+            false,
+            "birthday and last login timestamps",
+        ),
+        Mask {
+            op: "OP_CharInventory",
+            from: 0,
+            len: 0,
+            after_name: false,
+            custom: Some(blank_item_serials),
+            why: "item serial numbers come from a global counter (one apart between the stacks)",
+        },
     ]
+}
+
+/// RoF2 item headers start with the serial as 16 ASCII digits and hold the instance id (the same
+/// number) 44 bytes in: blank both.
+fn blank_item_serials(b: &mut Vec<u8>) {
+    let mut i = 0;
+    while i + 48 <= b.len() {
+        if b[i..i + 16].iter().all(u8::is_ascii_digit) && b[i + 16] == 0 {
+            b[i..i + 16].fill(b'0');
+            b[i + 44..i + 48].fill(0);
+            i += 48;
+        } else {
+            i += 1;
+        }
+    }
 }
 
 /// Opcodes compared as sets: the order the zone walks its spawns in is not defined.
@@ -272,7 +303,7 @@ async fn seed_database(admin: &mysql_async::Pool, src: &str, scratch: &str) {
         .unwrap();
     let tables: Vec<String> = c
         .query(format!(
-            "SELECT table_name FROM information_schema.tables WHERE table_schema='{src}' AND table_type='BASE TABLE'"
+            "SELECT table_name FROM information_schema.tables WHERE table_schema='{src}' AND table_type='BASE TABLE' AND table_name NOT LIKE 'zz%'"
         ))
         .await
         .unwrap();
@@ -509,7 +540,13 @@ fn start_cpp(bin: &Path, tmp: &Path, c: &Creds, scratch: &str, patches: &Path) -
         tmp.display()
     );
     procs.push(spawn("zone", &["dynamic_eqbot"], None));
-    std::thread::sleep(Duration::from_secs(3));
+    // the zone process is free for world to boot a zone on once it was given its port
+    assert!(
+        wait_log(&tmp.join("world.log"), "Auto zone port configuration", 90),
+        "C++ zone did not register with world (see {}/zone.log)",
+        tmp.display()
+    );
+    std::thread::sleep(Duration::from_secs(2));
     let mut cfg = Config::new(SocketAddr::from(([127, 0, 0, 1], udp)));
     cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
     CppStack { cfg, _procs: procs }
@@ -576,6 +613,9 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     let (cpp_cap, cpp_err) = run_bot(cpp.cfg.clone(), &spec).await;
     eprintln!("C++: {} packets, error {cpp_err:?}", cpp_cap.len());
     let cpp_rows = dump(&sp, &scratch, "").await;
+    if std::env::var("EQBOT_DEBUG_SKILLS").is_ok() {
+        eprintln!("cpp skills {:?}", cpp_rows["character_skills"].iter().map(|r| format!("{}={}", r["skill_id"], r["value"])).collect::<Vec<_>>());
+    }
     drop(cpp);
 
     // ---- Rust stack (tables with the zz_rustzone_ prefix inside the same scratch database)
@@ -703,7 +743,8 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
             "spells_new" => {
                 Some("id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t)".to_string())
             }
-            "npc_types_tint" | "spawn2_disabled" | "respawn_times" => None,
+            "spawn2_disabled" | "respawn_times" => None,
+            "npc_types_tint" => Some("1=1".into()),
             _ if !content.contains(&t.as_str())
                 && !EMPTY_PREFIX.iter().any(|p| t.starts_with(p)) =>
             {
@@ -813,6 +854,9 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     let (rust_cap, rust_err) = run_bot(rcfg, &spec).await;
     eprintln!("Rust: {} packets, error {rust_err:?}", rust_cap.len());
     let rust_rows = dump(&sp, &scratch, &prefix).await;
+    if std::env::var("EQBOT_DEBUG_SKILLS").is_ok() {
+        eprintln!("rust skills {:?}", rust_rows["character_skills"].iter().map(|r| format!("{}={}", r["skill_id"], r["value"])).collect::<Vec<_>>());
+    }
     world_task.abort();
     zone_task.abort();
     let _ = std::fs::remove_dir_all(&ztmp);
@@ -822,11 +866,37 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     let mut tb = diff::trace(&rust_cap);
     ta.retain(|e| !timing_only(e));
     tb.retain(|e| !timing_only(e));
+    let spawns = diff::compare_spawns(&ta, &tb);
+    ta.retain(|e| e.op != "OP_ZoneEntry" || e.sent);
+    tb.retain(|e| e.op != "OP_ZoneEntry" || e.sent);
+    // the first OP_ZoneEntry is our own spawn: compare it as a normal packet
     let report = diff::compare(&ta, &tb, &masks(), UNORDERED);
+    // EQBOT_DIFF_DUMP=<dir>: the first occurrence of every packet with a difference, both sides, as .bin
+    if let Ok(d) = std::env::var("EQBOT_DIFF_DUMP") {
+        std::fs::create_dir_all(&d).unwrap();
+        for (k, od) in &report.ops {
+            if od.unexplained.is_empty() {
+                continue;
+            }
+            let n = od.unexplained[0].0;
+            let (link, op) = (
+                k.split(' ').next().unwrap(),
+                k.rsplit(' ').next().unwrap().replace(|c: char| !c.is_ascii_alphanumeric(), "_"),
+            );
+            for (side, t) in [("cpp", &ta), ("rust", &tb)] {
+                let want = |e: &&diff::Entry| format!("{} {} {}", e.link, if e.sent { ">" } else { "<" }, e.op) == *k;
+                if let Some(e) = t.iter().filter(want).nth(n) {
+                    std::fs::write(format!("{d}/{link}_{op}_{n}_{side}.bin"), &e.body).unwrap();
+                }
+            }
+        }
+    }
     let rows = diff::compare_rows(&cpp_rows, &rust_rows, VOLATILE_COLS);
     let out = serde_json::json!({
         "scenario_errors": {"cpp": cpp_err, "rust": rust_err},
         "packets": report.to_json(),
+        "spawns": {"same": spawns.same, "rng_pick": spawns.rng_pick, "only_cpp": spawns.only_cpp,
+                   "only_rust": spawns.only_rust, "unexplained": spawns.unexplained},
         "db_unexplained": rows,
     });
     let path = std::env::var("EQBOT_DIFF_OUT")
@@ -836,7 +906,7 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     eprintln!(
         "diff report: {} (unexplained packets {}, db {})",
         path.display(),
-        report.unexplained(),
+        report.unexplained() + spawns.unexplained.len(),
         rows.len()
     );
     if cpp_err.is_none() {

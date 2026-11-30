@@ -366,6 +366,10 @@ impl Server {
         c.race = pp.race as u16;
         c.gender = pp.gender as u8;
         c.deity = pp.deity;
+        // Client::InitInnates (after the class and race are known)
+        let mut innates = [0u32; 25];
+        crate::innates::init_innates(&mut innates, c.race, c.class_);
+        pp.InnateSkills = innates;
         if !c.is_in_a_guild() {
             pp.guild_id = crate::client::GUILD_NONE;
         } else {
@@ -385,6 +389,12 @@ impl Server {
             ldon_points_tak,
             ldon_points_available
         );
+        // ReloadExpansionProfileSetting: the client's own mask (RoF2: 0x7FFFF) unless the rule is off
+        pp.expansions = if rules.b("World:UseClientBasedExpansionSettings") {
+            0x7_FFFF
+        } else {
+            rules.i("World:ExpansionSettings") as u32
+        };
         // AA, bot settings, key ring and group are not ported.
         if spell_records > 0 {
             let mut gems = pp.mem_spells;

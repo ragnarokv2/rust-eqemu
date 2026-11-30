@@ -309,9 +309,9 @@ impl Npc {
             // LevelScale: only the level is ported (its HP/damage/stat scaling is not)
             level = r;
         }
-        let mut name = t.name.as_bytes().to_vec();
+        let mut name = eq_db_repos::latin1_encode(&t.name);
         name.truncate(63);
-        let mut lastname = t.lastname.as_bytes().to_vec();
+        let mut lastname = eq_db_repos::latin1_encode(&t.lastname);
         lastname.truncate(63);
         let mut n = Npc {
             id: 0,
@@ -762,6 +762,23 @@ mod tests {
             (1, 1, 1)
         );
         assert_eq!(s.StandState, 100);
+    }
+
+    /// The database bytes reach the packet unchanged (npc_types is latin1: E9 stays E9, not the
+    /// UTF-8 C3 A9).
+    #[test]
+    fn non_ascii_names_keep_their_bytes() {
+        let mut t = npc_type();
+        t.name = eq_db_repos::latin1_decode(b"Gu\xe9rd");
+        t.lastname = eq_db_repos::latin1_decode(b"Tent\xe9");
+        t.special_abilities = "34,1".into();
+        let n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        let ns = n.fill_spawn_struct(None, true);
+        let s = &ns.spawn;
+        assert_eq!(pod::cstr(&s.name), b"Gu\xe9rd");
+        assert_eq!(pod::cstr(&s.lastName), b"Tent\xe9");
+        assert_eq!(pod::cstr(&s.DestructibleModel), b"Tent\xe9");
+        assert_eq!(pod::cstr(&s.DestructibleName2), b"Gu\xe9rd");
     }
 
     #[test]

@@ -174,6 +174,14 @@ impl EntityList {
 }
 
 impl Server {
+    /// The shared mob state of an entity (client or NPC), for code that does not care which.
+    pub fn mob_mut(&mut self, id: u16) -> Option<&mut crate::mob::MobState> {
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            return Some(&mut c.mob);
+        }
+        self.npcs.npcs.get_mut(&id).map(|n| &mut n.mob)
+    }
+
     /// EntityList::UpdateWho(iSendFullUpdate)
     pub fn update_who_all(&mut self, full: bool) {
         if !self.world.connected() || self.zone.is_none() {

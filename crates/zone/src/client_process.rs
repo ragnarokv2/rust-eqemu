@@ -67,6 +67,8 @@ impl Server {
         if c.pp.thirst_level < 0 {
             c.pp.thirst_level = 0;
         }
+        // the profile mirrors the mob (MobState) at save time
+        c.mob.fill_pp(&mut c.pp);
         let (cid, aid) = (c.character_id, c.account_id);
         let loaded = (c.data_loaded, c.currency_loaded, c.binds_loaded);
         let mut pp = std::mem::replace(&mut c.pp, Box::new(pod::zeroed()));
@@ -109,6 +111,7 @@ impl Server {
         if !c.data_loaded {
             return;
         }
+        c.mob.fill_pp(&mut c.pp);
         let (cid, aid, pp, epp) = (c.character_id, c.account_id, c.pp.clone(), c.epp.clone());
         let (exp_enabled, mail, ib) = (c.exp_enabled, c.mail_key_full.clone(), c.illusion_block);
         let db = self.db.clone();

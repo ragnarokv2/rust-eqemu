@@ -1,0 +1,100 @@
+//! `MobState`: what every mob has, owned by both `Client` and `Npc` (the C++ `Mob` base class).
+//! `Client` and `Npc` dereference to it, so `c.position`, `n.level` and friends keep working, and
+//! mob-generic code takes `&mut MobState` from `Server::mob_mut(id)` instead of matching on the kind.
+//!
+//! It is the zone's own copy of what `eq_formulas::mob::Mob` reads (`as_formula_mob` fills that
+//! snapshot's identity part) and the source the client's `pp` is filled from at zone-in and on save
+//! (`fill_pp`, `from_pp`). HP, buffs and combat state still live in the kind-specific structs.
+
+use crate::pod::strcpy;
+use crate::structs::emu::PlayerProfile_Struct;
+
+#[derive(Clone, Debug)]
+pub struct MobState {
+    /// the entity id
+    pub id: u16,
+    pub name: Vec<u8>,
+    pub lastname: Vec<u8>,
+    /// x, y, z, heading
+    pub position: [f32; 4],
+    pub delta: [f32; 4],
+    pub moving: bool,
+    pub race: u16,
+    pub gender: u8,
+    pub class_: u8,
+    pub level: u8,
+    pub bodytype: u8,
+    pub deity: u32,
+    pub size: f32,
+    pub runspeed: f32,
+    pub walkspeed: f32,
+}
+
+impl MobState {
+    /// The identity part of the formulas' `Mob` snapshot.
+    pub fn as_formula_mob(&self) -> eq_formulas::mob::Mob {
+        eq_formulas::mob::Mob {
+            level: self.level,
+            class: self.class_,
+            gender: self.gender,
+            race: self.race,
+            bodytype: self.bodytype,
+            ..Default::default()
+        }
+    }
+
+    /// Zone-in: the identity of a loaded profile.
+    pub fn from_pp(&mut self, pp: &PlayerProfile_Struct) {
+        self.race = pp.race as u16;
+        self.gender = pp.gender as u8;
+        self.class_ = pp.class_ as u8;
+        self.level = pp.level as u8;
+        self.deity = pp.deity;
+    }
+
+    /// Save: the profile fields that mirror the mob (the C++ keeps them in `m_pp` and the mob alike).
+    pub fn fill_pp(&self, pp: &mut PlayerProfile_Struct) {
+        pp.race = u32::from(self.race);
+        pp.gender = u32::from(self.gender);
+        pp.class_ = u32::from(self.class_);
+        pp.level = u32::from(self.level);
+        pp.deity = self.deity;
+        strcpy(&mut pp.name, &self.name);
+        strcpy(&mut pp.last_name, &self.lastname);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use crate::client::Client;
+    use crate::itest;
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    #[test]
+    fn mob_mut_reaches_clients_and_npcs_and_the_profile_follows() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let cid = s.entity.add_client(c);
+        let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [1.0, 2.0, 3.0, 4.0], None);
+        npc.id = 900;
+        s.npcs.npcs.insert(900, npc);
+        s.mob_mut(cid).unwrap().level = 12;
+        s.mob_mut(cid).unwrap().name = b"Renamed".to_vec();
+        s.mob_mut(900).unwrap().position[0] = 55.0;
+        assert!(s.mob_mut(901).is_none());
+        let c = &mut s.entity.clients.get_mut(&cid).unwrap();
+        assert_eq!(c.level, 12); // through Deref
+        let mut pp = c.pp.clone();
+        c.mob.fill_pp(&mut pp);
+        assert_eq!({ pp.level }, 12);
+        assert_eq!(crate::pod::cstr(&pp.name), b"Renamed");
+        let mut other = c.pp.clone();
+        other.race = 5;
+        c.mob.from_pp(&other);
+        assert_eq!(c.race, 5);
+        assert_eq!(s.npcs.npcs[&900].position, [55.0, 2.0, 3.0, 4.0]);
+    }
+}

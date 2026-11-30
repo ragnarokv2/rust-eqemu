@@ -391,13 +391,9 @@ impl Server {
             pp.z = safe[2];
             pp.heading = safe[3];
         }
-        c.class_ = pp.class_ as u8;
-        c.level = pp.level as u8;
+        c.mob.from_pp(&pp);
         c.position = [pp.x, pp.y, pp.z, pp.heading];
         c.rewind = [pp.x, pp.y, pp.z];
-        c.race = pp.race as u16;
-        c.gender = pp.gender as u8;
-        c.deity = pp.deity;
         // Client::InitInnates (after the class and race are known)
         let mut innates = [0u32; 25];
         crate::innates::init_innates(&mut innates, c.race, c.class_);

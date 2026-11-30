@@ -1170,7 +1170,7 @@ impl Server {
                 if !c.in_zone() || c.combat.dead || c.zoning || c.pp.gm != 0 {
                     return None;
                 }
-                let interval = if c.moving {
+                let interval = if c.mob.moving {
                     "Aggro:ClientAggroCheckMovingInterval"
                 } else {
                     "Aggro:ClientAggroCheckIdleInterval"
@@ -1179,7 +1179,7 @@ impl Server {
                 let timer = c.combat.aggro_scan.get_or_insert_with(|| Timer::new(ms));
                 if timer.duration() != ms {
                     timer.start(ms);
-                    if c.moving {
+                    if c.mob.moving {
                         timer.trigger();
                     }
                 }

@@ -56,6 +56,7 @@ mod itest_quests;
 mod itest_tradeskills;
 pub mod loot;
 pub mod merchant;
+pub mod mob;
 pub mod movement;
 pub mod net;
 pub mod npc;

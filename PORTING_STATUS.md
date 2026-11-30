@@ -1485,6 +1485,7 @@ system that keeps entity ids and is not scrubbed here will point at whatever reu
 - [ ] auras (`RemoveAuraFromMobs`)
 
 ## Open items
+- Entity refactor, step 1 done: `MobState` (`mob.rs`: id, names, position, delta, moving, race, gender, class, level, bodytype, deity, size, speeds) is owned by `Client` and `Npc` (`c.mob`, with `Deref` so `c.position` still works), `Server::mob_mut(id)` reaches either, and `pp` is filled from it at save (`fill_pp`) and the mob from `pp` at zone-in (`from_pp`). HP, buffs and combat state stay in the kind structs for now.
 - Planned before more combat, spells or pets: (1) a shared `MobState` owned by `Client` and `Npc`, grown from
   the `eq_formulas::mob::Mob` snapshot, with a `mob_mut(id)` accessor for mob-generic code; `pp` filled from it at
   zone-in and on save; (2) NPCs moved into `EntityList` with one id allocator (drop `get_free_id_with`) and one

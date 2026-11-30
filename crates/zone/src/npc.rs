@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use crate::client::{float_to_eq12, float_to_eq19};
+use crate::mob::MobState;
 use crate::movement::{Movement, Waypoints};
 use crate::npc_types::NpcType;
 use crate::pod::{self, strcpy, strn0cpy};
@@ -193,24 +194,13 @@ pub struct Roambox {
 }
 
 pub struct Npc {
-    pub id: u16,
+    /// what every mob has (mob.rs); `Deref` keeps `c.position` and friends working
+    pub mob: crate::mob::MobState,
     pub npc_type: Arc<NpcType>,
-    pub name: Vec<u8>,
-    pub lastname: Vec<u8>,
-    pub position: [f32; 4],
     /// m_SpawnPoint
     pub spawn_point: [f32; 4],
     /// m_GuardPoint
     pub guard_point: [f32; 4],
-    pub race: u16,
-    pub gender: u8,
-    pub class_: u8,
-    pub level: u8,
-    pub bodytype: u8,
-    pub deity: u32,
-    pub size: f32,
-    pub runspeed: f32,
-    pub walkspeed: f32,
     pub base_runspeed: i32,
     pub base_walkspeed: i32,
     pub texture: u8,
@@ -245,11 +235,9 @@ pub struct Npc {
     pub p_depop: bool,
     pub spawned: bool,
     pub spawned_in_water: bool,
-    pub moving: bool,
     pub moved: bool,
     pub turning: bool,
     pub is_running: bool,
-    pub delta: [f32; 4],
     pub roambox: Roambox,
     pub wp: Waypoints,
     pub mv: Movement,
@@ -334,22 +322,26 @@ impl Npc {
         let mut lastname = eq_db_repos::latin1_encode(&t.lastname);
         lastname.truncate(63);
         let mut n = Npc {
-            id: 0,
+            mob: MobState {
+                id: 0,
+                name: remove_numbers(&name),
+                lastname,
+                position,
+                delta: [0.0; 4],
+                moving: false,
+                race: t.race,
+                gender: t.gender,
+                class_: t.class_,
+                level,
+                bodytype: t.bodytype,
+                deity: t.deity,
+                size,
+                runspeed,
+                walkspeed,
+            },
             npc_type: t.clone(),
-            name: remove_numbers(&name),
-            lastname,
-            position,
             spawn_point: position,
             guard_point: [-1.0, -1.0, -1.0, 0.0],
-            race: t.race,
-            gender: t.gender,
-            class_: t.class_,
-            level,
-            bodytype: t.bodytype,
-            deity: t.deity,
-            size,
-            runspeed,
-            walkspeed,
             base_runspeed,
             base_walkspeed,
             texture: t.texture,
@@ -382,11 +374,9 @@ impl Npc {
             p_depop: false,
             spawned: false,
             spawned_in_water: false,
-            moving: false,
             moved: false,
             turning: false,
             is_running: false,
-            delta: [0.0; 4],
             // NPC::AI_Init (after the constructor's -2 defaults)
             roambox: Roambox {
                 delay: 2500,
@@ -692,6 +682,19 @@ pub fn class_last_name(ns: &mut NewSpawn_Struct, rules: &crate::rules::Rules) {
         _ => return,
     };
     strcpy(&mut ns.spawn.lastName, n);
+}
+
+impl std::ops::Deref for Npc {
+    type Target = crate::mob::MobState;
+    fn deref(&self) -> &Self::Target {
+        &self.mob
+    }
+}
+
+impl std::ops::DerefMut for Npc {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.mob
+    }
 }
 
 #[cfg(test)]

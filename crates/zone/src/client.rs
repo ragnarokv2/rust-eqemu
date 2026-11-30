@@ -8,6 +8,7 @@ use std::net::SocketAddr;
 use eq_rof2::EmuOp;
 use eq_rof2::ops::*;
 
+use crate::mob::MobState;
 use crate::pod::{self, strcpy, strn0cpy};
 use crate::rules::Rules;
 use crate::structs::emu::*;
@@ -63,7 +64,8 @@ pub const APPEARANCE_SPAWN_ID: u16 = 16;
 pub const ANIM_STAND: u8 = 0x64;
 
 pub struct Client {
-    pub id: u16,
+    /// what every mob has (mob.rs); `Deref` keeps `c.position` and friends working
+    pub mob: crate::mob::MobState,
     pub addr: SocketAddr,
     pub ip: u32,
     pub port: u16,
@@ -71,8 +73,6 @@ pub struct Client {
     pub conn_state: ConnState,
     pub pp: Box<PlayerProfile_Struct>,
     pub epp: Box<ExtendedProfile_Struct>,
-    pub name: Vec<u8>,
-    pub lastname: Vec<u8>,
     pub wid: u32,
     pub account_id: u32,
     pub character_id: u32,
@@ -98,19 +98,8 @@ pub struct Client {
     pub ingame: bool,
     pub is_afk: bool,
     // Mob
-    pub position: [f32; 4],
-    pub delta: [f32; 4],
     pub animation: i32,
     pub rewind: [f32; 3],
-    pub moving: bool,
-    pub race: u16,
-    pub gender: u8,
-    pub class_: u8,
-    pub level: u8,
-    pub deity: u32,
-    pub size: f32,
-    pub runspeed: f32,
-    pub walkspeed: f32,
     pub total_seconds_played: u32,
     pub mail_key_full: String,
     pub mail_key: String,
@@ -175,7 +164,23 @@ impl Client {
     /// Client::Client(EQStreamInterface*): the state before OP_ZoneEntry.
     pub fn new(addr: SocketAddr, ip: u32, rules: &Rules) -> Client {
         let mut c = Client {
-            id: 0,
+            mob: MobState {
+                id: 0,
+                name: b"No name".to_vec(),
+                lastname: vec![],
+                position: [0.0; 4],
+                delta: [0.0; 4],
+                moving: false,
+                race: 0,
+                gender: 0,
+                class_: 0,
+                level: 0,
+                bodytype: 1,
+                deity: 0,
+                size: 0.0,
+                runspeed: 0.7,
+                walkspeed: 0.3,
+            },
             addr,
             ip,
             port: addr.port(),
@@ -183,8 +188,6 @@ impl Client {
             conn_state: ConnState::NoPacketsReceived,
             pp: Box::new(pod::zeroed()),
             epp: Box::new(pod::zeroed()),
-            name: b"No name".to_vec(),
-            lastname: vec![],
             wid: 0,
             account_id: 0,
             character_id: 0,
@@ -209,20 +212,9 @@ impl Client {
             first_login: 0,
             ingame: false,
             is_afk: false,
-            position: [0.0; 4],
-            delta: [0.0; 4],
             animation: 0,
             rewind: [0.0; 3],
-            moving: false,
-            race: 0,
-            gender: 0,
-            class_: 0,
-            level: 0,
-            deity: 0,
-            size: 0.0,
             // Mob::Mob with in_runspeed 0.7: runspeed 0.7, walkspeed 0.3
-            runspeed: 0.7,
-            walkspeed: 0.3,
             total_seconds_played: 0,
             mail_key_full: String::new(),
             mail_key: String::new(),
@@ -518,6 +510,19 @@ pub fn eq12_to_float(d: i32) -> f32 {
 /// EQ10toFloat: d / 20
 pub fn eq10_to_float(d: i32) -> f32 {
     d as f32 / 20.0
+}
+
+impl std::ops::Deref for Client {
+    type Target = crate::mob::MobState;
+    fn deref(&self) -> &Self::Target {
+        &self.mob
+    }
+}
+
+impl std::ops::DerefMut for Client {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.mob
+    }
 }
 
 #[cfg(test)]

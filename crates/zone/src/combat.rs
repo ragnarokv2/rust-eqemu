@@ -1084,6 +1084,8 @@ impl Server {
     }
 
     pub(crate) fn clear_combat_target(&mut self, id: u16) {
+        // FinishTrade and reset for the other side of a give window
+        self.trade_npc_removed(id);
         for c in self.entity.clients.values_mut() {
             c.casting.detach_target(id);
             c.buffs.detach_caster(id);

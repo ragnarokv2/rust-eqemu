@@ -621,6 +621,7 @@ impl Server {
 
     /// The scripts' item summons (Client::SummonItem): need the database, so they run here.
     pub async fn quest_flush(&mut self) {
+        self.trade_flush_returns().await;
         // a script's own actions may raise events (signals): a few rounds at most
         for _ in 0..8 {
             if self.quest_pending.is_empty() {

@@ -28,6 +28,8 @@ pub struct TradeState {
     pub with: Option<u16>,
     /// coin put in the window: copper, silver, gold, platinum
     pub coin: [u32; 4],
+    /// the NPC went away: items still in the trade slots go back to the inventory (quest_flush)
+    pub return_items: bool,
 }
 
 impl Server {
@@ -55,6 +57,7 @@ impl Server {
         c.trade = TradeState {
             with: Some(to),
             coin: [0; 4],
+            return_items: false,
         };
         let mut b = u32::from(to).to_le_bytes().to_vec();
         b.extend(from.to_le_bytes());
@@ -160,6 +163,45 @@ impl Server {
         let mut b = u32::from(npc).to_le_bytes().to_vec();
         b.extend(0u32.to_le_bytes());
         c.queue(OP_CancelTrade, b);
+        self.trade_return_items(id).await;
+    }
+
+    /// The NPC left the zone mid-trade (called from `clear_combat_target`): FinishTrade(this) and
+    /// Reset for the client's side. The items go back at the next `quest_flush` (they need the database).
+    pub(crate) fn trade_npc_removed(&mut self, npc: u16) {
+        for c in self.entity.clients.values_mut() {
+            if c.trade.with != Some(npc) {
+                continue;
+            }
+            let coin = c.trade.coin;
+            c.pp.copper += coin[0] as i32;
+            c.pp.silver += coin[1] as i32;
+            c.pp.gold += coin[2] as i32;
+            c.pp.platinum += coin[3] as i32;
+            c.trade = TradeState {
+                return_items: true,
+                ..Default::default()
+            };
+            let mut b = u32::from(npc).to_le_bytes().to_vec();
+            b.extend(0u32.to_le_bytes());
+            c.queue(OP_CancelTrade, b);
+        }
+    }
+
+    /// Trade slot items back into the inventory for every client whose trade was cut short.
+    pub(crate) async fn trade_flush_returns(&mut self) {
+        let ids: Vec<u16> = self
+            .entity
+            .clients
+            .iter_mut()
+            .filter_map(|(id, c)| std::mem::take(&mut c.trade.return_items).then_some(*id))
+            .collect();
+        for id in ids {
+            self.trade_return_items(id).await;
+        }
+    }
+
+    async fn trade_return_items(&mut self, id: u16) {
         for slot in invslot::TRADE_BEGIN..=TRADE_NPC_END {
             let Some(c) = self.cl(id) else { return };
             let Some(inst) = c.items.inv.pop_item(slot) else {
@@ -355,5 +397,49 @@ function event_signal(e) e.self:Say("signal " .. e.signal) end"#,
         s.npc_hp_events(nid);
         s.quest_flush().await;
         assert_eq!(texts(&mut s, cid).matches("hp event").count(), 1);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn removing_the_npc_mid_trade_resets_the_window_and_the_reused_id_is_clean() {
+        let (mut s, cid, nid) =
+            setup("function event_trade(e) e.other:Message(15, 'handed in') end");
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        s.cl(cid).unwrap().items.inv.put_item(3000, item(77));
+        let mut coin = vec![];
+        for v in [1i32, 3, 3, 3, 2] {
+            coin.extend(v.to_le_bytes());
+        }
+        s.handle_move_coin(cid, &coin);
+        assert_eq!({ s.entity.clients[&cid].pp.platinum }, 8);
+        // the NPC leaves the zone: coin back, window closed, the item returns on the next flush
+        s.remove_npc(nid);
+        assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
+        assert_eq!(s.entity.clients[&cid].trade.with, None);
+        s.quest_flush().await;
+        let c = &s.entity.clients[&cid];
+        assert!(c.items.inv.get(3000).is_none());
+        assert!(
+            c.items
+                .inv
+                .top_items()
+                .any(|(slot, i)| slot != 3000 && i.id() == 77)
+        );
+        assert_eq!(c.trade, TradeState::default());
+        // another NPC takes the id: accepting a trade that was never opened does nothing to it
+        let t = NpcType {
+            npc_id: 100,
+            name: "Trade_Tester".into(),
+            max_hp: 9,
+            current_hp: 9,
+            ..Default::default()
+        };
+        let mut npc = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        npc.id = nid;
+        s.npcs.npcs.insert(nid, npc);
+        s.cl(cid).unwrap().outbox.clear();
+        s.handle_trade_accept_click(cid, &[]).await;
+        assert!(s.entity.clients[&cid].outbox.is_empty());
     }
 }

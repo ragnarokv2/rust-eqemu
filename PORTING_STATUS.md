@@ -1455,7 +1455,7 @@ system that keeps entity ids and is not scrubbed here will point at whatever reu
 - [ ] rampage lists (`RemoveFromRampageList`)
 - [ ] XTargets (`Client::RemoveXTarget`, auto XTargets)
 - [ ] pets (charm fade / `SetPet(0)`, `DestroyTempPets`)
-- [ ] trade (`FinishTrade` and reset for the other side)
+- [x] trade (`FinishTrade` and reset for the other side): `trade_npc_removed` from `clear_combat_target` closes the window, refunds the coin and returns the items at the next `quest_flush`
 - [ ] auras (`RemoveAuraFromMobs`)
 
 ## Open items

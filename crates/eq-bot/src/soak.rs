@@ -479,8 +479,20 @@ impl MultiBotRunner {
         }
 
         // Wait for all bots to complete
-        for h in handles {
-            let _ = h.await;
+        // A bot still running 90 s after the end time is stuck: abort it and say so.
+        let deadline = tokio::time::Instant::from_std(end_time + Duration::from_secs(90));
+        for (idx, mut h) in handles.into_iter().enumerate() {
+            if tokio::time::timeout_at(deadline, &mut h).await.is_err() {
+                h.abort();
+                self.metrics.add_finding(Finding {
+                    kind: "StuckBot".into(),
+                    occurrences: 1,
+                    bot_indices: vec![idx],
+                    step: None,
+                    detail: "bot task still running 90s after the end of the run".into(),
+                    server_log_excerpt: None,
+                });
+            }
         }
 
         // Check for server log errors
@@ -1183,7 +1195,7 @@ impl BotWorker {
             bot.group_disband();
             self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
 
-            let _ = barrier.wait().await;
+            let _ = tokio::time::timeout(Duration::from_secs(5), barrier.wait()).await; // the partner may have left
         } else {
             // Invitee
             tokio::select! {
@@ -1214,7 +1226,7 @@ impl BotWorker {
                 )
                 .await;
 
-            let _ = barrier.wait().await;
+            let _ = tokio::time::timeout(Duration::from_secs(5), barrier.wait()).await; // the partner may have left
         }
 
         Ok(())

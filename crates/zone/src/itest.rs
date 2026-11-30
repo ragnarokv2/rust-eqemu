@@ -422,3 +422,47 @@ async fn zone_data_from_the_database() {
     })
     .await;
 }
+
+/// Zone::Init applies the zone's timezone before LoadSpawnConditions: an event with no next time
+/// gets "now + period" in zone time (here 10 EQ hours ahead) and that is what is saved.
+#[tokio::test]
+async fn spawn_events_use_the_zone_timezone() {
+    with_scratch(BOOT_TABLES, |db| async move {
+        use mysql_async::prelude::Queryable;
+        let mut c = db.conn().await.unwrap();
+        c.query_drop(format!(
+            "UPDATE {PREFIX}zone SET timezone = 600 WHERE short_name = 'qeynos2'"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "INSERT INTO {PREFIX}spawn_events (id, zone, cond_id, name, period, next_minute, next_hour, next_day, next_month, next_year, enabled, action, argument, strict) VALUES (1, 'qeynos2', 1, 'test', 60, 0, 0, 0, 0, 0, 1, 0, 0, 0)"
+        ))
+        .await
+        .unwrap();
+        let (mut s, _rx) = server(0, db.clone(), vec![]);
+        assert!(s.startup().await);
+        let zid = s.store.zone_id("qeynos2");
+        let t0 = crate::unix_now();
+        assert!(s.zone_bootup(zid, 0, false).await);
+        let t1 = crate::unix_now();
+        let z = s.zone.as_ref().unwrap();
+        assert_eq!(z.zone_time.timezone, 600);
+        // now + 60 EQ minutes, in zone time, at either end of the boot
+        let want: Vec<u8> = [t0, t1]
+            .iter()
+            .map(|&t| {
+                let mut tod = z.zone_time.get_current_eq_time_of_day(t).unwrap();
+                crate::eqtime::add_minutes(60, &mut tod);
+                tod.hour
+            })
+            .collect();
+        let got: Option<u8> = c
+            .query_first(format!("SELECT next_hour FROM {PREFIX}spawn_events WHERE id = 1"))
+            .await
+            .unwrap();
+        assert!(want.contains(&got.unwrap()), "next_hour {got:?}, want one of {want:?}");
+        s.zone_shutdown(true).await;
+    })
+    .await;
+}

@@ -266,6 +266,10 @@ impl Server {
         log!(Info, "Loading timezone data");
         let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
         let tz = self.zone_timezone(zone_id, version as u32).await;
+        // before the spawn conditions, as in the C++: event times are in zone time
+        if let Some(z) = self.zone.as_mut() {
+            z.zone_time.timezone = tz;
+        }
         let points = self.load_static_zone_points(&short, version as u32).await;
         if !self.zone_init_npcs().await {
             return false;
@@ -273,7 +277,6 @@ impl Server {
         let Some(z) = self.zone.as_mut() else {
             return false;
         };
-        z.zone_time.timezone = tz as i32;
         z.virtual_zone_point_list = points
             .iter()
             .filter(|p| p.is_virtual != 0)

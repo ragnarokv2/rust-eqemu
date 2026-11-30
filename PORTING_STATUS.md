@@ -516,6 +516,9 @@ zero when max HP is below 2; Rust returns 0 there.
   (`CalcItemBonuses`, `ApplySpellsBonuses`, which fill `StatBonuses`).
 - The Lua hooks (`LuaParser::CheckHitChance` and the like) are not called.
 
+## Known test flakes
+- world `servertalk_hub::hub_and_loginserver_link` fails about once per full parallel workspace run under heavy load ("no message" from a fake connection after ~0.3 s); it passes alone every time. Not investigated yet.
+
 ## Upstream C++ bugs found while porting (worth reporting upstream)
 - queryserv: LFGuild name/comment SQL injection.
 - queryserv: expired LFGuild entries only removed when the DELETE fails.

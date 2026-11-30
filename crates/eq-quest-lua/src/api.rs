@@ -1,0 +1,769 @@
+//! The broader Lua surface (zone/lua_mob.cpp, lua_client.cpp, lua_npc.cpp, lua_entity_list.cpp,
+//! lua_general.cpp): the Mob/Client/NPC methods and `eq.*` functions the converted quests call most.
+//! Reads come from the host's `mob_info` snapshot; changes are `HostAction`s the zone applies after the
+//! event returns. A call on a null object returns the type's default, a Client-only method on an NPC
+//! is the luabind "nil value" error, like `bindings.rs`.
+//!
+//! Mob:    GetX GetY GetZ GetHeading GetCleanName ID GetMaxHP GetHPRatio GetRace GetClass GetGender
+//!         GetBodyType GetSize GetTarget IsClient IsNPC IsPet IsEngaged IsCorpse CastToClient CastToNPC
+//!         CastToMob GetOwner GetHateTop GetHateRandom CountHateList WipeHateList AddToHateList
+//!         CalculateDistance GetGrid GetSpawnPointX/Y/Z/H Depop SetHP SetLevel GMMove MoveTo CastSpell
+//!         SetAppearance Signal SignalNPC
+//! Client: GetGM CharacterID AccountID MovePC GiveCash QuestReward Faction Ding HasItem GotoBind
+//! eq:     spawn2 unique_spawn depop depop_all depop_with_timer signal ChooseRandom get_entity_list
+//!         say_link silent_say_link set_global get_qglobals delete_global zone_emote world_emote
+//!         set_next_hp_event set_next_inc_hp_event get_zone_* debug seconds get_rule split commify
+//!         stop_all_timers has_timer attack move_to is_npc_spawned
+//! EntityList: GetMobByNpcTypeID IsMobSpawnedByNpcTypeID GetNPCByNPCTypeID GetClientByID GetClientByName
+//!         GetNPCList GetClientList GetRandomClient
+//! ItemInst: GetID GetCharges GetName IsStackable
+
+use crate::Inner;
+use crate::bindings::Ent;
+use crate::host::{EntKind, EntRef, HostAction, ItemInfo, MobInfo, QuestHost};
+use mlua::{AnyUserData, Lua, UserData, UserDataMethods, Value, Variadic};
+use std::rc::{Rc, Weak};
+
+/// `Lua_ItemInst`
+pub(crate) struct ItemInst(pub ItemInfo);
+
+impl UserData for ItemInst {
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_method("GetID", |_, i, ()| Ok(i.0.id));
+        m.add_method("GetCharges", |_, i, ()| Ok(i.0.charges));
+        m.add_method("GetName", |_, i, ()| Ok(i.0.name.clone()));
+        m.add_method("IsStackable", |_, i, ()| Ok(i.0.stackable));
+        m.add_method("GetItem", |lua, i, ()| {
+            lua.create_userdata(ItemInst(i.0.clone()))
+        });
+        m.add_method("IsClassCommon", |_, _, ()| Ok(true));
+    }
+}
+
+fn info(e: &Ent) -> Option<MobInfo> {
+    if e.r.kind == EntKind::Null {
+        None
+    } else {
+        e.host.mob_info(e.r.id)
+    }
+}
+
+fn mk(lua: &Lua, host: &Rc<dyn QuestHost>, r: EntRef) -> mlua::Result<AnyUserData> {
+    lua.create_userdata(Ent {
+        r,
+        host: host.clone(),
+    })
+}
+
+fn null() -> EntRef {
+    EntRef {
+        id: 0,
+        kind: EntKind::Null,
+    }
+}
+
+/// An entity id as the right kind of script object
+fn kind_of(host: &Rc<dyn QuestHost>, id: u32) -> EntRef {
+    match host.mob_info(id).and_then(|i| i.kind) {
+        Some(EntKind::Client) => EntRef::client(id),
+        Some(EntKind::Corpse) => EntRef::corpse(id),
+        Some(EntKind::Npc) => EntRef::npc(id),
+        _ => null(),
+    }
+}
+
+fn client_only(e: &Ent, method: &str) -> mlua::Result<()> {
+    if e.r.kind == EntKind::Client {
+        Ok(())
+    } else {
+        Err(mlua::Error::runtime(format!(
+            "attempt to call method '{method}' (a nil value)"
+        )))
+    }
+}
+
+fn dist(a: [f32; 4], x: f32, y: f32, z: Option<f32>) -> f32 {
+    let (dx, dy) = (a[0] - x, a[1] - y);
+    let dz = z.map_or(0.0, |z| a[2] - z);
+    (dx * dx + dy * dy + dz * dz).sqrt()
+}
+
+pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
+    macro_rules! read {
+        ($name:literal, $default:expr, |$i:ident| $body:expr) => {
+            m.add_method($name, |_, e, ()| Ok(info(e).map_or($default, |$i| $body)));
+        };
+    }
+    read!("GetX", 0.0f32, |i| i.pos[0]);
+    read!("GetY", 0.0f32, |i| i.pos[1]);
+    read!("GetZ", 0.0f32, |i| i.pos[2]);
+    read!("GetHeading", 0.0f32, |i| i.pos[3]);
+    read!("GetSpawnPointX", 0.0f32, |i| i.spawn_point[0]);
+    read!("GetSpawnPointY", 0.0f32, |i| i.spawn_point[1]);
+    read!("GetSpawnPointZ", 0.0f32, |i| i.spawn_point[2]);
+    read!("GetSpawnPointH", 0.0f32, |i| i.spawn_point[3]);
+    read!("GetMaxHP", 0i64, |i| i.max_hp);
+    read!("GetRace", 0u16, |i| i.race);
+    read!("GetClass", 0u8, |i| i.class);
+    read!("GetGender", 0u8, |i| i.gender);
+    read!("GetBodyType", 0u8, |i| i.bodytype);
+    read!("GetSize", 0.0f32, |i| i.size);
+    read!("GetGrid", 0i32, |i| i.grid);
+    read!("IsEngaged", false, |i| i.engaged);
+    read!("IsPet", false, |i| i.owner != 0);
+    read!("GetHPRatio", 0.0f32, |i| if i.max_hp > 0 {
+        i.hp as f32 * 100.0 / i.max_hp as f32
+    } else {
+        0.0
+    });
+    read!("CountHateList", 0usize, |i| i.hate_list.len());
+    read!("GetCleanName", String::new(), |i| clean_name(&i.name));
+    read!("GetPrimaryFaction", 0i32, |i| i.primary_faction);
+    m.add_method("ID", |_, e, ()| {
+        Ok(if e.r.kind != EntKind::Null { e.r.id } else { 0 })
+    });
+    m.add_method("IsClient", |_, e, ()| Ok(e.r.kind == EntKind::Client));
+    m.add_method("IsNPC", |_, e, ()| Ok(e.r.kind == EntKind::Npc));
+    m.add_method("IsCorpse", |_, e, ()| Ok(e.r.kind == EntKind::Corpse));
+    // Cast*: the same pointer as the other class; a wrong kind is a null object
+    for (name, kind) in [
+        ("CastToClient", EntKind::Client),
+        ("CastToNPC", EntKind::Npc),
+    ] {
+        m.add_method(name, move |lua, e, ()| {
+            let r = if e.r.kind == kind { e.r } else { null() };
+            mk(lua, &e.host, r)
+        });
+    }
+    m.add_method("CastToMob", |lua, e, ()| mk(lua, &e.host, e.r));
+    m.add_method("GetTarget", |lua, e, ()| {
+        let t = info(e).map_or(0, |i| i.target);
+        mk(
+            lua,
+            &e.host,
+            if t == 0 { null() } else { kind_of(&e.host, t) },
+        )
+    });
+    m.add_method("GetOwner", |lua, e, ()| {
+        let t = info(e).map_or(0, |i| i.owner);
+        mk(
+            lua,
+            &e.host,
+            if t == 0 { null() } else { kind_of(&e.host, t) },
+        )
+    });
+    m.add_method("GetHateTop", |lua, e, ()| {
+        let t = info(e).and_then(|i| i.hate_list.first().copied());
+        mk(lua, &e.host, t.map_or(null(), |t| kind_of(&e.host, t)))
+    });
+    m.add_method("GetHateRandom", |lua, e, ()| {
+        let l = info(e).map_or(vec![], |i| i.hate_list);
+        let t = if l.is_empty() {
+            None
+        } else {
+            // the engine has no RNG of its own: the hate list rotates with the host clock
+            Some(l[(e.host.now_ms() as usize) % l.len()])
+        };
+        mk(lua, &e.host, t.map_or(null(), |t| kind_of(&e.host, t)))
+    });
+    m.add_method("CalculateDistance", |_, e, (x, y, z): (f32, f32, f32)| {
+        Ok(info(e).map_or(0.0, |i| dist(i.pos, x, y, Some(z))))
+    });
+    m.add_method("HasItem", |_, e, id: u32| {
+        client_only(e, "HasItem")?;
+        Ok(e.host.client_has_item(e.r.id, id))
+    });
+    m.add_method("GetGM", |_, e, ()| {
+        client_only(e, "GetGM")?;
+        Ok(info(e).is_some_and(|i| i.gm))
+    });
+    m.add_method("CharacterID", |_, e, ()| {
+        client_only(e, "CharacterID")?;
+        Ok(info(e).map_or(0, |i| i.character_id))
+    });
+    m.add_method("AccountID", |_, e, ()| {
+        client_only(e, "AccountID")?;
+        Ok(info(e).map_or(0, |i| i.account_id))
+    });
+    // ---- changes ----
+    m.add_method("WipeHateList", |_, e, ()| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::WipeHateList { npc: e.r.id });
+        }
+        Ok(())
+    });
+    m.add_method("AddToHateList", |_, e, args: Variadic<Value>| {
+        // AddToHateList(other, hate = 0, damage = 0, ...)
+        if let (true, Some(Value::UserData(o))) = (e.r.kind == EntKind::Npc, args.first())
+            && let Ok(o) = o.borrow::<Ent>()
+            && o.r.kind != EntKind::Null
+        {
+            let hate = match args.get(1) {
+                Some(Value::Integer(i)) => *i,
+                Some(Value::Number(n)) => *n as i64,
+                _ => 0,
+            };
+            e.host.act(HostAction::AddToHateList {
+                npc: e.r.id,
+                target: o.r.id,
+                hate,
+            });
+        }
+        Ok(())
+    });
+    m.add_method("Depop", |_, e, start_timer: Option<bool>| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::Depop {
+                id: e.r.id,
+                start_timer: start_timer.unwrap_or(true),
+            });
+        }
+        Ok(())
+    });
+    m.add_method("SetHP", |_, e, hp: i64| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::SetHp { id: e.r.id, hp });
+        }
+        Ok(())
+    });
+    m.add_method("SetLevel", |_, e, (level, _command): (u8, Option<bool>)| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::SetLevel { id: e.r.id, level });
+        }
+        Ok(())
+    });
+    for name in ["GMMove", "MoveTo"] {
+        m.add_method(name, |_, e, (x, y, z, h): (f32, f32, f32, Option<f32>)| {
+            if e.r.kind != EntKind::Null {
+                let heading = h.or_else(|| info(e).map(|i| i.pos[3])).unwrap_or(0.0);
+                e.host.act(HostAction::Teleport {
+                    id: e.r.id,
+                    pos: [x, y, z, heading],
+                });
+            }
+            Ok(())
+        });
+    }
+    m.add_method("CastSpell", |_, e, (spell, target): (u32, Option<u32>)| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::CastSpell {
+                caster: e.r.id,
+                target: target.unwrap_or(e.r.id),
+                spell,
+            });
+        }
+        Ok(())
+    });
+    m.add_method(
+        "SetAppearance",
+        |_, e, (value, _save): (u32, Option<bool>)| {
+            if e.r.kind != EntKind::Null {
+                e.host.act(HostAction::SetAppearance { id: e.r.id, value });
+            }
+            Ok(())
+        },
+    );
+    m.add_method("SignalNPC", |_, e, signal: i32| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::SignalNpc {
+                npc: e.r.id,
+                signal,
+            });
+        }
+        Ok(())
+    });
+    m.add_method(
+        "MovePC",
+        |_, e, (zone_id, x, y, z, h): (u32, f32, f32, f32, f32)| {
+            client_only(e, "MovePC")?;
+            e.host.act(HostAction::MovePc {
+                client: e.r.id,
+                zone_id,
+                pos: [x, y, z, h],
+            });
+            Ok(())
+        },
+    );
+    m.add_method("GiveCash", |_, e, (c, s, g, p): (u32, u32, u32, u32)| {
+        client_only(e, "GiveCash")?;
+        e.host.act(HostAction::GiveCash {
+            client: e.r.id,
+            copper: c,
+            silver: s,
+            gold: g,
+            platinum: p,
+        });
+        Ok(())
+    });
+    // QuestReward(npc, copper, silver, gold, platinum, item_id, exp, faction): the call shape of the
+    // converted quests (also QuestReward(npc, {table}) in newer scripts)
+    m.add_method("QuestReward", |_, e, args: Variadic<Value>| {
+        client_only(e, "QuestReward")?;
+        let n = |i: usize| match args.get(i) {
+            Some(Value::Integer(v)) => *v as u32,
+            Some(Value::Number(v)) => *v as u32,
+            _ => 0,
+        };
+        let (copper, silver, gold, platinum, item, exp) = if let Some(Value::Table(t)) = args.get(1)
+        {
+            let g = |k: &str| t.get::<Option<u32>>(k).ok().flatten().unwrap_or(0);
+            (
+                g("copper"),
+                g("silver"),
+                g("gold"),
+                g("platinum"),
+                g("itemid"),
+                g("exp"),
+            )
+        } else {
+            (n(1), n(2), n(3), n(4), n(5), n(6))
+        };
+        if copper | silver | gold | platinum != 0 {
+            e.host.act(HostAction::GiveCash {
+                client: e.r.id,
+                copper,
+                silver,
+                gold,
+                platinum,
+            });
+        }
+        if item != 0 {
+            e.host.client_summon_item(
+                e.r.id,
+                &crate::host::SummonItem {
+                    item_id: item,
+                    charges: -1,
+                    augments: [0; 5],
+                },
+            );
+        }
+        if exp != 0 {
+            e.host.client_add_exp(e.r.id, exp);
+        }
+        Ok(())
+    });
+    m.add_method(
+        "Faction",
+        |_, e, (faction, value, _temp): (i32, i32, Option<i32>)| {
+            client_only(e, "Faction")?;
+            e.host.act(HostAction::Faction {
+                client: e.r.id,
+                faction,
+                value,
+            });
+            Ok(())
+        },
+    );
+    m.add_method("Ding", |_, e, ()| {
+        client_only(e, "Ding")?;
+        Ok(())
+    });
+    m.add_method("GotoBind", |_, e, ()| {
+        client_only(e, "GotoBind")?;
+        Ok(())
+    });
+}
+
+fn clean_name(name: &str) -> String {
+    name.chars()
+        .filter_map(|c| match c {
+            '_' => Some(' '),
+            c if c.is_ascii_alphabetic() || c == '`' => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `Lua_EntityList`
+struct EntityList {
+    host: Rc<dyn QuestHost>,
+}
+
+impl EntityList {
+    fn list(&self, lua: &Lua, refs: Vec<EntRef>) -> mlua::Result<mlua::Table> {
+        let t = lua.create_table()?;
+        let entries = lua.create_table()?;
+        for (i, r) in refs.into_iter().enumerate() {
+            entries.set(i + 1, mk(lua, &self.host, r)?)?;
+        }
+        t.set("entries", entries)?;
+        Ok(t)
+    }
+}
+
+impl UserData for EntityList {
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        let by_type = |h: &Rc<dyn QuestHost>, id: u32| {
+            h.entities(EntKind::Npc)
+                .into_iter()
+                .find(|r| h.npc_type_id(r.id) == id)
+        };
+        m.add_method("GetMobByNpcTypeID", move |lua, l, id: u32| {
+            mk(lua, &l.host, by_type(&l.host, id).unwrap_or(null()))
+        });
+        m.add_method("GetNPCByNPCTypeID", move |lua, l, id: u32| {
+            mk(lua, &l.host, by_type(&l.host, id).unwrap_or(null()))
+        });
+        m.add_method("IsMobSpawnedByNpcTypeID", move |_, l, id: u32| {
+            Ok(by_type(&l.host, id).is_some())
+        });
+        m.add_method("GetClientByID", |lua, l, id: u32| {
+            let r = l
+                .host
+                .entities(EntKind::Client)
+                .into_iter()
+                .find(|r| r.id == id);
+            mk(lua, &l.host, r.unwrap_or(null()))
+        });
+        m.add_method("GetClientByName", |lua, l, name: String| {
+            let r = l.host.entities(EntKind::Client).into_iter().find(|r| {
+                l.host
+                    .mob_info(r.id)
+                    .is_some_and(|i| i.name.eq_ignore_ascii_case(&name))
+            });
+            mk(lua, &l.host, r.unwrap_or(null()))
+        });
+        m.add_method("GetNPCList", |lua, l, ()| {
+            l.list(lua, l.host.entities(EntKind::Npc))
+        });
+        m.add_method("GetClientList", |lua, l, ()| {
+            l.list(lua, l.host.entities(EntKind::Client))
+        });
+        m.add_method("GetRandomClient", |lua, l, args: Variadic<f32>| {
+            // GetRandomClient(x, y, z, distance[, exclude])
+            let c = l.host.entities(EntKind::Client);
+            let near: Vec<EntRef> = c
+                .into_iter()
+                .filter(|r| match (args.len() >= 4, l.host.mob_info(r.id)) {
+                    (true, Some(i)) => dist(i.pos, args[0], args[1], Some(args[2])) <= args[3],
+                    (true, None) => false,
+                    (false, _) => true,
+                })
+                .collect();
+            let pick = if near.is_empty() {
+                null()
+            } else {
+                near[(l.host.now_ms() as usize) % near.len()]
+            };
+            mk(lua, &l.host, pick)
+        });
+    }
+}
+
+fn num(v: &Value) -> f64 {
+    match v {
+        Value::Integer(i) => *i as f64,
+        Value::Number(n) => *n,
+        Value::String(s) => s
+            .to_str()
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0.0),
+        _ => 0.0,
+    }
+}
+
+/// `eq.seconds("1h30m")` style strings: the number of seconds.
+fn seconds(s: &str) -> u64 {
+    let mut total = 0u64;
+    let mut n = 0u64;
+    for c in s.chars() {
+        match c {
+            '0'..='9' => n = n * 10 + u64::from(c as u8 - b'0'),
+            'd' => (total, n) = (total + n * 86400, 0),
+            'h' => (total, n) = (total + n * 3600, 0),
+            'm' => (total, n) = (total + n * 60, 0),
+            's' => (total, n) = (total + n, 0),
+            _ => {}
+        }
+    }
+    total + n
+}
+
+/// The `eq.*` functions of lua_general.cpp this slice binds.
+pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Result<()> {
+    let inner = move || -> mlua::Result<Rc<Inner>> {
+        me.upgrade()
+            .ok_or_else(|| mlua::Error::runtime("quest engine is gone"))
+    };
+    macro_rules! def {
+        ($name:literal, |$lua:ident, $inn:ident, $args:ident : $ty:ty| $body:expr) => {{
+            let i = inner.clone();
+            eq.set(
+                $name,
+                lua.create_function(move |$lua, $args: $ty| {
+                    let $inn = i()?;
+                    $body
+                })?,
+            )?;
+        }};
+    }
+    // spawn2(npc_type, grid, guard, x, y, z, h) / unique_spawn(...): the NPC is made after the event
+    // returns, so the script gets a null object back
+    for (name, unique) in [("spawn2", false), ("unique_spawn", true)] {
+        let i = inner.clone();
+        eq.set(
+            name,
+            lua.create_function(move |lua, a: Variadic<Value>| {
+                let inn = i()?;
+                let n = |k: usize| a.get(k).map_or(0.0, num);
+                inn.host.act(HostAction::Spawn {
+                    npc_type: n(0) as u32,
+                    pos: [n(3) as f32, n(4) as f32, n(5) as f32, n(6) as f32],
+                    unique,
+                });
+                mk(lua, &inn.host, null())
+            })?,
+        )?;
+    }
+    def!("depop", |_l, inn, a: Variadic<Value>| {
+        // depop([npc_type_id]): the running NPC when no id is given
+        let id = a.first().map(num).unwrap_or(0.0) as u32;
+        if id == 0 {
+            if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner) {
+                inn.host.act(HostAction::Depop {
+                    id: o.id,
+                    start_timer: false,
+                });
+            }
+        } else {
+            inn.host.act(HostAction::DepopType {
+                npc_type: id,
+                start_timer: false,
+                all: false,
+            });
+        }
+        Ok(())
+    });
+    def!("depop_with_timer", |_l, inn, a: Variadic<Value>| {
+        let id = a.first().map(num).unwrap_or(0.0) as u32;
+        if id == 0 {
+            if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner) {
+                inn.host.act(HostAction::Depop {
+                    id: o.id,
+                    start_timer: true,
+                });
+            }
+        } else {
+            inn.host.act(HostAction::DepopType {
+                npc_type: id,
+                start_timer: true,
+                all: false,
+            });
+        }
+        Ok(())
+    });
+    def!("depop_all", |_l, inn, a: Variadic<Value>| {
+        let id = a.first().map(num).unwrap_or(0.0) as u32;
+        inn.host.act(HostAction::DepopType {
+            npc_type: id,
+            start_timer: false,
+            all: true,
+        });
+        Ok(())
+    });
+    def!("signal", |_l, inn, a: (u32, i32, Option<u32>)| {
+        inn.host.act(HostAction::SignalNpcType {
+            npc_type: a.0,
+            signal: a.1,
+        });
+        Ok(())
+    });
+    def!("ChooseRandom", |_l, inn, a: Variadic<Value>| {
+        if a.is_empty() {
+            return Ok(Value::Nil);
+        }
+        let k = (inn.host.now_ms() as usize ^ a.len().wrapping_mul(2654435761)) % a.len();
+        Ok(a[k].clone())
+    });
+    def!("get_entity_list", |lua, inn, _a: ()| {
+        lua.create_userdata(EntityList {
+            host: inn.host.clone(),
+        })
+    });
+    // say_link(text[, silent[, link_name]]): saylinks are plain "[text]" here
+    def!(
+        "say_link",
+        |_l, _inn, a: (String, Option<bool>, Option<String>)| {
+            Ok(match (a.1.unwrap_or(false), a.2) {
+                (_, Some(name)) => format!("[{name}]"),
+                _ => format!("[{}]", a.0),
+            })
+        }
+    );
+    def!(
+        "silent_say_link",
+        |_l, _inn, a: (String, Option<String>)| Ok(format!("[{}]", a.1.unwrap_or(a.0)))
+    );
+    // quest globals: kept in memory for the life of the zone (no database, no expiry)
+    def!("set_global", |_l,
+                        inn,
+                        a: (
+        String,
+        String,
+        Option<i32>,
+        Option<String>
+    )| {
+        inn.st.borrow_mut().qglobals.insert(a.0, a.1);
+        Ok(())
+    });
+    def!("delete_global", |_l, inn, a: String| {
+        inn.st.borrow_mut().qglobals.remove(&a);
+        Ok(())
+    });
+    def!("get_qglobals", |lua, inn, _a: Variadic<Value>| {
+        let t = lua.create_table()?;
+        for (k, v) in inn.st.borrow().qglobals.iter() {
+            t.set(k.as_str(), v.as_str())?;
+        }
+        Ok(t)
+    });
+    def!("zone_emote", |_l, inn, a: (u32, String)| {
+        inn.host.act(HostAction::ZoneEmote {
+            color: a.0,
+            msg: a.1,
+        });
+        Ok(())
+    });
+    def!("world_emote", |_l, inn, a: (u32, String)| {
+        inn.host.act(HostAction::ZoneEmote {
+            color: a.0,
+            msg: a.1,
+        });
+        Ok(())
+    });
+    for (name, inc) in [
+        ("set_next_hp_event", false),
+        ("set_next_inc_hp_event", true),
+    ] {
+        let i = inner.clone();
+        eq.set(
+            name,
+            lua.create_function(move |_, percent: i32| {
+                let inn = i()?;
+                if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner) {
+                    inn.host.act(HostAction::SetNextHpEvent {
+                        npc: o.id,
+                        percent,
+                        inc,
+                    });
+                }
+                Ok(())
+            })?,
+        )?;
+    }
+    // is_npc_spawned({type ids}): is any NPC of those types in the zone
+    def!("is_npc_spawned", |_l, inn, a: mlua::Table| {
+        let ids: Vec<u32> = a.sequence_values::<u32>().filter_map(Result::ok).collect();
+        Ok(inn
+            .host
+            .entities(EntKind::Npc)
+            .into_iter()
+            .any(|r| ids.contains(&inn.host.npc_type_id(r.id))))
+    });
+    def!("get_zone_short_name", |_l, inn, _a: ()| Ok(inn
+        .host
+        .zone_short_name()));
+    def!("get_zone_id", |_l, inn, _a: ()| Ok(inn.host.zone_ids().0));
+    def!("get_zone_instance_id", |_l, inn, _a: ()| Ok(inn
+        .host
+        .zone_ids()
+        .1));
+    def!("get_instance_id", |_l, inn, _a: ()| Ok(inn
+        .host
+        .zone_ids()
+        .1));
+    def!("get_zone_long_name", |_l, inn, _a: ()| Ok(inn
+        .host
+        .zone_ids()
+        .2));
+    def!("get_zone_instance_version", |_l, inn, _a: ()| Ok(inn
+        .host
+        .instance_version()));
+    def!("get_rule", |_l, inn, a: String| Ok(inn
+        .host
+        .rule(&a)
+        .unwrap_or_default()));
+    def!("debug", |_l, inn, a: (String, Option<i32>)| {
+        inn.host.log_quest_error(&format!("eq.debug: {}", a.0));
+        Ok(())
+    });
+    def!("seconds", |_l, _inn, a: Value| {
+        Ok(match &a {
+            Value::String(s) => seconds(s.to_str()?.as_ref()),
+            v => num(v) as u64,
+        })
+    });
+    def!("commify", |_l, _inn, a: String| {
+        let (neg, d) = match a.strip_prefix('-') {
+            Some(r) => (true, r.to_string()),
+            None => (false, a.clone()),
+        };
+        let mut out = String::new();
+        for (i, c) in d.chars().enumerate() {
+            if i > 0 && (d.len() - i) % 3 == 0 {
+                out.push(',');
+            }
+            out.push(c);
+        }
+        Ok(if neg { format!("-{out}") } else { out })
+    });
+    def!("split", |lua, _inn, a: (String, String)| {
+        let t = lua.create_table()?;
+        for (i, p) in a.0.split(a.1.as_str()).enumerate() {
+            t.set(i + 1, p)?;
+        }
+        Ok(t)
+    });
+    def!("stop_all_timers", |_l, inn, _a: Variadic<Value>| {
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner) {
+            inn.st
+                .borrow_mut()
+                .timers
+                .retain(|t| !matches!(&t.owner, crate::TimerOwner::Mob(m) if m.id == o.id));
+        }
+        Ok(())
+    });
+    def!("has_timer", |_l, inn, a: String| {
+        let owner = inn.st.borrow().running.last().and_then(|r| r.owner);
+        Ok(inn.st.borrow().timers.iter().any(|t| {
+            t.name == a
+                && matches!((&t.owner, owner), (crate::TimerOwner::Mob(m), Some(o)) if m.id == o.id)
+        }))
+    });
+    // attack(client_name): the running NPC attacks that player
+    def!("attack", |_l, inn, a: String| {
+        let owner = inn.st.borrow().running.last().and_then(|r| r.owner);
+        let target = inn.host.entities(EntKind::Client).into_iter().find(|r| {
+            inn.host
+                .mob_info(r.id)
+                .is_some_and(|i| i.name.eq_ignore_ascii_case(&a))
+        });
+        if let (Some(o), Some(t)) = (owner, target) {
+            inn.host.act(HostAction::Attack {
+                npc: o.id,
+                target: t.id,
+            });
+        }
+        Ok(())
+    });
+    def!("move_to", |_l,
+                     inn,
+                     a: (
+        f32,
+        f32,
+        f32,
+        Option<f32>,
+        Option<bool>
+    )| {
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner) {
+            let h = a.3.unwrap_or(0.0);
+            inn.host.act(HostAction::Teleport {
+                id: o.id,
+                pos: [a.0, a.1, a.2, h],
+            });
+        }
+        Ok(())
+    });
+    Ok(())
+}

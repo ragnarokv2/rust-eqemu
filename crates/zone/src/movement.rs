@@ -87,6 +87,8 @@ pub struct Waypoints {
     pub open_doors_near: bool,
     /// Mob::HandleDoorOpen is due (the server does it)
     pub scan_doors: bool,
+    /// the waypoint the NPC just reached: EVENT_WAYPOINT_ARRIVE is due (the server does it)
+    pub arrived: Option<i32>,
 }
 
 /// The commands of mob_movement_manager.cpp.
@@ -1004,6 +1006,7 @@ pub type Los<'a> = &'a dyn Fn(&Npc, f32, f32, f32) -> bool;
 /// CalculateNewWaypoint with the line-of-sight test given (GridRand5LoS uses it).
 pub fn calculate_new_waypoint_los(n: &mut Npc, los: Los, rng: &mut dyn ZoneRandom) {
     let old_wp = n.wp.cur_wp;
+    n.wp.arrived = Some(old_wp);
     let reached_end = n.wp.cur_wp == n.wp.max_wp - 1;
     let reached_beginning = n.wp.cur_wp == 0;
     match n.wp.wandertype {

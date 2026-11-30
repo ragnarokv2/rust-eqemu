@@ -1139,6 +1139,23 @@ impl Server {
         for id in scanners {
             self.handle_door_open(id);
         }
+        // EVENT_WAYPOINT_ARRIVE (the waypoint number the NPC reached)
+        let arrivals: Vec<(u16, i32)> = self
+            .npcs
+            .npcs
+            .iter_mut()
+            .filter_map(|(id, n)| n.wp.arrived.take().map(|w| (*id, w)))
+            .collect();
+        for (id, wp) in arrivals {
+            self.quest_event_npc(
+                crate::quest::Event::WaypointArrive,
+                id,
+                None,
+                &wp.to_string(),
+                0,
+                &[],
+            );
+        }
         for (id, o) in outcomes {
             match o {
                 Some(Outcome::Depop(start)) => {

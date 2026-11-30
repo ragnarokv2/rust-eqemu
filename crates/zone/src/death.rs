@@ -117,6 +117,7 @@ impl Server {
         let death_spell = spell.map(|(spell, _)| spell);
         let mut group_hp_update = None;
         let mut targeter_health = None;
+        let mut npc_hit = false;
         if let Some(n) = self.npcs.npcs.get_mut(&target) {
             let previous = mob_health(target, n.current_hp, n.max_hp);
             n.current_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
@@ -135,6 +136,7 @@ impl Server {
                     c.queue_connected(OP_MobHealth, packet.clone());
                 }
             }
+            npc_hit = true;
         } else if let Some(c) = self.entity.clients.get_mut(&target) {
             if c.combat.dead || (c.gminvul && hit.damage_done > 0) {
                 return;
@@ -148,6 +150,17 @@ impl Server {
             if current <= -11 && hit.damage_done > 0 {
                 self.client_melee_death(target, source, hit, death_spell)
                     .await;
+                if self.npcs.npcs.contains_key(&source) {
+                    // EVENT_SLAY: an NPC killed a player
+                    self.quest_event_npc(
+                        crate::quest::Event::Slay,
+                        source,
+                        Some(crate::quest::EntRef::client(u32::from(target))),
+                        "",
+                        0,
+                        &[],
+                    );
+                }
                 return;
             }
             if current != previous {
@@ -157,6 +170,10 @@ impl Server {
                 let max = (c.vitals.max_hp - c.vitals.item.hp) as i32;
                 group_hp_update = Some((cur, max));
             }
+        }
+        if npc_hit {
+            // Mob::SendHPUpdate's EVENT_HP
+            self.npc_hp_events(target);
         }
         if let Some(health) = targeter_health {
             self.send_health_to_targeters(target, Some(health));
@@ -324,6 +341,13 @@ impl Server {
             let new_level = c.level;
             if new_level != old_level {
                 self.send_appearance(id, 22, u32::from(new_level), false); // AppearanceType::WhoLevel
+            }
+            if new_level > old_level {
+                self.quest_event_player(
+                    crate::quest::Event::LevelUp,
+                    id,
+                    &(new_level - old_level).to_string(),
+                );
             }
             self.client_save_character_data(id).await;
         }

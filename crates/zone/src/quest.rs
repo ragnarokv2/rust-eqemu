@@ -18,7 +18,9 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-pub use eq_quest_lua::{EntKind, EntRef, Event, SummonItem};
+pub use eq_quest_lua::{
+    EntKind, EntRef, Event, HostAction, ItemInfo, MobInfo, SummonItem, TradeData,
+};
 use eq_quest_lua::{QuestEngine, QuestHost, QuestPaths};
 
 use crate::npc::Npc;
@@ -36,17 +38,7 @@ pub fn clean_mob_name(name: &str) -> String {
 }
 
 /// What a script may read about one entity (taken when the event is sent).
-#[derive(Clone, Debug)]
-pub struct EntInfo {
-    pub kind: EntKind,
-    pub name: String,
-    pub hp: i64,
-    pub level: i32,
-    /// npc_types.id (0 for a client)
-    pub npc_type_id: u32,
-    /// npc_types.name (script file names use it, not the unique spawn name)
-    pub type_name: String,
-}
+pub type EntInfo = MobInfo;
 
 pub type Snapshot = HashMap<u32, EntInfo>;
 
@@ -59,6 +51,8 @@ pub enum Action {
     Message(u32, u32, String),
     AddExp(u32, u32),
     Summon(u32, SummonItem),
+    /// everything else a script can ask for (applied by `quest_flush`)
+    Do(HostAction),
 }
 
 struct Reply {
@@ -74,6 +68,7 @@ enum Req {
         data: String,
         extra_data: u32,
         extra: Vec<EntRef>,
+        trade: Option<TradeData>,
         snap: Snapshot,
         reply: Sender<Reply>,
     },
@@ -81,6 +76,8 @@ enum Req {
         event: Event,
         client: u32,
         data: String,
+        item: Option<ItemInfo>,
+        other: Option<EntRef>,
         snap: Snapshot,
         reply: Sender<Reply>,
     },
@@ -107,6 +104,8 @@ struct ThreadHost {
     valid_spells: Vec<bool>,
     cur: RefCell<Snapshot>,
     actions: RefCell<Vec<Action>>,
+    rules: HashMap<String, String>,
+    zone_ids: (u32, u32, String),
 }
 
 impl ThreadHost {
@@ -129,14 +128,14 @@ impl QuestHost for ThreadHost {
         self.cur
             .borrow()
             .values()
-            .find(|e| e.kind == EntKind::Npc && e.npc_type_id == npc_type_id)
+            .find(|e| e.kind == Some(EntKind::Npc) && e.npc_type_id == npc_type_id)
             .map(|e| e.type_name.clone())
     }
     fn npc_type_id(&self, entity_id: u32) -> u32 {
         self.get(
             entity_id,
             |e| {
-                if e.kind == EntKind::Npc {
+                if e.kind == Some(EntKind::Npc) {
                     e.npc_type_id
                 } else {
                     0
@@ -192,6 +191,32 @@ impl QuestHost for ThreadHost {
             .borrow_mut()
             .push(Action::Summon(id, item.clone()));
     }
+    fn mob_info(&self, id: u32) -> Option<MobInfo> {
+        self.cur.borrow().get(&id).cloned()
+    }
+    fn entities(&self, kind: EntKind) -> Vec<EntRef> {
+        let mut v: Vec<EntRef> = self
+            .cur
+            .borrow()
+            .iter()
+            .filter(|(_, e)| e.kind == Some(kind))
+            .map(|(&id, _)| EntRef { id, kind })
+            .collect();
+        v.sort_by_key(|r| r.id);
+        v
+    }
+    fn act(&self, action: HostAction) {
+        self.actions.borrow_mut().push(Action::Do(action));
+    }
+    fn rule(&self, name: &str) -> Option<String> {
+        self.rules.get(name).cloned()
+    }
+    fn zone_ids(&self) -> (u32, u32, String) {
+        self.zone_ids.clone()
+    }
+    fn client_has_item(&self, id: u32, item_id: u32) -> bool {
+        self.get(id, |e| e.items.contains(&item_id), false)
+    }
     fn log_quest_error(&self, msg: &str) {
         log!(Quests, "{}", msg.trim());
     }
@@ -221,20 +246,32 @@ fn engine_thread(
                 data,
                 extra_data,
                 extra,
+                trade,
                 snap,
                 reply,
             } => run(
                 snap,
-                &|e| e.event_npc(event, npc, init, &data, extra_data, &extra),
+                &|e| match (&trade, init) {
+                    (Some(t), Some(from)) if event == Event::Trade => {
+                        e.event_npc_trade(npc, from, t)
+                    }
+                    _ => e.event_npc(event, npc, init, &data, extra_data, &extra),
+                },
                 reply,
             ),
             Req::Player {
                 event,
                 client,
                 data,
+                item,
+                other,
                 snap,
                 reply,
-            } => run(snap, &|e| e.event_player(event, client, &data, 0), reply),
+            } => run(
+                snap,
+                &|e| e.event_player_with(event, client, &data, item.as_ref(), other),
+                reply,
+            ),
             Req::Timers { snap, reply } => run(
                 snap,
                 &|e| {
@@ -259,6 +296,8 @@ impl Quests {
         zone: &str,
         version: u32,
         valid_spells: Vec<bool>,
+        rules: HashMap<String, String>,
+        zone_ids: (u32, u32, String),
     ) -> Quests {
         let (tx, rx) = channel();
         let has_timers = Arc::new(AtomicBool::new(false));
@@ -274,6 +313,8 @@ impl Quests {
                     valid_spells,
                     cur: RefCell::new(HashMap::new()),
                     actions: RefCell::new(vec![]),
+                    rules,
+                    zone_ids,
                 });
                 engine_thread(
                     rx,
@@ -322,17 +363,6 @@ impl Quests {
     }
 }
 
-fn npc_info(n: &Npc) -> EntInfo {
-    EntInfo {
-        kind: EntKind::Npc,
-        name: String::from_utf8_lossy(&n.name).into_owned(),
-        hp: n.current_hp,
-        level: n.level as i32,
-        npc_type_id: n.npc_type.npc_id,
-        type_name: n.npc_type.name.clone(),
-    }
-}
-
 impl Server {
     /// Quest directories as PathManager::GetQuestPaths: server.directories.quests under the server path.
     fn quest_paths(&self) -> (Vec<PathBuf>, Vec<PathBuf>) {
@@ -353,6 +383,8 @@ impl Server {
             &z.short_name,
             z.instance_version as u32,
             spells,
+            self.quest_rules(),
+            (z.zone_id, z.instance_id, z.long_name.clone()),
         ));
     }
 
@@ -360,28 +392,6 @@ impl Server {
     pub fn quests_stop(&mut self) {
         self.quests = None;
         self.quest_pending.clear();
-    }
-
-    fn snap_add(&self, snap: &mut Snapshot, id: u32) {
-        if id > u16::MAX as u32 {
-            return;
-        }
-        let id16 = id as u16;
-        if let Some(n) = self.npcs.npcs.get(&id16) {
-            snap.insert(id, npc_info(n));
-        } else if let Some(c) = self.entity.clients.get(&id16) {
-            snap.insert(
-                id,
-                EntInfo {
-                    kind: EntKind::Client,
-                    name: String::from_utf8_lossy(&c.name).into_owned(),
-                    hp: 0,
-                    level: c.level as i32,
-                    npc_type_id: 0,
-                    type_name: String::new(),
-                },
-            );
-        }
     }
 
     /// QuestParserCollection::EventNPC. `init` is the other party (`e.other`), `extra` the C++
@@ -413,10 +423,11 @@ impl Server {
         let Some(q) = self.quests.as_ref() else {
             return 0;
         };
-        let mut snap = Snapshot::new();
-        self.snap_add(&mut snap, npc as u32);
+        let mut snap = self.snap_for(event != Event::Spawn);
         if let Some(n) = known {
-            snap.insert(npc as u32, npc_info(n));
+            snap.insert(npc as u32, self.npc_info(n));
+        } else {
+            self.snap_add(&mut snap, npc as u32);
         }
         if let Some(i) = init {
             self.snap_add(&mut snap, i.id);
@@ -432,6 +443,28 @@ impl Server {
             data,
             extra_data,
             extra: extra_v,
+            trade: None,
+            snap,
+            reply,
+        });
+        self.quest_apply(r.actions);
+        r.ret
+    }
+
+    /// EVENT_TRADE: `from` handed `trade` to the NPC.
+    pub fn quest_event_trade(&mut self, npc: u16, from: u16, trade: TradeData) -> i32 {
+        let Some(q) = self.quests.as_ref() else {
+            return 0;
+        };
+        let snap = self.snap_for(true);
+        let r = q.call(|reply| Req::Npc {
+            event: Event::Trade,
+            npc: npc as u32,
+            init: Some(EntRef::client(from as u32)),
+            data: String::new(),
+            extra_data: 0,
+            extra: vec![],
+            trade: Some(trade),
             snap,
             reply,
         });
@@ -441,16 +474,29 @@ impl Server {
 
     /// QuestParserCollection::EventPlayer.
     pub fn quest_event_player(&mut self, event: Event, client: u16, data: &str) -> i32 {
+        self.quest_event_player_with(event, client, data, None, None)
+    }
+
+    /// EventPlayer with the extra pointers some events carry (loot: item and corpse, click door: the door).
+    pub fn quest_event_player_with(
+        &mut self,
+        event: Event,
+        client: u16,
+        data: &str,
+        item: Option<ItemInfo>,
+        other: Option<EntRef>,
+    ) -> i32 {
         let Some(q) = self.quests.as_ref() else {
             return 0;
         };
-        let mut snap = Snapshot::new();
-        self.snap_add(&mut snap, client as u32);
+        let snap = self.snap_for(true);
         let data = data.to_string();
         let r = q.call(|reply| Req::Player {
             event,
             client: client as u32,
             data,
+            item,
+            other,
             snap,
             reply,
         });
@@ -465,17 +511,7 @@ impl Server {
             .as_ref()
             .is_some_and(|q| q.has_timers.load(Ordering::Relaxed))
         {
-            let mut snap = Snapshot::new();
-            let ids: Vec<u32> = self
-                .npcs
-                .npcs
-                .keys()
-                .chain(self.entity.clients.keys())
-                .map(|&i| i as u32)
-                .collect();
-            for id in ids {
-                self.snap_add(&mut snap, id);
-            }
+            let snap = self.snap_for(true);
             if let Some(q) = self.quests.as_ref() {
                 let r = q.call(|reply| Req::Timers { snap, reply });
                 self.quest_apply(r.actions);
@@ -515,7 +551,9 @@ impl Server {
                         c.message(ty, &msg);
                     }
                 }
-                Action::AddExp(..) | Action::Summon(..) => self.quest_pending.push(a),
+                Action::AddExp(..) | Action::Summon(..) | Action::Do(_) => {
+                    self.quest_pending.push(a)
+                }
             }
         }
     }
@@ -583,8 +621,20 @@ impl Server {
 
     /// The scripts' item summons (Client::SummonItem): need the database, so they run here.
     pub async fn quest_flush(&mut self) {
+        // a script's own actions may raise events (signals): a few rounds at most
+        for _ in 0..8 {
+            if self.quest_pending.is_empty() {
+                break;
+            }
+            self.quest_flush_once().await;
+        }
+    }
+
+    async fn quest_flush_once(&mut self) {
         for a in std::mem::take(&mut self.quest_pending) {
-            if let Action::AddExp(id, exp) = a {
+            if let Action::Do(h) = a {
+                self.quest_do(h).await;
+            } else if let Action::AddExp(id, exp) = a {
                 self.client_add_exp(id as u16, exp).await;
             } else if let Action::Summon(id, it) = a {
                 let augs = [
@@ -713,12 +763,13 @@ mod tests {
         (
             id,
             EntInfo {
-                kind: EntKind::Npc,
+                kind: Some(EntKind::Npc),
                 name: name.into(),
                 hp: 50,
                 level: 7,
                 npc_type_id: type_id,
                 type_name: name.into(),
+                ..Default::default()
             },
         )
     }
@@ -727,12 +778,10 @@ mod tests {
         (
             id,
             EntInfo {
-                kind: EntKind::Client,
+                kind: Some(EntKind::Client),
                 name: "Tester".into(),
-                hp: 0,
                 level: 12,
-                npc_type_id: 0,
-                type_name: String::new(),
+                ..Default::default()
             },
         )
     }
@@ -757,6 +806,8 @@ mod tests {
                 "testzone",
                 0,
                 vec![false, false, true],
+                HashMap::new(),
+                (0, 0, String::new()),
             ),
             dir,
         )
@@ -770,6 +821,7 @@ mod tests {
             data: data.into(),
             extra_data: 0,
             extra: vec![],
+            trade: None,
             snap: snap.into_iter().collect(),
             reply,
         })
@@ -901,6 +953,7 @@ end"#,
             data: "20 33 0 28 10 0 0 0 0".into(),
             extra_data: 0,
             extra: vec![EntRef::corpse(10), EntRef::npc(10)],
+            trade: None,
             snap: [npc(10, "Orc_Pawn", 42), client(20)].into_iter().collect(),
             reply,
         });
@@ -909,6 +962,8 @@ end"#,
             event: Event::EnterZone,
             client: 20,
             data: String::new(),
+            item: None,
+            other: None,
             snap: [client(20)].into_iter().collect(),
             reply,
         });

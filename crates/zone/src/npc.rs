@@ -267,6 +267,9 @@ pub struct Npc {
     pub loot_coin: crate::loot::Coin,
     /// equipment[]: the item the NPC wears in each invslot 0..=22 (its id is the C++ value)
     pub equipment: [Option<Arc<crate::item_data::ItemData>>; 23],
+    /// Mob::nexthpevent / nextinchpevent (`eq.set_next_hp_event`): -1 = none
+    pub next_hp_event: i32,
+    pub next_inc_hp_event: i32,
 }
 
 impl Npc {
@@ -401,6 +404,8 @@ impl Npc {
             loot_items: vec![],
             loot_coin: Default::default(),
             equipment: Default::default(),
+            next_hp_event: -1,
+            next_inc_hp_event: -1,
         };
         n.ai_think_timer.trigger();
         n.destructible = destructible_from_special_abilities(&t.special_abilities);

@@ -10,10 +10,11 @@
 //! `eq.register_npc_event/register_player_event`, and Mob/Client/NPC/Spell methods listed in
 //! `bindings.rs`. Lua errors are logged and kept (max 30, `#questerrors`), never propagated.
 
+mod api;
 mod bindings;
 mod host;
 
-pub use host::{EntKind, EntRef, QuestHost, SummonItem};
+pub use host::{EntKind, EntRef, HostAction, ItemInfo, MobInfo, QuestHost, SummonItem, TradeData};
 
 use mlua::{Function, Lua, Table, Value};
 use std::cell::RefCell;
@@ -31,22 +32,68 @@ const MAX_QUEST_ERRORS: usize = 30;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     Say = 0,
+    Trade = 1,
     Death = 2,
     Spawn = 3,
+    Attack = 4,
+    Combat = 5,
+    Aggro = 6,
+    Slay = 7,
+    NpcSlay = 8,
+    WaypointArrive = 9,
+    WaypointDepart = 10,
     Timer = 11,
+    Signal = 12,
+    Hp = 13,
+    Enter = 14,
+    Exit = 15,
     EnterZone = 16,
+    ClickDoor = 17,
+    Loot = 18,
+    Zone = 19,
+    LevelUp = 20,
+    KilledMerit = 21,
+    CastOn = 22,
+    TaskAccepted = 23,
+    TaskStageComplete = 24,
+    TaskUpdate = 25,
+    TaskComplete = 26,
+    TaskFail = 27,
     EncounterLoad = 62,
     EncounterUnload = 63,
     DeathComplete = 78,
 }
 
 impl Event {
-    pub const ALL: [Event; 8] = [
+    pub const ALL: [Event; 31] = [
         Event::Say,
+        Event::Trade,
         Event::Death,
         Event::Spawn,
+        Event::Attack,
+        Event::Combat,
+        Event::Aggro,
+        Event::Slay,
+        Event::NpcSlay,
+        Event::WaypointArrive,
+        Event::WaypointDepart,
         Event::Timer,
+        Event::Signal,
+        Event::Hp,
+        Event::Enter,
+        Event::Exit,
         Event::EnterZone,
+        Event::ClickDoor,
+        Event::Loot,
+        Event::Zone,
+        Event::LevelUp,
+        Event::KilledMerit,
+        Event::CastOn,
+        Event::TaskAccepted,
+        Event::TaskStageComplete,
+        Event::TaskUpdate,
+        Event::TaskComplete,
+        Event::TaskFail,
         Event::EncounterLoad,
         Event::EncounterUnload,
         Event::DeathComplete,
@@ -63,10 +110,33 @@ impl Event {
     pub fn lua_name(self) -> &'static str {
         match self {
             Event::Say => "event_say",
+            Event::Trade => "event_trade",
             Event::Death => "event_death",
             Event::Spawn => "event_spawn",
+            Event::Attack => "event_attack",
+            Event::Combat => "event_combat",
+            Event::Aggro => "event_aggro",
+            Event::Slay => "event_slay",
+            Event::NpcSlay => "event_npc_slay",
+            Event::WaypointArrive => "event_waypoint_arrive",
+            Event::WaypointDepart => "event_waypoint_depart",
             Event::Timer => "event_timer",
+            Event::Signal => "event_signal",
+            Event::Hp => "event_hp",
+            Event::Enter => "event_enter",
+            Event::Exit => "event_exit",
             Event::EnterZone => "event_enter_zone",
+            Event::ClickDoor => "event_click_door",
+            Event::Loot => "event_loot",
+            Event::Zone => "event_zone",
+            Event::LevelUp => "event_level_up",
+            Event::KilledMerit => "event_killed_merit",
+            Event::CastOn => "event_cast_on",
+            Event::TaskAccepted => "event_task_accepted",
+            Event::TaskStageComplete => "event_task_stage_complete",
+            Event::TaskUpdate => "event_task_update",
+            Event::TaskComplete => "event_task_complete",
+            Event::TaskFail => "event_task_fail",
             Event::EncounterLoad => "event_encounter_load",
             Event::EncounterUnload => "event_encounter_unload",
             Event::DeathComplete => "event_death_complete",
@@ -130,6 +200,8 @@ pub(crate) struct State {
     next_serial: u64,
     pub encounters_loaded: HashSet<String>,
     pub registered: HashMap<String, Vec<RegEvent>>,
+    /// `eq.set_global` values (kept in memory for the life of the zone)
+    pub qglobals: HashMap<String, String>,
 }
 
 pub(crate) struct Inner {
@@ -138,10 +210,19 @@ pub(crate) struct Inner {
     paths: QuestPaths,
     lua: RefCell<Lua>,
     pub st: RefCell<State>,
+    /// the item / entity a player event carries (loot: item and corpse, click door: the door id)
+    pub player_extra: RefCell<(Option<ItemInfo>, Option<EntRef>)>,
 }
 
 /// The engine. Single-threaded (the zone loop owns it); `Lua` is not `Send`.
 pub struct QuestEngine(Rc<Inner>);
+
+fn null_ref() -> EntRef {
+    EntRef {
+        id: 0,
+        kind: EntKind::Null,
+    }
+}
 
 fn first_existing(candidates: &[String]) -> Option<PathBuf> {
     candidates
@@ -159,6 +240,7 @@ impl QuestEngine {
             paths,
             lua: RefCell::new(Lua::new()),
             st: RefCell::new(State::default()),
+            player_extra: RefCell::new((None, None)),
         });
         let e = QuestEngine(inner);
         e.0.reload(false);
@@ -203,7 +285,36 @@ impl QuestEngine {
             data,
             extra_data,
             extra_pointers,
+            trade: None,
         })
+    }
+
+    /// EVENT_TRADE: what a client handed to an NPC (`e.trade`).
+    pub fn event_npc_trade(&self, npc: u32, from: EntRef, trade: &TradeData) -> i32 {
+        self.0.event_npc_all(&NpcArgs {
+            event: Event::Trade,
+            npc,
+            init: Some(from),
+            data: "",
+            extra_data: 0,
+            extra_pointers: &[],
+            trade: Some(trade),
+        })
+    }
+
+    /// `EventPlayer` with the extra pointers of the player events (loot: item and corpse, click door: the door).
+    pub fn event_player_with(
+        &self,
+        event: Event,
+        client: u32,
+        data: &str,
+        item: Option<&ItemInfo>,
+        other: Option<EntRef>,
+    ) -> i32 {
+        self.0.player_extra.replace((item.cloned(), other));
+        let r = self.0.event_player_all(event, client, data);
+        self.0.player_extra.replace((None, None));
+        r
     }
 
     /// `QuestParserCollection::EventPlayer`: `player.lua`, then `global_player.lua`, then
@@ -265,6 +376,7 @@ struct NpcArgs<'a> {
     data: &'a str,
     extra_data: u32,
     extra_pointers: &'a [EntRef],
+    trade: Option<&'a TradeData>,
 }
 
 #[derive(Clone, Copy)]
@@ -650,6 +762,71 @@ impl Inner {
             }
             Event::Death | Event::DeathComplete => self.fill_death_args(lua, t, a)?,
             Event::Timer => t.set("timer", a.data)?,
+            Event::Trade => {
+                let other = a.init.unwrap_or(EntRef {
+                    id: 0,
+                    kind: EntKind::Client,
+                });
+                t.set("other", self.ent(lua, other)?)?;
+                if let Some(tr) = a.trade {
+                    let trade = lua.create_table()?;
+                    for (i, it) in tr.items.iter().enumerate() {
+                        trade.set(
+                            format!("item{}", i + 1),
+                            lua.create_userdata(api::ItemInst(it.clone()))?,
+                        )?;
+                    }
+                    trade.set("platinum", tr.platinum)?;
+                    trade.set("gold", tr.gold)?;
+                    trade.set("silver", tr.silver)?;
+                    trade.set("copper", tr.copper)?;
+                    trade.set("self", self.ent(lua, EntRef::npc(a.npc))?)?;
+                    trade.set("other", self.ent(lua, other)?)?;
+                    t.set("trade", trade)?;
+                }
+            }
+            Event::Attack | Event::Aggro | Event::Slay | Event::NpcSlay => {
+                t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
+            }
+            Event::Combat => {
+                t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
+                t.set("joined", matches!(a.data.trim(), "1" | "true"))?;
+            }
+            Event::KilledMerit | Event::Enter | Event::Exit => {
+                t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
+            }
+            Event::WaypointArrive | Event::WaypointDepart => {
+                t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
+                t.set("wp", a.data.trim().parse::<i32>().unwrap_or(-1))?;
+            }
+            Event::Signal => t.set("signal", a.data.trim().parse::<i32>().unwrap_or(0))?,
+            Event::Hp => {
+                let v = a.data.trim().parse::<i32>().unwrap_or(0);
+                if a.extra_data == 1 {
+                    t.set("hp_event", -1)?;
+                    t.set("inc_hp_event", v)?;
+                } else {
+                    t.set("hp_event", v)?;
+                    t.set("inc_hp_event", -1)?;
+                }
+            }
+            Event::CastOn => {
+                // "spell_id caster_id caster_level target_id"
+                let f: Vec<u32> = a
+                    .data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                let spell = bindings::Spell {
+                    id: n(0),
+                    valid: self.host.is_valid_spell(n(0)),
+                };
+                t.set("spell", lua.create_userdata(spell)?)?;
+                t.set("caster_id", n(1))?;
+                t.set("caster_level", n(2))?;
+                t.set("target_id", n(3))?;
+            }
             _ => {}
         }
         Ok(())
@@ -775,8 +952,27 @@ impl Inner {
         data: &str,
     ) -> mlua::Result<()> {
         t.set("self", self.ent(lua, EntRef::client(client))?)?;
-        if event == Event::Timer {
-            t.set("timer", data)?;
+        match event {
+            Event::Timer => t.set("timer", data)?,
+            Event::ClickDoor => {
+                let door = lua.create_table()?;
+                let id = self.player_extra.borrow().1.map_or(0, |e| e.id);
+                door.set("id", id)?;
+                for name in ["GetDoorID", "GetID"] {
+                    door.set(name, lua.create_function(move |_, _: mlua::Value| Ok(id))?)?;
+                }
+                t.set("door", door)?;
+            }
+            Event::Loot => {
+                if let Some(it) = self.player_extra.borrow().0.clone() {
+                    t.set("item", lua.create_userdata(api::ItemInst(it))?)?;
+                }
+                if let Some(c) = self.player_extra.borrow().1 {
+                    t.set("corpse", self.ent(lua, c)?)?;
+                }
+            }
+            Event::Signal => t.set("signal", data.trim().parse::<i32>().unwrap_or(0))?,
+            _ => {}
         }
         Ok(())
     }
@@ -960,6 +1156,7 @@ impl Inner {
                         data: &name,
                         extra_data: 0,
                         extra_pointers: &[],
+                        trade: None,
                     };
                     self.event_npc_all(&a);
                 }

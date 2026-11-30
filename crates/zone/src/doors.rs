@@ -686,6 +686,21 @@ impl Server {
         let Some(door) = self.entity.doors.get(&did) else {
             return;
         };
+        // EVENT_CLICK_DOOR (data: the door id)
+        let door_no = door.door_id;
+        self.quest_event_player_with(
+            crate::quest::Event::ClickDoor,
+            sender,
+            &door_no.to_string(),
+            None,
+            Some(crate::quest::EntRef {
+                id: u32::from(door_no),
+                kind: crate::quest::EntKind::Null,
+            }),
+        );
+        let Some(door) = self.entity.doors.get(&did) else {
+            return;
+        };
         let Some(c) = self.entity.clients.get(&sender) else {
             return;
         };

@@ -1314,6 +1314,35 @@ Fixed on the way: `STATIC_COMMAND_SUBSETTINGS` (`eq-db-repos`) now equals the 12
 Tested: unit tests (parser, status refusal, help, alias without a settings row) and the eq-bot full flow with a player account (refused:
 `#kill`, `#summonitem`, `#repop`, `#level`; `#help` and unknown commands answer) and a GM account (status 255: about 25 commands).
 
+### Lua quest API, second slice (`crates/eq-quest-lua`: api.rs, `crates/zone`: quest_api.rs, trade.rs) - upstream 1d9cb5c, unit- and integration-tested with original scripts
+Chosen by counting calls in the converted quests (counts only, in the uat results folder as `lua_api_usage.md`, nothing copied). **Events** now bound with
+their upstream argument tables: trade (`e.trade.item1..4`, `platinum/gold/silver/copper`, `self`, `other`), attack, combat (`e.joined`), aggro, slay,
+npc_slay, waypoint_arrive/depart (`e.wp`), signal, hp (`hp_event`/`inc_hp_event`), enter/exit, click_door (`e.door:GetDoorID()`), loot (`e.item`,
+`e.corpse`), zone, level_up, killed_merit, cast_on (`spell`, `caster_id`, `caster_level`, `target_id`), task_* (names and ids only); every id equals
+`QuestEventID`. **Raised by the zone**: trade (new minimal NPC give window), combat and aggro (the NPC's first hate: joined only; leaving combat is not
+raised), slay (an NPC killed a player), signal (`eq.signal`, `NPC:SignalNPC`), hp (`eq.set_next_hp_event`, checked after damage like
+`Mob::SendHPUpdate`), waypoint_arrive (when an NPC reaches a grid point; it also fires for the first point after a spawn), click_door, level_up
+(kill experience). Bound but not raised yet: attack, npc_slay, waypoint_depart, enter/exit (proximities), loot, zone, killed_merit, cast_on, task_*.
+**Methods** (`Ent` userdata, snapshot reads, queued writes): GetX/Y/Z/Heading, GetCleanName, ID, GetMaxHP, GetHPRatio, GetRace/Class/Gender/BodyType/
+Size, GetTarget, GetOwner, GetHateTop/GetHateRandom (rotates with the clock, no RNG), CountHateList, WipeHateList, AddToHateList, CalculateDistance,
+IsClient/IsNPC/IsCorpse/IsPet/IsEngaged, CastToClient/NPC/Mob, GetGrid, GetSpawnPoint*, Depop, SetHP, SetLevel, GMMove/MoveTo (teleports), SignalNPC;
+CastSpell, SetAppearance and Faction are logged, not applied; Client: HasItem, GetGM, CharacterID, AccountID, MovePC, GiveCash, QuestReward (numbers or
+table); Ding and GotoBind do nothing. **`eq.*`**: spawn2 and unique_spawn (npc type and place; grid and guard ignored; they return a null NPC),
+depop, depop_all, depop_with_timer, signal (first NPC of the type), ChooseRandom (clock based), get_entity_list (GetMobByNpcTypeID,
+IsMobSpawnedByNpcTypeID, GetNPCByNPCTypeID, GetClientByID/Name, GetNPCList, GetClientList, GetRandomClient), say_link and silent_say_link (plain
+`[text]`), set_global/get_qglobals/delete_global (in memory, for the life of the zone: no database, no expiry), zone_emote and world_emote (this zone),
+set_next_hp_event, set_next_inc_hp_event, get_zone_short_name/id/instance_id/instance_version/long_name, get_rule, debug, seconds, commify, split,
+stop_all_timers, has_timer, attack, move_to (teleport), is_npc_spawned. `ItemInst`: GetID, GetCharges, GetName, IsStackable, GetItem.
+**NPC give window** (trade.rs): OP_TradeRequest to an NPC (not fighting, body type not 11) is acked; items put in trade slots 3000-3003 and same-type coin from
+the inventory (OP_MoveCoin) wait; OP_TradeAcceptClick pops them, sends OP_FinishTrade and raises EVENT_TRADE; OP_CancelTrade returns items and coin. What the
+script does not give back is gone (upstream behaviour). Not ported: player to player trades, pets taking items, `eq.handin`/CheckHandin/ReturnHandinItems,
+task hand-ins, `Items:AlwaysReturnHandins`, coin conversion between types.
+**Not bound** (top of the usage list): data buckets (`GetBucket/SetBucket/get_data/set_data`, 600+ call sites: they need the database from a synchronous
+script call), proximities (`set_proximity`), task calls, `ModifyNPCStat`, `SetSpecialAbility`, `ModSkillDmgTaken`, `CastedSpellFinished`, `FindDoor`,
+`MovePCInstance`, timer pause/resume, `eq.get_zone`, `get_initiator`, `get_owner`, `spawn_condition`, Perl.
+Coverage of the converted quests' most used names (bound by name / share of call sites): events top 20 17/20 (99%), top 40 26/40 (98%); `eq.*` top 20 18/20
+(97%), top 40 25/40 (92%); methods top 20 17/20 (94%), top 40 32/40 (92%). Lua string helpers like `findi` are excluded: scripts define them.
+
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
 (the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`

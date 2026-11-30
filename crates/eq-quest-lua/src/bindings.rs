@@ -124,6 +124,7 @@ impl UserData for Ent {
             );
             Ok(())
         });
+        crate::api::add_ent_methods(m);
         // luabind objects compare by the wrapped pointer
         m.add_meta_method(MetaMethod::Eq, |_, e, other: AnyUserData| {
             Ok(other
@@ -146,6 +147,7 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
         g.set("Event", ev)?;
 
         let eq = lua.create_table()?;
+        crate::api::install_eq(lua, &eq, me.clone())?;
         let inner = move |lua_err: &str| -> mlua::Result<Rc<Inner>> {
             me.upgrade()
                 .ok_or_else(|| mlua::Error::runtime(format!("{lua_err}: quest engine is gone")))

@@ -1,0 +1,306 @@
+//! The zone side of the broader Lua API (`eq-quest-lua`'s `api.rs`): the entity snapshot a script
+//! reads and the zone changes it asks for (`HostAction`). Applied from `quest_flush`.
+//!
+//! Not applied (logged only): `Client:Faction` (no faction hits yet), `Mob:CastSpell` by an NPC,
+//! `Mob:SetAppearance`. `MoveTo` is a teleport (no walking to a place), `eq.spawn2` ignores its
+//! grid and guard arguments, `Client:Ding` and `GotoBind` do nothing.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use eq_rof2::ops::OP_ClientUpdate;
+
+use crate::Server;
+use crate::loot::Coin;
+use crate::npc::Npc;
+use crate::quest::{EntInfo, EntKind, Event, HostAction, Snapshot};
+use crate::{log, pod};
+
+impl Server {
+    pub(crate) fn quest_rules(&self) -> HashMap<String, String> {
+        self.rules.texts()
+    }
+
+    pub(crate) fn npc_info(&self, n: &Npc) -> EntInfo {
+        EntInfo {
+            kind: Some(EntKind::Npc),
+            name: String::from_utf8_lossy(&n.name).into_owned(),
+            hp: n.current_hp,
+            max_hp: n.max_hp,
+            level: i32::from(n.level),
+            npc_type_id: n.npc_type.npc_id,
+            type_name: n.npc_type.name.clone(),
+            pos: n.position,
+            spawn_point: n.spawn_point,
+            race: n.race,
+            class: n.class_,
+            gender: n.gender,
+            bodytype: n.bodytype,
+            size: n.size,
+            engaged: n.is_engaged(),
+            target: u32::from(n.combat.target.unwrap_or(0)),
+            hate_list: n.combat.hate.ids().map(u32::from).collect(),
+            grid: n.wp.grid,
+            ..Default::default()
+        }
+    }
+
+    fn client_info(&self, c: &crate::client::Client) -> EntInfo {
+        let mut items = vec![];
+        for (_, inst) in c.items.inv.top_items() {
+            items.push(inst.id());
+            items.extend(inst.contents.values().map(|i| i.id()));
+        }
+        EntInfo {
+            kind: Some(EntKind::Client),
+            name: String::from_utf8_lossy(&c.name).into_owned(),
+            hp: c.combat_hp(),
+            max_hp: c.vitals.max_hp,
+            level: i32::from(c.level),
+            pos: c.position,
+            race: c.race,
+            class: c.class_,
+            gender: c.gender,
+            target: u32::from(c.combat.target.unwrap_or(0)),
+            account_id: c.account_id,
+            character_id: c.character_id,
+            gm: c.pp.gm != 0,
+            items,
+            ..Default::default()
+        }
+    }
+
+    /// One entity into a snapshot.
+    pub(crate) fn snap_add(&self, snap: &mut Snapshot, id: u32) {
+        if id > u32::from(u16::MAX) {
+            return;
+        }
+        let id16 = id as u16;
+        if let Some(n) = self.npcs.npcs.get(&id16) {
+            snap.insert(id, self.npc_info(n));
+        } else if let Some(c) = self.entity.clients.get(&id16) {
+            snap.insert(id, self.client_info(c));
+        }
+    }
+
+    /// The snapshot an event is sent with: every client and NPC (`all`), or nothing yet (the caller adds
+    /// the entities it needs; used for the burst of spawn events at zone boot).
+    pub(crate) fn snap_for(&self, all: bool) -> Snapshot {
+        let mut snap = Snapshot::new();
+        if all {
+            for n in self.npcs.npcs.values() {
+                snap.insert(u32::from(n.id), self.npc_info(n));
+            }
+            for (&id, c) in &self.entity.clients {
+                snap.insert(u32::from(id), self.client_info(c));
+            }
+        }
+        snap
+    }
+
+    /// Does what a script asked for beyond chat and items.
+    pub(crate) async fn quest_do(&mut self, a: HostAction) {
+        match a {
+            HostAction::SignalNpcType { npc_type, signal } => {
+                // QuestManager::signalwith: the first NPC of that type
+                let id = self
+                    .npcs
+                    .npcs
+                    .values()
+                    .filter(|n| n.npc_type.npc_id == npc_type)
+                    .map(|n| n.id)
+                    .min();
+                if let Some(id) = id {
+                    self.quest_event_npc(Event::Signal, id, None, &signal.to_string(), 0, &[]);
+                }
+            }
+            HostAction::SignalNpc { npc, signal } => {
+                self.quest_event_npc(Event::Signal, npc as u16, None, &signal.to_string(), 0, &[]);
+            }
+            HostAction::Depop { id, start_timer } => {
+                self.npc_depop(id as u16, start_timer).await;
+            }
+            HostAction::DepopType {
+                npc_type,
+                start_timer,
+                all,
+            } => {
+                let mut ids: Vec<u16> = self
+                    .npcs
+                    .npcs
+                    .values()
+                    .filter(|n| n.npc_type.npc_id == npc_type)
+                    .map(|n| n.id)
+                    .collect();
+                ids.sort_unstable();
+                if !all {
+                    ids.truncate(1);
+                }
+                for id in ids {
+                    self.npc_depop(id, start_timer).await;
+                }
+            }
+            HostAction::Spawn {
+                npc_type,
+                pos,
+                unique,
+            } => {
+                if unique
+                    && self
+                        .npcs
+                        .npcs
+                        .values()
+                        .any(|n| n.npc_type.npc_id == npc_type)
+                {
+                    return;
+                }
+                self.quest_spawn_npc(npc_type, pos).await;
+            }
+            HostAction::ZoneEmote { color, msg } => {
+                for c in self.entity.clients.values_mut() {
+                    c.message(color, &msg);
+                }
+            }
+            HostAction::SetNextHpEvent { npc, percent, inc } => {
+                if let Some(n) = self.npcs.npcs.get_mut(&(npc as u16)) {
+                    if inc {
+                        n.next_inc_hp_event = percent;
+                    } else {
+                        n.next_hp_event = percent;
+                    }
+                }
+            }
+            HostAction::SetHp { id, hp } => {
+                let id = id as u16;
+                if let Some(n) = self.npcs.npcs.get_mut(&id) {
+                    n.current_hp = hp.min(n.max_hp);
+                    self.npc_hp_events(id);
+                } else if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.set_hp(hp);
+                    let health = c.send_hp_update(true);
+                    self.send_health_to_targeters(id, health);
+                }
+            }
+            HostAction::SetLevel { id, level } => {
+                let id = id as u16;
+                if let Some(n) = self.npcs.npcs.get_mut(&id) {
+                    n.level = level;
+                } else if let Some(c) = self.entity.clients.get_mut(&id) {
+                    let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+                    let r = &self.rules.formula;
+                    let exp_for = |l: u16| {
+                        eq_formulas::Formulas::exp_for_level(&eq_formulas::Vanilla, &m, r, l)
+                    };
+                    c.set_level(level, true, exp_for, &self.combat_data, &self.rules);
+                }
+            }
+            HostAction::Teleport { id, pos } => {
+                let id = id as u16;
+                if let Some(n) = self.npcs.npcs.get_mut(&id) {
+                    n.position = pos;
+                    let p = crate::zone_npcs::npc_position_update(n);
+                    self.entity
+                        .queue_clients(None, false, OP_ClientUpdate, pod::bytes(&p));
+                } else if self.entity.clients.contains_key(&id) {
+                    self.move_pc(id, 0, 0, pos);
+                }
+            }
+            HostAction::MovePc {
+                client,
+                zone_id,
+                pos,
+            } => {
+                self.move_pc(client as u16, zone_id, 0, pos);
+            }
+            HostAction::GiveCash {
+                client,
+                copper,
+                silver,
+                gold,
+                platinum,
+            } => {
+                self.add_money_to_pp(
+                    client as u16,
+                    Coin {
+                        copper,
+                        silver,
+                        gold,
+                        platinum,
+                    },
+                )
+                .await;
+            }
+            HostAction::AddToHateList { npc, target, hate } => {
+                if let Some(n) = self.npcs.npcs.get_mut(&(npc as u16)) {
+                    n.combat.hate.add(target as u16, hate.max(1), 0);
+                }
+            }
+            HostAction::WipeHateList { npc } => {
+                if let Some(n) = self.npcs.npcs.get_mut(&(npc as u16)) {
+                    let ids: Vec<u16> = n.combat.hate.ids().collect();
+                    for i in ids {
+                        n.combat.hate.remove(i);
+                    }
+                    n.combat.target = None;
+                }
+            }
+            HostAction::Attack { npc, target } => {
+                if let Some(n) = self.npcs.npcs.get_mut(&(npc as u16)) {
+                    n.combat.hate.add(target as u16, 1, 0);
+                }
+            }
+            HostAction::CastSpell { .. }
+            | HostAction::SetAppearance { .. }
+            | HostAction::Faction { .. } => {
+                log!(Quests, "script call not applied by this zone yet: {a:?}");
+            }
+        }
+    }
+
+    /// NPC::CheckHPEvents (Mob::SendHPUpdate's EVENT_HP): the percentage dropped below, or rose above,
+    /// the one a script asked for.
+    pub(crate) fn npc_hp_events(&mut self, id: u16) {
+        let Some(n) = self.npcs.npcs.get_mut(&id) else {
+            return;
+        };
+        let ratio = if n.max_hp > 0 {
+            (n.current_hp.max(0) * 100 / n.max_hp) as i32
+        } else {
+            0
+        };
+        let mut fire = vec![];
+        if n.next_hp_event > 0 && ratio < n.next_hp_event {
+            fire.push((n.next_hp_event, 0));
+            n.next_hp_event = -1;
+        }
+        if n.next_inc_hp_event > 0 && ratio > n.next_inc_hp_event {
+            fire.push((n.next_inc_hp_event, 1));
+            n.next_inc_hp_event = -1;
+        }
+        for (pct, inc) in fire {
+            self.quest_event_npc(Event::Hp, id, None, &pct.to_string(), inc, &[]);
+        }
+    }
+
+    /// QuestManager::spawn2 for an NPC type: the NPC type row, an NPC at the place, its loot.
+    async fn quest_spawn_npc(&mut self, npc_type: u32, pos: [f32; 4]) -> Option<u16> {
+        let disable_last = self.rules.b("NPC:DisableLastNames");
+        let z = self.zone.as_mut()?;
+        let mut table = std::mem::take(&mut z.spawns.npctable);
+        let t = self
+            .db
+            .load_npc_types_data(&mut table, npc_type, None, disable_last)
+            .await;
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.npctable = table;
+        }
+        let Some(t) = t else {
+            log!(Quests, "eq.spawn2: NPC type {npc_type} was not found");
+            return None;
+        };
+        let mut npc = Npc::new(Arc::clone(&t), 0, pos, None);
+        npc.guard_point = npc.position;
+        self.npc_add_loot_table(&mut npc).await;
+        Some(self.add_npc(npc))
+    }
+}

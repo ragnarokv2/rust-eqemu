@@ -797,6 +797,7 @@ impl Server {
             hand = SLOT_PRIMARY;
         }
         for (source, target, (hit, hate)) in pending.into_iter().rev() {
+            let mut first_hate = false;
             if self
                 .entity
                 .clients
@@ -805,6 +806,7 @@ impl Server {
                 && let Some(hate) = hate
                 && let Some(n) = self.npcs.npcs.get_mut(&target)
             {
+                first_hate = n.combat.hate.is_empty();
                 let initial = if n.combat.hate.contains(source) {
                     0
                 } else {
@@ -815,6 +817,13 @@ impl Server {
                     hate + initial + i64::from(hit.damage_done < 0),
                     hit.damage_done.min(n.current_hp),
                 );
+            }
+            if first_hate {
+                // EVENT_AGGRO and EVENT_COMBAT (joined) for the NPC that was just drawn into combat
+                let other = Some(crate::quest::EntRef::client(u32::from(source)));
+                for ev in [crate::quest::Event::Aggro, crate::quest::Event::Combat] {
+                    self.quest_event_npc(ev, target, other, "1", 0, &[]);
+                }
             }
             if self.combat_body(target).is_some()
                 && self

@@ -1,0 +1,359 @@
+//! Giving items and coin to an NPC (zone/trading.cpp, the NPC half of Client::Handle_OP_TradeRequest,
+//! Handle_OP_TradeAcceptClick, Handle_OP_CancelTrade, Client::OPMoveCoin and Client::FinishTrade):
+//! the trade window, the items the client put in trade slots 3000-3003 and the coin, and the
+//! EVENT_TRADE the quest script gets. Whatever the script does not give back is gone, as upstream
+//! (items are popped from the trade slots first).
+//!
+//! Not ported: trades between two players, bot trades, pets taking items, the hand-in helpers
+//! (`eq.handin`, CheckHandin / ReturnHandinItems), task hand-ins (`UpdateTasksOnDeliver`),
+//! `Items:AlwaysReturnHandins`, the trade logs, and `OP_MoveCoin` between different coin types
+//! (only the same type from the inventory to the trade window, and back out on cancel).
+
+use eq_rof2::ops::{OP_CancelTrade, OP_FinishTrade, OP_TradeRequestAck};
+
+use crate::Server;
+use crate::inventory::Save;
+use crate::inventory_profile::invslot;
+use crate::item_data::ItemDataExt;
+use crate::log;
+use crate::quest::{ItemInfo, TradeData};
+
+/// invslot::TRADE_NPC_END
+const TRADE_NPC_END: i16 = 3003;
+
+/// Client::trade (the Trade class, NPC part)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TradeState {
+    /// entity id of the NPC we are giving to
+    pub with: Option<u16>,
+    /// coin put in the window: copper, silver, gold, platinum
+    pub coin: [u32; 4],
+}
+
+impl Server {
+    /// Handle_OP_TradeRequest (to an NPC): TradeRequest_Struct {to_mob_id, from_mob_id}; the NPC
+    /// answers with OP_TradeRequestAck unless it is fighting.
+    pub async fn handle_trade_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 8 {
+            log!(
+                Error,
+                "Wrong size: OP_TradeRequest, size=[{}], expected [8]",
+                d.len()
+            );
+            return;
+        }
+        let to = u32::from_le_bytes([d[0], d[1], d[2], d[3]]) as u16;
+        let from = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
+        let Some(n) = self.npcs.npcs.get(&to) else {
+            return;
+        };
+        // an untargetable (body type 11) mob is ignored; a fighting NPC does not trade
+        if n.bodytype == 11 || n.is_engaged() {
+            return;
+        }
+        let Some(c) = self.cl(id) else { return };
+        c.trade = TradeState {
+            with: Some(to),
+            coin: [0; 4],
+        };
+        let mut b = u32::from(to).to_le_bytes().to_vec();
+        b.extend(from.to_le_bytes());
+        c.queue(OP_TradeRequestAck, b);
+    }
+
+    /// Handle_OP_MoveCoin for the trade window: MoveCoin_Struct {from_slot, to_slot, cointype1,
+    /// cointype2, amount}; slot 1 is the inventory, 3 the trade window.
+    pub fn handle_move_coin(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 20 {
+            log!(
+                Error,
+                "Wrong size on OP_MoveCoin. Got: [{}], Expected: [20]",
+                d.len()
+            );
+            return;
+        }
+        let w = |i: usize| i32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
+        let (from, to, t1, t2, amount) = (w(0), w(4), w(8) as usize, w(12) as usize, w(16));
+        let Some(c) = self.cl(id) else { return };
+        if c.trade.with.is_none() || amount <= 0 || t1 != t2 || t1 > 3 {
+            return;
+        }
+        let amount = amount as u32;
+        // coin types: 0 copper, 1 silver, 2 gold, 3 platinum
+        let have = |c: &crate::client::Client| match t1 {
+            0 => c.pp.copper,
+            1 => c.pp.silver,
+            2 => c.pp.gold,
+            _ => c.pp.platinum,
+        };
+        match (from, to) {
+            (1, 3) if have(c) >= amount as i32 => {
+                match t1 {
+                    0 => c.pp.copper -= amount as i32,
+                    1 => c.pp.silver -= amount as i32,
+                    2 => c.pp.gold -= amount as i32,
+                    _ => c.pp.platinum -= amount as i32,
+                }
+                c.trade.coin[t1] += amount;
+            }
+            (3, 1) if c.trade.coin[t1] >= amount => {
+                c.trade.coin[t1] -= amount;
+                match t1 {
+                    0 => c.pp.copper += amount as i32,
+                    1 => c.pp.silver += amount as i32,
+                    2 => c.pp.gold += amount as i32,
+                    _ => c.pp.platinum += amount as i32,
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Handle_OP_TradeAcceptClick for an NPC: OP_FinishTrade, then FinishTrade(npc).
+    pub async fn handle_trade_accept_click(&mut self, id: u16, _d: &[u8]) {
+        let Some(c) = self.cl(id) else { return };
+        let Some(npc) = c.trade.with else { return };
+        let coin = c.trade.coin;
+        c.trade = TradeState::default();
+        c.queue(OP_FinishTrade, vec![]);
+        // take ownership of all trade slot items
+        let mut items = vec![];
+        for slot in invslot::TRADE_BEGIN..=TRADE_NPC_END {
+            let Some(c) = self.cl(id) else { return };
+            if let Some(inst) = c.items.inv.pop_item(slot) {
+                items.push(ItemInfo {
+                    id: inst.id(),
+                    charges: i32::from(inst.charges),
+                    name: inst.item.name(),
+                    stackable: inst.item.Stackable != 0,
+                });
+                self.inv_save(id, Save::Clear(slot)).await;
+            }
+        }
+        if !self.npcs.npcs.contains_key(&npc) {
+            return;
+        }
+        let trade = TradeData {
+            items,
+            copper: coin[0],
+            silver: coin[1],
+            gold: coin[2],
+            platinum: coin[3],
+        };
+        // CheckAggro: an NPC in combat does not take the hand-in either (it never got here), and
+        // whatever the script leaves is gone
+        self.quest_event_trade(npc, id, trade);
+        self.quest_flush().await;
+    }
+
+    /// Handle_OP_CancelTrade (NPC): CancelTrade_Struct {fromid, action} back to the client, and the
+    /// items and coin return to the inventory.
+    pub async fn handle_cancel_trade(&mut self, id: u16, _d: &[u8]) {
+        let Some(c) = self.cl(id) else { return };
+        let Some(npc) = c.trade.with else { return };
+        let coin = c.trade.coin;
+        c.trade = TradeState::default();
+        c.pp.copper += coin[0] as i32;
+        c.pp.silver += coin[1] as i32;
+        c.pp.gold += coin[2] as i32;
+        c.pp.platinum += coin[3] as i32;
+        let mut b = u32::from(npc).to_le_bytes().to_vec();
+        b.extend(0u32.to_le_bytes());
+        c.queue(OP_CancelTrade, b);
+        for slot in invslot::TRADE_BEGIN..=TRADE_NPC_END {
+            let Some(c) = self.cl(id) else { return };
+            let Some(inst) = c.items.inv.pop_item(slot) else {
+                continue;
+            };
+            let is_arrow = inst.item.ItemType == crate::item_data::item::ITEM_TYPE_ARROW;
+            let free =
+                c.items
+                    .inv
+                    .find_free_slot(inst.is_class_bag(), true, inst.item.Size, is_arrow);
+            self.put_item_in_inventory(id, free, inst, false).await;
+            self.inv_save(id, Save::Clear(slot)).await;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+
+    use eq_rof2::ops::{OP_FinishTrade, OP_TradeRequestAck};
+
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::item_instance::{ItemInstance, Serials};
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+    use crate::quest::Quests;
+    use crate::trade::TradeState;
+    use crate::{Server, itest};
+
+    fn script_dir(script: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("zz_trade_{}_{}", std::process::id(), script.len()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("testzone")).unwrap();
+        std::fs::write(dir.join("testzone").join("Trade_Tester.lua"), script).unwrap();
+        dir
+    }
+
+    /// A server with a client (id returned), an NPC type 100 "Trade_Tester" (entity id returned) and
+    /// the quest engine over `script`.
+    fn setup(script: &str) -> (Server, u16, u16) {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Giver".to_vec();
+        c.level = 5;
+        c.pp.platinum = 10;
+        let cid = s.entity.add_client(c);
+        let t = NpcType {
+            npc_id: 100,
+            name: "Trade_Tester".into(),
+            max_hp: 100,
+            current_hp: 100,
+            level: 5,
+            ..Default::default()
+        };
+        let mut npc = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        npc.id = 500;
+        s.npcs.npcs.insert(500, npc);
+        let dir = script_dir(script);
+        s.quests = Some(Quests::start(
+            vec![dir],
+            vec![],
+            "testzone",
+            0,
+            vec![],
+            HashMap::new(),
+            (1, 0, "Test".into()),
+        ));
+        (s, cid, 500)
+    }
+
+    fn texts(s: &mut Server, id: u16) -> String {
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .outbox
+            .iter()
+            .map(|(_, d)| String::from_utf8_lossy(d).into_owned())
+            .collect::<Vec<_>>()
+            .join("|")
+    }
+
+    fn item(id: u32) -> ItemInstance {
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        ItemInstance::new(Arc::new(d), 0, &mut Serials::default())
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn handing_items_and_coin_to_an_npc_raises_event_trade() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_trade(e)
+  e.other:Message(15, "got " .. e.trade.item1:GetID() .. " plat " .. e.trade.platinum .. " " .. tostring(e.trade.item2 == nil))
+end"#,
+        );
+        // OP_TradeRequest: the NPC acks
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        assert!(
+            s.entity.clients[&cid]
+                .outbox
+                .iter()
+                .any(|(op, d)| *op == OP_TradeRequestAck && d[..4] == u32::from(nid).to_le_bytes())
+        );
+        // the client puts an item in trade slot 3000 and 3 platinum in the window
+        s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
+        let mut coin = vec![];
+        for v in [1i32, 3, 3, 3, 3] {
+            coin.extend(v.to_le_bytes());
+        }
+        s.handle_move_coin(cid, &coin);
+        assert_eq!(
+            (
+                { s.entity.clients[&cid].pp.platinum },
+                s.entity.clients[&cid].trade.coin[3]
+            ),
+            (7, 3)
+        );
+        s.handle_trade_accept_click(cid, &[]).await;
+        let c = &s.entity.clients[&cid];
+        assert!(c.outbox.iter().any(|(op, _)| *op == OP_FinishTrade));
+        assert!(
+            c.items.inv.get(3000).is_none(),
+            "the item left the trade slot"
+        );
+        assert_eq!(c.trade, TradeState::default());
+        assert!(
+            texts(&mut s, cid).contains("got 1234 plat 3 true"),
+            "{}",
+            texts(&mut s, cid)
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_fighting_npc_does_not_trade_and_cancel_returns_the_coin() {
+        let (mut s, cid, nid) = setup("function event_trade(e) end");
+        s.npcs
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .combat
+            .hate
+            .add(cid, 10, 0);
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        assert!(s.entity.clients[&cid].outbox.is_empty());
+        // no window: coin does not move
+        let mut coin = vec![];
+        for v in [1i32, 3, 3, 3, 3] {
+            coin.extend(v.to_le_bytes());
+        }
+        s.handle_move_coin(cid, &coin);
+        assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
+        // a calm NPC: the window opens, coin goes in, cancel gives it back
+        s.npcs.npcs.get_mut(&nid).unwrap().combat.hate.remove(cid);
+        s.handle_trade_request(cid, &req).await;
+        s.handle_move_coin(cid, &coin);
+        assert_eq!({ s.entity.clients[&cid].pp.platinum }, 7);
+        s.handle_cancel_trade(cid, &[0; 8]).await;
+        assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
+        assert_eq!(s.entity.clients[&cid].trade, TradeState::default());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn hp_events_and_signals_run_once() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_spawn(e) eq.set_next_hp_event(60) end
+function event_hp(e) e.self:Say("hp event " .. e.hp_event) eq.signal(100, 7) end
+function event_signal(e) e.self:Say("signal " .. e.signal) end"#,
+        );
+        s.quest_event_npc(crate::quest::Event::Spawn, nid, None, "", 0, &[]);
+        s.quest_flush().await;
+        assert_eq!(s.npcs.npcs[&nid].next_hp_event, 60);
+        // 70 percent: nothing; 50 percent: the event, then the signal it sent
+        s.npcs.npcs.get_mut(&nid).unwrap().current_hp = 70;
+        s.npc_hp_events(nid);
+        s.quest_flush().await;
+        assert!(!texts(&mut s, cid).contains("hp event"));
+        s.npcs.npcs.get_mut(&nid).unwrap().current_hp = 50;
+        s.npc_hp_events(nid);
+        s.quest_flush().await;
+        let t = texts(&mut s, cid);
+        assert!(t.contains("hp event 60") && t.contains("signal 7"), "{t}");
+        assert_eq!(s.npcs.npcs[&nid].next_hp_event, -1);
+        s.npc_hp_events(nid);
+        s.quest_flush().await;
+        assert_eq!(texts(&mut s, cid).matches("hp event").count(), 1);
+    }
+}

@@ -195,6 +195,10 @@ impl Server {
             OP_GroupDisband => self.handle_group_disband(id, d).await,
             OP_GroupUpdate => self.handle_group_update(id, d).await,
             OP_GroupAcknowledge | OP_GroupDelete => {}
+            OP_TradeRequest => self.handle_trade_request(id, d).await,
+            OP_TradeAcceptClick => self.handle_trade_accept_click(id, d).await,
+            OP_CancelTrade => self.handle_cancel_trade(id, d).await,
+            OP_MoveCoin => self.handle_move_coin(id, d),
             OP_TradeSkillCombine => self.handle_trade_skill_combine(id, d).await,
             OP_RecipeAutoCombine => self.handle_recipe_auto_combine(id, d).await,
             OP_RecipesFavorite => self.handle_recipes_favorite(id, d).await,

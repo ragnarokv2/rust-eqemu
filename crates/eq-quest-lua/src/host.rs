@@ -49,6 +49,156 @@ pub struct SummonItem {
     pub augments: [u32; 5],
 }
 
+/// What a script may read about one entity: a snapshot taken when the event is sent.
+#[derive(Clone, Debug, Default)]
+pub struct MobInfo {
+    pub kind: Option<EntKind>,
+    pub name: String,
+    pub hp: i64,
+    pub max_hp: i64,
+    pub level: i32,
+    /// npc_types.id (0 for a client)
+    pub npc_type_id: u32,
+    /// npc_types.name (script file names use it, not the unique spawn name)
+    pub type_name: String,
+    pub pos: [f32; 4],
+    pub spawn_point: [f32; 4],
+    pub race: u16,
+    pub class: u8,
+    pub gender: u8,
+    pub bodytype: u8,
+    pub size: f32,
+    pub engaged: bool,
+    /// entity id of the target (0 = none)
+    pub target: u32,
+    /// entity ids on the hate list, most hated first (NPCs only)
+    pub hate_list: Vec<u32>,
+    /// the pet owner's entity id (0 = none)
+    pub owner: u32,
+    pub grid: i32,
+    pub account_id: u32,
+    pub character_id: u32,
+    pub gm: bool,
+    pub primary_faction: i32,
+    pub corpse: bool,
+    /// item ids a client carries (worn, bags, cursor)
+    pub items: Vec<u32>,
+}
+
+/// An item a script can look at (`trade.item1`, `e.item`): `ItemInst` in Lua.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ItemInfo {
+    pub id: u32,
+    pub charges: i32,
+    pub name: String,
+    pub stackable: bool,
+}
+
+/// What was handed to an NPC (`e.trade`): up to 4 items and the coin.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TradeData {
+    pub items: Vec<ItemInfo>,
+    pub platinum: u32,
+    pub gold: u32,
+    pub silver: u32,
+    pub copper: u32,
+}
+
+/// What a script asks the zone to do besides the chat and item calls above. Applied after the
+/// event returns.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HostAction {
+    /// `eq.signal(npc_type_id, signal)`: EVENT_SIGNAL for every NPC of that type
+    SignalNpcType {
+        npc_type: u32,
+        signal: i32,
+    },
+    /// `Mob:Signal(signal)` / `NPC:SignalNPC`: EVENT_SIGNAL for one NPC
+    SignalNpc {
+        npc: u32,
+        signal: i32,
+    },
+    /// `eq.depop(npc_type_id)` / `NPC:Depop()`
+    Depop {
+        id: u32,
+        start_timer: bool,
+    },
+    /// `eq.depop_all(npc_type_id)`, `eq.depop_with_timer(npc_type_id)`
+    DepopType {
+        npc_type: u32,
+        start_timer: bool,
+        all: bool,
+    },
+    /// `eq.spawn2(npc_type, grid, guard, x, y, z, h)` (`unique`: only when none of that type exists)
+    Spawn {
+        npc_type: u32,
+        pos: [f32; 4],
+        unique: bool,
+    },
+    ZoneEmote {
+        color: u32,
+        msg: String,
+    },
+    /// `eq.set_next_hp_event(percent)` / `set_next_inc_hp_event` for the running NPC
+    SetNextHpEvent {
+        npc: u32,
+        percent: i32,
+        inc: bool,
+    },
+    SetHp {
+        id: u32,
+        hp: i64,
+    },
+    SetLevel {
+        id: u32,
+        level: u8,
+    },
+    /// `Mob:GMMove` / `NPC:MoveTo`
+    Teleport {
+        id: u32,
+        pos: [f32; 4],
+    },
+    MovePc {
+        client: u32,
+        zone_id: u32,
+        pos: [f32; 4],
+    },
+    GiveCash {
+        client: u32,
+        copper: u32,
+        silver: u32,
+        gold: u32,
+        platinum: u32,
+    },
+    CastSpell {
+        caster: u32,
+        target: u32,
+        spell: u32,
+    },
+    AddToHateList {
+        npc: u32,
+        target: u32,
+        hate: i64,
+    },
+    WipeHateList {
+        npc: u32,
+    },
+    Attack {
+        npc: u32,
+        target: u32,
+    },
+    SetAppearance {
+        id: u32,
+        value: u32,
+    },
+    /// `Client:Faction(faction_id, value, temp)` (faction hits are not applied by this zone yet)
+    Faction {
+        client: u32,
+        faction: i32,
+        value: i32,
+    },
+}
+
 pub trait QuestHost {
     /// `zone->GetShortName()`.
     fn zone_short_name(&self) -> String;
@@ -79,6 +229,28 @@ pub trait QuestHost {
     fn client_add_exp(&self, id: u32, exp: u32);
     fn client_summon_item(&self, id: u32, item: &SummonItem);
 
+    /// The snapshot of one entity (None when it is not in the zone).
+    fn mob_info(&self, _id: u32) -> Option<MobInfo> {
+        None
+    }
+    /// Every entity of a kind in the zone (entity list calls).
+    fn entities(&self, _kind: EntKind) -> Vec<EntRef> {
+        vec![]
+    }
+    /// `Client:HasItem(item_id)`: the client carries that item (worn, bags, cursor).
+    fn client_has_item(&self, _id: u32, _item_id: u32) -> bool {
+        false
+    }
+    /// A zone side effect a script asked for.
+    fn act(&self, _action: HostAction) {}
+    /// `eq.get_rule(name)`.
+    fn rule(&self, _name: &str) -> Option<String> {
+        None
+    }
+    /// Zone facts for `eq.get_zone_*`: (zone id, instance id, long name).
+    fn zone_ids(&self) -> (u32, u32, String) {
+        (0, 0, String::new())
+    }
     /// Where script errors go (C++ `LogQuests` + `LogQuestErrors`). Default: stderr.
     fn log_quest_error(&self, msg: &str) {
         eprintln!("[quests] {}", msg.trim());

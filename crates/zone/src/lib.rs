@@ -70,7 +70,9 @@ pub mod spells;
 pub mod race_heights;
 pub mod pod;
 pub mod quest;
+mod quest_api;
 pub mod random;
+pub mod trade;
 #[rustfmt::skip]
 pub mod rule_defaults;
 pub mod rules;

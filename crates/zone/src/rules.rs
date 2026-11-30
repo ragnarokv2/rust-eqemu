@@ -109,6 +109,22 @@ impl Rules {
         }
     }
 
+    /// Every rule as text (`RuleManager::GetRule`), for the quest scripts' `eq.get_rule`.
+    pub fn texts(&self) -> HashMap<String, String> {
+        self.values
+            .iter()
+            .map(|(k, v)| {
+                let t = match v {
+                    Val::Int(i) => i.to_string(),
+                    Val::Real(r) => r.to_string(),
+                    Val::Bool(b) => if *b { "true" } else { "false" }.to_string(),
+                    Val::Str(s) => s.clone(),
+                };
+                ((*k).to_string(), t)
+            })
+            .collect()
+    }
+
     pub fn r(&self, name: &str) -> f32 {
         match self.get(name) {
             Val::Real(v) => *v,

@@ -383,6 +383,7 @@ dependencies = [
 name = "eqemu-tools"
 version = "0.1.0"
 dependencies = [
+ "eq-db-repos",
  "eq-servertalk",
  "memmap2",
  "mysql_async",

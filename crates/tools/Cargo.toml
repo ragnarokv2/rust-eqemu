@@ -3,7 +3,7 @@ name = "eqemu-tools"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "Spike: Rust ports of EQEmu eqlaunch and shared_memory"
+description = "Rust ports of EQEmu eqlaunch and shared_memory"
 publish = false
 
 [[bin]]
@@ -16,6 +16,7 @@ path = "src/bin/shared_memory.rs"
 
 [dependencies]
 eq-servertalk = { path = "../eq-servertalk" }
+eq-db-repos = { path = "../eq-db-repos" }
 tokio = { version = "1", features = ["rt", "macros", "net", "time", "io-util", "signal"] }
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
 serde_json = "1"

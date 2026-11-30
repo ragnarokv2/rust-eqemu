@@ -96,13 +96,27 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   is opened with normal buffering.
 - Not live-tested: restarting a crashed zone, stop/restart from world.
 
-### shared_memory (`crates/tools`) - live tested 2026-11-29 (byte-identical items and spells)
-- Layouts come from `C:\eqdev\server\zone.pdb` (MSVC x64). Changing `item_data.h` or `spdat.h` and
-  rebuilding zone means regenerating `layout.rs` (`tools/pdbdump`, `tools/genlayout.py`).
+### shared_memory (`crates/tools`) - upstream 1d9cb5c, items and spells byte-identical to upstream's `shared_memory.exe` (2026-11-29)
+- Library `eqemu_tools::shared_memory` plus a 4-line `shared_memory` bin. `SharedLayout` is the extension
+  point for a fork: `Item`/`Spell` layout types, `fill_item`/`fill_spell` (the `fill_item!`/`fill_spell!`
+  macros assign by field name), `item_after_fill`, `items_finish`, `spell_after_fill`, `items_size`,
+  `mutex_name`, `connection_charset`, `extra_rules`. `Vanilla` is upstream.
+- Items go through `ItemsRepository::All` (typed columns, `as _` into the field type = the C++ implicit /
+  `static_cast` conversion), spells through `SELECT * FROM spells_new` by column position, as upstream.
+- Mutex is `EQEmuMutex_<name>` (global on Windows, as upstream), so run it only while no server is loading shared memory.
+- The connection is `utf8mb4` like upstream's libmariadb: the bytes of text columns go into the item
+  structs unchanged (curly quotes in names are UTF-8, not cp1252).
+- Layouts (`src/layout.rs`) are generated from the upstream headers by the WP-L layout harness
+  (`tools/genlayout.py --json dump.json`); ItemData is 1324 bytes, SPDat_Spell_Struct 1088, `timer_id` int8.
+  Regenerate them when `item_data.h` or `spdat.h` change.
+- Acceptance: `tests/shared_memory_compare.rs` runs upstream's exe (`EQEMU_UPSTREAM_SHARED_MEMORY`) and the Rust
+  tool into scratch dirs on the same database and compares both files (345,371 items, 40,915 spells).
 - Not ported: the UPDATE that blanks `hotfix_name` when it equals `hotfix_` (logged only); content
   flags / expansion loading (only affects a log line); C++ float-parser edge cases (hex floats,
   underflow) that do not occur in the data.
-- Out-of-range writes are skipped instead of corrupting memory.
+- Out-of-range writes are skipped instead of corrupting memory (a damage shield type for a spell id past the
+  array; upstream writes it out of bounds). Kept: a failed item insert stops the load; the bard
+  `Type` is read from `bardtype`, not `bardeffecttype`.
 - Extra flag: `--shared-dir=PATH`.
 
 ### database layer (`crates/eq-db-repos`, generator `crates/eqdb-gen`)

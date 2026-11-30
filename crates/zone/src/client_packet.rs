@@ -227,6 +227,9 @@ impl Server {
             OP_GroupDisband => self.handle_group_disband(id, d).await,
             OP_GroupUpdate => self.handle_group_update(id, d).await,
             OP_GroupAcknowledge | OP_GroupDelete => {}
+            OP_XTargetRequest => self.handle_xtarget_request(id, d),
+            OP_XTargetAutoAddHaters => self.handle_xtarget_auto_add(id, d),
+            OP_XTargetOpen => self.handle_xtarget_open(id, d),
             OP_TradeRequest => self.handle_trade_request(id, d).await,
             OP_TradeAcceptClick => self.handle_trade_accept_click(id, d).await,
             OP_CancelTrade => self.handle_cancel_trade(id, d).await,
@@ -835,6 +838,8 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.conn_state = ConnState::ClientConnectFinished;
         }
+        // EntityList::RefreshClientXTargets: players who had this one in a slot by name
+        self.xtarget_refresh_client(id);
         if let Some(w) = self.zone.as_ref().map(|z| z.weather_packet())
             && let Some(c) = self.cl(id)
         {

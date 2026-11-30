@@ -142,6 +142,7 @@ impl Server {
         let mut group_hp_update = None;
         let mut targeter_health = None;
         let mut npc_hit = false;
+        let mut npc_health: Option<Vec<u8>> = None;
         if let Some(n) = self.entity.npcs.get_mut(&target) {
             let previous = mob_health(target, n.current_hp, n.max_hp);
             n.current_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
@@ -151,14 +152,7 @@ impl Server {
             }
             let packet = mob_health(target, n.current_hp, n.max_hp);
             if packet != previous {
-                for c in self
-                    .entity
-                    .clients
-                    .values_mut()
-                    .filter(|c| c.combat.target == Some(target))
-                {
-                    c.queue_connected(OP_MobHealth, packet.clone());
-                }
+                npc_health = Some(packet);
             }
             npc_hit = true;
         } else if let Some(c) = self.entity.clients.get_mut(&target) {
@@ -199,6 +193,10 @@ impl Server {
         // a melee hit that did not kill: the defender's damage shield hurts the attacker
         if spell.is_none() && hit.damage_done > 0 && source != target {
             Box::pin(self.damage_shield(target, source)).await;
+        }
+        if let Some(p) = npc_health {
+            // whoever targets the NPC or holds it in an extended target slot
+            self.queue_mob_health(target, &p);
         }
         if npc_hit {
             // Mob::SendHPUpdate's EVENT_HP

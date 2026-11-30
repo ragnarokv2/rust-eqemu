@@ -43,6 +43,8 @@ pub struct Model {
     pub messages: Vec<u32>,
     /// OP_SpecialMesg texts seen
     pub texts: Vec<String>,
+    /// the extended target slots the zone sent: (spawn id, name), 0 = empty
+    pub xtargets: Vec<(u32, String)>,
     pub zone_short: String,
     pub zone_long: String,
     pub zone_points: Vec<ZonePoint>,
@@ -245,6 +247,18 @@ impl Model {
                 if let Some(c) = wire::channel_message(d) {
                     self.chat.push(c.clone());
                     ev.push(Event::Chat(c));
+                }
+            }
+            ops::OP_XTargetResponse => {
+                if let Some((max, slots)) = wire::xtarget_response(d) {
+                    if self.xtargets.len() < max as usize {
+                        self.xtargets.resize(max as usize, (0, String::new()));
+                    }
+                    for (slot, id, name) in slots {
+                        if let Some(s) = self.xtargets.get_mut(slot as usize) {
+                            *s = (id, name);
+                        }
+                    }
                 }
             }
             ops::OP_SpecialMesg => {

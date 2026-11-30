@@ -277,14 +277,20 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
             .unwrap();
     }
 
-    // the last spell row of the scratch table becomes a wizard nuke: 40 damage, 0.5 s, range 300
+    // no NPC of the zone ignores aggro (the cast below makes its target hate the caster)
+    c.query_drop(format!(
+        "UPDATE {prefix}npc_types SET special_abilities = ''"
+    ))
+    .await
+    .unwrap();
+    // the last spell row of the scratch table becomes a wizard nuke: 1 damage, 0.5 s, range 300
     let sid: u32 = c
         .query_first(format!("SELECT MAX(id) FROM {prefix}spells_new"))
         .await
         .unwrap()
         .expect("a spell row");
     c.query_drop(format!(
-        "UPDATE {prefix}spells_new SET classes12 = 1, effectid1 = 0, effect_base_value1 = -40, formula1 = 100, \
+        "UPDATE {prefix}spells_new SET classes12 = 1, effectid1 = 0, effect_base_value1 = -1, formula1 = 100, \
          targettype = 5, mana = 5, cast_time = 500, recovery_time = 0, recast_time = 0, goodEffect = 0, \
          buffduration = 0, buffdurationformula = 0, resisttype = 0, uninterruptable = 1, `range` = 300, \
          skill = 24, basediff = 0, components1 = -1, components2 = -1, components3 = -1, components4 = -1 \
@@ -679,6 +685,13 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
         )
         .await
         .expect("the NPC's health changed: the spell landed");
+        // the NPC now hates the caster: it shows in an extended target slot (one second pass)
+        bot.wait_until(
+            |m| m.xtargets.iter().any(|(id, _)| *id == u32::from(npc)),
+            Duration::from_secs(5),
+        )
+        .await
+        .expect("the hater is in an extended target slot");
     }
 
     // ---- a level 70 bard sings one real song of each target type from its gems: none is interrupted

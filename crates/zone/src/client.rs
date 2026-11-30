@@ -164,6 +164,8 @@ pub struct Client {
     pub pending_rezz_corpse_name: String,
     /// consent_throttle_timer (2000 ms)
     pub consent_throttle_timer: Timer,
+    /// extended targets (xtargets.rs)
+    pub xt: crate::xtargets::XTargets,
     /// Mob::aa_ranks: the purchased alternate advancement ranks (aa.rs)
     pub aa: crate::aa::ClientAa,
     pub tasks: crate::tasks::ClientTaskState,
@@ -284,6 +286,7 @@ impl Client {
             pending_rezz_corpse_db_id: 0,
             pending_rezz_corpse_name: String::new(),
             consent_throttle_timer: Timer::new(2000),
+            xt: Default::default(),
             aa: Default::default(),
             tasks: crate::tasks::ClientTaskState::default(),
             task_periodic_timer: Timer::new(

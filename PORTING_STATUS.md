@@ -1562,6 +1562,15 @@ spell list ids and max_mana are not applied). `#set level` and the quest `SetLev
 update and the save (EVENT_LEVEL_DOWN, the guild level update and PVP/tribute updates are not ported). The bard song interrupt of the live run is not reproducible on current
 main (eq-bot sings one real song per target type, plus Magical Monologue, under movement updates).
 
+### Zone extended targets (`crates/zone`: xtargets.rs) - upstream 1d9cb5c, unit-tested
+`OP_XTargetRequest` (empty, auto, a player by name, an NPC by name, the target's target, my pet, my pet's target), `OP_XTargetAutoAddHaters`,
+`OP_XTargetOpen`, the slots (5 shown of 20), the zone-in response, and the auto haters: once a second per client the auto slots drop mobs that
+stopped hating the client or its group, close the gaps and take new haters (`ProcessXTargetAutoHaters`; the slot changes go out as one bulk
+`OP_XTargetResponse`). A mob's health (`OP_MobHealth`) goes to everyone who targets it or holds it in a slot (`queue_mob_health`, used by melee and spell
+damage and healing); a mob that leaves the zone leaves every slot; a player slot follows the name when the player zones in (`RefreshClientXTargets`).
+Not ported: group tank / assist / puller / mark targets (no group roles), raid assist and mark targets, mercenary targets, a max other than 5, the auto hater
+manager shared by a group or raid (here: the hate lists are read each second), `#show xtargets`.
+
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
 (the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`
@@ -1673,7 +1682,7 @@ removal path calls (client leave, `take_npc`, combat death). Ids are plain u16 w
 system that keeps entity ids and is not scrubbed here will point at whatever reuses the id. When porting:
 - [x] rampage lists (`RemoveFromRampageList`): `clear_combat_target` drops the id from every `NpcCombat::rampage` and `assert_scrubbed` checks it (tested in `special_attacks.rs`); hate ageing (`HateList::remove_stale`) keeps no ids beyond the hate entries `clear_combat_target` already removes
 - [x] corpse state: a client's dragged corpses (`Client::dragged_corpses`) and a corpse's looter (`CorpseLoot::being_looted_by`) are scrubbed by `clear_combat_target` and checked by `assert_scrubbed`
-- [ ] XTargets (`Client::RemoveXTarget`, auto XTargets)
+- [x] XTargets (`Client::RemoveXTarget`, auto XTargets): `xtarget_mob_removed` from `detach_entity` empties every slot that held the id (a manual NPC slot becomes an auto slot) and tells the client
 - [x] pets: a removed pet is scrubbed from hate lists, targets and other pets' target locks (`take_npc` + `clear_combat_target`, id freed once); a removed owner depops its pet (`clear_combat_target` clears `Npc::pet` and sets `p_depop`, as `SetPet(0)`); charm fade and temp pets / `DestroyTempPets` stay unticked (not ported)
 - [x] trade (`FinishTrade` and reset for the other side): `trade_npc_removed` from `clear_combat_target` closes the window, refunds the coin and returns the items at the next `quest_flush`
 - [x] spell-holding ids: buff caster ids (`Buffs::detach_caster`: a DoT of a removed caster keeps ticking without credit), a client's active cast target and bard song target (`CastingState::detach_target`), an NPC's cast target and its "don't heal/dot/root/snare me before" gates (`NpcAi::detach_target`); `assert_scrubbed` checks the NPC cast and the bard song. Charm and root caster ids are not kept anywhere yet (charm is not ported)

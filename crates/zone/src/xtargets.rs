@@ -1,0 +1,609 @@
+//! Extended targets (zone/client.cpp: the XTarget functions, xtargetautohaters.cpp, Handle_OP_XTargetRequest /
+//! OP_XTargetAutoAddHaters / OP_XTargetOpen, EntityList::QueueClientsByXTarget).
+//!
+//! A RoF2 client has up to 20 extended target slots (`max` shown, 5 by default). An `Auto` slot holds a
+//! mob that hates the client or someone in its group (the auto haters list), a manual slot holds a player
+//! or NPC the player asked for (`CurrentTargetPC`, `CurrentTargetNPC`), the target's target, the pet or
+//! its target. The client is told about every change with OP_XTargetResponse, and the slot's mob health goes
+//! to the client like to someone targeting it (OP_MobHealth).
+//!
+//! The auto haters are worked out from the hate lists of the NPCs (the C++ keeps a count per mob in a list
+//! shared by the group or raid), and refreshed once a second per client (`ProcessXTargetAutoHaters`).
+//!
+//! Not ported: group tank / assist / puller and mark targets (they need the group roles), raid assist and mark
+//! targets, mercenary targets, `SetMaxXTargets` from AA/rules (always 5), the auto manager list shared with
+//! raids, `#show xtargets`.
+
+use eq_rof2::ops::{OP_MobHealth, OP_XTargetOpenResponse, OP_XTargetResponse};
+
+use crate::Server;
+use crate::client::Client;
+use crate::timer::Timer;
+
+/// XTARGET_HARDCAP
+pub const HARDCAP: usize = 20;
+/// the default MaxXTargets
+pub const DEFAULT_MAX: u8 = 5;
+
+pub mod kind {
+    pub const EMPTY: u32 = 0;
+    pub const AUTO: u32 = 1;
+    pub const CURRENT_TARGET_PC: u32 = 2;
+    pub const CURRENT_TARGET_NPC: u32 = 3;
+    pub const TARGETS_TARGET: u32 = 4;
+    pub const MY_PET: u32 = 23;
+    pub const MY_PET_TARGET: u32 = 24;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Slot {
+    pub kind: u32,
+    pub id: u16,
+    pub name: Vec<u8>,
+}
+
+impl Default for Slot {
+    fn default() -> Self {
+        Slot {
+            kind: kind::AUTO,
+            id: 0,
+            name: vec![],
+        }
+    }
+}
+
+/// The extended targets of a client.
+pub struct XTargets {
+    pub slots: Vec<Slot>,
+    pub max: u8,
+    /// XTargetAutoAddHaters
+    pub auto_add: bool,
+    /// the once-a-second pass over the auto haters
+    pub timer: Timer,
+}
+
+impl Default for XTargets {
+    fn default() -> Self {
+        XTargets {
+            slots: vec![Slot::default(); HARDCAP],
+            max: DEFAULT_MAX,
+            auto_add: true,
+            timer: Timer::new(1000),
+        }
+    }
+}
+
+impl XTargets {
+    pub fn has(&self, id: u16) -> bool {
+        id != 0
+            && self.slots[..usize::from(self.max)]
+                .iter()
+                .any(|s| s.id == id)
+    }
+
+    /// Mob removed from the zone: its slots empty (a manual NPC slot goes back to Auto). Returns whether
+    /// anything changed.
+    pub fn forget(&mut self, id: u16) -> bool {
+        let mut changed = false;
+        for s in self.slots.iter_mut().filter(|s| s.id == id && id != 0) {
+            s.id = 0;
+            if s.kind == kind::CURRENT_TARGET_NPC {
+                s.kind = kind::AUTO;
+                s.name.clear();
+            }
+            changed = true;
+        }
+        changed
+    }
+}
+
+fn slot_packet(max: u8, slot: usize, s: &Slot, name: &[u8], found: bool) -> Vec<u8> {
+    let mut b = u32::from(max).to_le_bytes().to_vec();
+    b.extend(1u32.to_le_bytes());
+    b.extend((slot as u32).to_le_bytes());
+    let state = if found {
+        1
+    } else if !s.name.is_empty() && matches!(s.kind, 2 | 5 | 7 | 9) {
+        2
+    } else {
+        0
+    };
+    b.push(state);
+    b.extend(u32::from(s.id).to_le_bytes());
+    b.extend_from_slice(name);
+    b.push(0);
+    b
+}
+
+impl Client {
+    fn xtarget_available(&self) -> bool {
+        // UF and later: RoF2 is the only client here
+        true
+    }
+}
+
+impl Server {
+    fn mob_clean_name_bytes(&self, id: u16) -> Option<Vec<u8>> {
+        self.entity
+            .clients
+            .get(&id)
+            .map(|c| c.name.clone())
+            .or_else(|| {
+                self.entity
+                    .npcs
+                    .get(&id)
+                    .map(|n| crate::chat::clean_mob_name(&n.name))
+            })
+    }
+
+    /// Client::SendXTargetPacket for one slot (`mob` = the slot's mob when it is in the zone).
+    pub(crate) fn send_xtarget_slot(&mut self, client: u16, slot: usize) {
+        let Some(c) = self.entity.clients.get(&client) else {
+            return;
+        };
+        if !c.xtarget_available() || slot >= HARDCAP {
+            return;
+        }
+        let s = c.xt.slots[slot].clone();
+        let max = c.xt.max;
+        let live = (s.id != 0)
+            .then(|| self.mob_clean_name_bytes(s.id))
+            .flatten();
+        let packet = slot_packet(
+            max,
+            slot,
+            &s,
+            live.as_deref().unwrap_or(&s.name),
+            live.is_some(),
+        );
+        if let Some(c) = self.entity.clients.get_mut(&client) {
+            c.queue_connected(OP_XTargetResponse, packet);
+        }
+    }
+
+    /// Client::SendXTargetUpdates: every slot of `client` that is `dirty`, as one packet.
+    fn send_xtarget_bulk(&mut self, client: u16, slots: &[usize]) {
+        if slots.is_empty() {
+            return;
+        }
+        let names: Vec<(usize, u16, Vec<u8>)> = {
+            let Some(c) = self.entity.clients.get(&client) else {
+                return;
+            };
+            slots
+                .iter()
+                .map(|&i| (i, c.xt.slots[i].id, c.xt.slots[i].name.clone()))
+                .collect()
+        };
+        let Some(max) = self.entity.clients.get(&client).map(|c| c.xt.max) else {
+            return;
+        };
+        let mut b = u32::from(max).to_le_bytes().to_vec();
+        b.extend((names.len() as u32).to_le_bytes());
+        for (i, id, name) in names {
+            b.extend((i as u32).to_le_bytes());
+            b.push(u8::from(id != 0));
+            b.extend(u32::from(id).to_le_bytes());
+            let live = (id != 0).then(|| self.mob_clean_name_bytes(id)).flatten();
+            b.extend_from_slice(live.as_deref().unwrap_or(&name));
+            b.push(0);
+        }
+        if let Some(c) = self.entity.clients.get_mut(&client) {
+            c.queue_connected(OP_XTargetResponse, b);
+        }
+    }
+
+    /// The mobs that hate `client` or somebody in its group, in the order the C++ would have added them
+    /// (by entity id here).
+    fn xtarget_haters(&self, client: u16) -> Vec<u16> {
+        let mut members = vec![client];
+        if let Some(name) = self
+            .entity
+            .clients
+            .get(&client)
+            .map(|c| eq_db_repos::latin1_decode(&c.name))
+            && let Some(g) = self.groups.get_group_by_client_name(&name)
+        {
+            members = g
+                .members
+                .iter()
+                .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                .collect();
+        }
+        let mut v: Vec<u16> = self
+            .entity
+            .npcs
+            .values()
+            .filter(|n| !n.p_depop && n.current_hp > 0 && n.pet.is_none())
+            .filter(|n| members.iter().any(|m| n.combat.hate.contains(*m)))
+            .map(|n| n.id)
+            .collect();
+        v.sort_unstable();
+        v
+    }
+
+    /// Client::ProcessXTargetAutoHaters: drop auto slots whose mob no longer hates, close the gaps, fill the
+    /// empty slots with new haters; the client hears about the slots that changed.
+    pub(crate) fn process_xtarget_auto_haters(&mut self, client: u16) {
+        let haters = self.xtarget_haters(client);
+        let Some(c) = self.entity.clients.get_mut(&client) else {
+            return;
+        };
+        if !c.xtarget_available() {
+            return;
+        }
+        let max = usize::from(c.xt.max);
+        let auto_add = c.xt.auto_add;
+        let mut dirty = vec![];
+        let mut empty: std::collections::VecDeque<usize> = Default::default();
+        for i in 0..max {
+            if c.xt.slots[i].kind != kind::AUTO {
+                continue;
+            }
+            if c.xt.slots[i].id != 0 && !haters.contains(&c.xt.slots[i].id) {
+                c.xt.slots[i].id = 0;
+                c.xt.slots[i].name.clear();
+                dirty.push(i);
+            }
+            if c.xt.slots[i].id == 0 {
+                empty.push_back(i);
+                continue;
+            }
+            if let Some(e) = empty.pop_front() {
+                // move up (the slots swap)
+                let (a, b) = (c.xt.slots[i].clone(), c.xt.slots[e].clone());
+                c.xt.slots[e] = a;
+                c.xt.slots[i] = b;
+                dirty.extend([i, e]);
+                empty.push_back(i);
+            }
+        }
+        if auto_add {
+            for h in haters {
+                if empty.is_empty() {
+                    break;
+                }
+                let held = c.xt.has(h);
+                if !held && let Some(slot) = empty.pop_front() {
+                    c.xt.slots[slot].id = h;
+                    dirty.push(slot);
+                }
+            }
+        }
+        dirty.sort_unstable();
+        dirty.dedup();
+        // the names of the slots come from the mobs themselves when sent
+        self.send_xtarget_bulk(client, &dirty);
+    }
+
+    /// The once a second pass for every client.
+    pub(crate) fn process_xtargets(&mut self) {
+        let due: Vec<u16> = self
+            .entity
+            .clients
+            .iter_mut()
+            .filter_map(|(&id, c)| (c.in_zone() && c.xt.timer.check()).then_some(id))
+            .collect();
+        for id in due {
+            self.process_xtarget_auto_haters(id);
+        }
+    }
+
+    /// `Mob` left the zone (or the client): every XTarget slot that held it lets go (RemoveXTarget).
+    pub(crate) fn xtarget_mob_removed(&mut self, mob: u16) {
+        let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+        for cid in ids {
+            let slots: Vec<usize> = {
+                let Some(c) = self.entity.clients.get_mut(&cid) else {
+                    continue;
+                };
+                let held: Vec<usize> =
+                    c.xt.slots
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, s)| s.id == mob && mob != 0)
+                        .map(|(i, _)| i)
+                        .collect();
+                c.xt.forget(mob);
+                held
+            };
+            self.send_xtarget_bulk(cid, &slots);
+        }
+    }
+
+    /// EntityList::RefreshClientXTargets: a client that was in other clients' slots by name has a new id.
+    pub(crate) fn xtarget_refresh_client(&mut self, who: u16) {
+        let Some(name) = self.entity.clients.get(&who).map(|c| c.name.clone()) else {
+            return;
+        };
+        let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+        for cid in ids {
+            let mut hit = vec![];
+            if let Some(c) = self.entity.clients.get_mut(&cid) {
+                for (i, s) in c.xt.slots.iter_mut().enumerate() {
+                    if s.kind == kind::CURRENT_TARGET_PC && s.name.eq_ignore_ascii_case(&name) {
+                        s.id = who;
+                        hit.push(i);
+                    }
+                }
+            }
+            for i in hit {
+                self.send_xtarget_slot(cid, i);
+            }
+        }
+    }
+
+    /// Handle_OP_XTargetRequest
+    pub(crate) fn handle_xtarget_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() < 12 {
+            return;
+        }
+        let w = |i: usize| u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
+        if w(0) != 1 {
+            return;
+        }
+        let (slot, ty) = (w(4) as usize, w(8));
+        if slot >= HARDCAP {
+            return;
+        }
+        let name: Vec<u8> = d[12..]
+            .iter()
+            .take_while(|&&b| b != 0)
+            .copied()
+            .take(64)
+            .collect();
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        c.xt.slots[slot] = Slot {
+            kind: ty,
+            id: 0,
+            name: vec![],
+        };
+        let mut send = true;
+        match ty {
+            kind::CURRENT_TARGET_PC => {
+                let found = self.entity.by_name(&name);
+                let shown = found
+                    .and_then(|f| self.entity.clients.get(&f).map(|t| t.name.clone()))
+                    .unwrap_or(name);
+                let c = self.entity.clients.get_mut(&id).unwrap();
+                c.xt.slots[slot].name = shown;
+                c.xt.slots[slot].id = found.unwrap_or(0);
+            }
+            kind::CURRENT_TARGET_NPC => {
+                let n = eq_db_repos::latin1_decode(&name).to_lowercase();
+                let found = self
+                    .entity
+                    .npcs
+                    .values()
+                    .find(|m| {
+                        eq_db_repos::latin1_decode(&m.name).to_lowercase() == n
+                            || eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&m.name))
+                                .to_lowercase()
+                                == n
+                    })
+                    .map(|m| m.id);
+                if let Some(f) = found {
+                    self.entity.clients.get_mut(&id).unwrap().xt.slots[slot].id = f;
+                } else {
+                    send = false;
+                }
+            }
+            kind::TARGETS_TARGET => {
+                let t = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .and_then(|c| c.combat.target)
+                    .and_then(|t| {
+                        self.entity
+                            .npcs
+                            .get(&t)
+                            .and_then(|n| n.combat.target)
+                            .or_else(|| self.entity.clients.get(&t).and_then(|c| c.combat.target))
+                    });
+                self.entity.clients.get_mut(&id).unwrap().xt.slots[slot].id = t.unwrap_or(0);
+            }
+            kind::MY_PET => {
+                let p = self.pet_of(id);
+                self.entity.clients.get_mut(&id).unwrap().xt.slots[slot].id = p.unwrap_or(0);
+                send = p.is_some();
+            }
+            kind::MY_PET_TARGET => {
+                let t = self
+                    .pet_of(id)
+                    .and_then(|p| self.entity.npcs.get(&p).and_then(|n| n.combat.target));
+                self.entity.clients.get_mut(&id).unwrap().xt.slots[slot].id = t.unwrap_or(0);
+                send = t.is_some();
+            }
+            // empty, auto, and the group and raid role targets (not ported): the slot is just set
+            _ => send = ty == kind::EMPTY || ty == kind::AUTO,
+        }
+        if send {
+            self.send_xtarget_slot(id, slot);
+        }
+        // a new auto slot may be filled at once
+        if ty == kind::AUTO {
+            self.process_xtarget_auto_haters(id);
+        }
+    }
+
+    /// Handle_OP_XTargetAutoAddHaters
+    pub(crate) fn handle_xtarget_auto_add(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 1 {
+            return;
+        }
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.xt.auto_add = d[0] != 0;
+            c.xt.timer.trigger();
+        }
+    }
+
+    /// Handle_OP_XTargetOpen
+    pub(crate) fn handle_xtarget_open(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 4 {
+            return;
+        }
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.queue(OP_XTargetOpenResponse, vec![]);
+        }
+    }
+
+    /// Mob health to everyone who targets `mob` or holds it in an extended target slot (OP_MobHealth).
+    pub(crate) fn queue_mob_health(&mut self, mob: u16, packet: &[u8]) {
+        for c in self
+            .entity
+            .clients
+            .values_mut()
+            .filter(|c| c.combat.target == Some(mob) || c.xt.has(mob))
+        {
+            c.queue_connected(OP_MobHealth, packet.to_vec());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::client::{ClientState, ConnState};
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    fn fixture() -> (Server, u16, Vec<u16>) {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Hater".to_vec();
+        let id = s.entity.add_client(c);
+        let mut npcs = vec![];
+        for i in 0..7 {
+            let t = NpcType {
+                name: format!("Orc_{i}"),
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            };
+            npcs.push(s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None)));
+        }
+        (s, id, npcs)
+    }
+
+    fn packets(s: &mut Server, id: u16) -> Vec<Vec<u8>> {
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .outbox
+            .drain(..)
+            .filter(|(op, _)| *op == OP_XTargetResponse)
+            .map(|(_, d)| d)
+            .collect()
+    }
+
+    #[test]
+    fn haters_fill_auto_slots_in_order_and_leave_when_they_stop_hating() {
+        let (mut s, me, orcs) = fixture();
+        // seven orcs hate me, five slots
+        for &o in &orcs {
+            s.entity.npcs.get_mut(&o).unwrap().combat.hate.add(me, 5, 0);
+        }
+        s.process_xtarget_auto_haters(me);
+        let ids: Vec<u16> = s.entity.clients[&me].xt.slots[..5]
+            .iter()
+            .map(|x| x.id)
+            .collect();
+        assert_eq!(ids, orcs[..5]);
+        assert_eq!(s.entity.clients[&me].xt.slots[5].id, 0);
+        let p = packets(&mut s, me);
+        assert_eq!(p.len(), 1, "one bulk packet");
+        assert_eq!(
+            u32::from_le_bytes(p[0][4..8].try_into().unwrap()),
+            5,
+            "five slots changed"
+        );
+        // the second orc loses interest: the others move up and a new hater takes the last slot
+        s.entity
+            .npcs
+            .get_mut(&orcs[1])
+            .unwrap()
+            .combat
+            .hate
+            .remove(me);
+        s.process_xtarget_auto_haters(me);
+        let ids: Vec<u16> = s.entity.clients[&me].xt.slots[..5]
+            .iter()
+            .map(|x| x.id)
+            .collect();
+        assert_eq!(ids, vec![orcs[0], orcs[2], orcs[3], orcs[4], orcs[5]]);
+        // turning auto add off stops new haters (the slots in use stay until they leave)
+        s.handle_xtarget_auto_add(me, &[0]);
+        s.entity
+            .npcs
+            .get_mut(&orcs[0])
+            .unwrap()
+            .combat
+            .hate
+            .remove(me);
+        s.process_xtarget_auto_haters(me);
+        assert!(
+            s.entity.clients[&me].xt.slots[..5]
+                .iter()
+                .filter(|x| x.id != 0)
+                .count()
+                == 4
+        );
+    }
+
+    #[test]
+    fn manual_slots_follow_requests_and_a_removed_mob_leaves_every_slot() {
+        let (mut s, me, orcs) = fixture();
+        // slot 2: the NPC by its (unique) spawn name
+        let mut req2 = 1u32.to_le_bytes().to_vec();
+        req2.extend(2u32.to_le_bytes());
+        req2.extend(kind::CURRENT_TARGET_NPC.to_le_bytes());
+        req2.extend(s.entity.npcs[&orcs[3]].name.clone());
+        req2.push(0);
+        s.handle_xtarget_request(me, &req2);
+        assert_eq!(s.entity.clients[&me].xt.slots[2].id, orcs[3]);
+        assert!(s.entity.clients[&me].xt.has(orcs[3]));
+        // its health goes to the slot's owner without targeting it
+        s.entity.clients.get_mut(&me).unwrap().outbox.clear();
+        s.queue_mob_health(orcs[3], &[1, 2, 3]);
+        assert!(
+            s.entity.clients[&me]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == OP_MobHealth)
+        );
+        // removing the mob empties the slot and tells the client
+        packets(&mut s, me);
+        s.remove_entity(orcs[3], Some(1));
+        assert_eq!(s.entity.clients[&me].xt.slots[2].id, 0);
+        assert_eq!(
+            s.entity.clients[&me].xt.slots[2].kind,
+            kind::AUTO,
+            "an NPC slot becomes an auto slot"
+        );
+        assert_eq!(packets(&mut s, me).len(), 1);
+    }
+
+    #[test]
+    fn a_player_slot_follows_the_name_when_the_player_rezones() {
+        let (mut s, me, _) = fixture();
+        let mut req = 1u32.to_le_bytes().to_vec();
+        req.extend(0u32.to_le_bytes());
+        req.extend(kind::CURRENT_TARGET_PC.to_le_bytes());
+        req.extend(b"Friend\0");
+        s.handle_xtarget_request(me, &req);
+        assert_eq!(s.entity.clients[&me].xt.slots[0].id, 0, "not here yet");
+        let mut f = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        f.name = b"Friend".to_vec();
+        let fid = s.entity.add_client(f);
+        s.xtarget_refresh_client(fid);
+        assert_eq!(s.entity.clients[&me].xt.slots[0].id, fid);
+    }
+}

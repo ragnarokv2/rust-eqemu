@@ -344,14 +344,7 @@ impl Server {
             }
             let hp = self.mob_ref(target).map_or(0, |m| m.current_hp);
             let packet = mob_health(target, hp, max);
-            for c in self
-                .entity
-                .clients
-                .values_mut()
-                .filter(|c| c.combat.target == Some(target))
-            {
-                c.queue_connected(OP_MobHealth, packet.clone());
-            }
+            self.queue_mob_health(target, &packet);
         }
     }
 

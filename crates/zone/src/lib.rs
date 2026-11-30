@@ -108,6 +108,7 @@ pub mod vitals;
 #[cfg(test)]
 mod vitals_tests;
 pub mod worldserver;
+pub mod xtargets;
 pub mod zone;
 pub mod zone_boot;
 pub mod zone_npcs;
@@ -435,6 +436,7 @@ impl Server {
             let t = self.loop_stats.is_some().then(Instant::now);
             self.process_client_spells().await;
             self.process_bard_songs().await;
+            self.process_xtargets();
             self.process_npc_spells().await;
             self.phase("phase: client spells", t);
             let t = self.loop_stats.is_some().then(Instant::now);

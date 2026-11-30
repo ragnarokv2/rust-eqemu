@@ -240,14 +240,7 @@ impl Server {
     /// The OP_MobHealth part of Mob::SendHPUpdate: whoever targets this client
     pub(crate) fn send_health_to_targeters(&mut self, id: u16, health: Option<Vec<u8>>) {
         let Some(h) = health else { return };
-        for o in self
-            .entity
-            .clients
-            .values_mut()
-            .filter(|o| o.combat.target == Some(id))
-        {
-            o.queue_connected(OP_MobHealth, h.clone());
-        }
+        self.queue_mob_health(id, &h);
     }
 
     /// Client::Process. False = remove the client (the caller then runs ~Client).

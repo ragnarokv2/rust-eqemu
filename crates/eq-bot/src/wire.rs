@@ -304,6 +304,26 @@ pub fn special_mesg(d: &[u8]) -> Option<(u32, String)> {
     Some((typ, c.cstr()?))
 }
 
+/// OP_XTargetResponse: max slots, count, then count x (slot u32, state u8, id u32, name). Returns the
+/// slots in the packet as (slot, spawn id, name).
+/// (slot, spawn id, name) of one extended target slot
+pub type XSlot = (u32, u32, String);
+
+pub fn xtarget_response(d: &[u8]) -> Option<(u32, Vec<XSlot>)> {
+    let mut c = Cur::new(d);
+    let max = c.u32()?;
+    let count = c.u32()?;
+    let mut v = vec![];
+    for _ in 0..count {
+        let slot = c.u32()?;
+        c.u8()?;
+        let id = c.u32()?;
+        let name = c.cstr()?;
+        v.push((slot, id, name));
+    }
+    Some((max, v))
+}
+
 pub fn channel_message(d: &[u8]) -> Option<Chat> {
     let mut c = Cur::new(d);
     let sender = c.cstr()?;

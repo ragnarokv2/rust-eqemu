@@ -230,6 +230,7 @@ impl Server {
             object: self.entity.objects.remove(&id),
         };
         self.clear_combat_target(id);
+        self.xtarget_mob_removed(id);
         self.quest_mob_removed(id);
         self.npcs.limits.remove(&id);
         for c in self.entity.clients.values_mut() {

@@ -23,6 +23,7 @@ pub mod content;
 pub mod corpse;
 pub mod db;
 pub mod death;
+pub mod doors;
 pub mod entity;
 pub mod eqtime;
 pub mod groups;
@@ -353,6 +354,7 @@ impl Server {
             self.process_clients().await;
             self.npc_process_all().await;
             self.process_spell_ticks().await;
+            self.door_object_process();
             self.process_corpses();
             self.quest_process().await;
             if !self.zone_process().await {

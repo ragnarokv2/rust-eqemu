@@ -18,6 +18,8 @@ use crate::{Server, log};
 pub struct EntityList {
     pub clients: BTreeMap<u16, Client>,
     pub corpses: BTreeMap<u16, crate::death::NpcCorpse>,
+    pub doors: BTreeMap<u16, crate::doors::Door>,
+    pub objects: BTreeMap<u16, crate::doors::Object>,
     pub free_ids: VecDeque<u16>,
 }
 
@@ -27,6 +29,8 @@ impl Default for EntityList {
         EntityList {
             clients: BTreeMap::new(),
             corpses: BTreeMap::new(),
+            doors: BTreeMap::new(),
+            objects: BTreeMap::new(),
             free_ids: (1..=1500).collect(),
         }
     }
@@ -41,7 +45,11 @@ impl EntityList {
         let mut id: u16 = 1500;
         loop {
             id = id.wrapping_add(1);
-            if !self.clients.contains_key(&id) && !self.corpses.contains_key(&id) {
+            if !self.clients.contains_key(&id)
+                && !self.corpses.contains_key(&id)
+                && !self.doors.contains_key(&id)
+                && !self.objects.contains_key(&id)
+            {
                 return id;
             }
         }
@@ -58,6 +66,8 @@ impl EntityList {
             if !self.clients.contains_key(&id)
                 && !npcs.contains_key(&id)
                 && !self.corpses.contains_key(&id)
+                && !self.doors.contains_key(&id)
+                && !self.objects.contains_key(&id)
             {
                 return id;
             }

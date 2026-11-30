@@ -1,0 +1,1244 @@
+//! Doors and world objects: zone/doors.cpp, zone/object.cpp and the door/object parts of zone.cpp
+//! (LoadZoneDoors, LoadZoneObjects, LoadGroundSpawns), entity.cpp (AddDoor, AddObject,
+//! MakeDoorSpawnPacket, SendZoneObjects, DoorProcess, ObjectProcess) and client_packet.cpp
+//! (Handle_OP_ClickDoor, Handle_OP_ClickObject, Handle_OP_ClickObjectAction).
+//!
+//! Ported: loading, OP_SpawnDoor at zone-in, OP_GroundSpawn for every object, door clicks (open,
+//! close, close timers, locks with key items or a GM, guild doors, trigger doors, teleport doors
+//! through OP_RequestClientZoneChange), ground spawns with their respawn timers and pickup to the
+//! cursor, temporary objects and their decay, and tradeskill containers as objects (opening and
+//! closing them; nothing is combined). Not ported: lockpicking skill-ups and the pick timer, the
+//! key ring, LDoN doors and dynamic zone switches (no adventures or dynamic zones here), quest
+//! events, player event logs, object saving and dropping items on the ground.
+
+use eq_db_repos::tables::doors::Doors as DoorRow;
+use eq_db_repos::tables::ground_spawns::GroundSpawns as GroundSpawnRow;
+use eq_db_repos::tables::object::Object as ObjectRow;
+use eq_rof2::ops::*;
+use eq_rof2::pod::{bytes, zeroed};
+use eq_rof2::structs::emu::{Door_Struct, Object_Struct};
+
+use crate::db::ok;
+use crate::inventory::packet_type;
+use crate::inventory_profile::invslot;
+use crate::item_instance::ItemInstance;
+use crate::timer::Timer;
+use crate::{Server, log};
+
+const OPEN_DOOR: u8 = 0x02;
+const CLOSE_DOOR: u8 = 0x03;
+const OPEN_INVDOOR: u8 = 0x03;
+const CLOSE_INVDOOR: u8 = 0x02;
+
+/// ObjectTypes
+pub const OBJECT_STATIC_LOCKED: u32 = 0;
+pub const OBJECT_TEMPORARY: u32 = 1;
+/// SAYLINK_ITEM_ID: ground spawn item ids are below it
+const SAYLINK_ITEM_ID: u32 = 0xFFFFF;
+/// ItemPacketWorldContainer
+const PACKET_WORLD_CONTAINER: i32 = 0x6B;
+/// Chat::LightBlue
+const LIGHT_BLUE: u32 = 4;
+
+const DOORS_LOCKED: u32 = 130;
+const DOORS_CANT_PICK: u32 = 131;
+const DOORS_INSUFFICIENT_SKILL: u32 = 132;
+const DOORS_GM: u32 = 133;
+const DOORS_SUCCESSFUL_PICK: u32 = 1457;
+const DOORS_NO_PICK: u32 = 7564;
+
+/// Doors (doors.cpp)
+pub struct Door {
+    /// the entity id (door_list's key)
+    pub entity_id: u16,
+    pub row: DoorRow,
+    /// m_door_id (the C++ keeps a uint8)
+    pub door_id: u8,
+    pub open: bool,
+    pub close_timer: Timer,
+    pub triggered: bool,
+    pub has_dest: bool,
+    pub same_dest: bool,
+}
+
+impl Door {
+    pub fn new(row: DoorRow) -> Door {
+        let dest = row.dest_zone.to_lowercase();
+        let has_dest = !dest.is_empty() && dest != "none";
+        let same_dest = !row.dest_zone.is_empty()
+            && !row.zone.is_empty()
+            && row.dest_zone.eq_ignore_ascii_case(&row.zone);
+        let mut close_timer = Timer::new(row.close_timer_ms.max(0) as u32);
+        close_timer.disable();
+        Door {
+            entity_id: 0,
+            door_id: row.doorid as u8,
+            row,
+            open: false,
+            close_timer,
+            triggered: false,
+            has_dest,
+            same_dest,
+        }
+    }
+
+    fn invert(&self) -> bool {
+        self.row.invert_state != 0
+    }
+
+    fn open_action(&self) -> u8 {
+        if self.invert() {
+            OPEN_INVDOOR
+        } else {
+            OPEN_DOOR
+        }
+    }
+
+    fn close_action(&self) -> u8 {
+        if self.invert() {
+            CLOSE_INVDOOR
+        } else {
+            CLOSE_DOOR
+        }
+    }
+
+    fn move_packet(&self, action: u8) -> Vec<u8> {
+        vec![self.door_id, action]
+    }
+
+    /// The Door_Struct of MakeDoorSpawnPacket
+    pub fn spawn_struct(&self) -> Door_Struct {
+        let mut d: Door_Struct = zeroed();
+        let name = self.row.name.as_bytes();
+        for (i, b) in name.iter().take(32).enumerate() {
+            d.name[i] = *b as i8;
+        }
+        d.xPos = self.row.pos_x;
+        d.yPos = self.row.pos_y;
+        d.zPos = self.row.pos_z;
+        d.heading = self.row.heading;
+        d.incline = self.row.incline as u32;
+        d.size = self.row.size;
+        d.doorId = self.door_id;
+        d.opentype = self.row.opentype as u8;
+        d.state_at_spawn = u8::from(if self.invert() { !self.open } else { self.open });
+        d.invert_state = self.row.invert_state as u8;
+        d.door_param = self.row.door_param as u32;
+        d.unknown0052[9] = 1;
+        d.unknown0052[11] = 1;
+        d
+    }
+
+    /// Doors::Process: the close timer. Returns the OP_MoveDoor to send, if any.
+    fn process(&mut self) -> Option<Vec<u8>> {
+        if self.close_timer.enabled() && self.close_timer.check() && self.open {
+            let packet = (self.row.opentype == 40 || self.row.triggertype == 1)
+                .then(|| self.move_packet(self.close_action()));
+            self.triggered = false;
+            self.close_timer.disable();
+            self.open = false;
+            return packet;
+        }
+        None
+    }
+}
+
+/// Object (object.cpp)
+pub struct Object {
+    pub entity_id: u16,
+    /// m_id: the object table id (0 for ground spawns)
+    pub db_id: u32,
+    pub kind: u32,
+    pub icon: u32,
+    pub data: Object_Struct,
+    pub item: Option<ItemInstance>,
+    pub display_name: String,
+    pub ground_spawn: bool,
+    bounds: [f32; 4],
+    pub respawn_timer: Timer,
+    pub decay_timer: Timer,
+    /// the client using this tradeskill container
+    pub user: Option<u16>,
+}
+
+impl Object {
+    fn blank(data: Object_Struct, kind: u32) -> Object {
+        let mut respawn_timer = Timer::new(0);
+        respawn_timer.disable();
+        Object {
+            entity_id: 0,
+            db_id: 0,
+            kind,
+            icon: 0,
+            data,
+            item: None,
+            display_name: String::new(),
+            ground_spawn: false,
+            bounds: [0.0; 4],
+            respawn_timer,
+            decay_timer: Timer::new(300_000),
+            user: None,
+        }
+    }
+
+    /// Object::CreateSpawnPacket: the OP_GroundSpawn body (the emu struct)
+    pub fn spawn_packet(&self) -> Vec<u8> {
+        bytes(&self.data).to_vec()
+    }
+
+    /// ClickObject_Struct {drop_id, player_id}
+    fn click_packet(drop_id: u32, player_id: u32) -> Vec<u8> {
+        let mut b = drop_id.to_le_bytes().to_vec();
+        b.extend(player_id.to_le_bytes());
+        b
+    }
+
+    fn set_name(&mut self, name: &str) {
+        let mut n = [0i8; 32];
+        for (i, b) in name.bytes().take(31).enumerate() {
+            n[i] = b as i8;
+        }
+        self.data.object_name = n;
+    }
+}
+
+fn fix_z(map: Option<&eq_map::Map>, o: &mut Object) {
+    if let Some(map) = map {
+        let (x, y, z) = (o.data.x, o.data.y, o.data.z);
+        let mut dest = eq_map::Vec3::new(x, y, z + 5.0);
+        let best = map.find_best_z(&mut dest, None);
+        if best != eq_map::BEST_Z_INVALID {
+            o.data.z = best;
+        }
+    }
+}
+
+impl Server {
+    fn door_content_filter(&self) -> (String, u16) {
+        let v = self.zone.as_ref().map_or(0, |z| z.instance_version);
+        (self.content.filter_criteria(), v)
+    }
+
+    /// Zone::LoadGroundSpawns
+    pub async fn load_ground_spawns(&mut self) {
+        let Some(z) = self.zone.as_ref() else { return };
+        let (zone_id, version) = (z.zone_id, z.instance_version);
+        let crit = self.content.filter_criteria();
+        let w = format!(
+            "`zoneid` = {zone_id} AND (`version` = {version} OR `version` = -1) {crit} LIMIT 50"
+        );
+        let db = self.db.clone();
+        let rows: Vec<GroundSpawnRow> = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<GroundSpawnRow>().get_where(&mut c, &w).await
+            }
+            .await,
+            "LoadGroundSpawns",
+        );
+        let ids: Vec<u32> = rows.iter().map(|r| r.item).collect();
+        self.load_items(ids).await;
+        let mut added = 0u32;
+        for r in rows {
+            if !(1..SAYLINK_ITEM_ID).contains(&r.item) {
+                continue;
+            }
+            let Some(item) = self.get_item(r.item) else {
+                continue;
+            };
+            for _ in 0..r.max_allowed {
+                let inst = ItemInstance::create_base(item.clone(), 0, &mut self.items.serials);
+                let mut o = Object::blank(zeroed(), OBJECT_TEMPORARY);
+                o.ground_spawn = true;
+                o.item = Some(inst);
+                o.bounds = [r.max_x, r.min_x, r.max_y, r.min_y];
+                o.respawn_timer = Timer::new(r.respawn_timer.saturating_mul(1000));
+                o.respawn_timer.disable();
+                o.decay_timer.disable();
+                o.data.heading = r.heading;
+                o.data.z = r.max_z;
+                if let Some(z) = &self.zone {
+                    o.data.zone_id = z.zone_id as u16;
+                }
+                o.set_name(&r.name);
+                self.object_random_spawn(&mut o, false);
+                if r.fix_z == 0 {
+                    fix_z(
+                        self.zone.as_ref().and_then(|z| z.spawns.map.as_ref()),
+                        &mut o,
+                    );
+                }
+                o.data.unknown024 = 0x7f00_1194;
+                o.data.unknown076 = 0x0000_d5fe;
+                o.data.unknown084 = 0xFFFF_FFFF;
+                self.add_object(o, false);
+                added += 1;
+            }
+        }
+        log!(
+            Info,
+            "Loaded [{added}] Ground Spawn{}",
+            if added != 1 { "s" } else { "" }
+        );
+    }
+
+    /// Object::RandomSpawn (the position inside the bounds; the optional packet to all clients)
+    fn object_random_spawn(&mut self, o: &mut Object, send_packet: bool) {
+        if !o.ground_spawn {
+            return;
+        }
+        let [max_x, min_x, max_y, min_y] = o.bounds;
+        if let Some(z) = self.zone.as_mut() {
+            o.data.x = z.spawns.random.real(f64::from(min_x), f64::from(max_x)) as f32;
+            o.data.y = z.spawns.random.real(f64::from(min_y), f64::from(max_y)) as f32;
+            if o.data.z == eq_map::BEST_Z_INVALID
+                && let Some(map) = z.spawns.map.as_ref()
+            {
+                let mut me = eq_map::Vec3::new(o.data.x, o.data.y, 0.0);
+                let mut hit = eq_map::Vec3::ZERO;
+                let best = map.find_closest_z(&mut me, Some(&mut hit));
+                if best != eq_map::BEST_Z_INVALID {
+                    o.data.z = best + 0.1;
+                }
+            }
+        }
+        o.respawn_timer.disable();
+        if send_packet {
+            self.entity
+                .queue_clients(None, false, OP_GroundSpawn, &o.spawn_packet());
+        }
+    }
+
+    /// EntityList::AddObject
+    pub fn add_object(&mut self, mut o: Object, send_spawn_packet: bool) -> u16 {
+        let id = self.entity.get_free_id_with(&self.npcs.npcs);
+        o.entity_id = id;
+        o.data.drop_id = u32::from(id);
+        if send_spawn_packet {
+            self.entity
+                .queue_clients(None, false, OP_GroundSpawn, &o.spawn_packet());
+        }
+        self.entity.objects.insert(id, o);
+        id
+    }
+
+    /// EntityList::AddDoor
+    pub fn add_door(&mut self, mut d: Door) -> u16 {
+        let id = self.entity.get_free_id_with(&self.npcs.npcs);
+        d.entity_id = id;
+        self.entity.doors.insert(id, d);
+        id
+    }
+
+    /// Zone::LoadZoneObjects
+    pub async fn load_zone_objects(&mut self) {
+        let Some(z) = self.zone.as_ref() else { return };
+        let (zone_id, version) = (z.zone_id, z.instance_version);
+        let crit = self.content.filter_criteria();
+        let w = format!("zoneid = {zone_id} AND (version = {version} OR version = -1) {crit}");
+        let db = self.db.clone();
+        let rows: Vec<ObjectRow> = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<ObjectRow>().get_where(&mut c, &w).await
+            }
+            .await,
+            "LoadZoneObjects",
+        );
+        let ids: Vec<u32> = rows
+            .iter()
+            .filter(|r| r.itemid > 0)
+            .map(|r| r.itemid as u32)
+            .collect();
+        self.load_items(ids).await;
+        let n = rows.len();
+        for e in rows {
+            if e.r#type as u32 == OBJECT_STATIC_LOCKED {
+                // a static object also becomes a door (id 1000000000 + id, door id -1)
+                let zone_short = self
+                    .store
+                    .zone_name(e.zoneid)
+                    .unwrap_or_default()
+                    .to_string();
+                if !zone_short.is_empty() {
+                    let mut row = DoorRow::default();
+                    row.zone = zone_short;
+                    row.id = 1_000_000_000 + e.id;
+                    row.doorid = -1;
+                    (row.pos_x, row.pos_y, row.pos_z, row.heading) =
+                        (e.xpos, e.ypos, e.zpos, e.heading);
+                    row.name = e.objectname.replace("_ACTORDEF", "");
+                    row.dest_zone = "NONE".into();
+                    row.incline = e.incline;
+                    row.client_version_mask = 0xFFFF_FFFF;
+                    if e.size_percentage == 0.0 {
+                        row.size = 100;
+                    }
+                    row.opentype = match e.solid_type {
+                        0 => 31,
+                        1 => 9,
+                        other => other as i16,
+                    };
+                    self.add_door(Door::new(row));
+                }
+            }
+            let mut data: Object_Struct = zeroed();
+            data.zone_id = e.zoneid as u16;
+            (data.x, data.y, data.z, data.heading) = (e.xpos, e.ypos, e.zpos, e.heading);
+            data.object_type = e.r#type as u32;
+            data.solid_type = e.solid_type as u16;
+            data.incline = e.incline as u32;
+            data.unknown024 = e.unknown24 as u32;
+            data.unknown076 = e.unknown76 as u32;
+            data.size = e.size;
+            data.tilt_x = e.tilt_x;
+            data.tilt_y = e.tilt_y;
+            // FindBestZ replaces z even when it finds nothing (the C++ does the same)
+            if let Some(map) = self.zone.as_ref().and_then(|z| z.spawns.map.as_ref()) {
+                let mut p = eq_map::Vec3::new(data.x, data.y, data.z);
+                data.z = map.find_best_z(&mut p, None);
+            }
+            let mut o = Object::blank(data, e.r#type as u32);
+            o.db_id = e.id as u32;
+            o.icon = e.icon as u32;
+            o.set_name(&e.objectname);
+            if e.itemid > 0
+                && let Some(item) = self.get_item(e.itemid as u32)
+            {
+                o.item = Some(ItemInstance::create_base(item, 0, &mut self.items.serials));
+            }
+            if o.item.is_some() {
+                o.decay_timer.start(300_000);
+            } else {
+                o.decay_timer.disable();
+            }
+            o.respawn_timer.disable();
+            // Object::Object: FixZ unless fix_z is on (its default is off)
+            fix_z(
+                self.zone.as_ref().and_then(|z| z.spawns.map.as_ref()),
+                &mut o,
+            );
+            o.display_name = e.display_name.clone();
+            let temporary_item = o.kind == OBJECT_TEMPORARY && e.itemid != 0;
+            let id = self.add_object(o, false);
+            if temporary_item {
+                // RemoveObject: the entity is dropped at once and its id goes back to the pool
+                self.entity.objects.remove(&id);
+                self.entity.free_ids.push_back(id);
+            }
+        }
+        log!(Info, "Loaded [{n}] world objects");
+    }
+
+    /// Zone::LoadZoneDoors (ZoneDatabase::LoadDoors)
+    pub async fn load_zone_doors(&mut self) {
+        let Some(z) = self.zone.as_ref() else { return };
+        let (short, _) = (z.short_name.clone(), 0);
+        let (crit, version) = self.door_content_filter();
+        let w = format!(
+            "zone = '{}' AND (version = {version} OR version = -1) {crit} ORDER BY doorid ASC",
+            eq_db_repos::escape(&short)
+        );
+        let db = self.db.clone();
+        let rows: Vec<DoorRow> = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<DoorRow>().get_where(&mut c, &w).await
+            }
+            .await,
+            "LoadDoors",
+        );
+        if rows.is_empty() {
+            log!(Info, "No doors loaded");
+            return;
+        }
+        for r in rows {
+            self.add_door(Door::new(r));
+        }
+    }
+
+    /// EntityList::MakeDoorSpawnPacket: the OP_SpawnDoor body for a client (None: no doors for it)
+    pub fn make_door_spawn_packet(&self) -> Option<Vec<u8>> {
+        // the client version bit of a RoF2 client
+        let mask_test: u32 = crate::client::BIT_ROF2 as u32;
+        let doors: Vec<&Door> = self
+            .entity
+            .doors
+            .values()
+            .filter(|d| d.row.client_version_mask & mask_test != 0 && d.row.name.len() > 3)
+            .collect();
+        if doors.is_empty() || doors.len() > 500 {
+            return None;
+        }
+        let mut out = Vec::with_capacity(doors.len() * 80);
+        for d in doors {
+            out.extend_from_slice(bytes(&d.spawn_struct()));
+        }
+        Some(out)
+    }
+
+    /// EntityList::SendZoneObjects
+    pub fn send_zone_objects(&mut self, id: u16) {
+        let packets: Vec<Vec<u8>> = self
+            .entity
+            .objects
+            .values()
+            .map(Object::spawn_packet)
+            .collect();
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            for p in packets {
+                c.queue(OP_GroundSpawn, p);
+            }
+        }
+    }
+
+    /// EntityList::DoorProcess and ObjectProcess
+    pub fn door_object_process(&mut self) {
+        let mut moves = vec![];
+        for d in self.entity.doors.values_mut() {
+            if let Some(p) = d.process() {
+                moves.push(p);
+            }
+        }
+        for p in moves {
+            self.entity.queue_clients(None, false, OP_MoveDoor, &p);
+        }
+        let ids: Vec<u16> = self.entity.objects.keys().copied().collect();
+        for id in ids {
+            let Some(mut o) = self.entity.objects.remove(&id) else {
+                continue;
+            };
+            let mut keep = true;
+            if o.kind == OBJECT_TEMPORARY && o.decay_timer.enabled() && o.decay_timer.check() {
+                // the click removes the entity on the clients; the object is gone
+                self.entity.queue_clients(
+                    None,
+                    false,
+                    OP_ClickObject,
+                    &Object::click_packet(u32::from(id), 0),
+                );
+                keep = false;
+            } else {
+                if o.ground_spawn && o.respawn_timer.check() {
+                    self.object_random_spawn(&mut o, true);
+                }
+                if let Some(u) = o.user
+                    && !self.entity.clients.contains_key(&u)
+                {
+                    o.user = None;
+                }
+            }
+            if keep {
+                self.entity.objects.insert(id, o);
+            } else {
+                self.entity.free_ids.push_back(id);
+            }
+        }
+    }
+
+    /// Handle_OP_ClickDoor
+    pub async fn handle_click_door(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 16 {
+            log!(
+                Error,
+                "Wrong size: OP_ClickDoor, size=[{}], expected [16]",
+                d.len()
+            );
+            return;
+        }
+        let door_id = d[0];
+        let Some(did) = (door_id != 0)
+            .then(|| {
+                self.entity
+                    .doors
+                    .values()
+                    .find(|x| x.door_id == door_id)
+                    .map(|x| x.entity_id)
+            })
+            .flatten()
+        else {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(
+                    crate::inventory::chat_color::RED,
+                    &format!("Unable to find door, please notify a GM (DoorID: {door_id})."),
+                );
+            }
+            return;
+        };
+        // not within range: still handled (client controlled doors need it to reset linked doors)
+        self.door_click(id, did, 0).await;
+    }
+
+    /// Doors::HandleClick
+    async fn door_click(&mut self, sender: u16, did: u16, trigger: u8) {
+        let Some(door) = self.entity.doors.get(&did) else {
+            return;
+        };
+        let Some(c) = self.entity.clients.get(&sender) else {
+            return;
+        };
+        let row = door.row.clone();
+        let (is_open, invert) = (door.open, door.invert());
+        let (open_action, close_action) = (door.open_action(), door.close_action());
+        let door_id = door.door_id;
+        let (has_dest, same_dest) = (door.has_dest, door.same_dest);
+        let disable_timer = row.disable_timer == 1;
+        let gm = c.get_gm();
+        let open_type = row.opentype as u8;
+        let required_key = row.keyitem.max(0) as u32;
+        let guild = row.guild as u32;
+
+        // LDoN doors (adventures) and dynamic zone switches are not ported
+        if row.is_ldon_door != 0 || row.dz_switch_id != 0 {
+            return;
+        }
+
+        let cursor = c.items.inv.get(invslot::slotCursor);
+        let cursor_id = cursor.map(|i| i.id());
+        let cursor_is_pick = cursor.is_some_and(|i| i.item.ItemType == 12);
+        let player_has_key = if self.rules.b("Doors:RequireKeyOnCursor") {
+            cursor_id == Some(required_key) && cursor.is_some()
+        } else {
+            c.items.inv.has_item(required_key, 1, 0xFF) != -1
+        };
+        let player_key = if player_has_key { required_key } else { 0 };
+        let pick_skill = c.pp.skills[35] as i32; // SkillPickLock
+
+        let mut action: Option<u8> = None;
+        let toggled = |is_open: bool, open_type: u8| {
+            if !is_open || open_type == 58 {
+                open_action
+            } else {
+                close_action
+            }
+        };
+        if row.triggertype == 255 {
+            // only an object triggers this door
+            if trigger == 1 {
+                action = Some(toggled(is_open, open_type));
+            } else {
+                return;
+            }
+        }
+
+        // zone flag for the destination
+        if let Some(z) =
+            self.store
+                .zone_with_fallback(&self.rules, self.store.zone_id(&row.dest_zone), 0)
+            && !z.flag_needed.is_empty()
+            && crate::strings::is_number(&z.flag_needed)
+            && crate::strings::to_int(&z.flag_needed) == 1
+        {
+            let has = self
+                .entity
+                .clients
+                .get(&sender)
+                .is_some_and(|c| c.zone_flags.contains(&(z.zoneidnumber as u32)));
+            if !has && let Some(c) = self.entity.clients.get_mut(&sender) {
+                if !gm {
+                    c.message_string(LIGHT_BLUE, DOORS_LOCKED);
+                } else {
+                    c.message(0, "Your GM flag allows you to use this door.");
+                }
+            }
+        }
+
+        let sender_guild = self.entity.clients.get(&sender).map_or(0, |c| c.guild_id);
+        let is_guild_door = guild > 0 && guild == sender_guild;
+        let not_locked = required_key == 0 && row.lockpick == 0 && guild == 0;
+        let open_and_openable = is_open && open_type == 58;
+        if action.is_none() {
+            if not_locked || open_and_openable || is_guild_door {
+                action = Some(toggled(is_open, open_type));
+            } else {
+                if guild > 0 && !gm {
+                    if let Some(c) = self.entity.clients.get_mut(&sender) {
+                        c.message(LIGHT_BLUE, "Door is locked by an unknown guild.");
+                    }
+                    return;
+                }
+                let Some(c) = self.entity.clients.get_mut(&sender) else {
+                    return;
+                };
+                if cursor_id.is_none() && !is_open {
+                    c.message(LIGHT_BLUE, "This is locked...");
+                }
+                if gm {
+                    c.message_string(LIGHT_BLUE, DOORS_GM);
+                    action = Some(toggled(is_open, open_type));
+                } else if player_key != 0 {
+                    if required_key != 0 && required_key == player_key {
+                        // the key ring is not ported: nothing is added to it
+                        c.message(LIGHT_BLUE, "You got it open!");
+                        action = Some(toggled(is_open, open_type));
+                    }
+                } else if cursor_id.is_some() {
+                    if pick_skill > 0 {
+                        if cursor_is_pick {
+                            if i32::from(row.lockpick) <= pick_skill {
+                                if !is_open {
+                                    action = Some(open_action);
+                                    c.message_string(LIGHT_BLUE, DOORS_SUCCESSFUL_PICK);
+                                } else {
+                                    action = Some(close_action);
+                                }
+                            } else {
+                                c.message_string(LIGHT_BLUE, DOORS_INSUFFICIENT_SKILL);
+                                return;
+                            }
+                        } else {
+                            c.message_string(LIGHT_BLUE, DOORS_NO_PICK);
+                            return;
+                        }
+                    } else {
+                        c.message_string(LIGHT_BLUE, DOORS_CANT_PICK);
+                        return;
+                    }
+                } else {
+                    // the key ring would be searched here
+                    c.message_string(LIGHT_BLUE, DOORS_LOCKED);
+                    return;
+                }
+            }
+        }
+        // a locked door the player could not open stops above; `action` is None only when a wrong
+        // key item was offered
+        let Some(action) = action else { return };
+
+        let packet = vec![door_id, action];
+        self.entity
+            .queue_clients(Some(sender), false, OP_MoveDoor, &packet);
+        let mut now_open = None;
+        if let Some(d) = self.entity.doors.get_mut(&did) {
+            if !d.open || open_type == 58 {
+                if !disable_timer {
+                    d.close_timer.start(0);
+                }
+                if !has_dest {
+                    d.open = true;
+                }
+            } else {
+                d.close_timer.disable();
+                if !disable_timer {
+                    d.open = false;
+                }
+            }
+            now_open = Some(d.open);
+        }
+        let _ = now_open;
+
+        // a door that closed does nothing more
+        if (action == CLOSE_DOOR && !invert) || (action == CLOSE_INVDOOR && invert) {
+            return;
+        }
+
+        // linked doors
+        if row.triggerdoor != 0 {
+            let linked = self
+                .entity
+                .doors
+                .values()
+                .find(|x| x.door_id == row.triggerdoor as u8)
+                .map(|x| (x.entity_id, x.triggered));
+            let t = if row.triggertype == 1 { 1 } else { 0 };
+            match linked {
+                Some((lid, false)) => {
+                    if let Some(d) = self.entity.doors.get_mut(&did) {
+                        d.triggered = true;
+                    }
+                    Box::pin(self.door_click(sender, lid, t)).await;
+                }
+                _ => {
+                    if let Some(d) = self.entity.doors.get_mut(&did) {
+                        d.triggered = false;
+                    }
+                }
+            }
+        }
+
+        // teleport doors
+        if (57..=58).contains(&open_type) && has_dest {
+            let mut has_key_required = required_key != 0 && required_key == player_key;
+            if gm && !has_key_required {
+                has_key_required = true;
+                if let Some(c) = self.entity.clients.get_mut(&sender) {
+                    c.message(
+                        0,
+                        "Your GM flag allows you to open this door without a key.",
+                    );
+                }
+            }
+            let (zone_id, cur_zone, cur_instance) = {
+                let z = self.zone.as_ref();
+                (
+                    self.store.zone_id(&row.dest_zone),
+                    z.map_or(0, |z| z.zone_id),
+                    z.map_or(0, |z| z.instance_id),
+                )
+            };
+            let dest = [row.dest_x, row.dest_y, row.dest_z, row.dest_heading];
+            // open before this click: the door state was updated above; the C++ tests the old one
+            if same_dest && required_key == 0 {
+                self.move_pc(sender, cur_zone, cur_instance, dest);
+            } else if (!is_open || open_type == 58) && has_key_required {
+                if zone_id == cur_zone {
+                    self.move_pc(sender, cur_zone, cur_instance, dest);
+                } else {
+                    self.move_pc(sender, zone_id, row.dest_instance, dest);
+                }
+            }
+            if (!is_open || open_type == 58) && required_key == 0 {
+                if zone_id == cur_zone {
+                    self.move_pc(sender, cur_zone, cur_instance, dest);
+                } else {
+                    self.move_pc(sender, zone_id, row.dest_instance, dest);
+                }
+            }
+        }
+    }
+
+    /// Client::MovePC(zone, instance, x, y, z, heading) with ZoneSolicited: ProcessMovePC then
+    /// ZonePC's OP_RequestClientZoneChange (the client answers with OP_ZoneChange)
+    pub fn move_pc(&mut self, id: u16, zone_id: u32, instance_id: u32, to: [f32; 4]) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let zone_id = if zone_id == 0 {
+            self.zone.as_ref().map_or(0, |z| z.zone_id)
+        } else {
+            zone_id
+        };
+        c.zone_mode = crate::client::ZoneMode::ZoneSolicited;
+        c.zone_summon_location = to;
+        c.zonesummon_id = zone_id as u16;
+        c.zonesummon_ignorerestrictions = 0;
+        // RequestClientZoneChange_Struct {zone_id u16, instance_id u16, y, x, z, heading, type}
+        let mut b = (zone_id as u16).to_le_bytes().to_vec();
+        b.extend((instance_id as u16).to_le_bytes());
+        for v in [to[1], to[0], to[2], to[3]] {
+            b.extend(v.to_le_bytes());
+        }
+        b.extend(1u32.to_le_bytes());
+        c.queue(OP_RequestClientZoneChange, b);
+    }
+
+    /// Handle_OP_ClickObject
+    pub async fn handle_click_object(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 8 {
+            log!(
+                Error,
+                "Invalid size on ClickObject_Struct: Expected [8], Got [{}]",
+                d.len()
+            );
+            return;
+        }
+        let drop_id = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+        let Ok(oid) = u16::try_from(drop_id) else {
+            return;
+        };
+        if !self.entity.objects.contains_key(&oid) {
+            return;
+        }
+        self.object_click(id, oid, d).await;
+    }
+
+    /// Object::HandleClick
+    async fn object_click(&mut self, sender: u16, oid: u16, click: &[u8]) {
+        let Some(o) = self.entity.objects.get_mut(&oid) else {
+            return;
+        };
+        if o.ground_spawn {
+            o.respawn_timer.start(0);
+        }
+        if o.kind == OBJECT_TEMPORARY {
+            // pickup: the item goes to the cursor (unless it is a lore duplicate)
+            let item = if o.ground_spawn {
+                o.item.clone()
+            } else {
+                o.item.take()
+            };
+            o.user = None;
+            let mut duplicate_lore = false;
+            if let Some(mut inst) = item {
+                let conflict = self.entity.clients.get(&sender).is_some_and(|c| {
+                    crate::inventory::check_lore_conflict(&c.items.inv, &inst.item)
+                });
+                let mut cursor_delete = false;
+                if conflict {
+                    duplicate_lore = true;
+                    // a lore duplicate in the bank is deleted, else the new one is not kept
+                    cursor_delete = true;
+                }
+                inst.current_slot = invslot::slotCursor;
+                if !cursor_delete {
+                    self.put_item_in_inventory(sender, invslot::slotCursor, inst.clone(), false)
+                        .await;
+                }
+                // the client is told about the item either way
+                self.send_item_packet(sender, invslot::slotCursor, &inst, packet_type::TRADE);
+            }
+            // the click goes to every client (it removes the entity there)
+            self.entity
+                .queue_clients(None, false, OP_ClickObject, click);
+            let respawn_now = duplicate_lore;
+            if let Some(o) = self.entity.objects.get(&oid)
+                && !o.ground_spawn
+            {
+                self.entity.objects.remove(&oid);
+                self.entity.free_ids.push_back(oid);
+            } else if respawn_now && let Some(o) = self.entity.objects.get_mut(&oid) {
+                o.respawn_timer.trigger();
+            }
+            if duplicate_lore && let Some(c) = self.entity.clients.get_mut(&sender) {
+                c.message(
+                    crate::inventory::chat_color::YELLOW,
+                    "Duplicate lore item detected",
+                );
+            }
+            return;
+        }
+        // a tradeskill container (nothing is combined)
+        let Some(o) = self.entity.objects.get_mut(&oid) else {
+            return;
+        };
+        let busy = o.user.is_some_and(|u| u != sender);
+        let drop_id = if busy {
+            u32::MAX
+        } else {
+            u32::from_le_bytes([click[0], click[1], click[2], click[3]])
+        };
+        // ClickObjectAction_Struct {player_id, drop_id, open, type, unknown16, icon, unknown24, name[64]}
+        let mut b = u32::from(sender).to_le_bytes().to_vec();
+        b.extend(drop_id.to_le_bytes());
+        b.extend(u32::from(!busy).to_le_bytes());
+        b.extend(o.kind.to_le_bytes());
+        b.extend(0x0au32.to_le_bytes());
+        b.extend(o.icon.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        let mut name = [0u8; 64];
+        let n = o.display_name.as_bytes();
+        name[..n.len().min(63)].copy_from_slice(&n[..n.len().min(63)]);
+        b.extend(name);
+        let first_user = o.user.is_none();
+        if first_user {
+            o.user = Some(sender);
+        }
+        if let Some(c) = self.entity.clients.get_mut(&sender) {
+            c.queue(OP_ClickObjectAction, b);
+            if busy {
+                c.message(0, "Someone else is using that. Try again later.");
+            }
+        }
+    }
+
+    /// Handle_OP_ClickObjectAction (a close, or the 0 sized close of RoF)
+    pub fn handle_click_object_action(&mut self, id: u16, d: &[u8]) {
+        if d.is_empty() {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.queue(OP_FinishWindow, vec![]);
+                c.queue(OP_FinishWindow2, vec![]);
+            }
+            self.close_object_of(id);
+            return;
+        }
+        if d.len() != 92 {
+            log!(
+                Error,
+                "Invalid size on OP_ClickObjectAction: Expected [92], Got [{}]",
+                d.len()
+            );
+            return;
+        }
+        let drop_id = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
+        let open = u32::from_le_bytes([d[8], d[9], d[10], d[11]]);
+        if let Ok(oid) = u16::try_from(drop_id)
+            && self.entity.objects.contains_key(&oid)
+        {
+            if open == 0 {
+                self.close_object_of(id);
+            } else {
+                log!(Error, "Unsupported action [{open}] in OP_ClickObjectAction");
+            }
+        } else {
+            log!(Error, "Invalid object [{drop_id}] in OP_ClickObjectAction");
+        }
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.queue(OP_FinishWindow, vec![]);
+            c.queue(OP_FinishWindow2, vec![]);
+        }
+    }
+
+    /// Object::Close for the container this client is using: OP_ClearObject to the user
+    fn close_object_of(&mut self, id: u16) {
+        let Some(o) = self
+            .entity
+            .objects
+            .values_mut()
+            .find(|o| o.user == Some(id))
+        else {
+            return;
+        };
+        o.user = None;
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            // ClearObject_Struct {Clear}
+            c.queue(OP_ClearObject, 1u32.to_le_bytes().to_vec());
+        }
+    }
+}
+
+#[allow(dead_code)]
+const _: i32 = PACKET_WORLD_CONTAINER;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(f: impl FnOnce(&mut DoorRow)) -> DoorRow {
+        let mut r = DoorRow::default();
+        r.zone = "qeynos".into();
+        r.name = "DOOR1".into();
+        r.doorid = 7;
+        r.client_version_mask = 0xFFFF_FFFF;
+        r.size = 100;
+        f(&mut r);
+        r
+    }
+
+    #[test]
+    fn spawn_struct_matches_make_door_spawn_packet() {
+        let mut d = Door::new(row(|r| {
+            r.pos_x = 1.5;
+            r.pos_y = -2.5;
+            r.pos_z = 3.0;
+            r.heading = 128.0;
+            r.opentype = 5;
+            r.incline = 12;
+            r.door_param = 9;
+        }));
+        let s = d.spawn_struct();
+        let (x, y, z, id, ot) = (s.xPos, s.yPos, s.zPos, s.doorId, s.opentype);
+        assert_eq!((x, y, z, id, ot), (1.5, -2.5, 3.0, 7, 5));
+        assert_eq!(&bytes(&s)[..5], b"DOOR1");
+        assert_eq!(bytes(&s).len(), 80);
+        assert_eq!((s.unknown0052[9], s.unknown0052[11]), (1, 1));
+        // an inverted door that is closed starts "open" for the client
+        d.row.invert_state = 1;
+        assert_eq!(d.spawn_struct().state_at_spawn, 1);
+        d.open = true;
+        assert_eq!(d.spawn_struct().state_at_spawn, 0);
+    }
+
+    #[test]
+    fn close_timer_closes_open_doors_and_reports_the_move() {
+        let mut d = Door::new(row(|r| {
+            r.opentype = 40;
+            r.close_timer_ms = 1000;
+        }));
+        crate::timer::set_for_test(0);
+        d.open = true;
+        d.close_timer.start(1000);
+        assert!(d.process().is_none());
+        crate::timer::set_for_test(1500);
+        assert_eq!(d.process(), Some(vec![7, CLOSE_DOOR]));
+        assert!(!d.open && !d.close_timer.enabled());
+        // other door types close without telling the clients
+        let mut d = Door::new(row(|r| r.opentype = 5));
+        d.open = true;
+        d.close_timer.start(1000);
+        crate::timer::set_for_test(3000);
+        assert!(d.process().is_none());
+        assert!(!d.open);
+    }
+
+    fn zone_server() -> (crate::Server, u16) {
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        let id = s.entity.add_client(c);
+        (s, id)
+    }
+
+    fn click(door_id: u8) -> Vec<u8> {
+        let mut b = vec![0u8; 16];
+        b[0] = door_id;
+        b
+    }
+
+    fn sent(s: &mut crate::Server, id: u16, op: eq_rof2::EmuOp) -> Vec<Vec<u8>> {
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == op)
+            .map(|(_, b)| b.clone())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn clicking_an_unlocked_door_toggles_it_and_the_timer_closes_it() {
+        let (mut s, id) = zone_server();
+        s.add_door(Door::new(row(|r| r.close_timer_ms = 5000)));
+        s.handle_click_door(id, &click(7)).await;
+        assert_eq!(sent(&mut s, id, OP_MoveDoor), vec![vec![7, OPEN_DOOR]]);
+        assert!(s.entity.doors.values().next().unwrap().open);
+        // a second click closes it
+        s.handle_click_door(id, &click(7)).await;
+        assert_eq!(
+            sent(&mut s, id, OP_MoveDoor).last().unwrap(),
+            &vec![7, CLOSE_DOOR]
+        );
+        assert!(!s.entity.doors.values().next().unwrap().open);
+        // an unknown door id is a message, not a packet
+        s.handle_click_door(id, &click(99)).await;
+        assert_eq!(sent(&mut s, id, OP_MoveDoor).len(), 2);
+    }
+
+    #[tokio::test]
+    async fn locked_doors_need_the_key_a_gm_or_a_guild() {
+        let (mut s, id) = zone_server();
+        s.add_door(Door::new(row(|r| r.keyitem = 1234)));
+        s.handle_click_door(id, &click(7)).await;
+        assert!(sent(&mut s, id, OP_MoveDoor).is_empty());
+        // DOORS_LOCKED goes out as a string id
+        let msgs = sent(&mut s, id, OP_SimpleMessage);
+        assert!(msgs.iter().any(|m| m[..4] == DOORS_LOCKED.to_le_bytes()));
+        s.entity.clients.get_mut(&id).unwrap().pp.gm = 1;
+        s.handle_click_door(id, &click(7)).await;
+        assert_eq!(sent(&mut s, id, OP_MoveDoor), vec![vec![7, OPEN_DOOR]]);
+    }
+
+    #[tokio::test]
+    async fn teleport_doors_ask_the_client_to_zone() {
+        let (mut s, id) = zone_server();
+        s.add_door(Door::new(row(|r| {
+            r.opentype = 57;
+            r.dest_zone = "qeynos2".into();
+            (r.dest_x, r.dest_y, r.dest_z, r.dest_heading) = (10.0, 20.0, 30.0, 64.0);
+        })));
+        s.handle_click_door(id, &click(7)).await;
+        let rq = sent(&mut s, id, OP_RequestClientZoneChange);
+        assert_eq!(rq.len(), 1);
+        let b = &rq[0];
+        // zone, instance, y, x, z, heading, type
+        assert_eq!(b[..2], 2u16.to_le_bytes());
+        assert_eq!(b[4..8], 20.0f32.to_le_bytes());
+        assert_eq!(b[8..12], 10.0f32.to_le_bytes());
+        let c = &s.entity.clients[&id];
+        assert_eq!(c.zone_summon_location, [10.0, 20.0, 30.0, 64.0]);
+    }
+
+    #[test]
+    fn the_door_packet_skips_short_names_and_other_clients() {
+        let (mut s, _) = zone_server();
+        s.add_door(Door::new(row(|_| {})));
+        s.add_door(Door::new(row(|r| {
+            r.name = "ABC".into();
+            r.doorid = 8;
+        })));
+        s.add_door(Door::new(row(|r| {
+            r.doorid = 9;
+            r.client_version_mask = 1;
+        })));
+        let p = s.make_door_spawn_packet().unwrap();
+        assert_eq!(p.len(), 80);
+        assert_eq!(p[60], 7);
+    }
+
+    #[tokio::test]
+    async fn ground_spawn_pickup_gives_the_item_and_starts_the_respawn_timer() {
+        let (mut s, id) = zone_server();
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 13;
+        d.Slots = 0xfff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        let item = std::sync::Arc::new(d);
+        let mut o = Object::blank(zeroed(), OBJECT_TEMPORARY);
+        o.ground_spawn = true;
+        o.item = Some(ItemInstance::create_base(item, 0, &mut s.items.serials));
+        o.respawn_timer = Timer::new(30_000);
+        o.respawn_timer.disable();
+        let oid = s.add_object(o, false);
+        assert_eq!({ s.entity.objects[&oid].data.drop_id }, u32::from(oid));
+        let mut click = u32::from(oid).to_le_bytes().to_vec();
+        click.extend(u32::from(id).to_le_bytes());
+        s.handle_click_object(id, &click).await;
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        assert!(
+            c.outbox.iter().any(|(op, _)| *op == OP_ItemPacket),
+            "item sent to the cursor"
+        );
+        assert_eq!(c.items.inv.cursor.len(), 1);
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(op, b)| *op == OP_ClickObject && *b == click)
+        );
+        // a ground spawn stays (hidden by the click) and respawns after its timer
+        assert!(s.entity.objects[&oid].respawn_timer.enabled());
+    }
+
+    #[test]
+    fn temporary_objects_decay_and_free_their_id() {
+        let (mut s, id) = zone_server();
+        let mut o = Object::blank(zeroed(), OBJECT_TEMPORARY);
+        o.decay_timer = Timer::new(1000);
+        let oid = s.add_object(o, false);
+        crate::timer::set_for_test(5000);
+        s.door_object_process();
+        assert!(s.entity.objects.is_empty());
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        let expect = Object::click_packet(u32::from(oid), 0);
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(op, b)| *op == OP_ClickObject && *b == expect)
+        );
+        assert_eq!(s.entity.free_ids.back(), Some(&oid));
+    }
+
+    #[test]
+    fn tradeskill_container_click_opens_it_for_one_user() {
+        let (mut s, id) = zone_server();
+        let mut o = Object::blank(zeroed(), 17);
+        o.icon = 99;
+        o.display_name = "Forge".into();
+        let oid = s.add_object(o, false);
+        let mut click = u32::from(oid).to_le_bytes().to_vec();
+        click.extend(u32::from(id).to_le_bytes());
+        // (not async: the container branch has no awaits that matter; drive it on a runtime)
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(s.handle_click_object(id, &click));
+        let acts = sent(&mut s, id, OP_ClickObjectAction);
+        assert_eq!(acts.len(), 1);
+        let a = &acts[0];
+        assert_eq!(a[8..12], 1u32.to_le_bytes(), "open");
+        assert_eq!(a[12..16], 17u32.to_le_bytes(), "type");
+        assert_eq!(s.entity.objects[&oid].user, Some(id));
+        // closing it clears the user
+        s.handle_click_object_action(id, &[]);
+        assert_eq!(s.entity.objects[&oid].user, None);
+        assert_eq!(sent(&mut s, id, OP_ClearObject).len(), 1);
+    }
+
+    #[test]
+    fn destination_helpers() {
+        let d = Door::new(row(|r| r.dest_zone = "QEYNOS".into()));
+        assert!(d.has_dest && d.same_dest);
+        let d = Door::new(row(|r| r.dest_zone = "none".into()));
+        assert!(!d.has_dest);
+    }
+}

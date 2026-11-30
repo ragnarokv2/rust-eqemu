@@ -282,6 +282,12 @@ impl Server {
         }
         self.load_merchants().await;
         self.load_temp_merchants().await;
+        // Zone::Init: LoadGroundSpawns, LoadZoneObjects, LoadZoneDoors
+        self.entity.doors.clear();
+        self.entity.objects.clear();
+        self.load_ground_spawns().await;
+        self.load_zone_objects().await;
+        self.load_zone_doors().await;
         let Some(z) = self.zone.as_mut() else {
             return false;
         };

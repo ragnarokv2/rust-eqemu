@@ -176,6 +176,9 @@ impl Server {
             OP_ZoneChange => self.handle_zone_change(id, d).await,
             OP_ChannelMessage => self.handle_channel_message(id, d).await,
             OP_WhoAllRequest => self.handle_who_all_request(id, d),
+            OP_ClickDoor => self.handle_click_door(id, d).await,
+            OP_ClickObject => self.handle_click_object(id, d).await,
+            OP_ClickObjectAction => self.handle_click_object_action(id, d),
             OP_MoveItem => self.handle_move_item(id, d).await,
             OP_DeleteItem => self.handle_delete_item(id, d).await,
             OP_ItemLinkResponse => self.handle_item_link_response(id, d).await,
@@ -560,9 +563,15 @@ impl Server {
     /// Handle_Connect_OP_ReqClientSpawn
     fn connect_req_client_spawn(&mut self, id: u16) {
         let zp = self.zone.as_ref().map(|z| z.zone_points_packet(BIT_ROF2));
+        let doors = self.make_door_spawn_packet();
         let Some(c) = self.cl(id) else { return };
         c.conn_state = ConnState::ClientSpawnRequested;
-        // doors (MakeDoorSpawnPacket) and objects: none in this port
+        // doors (MakeDoorSpawnPacket) and objects
+        if let Some(doors) = doors {
+            c.queue(OP_SpawnDoor, doors);
+        }
+        self.send_zone_objects(id);
+        let Some(c) = self.cl(id) else { return };
         if let Some(zp) = zp {
             c.queue(OP_SendZonepoints, zp);
         }

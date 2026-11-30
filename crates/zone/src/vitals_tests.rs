@@ -73,7 +73,7 @@ fn mana_and_endurance_regen() {
     s.combat_data.base.push(row(10, 12, 0.0, 4.0));
     let (d, r) = (&s.combat_data, &s.rules);
     c.combat.sitting = true;
-    c.pp.skills[38] = 30; // meditate: 1 + 1 + 30 / 15
+    c.pp.skills[31] = 30; // meditate: 1 + 1 + 30 / 15
     assert_eq!(c.calc_mana_regen(r, true), 4);
     c.vitals.item.mana_regen = 2;
     assert_eq!(c.calc_mana_regen(r, true), 6);

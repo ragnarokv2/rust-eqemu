@@ -73,7 +73,7 @@ impl Default for Vitals {
 }
 
 /// SkillMeditate
-const MEDITATE: usize = 38;
+const MEDITATE: usize = 31;
 
 /// Client::CalcCurrentWeight (RoF2 coin has no weight; Packrat is not ported)
 pub fn current_weight(c: &Client) -> i32 {

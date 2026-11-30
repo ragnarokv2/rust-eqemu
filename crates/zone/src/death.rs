@@ -735,7 +735,11 @@ fn finish_set_exp(
     send_exp_bar(c, m, r);
 }
 
-fn send_exp_bar(c: &mut crate::client::Client, m: &eq_formulas::mob::Mob, r: &eq_formulas::Rules) {
+pub(crate) fn send_exp_bar(
+    c: &mut crate::client::Client,
+    m: &eq_formulas::mob::Mob,
+    r: &eq_formulas::Rules,
+) {
     let floor = Vanilla.exp_for_level(m, r, u16::from(c.level));
     let next = Vanilla.exp_for_level(m, r, u16::from(c.level) + 1);
     if next > floor && next != u32::MAX {

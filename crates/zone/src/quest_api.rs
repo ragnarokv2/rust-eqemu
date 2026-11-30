@@ -185,13 +185,8 @@ impl Server {
                 let id = id as u16;
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.level = level;
-                } else if let Some(c) = self.entity.clients.get_mut(&id) {
-                    let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
-                    let r = &self.rules.formula;
-                    let exp_for = |l: u16| {
-                        eq_formulas::Formulas::exp_for_level(&eq_formulas::Vanilla, &m, r, l)
-                    };
-                    c.set_level(level, true, exp_for, &self.combat_data, &self.rules);
+                } else if self.entity.clients.contains_key(&id) {
+                    self.client_set_level(id, level).await;
                 }
             }
             HostAction::Teleport { id, pos } => {

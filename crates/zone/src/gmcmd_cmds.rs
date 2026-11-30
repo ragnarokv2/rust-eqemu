@@ -232,7 +232,7 @@ impl Server {
 
     async fn run_sub(&mut self, id: u16, func: &str, sep: &Sep) {
         match func {
-            "SetLevel" => self.set_level_cmd(id, sep),
+            "SetLevel" => self.set_level_cmd(id, sep).await,
             "SetGM" => self.set_gm_cmd(id, sep),
             "SetInvulnerable" => self.set_invul_cmd(id, sep).await,
             "SetHideMe" => self.set_hide_me_cmd(id, sep).await,
@@ -922,7 +922,7 @@ impl Server {
 
     // ---- #set ---------------------------------------------------------------------------
 
-    fn set_level_cmd(&mut self, id: u16, sep: &Sep) {
+    async fn set_level_cmd(&mut self, id: u16, sep: &Sep) {
         if sep.argnum < 2 || !sep.is_number(2) {
             self.gm_msg(id, "Usage: #set level [Level]");
             return;
@@ -940,7 +940,7 @@ impl Server {
             return;
         }
         match t {
-            Tgt::Client(i) => self.client_set_level(i, level),
+            Tgt::Client(i) => self.client_set_level(i, level).await,
             Tgt::Npc(i) => {
                 if let Some(n) = self.entity.npcs.get_mut(&i) {
                     n.level = level;
@@ -950,10 +950,11 @@ impl Server {
     }
 
     /// Client::SetLevel(level, command = true), the skill caps and the who-level appearance
-    pub(crate) fn client_set_level(&mut self, i: u16, level: u8) {
+    pub(crate) async fn client_set_level(&mut self, i: u16, level: u8) {
         let Some(c) = self.entity.clients.get_mut(&i) else {
             return;
         };
+        let old_level = c.pp.level;
         let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
         let r = &self.rules.formula;
         let exp_for = |l: u16| eq_formulas::Vanilla.exp_for_level(&m, r, l);
@@ -969,6 +970,10 @@ impl Server {
             *v = (*v).min(max);
         }
         c.pp.skills = skills;
+        // the exp bar follows the new level (SetEXP's tail)
+        let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+        crate::death::send_exp_bar(c, &m, &self.rules.formula);
+        let done = !out.is_empty();
         for (typ, v) in out {
             self.send_appearance(
                 i,
@@ -977,6 +982,25 @@ impl Server {
                 false,
             );
         }
+        if !done {
+            return;
+        }
+        // the command: free AA points, the level-up quest event, who list and the character save
+        self.auto_grant_aa_points(i);
+        let new_level = self
+            .entity
+            .clients
+            .get(&i)
+            .map_or(old_level, |c| c.pp.level);
+        if new_level > old_level {
+            self.quest_event_player(
+                crate::quest::Event::LevelUp,
+                i,
+                &(new_level - old_level).to_string(),
+            );
+        }
+        self.client_update_who(i, 0);
+        self.client_save_character_data(i).await;
     }
 
     fn set_gm_cmd(&mut self, id: u16, sep: &Sep) {

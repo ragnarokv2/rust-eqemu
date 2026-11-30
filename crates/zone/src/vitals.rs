@@ -540,6 +540,10 @@ impl Client {
         let next = exp_for_level(u16::from(set_level) + 1);
         let lu_exp = if command {
             self.pp.exp = floor;
+            self.message(
+                crate::worldserver::chat::YELLOW,
+                &format!("Welcome to level {set_level}!"),
+            );
             0
         } else if next > floor && next != u32::MAX {
             (330.0 * (self.pp.exp.wrapping_sub(floor) as f32 / (next - floor) as f32)) as u32

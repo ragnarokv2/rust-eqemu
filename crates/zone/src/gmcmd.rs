@@ -623,6 +623,25 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
+    async fn set_level_welcomes_updates_the_exp_bar_and_who() {
+        let (mut s, id) = gm(255);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.class_ = 1;
+        c.level = 5;
+        c.pp.level = 5;
+        s.command_dispatch(id, b"#set level 12", false).await;
+        let c = &s.entity.clients[&id];
+        assert_eq!((c.level, c.pp.level), (12, 12));
+        let ops: Vec<_> = c.outbox.iter().map(|(o, _)| *o).collect();
+        assert!(ops.contains(&eq_rof2::ops::OP_LevelUpdate));
+        assert!(
+            ops.contains(&eq_rof2::ops::OP_ExpUpdate),
+            "the exp bar is refreshed"
+        );
+        assert!(said(&mut s, id).contains(&"Welcome to level 12!".to_string()));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
     async fn help_lists_only_what_the_status_may_use() {
         let (mut s, id) = gm(0);
         assert_eq!(s.command_dispatch(id, b"#help acceptrules", false).await, 0);

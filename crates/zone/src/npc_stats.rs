@@ -30,7 +30,9 @@ impl Npc {
                 self.mob.max_hp = i64::from(i);
                 self.mob.current_hp = self.mob.current_hp.min(self.mob.max_hp);
             }
-            "special_abilities" => Arc::make_mut(&mut self.npc_type).special_abilities = value.to_string(),
+            "special_abilities" => {
+                Arc::make_mut(&mut self.npc_type).special_abilities = value.to_string()
+            }
             "trackable" => Arc::make_mut(&mut self.npc_type).trackable = i != 0,
             "aggro" => Arc::make_mut(&mut self.npc_type).aggroradius = f as i32,
             "assist" => Arc::make_mut(&mut self.npc_type).assistradius = f as i32,
@@ -100,9 +102,16 @@ mod tests {
         assert!(a.modify_stat("runspeed", "2.0"));
         assert!(!a.modify_stat("nosuchstat", "1"));
         assert_eq!(a.npc_type.combat.ac, 50);
-        assert_eq!((a.max_hp, a.current_hp), (40, 40), "current hp follows the new maximum");
+        assert_eq!(
+            (a.max_hp, a.current_hp),
+            (40, 40),
+            "current hp follows the new maximum"
+        );
         // max_hit below min_hit pulls min_hit down with it
-        assert_eq!((a.npc_type.combat.min_damage, a.npc_type.combat.max_damage), (3, 3));
+        assert_eq!(
+            (a.npc_type.combat.min_damage, a.npc_type.combat.max_damage),
+            (3, 3)
+        );
         assert_eq!((a.base_runspeed, a.base_walkspeed), (80, 30));
         assert_eq!((b.npc_type.combat.ac, b.max_hp), (0, 100));
     }

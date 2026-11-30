@@ -1,3 +1,0 @@
-# Debug-build async state machines of the zone loop outgrow libtest's 2 MB thread stack.
-[env]
-RUST_MIN_STACK = "16777216"

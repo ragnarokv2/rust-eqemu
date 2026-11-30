@@ -1513,6 +1513,8 @@ impl Server {
             return;
         }
         let cid = cl.character_id;
+        // the snapshot copies the table rows: the queued inventory writes go first
+        self.writer.flush(cid).await;
         let db = self.db.clone();
         let ok = match db.conn().await {
             Ok(mut c) => db.save_character_inv_snapshot(&mut c, cid).await.is_ok(),

@@ -207,7 +207,7 @@ async fn flow(pool: mysql_async::Pool) {
     let ls_port = ls.local_addr().unwrap().port();
     let cfg = Config::parse(&format!(
         r#"{{"server":{{"world":{{"shortname":"tst","longname":"Test World","key":"{KEY}",
-        "address":"127.0.0.1","localaddress":"127.0.0.1",
+        "address":"127.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
         "loginserver1":{{"host":"127.0.0.1","port":"{ls_port}","account":"a","password":"p"}}}},
         "ucs":{{"host":"127.0.0.1","port":"7778"}},
         "zones":{{"ports":{{"low":"7000","high":"7002"}}}}}}}}"#

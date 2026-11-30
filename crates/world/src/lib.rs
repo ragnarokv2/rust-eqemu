@@ -119,6 +119,7 @@ pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
     }
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let tcp_port = cfg.world_tcp_port;
+    let bind = cfg.bind_address.clone();
     let key = cfg.shared_key.clone();
     let logins: Vec<(String, u16)> = cfg
         .logins
@@ -130,7 +131,7 @@ pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
     if let Err(e) = boot(&mut w).await {
         die(&e);
     }
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", tcp_port))
+    let listener = tokio::net::TcpListener::bind((bind.as_str(), tcp_port))
         .await
         .unwrap_or_else(|e| die(&format!("World port [{tcp_port}] already in use ({e})")));
     println!("[main] Server (TCP) listener started on port [{tcp_port}]");
@@ -150,7 +151,7 @@ pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
         }
         tokio::spawn(world::ls_client(i, host, port, tx.clone()));
     }
-    w.start_client_listener(9000).await;
+    w.start_client_listener(&bind, 9000).await;
     let stx = tx.clone();
     tokio::spawn(async move {
         if tokio::signal::ctrl_c().await.is_ok() {

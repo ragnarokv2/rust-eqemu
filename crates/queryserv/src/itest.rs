@@ -135,6 +135,7 @@ async fn fake_world_and_zone_write_scratch_tables() {
         cfg.world_ip = "127.0.0.1".into();
         cfg.world_port = world_l.local_addr().unwrap().port();
         cfg.qs_port = qs_addr.port();
+        cfg.bind_address = "127.0.0.1".into();
         cfg.shared_key = "testkey".into();
         let rules = Rules { qs_process: true, batch_interval_secs: 1, chunk_size: 10000 };
         let server = tokio::spawn(serve(cfg, Tables::SCRATCH, rules, qs_l));

@@ -119,6 +119,7 @@ pub fn server(
         world_tcp_port: world_port,
         qs_host: "127.0.0.1".into(),
         qs_port: 0,
+        bind_address: "127.0.0.1".into(),
         ..Default::default()
     };
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();

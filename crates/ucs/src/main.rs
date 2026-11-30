@@ -421,7 +421,9 @@ async fn main() {
     );
 
     let port = text::to_int(g(&["server", "ucs", "port"], "7778").as_bytes()) as u16;
-    let sock = UdpSocket::bind(("0.0.0.0", port))
+    // Rust-only: server.ucs.bind_address, default all interfaces like C++
+    let bind = g(&["server", "ucs", "bind_address"], "0.0.0.0");
+    let sock = UdpSocket::bind((bind.as_str(), port))
         .await
         .unwrap_or_else(|e| die(&format!("cannot bind UDP {port}: {e}")));
     println!("[main] chat and mail clients on UDP {port}");

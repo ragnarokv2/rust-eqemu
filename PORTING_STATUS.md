@@ -1027,4 +1027,4 @@ for a level-zero mob, avoiding an out-of-bounds access.
   failed inventory query at zone-in looks like an empty inventory, and later saves overwrite the
   stored rows.
 
-- Tests bind loopback only: every test and helper uses 127.0.0.1; the only test that spawns a server binary (loginserver e2e) sets `general.bind_address` (optional, default 0.0.0.0, Rust-only). The 0.0.0.0 binds in zone/world/ucs/queryserv `main`/`open_net` are not reachable from any test.
+- Tests bind loopback only: every test and helper uses 127.0.0.1; every program has one optional, Rust-only bind address (default 0.0.0.0 like C++): loginserver `general.bind_address`, world `server.world.bind_address` (servertalk TCP and client UDP), zone `server.zones.bind_address`, ucs `server.ucs.bind_address`, queryserv `server.queryserver.bind_address`. Tests and harness configs set 127.0.0.1.

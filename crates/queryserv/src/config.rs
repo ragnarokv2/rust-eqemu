@@ -18,6 +18,8 @@ pub struct Config {
     pub world_ip: String,
     pub world_port: u16,
     pub qs_port: u16,
+    /// server.queryserver.bind_address (Rust-only, default all interfaces)
+    pub bind_address: String,
     pub db: DbCfg,
     pub qs_db: DbCfg,
 }
@@ -63,6 +65,7 @@ pub fn load(path: &Path) -> Result<Config, String> {
         world_ip: g(&w["tcp"], "ip", "127.0.0.1"),
         world_port: port(&w["tcp"], "port", "9000"),
         qs_port: port(&s["queryserver"], "port", "9500"),
+        bind_address: g(&s["queryserver"], "bind_address", "0.0.0.0"),
         db: db(&s["database"]),
         qs_db: db(&s["qsdatabase"]),
     })

@@ -41,8 +41,10 @@ cargo test --workspace
 ```
 
 Tests bind and connect to 127.0.0.1 only (a test that binds 0.0.0.0 triggers a Windows Firewall prompt
-for every rebuilt binary). A test that spawns a server binary sets its config's `bind_address` to
-`127.0.0.1` (loginserver: `general.bind_address`; live servers default to all interfaces, as in C++).
+for every rebuilt binary). Every program has one optional bind address, default all interfaces as in C++
+(loginserver `general.bind_address`, world `server.world.bind_address`, zone `server.zones.bind_address`,
+ucs `server.ucs.bind_address`, queryserv `server.queryserver.bind_address`). A test that starts a
+program, or a config one reads (eqlaunch-started zones read the same file), sets it to `127.0.0.1`.
 
 If you have an EQEmu server, also run the tests with `EQEMU_SERVER_DIR` set, and live-test your port
 in place of the C++ program (see the README). Say in the pull request what you tested live.

@@ -324,18 +324,21 @@ impl Server {
             "Starting EQ Network server on port [{}]",
             self.cfg.zone_port
         );
-        let sock = match tokio::net::UdpSocket::bind(("0.0.0.0", self.cfg.zone_port)).await {
-            Ok(s) => s,
-            Err(e) => {
-                log!(
-                    Error,
-                    "Unable to bind UDP port [{}]: {e}",
-                    self.cfg.zone_port
-                );
-                self.cfg.zone_port = 0;
-                return;
-            }
-        };
+        let sock =
+            match tokio::net::UdpSocket::bind((self.cfg.bind_address.as_str(), self.cfg.zone_port))
+                .await
+            {
+                Ok(s) => s,
+                Err(e) => {
+                    log!(
+                        Error,
+                        "Unable to bind UDP port [{}]: {e}",
+                        self.cfg.zone_port
+                    );
+                    self.cfg.zone_port = 0;
+                    return;
+                }
+            };
         let r = &self.rules;
         let opts = eq_stream::Opts {
             resend_delay_ms: r.i("Network:ResendDelayBaseMS") as f64,

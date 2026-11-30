@@ -33,6 +33,8 @@ pub struct Config {
     pub shared_mem_dir: String,
     /// ZoneConfig::ZonePort: 0 until the command line or world sets it.
     pub zone_port: u16,
+    /// server.zones.bind_address (Rust-only, default all interfaces): the client UDP socket
+    pub bind_address: String,
 }
 
 /// jsoncpp `get(k, default).asString()`: numbers and bools are accepted as text too.
@@ -96,6 +98,7 @@ impl Config {
             map_dir: g(d, "maps", "Maps/"),
             shared_mem_dir: g(d, "shared_memory", "shared/"),
             zone_port: 0,
+            bind_address: g(&s["zones"], "bind_address", "0.0.0.0"),
         }
     }
 

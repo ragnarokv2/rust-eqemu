@@ -155,8 +155,8 @@ impl World {
     // ---- UDP ----
 
     /// EQStreamManager(9000): bind and start reading datagrams into the event loop
-    pub async fn start_client_listener(&mut self, port: u16) {
-        let sock = match UdpSocket::bind(("0.0.0.0", port)).await {
+    pub async fn start_client_listener(&mut self, bind: &str, port: u16) {
+        let sock = match UdpSocket::bind((bind, port)).await {
             Ok(s) => Arc::new(s),
             Err(e) => {
                 println!("[client] cannot bind UDP {port}: {e}");

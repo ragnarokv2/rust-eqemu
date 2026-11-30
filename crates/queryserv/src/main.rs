@@ -64,7 +64,7 @@ async fn main() {
     };
     let rules = Db::connect(&cfg.db).rules().await;
     log!("Rules {rules:?}");
-    let listener = match TcpListener::bind(("0.0.0.0", cfg.qs_port)).await {
+    let listener = match TcpListener::bind((cfg.bind_address.as_str(), cfg.qs_port)).await {
         Ok(l) => l,
         Err(e) => {
             log!("Cannot listen on port {}: {e}", cfg.qs_port);

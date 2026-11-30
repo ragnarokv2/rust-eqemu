@@ -32,7 +32,7 @@ fn zone_row(id: u32, name: &str) -> ZoneRow {
 pub async fn start_world(ls_port: u16) -> (u16, tokio::task::JoinHandle<World>) {
     let cfg = Config::parse(&format!(
         r#"{{"server":{{"world":{{"shortname":"tst","longname":"Test World","key":"{KEY}",
-        "address":"10.0.0.1","localaddress":"127.0.0.1",
+        "address":"10.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
         "loginserver1":{{"host":"127.0.0.1","port":"{ls_port}","account":"acct","password":"pw"}}}},
         "zones":{{"ports":{{"low":"7000","high":"7002"}}}}}}}}"#
     ))

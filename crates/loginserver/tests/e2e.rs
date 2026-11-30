@@ -181,7 +181,7 @@ fn start() -> (Server, mpsc::Receiver<String>) {
         "worldservers": {"unregistered_allowed": true, "show_player_count": true},
         "web_api": {"enabled": true, "port": WEB},
         "security": {"mode": 14, "allow_token_login": true},
-        "general": {"listen_port": TCP},
+        "general": {"listen_port": TCP, "bind_address": "127.0.0.1"},
         "client_configuration": {"titanium_port": TIT, "sod_port": SOD, "larion_port": LAR, "display_expansions": true, "max_expansions_mask": 524287}
     });
     std::fs::write(dir.join("login.json"), cfg.to_string()).unwrap();

@@ -40,6 +40,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+Tests bind and connect to 127.0.0.1 only (a test that binds 0.0.0.0 triggers a Windows Firewall prompt
+for every rebuilt binary). A test that spawns a server binary sets its config's `bind_address` to
+`127.0.0.1` (loginserver: `general.bind_address`; live servers default to all interfaces, as in C++).
+
 If you have an EQEmu server, also run the tests with `EQEMU_SERVER_DIR` set, and live-test your port
 in place of the C++ program (see the README). Say in the pull request what you tested live.
 

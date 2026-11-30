@@ -827,6 +827,8 @@ async fn main() {
     );
 
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel::<Ev>();
+    // all interfaces like C++; tests set general.bind_address to 127.0.0.1 to avoid firewall prompts
+    let bind_addr = cfg.str("general", "bind_address", "0.0.0.0");
     let mut ports = vec![];
     let specs = [
         (
@@ -851,7 +853,7 @@ async fn main() {
             elog!("cannot load opcodes {dir}/{file}");
             std::process::exit(1);
         };
-        let sock = match UdpSocket::bind(("0.0.0.0", *port as u16)).await {
+        let sock = match UdpSocket::bind((bind_addr.as_str(), *port as u16)).await {
             Ok(s) => Arc::new(s),
             Err(e) => {
                 elog!("cannot bind UDP {port}: {e}");
@@ -876,7 +878,7 @@ async fn main() {
     }
 
     let listen_port = cfg.int("general", "listen_port", 5998);
-    let listener = match TcpListener::bind(("0.0.0.0", listen_port as u16)).await {
+    let listener = match TcpListener::bind((bind_addr.as_str(), listen_port as u16)).await {
         Ok(l) => l,
         Err(e) => {
             elog!("cannot bind TCP {listen_port}: {e}");
@@ -920,7 +922,7 @@ async fn main() {
             sod_port: cfg.int("client_configuration", "sod_port", 5999) as u16,
             server_list: sl_tx,
         });
-        match tokio::net::TcpListener::bind(("0.0.0.0", web_port)).await {
+        match tokio::net::TcpListener::bind((bind_addr.as_str(), web_port)).await {
             Ok(l) => {
                 tokio::spawn(async move {
                     let _ = axum::serve(l, web::router(api)).await;

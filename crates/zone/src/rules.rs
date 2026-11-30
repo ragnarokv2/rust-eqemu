@@ -102,6 +102,11 @@ impl Rules {
         }
     }
 
+    /// The rules the formulas read.
+    pub fn formula_rules(&self) -> &eq_formulas::Rules {
+        &self.formula
+    }
+
     /// The formulas the zone computes stats, experience, combat and spell numbers with.
     pub fn f(&self) -> &eq_formulas::DynFormulas {
         &*self.formulas.0

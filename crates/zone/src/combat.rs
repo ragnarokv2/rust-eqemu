@@ -285,7 +285,7 @@ pub(crate) fn mob_base(m: &crate::mob::MobState) -> Mob {
     }
 }
 
-pub(crate) fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
+pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     let pp = &c.pp;
     let mut m = Mob {
         is_client: true,

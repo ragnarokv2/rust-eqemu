@@ -407,7 +407,7 @@ pub fn fill_item(e: &Items, r: &LoadRules) -> ItemData {
     it.FactionAmt4 = e.factionamt4;
     it.FactionMod4 = e.factionmod4;
 
-    it.AugDistiller = e.augdistiller as u32;
+    it.AugDistiller = e.augdistiller;
     let types = [
         e.augslot1type,
         e.augslot2type,
@@ -500,7 +500,7 @@ pub fn fill_item(e: &Items, r: &LoadRules) -> ItemData {
     };
     s(&mut it.CharmFile, &e.charmfile);
     s(&mut it.Filename, &e.filename);
-    it.ScriptFileID = e.scriptfileid as i32 as u32;
+    it.ScriptFileID = e.scriptfileid as u32;
 
     hooks().on_item_loaded(e, &mut it);
     if it.ID != e.id as u32 {

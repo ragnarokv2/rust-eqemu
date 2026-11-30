@@ -25,6 +25,8 @@ pub struct CastingState {
     active: Option<Cast>,
     recovery: Option<Timer>,
     recast: HashMap<u16, Timer>,
+    /// the pulsing song a bard is singing (bard.rs)
+    pub(crate) song: Option<crate::bard::Song>,
 }
 
 struct Cast {
@@ -49,6 +51,9 @@ impl CastingState {
     }
 
     pub(crate) fn detach_target(&mut self, id: u16) {
+        if self.song.as_ref().is_some_and(|s| s.target == id) {
+            self.song = None;
+        }
         if let Some(cast) = &mut self.active
             && cast.target == Some(id)
         {
@@ -193,7 +198,7 @@ impl Server {
             || (slot >= 8 && self.rules.b("Spells:RequireMnemonicRetention"))
             || level.is_none_or(|level| level == 255 || mob.level < level)
             || f.endurance_cost != 0
-            || Vanilla.is_bard_instrument_skill(f.skill)
+            || (Vanilla.is_bard_instrument_skill(f.skill) && mob.class != crate::bard::BARD)
             || (f.detrimental && !self.zone.as_ref().is_some_and(|z| z.can_combat))
         {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
@@ -218,7 +223,12 @@ impl Server {
         if !passes_fizzle(&mob, &entry, &self.rules, &mut rng) {
             let c = self.entity.clients.get_mut(&id).unwrap();
             c.vitals.mana = (c.vitals.mana - i64::from(f.mana.max(0) / 4)).max(0);
-            self.send_cast_interrupt(id, spell_id, slot, FIZZLE);
+            let msg = if crate::bard::is_bard_song(&entry) {
+                crate::bard::MISS_NOTE
+            } else {
+                FIZZLE
+            };
+            self.send_cast_interrupt(id, spell_id, slot, msg);
             return;
         }
         let duration = Vanilla
@@ -236,6 +246,7 @@ impl Server {
             OP_BeginCast,
             pod::bytes(&begin),
         );
+        self.start_song(id, &entry, slot, target);
         let cast = Cast {
             spell: entry,
             target: Some(target),
@@ -300,6 +311,7 @@ impl Server {
         let interrupted = c.combat.stun.active()
             || c.vitals.mana < i64::from(cast.mana)
             || (!entry.uninterruptible
+                && c.class_ != crate::bard::BARD
                 && interrupt_chance(cast.origin, c.position, c.pp.skills[18], cast.attacks)
                     .is_some_and(|chance| {
                         self.zone.as_mut().unwrap().spawns.random.real(0.0, 100.0)
@@ -391,6 +403,10 @@ impl Server {
     }
 
     fn send_cast_interrupt(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
+        // an interrupted cast ends the song it started (ZeroBardPulseVars)
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.casting.song = None;
+        }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };

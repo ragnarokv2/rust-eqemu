@@ -1433,6 +1433,17 @@ wide). Clients and their pets are one side, other NPCs the other: detrimental sp
 `finish_client_spell` and the NPC cast use it. Not ported: raid groups, TGB, Project Illusion, body-type checks of the undead/summoned/plant/
 dragon/giant types, faction checks for NPC-against-NPC areas, aura/trap exclusions, `CalcSpellPowerDistanceMod`.
 
+### Zone spells, slice 2c: bard songs (`crates/zone`: bard.rs) - upstream 1d9cb5c, unit-tested
+A bard can sing songs (instrument and singing skill spells) from a gem: no concentration loss or movement interrupt, "you miss a note" (string
+180) instead of the fizzle, `IsPulsingBardSong` songs (no mana cost, no recast, not 0xFFFF duration, no summon) pulse every 6 s through
+`land_spell` on the target they were started on, a new song ends the pulse of the one before it (twisting; the earlier buff fades by itself),
+and a vanished target (scrubbed in `clear_combat_target`), an interrupt, or a failed pulse ends it ("Your song ends abruptly.").
+`Mob::GetInstrumentMod` for the worn instruments: item `BardType`/`BardValue` (singing, brass, stringed, percussion, wind or all) per
+`ItemBonuses::bard`, needing the skill except for singing, capped by the spell's `songcap` (`Character:UseSpellFileSongCap`) or
+`Character:BaseInstrumentSoftCap`; it scales effect values, the buff's `instrument_mod` and the action packet. Not ported: spell and AA
+instrument mods (SPA 179, 260, 118 Amplification, 261 song cap, 413 base effects focus), song skill ups, the divine aura/fear/charm cases of a
+pulse, bard songs cast from items.
+
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
 (the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`

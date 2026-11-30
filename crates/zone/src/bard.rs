@@ -1,0 +1,342 @@
+//! Bard songs (zone/spells.cpp: CastSpell's bard branch, ApplyBardPulse, ZeroBardPulseVars, InterruptSpell's song
+//! parts; client_process.cpp's bardsong_timer; client_mods.cpp: Mob::GetInstrumentMod).
+//!
+//! A bard sings from a spell gem like any spell, but can move while singing, never loses concentration, and a
+//! pulsing song (`IsPulsingBardSong`) is cast again every 6 seconds until another song replaces it, the
+//! target is gone, or the bard is interrupted (twisting: casting the next song ends the pulse of the last, whose
+//! buff stays until it fades). The instrument modifier of the worn instrument (or the bard focus items) scales
+//! the effect values (`Action_Struct::instrument_mod`, the buff's `instrument_mod`).
+//!
+//! Not ported: spell and AA instrument bonuses (SPA 179, 260, 118 Amplification, 261, 413 focus; only the
+//! item `BardType`/`BardValue` mods), song skill increases, divine aura and fear checks of a pulse, charm
+//! songs that keep a charm, and song resists of instruments.
+
+use std::sync::Arc;
+
+use eq_formulas::{Formulas, Vanilla};
+
+use crate::Server;
+use crate::spell_data::SpellData;
+use crate::timer::Timer;
+
+/// Class::Bard
+pub const BARD: u8 = 8;
+/// SONG_ENDS_ABRUPTLY
+const SONG_ENDS_ABRUPTLY: u32 = 12686;
+/// MISS_NOTE
+pub const MISS_NOTE: u32 = 180;
+
+/// The pulsing song of a bard (bardsong, bardsong_slot, bardsong_target_id, bardsong_timer)
+pub struct Song {
+    pub spell: Arc<SpellData>,
+    pub slot: u32,
+    pub target: u16,
+    pub timer: Timer,
+}
+
+/// IsBardSong: a spell a bard has (class 8 level below 255) that is not a discipline
+pub fn is_bard_song(s: &SpellData) -> bool {
+    s.formula.classes[usize::from(BARD) - 1] < 255 && !Vanilla.is_discipline(s.id, &s.formula)
+}
+
+/// IsPulsingBardSong
+pub fn is_pulsing_song(s: &SpellData) -> bool {
+    let f = &s.formula;
+    is_bard_song(s)
+        && !(f.buff_duration == 0xFFFF
+            || f.recast_time > 0
+            || f.mana > 0
+            || f.effect_id.iter().any(|&e| e == 106 || e == 108))
+}
+
+impl Server {
+    /// Mob::GetInstrumentMod (items only): tenths, 10 = no bonus.
+    pub(crate) fn instrument_mod(&self, caster: u16, s: &SpellData) -> u32 {
+        let Some(c) = self.entity.clients.get(&caster) else {
+            return 10;
+        };
+        if c.class_ != BARD || Vanilla.is_discipline(s.id, &s.formula) {
+            return 10;
+        }
+        let rules = &self.rules;
+        let cap = if rules.b("Character:UseSpellFileSongCap") {
+            let c = s.song_cap / 10;
+            if c != 0 { c + 10 } else { 0 }
+        } else {
+            rules.i("Character:BaseInstrumentSoftCap")
+        };
+        // 0 singing, 1 brass, 2 stringed, 3 percussion, 4 wind (the order of ItemBonuses::bard)
+        let (index, needs_skill) = match s.formula.skill {
+            // EQ::skills: Brass 12, Singing 41, Stringed 49, Wind 54, Percussion 70
+            12 => (1, true),
+            41 => (0, false),
+            49 => (2, true),
+            54 => (4, true),
+            70 => (3, true),
+            _ => return 10,
+        };
+        let skills = c.pp.skills;
+        let skill = skills.get(s.formula.skill as usize).copied().unwrap_or(0);
+        let item = crate::bonuses::ItemBonuses::calc(c, rules).bard[index];
+        let mut m = if item == 0 || (needs_skill && skill == 0) {
+            10
+        } else {
+            item
+        };
+        if m < 10 {
+            m = 10;
+        }
+        if cap != 0 && m > cap.max(10) {
+            m = cap.max(10);
+        }
+        m as u32
+    }
+
+    /// CastSpell's bard branch: remember a pulsing song, ending the one before it.
+    pub(crate) fn start_song(&mut self, id: u16, spell: &Arc<SpellData>, slot: u32, target: u16) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if c.class_ != BARD || !is_bard_song(spell) {
+            return;
+        }
+        // a new song kills the old one (the client is not told)
+        c.casting.song = None;
+        if is_pulsing_song(spell) {
+            c.casting.song = Some(Song {
+                spell: spell.clone(),
+                slot,
+                target,
+                timer: Timer::new(6000),
+            });
+        }
+    }
+
+    /// The pulses: every 6 s the song is cast again on its target. A song whose target left, or that fails to
+    /// land, ends ("Your song ends abruptly.").
+    pub(crate) async fn process_bard_songs(&mut self) {
+        let ids: Vec<u16> = self
+            .entity
+            .clients
+            .iter()
+            .filter(|(_, c)| c.casting.song.is_some())
+            .map(|(&id, _)| id)
+            .collect();
+        for id in ids {
+            let due = self
+                .entity
+                .clients
+                .get_mut(&id)
+                .and_then(|c| c.casting.song.as_mut())
+                .is_some_and(|s| s.timer.check());
+            if !due {
+                continue;
+            }
+            let (spell, target) = {
+                let s = self.entity.clients[&id].casting.song.as_ref().unwrap();
+                (s.spell.clone(), s.target)
+            };
+            let alive = self.spell_mob(id).is_some() && self.spell_mob(target).is_some();
+            let mob = self.spell_mob(id);
+            match (alive, mob) {
+                (true, Some(mob)) => {
+                    for t in self.spell_target_list(id, target, &spell) {
+                        self.land_spell(id, t, &mob, &spell).await;
+                    }
+                }
+                _ => self.end_song(id, true),
+            }
+        }
+    }
+
+    /// ZeroBardPulseVars (and the interrupt message when `abrupt`).
+    pub(crate) fn end_song(&mut self, id: u16, abrupt: bool) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let Some(song) = c.casting.song.take() else {
+            return;
+        };
+        if abrupt {
+            let mut p = u32::from(id).to_le_bytes().to_vec();
+            p.extend(SONG_ENDS_ABRUPTLY.to_le_bytes());
+            c.queue(eq_rof2::ops::OP_InterruptCast, p);
+            let _ = song;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eq_db_repos::tables::spells_new::SpellsNew;
+
+    fn song(id: u16, skill: i32) -> SpellData {
+        let mut s = SpellData::from_row(SpellsNew::default(), id);
+        s.formula.classes = [255; 16];
+        s.formula.classes[7] = 10;
+        s.formula.skill = skill;
+        s.formula.buff_duration = 3;
+        s
+    }
+
+    #[test]
+    fn songs_pulse_unless_they_cost_mana_or_recast_or_summon() {
+        let mut s = song(1, 41);
+        assert!(is_bard_song(&s) && is_pulsing_song(&s));
+        s.formula.mana = 10;
+        assert!(!is_pulsing_song(&s));
+        s.formula.mana = 0;
+        s.formula.recast_time = 1000;
+        assert!(!is_pulsing_song(&s));
+        s.formula.recast_time = 0;
+        s.formula.buff_duration = 0xFFFF;
+        assert!(!is_pulsing_song(&s));
+        // a spell no bard has is no song
+        let mut other = song(2, 41);
+        other.formula.classes[7] = 255;
+        assert!(!is_bard_song(&other));
+    }
+
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::item_instance::{ItemInstance, Serials};
+    use eq_formulas::spells::se;
+
+    fn bard_fixture() -> (Server, u16) {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.class_ = BARD;
+        c.level = 30;
+        c.pp.race = 1;
+        c.race = 1;
+        c.vitals.max_hp = 100;
+        c.set_combat_hp(50);
+        let id = s.entity.add_client(c);
+        (s, id)
+    }
+
+    fn heal_song(id: u16, hp: i32) -> SpellData {
+        let mut s = song(id, 41);
+        s.formula.effect_id = [254; 12];
+        s.formula.effect_id[0] = se::CURRENT_HP;
+        s.formula.formula[0] = 100;
+        s.formula.base_value[0] = hp;
+        s.formula.target_type = 6;
+        s.formula.buff_duration_formula = 0;
+        s.formula.buff_duration = 0;
+        s.range = 100.0;
+        s
+    }
+
+    #[tokio::test]
+    async fn a_song_pulses_every_six_seconds_until_another_song_replaces_it() {
+        let (mut s, id) = bard_fixture();
+        let a = Arc::new(heal_song(801, 10));
+        let b = Arc::new(heal_song(802, 1));
+        s.start_song(id, &a, 0, id);
+        assert_eq!(
+            s.entity.clients[&id]
+                .casting
+                .song
+                .as_ref()
+                .unwrap()
+                .spell
+                .id,
+            801
+        );
+        s.process_bard_songs().await;
+        assert_eq!(
+            s.entity.clients[&id].combat_hp(),
+            50,
+            "not before six seconds"
+        );
+        crate::timer::set_for_test(16_001);
+        s.process_bard_songs().await;
+        assert_eq!(s.entity.clients[&id].combat_hp(), 60);
+        crate::timer::set_for_test(22_002);
+        s.process_bard_songs().await;
+        assert_eq!(s.entity.clients[&id].combat_hp(), 70);
+        // twisting: the next song ends this one's pulse
+        s.start_song(id, &b, 1, id);
+        assert_eq!(
+            s.entity.clients[&id]
+                .casting
+                .song
+                .as_ref()
+                .unwrap()
+                .spell
+                .id,
+            802
+        );
+        crate::timer::set_for_test(28_003);
+        s.process_bard_songs().await;
+        assert_eq!(s.entity.clients[&id].combat_hp(), 71);
+        // a spell that is not a song starts nothing
+        let mut plain = heal_song(803, 1);
+        plain.formula.classes = [255; 16];
+        s.end_song(id, false);
+        s.start_song(id, &Arc::new(plain), 2, id);
+        assert!(s.entity.clients[&id].casting.song.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_song_ends_abruptly_when_its_target_is_gone() {
+        let (mut s, id) = bard_fixture();
+        let mut other = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        other.client_state = ClientState::Connected;
+        other.conn_state = ConnState::ClientConnectFinished;
+        let other = s.entity.add_client(other);
+        let a = Arc::new(heal_song(801, 10));
+        s.start_song(id, &a, 0, other);
+        s.remove_entity(other, Some(1));
+        assert!(
+            s.entity.clients[&id].casting.song.is_none(),
+            "scrubbed with its target"
+        );
+        crate::timer::set_for_test(16_001);
+        s.process_bard_songs().await;
+        assert_eq!(s.entity.clients[&id].combat_hp(), 50);
+    }
+
+    #[test]
+    fn instruments_raise_the_song_mod_up_to_the_cap() {
+        let (mut s, id) = bard_fixture();
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 7001;
+        d.Slots = 0x7f_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        d.BardType = 26; // percussion
+        d.BardValue = 30;
+        let inst = ItemInstance::new(Arc::new(d), 0, &mut Serials::default());
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.items.inv.put_item(14, inst);
+        let mut skills = c.pp.skills;
+        skills[70] = 100;
+        c.pp.skills = skills;
+        let mut drum = song(810, 70);
+        drum.song_cap = 100; // cap 20
+        assert_eq!(s.instrument_mod(id, &drum), 20);
+        drum.song_cap = 0; // no cap from the spell file
+        assert_eq!(s.instrument_mod(id, &drum), 30);
+        // singing does not need the skill, a song of another instrument gets nothing
+        let singing = song(811, 41);
+        assert_eq!(s.instrument_mod(id, &singing), 10);
+        // without the skill the instrument gives nothing
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        let mut skills = c.pp.skills;
+        skills[70] = 0;
+        c.pp.skills = skills;
+        assert_eq!(s.instrument_mod(id, &drum), 10);
+    }
+}

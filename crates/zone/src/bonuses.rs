@@ -25,6 +25,8 @@ pub struct ItemBonuses {
     pub stat: [i32; 7],
     pub heroic: [i32; 7],
     pub stat_cap_mod: [i32; 7],
+    /// singing, brass, stringed, percussion and wind instrument mods (item BardType / BardValue, tenths)
+    pub bard: [i32; 5],
     /// MR FR CR PR DR Corrup
     pub resist: [i32; 6],
     pub hp_regen: i32,
@@ -178,6 +180,21 @@ fn add_item(
         item.Attack,
         ru("Character:ItemATKCap") + cx.atk_cap_extra,
     );
+    // BardType: the instrument (or all instruments) the item improves
+    let bard_types: &[usize] = match item.BardType {
+        51 => &[0, 1, 2, 3, 4],
+        50 => &[0],
+        25 => &[1],
+        24 => &[2],
+        26 => &[3],
+        23 => &[4],
+        _ => &[],
+    };
+    for &i in bard_types {
+        if item.BardValue > b.bard[i] {
+            b.bard[i] = item.BardValue;
+        }
+    }
     b.damage_shield = capped(
         b.damage_shield,
         item.DamageShield,

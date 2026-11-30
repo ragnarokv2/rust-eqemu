@@ -10,6 +10,7 @@
 pub mod aa;
 #[cfg(test)]
 mod aa_tests;
+pub mod bard;
 pub mod bonuses;
 pub mod buffs;
 pub mod chat;
@@ -393,6 +394,7 @@ impl Server {
             self.update_frame_time();
             self.check_spawn_queue();
             self.process_client_spells().await;
+            self.process_bard_songs().await;
             self.process_npc_spells().await;
             self.process_clients().await;
             self.npc_process_all().await;

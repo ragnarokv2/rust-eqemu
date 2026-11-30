@@ -126,6 +126,7 @@ impl Server {
             return;
         };
         let s = &entry.formula;
+        let imod = self.instrument_mod(caster, entry);
         if s.detrimental && self.entity.clients.get(&target).is_some_and(|c| c.gminvul) {
             return;
         }
@@ -182,7 +183,7 @@ impl Server {
                     caster_name: name,
                     ticsremaining: duration,
                     persistent: u8::from(entry.persist_death),
-                    instrument_mod: 10,
+                    instrument_mod: imod as _,
                     caston_x: x as i32,
                     caston_y: y as i32,
                     caston_z: z as i32,
@@ -201,7 +202,7 @@ impl Server {
             action.target = target;
             action.source = caster;
             action.level = u16::from(m.level);
-            action.instrument_mod = 10;
+            action.instrument_mod = imod as _;
             action.hit_heading = from.pos[3];
             action.r#type = 0xe7;
             action.spell = entry.id;
@@ -241,7 +242,7 @@ impl Server {
                 i as i32,
                 EffectArgs {
                     caster_level: i32::from(m.level),
-                    instrument_mod: 10,
+                    instrument_mod: imod,
                     caster: Some(m),
                     buff_caster: None,
                     ticsremaining: 0,

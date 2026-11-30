@@ -39,6 +39,8 @@ pub struct SpellData {
     /// ConeStartAngle / ConeStopAngle (degrees, relative to the caster's heading)
     pub cone_start: i32,
     pub cone_stop: i32,
+    /// songcap: the bard song modifier cap of the spell file (tenths of percent over 100)
+    pub song_cap: i32,
     /// `teleport_zone`: the pets-table type of a pet spell
     pub teleport_zone: String,
 }
@@ -75,6 +77,7 @@ impl SpellData {
             pcnpc_only: r.pcnpc_only_flag,
             cone_start: r.ConeStartAngle,
             cone_stop: r.ConeStopAngle,
+            song_cap: r.songcap,
             teleport_zone: r.teleport_zone.clone(),
             formula: Spell {
                 valid: true,

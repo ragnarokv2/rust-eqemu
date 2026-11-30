@@ -137,9 +137,8 @@ the writes:
   the C++, not against client captures.
 - **The world's servertalk handshake.** The handshake bytes come from reading
   `ServertalkClient::SendHandshake`.
-- **World ID 0 on first registration.** If `nmsdev` were not already in `login_world_servers`, the
-  first registration inserts it but keeps ID 0 for that session, as the C++ does. Your DB already
-  has it, as ID 2.
+- **World ID 0 on first registration.** If the world's short name is not in `login_world_servers`
+  yet, the first registration inserts it but keeps ID 0 for that session, as the C++ does.
 
 ## Tests
 

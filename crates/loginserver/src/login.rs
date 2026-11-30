@@ -400,7 +400,7 @@ mod tests {
             ip: "127.0.0.1".into(),
             list_type: 3,
             id: 2,
-            long_name: "NMS".into(),
+            long_name: "Dev".into(),
             status: -2,
             zones: 0,
             players: 5,
@@ -409,7 +409,7 @@ mod tests {
         let mut want = vec![4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 101, 0, 0, 0, 0, 1, 0, 0, 0];
         want.extend(b"127.0.0.1\0");
         want.extend([1, 0, 0, 0, 2, 0, 0, 0]);
-        want.extend(b"NMS\0us\0en\0");
+        want.extend(b"Dev\0us\0en\0");
         want.extend([1, 0, 0, 0, 5, 0, 0, 0]);
         assert_eq!(b, want);
     }

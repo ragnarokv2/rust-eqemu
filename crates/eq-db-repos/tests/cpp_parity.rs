@@ -1,46 +1,26 @@
-//! Every generated table against its checked-in C++ base repository
-//! (NMS-Release common/repositories/base/base_<table>_repository.h): primary key, Columns(),
+//! Every generated table against its C++ base repository (upstream EQEmu 1d9cb5c
+//! common/repositories/base/base_<table>_repository.h): primary key, Columns(),
 //! SelectColumns(), struct types, NewEntity defaults, the row-read rule of every column, the
-//! insert value form of every column, and which columns UpdateOne sets.
+//! insert value form of every column, and which columns UpdateOne sets. Also: every header has
+//! a generated table.
 
 use eq_db_repos::{Entity, Repo, Ty};
 use mysql_async::Value;
 
-/// The C++ tree the server is built from (EQEMU_CPP_DIR); the test skips when it is absent.
-fn base() -> String {
-    let d = std::env::var("EQEMU_CPP_DIR")
-        .unwrap_or_else(|_| r"C:\eqdev\NMS-Release\Release-NMS-Server".into());
-    format!("{d}/common/repositories/base")
+/// The upstream EQEmu tree the tables were generated from (EQEMU_CPP_DIR); the test skips
+/// without it.
+fn base() -> Option<String> {
+    let d = std::env::var("EQEMU_CPP_DIR").ok()?;
+    Some(format!("{d}/common/repositories/base"))
 }
-
-/// Live schema differs from the checked-in header (NMS migrations not regenerated); the Rust
-/// follows the live schema.
-const DRIFT: &[&str] = &[
-    "account",
-    "character_data",
-    "character_pet_name",
-    "player_event_npc_handin_entries",
-    "sharedbank",
-    "spell_buckets",
-];
-
-/// Columns whose live type/default differs from the header (the header predates an NMS/PEQ schema change).
-const COLUMN_DRIFT: &[&str] = &[
-    "adventure_template.graveyard_radius",
-    "character_exp_modifiers.aa_modifier",
-    "character_exp_modifiers.exp_modifier",
-    "doors.close_timer_ms",
-    "items.augdistiller",
-    "items.scrollunk1",
-    "items.scriptfileid",
-    "items.powersourcecapacity",
-    "npc_types.d_melee_texture1",
-    "npc_types.d_melee_texture2",
-    "npc_types.walkspeed",
-];
 
 /// Pre-template, hand-written header (plain `int` fields, no generated method bodies).
 const LEGACY: &[&str] = &["tool_game_objects"];
+
+/// Columns whose upstream header does not compile, so there is no C++ behaviour to match:
+/// `graveyard_radius` is a `std::string` written with `std::to_string`; eqdb-gen makes it the
+/// `float unsigned` the column is (HEADER_FIXES).
+const UNCOMPILABLE: &[&str] = &["adventure_template.graveyard_radius"];
 
 /// MariaDB reserved words the C++ leaves unquoted (its SQL for these tables fails); Rust backticks them.
 const EXTRA_QUOTED: &[&str] = &["`from`", "`to`", "`mod`"];
@@ -79,18 +59,41 @@ fn assigns(block: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-fn check<T: Entity>(errs: &mut Vec<String>) {
-    let t = T::TABLE;
-    let Ok(h) = std::fs::read_to_string(format!("{}/base_{t}_repository.h", base())) else {
+/// What `check_table` compares, taken from one entity type (the check itself is not generic, so
+/// the 249 tables do not instantiate it 249 times).
+struct Table {
+    name: &'static str,
+    pk: &'static str,
+    cols: &'static [eq_db_repos::Col],
+    columns: Vec<&'static str>,
+    select: Vec<String>,
+    defaults: Vec<Value>,
+}
+
+fn check<T: Entity>(base: &str, errs: &mut Vec<String>) {
+    let r = Repo::<T>::new();
+    let t = Table {
+        name: T::TABLE,
+        pk: T::PRIMARY_KEY,
+        cols: T::COLUMNS,
+        columns: r.columns(),
+        select: r.select_columns(),
+        defaults: T::default().values(),
+    };
+    check_table(base, &t, errs);
+}
+
+fn check_table(base: &str, tb: &Table, errs: &mut Vec<String>) {
+    let t = tb.name;
+    let Ok(h) = std::fs::read_to_string(format!("{base}/base_{t}_repository.h")) else {
         errs.push(format!("{t}: no header"));
         return;
     };
     let h = h.replace("\r\n", "\n");
-    if DRIFT.contains(&t) || LEGACY.contains(&t) {
+    if LEGACY.contains(&t) {
         return;
     }
     let mut e = |m: String| errs.push(format!("{t}: {m}"));
-    let r = Repo::<T>::new();
     let unq = |c: &str| {
         if EXTRA_QUOTED.contains(&c) {
             c.trim_matches('`').to_string()
@@ -100,15 +103,15 @@ fn check<T: Entity>(errs: &mut Vec<String>) {
     };
 
     let pk = between(&h, "PrimaryKey()\n\t{\n\t\treturn std::string(\"", "\"");
-    if pk != T::PRIMARY_KEY {
-        e(format!("pk {pk} vs {}", T::PRIMARY_KEY));
+    if pk != tb.pk {
+        e(format!("pk {pk} vs {}", tb.pk));
     }
-    let cols: Vec<String> = r.columns().iter().map(|c| unq(c)).collect();
+    let cols: Vec<String> = tb.columns.iter().map(|c| unq(c)).collect();
     if quoted(between(&h, "Columns()\n\t{\n\t\treturn {", "};")) != cols {
         e("Columns()".into());
     }
-    let sel: Vec<String> = r
-        .select_columns()
+    let sel: Vec<String> = tb
+        .select
         .iter()
         .map(|c| {
             EXTRA_QUOTED
@@ -143,11 +146,22 @@ fn check<T: Entity>(errs: &mut Vec<String>) {
                 .ok()
         })
         .collect();
-    let dv = T::default().values();
+    let dv = &tb.defaults;
+    // the generated from_row lines, one per column, for the reads hand-edited headers do
+    let src = std::fs::read_to_string(format!("{}/src/tables/{t}.rs", env!("CARGO_MANIFEST_DIR")))
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
+    let rust_reads: Vec<&str> = between(
+        &src,
+        "fn from_row(r: &Cells) -> Self {\n        Self {\n",
+        "        }",
+    )
+    .lines()
+    .collect();
 
-    for (i, c) in T::COLUMNS.iter().enumerate() {
+    for (i, c) in tb.cols.iter().enumerate() {
         let n = unq(c.name);
-        if COLUMN_DRIFT.contains(&format!("{t}.{n}").as_str()) {
+        if UNCOMPILABLE.contains(&format!("{t}.{n}").as_str()) {
             continue;
         }
         let cty = types.get(i).copied().unwrap_or("?");
@@ -220,7 +234,14 @@ fn check<T: Entity>(errs: &mut Vec<String>) {
                 Ty::Str | Ty::Blob => format!("{ix} ? {ix} :"),
                 Ty::UF64 => unreachable!(),
             };
-            if !rd.contains(&rule) || !rd.contains(&ix) {
+            let rust = rust_reads.get(i).copied().unwrap_or("");
+            // hand-edited headers: a column FindOne does not read stays zero; an unsigned column
+            // read with atoi; strtof without the NULL check (the C++ dereferences NULL, the Rust
+            // reads 0)
+            let unread = rd.is_empty() && !rust.contains("r.");
+            let atoi = rd.contains(&format!("(atoi({ix}))")) && rust.contains("cparse::atoi(");
+            let no_null_check = c.ty == Ty::F32 && rd == format!("strtof({ix}, nullptr)");
+            if !(unread || atoi || no_null_check || rd.contains(&rule) && rd.contains(&ix)) {
                 e(format!("{n}: read `{rd}` lacks `{rule}`"));
             }
         }
@@ -237,8 +258,8 @@ fn check<T: Entity>(errs: &mut Vec<String>) {
             e(format!("{n}: insert `{iv}` is not `{form}`"));
         }
     }
-    let set: Vec<usize> = (0..T::COLUMNS.len())
-        .filter(|&i| !T::COLUMNS[i].auto_increment)
+    let set: Vec<usize> = (0..tb.cols.len())
+        .filter(|&i| !tb.cols[i].auto_increment)
         .collect();
     if update != set {
         e(format!("UpdateOne columns {update:?} vs {set:?}"));
@@ -247,19 +268,29 @@ fn check<T: Entity>(errs: &mut Vec<String>) {
 
 #[test]
 fn every_table_matches_its_cpp_header() {
-    if !std::path::Path::new(&base()).exists() {
-        eprintln!("no NMS-Release tree, skipping");
+    let Some(base) = base() else {
+        eprintln!("EQEMU_CPP_DIR not set (an upstream EQEmu tree), skipping");
         return;
-    }
+    };
     let mut errs = Vec::new();
     let mut n = 0;
     macro_rules! each {
-        ($($t:path),* $(,)?) => { $( n += 1; check::<$t>(&mut errs); )* };
+        ($($t:path),* $(,)?) => { $( n += 1; check::<$t>(&base, &mut errs); )* };
     }
     eq_db_repos::all_tables!(each);
     for e in &errs {
         eprintln!("{e}");
     }
-    eprintln!("{n} tables checked, {} drift tables skipped", DRIFT.len());
+    // launcher has no integer key; the C++ generator skips it too
+    let headers = std::fs::read_dir(&base)
+        .expect("base dir")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|f| f.starts_with("base_") && f != "base_launcher_repository.h")
+        .count();
+    eprintln!("{n} tables checked, {headers} headers");
     assert!(errs.is_empty(), "{} mismatches", errs.len());
+    assert_eq!(
+        n, headers,
+        "a header without a generated table, or the reverse"
+    );
 }

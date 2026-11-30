@@ -16,8 +16,8 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 | Perl quest engine | 30k lines + 4,106 quest files | No good Rust embedding: Perl quests need converting to Lua, or a C bridge. |
 | Lua quest engine | 41k lines + 3,997 quest files | Not started; `mlua` with LuaJIT is the planned route. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
-| Database tables missing from the local schema | 41 C++ headers | Not generated: 26 `bot_*`, 12 `merc_*`, 3 `account_character_set*` (not in `peq`); `launcher` has no integer key (the C++ skips it too). The other 223 are ported (`crates/eq-db-repos`). |
-| Hand-written repository extensions | 71 files, 235 methods | 9 files / 29 methods ported (the tables the ports use); 62 files / about 206 methods remain. |
+| Database tables | 250 upstream headers | All generated (`crates/eq-db-repos`) except `launcher`, which has no integer key (the C++ skips it too). |
+| Hand-written repository extensions | 71 files, 235 methods | 9 files / 27 methods ported (the tables the ports use); 62 files / about 206 methods remain. |
 | EQEmu log system (`logsys_categories`, file logs, log reload) | - | Not ported anywhere: every Rust program logs to stdout. |
 | Discord webhooks + player event formatter | 1,374 lines | Not ported (queryserv, ucs). |
 | `utils/` (map tools, scripts, combat sim) | 28k lines | Not planned. |
@@ -27,6 +27,9 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 ## Ported: limits and differences
 
 ### loginserver (`crates/loginserver`) - live tested 2026-11-29 (RoF2 login to world)
+Ported from upstream EQEmu 1d9cb5c. Its upstream changes since 23.8.1 need nothing here: DES
+through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "local", and
+`show_player_count` is already honoured (the SetShowPlayerCount fix, #4971).
 - Not ported: LSPX / external loginserver (its web route always answers "Credentials invalid!"),
   the command-handler CLI (account management), legacy servertalk worlds, writing default opcode
   files when one is missing (refuses to start instead).
@@ -103,9 +106,15 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 - Extra flag: `--shared-dir=PATH`.
 
 ### database layer (`crates/eq-db-repos`, generator `crates/eqdb-gen`)
-- 223 tables generated from the live schema with the C++ generator's type rules and full method set
+- 249 tables generated from upstream EQEmu 1d9cb5c's `common/repositories/base/base_*_repository.h`
+  (`eqdb-gen --from-headers`), with the C++ generator's type rules and full method set
   (FindOne, GetWhere, InsertOne/Many, UpdateOne, DeleteOne/Where, Count, ReplaceOne/Many, ...).
-  Regenerate from the workspace root: `cargo run -p eqdb-gen`.
+  Regenerate from the workspace root: `cargo run -p eqdb-gen -- --from-headers <EQEmu tree>`.
+  `tests/cpp_parity.rs` checks every table against its header (`EQEMU_CPP_DIR` = that tree), except
+  `tool_game_objects` (hand-written legacy header, skipped by the test).
+- `eqdb-gen` still reads information_schema when given no `--from-headers`; `--extern` writes the
+  modules with `eq_db_repos::` paths, for a crate of extra tables (a fork's) that implements the
+  public `Entity` and uses `Repo<T>`.
 - Differences: methods return `Result`; FindOne/DeleteOne take the key's own type; writes bind values
   (`Stmt::to_cpp_text()` gives the C++ text); InsertMany/ReplaceMany split above 65,535 values;
   reserved-word columns (`from`, `to`, `mod`) are quoted (the C++ SQL for `mail` and
@@ -113,13 +122,24 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 - Kept C++ behavior: the key is the first integer primary-key column (`rule_values` UpdateOne/DeleteOne
   act on the whole ruleset); InsertOne returns 0 for tables without auto-increment; insert id cut to
   32 bits; `decimal` is f32; datetime as UNIX time (NULL = -1).
-- 6 C++ headers are out of date with the live schema (account, character_data, character_pet_name,
-  player_event_npc_handin_entries, sharedbank, spell_buckets): the Rust follows the live schema.
+- The header is the spec. A database at an older schema lacks columns the upstream tables read
+  (before 9326-9328: `character_stats_record.heal_amount`, `character_parcels{,_containers}.evolve_amount`;
+  `spell_buckets` is older still),
+  and repo calls on those tables fail there. `tests/live.rs` tests such tables, and tables the
+  database lacks (bots, mercs), on a scratch table made from the entity's columns.
+- Hand-edited upstream headers, followed as written: `tool_game_objects` (plain `int` fields:
+  `i32`); `bot_heal_rotations` FindOne does not read its 10 float columns (they stay 0);
+  `bot_blocked_buffs` reads its unsigned columns with `atoi`. Fixed vs C++: `merc_stats` reads
+  three floats with `strtof` and no NULL check (a NULL crashes the C++; the Rust reads 0);
+  `adventure_template.graveyard_radius` is a `std::string` written with `std::to_string`, which
+  does not compile, so the Rust uses the column's type (`float unsigned`).
 - Uncertain: charset is latin1 (the C++ client library default, not observed live), set through
   mysql_async `setup` so pooled connections keep it; floats are bound exactly where the C++ writes 6
   decimals; zero bytes and blobs stored exactly (the C++ writes `x00` and does not escape blobs);
   `bit`, `set`, unsigned `double` mappings untested (not in the schema).
 - `bugs` and `login_server_admins` cannot be inserted with default values (the C++ fails the same way).
+- Header-parity exception: `bugs.date` NewEntity is `e.date = 0` (a null `std::string`, undefined in C++); the
+  Rust default is the empty string, and a NULL column reads as an empty string.
 - The existing ports (loginserver, ucs, queryserv, tools) still use their own hand-written SQL; switching
   them to this layer is not done.
 
@@ -709,8 +729,7 @@ the OP_ClientUpdate rate and animation values while walking (pinned to the C++, 
 client); RoF2 OP_ZoneSpawns for many NPCs (one OP_ZoneEntry per spawn via eq-rof2).
 
 ### zone geometry (`crates/eq-map`) - library, used by rust-zone's NPC movement; oracle-tested 2026-11-29
-Ported from NMS-Release `origin/main` (ed00ac1; same logic as upstream EQEmu main, which only
-differs in headers/includes and two log lines):
+Ported from upstream EQEmu 1d9cb5c:
 - `zone/map.cpp` + `raycast_mesh.cpp`: `.map` V1 (raw faces) and V2 (zlib: terrain tiles,
   models, placeables, placeable groups), the AABB raycast tree, FindBestZ, FindClosestZ,
   FindCeiling, FindGround, LineIntersectsZone, LineIntersectsZoneNoZLeaps, CheckLoS,
@@ -726,16 +745,22 @@ differs in headers/includes and two log lines):
   random source), null, `IPathfinder::Load` fallback, and the waypoint pathfinder.
 - `position.cpp`: every helper (distances, boxes, cylinders, headings, IsWithinCircularArc,
   IsWithinSquare, to_string).
-- recastnavigation Detour (zlib licence, the `submodules/recastnavigation` EQEmu builds, 32-bit
+- recastnavigation Detour (zlib licence, 1.6.0, the version upstream's vcpkg baseline pins; 32-bit
   refs): **a Rust port**, not a binding - dtNavMesh (init, addTile with all link building),
   dtNavMeshQuery (findNearestPoly, findPath, findStraightPath, closestPointOnPoly(Boundary),
   getPolyHeight, findRandomPointAroundCircle), dtNodePool/dtNodeQueue, DetourCommon. Node slots
   are reused between queries like the C++, so query order matters as it does there.
+  Upstream used the EQEmu fork of recastnavigation (submodule, 710dabe) until c84df0d moved it to
+  vcpkg 1.6.0. Against the fork, 1.6.0 rounds off-mesh-edge link bounds (`roundf`; 37 FindPath
+  vectors changed: 32 FindPath + 5 FindRoute across 9 zones), takes the random point's height from closestPointOnPoly, and refuses a tile
+  with more polys than maxPolys with a status. The fork's ref checks in the findPath neighbour
+  loops (1.6.0: `getTileAndPolyByRefUnsafe`) stay, as a crash guard; valid refs behave the same.
 - Not ported: USE_MAP_MMFS (`.mmf` cache, off by default, no files exist); `#path` debug commands
   (ShowPath/ShowNodes/NodeInfo spawn NPCs); Detour raycast, sliced pathfinding, tile removal/state,
   crowd, tile cache, the Recast builder.
 - **Oracle**: `crates/eq-map/oracle/` (`oracle.cpp`, shim headers, `build.sh`) compiles the public
-  sources above with MSVC x64 (`/O2 /fp:precise`, the EQEmu GLM defines) plus Detour and zlib-ng,
+  upstream sources above with MSVC x64 (`/O2 /fp:precise`, the EQEmu GLM defines) plus Detour 1.6.0
+  and zlib 1.3.1 (the vcpkg versions; `build.sh` names the checkouts),
   loads 33 zones from the local `maps/` folder and writes the vectors in `tests/vectors/`
   (gzip, 5 MB, reproducible byte for byte). Zones: V1 `warrens2`, `sky`, `frogequip`, `vequip`,
   `firiona_lit` (empty); cities `qeynos2 halas akanon cabeast felwithea poknowledge`; outdoor
@@ -751,10 +776,12 @@ differs in headers/includes and two log lines):
   nodes). This relies on the same `cosf`/`sinf`/`atan2f` as the MSVC build (Rust calls the same
   UCRT functions on Windows); on another libm, V2 placeable rotation and water box matrices could
   differ in the last bit. Not checked: the oracle runs on Windows only.
-- Kept C++ behaviour: FindBestZ changes the caller's `start.z`; FindClosestZ etc. return the
+- Kept C++ behaviour: a navmesh tile Detour 1.6.0 refuses (more polys than the ref's poly bits hold, bad magic,
+  occupied slot) is skipped by the loader, leaving a partial mesh; the Rust returns the same status and logs
+  the dropped tile to stderr. FindBestZ changes the caller's `start.z`; FindClosestZ etc. return the
   C++ values on misses; LineIntersectsZoneNoZLeaps re-tests the whole line (done once here, same
   answer); FindRoute never clears `stuck`; FindPath passes AREA|ALL crossings (AREA wins);
-  findRandomPointAroundCircle tests the wrong status after getPolyHeight; the waypoint route reads
+  the waypoint route reads
   the teleport flag from `p[v + 1]`; IsWithinCircularArc's unsigned negation and 32-bit overflow;
   map V2 terrain dedup treats -0 and +0 as one key (std::map).
 - Fixed vs C++ (crashes, hangs, out-of-bounds reads on corrupt input or extreme queries):
@@ -780,6 +807,9 @@ differs in headers/includes and two log lines):
 - Not tested live: rust-zone uses it for NPC movement (FindBestZ, water, navmesh paths), which is not live-tested.
 
 ### shared crates
+Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
+(the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`
+from `common/net/servertalk_*` and `common/servertalk.h` (framing unchanged upstream).
 - `eq-stream`: `Opts::outgoing_data_rate` (KB/s, default 0 = the previous behaviour; world sets it
   from `Network:ClientDataRate`). XOR and compression encode passes (`Opts::encode_passes`, default none: loginserver,
   ucs and world unchanged; zone uses compression). Inflate is pinned to real zlib streams; deflate is
@@ -849,6 +879,10 @@ stats 392 (each checks 17 outputs); 19,012 cases, plus every Rust rule default c
 (`rule_defaults.txt`). Rules are randomized per block of 50 cases. Floats compare bit-exact: no tolerance anywhere
 (the Rust follows the C++ float/double operation order and conversions, e.g. `float *= 1.05` goes through double,
 float to uint32 converts as MSVC does, through int64). `src/rules.rs` is generated by `oracle/gen_rules.py`.
+
+Pending (WP-FORM): `src/rules.rs` still carries the NMS ruletypes.h defaults and the 11 `Custom:` fields the formula
+bodies read; regenerating it from upstream 1d9cb5c cannot land before the formula bodies and vectors become upstream's.
+The zone/world `rule_defaults.rs` tables also still wait for the vanilla split's rules step.
 
 **Kept C++ quirks**
 - `Client::CheckDoubleAttack`: the Speed of the Knight table is read at `[i][2]`, the next row's rank id (rank 602

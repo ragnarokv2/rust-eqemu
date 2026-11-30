@@ -1,6 +1,10 @@
 //! Live tests against the local peq database. Writes go only to `zz_rusteqdb_*` copies
 //! (CREATE TABLE ... LIKE <real>), dropped after each use even when the check fails; real
 //! tables are only SELECTed. Skips (passes with a note) when the config or database is missing.
+//!
+//! The tables are upstream's. A table the database lacks, or whose real copy lacks an upstream
+//! column (a database at an older schema version), is tested on a scratch table made from the
+//! entity's own columns instead (`create_vanilla`); real tables are never altered.
 
 use std::fmt::Debug;
 use std::future::Future;
@@ -52,6 +56,61 @@ async fn create(c: &mut Conn, t: &str) -> Result<(), mysql_async::Error> {
     c.query_drop(format!("CREATE TABLE {z} LIKE {t}")).await
 }
 
+/// A scratch table with exactly the entity's columns (types from `Ty`), for a table the
+/// database lacks or has at an older schema.
+async fn create_vanilla<T: Entity>(c: &mut Conn) -> Result<(), mysql_async::Error> {
+    use eq_db_repos::Ty;
+    let cols: Vec<String> = T::COLUMNS
+        .iter()
+        .map(|col| {
+            let ty = match col.ty {
+                Ty::I8 => "tinyint",
+                Ty::I16 => "smallint",
+                Ty::I32 => "int",
+                Ty::I64 => "bigint",
+                Ty::U8 => "tinyint unsigned",
+                Ty::U16 => "smallint unsigned",
+                Ty::U32 => "int unsigned",
+                Ty::U64 => "bigint unsigned",
+                Ty::F32 | Ty::UF32 => "float",
+                Ty::F64 | Ty::UF64 => "double",
+                Ty::Time => "datetime NULL",
+                Ty::Str => "text",
+                Ty::Blob => "blob",
+            };
+            let ai = if col.auto_increment {
+                " AUTO_INCREMENT UNIQUE"
+            } else {
+                ""
+            };
+            format!("{} {ty}{ai}", col.name)
+        })
+        .collect();
+    let z = zz(T::TABLE);
+    c.query_drop(format!("DROP TABLE IF EXISTS {z}")).await?;
+    c.query_drop(format!(
+        "CREATE TABLE {z} ({}, PRIMARY KEY ({}))",
+        cols.join(", "),
+        T::PRIMARY_KEY
+    ))
+    .await
+}
+
+/// The entity's columns the real table lacks (all of them when the table is missing).
+async fn missing_columns<T: Entity>(c: &mut Conn) -> Result<Vec<&'static str>, mysql_async::Error> {
+    let have: Vec<String> = c
+        .exec(
+            "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?",
+            (T::TABLE,),
+        )
+        .await?;
+    Ok(T::COLUMNS
+        .iter()
+        .map(|col| col.name.trim_matches('`'))
+        .filter(|n| !have.iter().any(|h| h == n))
+        .collect())
+}
+
 async fn drop_scratch(c: &mut Conn, t: &str) {
     let z = zz(t);
     assert!(z.starts_with(&PREFIX.to_string()));
@@ -86,6 +145,9 @@ where
 enum Outcome {
     /// no real row; NewEntity round-tripped instead (Err = why it could not be)
     Empty(Result<(), String>),
+    /// the real table is missing or lacks these upstream columns; NewEntity round-tripped
+    /// on a `create_vanilla` table instead
+    Vanilla(Vec<&'static str>, Result<(), String>),
     /// raw columns that changed through decode/encode (C++ semantics, e.g. NULL -> default)
     Ok(Vec<String>),
     Fail(String),
@@ -108,10 +170,16 @@ fn diff_columns<T: Entity>(a: &[Value], b: &[Value]) -> Vec<String> {
 
 /// An empty table: NewEntity -> ReplaceOne -> read back. A time of 0 is written as NULL (C++
 /// semantics), and an auto_increment key of 0 gets a new value.
-async fn round_trip_default<T: Entity + PartialEq + Debug>(c: &mut Conn) -> Result<(), String> {
-    create(c, T::TABLE)
-        .await
-        .map_err(|e| format!("create: {e}"))?;
+async fn round_trip_default<T: Entity + PartialEq + Debug>(
+    c: &mut Conn,
+    vanilla: bool,
+) -> Result<(), String> {
+    if vanilla {
+        create_vanilla::<T>(c).await
+    } else {
+        create(c, T::TABLE).await
+    }
+    .map_err(|e| format!("create: {e}"))?;
     let s = Repo::<T>::with_table(zz(T::TABLE));
     let e = T::default();
     let res = async {
@@ -145,13 +213,21 @@ async fn round_trip_default<T: Entity + PartialEq + Debug>(c: &mut Conn) -> Resu
 /// First real row -> struct -> ReplaceOne into a scratch copy -> read back: same struct, and
 /// the raw stored row compared with the original.
 async fn round_trip<T: Entity + PartialEq + Debug>(c: &mut Conn) -> Outcome {
+    match missing_columns::<T>(c).await {
+        Err(e) => return Outcome::Fail(format!("information_schema: {e}")),
+        Ok(m) if !m.is_empty() => {
+            let r = round_trip_default::<T>(c, true).await;
+            return Outcome::Vanilla(m, r);
+        }
+        Ok(_) => {}
+    }
     let real = Repo::<T>::new();
     let rows = match real.get_where(c, "1 = 1 LIMIT 1").await {
         Ok(r) => r,
         Err(e) => return Outcome::Fail(format!("select: {e}")),
     };
     let Some(first) = rows.into_iter().next() else {
-        return Outcome::Empty(round_trip_default::<T>(c).await);
+        return Outcome::Empty(round_trip_default::<T>(c, false).await);
     };
     if let Err(e) = create(c, T::TABLE).await {
         return Outcome::Fail(format!("create: {e}"));
@@ -187,8 +263,14 @@ async fn every_table_round_trips_its_first_real_row() {
     let _g = LOCK.lock().await;
     let Some(pool) = pool().await else { return };
     let mut c = pool.get_conn().await.unwrap();
-    let (mut ok, mut empty, mut lossy, mut fails, mut empty_fail) =
-        (0, 0, Vec::new(), Vec::new(), Vec::<String>::new());
+    let (mut ok, mut empty, mut vanilla, mut lossy, mut fails, mut empty_fail) = (
+        0,
+        0,
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::<String>::new(),
+    );
     macro_rules! each {
         ($($t:path),* $(,)?) => {$(
             match round_trip::<$t>(&mut c).await {
@@ -204,6 +286,10 @@ async fn every_table_round_trips_its_first_real_row() {
                         lossy.push(format!("{}: {d:?}", <$t as Entity>::TABLE));
                     }
                 }
+                Outcome::Vanilla(m, r) => match r {
+                    Ok(()) => vanilla.push(format!("{}: {m:?}", <$t as Entity>::TABLE)),
+                    Err(e) => fails.push(format!("{} (scratch vanilla schema): {e}", <$t as Entity>::TABLE)),
+                },
                 Outcome::Fail(e) => fails.push(format!("{}: {e}", <$t as Entity>::TABLE)),
             }
         )*};
@@ -215,12 +301,16 @@ async fn every_table_round_trips_its_first_real_row() {
     for f in &empty_fail {
         eprintln!("NewEntity could not round-trip: {f}");
     }
+    for v in &vanilla {
+        eprintln!("database lacks the table or these columns, scratch vanilla schema used: {v}");
+    }
     for f in &fails {
         eprintln!("FAIL {f}");
     }
     eprintln!(
-        "round trip: {ok} tables ok ({} with a raw difference), {empty} empty (NewEntity round-tripped in {}), {} failed",
+        "round trip: {ok} tables ok ({} with a raw difference), {} on a scratch vanilla schema, {empty} empty (NewEntity round-tripped in {}), {} failed",
         lossy.len(),
+        vanilla.len(),
         empty - empty_fail.len(),
         fails.len()
     );
@@ -570,10 +660,6 @@ async fn extensions() {
         let ch = cd.find_one(&mut c, ch.id).await.unwrap();
         assert_eq!(cd.find_by_name(&mut c, "Zed").await.unwrap(), ch);
         assert_eq!(
-            cd.get_all_characters_for_account(&mut c, 4).await.unwrap(),
-            std::slice::from_ref(&ch)
-        );
-        assert_eq!(
             cd.get_character_ids_by_account_id(&mut c, 4).await.unwrap(),
             [ch.id]
         );
@@ -617,13 +703,6 @@ async fn extensions() {
         let lines = sp.get_spell_file_lines(&mut c).await.unwrap();
         assert_eq!(lines.len() as i64, sp.count(&mut c, "").await.unwrap());
         assert!(lines.iter().all(|l| l.split('^').count() > 150));
-        assert_eq!(
-            sp.get_spell_file_lines_multiclass(&mut c)
-                .await
-                .unwrap()
-                .len(),
-            lines.len()
-        );
     })
     .await;
 }

@@ -540,9 +540,9 @@ impl NavMesh {
             return Ok(DT_FAILURE | DT_WRONG_VERSION);
         }
         let tile = Tile::parse(data)?;
-        // more polys than the ref's poly bits hold would alias other tiles' refs (C++: out of bounds)
+        // recastnavigation 1.6.0: more polys than the ref's poly bits hold is rejected
         if tile.polys.len() as u64 > 1u64 << self.poly_bits.min(32) {
-            return Err(Error::Format("navmesh tile has more polys than maxPolys"));
+            return Ok(DT_FAILURE | DT_INVALID_PARAM);
         }
         let h = tile.header;
         if self.get_tile_at(h.x, h.y, h.layer).is_some() {
@@ -773,8 +773,9 @@ impl NavMesh {
                         if tmin > tmax {
                             std::mem::swap(&mut tmin, &mut tmax);
                         }
-                        link.bmin = (clamp(tmin, 0.0, 1.0) * 255.0) as u8;
-                        link.bmax = (clamp(tmax, 0.0, 1.0) * 255.0) as u8;
+                        // roundf: recastnavigation 1.6.0 (the EQEmu fork truncated)
+                        link.bmin = (clamp(tmin, 0.0, 1.0) * 255.0).round() as u8;
+                        link.bmax = (clamp(tmax, 0.0, 1.0) * 255.0).round() as u8;
                     }
                     tile.polys[i].first_link = idx;
                 }

@@ -16,11 +16,11 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `queryserv.exe` | `crates/queryserv` (`rust-queryserv`) | Ported; live-tested (player event rows) |
 | `eqlaunch.exe` | `crates/tools` (`eqlaunch`) | Ported; live-tested (starts the zones) |
 | `shared_memory.exe` | `crates/tools` (`shared_memory`) | Ported; output byte-identical to the C++ |
-| `common/repositories` | `crates/eq-db-repos` + generator `crates/eqdb-gen` | 223 tables generated |
+| `common/repositories` | `crates/eq-db-repos` + generator `crates/eqdb-gen` | 249 tables generated from the upstream 1d9cb5c base repository headers |
 | `common/patches/rof2.cpp` | `crates/eq-rof2` | Ported (113 encoders, 70 decoders); matches the C++ on 3,506 recorded vectors; not live-tested |
 | `world.exe` | `crates/world` (`rust-world`) | Ported: servertalk hub, loginserver link, RoF2 character select/create/enter world; live-tested 2026-11-29 (RoF2 client logged in through rust-login + rust-world and entered a C++ zone) |
 | `zone.exe` | `crates/zone` (`rust-zone`) | Core: boot, zone-in, movement, camp, zoning, chat, /who all; live-tested 2026-11-29 (a RoF2 client zoned in, walked, chatted and camped; position saved, money unchanged). Items and inventory (vanilla upstream: load, move, stack, bag, bank, destroy, summon, save; matches a C++ oracle on 9,103 inventory vectors) and NPCs (vanilla upstream: spawn points, spawn groups, conditions/events, respawn timers, spawn/despawn packets, roambox/grid movement on the navmesh; matches C++ oracles on 14,659 vectors), both not live-tested; no spells/combat/loot/quests/trades/merchants |
-| zone geometry (`map.cpp`, `water_map*`, `pathfinder_*`, `position.cpp`) | `crates/eq-map` | Ported; bit-identical to a C++ oracle on 33 zones (~101k vectors) |
+| zone geometry (`map.cpp`, `water_map*`, `pathfinder_*`, `position.cpp`) | `crates/eq-map` | Ported from upstream 1d9cb5c; bit-identical to a C++ oracle on 33 zones (~101k vectors) |
 | zone game formulas (combat, spells, experience, faction, stats) | `crates/eq-formulas` | Partly ported (126 C++ functions); exact on 19,012 C++ oracle cases |
 | zone game formulas | `crates/eq-formulas` (library) | Combat, spells, exp, faction, client stats; output identical to the C++ on 19,012 oracle cases |
 
@@ -45,7 +45,7 @@ an EQEmu server folder with a reachable MariaDB:
 | Variable | What it is | Used by |
 |---|---|---|
 | `EQEMU_SERVER_DIR` | the server folder (`eqemu_config.json`, `login.json`, `shared/`, `maps/`) | database tests, the shared_memory comparison, `eqdb-gen`, the `eq-map` oracle and real-file fuzz tests |
-| `EQEMU_CPP_DIR` | the C++ source tree the server was built from | the `eq-db-repos` header comparison |
+| `EQEMU_CPP_DIR` | an upstream EQEmu source tree (1d9cb5c) | the `eq-db-repos` header comparison |
 
 Database tests never write to real tables: they create `zz_*` copies with `CREATE TABLE ... LIKE`, use
 them, and drop them, even when the test fails. No test binds a port a running server uses.

@@ -461,7 +461,6 @@ impl Db {
             ornament_idfile: inst.ornament_idfile,
             ornament_hero_model: inst.ornament_hero_model(-1) as i32,
             guid: inst.serial_number as i64 as u64,
-            ..Sharedbank::default()
         };
         let replaced = self.repo::<Sharedbank>().replace_one(c, &e).await?;
         self.save_bag_contents(c, char_id, inst, slot).await?;

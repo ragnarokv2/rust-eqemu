@@ -24,9 +24,20 @@ pub struct Db {
     opts: Option<mysql_async::Opts>,
 }
 
+tokio::task_local! {
+    /// Failed queries seen by the running write-behind job (writer.rs retries a job that fails).
+    pub static WRITE_FAILS: std::cell::Cell<u32>;
+}
+
+/// A query of a write-behind job failed.
+pub fn note_fail() {
+    let _ = WRITE_FAILS.try_with(|c| c.set(c.get() + 1));
+}
+
 /// The Ok value, or (logged) the default the C++ gets from a failed query.
 pub fn ok<T: Default>(r: R<T>, what: &str) -> T {
     r.unwrap_or_else(|e| {
+        note_fail();
         log!(Error, "MySQL query failed ({what}): {e}");
         T::default()
     })
@@ -140,6 +151,7 @@ impl Db {
         let rows = match r {
             Ok(rows) => rows,
             Err(e) => {
+                note_fail();
                 log!(Error, "MySQL query failed ({sql}): {e}");
                 return None;
             }

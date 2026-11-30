@@ -20,7 +20,7 @@ use tokio::sync::{Notify, mpsc};
 
 use crate::db::Db;
 
-type Job = Box<dyn FnOnce(Db) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
+type Job = Box<dyn Fn(Db) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
 
 type Shard = mpsc::UnboundedSender<(u32, Job)>;
 
@@ -63,7 +63,7 @@ impl DbWriter {
     /// Queue `job` behind the earlier jobs of `character_id`.
     pub async fn submit<F, Fut>(&self, character_id: u32, job: F)
     where
-        F: FnOnce(Db) -> Fut + Send + 'static,
+        F: Fn(Db) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
         if self.sync {
@@ -88,7 +88,10 @@ impl DbWriter {
                     while let Some((cid, job)) = rx.recv().await {
                         // a panicking job must not end the shard: its character's later jobs and
                         // every flush() would wait forever
-                        if let Err(e) = tokio::spawn(job(db.clone())).await {
+                        let (job, db2) = (std::sync::Arc::new(job), db.clone());
+                        if let Err(e) =
+                            tokio::spawn(async move { run_with_retry(&db2, cid, &job).await }).await
+                        {
                             crate::log!(Error, "write-behind job of character {cid} failed: {e}");
                         }
                         {
@@ -161,11 +164,48 @@ impl DbWriter {
     }
 }
 
+/// Attempts of one queued job, and the wait before the next one (doubling).
+const TRIES: u32 = 5;
+const BACKOFF_MS: u64 = 200;
+
+/// Runs a job; when a query of it failed (db::ok counts them) the job runs again after a wait.
+/// The saves are idempotent (replace, delete + insert, set). A job that still fails is logged
+/// at error level with the character id; its data is then lost.
+async fn run_with_retry(db: &Db, cid: u32, job: &Job) {
+    for attempt in 1..=TRIES {
+        let fails = crate::db::WRITE_FAILS
+            .scope(std::cell::Cell::new(0), async {
+                job(db.clone()).await;
+                crate::db::WRITE_FAILS.with(|c| c.get())
+            })
+            .await;
+        if fails == 0 {
+            return;
+        }
+        if attempt == TRIES {
+            crate::log!(
+                Error,
+                "queued save for character [{cid}] failed {TRIES} times and is lost ({fails} failed queries in the last try)"
+            );
+            return;
+        }
+        let wait = BACKOFF_MS << (attempt - 1);
+        crate::log!(
+            Error,
+            "queued save for character [{cid}] failed ({fails} queries), try {attempt} of {TRIES}, again in {wait} ms"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+    }
+}
+
 /// SaveCharacterCurrency, queued (the profile is copied).
 pub async fn save_currency(w: &DbWriter, cid: u32, pp: &crate::structs::emu::PlayerProfile_Struct) {
-    let mut pp = Box::new(*pp);
-    w.submit(cid, move |db| async move {
-        db.save_character_currency(cid, &mut pp).await;
+    let pp = std::sync::Arc::new(*pp);
+    w.submit(cid, move |db| {
+        let mut pp = Box::new(*pp);
+        async move {
+            db.save_character_currency(cid, &mut pp).await;
+        }
     })
     .await;
 }
@@ -181,11 +221,14 @@ mod tests {
         let log = Arc::new(Mutex::new(vec![]));
         for i in 0..20u32 {
             let l = log.clone();
-            w.submit(7, move |_| async move {
-                if i % 3 == 0 {
-                    tokio::task::yield_now().await;
+            w.submit(7, move |_| {
+                let l = l.clone();
+                async move {
+                    if i % 3 == 0 {
+                        tokio::task::yield_now().await;
+                    }
+                    l.lock().unwrap().push(i);
                 }
-                l.lock().unwrap().push(i);
             })
             .await;
         }
@@ -218,13 +261,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_failing_job_is_retried_with_backoff_then_succeeds() {
+        let w = DbWriter::new(Db::none());
+        let tries = Arc::new(AtomicU32::new(0));
+        let t = tries.clone();
+        w.submit(3, move |_| {
+            let t = t.clone();
+            async move {
+                // the first two tries fail a query (counted like db::ok does)
+                if t.fetch_add(1, Ordering::SeqCst) < 2 {
+                    crate::db::note_fail();
+                }
+            }
+        })
+        .await;
+        w.flush(3).await;
+        assert_eq!(tries.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
     async fn sync_mode_runs_inline() {
         let mut w = DbWriter::new(Db::none());
         w.set_sync(true);
         let n = Arc::new(AtomicU32::new(0));
         let n2 = n.clone();
-        w.submit(1, move |_| async move {
-            n2.fetch_add(1, Ordering::SeqCst);
+        w.submit(1, move |_| {
+            let n2 = n2.clone();
+            async move {
+                n2.fetch_add(1, Ordering::SeqCst);
+            }
         })
         .await;
         assert_eq!(n.load(Ordering::SeqCst), 1);

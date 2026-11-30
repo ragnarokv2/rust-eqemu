@@ -441,8 +441,11 @@ impl Server {
     /// A write nobody reads back, queued behind the character's earlier saves.
     pub(crate) async fn queue_sql(&self, cid: u32, sql: String) {
         self.writer
-            .submit(cid, move |db| async move {
-                db.raw(&sql).await;
+            .submit(cid, move |db| {
+                let sql = sql.clone();
+                async move {
+                    db.raw(&sql).await;
+                }
             })
             .await;
     }

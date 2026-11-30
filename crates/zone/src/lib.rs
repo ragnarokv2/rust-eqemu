@@ -579,33 +579,26 @@ impl Server {
     }
 }
 
-/// Datagrams waiting for the main loop. The C++ handles each one in the receive callback; here a
-/// flood while the loop awaits the database is dropped once this many wait (bounded memory).
-const UDP_QUEUE: usize = 4096;
+/// Datagrams waiting for the main loop. The C++ handles each datagram in the receive callback; here
+/// they wait while the loop awaits the database. When this many wait the reader stops reading
+/// (backpressure): the datagrams then wait in the socket's own buffer, and the kernel drops what
+/// does not fit there, as it would for the C++ while its loop is busy. The EQ stream resends what
+/// the peer did not acknowledge, so a drop costs a retransmit, never a lost packet.
+const UDP_QUEUE: usize = 16384;
 
-/// The receive task: queues each datagram, dropping (and counting) them while the queue is full.
+/// The receive task: queues each datagram, waiting for room when the queue is full.
 async fn udp_reader(
     sock: std::sync::Arc<tokio::net::UdpSocket>,
     tx: Sender<(std::net::SocketAddr, Vec<u8>)>,
 ) {
-    use tokio::sync::mpsc::error::TrySendError;
     let mut buf = vec![0u8; 65536];
-    let mut dropped: u64 = 0;
     loop {
         match sock.recv_from(&mut buf).await {
-            Ok((n, a)) => match tx.try_send((a, buf[..n].to_vec())) {
-                Ok(()) => {}
-                Err(TrySendError::Full(_)) => {
-                    dropped += 1;
-                    if dropped.is_power_of_two() {
-                        log!(
-                            Netcode,
-                            "UDP queue full: {dropped} datagrams dropped so far"
-                        );
-                    }
+            Ok((n, a)) => {
+                if tx.send((a, buf[..n].to_vec())).await.is_err() {
+                    return;
                 }
-                Err(TrySendError::Closed(_)) => return,
-            },
+            }
             // Windows reports an ICMP port unreachable as an error on the next recv
             Err(_) => continue,
         }

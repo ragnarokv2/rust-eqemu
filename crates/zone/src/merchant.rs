@@ -1362,15 +1362,18 @@ impl Server {
                     charges: new_charges,
                 };
                 self.writer
-                    .submit(0x8000_0000 | npcid, move |db| async move {
-                        let _ = ok(
-                            async {
-                                let mut c = db.conn().await?;
-                                db.repo::<MerchantlistTemp>().replace_one(&mut c, &e).await
-                            }
-                            .await,
-                            "SaveMerchantTemp",
-                        );
+                    .submit(0x8000_0000 | npcid, move |db| {
+                        let e = e.clone();
+                        async move {
+                            let _ = ok(
+                                async {
+                                    let mut c = db.conn().await?;
+                                    db.repo::<MerchantlistTemp>().replace_one(&mut c, &e).await
+                                }
+                                .await,
+                                "SaveMerchantTemp",
+                            );
+                        }
                     })
                     .await;
             } else {
@@ -1378,15 +1381,18 @@ impl Server {
                     "`npcid` = {npcid} AND `slot` = {origslot} AND `zone_id` = {zone_id} AND `instance_id` = {instance_id}"
                 );
                 self.writer
-                    .submit(0x8000_0000 | npcid, move |db| async move {
-                        let _ = ok(
-                            async {
-                                let mut c = db.conn().await?;
-                                db.repo::<MerchantlistTemp>().delete_where(&mut c, &w).await
-                            }
-                            .await,
-                            "DeleteMerchantTemp",
-                        );
+                    .submit(0x8000_0000 | npcid, move |db| {
+                        let w = w.clone();
+                        async move {
+                            let _ = ok(
+                                async {
+                                    let mut c = db.conn().await?;
+                                    db.repo::<MerchantlistTemp>().delete_where(&mut c, &w).await
+                                }
+                                .await,
+                                "DeleteMerchantTemp",
+                            );
+                        }
                     })
                     .await;
                 list.remove(pos);
@@ -1420,15 +1426,18 @@ impl Server {
             charges,
         };
         self.writer
-            .submit(0x8000_0000 | npcid, move |db| async move {
-                let _ = ok(
-                    async {
-                        let mut c = db.conn().await?;
-                        db.repo::<MerchantlistTemp>().replace_one(&mut c, &e).await
-                    }
-                    .await,
-                    "SaveMerchantTemp",
-                );
+            .submit(0x8000_0000 | npcid, move |db| {
+                let e = e.clone();
+                async move {
+                    let _ = ok(
+                        async {
+                            let mut c = db.conn().await?;
+                            db.repo::<MerchantlistTemp>().replace_one(&mut c, &e).await
+                        }
+                        .await,
+                        "SaveMerchantTemp",
+                    );
+                }
             })
             .await;
 

@@ -286,7 +286,10 @@ impl Server {
             self.items.tx_ops.push(op);
         } else {
             self.writer
-                .submit(cid, move |db| write_inventory(db, cid, vec![op], false))
+                .submit(cid, {
+                    let ops = std::sync::Arc::new(vec![op]);
+                    move |db| write_inventory(db, cid, ops.clone(), false)
+                })
                 .await;
         }
         true
@@ -1001,7 +1004,10 @@ impl Server {
         };
         if !ops.is_empty() {
             self.writer
-                .submit(cid, move |db| write_inventory(db, cid, ops, true))
+                .submit(cid, {
+                    let ops = std::sync::Arc::new(ops);
+                    move |db| write_inventory(db, cid, ops.clone(), true)
+                })
                 .await;
         }
     }
@@ -1470,7 +1476,10 @@ impl Server {
         if self.items.tx_open && !self.items.tx_ops.is_empty() {
             let ops = std::mem::take(&mut self.items.tx_ops);
             self.writer
-                .submit(cid, move |db| write_inventory(db, cid, ops, true))
+                .submit(cid, {
+                    let ops = std::sync::Arc::new(ops);
+                    move |db| write_inventory(db, cid, ops.clone(), true)
+                })
                 .await;
         }
         self.writer.flush(cid).await;
@@ -1624,10 +1633,11 @@ pub fn possessions_slot_name(slot: i16) -> &'static str {
 }
 
 /// The queued form of the inventory saves: one connection, a transaction when asked.
-async fn write_inventory(db: crate::db::Db, cid: u32, ops: Vec<InvOp>, tx: bool) {
+async fn write_inventory(db: crate::db::Db, cid: u32, ops: std::sync::Arc<Vec<InvOp>>, tx: bool) {
     let mut c = match db.conn().await {
         Ok(c) => c,
         Err(e) => {
+            crate::db::note_fail();
             log!(Error, "MySQL connection failed (inventory save): {e}");
             return;
         }
@@ -1636,10 +1646,10 @@ async fn write_inventory(db: crate::db::Db, cid: u32, ops: Vec<InvOp>, tx: bool)
         let r = eq_db_repos::repo::query_affected(&mut c, "START TRANSACTION").await;
         crate::db::ok(r.map(|_| ()), "TransactionBegin");
     }
-    for op in ops {
+    for op in ops.iter() {
         let r = match op {
-            InvOp::Slot(s, inst) => db.save_inventory(&mut c, cid, inst.as_ref(), s).await,
-            InvOp::Cursor(cur) => db.save_cursor(&mut c, cid, &cur).await,
+            InvOp::Slot(s, inst) => db.save_inventory(&mut c, cid, inst.as_ref(), *s).await,
+            InvOp::Cursor(cur) => db.save_cursor(&mut c, cid, cur).await,
         };
         crate::db::ok(r, "SaveInventory");
     }

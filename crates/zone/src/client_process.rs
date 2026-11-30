@@ -84,19 +84,22 @@ impl Server {
         // Fixed vs C++: a table whose load failed is not saved (the C++ writes zeros over it).
         // The currency, binds and character row are queued together, in the C++ order.
         let ok = loaded.0;
-        let job_pp = Box::new(*pp);
+        let job_pp = std::sync::Arc::new(*pp);
+        let (epp, mail) = (std::sync::Arc::new(epp), std::sync::Arc::new(mail));
         self.writer
-            .submit(cid, move |db| async move {
-                let mut pp = job_pp;
-                if loaded.1 {
-                    db.save_character_currency(cid, &mut pp).await;
-                }
-                if loaded.2 {
-                    db.save_character_binds(cid, &pp).await;
-                }
-                if loaded.0 {
-                    db.save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
-                        .await;
+            .submit(cid, move |db| {
+                let (mut pp, epp, mail) = (Box::new(*job_pp), epp.clone(), mail.clone());
+                async move {
+                    if loaded.1 {
+                        db.save_character_currency(cid, &mut pp).await;
+                    }
+                    if loaded.2 {
+                        db.save_character_binds(cid, &pp).await;
+                    }
+                    if loaded.0 {
+                        db.save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
+                            .await;
+                    }
                 }
             })
             .await;
@@ -119,10 +122,18 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.buffs.save(&db, cid).await;
         }
+        let (pp, epp, mail) = (
+            std::sync::Arc::new(pp),
+            std::sync::Arc::new(epp),
+            std::sync::Arc::new(mail),
+        );
         self.writer
-            .submit(cid, move |db| async move {
-                db.save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
-                    .await;
+            .submit(cid, move |db| {
+                let (pp, epp, mail) = (pp.clone(), epp.clone(), mail.clone());
+                async move {
+                    db.save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
+                        .await;
+                }
             })
             .await;
     }
@@ -602,9 +613,12 @@ mod flush_tests {
         for _ in 0..3 {
             let d = done.clone();
             s.writer
-                .submit(77, move |_| async move {
-                    tokio::time::sleep(Duration::from_millis(60)).await;
-                    d.fetch_add(1, Ordering::SeqCst);
+                .submit(77, move |_| {
+                    let d = d.clone();
+                    async move {
+                        tokio::time::sleep(Duration::from_millis(60)).await;
+                        d.fetch_add(1, Ordering::SeqCst);
+                    }
                 })
                 .await;
         }
@@ -618,9 +632,12 @@ mod flush_tests {
         for _ in 0..2 {
             let d = done.clone();
             s.writer
-                .submit(77, move |_| async move {
-                    tokio::time::sleep(Duration::from_millis(60)).await;
-                    d.fetch_add(1, Ordering::SeqCst);
+                .submit(77, move |_| {
+                    let d = d.clone();
+                    async move {
+                        tokio::time::sleep(Duration::from_millis(60)).await;
+                        d.fetch_add(1, Ordering::SeqCst);
+                    }
                 })
                 .await;
         }

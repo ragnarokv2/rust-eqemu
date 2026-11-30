@@ -17,7 +17,7 @@ Upstream reference: EQEmu main (2026-11-17). The local server is built from
 | Lua quest engine | 41k lines + 3,997 quest files | Not started; `mlua` with LuaJIT is the planned route. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
 | Database tables | 250 upstream headers | All generated (`crates/eq-db-repos`) except `launcher`, which has no integer key (the C++ skips it too). |
-| Hand-written repository extensions | 71 files, 235 methods | 9 files / 27 methods ported (the tables the ports use); 62 files / about 206 methods remain. |
+| Hand-written repository extensions | 71 files, 235 methods (inventory estimate) | 24 files / 58 upstream methods ported, excluding Rust SQL builders. |
 | EQEmu log system (`logsys_categories`, file logs, log reload) | - | Not ported anywhere: every Rust program logs to stdout. |
 | Discord webhooks + player event formatter | 1,374 lines | Not ported (queryserv, ucs). |
 | `utils/` (map tools, scripts, combat sim) | 28k lines | Not planned. |
@@ -160,6 +160,28 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   Rust default is the empty string, and a NULL column reads as an empty string.
 - The existing ports (loginserver, ucs, queryserv, tools) still use their own hand-written SQL; switching
   them to this layer is not done.
+- The zone repository batch ports 33 methods from 15 hand-written upstream headers:
+  `lootdrop_entries`, `merchantlist_temp`, `skill_caps`, `group_id`, `group_leaders`,
+  `raid_details`, `raid_members`, `guilds`, `guild_members`, `guild_permissions`,
+  `guild_ranks`, `guild_tributes`, `instance_list`, `instance_list_player`, and
+  `character_instance_safereturns`. The nine earlier headers have 25 upstream methods in
+  `src/ext` when counted without Rust query builders. This supersedes the earlier estimate of 27.
+- Fixed vs C++ in these extensions:
+  - Leadership AA keeps the in-place byte encoding but binds the resulting bytes, fixing
+    unescaped quotes, backslashes, and NUL truncation. Raid notes and names, guild member
+    notes, and guild rank titles also use bound values in place of concatenated SQL.
+  - Guild rank title changes update the matching guild and rank atomically, avoiding data
+    loss if a C++ delete succeeds and its following insert fails.
+  - Guild favor, guild member, and leadership AA writes update only the requested columns,
+    preventing the C++ read-modify-write from overwriting concurrent changes to other columns.
+  - Guild membership statistics return zero counts for an empty guild. The C++ converts
+    the resulting NULL aggregate cells through a null string pointer.
+- Kept C++ behavior in this batch: safe-return upserts assign the returned insert ID even on
+  the duplicate path and write coordinates rounded to six decimals. Guild rank and permission
+  loads keep the first row for a repeated key and exclude guild IDs at or above 50,000.
+- Next zone extension candidates include `trader`, `buyer*`, and the dynamic zone
+  repositories. Spells already have `GetSpellFileLines`; the upstream loot table, permanent
+  merchant list, AA ability, character buff, task, and data bucket headers have only base methods.
 
 ### RoF2 packet layer (`crates/eq-rof2`) - not live-tested
 - Ported from the public NMS-Release `common/patches/rof2.cpp` (with `rof2_ops.h`, `rof2_structs.h`,

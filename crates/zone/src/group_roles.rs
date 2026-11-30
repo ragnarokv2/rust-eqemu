@@ -162,7 +162,7 @@ pub struct DoGroupLeadershipAbility_Struct {
 unsafe impl Pod for DoGroupLeadershipAbility_Struct {}
 
 /// `GroupLeadershipAbility_MarkNPC`
-pub const GROUP_LEADERSHIP_MARK_NPC: u32 = 3;
+pub const GROUP_LEADERSHIP_MARK_NPC: u32 = 0;
 
 pub(crate) fn role_packet(name: &str, leader: &str, role: u32, toggle: u8) -> Vec<u8> {
     let mut g: GroupRole_Struct = pod::zeroed();
@@ -702,18 +702,22 @@ impl Server {
 
     /// Handle_OP_DoGroupLeadershipAbility: the mark ability (the buff inspection and the raid
     /// abilities are not ported).
-    pub(crate) fn handle_do_group_leadership_ability(&mut self, id: u16, d: &[u8]) {
+    pub(crate) async fn handle_do_group_leadership_ability(&mut self, id: u16, d: &[u8]) {
         let Some(dg) = pod::read::<DoGroupLeadershipAbility_Struct>(d)
             .filter(|_| d.len() == size_of::<DoGroupLeadershipAbility_Struct>())
         else {
             return;
         };
-        if { dg.ability } == GROUP_LEADERSHIP_MARK_NPC {
+        if dg.ability == GROUP_LEADERSHIP_MARK_NPC {
             let Some(target) = self.entity.clients.get(&id).and_then(|c| c.combat.target) else {
                 return;
             };
             if let Some(gid) = self.group_id_of_client(id) {
                 self.group_mark_npc(gid, target, dg.parameter);
+            }
+        } else if dg.ability == crate::raid_roles::RAID_LEADERSHIP_MARK_NPC {
+            if let Some(target) = self.entity.clients.get(&id).and_then(|c| c.combat.target) {
+                self.raid_mark_npc(id, target, dg.parameter).await;
             }
         }
     }
@@ -724,6 +728,7 @@ impl Server {
         let target = self.mob_target(id);
         let tt = target.and_then(|t| self.mob_target(t));
         self.update_xtarget_type(id, kind::TARGETS_TARGET, tt, None);
+        self.raid_target_changed(id);
         let Some(gid) = self.group_id_of_client(id) else {
             return;
         };

@@ -483,6 +483,10 @@ impl Server {
                     self.group_send_marked_to_member(gid, id, false);
                 }
             }
+            kind::RAID_ASSIST1..=kind::RAID_MARK_TARGET3 => {
+                send = false;
+                self.raid_xtarget_request(id, ty);
+            }
             // empty and auto: the slot is just set
             _ => send = ty == kind::EMPTY || ty == kind::AUTO,
         }

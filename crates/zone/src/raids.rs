@@ -118,7 +118,7 @@ unsafe impl Pod for ServerRaidGeneralAction_Struct {}
 unsafe impl Pod for ServerRaidMessage_Struct {}
 unsafe impl Pod for ServerRaidGroupAction_Struct {}
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct RaidMember {
     pub name: String,
     pub character_id: u32,
@@ -128,6 +128,10 @@ pub struct RaidMember {
     pub is_group_leader: bool,
     pub is_raid_leader: bool,
     pub is_looter: bool,
+    /// main assister slot 1 to 3 (0: none), `raid_members.is_assister`
+    pub main_assister: u8,
+    /// raid marker slot 1 to 3 (0: none), `raid_members.is_marker`
+    pub main_marker: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -138,6 +142,8 @@ pub struct Raid {
     pub loot_type: u32,
     pub locked: bool,
     pub motd: String,
+    /// `raid_details.marked_npc_N_*` (raid_roles.rs)
+    pub marked: [crate::raid_roles::MarkedNpc; 3],
 }
 
 impl Raid {
@@ -149,6 +155,7 @@ impl Raid {
             loot_type: LOOT_ENTIRE_RAID,
             locked: false,
             motd: String::new(),
+            marked: Default::default(),
         }
     }
     pub fn count(&self) -> usize {
@@ -159,7 +166,7 @@ impl Raid {
             .iter()
             .find(|m| m.name.eq_ignore_ascii_case(name))
     }
-    fn member_mut(&mut self, name: &str) -> Option<&mut RaidMember> {
+    pub(crate) fn member_mut(&mut self, name: &str) -> Option<&mut RaidMember> {
         self.members
             .iter_mut()
             .find(|m| m.name.eq_ignore_ascii_case(name))
@@ -262,7 +269,7 @@ fn group_update_packet(raid: &Raid, to: &str) -> Option<Vec<u8>> {
     Some(to_vec(&gu))
 }
 
-fn db_member_row(rid: u32, m: &RaidMember) -> RaidMembers {
+pub(crate) fn db_member_row(rid: u32, m: &RaidMember) -> RaidMembers {
     RaidMembers {
         raidid: rid as i32,
         charid: m.character_id as i32,
@@ -273,6 +280,8 @@ fn db_member_row(rid: u32, m: &RaidMember) -> RaidMembers {
         isgroupleader: m.is_group_leader as i8,
         israidleader: m.is_raid_leader as i8,
         islooter: m.is_looter as i8,
+        is_marker: m.main_marker,
+        is_assister: m.main_assister,
         ..Default::default()
     }
 }
@@ -464,7 +473,15 @@ impl Server {
                 loottype: r.loot_type as i32,
                 locked: r.locked as i8,
                 motd: r.motd.clone(),
-                ..Default::default()
+                marked_npc_1_entity_id: u32::from(r.marked[0].entity_id),
+                marked_npc_1_zone_id: r.marked[0].zone_id,
+                marked_npc_1_instance_id: r.marked[0].instance_id,
+                marked_npc_2_entity_id: u32::from(r.marked[1].entity_id),
+                marked_npc_2_zone_id: r.marked[1].zone_id,
+                marked_npc_2_instance_id: r.marked[1].instance_id,
+                marked_npc_3_entity_id: u32::from(r.marked[2].entity_id),
+                marked_npc_3_zone_id: r.marked[2].zone_id,
+                marked_npc_3_instance_id: r.marked[2].instance_id,
             };
             let _ = self
                 .db
@@ -538,12 +555,31 @@ impl Server {
                 is_group_leader: r.isgroupleader != 0,
                 is_raid_leader: r.israidleader != 0,
                 is_looter: r.islooter != 0,
+                main_assister: r.is_assister,
+                main_marker: r.is_marker,
             });
         }
         if let Some(d) = det {
             raid.loot_type = d.loottype as u32;
             raid.locked = d.locked != 0;
             raid.motd = d.motd;
+            raid.marked = [
+                crate::raid_roles::MarkedNpc {
+                    entity_id: d.marked_npc_1_entity_id as u16,
+                    zone_id: d.marked_npc_1_zone_id,
+                    instance_id: d.marked_npc_1_instance_id,
+                },
+                crate::raid_roles::MarkedNpc {
+                    entity_id: d.marked_npc_2_entity_id as u16,
+                    zone_id: d.marked_npc_2_zone_id,
+                    instance_id: d.marked_npc_2_instance_id,
+                },
+                crate::raid_roles::MarkedNpc {
+                    entity_id: d.marked_npc_3_entity_id as u16,
+                    zone_id: d.marked_npc_3_zone_id,
+                    instance_id: d.marked_npc_3_instance_id,
+                },
+            ];
         }
         self.raids.raids.insert(rid, raid);
         true
@@ -574,6 +610,7 @@ impl Server {
             is_group_leader: gleader,
             is_raid_leader: rleader,
             is_looter: looter,
+            ..Default::default()
         };
         let Some(r) = self.raids.raids.get_mut(&rid) else {
             return;
@@ -593,6 +630,8 @@ impl Server {
         self.raid_group_update(rid, group, false);
         self.send_raid_hp_to(rid, id);
         self.raid_world_send(OP_RAID_ADD, rid, group, &m.name);
+        self.raid_send_delegates_to(rid, id);
+        self.raid_send_assist_target_to(rid, id);
     }
 
     /// Raid::RemoveMember (+ SendRaidDisband to the member)
@@ -606,6 +645,9 @@ impl Server {
         else {
             return;
         };
+        // client_packet.cpp: the leaver's assist and mark roles and its raid slots go first
+        self.raid_remove_delegates(rid, name).await;
+        self.send_remove_all_raid_xtargets_of(name);
         self.send_raid_remove_all(rid, name);
         let mid = self.entity.by_name(name.as_bytes());
         if let Some(mid) = mid {
@@ -684,7 +726,20 @@ impl Server {
             .iter()
             .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
             .collect();
-        for id in ids {
+        for &id in &ids {
+            for ty in [
+                crate::xtargets::kind::RAID_ASSIST1,
+                crate::xtargets::kind::RAID_ASSIST2,
+                crate::xtargets::kind::RAID_ASSIST3,
+                crate::xtargets::kind::RAID_ASSIST1_TARGET,
+                crate::xtargets::kind::RAID_ASSIST2_TARGET,
+                crate::xtargets::kind::RAID_ASSIST3_TARGET,
+                crate::xtargets::kind::RAID_MARK_TARGET1,
+                crate::xtargets::kind::RAID_MARK_TARGET2,
+                crate::xtargets::kind::RAID_MARK_TARGET3,
+            ] {
+                self.update_xtarget_type(id, ty, None, Some(b""));
+            }
             self.raid_queue_to(
                 id,
                 OP_RaidUpdate,
@@ -1099,6 +1154,10 @@ impl Server {
         let gid = self.raids.raids[&rid].group_of(&name);
         self.raid_group_update(rid, gid, false);
         self.send_raid_hp_to(rid, id);
+        // client_packet.cpp (zone-in): the assist target and the marks
+        self.raid_send_delegates_to(rid, id);
+        self.raid_send_assist_target_to(rid, id);
+        self.raid_send_mark_targets(rid, id);
     }
 
     /// Client::SetLevel's `raid->UpdateLevel`
@@ -1616,6 +1675,7 @@ mod tests {
                 is_group_leader: false,
                 is_raid_leader: i == 0,
                 is_looter: false,
+                ..Default::default()
             });
         }
         s.raids.raids.insert(7, r);

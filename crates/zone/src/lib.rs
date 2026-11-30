@@ -74,6 +74,7 @@ pub mod npc_types;
 #[cfg(test)]
 mod oracle_tests;
 pub mod player_corpse;
+pub mod raid_roles;
 pub mod respawn;
 pub mod special_attacks;
 pub mod spell_book;

@@ -1570,7 +1570,7 @@ stopped hating the client or its group, close the gaps and take new haters (`Pro
 damage and healing); a mob that leaves the zone leaves every slot; a player slot follows the name when the player zones in (`RefreshClientXTargets`).
 Group types (`group_roles.rs`): GroupTank / GroupTankTarget / GroupAssist / GroupAssistTarget / Puller / PullerTarget / GroupMarkTarget1-3 slots follow the group's roles and
 marks (`UpdateXTargetType`), `TargetsTarget` follows the target's target on every target change.
-Not ported: raid assist and mark targets (see raids), mercenary targets, a max other than 5, the auto hater
+Raid assist, assist target and mark slots: see raids. Not ported: mercenary targets, a max other than 5, the auto hater
 manager shared by a group or raid (here: the hate lists of the group's members are read each second, which shows the same slots), `#show xtargets`.
 
 ### Zone group roles and marks (`crates/zone`: group_roles.rs) - upstream 1d9cb5c, unit-tested
@@ -1593,8 +1593,14 @@ raid loot type (leader only / leader and group leaders / selected looters / the 
 (`OP_HPUpdate`); the raid's haters fill every member's extended targets. The raid is written through to `raid_members`/`raid_details`; a zone that
 hears `ServerOP_RaidAdd/Remove/Disband/LockFlag/ChangeGroup/UpdateGroup/Leader/GroupLeader/DetailsChange/MOTD` reloads it from the database
 (`Raid::LearnMembers`), and a client that zones in finds its raid there (`client_connect_raid`).
-Not ported: raid leadership AAs and group AAs, main assist / mark / puller delegation and the raid XTarget types (and so `raid_details` marked
-NPCs and the `is_marker`/`is_assister` columns), raid notes (`OP_RaidUpdate` set-note), the raid-wide money split, group mentor, bots, `ServerOP_RaidGroupAdd/
+Main assists and markers (`raid_roles.rs`): `OP_RaidDelegateAbility` toggles a member as one of three main assisters or three markers (`raid_members.is_assister` / `is_marker` hold
+the slot), `OP_DoGroupLeadershipAbility` 16 marks the target with 1-3 (leader or marker only; `OP_MarkRaidNPC` to the raid, `raid_details.marked_npc_N_*`), `OP_RaidClearNPCMarks`
+(markers only, "is no longer marked" to the raid), the raid XTarget types RaidAssist1-3 / RaidAssist1-3Target / RaidMarkTarget1-3 (`UpdateRaidXTargets` on every raid member's
+target change and on delegation, `OP_XTargetRequest` fills one slot), `OP_SetGroupTarget` with the assist's target and number, the delegates and the marks sent to a member that joins or zones in, and
+a leaving member's roles and raid slots removed (`RemoveRaidDelegates`, `SendRemoveAllRaidXTargets`). A mob that leaves the zone is unmarked here at once (the C++ keeps the stale id until the
+next update; the id could be reused). Tested in `raid_roles.rs` and the eq-bot multi-bot scenario (four bots, two groups in a raid: `/rs`, a main assist and its target in an XTarget slot, a raid mark,
+the hater in the XTargets, the kill's XP split over the raid).
+Not ported: raid leadership AAs and group AAs, raid notes (`OP_RaidUpdate` set-note), the raid-wide money split, group mentor, bots, `ServerOP_RaidGroupAdd/
 Remove` senders (the handlers exist), raid-wide spell targets (group spells in a raid, `CastGroupSpell`, heal/balance), raid "engaged" checks for
 lockouts. The cross-zone messages are covered by reading the shared database; a two-zone eq-bot scenario is not part of the test suite.
 

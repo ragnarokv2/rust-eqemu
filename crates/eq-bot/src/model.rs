@@ -47,6 +47,14 @@ pub struct Model {
     pub xtargets: Vec<(u32, String)>,
     /// the raid we are in: member name -> raid group (0xFFFFFFFF = ungrouped)
     pub raid: BTreeMap<String, u32>,
+    /// OP_DelegateAbility / OP_RaidDelegateAbility the server sent: (ability, action, name)
+    pub delegates: Vec<(u32, u32, String)>,
+    /// OP_MarkNPC / OP_MarkRaidNPC: (target id, number); number 0 removes the mark
+    pub marks: Vec<(u32, u32)>,
+    /// the last OP_SetGroupTarget: (target id, number)
+    pub group_target: Option<(u32, u32)>,
+    /// OP_GroupRoles the server sent: (name, role number, toggle)
+    pub roles: Vec<(String, u32, u8)>,
     pub zone_short: String,
     pub zone_long: String,
     pub zone_points: Vec<ZonePoint>,
@@ -265,6 +273,28 @@ impl Model {
                             *s = (id, name);
                         }
                     }
+                }
+            }
+            ops::OP_DelegateAbility | ops::OP_RaidDelegateAbility => {
+                if let Some((ability, _, action, _, name)) = wire::delegate_ability_in(d) {
+                    self.delegates.push((ability, action, name));
+                }
+            }
+            ops::OP_MarkNPC | ops::OP_MarkRaidNPC => {
+                if let Some((target, number, _)) = wire::mark_npc_in(d) {
+                    self.marks.retain(|m| m.0 != target);
+                    if number != 0 {
+                        self.marks.push((target, number));
+                    }
+                }
+            }
+            ops::OP_RaidClearNPCMarks => self.marks.clear(),
+            ops::OP_SetGroupTarget => {
+                self.group_target = wire::mark_npc_in(d).map(|(t, n, _)| (t, n));
+            }
+            ops::OP_GroupRoles => {
+                if let Some((name, _, role, toggle)) = wire::group_role_in(d) {
+                    self.roles.push((name, role, toggle));
                 }
             }
             ops::OP_RaidUpdate => {

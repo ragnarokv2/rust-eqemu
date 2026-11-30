@@ -231,6 +231,7 @@ impl Server {
         };
         self.clear_combat_target(id);
         self.groups_unmark_npc(id);
+        self.raids_unmark_npc(id);
         self.xtarget_mob_removed(id);
         self.quest_mob_removed(id);
         self.npcs.limits.remove(&id);
@@ -294,6 +295,18 @@ impl Server {
                 "group {gid} still has {id} as a role target"
             );
             debug_assert!(!r.marked.contains(&id), "group {gid} still marks {id}");
+        }
+        for (rid, r) in &self.raids.raids {
+            let (zone, inst) = self
+                .zone
+                .as_ref()
+                .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+            debug_assert!(
+                !r.marked
+                    .iter()
+                    .any(|m| m.entity_id == id && m.zone_id == zone && m.instance_id == inst),
+                "raid {rid} still marks {id}"
+            );
         }
         for c in self.entity.clients.values() {
             debug_assert!(

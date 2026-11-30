@@ -913,6 +913,23 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
                 .unwrap_or_else(|_| panic!("{} heard the raid say", names[i]));
         }
 
+        // the leader makes d the raid's main assist: everybody is told, and d's target will fill
+        // a RaidAssist1Target slot (type 17) of a's
+        bots[0].xtarget_request(4, 17, "");
+        bots[0].raid_delegate_assist(names[3]);
+        for (i, bot) in bots.iter().enumerate() {
+            bot.wait_until(
+                |m| {
+                    m.delegates
+                        .iter()
+                        .any(|(a, act, n)| *a == 3 && *act == 0 && n == names[3])
+                },
+                Duration::from_secs(5),
+            )
+            .await
+            .unwrap_or_else(|_| panic!("{} was told d is the main assist", names[i]));
+        }
+
         // d hits an NPC: the hater shows in everybody's extended targets and the kill pays the raid
         let npc = bots[3]
             .with_model(|m| {
@@ -932,6 +949,29 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
             .wait_until(|m| m.target == Some(npc), Duration::from_secs(5))
             .await
             .expect("target");
+        // the assist's target shows in a's RaidAssist1Target slot
+        bots[0]
+            .wait_until(
+                |m| m.xtargets.get(4).map(|s| s.0) == Some(u32::from(npc)),
+                Duration::from_secs(5),
+            )
+            .await
+            .expect("the main assist's target is in a's assist target slot");
+        // the raid leader marks that NPC 2: every bot sees the mark, and a mark slot would too
+        bots[0].target_id(npc);
+        bots[0]
+            .wait_until(|m| m.target == Some(npc), Duration::from_secs(5))
+            .await
+            .expect("a targets the npc");
+        bots[0].raid_mark_npc(2);
+        for (i, bot) in bots.iter().enumerate() {
+            bot.wait_until(
+                |m| m.marks.contains(&(u32::from(npc), 2)),
+                Duration::from_secs(5),
+            )
+            .await
+            .unwrap_or_else(|_| panic!("{} saw the raid mark", names[i]));
+        }
         let exp = |n: &'static str| {
             let q = format!("SELECT exp FROM {prefix}character_data WHERE name = '{n}'");
             let pool = pool.clone();

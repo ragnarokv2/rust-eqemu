@@ -600,6 +600,43 @@ impl Bot {
             wire::raid_general(6, &my_name, member, group),
         );
     }
+    /// Delegate (or take away) the raid main assist (OP_RaidDelegateAbility 3).
+    pub fn raid_delegate_assist(&self, name: &str) {
+        self.send_raw(ops::OP_RaidDelegateAbility, wire::delegate_ability(3, name));
+    }
+    /// Delegate (or take away) the raid marker (OP_RaidDelegateAbility 4).
+    pub fn raid_delegate_marker(&self, name: &str) {
+        self.send_raw(ops::OP_RaidDelegateAbility, wire::delegate_ability(4, name));
+    }
+    /// Mark the target with 1 to 3 for the raid (OP_DoGroupLeadershipAbility 16).
+    pub fn raid_mark_npc(&self, number: u32) {
+        self.send_raw(
+            ops::OP_DoGroupLeadershipAbility,
+            wire::do_group_leadership_ability(16, number),
+        );
+    }
+    /// Clear the raid's marks (OP_RaidClearNPCMarks).
+    pub fn raid_clear_marks(&self) {
+        self.send_raw(ops::OP_RaidClearNPCMarks, vec![]);
+    }
+    /// Give a group role to a member, role 1 tank, 2 assist, 3 puller; toggle 0 takes it away.
+    pub fn group_role(&self, name: &str, role: u32, toggle: u8) {
+        self.send_raw(ops::OP_GroupRoles, wire::group_role(name, role, toggle));
+    }
+    /// Mark the target with 1 to 3 for the group (OP_DoGroupLeadershipAbility 0).
+    pub fn group_mark_npc(&self, number: u32) {
+        self.send_raw(
+            ops::OP_DoGroupLeadershipAbility,
+            wire::do_group_leadership_ability(0, number),
+        );
+    }
+    /// Make one extended target slot take a type (OP_XTargetRequest).
+    pub fn xtarget_request(&self, slot: u32, ty: u32, name: &str) {
+        self.send_raw(
+            ops::OP_XTargetRequest,
+            wire::xtarget_request(slot, ty, name),
+        );
+    }
     /// Raid chat (/rs).
     pub fn raid_say(&self, text: &str) {
         self.cmd(Cmd::Chat(15, String::new(), text.into()));

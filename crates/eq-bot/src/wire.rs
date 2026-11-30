@@ -324,6 +324,76 @@ pub fn xtarget_response(d: &[u8]) -> Option<(u32, Vec<XSlot>)> {
     Some((max, v))
 }
 
+/// The DelegateAbility_Struct the client sends (OP_DelegateAbility, OP_RaidDelegateAbility).
+pub fn delegate_ability(ability: u32, name: &str) -> Vec<u8> {
+    let mut b = vec![0u8; 92];
+    b[..4].copy_from_slice(&ability.to_le_bytes());
+    let n = name.as_bytes();
+    b[28..28 + n.len().min(63)].copy_from_slice(&n[..n.len().min(63)]);
+    b
+}
+
+/// A DelegateAbility_Struct from the server: (ability, member number, action, entity id, name).
+pub fn delegate_ability_in(d: &[u8]) -> Option<(u32, u32, u32, u32, String)> {
+    let mut c = Cur::new(d);
+    let ability = c.u32()?;
+    let member = c.u32()?;
+    let action = c.u32()?;
+    c.skip(8)?;
+    let entity = c.u32()?;
+    c.skip(4)?;
+    Some((ability, member, action, entity, cstr_fixed(d.get(28..)?)))
+}
+
+/// A MarkNPC_Struct from the server (OP_MarkNPC, OP_MarkRaidNPC, OP_SetGroupTarget): target id,
+/// number, name.
+pub fn mark_npc_in(d: &[u8]) -> Option<(u32, u32, String)> {
+    let mut c = Cur::new(d);
+    let target = c.u32()?;
+    let number = c.u32()?;
+    Some((target, number, cstr_fixed(d.get(8..).unwrap_or_default())))
+}
+
+/// The GroupRole_Struct the client sends (OP_GroupRoles): name, role number, toggle.
+pub fn group_role(name: &str, role: u32, toggle: u8) -> Vec<u8> {
+    let mut b = vec![0u8; 148];
+    let n = name.as_bytes();
+    b[..n.len().min(63)].copy_from_slice(&n[..n.len().min(63)]);
+    b[140..144].copy_from_slice(&role.to_le_bytes());
+    b[144] = toggle;
+    b
+}
+
+/// A GroupRole_Struct from the server: (name, leader, role number, toggle).
+pub fn group_role_in(d: &[u8]) -> Option<(String, String, u32, u8)> {
+    if d.len() < 145 {
+        return None;
+    }
+    Some((
+        cstr_fixed(&d[..64]),
+        cstr_fixed(&d[64..128]),
+        u32::from_le_bytes(d[140..144].try_into().ok()?),
+        d[144],
+    ))
+}
+
+/// The DoGroupLeadershipAbility_Struct the client sends (ability, parameter).
+pub fn do_group_leadership_ability(ability: u32, parameter: u32) -> Vec<u8> {
+    let mut b = ability.to_le_bytes().to_vec();
+    b.extend(parameter.to_le_bytes());
+    b
+}
+
+/// OP_XTargetRequest: one slot, its type and a name.
+pub fn xtarget_request(slot: u32, ty: u32, name: &str) -> Vec<u8> {
+    let mut b = 1u32.to_le_bytes().to_vec();
+    b.extend(slot.to_le_bytes());
+    b.extend(ty.to_le_bytes());
+    b.extend(name.as_bytes());
+    b.push(0);
+    b
+}
+
 pub fn channel_message(d: &[u8]) -> Option<Chat> {
     let mut c = Cur::new(d);
     let sender = c.cstr()?;

@@ -151,6 +151,17 @@ impl SpellData {
 }
 
 impl Spells {
+    /// One flag per spell id: loaded with a `player_1` name (Spells::is_valid for quest scripts).
+    pub fn valid(&self) -> Vec<bool> {
+        let mut v = vec![false; self.records as usize];
+        for &id in self.entries.keys() {
+            if let Some(f) = v.get_mut(id as usize) {
+                *f = true;
+            }
+        }
+        v
+    }
+
     pub async fn load(db: &Db) -> Self {
         let max = db
             .raw(&format!("SELECT MAX(id) FROM {}", db.t("spells_new")))

@@ -346,7 +346,7 @@ impl Server {
     pub fn quests_start(&mut self) {
         let Some(z) = self.zone.as_ref() else { return };
         let (q, m) = self.quest_paths();
-        let spells = self.spells.valid.clone();
+        let spells = self.spells.valid();
         self.quests = Some(Quests::start(
             q,
             m,

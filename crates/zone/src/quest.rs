@@ -68,6 +68,19 @@ pub enum Action {
     SpeakWith(u32, u32),
 }
 
+impl Action {
+    /// A queued action that works on this client (it must not outlive the client's entity id).
+    pub fn names_client(&self, id: u32) -> bool {
+        match self {
+            Action::AddExp(c, _) | Action::Summon(c, _) | Action::SpeakWith(c, _) => *c == id,
+            Action::TaskSelector { client_id, .. } | Action::AssignTask { client_id, .. } => {
+                *client_id == id
+            }
+            _ => false,
+        }
+    }
+}
+
 struct Reply {
     ret: i32,
     actions: Vec<Action>,

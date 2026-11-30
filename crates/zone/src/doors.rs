@@ -1399,6 +1399,23 @@ mod tests {
         assert_eq!(s.entity.clients[&id].items.inv.cursor.len(), 2);
     }
 
+    /// F-OBJ-2 / F-ENT-1: the client's entity id is scrubbed from the container it used and from
+    /// the actions scripts queued for it.
+    #[test]
+    fn removing_a_client_frees_its_container_and_queued_script_actions() {
+        let (mut s, id) = zone_server();
+        let mut o = Object::blank(zeroed(), 12);
+        o.user = Some(id);
+        let oid = s.add_object(o, false);
+        s.quest_pending
+            .push(crate::quest::Action::AddExp(u32::from(id), 5));
+        s.quest_pending
+            .push(crate::quest::Action::AddExp(u32::from(id) + 1, 5));
+        s.remove_entity(id, None);
+        assert_eq!(s.entity.objects[&oid].user, None);
+        assert_eq!(s.quest_pending.len(), 1);
+    }
+
     #[test]
     fn temporary_objects_decay_and_free_their_id() {
         let (mut s, id) = zone_server();

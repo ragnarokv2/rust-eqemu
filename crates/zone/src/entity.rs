@@ -238,6 +238,14 @@ impl Server {
         for c in self.entity.clients.values_mut() {
             c.last_seen_mob_position.remove(&id);
         }
+        // a tradeskill container the client had open, and what scripts queued for it
+        for o in self.entity.objects.values_mut() {
+            if o.user == Some(id) {
+                o.user = None;
+            }
+        }
+        self.quest_pending
+            .retain(|a| !a.names_client(u32::from(id)));
         #[cfg(debug_assertions)]
         self.assert_scrubbed(id);
         r
@@ -274,6 +282,9 @@ impl Server {
                 "client {} still trades with {id}",
                 c.id
             );
+        }
+        for o in self.entity.objects.values() {
+            debug_assert!(o.user != Some(id), "object still used by {id}");
         }
         for c in self.entity.clients.values() {
             debug_assert!(

@@ -57,6 +57,8 @@ pub struct LoopStats {
     /// the stream tick (resends, flush)
     pub stream_wall_us: Series,
     pub udp_since_tick: u32,
+    /// wall time of each phase of `Server::process`, by name
+    pub phases: std::collections::BTreeMap<&'static str, Series>,
 }
 
 /// One row of the report: name, unit, (samples, p50, p95, max).
@@ -69,7 +71,7 @@ impl LoopStats {
         for (w, c) in self.tick_wall_us.0.iter().zip(&self.tick_cpu_us.0) {
             wait.push(w.saturating_sub(*c));
         }
-        vec![
+        let mut rows = vec![
             ("tick wall", "us", self.tick_wall_us.summary()),
             ("tick cpu", "us", self.tick_cpu_us.summary()),
             ("tick waiting (wall - cpu)", "us", wait.summary()),
@@ -86,7 +88,11 @@ impl LoopStats {
             ("link message wall", "us", self.link_wall_us.summary()),
             ("link message cpu", "us", self.link_cpu_us.summary()),
             ("stream tick wall", "us", self.stream_wall_us.summary()),
-        ]
+        ];
+        for (name, s) in &self.phases {
+            rows.push((*name, "us", s.summary()));
+        }
+        rows
     }
 }
 

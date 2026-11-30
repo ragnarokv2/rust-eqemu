@@ -381,7 +381,20 @@ impl Server {
     }
 
     /// The body of main.cpp's 32 ms loop_fn.
+    /// End a timed phase of `process` (see `loop_stats`).
+    fn phase(&self, name: &'static str, t: Option<Instant>) {
+        if let (Some(t), Some(st)) = (t, &self.loop_stats) {
+            st.lock()
+                .unwrap()
+                .phases
+                .entry(name)
+                .or_default()
+                .push(t.elapsed().as_micros() as u32);
+        }
+    }
+
     pub async fn process(&mut self) {
+        let t = self.loop_stats.is_some().then(Instant::now);
         self.open_net().await;
         // stream_identifier.Process / PopIdentified: a Client per identified stream
         let identified = match self.net.as_mut() {
@@ -412,26 +425,46 @@ impl Server {
         }
         if self.is_zone_loaded() {
             // entity_list.Process (CheckSpawnQueue), then MobProcess: clients, then NPCs
+            self.phase("phase: net open and identify", t);
+            let t = self.loop_stats.is_some().then(Instant::now);
             self.update_frame_time();
             self.check_spawn_queue();
+            self.phase("phase: frame time and spawn queue", t);
+            let t = self.loop_stats.is_some().then(Instant::now);
             self.process_client_spells().await;
             self.process_bard_songs().await;
             self.process_npc_spells().await;
+            self.phase("phase: client spells", t);
+            let t = self.loop_stats.is_some().then(Instant::now);
             self.process_clients().await;
+            self.phase("phase: process_clients", t);
+            let t = self.loop_stats.is_some().then(Instant::now);
             self.npc_process_all().await;
+            self.phase("phase: npc_process_all", t);
+            let t = self.loop_stats.is_some().then(Instant::now);
             self.process_spell_ticks().await;
             self.door_object_process();
             self.process_corpses().await;
+            self.phase("phase: spell ticks, doors, corpses", t);
+            let t = self.loop_stats.is_some().then(Instant::now);
             self.quest_process().await;
+            self.phase("phase: quests", t);
+            let t = self.loop_stats.is_some().then(Instant::now);
             if !self.zone_process().await {
                 self.zone_shutdown(false).await;
             }
+            self.phase("phase: zone_process", t);
         }
+        let t = self.loop_stats.is_some().then(Instant::now);
         self.qs_check_for_connect_state();
         self.pump_all();
         if let Some(n) = self.net.as_mut() {
             n.flush();
         }
+        self.phase(
+            "phase: pump_all (decode and handle client packets) and flush",
+            t,
+        );
     }
 
     /// The EQStreamManager is created on the first loop pass that has a zone port.

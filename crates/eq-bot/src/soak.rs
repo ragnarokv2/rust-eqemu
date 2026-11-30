@@ -700,15 +700,6 @@ impl BotWorker {
         bot_char_name(self.idx)
     }
 
-    fn partner_name(&self) -> String {
-        let partner_idx = if self.idx.is_multiple_of(2) {
-            self.idx + 1
-        } else {
-            self.idx - 1
-        };
-        bot_char_name(partner_idx)
-    }
-
     fn record_finding(&self, kind: &str, step: &str, detail: &str) {
         let excerpt = self.logs.recent(5).join("\n");
         self.metrics.add_finding(Finding {

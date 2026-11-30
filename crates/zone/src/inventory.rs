@@ -1571,6 +1571,32 @@ pub fn possessions_slot_name(slot: i16) -> &'static str {
         .unwrap_or("Unknown Slot")
 }
 
+/// The queued form of the inventory saves: one connection, a transaction when asked.
+async fn write_inventory(db: crate::db::Db, cid: u32, ops: Vec<InvOp>, tx: bool) {
+    let mut c = match db.conn().await {
+        Ok(c) => c,
+        Err(e) => {
+            log!(Error, "MySQL connection failed (inventory save): {e}");
+            return;
+        }
+    };
+    if tx {
+        let r = eq_db_repos::repo::query_affected(&mut c, "START TRANSACTION").await;
+        crate::db::ok(r.map(|_| ()), "TransactionBegin");
+    }
+    for op in ops {
+        let r = match op {
+            InvOp::Slot(s, inst) => db.save_inventory(&mut c, cid, inst.as_ref(), s).await,
+            InvOp::Cursor(cur) => db.save_cursor(&mut c, cid, &cur).await,
+        };
+        crate::db::ok(r, "SaveInventory");
+    }
+    if tx {
+        let r = eq_db_repos::repo::query_affected(&mut c, "COMMIT").await;
+        crate::db::ok(r.map(|_| ()), "TransactionCommit");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1735,31 +1761,5 @@ mod tests {
         assert!(is_augment_restricted(10, 2));
         assert!(!is_augment_restricted(10, 1));
         assert!(is_augment_restricted(0, 16));
-    }
-}
-
-/// The queued form of the inventory saves: one connection, a transaction when asked.
-async fn write_inventory(db: crate::db::Db, cid: u32, ops: Vec<InvOp>, tx: bool) {
-    let mut c = match db.conn().await {
-        Ok(c) => c,
-        Err(e) => {
-            log!(Error, "MySQL connection failed (inventory save): {e}");
-            return;
-        }
-    };
-    if tx {
-        let r = eq_db_repos::repo::query_affected(&mut c, "START TRANSACTION").await;
-        crate::db::ok(r.map(|_| ()), "TransactionBegin");
-    }
-    for op in ops {
-        let r = match op {
-            InvOp::Slot(s, inst) => db.save_inventory(&mut c, cid, inst.as_ref(), s).await,
-            InvOp::Cursor(cur) => db.save_cursor(&mut c, cid, &cur).await,
-        };
-        crate::db::ok(r, "SaveInventory");
-    }
-    if tx {
-        let r = eq_db_repos::repo::query_affected(&mut c, "COMMIT").await;
-        crate::db::ok(r.map(|_| ()), "TransactionCommit");
     }
 }

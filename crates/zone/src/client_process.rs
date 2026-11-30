@@ -63,7 +63,7 @@ impl Server {
         c.mob.fill_pp(&mut c.pp);
         let (cid, aid) = (c.character_id, c.account_id);
         let loaded = (c.data_loaded, c.currency_loaded, c.binds_loaded);
-        let mut pp = std::mem::replace(&mut c.pp, Box::new(pod::zeroed()));
+        let pp = std::mem::replace(&mut c.pp, Box::new(pod::zeroed()));
         let epp = c.epp.clone();
         let (exp_enabled, mail, ib) = (c.exp_enabled, c.mail_key_full.clone(), c.illusion_block);
         let db = self.db.clone();
@@ -83,7 +83,7 @@ impl Server {
         // Fixed vs C++: a table whose load failed is not saved (the C++ writes zeros over it).
         // The currency, binds and character row are queued together, in the C++ order.
         let ok = loaded.0;
-        let job_pp = Box::new((*pp).clone());
+        let job_pp = Box::new(*pp);
         self.writer
             .submit(cid, move |db| async move {
                 let mut pp = job_pp;

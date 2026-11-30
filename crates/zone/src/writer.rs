@@ -22,6 +22,8 @@ use crate::db::Db;
 
 type Job = Box<dyn FnOnce(Db) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
 
+type Shard = mpsc::UnboundedSender<(u32, Job)>;
+
 const SHARDS: usize = 4;
 
 #[derive(Default)]
@@ -35,7 +37,7 @@ struct Pending {
 pub struct DbWriter {
     db: Db,
     sync: bool,
-    shards: Arc<Mutex<Vec<mpsc::UnboundedSender<(u32, Job)>>>>,
+    shards: Arc<Mutex<Vec<Shard>>>,
     pending: Arc<Pending>,
 }
 
@@ -69,7 +71,11 @@ impl DbWriter {
             return;
         }
         {
-            let mut c = self.pending.counts.lock().unwrap_or_else(|e| e.into_inner());
+            let mut c = self
+                .pending
+                .counts
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             c.entry(character_id).or_default().0 += 1;
         }
         let job: Job = Box::new(move |db| Box::pin(job(db)));
@@ -153,7 +159,7 @@ impl DbWriter {
 
 /// SaveCharacterCurrency, queued (the profile is copied).
 pub async fn save_currency(w: &DbWriter, cid: u32, pp: &crate::structs::emu::PlayerProfile_Struct) {
-    let mut pp = Box::new(pp.clone());
+    let mut pp = Box::new(*pp);
     w.submit(cid, move |db| async move {
         db.save_character_currency(cid, &mut pp).await;
     })

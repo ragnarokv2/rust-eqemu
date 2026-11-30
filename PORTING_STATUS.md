@@ -1607,6 +1607,22 @@ Not ported: raid leadership AAs and group AAs, raid notes (`OP_RaidUpdate` set-n
 Remove` senders (the handlers exist), raid-wide spell targets (group spells in a raid, `CastGroupSpell`, heal/balance), raid "engaged" checks for
 lockouts. The cross-zone messages are covered by reading the shared database; a two-zone eq-bot scenario is not part of the test suite.
 
+### Zone loop: write-behind saves (`crates/zone/src/writer.rs`) - not a port, a performance change
+
+The soak showed the zone loop waiting on MySQL (wall minus CPU): every handler awaited its saves inline. Now the saves nobody reads
+back are queued on a `DbWriter` (4 background tasks; a character's jobs always go to the same one, so the database sees them in the
+C++ order). Queued: inventory saves (`inv_save`; the saves of one OP_MoveItem are written as one transaction on commit), currency
+(merchant, loot), the character row / currency / binds of `client_save` and `client_save_character_data`, `set_ingame`, the temp
+merchant list, tradeskill writes (skills, recipe made counts, learned recipes, world containers). `flush(character_id)` waits for one
+character's jobs and runs before the zone-in loads, before the zone change asks world to route the client, before the tradeskill reads
+of `char_recipe_list`, before the shared-bank verify read, and `flush_all` at shutdown. The zone-in reads (account, entry row, inventory,
+character data, buffs, factions, mail key, played time, shared platinum) run together with `tokio::join!`. Tests set the writer to sync
+mode (`itest::server`), so a handler's rows are in the database when it returns. Differences from the C++: `inv_save` returns true once
+queued (a failed write is only logged), and a crash can lose the last few ms of saves. Still inline (measured under 25 ms): the task
+state save, buffs save, pet save, loot-table and recipe reads, `OP_ZoneEntry` reads that depend on each other.
+Soak, 25 bots x 4 min, release build, zone 1: tick wall p95 23.5 -> 12.5 ms, max 272 -> 98 ms; udp reader queue max 2066 -> 1388 (cap 4096,
+never reached); OP_ZoneEntry max 72 -> 42 ms, OP_TradeSkillCombine max 96 -> 9 ms; 0 disconnects, 0 findings, same outcome counters.
+
 ### shared crates
 Ported from upstream EQEmu 1d9cb5c: `eq-stream` from `common/net/reliable_stream_connection.cpp`
 (the former daybreak_connection; doc names are upstream's ReliableStream* ones), `eq-servertalk`

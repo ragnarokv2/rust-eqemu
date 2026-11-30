@@ -90,9 +90,9 @@ pub mod pod;
 pub mod quest;
 mod quest_api;
 pub mod quest_prox;
-pub mod writer;
 pub mod random;
 pub mod trade;
+pub mod writer;
 #[rustfmt::skip]
 pub mod rule_defaults;
 pub mod rules;

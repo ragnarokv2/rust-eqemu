@@ -24,7 +24,7 @@ type Job = Box<dyn Fn(Db) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + S
 
 type Shard = mpsc::UnboundedSender<(u32, Job)>;
 
-const SHARDS: usize = 4;
+const SHARDS: usize = 16;
 
 #[derive(Default)]
 struct Pending {
@@ -98,9 +98,6 @@ impl DbWriter {
                             let mut c = pending.counts.lock().unwrap_or_else(|e| e.into_inner());
                             if let Some(e) = c.get_mut(&cid) {
                                 e.1 += 1;
-                                if e.0 == e.1 {
-                                    c.remove(&cid);
-                                }
                             }
                         }
                         pending.done.notify_waiters();
@@ -115,36 +112,47 @@ impl DbWriter {
 
     /// Wait until every job submitted so far for `character_id` has finished.
     pub async fn flush(&self, character_id: u32) {
+        // wait for the jobs submitted so far; later ones do not count (so a busy queue cannot
+        // keep a flush waiting)
+        let target = self
+            .pending
+            .counts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&character_id)
+            .map(|c| (character_id, c.0));
+        self.wait_for(target.into_iter().collect()).await;
+    }
+
+    /// Wait for everything submitted so far (shutdown, reads of other characters' rows).
+    pub async fn flush_all(&self) {
+        let targets: Vec<(u32, u64)> = self
+            .pending
+            .counts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .map(|(k, c)| (*k, c.0))
+            .collect();
+        self.wait_for(targets).await;
+    }
+
+    async fn wait_for(&self, targets: Vec<(u32, u64)>) {
         loop {
             let notified = self.pending.done.notified();
             tokio::pin!(notified);
             // enable before the check so a finish in between is not missed
             notified.as_mut().enable();
-            let busy = self
-                .pending
-                .counts
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .contains_key(&character_id);
-            if !busy {
-                return;
-            }
-            notified.await;
-        }
-    }
-
-    /// Wait until the queue is empty (shutdown).
-    pub async fn flush_all(&self) {
-        loop {
-            let notified = self.pending.done.notified();
-            tokio::pin!(notified);
-            notified.as_mut().enable();
-            let busy = !self
-                .pending
-                .counts
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .is_empty();
+            let busy = {
+                let c = self
+                    .pending
+                    .counts
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                targets
+                    .iter()
+                    .any(|(k, t)| c.get(k).is_some_and(|c| c.1 < *t))
+            };
             if !busy {
                 return;
             }

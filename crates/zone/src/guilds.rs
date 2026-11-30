@@ -1490,7 +1490,6 @@ impl crate::Server {
         for c in self.entity.clients.values_mut() {
             if c.guild_id == guild_id {
                 let name = String::from_utf8_lossy(&c.name).to_string();
-                self.writer.flush_all().await;
                 if let Some(buf) = GuildManager::make_guild_members(&self.db, guild_id, &name).await
                 {
                     c.queue(OP_GuildMemberList, buf);

@@ -1213,7 +1213,7 @@ impl Server {
 
             // Send OP_GuildMemberList
             let name_str = String::from_utf8_lossy(&c_name).to_string();
-            self.writer.flush_all().await;
+            // no flush: a member list a few ms behind the other characters' saves is what the C++ can show too
             if let Some(buf) =
                 crate::guilds::GuildManager::make_guild_members(&self.db, guild_id, &name_str).await
                 && let Some(c) = self.cl(id)

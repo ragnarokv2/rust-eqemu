@@ -49,6 +49,8 @@ mod itest_merchants;
 mod itest_npcs;
 #[cfg(test)]
 mod itest_quests;
+#[cfg(test)]
+mod itest_tradeskills;
 pub mod loot;
 pub mod merchant;
 pub mod movement;
@@ -77,6 +79,7 @@ pub mod strings;
 #[allow(clippy::all)]
 pub mod structs;
 pub mod timer;
+pub mod tradeskills;
 pub mod vitals;
 #[cfg(test)]
 mod vitals_tests;
@@ -172,6 +175,8 @@ pub struct Server {
     pub quests: Option<quest::Quests>,
     /// script item summons waiting for the next async pass
     pub quest_pending: Vec<quest::Action>,
+    /// tradeskill containers and the test roll hook (tradeskills.rs)
+    pub tradeskills: tradeskills::State,
     /// tests without a database: Zone::Init skips the spawn loads (which fail Init there)
     #[cfg(test)]
     pub skip_npc_load: bool,
@@ -213,6 +218,7 @@ impl Server {
             npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),
             quests: None,
             quest_pending: vec![],
+            tradeskills: tradeskills::State::default(),
             #[cfg(test)]
             skip_npc_load: false,
         }

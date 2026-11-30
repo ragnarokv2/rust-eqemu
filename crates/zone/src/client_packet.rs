@@ -195,6 +195,11 @@ impl Server {
             OP_GroupDisband => self.handle_group_disband(id, d).await,
             OP_GroupUpdate => self.handle_group_update(id, d).await,
             OP_GroupAcknowledge | OP_GroupDelete => {}
+            OP_TradeSkillCombine => self.handle_trade_skill_combine(id, d).await,
+            OP_RecipeAutoCombine => self.handle_recipe_auto_combine(id, d).await,
+            OP_RecipesFavorite => self.handle_recipes_favorite(id, d).await,
+            OP_RecipesSearch => self.handle_recipes_search(id, d).await,
+            OP_RecipeDetails => self.handle_recipe_details(id, d).await,
             OP_Jump => {}
             _ => return false,
         }

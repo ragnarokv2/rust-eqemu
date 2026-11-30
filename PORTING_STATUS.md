@@ -1230,6 +1230,31 @@ A headless RoF2 bot SDK (`Bot::connect(cfg).login(..).enter_world(..)`, events, 
   Triage fixed three rust-zone profile bugs (InnateSkills, tributes, expansions: `innates.rs`).
 - Not live-tested against a real client.
 
+### zone tradeskills (`crates/zone`: tradeskills.rs) - upstream 1d9cb5c, integration-tested with a fake client, not live-tested
+Ported: `OP_TradeSkillCombine` (`Object::HandleCombine`: inventory containers by bag type and world containers through
+`tradeskills::State::objects`, the transformation and detransformation molds, the class/race gates of alchemy, tinkering and poison,
+`must_learn`, `skillneeded`, lore conflicts), `ZoneDatabase::GetTradeRecipe` (both forms, the same SQL, the augmented-component and
+container-type checks), `Client::TradeskillExecute` (success chance formula incl. the trivial 95%+1%/40 rule, `nofail`, GM flag,
+`Skills:TradeSkillClamp`, `TrivialTradeskillCombinesNoFail`, success/fail result items, quest recipes), `CheckIncreaseTradeskill` and
+`CanIncreaseTradeskill` (two-stage skill-up with the `Character:TradeskillUp*` rules, the tradeskill-over-200 limit),
+`Client::SetSkill` (row in `character_skills` and `OP_SkillUpdate`), `UpdateRecipeMadecount`, learned recipes (`char_recipe_list`;
+`LearnRecipe` and `ScribeRecipes` exist as server methods, no item-click caller yet), `OP_RecipeAutoCombine`
+(`HandleAutoCombine`), `OP_RecipesFavorite`, `OP_RecipesSearch` (same queries, content filter, skill-diff limit), `OP_RecipeDetails`.
+The rolls draw in the C++ order from `zone->random` (the `Roll(aa_chance)` draw included); tests script them through
+`Server::tradeskills.rng`. Pinned by unit tests for the chance and skill-up math (numbers from the C++ source) and by
+`itest_tradeskills.rs` (success with skill-up, failure, unknown combination, search, details, auto-combine; rows in `zz_rusttrade_<pid>_*`).
+Not ported (needs systems that are not ported yet): quest events (`EVENT_COMBINE*`, `EVENT_SKILL_UP`), player event logs, group
+messages (`has successfully fashioned`), task updates, `CheckItemDiscoverability`, the new-tradeskill-title notice, and the spell/AA/item
+bonuses (`ReduceTradeskillFail`, `SalvageChance` (so the salvage roll never happens), `TradeSkillMastery`, item `skillmod`: all 0),
+`Object::HandleAugmentation` (belongs to `OP_AugmentItem`), `OP_TradeSkillRecipeInspect`, the world-container objects themselves
+(`State::objects` is filled by the objects/doors work).
+Kept C++ behaviour: the combine consumes the container contents before the roll; `OP_RecipeAutoCombine` answers the alchemy/tinkering/poison
+class gates with an empty `OP_TradeSkillCombine` and does not honour `replace_container`; `(must_learn & 0xf)` is checked as `== 1` in
+`OP_TradeSkillCombine` and as non-zero in auto-combine; stage 2 of the skill-up is rolled even when stage 1 failed; the unsigned
+`skill - trivial` wrap.
+Fixed C++ bugs: the transformation mold reads the instance it just deleted (use-after-free; a copy is used); an empty transformation mold
+logs `inst->GetItem()->ID` on a null instance (crash; skipped).
+
 ### zone vitals (`crates/zone`: bonuses.rs, vitals.rs, innates.rs) - upstream 1d9cb5c, not live-tested
 Client HP, mana and endurance. Ported: `Mob::CalcItemBonuses`/`AddItemBonuses` (item stats, level requirements and recommended-level
 scaling, augments, the `Character:Item*Cap` rules; worn and focus spell effects are not: no spell effects from items),
@@ -1398,6 +1423,7 @@ for a level-zero mob, avoiding an out-of-bounds access.
 - zone: PathfinderNavmesh::FindPath passes 2048 as the size of 256-entry stack arrays (overrun on long paths); LineIntersectsZoneNoZLeaps can loop forever (|coord| > 32768); water V1 and Map V2 loaders trust every count/index in the file.
 - zone formulas: `CalcSpellEffectValue_formula` 138 divides by zero; `Client::CheckDoubleAttack` reads the Speed of the Knight table out of bounds; `CheckTripleAttack` (classic) and `ResistSpell` (soft cap) read uninitialized locals.
 - zone AA: `SendAlternateAdvancementPoints` writes one `aa_list` entry per purchased ability with no bound (240 in the emu struct); `LoadAlternateAdvancement` does the same into `m_pp.aa_array`; a looping `next_id` chain hangs `Zone::LoadAlternateAdvancement`.
+- zone tradeskills: `Object::HandleCombine` for a transformation mold reads the instance it just deleted and logs a null instance for an empty mold.
 - zone items: `InventoryProfile::SwapItem` between a container and one of its own bag slots frees
   the bag while its content is still mapped (use-after-free) or destroys it; `DeleteItem`/`PutItem`
   on `slotCursor` pop and leak the next queued cursor item; `Client::SwapItem` from a world slot

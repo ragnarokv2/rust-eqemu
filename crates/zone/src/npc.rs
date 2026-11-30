@@ -263,6 +263,13 @@ pub struct Npc {
 }
 
 impl Npc {
+    /// `GetSpecialAbility(SpecialAbility::Rampage)`: the rampage list only fills for these
+    pub fn rampage_ability(&self) -> bool {
+        crate::combat_data::abilities(&self.npc_type.special_abilities).0
+            [crate::special_attacks::spec::RAMPAGE]
+            != 0
+    }
+
     /// NPC::IsEngaged: something is on the hate list
     pub fn is_engaged(&self) -> bool {
         !self.combat.hate.is_empty()

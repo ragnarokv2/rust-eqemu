@@ -114,6 +114,10 @@ impl Server {
         } else {
             0
         };
+        // Client::Damage: a hit that lands on a client can raise Defense
+        if hit.damage_done > 0 && spell.is_none() && self.entity.clients.contains_key(&target) {
+            self.check_increase_skill(target, eq_formulas::mob::skill::DEFENSE, Some(source), -15);
+        }
         let death_spell = spell.map(|(spell, _)| spell);
         let mut group_hp_update = None;
         let mut targeter_health = None;

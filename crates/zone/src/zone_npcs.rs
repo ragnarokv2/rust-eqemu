@@ -987,6 +987,7 @@ impl Server {
         self.sync_aggro();
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for &id in &ids {
+            self.npc_engaged_upkeep(id);
             self.npc_melee_tick(id).await;
         }
         let numclients = self.numclients;

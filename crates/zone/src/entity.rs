@@ -235,6 +235,11 @@ impl Server {
                 n.id
             );
             debug_assert!(!n.combat.hate.contains(id), "npc {} still hates {id}", n.id);
+            debug_assert!(
+                !n.combat.rampage.contains(&id),
+                "npc {} still has {id} on its rampage list",
+                n.id
+            );
         }
     }
 

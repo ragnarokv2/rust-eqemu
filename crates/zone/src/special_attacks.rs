@@ -1,0 +1,3363 @@
+//! Combat slice 2 (zone/special_attacks.cpp, attack.cpp, mob_ai.cpp, hate_list.cpp): class combat
+//! abilities, ranged attacks, skill-ups, taunt, hide and sneak, and the NPC special abilities
+//! (flurry, rampage, area rampage, enrage, summon, leash and tether, ranged attack) plus the hate
+//! list ageing. Everything is written against entity ids (a client, an NPC or a pet), the same
+//! way `Mob` is in C++.
+
+use eq_formulas::combat::{DMG_INVULNERABLE, DMG_RIPOSTED, DamageHitInfo, SLOT_PRIMARY};
+use eq_formulas::mob::{HIGHEST_SKILL, Mob, class, skill};
+use eq_formulas::{Formulas, Vanilla, rng::EqRandom};
+use eq_rof2::ops::*;
+use eq_rof2::{pod, structs::emu::Animation_Struct};
+
+use crate::Server;
+use crate::client::Client;
+use crate::combat::{
+    Body, FormulaRandom, behind, client_mob, dist_squared, is_facing, npc_mob, resolve,
+};
+use crate::inventory_profile::{INV_WHERE_PERSONAL, InventoryProfile, invslot};
+use crate::item_instance::ItemInstance;
+use crate::rules::Rules;
+
+/// Skill ids of the abilities (`EQ::skills`).
+pub(crate) mod sk {
+    pub const ARCHERY: usize = 7;
+    pub const BACKSTAB: usize = 8;
+    pub const BASH: usize = 10;
+    pub const DRAGON_PUNCH: usize = 21;
+    pub const EAGLE_STRIKE: usize = 23;
+    pub const FLYING_KICK: usize = 26;
+    pub const HIDE: usize = 29;
+    pub const KICK: usize = 30;
+    pub const ROUND_KICK: usize = 38;
+    pub const SNEAK: usize = 42;
+    pub const THROWING: usize = 51;
+    pub const TIGER_CLAW: usize = 52;
+    pub const TAUNT: usize = 73;
+    pub const FRENZY: usize = 74;
+}
+
+/// `SpecialAbility::` ids used here (the indexes into `Mob::special`).
+pub(crate) mod spec {
+    pub const SUMMON: usize = 1;
+    pub const ENRAGE: usize = 2;
+    pub const RAMPAGE: usize = 3;
+    pub const AREA_RAMPAGE: usize = 4;
+    pub const FLURRY: usize = 5;
+    pub const TRIPLE_ATTACK: usize = 6;
+    pub const QUADRUPLE_ATTACK: usize = 7;
+    pub const BANE_ATTACK: usize = 9;
+    pub const MAGICAL_ATTACK: usize = 10;
+    pub const RANGED_ATTACK: usize = 11;
+    pub const MELEE_IMMUNITY: usize = 19;
+    pub const MELEE_IMMUNITY_EXCEPT_BANE: usize = 22;
+    pub const MELEE_IMMUNITY_EXCEPT_MAGICAL: usize = 23;
+    pub const AGGRO_IMMUNITY: usize = 24;
+    pub const TAUNT_IMMUNITY: usize = 28;
+    pub const LEASH: usize = 32;
+    pub const TETHER: usize = 33;
+    pub const CLIENT_AGGRO_IMMUNITY: usize = 49;
+}
+
+// common/features.h: the reuse times, in seconds
+const TAUNT_REUSE: i32 = 5;
+const BASH_REUSE: i32 = 5;
+const BACKSTAB_REUSE: i32 = 9;
+const KICK_REUSE: i32 = 5;
+const TAIL_RAKE_REUSE: i32 = 6;
+const EAGLE_STRIKE_REUSE: i32 = 5;
+const ROUND_KICK_REUSE: i32 = 9;
+const TIGER_CLAW_REUSE: i32 = 6;
+const FLYING_KICK_REUSE: i32 = 7;
+const FRENZY_REUSE: i32 = 10;
+const HIDE_REUSE: i32 = 8;
+const SNEAK_REUSE: i32 = 7;
+
+// zone/common.h: animations (DoAnim)
+const ANIM_KICK: u8 = 1;
+const ANIM_1H_PIERCING: u8 = 2;
+const ANIM_1H_WEAPON: u8 = 5;
+const ANIM_2H_SLASHING: u8 = 3;
+const ANIM_TAIL_RAKE: u8 = 7;
+const ANIM_ROUND_KICK: u8 = 11;
+const ANIM_FLYING_KICK: u8 = 45;
+const ANIM_TIGER_CLAW: u8 = 46;
+const ANIM_EAGLE_STRIKE: u8 = 47;
+
+// string ids and message types
+const TARGET_OUT_OF_RANGE: u32 = 100;
+const EVADE_SUCCESS: u32 = 343;
+const EVADE_FAIL: u32 = 344;
+const HIDE_FAIL: u32 = 345;
+const HIDE_SUCCESS: u32 = 346;
+const SNEAK_SUCCESS: u32 = 347;
+const SNEAK_FAIL: u32 = 348;
+const TAUNT_TOO_FAR: u32 = 386;
+const NPC_ENRAGE_START: u32 = 1042;
+const NPC_ENRAGE_END: u32 = 1043;
+const NPC_RAMPAGE: u32 = 1044;
+const NPC_FLURRY: u32 = 1045;
+const FAILED_TAUNT: u32 = 5811;
+const AE_RAMPAGE: u32 = 11015;
+const RANGED_TOO_CLOSE: u32 = 12698;
+const BACKSTAB_WEAPON: u32 = 12874;
+const CHAT_RED: u32 = 13;
+const CHAT_YELLOW: u32 = 15;
+const CHAT_SKILLS: u32 = 270;
+const CHAT_SPELL_FAILURE: u32 = 289;
+const CHAT_TOO_FAR_AWAY: u32 = 303;
+const CHAT_NPC_RAMPAGE: u32 = 304;
+const CHAT_NPC_FLURRY: u32 = 305;
+const CHAT_NPC_ENRAGE: u32 = 306;
+const CHAT_PET_FLURRY: u32 = 331;
+
+const SLOT_RANGE: i32 = 11;
+/// `NPC_RAMPAGE_RANGE2` (common/features.h)
+const NPC_RAMPAGE_RANGE2: f32 = 5625.0;
+const ENRAGED_TIMER_MS: i32 = 360_000;
+const ENRAGED_DURATION_MS: i32 = 10_000;
+
+// item types (EQ::item::ItemType)
+const ITEM_1H_PIERCING: u8 = 2;
+const ITEM_BOW: u8 = 5;
+const ITEM_LARGE_THROWING: u8 = 7;
+const ITEM_SHIELD: u8 = 8;
+const ITEM_ARMOR: u8 = 10;
+const ITEM_SMALL_THROWING: u8 = 19;
+const ITEM_ARROW: u8 = 27;
+const BAG_QUIVER: u8 = 2;
+
+/// What the special attack damage formulas read from an item.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ItemView {
+    pub id: u32,
+    pub item_type: u8,
+    /// the weapon damage with the augments (`GetItemWeaponDamage(true)`)
+    pub damage: i64,
+    pub ac: i32,
+    pub magic: bool,
+    pub req_level: u8,
+    pub rec_level: u8,
+    pub usable: bool,
+    pub range: u8,
+    pub backstab: i64,
+    pub bane_body: u32,
+    pub bane_amt: i64,
+    pub bane_race: u32,
+    pub bane_race_amt: i64,
+    pub charges: i16,
+    pub delay: i32,
+    pub weapon_type: bool,
+}
+
+pub(crate) fn item_view(c: &Client, slot: i16) -> Option<ItemView> {
+    let i = c.items.inv.get(slot)?;
+    Some(view_of(i, c.pp.race as u16, c.class_))
+}
+
+fn view_of(i: &ItemInstance, race: u16, class: u8) -> ItemView {
+    let aug = |f: fn(&ItemInstance) -> i64| (0..6).filter_map(|n| i.augment(n)).map(f).sum::<i64>();
+    ItemView {
+        id: i.id(),
+        item_type: i.item.ItemType,
+        damage: i64::from(i.item.Damage) + aug(|a| i64::from(a.item.Damage)),
+        ac: i.item.AC
+            + (0..6)
+                .filter_map(|n| i.augment(n))
+                .map(|a| a.item.AC)
+                .sum::<i32>(),
+        magic: i.item.Magic != 0
+            || (0..6)
+                .filter_map(|n| i.augment(n))
+                .any(|a| a.item.Magic != 0),
+        req_level: i.item.ReqLevel,
+        rec_level: i.item.RecLevel,
+        usable: i.is_equipable_by(race, u16::from(class)),
+        range: i.item.Range,
+        backstab: i64::from(i.item.BackstabDmg) + aug(|a| i64::from(a.item.BackstabDmg)),
+        bane_body: i.item.BaneDmgBody,
+        bane_amt: i64::from(i.item.BaneDmgAmt),
+        bane_race: i.item.BaneDmgRace,
+        bane_race_amt: i64::from(i.item.BaneDmgRaceAmt),
+        charges: i.charges,
+        delay: i32::from(i.item.Delay),
+        weapon_type: i.is_weapon(),
+    }
+}
+
+/// What `GetBaseSkillDamage` needs to know about the attacker.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct DamageSource {
+    pub level: u8,
+    pub skill_level: i32,
+    pub is_client: bool,
+    /// something is in the primary slot (frenzy)
+    pub primary: bool,
+    /// the armor class of the boots (`GetItemArmorClass(true)`), 0 when none
+    pub feet_ac: i32,
+    /// the armor class of the shield or two-hander used to bash; `None` bashes for 0
+    pub bash_ac: Option<i32>,
+    /// a client's backstab base from a piercing primary; `None` keeps the base of 3
+    pub backstab_base: Option<i64>,
+    /// an NPC's min and max damage (backstab)
+    pub npc_damage: Option<(i64, i64)>,
+}
+
+/// `Mob::GetBaseSkillDamage` (the item-bound extras like elemental and bane backstab bonuses and
+/// the `SkillDamageAmount` percent mode are not ported).
+pub(crate) fn base_skill_damage(rules: &Rules, s: usize, d: &DamageSource) -> i64 {
+    let base_rule = match s {
+        sk::ARCHERY => "Combat:ArcheryBaseDamage",
+        sk::BACKSTAB => "Combat:BackstabBaseDamage",
+        sk::BASH => "Combat:BashBaseDamage",
+        sk::DRAGON_PUNCH => "Combat:DragonPunchBaseDamage",
+        sk::EAGLE_STRIKE => "Combat:EagleStrikeBaseDamage",
+        sk::FLYING_KICK => "Combat:FlyingKickBaseDamage",
+        sk::FRENZY => "Combat:FrenzyBaseDamage",
+        sk::KICK => "Combat:KickBaseDamage",
+        sk::ROUND_KICK => "Combat:RoundKickBaseDamage",
+        sk::THROWING => "Combat:ThrowingBaseDamage",
+        sk::TIGER_CLAW => "Combat:TigerClawBaseDamage",
+        _ => return 0,
+    };
+    let mut base = i64::from(rules.i(base_rule));
+    let sl = d.skill_level;
+    let level = i32::from(d.level);
+    match s {
+        sk::DRAGON_PUNCH | sk::EAGLE_STRIKE | sk::TIGER_CLAW => {
+            base += [25, 75, 125, 175].iter().filter(|&&t| sl >= t).count() as i64;
+            base
+        }
+        sk::FRENZY => {
+            let mut b = base as i32;
+            if d.is_client && d.primary {
+                if level > 15 {
+                    b += level - 15;
+                }
+                b = b.min(23);
+                if level > 50 {
+                    b += 2;
+                }
+                if level > 54 {
+                    b += 1;
+                }
+                if level > 59 {
+                    b += 1;
+                }
+            }
+            i64::from(b)
+        }
+        sk::FLYING_KICK => {
+            let skill_bonus = sl as f32 / 9.0;
+            let ac_bonus = (d.feet_ac as f32 / 25.0).min(skill_bonus);
+            base + i64::from((ac_bonus + skill_bonus) as i32)
+        }
+        sk::KICK | sk::ROUND_KICK => {
+            let skill_bonus = sl as f32 / 10.0;
+            let ac_bonus = d.feet_ac as f32 / 25.0;
+            base += i64::from(sl >= 75) + i64::from(sl >= 175);
+            base + i64::from((ac_bonus + skill_bonus) as i32)
+        }
+        sk::BASH => {
+            let skill_bonus = sl as f32 / 10.0;
+            let Some(ac) = d.bash_ac else { return 0 };
+            let ac_bonus = (ac as f32 / rules.r("Combat:BashACBonusDivisor")).min(skill_bonus);
+            base + i64::from((ac_bonus + skill_bonus) as i32)
+        }
+        sk::BACKSTAB => {
+            let mut skill_bonus = sl as f32 * 0.02;
+            let mut b = 3i64;
+            if d.is_client {
+                if let Some(v) = d.backstab_base {
+                    b = v;
+                }
+            } else if let Some((min, max)) = d.npc_damage {
+                b = (((max - min) as f64) / f64::from(rules.r("NPC:NPCBackstabMod"))).round()
+                    as i64;
+                skill_bonus /= 3.0;
+            }
+            (b as f32 * (skill_bonus + 2.0)) as i64
+        }
+        _ => 0,
+    }
+}
+
+/// `Mob::GetRangeDistTargetSizeMod`
+pub(crate) fn range_size_mod(a_size: f32, b_size: f32) -> f32 {
+    let tsize = a_size.max(b_size);
+    let m = if tsize < 10.0 {
+        18.0
+    } else if tsize < 15.0 {
+        20.0 + 4.0 * (tsize - 10.0)
+    } else if tsize <= 20.0 {
+        42.0 + 5.8 * (tsize - 15.0)
+    } else {
+        75.0
+    };
+    m + 2.0
+}
+
+/// The chance, in percent, `Client::CheckIncreaseSkill` rolls against.
+pub(crate) fn skill_up_chance(rules: &Rules, skillval: i32, chancemodi: i32) -> f64 {
+    let max = rules.i("Character:SkillUpMaximumChancePercentage");
+    let min = rules.i("Character:SkillUpMinimumChancePercentage");
+    if max + chancemodi - min <= min {
+        f64::from(min)
+    } else {
+        let working = f64::from(max - min + chancemodi) * 0.99f64.powi(skillval) + f64::from(min);
+        working * f64::from(rules.i("Character:SkillUpModifier")) / 100.0
+    }
+}
+
+/// `ExtraAttackOptions` (zone/common.h) as far as the ported attack path reads it, plus which
+/// special attack is running (`m_specialattacks`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct AttackCtx {
+    pub special: Special,
+    pub damage_percent: f32,
+    pub damage_flat: i64,
+    /// the rampage damage modifier in percent (`GetSpecialAbilityParam(Rampage, 2)`), 0 = none
+    pub spec_mod: i32,
+}
+impl Default for AttackCtx {
+    fn default() -> Self {
+        Self {
+            special: Special::None,
+            damage_percent: 1.0,
+            damage_flat: 0,
+            spec_mod: 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Special {
+    None,
+    Rampage,
+    AreaRampage,
+}
+
+impl AttackCtx {
+    /// `CombatDamage_Struct::special`
+    pub fn packet_special(&self) -> u8 {
+        match self.special {
+            Special::AreaRampage => 1,
+            Special::Rampage => 2,
+            Special::None => 0,
+        }
+    }
+}
+
+/// The attack options an NPC's special ability parameters give `Flurry` (parameter 2 is the
+/// damage percent) or `Rampage` and `AreaRampage` (parameter 2 is the damage modifier); parameter
+/// 3 is the flat damage for all three. Armor penetration and crit options (4 to 7) are not ported.
+fn extra_options(params: &[i32], flurry: bool, special: Special) -> AttackCtx {
+    let mut o = AttackCtx {
+        special,
+        ..AttackCtx::default()
+    };
+    if params[2] > 0 {
+        if flurry {
+            o.damage_percent = params[2] as f32 / 100.0;
+        } else {
+            o.spec_mod = params[2];
+        }
+    }
+    if params[3] > 0 {
+        o.damage_flat = i64::from(params[3]);
+    }
+    o
+}
+
+pub(crate) fn hp_ratio(cur: i64, max: i64) -> f32 {
+    cur as f32 * 100.0 / max.max(1) as f32
+}
+
+impl Server {
+    pub(crate) fn roll(&mut self, pct: i32) -> bool {
+        let Some(z) = self.zone.as_mut() else {
+            return false;
+        };
+        FormulaRandom(z.spawns.random.as_mut()).roll(pct)
+    }
+
+    pub(crate) fn roll_int(&mut self, lo: i32, hi: i32) -> i32 {
+        let Some(z) = self.zone.as_mut() else {
+            return lo;
+        };
+        z.spawns.random.int(lo, hi)
+    }
+
+    pub(crate) fn roll_real(&mut self, lo: f64, hi: f64) -> f64 {
+        let Some(z) = self.zone.as_mut() else {
+            return lo;
+        };
+        z.spawns.random.real(lo, hi)
+    }
+
+    /// The formula snapshot of a client or NPC.
+    pub(crate) fn fighter(&self, id: u16) -> Option<Mob> {
+        if let Some(c) = self.entity.clients.get(&id) {
+            return Some(client_mob(c, &self.combat_data, &self.rules));
+        }
+        self.entity
+            .npcs
+            .get(&id)
+            .map(|n| npc_mob(n, &self.combat_data, &self.rules))
+    }
+
+    /// `HasDied` and `IsCorpse` negated: a connected living client or a living NPC.
+    pub(crate) fn fighter_alive(&self, id: u16) -> bool {
+        if let Some(c) = self.entity.clients.get(&id) {
+            return !c.combat.dead && c.combat_hp() >= 0;
+        }
+        self.entity
+            .npcs
+            .get(&id)
+            .is_some_and(|n| !n.p_depop && n.current_hp > 0)
+    }
+
+    /// `Mob::GetHPRatio`
+    pub(crate) fn fighter_hp_ratio(&self, id: u16) -> f32 {
+        if let Some(n) = self.entity.npcs.get(&id) {
+            return hp_ratio(n.current_hp, n.max_hp);
+        }
+        self.fighter(id).map_or(100.0, |m| m.hp_ratio)
+    }
+
+    pub(crate) fn fighter_hp(&self, id: u16) -> i64 {
+        if let Some(c) = self.entity.clients.get(&id) {
+            return c.combat_hp();
+        }
+        self.entity.npcs.get(&id).map_or(0, |n| n.current_hp)
+    }
+
+    /// `IsAttackAllowed` for what the zone fights today: a living client or NPC other than the
+    /// attacker. Client against client (PvP) is not ported.
+    pub(crate) fn attack_allowed(&self, source: u16, target: u16) -> bool {
+        if source == target || !self.fighter_alive(source) || !self.fighter_alive(target) {
+            return false;
+        }
+        let client = |id| self.entity.clients.contains_key(&id);
+        !(client(source) && client(target))
+    }
+
+    /// `EntityList::MessageCloseString(sender, skipsender, range, type, string_id, name...)`
+    pub(crate) fn message_close_string(
+        &mut self,
+        from: Body,
+        range: f32,
+        typ: u32,
+        string_id: u32,
+        args: &[&[u8]],
+    ) {
+        for c in self.entity.clients.values_mut() {
+            if dist_squared((&*c).into(), from) <= range * range {
+                c.message_string_args(typ, string_id, args);
+            }
+        }
+    }
+
+    /// `Mob::DoAnim` (throttled by the 100 ms attack animation timer).
+    pub(crate) fn do_anim(&mut self, id: u16, action: u8) {
+        let Some(from) = self.combat_body(id) else {
+            return;
+        };
+        let ready = if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.combat.timers.animation.check()
+        } else if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.combat.timers.animation.check()
+        } else {
+            return;
+        };
+        if ready {
+            let packet = Animation_Struct {
+                spawnid: id,
+                speed: 10,
+                action,
+            };
+            self.queue_melee_near(from, id, id, OP_Animation, pod::bytes(&packet));
+        }
+    }
+
+    /// `Client::CheckIncreaseSkill` (the EVENT_USE_SKILL / EVENT_SKILL_UP quest events and the
+    /// player event log are not raised). The new value is sent and saved at the next
+    /// `flush_skill_saves`.
+    pub(crate) fn check_increase_skill(
+        &mut self,
+        id: u16,
+        s: usize,
+        against: Option<u16>,
+        chancemodi: i32,
+    ) -> bool {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        if c.combat.dead || s > HIGHEST_SKILL {
+            return false;
+        }
+        let skillval = c.pp.skills[s] as i32;
+        let maxskill = i32::from(self.combat_data.cap(c.class_, c.level, s));
+        if let Some(t) = against {
+            // no skill-ups on clients, corpses, aggro-immune or gray targets
+            let Some(n) = self.entity.npcs.get(&t) else {
+                return false;
+            };
+            let m = npc_mob(n, &self.combat_data, &self.rules);
+            if m.special[spec::AGGRO_IMMUNITY] != 0
+                || m.special[spec::CLIENT_AGGRO_IMMUNITY] != 0
+                || Vanilla.level_con(&self.rules.formula, c.level, n.level)
+                    == eq_formulas::exp::con::GRAY
+            {
+                return false;
+            }
+        }
+        if skillval >= maxskill {
+            return false;
+        }
+        let chance = skill_up_chance(&self.rules, skillval, chancemodi);
+        if self.roll_real(0.0, 99.0) >= chance {
+            return false;
+        }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return false;
+        };
+        let value = (skillval + 1) as u32;
+        c.pp.skills[s] = value;
+        let mut b = (s as u32).to_le_bytes().to_vec();
+        b.extend(value.to_le_bytes());
+        c.queue(OP_SkillUpdate, b);
+        self.skill_saves.push((c.character_id, s, value as u16));
+        true
+    }
+
+    /// `SaveCharacterSkill` for the skill-ups since the last call.
+    pub(crate) async fn flush_skill_saves(&mut self) {
+        if self.db.pool.is_none() {
+            // no database (unit tests): nothing to save to
+            self.skill_saves.clear();
+            return;
+        }
+        for (char_id, s, value) in std::mem::take(&mut self.skill_saves) {
+            let sql = format!(
+                "REPLACE INTO `{}` (id, skill_id, value) VALUES ({char_id}, {s}, {value})",
+                self.db.t("character_skills")
+            );
+            self.db.raw(&sql).await;
+        }
+    }
+
+    /// `Mob::GetWeaponDamage(against, ItemInstance*)` for a client's or an NPC's attack: 0 when
+    /// the weapon cannot hurt the target, else the damage (a missing weapon is a fist). Elemental
+    /// damage is not ported.
+    pub(crate) fn weapon_damage_against(
+        &self,
+        attacker: u16,
+        against: &Mob,
+        item: Option<&ItemView>,
+        gm_invul: bool,
+    ) -> i64 {
+        let Some(a) = self.fighter(attacker) else {
+            return 0;
+        };
+        let fist = |s: &Self| {
+            s.entity
+                .clients
+                .get(&attacker)
+                .map_or(1, |c| crate::combat::fist_damage(c, &s.rules).max(1))
+        };
+        if gm_invul || against.special[spec::MELEE_IMMUNITY] != 0 {
+            return 0;
+        }
+        if let Some(w) = item
+            && (i32::from(w.req_level) > i32::from(a.level) || !w.usable)
+            && a.is_client
+        {
+            return 0;
+        }
+        let level_adjusted = |w: &ItemView| {
+            let d = if a.is_client && a.level < w.rec_level {
+                i64::from(Vanilla.calc_recommended_level_bonus(
+                    a.level,
+                    w.rec_level,
+                    w.damage as i32,
+                ))
+            } else {
+                w.damage
+            };
+            if d <= 0 { 1 } else { d }
+        };
+        let mut dmg;
+        if against.special[spec::MELEE_IMMUNITY_EXCEPT_MAGICAL] != 0 {
+            if let Some(w) = item {
+                if !w.magic {
+                    return 0;
+                }
+                dmg = level_adjusted(w);
+            } else {
+                let gloves = self
+                    .entity
+                    .clients
+                    .get(&attacker)
+                    .and_then(|c| item_view(c, invslot::slotHands))
+                    .is_some_and(|g| g.magic);
+                if matches!(a.class, class::MONK | class::BEASTLORD) {
+                    if !(gloves || a.level >= 30) {
+                        return 0;
+                    }
+                    dmg = fist(self);
+                } else if (self
+                    .entity
+                    .npcs
+                    .get(&attacker)
+                    .is_some_and(|n| n.pet.is_some())
+                    && i32::from(a.level) >= self.rules.i("Combat:PetAttackMagicLevel"))
+                    || gloves
+                    || a.special[spec::MAGICAL_ATTACK] != 0
+                {
+                    // pets would not use this, but it tells whether the hit can land
+                    dmg = 1;
+                } else {
+                    return 0;
+                }
+            }
+        } else if let Some(w) = item {
+            dmg = level_adjusted(w);
+        } else {
+            dmg = fist(self);
+        }
+        let mut bane = 0;
+        if let Some(w) = item {
+            if w.bane_body != 0 && w.bane_body == u32::from(against.bodytype) {
+                bane += w.bane_amt;
+            }
+            if w.bane_race != 0 && w.bane_race == u32::from(against.race) {
+                bane += w.bane_race_amt;
+            }
+        }
+        if against.special[spec::MELEE_IMMUNITY_EXCEPT_BANE] != 0 {
+            if bane == 0 {
+                return i64::from(a.special[spec::BANE_ATTACK] != 0);
+            }
+            dmg += bane;
+        } else {
+            dmg += bane;
+        }
+        dmg.max(0)
+    }
+
+    /// The `GetBaseSkillDamage` inputs of an entity.
+    pub(crate) fn damage_source(&self, id: u16, s: usize) -> DamageSource {
+        let sl = self.fighter(id).map_or(0, |m| m.get_skill(s));
+        if let Some(c) = self.entity.clients.get(&id) {
+            let primary = item_view(c, invslot::slotPrimary);
+            let secondary = item_view(c, invslot::slotSecondary);
+            let two_hander = primary.is_some_and(|p| matches!(p.item_type, 1 | 4 | 35));
+            let bash_ac = if secondary.is_some_and(|i| i.item_type == ITEM_SHIELD) {
+                secondary.map(|i| i.ac)
+            } else if two_hander {
+                if self.rules.b("Combat:BashTwoHanderUseShoulderAC") {
+                    item_view(c, 6).map(|i| i.ac)
+                } else {
+                    primary.map(|i| i.ac)
+                }
+            } else {
+                None
+            };
+            let backstab_base = primary
+                .filter(|p| p.item_type == ITEM_1H_PIERCING)
+                .map(|p| {
+                    if p.backstab != 0 {
+                        p.backstab
+                    } else {
+                        p.damage
+                    }
+                });
+            return DamageSource {
+                level: c.level,
+                skill_level: sl,
+                is_client: true,
+                primary: primary.is_some(),
+                feet_ac: item_view(c, invslot::slotFeet).map_or(0, |i| i.ac),
+                bash_ac,
+                backstab_base,
+                npc_damage: None,
+            };
+        }
+        let (level, dmg) = self.entity.npcs.get(&id).map_or((1, None), |n| {
+            let (_, _, t) = crate::combat::npc_damage_values(n);
+            (n.level, Some((i64::from(t.0), i64::from(t.1))))
+        });
+        DamageSource {
+            level,
+            skill_level: sl,
+            is_client: false,
+            npc_damage: dmg,
+            ..Default::default()
+        }
+    }
+
+    pub(crate) fn base_skill_damage_of(&self, id: u16, s: usize) -> i64 {
+        base_skill_damage(&self.rules, s, &self.damage_source(id, s))
+    }
+
+    /// The attacker's weapon check for the boots, hands, shield and fists that `kick`, the monk
+    /// attacks and `bash` make: `GetWeaponDamage(target, item in slot)`.
+    pub(crate) fn slot_weapon_damage(&self, id: u16, target: u16, slot: Option<i16>) -> i64 {
+        let Some(d) = self.fighter(target) else {
+            return 0;
+        };
+        let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        let view = slot.and_then(|s| self.entity.clients.get(&id).and_then(|c| item_view(c, s)));
+        // armor worn in a slot counts as an armor item: 1 damage, as long as it is not blocked
+        // by the magic check
+        let armor = view.is_some_and(|v| !v.weapon_type && v.item_type == ITEM_ARMOR);
+        if armor && d.special[spec::MELEE_IMMUNITY_EXCEPT_MAGICAL] != 0 {
+            return i64::from(
+                view.is_some_and(|v| v.magic) && d.special[spec::MELEE_IMMUNITY] == 0 && !gm,
+            );
+        }
+        self.weapon_damage_against(id, &d, view.as_ref(), gm)
+    }
+
+    /// `Mob::DoSpecialAttackDamage`
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn do_special_attack_damage(
+        &mut self,
+        source: u16,
+        target: u16,
+        s: usize,
+        base_damage: i64,
+        min_damage: i64,
+        hate_override: i64,
+    ) {
+        if !self.attack_allowed(source, target) {
+            return;
+        }
+        let (Some(mut a), Some(d)) = (self.fighter(source), self.fighter(target)) else {
+            return;
+        };
+        let mut base = base_damage;
+        if base == 0 {
+            base = self.base_skill_damage_of(source, s);
+        }
+        let gm_invul = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        let mut invul = base_damage == DMG_INVULNERABLE;
+        if gm_invul
+            || d.special[spec::MELEE_IMMUNITY] != 0
+            || (d.special[spec::MELEE_IMMUNITY_EXCEPT_BANE] != 0 && s != sk::BACKSTAB)
+        {
+            invul = true;
+        }
+        let mut hate = base;
+        if hate_override > -1 {
+            hate = hate_override;
+        }
+        if s == sk::BASH
+            && let Some(c) = self.entity.clients.get(&source)
+            && let Some(i) = item_view(c, invslot::slotSecondary)
+            && i.item_type == ITEM_SHIELD
+        {
+            hate += i64::from(i.ac);
+        }
+        let (Some(from), Some(to)) = (self.combat_body(source), self.combat_body(target)) else {
+            return;
+        };
+        a.behind = behind(from, to);
+        let hand = if matches!(s, sk::THROWING | sk::ARCHERY) {
+            SLOT_RANGE
+        } else {
+            SLOT_PRIMARY
+        };
+        let hit = DamageHitInfo {
+            base_damage: if invul { -1 } else { base },
+            min_damage,
+            skill: s,
+            hand,
+            ..Default::default()
+        };
+        Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to)).await;
+    }
+
+    /// `DoAttack` and the damage that follows it (`AddToHateList`, `Damage`) for a prepared hit.
+    #[allow(clippy::too_many_arguments)]
+    async fn finish_special_hit(
+        &mut self,
+        source: u16,
+        target: u16,
+        mut a: Mob,
+        d: Mob,
+        hit: DamageHitInfo,
+        hate: i64,
+        from: Body,
+        to: Body,
+    ) {
+        let Some(z) = self.zone.as_mut() else { return };
+        let (hit, stun) = resolve(
+            &mut a,
+            &d,
+            &self.rules.formula,
+            hit,
+            false,
+            &mut FormulaRandom(z.spawns.random.as_mut()),
+        );
+        if let Some(ms) = stun {
+            if let Some(n) = self.entity.npcs.get_mut(&target) {
+                n.combat.stun.start(ms);
+            }
+            if let Some(c) = self.entity.clients.get_mut(&target) {
+                c.combat.stun.start(ms);
+            }
+        }
+        // DoAttack -> DoRiposte: the defender's counter lands before the riposted damage message
+        if hit.damage_done == DMG_RIPOSTED
+            && is_facing(to, from)
+            && let Some((h, hate)) = self.single_swing(target, source, SLOT_PRIMARY, true)
+        {
+            Box::pin(self.deliver_hit(target, source, h, hate)).await;
+        }
+        let hit_mod = hit;
+        let no_hate = d.special[spec::AGGRO_IMMUNITY] != 0
+            || d.special[spec::CLIENT_AGGRO_IMMUNITY] != 0
+            || a.special[25] != 0;
+        Box::pin(self.deliver_hit(source, target, hit_mod, (!no_hate).then_some(hate))).await;
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Client::OPCombatAbility and what it calls
+    // ---------------------------------------------------------------------------------------
+
+    /// `Handle_OP_CombatAbility`: `CombatAbility_Struct { m_target, m_atk, m_skill }`.
+    pub(crate) async fn handle_combat_ability(&mut self, id: u16, body: &[u8]) {
+        let Ok(b) = <[u8; 12]>::try_from(body) else {
+            return;
+        };
+        let word = |i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+        self.op_combat_ability(id, word(0), word(4), word(8) as usize)
+            .await;
+    }
+
+    pub(crate) async fn op_combat_ability(
+        &mut self,
+        id: u16,
+        m_target: u32,
+        m_atk: u32,
+        m_skill: usize,
+    ) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let Some(target) = c.combat.target else {
+            return;
+        };
+        // spellend_timer, fear, stun, mez, divine aura, dead
+        if (c.casting.is_casting() && c.class_ != class::BARD)
+            || c.combat.stun.active()
+            || c.combat.dead
+        {
+            return;
+        }
+        let timer_two = m_skill == sk::TIGER_CLAW;
+        let bypass = m_skill == sk::BASH && matches!(c.race, 128 | 9 | 2);
+        let (class_id, level) = (c.class_, c.level);
+        if m_skill > HIGHEST_SKILL
+            || (self.combat_data.cap(class_id, level, m_skill) == 0 && !bypass)
+        {
+            return;
+        }
+        if u32::from(target) != m_target || !self.attack_allowed(id, target) {
+            return;
+        }
+        // throwing and archery are not subject to the combat ability timer
+        if m_atk == SLOT_RANGE as u32 {
+            if m_skill == sk::THROWING {
+                Box::pin(self.throwing_attack(id, target)).await;
+                return;
+            }
+            if m_skill == sk::ARCHERY {
+                Box::pin(self.ranged_attack(id, target)).await;
+                return;
+            }
+        }
+        let (Some(a), Some(b)) = (self.combat_body(id), self.combat_body(target)) else {
+            return;
+        };
+        let los = self.melee_los(a, b);
+        if !self.melee_range(a, b, los) {
+            return;
+        }
+        let c = self.entity.clients.get_mut(&id).unwrap();
+        let t = if timer_two {
+            &mut c.combat.ability2
+        } else {
+            &mut c.combat.ability
+        };
+        if t.active() {
+            c.message(CHAT_RED, "Ability recovery time not yet met.");
+            return;
+        }
+        let Some(m) = self.fighter(id) else { return };
+        let haste = Vanilla.haste(&m, &self.rules.formula, None);
+        // GetHaste() is 100-based, so this halves every reuse time at no haste: kept as it is
+        let haste_modifier = if haste >= 0 {
+            10000 / (100 + haste)
+        } else {
+            100 - haste
+        };
+        // SkillReuseTime bonuses are not tracked: 0
+        let skill_reduction = 0;
+        let mut reuse;
+        if m_atk == 100 && m_skill == sk::BASH {
+            if target != id {
+                self.check_increase_skill(id, sk::BASH, Some(target), 10);
+                self.do_anim(id, ANIM_TAIL_RAKE);
+                let t = self.fighter(target).unwrap_or_default();
+                let blocked = {
+                    let c = &self.entity.clients[&id];
+                    let (sec, sho) = (item_view(c, invslot::slotSecondary), item_view(c, 6));
+                    let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+                    self.weapon_damage_against(id, &t, sec.as_ref(), gm) <= 0
+                        && self.weapon_damage_against(id, &t, sho.as_ref(), gm) <= 0
+                };
+                let (damage, hate) = if blocked {
+                    (-5, 0)
+                } else {
+                    let d = self.base_skill_damage_of(id, sk::BASH);
+                    (d, d)
+                };
+                reuse = BASH_REUSE - 1 - skill_reduction;
+                reuse = reuse * haste_modifier / 100;
+                Box::pin(self.do_special_attack_damage(id, target, sk::BASH, damage, 0, hate))
+                    .await;
+                self.start_ability_timer(id, timer_two, reuse);
+            }
+            self.flush_skill_saves().await;
+            return;
+        }
+        if m_atk == 100 && m_skill == sk::FRENZY {
+            let mut rounds = 1;
+            let mut max_dmg = self.base_skill_damage_of(id, sk::FRENZY);
+            self.check_increase_skill(id, sk::FRENZY, Some(target), 10);
+            self.do_anim(id, ANIM_1H_WEAPON);
+            if class_id == class::BERSERKER {
+                let chance = i32::from(level) * 2 + m.get_skill(sk::FRENZY);
+                for _ in 0..2 {
+                    if self.roll_int(0, 449) < chance {
+                        rounds += 1;
+                    }
+                }
+            }
+            reuse = FRENZY_REUSE - 1 - skill_reduction;
+            reuse = reuse * haste_modifier / 100;
+            let primary_blocked = {
+                let c = &self.entity.clients[&id];
+                let p = item_view(c, invslot::slotPrimary);
+                let t = self.fighter(target).unwrap_or_default();
+                let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+                p.is_some() && self.weapon_damage_against(id, &t, p.as_ref(), gm) <= 0
+            };
+            if primary_blocked {
+                max_dmg = DMG_INVULNERABLE;
+            }
+            for _ in 0..rounds {
+                if self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .and_then(|c| c.combat.target)
+                    .is_some()
+                {
+                    Box::pin(self.do_special_attack_damage(
+                        id,
+                        target,
+                        sk::FRENZY,
+                        max_dmg,
+                        0,
+                        max_dmg,
+                    ))
+                    .await;
+                }
+            }
+            self.start_ability_timer(id, timer_two, reuse);
+            self.flush_skill_saves().await;
+            return;
+        }
+        let allowed_kick = self.rules.i("Combat:ExtraAllowedKickClassesBitmask") as u32;
+        let can_kick = matches!(
+            class_id,
+            class::WARRIOR | class::RANGER | class::MONK | class::BEASTLORD | class::BERSERKER
+        ) || (class_id >= 1 && allowed_kick & (1 << (class_id - 1)) != 0);
+        let mut found = false;
+        reuse = 0;
+        if class_id == class::MONK {
+            reuse =
+                Box::pin(self.monk_special_attack(id, target, m_skill)).await - 1 - skill_reduction;
+            // Technique of Master Wu (DoubleSpecialAttack) is not tracked: no extra attacks
+            if reuse < 100 {
+                self.check_increase_skill(id, m_skill, Some(target), 10);
+            }
+            found = true;
+        } else if m_atk == 100 && m_skill == sk::KICK && can_kick && target != id {
+            self.check_increase_skill(id, sk::KICK, Some(target), 10);
+            self.do_anim(id, ANIM_KICK);
+            let (damage, hate) =
+                if self.slot_weapon_damage(id, target, Some(invslot::slotFeet)) <= 0 {
+                    (-5, 0)
+                } else {
+                    let d = self.base_skill_damage_of(id, sk::KICK);
+                    (d, d)
+                };
+            reuse = KICK_REUSE - 1 - skill_reduction;
+            Box::pin(self.do_special_attack_damage(id, target, sk::KICK, damage, 0, hate)).await;
+            found = true;
+        }
+        if m_atk == 100 && m_skill == sk::BACKSTAB && class_id == class::ROGUE {
+            reuse = BACKSTAB_REUSE - 1 - skill_reduction;
+            Box::pin(self.try_backstab(id, target)).await;
+            found = true;
+        }
+        if !found {
+            reuse = 9 - skill_reduction;
+        }
+        reuse = (reuse * haste_modifier / 100).max(0);
+        self.start_ability_timer(id, timer_two, reuse);
+        self.flush_skill_saves().await;
+    }
+
+    fn start_ability_timer(&mut self, id: u16, second: bool, seconds: i32) {
+        if seconds <= 0 {
+            return;
+        }
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            let t = if second {
+                &mut c.combat.ability2
+            } else {
+                &mut c.combat.ability
+            };
+            t.start(seconds * 1000);
+        }
+    }
+
+    /// `Mob::MonkSpecialAttack`: the reuse time in seconds (1000 for an invalid skill).
+    pub(crate) async fn monk_special_attack(
+        &mut self,
+        source: u16,
+        target: u16,
+        unchecked: usize,
+    ) -> i32 {
+        let (s, anim, reuse, slot) = match unchecked {
+            sk::FLYING_KICK => (
+                sk::FLYING_KICK,
+                ANIM_FLYING_KICK,
+                FLYING_KICK_REUSE,
+                invslot::slotFeet,
+            ),
+            sk::DRAGON_PUNCH => (
+                sk::DRAGON_PUNCH,
+                ANIM_TAIL_RAKE,
+                TAIL_RAKE_REUSE,
+                invslot::slotHands,
+            ),
+            sk::EAGLE_STRIKE => (
+                sk::EAGLE_STRIKE,
+                ANIM_EAGLE_STRIKE,
+                EAGLE_STRIKE_REUSE,
+                invslot::slotHands,
+            ),
+            sk::TIGER_CLAW => (
+                sk::TIGER_CLAW,
+                ANIM_TIGER_CLAW,
+                TIGER_CLAW_REUSE,
+                invslot::slotHands,
+            ),
+            sk::ROUND_KICK => (
+                sk::ROUND_KICK,
+                ANIM_ROUND_KICK,
+                ROUND_KICK_REUSE,
+                invslot::slotFeet,
+            ),
+            sk::KICK => (sk::KICK, ANIM_KICK, KICK_REUSE, invslot::slotFeet),
+            _ => return 1000,
+        };
+        let mut min_dmg = self
+            .entity
+            .npcs
+            .get(&source)
+            .map_or(0, |n| crate::combat::npc_damage_values(n).1);
+        let mut max_dmg = self.base_skill_damage_of(source, s);
+        self.do_anim(source, anim);
+        if s == sk::FLYING_KICK {
+            min_dmg = 0;
+        }
+        let is_client = self.entity.clients.contains_key(&source);
+        let w = self.slot_weapon_damage(source, target, is_client.then_some(slot));
+        if w <= 0 {
+            max_dmg = DMG_INVULNERABLE;
+        }
+        let ht = max_dmg.max(0);
+        Box::pin(self.do_special_attack_damage(source, target, s, max_dmg, min_dmg, ht)).await;
+        reuse
+    }
+
+    /// `Mob::TryBackstab`
+    pub(crate) async fn try_backstab(&mut self, source: u16, target: u16) {
+        if let Some(c) = self.entity.clients.get_mut(&source) {
+            let ok =
+                item_view(c, invslot::slotPrimary).is_some_and(|w| w.item_type == ITEM_1H_PIERCING);
+            if !ok {
+                c.message_string(CHAT_RED, BACKSTAB_WEAPON);
+                return;
+            }
+        }
+        let (Some(a), Some(b)) = (self.combat_body(source), self.combat_body(target)) else {
+            return;
+        };
+        // Triple Backstab, Seized Opportunity and Chaotic Backstab (AA/item/spell bonuses) are not
+        // tracked; an NPC never faces-stabs (CanFacestab is not ported)
+        if behind(a, b) {
+            Box::pin(self.rogue_backstab(source, target)).await;
+            if i32::from(self.fighter(source).map_or(0, |m| m.level))
+                >= self.rules.i("Combat:DoubleBackstabLevelRequirement")
+                && self.entity.clients.contains_key(&source)
+            {
+                let m = self.fighter(source).unwrap();
+                let double = Vanilla.can_this_class_double_attack(&m)
+                    && Vanilla.client_check_double_attack(
+                        &m,
+                        &self.rules.formula,
+                        &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+                    );
+                if double && self.fighter_hp(target) > 0 {
+                    Box::pin(self.rogue_backstab(source, target)).await;
+                }
+            }
+            if self.entity.clients.contains_key(&source) {
+                self.check_increase_skill(source, sk::BACKSTAB, Some(target), 10);
+            }
+        } else {
+            Box::pin(self.melee_swing(source, target, SLOT_PRIMARY)).await;
+        }
+    }
+
+    /// `Mob::RogueBackstab`
+    async fn rogue_backstab(&mut self, source: u16, target: u16) {
+        let wpn = self
+            .entity
+            .clients
+            .get(&source)
+            .map(|_| invslot::slotPrimary);
+        if self.slot_weapon_damage(source, target, wpn) == 0 {
+            return;
+        }
+        let base = self.base_skill_damage_of(source, sk::BACKSTAB);
+        Box::pin(self.do_special_attack_damage(source, target, sk::BACKSTAB, base, 0, base)).await;
+        self.do_anim(source, ANIM_1H_PIERCING);
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // taunt, hide, sneak
+    // ---------------------------------------------------------------------------------------
+
+    /// `Mob::Taunt(NPC* who, always_succeed, chance_bonus, from_spell, bonus_hate)` for a client
+    /// or an NPC taunter. The `TryCastOnSkillUse` and skill proc hooks are not ported.
+    pub(crate) fn taunt(
+        &mut self,
+        taunter: u16,
+        who: u16,
+        always_succeed: bool,
+        chance_bonus: i32,
+        from_spell: bool,
+        bonus_hate: i64,
+    ) {
+        let (Some(t), Some(w)) = (self.fighter(taunter), self.fighter(who)) else {
+            return;
+        };
+        let (Some(a), Some(b)) = (self.combat_body(taunter), self.combat_body(who)) else {
+            return;
+        };
+        if !from_spell && !self.melee_range(a, b, self.melee_los(a, b)) {
+            return;
+        }
+        let is_client = self.entity.clients.contains_key(&taunter);
+        if !always_succeed && is_client {
+            self.check_increase_skill(taunter, sk::TAUNT, Some(who), 10);
+        }
+        let hate_top = self
+            .entity
+            .npcs
+            .get(&who)
+            .and_then(|n| n.combat.hate.target());
+        let level_difference = i32::from(t.level) - i32::from(w.level);
+        if (!self.rules.b("Combat:TauntOverLevel") && level_difference < 0)
+            || w.special[spec::TAUNT_IMMUNITY] != 0
+        {
+            if let Some(c) = self.entity.clients.get_mut(&taunter) {
+                c.message_string(CHAT_SPELL_FAILURE, FAILED_TAUNT);
+            }
+            return;
+        }
+        let mut chance = if always_succeed { 100 } else { 0 };
+        if !self.rules.b("Combat:ClassicTauntSystem") {
+            let top_ratio = hate_top.map(|h| self.fighter_hp_ratio(h));
+            if top_ratio.is_none_or(|r| r >= 20.0) || chance_bonus != 0 {
+                chance = if chance_bonus != 0 { chance_bonus } else { 50 };
+            } else {
+                if level_difference < 0 {
+                    chance += level_difference * 3;
+                    chance = chance.max(20);
+                } else {
+                    chance += level_difference * 5;
+                    chance = chance.min(65);
+                }
+                if is_client && !always_succeed {
+                    let max = i32::from(self.combat_data.cap(t.class, t.level, sk::TAUNT));
+                    let falloff = f64::from(self.rules.r("Combat:TauntSkillFalloff"))
+                        * f64::from(max - t.get_skill(sk::TAUNT));
+                    chance = (f64::from(chance) - falloff) as i32;
+                }
+                chance = chance.max(1);
+            }
+        } else {
+            if t.level >= 60 && level_difference < 0 {
+                chance = match level_difference {
+                    d if d < -5 => 0,
+                    -5 => 10,
+                    d => 50 + d * 10,
+                };
+            } else {
+                chance = 50 * t.get_skill(sk::TAUNT) / (i32::from(w.level) * 5 + 5);
+                chance += level_difference * 5;
+                chance = chance.clamp(10, 50);
+            }
+            chance += self.rules.i("Combat:TauntChanceBonus");
+        }
+        let success = self.roll(chance);
+        if success {
+            let (their, mine) = self.entity.npcs.get(&who).map_or((0, 0), |n| {
+                (
+                    hate_top.map_or(0, |h| n.combat.hate.hate_of(h)),
+                    n.combat.hate.hate_of(taunter),
+                )
+            });
+            let amount = match hate_top {
+                Some(h) if h != taunter => {
+                    their - mine + bonus_hate + i64::from(self.rules.i("Combat:TauntOverAggro")) + 1
+                }
+                _ => 12,
+            };
+            if let Some(n) = self.entity.npcs.get_mut(&who) {
+                let rampage = n.rampage_ability();
+                n.combat.add_hate(taunter, amount, 0, rampage);
+            }
+            // who->SayString(SUCCESSFUL_TAUNT) (an NPC that can talk) is not ported
+        } else if let Some(c) = self.entity.clients.get_mut(&taunter) {
+            c.message_string(CHAT_SKILLS, FAILED_TAUNT);
+        }
+    }
+
+    /// `Handle_OP_Taunt`
+    pub(crate) fn handle_taunt(&mut self, id: u16, body: &[u8]) {
+        if body.len() != 4 {
+            return;
+        }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if self.combat_data.cap(c.class_, c.level, sk::TAUNT) == 0 {
+            return;
+        }
+        if c.combat.taunt.active() {
+            c.message(CHAT_RED, "Ability recovery time not yet met.");
+            return;
+        }
+        c.combat.taunt.start((TAUNT_REUSE - 1) * 1000);
+        let Some(target) = c.combat.target else {
+            return;
+        };
+        if !self.entity.npcs.contains_key(&target) {
+            return;
+        }
+        if !self.zone.as_ref().is_some_and(|z| z.can_combat) {
+            self.entity
+                .clients
+                .get_mut(&id)
+                .unwrap()
+                .message(CHAT_RED, "You cannot taunt in a no combat zone.");
+            return;
+        }
+        let max = self.rules.i("Skills:MaximumTauntDistance");
+        let (Some(a), Some(b)) = (self.combat_body(id), self.combat_body(target)) else {
+            return;
+        };
+        if dist_squared(a, b) > (max * max) as f32 {
+            self.entity
+                .clients
+                .get_mut(&id)
+                .unwrap()
+                .message_string(CHAT_TOO_FAR_AWAY, TAUNT_TOO_FAR);
+            return;
+        }
+        self.taunt(id, target, false, 0, false, 0);
+    }
+
+    /// `Handle_OP_Hide` and `Handle_OP_Sneak` (basic: the skill roll, the reuse timer, the
+    /// appearance and the rogue messages; rogue evade, shroud of stealth and breaking stealth
+    /// from combat are not ported).
+    pub(crate) async fn handle_hide_sneak(&mut self, id: u16, sneak: bool, body: &[u8]) {
+        if !sneak && body.len() == 4 {
+            // the newer clients answer OP_CancelSneakHide with a four byte OP_Hide
+            return;
+        }
+        let s = if sneak { sk::SNEAK } else { sk::HIDE };
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let have = c.pp.skills[s];
+        if self.combat_data.cap(c.class_, c.level, s) == 0 && have == 0 {
+            return;
+        }
+        let rogue = c.class_ == class::ROGUE;
+        let c = self.entity.clients.get_mut(&id).unwrap();
+        let timer = if sneak {
+            &mut c.combat.sneak
+        } else {
+            &mut c.combat.hide
+        };
+        if timer.active() {
+            c.message(CHAT_RED, "Ability recovery time not yet met.");
+            return;
+        }
+        let reuse = if sneak {
+            SNEAK_REUSE - 1
+        } else {
+            (HIDE_REUSE).max(1) - 1
+        };
+        let timer = if sneak {
+            &mut c.combat.sneak
+        } else {
+            &mut c.combat.hide
+        };
+        timer.start(reuse * 1000);
+        let appearance = |id: u16, ty: u16, param: u32| {
+            let mut b = id.to_le_bytes().to_vec();
+            b.extend(ty.to_le_bytes());
+            b.extend(param.to_le_bytes());
+            b
+        };
+        if sneak {
+            let was = c.combat.sneaking;
+            if was {
+                c.combat.sneaking = false;
+                c.combat.hidden = false;
+                let p = appearance(id, 3, 0);
+                self.entity
+                    .queue_clients(Some(id), true, OP_SpawnAppearance, &p);
+            } else {
+                self.check_increase_skill(id, s, None, 5);
+            }
+            let skillv = self.entity.clients[&id].pp.skills[s] as f32;
+            let hidechance = if self.rules.b("Character:SneakAlwaysSucceedOver100") {
+                skillv.max(10.0)
+            } else {
+                (skillv / 300.0 + 0.25) * 100.0
+            };
+            let random = self.roll_real(0.0, 99.0) as f32;
+            let c = self.entity.clients.get_mut(&id).unwrap();
+            if !was && random < hidechance {
+                c.combat.sneaking = true;
+            }
+            let sneaking = c.combat.sneaking;
+            c.queue(
+                OP_SpawnAppearance,
+                appearance(id, 0x0f, u32::from(sneaking)),
+            );
+            if rogue {
+                c.message_string(0x010e, if sneaking { SNEAK_SUCCESS } else { SNEAK_FAIL });
+            }
+        } else {
+            let hidechance = (have as f32 / 250.0 + 0.25) * 100.0;
+            let random = self.roll_real(0.0, 100.0) as f32;
+            self.check_increase_skill(id, s, None, 5);
+            let c = self.entity.clients.get_mut(&id).unwrap();
+            if random < hidechance {
+                c.combat.hidden = true;
+                let p = appearance(id, 3, 1);
+                self.entity
+                    .queue_clients(Some(id), true, OP_SpawnAppearance, &p);
+            }
+            if rogue {
+                // the evade branch (an engaged rogue ducking out of combat) is not ported
+                let hidden = self.entity.clients[&id].combat.hidden;
+                let _ = (EVADE_SUCCESS, EVADE_FAIL);
+                self.entity
+                    .clients
+                    .get_mut(&id)
+                    .unwrap()
+                    .message_string(0x010e, if hidden { HIDE_SUCCESS } else { HIDE_FAIL });
+            }
+        }
+        self.flush_skill_saves().await;
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // ranged attacks
+    // ---------------------------------------------------------------------------------------
+
+    /// The ammo stack to use: the ammo slot, or (when it holds one charge) the same item in a
+    /// quiver, then anywhere in the personal inventory.
+    fn find_ammo(&self, id: u16, want_slot: i16, item_id: u32) -> (i16, Option<ItemView>) {
+        let c = &self.entity.clients[&id];
+        let mut slot = want_slot;
+        let mut view = item_view(c, want_slot);
+        if view.is_some_and(|v| v.charges == 1) {
+            let mut found = false;
+            for r in invslot::GENERAL_BEGIN..=invslot::GENERAL_END {
+                let Some(bag) = c.items.inv.get(r).filter(|b| b.is_class_bag()) else {
+                    continue;
+                };
+                if bag.item.BagType != BAG_QUIVER {
+                    continue;
+                }
+                for i in 0..bag.item.BagSlots {
+                    if bag.get(i).is_some_and(|x| x.id() == item_id) {
+                        slot = InventoryProfile::calc_slot_id2(r, i);
+                        view = item_view(c, slot);
+                        found = true;
+                        break;
+                    }
+                }
+                if found {
+                    break;
+                }
+            }
+            if !found {
+                let a = c.items.inv.has_item(item_id, 1, INV_WHERE_PERSONAL);
+                if a != -1 {
+                    slot = a;
+                    view = item_view(c, a);
+                }
+            }
+        }
+        (slot, view)
+    }
+
+    /// The checks shared by the ranged attacks: the attacker's state, then the range band.
+    fn ranged_ready(&mut self, id: u16, target: u16, item_range: f32) -> bool {
+        let (Some(a), Some(b)) = (self.combat_body(id), self.combat_body(target)) else {
+            return false;
+        };
+        let range = item_range + range_size_mod(a.size, b.size);
+        let dist = dist_squared(a, b);
+        let min = self.rules.i("Combat:MinRangedAttackDist");
+        let c = self.entity.clients.get_mut(&id).unwrap();
+        if dist > range * range {
+            c.message_string(CHAT_RED, TARGET_OUT_OF_RANGE);
+            return false;
+        }
+        if dist < (min * min) as f32 {
+            c.message_string(CHAT_YELLOW, RANGED_TOO_CLOSE);
+            return false;
+        }
+        !(c.casting.is_casting() || c.combat.sitting || c.combat.stun.active() || c.combat.dead)
+    }
+
+    /// `SetAttackTimer` for the range weapon: the shot delay.
+    fn start_ranged_timer(&mut self, id: u16, delay: i32) {
+        let Some(m) = self.fighter(id) else { return };
+        let haste = Vanilla.haste(&m, &self.rules.formula, None);
+        let ms = crate::combat::delay_ms(100 * delay, haste, self.rules.i("Combat:MinHastedDelay"));
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.combat.ranged.start(ms as i32);
+        }
+    }
+
+    /// `Client::RangedAttack` (archery). The projectile and item animation, procs and the double
+    /// ranged attack bonus are not ported (damage lands at once, as with
+    /// `Combat:ProjectileDmgOnImpact` off).
+    pub(crate) async fn ranged_attack(&mut self, id: u16, target: u16) -> bool {
+        if id == target {
+            return false;
+        }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return false;
+        };
+        if c.combat.ranged.active() {
+            return false;
+        }
+        let Some(bow) = item_view(c, invslot::slotRange) else {
+            c.message(0, "Error: Rangeweapon: GetItem(0)==0, you have no bow!");
+            return false;
+        };
+        let Some(ammo) = item_view(c, invslot::slotAmmo) else {
+            c.message(0, "Error: Ammo: GetItem(0)==0, you have no ammo!");
+            return false;
+        };
+        if bow.item_type != ITEM_BOW {
+            c.message(
+                0,
+                &format!("Error: Rangeweapon: Item {} is not a bow.", bow.id),
+            );
+            return false;
+        }
+        if ammo.item_type != ITEM_ARROW {
+            c.message(
+                0,
+                &format!(
+                    "Error: Ammo: type {} != {ITEM_ARROW}, you have the wrong type of ammo!",
+                    ammo.item_type
+                ),
+            );
+            return false;
+        }
+        let (ammo_slot, used) = self.find_ammo(id, invslot::slotAmmo, ammo.id);
+        let used = used.unwrap_or(ammo);
+        let range = f32::from(bow.range) + f32::from(ammo.range);
+        if !self.ranged_ready(id, target, range) || !self.attack_allowed(id, target) {
+            return false;
+        }
+        self.start_ranged_timer(id, bow.delay);
+        Box::pin(self.do_archery_attack_damage(id, target, &bow, &used)).await;
+        // Endless Quiver (ConsumeProjectile) is not tracked: 0
+        if self.rules.b("Combat:ArcheryConsumesAmmo") {
+            Box::pin(self.delete_item_in_inventory(id, ammo_slot, 1, true, true)).await;
+        }
+        self.check_increase_skill(id, sk::ARCHERY, Some(target), -15);
+        self.flush_skill_saves().await;
+        true
+    }
+
+    /// `Mob::DoArcheryAttackDmg`
+    async fn do_archery_attack_damage(
+        &mut self,
+        source: u16,
+        target: u16,
+        bow: &ItemView,
+        ammo: &ItemView,
+    ) {
+        let (Some(a), Some(d)) = (self.fighter(source), self.fighter(target)) else {
+            return;
+        };
+        let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
+            return;
+        }
+        let w = self.weapon_damage_against(source, &d, Some(bow), gm);
+        let am = self.weapon_damage_against(source, &d, Some(ammo), gm);
+        Box::pin(self.ranged_hit(source, target, a, d, sk::ARCHERY, (w, am))).await;
+    }
+
+    async fn ranged_hit(
+        &mut self,
+        source: u16,
+        target: u16,
+        mut a: Mob,
+        d: Mob,
+        s: usize,
+        (w, am): (i64, i64),
+    ) {
+        let (Some(from), Some(to)) = (self.combat_body(source), self.combat_body(target)) else {
+            return;
+        };
+        a.behind = behind(from, to);
+        let (hit, hate) = if w > 0 || am > 0 {
+            let (w, am) = (w.max(0), am.max(0));
+            let max = if w + am == 0 { 1 } else { w + am };
+            (
+                DamageHitInfo {
+                    base_damage: max,
+                    min_damage: 0,
+                    skill: s,
+                    hand: SLOT_RANGE,
+                    ..Default::default()
+                },
+                w + am,
+            )
+        } else {
+            (
+                DamageHitInfo {
+                    base_damage: -1,
+                    skill: s,
+                    hand: SLOT_RANGE,
+                    ..Default::default()
+                },
+                0,
+            )
+        };
+        // a feigning client adds no hate; feign death is not ported, so no one is feigned
+        Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to)).await;
+    }
+
+    /// `Client::ThrowingAttack`
+    pub(crate) async fn throwing_attack(&mut self, id: u16, target: u16) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if c.combat.ranged.active() {
+            return;
+        }
+        let Some(item) = item_view(c, invslot::slotRange) else {
+            c.message(
+                0,
+                "Error: Rangeweapon: GetItem(0)==0, you have nothing to throw!",
+            );
+            return;
+        };
+        if !matches!(item.item_type, ITEM_LARGE_THROWING | ITEM_SMALL_THROWING) {
+            c.message(
+                0,
+                "Error: Rangeweapon: GetItem(0)==0, you have nothing useful to throw!",
+            );
+            return;
+        }
+        let mut slot = invslot::slotRange;
+        let mut used = item;
+        if item.charges == 1 {
+            // more in the ammo slot, else anywhere in the personal inventory
+            if let Some(am) = item_view(c, invslot::slotAmmo).filter(|a| a.id == item.id) {
+                slot = invslot::slotAmmo;
+                used = am;
+            } else {
+                let s = c.items.inv.has_item(item.id, 1, INV_WHERE_PERSONAL);
+                if s != -1 {
+                    slot = s;
+                    used = item_view(c, s).unwrap_or(item);
+                }
+            }
+        }
+        if !self.ranged_ready(id, target, f32::from(item.range)) || !self.attack_allowed(id, target)
+        {
+            return;
+        }
+        self.start_ranged_timer(id, item.delay);
+        let (Some(mut a), Some(d)) = (self.fighter(id), self.fighter(target)) else {
+            return;
+        };
+        let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        if !(d.special[spec::MELEE_IMMUNITY] != 0 || gm) {
+            let w = self.weapon_damage_against(id, &d, Some(&used), gm);
+            // DoThrowingAttackDmg: no damage at all means an invulnerable hit and no hate
+            let (Some(from), Some(to)) = (self.combat_body(id), self.combat_body(target)) else {
+                return;
+            };
+            a.behind = behind(from, to);
+            let hit = DamageHitInfo {
+                base_damage: if w > 0 { w } else { -1 },
+                skill: sk::THROWING,
+                hand: SLOT_RANGE,
+                ..Default::default()
+            };
+            Box::pin(self.finish_special_hit(id, target, a, d, hit, w.max(0), from, to)).await;
+        }
+        if self.rules.b("Combat:ThrowingConsumesAmmo") {
+            Box::pin(self.delete_item_in_inventory(id, slot, 1, true, true)).await;
+        }
+        self.check_increase_skill(id, sk::THROWING, Some(target), -15);
+        self.flush_skill_saves().await;
+    }
+
+    /// `NPC::RangedAttack` for the ranged attack special ability.
+    pub(crate) async fn npc_ranged_attack(&mut self, id: u16, target: u16) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if n.combat.ranged.active() {
+            return;
+        }
+        let (base_d, min_d, _) = crate::combat::npc_damage_values(n);
+        let delay = n.npc_type.combat.attack_delay as i32;
+        let Some(m) = self.fighter(id) else { return };
+        if m.special[spec::RANGED_ATTACK] == 0 {
+            return;
+        }
+        let p = m.special_param[spec::RANGED_ATTACK];
+        let (a, b) = (self.combat_body(id), self.combat_body(target));
+        let (Some(a), Some(b)) = (a, b) else { return };
+        if !self.melee_los(a, b) {
+            return;
+        }
+        let attacks = if p[0] > 0 { p[0] } else { 1 };
+        let max_range = if p[1] != 0 { p[1] as f32 } else { 250.0 };
+        let min_range = if p[4] != 0 {
+            p[4] as f32
+        } else {
+            self.rules.i("Combat:MinRangedAttackDist") as f32
+        };
+        let haste = Vanilla.haste(&m, &self.rules.formula, None);
+        let ms = crate::combat::delay_ms(delay, haste, self.rules.i("Combat:MinHastedDelay"));
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.combat.ranged.start(ms as i32);
+        }
+        for _ in 0..attacks {
+            let dist = dist_squared(a, b);
+            if dist > max_range * max_range || dist < min_range * min_range {
+                return;
+            }
+            if !self.attack_allowed(id, target) {
+                return;
+            }
+            let (Some(mut am), Some(d)) = (self.fighter(id), self.fighter(target)) else {
+                return;
+            };
+            let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+            if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
+                return;
+            }
+            // NPC::DoRangedAttackDmg
+            let mult = f64::from(self.rules.r("Combat:ArcheryNPCMultiplier"));
+            let (base, min) = ((base_d as f64 * mult) as i64, (min_d as f64 * mult) as i64);
+            am.behind = behind(a, b);
+            let hit = DamageHitInfo {
+                base_damage: base,
+                min_damage: min,
+                skill: sk::ARCHERY,
+                hand: SLOT_RANGE,
+                ..Default::default()
+            };
+            let (hit, _) = resolve(
+                &mut am,
+                &d,
+                &self.rules.formula,
+                hit,
+                false,
+                &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+            );
+            let mut hit = hit;
+            let mut hate = 0;
+            if hit.damage_done > 0 {
+                hit.damage_done += hit.damage_done * i64::from(p[3]) / 100;
+                hate = hit.damage_done;
+            }
+            Box::pin(self.deliver_hit(id, target, hit, Some(hate))).await;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // NPC special abilities (mob_ai.cpp)
+    // ---------------------------------------------------------------------------------------
+
+    /// `Mob::StartEnrage`
+    fn start_enrage(&mut self, id: u16) {
+        let Some(m) = self.fighter(id) else { return };
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if n.combat.enraged || m.special[spec::ENRAGE] == 0 {
+            return;
+        }
+        let p = m.special_param[spec::ENRAGE];
+        let ratio = if p[0] > 0 {
+            p[0]
+        } else {
+            self.rules.i("NPC:StartEnrageValue")
+        };
+        if hp_ratio(n.current_hp, n.max_hp) > ratio as f32 {
+            return;
+        }
+        // LiveLikeEnrage: only a client's pet enrages
+        if self.rules.b("NPC:LiveLikeEnrage") && n.pet.is_none() {
+            return;
+        }
+        // a running timer (enraged cooldown) blocks it
+        if n.combat.enrage.active() {
+            return;
+        }
+        let duration = if p[1] > 0 { p[1] } else { ENRAGED_DURATION_MS };
+        n.combat.enrage.start(duration);
+        n.combat.enraged = true;
+        let name = n.name.clone();
+        let from = Body::from(&*n);
+        self.message_close_string(
+            from,
+            200.0,
+            CHAT_NPC_ENRAGE,
+            NPC_ENRAGE_START,
+            &[&clean_name(&name)],
+        );
+    }
+
+    /// `Mob::ProcessEnrage`
+    fn process_enrage(&mut self, id: u16) {
+        let Some(m) = self.fighter(id) else { return };
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if !n.combat.enraged || n.combat.enrage.active() {
+            return;
+        }
+        let cooldown = m.special_param[spec::ENRAGE][2];
+        n.combat.enrage.start(if cooldown > 0 {
+            cooldown
+        } else {
+            ENRAGED_TIMER_MS
+        });
+        n.combat.enraged = false;
+        let name = n.name.clone();
+        let from = Body::from(&*n);
+        self.message_close_string(
+            from,
+            200.0,
+            CHAT_NPC_ENRAGE,
+            NPC_ENRAGE_END,
+            &[&clean_name(&name)],
+        );
+    }
+
+    /// `Mob::HateSummon`: true when a client was pulled (summon level 1) so the NPC stays put.
+    pub(crate) fn hate_summon(&mut self, id: u16) -> bool {
+        let Some(m) = self.fighter(id) else {
+            return false;
+        };
+        let level = m.special[spec::SUMMON];
+        if !matches!(level, 1 | 2) {
+            return false;
+        }
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return false;
+        };
+        if n.combat.target.is_none() {
+            return false;
+        }
+        let p = m.special_param[spec::SUMMON];
+        let ratio = if p[1] > 0 { p[1] } else { 97 };
+        if hp_ratio(n.current_hp, n.max_hp) > ratio as f32 {
+            return false;
+        }
+        let duration = if p[0] > 0 { p[0] as u32 } else { 6000 };
+        match n.combat.summon.as_mut() {
+            None => n.combat.summon = Some(crate::timer::Timer::new(duration)),
+            Some(t) => {
+                if !t.check() {
+                    return false;
+                }
+                t.start(duration);
+            }
+        }
+        let Some(top) = n.combat.hate.target() else {
+            n.combat.target = None;
+            return false;
+        };
+        n.combat.target = Some(top);
+        let (name, pos) = (clean_name(&n.name), n.position);
+        let Some(tname) = self.mob_name(top) else {
+            return false;
+        };
+        let from = self.combat_body(id);
+        if let Some(from) = from {
+            let msg = format!(
+                "{} says 'You will not evade me, {}!' ",
+                String::from_utf8_lossy(&name),
+                String::from_utf8_lossy(&tname)
+            );
+            for c in self.entity.clients.values_mut() {
+                if dist_squared((&*c).into(), from) <= 500.0 * 500.0 {
+                    c.message(8, &msg);
+                }
+            }
+        }
+        if level == 1 {
+            let Some(theading) = self.combat_body(top).map(|b| b.pos[3]) else {
+                return false;
+            };
+            // new position: 5 units along from the NPC's place, facing the target's heading
+            let mut np = pos;
+            np[3] = theading;
+            let angle = (pos[3] - theading) * 360.0 / 512.0;
+            let rad = angle.to_radians();
+            np[0] += 5.0 * rad.sin();
+            np[1] += 5.0 * rad.cos();
+            if self.entity.clients.contains_key(&top) {
+                self.move_pc(top, 0, 0, np);
+            } else {
+                self.gm_move_mob(top, np);
+            }
+            return true;
+        } else {
+            let to = self
+                .combat_body(top)
+                .map_or(pos, |b| [b.pos[0], b.pos[1], b.pos[2], pos[3]]);
+            self.gm_move_mob(id, to);
+        }
+        false
+    }
+
+    pub(crate) fn mob_name(&self, id: u16) -> Option<Vec<u8>> {
+        self.entity
+            .clients
+            .get(&id)
+            .map(|c| clean_name(&c.name))
+            .or_else(|| self.entity.npcs.get(&id).map(|n| clean_name(&n.name)))
+    }
+
+    /// `Mob::GMMove` for an NPC (position update to everyone); clients are not moved here.
+    fn gm_move_mob(&mut self, id: u16, to: [f32; 4]) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        n.position = to;
+        crate::movement::teleport(n, to[0], to[1], to[2], to[3]);
+        let p = crate::zone_npcs::npc_position_update(n);
+        self.entity
+            .queue_clients(None, false, OP_ClientUpdate, crate::pod::bytes(&p));
+    }
+
+    /// `Mob::Flurry`
+    async fn npc_flurry(&mut self, id: u16, target: u16, ctx: AttackCtx, params: [i32; 9]) {
+        let pet = self.entity.npcs.get(&id).is_some_and(|n| n.pet.is_some());
+        if let (Some(from), Some(n), Some(t)) = (
+            self.combat_body(id),
+            self.mob_name(id),
+            self.mob_name(target),
+        ) {
+            let typ = if pet {
+                CHAT_PET_FLURRY
+            } else {
+                CHAT_NPC_FLURRY
+            };
+            self.message_close_string(from, 200.0, typ, NPC_FLURRY, &[&n, &t]);
+        }
+        let n = if params[1] > 0 {
+            params[1]
+        } else {
+            self.rules.i("Combat:MaxFlurryHits")
+        };
+        let saved = std::mem::replace(&mut self.attack_ctx, ctx);
+        for _ in 0..n {
+            Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+        }
+        self.attack_ctx = saved;
+    }
+
+    /// `ProcessAttackRounds(target, opts, rampage)` for an NPC.
+    async fn npc_attack_rounds(&mut self, id: u16, target: u16, ctx: AttackCtx, rampage: bool) {
+        let saved = std::mem::replace(&mut self.attack_ctx, ctx);
+        Box::pin(self.npc_main_hand_rounds(id, target, rampage)).await;
+        let Some(m) = self.fighter(id) else {
+            self.attack_ctx = saved;
+            return;
+        };
+        let live = self.rules.b("Combat:UseLiveCombatRounds");
+        let dual = m.get_skill(skill::DUAL_WIELD) > 0
+            && (m.special[8] != 0 || (live && m.special[7] != 0));
+        if dual
+            && Vanilla.check_dual_wield(
+                &m,
+                &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+            )
+        {
+            Box::pin(self.melee_swing(id, target, eq_formulas::combat::SLOT_SECONDARY)).await;
+            if m.level > 35 && Vanilla.can_this_class_double_attack(&m) && !rampage {
+                let d = Vanilla.check_double_attack(
+                    &m,
+                    &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+                );
+                if d {
+                    Box::pin(self.melee_swing(id, target, eq_formulas::combat::SLOT_SECONDARY))
+                        .await;
+                }
+            }
+        }
+        self.attack_ctx = saved;
+    }
+
+    /// `Mob::Rampage`
+    async fn npc_rampage(&mut self, id: u16, params: [i32; 9]) {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        let (target, list) = (n.combat.target, n.combat.rampage.clone());
+        let Some(from) = self.combat_body(id) else {
+            return;
+        };
+        if let Some(name) = self.mob_name(id) {
+            let pet = self.entity.npcs.get(&id).is_some_and(|n| n.pet.is_some());
+            let typ = if pet {
+                CHAT_PET_FLURRY
+            } else {
+                CHAT_NPC_RAMPAGE
+            };
+            self.message_close_string(from, 200.0, typ, NPC_RAMPAGE, &[&name]);
+        }
+        let mut targets = params[1];
+        if targets == 0 {
+            targets = self.rules.i("Combat:DefaultRampageTargets");
+        }
+        targets = targets.min(self.rules.i("Combat:MaxRampageTargets"));
+        let ctx = extra_options(&params, false, Special::Rampage);
+        let mut index_hit = 0;
+        for &t in &list {
+            if index_hit >= targets {
+                break;
+            }
+            if Some(t) == target
+                || !self.entity.clients.contains_key(&t) && !self.entity.npcs.contains_key(&t)
+            {
+                continue;
+            }
+            let Some(b) = self.combat_body(t) else {
+                continue;
+            };
+            if !self.fighter_alive(t) {
+                // a dead mob on the list: RemoveFromRampageList(m_target, true)
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.combat.rampage.retain(|&x| x != t);
+                }
+                continue;
+            }
+            let (dx, dy) = (from.pos[0] - b.pos[0], from.pos[1] - b.pos[1]);
+            if dx * dx + dy * dy <= NPC_RAMPAGE_RANGE2 {
+                Box::pin(self.npc_attack_rounds_ctx(id, t, ctx, true)).await;
+                index_hit += 1;
+            }
+        }
+        if self.rules.b("Combat:RampageHitsTarget") {
+            if index_hit < targets
+                && let Some(t) = target
+            {
+                Box::pin(self.npc_attack_rounds_ctx(id, t, ctx, true)).await;
+            }
+        } else if index_hit < targets {
+            // the correct behavior: the list in reverse order, no range check
+            for &t in list.iter().rev() {
+                if index_hit >= targets {
+                    break;
+                }
+                if Some(t) != target && self.fighter_alive(t) {
+                    Box::pin(self.npc_attack_rounds_ctx(id, t, ctx, true)).await;
+                    index_hit += 1;
+                }
+            }
+        }
+    }
+
+    async fn npc_attack_rounds_ctx(&mut self, id: u16, t: u16, ctx: AttackCtx, rampage: bool) {
+        Box::pin(self.npc_attack_rounds(id, t, ctx, rampage)).await;
+    }
+
+    /// `Mob::AreaRampage` through `HateList::AreaRampage`
+    async fn npc_area_rampage(&mut self, id: u16, params: [i32; 9]) {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        let Some(target) = n.combat.target else {
+            return;
+        };
+        let ids: Vec<u16> = n.combat.hate.ids().collect();
+        let Some(from) = self.combat_body(id) else {
+            return;
+        };
+        if let Some(name) = self.mob_name(id) {
+            let pet = self.entity.npcs.get(&id).is_some_and(|n| n.pet.is_some());
+            let typ = if pet {
+                CHAT_PET_FLURRY
+            } else {
+                CHAT_NPC_RAMPAGE
+            };
+            self.message_close_string(from, 200.0, typ, AE_RAMPAGE, &[&name]);
+        }
+        let count = if params[1] > 0 { params[1] } else { -1 };
+        let ctx = extra_options(&params, false, Special::AreaRampage);
+        if ids.len() == 1 {
+            // the tank is hit only when alone on the list
+            Box::pin(self.npc_attack_rounds(id, target, ctx, false)).await;
+            return;
+        }
+        let mut hit_list = Vec::new();
+        for &t in &ids {
+            if t != id
+                && t != target
+                && let Some(b) = self.combat_body(t)
+                && self.ae_rampage_in_range(from, b, params[8])
+            {
+                hit_list.push(t);
+            }
+            if count != -1 && hit_list.len() as i32 > count {
+                break;
+            }
+        }
+        for t in hit_list {
+            if self.fighter_alive(t) {
+                Box::pin(self.npc_attack_rounds(id, t, ctx, false)).await;
+            }
+        }
+    }
+
+    /// `CombatRange(other, 1.0, aeRampage = true, opts)`: the squared distance against the reach
+    /// box scaled by `AERampageMaxDistance` percent (or the ability's `range_percent`).
+    fn ae_rampage_in_range(&self, from: Body, to: Body, range_percent: i32) -> bool {
+        let mut size = self.rules.r("Combat:AERampageMaxDistance");
+        if range_percent > 0 {
+            size = range_percent as f32;
+        }
+        size = if size <= 0.0 { 0.9 } else { size / 100.0 };
+        let reach = crate::combat::reach_limit(from, to, self.rules.r("Combat:HitBoxMod"));
+        let (dx, dy) = (from.pos[0] - to.pos[0], from.pos[1] - to.pos[1]);
+        dx * dx + dy * dy <= reach * size
+    }
+
+    /// `DoMainHandAttackRounds` for an NPC.
+    pub(crate) async fn npc_main_hand_rounds(&mut self, id: u16, target: u16, rampage: bool) {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        let atk_count = n.npc_type.combat.attack_count.max(1);
+        let Some(m) = self.fighter(id) else { return };
+        let live = self.rules.b("Combat:UseLiveCombatRounds");
+        let doubles = Vanilla.can_this_class_double_attack(&m);
+        if live {
+            Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+            if doubles
+                && Vanilla.check_double_attack(
+                    &m,
+                    &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+                )
+            {
+                Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+            }
+            return;
+        }
+        let rounds = if atk_count <= 1 || rampage {
+            1
+        } else {
+            atk_count
+        };
+        for _ in 0..rounds {
+            Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+        }
+        let roll = self.roll_int(0, 99);
+        let level = i32::from(m.level);
+        let triple = m.special[spec::TRIPLE_ATTACK] != 0 || m.special[spec::QUADRUPLE_ATTACK] != 0;
+        let pet = self.entity.npcs.get(&id).is_some_and(|n| n.pet.is_some());
+        if (doubles || triple) && roll < level + 20 {
+            Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+            if triple && !pet && roll < level {
+                Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                if m.special[spec::QUADRUPLE_ATTACK] != 0 && roll < level - 20 {
+                    Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                }
+            }
+        }
+    }
+
+    /// The special attacks an NPC makes after its main hand round (once per round): flurry, then
+    /// rampage, then area rampage.
+    pub(crate) async fn npc_special_round(&mut self, id: u16, target: u16) {
+        let Some(m) = self.fighter(id) else { return };
+        let mut specialed = false;
+        if m.special[spec::FLURRY] != 0 {
+            let p = m.special_param[spec::FLURRY];
+            let chance = if p[0] > 0 {
+                p[0]
+            } else {
+                self.rules.i("Combat:NPCFlurryChance")
+            };
+            if self.roll(chance) {
+                let ctx = extra_options(&p, true, Special::None);
+                Box::pin(self.npc_flurry(id, target, ctx, p)).await;
+                specialed = true;
+            }
+        }
+        if m.special[spec::RAMPAGE] != 0 && !specialed {
+            let p = m.special_param[spec::RAMPAGE];
+            let chance = if p[0] > 0 { p[0] } else { 20 };
+            if self.roll(chance) {
+                Box::pin(self.npc_rampage(id, p)).await;
+                specialed = true;
+            }
+        }
+        if m.special[spec::AREA_RAMPAGE] != 0 && !specialed {
+            let p = m.special_param[spec::AREA_RAMPAGE];
+            let chance = if p[0] > 0 { p[0] } else { 20 };
+            if self.roll(chance) {
+                Box::pin(self.npc_area_rampage(id, p)).await;
+            }
+        }
+    }
+
+    /// `NPC::DoClassAttacks`: kick, bash, backstab, frenzy and the monk specials for an NPC of that
+    /// class. Harm touch and lay on hands (spell casts) and the pet taunt are not ported.
+    pub(crate) async fn npc_class_attacks(&mut self, id: u16, target: u16) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if !n.combat.classattack.check_reset(false) {
+            return;
+        }
+        let Some(m) = self.fighter(id) else { return };
+        if !self.attack_allowed(id, target) {
+            return;
+        }
+        let haste_mod = Vanilla.haste(&m, &self.rules.formula, None) as f32 * 0.01;
+        let level = i32::from(m.level);
+        let min = self
+            .entity
+            .npcs
+            .get(&id)
+            .map_or(0, |n| crate::combat::npc_damage_values(n).1);
+        let mut reuse = TAUNT_REUSE * 1000;
+        let bash_kick = self.rules.i("Combat:NPCBashKickLevel");
+        let weapon_ok = |s: &Self| s.slot_weapon_damage(id, target, None) > 0;
+        match m.class {
+            class::ROGUE if level >= 10 => {
+                reuse = BACKSTAB_REUSE * 1000;
+                Box::pin(self.try_backstab(id, target)).await;
+            }
+            class::MONK => {
+                let satype = if level > 29 {
+                    sk::FLYING_KICK
+                } else if level > 24 {
+                    sk::DRAGON_PUNCH
+                } else if level > 19 {
+                    sk::EAGLE_STRIKE
+                } else if level > 9 {
+                    sk::TIGER_CLAW
+                } else if level > 4 {
+                    sk::ROUND_KICK
+                } else {
+                    sk::KICK
+                };
+                reuse = Box::pin(self.monk_special_attack(id, target, satype)).await * 1000;
+            }
+            class::WARRIOR if level >= bash_kick => {
+                if self.roll(75) {
+                    self.do_anim(id, ANIM_KICK);
+                    let mut dmg = self.base_skill_damage_of(id, sk::KICK);
+                    if !weapon_ok(self) {
+                        dmg = DMG_INVULNERABLE;
+                    }
+                    reuse = (KICK_REUSE + 3) * 1000;
+                    Box::pin(self.do_special_attack_damage(id, target, sk::KICK, dmg, min, -1))
+                        .await;
+                } else {
+                    self.do_anim(id, ANIM_TAIL_RAKE);
+                    let mut dmg = self.base_skill_damage_of(id, sk::BASH);
+                    if !weapon_ok(self) {
+                        dmg = DMG_INVULNERABLE;
+                    }
+                    reuse = (BASH_REUSE + 3) * 1000;
+                    Box::pin(self.do_special_attack_damage(id, target, sk::BASH, dmg, min, -1))
+                        .await;
+                }
+            }
+            class::BERSERKER => {
+                let mut rounds = 1;
+                let max_dmg = self.base_skill_damage_of(id, sk::FRENZY);
+                self.do_anim(id, ANIM_2H_SLASHING);
+                let chance = level * 2 + m.get_skill(sk::FRENZY);
+                for _ in 0..2 {
+                    if self.roll_int(0, 449) < chance {
+                        rounds += 1;
+                    }
+                }
+                for _ in 0..rounds {
+                    if self
+                        .entity
+                        .npcs
+                        .get(&id)
+                        .is_some_and(|n| n.combat.target.is_some())
+                    {
+                        Box::pin(self.do_special_attack_damage(
+                            id,
+                            target,
+                            sk::FRENZY,
+                            max_dmg,
+                            min,
+                            -1,
+                        ))
+                        .await;
+                    }
+                }
+            }
+            class::RANGER | class::BEASTLORD if level >= bash_kick => {
+                self.do_anim(id, ANIM_KICK);
+                let mut dmg = self.base_skill_damage_of(id, sk::KICK);
+                if !weapon_ok(self) {
+                    dmg = DMG_INVULNERABLE;
+                }
+                reuse = (KICK_REUSE + 3) * 1000;
+                Box::pin(self.do_special_attack_damage(id, target, sk::KICK, dmg, min, -1)).await;
+            }
+            class::CLERIC | class::SHADOW_KNIGHT | class::PALADIN if level >= bash_kick => {
+                self.do_anim(id, ANIM_TAIL_RAKE);
+                let mut dmg = self.base_skill_damage_of(id, sk::BASH);
+                if !weapon_ok(self) {
+                    dmg = DMG_INVULNERABLE;
+                }
+                reuse = (BASH_REUSE + 3) * 1000;
+                Box::pin(self.do_special_attack_damage(id, target, sk::BASH, dmg, min, -1)).await;
+            }
+            _ => {}
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.combat
+                .classattack
+                .start((reuse as f32 / haste_mod.max(0.0001)) as u32);
+        }
+    }
+
+    /// The per-tick upkeep of an engaged NPC: hate list ageing (`hate_list_cleanup_timer`),
+    /// tether and leash, and the enrage timers.
+    pub(crate) fn npc_engaged_upkeep(&mut self, id: u16) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if n.combat.enraged {
+            self.process_enrage(id);
+        }
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if n.combat.hate.is_empty() {
+            return;
+        }
+        let (special, special_param) = crate::combat_data::abilities(&n.npc_type.special_abilities);
+        let max_dist = self
+            .zone
+            .as_ref()
+            .map_or(0.0, |z| z.newzone_data.npc_aggro_max_dist as f32);
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if n.combat.hate_cleanup.check() {
+            let at = n.position;
+            let positions: std::collections::HashMap<u16, [f32; 2]> = n
+                .combat
+                .hate
+                .ids()
+                .collect::<Vec<_>>()
+                .into_iter()
+                .filter_map(|e| {
+                    self.entity
+                        .clients
+                        .get(&e)
+                        .map(|c| (e, [c.position[0], c.position[1]]))
+                        .or_else(|| {
+                            self.entity
+                                .npcs
+                                .get(&e)
+                                .map(|x| (e, [x.position[0], x.position[1]]))
+                        })
+                })
+                .collect();
+            let n = self.entity.npcs.get_mut(&id).unwrap();
+            n.combat
+                .hate
+                .remove_stale(600_000, max_dist * max_dist, [at[0], at[1]], |e| {
+                    positions.get(&e).copied()
+                });
+            if n.combat.hate.is_empty() {
+                n.combat.target = None;
+                return;
+            }
+        }
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        let aggro_range = n.npc_type.aggroradius as f32;
+        let spawn = n.spawn_point;
+        let pos = n.position;
+        let dist2 = (pos[0] - spawn[0]).powi(2) + (pos[1] - spawn[1]).powi(2);
+        let range = |p: i32| {
+            let r = if p > 0 { p as f32 } else { aggro_range };
+            r * r
+        };
+        if special[spec::TETHER] != 0 {
+            if dist2 > range(special_param[spec::TETHER][0]) {
+                self.gm_move_mob(id, spawn);
+            }
+        } else if special[spec::LEASH] != 0 && dist2 > range(special_param[spec::LEASH][0]) {
+            // GMMove to the spawn point, RestoreHealth, BuffFadeAll, WipeHateList
+            self.gm_move_mob(id, spawn);
+            let slots = self.buffs_mut(id).map_or(0, |b| b.slots.len());
+            for slot in 0..slots {
+                self.fade_spell_buff(id, slot);
+            }
+            if let Some(n) = self.entity.npcs.get_mut(&id) {
+                n.current_hp = n.max_hp;
+                n.combat.hate.clear();
+                n.combat.rampage.clear();
+                n.combat.target = None;
+            }
+        }
+    }
+
+    /// What the engaged NPC does when its target is in melee range, before its swings.
+    pub(crate) fn npc_engaged_start(&mut self, id: u16) {
+        self.start_enrage(id);
+    }
+}
+
+fn clean_name(n: &[u8]) -> Vec<u8> {
+    let end = n.iter().position(|&b| b == 0).unwrap_or(n.len());
+    n[..end]
+        .iter()
+        .copied()
+        .filter(|b| !b.is_ascii_digit())
+        .map(|b| if b == b'_' { b' ' } else { b })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rules() -> Rules {
+        Rules::default()
+    }
+
+    #[test]
+    fn base_damage_matches_the_cpp_formulas() {
+        let r = rules();
+        let mut d = DamageSource {
+            level: 50,
+            skill_level: 100,
+            is_client: true,
+            primary: true,
+            feet_ac: 50,
+            bash_ac: Some(100),
+            backstab_base: Some(20),
+            ..Default::default()
+        };
+        // kick: 3 + (skill 100 / 10 = 10 + boots 50 / 25 = 2) = 15, plus 1 at skill 75
+        assert_eq!(base_skill_damage(&r, sk::KICK, &d), 3 + 1 + 12);
+        // flying kick: 25 + int(min(50 / 25, 100 / 9) + 100 / 9)
+        assert_eq!(
+            base_skill_damage(&r, sk::FLYING_KICK, &d),
+            25 + (2.0f32 + 100.0 / 9.0) as i64
+        );
+        // bash: 2 + int(min(100 / 25, 10) + 10); no shield or two-hander bashes for 0
+        assert_eq!(base_skill_damage(&r, sk::BASH, &d), 2 + 14);
+        d.bash_ac = None;
+        assert_eq!(base_skill_damage(&r, sk::BASH, &d), 0);
+        // tiger claw gets +1 at skill 25, 75 (not at 125)
+        assert_eq!(base_skill_damage(&r, sk::TIGER_CLAW, &d), 4 + 2);
+        // frenzy with a primary: 10 + (50 - 15) capped at 23 -> 23 (the cap is on the sum)
+        assert_eq!(base_skill_damage(&r, sk::FRENZY, &d), 23);
+        // backstab: int(20 * (100 * 0.02 + 2)) = 80; without a piercer the base is 3
+        assert_eq!(base_skill_damage(&r, sk::BACKSTAB, &d), 80);
+        d.backstab_base = None;
+        assert_eq!(base_skill_damage(&r, sk::BACKSTAB, &d), 12);
+        // an NPC backstabs for round((max - min) / 1.9) at a third of the skill bonus
+        let n = DamageSource {
+            level: 40,
+            skill_level: 150,
+            npc_damage: Some((10, 48)),
+            ..Default::default()
+        };
+        assert_eq!(
+            base_skill_damage(&r, sk::BACKSTAB, &n),
+            (20.0f32 * (150.0 * 0.02 / 3.0 + 2.0)) as i64
+        );
+        assert_eq!(base_skill_damage(&r, 1, &n), 0);
+    }
+
+    #[test]
+    fn range_mod_steps_with_the_larger_size() {
+        assert_eq!(range_size_mod(5.0, 6.0), 20.0);
+        assert_eq!(range_size_mod(12.0, 3.0), 20.0 + 8.0 + 2.0);
+        assert_eq!(range_size_mod(15.0, 9.0), 44.0);
+        assert_eq!(range_size_mod(30.0, 9.0), 77.0);
+    }
+
+    #[test]
+    fn skill_up_chance_decays_with_skill_and_floors_at_the_minimum() {
+        let r = rules();
+        // (25 - 2 + 10) * 0.99^0 + 2 = 35 at skill 0, scaled by SkillUpModifier 100
+        assert!((skill_up_chance(&r, 0, 10) - 35.0).abs() < 1e-9);
+        assert!(skill_up_chance(&r, 200, 10) < skill_up_chance(&r, 50, 10));
+        // a modifier low enough to sit at or under the minimum uses the minimum
+        assert_eq!(skill_up_chance(&r, 100, -40), 2.0);
+    }
+
+    #[test]
+    fn damage_packet_types_follow_the_skill_damage_table() {
+        use crate::combat::damage_type;
+        assert_eq!(damage_type(skill::ONE_HAND_SLASHING), 1);
+        assert_eq!(damage_type(sk::KICK), 30);
+        assert_eq!(damage_type(sk::ROUND_KICK), 30);
+        assert_eq!(damage_type(sk::BASH), 10);
+        assert_eq!(damage_type(sk::BACKSTAB), 8);
+        assert_eq!(damage_type(sk::ARCHERY), 7);
+        assert_eq!(damage_type(sk::TIGER_CLAW), 23);
+        assert_eq!(damage_type(skill::TWO_HAND_PIERCING), 36);
+        assert_eq!(damage_type(skill::HAND_TO_HAND), 4);
+        // outside 0..=77 the packet says hand to hand
+        assert_eq!(damage_type(90), 4);
+    }
+
+    #[test]
+    fn rampage_params_become_attack_options() {
+        let p = [20, 3, 150, 40, 0, 0, 0, 0, 0];
+        let flurry = extra_options(&p, true, Special::None);
+        assert_eq!(flurry.damage_percent, 1.5);
+        assert_eq!(flurry.damage_flat, 40);
+        assert_eq!(flurry.spec_mod, 0);
+        let rampage = extra_options(&p, false, Special::Rampage);
+        assert_eq!(rampage.damage_percent, 1.0);
+        assert_eq!(rampage.spec_mod, 150);
+        assert_eq!(rampage.packet_special(), 2);
+        assert_eq!(
+            extra_options(&p, false, Special::AreaRampage).packet_special(),
+            1
+        );
+    }
+
+    // ---- fixtures -------------------------------------------------------------------------
+
+    use crate::client::{ClientState, ConnState};
+    use crate::item_instance::{Serials, test_item};
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+    use crate::random::Scripted;
+    use eq_rof2::structs::emu::CombatDamage_Struct;
+    use std::sync::Arc;
+
+    fn server_with_zone(values: &[f64]) -> Server {
+        let (mut s, _rx) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        z.spawns.random = Box::new(Scripted::new(values));
+        s.zone = Some(z);
+        crate::timer::set_for_test(10_000);
+        s
+    }
+
+    fn add_client(s: &mut Server, class_: u8, level: u8, pos: [f32; 4]) -> u16 {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = class_;
+        c.level = level;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = pos;
+        c.pp.gm = 1;
+        c.pp.cur_hp = 5000;
+        c.pp.race = 1;
+        c.race = 1;
+        s.entity.add_client(c)
+    }
+
+    fn add_npc(s: &mut Server, level: u8, hp: i64, special: &str, pos: [f32; 4]) -> u16 {
+        let mut t = NpcType {
+            class_: 1,
+            level,
+            max_hp: hp,
+            current_hp: hp,
+            special_abilities: special.into(),
+            ..Default::default()
+        };
+        t.combat.min_damage = 5;
+        t.combat.max_damage = 20;
+        t.aggroradius = 70;
+        s.add_npc(Npc::new(Arc::new(t), 0, pos, None))
+    }
+
+    fn give_skill(s: &mut Server, id: u16, skill: usize, value: u32, cap: u16) {
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.pp.skills[skill] = value;
+        let (class_, level) = (c.class_, c.level);
+        s.combat_data.caps.insert((class_, level, skill as u8), cap);
+    }
+
+    fn give_item(
+        s: &mut Server,
+        id: u16,
+        slot: i16,
+        charges: i16,
+        f: impl FnOnce(&mut crate::item_data::ItemData),
+    ) {
+        let item = test_item(1000 + slot as u32, |d| {
+            d.Classes = 0xffff;
+            d.Races = 0xffff;
+            d.Slots = 0x7f_ffff;
+            f(d)
+        });
+        let inst = ItemInstance::new(item, charges, &mut Serials::default());
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.items.inv.put_item(slot, inst);
+    }
+
+    fn damage_packets(s: &mut Server, id: u16) -> Vec<CombatDamage_Struct> {
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_Damage)
+            .filter_map(|(_, p)| pod::read::<CombatDamage_Struct>(p).ok())
+            .collect()
+    }
+
+    fn has_op(s: &Server, id: u16, op: eq_rof2::EmuOp) -> bool {
+        s.entity.clients[&id].outbox.iter().any(|(o, _)| *o == op)
+    }
+
+    fn skill_of(s: &Server, id: u16, skill: usize) -> u32 {
+        let skills = s.entity.clients[&id].pp.skills;
+        skills[skill]
+    }
+
+    fn clear(s: &mut Server, id: u16) {
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+    }
+
+    fn target(s: &mut Server, c: u16, n: u16) {
+        s.entity.clients.get_mut(&c).unwrap().combat.target = Some(n);
+    }
+
+    fn hate(s: &mut Server, n: u16, c: u16, amount: i64) {
+        let npc = s.entity.npcs.get_mut(&n).unwrap();
+        let rampage = npc.rampage_ability();
+        npc.combat.add_hate(c, amount, 0, rampage);
+    }
+
+    // the client stands at the origin; an NPC two units away is in reach
+    const NEAR: [f32; 4] = [0.0, 0.0, 3.0, 0.0];
+    fn npc_at(y: f32, heading: f32) -> [f32; 4] {
+        [0.0, y, 3.0, heading]
+    }
+    const RANGED: u32 = SLOT_RANGE as u32;
+
+    // ---- class abilities ------------------------------------------------------------------
+
+    #[tokio::test]
+    async fn kick_damages_an_npc_with_the_kick_packet_type_and_honours_the_reuse_timer() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        give_skill(&mut s, c, sk::KICK, 100, 200);
+        target(&mut s, c, n);
+        s.op_combat_ability(c, u32::from(n), 100, sk::KICK).await;
+        let hits = damage_packets(&mut s, c);
+        let kick = hits.iter().find(|h| h.source == c).expect("the kick");
+        assert_eq!(kick.r#type, 30);
+        assert_eq!({ kick.target }, n);
+        assert!(s.entity.npcs[&n].combat.hate.contains(c));
+        assert!(
+            s.entity
+                .clients
+                .get_mut(&c)
+                .unwrap()
+                .combat
+                .ability
+                .active()
+        );
+        // a second kick inside the reuse time only prints the recovery message
+        clear(&mut s, c);
+        s.op_combat_ability(c, u32::from(n), 100, sk::KICK).await;
+        assert!(damage_packets(&mut s, c).is_empty());
+        assert!(has_op(&s, c, OP_SpecialMesg));
+        // after the timer (5 s - 1, halved by the 100-based haste quirk = 2 s) it kicks again
+        crate::timer::set_for_test(10_000 + 2_100);
+        clear(&mut s, c);
+        s.op_combat_ability(c, u32::from(n), 100, sk::KICK).await;
+        assert!(!damage_packets(&mut s, c).is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_ability_needs_the_skill_the_target_and_reach() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        target(&mut s, c, n);
+        // no skill cap: nothing happens
+        s.op_combat_ability(c, u32::from(n), 100, sk::KICK).await;
+        assert!(damage_packets(&mut s, c).is_empty());
+        give_skill(&mut s, c, sk::KICK, 100, 200);
+        // the packet names another target
+        s.op_combat_ability(c, u32::from(n), 100, sk::KICK).await;
+        s.op_combat_ability(c, u32::from(n) + 1, 100, sk::KICK)
+            .await;
+        assert_eq!(
+            damage_packets(&mut s, c)
+                .iter()
+                .filter(|h| h.source == c)
+                .count(),
+            1
+        );
+        // out of reach
+        clear(&mut s, c);
+        crate::timer::set_for_test(20_000);
+        s.entity.npcs.get_mut(&n).unwrap().position = npc_at(300.0, 0.0);
+        s.op_combat_ability(c, u32::from(n), 100, sk::KICK).await;
+        assert!(damage_packets(&mut s, c).is_empty());
+        // a class that cannot kick
+        let w = add_client(&mut s, class::WIZARD, 50, NEAR);
+        s.entity.npcs.get_mut(&n).unwrap().position = npc_at(2.0, 128.0);
+        give_skill(&mut s, w, sk::KICK, 100, 200);
+        target(&mut s, w, n);
+        s.op_combat_ability(w, u32::from(n), 100, sk::KICK).await;
+        assert!(damage_packets(&mut s, w).iter().all(|h| h.source != w));
+    }
+
+    #[tokio::test]
+    async fn bash_with_a_shield_and_frenzy_use_their_own_damage_and_timers() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        give_skill(&mut s, c, sk::BASH, 100, 200);
+        give_item(&mut s, c, invslot::slotSecondary, 1, |d| {
+            d.ItemType = ITEM_SHIELD;
+            d.AC = 50;
+        });
+        target(&mut s, c, n);
+        s.op_combat_ability(c, u32::from(n), 100, sk::BASH).await;
+        let hits = damage_packets(&mut s, c);
+        assert_eq!(
+            hits.iter()
+                .find(|h| h.source == c)
+                .expect("the bash")
+                .r#type,
+            10
+        );
+        // bash hate: base 2 + int(min(50 / 25, 10) + 10) = 14, plus the shield's 50 AC
+        assert!(s.entity.npcs[&n].combat.hate.hate_of(c) >= 64);
+        assert!(
+            s.entity
+                .clients
+                .get_mut(&c)
+                .unwrap()
+                .combat
+                .ability
+                .active()
+        );
+        // a berserker's frenzy goes out as the frenzy damage type's table entry
+        let b = add_client(&mut s, class::BERSERKER, 50, NEAR);
+        give_skill(&mut s, b, sk::FRENZY, 100, 200);
+        target(&mut s, b, n);
+        s.op_combat_ability(b, u32::from(n), 100, sk::FRENZY).await;
+        assert!(
+            damage_packets(&mut s, b)
+                .iter()
+                .any(|h| h.source == b && h.r#type == 74)
+        );
+        assert!(
+            s.entity
+                .clients
+                .get_mut(&b)
+                .unwrap()
+                .combat
+                .ability
+                .active()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_monk_special_attack_uses_the_monk_table_and_skill_ups() {
+        // the first real draw is the skill-up roll (0 < chance), later draws are the swing's
+        let mut s = server_with_zone(&[0.0]);
+        let c = add_client(&mut s, class::MONK, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        give_skill(&mut s, c, sk::FLYING_KICK, 10, 200);
+        target(&mut s, c, n);
+        s.op_combat_ability(c, u32::from(n), 100, sk::FLYING_KICK)
+            .await;
+        let hits = damage_packets(&mut s, c);
+        assert_eq!(
+            hits.iter()
+                .find(|h| h.source == c)
+                .expect("the flying kick")
+                .r#type,
+            30
+        );
+        assert_eq!(skill_of(&s, c, sk::FLYING_KICK), 11);
+        assert!(has_op(&s, c, OP_SkillUpdate));
+        // tiger claw has its own timer, so the flying kick's does not block it
+        give_skill(&mut s, c, sk::TIGER_CLAW, 100, 200);
+        clear(&mut s, c);
+        s.op_combat_ability(c, u32::from(n), 100, sk::TIGER_CLAW)
+            .await;
+        assert!(damage_packets(&mut s, c).iter().any(|h| h.source == c));
+    }
+
+    #[tokio::test]
+    async fn skill_ups_need_room_below_the_cap_and_a_target_that_is_not_gray() {
+        let mut s = server_with_zone(&[0.0, 0.0, 0.0]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        give_skill(&mut s, c, sk::KICK, 100, 100);
+        let n = add_npc(&mut s, 50, 100, "", npc_at(2.0, 0.0));
+        // at the cap: no
+        assert!(!s.check_increase_skill(c, sk::KICK, Some(n), 10));
+        give_skill(&mut s, c, sk::KICK, 100, 150);
+        assert!(s.check_increase_skill(c, sk::KICK, Some(n), 10));
+        assert_eq!(skill_of(&s, c, sk::KICK), 101);
+        // a level 1 target is gray to level 50
+        let gray = add_npc(&mut s, 1, 100, "", npc_at(5.0, 0.0));
+        assert!(!s.check_increase_skill(c, sk::KICK, Some(gray), 10));
+        // an aggro immune NPC never skills anyone up
+        let imm = add_npc(&mut s, 50, 100, "24,1", npc_at(6.0, 0.0));
+        assert!(!s.check_increase_skill(c, sk::KICK, Some(imm), 10));
+        // a failed roll: the scripted real is above the chance
+        let mut s = server_with_zone(&[99.0]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        give_skill(&mut s, c, sk::KICK, 100, 150);
+        assert!(!s.check_increase_skill(c, sk::KICK, None, 10));
+        assert_eq!(skill_of(&s, c, sk::KICK), 100);
+    }
+
+    #[tokio::test]
+    async fn a_rogue_backstabs_from_behind_with_a_piercer_and_swings_normally_from_the_front() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::ROGUE, 50, NEAR);
+        give_skill(&mut s, c, sk::BACKSTAB, 100, 200);
+        give_item(&mut s, c, invslot::slotPrimary, 1, |d| {
+            d.ItemType = ITEM_1H_PIERCING;
+            d.Damage = 10;
+            d.BackstabDmg = 20;
+            d.Delay = 20;
+        });
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 0.0));
+        // the heading that puts the rogue behind the NPC
+        let from = Body::from(&s.entity.clients[&c]);
+        let behind_heading = [0.0f32, 256.0]
+            .into_iter()
+            .find(|&h| {
+                let mut to = Body::from(&s.entity.npcs[&n]);
+                to.pos[3] = h;
+                behind(from, to)
+            })
+            .expect("one of the two headings is behind");
+        s.entity.npcs.get_mut(&n).unwrap().position[3] = behind_heading;
+        target(&mut s, c, n);
+        s.op_combat_ability(c, u32::from(n), 100, sk::BACKSTAB)
+            .await;
+        let hits = damage_packets(&mut s, c);
+        assert_eq!(
+            hits.iter()
+                .find(|h| h.source == c)
+                .expect("the backstab")
+                .r#type,
+            8
+        );
+        assert!(
+            s.entity
+                .clients
+                .get_mut(&c)
+                .unwrap()
+                .combat
+                .ability
+                .active()
+        );
+        // from the front there is only an ordinary swing (the piercer's weapon skill)
+        s.entity.npcs.get_mut(&n).unwrap().position[3] =
+            if behind_heading == 0.0 { 256.0 } else { 0.0 };
+        clear(&mut s, c);
+        crate::timer::set_for_test(20_000);
+        s.op_combat_ability(c, u32::from(n), 100, sk::BACKSTAB)
+            .await;
+        let hits = damage_packets(&mut s, c);
+        assert_eq!(
+            hits.iter()
+                .find(|h| h.source == c)
+                .expect("the swing")
+                .r#type,
+            36
+        );
+        // without a piercer: the message and nothing else
+        s.entity
+            .clients
+            .get_mut(&c)
+            .unwrap()
+            .items
+            .inv
+            .delete_item(invslot::slotPrimary, 0);
+        clear(&mut s, c);
+        crate::timer::set_for_test(40_000);
+        s.op_combat_ability(c, u32::from(n), 100, sk::BACKSTAB)
+            .await;
+        assert!(damage_packets(&mut s, c).is_empty());
+        assert!(has_op(&s, c, OP_SimpleMessage));
+    }
+
+    #[tokio::test]
+    async fn taunt_moves_the_taunter_to_the_top_of_the_hate_list() {
+        let mut s = server_with_zone(&[]);
+        let tank = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let other = add_client(&mut s, class::WARRIOR, 50, [1.0, 0.0, 3.0, 0.0]);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 0.0));
+        hate(&mut s, n, other, 500);
+        hate(&mut s, n, tank, 10);
+        s.entity.npcs.get_mut(&n).unwrap().combat.target = Some(other);
+        give_skill(&mut s, tank, sk::TAUNT, 100, 200);
+        target(&mut s, tank, n);
+        // the scripted roll draws the lowest value, so the 50 % modern taunt lands
+        s.handle_taunt(tank, &u32::from(n).to_le_bytes());
+        assert_eq!(s.entity.npcs[&n].combat.hate.target(), Some(tank));
+        // (500 - 10) + 0 + TauntOverAggro 0 + 1 on top of the 10 it had
+        assert_eq!(s.entity.npcs[&n].combat.hate.hate_of(tank), 10 + 491);
+        // the timer blocks the next one
+        clear(&mut s, tank);
+        s.handle_taunt(tank, &u32::from(n).to_le_bytes());
+        assert!(has_op(&s, tank, OP_SpecialMesg));
+        // taunt immune NPCs cannot be taunted
+        let imm = add_npc(&mut s, 50, 100, "28,1", npc_at(2.5, 0.0));
+        hate(&mut s, imm, other, 500);
+        s.taunt(tank, imm, true, 0, false, 0);
+        assert_eq!(s.entity.npcs[&imm].combat.hate.target(), Some(other));
+    }
+
+    // ---- ranged ---------------------------------------------------------------------------
+
+    fn archer(s: &mut Server) -> u16 {
+        let c = add_client(s, class::RANGER, 50, NEAR);
+        give_skill(s, c, sk::ARCHERY, 100, 200);
+        give_item(s, c, invslot::slotRange, 1, |d| {
+            d.ItemType = ITEM_BOW;
+            d.Range = 100;
+            d.Delay = 30;
+            d.Damage = 20;
+        });
+        give_item(s, c, invslot::slotAmmo, 20, |d| {
+            d.ItemType = ITEM_ARROW;
+            d.Range = 100;
+            d.Damage = 8;
+        });
+        c
+    }
+
+    #[tokio::test]
+    async fn archery_shoots_in_range_consumes_an_arrow_and_obeys_the_ranged_timer() {
+        let mut s = server_with_zone(&[]);
+        let c = archer(&mut s);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+        target(&mut s, c, n);
+        s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
+            .await;
+        let hits = damage_packets(&mut s, c);
+        assert_eq!(
+            hits.iter()
+                .find(|h| h.source == c)
+                .expect("the arrow")
+                .r#type,
+            7
+        );
+        assert!(s.entity.npcs[&n].combat.hate.contains(c));
+        assert_eq!(
+            s.entity.clients[&c]
+                .items
+                .inv
+                .get(invslot::slotAmmo)
+                .unwrap()
+                .charges,
+            19
+        );
+        // the shot delay (30 * 100 ms) blocks the next
+        clear(&mut s, c);
+        s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
+            .await;
+        assert!(damage_packets(&mut s, c).is_empty());
+        crate::timer::set_for_test(10_000 + 3_100);
+        s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
+            .await;
+        assert!(!damage_packets(&mut s, c).is_empty());
+        assert_eq!(
+            s.entity.clients[&c]
+                .items
+                .inv
+                .get(invslot::slotAmmo)
+                .unwrap()
+                .charges,
+            18
+        );
+    }
+
+    #[tokio::test]
+    async fn archery_checks_range_too_close_and_ammo() {
+        let mut s = server_with_zone(&[]);
+        let c = archer(&mut s);
+        let far = add_npc(&mut s, 50, 100_000, "", npc_at(900.0, 0.0));
+        target(&mut s, c, far);
+        s.op_combat_ability(c, u32::from(far), RANGED, sk::ARCHERY)
+            .await;
+        assert!(damage_packets(&mut s, c).is_empty());
+        assert!(has_op(&s, c, OP_SimpleMessage));
+        // too close (under Combat:MinRangedAttackDist 25)
+        let near = add_npc(&mut s, 50, 100_000, "", npc_at(10.0, 0.0));
+        target(&mut s, c, near);
+        clear(&mut s, c);
+        s.op_combat_ability(c, u32::from(near), RANGED, sk::ARCHERY)
+            .await;
+        assert!(damage_packets(&mut s, c).is_empty());
+        // no ammo
+        let ok = add_npc(&mut s, 50, 100_000, "", npc_at(60.0, 0.0));
+        target(&mut s, c, ok);
+        s.entity
+            .clients
+            .get_mut(&c)
+            .unwrap()
+            .items
+            .inv
+            .delete_item(invslot::slotAmmo, 0);
+        clear(&mut s, c);
+        s.op_combat_ability(c, u32::from(ok), RANGED, sk::ARCHERY)
+            .await;
+        assert!(damage_packets(&mut s, c).is_empty());
+        assert!(has_op(&s, c, OP_SpecialMesg));
+    }
+
+    #[tokio::test]
+    async fn the_last_arrow_comes_from_a_quiver_stack() {
+        let mut s = server_with_zone(&[]);
+        let c = archer(&mut s);
+        // one arrow in the ammo slot, a quiver in the first general slot with a stack of the same
+        s.entity
+            .clients
+            .get_mut(&c)
+            .unwrap()
+            .items
+            .inv
+            .delete_item(invslot::slotAmmo, 0);
+        let arrow = test_item(5555, |d| {
+            d.ItemType = ITEM_ARROW;
+            d.Range = 100;
+            d.Damage = 8;
+            d.Classes = 0xffff;
+            d.Races = 0xffff;
+        });
+        let mut ids = Serials::default();
+        let inv = &mut s.entity.clients.get_mut(&c).unwrap().items.inv;
+        inv.put_item(
+            invslot::slotAmmo,
+            ItemInstance::new(arrow.clone(), 1, &mut ids),
+        );
+        let mut quiver = ItemInstance::new(
+            test_item(6000, |d| {
+                d.ItemClass = 1;
+                d.BagType = BAG_QUIVER;
+                d.BagSlots = 8;
+            }),
+            0,
+            &mut ids,
+        );
+        quiver.put(0, ItemInstance::new(arrow, 10, &mut ids));
+        inv.put_item(invslot::GENERAL_BEGIN, quiver);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+        target(&mut s, c, n);
+        s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
+            .await;
+        assert!(!damage_packets(&mut s, c).is_empty());
+        // the single arrow stayed in the ammo slot, the quiver stack paid
+        let inv = &s.entity.clients[&c].items.inv;
+        assert_eq!(inv.get(invslot::slotAmmo).unwrap().charges, 1);
+        let slot = InventoryProfile::calc_slot_id2(invslot::GENERAL_BEGIN, 0);
+        assert_eq!(inv.get(slot).unwrap().charges, 9);
+    }
+
+    #[tokio::test]
+    async fn throwing_spends_the_thrown_stack() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::ROGUE, 50, NEAR);
+        give_skill(&mut s, c, sk::THROWING, 100, 200);
+        give_item(&mut s, c, invslot::slotRange, 5, |d| {
+            d.ItemType = ITEM_SMALL_THROWING;
+            d.Range = 60;
+            d.Damage = 9;
+            d.Delay = 20;
+        });
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(40.0, 0.0));
+        target(&mut s, c, n);
+        s.op_combat_ability(c, u32::from(n), RANGED, sk::THROWING)
+            .await;
+        let hits = damage_packets(&mut s, c);
+        assert_eq!(
+            hits.iter()
+                .find(|h| h.source == c)
+                .expect("the throw")
+                .r#type,
+            51
+        );
+        assert_eq!(
+            s.entity.clients[&c]
+                .items
+                .inv
+                .get(invslot::slotRange)
+                .unwrap()
+                .charges,
+            4
+        );
+    }
+
+    #[tokio::test]
+    async fn a_ranged_kill_ends_in_a_corpse() {
+        let mut s = server_with_zone(&[]);
+        let c = archer(&mut s);
+        let n = add_npc(&mut s, 50, 1, "", npc_at(80.0, 0.0));
+        target(&mut s, c, n);
+        for i in 0..20 {
+            crate::timer::set_for_test(10_000 + i * 4_000);
+            s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
+                .await;
+            if !s.entity.npcs.get(&n).is_some_and(|n| n.current_hp > 0) {
+                break;
+            }
+        }
+        assert!(
+            !s.entity
+                .npcs
+                .get(&n)
+                .is_some_and(|n| n.current_hp > 0 && !n.p_depop)
+        );
+        assert!(has_op(&s, c, OP_Death));
+    }
+
+    #[tokio::test]
+    async fn an_npc_with_the_ranged_attack_ability_shoots_from_out_of_reach() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, [0.0, 100.0, 3.0, 0.0]);
+        // 2 attacks, max range 300
+        let n = add_npc(&mut s, 50, 100_000, "11,1,2,300", NEAR);
+        hate(&mut s, n, c, 100);
+        s.entity.npcs.get_mut(&n).unwrap().combat.target = Some(c);
+        s.npc_ranged_attack(n, c).await;
+        let shots = damage_packets(&mut s, c)
+            .into_iter()
+            .filter(|h| h.source == n && h.r#type == 7)
+            .count();
+        assert_eq!(shots, 2);
+        // the shot delay holds the next volley
+        clear(&mut s, c);
+        s.npc_ranged_attack(n, c).await;
+        assert!(damage_packets(&mut s, c).is_empty());
+    }
+
+    // ---- NPC special abilities ------------------------------------------------------------
+
+    #[tokio::test]
+    async fn flurry_makes_its_extra_attacks_on_the_target() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        // chance 100, 3 attacks
+        let n = add_npc(&mut s, 50, 100_000, "5,1,100,3", npc_at(2.0, 128.0));
+        s.entity.npcs.get_mut(&n).unwrap().combat.target = Some(c);
+        hate(&mut s, n, c, 10);
+        s.npc_special_round(n, c).await;
+        let swings = damage_packets(&mut s, c)
+            .into_iter()
+            .filter(|h| h.source == n && h.target == c)
+            .count();
+        assert!(swings >= 3, "{swings} swings");
+        // "executes a FLURRY of attacks" went to the client
+        assert!(has_op(&s, c, OP_FormattedMessage));
+    }
+
+    #[tokio::test]
+    async fn rampage_hits_the_rampage_list_and_marks_its_damage_packets() {
+        let mut s = server_with_zone(&[]);
+        let tank = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let other = add_client(&mut s, class::WARRIOR, 50, [3.0, 0.0, 3.0, 0.0]);
+        // chance 100, 2 targets
+        let n = add_npc(&mut s, 50, 100_000, "3,1,100,2", npc_at(2.0, 128.0));
+        assert!(s.entity.npcs[&n].rampage_ability());
+        hate(&mut s, n, tank, 10);
+        hate(&mut s, n, other, 10);
+        // adding again keeps one entry
+        hate(&mut s, n, tank, 1);
+        assert_eq!(s.entity.npcs[&n].combat.rampage, vec![tank, other]);
+        s.entity.npcs.get_mut(&n).unwrap().combat.target = Some(tank);
+        s.npc_special_round(n, tank).await;
+        let hits = damage_packets(&mut s, other);
+        let hit = hits
+            .iter()
+            .find(|h| h.source == n && h.target == other)
+            .expect("a rampage hit");
+        assert_eq!({ hit.special }, 2);
+        // the attack options are gone again
+        assert_eq!(s.attack_ctx, AttackCtx::default());
+    }
+
+    #[tokio::test]
+    async fn area_rampage_hits_every_hated_mob_in_reach_but_not_the_tank() {
+        let mut s = server_with_zone(&[]);
+        let tank = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let near = add_client(&mut s, class::WARRIOR, 50, [3.0, 0.0, 3.0, 0.0]);
+        let far = add_client(&mut s, class::WARRIOR, 50, [900.0, 0.0, 3.0, 0.0]);
+        let n = add_npc(&mut s, 50, 100_000, "4,1,100", npc_at(2.0, 128.0));
+        for id in [tank, near, far] {
+            hate(&mut s, n, id, 10);
+        }
+        s.entity.npcs.get_mut(&n).unwrap().combat.target = Some(tank);
+        s.npc_special_round(n, tank).await;
+        let on = |s: &mut Server, id: u16| {
+            damage_packets(s, id)
+                .iter()
+                .any(|h| h.source == n && h.target == id && h.special == 1)
+        };
+        assert!(on(&mut s, near));
+        assert!(!on(&mut s, tank));
+        assert!(!on(&mut s, far));
+    }
+
+    #[tokio::test]
+    async fn the_rampage_list_is_scrubbed_when_an_entity_is_removed() {
+        let mut s = server_with_zone(&[]);
+        let a = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let b = add_client(&mut s, class::WARRIOR, 50, [3.0, 0.0, 3.0, 0.0]);
+        let n = add_npc(&mut s, 50, 100_000, "3,1", npc_at(2.0, 128.0));
+        hate(&mut s, n, a, 10);
+        hate(&mut s, n, b, 10);
+        assert_eq!(s.entity.npcs[&n].combat.rampage.len(), 2);
+        s.remove_entity(b, None);
+        assert_eq!(s.entity.npcs[&n].combat.rampage, vec![a]);
+        // an NPC that rampages and is removed itself leaves nothing behind either
+        let o = add_npc(&mut s, 50, 100, "3,1", npc_at(9.0, 0.0));
+        s.entity
+            .npcs
+            .get_mut(&o)
+            .unwrap()
+            .combat
+            .add_hate(n, 1, 0, true);
+        s.remove_entity(n, None);
+        assert!(s.entity.npcs[&o].combat.rampage.is_empty());
+    }
+
+    #[tokio::test]
+    async fn enrage_starts_under_the_hp_threshold_and_ends_with_a_cooldown() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        // enrage below 50 % for 5 s, then a 20 s cooldown
+        let n = add_npc(&mut s, 50, 100, "2,1,50,5000,20000", npc_at(2.0, 128.0));
+        hate(&mut s, n, c, 10);
+        s.entity.npcs.get_mut(&n).unwrap().current_hp = 80;
+        s.npc_engaged_start(n);
+        assert!(!s.entity.npcs[&n].combat.enraged);
+        s.entity.npcs.get_mut(&n).unwrap().current_hp = 40;
+        s.npc_engaged_start(n);
+        assert!(s.entity.npcs[&n].combat.enraged);
+        assert!(s.fighter(n).unwrap().enraged);
+        s.npc_engaged_upkeep(n);
+        assert!(s.entity.npcs[&n].combat.enraged);
+        crate::timer::set_for_test(10_000 + 5_100);
+        s.npc_engaged_upkeep(n);
+        assert!(!s.entity.npcs[&n].combat.enraged);
+        // the cooldown blocks a new enrage until it has run out
+        s.npc_engaged_start(n);
+        assert!(!s.entity.npcs[&n].combat.enraged);
+        crate::timer::set_for_test(10_000 + 5_100 + 20_100);
+        s.npc_engaged_start(n);
+        assert!(s.entity.npcs[&n].combat.enraged);
+    }
+
+    #[tokio::test]
+    async fn an_enraged_npc_ripostes_every_frontal_attack() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        s.entity.npcs.get_mut(&n).unwrap().combat.enraged = true;
+        s.rules.set("Combat:UseLiveRiposteMechanics", "true");
+        s.melee_swing(c, n, eq_formulas::combat::SLOT_PRIMARY).await;
+        let hits = damage_packets(&mut s, c);
+        assert!(
+            hits.iter()
+                .any(|h| h.source == c && i64::from(h.damage as i32) == DMG_RIPOSTED)
+        );
+    }
+
+    #[tokio::test]
+    async fn hate_ages_out_and_far_away_entries_go_after_two_checks() {
+        let mut s = server_with_zone(&[]);
+        s.zone.as_mut().unwrap().newzone_data.npc_aggro_max_dist = 200;
+        let near = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let far = add_client(&mut s, class::WARRIOR, 50, [900.0, 0.0, 3.0, 0.0]);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        hate(&mut s, n, near, 10);
+        hate(&mut s, n, far, 10);
+        s.entity.npcs.get_mut(&n).unwrap().combat.target = Some(near);
+        // the cleanup runs every 6 s: the first sighting out of range counts, the second removes
+        crate::timer::set_for_test(10_000 + 6_100);
+        s.npc_engaged_upkeep(n);
+        assert!(s.entity.npcs[&n].combat.hate.contains(far));
+        crate::timer::set_for_test(10_000 + 12_200);
+        s.npc_engaged_upkeep(n);
+        assert!(!s.entity.npcs[&n].combat.hate.contains(far));
+        assert!(s.entity.npcs[&n].combat.hate.contains(near));
+        // ten minutes of silence takes the rest and ends the fight
+        crate::timer::set_for_test(10_000 + 700_000);
+        s.npc_engaged_upkeep(n);
+        assert!(s.entity.npcs[&n].combat.hate.is_empty());
+        assert_eq!(s.entity.npcs[&n].combat.target, None);
+    }
+
+    #[tokio::test]
+    async fn leash_returns_to_the_spawn_point_and_wipes_the_fight_tether_only_moves() {
+        let mut s = server_with_zone(&[]);
+        s.zone.as_mut().unwrap().newzone_data.npc_aggro_max_dist = 10_000;
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let leashed = add_npc(&mut s, 50, 100, "32,1,50", npc_at(2.0, 0.0));
+        let tethered = add_npc(&mut s, 50, 100, "33,1,50", npc_at(2.0, 0.0));
+        for n in [leashed, tethered] {
+            let npc = s.entity.npcs.get_mut(&n).unwrap();
+            npc.spawn_point = [0.0, 0.0, 3.0, 0.0];
+            npc.position = [200.0, 0.0, 3.0, 0.0];
+            npc.current_hp = 10;
+            npc.combat.target = Some(c);
+            hate(&mut s, n, c, 10);
+        }
+        s.npc_engaged_upkeep(leashed);
+        let l = &s.entity.npcs[&leashed];
+        assert_eq!(&l.position[..2], &[0.0, 0.0]);
+        assert_eq!(l.current_hp, 100);
+        assert!(l.combat.hate.is_empty());
+        assert_eq!(l.combat.target, None);
+        s.npc_engaged_upkeep(tethered);
+        let t = &s.entity.npcs[&tethered];
+        assert_eq!(&t.position[..2], &[0.0, 0.0]);
+        assert_eq!(t.current_hp, 10);
+        assert!(t.combat.hate.contains(c));
+    }
+
+    #[tokio::test]
+    async fn summon_pulls_the_target_to_the_npc_or_the_npc_to_its_target() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, [0.0, 300.0, 3.0, 0.0]);
+        // level 2 summon: the NPC goes to its target
+        let n = add_npc(&mut s, 50, 100, "1,2", NEAR);
+        s.entity.npcs.get_mut(&n).unwrap().current_hp = 50;
+        hate(&mut s, n, c, 10);
+        s.entity.npcs.get_mut(&n).unwrap().combat.target = Some(c);
+        assert!(!s.hate_summon(n));
+        assert_eq!(&s.entity.npcs[&n].position[..2], &[0.0, 300.0]);
+        // it said its line
+        assert!(has_op(&s, c, OP_SpecialMesg));
+        // the 6 s timer is running
+        s.entity.npcs.get_mut(&n).unwrap().position = NEAR;
+        assert!(!s.hate_summon(n));
+        assert_eq!(&s.entity.npcs[&n].position[..2], &[0.0, 0.0]);
+        // level 1: the client is moved to the NPC (a same-zone move)
+        let m = add_npc(&mut s, 50, 100, "1,1", NEAR);
+        s.entity.npcs.get_mut(&m).unwrap().current_hp = 50;
+        hate(&mut s, m, c, 10);
+        s.entity.npcs.get_mut(&m).unwrap().combat.target = Some(c);
+        assert!(s.hate_summon(m));
+        assert!(has_op(&s, c, OP_RequestClientZoneChange));
+        // a healthy NPC does not summon
+        let h = add_npc(&mut s, 50, 100, "1,2", NEAR);
+        hate(&mut s, h, c, 10);
+        s.entity.npcs.get_mut(&h).unwrap().combat.target = Some(c);
+        assert!(!s.hate_summon(h));
+        assert_eq!(&s.entity.npcs[&h].position[..2], &[0.0, 0.0]);
+    }
+
+    #[tokio::test]
+    async fn npc_class_attacks_kick_or_bash_on_their_own_timer() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        s.entity.npcs.get_mut(&n).unwrap().combat.target = Some(c);
+        // the class attack timer starts at one second
+        s.npc_class_attacks(n, c).await;
+        assert!(damage_packets(&mut s, c).is_empty());
+        crate::timer::set_for_test(10_000 + 1_100);
+        s.npc_class_attacks(n, c).await;
+        let types: Vec<u8> = damage_packets(&mut s, c)
+            .iter()
+            .filter(|h| h.source == n)
+            .map(|h| h.r#type)
+            .collect();
+        assert!(!types.is_empty());
+        assert!(types.iter().all(|&t| t == 30 || t == 10), "{types:?}");
+        // the next one waits for the reuse time
+        clear(&mut s, c);
+        s.npc_class_attacks(n, c).await;
+        assert!(damage_packets(&mut s, c).is_empty());
+    }
+}

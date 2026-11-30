@@ -1158,7 +1158,8 @@ impl Server {
                     true
                 };
                 if activate && let Some(p) = self.entity.npcs.get_mut(&id) {
-                    p.combat.hate.add(t, 1, 0);
+                    let rampage = p.rampage_ability();
+                    p.combat.add_hate(t, 1, 0, rampage);
                     p.combat.target = Some(t);
                     if let Some(ps) = p.pet.as_mut() {
                         ps.target_lock = t;

@@ -25,12 +25,12 @@ use crate::timer::Timer;
 use eq_rof2::pod;
 
 const PROXIMITY_AGGRO: usize = 45;
-const DISABLE_MELEE: usize = 39;
+pub(crate) const DISABLE_MELEE: usize = 39;
 
 pub struct AttackTimers {
-    primary: Timer,
-    secondary: Timer,
-    animation: Timer,
+    pub(crate) primary: Timer,
+    pub(crate) secondary: Timer,
+    pub(crate) animation: Timer,
 }
 impl Default for AttackTimers {
     fn default() -> Self {
@@ -52,9 +52,19 @@ pub struct ClientCombat {
     pub sitting: bool,
     aggro_scan: Option<Timer>,
     same_delay_wield: u8,
-    timers: AttackTimers,
+    pub(crate) timers: AttackTimers,
     pub(crate) stun: TimerState,
     pub factions: HashMap<i32, i32>,
+    /// the combat ability timers (`pTimerCombatAbility`, `pTimerCombatAbility2`, `pTimerTaunt`,
+    /// `pTimerHide`, `pTimerSneak`) and the ranged timer; they hold seconds as milliseconds
+    pub(crate) ability: TimerState,
+    pub(crate) ability2: TimerState,
+    pub(crate) taunt: TimerState,
+    pub(crate) hide: TimerState,
+    pub(crate) sneak: TimerState,
+    pub(crate) ranged: TimerState,
+    pub(crate) hidden: bool,
+    pub(crate) sneaking: bool,
 }
 
 #[derive(Default)]
@@ -75,12 +85,50 @@ impl TimerState {
     }
 }
 
-#[derive(Default)]
 pub struct NpcCombat {
     pub hate: HateList,
     pub target: Option<u16>,
-    timers: AttackTimers,
+    pub(crate) timers: AttackTimers,
     pub(crate) stun: TimerState,
+    /// `RampageArray`: entity ids that hit this NPC, in order (scrubbed in `clear_combat_target`)
+    pub rampage: Vec<u16>,
+    pub(crate) enraged: bool,
+    pub(crate) enrage: TimerState,
+    /// `classattack_timer` (1000 ms from creation)
+    pub(crate) classattack: Timer,
+    /// `hate_list_cleanup_timer` (6000 ms)
+    pub(crate) hate_cleanup: Timer,
+    /// the summon special ability's timer
+    pub(crate) summon: Option<Timer>,
+    pub(crate) ranged: TimerState,
+}
+impl NpcCombat {
+    /// `Mob::AddToHateList` bookkeeping on the NPC: the entry, and `AddRampage` for an NPC with
+    /// the rampage ability (an id already on the array is not added again).
+    pub fn add_hate(&mut self, id: u16, hate: i64, damage: i64, rampage: bool) {
+        if rampage && !self.rampage.contains(&id) {
+            self.rampage.push(id);
+        }
+        self.hate.add(id, hate, damage);
+    }
+}
+
+impl Default for NpcCombat {
+    fn default() -> Self {
+        Self {
+            hate: HateList::default(),
+            target: None,
+            timers: AttackTimers::default(),
+            stun: TimerState::default(),
+            rampage: Vec::new(),
+            enraged: false,
+            enrage: TimerState::default(),
+            classattack: Timer::new(1000),
+            hate_cleanup: Timer::new(6000),
+            summon: None,
+            ranged: TimerState::default(),
+        }
+    }
 }
 
 pub struct FormulaRandom<'a>(pub &'a mut dyn ZoneRandom);
@@ -121,12 +169,13 @@ impl From<&Npc> for Body {
     }
 }
 
-fn dist_squared(a: Body, b: Body) -> f32 {
+pub(crate) fn dist_squared(a: Body, b: Body) -> f32 {
     let [dx, dy, dz] = std::array::from_fn(|i| a.pos[i] - b.pos[i]);
     dx * dx + dy * dy + dz * dz
 }
 
-pub(crate) fn in_range(a: Body, b: Body, hitbox_mod: f32, los: bool) -> bool {
+/// The squared reach of `CombatRange`: the larger size's box, before the distance test.
+pub(crate) fn reach_limit(a: Body, b: Body, hitbox_mod: f32) -> f32 {
     fn effective_size(b: Body) -> f32 {
         if matches!(b.race, 49 | 158 | 196) {
             60.0
@@ -155,6 +204,11 @@ pub(crate) fn in_range(a: Body, b: Body, hitbox_mod: f32, los: bool) -> bool {
     if limit > 10_000.0 {
         limit /= 7.0;
     }
+    limit
+}
+
+pub(crate) fn in_range(a: Body, b: Body, hitbox_mod: f32, los: bool) -> bool {
+    let limit = reach_limit(a, b, hitbox_mod);
     let [dx, dy, dz] = std::array::from_fn(|i| a.pos[i] - b.pos[i]);
     dx * dx + dy * dy <= limit && (a.flying || dz * dz <= 500.0 || los)
 }
@@ -163,18 +217,18 @@ pub(crate) fn heading(a: Body, b: Body) -> f32 {
     calculate_heading_angle_between_positions(a.pos[0], a.pos[1], b.pos[0], b.pos[1])
 }
 
-fn is_facing(a: Body, b: Body) -> bool {
+pub(crate) fn is_facing(a: Body, b: Body) -> bool {
     let angle = heading(a, b);
     let h = a.pos[3];
     (angle > 472.0 && h < 40.0) || (angle < 40.0 && h > 472.0) || (angle - h).abs() <= 80.0
 }
 
-fn behind(a: Body, b: Body) -> bool {
+pub(crate) fn behind(a: Body, b: Body) -> bool {
     let offset = (heading(b, a) - b.pos[3]).rem_euclid(512.0);
     (128.0..384.0).contains(&offset)
 }
 
-fn weapon(c: &Client, hand: i32) -> Option<&ItemInstance> {
+pub(crate) fn weapon(c: &Client, hand: i32) -> Option<&ItemInstance> {
     c.items.inv.get(hand as i16)
 }
 
@@ -312,6 +366,7 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         extra_haste: t.attack_speed as i32,
         hp_ratio: n.current_hp as f32 * 100.0 / n.max_hp.max(1) as f32,
         merchant_type: n.npc_type.merchanttype,
+        enraged: n.combat.enraged,
         is_pet: n.pet.is_some(),
         pet_owner_client: n.pet.is_some(),
         kill_exp_mod: t.kill_exp_mod,
@@ -355,6 +410,20 @@ const BST_DELAY: [u8; 74] = [
     26, 26,
 ];
 
+pub(crate) fn fist_damage(c: &Client, rules: &Rules) -> i64 {
+    fist(c, rules).0
+}
+
+/// The NPC's `GetBaseDamage()`, `GetMinDamage()` and its configured (min, max) damage.
+pub(crate) fn npc_damage_values(n: &Npc) -> (i64, i64, (u32, u32)) {
+    let t = &n.npc_type.combat;
+    let low = t.min_damage.min(t.max_damage);
+    let high = t.min_damage.max(t.max_damage);
+    let base = (f64::from(high - low) / 1.9).round() as i64;
+    let min = i64::from(low) - (base as f64 / 10.0).round() as i64;
+    (base, min, (t.min_damage, t.max_damage))
+}
+
 fn fist(c: &Client, rules: &Rules) -> (i64, i32) {
     let epic = c.items.inv.get(12).is_some_and(|i| i.item.ID == 10652);
     if rules.b("Combat:UseRevampHandToHand") {
@@ -388,19 +457,32 @@ fn fist(c: &Client, rules: &Rules) -> (i64, i32) {
     }
 }
 
-fn delay_ms(units: i32, haste: i32, min: i32) -> u32 {
+pub(crate) fn delay_ms(units: i32, haste: i32, min: i32) -> u32 {
     ((units as f32 / (haste.max(1) as f32 * 0.01)) as i32)
         .max(min)
         .max(1) as u32
 }
 
-fn resolve(
+pub(crate) fn resolve(
+    a: &mut Mob,
+    d: &Mob,
+    r: &eq_formulas::Rules,
+    hit: DamageHitInfo,
+    riposte: bool,
+    rng: &mut impl EqRandom,
+) -> (DamageHitInfo, Option<i32>) {
+    resolve_with(a, d, r, hit, riposte, rng, &mut Vec::new())
+}
+
+/// `resolve`, also collecting the defensive skills `AvoidDamage` asked a client to skill up.
+pub(crate) fn resolve_with(
     a: &mut Mob,
     d: &Mob,
     r: &eq_formulas::Rules,
     mut hit: DamageHitInfo,
     riposte: bool,
     rng: &mut impl EqRandom,
+    ups: &mut Vec<usize>,
 ) -> (DamageHitInfo, Option<i32>) {
     if hit.base_damage < 0 {
         hit.damage_done = DMG_INVULNERABLE;
@@ -410,7 +492,7 @@ fn resolve(
     hit.tohit = Vanilla.total_to_hit(a, r, hit.skill, 0);
     hit.damage_done = 1;
     if !(riposte && r.combat_use_live_riposte_mechanics)
-        && Vanilla.avoid_damage(d, r, a, &mut hit, rng, |_| {})
+        && Vanilla.avoid_damage(d, r, a, &mut hit, rng, |s| ups.push(s))
     {
         return (hit, None);
     }
@@ -433,13 +515,26 @@ fn resolve(
     (hit, stun)
 }
 
+/// `SkillDamageTypes[skill]` for the skills 1HBlunt through 2HPiercing (0..=77); every skill
+/// outside that range reports hand to hand, as `CommonDamage` does (`a->type`).
 pub(crate) fn damage_type(s: usize) -> u8 {
     match s {
-        skill::ONE_HAND_BLUNT | skill::TWO_HAND_BLUNT => 0,
-        skill::ONE_HAND_SLASHING | skill::TWO_HAND_SLASHING => 1,
-        skill::HAND_TO_HAND => 4,
-        skill::ONE_HAND_PIERCING | skill::TWO_HAND_PIERCING => 36,
-        _ => 255,
+        0 | 2 => 0,
+        1 | 3 => 1,
+        // the spell schools, instruments and singing
+        4 | 5 | 12 | 14 | 18 | 24 | 41 | 49 | 54 | 70 => 0xe7,
+        7 => 7,
+        8 => 8,
+        10 => 10,
+        21 => 21,
+        23 | 52 => 23,
+        25 | 28 => 4,
+        26 | 30 | 38 => 30,
+        36 | 77 => 36,
+        51 => 51,
+        74 => 74,
+        0..=77 => 0xff,
+        _ => 4,
     }
 }
 
@@ -724,10 +819,21 @@ impl Server {
                 b.pos[2],
                 b.size,
             );
-        if !in_range(a, b, self.rules.r("Combat:HitBoxMod"), los) || n.combat.stun.active() {
+        let reach = in_range(a, b, self.rules.r("Combat:HitBoxMod"), los);
+        if n.combat.stun.active() {
             return;
         }
         let m = npc_mob(n, &self.combat_data, &self.rules);
+        if !reach {
+            // out of melee reach: a summoner pulls its target in, else a ranged attacker shoots
+            if m.special[DISABLE_MELEE] == 0 && self.hate_summon(id) {
+                return;
+            }
+            if m.special[crate::special_attacks::spec::RANGED_ATTACK] != 0 {
+                self.npc_ranged_attack(id, target).await;
+            }
+            return;
+        }
         if m.special[DISABLE_MELEE] != 0 {
             return;
         }
@@ -750,34 +856,12 @@ impl Server {
         }
         let primary = n.combat.timers.primary.check();
         let secondary = dual && n.combat.timers.secondary.check();
-        let base_rounds = if live {
-            1
-        } else {
-            n.npc_type.combat.attack_count.max(1)
-        };
         let doubles = Vanilla.can_this_class_double_attack(&m);
+        self.npc_engaged_start(id);
         if primary {
-            for _ in 0..base_rounds {
-                self.melee_swing(id, target, SLOT_PRIMARY).await;
-            }
-            if live {
-                if doubles && self.npc_double_attack(&m) {
-                    self.melee_swing(id, target, SLOT_PRIMARY).await;
-                }
-            } else {
-                let roll = self.zone.as_mut().unwrap().spawns.random.int(0, 99);
-                let level = i32::from(m.level);
-                let triple = m.special[6] != 0 || m.special[7] != 0;
-                if (doubles || triple) && roll < level + 20 {
-                    self.melee_swing(id, target, SLOT_PRIMARY).await;
-                    if triple && roll < level {
-                        self.melee_swing(id, target, SLOT_PRIMARY).await;
-                        if m.special[7] != 0 && roll < level - 20 {
-                            self.melee_swing(id, target, SLOT_PRIMARY).await;
-                        }
-                    }
-                }
-            }
+            self.npc_main_hand_rounds(id, target, false).await;
+            // flurry, rampage or area rampage: one of them a round
+            self.npc_special_round(id, target).await;
         }
         if secondary
             && Vanilla.check_dual_wield(
@@ -790,6 +874,8 @@ impl Server {
                 self.melee_swing(id, target, SLOT_SECONDARY).await;
             }
         }
+        // now the special attacks (kick, bash, ...)
+        self.npc_class_attacks(id, target).await;
     }
 
     fn npc_double_attack(&mut self, m: &Mob) -> bool {
@@ -799,7 +885,7 @@ impl Server {
         )
     }
 
-    async fn melee_swing(&mut self, mut source: u16, mut target: u16, mut hand: i32) {
+    pub(crate) async fn melee_swing(&mut self, mut source: u16, mut target: u16, mut hand: i32) {
         let mut pending = Vec::new();
         // Resolve ripostes before applying their suspended swings. Classic chains must stay bounded.
         for depth in 0..16 {
@@ -819,6 +905,20 @@ impl Server {
             hand = SLOT_PRIMARY;
         }
         for (source, target, (hit, hate)) in pending.into_iter().rev() {
+            self.deliver_hit(source, target, hit, hate).await;
+        }
+    }
+
+    /// The tail of an attack: hate and damage credit on an NPC defender (`AddToHateList`), then
+    /// the damage itself (`Damage`). Shared by melee swings and the special attacks.
+    pub(crate) async fn deliver_hit(
+        &mut self,
+        source: u16,
+        target: u16,
+        hit: DamageHitInfo,
+        hate: Option<i64>,
+    ) {
+        {
             let mut first_hate = false;
             if (self
                 .entity
@@ -835,10 +935,12 @@ impl Server {
                 } else {
                     i64::from(self.rules.i("Aggro:InitialAggroBonus"))
                 };
-                n.combat.hate.add(
+                let rampage = n.rampage_ability();
+                n.combat.add_hate(
                     source,
                     hate + initial + i64::from(hit.damage_done < 0),
                     hit.damage_done.min(n.current_hp),
+                    rampage,
                 );
                 // a pet's target hates the pet's owner too (AddToHateList "if other is a pet")
                 self.pet_owner_joins_hate(source, target);
@@ -860,6 +962,7 @@ impl Server {
                 self.apply_melee_damage(source, target, &hit).await;
             }
         }
+        self.flush_skill_saves().await;
     }
 
     pub(crate) fn combat_body(&self, id: u16) -> Option<Body> {
@@ -870,7 +973,7 @@ impl Server {
             .or_else(|| self.entity.npcs.get(&id).map(Body::from))
     }
 
-    fn single_swing(
+    pub(crate) fn single_swing(
         &mut self,
         source: u16,
         target: u16,
@@ -1008,6 +1111,15 @@ impl Server {
         if d.special[19] != 0 || d.special[22] != 0 || (d.special[23] != 0 && !magical) {
             base = -1;
         }
+        if self.entity.clients.contains_key(&source) {
+            self.check_increase_skill(source, s, Some(target), -15);
+            self.check_increase_skill(source, skill::OFFENSE, Some(target), -15);
+        }
+        if self.attack_ctx != crate::special_attacks::AttackCtx::default() && base > 0 {
+            // ExtraAttackOptions (flurry, rampage): damage_percent, then damage_flat
+            base =
+                (base as f32 * self.attack_ctx.damage_percent) as i64 + self.attack_ctx.damage_flat;
+        }
         a.behind = behind(from, to);
         let hit = DamageHitInfo {
             base_damage: base,
@@ -1046,14 +1158,24 @@ impl Server {
                 .animation
                 .check()
         };
-        let (hit, stun) = resolve(
+        let mut ups = Vec::new();
+        let (mut hit, stun) = resolve_with(
             &mut a,
             &d,
             &self.rules.formula,
             hit,
             riposte,
             &mut FormulaRandom(rng),
+            &mut ups,
         );
+        // the defender's riposte, block, parry and dodge skill-ups (a client only)
+        for up in ups {
+            self.check_increase_skill(target, up, Some(source), -10);
+        }
+        // the rampage damage modifier (CommonOutgoingHitSuccess)
+        if hit.damage_done > 0 && self.attack_ctx.spec_mod > 0 {
+            hit.damage_done = hit.damage_done * i64::from(self.attack_ctx.spec_mod) / 100;
+        }
         if let Some(ms) = stun {
             if let Some(n) = self.entity.npcs.get_mut(&target) {
                 n.combat.stun.start(ms);
@@ -1120,7 +1242,7 @@ impl Server {
             force: 0.0,
             hit_heading: from.pos[3],
             hit_pitch: 0.0,
-            special: 0,
+            special: u32::from(self.attack_ctx.packet_special()),
         };
         if let Some(defender) = self.combat_body(target) {
             self.queue_melee_near(defender, source, target, OP_Damage, pod::bytes(&packet));
@@ -1140,6 +1262,8 @@ impl Server {
         for n in self.entity.npcs.values_mut() {
             n.buffs.detach_caster(id);
             n.combat.hate.remove(id);
+            // RemoveFromRampageList
+            n.combat.rampage.retain(|&r| r != id);
             if n.combat.target == Some(id) {
                 n.combat.target = None;
             }
@@ -1275,9 +1399,13 @@ impl Server {
                             b.size,
                         ))
                 {
-                    n.combat
-                        .hate
-                        .add(c.id, 25 + i64::from(r.i("Aggro:InitialAggroBonus")), 0);
+                    let rampage = n.rampage_ability();
+                    n.combat.add_hate(
+                        c.id,
+                        25 + i64::from(r.i("Aggro:InitialAggroBonus")),
+                        0,
+                        rampage,
+                    );
                 }
             }
             let owner = n.pet.as_ref().map(|p| p.owner);

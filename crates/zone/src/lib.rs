@@ -65,6 +65,7 @@ pub mod npc_hooks;
 pub mod npc_types;
 #[cfg(test)]
 mod oracle_tests;
+pub mod special_attacks;
 pub mod spell_data;
 pub mod spell_effects;
 pub mod spells;
@@ -105,6 +106,8 @@ pub mod zoning;
 mod itest_aa;
 #[cfg(test)]
 mod itest_combat;
+#[cfg(test)]
+mod itest_combat2;
 #[cfg(test)]
 mod itest_guilds;
 #[cfg(test)]
@@ -188,6 +191,10 @@ pub struct Server {
     pub groups: groups::GroupManager,
     pub guilds: guilds::GuildManager,
     pub combat_data: combat_data::CombatData,
+    /// the extra attack options of the special attack running now (special_attacks.rs)
+    pub(crate) attack_ctx: special_attacks::AttackCtx,
+    /// skill-ups waiting for their character_skills row: (character id, skill, value)
+    pub(crate) skill_saves: Vec<(u32, usize, u16)>,
     /// fork hooks (vanilla by default)
     pub hooks: std::sync::Arc<dyn hooks::ZoneHooks>,
     pub npc_hooks: std::sync::Arc<dyn npc_hooks::NpcHooks>,
@@ -238,6 +245,8 @@ impl Server {
             groups: groups::GroupManager::default(),
             guilds: guilds::GuildManager::default(),
             combat_data: combat_data::CombatData::default(),
+            attack_ctx: special_attacks::AttackCtx::default(),
+            skill_saves: Vec::new(),
             hooks: std::sync::Arc::new(hooks::Vanilla),
             npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),
             quests: None,

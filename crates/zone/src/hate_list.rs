@@ -8,6 +8,10 @@ struct Entry {
     id: u16,
     hate: i64,
     damage: i64,
+    /// `last_modified` (zone clock, ms)
+    modified: u32,
+    /// `oor_count`: consecutive out-of-range stale checks
+    oor: u8,
 }
 
 impl HateList {
@@ -25,17 +29,60 @@ impl HateList {
 
     pub fn add(&mut self, id: u16, hate: i64, damage: i64) {
         let damage = damage.max(0);
+        let now = crate::timer::current_time();
         if let Some(e) = self.0.iter_mut().find(|e| e.id == id) {
             e.hate = e.hate.saturating_add(hate);
             e.damage = e.damage.saturating_add(damage);
+            e.modified = now;
         } else {
-            self.0.push(Entry { id, hate, damage });
+            self.0.push(Entry {
+                id,
+                hate,
+                damage,
+                modified: now,
+                oor: 0,
+            });
         }
     }
 
     /// GetEntHateAmount: the hate on the entry (0 when it is not on the list)
     pub fn hate_of(&self, id: u16) -> i64 {
         self.0.iter().find(|e| e.id == id).map_or(0, |e| e.hate)
+    }
+
+    /// `HateList::RemoveStaleEntries(time_ms, dist)`: an entry untouched for more than `time_ms`
+    /// goes, and so does one found out of range (`dist2` is squared, measured in x/y from
+    /// `owner`) on two checks in a row. `at` gives an entity's x/y; the removed ids come back.
+    pub fn remove_stale(
+        &mut self,
+        time_ms: u32,
+        dist2: f32,
+        owner: [f32; 2],
+        at: impl Fn(u16) -> Option<[f32; 2]>,
+    ) -> Vec<u16> {
+        let now = crate::timer::current_time();
+        let mut removed = Vec::new();
+        self.0.retain_mut(|e| {
+            let Some(p) = at(e.id) else { return true };
+            let mut remove = now.wrapping_sub(e.modified) > time_ms;
+            let (dx, dy) = (owner[0] - p[0], owner[1] - p[1]);
+            if !remove && dx * dx + dy * dy > dist2 {
+                e.oor += 1;
+                remove = e.oor == 2;
+            } else if e.oor != 0 {
+                e.oor = 0;
+            }
+            if remove {
+                removed.push(e.id);
+            }
+            !remove
+        });
+        removed
+    }
+
+    /// `WipeHateList`
+    pub fn clear(&mut self) {
+        self.0.clear();
     }
 
     pub fn remove(&mut self, id: u16) {
@@ -77,5 +124,36 @@ mod tests {
         assert_eq!(h.damage_top(), Some(10));
         h.remove(20);
         assert_eq!(h.target(), Some(10));
+    }
+
+    #[test]
+    fn stale_entries_age_out_and_range_needs_two_misses() {
+        crate::timer::set_for_test(1000);
+        let mut h = HateList::default();
+        h.add(1, 10, 0);
+        h.add(2, 10, 0);
+        let near = |_| Some([0.0, 0.0]);
+        // nothing stale yet
+        assert!(
+            h.remove_stale(600_000, 100.0 * 100.0, [0.0, 0.0], near)
+                .is_empty()
+        );
+        // id 1 is out of range: the first check only counts it, the second removes it
+        let at = |id| Some(if id == 1 { [500.0, 0.0] } else { [1.0, 1.0] });
+        assert!(
+            h.remove_stale(600_000, 100.0 * 100.0, [0.0, 0.0], at)
+                .is_empty()
+        );
+        assert_eq!(
+            h.remove_stale(600_000, 100.0 * 100.0, [0.0, 0.0], at),
+            vec![1]
+        );
+        // back in range resets the count; ten minutes of silence removes it
+        crate::timer::set_for_test(1000 + 600_001);
+        assert_eq!(
+            h.remove_stale(600_000, 100.0 * 100.0, [0.0, 0.0], near),
+            vec![2]
+        );
+        assert!(h.is_empty());
     }
 }

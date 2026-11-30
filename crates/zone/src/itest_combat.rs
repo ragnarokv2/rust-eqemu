@@ -19,10 +19,13 @@ const ZONE_ID: u32 = 2;
 async fn auto_attack_kills_npc_and_saves_solo_xp() {
     let Some(pool) = db_pool().await else { return };
     let character: Option<(u32, String, u32)> = pool.get_conn().await.unwrap().query_first(
-        "SELECT id, name, account_id FROM character_data WHERE deleted_at IS NULL ORDER BY id LIMIT 1",
+        "SELECT c.id, c.name, c.account_id FROM character_data c JOIN account a ON a.id = c.account_id WHERE c.deleted_at IS NULL AND c.name <> '' ORDER BY c.id LIMIT 1",
     ).await.unwrap();
     pool.disconnect().await.ok();
-    let (id, name, account) = character.expect("test database needs a character");
+    let Some((id, name, account)) = character else {
+        eprintln!("test database has no usable character, skipping combat integration");
+        return;
+    };
     let id_filter = format!("id = {id}");
     let char_filter = format!("char_id = {id}");
     let acct_filter = format!("id = {account}");
@@ -73,7 +76,6 @@ async fn seed(db: &Db, id: u32) {
     let group = db.t("spawngroup");
     let entry = db.t("spawnentry");
     let npc = db.t("npc_types");
-    let faction = db.t("npc_faction");
     let skills = db.t("character_skills");
     let rules = db.t("rule_values");
     for statement in [
@@ -92,10 +94,7 @@ async fn seed(db: &Db, id: u32) {
             skill::HAND_TO_HAND
         ),
         format!(
-            "INSERT INTO {faction} (id, name, primaryfaction) VALUES (1, 'Combat test faction', -4)"
-        ),
-        format!(
-            "INSERT INTO {npc} (id, name, level, race, class, hp, mindmg, maxdmg, attack_delay, Accuracy, npc_faction_id, bodytype) VALUES (1, 'Combat_Test_NPC', 1, 1, 1, 3, 1, 2, 8, 10000, 1, 1)"
+            "INSERT INTO {npc} (id, name, level, race, class, hp, mindmg, maxdmg, attack_delay, Accuracy, AGI, npc_faction_id, bodytype, spawn_limit) VALUES (1, 'Combat_Test_NPC', 1, 1, 1, 9, 1, 2, 8, 10000, 1, 0, 1, 1)"
         ),
         format!("INSERT INTO {group} (id, name) VALUES (1, 'Combat test group')"),
         format!("INSERT INTO {entry} (spawngroupID, npcID, chance) VALUES (1, 1, 100)"),
@@ -111,7 +110,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (mut zone, rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
     assert!(zone.startup().await);
-    zone.rules.set("Aggro:ClientAggroCheckIdleInterval", "100");
+    zone.rules.set("Combat:UseRevampHandToHand", "false");
     zone.rules.set("Logging:PlayerEventsQSProcess", "false");
     let task = tokio::spawn(serve(zone, rx, ".".into(), 0));
     let mut world = FakeWorld::accept(&listener).await;
@@ -163,12 +162,44 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     client.send(ops::OP_TargetMouse, &target.to_le_bytes());
     let (_, health) = client.wait_for(ops::OP_MobHealth).await;
     assert_eq!(health, [target as u8, (target >> 8) as u8, 100]);
-    let (_, hp) = client.wait_for(ops::OP_HPUpdate).await;
-    assert_eq!(&hp[..2], &(myself as u16).to_le_bytes());
-
     client.send(ops::OP_AutoAttack, &[1, 0, 0, 0]);
-    let (before, death) = client.wait_for(ops::OP_Death).await;
-    assert!(before.contains(&ops::OP_Animation));
+    let start = std::time::Instant::now();
+    let mut swung = false;
+    let mut retaliated = false;
+    let mut hp_fell = false;
+    let death = loop {
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(50),
+            "NPC did not die"
+        );
+        let (_, (op, packet)) = client
+            .wait_for_any(&[ops::OP_Damage, ops::OP_HPUpdate, ops::OP_Death])
+            .await;
+        if op == ops::OP_Death {
+            break packet;
+        }
+        if op == ops::OP_HPUpdate {
+            let spawn = u16::from_le_bytes(packet[..2].try_into().unwrap());
+            let hp = u32::from_le_bytes(packet[2..6].try_into().unwrap());
+            hp_fell |= u32::from(spawn) == myself && hp < 200;
+        } else {
+            let hit =
+                eq_rof2::pod::read::<eq_rof2::structs::rof2::CombatDamage_Struct>(&packet).unwrap();
+            let (source, defender) = (u32::from(hit.source), u32::from(hit.target));
+            if (source, defender) == (myself, target) {
+                swung = true;
+            }
+            if (source, defender) == (target, myself) && hit.damage > 0 {
+                assert!(swung, "neutral NPC attacked before the client swung");
+                retaliated = true;
+            }
+        }
+    };
+    assert!(
+        retaliated,
+        "NPC did not send positive OP_Damage to the client"
+    );
+    assert!(hp_fell, "client current HP did not decrease");
     assert_eq!(&death[..4], &target.to_le_bytes());
     assert_eq!(&death[4..8], &myself.to_le_bytes());
     assert_eq!(&death[8..12], &target.to_le_bytes());

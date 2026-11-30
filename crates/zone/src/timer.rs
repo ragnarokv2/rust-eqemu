@@ -118,6 +118,15 @@ impl Timer {
         }
     }
 
+    /// Set the interval for the next round and initialize a disabled attack timer.
+    pub(crate) fn set_attack_delay(&mut self, ms: u32) {
+        if self.enabled {
+            self.set_at_trigger = ms;
+        } else {
+            self.start(ms);
+        }
+    }
+
     pub fn duration(&self) -> u32 {
         self.timer_time
     }

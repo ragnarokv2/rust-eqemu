@@ -980,6 +980,10 @@ impl Server {
         // spell kicks): spells are not ported, nobody casts.
         self.begin_transaction().await;
         let ok = self.swap_item(id, &mut mi).await;
+        let equipment = invslot::EQUIPMENT_BEGIN as u32..=invslot::EQUIPMENT_END as u32;
+        if ok && (equipment.contains(&mi.from_slot) || equipment.contains(&mi.to_slot)) {
+            self.refresh_client_attack_timers(id);
+        }
         if !ok
             && let Some(cl) = self.cl(id)
             && is_valid_slot(&cl.items.inv, mi.from_slot)
@@ -1038,6 +1042,9 @@ impl Server {
             );
         }
         self.delete_item_in_inventory(id, slot, 1, true, true).await;
+        if (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&slot) {
+            self.refresh_client_attack_timers(id);
+        }
     }
 
     /// Handle_OP_ItemLinkResponse

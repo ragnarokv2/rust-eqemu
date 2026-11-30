@@ -962,13 +962,8 @@ impl Server {
     /// EntityList::RemoveNPC + RemoveMob + Mob::~Mob for an NPC: the despawn packet to every
     /// client, the id back to the pool, the limit record dropped.
     pub fn remove_npc(&mut self, id: u16) {
-        self.clear_combat_target(id);
-        if self.npcs.npcs.remove(&id).is_none() {
+        if self.take_npc(id).is_none() {
             return;
-        }
-        self.npcs.limits.remove(&id);
-        for c in self.entity.clients.values_mut() {
-            c.last_seen_mob_position.remove(&id);
         }
         let mut ds: DeleteSpawn_Struct = pod::zeroed();
         ds.spawn_id = id as u32;
@@ -976,6 +971,17 @@ impl Server {
         self.entity
             .queue_clients(None, false, OP_DeleteSpawn, pod::bytes(&ds));
         self.entity.free_ids.push_back(id);
+    }
+
+    /// Remove the living entity while leaving its ID reserved for the caller.
+    pub(crate) fn take_npc(&mut self, id: u16) -> Option<Npc> {
+        let npc = self.npcs.npcs.remove(&id)?;
+        self.clear_combat_target(id);
+        self.npcs.limits.remove(&id);
+        for c in self.entity.clients.values_mut() {
+            c.last_seen_mob_position.remove(&id);
+        }
+        Some(npc)
     }
 
     /// EntityList::MobProcess for the NPCs (clients are processed in process_clients), with

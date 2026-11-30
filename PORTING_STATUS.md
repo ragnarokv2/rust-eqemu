@@ -836,27 +836,35 @@ RoF2 client and an unowned NPC, and solo kill credit.
 | C++ source | Rust coverage |
 |---|---|
 | `client_packet.cpp` — `Handle_OP_AutoAttack`, `Handle_OP_TargetMouse`, `Handle_OP_TargetCommand`, `Handle_OP_SpawnAppearance` | Four-byte attack toggle, target selection and command echo or rejection, and combat-relevant standing/sitting state. Target buffs, assist roles, XTargets, autofire and ranged attacks are deferred. |
-| `client_process.cpp` — `Client::Process` melee and dead-timer branches, `attack.cpp` — `Client::SetAttackTimer`, `DoAttackRounds`, `NPC::SetAttackTimer`, `DoMainHandAttackRounds`, `DoOffHandAttackRounds` | Haste-adjusted main and offhand delays, inventory weapon checks, ordinary double/triple and dual-wield rounds, and five-second cleanup after client death. Spell/AA modifiers, procs, skill gains, and special attack rounds are deferred. |
+| `client_process.cpp` — `Client::Process` melee and dead-timer branches, `attack.cpp` — `Client::SetAttackTimer`, `DoAttackRounds`, `NPC::SetAttackTimer`, `DoMainHandAttackRounds`, `DoOffHandAttackRounds` | Haste-adjusted main and offhand delays, inventory weapon checks, ordinary double/triple and dual-wield rounds, equipment-triggered delay refresh, and five-second cleanup after client death. The client rechecks dual-wield eligibility each tick. The NPC currently starts its attack timers when it first reaches melee range. Spell/AA bonuses, procs, skill gains and special attack rounds are deferred. |
 | `aggro.cpp` — `CombatRange`, `CheckLosFN`, `CheckWillAggro`, `mob.cpp` — `IsFacingMob`, `client.cpp` — `ClientToNpcAggroProcess` | Size-based reach with the vertical LoS check, vanilla no-map LoS fallback, client facing, and timed NPC-to-client faction aggro using loaded faction and character standing rows. Underwater, invisibility, pet ownership, social assists, and NPC-to-NPC scans are deferred. |
-| `attack.cpp` — `Mob::Attack`, `NPC::Attack`, `DoAttack`, `DoDamageCaps`, `GetHandToHandDamage`, `GetHandToHandDelay`, `GetWeaponDamageBonus`, `CommonOutgoingHitSuccess`, `CommonDamage` | Ordinary fist and equipped melee attacks, base damage and swing hate, primary weapon bonus, and the existing `eq-formulas::Formulas` avoidance, hit chance, AC, mitigation, damage-table and critical routines. `OP_Animation` and `OP_Damage` go through eq-rof2. Spell effects, elemental/bane damage, shields/runes, push, PvP, and full item/AA bonus aggregation are deferred. |
-| `hate_list.cpp` — `AddEntToHateList`, `RemoveEntFromHateList`, `GetHateTop`, `GetDamageTopOnHateList`, `attack.cpp` — `AddToHateList` | ID-based entries, initial and per-swing hate, HP-capped damage credit, client-only smart hate modifiers, and stale-target cleanup. Group/raid credit, frenzy, tunnel vision and special target preferences are deferred. |
+| `attack.cpp` — `Mob::Attack`, `NPC::Attack`, `DoAttack`, `DoDamageCaps`, `GetHandToHandDamage`, `GetHandToHandDelay`, `GetWeaponDamageBonus`, `CommonOutgoingHitSuccess`, `CommonDamage` | Ordinary fist and equipped melee attacks, base damage and swing hate, primary weapon bonus, and the existing `eq-formulas::Formulas` avoidance, hit chance, AC, mitigation, damage-table and critical routines. `OP_Animation` and `OP_Damage` use eq-rof2 structs. Animation uses the upstream 100 ms throttle and animation range. Nearby damage recipients are measured from the defender. Spell effects, elemental/bane damage, shields/runes, push, PvP, and full item/AA bonus aggregation are deferred. |
+| `hate_list.cpp` — `AddEntToHateList`, `RemoveEntFromHateList`, `GetHateTop`, `GetDamageTopOnHateList`, `attack.cpp` — `AddToHateList` | ID-based entries, initial and per-swing hate, HP-capped damage credit, client-only smart hate modifiers, and stale-target cleanup. Periodic hate expiry and out-of-range pruning, group/raid credit, frenzy, hate modifiers from bonuses, tunnel vision, improved taunt and special target preferences are deferred. |
 | `mob_ai.cpp` — `Mob::AI_Process` engaged branch, `npc.cpp` — `NPC::Process`, `mob.cpp` — `SendHPUpdate` | NPC selects a client from hate, stops and turns in reach, or chases through the movement manager. Retaliation reports absolute HP to the client and percentage HP to targeters. The slice sends updates after damage. The full HP timer cadence and recipient list are deferred. Flee, leash, summons, regeneration and spell AI are deferred. |
-| `attack.cpp` — `NPC::Death`, `spawn2.cpp` — `Spawn2::DeathReset`, `corpse.cpp` — `Corpse::Corpse`, `FillSpawnStruct` | `OP_Death`, respawn record and timer, and an NPC corpse on the dead spawn's ID with the client rename workaround. The corpse appears to clients zoning in before it decays. Loot and coin are empty, so decay uses `NPC:EmptyNPCCorpseDecayTime + 1000`. Looting, kill quests and faction changes are deferred. |
-| `exp.cpp` — `GetExperienceForKill`, `CalculateExp`, `AddEXP`, `SetEXP` | Solo kill XP uses the top damage dealer, con, zone and character experience rules, then sends `OP_ExpUpdate` and saves `character_data`. Group/raid splits, full AA progression, level-based and per-character zone modifiers, and level-up side effects are deferred. |
-| `attack.cpp` — `Client::Death`, `zoning.cpp` — `GoToDeath` | Minimal non-hover path with logout, `OP_BecomeCorpse`, `OP_Death`, bind transfer, HP/position save and hate removal. Player corpse persistence, hover/rez, XP loss, spell handling and item/currency loss are deferred. |
+| `attack.cpp` — `NPC::Death`, `spawn2.cpp` — `Spawn2::DeathReset`, `corpse.cpp` — `Corpse::Corpse`, `FillSpawnStruct` | `OP_Death`, respawn record and timer, and an NPC corpse on the dead spawn's ID with the client rename workaround. The corpse appears to clients zoning in before it decays. Death releases spawn limits and clears per-client position caches through the same cleanup as despawn while retaining the corpse ID. Loot and coin are empty, so decay uses `NPC:EmptyNPCCorpseDecayTime + 1000`. Looting, kill quests and faction changes are deferred. |
+| `exp.cpp` — `GetExperienceForKill`, `CalculateExp`, `AddEXP`, `SetEXP` | Solo kill XP uses the top damage dealer, con, zone and character experience rules, then sends `OP_ExpUpdate` and saves `character_data`. AA uses standard or normalized formulas, optional modern scaling, kill and unused-point limits, point conversion and `OP_AAExpUpdate`. XP is banked across level thresholds with the current level preserved and the bar pinned at full until `SetLevel` is ported. Group/raid splits, AA advancement and gain messages/events, localized XP gain messages, and level-based and per-character zone modifiers are deferred. |
+| `attack.cpp` — `Client::Death`, `zoning.cpp` — `GoToDeath` | Minimal non-hover path with logout, `OP_BecomeCorpse`, `OP_Death`, bind transfer, HP/position save and hate removal. Signed combat HP survives through -10 and death begins at -11. The dead mob uses the upstream -500 sentinel. The bind packet sends zero coordinates, while the zone saves the bind position immediately. A missing bind ends with timed disconnect. DelayDeath bonuses, player corpse persistence, hover/rez, XP loss, spell handling and item/currency loss are deferred. |
 
 Kept C++ quirks include the strict facing wrap thresholds near 0/512, the reach reduction
 for very large hit boxes, the first-entry tie in ordinary hate selection, and the last-entry
 tie in solo damage credit. The swing resolver keeps zero-base NPC attacks in the formula path,
 as upstream does even when the NPC's configured minimum and maximum match. Rust checks NPC
-skill IDs before indexing formula arrays, bounds riposte chaining, and widens the attack-round
-count before adding bonus rounds. Stale entity IDs are removed from target and hate state before
-they can be reused. The formula crate retains its own documented vanilla crash fixes.
+skill IDs before indexing formula arrays and bounds classic riposte chains. Counters resolve
+before the suspended swing's damage notification. Main, double and triple attacks consume
+their rolls before the off-hand check, including the same-delay dual-wield animation roll.
+Direct NPC swings hit GM-flagged clients normally. Explicit invulnerability produces a
+swing with damage code -5. Stale entity IDs are cleared before reuse.
 
-Unit tests cover reach/facing, swing outcomes, hate and damage ranking, and death packet fields.
-The database-backed fake RoF2 test in `itest_combat.rs` uses only `zz_<pid>_` tables for writes.
-It targets a weak NPC, observes retaliation and `OP_HPUpdate`, kills it with auto-attack, checks
-the death/corpse packets and `OP_ExpUpdate`, and verifies saved XP and a respawn timer. Live UAT and a C++ combat oracle are pending.
+Rear-hit stun, bane immunity exceptions, skill and bonus procs, localized target rejection,
+and the full melee push path remain deferred. Combat builds formula snapshots on demand,
+including equipment stats for smart aggro, so the per-tick cost at high population is unmeasured.
+
+Unit tests cover reach/facing, swing outcomes, hate and damage ranking, death packet fields,
+NPC limit and position-cache cleanup, client HP from 0 through -11, riposte ordering, GM
+invulnerability, AA point conversion, and XP crossing a level threshold with the current level held. The database-backed fake RoF2 test in `itest_combat.rs`
+uses only `zz_<pid>_` tables for writes. It starts auto-attack on a neutral NPC, asserts positive
+`OP_Damage` from that NPC and decreasing client HP, then verifies the kill and corpse packets,
+`OP_ExpUpdate`, saved XP, and the respawn timer. Live UAT and a C++ combat oracle are pending.
 
 ### zone geometry (`crates/eq-map`) - library, used by rust-zone's NPC movement; oracle-tested 2026-11-29
 Ported from upstream EQEmu 1d9cb5c:

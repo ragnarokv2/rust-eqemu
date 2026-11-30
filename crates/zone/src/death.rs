@@ -91,33 +91,43 @@ impl Server {
                 }
             }
         } else if let Some(c) = self.entity.clients.get_mut(&target) {
-            let previous = c.pp.cur_hp;
-            c.pp.cur_hp =
-                previous.saturating_sub(hit.damage_done.clamp(0, i64::from(u32::MAX)) as u32);
-            if c.pp.cur_hp == 0 && hit.damage_done > 0 {
+            let previous = c.combat_hp();
+            let current = previous.saturating_sub(hit.damage_done.max(0));
+            c.set_combat_hp(current);
+            if current <= -11 && hit.damage_done > 0 {
                 self.client_melee_death(target, source, hit).await;
                 return;
             }
-            if c.pp.cur_hp != previous {
+            if current != previous {
                 let m = client_mob(c, &self.combat_data, &self.rules);
                 let hp = Vanilla.calc_max_hp(&m, &self.rules.formula, &self.combat_data.base);
                 let packet = SpawnHPUpdate_Struct {
-                    cur_hp: (i64::from(c.pp.cur_hp) - m.itembonuses.hp) as u32,
+                    cur_hp: current.saturating_sub(m.itembonuses.hp) as u32,
                     max_hp: (hp.max - m.itembonuses.hp) as i32,
                     spawn_id: target as i16,
                 };
                 c.queue(OP_HPUpdate, pod::to_vec(&packet));
+                let percent = mob_health(target, current, hp.max);
+                if percent != mob_health(target, previous, hp.max) {
+                    for observer in self
+                        .entity
+                        .clients
+                        .values_mut()
+                        .filter(|c| c.combat.target == Some(target))
+                    {
+                        observer.queue_connected(OP_MobHealth, percent.clone());
+                    }
+                }
             }
         }
         self.send_melee_damage(source, target, hit, from);
     }
 
     async fn npc_death(&mut self, target: u16, source: u16, hit: &DamageHitInfo) {
-        let Some(n) = self.npcs.npcs.remove(&target) else {
+        let Some(n) = self.take_npc(target) else {
             return;
         };
         let credited = n.combat.hate.damage_top();
-        self.clear_combat_target(target);
         self.entity
             .queue_clients(None, false, OP_Death, &death_packet(target, source, 0, hit));
 
@@ -136,7 +146,7 @@ impl Server {
 
         let merchant = matches!(n.class_, 41 | 61) || n.npc_type.merchanttype != 0;
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
-            if !merchant && n.class_ != 62 {
+            if n.npc_type.merchanttype == 0 && n.class_ != 62 {
                 self.award_kill_exp(winner, &n).await;
             }
             if !merchant || self.rules.b("Merchant:AllowCorpse") {
@@ -200,43 +210,15 @@ impl Server {
             return;
         };
         let Some(zone) = &self.zone else { return };
-        let r = &self.rules.formula;
-        let m = client_mob(c, &self.combat_data, &self.rules);
         let npc = npc_mob(n, &self.combat_data, &self.rules);
-        let consider = Vanilla.level_con(r, m.level, npc.level);
-        if consider == con::GRAY {
-            return;
-        }
         let z = ExpZone {
             zone_exp_multiplier: zone.newzone_data.zone_exp_multiplier,
             hotzone: zone.is_hotzone,
             ..ExpZone::default()
         };
-        let raw = Vanilla.experience_for_kill(Some(&npc));
-        let (xp, aa) = Vanilla.calculate_exp(&m, r, &z, raw, consider as u8, false);
-        if xp == u64::from(c.pp.exp) && aa == 0 {
-            return;
+        if apply_kill_exp(c, &self.combat_data, &self.rules, &z, &npc) {
+            self.client_save_character_data(id).await;
         }
-        let max_level = self.rules.i("Character:MaxLevel").clamp(1, 126) as u8;
-        let cap = Vanilla
-            .exp_for_level(&m, r, u16::from(max_level) + 1)
-            .saturating_sub(1);
-        c.pp.exp = xp.min(u64::from(cap.max(c.pp.exp))) as u32;
-        c.pp.expAA =
-            c.pp.expAA
-                .saturating_add(aa.min(u64::from(u32::MAX)) as u32);
-        let previous = c.level;
-        while c.level < max_level
-            && c.pp.exp >= Vanilla.exp_for_level(&m, r, u16::from(c.level) + 1)
-        {
-            c.level += 1;
-        }
-        if c.level != previous {
-            c.pp.level = u32::from(c.level);
-            c.pp.level2 = c.level;
-        }
-        send_exp_bar(c, &m, r);
-        self.client_save_character_data(id).await;
     }
 
     async fn client_melee_death(&mut self, target: u16, source: u16, hit: &DamageHitInfo) {
@@ -263,6 +245,8 @@ impl Server {
         let max_hp = Vanilla
             .calc_max_hp(&m, &self.rules.formula, &self.combat_data.base)
             .max;
+        // Save the respawn HP in the unsigned profile while the old mob is dead.
+        c.combat.hp = Some(-500);
         c.pp.cur_hp = max_hp.clamp(1, i64::from(u32::MAX)) as u32;
         if bind.zone_id != 0 && self.store.zone_name(bind.zone_id).is_some() {
             let same_zone = self
@@ -273,11 +257,7 @@ impl Server {
                 .to_le_bytes()
                 .to_vec();
             packet.extend(0u16.to_le_bytes());
-            packet.extend(
-                [bind.x, bind.y, bind.z, bind.heading]
-                    .into_iter()
-                    .flat_map(f32::to_le_bytes),
-            );
+            packet.extend([0; 16]);
             packet.extend(
                 self.store
                     .zone_long_name(bind.zone_id)
@@ -316,12 +296,90 @@ impl Server {
     }
 }
 
+/// Client::AddEXP and the XP/AA accounting part of Client::SetEXP.
+fn apply_kill_exp(
+    c: &mut crate::client::Client,
+    data: &crate::combat_data::CombatData,
+    rules: &crate::rules::Rules,
+    z: &ExpZone,
+    npc: &eq_formulas::Mob,
+) -> bool {
+    let r = &rules.formula;
+    let mut m = client_mob(c, data, rules);
+    let consider = Vanilla.level_con(r, m.level, npc.level);
+    if consider == con::GRAY {
+        return false;
+    }
+    if c.epp.perAA > 100 {
+        c.epp.perAA = 0;
+        m.per_aa = 0;
+    }
+    let required = Vanilla.required_aa_experience(&m, r);
+    if required == 0 || Vanilla.exp_for_level(&m, r, u16::from(m.level)) == u32::MAX {
+        return false;
+    }
+    let consider = consider as u8;
+    let raw = Vanilla.experience_for_kill(Some(npc));
+    let (xp, aa) = Vanilla.calculate_exp(&m, r, z, raw, consider, false);
+    let mut aa = if rules.b("AA:NormalizedAAEnabled") {
+        Vanilla.calculate_normalized_aa_exp(&m, r, aa, consider, false)
+    } else {
+        Vanilla.calculate_standard_aa_exp(&m, r, z, aa, consider, false)
+    };
+    if aa > 0 && rules.b("AA:ModernAAScalingEnabled") {
+        let earned =
+            c.pp.aapoints_spent
+                .saturating_add(c.pp.aapoints)
+                .min(i32::MAX as u32);
+        aa = Vanilla.scale_aa_xp_based_on_current_aa_total(&m, r, earned as i32, aa);
+    }
+    let per_kill = rules.i("AA:MaxAAEXPPerKill");
+    if per_kill >= 0 {
+        aa = aa.min(per_kill as u64);
+    }
+    let mut aa = aa.saturating_add(u64::from(c.pp.expAA));
+    let point_cap = rules.i("AA:UnusedAAPointCap");
+    if point_cap >= 0 && aa > 0 && c.pp.aapoints >= point_cap as u32 {
+        c.pp.aapoints = point_cap as u32;
+        c.epp.perAA = 0;
+        aa = 0;
+    }
+    if c.level <= 50 && c.epp.perAA > 0 {
+        c.epp.perAA = 0;
+        aa = 0;
+    }
+
+    let aa = aa.min(u64::from(u32::MAX)) as u32;
+    c.pp.aapoints = c.pp.aapoints.saturating_add(aa / required);
+    c.pp.expAA = aa % required;
+    let cap_level = rules.i("Character:MaxExpLevel");
+    let cap_level = if cap_level > 0 {
+        cap_level
+    } else {
+        rules.i("Character:MaxLevel")
+    };
+    let cap = Vanilla.exp_for_level(&m, r, cap_level.clamp(1, 254) as u16 + 1);
+    // Preserve earned XP and keep both the live and saved level until SetLevel is available.
+    c.pp.exp = xp.min(u64::from(cap)) as u32;
+    if c.level >= 51 {
+        let mut packet = [0; 12];
+        let bar = (330.0 * c.pp.expAA as f32 / required as f32) as u32;
+        packet[..4].copy_from_slice(&bar.to_le_bytes());
+        packet[4..6].copy_from_slice(&(c.pp.aapoints as u16).to_le_bytes());
+        packet[8] = c.epp.perAA as u8;
+        c.queue(OP_AAExpUpdate, packet.to_vec());
+    }
+    send_exp_bar(c, &m, r);
+    true
+}
+
 fn send_exp_bar(c: &mut crate::client::Client, m: &eq_formulas::mob::Mob, r: &eq_formulas::Rules) {
     let floor = Vanilla.exp_for_level(m, r, u16::from(c.level));
     let next = Vanilla.exp_for_level(m, r, u16::from(c.level) + 1);
     if next > floor && next != u32::MAX {
-        let exp =
-            (330.0 * ((c.pp.exp as f32 - floor as f32) / (next as f32 - floor as f32))) as u32;
+        let exp = (330.0
+            * ((c.pp.exp.clamp(floor, next) as f32 - floor as f32) / (next as f32 - floor as f32)))
+            as u32;
         c.queue(
             OP_ExpUpdate,
             pod::to_vec(&ExpUpdate_Struct { exp, aaxp: 0 }),
@@ -370,17 +428,149 @@ mod tests {
         npc.combat.target = Some(client);
         s.npcs.npcs.insert(2, npc);
 
+        for (damage_done, remaining) in [(5, 0), (1, -1), (9, -10)] {
+            let hit = DamageHitInfo {
+                damage_done,
+                ..Default::default()
+            };
+            s.apply_melee_damage(2, client, &hit).await;
+            let c = &s.entity.clients[&client];
+            assert_eq!(c.combat_hp(), remaining);
+            assert!(!c.combat.dead);
+            assert!(s.npcs.npcs[&2].combat.hate.contains(client));
+        }
         let hit = DamageHitInfo {
-            damage_done: 5,
+            damage_done: 1,
             ..Default::default()
         };
         s.apply_melee_damage(2, client, &hit).await;
         let c = &s.entity.clients[&client];
+        assert_eq!(c.combat_hp(), -500);
         assert!(c.combat.dead && !c.combat.auto_attack);
         assert_eq!(c.combat.target, None);
         assert_eq!(c.position[0], 10.0);
         assert_eq!(s.npcs.npcs[&2].combat.hate.target(), None);
         let ops: Vec<_> = c.outbox.iter().map(|&(op, _)| op).collect();
         assert!(ops.ends_with(&[OP_BecomeCorpse, OP_Death, OP_ZonePlayerToBind]));
+    }
+
+    #[tokio::test]
+    async fn npc_death_clears_limit_and_position_without_freeing_corpse_id() {
+        use crate::client::Client;
+        use crate::itest::{dead_db, server};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = server(0, dead_db(), vec![]);
+        let c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let id = s.entity.add_client(c);
+        let npc = Npc::new(
+            Arc::new(NpcType {
+                spawn_limit: 1,
+                ..Default::default()
+            }),
+            0,
+            [0.0; 4],
+            None,
+        );
+        let npc = s.add_npc(npc);
+        s.npcs.limits.insert(npc, (17, 24));
+        let n = s.npcs.npcs.get_mut(&npc).unwrap();
+        n.current_hp = 1;
+        n.combat.hate.add(id, 1, 1);
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .last_seen_mob_position
+            .insert(npc, [0.0; 4]);
+        let hit = DamageHitInfo {
+            damage_done: 1,
+            ..Default::default()
+        };
+        s.apply_melee_damage(id, npc, &hit).await;
+        assert!(crate::spawngroup::limit_check_type(&s.npcs.limits, 24, 1));
+        assert!(
+            !s.entity.clients[&id]
+                .last_seen_mob_position
+                .contains_key(&npc)
+        );
+        assert!(s.entity.corpses.contains_key(&npc));
+        assert!(!s.entity.free_ids.contains(&npc));
+    }
+
+    #[test]
+    fn crossing_level_boundary_banks_experience_without_changing_level() {
+        use crate::client::Client;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("Character:ExperiencePercentCapPerKill", "-1");
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.level = 1;
+        c.class_ = 1;
+        c.race = 1;
+        c.pp.race = 1;
+        c.pp.level = 1;
+        c.pp.level2 = 1;
+        let m = client_mob(&c, &s.combat_data, &s.rules);
+        let threshold = Vanilla.exp_for_level(&m, &s.rules.formula, 2);
+        c.pp.exp = threshold - 1;
+        let npc = eq_formulas::Mob {
+            is_npc: true,
+            level: 1,
+            ..Default::default()
+        };
+        assert!(apply_kill_exp(
+            &mut c,
+            &s.combat_data,
+            &s.rules,
+            &ExpZone::default(),
+            &npc
+        ));
+        assert!(c.pp.exp >= threshold);
+        let profile_level = c.pp.level;
+        assert_eq!((c.level, profile_level, c.pp.level2), (1, 1, 1));
+        let packet = c.outbox.iter().find(|(op, _)| *op == OP_ExpUpdate).unwrap();
+        assert_eq!(packet.1[..4], 330u32.to_le_bytes());
+    }
+
+    #[test]
+    fn solo_aa_gain_converts_points_and_resets_invalid_low_level_allocation() {
+        use crate::client::Client;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("AA:ExpPerPoint", "100");
+        s.rules.set("AA:MaxAAEXPPerKill", "10");
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.race = 1;
+        c.pp.race = 1;
+        c.level = 51;
+        c.epp.perAA = 100;
+        c.pp.expAA = 95;
+        let npc = eq_formulas::Mob {
+            is_npc: true,
+            level: 51,
+            ..Default::default()
+        };
+        assert!(apply_kill_exp(
+            &mut c,
+            &s.combat_data,
+            &s.rules,
+            &ExpZone::default(),
+            &npc
+        ));
+        let (points, xp) = (c.pp.aapoints, c.pp.expAA);
+        assert_eq!((points, xp), (1, 5));
+        assert!(c.outbox.iter().any(|(op, _)| *op == OP_AAExpUpdate));
+
+        c.level = 50;
+        assert!(apply_kill_exp(
+            &mut c,
+            &s.combat_data,
+            &s.rules,
+            &ExpZone::default(),
+            &npc
+        ));
+        let (points, xp, percent) = (c.pp.aapoints, c.pp.expAA, c.epp.perAA);
+        assert_eq!((points, xp, percent), (1, 0, 0));
     }
 }

@@ -144,9 +144,11 @@ impl Server {
         if hooks.client_packet(self, id, op, d).await {
             return true;
         }
-        if self.entity.clients[&id].combat.dead
-            && !matches!(op, OP_ZoneChange | OP_Logout | OP_Save | OP_SaveOnZoneReq)
-        {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return true;
+        };
+        if c.combat.dead && matches!(op, OP_ClientUpdate) {
+            // The pending bind transfer owns the position until the client zones.
             return true;
         }
         match op {
@@ -420,6 +422,7 @@ impl Server {
             .before_profile_send(self, id, &mut pp, &mut extra_aa)
             .await;
         let Some(c) = self.cl(id) else { return };
+        c.combat.hp = None;
         c.pp = pp;
         c.epp = epp;
         c.combat.factions = factions;

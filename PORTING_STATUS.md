@@ -375,7 +375,8 @@ Least certain with a real client: whether the RoF2 client finishes loading witho
 not sent yet (AA table, tribute, HP/stat updates, guild MOTD, ServerAuthStats stats); the NMS
 client check (OP_CAuth) math against the real client.
 
-### zone items and inventory (`crates/zone`) - not live-tested
+### zone items and inventory (`crates/zone`) - live-tested 2026-11-29 (with NPCs)
+- Live-tested 2026-11-29 (UAT suite zonenpcs, 15/15; results `C:\eqdev\uat\results\20261129_215907_zonenpcs.json`): rust-zone with NPCs and real inventory in qeynos2: 177 NPC spawns, latin1 names, targeting, client currency/equipment/inventory = DB, camp, DB currency and 275 inventory rows unchanged, zone saved, re-entry. No crashes; only unhandled RoF2 opcodes were logged (such as OP_FloatListThing).
 Ported from **vanilla upstream EQEmu** (github.com/EQEmu/EQEmu main 1d9cb5c, 2026-11-17), not the NMS
 fork. What each C++ function became:
 
@@ -572,7 +573,8 @@ Least certain with a real client:
 - the resync packets.
 - bank moves next to a banker NPC (GetClosestBanker reads the NPC list; the itest spawns one).
 
-### zone NPCs and spawning (`crates/zone`: spawn2.rs, spawngroup.rs, npc_types.rs, npc.rs, movement.rs, zone_npcs.rs) - not live-tested
+### zone NPCs and spawning (`crates/zone`: spawn2.rs, spawngroup.rs, npc_types.rs, npc.rs, movement.rs, zone_npcs.rs) - live-tested 2026-11-29
+- Live-tested 2026-11-29 (UAT suite zonenpcs, 15/15; results `C:\eqdev\uat\results\20261129_215907_zonenpcs.json`): rust-zone with NPCs and real inventory in qeynos2: 177 NPC spawns, latin1 names, targeting, client currency/equipment/inventory = DB, camp, DB currency and 275 inventory rows unchanged, zone saved, re-entry. No crashes; only unhandled RoF2 opcodes were logged (such as OP_FloatListThing).
 Ported from **vanilla upstream EQEmu** (github.com/EQEmu/EQEmu main 1d9cb5c, 2026-11-17), not the
 NMS fork; where NMS differs it goes through `NpcHooks` (below). No combat, spells, loot or quests.
 What each C++ function became:
@@ -923,8 +925,12 @@ for a level-zero mob, avoiding an out-of-bounds access.
   (`CalcItemBonuses`, `ApplySpellsBonuses`, which fill `StatBonuses`).
 - The Lua hooks (`LuaParser::CheckHitChance` and the like) are not called.
 
+## Open items
+- The public `shared_memory` now writes the UPSTREAM layout. A local NMS test server must use the C++ shared_memory or the private nms-shared-memory, not the public tool.
+- WP-SM finding: upstream's libmariadb connects as utf8mb4, but `eq-db-repos` `conn::opts` still sets latin1. Not decided or fixed yet.
+
 ## Known test flakes
-- world `servertalk_hub::hub_and_loginserver_link` fails about once per full parallel workspace run under heavy load ("no message" from a fake connection after ~0.3 s); it passes alone every time. Not investigated yet.
+- world `servertalk_hub::hub_and_loginserver_link` fails often ("no message" from a fake connection after ~0.3 s); it also fails in about 3 of 8 runs alone (checked on pre-merge main babdfe8 as well), so it is a timing race in the test, not load. Rerun it. Not investigated yet.
 
 ## Upstream C++ bugs found while porting (worth reporting upstream)
 - queryserv: LFGuild name/comment SQL injection.

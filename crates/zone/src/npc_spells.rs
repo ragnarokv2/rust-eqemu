@@ -334,12 +334,6 @@ impl Server {
             .map_or(0, |z| z.spawns.random.int(0, 100))
     }
 
-    fn roll(&mut self, chance: i32) -> bool {
-        self.zone
-            .as_mut()
-            .is_some_and(|z| z.spawns.random.int(0, 99) < chance)
-    }
-
     /// Mob::CanBuffStack(spell, caster_level, fail_if_overwrite) >= 0
     pub(crate) fn can_buff_stack(
         &mut self,

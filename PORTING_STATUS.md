@@ -826,21 +826,21 @@ from `common/net/servertalk_*` and `common/servertalk.h` (framing unchanged upst
   task returns its write error, so a caller can drop the peer as the C++ does. Each program keeps its own connection loop, config reader and database setup, because
   they differ.
 
-### eq-formulas (`crates/eq-formulas`) - zone game formulas, oracle-tested (not live: zone is not ported)
-Ported from the NMS tree (`Release-NMS-Server`, origin/main ed00ac10), NMS changes included (multiclass
-bitmask, Custom: rules, heroic STR/DEX scaling, AA veterancy). Pure functions over a `Mob` snapshot (the values
-its getters return), a `Rules` table (`Rules::default()` = ruletypes.h; `Rules::set("Cat:Name", text)`) and an
-injected `EqRandom` (`Random::Int`/`Real`; `Roll`, `Roll0` derived as in common/random.h).
+### eq-formulas (`crates/eq-formulas`) - zone game formulas, oracle-tested, game integration pending
+Ported from upstream EQEmu 1d9cb5c. The `Formulas` trait exposes 117 default methods over
+`AsRef<Mob>` and `AsRef<Rules>` inputs. `Vanilla` uses the stock snapshots. Composed formulas
+dispatch through the trait so a caller's overrides reach nested calls. Randomized formulas take
+an injected `EqRandom` with the upstream `Int`, `Real`, `Roll` and `Roll0` behavior.
 
 **Ported (C++ names)**
 - Combat: `Mob::compute_tohit`, `GetTotalToHit`, `compute_defense`, `GetTotalDefense`, `CheckHitChance`,
   `AvoidDamage` (riposte/block/parry/dodge/shield/2HB block), `GetACSoftcap`, `GetSoftcapReturns`,
   `GetClassRaceACBonus`, `ACSum`, `CalcRecommendedLevelBonus`, `GetBestMeleeSkill`, `offense`, `RollD20`,
   `MeleeMitigation`, `GetDamageTable`, `ApplyDamageTable`, `GetMobFixedOffenseSkill`, `GetMobFixedWeaponSkill`,
-  `GetBaseCriticalHitChance`, `GetCriticalChanceBonus`, `GetCritDmgMod`, `GetCrippBlowChance`, `TryFinishingBlow`,
-  `TryCriticalHit` (slay undead, crit, cleaving blow, deadly strike, crippling blow), `Client::CheckDoubleAttack`,
+  `GetCriticalChanceBonus`, `GetCritDmgMod`, `GetCrippBlowChance`, `TryFinishingBlow`,
+  `TryCriticalHit` (slay undead, crit, deadly strike, crippling blow), `Client::CheckDoubleAttack`,
   `Client::CheckTripleAttack`, `Mob::CheckDoubleAttack`, `Mob::CheckDualWield`, `Client::CheckDualWield`,
-  `Mob::GetHaste`, `Client::CalcHaste`, `HeroicSTRScale`, `HeroicDexScale`, `HasClass`, `GetClassesBits`,
+  `Mob::GetHaste`, `Client::CalcHaste`, `IsPlayerClass`, `GetPlayerClassBit`,
   `IsWarriorClass`, `CanThisClass{DoubleAttack,Parry,Dodge,Riposte,Block}`.
 - Spells: `CalcSpellEffectValue`, `CalcSpellEffectValue_formula` (all formulas), `CalcBuffDuration_formula`,
   `CalcBuffDuration`, `GetResist`, `ResistSpell` (incl. partial resists), `ResistPhysical`, `CalcResistChanceBonus`,
@@ -852,57 +852,44 @@ injected `EqRandom` (`Random::Int`/`Real`; `Roll`, `Roll0` derived as in common/
 - Experience: `Client::GetEXPForLevel`, `CalcEXP`, `GetExperienceForKill`, `CalculateExp`,
   `CalculateNormalizedAAExp`, `CalculateStandardAAExp`, `GetRequiredAAExperience` (= `AA:ExpPerPoint`),
   `GetConLevelModifierPercent`, `ScaleAAXPBasedOnCurrentAATotal`, `Mob::GetLevelCon`,
-  `Mob::IsWithinRewardLevelRange`, `Group::SplitExp`, `Raid::SplitExp` (returned as the AddEXP calls they make).
+  `Group::SplitExp`, `Raid::SplitExp` (returned as the AddEXP calls they make).
 - Faction: `CalculateFaction`, `IsOfEqualRace`, `IsOfIndiffRace`, `ZoneDatabase::GetFactionData` (the mods
-  lookup), `Mob::GetSpecialFactionCon`, `Client::GetFactionLevel` / `_GetFactionLevel` (NMS: best of all classes),
+  lookup), `Mob::GetSpecialFactionCon`, `Client::GetFactionLevel`,
   `Client::UpdatePersonalFaction`, `Client::GetModCharacterFactionLevel`.
-- Stats: `Client::GetMaxStat`, `GetMaxResist`, `GetMaxSTR`..`GetMaxCHA`, `CalcMaxHP`, `CalcBaseHP`, `_CalcBaseHP`,
-  `Mob::GetClassLevelFactor`, `CalcMaxMana`, `CalcBaseMana`, `_CalcBaseMana`, `CalcMaxEndurance`,
-  `CalcBaseEndurance`, `_CalcBaseEndurance` (NMS: best of all classes), `CalcAlcoholPhysicalEffect`,
+- Stats: `Client::GetMaxStat`, `GetMaxResist`, `GetMaxSTR`..`GetMaxCHA`, `CalcMaxHP`, `CalcBaseHP`,
+  `Mob::GetClassLevelFactor`, `CalcMaxMana`, `CalcBaseMana`, `CalcMaxEndurance`,
+  `CalcBaseEndurance`, `CalcAlcoholPhysicalEffect`,
   `CalcSTR`..`CalcCHA`, `Mob::IsIntelligenceCasterClass`, `IsWisdomCasterClass`, `Zone::GetBaseData`.
 
-**Oracle.** `oracle/harness.cpp` is built with MSVC (the compiler the Windows server is built with) by
-`oracle/build.sh <Release-NMS-Server tree>` (for example a `git archive origin/main` export of NMS-Release); it
-regenerates `tests/vectors`. `oracle/extract.py` copies the 126 functions listed in `oracle/functions.txt` verbatim
-out of that tree at build time (4,694 lines), so the C++ that runs is the real code. Approach, for every function:
-the verbatim body compiled against stand-in classes (`oracle/standin.h`) whose getters return harness-set
-fields; none is reimplemented in the harness. Real headers supply constants and types (skills.h, classes.h, spdat.h,
-emu_constants.h, faction.h, features.h, ruletypes.h through its X-macros; the `focusType` enum is copied from
-zone/common.h). Collaborators that are not formulas are inputs: `GetFocusEffect`/`CalcFocusEffect` (a value per
-`focusType`), `IsDetrimentalSpell`, `BehindMob`, `TryAssassinate`, `CombatRange`, `FindBuff`, `GetCasterLevel`,
-faction bonuses, `CheckAggro`, the zone exp and base_data tables, `GroupLeadershipAA*Enhancement`, the AA rank;
-messages, skill-ups and database writes are no-ops (`avoid_damage` calls a `skill_up` callback where the C++ calls
-`CheckIncreaseSkill`). The harness writes inputs, outputs and every `Random::Int`/`Real` draw to
-`tests/vectors/*.txt`; `tests/oracle.rs` replays them and requires identical outputs and the same draw sequence
-(ranges included). Vectors: combat 7,644 cases (18 functions), spells 3,920 (10), exp 3,920 (10), faction 3,136 (7),
-stats 392 (each checks 17 outputs); 19,012 cases, plus every Rust rule default checked against ruletypes.h
-(`rule_defaults.txt`). Rules are randomized per block of 50 cases. Floats compare bit-exact: no tolerance anywhere
-(the Rust follows the C++ float/double operation order and conversions, e.g. `float *= 1.05` goes through double,
-float to uint32 converts as MSVC does, through int64). `src/rules.rs` is generated by `oracle/gen_rules.py`.
+**Oracle.** `oracle/build.sh <upstream EQEmu 1d9cb5c tree>` builds `oracle/harness.cpp` with MSVC
+and regenerates `tests/vectors`. The harness compiles all 117 bodies extracted verbatim from the
+upstream tree against stand-ins for the zone state. Upstream headers supply constants, types and
+rule defaults. Collaborators such as focus effects, combat range, faction bonuses and the base
+data table are harness inputs. The harness records critical-hit string IDs, faction writes and
+stuns where the formulas produce them. `avoid_damage` takes a skill-up callback.
 
-Pending (WP-FORM): `src/rules.rs` still carries the NMS ruletypes.h defaults and the 11 `Custom:` fields the formula
-bodies read; regenerating it from upstream 1d9cb5c cannot land before the formula bodies and vectors become upstream's.
-The zone/world `rule_defaults.rs` tables also still wait for the vanilla split's rules step.
+`tests/oracle.rs` replays 18,620 cases through `Vanilla` with exact output bits and RNG draw order
+and bounds. That includes 7,252 combat, 3,920 spell, 3,920 experience, 3,136 faction and 392 stat
+cases. `oracle/gen_rules.py` generates the 84 typed rule fields used by the extracted bodies.
+The tests check their defaults against the C++ fixture, which contains all 1,003 upstream rule
+names. With `EQEMU_CPP_DIR` set, `rule_names` also compares the fixture directly with
+`common/ruletypes.h`.
 
 **Kept C++ quirks**
-- `Client::CheckDoubleAttack`: the Speed of the Knight table is read at `[i][2]`, the next row's rank id (rank 602
-  subtracts 603). The last row reads past the table (undefined); Rust subtracts 0 there (not in the vectors).
 - `Client::CheckTripleAttack` with `Combat:ClassicTripleAttack` reads an uninitialized chance unless the client is
   60+ with a Warrior/Ranger/Monk/Berserker primary class; Rust uses 0 (not in the vectors).
 - `ResistSpell` with `Spells:EnableResistSoftCap` reads an uninitialized modifier for targets level 60 and below;
   Rust uses 0 (not in the vectors).
 - `GetActSpellCost` reads `classes[(class % 17) - 1]`, before the array for class 0 and 17; Rust reads 0 (not in
   the vectors).
-- `TryCriticalHit` (cleaving blow) adds `min_damage + scale`, not `min_damage * scale`, to the min damage.
 - `TryFinishingBlow` only looks at the item level cap when the spell cap is not higher.
 - `GetMobFixedWeaponSkill` (enhanced table) has no case for levels 40-44 (they get `330 + level - 66`).
-- `_CalcBaseHP` (pre-SoD formula) uses the primary class's level factor for every class; `_CalcBaseMana` (SoD
-  formula) reads the primary class's base_data row for every class.
 - `RuleI(Casting, ResistFalloff)` is `Spells:ResistFalloff` (the C++ rule macros ignore the category).
 - `GetEXPForLevel` converts float to uint32 like MSVC (wraps above 2^32 at very high levels).
 
 **Fixed vs C++**: `CalcSpellEffectValue_formula` formula 138 divides by `GetMaxHP() / 2`, an integer divide by
-zero when max HP is below 2; Rust returns 0 there.
+zero when max HP is below 2; Rust returns 0 there. AC softcap lookup uses the level 1 entry
+for a level-zero mob, avoiding an out-of-bounds access.
 
 **Not ported yet**
 - Combat: the `Mob::Attack` / `DoAttack` / `CommonOutgoingHitSuccess` orchestration, `GetWeaponDamage` (items,
@@ -915,7 +902,7 @@ zero when max HP is below 2; Rust returns 0 there.
   `GetActSpellHealing`, `GetActReflectedSpellDamage`, the `GetShared*` crit chances, `GetInstrumentMod`,
   `CheckFizzle`, `CheckStackConflict`, `IsBeneficialSpell` and the rest of spdat.cpp, buff tics.
 - Experience: `AddEXP`/`SetEXP` (level-ups, AA points), `CalculateLeadershipExp` (vectors run with leadership exp
-  off), `AddLevelBasedExp`, NMS item power (`GetBaseExpValueForKill`, `AddItemExperience`).
+  off), and `AddLevelBasedExp`.
 - Faction: `SetFactionLevel`/`SetFactionLevel2` (the hit list), `GetReverseFactionCon`, merchant reject messages.
 - Stats: regen (`LevelRegen`, `CalcHPRegen`, `CalcManaRegen`, `CalcEnduranceRegen` and their caps), resists
   (`CalcMR`..`CalcCorrup`), `CalcATK`, `CalcItemATKCap`, `CalcCurrentWeight`, NPC/bot/merc stats, and bonuses.cpp

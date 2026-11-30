@@ -2,9 +2,9 @@
 //! (zone/spell_effects.cpp, zone/spells.cpp, zone/effects.cpp, zone/mob.cpp) and the spell predicates
 //! of common/spdat.cpp they use.
 
-use crate::Rules;
+use crate::Formulas;
 use crate::input::input_struct;
-use crate::mob::{Mob, class, player_class_bit, special, sum3};
+use crate::mob::{Mob, class, special, sum3};
 use crate::rng::EqRandom;
 
 /// `EFFECT_COUNT`
@@ -109,17 +109,24 @@ input_struct! {
     }
 }
 
-/// `IsValidSpell(id)` for a record the caller looked up (`id < SPDAT_RECORDS`).
-pub fn is_valid_spell(id: u16, s: &Spell) -> bool {
+pub(crate) fn is_valid_spell(id: u16, s: &Spell) -> bool {
     id >= 2 && s.valid
 }
-/// `IsEffectInSpell`
-pub fn is_effect_in_spell(id: u16, s: &Spell, effect: i32) -> bool {
-    is_valid_spell(id, s) && s.effect_id.contains(&effect)
+pub(crate) fn is_effect_in_spell<F: Formulas + ?Sized>(
+    f: &F,
+    id: u16,
+    s: &Spell,
+    effect: i32,
+) -> bool {
+    f.is_valid_spell(id, s) && s.effect_id.contains(&effect)
 }
-/// `IsBlankSpellEffect`
-pub fn is_blank_spell_effect(id: u16, s: &Spell, i: usize) -> bool {
-    if !is_valid_spell(id, s) {
+pub(crate) fn is_blank_spell_effect<F: Formulas + ?Sized>(
+    f: &F,
+    id: u16,
+    s: &Spell,
+    i: usize,
+) -> bool {
+    if !f.is_valid_spell(id, s) {
         return false;
     }
     let e = s.effect_id[i];
@@ -128,9 +135,13 @@ pub fn is_blank_spell_effect(id: u16, s: &Spell, i: usize) -> bool {
         || e == se::STACKING_COMMAND_BLOCK
         || e == se::STACKING_COMMAND_OVERWRITE
 }
-/// `IsInstrumentModifierAppliedToSpellEffect`
-pub fn is_instrument_modifier_applied(id: u16, s: &Spell, effect: i32) -> bool {
-    if !is_valid_spell(id, s) {
+pub(crate) fn is_instrument_modifier_applied<F: Formulas + ?Sized>(
+    f: &F,
+    id: u16,
+    s: &Spell,
+    effect: i32,
+) -> bool {
+    if !f.is_valid_spell(id, s) {
         return false;
     }
     match effect {
@@ -142,16 +153,14 @@ pub fn is_instrument_modifier_applied(id: u16, s: &Spell, effect: i32) -> bool {
         _ => true,
     }
 }
-/// `IsLifetapSpell`
-pub fn is_lifetap_spell(id: u16, s: &Spell) -> bool {
-    is_valid_spell(id, s)
+pub(crate) fn is_lifetap_spell<F: Formulas + ?Sized>(f: &F, id: u16, s: &Spell) -> bool {
+    f.is_valid_spell(id, s)
         && (s.target_type == ST_TAP
             || s.target_type == ST_TARGET_AE_TAP
             || id == SPELL_ANCIENT_LIFEBANE)
 }
-/// `IsDamageSpell`
-pub fn is_damage_spell(id: u16, s: &Spell) -> bool {
-    if !is_valid_spell(id, s) || is_lifetap_spell(id, s) {
+pub(crate) fn is_damage_spell<F: Formulas + ?Sized>(f: &F, id: u16, s: &Spell) -> bool {
+    if !f.is_valid_spell(id, s) || f.is_lifetap_spell(id, s) {
         return false;
     }
     (0..EFFECT_COUNT).any(|i| {
@@ -159,12 +168,11 @@ pub fn is_damage_spell(id: u16, s: &Spell) -> bool {
             && (s.effect_id[i] == se::CURRENT_HP_ONCE || s.effect_id[i] == se::CURRENT_HP)
     })
 }
-/// `IsPartialResistableSpell`: decided by the first non-blank effect.
-pub fn is_partial_resistable_spell(id: u16, s: &Spell) -> bool {
-    if !is_valid_spell(id, s) || s.no_partial_resist {
+pub(crate) fn is_partial_resistable_spell<F: Formulas + ?Sized>(f: &F, id: u16, s: &Spell) -> bool {
+    if !f.is_valid_spell(id, s) || s.no_partial_resist {
         return false;
     }
-    match (0..EFFECT_COUNT).find(|&i| !is_blank_spell_effect(id, s, i)) {
+    match (0..EFFECT_COUNT).find(|&i| !f.is_blank_spell_effect(id, s, i)) {
         Some(i) => {
             s.base_value[i] < 0
                 && (s.effect_id[i] == se::CURRENT_HP_ONCE || s.effect_id[i] == se::CURRENT_HP)
@@ -172,54 +180,45 @@ pub fn is_partial_resistable_spell(id: u16, s: &Spell) -> bool {
         None => false,
     }
 }
-/// `IsDispelSpell`
-pub fn is_dispel_spell(id: u16, s: &Spell) -> bool {
-    is_valid_spell(id, s)
-        && (is_effect_in_spell(id, s, se::CANCEL_MAGIC)
-            || is_effect_in_spell(id, s, se::DISPEL_BENEFICIAL))
+pub(crate) fn is_dispel_spell<F: Formulas + ?Sized>(f: &F, id: u16, s: &Spell) -> bool {
+    f.is_valid_spell(id, s)
+        && (f.is_effect_in_spell(id, s, se::CANCEL_MAGIC)
+            || f.is_effect_in_spell(id, s, se::DISPEL_BENEFICIAL))
 }
-/// `IsFearSpell`
-pub fn is_fear_spell(id: u16, s: &Spell) -> bool {
-    is_effect_in_spell(id, s, se::FEAR)
+pub(crate) fn is_fear_spell<F: Formulas + ?Sized>(f: &F, id: u16, s: &Spell) -> bool {
+    f.is_effect_in_spell(id, s, se::FEAR)
 }
-/// `IsHarmonySpell`
-pub fn is_harmony_spell(id: u16, s: &Spell) -> bool {
-    is_effect_in_spell(id, s, se::CHANGE_FRENZY_RAD)
-        || is_effect_in_spell(id, s, se::HARMONY)
-        || is_effect_in_spell(id, s, se::LULL)
+pub(crate) fn is_harmony_spell<F: Formulas + ?Sized>(f: &F, id: u16, s: &Spell) -> bool {
+    f.is_effect_in_spell(id, s, se::CHANGE_FRENZY_RAD)
+        || f.is_effect_in_spell(id, s, se::HARMONY)
+        || f.is_effect_in_spell(id, s, se::LULL)
 }
-/// `IsHarmTouchSpell`
-pub fn is_harm_touch_spell(id: u16) -> bool {
+pub(crate) fn is_harm_touch_spell(id: u16) -> bool {
     id == SPELL_HARM_TOUCH || id == SPELL_HARM_TOUCH2 || id == SPELL_IMP_HARM_TOUCH
 }
-/// `IsResurrectionSicknessSpell`
-pub fn is_resurrection_sickness_spell(id: u16) -> bool {
+pub(crate) fn is_resurrection_sickness_spell(id: u16) -> bool {
     SPELL_RESURRECTION_SICKNESS.contains(&(id as u32))
 }
-/// `IsDiscipline`
-pub fn is_discipline(id: u16, s: &Spell) -> bool {
-    is_valid_spell(id, s) && s.mana == 0 && (s.endurance_cost != 0 || s.endurance_upkeep != 0)
+pub(crate) fn is_discipline<F: Formulas + ?Sized>(f: &F, id: u16, s: &Spell) -> bool {
+    f.is_valid_spell(id, s) && s.mana == 0 && (s.endurance_cost != 0 || s.endurance_upkeep != 0)
 }
-/// `IsPureNukeSpell`
-pub fn is_pure_nuke_spell(id: u16, s: &Spell) -> bool {
-    if !is_valid_spell(id, s) {
+pub(crate) fn is_pure_nuke_spell<F: Formulas + ?Sized>(f: &F, id: u16, s: &Spell) -> bool {
+    if !f.is_valid_spell(id, s) {
         return false;
     }
     let effect_count = (0..EFFECT_COUNT)
-        .filter(|&i| !is_blank_spell_effect(id, s, i))
+        .filter(|&i| !f.is_blank_spell_effect(id, s, i))
         .count();
     effect_count == 1
-        && is_effect_in_spell(id, s, se::CURRENT_HP)
+        && f.is_effect_in_spell(id, s, se::CURRENT_HP)
         && s.buff_duration == 0
-        && is_damage_spell(id, s)
+        && f.is_damage_spell(id, s)
 }
-/// `EQ::skills::IsBardInstrumentSkill` (brass, singing, stringed, wind, percussion)
-pub fn is_bard_instrument_skill(skill: i32) -> bool {
+pub(crate) fn is_bard_instrument_skill(skill: i32) -> bool {
     matches!(skill, 12 | 41 | 49 | 54 | 70)
 }
 
-/// `CalcBuffDuration_formula` (zone/spells.cpp)
-pub fn calc_buff_duration_formula(level: i32, formula: i32, duration: i32) -> i32 {
+pub(crate) fn calc_buff_duration_formula(level: i32, formula: i32, duration: i32) -> i32 {
     let temp = match formula {
         1 => {
             if level > 3 {
@@ -266,16 +265,19 @@ pub fn calc_buff_duration_formula(level: i32, formula: i32, duration: i32) -> i3
     }
 }
 
-/// `Mob::CalcBuffDuration`. (The C++ substitutes one mob for the other when either is null.)
-pub fn calc_buff_duration(
-    r: &Rules,
+pub(crate) fn calc_buff_duration<F: Formulas + ?Sized>(
+    f: &F,
+    r: &F::R,
     spell_id: u16,
     s: &Spell,
-    caster: &Mob,
-    target: &Mob,
+    caster: &F::M,
+    target: &F::M,
     caster_level_override: i32,
 ) -> i32 {
-    if !is_valid_spell(spell_id, s) {
+    let caster = caster.as_ref();
+    let target = target.as_ref();
+    let rules = r.as_ref();
+    if !f.is_valid_spell(spell_id, s) {
         return 0;
     }
     let (formula, duration) = if s.detrimental && target.is_client && caster.is_client {
@@ -287,14 +289,14 @@ pub fn calc_buff_duration(
     if caster_level_override > 0 {
         castlevel = caster_level_override;
     }
-    let mut res = calc_buff_duration_formula(castlevel, formula, duration);
+    let mut res = f.calc_buff_duration_formula(castlevel, formula, duration);
     if (target.aabonuses.illusion_persistence != 0
         || target.spellbonuses.illusion_persistence != 0
         || target.itembonuses.illusion_persistence != 0
-        || r.spells_illusions_always_persist)
+        || rules.spells_illusions_always_persist)
         && spell_id != SPELL_MINOR_ILLUSION
         && spell_id != SPELL_ILLUSION_TREE
-        && is_effect_in_spell(spell_id, s, se::ILLUSION)
+        && f.is_effect_in_spell(spell_id, s, se::ILLUSION)
     {
         res = 10000;
     }
@@ -311,587 +313,586 @@ pub struct EffectValue {
 
 /// `Mob::CalcSpellEffectValue` options
 #[derive(Clone, Copy, Debug)]
-pub struct EffectArgs<'a> {
+pub struct EffectArgs<'a, M = Mob> {
     pub caster_level: i32,
     pub instrument_mod: u32,
-    pub caster: Option<&'a Mob>,
+    pub caster: Option<&'a M>,
+    /// The entity resolved from the buff's caster ID, if supplied.
+    pub buff_caster: Option<&'a M>,
     pub ticsremaining: i32,
 }
 
-impl Mob {
-    /// `Mob::CalcSpellEffectValue_formula` (the Lua hook is not ported). `s` is `spells[spell_id]`.
-    #[allow(clippy::too_many_arguments)]
-    pub fn calc_spell_effect_value_formula(
-        &self,
-        formula: u32,
-        base_value: i64,
-        max_value: i64,
-        caster_level: i32,
-        s: &Spell,
-        ticsremaining: i32,
-        rng: &mut impl EqRandom,
-    ) -> EffectValue {
-        let ubase = base_value.abs();
-        let updownsign: i64 = if max_value < base_value && max_value != 0 {
-            -1
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn calc_spell_effect_value_formula<F: Formulas + ?Sized>(
+    f: &F,
+    m: &F::M,
+    formula: u32,
+    base_value: i64,
+    max_value: i64,
+    caster_level: i32,
+    s: &Spell,
+    ticsremaining: i32,
+    rng: &mut impl EqRandom,
+) -> EffectValue {
+    let mob = m.as_ref();
+    let ubase = base_value.abs();
+    let updownsign: i64 = if max_value < base_value && max_value != 0 {
+        -1
+    } else {
+        1
+    };
+    let mut degenerating = false;
+    let cl = caster_level;
+    let buff_tics =
+        || f.calc_buff_duration_formula(cl, s.buff_duration_formula as i32, s.buff_duration as i32);
+    let ticdif = |remaining: i32| (buff_tics() - (remaining - 1).max(0)).max(0) as i64;
+    let above = |lvl: i32, n: i64| {
+        if cl > lvl {
+            updownsign * n * (cl - lvl) as i64
         } else {
-            1
-        };
-        let mut degenerating = false;
-        let cl = caster_level;
-        let buff_tics = || {
-            calc_buff_duration_formula(cl, s.buff_duration_formula as i32, s.buff_duration as i32)
-        };
-        let ticdif = |remaining: i32| (buff_tics() - (remaining - 1).max(0)).max(0) as i64;
-        let above = |lvl: i32, n: i64| {
-            if cl > lvl {
-                updownsign * n * (cl - lvl) as i64
-            } else {
-                0
-            }
-        };
-        let mut result: i64 = match formula {
-            60 | 70 => ubase / 100,
-            0 | 100 => ubase,
-            101 => updownsign * (ubase + (cl / 2) as i64),
-            102 => updownsign * (ubase + cl as i64),
-            103 => updownsign * (ubase + (cl * 2) as i64),
-            104 => updownsign * (ubase + (cl * 3) as i64),
-            105 => updownsign * (ubase + (cl * 4) as i64),
-            107 => {
-                degenerating = true;
-                updownsign * (ubase - ticdif(ticsremaining))
-            }
-            108 => {
-                degenerating = true;
-                updownsign * (ubase - 2 * ticdif(ticsremaining))
-            }
-            109 => updownsign * (ubase + (cl / 4) as i64),
-            110 => ubase + (cl / 6) as i64,
-            111 => updownsign * (ubase + 6 * 0.max(cl - 16) as i64),
-            112 => updownsign * (ubase + 8 * 0.max(cl - 24) as i64),
-            113 => updownsign * (ubase + 10 * 0.max(cl - 34) as i64),
-            114 => updownsign * (ubase + 15 * 0.max(cl - 44) as i64),
-            115 => ubase + if cl > 15 { 7 * (cl - 15) as i64 } else { 0 },
-            116 => ubase + if cl > 24 { 10 * (cl - 24) as i64 } else { 0 },
-            117 => ubase + if cl > 34 { 13 * (cl - 34) as i64 } else { 0 },
-            118 => ubase + if cl > 44 { 20 * (cl - 44) as i64 } else { 0 },
-            119 => ubase + (cl / 8) as i64,
-            120 => {
-                degenerating = true;
-                updownsign * (ubase - 5 * ticdif(ticsremaining))
-            }
-            121 => ubase + (cl / 3) as i64,
-            122 => {
-                degenerating = true;
-                updownsign * (ubase - 12 * ticdif(ticsremaining.min(s.buff_duration as i32)))
-            }
-            123 => rng.int(ubase as i32, max_value.abs() as i32) as i64,
-            124 => ubase + above(50, 1),
-            125 => ubase + above(50, 2),
-            126 => ubase + above(50, 3),
-            127 => ubase + above(50, 4),
-            128 => ubase + above(50, 5),
-            129 => ubase + above(50, 10),
-            130 => ubase + above(50, 15),
-            131 => ubase + above(50, 20),
-            132 => ubase + above(50, 25),
-            137 => ubase - (ubase as f32 * (self.hp_ratio / 100.0)) as i32 as i64,
-            138 => {
-                let maxhps = self.max_hp / 2;
-                if self.current_hp <= maxhps {
-                    // fixed vs C++: GetMaxHP() < 2 divides by zero there (a crash); 0 here
-                    if maxhps == 0 {
-                        0
-                    } else {
-                        -(ubase * self.current_hp / maxhps)
-                    }
+            0
+        }
+    };
+    let mut result: i64 = match formula {
+        60 | 70 => ubase / 100,
+        0 | 100 => ubase,
+        101 => updownsign * (ubase + (cl / 2) as i64),
+        102 => updownsign * (ubase + cl as i64),
+        103 => updownsign * (ubase + (cl * 2) as i64),
+        104 => updownsign * (ubase + (cl * 3) as i64),
+        105 => updownsign * (ubase + (cl * 4) as i64),
+        107 => {
+            degenerating = true;
+            updownsign * (ubase - ticdif(ticsremaining))
+        }
+        108 => {
+            degenerating = true;
+            updownsign * (ubase - 2 * ticdif(ticsremaining))
+        }
+        109 => updownsign * (ubase + (cl / 4) as i64),
+        110 => ubase + (cl / 6) as i64,
+        111 => updownsign * (ubase + 6 * (cl - 16) as i64),
+        112 => updownsign * (ubase + 8 * (cl - 24) as i64),
+        113 => updownsign * (ubase + 10 * (cl - 34) as i64),
+        114 => updownsign * (ubase + 15 * (cl - 44) as i64),
+        115 => ubase + if cl > 15 { 7 * (cl - 15) as i64 } else { 0 },
+        116 => ubase + if cl > 24 { 10 * (cl - 24) as i64 } else { 0 },
+        117 => ubase + if cl > 34 { 13 * (cl - 34) as i64 } else { 0 },
+        118 => ubase + if cl > 44 { 20 * (cl - 44) as i64 } else { 0 },
+        119 => ubase + (cl / 8) as i64,
+        120 => {
+            degenerating = true;
+            updownsign * (ubase - 5 * ticdif(ticsremaining))
+        }
+        121 => ubase + (cl / 3) as i64,
+        122 => {
+            degenerating = true;
+            updownsign * (ubase - 12 * ticdif(ticsremaining))
+        }
+        123 => rng.int(ubase as i32, max_value.abs() as i32) as i64,
+        124 => ubase + above(50, 1),
+        125 => ubase + above(50, 2),
+        126 => ubase + above(50, 3),
+        127 => ubase + above(50, 4),
+        128 => ubase + above(50, 5),
+        129 => ubase + above(50, 10),
+        130 => ubase + above(50, 15),
+        131 => ubase + above(50, 20),
+        132 => ubase + above(50, 25),
+        137 => ubase - (ubase as f32 * (mob.hp_ratio / 100.0)) as i32 as i64,
+        138 => {
+            let maxhps = mob.max_hp / 2;
+            if mob.current_hp <= maxhps {
+                // fixed vs C++: GetMaxHP() < 2 divides by zero there (a crash); 0 here
+                if maxhps == 0 {
+                    0
                 } else {
-                    -ubase
+                    -(ubase * mob.current_hp / maxhps)
                 }
+            } else {
+                -ubase
             }
-            139 => ubase + if cl > 30 { ((cl - 30) / 2) as i64 } else { 0 },
-            140 => ubase + if cl > 30 { (cl - 30) as i64 } else { 0 },
-            141 => {
-                ubase
-                    + if cl > 30 {
-                        ((3 * cl - 90) / 2) as i64
-                    } else {
-                        0
-                    }
-            }
-            142 => ubase + if cl > 30 { (2 * cl - 60) as i64 } else { 0 },
-            143 => ubase + (3 * cl / 4) as i64,
-            144 => ubase + (cl * 10) as i64 + ((cl - 40) * 20) as i64,
-            201 | 203 => max_value,
-            f if f < 100 => ubase + (cl as u32).wrapping_mul(f) as i64,
-            f if f > 1000 && f < 1999 => {
-                degenerating = true;
-                updownsign * (ubase - (f - 1000) as i64 * ticdif(ticsremaining))
-            }
-            f if (2000..=2650).contains(&f) => {
-                ubase * (cl as u32).wrapping_mul(f - 2000).wrapping_add(1) as i64
-            }
-            _ => 0,
-        };
-        if max_value != 0 {
-            if updownsign == 1 {
-                if result > max_value {
-                    result = max_value;
+        }
+        139 => ubase + if cl > 30 { ((cl - 30) / 2) as i64 } else { 0 },
+        140 => ubase + if cl > 30 { (cl - 30) as i64 } else { 0 },
+        141 => {
+            ubase
+                + if cl > 30 {
+                    ((3 * cl - 90) / 2) as i64
+                } else {
+                    0
                 }
-            } else if result < max_value {
+        }
+        142 => ubase + if cl > 30 { (2 * cl - 60) as i64 } else { 0 },
+        143 => ubase + (3 * cl / 4) as i64,
+        144 => ubase + (cl * 10) as i64 + ((cl - 40) * 20) as i64,
+        201 | 203 => max_value,
+        f if f < 100 => ubase + (cl as u32).wrapping_mul(f) as i64,
+        f if f > 1000 && f < 1999 => {
+            degenerating = true;
+            updownsign * (ubase - (f - 1000) as i64 * ticdif(ticsremaining))
+        }
+        f if (2000..=2650).contains(&f) => {
+            ubase * (cl as u32).wrapping_mul(f - 2000).wrapping_add(1) as i64
+        }
+        _ => 0,
+    };
+    if max_value != 0 {
+        if updownsign == 1 {
+            if result > max_value {
                 result = max_value;
             }
-        }
-        if base_value < 0 && result > 0 {
-            result *= -1;
-        }
-        EffectValue {
-            value: result,
-            degenerating,
+        } else if result < max_value {
+            result = max_value;
         }
     }
-
-    /// `Mob::CalcSpellEffectValue`
-    pub fn calc_spell_effect_value(
-        &self,
-        r: &Rules,
-        spell_id: u16,
-        s: &Spell,
-        effect_id: i32,
-        a: EffectArgs,
-        rng: &mut impl EqRandom,
-    ) -> i64 {
-        if !is_valid_spell(spell_id, s) || effect_id < 0 || effect_id >= EFFECT_COUNT as i32 {
-            return 0;
-        }
-        let e = effect_id as usize;
-        if is_blank_spell_effect(spell_id, s, e) {
-            return 0;
-        }
-        let formula = s.formula[e] as i32 as u32;
-        let mut effect_value = self
-            .calc_spell_effect_value_formula(
-                formula,
-                s.base_value[e] as i64,
-                s.max_value[e] as i64,
-                a.caster_level,
-                s,
-                a.ticsremaining,
-                rng,
-            )
-            .value as i32;
-        if is_bard_instrument_skill(s.skill)
-            && is_instrument_modifier_applied(spell_id, s, s.effect_id[e])
-        {
-            effect_value = effect_value * a.instrument_mod as i32 / 10;
-        }
-        if let Some(c) = a.caster
-            && c.has_class(r, class::BARD)
-            && c.base_effect_focus
-        {
-            let m = c.focus[focus::FC_BASE_EFFECTS] as i32;
-            effect_value += effect_value * m / 100;
-        }
-        effect_value as i64
+    if base_value < 0 && result > 0 {
+        result *= -1;
     }
-
-    /// `Mob::GetResist`
-    pub fn get_resist(&self, resist_type: u8) -> i32 {
-        match resist_type {
-            resist::FIRE => self.fr,
-            resist::COLD => self.cr,
-            resist::MAGIC => self.mr,
-            resist::DISEASE => self.dr,
-            resist::POISON => self.pr,
-            resist::CORRUPTION => self.corrup,
-            resist::PRISMATIC => (self.fr + self.cr + self.mr + self.dr + self.pr) / 5,
-            resist::CHROMATIC => self.fr.min(self.cr).min(self.mr).min(self.dr).min(self.pr),
-            resist::PHYSICAL if self.is_npc => self.phr,
-            _ => 0,
-        }
+    EffectValue {
+        value: result,
+        degenerating,
     }
+}
 
-    /// `Mob::CalcResistChanceBonus`
-    pub fn calc_resist_chance_bonus(&self) -> i16 {
-        let mut c = self.spellbonuses.resist_spell_chance + self.itembonuses.resist_spell_chance;
-        if self.is_of_client_bot() {
-            c += self.aabonuses.resist_spell_chance;
-        }
-        c as i16
+pub(crate) fn calc_spell_effect_value<F: Formulas + ?Sized>(
+    f: &F,
+    m: &F::M,
+    spell_id: u16,
+    s: &Spell,
+    effect_id: i32,
+    a: EffectArgs<'_, F::M>,
+    rng: &mut impl EqRandom,
+) -> i64 {
+    if !f.is_valid_spell(spell_id, s) || effect_id < 0 || effect_id >= EFFECT_COUNT as i32 {
+        return 0;
     }
-
-    /// `Mob::CalcFearResistChance`
-    pub fn calc_fear_resist_chance(&self) -> i16 {
-        let mut c = sum3(self, |b| b.resist_fear_chance);
-        if self.spellbonuses.fearless || self.itembonuses.fearless || self.aabonuses.fearless {
-            c = 100;
-        }
-        c as i16
+    let e = effect_id as usize;
+    if f.is_blank_spell_effect(spell_id, s, e) {
+        return 0;
     }
+    let formula = s.formula[e] as i32 as u32;
+    let mut effect_value = f
+        .calc_spell_effect_value_formula(
+            m,
+            formula,
+            s.base_value[e] as i64,
+            s.max_value[e] as i64,
+            a.caster_level,
+            s,
+            a.ticsremaining,
+            rng,
+        )
+        .value as i32;
+    if f.is_bard_instrument_skill(s.skill)
+        && f.is_instrument_modifier_applied(spell_id, s, s.effect_id[e])
+    {
+        effect_value = effect_value * a.instrument_mod as i32 / 10;
+    }
+    if let Some(c) = a.caster
+        && c.as_ref().class != class::BARD
+        && c.as_ref().base_effect_focus
+    {
+        let m = c.as_ref().focus[focus::FC_BASE_EFFECTS] as i32;
+        effect_value += effect_value * m / 100;
+    } else if a.instrument_mod > 10
+        && a.buff_caster
+            .is_some_and(|c| c.as_ref().class != class::BARD)
+    {
+        effect_value = effect_value * a.instrument_mod as i32 / 10;
+    }
+    effect_value as i64
+}
 
-    /// `Mob::TrySpellEffectResist`
-    pub fn try_spell_effect_resist(
-        &self,
-        spell_id: u16,
-        s: &Spell,
-        rng: &mut impl EqRandom,
-    ) -> bool {
-        if !is_valid_spell(spell_id, s) {
-            return false;
+pub(crate) fn get_resist<F: Formulas + ?Sized>(m: &F::M, resist_type: u8) -> i32 {
+    let mob = m.as_ref();
+    match resist_type {
+        resist::FIRE => mob.fr,
+        resist::COLD => mob.cr,
+        resist::MAGIC => mob.mr,
+        resist::DISEASE => mob.dr,
+        resist::POISON => mob.pr,
+        resist::CORRUPTION => mob.corrup,
+        resist::PRISMATIC => (mob.fr + mob.cr + mob.mr + mob.dr + mob.pr) / 5,
+        resist::CHROMATIC => mob.fr.min(mob.cr).min(mob.mr).min(mob.dr).min(mob.pr),
+        resist::PHYSICAL if mob.is_npc => mob.phr,
+        _ => 0,
+    }
+}
+
+pub(crate) fn calc_resist_chance_bonus<F: Formulas + ?Sized>(m: &F::M) -> i16 {
+    let mob = m.as_ref();
+    let mut c = mob.spellbonuses.resist_spell_chance + mob.itembonuses.resist_spell_chance;
+    if mob.is_of_client_bot() {
+        c += mob.aabonuses.resist_spell_chance;
+    }
+    c as i16
+}
+
+pub(crate) fn calc_fear_resist_chance<F: Formulas + ?Sized>(m: &F::M) -> i16 {
+    let mob = m.as_ref();
+    let mut c = sum3(mob, |b| b.resist_fear_chance);
+    if mob.spellbonuses.fearless || mob.itembonuses.fearless || mob.aabonuses.fearless {
+        c = 100;
+    }
+    c as i16
+}
+
+pub(crate) fn try_spell_effect_resist<F: Formulas + ?Sized>(
+    f: &F,
+    m: &F::M,
+    spell_id: u16,
+    s: &Spell,
+    rng: &mut impl EqRandom,
+) -> bool {
+    let mob = m.as_ref();
+    if !f.is_valid_spell(spell_id, s) {
+        return false;
+    }
+    let (aa, it, sp) = (
+        &mob.aabonuses.se_resist,
+        &mob.itembonuses.se_resist,
+        &mob.spellbonuses.se_resist,
+    );
+    if aa[1] == 0 && sp[1] == 0 && it[1] == 0 {
+        return false;
+    }
+    for &eff in &s.effect_id {
+        if eff == se::BLANK {
+            continue;
         }
-        let (aa, it, sp) = (
-            &self.aabonuses.se_resist,
-            &self.itembonuses.se_resist,
-            &self.spellbonuses.se_resist,
-        );
-        if aa[1] == 0 && sp[1] == 0 && it[1] == 0 {
-            return false;
-        }
-        for &eff in &s.effect_id {
-            if eff == se::BLANK {
-                continue;
-            }
-            for d in (0..MAX_RESISTABLE_EFFECTS * 2).step_by(2) {
-                let mut resist_chance = 0;
-                for b in [aa, it, sp] {
-                    if eff == b[d] {
-                        resist_chance += b[d + 1];
-                    }
+        for d in (0..MAX_RESISTABLE_EFFECTS * 2).step_by(2) {
+            let mut resist_chance = 0;
+            for b in [aa, it, sp] {
+                if eff == b[d] {
+                    resist_chance += b[d + 1];
                 }
-                if resist_chance != 0 {
-                    if rng.roll(resist_chance) {
-                        return true;
-                    }
-                    break;
+            }
+            if resist_chance != 0 {
+                if rng.roll(resist_chance) {
+                    return true;
                 }
+                break;
             }
         }
-        false
     }
+    false
+}
 
-    /// `Mob::ResistSpell`; `self` is the target. Returns the effectiveness, 0 (resisted) to 100.
-    /// `caster_owner` / `own_owner` are `GetOwner()` of the caster and of the target. The C++
-    /// `Message` calls are not ported.
-    #[allow(clippy::too_many_arguments)]
-    pub fn resist_spell(
-        &self,
-        r: &Rules,
-        mut resist_type: u8,
-        spell_id: u16,
-        s: &Spell,
-        caster: Option<&Mob>,
-        caster_owner: Option<&Mob>,
-        own_owner: Option<&Mob>,
-        o: ResistOptions,
-        rng: &mut impl EqRandom,
-    ) -> f32 {
-        let Some(caster) = caster else { return 100.0 };
-        if spell_id != 0 && !is_valid_spell(spell_id, s) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn resist_spell<F: Formulas + ?Sized>(
+    f: &F,
+    m: &F::M,
+    r: &F::R,
+    mut resist_type: u8,
+    spell_id: u16,
+    s: &Spell,
+    caster: Option<&F::M>,
+    own_owner: Option<&F::M>,
+    o: ResistOptions,
+    rng: &mut impl EqRandom,
+) -> f32 {
+    let rules = r.as_ref();
+    let mob = m.as_ref();
+    let Some(caster) = caster else { return 100.0 };
+    if spell_id != 0 && !f.is_valid_spell(spell_id, s) {
+        return 0.0;
+    }
+    if mob.special_ability(special::CASTING_FROM_RANGE_IMMUNITY) != 0
+        && !caster.as_ref().in_combat_range
+    {
+        return 0.0;
+    }
+    if mob.special_ability(special::MAGIC_IMMUNITY) != 0 {
+        return 0.0;
+    }
+    let mut resist_modifier: i32 = if o.use_resist_override {
+        o.resist_override
+    } else if mob.is_client && caster.as_ref().is_client {
+        s.pvp_resist_base
+    } else {
+        s.resist_difficulty as i32
+    };
+    if caster
+        .as_ref()
+        .special_ability(special::CASTING_RESIST_DIFFICULTY)
+        != 0
+    {
+        resist_modifier += caster.as_ref().special_param[special::CASTING_RESIST_DIFFICULTY][0];
+    }
+    resist_modifier =
+        (resist_modifier as i64 - 2 * caster.as_ref().focus[focus::RESIST_RATE]) as i32;
+    resist_modifier = (resist_modifier as i64 - mob.focus[focus::FC_RESIST_INCOMING]) as i32;
+
+    let is_fear = f.is_fear_spell(spell_id, s);
+    if is_fear && rng.roll(f.calc_fear_resist_chance(m) as i32) {
+        return 0.0;
+    }
+    if !o.charm_tick {
+        if resist_type != resist::NONE && f.try_spell_effect_resist(m, spell_id, s, rng) {
             return 0.0;
-        }
-        if caster.is_client
-            && is_dispel_spell(spell_id, s)
-            && (self.is_client || self.is_pet_owner_of_client_bot())
-        {
-            return 100.0;
         }
         if s.no_resist == 0 && resist_type != resist::NONE {
-            if self.special_ability(special::CASTING_FROM_RANGE_IMMUNITY) != 0
-                && !caster.in_combat_range
+            let resist_bonuses = f.calc_resist_chance_bonus(m) as i32;
+            if resist_bonuses != 0
+                && rng.roll(resist_bonuses)
+                && !f.is_resurrection_sickness_spell(spell_id)
             {
                 return 0.0;
             }
-            if self.special_ability(special::MAGIC_IMMUNITY) != 0 {
-                return 0.0;
-            }
         }
-        let mut resist_modifier: i32 = if o.use_resist_override {
-            o.resist_override
-        } else if self.is_client && caster.is_client {
-            s.pvp_resist_base
-        } else {
-            s.resist_difficulty as i32
-        };
-        if caster.is_client {
-            resist_modifier -= caster.heroic_cha;
+    }
+    if f.is_harm_touch_spell(spell_id) && caster.as_ref().is_client && caster.as_ref().unholy_aura {
+        resist_type = resist::DISEASE;
+    }
+    if resist_type == resist::NONE || s.no_resist != 0 {
+        return 100.0;
+    }
+    let mut target_resist = f.get_resist(m, resist_type);
+    let mut level = mob.level as i32;
+    if rules.spells_july242002_pet_resists
+        && mob.is_pet_owner_of_client_bot()
+        && caster.as_ref().is_npc
+        && !caster.as_ref().is_pet_owner_of_client_bot()
+        && let Some(ow) = own_owner
+    {
+        target_resist = target_resist.max(f.get_resist(ow, resist_type));
+        level = ow.as_ref().level.max(mob.level) as i32;
+    }
+    let mut resist_chance = 0;
+    let caster_level = if o.level_override > 0 {
+        o.level_override as u8
+    } else {
+        caster.as_ref().level
+    } as i32;
+    let mut temp_level_diff = level - caster_level;
+    let falloff = rules.spells_resist_falloff;
+    let level_mod = if resist_type == resist::PHYSICAL {
+        f.resist_physical(temp_level_diff, caster_level as u8)
+    } else {
+        if mob.is_npc && level >= falloff {
+            temp_level_diff = ((falloff - 1) - caster_level).max(0);
         }
-        if caster.is_pet
-            && let Some(ow) = caster_owner
-            && ow.is_client
-        {
-            resist_modifier -= ow.heroic_cha;
+        if mob.is_of_client_bot() && level >= 21 && temp_level_diff > 15 {
+            temp_level_diff = 15;
         }
-        if caster.special_ability(special::CASTING_RESIST_DIFFICULTY) != 0 {
-            resist_modifier += caster.special_param[special::CASTING_RESIST_DIFFICULTY][0];
+        if mob.is_npc && temp_level_diff < -9 {
+            temp_level_diff = -9;
         }
-        resist_modifier = (resist_modifier as i64 - 2 * caster.focus[focus::RESIST_RATE]) as i32;
-        resist_modifier = (resist_modifier as i64 - self.focus[focus::FC_RESIST_INCOMING]) as i32;
-
-        let is_fear = is_fear_spell(spell_id, s);
-        if is_fear && rng.roll(self.calc_fear_resist_chance() as i32) {
-            return 0.0;
+        let mut lm = temp_level_diff * temp_level_diff / 2;
+        if temp_level_diff < 0 {
+            lm = -lm;
         }
-        if !o.charm_tick {
-            if resist_type != resist::NONE && self.try_spell_effect_resist(spell_id, s, rng) {
-                return 0.0;
-            }
-            if s.no_resist == 0 && resist_type != resist::NONE {
-                let resist_bonuses = self.calc_resist_chance_bonus() as i32;
-                if resist_bonuses != 0
-                    && rng.roll(resist_bonuses)
-                    && !is_resurrection_sickness_spell(spell_id)
-                {
-                    return 0.0;
-                }
-            }
+        if mob.is_npc && (caster_level - level) < -20 {
+            lm = 1000;
         }
-        if is_harm_touch_spell(spell_id) && caster.is_client && caster.unholy_aura {
-            resist_type = resist::DISEASE;
-        }
-        if resist_type == resist::NONE || s.no_resist != 0 {
-            return 100.0;
-        }
-        let mut target_resist = self.get_resist(resist_type);
-        let mut level = self.level as i32;
-        if r.spells_july242002_pet_resists
-            && self.is_pet_owner_of_client_bot()
-            && caster.is_npc
-            && !caster.is_pet_owner_of_client_bot()
-            && let Some(ow) = own_owner
-        {
-            target_resist = target_resist.max(target_resist + ow.get_resist(resist_type));
-            level = ow.level.max(self.level) as i32;
-        }
-        let mut resist_chance = 0;
-        let caster_level = if o.level_override > 0 {
-            o.level_override as u8
-        } else {
-            caster.level
-        } as i32;
-        let mut temp_level_diff = level - caster_level;
-        let falloff = r.spells_resist_falloff;
-        let level_mod = if resist_type == resist::PHYSICAL {
-            resist_physical(temp_level_diff, caster_level as u8)
-        } else {
-            if self.is_npc && level >= falloff {
-                temp_level_diff = ((falloff - 1) - caster_level).max(0);
-            }
-            if self.is_of_client_bot() && level >= 21 && temp_level_diff > 15 {
-                temp_level_diff = 15;
-            }
-            if self.is_npc && temp_level_diff < -9 {
-                temp_level_diff = -9;
-            }
-            let mut lm = temp_level_diff * temp_level_diff / 2;
-            if temp_level_diff < 0 {
-                lm = -lm;
-            }
-            if self.is_npc && (caster_level - level) < -20 {
-                lm = 1000;
-            }
-            if self.is_npc && is_damage_spell(spell_id, s) && level >= 17 {
-                let level_diff = if level >= falloff {
-                    ((falloff - 1) - caster_level).max(0)
-                } else {
-                    level - caster_level
-                };
-                lm += 2 * level_diff;
-            }
-            lm
-        };
-        if o.charisma_check {
-            let mut charisma = caster.cha as i16;
-            if is_fear && s.target_type != ST_UNDEAD {
-                if charisma < 100 {
-                    resist_modifier -= 20;
-                } else if charisma <= 255 {
-                    resist_modifier += (charisma as i32 - 100) / 8;
-                }
-            } else if charisma >= 75 {
-                if charisma as i32 > r.spells_charisma_effectiveness_cap {
-                    charisma = r.spells_charisma_effectiveness_cap as i16;
-                }
-                resist_modifier -= (charisma as i32 - 75) / r.spells_charisma_effectiveness;
+        if mob.is_npc && f.is_damage_spell(spell_id, s) && level >= 17 {
+            let level_diff = if level >= falloff {
+                ((falloff - 1) - caster_level).max(0)
             } else {
-                resist_modifier += ((75 - charisma as i32) / 10) * 6;
-            }
-        }
-        if !o.charisma_check && is_harmony_spell(spell_id, s) {
-            target_resist = 15;
-        }
-        resist_chance += level_mod;
-        if r.spells_enable_resist_soft_cap {
-            // the C++ leaves this uninitialized at level 60 and below; 0 here
-            let soft = if self.level > 60 {
-                (self.level as i32 - 60) * 10
-            } else {
-                0
+                level - caster_level
             };
-            let cap = r.spells_spell_resist_soft_cap;
-            resist_chance += if target_resist + resist_modifier > cap + soft {
-                cap + soft
-            } else {
-                target_resist + resist_modifier
-            };
+            lm += 2 * level_diff;
+        }
+        lm
+    };
+    if o.charisma_check {
+        let mut charisma = caster.as_ref().cha as i16;
+        if is_fear && s.target_type != ST_UNDEAD {
+            if charisma < 100 {
+                resist_modifier -= 20;
+            } else if charisma <= 255 {
+                resist_modifier += (charisma as i32 - 100) / 8;
+            }
+        } else if charisma >= 75 {
+            if charisma as i32 > rules.spells_charisma_effectiveness_cap {
+                charisma = rules.spells_charisma_effectiveness_cap as i16;
+            }
+            resist_modifier -= (charisma as i32 - 75) / rules.spells_charisma_effectiveness;
         } else {
-            resist_chance += resist_modifier;
-            resist_chance += target_resist;
+            resist_modifier += ((75 - charisma as i32) / 10) * 6;
         }
-        if resist_chance > s.max_resist && s.max_resist != 0 {
-            resist_chance = s.max_resist;
-        }
-        if resist_chance < s.min_resist && s.min_resist != 0 {
-            resist_chance = s.min_resist;
-        }
-        if o.charm_tick {
-            let min_charm =
-                ((100.0f32 / r.spells_charm_break_check_chance as f32) / 66.0 * 100.0) * 2.0;
-            if resist_chance < min_charm as i32 {
-                resist_chance = min_charm as i32;
-            }
-        }
-        if o.is_root {
-            let min_root =
-                ((100.0f32 / r.spells_root_break_check_chance as f32) / 22.0 * 100.0) * 2.0;
-            if resist_chance < min_root as i32 {
-                resist_chance = min_root as i32;
-            }
-        }
-        let roll = rng.int(
-            0,
-            if r.spells_enable_resist_soft_cap {
-                r.spells_spell_resist_soft_cap
-            } else {
-                200
-            },
-        );
-        if roll > resist_chance {
-            return 100.0;
-        }
-        if !is_partial_resistable_spell(spell_id, s) {
-            return 0.0;
-        }
-        if resist_chance < 1 {
-            resist_chance = 1;
-        }
-        let mut partial_modifier = (150 * (resist_chance - roll)) / resist_chance;
-        if self.is_npc {
-            if level > caster_level && level >= 17 && caster_level <= 50 {
-                partial_modifier += 5;
-            }
-            if level >= 30 && caster_level < 50 {
-                partial_modifier += caster_level - 25;
-            }
-            if level < 15 {
-                partial_modifier -= 5;
-            }
-        }
-        if caster.is_npc && (level - caster_level) >= 20 {
-            partial_modifier =
-                (partial_modifier as f64 + (level - caster_level) as f64 * 1.5) as i32;
-        }
-        if partial_modifier <= 0 {
-            100.0
-        } else if partial_modifier >= 100 {
-            0.0
+    }
+    if !o.charisma_check && f.is_harmony_spell(spell_id, s) {
+        target_resist = 15;
+    }
+    resist_chance += level_mod;
+    if rules.spells_enable_resist_soft_cap {
+        // the C++ leaves this uninitialized at level 60 and below; 0 here
+        let soft = if mob.level > 60 {
+            (mob.level as i32 - 60) * 10
         } else {
-            100.0 - partial_modifier as f32
-        }
-    }
-
-    /// `Mob::GetSpecializeSkillValue`
-    pub fn specialize_skill_value(&self, s: &Spell) -> u16 {
-        match s.skill {
-            4 => self.skill[43],  // Abjuration -> SpecializeAbjure
-            5 => self.skill[44],  // Alteration
-            14 => self.skill[45], // Conjuration
-            18 => self.skill[46], // Divination
-            24 => self.skill[47], // Evocation
-            _ => 0,
-        }
-    }
-
-    /// `Mob::GetActSpellCost`. `full_focus_buff`: one of the caster's buffs has SE_ReduceManaCost and
-    /// `CalcFocusEffect(focusManaCost, buff, spell) == 100` (the C++ loop over the buff slots).
-    pub fn act_spell_cost(
-        &self,
-        spell_id: u16,
-        s: &Spell,
-        mut cost: i32,
-        full_focus_buff: bool,
-        rng: &mut impl EqRandom,
-    ) -> i32 {
-        let frenzied_devastation = sum3(self, |b| b.frenzied_devastation) as i16;
-        if frenzied_devastation != 0 && is_pure_nuke_spell(spell_id, s) {
-            cost *= 2;
-        }
-        // kept: classes[(class % 17) - 1] reads before the array for class 0 and 17; Rust reads 0 there
-        let class_min = ((self.class % 17) as usize)
-            .checked_sub(1)
-            .map_or(0, |i| s.classes[i]);
-        if self.itembonuses.clairvoyance != 0 && class_min as i32 >= self.level as i32 - 5 {
-            let mana_back = (self.itembonuses.clairvoyance * rng.int(1, 100) / 100).min(cost);
-            cost -= mana_back;
-        }
-        let spec = self.specialize_skill_value(s) as i32;
-        let mut percent_mana_reduction = if spec != 0 { 1 + spec / 20 } else { 0 };
-        let focus_redux = self.focus[focus::MANA_COST] as i16;
-        percent_mana_reduction += focus_redux as i32;
-        cost -= cost * percent_mana_reduction / 100;
-        if focus_redux >= 100 && full_focus_buff {
-            cost = 1;
-        }
-        cost.max(0)
-    }
-
-    /// `Mob::GetActSpellDuration`
-    pub fn act_spell_duration(&self, spell_id: u16, s: &Spell, duration: i32) -> i32 {
-        if is_discipline(spell_id, s) && !DISCIPLINE_EXCEPTIONS.contains(&spell_id) {
-            return duration;
-        }
-        let increase = (100 + self.focus[focus::SPELL_DURATION]) as i32;
-        let tic_inc = self.focus[focus::SPELL_DUR_BY_TIC] as i32;
-        let focused = ((duration * increase) as f32 / 100.0) + tic_inc as f32;
-        let ifocused = focused as i32;
-        if (focused - ifocused as f32).abs() < f32::EPSILON || ifocused % 2 != 0 {
-            ifocused
+            0
+        };
+        let cap = rules.spells_spell_resist_soft_cap;
+        resist_chance += if target_resist + resist_modifier > cap + soft {
+            cap + soft
         } else {
-            ifocused + 1
+            target_resist + resist_modifier
+        };
+    } else {
+        resist_chance += resist_modifier;
+        resist_chance += target_resist;
+    }
+    if resist_chance > s.max_resist && s.max_resist != 0 {
+        resist_chance = s.max_resist;
+    }
+    if resist_chance < s.min_resist && s.min_resist != 0 {
+        resist_chance = s.min_resist;
+    }
+    if o.charm_tick {
+        let min_charm =
+            ((100.0f32 / rules.spells_charm_break_check_chance as f32) / 66.0 * 100.0) * 2.0;
+        if resist_chance < min_charm as i32 {
+            resist_chance = min_charm as i32;
         }
     }
-
-    /// `Mob::GetActSpellCasttime`
-    pub fn act_spell_casttime(&self, r: &Rules, s: &Spell, mut casttime: i32) -> i32 {
-        let mut cast_reducer = self.focus[focus::SPELL_HASTE] as i32;
-        let cast_reducer_amt = self.focus[focus::FC_CAST_TIME_AMT] as i32;
-        let cast_reducer_no_limit = self.focus[focus::FC_CAST_TIME_MOD2] as i32;
-        if !r.custom_multiclassing_enabled {
-            let hybrids = player_class_bit(class::RANGER)
-                | player_class_bit(class::SHADOW_KNIGHT)
-                | player_class_bit(class::PALADIN)
-                | player_class_bit(class::BEASTLORD);
-            if self.level > 50
-                && casttime >= 3000
-                && s.good_effect == 0
-                && self.classes_bits(r) & hybrids != 0
-            {
-                cast_reducer += 15.min(self.level as i32 - 50) * 3;
-            }
+    if o.is_root {
+        let min_root =
+            ((100.0f32 / rules.spells_root_break_check_chance as f32) / 22.0 * 100.0) * 2.0;
+        if resist_chance < min_root as i32 {
+            resist_chance = min_root as i32;
         }
-        cast_reducer = cast_reducer.min(50);
-        cast_reducer += cast_reducer_no_limit;
-        casttime = casttime * (100 - cast_reducer) / 100;
-        casttime -= cast_reducer_amt;
-        casttime.max(0)
     }
+    let roll = rng.int(
+        0,
+        if rules.spells_enable_resist_soft_cap {
+            rules.spells_spell_resist_soft_cap
+        } else {
+            200
+        },
+    );
+    if roll > resist_chance {
+        return 100.0;
+    }
+    if !f.is_partial_resistable_spell(spell_id, s) {
+        return 0.0;
+    }
+    if resist_chance < 1 {
+        resist_chance = 1;
+    }
+    let mut partial_modifier = (150 * (resist_chance - roll)) / resist_chance;
+    if mob.is_npc {
+        if level > caster_level && level >= 17 && caster_level <= 50 {
+            partial_modifier += 5;
+        }
+        if level >= 30 && caster_level < 50 {
+            partial_modifier += caster_level - 25;
+        }
+        if level < 15 {
+            partial_modifier -= 5;
+        }
+    }
+    if caster.as_ref().is_npc && (level - caster_level) >= 20 {
+        partial_modifier = (partial_modifier as f64 + (level - caster_level) as f64 * 1.5) as i32;
+    }
+    if partial_modifier <= 0 {
+        100.0
+    } else if partial_modifier >= 100 {
+        0.0
+    } else {
+        100.0 - partial_modifier as f32
+    }
+}
 
-    /// `Mob::GetActSpellRange`
-    pub fn act_spell_range(&self, range: f32) -> f32 {
-        let mut extrange = 100.0f32;
-        extrange += self.focus[focus::RANGE] as f32;
-        (range * extrange) / 100.0
+pub(crate) fn specialize_skill_value<F: Formulas + ?Sized>(m: &F::M, s: &Spell) -> u16 {
+    let mob = m.as_ref();
+    match s.skill {
+        4 => mob.skill[43],  // Abjuration -> SpecializeAbjure
+        5 => mob.skill[44],  // Alteration
+        14 => mob.skill[45], // Conjuration
+        18 => mob.skill[46], // Divination
+        24 => mob.skill[47], // Evocation
+        _ => 0,
     }
+}
+
+pub(crate) fn act_spell_cost<F: Formulas + ?Sized>(
+    f: &F,
+    m: &F::M,
+    spell_id: u16,
+    s: &Spell,
+    mut cost: i32,
+    full_focus_buff: bool,
+    rng: &mut impl EqRandom,
+) -> i32 {
+    let mob = m.as_ref();
+    let frenzied_devastation = sum3(mob, |b| b.frenzied_devastation) as i16;
+    if frenzied_devastation != 0 && f.is_pure_nuke_spell(spell_id, s) {
+        cost *= 2;
+    }
+    // kept: classes[(class % 17) - 1] reads before the array for class 0 and 17; Rust reads 0 there
+    let class_min = ((mob.class % 17) as usize)
+        .checked_sub(1)
+        .map_or(0, |i| s.classes[i]);
+    if mob.itembonuses.clairvoyance != 0 && class_min as i32 >= mob.level as i32 - 5 {
+        let mana_back = (mob.itembonuses.clairvoyance * rng.int(1, 100) / 100).min(cost);
+        cost -= mana_back;
+    }
+    let spec = f.specialize_skill_value(m, s) as i32;
+    let mut percent_mana_reduction = if spec != 0 { 1 + spec / 20 } else { 0 };
+    let focus_redux = mob.focus[focus::MANA_COST] as i16;
+    percent_mana_reduction += focus_redux as i32;
+    cost -= cost * percent_mana_reduction / 100;
+    if focus_redux >= 100 && full_focus_buff {
+        cost = 1;
+    }
+    cost.max(0)
+}
+
+pub(crate) fn act_spell_duration<F: Formulas + ?Sized>(
+    f: &F,
+    m: &F::M,
+    spell_id: u16,
+    s: &Spell,
+    duration: i32,
+) -> i32 {
+    let mob = m.as_ref();
+    if f.is_discipline(spell_id, s) && !DISCIPLINE_EXCEPTIONS.contains(&spell_id) {
+        return duration;
+    }
+    let increase = (100 + mob.focus[focus::SPELL_DURATION]) as i32;
+    let tic_inc = mob.focus[focus::SPELL_DUR_BY_TIC] as i32;
+    let focused = ((duration * increase) as f32 / 100.0) + tic_inc as f32;
+    let ifocused = focused as i32;
+    if (focused - ifocused as f32).abs() < f32::EPSILON || ifocused % 2 != 0 {
+        ifocused
+    } else {
+        ifocused + 1
+    }
+}
+
+pub(crate) fn act_spell_casttime<F: Formulas + ?Sized>(
+    m: &F::M,
+    s: &Spell,
+    mut casttime: i32,
+) -> i32 {
+    let mob = m.as_ref();
+    let mut cast_reducer = mob.focus[focus::SPELL_HASTE] as i32;
+    let cast_reducer_amt = mob.focus[focus::FC_CAST_TIME_AMT] as i32;
+    let cast_reducer_no_limit = mob.focus[focus::FC_CAST_TIME_MOD2] as i32;
+    if mob.level > 50
+        && casttime >= 3000
+        && s.good_effect == 0
+        && matches!(
+            mob.class,
+            class::RANGER | class::SHADOW_KNIGHT | class::PALADIN | class::BEASTLORD
+        )
+    {
+        cast_reducer += 15.min(mob.level as i32 - 50) * 3;
+    }
+    cast_reducer = cast_reducer.min(50);
+    cast_reducer += cast_reducer_no_limit;
+    casttime = casttime * (100 - cast_reducer) / 100;
+    casttime -= cast_reducer_amt;
+    casttime.max(0)
+}
+
+pub(crate) fn act_spell_range<F: Formulas + ?Sized>(m: &F::M, range: f32) -> f32 {
+    let mob = m.as_ref();
+    let mut extrange = 100.0f32;
+    extrange += mob.focus[focus::RANGE] as f32;
+    (range * extrange) / 100.0
 }
 
 /// `Mob::ResistSpell` flags
@@ -906,8 +907,7 @@ pub struct ResistOptions {
     pub level_override: i32,
 }
 
-/// `Mob::ResistPhysical`
-pub fn resist_physical(level_diff: i32, caster_level: u8) -> i32 {
+pub(crate) fn resist_physical(level_diff: i32, caster_level: u8) -> i32 {
     if level_diff == 0 {
         return 0;
     }
@@ -927,10 +927,15 @@ pub fn resist_physical(level_diff: i32, caster_level: u8) -> i32 {
     }
 }
 
-/// `Mob::GetExtraSpellAmt` (item spell damage / heal amount scaled by cast time)
-pub fn extra_spell_amt(r: &Rules, s: &Spell, mut extra_spell_amt: i64, base_spell_dmg: i64) -> i64 {
-    if r.spells_flat_item_extra_spell_amt {
-        return if r.spells_item_extra_spell_amt_calc_as_percent {
+pub(crate) fn extra_spell_amt<F: Formulas + ?Sized>(
+    r: &F::R,
+    s: &Spell,
+    mut extra_spell_amt: i64,
+    base_spell_dmg: i64,
+) -> i64 {
+    let rules = r.as_ref();
+    if rules.spells_flat_item_extra_spell_amt {
+        return if rules.spells_item_extra_spell_amt_calc_as_percent {
             base_spell_dmg.abs() * extra_spell_amt / 100
         } else {
             extra_spell_amt
@@ -951,12 +956,8 @@ pub fn extra_spell_amt(r: &Rules, s: &Spell, mut extra_spell_amt: i64, base_spel
     if extra_spell_amt * 2 > base_spell_dmg.abs() {
         extra_spell_amt = base_spell_dmg.abs() / 2;
     }
-    if r.spells_item_extra_spell_amt_calc_as_percent {
+    if rules.spells_item_extra_spell_amt_calc_as_percent {
         return base_spell_dmg.abs() * extra_spell_amt / 100;
-    }
-    let max_pct = r.custom_item_extra_spell_amt_maximum_percentage;
-    if max_pct != 0.0 {
-        extra_spell_amt = ((base_spell_dmg as f32 * max_pct).floor() as i64).min(extra_spell_amt);
     }
     extra_spell_amt
 }

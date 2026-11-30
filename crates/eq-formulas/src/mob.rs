@@ -2,6 +2,7 @@
 //! its three `StatBonuses` (zone/common.h). The zone fills one of these from its entity; the formulas
 //! never reach back into the zone.
 
+use crate::Formulas;
 use crate::input::input_struct;
 
 /// `EQ::skills::SkillCount`
@@ -183,8 +184,7 @@ input_struct! {
     pub struct Mob {
         "level" level: u8 = 1,
         "class_" class: u8 = 1,
-        /// `m_pp.classes`, the NMS multiclass bitmask (read when `Custom:MulticlassingEnabled`).
-        "pp_classes" pp_classes: u32 = 0,
+        "gender" gender: u8 = 0,
         "race" race: u16 = 1,
         "bodytype" bodytype: u8 = 1,
         "is_client" is_client: bool = false,
@@ -213,12 +213,10 @@ input_struct! {
         "heroic_str" heroic_str: i32 = 0,
         "heroic_agi" heroic_agi: i32 = 0,
         "heroic_dex" heroic_dex: i32 = 0,
-        "heroic_cha" heroic_cha: i32 = 0,
         "intoxication" intoxication: i32 = 0,
         "berserk" berserk: bool = false,
         "sitting" sitting: bool = false,
         "enraged" enraged: bool = false,
-        "m_has_riposted" has_riposted: bool = false,
         /// `GetSpecialAbility(n)`
         "special" special: [i32; special::MAX] = [0; special::MAX],
         /// `GetSpecialAbilityParam(n, p)`
@@ -290,8 +288,6 @@ input_struct! {
         "see_invis_undead" see_invis_undead: bool = false,
         /// `NPC::CheckAggro(client)`
         "check_aggro" check_aggro: bool = false,
-        "sneaking" sneaking: bool = false,
-        "hidden" hidden: bool = false,
         "invisible_undead" invisible_undead: bool = false,
         /// `GetFeigned()`
         "feigned" feigned: bool = false,
@@ -326,14 +322,12 @@ input_struct! {
     }
 }
 
-/// `IsPlayerClass` (common/classes.cpp)
-pub fn is_player_class(class_id: u8) -> bool {
+pub(crate) fn is_player_class(class_id: u8) -> bool {
     (class::WARRIOR..=class::BERSERKER).contains(&class_id)
 }
 
-/// `GetPlayerClassBit` (common/classes.cpp)
-pub fn player_class_bit(class_id: u8) -> u32 {
-    if is_player_class(class_id) {
+pub(crate) fn player_class_bit<F: Formulas + ?Sized>(f: &F, class_id: u8) -> u32 {
+    if f.is_player_class(class_id) {
         1 << (class_id - 1)
     } else {
         0
@@ -357,83 +351,51 @@ impl Mob {
     pub fn special_ability(&self, a: usize) -> i32 {
         self.special.get(a).copied().unwrap_or(0)
     }
-
-    /// `Client::GetClassesBits` / `Mob::GetClassesBits` (NMS multiclass)
-    pub fn classes_bits(&self, r: &crate::Rules) -> u32 {
-        if self.is_client {
-            if r.custom_multiclassing_enabled {
-                self.pp_classes
-            } else {
-                player_class_bit(self.class)
-            }
-        } else if is_player_class(self.class) {
-            player_class_bit(self.class)
-        } else {
-            0
-        }
-    }
-    /// `Mob::HasClass` with the default bitmask
-    pub fn has_class(&self, r: &crate::Rules, c: u8) -> bool {
-        has_class_in(c, self.classes_bits(r))
-    }
-    /// `Mob::IsWarriorClass()` (any melee class in the bitmask)
-    pub fn is_warrior_class(&self, r: &crate::Rules) -> bool {
-        let bits = self.classes_bits(r);
-        [
-            class::WARRIOR,
-            class::PALADIN,
-            class::RANGER,
-            class::SHADOW_KNIGHT,
-            class::MONK,
-            class::BARD,
-            class::ROGUE,
-            class::BEASTLORD,
-            class::BERSERKER,
-        ]
-        .iter()
-        .any(|&c| has_class_in(c, bits))
-    }
-    /// `Mob::CanThisClassDoubleAttack`
-    pub fn can_this_class_double_attack(&self) -> bool {
-        if !self.is_client {
-            self.get_skill(skill::DOUBLE_ATTACK) > 0
-        } else if self.aabonuses.give_double_attack != 0
-            || self.itembonuses.give_double_attack != 0
-            || self.spellbonuses.give_double_attack != 0
-        {
-            true
-        } else {
-            self.has_skill[skill::DOUBLE_ATTACK]
-        }
-    }
-    fn can_this_class(&self, s: usize) -> bool {
-        if !self.is_client {
-            self.get_skill(s) > 0
-        } else {
-            self.has_skill[s]
-        }
-    }
-    /// `Mob::CanThisClassParry`
-    pub fn can_this_class_parry(&self) -> bool {
-        self.can_this_class(skill::PARRY)
-    }
-    /// `Mob::CanThisClassDodge`
-    pub fn can_this_class_dodge(&self) -> bool {
-        self.can_this_class(skill::DODGE)
-    }
-    /// `Mob::CanThisClassRiposte`
-    pub fn can_this_class_riposte(&self) -> bool {
-        self.can_this_class(skill::RIPOSTE)
-    }
-    /// `Mob::CanThisClassBlock`
-    pub fn can_this_class_block(&self) -> bool {
-        self.can_this_class(skill::BLOCK)
-    }
 }
 
-/// `Mob::HasClass(player_class, bitmask)` with an explicit bitmask
-pub fn has_class_in(player_class: u8, bitmask: u32) -> bool {
-    is_player_class(player_class) && player_class_bit(player_class) & bitmask != 0
+pub(crate) fn is_warrior_class<F: Formulas + ?Sized>(m: &F::M) -> bool {
+    let mob = m.as_ref();
+    matches!(mob.class,
+        class::WARRIOR | class::PALADIN | class::RANGER | class::SHADOW_KNIGHT |
+        class::MONK | class::BARD | class::ROGUE | class::BEASTLORD | class::BERSERKER |
+        20 | 22..=24 | 26..=28 | 34..=35)
+}
+pub(crate) fn can_this_class_double_attack<F: Formulas + ?Sized>(m: &F::M) -> bool {
+    let mob = m.as_ref();
+    if !mob.is_client {
+        mob.get_skill(skill::DOUBLE_ATTACK) > 0
+    } else if mob.aabonuses.give_double_attack != 0
+        || mob.itembonuses.give_double_attack != 0
+        || mob.spellbonuses.give_double_attack != 0
+    {
+        true
+    } else {
+        mob.has_skill[skill::DOUBLE_ATTACK]
+    }
+}
+fn can_this_class(m: &Mob, s: usize) -> bool {
+    let mob = m;
+    if !mob.is_client {
+        mob.get_skill(s) > 0
+    } else {
+        mob.has_skill[s]
+    }
+}
+pub(crate) fn can_this_class_parry<F: Formulas + ?Sized>(m: &F::M) -> bool {
+    let mob = m.as_ref();
+    can_this_class(mob, skill::PARRY)
+}
+pub(crate) fn can_this_class_dodge<F: Formulas + ?Sized>(m: &F::M) -> bool {
+    let mob = m.as_ref();
+    can_this_class(mob, skill::DODGE)
+}
+pub(crate) fn can_this_class_riposte<F: Formulas + ?Sized>(m: &F::M) -> bool {
+    let mob = m.as_ref();
+    can_this_class(mob, skill::RIPOSTE)
+}
+pub(crate) fn can_this_class_block<F: Formulas + ?Sized>(m: &F::M) -> bool {
+    let mob = m.as_ref();
+    can_this_class(mob, skill::BLOCK)
 }
 
 /// The three bonus sets summed, as the C++ writes `itembonuses.X + aabonuses.X + spellbonuses.X`.

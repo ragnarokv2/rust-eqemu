@@ -1,10 +1,7 @@
 // Stand-in objects for the oracle. The formula functions are copied verbatim from the C++ tree
 // (extract.py); they compile against these classes, whose accessors return plain fields the harness
-// fills from generated inputs. Each accessor below is the one-line getter the zone code calls; where
-// the real getter is itself logic (GetClassesBits, HasClass, CanThisClass*), that logic is copied here
-// unchanged and named in the comment.
+// fills from generated inputs. Collaborators outside the extraction list read those fields.
 #pragma once
-#define RULESYS_H_ // keep the real rule manager out; RuleB/RuleI/RuleR read g_rules below
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -16,7 +13,11 @@
 #include <string>
 #include <vector>
 
-#include "common/types.h"
+#include "common/rulesys.h"
+
+#undef RuleI
+#undef RuleR
+#undef RuleB
 
 struct Rules {
 // fields are named by rule name only: the real RuleI(cat, name) also ignores cat (RuleManager::Int__name)
@@ -36,6 +37,7 @@ extern Rules g_rules;
 #include "common/data_verification.h"
 #include "common/spdat.h" // also brings emu_constants.h, eq_constants.h, bodytypes.h
 #include "common/faction.h"
+#include "zone/string_ids.h"
 #include "focus_type.inc" // the focusType enum, copied from zone/common.h by extract.py
 
 
@@ -89,6 +91,7 @@ struct RecRandom {
 
 // ---- experience collaborators
 #include "common/features.h" // EXP_FORMULA
+inline std::string itoa(int64 value) { return std::to_string(value); }
 namespace fmt { template <class... A> std::string format(A...) { return ""; } } // only feeds Message()
 extern std::vector<int32> g_faction_writes;
 struct Database {
@@ -104,13 +107,6 @@ public:
 };
 extern ZoneDatabase content_db;
 extern Database database;
-struct CharacterDataEntry {
-	uint32_t aa_points_spent;
-};
-struct CharacterDataRepository { // the AA veterancy query: the other characters' spent AA, fed by the harness
-	static std::vector<CharacterDataEntry> rows;
-	static std::vector<CharacterDataEntry> GetWhere(Database &, const std::string &) { return rows; }
-};
 struct ZoneEXPModInfo { // zone/zone.h
 	float ExpMod;
 	float AAExpMod;
@@ -142,14 +138,8 @@ struct AddExpCall {
 extern std::vector<AddExpCall> g_add_exp_calls;
 
 // Client::CheckDoubleAttack looks up the Speed of the Knight AA rank through the zone.
-struct AARank {
-	int rank = 0;
-	int GetMaxLevel(void *) { return rank; }
-};
 struct Zone {
 	RecRandom random;
-	AARank sotk;
-	AARank *GetAlternateAdvancementAbility(int) { return &sotk; }
 	NewZoneData newzone_data;
 	bool hotzone = false;
 	std::map<uint32, ZoneEXPModInfo> level_exp_mod;
@@ -169,11 +159,6 @@ extern Zone *zone;
 #define DMG_RIPOSTED -3
 #define DMG_DODGED -4
 #define DMG_INVULNERABLE -5
-#define CRITICAL_HIT_MSG 1
-#define CRIPPLING_STRIKE_MSG 2
-#define SLAY_UNDEAD_MSG 3
-#define DEADLY_STRIKE_MSG 4
-#define CLEAVING_BLOW_MSG 5
 
 namespace SBIndex { // zone/common.h
 constexpr uint16 SLAYUNDEAD_DMG_MOD = 0, SLAYUNDEAD_RATE_MOD = 1, FINISHING_EFFECT_PROC_CHANCE = 0,
@@ -230,16 +215,15 @@ class Mob {
 public:
 	// ---- inputs (getter results)
 	uint8 level = 1, class_ = 1, bodytype = 1;
-	uint32 pp_classes = 0; // Client m_pp.classes (NMS multiclass bitmask)
 	uint16 race = 1;
 	bool is_client = false, is_npc = false, is_bot = false, is_merc = false, is_pet = false, is_temp_pet = false;
 	bool pet_owner_client = false, pet_owner_bot = false;
 	uint16 skill[EQ::skills::SkillCount + 1] = {};
 	bool has_skill[EQ::skills::SkillCount + 1] = {}; // Client::HasSkill
 	int32 STR = 0, STA = 0, DEX = 0, AGI = 0, INT = 0, WIS = 0, CHA = 0, ATK = 0; // GetSTR() etc.
-	int32 heroic_str = 0, heroic_agi = 0, heroic_dex = 0, heroic_cha = 0; // GetHeroicSTR() etc.
+	int32 heroic_str = 0, heroic_agi = 0, heroic_dex = 0; // GetHeroicSTR() etc.
 	int32 intoxication = 0;
-	bool berserk = false, sitting = false, enraged = false, m_has_riposted = false;
+	bool berserk = false, sitting = false, enraged = false;
 	int special[SpecialAbility::Max] = {};
 	int special_param[SpecialAbility::Max][SpecialAbility::MaxParameters] = {};
 	int accuracy_rating = 0, avoidance_rating = 0, mitigation_ac = 0, heroic_strikethrough = 0;
@@ -264,7 +248,7 @@ public:
 	uint32 MerchantType = 0;
 	// faction collaborators
 	bool ai_controlled = false, see_invis_undead = false, check_aggro = false;
-	bool sneaking = false, hidden = false, invisible_undead = false;
+	bool invisible_undead = false;
 	int primary_faction = 0;
 	bool IsAIControlled() const { return ai_controlled; }
 	int GetPrimaryFaction() const { return primary_faction; }
@@ -273,10 +257,9 @@ public:
 	bool CheckAggro(Mob *) { return check_aggro; }
 	FACTION_VALUE GetSpecialFactionCon(Mob *iOther);
 	uint32 GetClassLevelFactor();
-	bool IsIntelligenceCasterClass(uint8 class_id = 0) const;
-	bool IsWisdomCasterClass(uint8 class_id = 0) const;
+	bool IsIntelligenceCasterClass() const;
+	bool IsWisdomCasterClass() const;
 	static uint32 GetLevelCon(uint8 mylevel, uint8 iOtherLevel);
-	static bool IsWithinRewardLevelRange(int member_level, int reference_level);
 	// spell collaborators
 	int64 focus[HIGHEST_FOCUS + 1] = {}; // GetFocusEffect(type, spell)
 	int64 GetFocusEffect(focusType t, uint16, Mob * = nullptr, bool = false) { return focus[t]; }
@@ -309,6 +292,9 @@ public:
 	Mob *owner = nullptr; // GetOwner()
 	uint16 swarm_owner = 0; // NPC::GetSwarmOwner()
 	Mob *GetOwner() { return owner; }
+	uint16 GetOwnerID() const { return owner ? 1 : 0; }
+	uint8 gender = Gender::Male;
+	uint8 GetGender() const { return gender; }
 	uint16 GetSwarmOwner() { return swarm_owner; }
 	void TryPetCriticalHit(Mob *, DamageHitInfo &) { abort(); } // not ported: the harness never takes this branch
 	const char *GetCleanName() const { return ""; }
@@ -331,7 +317,6 @@ public:
 	int32 GetHeroicSTR() const { return heroic_str; }
 	int32 GetHeroicAGI() const { return heroic_agi; }
 	int32 GetHeroicDEX() const { return heroic_dex; }
-	int32 GetHeroicCHA() const { return heroic_cha; }
 	int32 GetHeroicStrikethrough() const { return heroic_strikethrough; }
 	int GetMitigationAC() { return mitigation_ac; }
 	int32 GetIntoxication() const { return intoxication; }
@@ -370,25 +355,7 @@ public:
 	NPC *CastToNPC() { return reinterpret_cast<NPC *>(this); }
 	const Client *CastToClient() const { return reinterpret_cast<const Client *>(this); }
 
-	// verbatim from zone/client.cpp Client::GetClassesBits and zone/mob.cpp Mob::GetClassesBits
-	uint32 GetClassesBits() const
-	{
-		if (IsClient()) {
-			if (RuleB(Custom, MulticlassingEnabled)) {
-				return pp_classes;
-			} else {
-				return GetPlayerClassBit(class_);
-			}
-		} else {
-			if (IsPlayerClass(GetClass())) {
-				return GetPlayerClassBit(GetClass());
-			} else {
-				return 0;
-			}
-		}
-	}
-	bool HasClass(uint8 player_class, uint32 bitmask = 0) const;
-	bool IsWarriorClass(uint8 class_id = Class::None) const;
+	bool IsWarriorClass() const;
 	bool CanThisClassDoubleAttack() const;
 	bool CanThisClassParry() const;
 	bool CanThisClassDodge() const;
@@ -414,7 +381,6 @@ public:
 	int GetMobFixedOffenseSkill();
 	int GetMobFixedWeaponSkill();
 	void ApplyDamageTable(DamageHitInfo &hit);
-	int GetBaseCriticalHitChance(EQ::skills::SkillType skill);
 	int GetCriticalChanceBonus(uint16 skill);
 	int16 GetCritDmgMod(uint16 skill, Mob *owner = nullptr);
 	int16 GetCrippBlowChance();
@@ -440,7 +406,7 @@ public:
 	int64 GetExtraSpellAmt(uint16 spell_id, int64 extra_spell_amt, int64 base_spell_dmg);
 	int32 GetActSpellCost(uint16 spell_id, int32 cost);
 	int32 GetActSpellDuration(uint16 spell_id, int32 duration);
-	int32 GetActSpellCasttime(uint16 spell_id, int32 casttime, bool skip_display_message = false);
+	int32 GetActSpellCasttime(uint16 spell_id, int32 casttime);
 	float GetActSpellRange(uint16 spell_id, float range);
 
 	// the shield AC path of ACSum needs the inventory; the harness feeds the item
@@ -467,13 +433,18 @@ class NPC : public Mob {};
 struct EntityList {
 	Mob *swarm_owner = nullptr;
 	template <class... A> void MessageCloseString(A...) {}
-	template <class... A> void FilteredMessageCloseString(A...) {}
+	int critical_type = 0;
+	template <class... A>
+	void FilteredMessageCloseString(Mob *, bool, int, uint32, int, int string_id, A...) {
+		critical_type = string_id;
+	}
 	Mob *GetMobID(uint16) { return swarm_owner; }
+	Mob *buff_caster = nullptr;
+	Mob *GetMob(uint16) { return buff_caster; }
 };
 extern EntityList entity_list;
 #include <cfloat>
 #define FCMP(a, b) (std::abs(a - b) < FLT_EPSILON) // common/misc_functions.h
-constexpr int STAGGERS = 0, FINISHING_BLOW = 0; // zone/string_ids.h (messages only)
 
 class Client : public Mob {
 public:
@@ -500,7 +471,6 @@ public:
 	uint32 GetDeity() const { return deity; }
 	uint32 GetFactionRace() const { return faction_race; }
 	FACTION_VALUE GetFactionLevel(uint32 char_id, uint32 npc_id, uint32 p_race, uint32 p_class, uint32 p_deity, int32 pFaction, Mob *tnpc);
-	FACTION_VALUE _GetFactionLevel(uint32 char_id, uint32 npc_id, uint32 p_race, uint32 p_class, uint32 p_deity, int32 pFaction, Mob *tnpc);
 	void UpdatePersonalFaction(int32 char_id, int32 npc_value, int32 faction_id, int32 *current_value, int32 temp, int32 this_faction_min, int32 this_faction_max);
 	int32 GetModCharacterFactionLevel(int32 faction_id);
 	// stats
@@ -521,13 +491,10 @@ public:
 	int32 GetMaxCHA() const;
 	int64 CalcMaxHP();
 	int64 CalcBaseHP();
-	int64 _CalcBaseHP(int class_id);
 	int64 CalcMaxMana();
 	int64 CalcBaseMana();
-	int64 _CalcBaseMana(uint8 class_id);
 	void CalcMaxEndurance();
 	int64 CalcBaseEndurance();
-	int64 _CalcBaseEndurance(int class_id);
 	int32 CalcAlcoholPhysicalEffect();
 	int32 CalcSTR();
 	int32 CalcSTA();

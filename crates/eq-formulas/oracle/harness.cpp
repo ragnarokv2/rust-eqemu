@@ -200,7 +200,6 @@ static void gen_mob(Mob &m, const char *p, int bonus_pct = 25)
 	S(pet_owner_bot, kind == 4 && !m.pet_owner_client && P(30));
 	S(level, P(80) ? R(1, 70) : R(1, 120));
 	S(class_, P(90) ? R(1, 16) : R(0, 40));
-	S(pp_classes, P(30) ? R(0, 65535) : (1 << (R(1, 16) - 1)));
 	S(race, P(20) ? 128 : R(1, 500));
 	S(bodytype, P(30) ? pick({3, 8, 12}) : R(0, 30));
 	for (int s : skill_pool)
@@ -222,12 +221,10 @@ static void gen_mob(Mob &m, const char *p, int bonus_pct = 25)
 	S(heroic_str, P(50) ? R(0, 600) : 0);
 	S(heroic_agi, P(50) ? R(0, 600) : 0);
 	S(heroic_dex, P(50) ? R(0, 600) : 0);
-	S(heroic_cha, P(50) ? R(0, 600) : 0);
 	S(intoxication, P(20) ? R(0, 200) : 0);
 	S(berserk, P(15));
 	S(sitting, P(10));
 	S(enraged, P(10));
-	S(m_has_riposted, P(30));
 	for (int a : {SpecialAbility::CounterAvoidDamage, SpecialAbility::ModifyAvoidDamage, SpecialAbility::StunImmunity,
 		 SpecialAbility::MagicImmunity, SpecialAbility::CastingFromRangeImmunity, SpecialAbility::CastingResistDifficulty}) {
 		if (P(15)) {
@@ -307,7 +304,7 @@ static Client A, O, OWN;
 
 static void combat()
 {
-	CASES((RB(Combat, UseMobStaticOffenseSkill), RB(Custom, MulticlassingEnabled), RB(Combat, UseEnhancedMobStaticWeaponSkill))) {
+	CASES((RB(Combat, UseMobStaticOffenseSkill), RB(Combat, UseEnhancedMobStaticWeaponSkill))) {
 		auto s = rnd_skill();
 		begin("compute_tohit");
 		WANT("skill", "is_npc", "is_client", "intoxication", "berserk", "level", "accuracy_rating");
@@ -318,7 +315,7 @@ static void combat()
 		kv("ret", A.compute_tohit(s));
 		end();
 	}
-	CASES((RB(Combat, UseMobStaticOffenseSkill), RB(Custom, MulticlassingEnabled), RI(Combat, PCAccuracyAvoidanceMod2Scale, 0, 300),
+	CASES((RB(Combat, UseMobStaticOffenseSkill), RI(Combat, PCAccuracyAvoidanceMod2Scale, 0, 300),
 		RF(Combat, ArcheryHitPenalty, 0.0f, 1.0f))) {
 		begin("GetTotalToHit");
 		WANT("skill", "is_npc", "is_client", "intoxication", "berserk", "level", "accuracy_rating", "b.HitChance", "b.Attack_Accuracy_Max_Percent", "b.Accuracy", "b.HitChanceEffect", "b.increase_archery");
@@ -352,22 +349,42 @@ static void combat()
 		kv("ret", A.CheckHitChance(&O, h));
 		end();
 	}
-	CASES((RB(Combat, UseLiveRiposteMechanics), RB(Custom, MulticlassingEnabled))) {
+	CASES((RB(Combat, UseLiveRiposteMechanics))) {
 		begin("AvoidDamage");
-		WANT("behind", "special", "special_param", "heroic_strikethrough", "b.RiposteChance", "enraged", "skill", "has_skill", "is_client", "is_npc", "m_has_riposted", "b.HeroicDEX", "b.HeroicAGI", "b.OffhandRiposteFail", "b.BlockBehind", "b.IncreaseBlockChance", "b.ParryChance", "b.DodgeChance", "class_", "pp_classes", "shield", "b.ShieldBlock", "two_hand_blunt", "b.TwoHandBluntBlock");
+		WANT("behind", "special", "special_param", "heroic_strikethrough", "b.RiposteChance", "enraged", "skill", "has_skill", "is_client", "is_npc", "b.HeroicDEX", "b.HeroicAGI", "b.OffhandRiposteFail", "b.BlockBehind", "b.IncreaseBlockChance", "b.ParryChance", "b.DodgeChance", "class_", "shield", "b.ShieldBlock", "two_hand_blunt", "b.TwoHandBluntBlock");
 		gen_mob(A, "a.");
 		gen_mob(O, "o.");
 		DamageHitInfo h;
 		gen_hit(h);
+		if (P(8)) { // the automatic riposte path
+			A.is_client = true;
+			A.enraged = false;
+			A.has_skill[EQ::skills::SkillRiposte] = true;
+			A.spellbonuses.RiposteChance = 10000;
+			O.behind = false;
+			O.enraged = false;
+			O.aabonuses.RiposteChance = O.itembonuses.RiposteChance = O.spellbonuses.RiposteChance = 0;
+			h.hand = EQ::invslot::slotPrimary;
+			pre = "";
+			kv("a.is_client", true);
+			kv("a.enraged", false);
+			kv("a.has_skill[" + std::to_string(EQ::skills::SkillRiposte) + "]", true);
+			kv("a.spellbonuses.RiposteChance", 10000);
+			kv("o.behind", false);
+			kv("o.enraged", false);
+			kv("o.aabonuses.RiposteChance", 0);
+			kv("o.itembonuses.RiposteChance", 0);
+			kv("o.spellbonuses.RiposteChance", 0);
+			kv("hit.hand", h.hand);
+		}
 		outputs();
 		kv("ret", A.AvoidDamage(&O, h));
 		kv("hit.damage_done", h.damage_done);
-		kv("o.m_has_riposted", O.m_has_riposted);
 		end();
 	}
-	CASES((RI(Combat, LevelToStopACTwinkControl, 0, 60), RB(Custom, MulticlassingEnabled))) {
+	CASES((RI(Combat, LevelToStopACTwinkControl, 0, 60))) {
 		begin("ACSum");
-		WANT("b.AC", "shield", "is_client", "is_bot", "has_shield_item", "shield_item.rec_level", "shield_item.ac", "level", "b.heroic_str_shield_ac", "class_", "pp_classes", "weight", "AGI", "race", "is_npc", "AC", "pet_ac_bonus", "skill", "b.CombatStability");
+		WANT("b.AC", "shield", "is_client", "is_bot", "has_shield_item", "shield_item.rec_level", "shield_item.ac", "level", "b.heroic_str_shield_ac", "class_", "weight", "AGI", "race", "is_npc", "AC", "pet_ac_bonus", "skill", "b.CombatStability");
 		bool skip = P(20);
 		pre = "";
 		kv("skip_caps", skip);
@@ -406,9 +423,9 @@ static void combat()
 		out_hit(h);
 		end();
 	}
-	CASES((RB(Custom, MulticlassingEnabled))) {
+	CASES(((void)0)) {
 		begin("ApplyDamageTable");
-		WANT("is_client", "is_bot", "class_", "pp_classes", "level");
+		WANT("is_client", "is_bot", "class_", "level");
 		gen_mob(A, "a.");
 		DamageHitInfo h;
 		gen_hit(h);
@@ -418,15 +435,16 @@ static void combat()
 		end();
 	}
 	CASESN(1000, (RI(Combat, ArcheryCritDifficulty, 100, 6000), RI(Combat, ThrowingCritDifficulty, 100, 6000),
-		RI(Combat, MeleeCritDifficulty, 100, 9000), RB(Custom, MulticlassingEnabled), RB(Combat, NPCCanCrit),
-		RF(Combat, SlayRateMultiplier, 0.0f, 3.0f), RF(Combat, SlayDamageMultiplier, 0.0f, 3.0f),
-		RF(Custom, DevastatingFrenzyDamageMultiplier, -0.5f, 2.0f), RB(Combat, FinishingBlowOnlyWhenFleeing),
+		RI(Combat, MeleeCritDifficulty, 100, 9000), RB(Combat, NPCCanCrit),
+		RF(Combat, SlayRateMultiplier, 0.0f, 3.0f), RF(Combat, SlayDamageMultiplier, 0.0f, 3.0f), RB(Combat, FinishingBlowOnlyWhenFleeing),
 		RI(Combat, StunDuration, 0, 5000))) {
 		begin("TryCriticalHit");
-		WANT("is_npc", "is_client", "bodytype", "b.SlayUndead", "skill", "b.CriticalHitChance", "class_", "pp_classes", "level", "DEX", "hp_ratio", "b.FinishingBlowLvl", "b.FinishingBlow", "currently_fleeing", "b.CritDmgMod", "b.CritDmgModNoStack", "behind", "assassinate_damage", "b.BerserkSPA", "b.CrippBlowChance", "berserk", "special");
+		WANT("is_npc", "is_client", "bodytype", "b.SlayUndead", "skill", "b.CriticalHitChance", "class_", "level", "DEX", "hp_ratio", "b.FinishingBlowLvl", "b.FinishingBlow", "currently_fleeing", "b.CritDmgMod", "b.CritDmgModNoStack", "behind", "assassinate_damage", "b.BerserkSPA", "b.CrippBlowChance", "berserk", "special");
 		gen_mob(A, "a.");
 		gen_mob(O, "o.");
 		A.is_pet = false; // TryPetCriticalHit is not ported
+		A.gender = R(0, 2);
+		kv("a.gender", A.gender);
 		DamageHitInfo h;
 		gen_hit(h);
 		if (P(30))
@@ -441,29 +459,27 @@ static void combat()
 		pre = "";
 		kv("hit.skill", (int)h.skill);
 		outputs();
-		kv("base_chance", A.GetBaseCriticalHitChance(h.skill));
+		entity_list.critical_type = 0;
 		A.TryCriticalHit(&O, h);
+		h.critical_type = entity_list.critical_type;
 		out_hit(h);
 		kv("o.stunned_ms", O.stunned_ms);
 		end();
 	}
-	CASES((RB(Custom, MulticlassingEnabled))) {
+	CASES(((void)0)) {
 		begin("Client::CheckDoubleAttack");
-		WANT("b.GiveDoubleAttack", "has_skill", "skill", "b.DoubleAttackChance", "class_", "pp_classes", "is_client", "two_hander", "level");
+		WANT("b.GiveDoubleAttack", "has_skill", "skill", "b.DoubleAttackChance", "class_", "is_client", "two_hander", "level");
 		gen_mob(A, "a.");
-		int ranks[] = {0, 602, 603, 604, 1533, 1534, 1535, 4758, 4759, 4760, 5580, 5581, 5582, 10685, 10686, 10687};
-		zone->sotk.rank = ranks[R(0, 15)];
 		pre = "";
-		kv("sotk_rank", zone->sotk.rank);
 		outputs();
 		kv("ret", A.Client::CheckDoubleAttack());
 		end();
 	}
-	CASES((RB(Custom, MulticlassingEnabled), RB(Combat, ClassicTripleAttack), RI(Combat, ClassicTripleAttackChanceWarrior, 0, 100),
+	CASES((RB(Combat, ClassicTripleAttack), RI(Combat, ClassicTripleAttackChanceWarrior, 0, 100),
 		RI(Combat, ClassicTripleAttackChanceRanger, 0, 100), RI(Combat, ClassicTripleAttackChanceMonk, 0, 100),
 		RI(Combat, ClassicTripleAttackChanceBerserker, 0, 100))) {
 		begin("Client::CheckTripleAttack");
-		WANT("is_client", "level", "class_", "pp_classes", "skill", "b.TripleAttackChance");
+		WANT("is_client", "level", "class_", "skill", "b.TripleAttackChance");
 		gen_mob(A, "a.");
 		if (RuleB(Combat, ClassicTripleAttack)) { // the C++ reads an uninitialized chance otherwise: only feed defined cases
 			pre = "a.";
@@ -471,9 +487,6 @@ static void combat()
 			S(is_client, true);
 			S(level, R(60, 120));
 			S(class_, pick({1, 4, 7, 16}));
-			S(pp_classes, GetPlayerClassBit(A.class_) | (P(50) ? R(0, 65535) : 0));
-			if (!RuleB(Custom, MulticlassingEnabled))
-				A.pp_classes = 0;
 		}
 		outputs();
 		kv("ret", A.Client::CheckTripleAttack());
@@ -528,19 +541,6 @@ static void combat()
 		gen_mob(A, "a.", 70);
 		outputs();
 		kv("ret", A.Client::CalcHaste());
-		end();
-	}
-	CASES((RI(Custom, ScaleAutoAttackHStrSoftCap, 0, 400), RF(Custom, ScaleAutoAttackHStrScaleFloor, 0.0f, 0.9f),
-		RF(Custom, ScaleAutoAttackHStrScaleFactor, 0.001f, 0.05f), RI(Custom, ScaleBowHDexSoftCap, 0, 400),
-		RF(Custom, ScaleBowHDexScaleFloor, 0.0f, 0.9f), RF(Custom, ScaleBowHDexScaleFactor, 0.001f, 0.05f),
-		RF(Custom, ScaleBowByHDexDivide, 0.5f, 10.0f))) {
-		begin("HeroicScale");
-		WANT();
-		float v = (float)R(0, 1500) + (P(30) ? R(0, 99) / 100.0f : 0.0f);
-		kv("v", v);
-		outputs();
-		kv("str", HeroicSTRScale(v));
-		kv("dex", HeroicDexScale(v));
 		end();
 	}
 }
@@ -650,9 +650,9 @@ static void spell_cases()
 		kv("degenerating", A.degenerating_effects);
 		end();
 	}
-	CASES((RB(Custom, MulticlassingEnabled))) {
+	CASES(((void)0)) {
 		begin("CalcSpellEffectValue");
-		WANT("hp_ratio", "max_hp", "current_hp", "class_", "pp_classes", "is_client", "base_effect_focus", "focus");
+		WANT("hp_ratio", "max_hp", "current_hp", "class_", "is_client", "base_effect_focus", "focus");
 		gen_mob(A, "a.");
 		gen_mob(O, "o.");
 		{
@@ -679,13 +679,16 @@ static void spell_cases()
 			pre = "";
 		}
 		bool caster = P(70);
+		bool buff_caster = P(40);
+		entity_list.buff_caster = buff_caster ? &O : nullptr;
+		kv("buff_caster", buff_caster);
 		kv("effect_id", e);
 		kv("caster_level", cl);
 		kv("instrument_mod", im);
 		kv("ticsremaining", tics);
 		kv("caster", caster);
 		outputs();
-		kv("ret", A.CalcSpellEffectValue(id, e, cl, im, caster ? &O : nullptr, tics));
+		kv("ret", A.CalcSpellEffectValue(id, e, cl, im, caster ? &O : nullptr, tics, buff_caster ? 1 : 0));
 		end();
 	}
 	CASES((RB(Spells, IllusionsAlwaysPersist))) {
@@ -706,7 +709,7 @@ static void spell_cases()
 			pre = "s.";
 			want_all = true;
 			SPDat_Spell_Struct &m = g_spell_table[id];
-			SA(effect_id, R(0, 11), SE_Illusion);
+			SA(effect_id, R(0, 11), SpellEffect::Illusion);
 			want_all = false;
 		}
 		int ovr = P(70) ? -1 : R(0, 100);
@@ -721,7 +724,7 @@ static void spell_cases()
 		RI(Spells, CharismaEffectiveness, 1, 20), RB(Spells, EnableResistSoftCap), RI(Spells, SpellResistSoftCap, 0, 400),
 		RI(Spells, CharmBreakCheckChance, 1, 100), RI(Spells, RootBreakCheckChance, 1, 100))) {
 		begin("ResistSpell");
-		WANT("special", "special_param", "in_combat_range", "is_client", "is_npc", "is_bot", "is_pet", "heroic_cha", "focus",
+		WANT("special", "special_param", "in_combat_range", "is_client", "is_npc", "is_bot", "is_pet", "focus",
 			"b.ResistFearChance", "b.Fearless", "b.ResistSpellChance", "unholy_aura", "FR", "CR", "MR", "DR", "PR", "Corrup",
 			"PhR", "level", "pet_owner_client", "pet_owner_bot", "CHA");
 		gen_mob(A, "a.");
@@ -765,11 +768,11 @@ static void spell_cases()
 			want_all = true;
 			SPDat_Spell_Struct &m = g_spell_table[id];
 			if (P(25))
-				SA(effect_id, R(0, 11), SE_Fear);
+				SA(effect_id, R(0, 11), SpellEffect::Fear);
 			if (P(15))
-				SA(effect_id, R(0, 11), pick({SE_Harmony, SE_Lull, SE_ChangeFrenzyRad, SE_CancelMagic}));
+				SA(effect_id, R(0, 11), pick({SpellEffect::Harmony, SpellEffect::Lull, SpellEffect::ChangeFrenzyRad, SpellEffect::CancelMagic}));
 			if (P(30)) {
-				SA(effect_id, 0, pick({SE_CurrentHP, SE_CurrentHPOnce}));
+				SA(effect_id, 0, pick({SpellEffect::CurrentHP, SpellEffect::CurrentHPOnce}));
 				SA(base_value, 0, R(-3000, -1));
 			}
 			want_all = false;
@@ -825,13 +828,13 @@ static void spell_cases()
 			want_all = true;
 			pre = "s2.";
 			SPDat_Spell_Struct &m = g_spell_table[id2];
-			SA(effect_id, R(0, 11), SE_ReduceManaCost);
+			SA(effect_id, R(0, 11), SpellEffect::ReduceManaCost);
 			want_all = false;
 		}
 		A.max_slots = P(50);
 		A.buffs[0].spellid = P(80) ? id2 : 0;
 		A.calc_focus = P(50) ? 100 : R(0, 99);
-		bool full = A.max_slots && A.buffs[0].spellid && IsEffectInSpell(id2, SE_ReduceManaCost) && A.calc_focus == 100;
+		bool full = A.max_slots && A.buffs[0].spellid && IsEffectInSpell(id2, SpellEffect::ReduceManaCost) && A.calc_focus == 100;
 		pre = "";
 		kv("full_focus_buff", full);
 		int cost = R(0, 3000);
@@ -861,9 +864,9 @@ static void spell_cases()
 		kv("ret", A.GetActSpellDuration(id, d));
 		end();
 	}
-	CASES((RB(Custom, MulticlassingEnabled))) {
+	CASES(((void)0)) {
 		begin("GetActSpellCasttime");
-		WANT("focus", "level", "class_", "pp_classes", "is_client");
+		WANT("focus", "level", "class_", "is_client");
 		gen_mob(A, "a.");
 		{
 			pre = "a.";
@@ -898,8 +901,7 @@ static void spell_cases()
 		kv("ret", A.GetActSpellRange(2, range));
 		end();
 	}
-	CASES((RB(Spells, FlatItemExtraSpellAmt), RB(Spells, ItemExtraSpellAmtCalcAsPercent),
-		RF(Custom, ItemExtraSpellAmtMaximumPercentage, 0.0f, 2.0f))) {
+	CASES((RB(Spells, FlatItemExtraSpellAmt), RB(Spells, ItemExtraSpellAmtCalcAsPercent))) {
 		begin("GetExtraSpellAmt");
 		pre = "";
 		int id = R(2, 5999);
@@ -915,7 +917,6 @@ static void spell_cases()
 }
 
 Database database;
-std::vector<CharacterDataEntry> CharacterDataRepository::rows;
 std::vector<AddExpCall> g_add_exp_calls;
 
 static const int con_pool[] = {2, 4, 6, 10, 13, 15, 18, 0xFF, 0, 20};
@@ -957,9 +958,9 @@ static void gen_exp_client(Client &c)
 
 static void exp_cases()
 {
-	CASES((RB(Character, UseOldRaceExpPenalties), RB(Character, UseOldClassExpPenalties), RB(Custom, MulticlassingEnabled))) {
+	CASES((RB(Character, UseOldRaceExpPenalties), RB(Character, UseOldClassExpPenalties))) {
 		begin("Client::GetEXPForLevel");
-		WANT("class_", "pp_classes", "is_client", "level", "XPRate", "per_aa", "exp", "base_race");
+		WANT("class_", "is_client", "level", "XPRate", "per_aa", "exp", "base_race");
 		gen_mob(A, "a.");
 		gen_exp_client(A);
 		int l = R(1, 130);
@@ -972,9 +973,9 @@ static void exp_cases()
 		RB(Character, UseXPConScaling), RI(Character, GreenModifier, 0, 100), RI(Character, LightBlueModifier, 0, 100),
 		RI(Character, BlueModifier, 0, 100), RI(Character, WhiteModifier, 50, 150), RI(Character, YellowModifier, 50, 200),
 		RI(Character, RedModifier, 50, 200), RB(Zone, LevelBasedEXPMods), RF(Character, FinalExpMultiplier, -0.5f, 3.0f),
-		RB(Character, EnableCharacterEXPMods), RB(Custom, MulticlassingEnabled))) {
+		RB(Character, EnableCharacterEXPMods))) {
 		begin("Client::CalcEXP");
-		WANT("class_", "pp_classes", "is_client", "level", "XPRate", "per_aa", "exp", "base_race");
+		WANT("class_", "is_client", "level", "XPRate", "per_aa", "exp", "base_race");
 		gen_mob(A, "a.");
 		gen_exp_client(A);
 		uint8 con = con_pool[R(0, 9)];
@@ -1022,10 +1023,9 @@ static void exp_cases()
 	}
 	CASES((RB(Character, UseXPConScaling), RB(Character, UseRaceClassExpBonuses), RF(Zone, HotZoneBonus, 0.0f, 1.0f),
 		RB(Zone, LevelBasedEXPMods), RF(Character, FinalExpMultiplier, -0.5f, 3.0f), RB(Character, EnableCharacterEXPMods),
-		RF(Character, AAExpMultiplier, 0.0f, 3.0f), RI(Character, GreenModifier, 0, 100), RI(Character, RedModifier, 50, 200),
-		RB(Custom, MulticlassingEnabled))) {
+		RF(Character, AAExpMultiplier, 0.0f, 3.0f), RI(Character, GreenModifier, 0, 100), RI(Character, RedModifier, 50, 200))) {
 		begin("Client::CalculateStandardAAExp");
-		WANT("class_", "pp_classes", "is_client", "level", "XPRate", "per_aa", "exp", "base_race");
+		WANT("class_", "is_client", "level", "XPRate", "per_aa", "exp", "base_race");
 		gen_mob(A, "a.");
 		gen_exp_client(A);
 		uint8 con = con_pool[R(0, 9)];
@@ -1042,10 +1042,9 @@ static void exp_cases()
 	CASES((RF(Character, ExpMultiplier, -0.5f, 3.0f), RB(Character, UseRaceClassExpBonuses), RF(Zone, HotZoneBonus, 0.0f, 1.0f),
 		RB(Character, UseXPConScaling), RI(Character, GreenModifier, 0, 100), RI(Character, WhiteModifier, 50, 150),
 		RI(Character, RedModifier, 50, 200), RB(Zone, LevelBasedEXPMods), RF(Character, FinalExpMultiplier, -0.5f, 3.0f),
-		RB(Character, EnableCharacterEXPMods), RI(Character, ExperiencePercentCapPerKill, -1, 30), RB(Custom, MulticlassingEnabled),
-		RB(Character, UseOldRaceExpPenalties), RB(Character, UseOldClassExpPenalties))) {
+		RB(Character, EnableCharacterEXPMods), RI(Character, ExperiencePercentCapPerKill, -1, 30), RB(Character, UseOldRaceExpPenalties), RB(Character, UseOldClassExpPenalties))) {
 		begin("Client::CalculateExp");
-		WANT("class_", "pp_classes", "is_client", "level", "XPRate", "per_aa", "exp", "base_race");
+		WANT("class_", "is_client", "level", "XPRate", "per_aa", "exp", "base_race");
 		gen_mob(A, "a.");
 		gen_exp_client(A);
 		uint8 con = con_pool[R(0, 9)];
@@ -1062,20 +1061,14 @@ static void exp_cases()
 		end();
 	}
 	CASES((RF(AA, ModernAAScalingStartPercent, 50.0f, 1000.0f), RI(AA, ModernAAScalingAAMinimum, 0, 200),
-		RI(AA, ModernAAScalingAALimit, 0, 2000), RB(Custom, UseAAEXPVeterancy))) {
+		RI(AA, ModernAAScalingAALimit, 0, 2000))) {
 		begin("ScaleAAXPBasedOnCurrentAATotal");
 		int earned = R(0, 2500);
 		uint64 add = R(0, 10000000);
 		kv("earned_aa", earned);
 		kv("add_aaxp", add);
-		CharacterDataRepository::rows.clear();
-		for (int k = R(0, 4); k > 0; --k) {
-			uint32 v = R(0, 4000);
-			CharacterDataRepository::rows.push_back({v});
-			kv("veteran_aa", v);
-		}
 		outputs();
-		kv("ret", ScaleAAXPBasedOnCurrentAATotal(earned, add, &A));
+		kv("ret", ScaleAAXPBasedOnCurrentAATotal(earned, add));
 		end();
 	}
 	CASES((RB(Character, UseOldConSystem))) {
@@ -1085,7 +1078,6 @@ static void exp_cases()
 		kv("other", b);
 		outputs();
 		kv("ret", Mob::GetLevelCon(a, b));
-		kv("in_range", Mob::IsWithinRewardLevelRange(b, a));
 		end();
 	}
 	static Client MEM[6];
@@ -1286,14 +1278,12 @@ static void faction_cases()
 		kv("ret", (int)A.GetSpecialFactionCon(other ? &O : nullptr));
 		end();
 	}
-	CASESN(800, (faction_rules(rr), RB(Custom, MulticlassingEnabled))) {
+	CASESN(800, (faction_rules(rr))) {
 		begin("Client::GetFactionLevel");
-		WANT("class_", "pp_classes", "is_client", "is_npc", "MerchantType");
+		WANT("class_", "is_client", "is_npc", "MerchantType");
 		gen_mob(A, "a.");
 		gen_mob(O, "o.");
 		pre = "";
-		A.sneaking = P(10);
-		A.hidden = P(10);
 		A.feigned = P(5);
 		A.invisible_undead = P(10);
 		A.invisible = P(5);
@@ -1312,8 +1302,7 @@ static void faction_cases()
 		A.ai_controlled = P(10);
 		A.primary_faction = R(-13, 5);
 		A.owner = nullptr;
-		for (auto [k, v] : std::initializer_list<std::pair<const char *, long long>>{{"a.sneaking", A.sneaking}, {"a.hidden", A.hidden},
-			 {"a.feigned", A.feigned}, {"a.invisible_undead", A.invisible_undead}, {"a.invisible", A.invisible},
+		for (auto [k, v] : std::initializer_list<std::pair<const char *, long long>>{{"a.feigned", A.feigned}, {"a.invisible_undead", A.invisible_undead}, {"a.invisible", A.invisible},
 			 {"a.char_id", A.char_id}, {"a.char_faction", A.char_faction}, {"a.faction_bonus", A.faction_bonus},
 			 {"a.item_faction_bonus", A.item_faction_bonus}, {"can_do_combat", zone->can_do_combat},
 			 {"o.see_invis_undead", O.see_invis_undead}, {"o.check_aggro", O.check_aggro}, {"o.ai_controlled", O.ai_controlled},
@@ -1470,9 +1459,9 @@ static void gen_stat_client(Client &c)
 
 static void stats_cases()
 {
-	CASES((RI(Character, StatCap, 0, 400), RB(Custom, MulticlassingEnabled), RB(Character, SoDClientUseSoDHPManaEnd))) {
+	CASES((RI(Character, StatCap, 0, 400), RB(Character, SoDClientUseSoDHPManaEnd))) {
 		begin("Client::stats");
-		WANT("class_", "pp_classes", "is_client", "level", "intoxication", "weight", "STA", "STR", "DEX", "AGI", "INT", "WIS");
+		WANT("class_", "is_client", "level", "intoxication", "weight", "STA", "STR", "DEX", "AGI", "INT", "WIS");
 		gen_mob(A, "a.");
 		gen_stat_client(A);
 		gen_base_data(A);
@@ -1508,6 +1497,7 @@ int main(int argc, char **argv)
 #define RULE_INT(cat, rule, v, n) fprintf(out, "%s:%s=%d\n", #cat, #rule, def.rule);
 #define RULE_REAL(cat, rule, v, n) fprintf(out, "%s:%s=%s\n", #cat, #rule, fbits(def.rule).c_str());
 #define RULE_BOOL(cat, rule, v, n) fprintf(out, "%s:%s=%d\n", #cat, #rule, (int)def.rule);
+#define RULE_STRING(cat, rule, v, n) fprintf(out, "%s:%s=%s\n", #cat, #rule, v);
 #include "common/ruletypes.h"
 	}
 	fclose(out);

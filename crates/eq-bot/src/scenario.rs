@@ -139,6 +139,14 @@ async fn run_one(name: &str, c: &mut Ctx) -> Result<String, BotError> {
             }) else {
                 return Ok("no ground spawn in this zone".into());
             };
+            // a client walks up to it: the zone refuses a pickup from afar
+            b.move_to(o.x, o.y, o.z);
+            let _ = b
+                .wait_until(
+                    |m| ((m.me.x - o.x).powi(2) + (m.me.y - o.y).powi(2)).sqrt() < 40.0,
+                    Duration::from_secs(30),
+                )
+                .await;
             let mut ev = b.events();
             b.click_object(o.drop_id);
             ev.wait_for(

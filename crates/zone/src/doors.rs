@@ -980,7 +980,17 @@ impl Server {
         let Ok(oid) = u16::try_from(drop_id) else {
             return;
         };
-        if !self.entity.objects.contains_key(&oid) {
+        let Some(o) = self.entity.objects.get(&oid) else {
+            return;
+        };
+        // upstream has no range test here; a client far away must not pick up or open things
+        // (Range:MaxDistanceToClickDoors is the nearest rule)
+        let range = self.rules.i("Range:MaxDistanceToClickDoors") as f32;
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (dx, dy) = (c.position[0] - o.data.x, c.position[1] - o.data.y);
+        if (dx * dx + dy * dy).sqrt() > range {
             return;
         }
         self.object_click(id, oid, d).await;
@@ -992,6 +1002,11 @@ impl Server {
             return;
         };
         if o.ground_spawn {
+            // already picked up and waiting to respawn: a second click gets nothing (upstream
+            // hands the item out again)
+            if o.respawn_timer.enabled() {
+                return;
+            }
             o.respawn_timer.start(0);
             log!(
                 Info,
@@ -1347,6 +1362,41 @@ mod tests {
         );
         crate::timer::set_for_test(31_000);
         s.door_object_process();
+    }
+
+    /// F-OBJ-1: a ground spawn gives one item per respawn, and only to a client in range.
+    #[tokio::test]
+    async fn a_ground_spawn_cannot_be_picked_up_twice_or_from_afar() {
+        let (mut s, id) = zone_server();
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 13;
+        d.Slots = 0xfff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        let item = std::sync::Arc::new(d);
+        let mut o = Object::blank(zeroed(), OBJECT_TEMPORARY);
+        o.ground_spawn = true;
+        o.data.x = 5000.0;
+        o.item = Some(ItemInstance::create_base(item, 0, &mut s.items.serials));
+        o.respawn_timer = Timer::new(30_000);
+        o.respawn_timer.disable();
+        let oid = s.add_object(o, false);
+        let mut click = u32::from(oid).to_le_bytes().to_vec();
+        click.extend(u32::from(id).to_le_bytes());
+        // far away: nothing
+        s.handle_click_object(id, &click).await;
+        assert!(s.entity.clients[&id].items.inv.cursor.is_empty());
+        // in range: one item; the same click again gives nothing
+        s.entity.objects.get_mut(&oid).unwrap().data.x = 5.0;
+        s.handle_click_object(id, &click).await;
+        s.handle_click_object(id, &click).await;
+        s.handle_click_object(id, &click).await;
+        assert_eq!(s.entity.clients[&id].items.inv.cursor.len(), 1);
+        // after the respawn it can be picked up again
+        crate::timer::set_for_test(31_000);
+        s.door_object_process();
+        s.handle_click_object(id, &click).await;
+        assert_eq!(s.entity.clients[&id].items.inv.cursor.len(), 2);
     }
 
     #[test]

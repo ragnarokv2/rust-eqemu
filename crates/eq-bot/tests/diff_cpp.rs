@@ -106,6 +106,9 @@ const VOLATILE_COLS: &[&str] = &[
     "character_id",
     "ls_id",
     "time_played",
+    // food and water tick with the time the scenario takes
+    "hunger_level",
+    "thirst_level",
     "lastlogin",
     "last_login",
     "creation_date",
@@ -584,31 +587,6 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
         .await;
         steps.push(("doors", r.err()));
 
-        // the ground spawn: pick it up (it goes to the cursor, everyone is told it is gone)
-        let r = async {
-            let obj = bot
-                // a ground spawn goes out with object type 0 and a bare model name ("IT63")
-                .with_model(|m| {
-                    m.objects
-                        .values()
-                        .find(|o| o.kind == 0 && o.name.starts_with("IT") && !o.name.contains('_'))
-                        .cloned()
-                })
-                .ok_or("no ground spawn seen")?;
-            let mut ev = bot.events();
-            bot.click_object(obj.drop_id);
-            ev.wait_for(
-                |e| matches!(e, Event::ObjectGone(id) if *id == obj.drop_id),
-                Duration::from_secs(3),
-            )
-            .await
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-        }
-        .await;
-        steps.push(("ground_spawn", r.err()));
-        tokio::time::sleep(Duration::from_millis(300)).await;
-
         // combat: the nearest NPCs of level <= 3, one after the other until one dies
         let r = async {
             let mut tried: Vec<u16> = vec![];
@@ -670,6 +648,44 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
         }
         .await;
         steps.push(("combat", r.err()));
+
+        // the ground spawn (last: the walk to it must not disturb the fight): pick it up (it goes to the cursor, everyone is told it is gone)
+        let r = async {
+            let obj = bot
+                // a ground spawn goes out with object type 0 and a bare model name ("IT63")
+                .with_model(|m| {
+                    m.objects
+                        .values()
+                        .find(|o| o.kind == 0 && o.name.starts_with("IT") && !o.name.contains('_'))
+                        .cloned()
+                })
+                .ok_or("no ground spawn seen")?;
+            // the Rust zone (unlike upstream) refuses a pickup from afar: walk up to it first
+            let (sx, sy, sz) = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));
+            bot.move_to(obj.x, obj.y, obj.z);
+            let near = |m: &eq_bot::Model| {
+                ((m.me.x - obj.x).powi(2) + (m.me.y - obj.y).powi(2)).sqrt() < 40.0
+            };
+            let _ = bot.wait_until(near, Duration::from_secs(30)).await;
+            let mut ev = bot.events();
+            bot.click_object(obj.drop_id);
+            let gone = ev
+                .wait_for(
+                    |e| matches!(e, Event::ObjectGone(id) if *id == obj.drop_id),
+                    Duration::from_secs(3),
+                )
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string());
+            // back where the next step expects the bot
+            let _ = bot
+                .move_to_and_wait(sx, sy, sz, Duration::from_secs(30))
+                .await;
+            gone
+        }
+        .await;
+        steps.push(("ground_spawn", r.err()));
+        tokio::time::sleep(Duration::from_millis(300)).await;
         tokio::time::sleep(Duration::from_secs(1)).await;
         bot.camp(Duration::from_millis(300))
             .await

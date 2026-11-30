@@ -382,17 +382,7 @@ impl Server {
                 }
             }
             pp.mem_spells = gems;
-            for b in pp.buffs.iter_mut() {
-                b.spellid = 0xFFFF_FFFE; // SPELLBOOK_UNKNOWN
-                b.bard_modifier = 10;
-                b.effect_type = 0;
-                b.player_id = 0;
-                b.level = 0;
-                b.unknown003 = 0;
-                b.duration = 0;
-                b.counters = 0;
-                b.num_hits = 0;
-            }
+            clear_buffs(&mut pp);
         }
         // no group: clear the group members in the PP
         for m in pp.groupMembers.iter_mut() {
@@ -784,6 +774,35 @@ impl Client {
         ct.action = 7; // groupActUpdate
         self.queue(OP_CancelTrade, pod::to_vec(&ct));
         self.queue(OP_PreLogoutReply, vec![]);
+    }
+}
+
+/// The `else` branch of the buff loop in Client::Handle_Connect_OP_ZoneEntry (no buffs loaded).
+fn clear_buffs(pp: &mut crate::structs::emu::PlayerProfile_Struct) {
+    for b in pp.buffs.iter_mut() {
+        b.spellid = 0xFFFF_FFFF; // SPELLBOOK_UNKNOWN (common/spdat.h)
+        b.bard_modifier = 10;
+        b.effect_type = 0;
+        b.player_id = 0;
+        b.level = 0;
+        b.unknown003 = 0;
+        b.duration = 0;
+        b.counters = 0;
+        b.num_hits = 0;
+    }
+}
+
+#[cfg(test)]
+mod empty_buff_tests {
+    #[test]
+    fn empty_buff_slot_is_spellbook_unknown() {
+        let mut pp: crate::structs::emu::PlayerProfile_Struct = crate::pod::zeroed();
+        super::clear_buffs(&mut pp);
+        assert!(
+            pp.buffs
+                .iter()
+                .all(|b| b.spellid == 0xFFFF_FFFF && b.bard_modifier == 10)
+        );
     }
 }
 

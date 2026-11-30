@@ -452,6 +452,8 @@ Differences: deflate output is miniz_oxide's, not zlib's (see eq-stream); all cl
 reliable (the C++ sends a few unreliable); filters (`SetServerFilter`) are not applied; float to
 int position conversions saturate where the C++ is UB.
 
+Zone point list order: `LoadStaticZonePoints` does `LinkedList::Insert` (head), so the list, `OP_SendZonepoints` and the closest-point searches run in reverse load order; matched in `static_zone_point_list`. Empty PP buff slots are `SPELLBOOK_UNKNOWN` (0xFFFFFFFF).
+
 Tests: unit tests pinned to the C++ (conversions, packet bodies, NewZone fill, zone points,
 weather, rules, content filter SQL text, Strings::*, EQTime, Timer); `itest.rs` fake world over
 TCP (boot/shutdown/incoming client/accept/zone-to-zone/reconnect/shutdown-all, no DB); with

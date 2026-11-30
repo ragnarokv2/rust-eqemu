@@ -282,11 +282,7 @@ impl Server {
             .filter(|p| p.is_virtual != 0)
             .cloned()
             .collect();
-        z.zone_point_list = points
-            .iter()
-            .filter(|p| p.is_virtual == 0)
-            .map(ZonePoint::from_row)
-            .collect();
+        z.zone_point_list = static_zone_point_list(&points);
         log!(Info, "Loaded [{}] zone_points", points.len());
         log!(
             Info,
@@ -517,5 +513,39 @@ impl Server {
     /// Zone::GetSafePoint
     pub fn safe_point(&self) -> [f32; 4] {
         self.zone.as_ref().map_or([0.0; 4], |z| z.safe_points)
+    }
+}
+
+/// zone_point_list->Insert(zp) pushes at the head of the LinkedList, so the C++ list (and every
+/// iteration over it: SendZonepoints, closest-point searches) runs in reverse load order.
+pub(crate) fn static_zone_point_list(points: &[ZonePointRow]) -> Vec<ZonePoint> {
+    points
+        .iter()
+        .filter(|p| p.is_virtual == 0)
+        .map(ZonePoint::from_row)
+        .rev()
+        .collect()
+}
+
+#[cfg(test)]
+mod zone_point_order_tests {
+    use super::*;
+
+    #[test]
+    fn zone_points_sent_in_descending_load_order() {
+        let rows: Vec<ZonePointRow> = [(1, 0), (2, 1), (3, 0), (4, 0)]
+            .iter()
+            .map(|&(n, v)| ZonePointRow {
+                number: n,
+                is_virtual: v,
+                client_version_mask: u32::MAX,
+                ..Default::default()
+            })
+            .collect();
+        let numbers: Vec<_> = static_zone_point_list(&rows)
+            .iter()
+            .map(|p| p.number)
+            .collect();
+        assert_eq!(numbers, [4, 3, 1]); // virtual #2 skipped, rest reversed
     }
 }

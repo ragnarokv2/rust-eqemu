@@ -130,7 +130,8 @@ impl Client {
     /// Mob::SetHP (the HP can go negative)
     pub fn set_hp(&mut self, hp: i64) {
         let max = self.vitals.max_hp;
-        self.set_combat_hp(if hp >= max { max } else { hp });
+        // the mob's current HP only: m_pp.cur_hp changes when the character is saved
+        self.combat.hp = Some(if hp >= max { max } else { hp });
     }
 
     /// Client::SetMana without the packets (the Mob part)
@@ -212,7 +213,7 @@ impl Client {
         let hp = Vanilla.calc_max_hp(&m, r, &data.base);
         self.vitals.max_hp = hp.max;
         if self.combat_hp() > hp.current {
-            self.set_combat_hp(hp.current);
+            self.combat.hp = Some(hp.current);
         }
         let mut m = m;
         m.current_mana = self.vitals.mana;

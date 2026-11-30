@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use eq_bot::diff::{self, Mask, Rows};
 use eq_bot::net::{Capture, Captured};
-use eq_bot::{Bot, CharSpec, Config};
+use eq_bot::{Bot, BotError, CharSpec, Config};
 use mysql_async::prelude::Queryable;
 use rust_world::config::Config as WorldConfig;
 use rust_world::db::Db as WorldDb;
@@ -188,6 +188,9 @@ fn masks() -> Vec<Mask> {
             false,
             "birthday and last login timestamps",
         ),
+        m("OP_ManaUpdate", 8, 2, false, "our spawn (entity) id"),
+        m("OP_EnduranceUpdate", 8, 2, false, "our spawn (entity) id"),
+        m("OP_HPUpdate", 0, 2, false, "our spawn (entity) id"),
         Mask {
             op: "OP_CharInventory",
             from: 0,
@@ -213,6 +216,31 @@ fn blank_item_serials(b: &mut [u8]) {
         }
     }
 }
+
+/// Database differences that are understood: (`table[0].column`, why). Anything else fails the test.
+const KNOWN_DB_DIFFS: &[(&str, &str)] = &[
+    (
+        "character_data[0].cur_hp",
+        "the fight's damage rolls decide the HP left (the zone-in HP matches: OP_HPUpdate)",
+    ),
+    (
+        "character_data[0].endurance",
+        "regen is per 6 second tic: the number of tics in a run is timing (the zone-in value matches: OP_EnduranceUpdate)",
+    ),
+    (
+        "character_data[0].mana",
+        "regen is per 6 second tic (a caster); timing",
+    ),
+    (
+        "character_data[0].exp",
+        "which NPC the bot killed (the level, hence the experience, differs); both gained some (asserted)",
+    ),
+    ("character_data[0].RestTimer", "when the fight ended relative to the save"),
+    ("character_data[0].x", "where the fight ended"),
+    ("character_data[0].y", "where the fight ended"),
+    ("character_data[0].z", "where the fight ended"),
+    ("character_data[0].heading", "where the fight ended"),
+];
 
 /// Opcodes compared as sets: the order the zone walks its spawns in is not defined.
 const UNORDERED: &[&str] = &["OP_ZoneEntry", "OP_WearChange", "OP_GroundSpawn"];
@@ -435,14 +463,18 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
             },
         ));
 
-        // combat: the nearest NPC of level <= 3
+        // combat: the nearest NPCs of level <= 3, one after the other until one dies
         let r = async {
-            let (id, nx, ny, nz) = bot
-                .with_model(|m| {
+            let mut tried: Vec<u16> = vec![];
+            let mut last = String::from("no NPC of level <= 3");
+            for _ in 0..4 {
+                let Some((id, nx, ny, nz)) = bot.with_model(|m| {
                     let me = m.me.clone();
                     m.spawns
                         .values()
-                        .filter(|s| s.info.is_npc && s.info.level <= 3)
+                        .filter(|s| {
+                            s.info.is_npc && s.info.level <= 3 && !tried.contains(&(s.info.id as u16))
+                        })
                         .min_by(|a, b| {
                             let d = |s: &eq_bot::model::Spawn| {
                                 (s.info.x - me.x).powi(2) + (s.info.y - me.y).powi(2)
@@ -450,19 +482,42 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
                             d(a).total_cmp(&d(b))
                         })
                         .map(|s| (s.info.id as u16, s.info.x, s.info.y, s.info.z))
-                })
-                .ok_or("no NPC of level <= 3")?;
-            bot.move_to_and_wait(nx + 2.0, ny, nz, Duration::from_secs(40))
-                .await
-                .map_err(|e| format!("walk to the NPC: {e}"))?;
-            bot.target_id(id);
-            tokio::time::sleep(Duration::from_millis(300)).await;
-            bot.auto_attack(true);
-            bot.wait_until(|m| !m.spawns.contains_key(&id), Duration::from_secs(60))
-                .await
-                .map_err(|e| format!("the NPC did not die: {e}"))?;
-            bot.auto_attack(false);
-            Ok::<(), String>(())
+                }) else {
+                    break;
+                };
+                tried.push(id);
+                if let Err(e) = bot
+                    .move_to_and_wait(nx + 2.0, ny, nz, Duration::from_secs(30))
+                    .await
+                {
+                    last = format!("walk to the NPC: {e}");
+                    continue;
+                }
+                bot.target_id(id);
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                bot.auto_attack(true);
+                // chase: NPCs wander and flee, so walk to where it is now every two seconds
+                let mut dead = Err(BotError::from("not started"));
+                for _ in 0..22 {
+                    dead = bot
+                        .wait_until(|m| !m.spawns.contains_key(&id), Duration::from_secs(2))
+                        .await;
+                    if dead.is_ok() {
+                        break;
+                    }
+                    if let Some((x, y, z)) = bot
+                        .with_model(|m| m.spawns.get(&id).map(|s| (s.info.x, s.info.y, s.info.z)))
+                    {
+                        bot.move_to(x + 1.5, y, z);
+                    }
+                }
+                bot.auto_attack(false);
+                match dead {
+                    Ok(()) => return Ok::<(), String>(()),
+                    Err(e) => last = format!("the NPC did not die: {e}"),
+                }
+            }
+            Err(last)
         }
         .await;
         steps.push(("combat", r.err()));
@@ -470,7 +525,7 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
         bot.camp(Duration::from_millis(300))
             .await
             .map_err(|e| format!("camp: {e}"))?;
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        tokio::time::sleep(Duration::from_millis(1500)).await;
         Ok::<(), String>(())
     }
     .await
@@ -732,11 +787,17 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
         "spawn_condition_values",
         "spawn_events",
         "respawn_times",
+        "base_data",
+        "npc_faction",
+        "faction_list",
+        "faction_list_mod",
     ] {
         tables.push(t.into());
     }
     for t in [
         "account",
+        "character_tribute",
+        "faction_values",
         "character_data",
         "character_bind",
         "character_skills",
@@ -952,10 +1013,21 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     let _ = std::fs::remove_dir_all(&ztmp);
 
     // ---- compare
-    let mut ta = diff::trace(&cpp_cap);
-    let mut tb = diff::trace(&rust_cap);
+    let full_a = diff::trace(&cpp_cap);
+    let full_b = diff::trace(&rust_cap);
+    let (mut ta, mut tb) = (full_a.clone(), full_b.clone());
     ta.retain(|e| !timing_only(e));
     tb.retain(|e| !timing_only(e));
+    if std::env::var("EQBOT_DEBUG_PACKETS").is_ok() {
+        for (side, t) in [("cpp", &ta), ("rust", &tb)] {
+            for e in t.iter().filter(|e| {
+                matches!(e.op.as_str(), "OP_EnduranceUpdate" | "OP_ManaChange" | "OP_ManaUpdate" | "OP_HPUpdate")
+            }) {
+                let hex: String = e.body.iter().map(|b| format!("{b:02x}")).collect();
+                eprintln!("PKT {side} {} {hex}", e.op);
+            }
+        }
+    }
     let spawns = diff::compare_spawns(&ta, &tb);
     // fight packets depend on the damage rolls: counted, not compared byte for byte
     let mut counts: std::collections::BTreeMap<String, [usize; 2]> = Default::default();
@@ -1020,6 +1092,33 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
         report.unexplained() + spawns.unexplained.len(),
         rows.len()
     );
+    // the vitals must agree: the profile, and the first HP / mana / endurance reports (what the zone
+    // sends at zone-in, before any damage roll)
+    let first = |t: &[diff::Entry], op: &str| {
+        t.iter()
+            .find(|e| e.link == "zone" && !e.sent && e.op == op)
+            .map(|e| diff::masked(op, &e.body, &masks()))
+    };
+    for op in [
+        "OP_PlayerProfile",
+        "OP_HPUpdate",
+        "OP_ManaUpdate",
+        "OP_EnduranceUpdate",
+        "OP_ManaChange",
+    ] {
+        assert_eq!(first(&full_a, op), first(&full_b, op), "{op}: C++ and Rust differ");
+    }
+    // both stacks killed something and gave experience for it
+    for (side, steps, rows) in [("C++", &cpp_steps, &cpp_rows), ("Rust", &rust_steps, &rust_rows)] {
+        assert!(steps.iter().all(|(_, e)| e.is_none()), "{side} steps: {steps:?}");
+        let exp = rows["character_data"][0]["exp"].trim_matches(|c| c == '\'').parse::<u64>().unwrap_or(0);
+        assert!(exp > 0, "{side}: the kill gave no experience");
+    }
+    let unexpected: Vec<_> = rows
+        .iter()
+        .filter(|r| !KNOWN_DB_DIFFS.iter().any(|(col, _)| r.starts_with(&format!("{col}:"))))
+        .collect();
+    assert!(unexpected.is_empty(), "database differences: {unexpected:?}");
     if cpp_err.is_none() {
         let _ = std::fs::remove_dir_all(&tmp);
     } else {

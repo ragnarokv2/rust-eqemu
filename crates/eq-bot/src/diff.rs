@@ -91,7 +91,8 @@ impl Report {
     }
 }
 
-fn masked(op: &str, body: &[u8], masks: &[Mask]) -> Vec<u8> {
+/// The body with the masked parts blanked.
+pub fn masked(op: &str, body: &[u8], masks: &[Mask]) -> Vec<u8> {
     let mut b = body.to_vec();
     for m in masks.iter().filter(|m| m.op == op) {
         if let Some(f) = m.custom {

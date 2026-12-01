@@ -1,0 +1,1201 @@
+//! The guild bank: upstream `Handle_OP_GuildBank` (client_packet.cpp), `GuildBankManager` (zone/guild_mgr.cpp),
+//! `Client::GuildBankAck` / `GuildBankDepositAck`. It only exists in the guild hall zone. The wire layouts are
+//! the emu ones (eq-rof2 translates the RoF2 action numbers); the window list (`OP_GuildBankItemList`) is RoF2.
+//!
+//! Kept C++: the bank is read once per guild and held in memory; deposits go to the deposit area (banker only),
+//! "promote" moves them to the main area; the deposit rules (no-drop, attuned, non-empty bags, temporary, a lore
+//! item the bank has); the lore check and the empty-hands rule on a withdraw; one `guild_bank` row per slot.
+//! Fixed vs C++ (listed in PORTING_STATUS.md): every action needs the guild rank permission the RoF2 window
+//! uses (the C++ `IsGuildBanker` is true for every RoF2 client through an operator precedence slip), a withdraw
+//! honours the item's own permission, slots and areas are bounds checked (the C++ `operator[]` on a map creates
+//! rows), a split must leave both halves positive, a merge persists the merged row, and the database is written
+//! before memory and the client change (a failed write refuses the action; an item leaves its source first).
+use std::collections::HashMap;
+
+use eq_db_repos::tables::guild_bank::GuildBank;
+use eq_rof2::ops::*;
+
+use crate::Server;
+use crate::guilds::*;
+use crate::inventory::{chat_color, check_lore_conflict, packet_type};
+use crate::inventory_profile::invslot;
+use crate::item_data::ItemDataExt;
+use crate::item_instance::ItemInstance;
+use crate::log;
+
+pub const GUILDHALL: u32 = 345;
+const DEPOSIT_SIZE: usize = 40;
+const MAIN_SIZE: usize = 200;
+const AREA_DEPOSIT: u8 = 0;
+const AREA_MAIN: u8 = 1;
+
+const ACT_PROMOTE: u32 = 3;
+const ACT_VIEW: u32 = 4;
+const ACT_DEPOSIT: u32 = 5;
+const ACT_PERMISSIONS: u32 = 6;
+const ACT_WITHDRAW: u32 = 7;
+const ACT_SPLIT: u32 = 8;
+const ACT_MERGE: u32 = 9;
+const ACT_UPDATE: u32 = 1;
+const ACT_ACK: u32 = 10;
+
+const PERM_BANKER_ONLY: u8 = 0;
+const PERM_SINGLE_MEMBER: u8 = 1;
+const PERM_PUBLIC_IF_USABLE: u8 = 2;
+const PERM_PUBLIC: u8 = 3;
+
+const GUILD_BANK_CANNOT_DEPOSIT: u32 = 6097;
+const GUILD_BANK_FULL: u32 = 6098;
+const GUILD_BANK_TRANSFERRED: u32 = 6100;
+const GUILD_BANK_EMPTY_HANDS: u32 = 6108;
+const DUP_LORE: u32 = 290;
+const LIGHT_GRAY: u32 = 7;
+
+/// One guild's bank: fixed slot vectors, a row with `item_id` 0 is a free slot.
+#[derive(Clone, Debug)]
+pub struct Bank {
+    pub deposit: Vec<GuildBank>,
+    pub main: Vec<GuildBank>,
+}
+
+impl Bank {
+    fn empty() -> Self {
+        Self {
+            deposit: vec![GuildBank::default(); DEPOSIT_SIZE],
+            main: vec![GuildBank::default(); MAIN_SIZE],
+        }
+    }
+
+    /// Loaded rows fill the slots of their area in database order (the C++ renumbers them the same way); rows
+    /// past the window's size stay in the database, unseen.
+    pub fn from_rows(rows: Vec<GuildBank>) -> Self {
+        let mut b = Self::empty();
+        let (mut d, mut m) = (0, 0);
+        for mut r in rows {
+            let (v, n) = if r.area == AREA_MAIN {
+                (&mut b.main, &mut m)
+            } else {
+                (&mut b.deposit, &mut d)
+            };
+            if *n < v.len() {
+                r.slot = *n as u32;
+                v[*n] = r;
+            }
+            *n += 1;
+        }
+        b
+    }
+
+    fn area(&self, a: u8) -> &Vec<GuildBank> {
+        if a == AREA_MAIN {
+            &self.main
+        } else {
+            &self.deposit
+        }
+    }
+
+    fn area_mut(&mut self, a: u8) -> &mut Vec<GuildBank> {
+        if a == AREA_MAIN {
+            &mut self.main
+        } else {
+            &mut self.deposit
+        }
+    }
+
+    pub fn next_free(&self, a: u8) -> Option<usize> {
+        self.area(a).iter().position(|r| r.item_id == 0)
+    }
+
+    pub fn has_item(&self, item_id: u32) -> bool {
+        self.deposit
+            .iter()
+            .chain(&self.main)
+            .any(|r| r.item_id == item_id)
+    }
+
+    /// The row of a slot that holds an item (bounds checked).
+    fn row(&self, a: u8, slot: usize) -> Option<&GuildBank> {
+        if a > AREA_MAIN {
+            return None;
+        }
+        self.area(a).get(slot).filter(|r| r.item_id != 0)
+    }
+}
+
+fn put_str(b: &mut [u8], off: usize, s: &[u8]) {
+    let n = s.len().min(63);
+    b[off..off + n].copy_from_slice(&s[..n]);
+}
+
+fn u32_at(d: &[u8], o: usize) -> Option<u32> {
+    d.get(o..o + 4)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+fn u16_at(d: &[u8], o: usize) -> Option<u16> {
+    d.get(o..o + 2).map(|b| u16::from_le_bytes([b[0], b[1]]))
+}
+
+/// Cereal-less strings of the list packet: bytes and a NUL.
+fn wstr(o: &mut Vec<u8>, s: &[u8]) {
+    o.extend_from_slice(s);
+    o.push(0);
+}
+
+impl Server {
+    fn bank_ack(&mut self, id: u16) {
+        if let Some(c) = self.cl(id) {
+            let mut p = Vec::with_capacity(8);
+            p.extend(ACT_ACK.to_le_bytes());
+            p.extend(0u32.to_le_bytes());
+            c.queue(OP_GuildBank, p);
+        }
+    }
+
+    fn bank_deposit_ack(&mut self, id: u16, fail: bool, action: u32) {
+        if let Some(c) = self.cl(id) {
+            let mut p = Vec::with_capacity(12);
+            p.extend(action.to_le_bytes());
+            p.extend(0u32.to_le_bytes());
+            p.extend(u32::from(fail).to_le_bytes());
+            c.queue(OP_GuildBank, p);
+        }
+    }
+
+    async fn bank_load(&mut self, gid: u32) {
+        if self.guilds.banks.contains_key(&gid) {
+            return;
+        }
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<GuildBank>()
+                .get_where(
+                    &mut c,
+                    &format!("`guild_id` = '{gid}' ORDER BY `area`, `slot`, `id`"),
+                )
+                .await
+        }
+        .await;
+        let rows = crate::db::ok(r, "GuildBankRepository::GetWhere");
+        let mut ids: Vec<u32> = rows.iter().map(|r| r.item_id).collect();
+        for r in &rows {
+            ids.extend([
+                r.augment_one_id,
+                r.augment_two_id,
+                r.augment_three_id,
+                r.augment_four_id,
+                r.augment_five_id,
+                r.augment_six_id,
+            ]);
+        }
+        ids.retain(|&i| i != 0);
+        self.load_items(ids).await;
+        self.guilds.banks.insert(gid, Bank::from_rows(rows));
+    }
+
+    /// The bank's instance of a row (`database.CreateItem` + the charges rule of `GetItem`): None when the item
+    /// is unknown. A stack is cut to `quantity`.
+    fn bank_instance(&mut self, r: &GuildBank, quantity: u32) -> Option<ItemInstance> {
+        let item = self.get_item(r.item_id)?;
+        let augs = [
+            r.augment_one_id,
+            r.augment_two_id,
+            r.augment_three_id,
+            r.augment_four_id,
+            r.augment_five_id,
+            r.augment_six_id,
+        ];
+        let aug_items: Vec<_> = augs.iter().map(|&a| self.get_item(a)).collect();
+        let have = r.quantity.max(0) as u32;
+        let charges = if item.Stackable != 0 {
+            quantity.min(have)
+        } else {
+            have
+        };
+        let serials = &mut self.items.serials;
+        let mut inst =
+            ItemInstance::create_base(item, charges.min(i16::MAX as u32) as i16, serials);
+        for (i, a) in aug_items.into_iter().enumerate() {
+            if let Some(a) = a {
+                inst.put_augment(i as u8, ItemInstance::create_base(a, 0, serials));
+            }
+        }
+        Some(inst)
+    }
+
+    /// GuildBankManager::SendGuildBank (RoF2: the bulk list).
+    pub async fn send_guild_bank(&mut self, id: u16) {
+        let Some((gid, race, class, in_guild)) = self
+            .cl(id)
+            .map(|c| (c.guild_id, c.race, c.class_ as u16, c.is_in_a_guild()))
+        else {
+            return;
+        };
+        if !in_guild {
+            return;
+        }
+        self.bank_load(gid).await;
+        let Some(bank) = self.guilds.banks.get(&gid).cloned() else {
+            return;
+        };
+        let mut o = Vec::new();
+        for r in bank.deposit.iter().chain(bank.main.iter()) {
+            let Some(item) = (r.item_id != 0).then(|| self.get_item(r.item_id)).flatten() else {
+                o.push(0);
+                continue;
+            };
+            o.push(1);
+            o.extend(u32::from(r.permissions).to_le_bytes());
+            wstr(&mut o, &eq_db_repos::latin1_encode(&r.who_for));
+            wstr(&mut o, &eq_db_repos::latin1_encode(&r.donator));
+            o.extend(item.ID.to_le_bytes());
+            o.extend(item.Icon.to_le_bytes());
+            if item.Stackable != 0 {
+                o.extend((r.quantity.max(0) as u32).to_le_bytes());
+                o.push(1);
+            } else {
+                o.extend(1u32.to_le_bytes());
+                o.push(0);
+            }
+            o.push(u8::from(item.is_equipable(race, class)));
+            wstr(&mut o, &eq_db_repos::latin1_encode(&item.name()));
+        }
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_GuildBankItemList, o);
+        }
+    }
+
+    /// GuildBankManager::SendGuildBankItemUpdate: to every client of the guild in this zone.
+    fn bank_item_update(&mut self, gid: u32, area: u8, slot: usize, display: bool, viewer: u16) {
+        let Some(r) = self
+            .guilds
+            .banks
+            .get(&gid)
+            .and_then(|b| b.area(area).get(slot).cloned())
+        else {
+            return;
+        };
+        let item = self.get_item(r.item_id);
+        let (race, class) = self
+            .cl(viewer)
+            .map_or((0, 0), |c| (c.race, c.class_ as u16));
+        let mut p = vec![0u8; 228];
+        p[0..4].copy_from_slice(&ACT_UPDATE.to_le_bytes());
+        p[8..10].copy_from_slice(&(r.slot as u16).to_le_bytes());
+        p[10..12].copy_from_slice(&u16::from(r.area).to_le_bytes());
+        p[12..16].copy_from_slice(&u32::from(display).to_le_bytes());
+        p[16..20].copy_from_slice(&r.item_id.to_le_bytes());
+        let mut quantity = r.quantity.max(0) as u32;
+        if let Some(i) = &item {
+            p[20..24].copy_from_slice(&i.Icon.to_le_bytes());
+            if i.MaxCharges != 0 {
+                quantity = 1;
+            }
+            p[32] = u8::from(i.Stackable != 0);
+            p[33] = u8::from(i.is_equipable(race, class));
+            put_str(&mut p, 34, &eq_db_repos::latin1_encode(&i.name()));
+        }
+        p[24..28].copy_from_slice(&quantity.to_le_bytes());
+        p[28..32].copy_from_slice(&u32::from(r.permissions).to_le_bytes());
+        put_str(&mut p, 98, &eq_db_repos::latin1_encode(&r.donator));
+        put_str(&mut p, 162, &eq_db_repos::latin1_encode(&r.who_for));
+        for c in self.entity.clients.values_mut() {
+            if c.guild_id == gid {
+                c.queue(OP_GuildBank, p.clone());
+            }
+        }
+    }
+
+    /// Leader or the member's banker flag (the real banker status).
+    async fn bank_is_banker(&mut self, id: u16) -> bool {
+        let Some((gid, cid)) = self.cl(id).map(|c| (c.guild_id, c.character_id)) else {
+            return false;
+        };
+        if self.guilds.get_guild(gid).is_some_and(|g| g.leader == cid) {
+            return true;
+        }
+        self.char_info(cid).await.is_some_and(|g| g.banker)
+    }
+
+    /// Client::Handle_OP_GuildBank (emu layout: the action first).
+    pub async fn handle_guild_bank(&mut self, id: u16, d: &[u8]) {
+        let in_hall = self
+            .zone
+            .as_ref()
+            .is_some_and(|z| z.zone_id as u32 == GUILDHALL);
+        // `GuildBanks` is only created in the guild hall
+        if !in_hall {
+            return self.bank_ack(id);
+        }
+        let Some(action) = u32_at(d, 0) else {
+            log!(
+                Error,
+                "Wrong size: OP_GuildBank, size=[{}], expected [4]",
+                d.len()
+            );
+            return self.bank_ack(id);
+        };
+        let Some((gid, rank, me, in_guild)) = self
+            .cl(id)
+            .map(|c| (c.guild_id, c.guildrank, c.name.clone(), c.is_in_a_guild()))
+        else {
+            return;
+        };
+        let say = |s: &mut Self, t: u32, m: &str| {
+            if let Some(c) = s.cl(id) {
+                c.message(t, m);
+            }
+        };
+        if !in_guild {
+            say(
+                self,
+                chat_color::RED,
+                "You must be in a Guild to use the Guild Bank.",
+            );
+            if action == ACT_DEPOSIT {
+                self.bank_deposit_ack(id, true, action);
+            } else {
+                self.bank_ack(id);
+            }
+            return;
+        }
+        self.bank_load(gid).await;
+        let perm = |s: &Self, a: u32| s.guilds.check_permission(gid, rank, a);
+        match action {
+            ACT_PROMOTE => {
+                let ok = perm(self, GUILD_ACTION_BANK_PROMOTE_ITEMS);
+                if !ok {
+                    say(
+                        self,
+                        chat_color::RED,
+                        "You do not have permission to promote.",
+                    );
+                } else if self.bank_full(gid, AREA_MAIN) {
+                    self.msg_str(id, chat_color::RED, GUILD_BANK_FULL);
+                } else if let Some(slot) = u32_at(d, 8) {
+                    match self.bank_promote(id, gid, slot as usize).await {
+                        Some(name) => {
+                            self.msg_str_args(id, LIGHT_GRAY, GUILD_BANK_TRANSFERRED, &name)
+                        }
+                        None => say(
+                            self,
+                            chat_color::RED,
+                            "Unexpected error while moving item into Guild Bank.",
+                        ),
+                    }
+                }
+                self.bank_ack(id);
+            }
+            ACT_VIEW => {
+                if !perm(self, GUILD_ACTION_BANK_VIEW_ITEMS) {
+                    return;
+                }
+                let (Some(slot), Some(area)) = (u16_at(d, 8), u16_at(d, 10)) else {
+                    return;
+                };
+                let row = self.guilds.banks.get(&gid).and_then(|b| {
+                    b.row(area as u8, slot as usize)
+                        .filter(|_| area <= 1)
+                        .cloned()
+                });
+                let Some(row) = row else { return };
+                if let Some(inst) = self.bank_instance(&row, 1) {
+                    self.send_item_packet(id, 0, &inst, packet_type::VIEW_LINK);
+                }
+            }
+            ACT_DEPOSIT => self.bank_deposit(id, gid, rank, &me).await,
+            ACT_PERMISSIONS => {
+                if perm(self, GUILD_ACTION_BANK_CHANGE_ITEM_PERMISSIONS)
+                    && let (Some(slot), Some(p)) = (u16_at(d, 8), u32_at(d, 16))
+                {
+                    let name = d
+                        .get(20..84)
+                        .map(|b| &b[..b.iter().position(|&x| x == 0).unwrap_or(b.len())])
+                        .unwrap_or(&[]);
+                    let who = if p == u32::from(PERM_SINGLE_MEMBER) {
+                        eq_db_repos::latin1_decode(name)
+                    } else {
+                        String::new()
+                    };
+                    self.bank_set_permissions(id, gid, slot as usize, p, who)
+                        .await;
+                }
+                self.bank_ack(id);
+            }
+            ACT_WITHDRAW => {
+                self.bank_withdraw(id, gid, rank, &me, d).await;
+                self.bank_ack(id);
+            }
+            ACT_SPLIT => {
+                if !perm(self, GUILD_ACTION_BANK_PROMOTE_ITEMS) {
+                } else if self.bank_full(gid, AREA_MAIN) {
+                    self.msg_str(id, chat_color::RED, GUILD_BANK_FULL);
+                } else if let (Some(slot), Some(q)) = (u16_at(d, 8), u32_at(d, 16)) {
+                    self.bank_split(id, gid, slot as usize, q).await;
+                }
+                self.bank_ack(id);
+            }
+            ACT_MERGE => {
+                if perm(self, GUILD_ACTION_BANK_PROMOTE_ITEMS)
+                    && let Some(slot) = u16_at(d, 8)
+                {
+                    self.bank_merge(id, gid, slot as usize).await;
+                }
+                self.bank_ack(id);
+            }
+            _ => {
+                say(self, chat_color::RED, "Unexpected GuildBank action.");
+                log!(
+                    Error,
+                    "Received unexpected guild bank action code [{action}] from [{}]",
+                    String::from_utf8_lossy(&me)
+                );
+            }
+        }
+    }
+
+    fn msg_str(&mut self, id: u16, t: u32, s: u32) {
+        if let Some(c) = self.cl(id) {
+            c.message_string(t, s);
+        }
+    }
+
+    fn msg_str_args(&mut self, id: u16, t: u32, s: u32, a: &str) {
+        if let Some(c) = self.cl(id) {
+            c.message_string_args(t, s, &[&eq_db_repos::latin1_encode(a)]);
+        }
+    }
+
+    fn bank_full(&self, gid: u32, area: u8) -> bool {
+        self.guilds
+            .banks
+            .get(&gid)
+            .is_none_or(|b| b.next_free(area).is_none())
+    }
+
+    /// GuildBankManager::Promote: the item name on success.
+    async fn bank_promote(&mut self, id: u16, gid: u32, slot: usize) -> Option<String> {
+        let bank = self.guilds.banks.get(&gid)?;
+        let from = bank.row(AREA_DEPOSIT, slot)?.clone();
+        let to = bank.next_free(AREA_MAIN)?;
+        let mut new = from.clone();
+        new.area = AREA_MAIN;
+        new.slot = to as u32;
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<GuildBank>().update_one(&mut c, &new).await
+        }
+        .await;
+        if let Err(e) = r {
+            log!(Error, "Guild bank promote write failed: {e}");
+            return None;
+        }
+        let name = self.get_item(new.item_id).map(|i| i.name());
+        self.bank_item_update(gid, AREA_DEPOSIT, slot, false, id);
+        let b = self.guilds.banks.get_mut(&gid)?;
+        b.deposit[slot] = GuildBank::default();
+        b.main[to] = new;
+        self.bank_item_update(gid, AREA_MAIN, to, true, id);
+        Some(name.unwrap_or_default())
+    }
+
+    /// The cursor item into the deposit area.
+    async fn bank_deposit(&mut self, id: u16, gid: u32, rank: u8, me: &[u8]) {
+        let nack = |s: &mut Self| s.bank_deposit_ack(id, true, ACT_DEPOSIT);
+        if !self
+            .guilds
+            .check_permission(gid, rank, GUILD_ACTION_BANK_DEPOSIT_ITEMS)
+        {
+            if let Some(c) = self.cl(id) {
+                c.message(chat_color::RED, "You do not have permission to deposit.");
+            }
+            return nack(self);
+        }
+        let Some(inst) = self
+            .cl(id)
+            .and_then(|c| c.items.inv.get(invslot::slotCursor).cloned())
+        else {
+            if let Some(c) = self.cl(id) {
+                c.message(chat_color::RED, "No Item on the cursor.");
+            }
+            return nack(self);
+        };
+        let resend = |s: &mut Self, inst: &ItemInstance| {
+            s.send_item_packet(id, invslot::slotCursor, inst, packet_type::LIMBO)
+        };
+        if self.bank_full(gid, AREA_DEPOSIT) {
+            self.msg_str(id, chat_color::RED, GUILD_BANK_FULL);
+            nack(self);
+            return resend(self, &inst);
+        }
+        let it = &inst.item;
+        let lore_dup = it.LoreFlag != 0
+            && self
+                .guilds
+                .banks
+                .get(&gid)
+                .is_some_and(|b| b.has_item(it.ID));
+        if it.NoDrop == 0
+            || inst.attuned
+            || inst.is_none_empty_container()
+            || it.NoRent == 0
+            || lore_dup
+        {
+            self.msg_str(id, chat_color::RED, GUILD_BANK_CANNOT_DEPOSIT);
+            nack(self);
+            return resend(self, &inst);
+        }
+        let quantity = if inst.charges > 0 || it.Stackable != 0 || it.MaxCharges > 0 {
+            i32::from(inst.charges)
+        } else {
+            1
+        };
+        let a = inst.augment_ids();
+        let Some(slot) = self
+            .guilds
+            .banks
+            .get(&gid)
+            .and_then(|b| b.next_free(AREA_DEPOSIT))
+        else {
+            return nack(self);
+        };
+        let mut row = GuildBank {
+            guild_id: gid,
+            area: AREA_DEPOSIT,
+            slot: slot as u32,
+            item_id: it.ID,
+            augment_one_id: a[0],
+            augment_two_id: a[1],
+            augment_three_id: a[2],
+            augment_four_id: a[3],
+            augment_five_id: a[4],
+            augment_six_id: a[5],
+            quantity,
+            donator: eq_db_repos::latin1_decode(me),
+            permissions: PERM_BANKER_ONLY,
+            ..GuildBank::default()
+        };
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<GuildBank>().insert_one(&mut c, row.clone()).await
+        }
+        .await;
+        match r {
+            Ok(e) if e.id != 0 => row.id = e.id,
+            other => {
+                log!(Error, "Guild bank insert failed: {:?}", other.err());
+                return nack(self);
+            }
+        }
+        if let Some(b) = self.guilds.banks.get_mut(&gid) {
+            b.deposit[slot] = row;
+        }
+        self.bank_deposit_ack(id, false, ACT_DEPOSIT);
+        self.delete_item_in_inventory(id, invslot::slotCursor, 0, false, true)
+            .await;
+        self.bank_item_update(gid, AREA_DEPOSIT, slot, true, id);
+    }
+
+    async fn bank_set_permissions(
+        &mut self,
+        id: u16,
+        gid: u32,
+        slot: usize,
+        perms: u32,
+        who: String,
+    ) {
+        if perms > u32::from(PERM_PUBLIC) {
+            return;
+        }
+        let Some(mut row) = self
+            .guilds
+            .banks
+            .get(&gid)
+            .and_then(|b| b.row(AREA_MAIN, slot).cloned())
+        else {
+            return;
+        };
+        row.permissions = perms as u8;
+        row.who_for = who;
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<GuildBank>().update_one(&mut c, &row).await
+        }
+        .await;
+        if let Err(e) = r {
+            log!(Error, "Guild bank permission write failed: {e}");
+            return;
+        }
+        if let Some(b) = self.guilds.banks.get_mut(&gid) {
+            b.main[slot] = row;
+        }
+        self.bank_item_update(gid, AREA_MAIN, slot, true, id);
+    }
+
+    /// The withdraw: the row leaves the bank (database first), then the item lands on the cursor.
+    async fn bank_withdraw(&mut self, id: u16, gid: u32, rank: u8, me: &[u8], d: &[u8]) {
+        let empty_hands = self
+            .cl(id)
+            .is_none_or(|c| c.items.inv.get(invslot::slotCursor).is_none());
+        if !empty_hands {
+            return self.msg_str(id, chat_color::RED, GUILD_BANK_EMPTY_HANDS);
+        }
+        let (Some(slot), Some(area), Some(want)) = (u16_at(d, 8), u16_at(d, 10), u32_at(d, 16))
+        else {
+            return;
+        };
+        let Some(row) = self.guilds.banks.get(&gid).and_then(|b| {
+            b.row(area as u8, slot as usize)
+                .filter(|_| area <= 1)
+                .cloned()
+        }) else {
+            return;
+        };
+        let Some(item) = self.get_item(row.item_id) else {
+            return;
+        };
+        if !self
+            .guilds
+            .check_permission(gid, rank, GUILD_ACTION_BANK_WITHDRAW_ITEMS)
+        {
+            if let Some(c) = self.cl(id) {
+                c.message(chat_color::RED, "You do not have permission to withdraw.");
+            }
+            return;
+        }
+        // the item's own permission (the C++ never enforces it)
+        let (race, class) = self.cl(id).map_or((0, 0), |c| (c.race, c.class_ as u16));
+        let allowed = match row.permissions {
+            PERM_PUBLIC => true,
+            PERM_PUBLIC_IF_USABLE => item.is_equipable(race, class),
+            PERM_SINGLE_MEMBER => row.who_for.as_bytes().eq_ignore_ascii_case(me),
+            _ => false,
+        } || self.bank_is_banker(id).await;
+        if !allowed {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat_color::RED,
+                    "You do not have permission to withdraw this item.",
+                );
+            }
+            return;
+        }
+        let have = row.quantity.max(1) as u32;
+        // a stack gives what was asked for, anything else the whole row
+        let take = if item.Stackable != 0 {
+            want.min(have)
+        } else {
+            have
+        };
+        if take == 0 {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat_color::RED,
+                    &format!("Unable to withdraw 0 quantity of {}", item.name()),
+                );
+            }
+            return;
+        }
+        let Some(inst) = self.bank_instance(&row, take) else {
+            return;
+        };
+        let lore = self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| check_lore_conflict(&c.items.inv, &inst.item));
+        if lore {
+            return self.msg_str(id, chat_color::RED, DUP_LORE);
+        }
+        let db = self.db.clone();
+        let mut left = row.clone();
+        let gone = take >= have;
+        let r = async {
+            let mut c = db.conn().await?;
+            if gone {
+                db.repo::<GuildBank>().delete_one(&mut c, row.id).await
+            } else {
+                left.quantity = (have - take) as i32;
+                db.repo::<GuildBank>().update_one(&mut c, &left).await
+            }
+        }
+        .await;
+        if r.is_err() {
+            log!(Error, "Guild bank withdraw write failed: {:?}", r.err());
+            return;
+        }
+        if gone {
+            self.bank_item_update(gid, row.area, row.slot as usize, false, id);
+        }
+        if let Some(b) = self.guilds.banks.get_mut(&gid) {
+            b.area_mut(row.area)[row.slot as usize] =
+                if gone { GuildBank::default() } else { left };
+        }
+        if !gone {
+            self.bank_item_update(gid, row.area, row.slot as usize, true, id);
+        }
+        self.push_item_on_cursor(id, inst, true).await;
+    }
+
+    /// GuildBankManager::SplitStack: a stack of the main area into a free slot; both halves stay positive.
+    async fn bank_split(&mut self, id: u16, gid: u32, slot: usize, quantity: u32) {
+        let Some(bank) = self.guilds.banks.get(&gid) else {
+            return;
+        };
+        let Some(src) = bank.row(AREA_MAIN, slot).cloned() else {
+            return;
+        };
+        let Some(to) = bank.next_free(AREA_MAIN) else {
+            return;
+        };
+        let stackable = self.get_item(src.item_id).is_some_and(|i| i.Stackable != 0);
+        let have = src.quantity.max(0) as u32;
+        if !stackable || quantity == 0 || quantity >= have {
+            return;
+        }
+        let mut old = src.clone();
+        old.quantity = (have - quantity) as i32;
+        let mut new = src.clone();
+        new.id = 0;
+        new.slot = to as u32;
+        new.quantity = quantity as i32;
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
+            db.repo::<GuildBank>().update_one(&mut tx, &old).await?;
+            let e = db
+                .repo::<GuildBank>()
+                .insert_one(&mut tx, new.clone())
+                .await?;
+            tx.commit().await?;
+            Ok::<_, mysql_async::Error>(e.id)
+        }
+        .await;
+        let Ok(nid) = r else {
+            log!(Error, "Guild bank split failed: {:?}", r.err());
+            return;
+        };
+        new.id = nid;
+        if let Some(b) = self.guilds.banks.get_mut(&gid) {
+            b.main[slot] = old;
+            b.main[to] = new;
+        }
+        self.bank_item_update(gid, AREA_MAIN, slot, true, id);
+        self.bank_item_update(gid, AREA_MAIN, to, true, id);
+    }
+
+    /// GuildBankManager::MergeStacks: the other stacks of the same item pour into this one, smallest first.
+    async fn bank_merge(&mut self, id: u16, gid: u32, slot: usize) {
+        let Some(bank) = self.guilds.banks.get(&gid) else {
+            return;
+        };
+        let Some(target) = bank.row(AREA_MAIN, slot).cloned() else {
+            return;
+        };
+        let Some(item) = self.get_item(target.item_id) else {
+            return;
+        };
+        let size = i64::from(item.StackSize);
+        let mut target_q = i64::from(target.quantity.max(0));
+        let mut others: Vec<usize> = (0..MAIN_SIZE)
+            .filter(|&i| i != slot && bank.main[i].item_id == target.item_id)
+            .collect();
+        if item.Stackable == 0 || others.is_empty() || target_q >= size {
+            return;
+        }
+        others.sort_by_key(|&i| bank.main[i].quantity);
+        let mut plan: Vec<(usize, GuildBank, bool)> = vec![];
+        for i in others {
+            let room = size - target_q;
+            if room <= 0 {
+                break;
+            }
+            let mut r = bank.main[i].clone();
+            let q = i64::from(r.quantity.max(0));
+            let take = room.min(q);
+            target_q += take;
+            r.quantity = (q - take) as i32;
+            plan.push((i, r, take == q));
+        }
+        let mut merged = target.clone();
+        merged.quantity = target_q as i32;
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
+            let repo = db.repo::<GuildBank>();
+            // the sources shrink first: a failure in between loses, it never duplicates
+            for (_, row, gone) in &plan {
+                if *gone {
+                    repo.delete_one(&mut tx, row.id).await?;
+                } else {
+                    repo.update_one(&mut tx, row).await?;
+                }
+            }
+            repo.update_one(&mut tx, &merged).await?;
+            tx.commit().await?;
+            Ok::<_, mysql_async::Error>(())
+        }
+        .await;
+        if r.is_err() {
+            log!(Error, "Guild bank merge failed: {:?}", r.err());
+            return;
+        }
+        let mut touched = vec![slot];
+        if let Some(b) = self.guilds.banks.get_mut(&gid) {
+            b.main[slot] = merged;
+            for (i, row, gone) in plan {
+                touched.push(i);
+                b.main[i] = if gone { GuildBank::default() } else { row };
+            }
+        }
+        for s in touched {
+            let shown = self
+                .guilds
+                .banks
+                .get(&gid)
+                .is_some_and(|b| b.main[s].item_id != 0);
+            self.bank_item_update(gid, AREA_MAIN, s, shown, id);
+        }
+    }
+}
+
+/// Banks cached per guild (GuildBankManager::banks).
+pub type Banks = HashMap<u32, Bank>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::Db;
+    use crate::item_data::DbItems;
+
+    const GID: u32 = 5;
+    const ORE: u32 = 9001;
+    const SWORD: u32 = 9002;
+
+    fn item(id: u32, stack: bool) -> eq_rof2::structs::emu::ItemData {
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        d.NoDrop = 1;
+        d.NoRent = 1;
+        if stack {
+            d.Stackable = 1;
+            d.StackSize = 100;
+        }
+        d
+    }
+
+    fn row(slot: u32, area: u8, item_id: u32, q: i32) -> GuildBank {
+        GuildBank {
+            id: 100 + slot + u32::from(area) * 1000,
+            guild_id: GID,
+            area,
+            slot,
+            item_id,
+            quantity: q,
+            ..GuildBank::default()
+        }
+    }
+
+    /// A guild hall zone, a leader in guild 5 and a bank with a stack of ore and a sword in the main area. The
+    /// database is dead: every write fails.
+    fn fixture(zone_id: u32, rank: u8) -> (Server, u16) {
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store,
+            &s.rules,
+            zone_id,
+            0,
+            0,
+            "guildhall",
+            0,
+            0,
+        ));
+        let mut src = DbItems::default();
+        src.insert(item(ORE, true));
+        src.insert(item(SWORD, false));
+        s.items.source = Box::new(src);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        c.guild_id = GID;
+        c.guildrank = rank;
+        c.character_id = 7;
+        c.name = b"Banker".to_vec();
+        let id = s.entity.add_client(c);
+        s.guilds.guilds.insert(
+            GID,
+            Guild {
+                id: GID,
+                ..Guild::default()
+            },
+        );
+        s.guilds.banks.insert(
+            GID,
+            Bank::from_rows(vec![
+                row(0, AREA_MAIN, ORE, 40),
+                row(1, AREA_MAIN, ORE, 30),
+                row(2, AREA_MAIN, SWORD, 1),
+                row(0, AREA_DEPOSIT, SWORD, 1),
+            ]),
+        );
+        (s, id)
+    }
+
+    fn pkt(action: u32, slot: u16, area: u16, q: u32) -> Vec<u8> {
+        let mut b = vec![0u8; 84];
+        b[0..4].copy_from_slice(&action.to_le_bytes());
+        b[8..10].copy_from_slice(&slot.to_le_bytes());
+        b[10..12].copy_from_slice(&area.to_le_bytes());
+        b[16..20].copy_from_slice(&q.to_le_bytes());
+        b
+    }
+
+    fn snapshot(s: &Server) -> Vec<(u8, u32, u32, i32)> {
+        let b = &s.guilds.banks[&GID];
+        b.deposit
+            .iter()
+            .chain(&b.main)
+            .filter(|r| r.item_id != 0)
+            .map(|r| (r.area, r.slot, r.item_id, r.quantity))
+            .collect()
+    }
+
+    fn acks(s: &mut Server, id: u16) -> usize {
+        let c = s.cl(id).unwrap();
+        let n = c.outbox.iter().filter(|(o, _)| *o == OP_GuildBank).count();
+        c.outbox.clear();
+        n
+    }
+
+    #[test]
+    fn rows_fill_their_area_in_order_and_free_slots_are_found() {
+        let b = Bank::from_rows(vec![
+            row(9, AREA_MAIN, ORE, 5),
+            row(3, AREA_MAIN, SWORD, 1),
+            row(7, AREA_DEPOSIT, ORE, 1),
+        ]);
+        assert_eq!(b.main[0].item_id, ORE);
+        assert_eq!(b.main[1].slot, 1);
+        assert_eq!(b.deposit[0].item_id, ORE);
+        assert_eq!(b.next_free(AREA_MAIN), Some(2));
+        assert!(b.has_item(SWORD) && !b.has_item(1));
+        assert!(b.row(AREA_MAIN, 500).is_none() && b.row(7, 0).is_none());
+        // more rows than the window: the rest is not shown, nothing panics
+        let many: Vec<_> = (0..300).map(|i| row(i, AREA_MAIN, ORE, 1)).collect();
+        assert_eq!(Bank::from_rows(many).next_free(AREA_MAIN), None);
+    }
+
+    #[tokio::test]
+    async fn outside_the_hall_only_an_ack_comes_back() {
+        let (mut s, id) = fixture(2, 1);
+        let before = snapshot(&s);
+        s.handle_guild_bank(id, &pkt(ACT_WITHDRAW, 0, 1, 5)).await;
+        assert_eq!(acks(&mut s, id), 1);
+        assert_eq!(snapshot(&s), before);
+    }
+
+    #[tokio::test]
+    async fn hostile_packets_change_nothing() {
+        let (mut s, id) = fixture(GUILDHALL, 1);
+        let before = snapshot(&s);
+        s.handle_guild_bank(id, &[1, 2]).await;
+        s.handle_guild_bank(id, &pkt(99, 0, 0, 0)).await;
+        for action in [
+            ACT_PROMOTE,
+            ACT_VIEW,
+            ACT_PERMISSIONS,
+            ACT_WITHDRAW,
+            ACT_SPLIT,
+            ACT_MERGE,
+        ] {
+            for (slot, area, q) in [
+                (0xFFFF, 0, 0),
+                (0xFFFF, 1, u32::MAX),
+                (0, 9, 1),
+                (1, 1, 0),
+                (0, 1, u32::MAX),
+                (2, 1, 1),
+            ] {
+                s.handle_guild_bank(id, &pkt(action, slot, area, q)).await;
+                // a truncated packet of the same action
+                s.handle_guild_bank(id, &pkt(action, slot, area, q)[..9])
+                    .await;
+            }
+        }
+        // the database is dead: no write succeeded, so no row may have moved or shrunk
+        assert_eq!(snapshot(&s), before);
+        let c = s.cl(id).unwrap();
+        assert!(
+            c.items.inv.get(invslot::slotCursor).is_none(),
+            "nothing was handed out"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_deposit_keeps_the_item_on_the_cursor() {
+        let (mut s, id) = fixture(GUILDHALL, 1);
+        let before = snapshot(&s);
+        let inst = ItemInstance::create_base(s.get_item(SWORD).unwrap(), 1, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.push_cursor(inst);
+        s.handle_guild_bank(id, &pkt(ACT_DEPOSIT, 0, 0, 0)).await;
+        assert!(
+            s.cl(id)
+                .unwrap()
+                .items
+                .inv
+                .get(invslot::slotCursor)
+                .is_some()
+        );
+        assert_eq!(snapshot(&s), before);
+        // a lore item the bank already has, a no-drop item and a temporary one are refused before any write
+        for f in [0, 1, 2] {
+            let mut d = item(SWORD, false);
+            match f {
+                0 => d.LoreFlag = 1,
+                1 => d.NoDrop = 0,
+                _ => d.NoRent = 0,
+            }
+            let mut src = DbItems::default();
+            src.insert(d);
+            s.items.source = Box::new(src);
+            s.handle_guild_bank(id, &pkt(ACT_DEPOSIT, 0, 0, 0)).await;
+            assert!(
+                s.cl(id)
+                    .unwrap()
+                    .items
+                    .inv
+                    .get(invslot::slotCursor)
+                    .is_some()
+            );
+        }
+        assert_eq!(snapshot(&s), before);
+    }
+
+    #[tokio::test]
+    async fn a_member_without_the_rank_permission_does_nothing() {
+        // rank 8 (recruit): no promote, no permission change, no withdraw
+        let (mut s, id) = fixture(GUILDHALL, 8);
+        let before = snapshot(&s);
+        for action in [
+            ACT_PROMOTE,
+            ACT_PERMISSIONS,
+            ACT_WITHDRAW,
+            ACT_SPLIT,
+            ACT_MERGE,
+        ] {
+            s.handle_guild_bank(id, &pkt(action, 0, 1, 1)).await;
+        }
+        assert_eq!(snapshot(&s), before);
+        assert_eq!(acks(&mut s, id), 5);
+    }
+
+    /// The real database (scratch table): deposit, promote, permissions, merge, split and withdraw keep the
+    /// number of items constant between the bank rows and the cursor.
+    #[tokio::test]
+    async fn the_bank_moves_items_without_making_or_losing_any() {
+        let Some(pool) = crate::itest::db_pool().await else {
+            return;
+        };
+        pool.disconnect().await.ok();
+        crate::itest::with_scratch_at(
+            crate::itest::Scratch("zz_"),
+            &[("guild_bank", "")],
+            |db| async move {
+                let (mut s, id) = fixture(GUILDHALL, 1);
+                s.db = db.clone();
+                s.guilds.banks.clear();
+                s.guilds.guilds.get_mut(&GID).unwrap().leader = 7;
+                let t = db.t("guild_bank");
+                for (slot, q) in [(0, 40), (1, 30)] {
+                    db.raw_ok(&format!(
+                        "INSERT INTO {t} (guild_id, area, slot, item_id, quantity, donator, permissions, who_for) VALUES ({GID}, 1, {slot}, {ORE}, {q}, 'x', 0, '')"
+                    ))
+                    .await
+                    .unwrap();
+                }
+                let total = |db: &Db, item: u32| {
+                    let (db, t) = (db.clone(), t.clone());
+                    async move {
+                        let r = db
+                            .raw(&format!(
+                                "SELECT COALESCE(SUM(quantity), 0), COUNT(*) FROM {t} WHERE item_id = {item}"
+                            ))
+                            .await;
+                        let n = |c: &Option<Vec<u8>>| -> i64 {
+                            String::from_utf8_lossy(c.as_ref().unwrap()).parse().unwrap()
+                        };
+                        (n(&r[0][0]), n(&r[0][1]))
+                    }
+                };
+                let cursor_q = |s: &mut Server| {
+                    s.cl(id)
+                        .unwrap()
+                        .items
+                        .inv
+                        .get(invslot::slotCursor)
+                        .map_or(0, |i| i64::from(i.charges))
+                };
+                // the bank is read from the table at the first action; a merge pours 30 into 40
+                s.handle_guild_bank(id, &pkt(ACT_MERGE, 0, 1, 0)).await;
+                assert_eq!(total(&db, ORE).await, (70, 1));
+                // a split needs a positive remainder on both sides
+                s.handle_guild_bank(id, &pkt(ACT_SPLIT, 0, 1, 70)).await;
+                s.handle_guild_bank(id, &pkt(ACT_SPLIT, 0, 1, 0)).await;
+                assert_eq!(total(&db, ORE).await, (70, 1));
+                s.handle_guild_bank(id, &pkt(ACT_SPLIT, 0, 1, 25)).await;
+                assert_eq!(total(&db, ORE).await, (70, 2));
+                // withdraw 10 of the stack of 45: 35 stay, 10 on the cursor; a full hand takes nothing more
+                s.handle_guild_bank(id, &pkt(ACT_WITHDRAW, 0, 1, 10)).await;
+                assert_eq!((total(&db, ORE).await.0, cursor_q(&mut s)), (60, 10));
+                s.handle_guild_bank(id, &pkt(ACT_WITHDRAW, 0, 1, 10)).await;
+                assert_eq!((total(&db, ORE).await.0, cursor_q(&mut s)), (60, 10));
+                // asking for more than the row holds takes the row, and a stack is never made from nothing
+                s.cl(id).unwrap().items.inv.cursor.clear();
+                s.handle_guild_bank(id, &pkt(ACT_WITHDRAW, 1, 1, 9999)).await;
+                assert_eq!((total(&db, ORE).await, cursor_q(&mut s)), ((35, 1), 25));
+                s.cl(id).unwrap().items.inv.cursor.clear();
+                // deposit a sword, promote it, give it to one member, withdraw it as the leader
+                let sword =
+                    ItemInstance::create_base(s.get_item(SWORD).unwrap(), 1, &mut s.items.serials);
+                s.cl(id).unwrap().items.inv.push_cursor(sword);
+                s.handle_guild_bank(id, &pkt(ACT_DEPOSIT, 0, 0, 0)).await;
+                assert!(s.cl(id).unwrap().items.inv.get(invslot::slotCursor).is_none());
+                assert_eq!(total(&db, SWORD).await, (1, 1));
+                s.handle_guild_bank(id, &pkt(ACT_PROMOTE, 0, 0, 0)).await;
+                let area: Vec<_> = db
+                    .raw(&format!("SELECT area, slot FROM {t} WHERE item_id = {SWORD}"))
+                    .await;
+                assert_eq!(area[0][0].as_deref(), Some(&b"1"[..]));
+                let slot = String::from_utf8_lossy(area[0][1].as_ref().unwrap()).parse::<u16>().unwrap();
+                let mut perm = pkt(ACT_PERMISSIONS, slot, 1, 0);
+                perm[16..20].copy_from_slice(&1u32.to_le_bytes());
+                perm[20..25].copy_from_slice(b"Alice");
+                s.handle_guild_bank(id, &perm).await;
+                let who = db.raw(&format!("SELECT permissions, who_for FROM {t} WHERE item_id = {SWORD}")).await;
+                assert_eq!(who[0][0].as_deref(), Some(&b"1"[..]));
+                assert_eq!(who[0][1].as_deref(), Some(&b"Alice"[..]));
+                // a permission value out of range changes nothing
+                perm[16..20].copy_from_slice(&77u32.to_le_bytes());
+                s.handle_guild_bank(id, &perm).await;
+                let who = db.raw(&format!("SELECT permissions FROM {t} WHERE item_id = {SWORD}")).await;
+                assert_eq!(who[0][0].as_deref(), Some(&b"1"[..]));
+                // the leader is a banker: the sword is his though it is reserved for Alice
+                s.handle_guild_bank(id, &pkt(ACT_WITHDRAW, slot, 1, 1)).await;
+                assert_eq!(total(&db, SWORD).await, (0, 0));
+                assert_eq!(cursor_q(&mut s), 1);
+            },
+        )
+        .await;
+    }
+}

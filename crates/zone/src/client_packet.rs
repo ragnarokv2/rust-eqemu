@@ -1355,6 +1355,13 @@ impl Server {
             // client_data_loaded: Save() writes from now on
             c.client_data_loaded = true;
         }
+        if self
+            .zone
+            .as_ref()
+            .is_some_and(|z| z.zone_id as u32 == crate::guild_bank::GUILDHALL)
+        {
+            self.send_guild_bank(id).await;
+        }
         // Handle_Connect_OP_ClientReady: RoF2 sees what is in the mailbox
         if self.rules.b("Parcel:EnableParcelMerchants") {
             self.send_parcel_status(id).await;

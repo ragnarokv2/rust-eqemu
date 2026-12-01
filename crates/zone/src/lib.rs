@@ -138,6 +138,7 @@ pub mod bazaar;
 mod data_bucket;
 pub mod disarm;
 pub mod feign;
+pub mod guild_bank;
 pub mod guild_ops;
 pub mod guild_tribute;
 pub mod items_small;

@@ -44,6 +44,7 @@ impl Server {
             OP_GuildStatus => self.handle_guild_status(id, d),
             OP_GuildManageBanker => self.handle_guild_manage_banker(id, d).await,
             OP_BankerChange => self.handle_banker_change(id, d),
+            OP_GuildBank => self.handle_guild_bank(id, d).await,
             OP_BookButton => self.handle_book_button(id, d).await,
             OP_FriendsWho => self.handle_friends_who(id, d),
             _ => return false,

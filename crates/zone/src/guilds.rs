@@ -575,6 +575,8 @@ pub struct GuildManager {
     pub guilds: BTreeMap<u32, Guild>,
     /// Pending invites: invitee char_id -> (guild_id, rank)
     pub pending_invites: HashMap<u32, (u32, u8)>,
+    /// The guild banks read so far (guild hall zone only)
+    pub banks: crate::guild_bank::Banks,
 }
 
 impl GuildManager {
@@ -1298,8 +1300,20 @@ impl crate::Server {
                 };
                 let gid = s.guild_id;
                 let old_gid = s.old_guild_id;
+                let mut hall_bank = None;
                 self.guilds.refresh_guild(&self.db, gid).await;
                 if let Some(id) = self.entity.by_char_id(s.char_id) {
+                    let was = self.cl(id).map_or(GUILD_NONE, |c| c.guild_id);
+                    if gid != was
+                        && gid != GUILD_NONE
+                        && gid != 0
+                        && self
+                            .zone
+                            .as_ref()
+                            .is_some_and(|z| z.zone_id as u32 == crate::guild_bank::GUILDHALL)
+                    {
+                        hall_bank = Some(id);
+                    }
                     let c_name = self.cl(id).map(|c| c.name.clone());
                     if let Some(name) = c_name {
                         let motd = if gid == GUILD_NONE || gid == 0 {
@@ -1332,6 +1346,9 @@ impl crate::Server {
                         }
                     }
                     self.send_appearance(id, APPEARANCE_GUILD_ID, gid, true);
+                }
+                if let Some(id) = hall_bank {
+                    self.send_guild_bank(id).await;
                 }
                 if gid != GUILD_NONE && gid != 0 {
                     self.send_guild_members_list_to_guild(gid).await;

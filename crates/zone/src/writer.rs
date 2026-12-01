@@ -39,6 +39,8 @@ pub struct DbWriter {
     sync: bool,
     shards: Arc<Mutex<Vec<Shard>>>,
     pending: Arc<Pending>,
+    /// time of each job (metrics; None = off)
+    latency: Option<Arc<eq_metrics::Histogram>>,
 }
 
 impl DbWriter {
@@ -48,7 +50,13 @@ impl DbWriter {
             sync: false,
             shards: Arc::default(),
             pending: Arc::default(),
+            latency: None,
         }
+    }
+
+    /// Time every job into `h`. Call before the first `submit` (the shard tasks copy it).
+    pub fn set_latency(&mut self, h: Arc<eq_metrics::Histogram>) {
+        self.latency = Some(h);
     }
 
     /// Jobs run inside `submit` (tests).
@@ -83,16 +91,21 @@ impl DbWriter {
         if shards.is_empty() {
             for _ in 0..SHARDS {
                 let (tx, mut rx) = mpsc::unbounded_channel::<(u32, Job)>();
-                let (db, pending) = (self.db.clone(), self.pending.clone());
+                let (db, pending, latency) =
+                    (self.db.clone(), self.pending.clone(), self.latency.clone());
                 tokio::spawn(async move {
                     while let Some((cid, job)) = rx.recv().await {
                         // a panicking job must not end the shard: its character's later jobs and
                         // every flush() would wait forever
                         let (job, db2) = (std::sync::Arc::new(job), db.clone());
+                        let t0 = latency.is_some().then(std::time::Instant::now);
                         if let Err(e) =
                             tokio::spawn(async move { run_with_retry(&db2, cid, &job).await }).await
                         {
                             crate::log!(Error, "write-behind job of character {cid} failed: {e}");
+                        }
+                        if let (Some(t0), Some(h)) = (t0, &latency) {
+                            h.observe(t0.elapsed());
                         }
                         {
                             let mut c = pending.counts.lock().unwrap_or_else(|e| e.into_inner());
@@ -250,6 +263,18 @@ pub async fn save_currency(w: &DbWriter, cid: u32, pp: &crate::structs::emu::Pla
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
+
+    #[tokio::test]
+    async fn each_job_is_timed_when_a_latency_histogram_is_set() {
+        let h = Arc::new(eq_metrics::Histogram::default());
+        let mut w = DbWriter::new(Db::none());
+        w.set_latency(h.clone());
+        for _ in 0..3 {
+            w.submit(9, |_| async {}).await;
+        }
+        w.flush(9).await;
+        assert_eq!(h.count(), 3);
+    }
 
     #[tokio::test]
     async fn jobs_of_one_character_run_in_order_and_flush_waits() {

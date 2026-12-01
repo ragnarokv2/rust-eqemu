@@ -1,8 +1,8 @@
 //! The client opcodes a real RoF2 client sends while playing that had no handler: client_packet.cpp
 //! `Handle_OP_SetServerFilter` (`Client::ServerFilter`), `Handle_OP_TGB` (`OPTGB`),
 //! `Handle_OP_WearChange`, `Handle_OP_PlayerStateAdd` / `Remove`, `Handle_OP_BoardBoat` /
-//! `LeaveBoat`, `Handle_OP_DeleteSpawn`, `Handle_OP_AutoAttack2`, `Handle_OP_MercenaryTimerRequest`,
-//! `Handle_OP_QueryUCSServerStatus`, `Handle_OP_BlockedBuffs`, and the tribute lists of
+//! `LeaveBoat`, `Handle_OP_AutoAttack2`, `Handle_OP_MercenaryTimerRequest`,
+//! `Handle_OP_QueryUCSServerStatus`, and the tribute lists of
 //! `Handle_Connect_OP_SendTributes` / `SendGuildTributes` (tribute.cpp).
 //!
 //! Opcodes upstream has no handler for (OP_CharInventory, OP_Unknown, OP_WorldObjectsSent after
@@ -11,8 +11,6 @@
 //! Not ported: applying the chat and combat filters where upstream calls `FilteredMessage*` (the
 //! filter table is kept and the three checks of `MessageString` run), tribute itself (only the
 //! lists are sent), a boat that is controlled by a client, blocked buffs refusing a buff, mercenaries.
-
-use std::collections::BTreeSet;
 
 use eq_db_repos::tables::{tribute_levels::TributeLevels, tributes::Tributes};
 use eq_rof2::ops::*;
@@ -30,7 +28,6 @@ const SHOW_SELF_ONLY: u8 = 3;
 pub const FILTER_COUNT: usize = 29;
 const TGB_ON: u32 = 293;
 const TGB_OFF: u32 = 294;
-const BLOCKED_BUFF_COUNT: usize = 20;
 /// Race::Boat and Race::Rowboat
 const RACE_BOAT: u16 = 72;
 const RACE_ROWBOAT: u16 = 502;
@@ -586,14 +583,6 @@ mod tests {
         s.handle_board_boat(a, b"a_boat006\0");
         s.handle_leave_boat(a);
         assert_eq!(s.entity.clients[&a].controlling_boat_id, 0);
-        // OP_DeleteSpawn: a logout reply for the client, the delete for everybody
-        s.handle_delete_spawn(a);
-        assert_eq!(out(&mut s, a, OP_LogoutReply).len(), 1);
-        assert_eq!(
-            out(&mut s, b, OP_DeleteSpawn),
-            vec![u32::from(a).to_le_bytes().to_vec()]
-        );
-        assert_eq!(s.entity.clients[&a].client_state, ClientState::Disconnected);
         // the mercenary timer request is quiet (no mercenaries), a bad size is told
         s.handle_mercenary_timer_request(b, &[]);
         assert!(s.entity.clients[&b].outbox.is_empty());

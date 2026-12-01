@@ -100,8 +100,6 @@ pub struct Client {
     pub player_state: u32,
     /// controlling_boat_id
     pub controlling_boat_id: u16,
-    /// PlayerBlockedBuffs and PetBlockedBuffs
-    pub blocked_buffs: [std::collections::BTreeSet<u32>; 2],
     /// the expedition invitation waiting for an answer (dz.rs)
     pub pending_dz_invite: Option<crate::dz::PendingDzInvite>,
     pub guildrank: u8,
@@ -266,7 +264,6 @@ impl Client {
             tgb: false,
             player_state: 0,
             controlling_boat_id: 0,
-            blocked_buffs: Default::default(),
             pending_dz_invite: None,
             guildrank: 0,
             guild_tribute_opt_in: false,

@@ -104,6 +104,11 @@ impl Db {
         format!("{}{table}", self.prefix)
     }
 
+    /// no pool at all (a unit test's database)
+    pub fn is_none(&self) -> bool {
+        self.pool.is_none()
+    }
+
     pub fn repo<T: Entity>(&self) -> Repo<T> {
         Repo::with_table(self.t(T::TABLE))
     }

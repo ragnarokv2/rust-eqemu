@@ -313,6 +313,8 @@ pub struct Server {
     pub barter_nonce: u32,
     /// what the buyer zone decided about each transaction it was asked or asked about
     pub barter_outcomes: std::collections::HashMap<barter::TxnKey, (barter::Outcome, i64)>,
+    /// coin and items owed to a character that could not be parcelled yet: (character, item, quantity, note, retry at)
+    pub barter_owed: Vec<(u32, u32, u32, String, i64)>,
     pub groups: groups::GroupManager,
     pub raids: raids::RaidManager,
     /// the dynamic zones this zone knows (dz.rs)
@@ -403,6 +405,7 @@ impl Server {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(1, |d| (d.as_nanos() as u32) | 1),
             barter_outcomes: Default::default(),
+            barter_owed: vec![],
             groups: groups::GroupManager::default(),
             raids: raids::RaidManager::default(),
             dzs: Default::default(),

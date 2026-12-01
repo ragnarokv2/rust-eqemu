@@ -140,6 +140,12 @@ pub struct BuyerState {
     pub barter_time: i64,
 }
 
+/// What `barter_take` took: the slot, the instance before and how many of it were taken.
+pub type Removed = Vec<(i16, ItemInstance, u32)>;
+
+/// The barterable slots of an inventory as they were (`barter_snapshot`).
+type Snap = Vec<(i16, Option<ItemInstance>)>;
+
 /// Items a seller's zone holds while the buyer's zone decides.
 #[derive(Clone, Debug)]
 pub struct Escrow {
@@ -148,7 +154,7 @@ pub struct Escrow {
     pub seller_name: Vec<u8>,
     pub item_id: u32,
     pub quantity: u32,
-    pub removed: Vec<(i16, ItemInstance)>,
+    pub removed: Removed,
     pub created: i64,
     /// the zone's boot nonce and the transaction number: with the zone and instance the transaction's identity
     pub nonce: u32,
@@ -191,6 +197,18 @@ fn nonce_of(d: &[u8]) -> u32 {
 /// the identity of a transaction: the seller's zone and instance, the zone's boot nonce, the number
 fn txn_key(d: &[u8]) -> TxnKey {
     (le(d, 8), le(d, 4), nonce_of(d), le(d, 100))
+}
+
+/// the record of a transaction in `data_buckets`
+fn store_key(d: &[u8]) -> String {
+    let (zone, instance, nonce, txn) = txn_key(d);
+    format!("barter:{zone}:{instance}:{nonce:08x}:{txn}")
+}
+
+// what a unit test's zones share in place of the database
+#[cfg(test)]
+thread_local! {
+    static TEST_STORE: std::cell::RefCell<HashMap<String, String>> = Default::default();
 }
 
 fn cstr(d: &[u8]) -> Vec<u8> {
@@ -268,6 +286,8 @@ pub enum Refused {
     NoRoomBuyer,
     NoRoomSeller,
     NeedsVisit,
+    /// the record says an earlier run of this request committed it (at this price)
+    AlreadyDone(u32),
 }
 
 impl Refused {
@@ -281,6 +301,87 @@ impl Refused {
 }
 
 impl Server {
+    // ---- who decides a transaction ----
+
+    /// One record per transaction, written with insert-if-absent into `data_buckets` (its unique key), so
+    /// that whoever gets there first decides for every zone and across restarts: the buyer's zone commits a
+    /// sale only after claiming `commit:<price>`, the seller's zone gives the items back only after claiming
+    /// `cancelled`. Returns the record and whether this call wrote it; None when the store cannot be
+    /// reached (the in-memory outcomes and the timed give-up are then all there is).
+    async fn barter_decide(&self, key: &str, want: &str) -> Option<(String, bool)> {
+        #[cfg(test)]
+        if self.db.is_none() {
+            return TEST_STORE.with(|m| {
+                let mut m = m.borrow_mut();
+                if let Some(v) = m.get(key) {
+                    return Some((v.clone(), false));
+                }
+                m.insert(key.to_string(), want.to_string());
+                Some((want.to_string(), true))
+            });
+        }
+        use mysql_async::prelude::Queryable;
+        let t = self.db.t("data_buckets");
+        let expires = now() + 7 * 86400;
+        let r: crate::db::R<(String, bool)> = async {
+            let mut c = self.db.conn().await?;
+            c.query_drop(format!(
+                "INSERT IGNORE INTO {t} (`key`, value, expires, account_id, character_id, npc_id, bot_id, zone_id, instance_id) \
+                 VALUES ('{key}', '{want}', {expires}, 0, 0, 0, 0, 0, 0)"
+            ))
+            .await?;
+            let wrote = c.affected_rows() > 0;
+            let v: Option<String> = c
+                .query_first(format!(
+                    "SELECT value FROM {t} WHERE `key` = '{key}' AND account_id = 0 AND character_id = 0 \
+                     AND npc_id = 0 AND bot_id = 0 AND zone_id = 0 AND instance_id = 0"
+                ))
+                .await?;
+            Ok((v.unwrap_or_default(), wrote))
+        }
+        .await;
+        match r {
+            Ok((v, w)) if !v.is_empty() => Some((v, w)),
+            Ok(_) => None,
+            Err(e) => {
+                crate::log!(Error, "barter: the decision record is out of reach: {e}");
+                None
+            }
+        }
+    }
+
+    /// Replaces the record (a commit that could not be completed).
+    async fn barter_record(&self, key: &str, value: &str) {
+        #[cfg(test)]
+        if self.db.is_none() {
+            TEST_STORE.with(|m| m.borrow_mut().insert(key.to_string(), value.to_string()));
+            return;
+        }
+        use mysql_async::prelude::Queryable;
+        let t = self.db.t("data_buckets");
+        let r: crate::db::R<()> = async {
+            let mut c = self.db.conn().await?;
+            c.query_drop(format!(
+                "UPDATE {t} SET value = '{value}' WHERE `key` = '{key}' AND account_id = 0 AND character_id = 0 \
+                 AND npc_id = 0 AND bot_id = 0 AND zone_id = 0 AND instance_id = 0"
+            ))
+            .await
+        }
+        .await;
+        ok(r, "barter decision record");
+    }
+
+    /// The outcome a record stands for.
+    fn barter_outcome_of(record: &str) -> Outcome {
+        if let Some(c) = record.strip_prefix("commit:") {
+            Outcome::Done(c.parse().unwrap_or(0))
+        } else if let Some(r) = record.strip_prefix("failed:") {
+            Outcome::Failed(r.parse().unwrap_or(SUB_FAILURE))
+        } else {
+            Outcome::Cancelled
+        }
+    }
+
     // ---- the inventory of a barter ----
 
     /// what `id` carries of `item_id` that can be bartered: loose in the general slots and their bags, not
@@ -345,7 +446,7 @@ impl Server {
         id: u16,
         item_id: u32,
         quantity: u32,
-    ) -> Option<Vec<(i16, ItemInstance)>> {
+    ) -> Option<Removed> {
         if self.barter_count(id, item_id) < u64::from(quantity) {
             return None;
         }
@@ -374,17 +475,79 @@ impl Server {
                 true,
             )
             .await;
-            removed.push((slot, before));
+            removed.push((slot, before, take));
             left -= take;
         }
         Some(removed)
     }
 
-    /// Puts what `barter_take` took back where it was.
-    async fn barter_restore(&mut self, id: u16, removed: Vec<(i16, ItemInstance)>) {
-        for (slot, inst) in removed {
-            // the slot may hold what is left of a stack: it is replaced by the whole
-            self.put_item_in_inventory(id, slot, inst, true).await;
+    /// Puts what `barter_take` took back without overwriting what the player has put there since: into its
+    /// own slot when that is empty, else onto a stack, else into a free slot. What finds no place is returned
+    /// (item, quantity) to be owed some other way.
+    async fn barter_restore(&mut self, id: u16, removed: Removed) -> Vec<(u32, u32)> {
+        let mut unplaced = vec![];
+        for (slot, before, taken) in removed {
+            let mut inst = before;
+            if inst.is_stackable() {
+                inst.charges = taken.min(i16::MAX as u32) as i16;
+            }
+            let empty = self
+                .entity
+                .clients
+                .get(&id)
+                .is_some_and(|c| c.items.inv.get(slot).is_none());
+            if empty {
+                self.put_item_in_inventory(id, slot, inst, true).await;
+                continue;
+            }
+            if self.try_stacking_buy(id, &mut inst).await {
+                continue;
+            }
+            let free = self.entity.clients.get(&id).map_or(INVALID_INDEX, |c| {
+                c.items.inv.find_free_slot(false, true, inst.item.Size, false)
+            });
+            if free != INVALID_INDEX {
+                self.put_item_in_inventory(id, free, inst, true).await;
+            } else {
+                let n = if inst.is_stackable() { inst.charges.max(0) as u32 } else { 1 };
+                unplaced.push((inst.item.ID, n));
+            }
+        }
+        unplaced
+    }
+
+    /// The loose slots (general and their bags) as they are now, to put right after a failed sale.
+    fn barter_snapshot(&self, id: u16) -> Snap {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return vec![];
+        };
+        [
+            (invslot::GENERAL_BEGIN, invslot::GENERAL_END),
+            (invbag::GENERAL_BAGS_BEGIN, invbag::GENERAL_BAGS_END),
+        ]
+        .into_iter()
+        .flat_map(|(a, b)| a..=b)
+        .map(|slot| (slot, c.items.inv.get(slot).cloned()))
+        .collect()
+    }
+
+    /// Undoes whatever a failed sale wrote: every slot that differs from the snapshot is put back as it was
+    /// (merges into stacks, new items, removed ones), not guessed by item id.
+    async fn barter_rollback(&mut self, id: u16, snap: Snap) {
+        let key = |i: &Option<ItemInstance>| i.as_ref().map(|i| (i.item.ID, i.charges, i.serial_number));
+        for (slot, before) in snap {
+            let now = self.entity.clients.get(&id).and_then(|c| c.items.inv.get(slot)).cloned();
+            if key(&now) == key(&before) {
+                continue;
+            }
+            match before {
+                Some(inst) => {
+                    self.put_item_in_inventory(id, slot, inst, true).await;
+                }
+                None => {
+                    self.delete_item_in_inventory(id, slot, 0, true, true).await;
+                }
+            }
         }
     }
 
@@ -474,6 +637,7 @@ impl Server {
         };
         let stackable = item.Stackable != 0;
         let stack = item.StackSize.max(1) as u32;
+        let snap = self.barter_snapshot(id);
         let mut left = quantity;
         while left > 0 {
             let n = if stackable { left.min(stack) } else { 1 };
@@ -485,11 +649,8 @@ impl Server {
                         .find_free_slot(false, true, inst.item.Size, false)
                 });
                 if free == INVALID_INDEX {
-                    // undo what was given
-                    let given = quantity - left;
-                    if given > 0 {
-                        let _ = self.barter_take(id, item_id, given).await;
-                    }
+                    // undo what was written
+                    self.barter_rollback(id, snap).await;
                     return false;
                 }
                 self.put_item_in_inventory(id, free, inst, true).await;
@@ -1515,7 +1676,7 @@ impl Server {
         if quantity == 0 || quantity > line.quantity {
             return Err(Refused::BadQuantity);
         }
-        if b.buyer.transaction_date > s.buyer.barter_time {
+        if b.buyer.transaction_date >= s.buyer.barter_time {
             return Err(Refused::DataOutOfDate);
         }
         let total = u64::from(line.cost) * u64::from(quantity);
@@ -1545,27 +1706,21 @@ impl Server {
                 return Err(Refused::BuyerLacksCompensation);
             }
         }
-        // the seller's coin has to be able to hold the payment
-        let sp = self.entity.clients[&seller].pp.platinum.max(0) as u64;
-        if sp + total / 1000 + 1 > i32::MAX as u64 {
+        // the seller's purse has to be able to hold the payment in every denomination
+        if !self.entity.clients[&seller].money_fits(total) {
             return Err(Refused::SellerCannotSell);
         }
+        let (snap_seller, snap_buyer) = (self.barter_snapshot(seller), self.barter_snapshot(buyer));
         // the items out
-        let Some(sold) = self.barter_take(seller, item_id, quantity).await else {
+        if self.barter_take(seller, item_id, quantity).await.is_none() {
             return Err(Refused::SellerLacksItem);
-        };
-        let mut taken: Vec<(u32, Vec<(i16, ItemInstance)>)> = vec![];
+        }
         for t in &line.trade_items {
             let n = t.quantity * quantity;
-            match self.barter_take(buyer, t.item_id, n).await {
-                Some(r) => taken.push((t.item_id, r)),
-                None => {
-                    for (_, r) in taken {
-                        self.barter_restore(buyer, r).await;
-                    }
-                    self.barter_restore(seller, sold).await;
-                    return Err(Refused::BuyerLacksCompensation);
-                }
+            if self.barter_take(buyer, t.item_id, n).await.is_none() {
+                self.barter_rollback(buyer, snap_buyer).await;
+                self.barter_rollback(seller, snap_seller).await;
+                return Err(Refused::BuyerLacksCompensation);
             }
         }
         // room for what comes in (the items taken out may have made it)
@@ -1577,44 +1732,29 @@ impl Server {
             .collect();
         let room_seller = self.barter_room_all(seller, &comp);
         if !room_buyer || !room_seller {
-            for (_, r) in taken {
-                self.barter_restore(buyer, r).await;
-            }
-            self.barter_restore(seller, sold).await;
+            self.barter_rollback(buyer, snap_buyer).await;
+            self.barter_rollback(seller, snap_seller).await;
             return Err(if room_buyer {
                 Refused::NoRoomSeller
             } else {
                 Refused::NoRoomBuyer
             });
         }
-        // the items in; should one not fit after all, only what was given is taken back
-        let mut given: Vec<(u16, u32, u32)> = vec![];
+        // the items in; should one not fit after all, every slot written is put back as it was
         let mut ok_ = self.barter_give(buyer, item_id, quantity).await;
-        if ok_ {
-            given.push((buyer, item_id, quantity));
-        }
         for t in &line.trade_items {
             if !ok_ {
                 break;
             }
-            let n = t.quantity * quantity;
-            ok_ = self.barter_give(seller, t.item_id, n).await;
-            if ok_ {
-                given.push((seller, t.item_id, n));
-            }
+            ok_ = self.barter_give(seller, t.item_id, t.quantity * quantity).await;
         }
         if !ok_ {
             crate::log!(
                 Error,
                 "barter: delivery failed after the room check, rolling back"
             );
-            for (who, item, n) in given.into_iter().rev() {
-                let _ = self.barter_take(who, item, n).await;
-            }
-            for (_, r) in taken {
-                self.barter_restore(buyer, r).await;
-            }
-            self.barter_restore(seller, sold).await;
+            self.barter_rollback(buyer, snap_buyer).await;
+            self.barter_rollback(seller, snap_seller).await;
             return Err(Refused::NoRoomBuyer);
         }
         // and last the coin
@@ -1728,7 +1868,7 @@ impl Server {
         }
         .await;
         let barter_time = c.buyer.barter_time;
-        if ok(r, "GetTransactionDate") > barter_time {
+        if ok(r, "GetTransactionDate") >= barter_time {
             self.barter_refusal(id, Refused::DataOutOfDate, sell);
             return;
         }
@@ -1822,7 +1962,7 @@ impl Server {
             act::SELL_ITEM => self.remote_sale_buyer_side(d).await,
             act::BUYER_COMPLETE => self.remote_sale_complete(d).await,
             act::FAILED => self.remote_sale_failed(d).await,
-            act::QUERY => self.remote_sale_query(d),
+            act::QUERY => self.remote_sale_query(d).await,
             _ => {}
         }
     }
@@ -1854,7 +1994,7 @@ impl Server {
             return;
         }
         let outcome = match self.remote_sale_commit(d).await {
-            Ok(cost) => Outcome::Done(cost),
+            Ok(cost) | Err(Refused::AlreadyDone(cost)) => Outcome::Done(cost),
             Err(why) => Outcome::Failed(why.sub_action()),
         };
         self.barter_outcomes.insert(key, (outcome, now()));
@@ -1863,13 +2003,20 @@ impl Server {
 
     /// the buyer zone: what became of a transaction; one never seen is cancelled, so that it cannot arrive and
     /// commit after the seller zone has given the items back
-    fn remote_sale_query(&mut self, d: &[u8]) {
+    async fn remote_sale_query(&mut self, d: &[u8]) {
         self.barter_prune_outcomes();
         let key = txn_key(d);
-        let (o, _) = *self
-            .barter_outcomes
-            .entry(key)
-            .or_insert((Outcome::Cancelled, now()));
+        if let Some((o, _)) = self.barter_outcomes.get(&key).copied() {
+            self.reply_outcome(d, o);
+            return;
+        }
+        // not seen here (the buyer may have moved zones, or this zone restarted): the record decides, and
+        // cancels it if nothing was committed anywhere
+        let o = match self.barter_decide(&store_key(d), "cancelled").await {
+            Some((v, _)) => Self::barter_outcome_of(&v),
+            None => Outcome::Cancelled,
+        };
+        self.barter_outcomes.insert(key, (o, now()));
         self.reply_outcome(d, o);
     }
 
@@ -1910,7 +2057,7 @@ impl Server {
             return Err(Refused::BadQuantity);
         }
         // the seller searched before the buyer last changed the lines
-        if b.buyer.transaction_date > barter_time {
+        if b.buyer.transaction_date >= barter_time {
             return Err(Refused::DataOutOfDate);
         }
         let total = u64::from(line.cost) * u64::from(quantity);
@@ -1925,7 +2072,20 @@ impl Server {
         if !self.barter_room_all(buyer, &[(item_id, quantity)]) {
             return Err(Refused::NoRoomBuyer);
         }
+        // claim the transaction first: if the seller's zone gave it up (or an earlier run of this request
+        // committed it before a restart) the record says so, and nothing is committed twice or late
+        let ckey = store_key(d);
+        if let Some((v, false)) = self
+            .barter_decide(&ckey, &format!("commit:{}", line.cost))
+            .await
+        {
+            return match Self::barter_outcome_of(&v) {
+                Outcome::Done(c) => Err(Refused::AlreadyDone(c)),
+                _ => Err(Refused::NoBuyer),
+            };
+        }
         if !self.barter_give(buyer, item_id, quantity).await {
+            self.barter_record(&ckey, &format!("failed:{SUB_FAILURE}")).await;
             return Err(Refused::NoRoomBuyer);
         }
         if let Some(c) = self.cl(buyer) {
@@ -2025,18 +2185,15 @@ impl Server {
             .get(&esc.seller)
             .is_some_and(|c| c.character_id == esc.seller_cid);
         if there {
-            // coin up to what the purse holds, the rest by parcel (the coin would saturate silently)
-            let held = self.entity.clients[&esc.seller].pp.platinum.max(0) as u64;
-            let room = (i32::MAX as u64).saturating_sub(held) * 1000 + 999;
-            let paid = total.min(room);
-            if let Some(c) = self.cl(esc.seller) {
-                c.add_money_to_pp(paid, true);
-            }
-            if total > paid {
+            // coin up to what every denomination of the purse holds, the rest by parcel (it would saturate)
+            let unpaid = self
+                .cl(esc.seller)
+                .map_or(total, |c| c.add_money_what_fits(total, true));
+            if unpaid > 0 {
                 self.barter_parcel(
                     esc.seller_cid,
                     PARCEL_MONEY_ITEM_ID,
-                    (total - paid) as u32,
+                    unpaid as u32,
                     "Barter payment",
                 )
                 .await;
@@ -2099,7 +2256,9 @@ impl Server {
             .get(&esc.seller)
             .is_some_and(|c| c.character_id == esc.seller_cid);
         if there {
-            self.barter_restore(esc.seller, esc.removed).await;
+            for (item, n) in self.barter_restore(esc.seller, esc.removed).await {
+                self.barter_parcel(esc.seller_cid, item, n, "Barter returned").await;
+            }
             let sell = SellItem {
                 action: act::SELLER_COMPLETE,
                 sub_action: SUB_FAILURE,
@@ -2147,12 +2306,38 @@ impl Server {
     /// goes back, by parcel. Called from the zone loop.
     pub(crate) async fn barter_expire_escrow(&mut self) {
         self.barter_prune_outcomes();
+        self.barter_pay_owed().await;
         if self.barter_escrow.is_empty() {
             return;
         }
         let t = now();
         let keys: Vec<u32> = self.barter_escrow.keys().copied().collect();
         for k in keys {
+            let Some(e) = self.barter_escrow.get(&k) else {
+                continue;
+            };
+            // after the first wait the record decides, without anybody having to answer: whatever was
+            // committed is paid, and if nothing was, it is cancelled for good (a late request is refused)
+            if t >= e.next_query {
+                let mut reply = e.request.clone();
+                if let Some((v, _)) = self.barter_decide(&store_key(&reply), "cancelled").await {
+                    match Self::barter_outcome_of(&v) {
+                        Outcome::Done(c) => {
+                            reply[0..4].copy_from_slice(&act::BUYER_COMPLETE.to_le_bytes());
+                            reply[92..96].copy_from_slice(&c.to_le_bytes());
+                            reply[96..100].copy_from_slice(&SUB_SUCCESS.to_le_bytes());
+                            self.remote_sale_complete(&reply).await;
+                        }
+                        o => {
+                            let why = if let Outcome::Failed(r) = o { r } else { SUB_FAILURE };
+                            reply[0..4].copy_from_slice(&act::FAILED.to_le_bytes());
+                            reply[96..100].copy_from_slice(&why.to_le_bytes());
+                            self.remote_sale_failed(&reply).await;
+                        }
+                    }
+                    continue;
+                }
+            }
             let Some(e) = self.barter_escrow.get(&k) else {
                 continue;
             };
@@ -2181,9 +2366,24 @@ impl Server {
         }
     }
 
-    /// What is owed to a character who is not here, by parcel.
+    /// What is owed to a character who is not here, by parcel. A parcel that cannot be written stays owed
+    /// (in memory, retried by `barter_expire_escrow`) instead of vanishing.
     async fn barter_parcel(&mut self, char_id: u32, item_id: u32, quantity: u32, note: &str) {
+        if !self.barter_parcel_try(char_id, item_id, quantity, note).await {
+            crate::log!(
+                Error,
+                "barter: could not parcel item {item_id} x{quantity} for character {char_id} ({note}), kept owed"
+            );
+            self.barter_owed
+                .push((char_id, item_id, quantity, note.to_string(), now() + 30));
+        }
+    }
+
+    async fn barter_parcel_try(&mut self, char_id: u32, item_id: u32, quantity: u32, note: &str) -> bool {
         let slot = self.find_next_free_parcel_slot(char_id).await;
+        if slot < 0 {
+            return false;
+        }
         let parcel = CharacterParcels {
             from_name: "Barter".into(),
             note: note.into(),
@@ -2191,7 +2391,7 @@ impl Server {
             quantity,
             item_id,
             char_id,
-            slot_id: slot.max(0) as u32,
+            slot_id: slot as u32,
             id: 0,
             ..Default::default()
         };
@@ -2203,11 +2403,19 @@ impl Server {
                 .await
         }
         .await;
-        if slot < 0 || r.as_ref().map_or(0, |x| x.id) == 0 {
-            crate::log!(
-                Error,
-                "barter: could not parcel item {item_id} x{quantity} for character {char_id} ({note})"
-            );
+        r.as_ref().map_or(0, |x| x.id) != 0
+    }
+
+    /// Retries what could not be parcelled.
+    async fn barter_pay_owed(&mut self) {
+        let t = now();
+        if self.barter_owed.iter().all(|o| o.4 > t) {
+            return;
+        }
+        for (cid, item, n, note, at) in std::mem::take(&mut self.barter_owed) {
+            if at > t || !self.barter_parcel_try(cid, item, n, &note).await {
+                self.barter_owed.push((cid, item, n, note, if at > t { at } else { t + 30 }));
+            }
         }
     }
 }
@@ -2900,10 +3108,9 @@ mod tests {
             e.next_query = 0;
         }
         a.barter_expire_escrow().await;
-        assert_eq!(held(&mut a, seller, ORE), 2, "not given back on the clock");
-        deliver(&mut arx, &mut b).await;
-        assert_eq!(deliver(&mut brx, &mut a).await, vec![act::FAILED]);
+        // nothing was committed anywhere: the seller's zone cancels it in the record and takes it back
         assert_eq!(held(&mut a, seller, ORE), 4);
+        assert!(a.barter_escrow.is_empty());
         // a stale search is refused up front (the buyer's date is read from the database: none here)
         wire(&mut arx);
         // messages that name nobody or nothing change nothing
@@ -3139,13 +3346,9 @@ mod tests {
             e.next_query = 0;
         }
         a.barter_expire_escrow().await;
+        // the seller's zone reads the record itself: committed, at the price of the buyer's line
         assert_eq!(held(&mut a, seller, ORE), 1, "not given back");
-        assert_eq!(a.barter_escrow.len(), 1);
-        let asked = deliver(&mut arx, &mut b).await;
-        assert_eq!(asked, vec![act::QUERY]);
-        // the buyer's zone answers from what it decided: committed, at the price of its own line
-        let answers = deliver(&mut brx, &mut a).await;
-        assert_eq!(answers, vec![act::BUYER_COMPLETE]);
+        assert!(deliver(&mut arx, &mut b).await.is_empty(), "no question to anybody");
         assert!(a.barter_escrow.is_empty());
         assert_eq!(money(&mut a, seller), ms + 300);
         assert_eq!(money(&mut b, buyer), mb - 300);
@@ -3174,12 +3377,10 @@ mod tests {
             e.next_query = 0;
         }
         a.barter_expire_escrow().await;
-        deliver(&mut arx, &mut b).await;
-        assert_eq!(deliver(&mut brx, &mut a).await, vec![act::FAILED]);
         assert_eq!(held(&mut a, seller, ORE), 4, "back whole");
-        // the late request
+        // the late request is refused: the record says cancelled
         b.world_buyer_messaging(&request).await;
-        assert_eq!(deliver(&mut brx, &mut a).await, vec![act::FAILED]);
+        deliver(&mut brx, &mut a).await;
         assert_eq!(
             (held(&mut a, seller, ORE), held(&mut b, buyer, ORE)),
             (4, 0)
@@ -3351,11 +3552,13 @@ mod tests {
         deliver(&mut arx, &mut b).await;
         assert_eq!(held(&mut b, buyer, ORE), 2);
         deliver(&mut brx, &mut a).await;
+        // the platinum fills, the rest of the price goes into the gold: all of it is paid
         assert_eq!(
             money(&mut a, seller),
-            i32::MAX as u64 * 1000 + 999,
-            "filled to the brim"
+            (i32::MAX as u64 - 10) * 1000 + 2_000_000_000,
+            "nothing lost"
         );
+        assert!(a.barter_owed.is_empty());
     }
 
     /// B3: a sale that gives the seller two compensation items for one free slot is refused up front, and
@@ -3489,5 +3692,138 @@ mod tests {
         a.barter_expire_escrow().await;
         assert!(a.barter_escrow.is_empty());
         assert_eq!(held(&mut a, seller, ORE), 1, "by parcel, not the inventory");
+    }
+
+    /// B6: a purse that is full in every denomination cannot be paid; the price is owed (and stays owed when
+    /// the parcel cannot be written), not saturated away.
+    #[tokio::test]
+    async fn an_unpayable_price_stays_owed() {
+        let (mut a, mut arx, seller, mut b, mut brx, buyer) = two_zones();
+        a.barter_nonce = 0xA0A0;
+        b.barter_nonce = 0xB0B0;
+        stocked(&mut b, buyer, 0, 2, 100, &[]).await;
+        give(&mut a, seller, 23, ORE, 2);
+        a.load_items(vec![ORE]).await;
+        {
+            let pp = &mut a.cl(seller).unwrap().pp;
+            pp.platinum = i32::MAX;
+            pp.gold = i32::MAX;
+            pp.silver = i32::MAX;
+            pp.copper = i32::MAX;
+        }
+        let before = money(&mut a, seller);
+        a.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 2, OUTSIDE_BAZAAR, 1))
+            .await;
+        deliver(&mut arx, &mut b).await;
+        deliver(&mut brx, &mut a).await;
+        assert_eq!(money(&mut a, seller), before, "nothing saturated or lost");
+        assert_eq!(a.barter_owed.len(), 1, "the 200 copper stays owed");
+        assert_eq!(a.barter_owed[0].2, 200);
+    }
+
+    /// B6: the purse check covers every denomination.
+    #[test]
+    fn money_fits_in_every_denomination() {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &crate::rules::Rules::default());
+        c.pp.platinum = i32::MAX;
+        assert!(c.money_fits(999), "the lower denominations take it");
+        c.pp.gold = i32::MAX;
+        c.pp.silver = i32::MAX;
+        c.pp.copper = i32::MAX - 5;
+        assert!(c.money_fits(5));
+        assert!(!c.money_fits(6));
+        assert_eq!(c.add_money_what_fits(6, false), 1);
+        assert_eq!({ c.pp.copper }, i32::MAX);
+    }
+
+    /// B1: the buyer moved on after the sale committed: the zone it is in now has never heard of the
+    /// transaction, and is asked. The shared record says it committed: the seller is paid, nothing is
+    /// given back, and a restarted buyer zone does not commit it a second time.
+    #[tokio::test]
+    async fn a_buyer_who_moved_does_not_cancel_a_committed_sale() {
+        let (mut a, mut arx, seller, mut b, mut brx, buyer) = two_zones();
+        let (mut c, mut crx, _cb) = {
+            let (c, rx, buyer, _s) = world();
+            (c, rx, buyer)
+        };
+        a.barter_nonce = 0xA0A0;
+        b.barter_nonce = 0xB0B0;
+        c.barter_nonce = 0xC0C0;
+        stocked(&mut b, buyer, 0, 5, 100, &[]).await;
+        give(&mut a, seller, 23, ORE, 4);
+        a.load_items(vec![ORE]).await;
+        let ms = money(&mut a, seller);
+        a.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 3, OUTSIDE_BAZAAR, 1))
+            .await;
+        let request = wire(&mut arx).remove(0).1;
+        b.world_buyer_messaging(&request).await;
+        wire(&mut brx); // the answer is lost
+        assert_eq!(held(&mut b, buyer, ORE), 3);
+        // the question reaches the zone the buyer moved to
+        let mut q = request.clone();
+        q[0..4].copy_from_slice(&act::QUERY.to_le_bytes());
+        c.world_buyer_messaging(&q).await;
+        let answers = deliver(&mut crx, &mut a).await;
+        assert_eq!(answers, vec![act::BUYER_COMPLETE], "committed, not cancelled");
+        assert_eq!(money(&mut a, seller), ms + 300);
+        assert_eq!(held(&mut a, seller, ORE), 1);
+        // a restarted buyer zone (no memory of it) does not commit the request again
+        b.barter_outcomes.clear();
+        b.world_buyer_messaging(&request).await;
+        assert_eq!(held(&mut b, buyer, ORE), 3, "not committed a second time");
+    }
+
+    /// B5: a buyer who changed a line in the very second the seller searched is not sold to at the new
+    /// price on the old data.
+    #[tokio::test]
+    async fn a_same_second_edit_is_out_of_date() {
+        let (mut a, mut arx, seller, mut b, mut brx, buyer) = two_zones();
+        stocked(&mut b, buyer, 0, 5, 100, &[]).await;
+        give(&mut a, seller, 23, ORE, 4);
+        a.load_items(vec![ORE]).await;
+        let t = now();
+        a.cl(seller).unwrap().buyer.barter_time = t;
+        b.cl(buyer).unwrap().buyer.transaction_date = t;
+        a.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 3, OUTSIDE_BAZAAR, 1))
+            .await;
+        deliver(&mut arx, &mut b).await;
+        deliver(&mut brx, &mut a).await;
+        assert_eq!((held(&mut a, seller, ORE), held(&mut b, buyer, ORE)), (4, 0));
+    }
+
+    /// B3: undoing a failed sale puts every written slot back as it was: a merge into a stack, a new item in
+    /// an empty slot and a taken item, whatever the item ids.
+    #[tokio::test]
+    async fn rollback_restores_the_slots_not_the_item_ids() {
+        let (mut s, _rx, seller, _buyer) = world();
+        give(&mut s, seller, 23, ORE, 2);
+        give(&mut s, seller, 24, ORE, 3);
+        s.load_items(vec![ORE]).await;
+        let snap = s.barter_snapshot(seller);
+        s.barter_take(seller, ORE, 4).await.unwrap();
+        assert!(s.barter_give(seller, ORE, 7).await);
+        s.barter_rollback(seller, snap).await;
+        assert_eq!(held(&mut s, seller, ORE), 5);
+        let c = s.cl(seller).unwrap();
+        assert_eq!(c.items.inv.get(23).unwrap().charges, 2);
+        assert_eq!(c.items.inv.get(24).unwrap().charges, 3);
+        assert!((25..=30).all(|sl| c.items.inv.get(sl).is_none()), "no stray stack left");
+    }
+
+    /// B9: giving an escrow back does not overwrite what the seller put in the slot meanwhile, nor the
+    /// rest of the stack.
+    #[tokio::test]
+    async fn a_refund_does_not_overwrite_the_slot() {
+        let (mut s, _rx, seller, _b) = world();
+        give(&mut s, seller, 23, ORE, 4);
+        s.load_items(vec![ORE, GEM]).await;
+        let removed = s.barter_take(seller, ORE, 3).await.unwrap();
+        // 1 ore is left in slot 23; the seller adds to it and puts a gem in another slot
+        s.cl(seller).unwrap().items.inv.get_mut(23).unwrap().charges += 5;
+        give(&mut s, seller, 24, GEM, 1);
+        let unplaced = s.barter_restore(seller, removed).await;
+        assert!(unplaced.is_empty());
+        assert_eq!(held(&mut s, seller, ORE), 9, "6 left + 3 returned, none lost, none overwritten");
+        assert_eq!(held(&mut s, seller, GEM), 1, "the new item is still there");
     }
 }

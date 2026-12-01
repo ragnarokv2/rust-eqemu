@@ -523,6 +523,39 @@ impl Client {
         true
     }
 
+    /// How `copper` would be added to the purse: the platinum, gold, silver and copper to add (what a
+    /// denomination cannot take overflows into the smaller ones) and the copper value that fits nowhere.
+    fn money_plan(&self, copper: u64) -> ([u64; 4], u64) {
+        let have = [self.pp.platinum, self.pp.gold, self.pp.silver, self.pp.copper];
+        let value = [1000u64, 100, 10, 1];
+        let (mut left, mut give) = (copper, [0u64; 4]);
+        for i in 0..4 {
+            let room = (i32::MAX as u64).saturating_sub(i64::from(have[i]).max(0) as u64);
+            give[i] = (left / value[i]).min(room);
+            left -= give[i] * value[i];
+        }
+        (give, left)
+    }
+
+    /// Can all of `copper` be added to the purse (no denomination would saturate and lose coin)?
+    pub fn money_fits(&self, copper: u64) -> bool {
+        self.money_plan(copper).1 == 0
+    }
+
+    /// `add_money_to_pp` of as much as the purse takes; the copper value that did not fit is returned (to
+    /// be paid some other way), never silently dropped.
+    pub fn add_money_what_fits(&mut self, copper: u64, update_client: bool) -> u64 {
+        let (give, unpaid) = self.money_plan(copper);
+        self.pp.platinum += give[0] as i32;
+        self.pp.gold += give[1] as i32;
+        self.pp.silver += give[2] as i32;
+        self.pp.copper += give[3] as i32;
+        if update_client {
+            self.send_money_update();
+        }
+        unpaid
+    }
+
     /// Client::AddMoneyToPP (zone/client.cpp:2864).
     pub fn add_money_to_pp(&mut self, mut copper: u64, update_client: bool) {
         let plat = copper / 1000;

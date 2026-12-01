@@ -21,6 +21,8 @@ live tests compare against a C++ build of it.
 | Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), bazaar, parcels, tribute, shared tasks, adventures (LDoN), most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
 
 | Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), the bazaar search and buyers (barter), parcels, tribute, global loot, shared tasks, adventures (LDoN), fishing and foraging, horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
+
+| Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), buyers (barter), parcels, tribute, global loot, shared tasks, adventures (LDoN), fishing and foraging, horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
 | Perl quest engine | 30k lines + 4,106 quest files | Not ported, and not planned: there is no good Rust embedding. Quests are Lua only; Perl quests need converting to Lua. |
 | Lua quest engine | 41k lines + 3,997 quest files | `crates/eq-quest-lua` (mlua with vendored LuaJIT) wired into `crates/zone` (`crates/zone/src/quest.rs`, `quest_api.rs`): script discovery and load order, most player and NPC events, encounters, timers, proximities, and the Mob/Client/NPC/EntityList/Group/Raid bindings and `eq.*` functions the scripts use most (see the two Lua sections below). Bots, mercs, item/spell scripts and the rest of the gap list (`lua_api_missing.md`) are not bound; weighted by use in the server quests dir (name match, the gap audit's method) the bound API covers 97.2% of 51,991 calls. Live-tested with one hail. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
@@ -2100,9 +2102,28 @@ Upstream: `zone/trading.cpp` (`TraderStartTrader`, `TraderEndTrader`, `TraderPri
 - Kept: `TakeMoneyFromPP` for the customer does not update the client (default `update_client=false`).
 - Not ported: parcel and direct-to-inventory bazaar purchases (the parcel one answers "not enabled" until the parcel
   system exists; direct-to-inventory answers as upstream), `BuyTraderItemOutsideBazaar`, `ServerOP_BazaarPurchase`,
-  the bazaar search and inspect, player event logs (`TRADER_PURCHASE`, `TRADER_SELL`, possible hack), the buyer mode,
+  player event logs (`TRADER_PURCHASE`, `TRADER_SELL`, possible hack), the buyer mode,
   `Bazaar:UseAlternateBazaarSearch` shards, pre-RoF2 clients.
 - Tests: `trader.rs` (scrub), `itest_trader.rs` (two fake clients: begin, world relay, browse, price change under a
   customer, partial stack and whole item purchases with coin, inventory and table checks, sell-out ends trader mode;
   a refused raise ends it). Live-tested: not yet.
+
+## Zone bazaar search (`bazaar.rs`)
+
+Upstream: `common/bazaar.cpp` `Bazaar::GetSearchResults`, `zone/trading.cpp` `DoBazaarSearch`, `DoBazaarInspect`,
+`SendBazaarWelcome`, `SendBulkBazaarTraders`, `SendBazaarDone`, `SendBazaarDeliveryCosts`, `client_packet.cpp`
+`Handle_OP_BazaarSearch`, `Handle_OP_BazaarInspect`. RoF2 only.
+- `OP_TraderShop` BazaarSearch (decoded to `OP_BazaarSearch`): the criteria (scope: this zone instance or any trader or one
+  trader, cost in platinum, slot, item type, race, class, stat, augment type, level range, name) become the `trader` and
+  `items` queries (`Repo<Trader>::get_bazaar_trader_details`, `Repo<Items>::get_items_for_bazaar_search`, name escaped); the
+  results (at most `max_results`, `item_id` left 0 as upstream never sets it) are the cereal archive the RoF2 encoder turns
+  into the list (`eq_rof2::cereal::bazaar_results_write`), then `BazaarSearchDone` and the delivery costs
+  (`Bazaar:VoucherDeliveryCost`, `Bazaar:ParcelDeliveryCostMod`); no result is just the done packet.
+- Welcome (counts of traders and items), the first open (`OP_TraderBulkSend`: the traders of this instance, up to 600; the
+  client's trader count is set), inspect (the item of a `trader` row with its augments as a link) and the old
+  `OP_BazaarInspect` (an item by id).
+- Not ported: `Bazaar:UseAlternateBazaarSearch` (the shard trader ids).
+- Tests: `itest_trader.rs` (a fake customer searches all, by name, by minimum price, with no match, and asks for the welcome,
+  the trader list and an inspect link; the list is read back by the RoF2 encoder), `eq_rof2::cereal` round trip.
+  Live-tested: not yet.
 

@@ -95,6 +95,8 @@ pub struct TraderState {
     pub trader_id: u16,
     /// the traders this client's bazaar window lists (GetTraderCount)
     pub trader_count: u32,
+    /// SetTraderTransactionDate: when this client last searched the bazaar
+    pub transaction_date: i64,
 }
 
 /// One item of the satchels (GetItems_Struct slot `ndx`).
@@ -105,7 +107,7 @@ struct Satchel {
     charges: i16,
 }
 
-fn now() -> i64 {
+pub fn unix_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
@@ -234,6 +236,12 @@ impl Server {
             }
         }
         Some(inst)
+    }
+
+    /// The item of a `trader` row (augments included), its items loaded.
+    pub(crate) async fn trader_row_instance(&mut self, t: &Trader) -> Option<ItemInstance> {
+        self.load_trader_items(std::slice::from_ref(t)).await;
+        self.trader_row_item(t, false)
     }
 
     async fn load_trader_items(&mut self, rows: &[Trader]) {
@@ -507,7 +515,7 @@ impl Server {
                     item_id: inst.id(),
                     item_sn: s.serial as u32,
                     slot_id: i as u8,
-                    listing_date: now(),
+                    listing_date: unix_now(),
                     aug_slot_1: augs[0],
                     aug_slot_2: augs[1],
                     aug_slot_3: augs[2],
@@ -640,7 +648,7 @@ impl Server {
                     item_id: s.item_id,
                     item_sn: s.serial as u32,
                     slot_id: i as u8,
-                    listing_date: now(),
+                    listing_date: unix_now(),
                     aug_slot_1: augs[0],
                     aug_slot_2: augs[1],
                     aug_slot_3: augs[2],
@@ -745,7 +753,7 @@ impl Server {
             }
             for r in &mut rows {
                 r.item_cost = price;
-                r.listing_date = now();
+                r.listing_date = unix_now();
             }
             repo.replace_many(&mut c, &rows).await
         }
@@ -1029,7 +1037,7 @@ impl Server {
             }
             let mut r = rows.into_iter().next().unwrap();
             r.item_charges = left;
-            r.listing_date = now();
+            r.listing_date = unix_now();
             repo.replace_one(&mut c, &r).await
         }
         .await;

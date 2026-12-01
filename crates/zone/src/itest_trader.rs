@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 use eq_rof2::ops;
 use eq_rof2::pod as epod;
 use eq_rof2::structs::rof2::{
-    BeginTrader_Struct, TraderBuy_Struct, TraderClick_Struct, TraderPriceUpdate_Struct,
+    BazaarInspect_Struct, BazaarSearch_Struct, BeginTrader_Struct, TraderBuy_Struct,
+    TraderClick_Struct, TraderPriceUpdate_Struct,
 };
 use mysql_async::prelude::Queryable;
 use tokio::net::{TcpListener, UdpSocket};
@@ -323,6 +324,117 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], raise: 
     assert!(
         shop.iter().any(|s| u32_at(s, 0) == 24),
         "AddTraderToBazaarWindow reaches the customer"
+    );
+
+    // ---- B searches the bazaar window ----
+    let search = |name: &str, min_cost: u32| {
+        let mut q: BazaarSearch_Struct = epod::zeroed();
+        q.action = 7;
+        q.search_scope = 0;
+        q.item_stat = u32::MAX;
+        q.slot = u32::MAX;
+        q.r#type = u32::MAX;
+        q.race = u32::MAX;
+        q._class = u32::MAX;
+        q.min_level = 1;
+        q.max_level = 100;
+        q.max_results = 50;
+        q.min_cost = min_cost;
+        let mut n = q.item_name;
+        for (i, c) in name.bytes().enumerate() {
+            n[i] = c as i8;
+        }
+        q.item_name = n;
+        q
+    };
+    let has = |p: &[u8], what: &[u8]| p.windows(what.len()).any(|w| w == what);
+    b.got.clear();
+    b.send(ops::OP_TraderShop, epod::bytes(&search("", 0)));
+    settle(&mut b, &[ops::OP_BazaarSearch]).await;
+    let found = take(&mut b, ops::OP_BazaarSearch);
+    let list = found
+        .iter()
+        .find(|p| has(p, b"Test Trader Sword"))
+        .expect("the result list");
+    assert!(has(list, b"Test Trader Arrows"), "both items are listed");
+    assert_eq!(u32_at(list, 10), 2, "two results");
+    assert!(
+        found
+            .iter()
+            .any(|p| u32_at(p, 0) == 12 && u32_at(p, 8) == u32::MAX),
+        "BazaarSearchDone follows"
+    );
+    assert!(
+        found.iter().any(|p| p.len() == 14),
+        "and the delivery costs"
+    );
+    // a name narrows it, a minimum price (in platinum) too
+    b.send(ops::OP_TraderShop, epod::bytes(&search("Arrows", 0)));
+    settle(&mut b, &[ops::OP_BazaarSearch]).await;
+    let found = take(&mut b, ops::OP_BazaarSearch);
+    let list = found
+        .iter()
+        .find(|p| has(p, b"Test Trader Arrows"))
+        .expect("a list");
+    assert!(!has(list, b"Test Trader Sword") && u32_at(list, 10) == 1);
+    b.send(ops::OP_TraderShop, epod::bytes(&search("", 1)));
+    settle(&mut b, &[ops::OP_BazaarSearch]).await;
+    let found = take(&mut b, ops::OP_BazaarSearch);
+    let list = found
+        .iter()
+        .find(|p| has(p, b"Test Trader"))
+        .expect("a list");
+    assert!(
+        has(list, b"Test Trader Sword") && !has(list, b"Test Trader Arrows"),
+        "1 platinum and up"
+    );
+    // nothing matches: only the done packet
+    b.send(
+        ops::OP_TraderShop,
+        epod::bytes(&search("Nothing Like This", 0)),
+    );
+    settle(&mut b, &[ops::OP_BazaarSearch]).await;
+    let found = take(&mut b, ops::OP_BazaarSearch);
+    assert!(
+        found.len() == 1 && u32_at(&found[0], 0) == 12,
+        "no result, just done"
+    );
+    // the welcome numbers, the trader list, the inspect link
+    let mut w: TraderClick_Struct = epod::zeroed();
+    w.action = 9;
+    b.send(ops::OP_TraderShop, epod::bytes(&w));
+    w.action = 26;
+    b.send(ops::OP_TraderShop, epod::bytes(&w));
+    let mut ins: BazaarInspect_Struct = epod::zeroed();
+    ins.action = 18;
+    ins.trader_id = cids[0];
+    ins.serial_number = serial_str(sword_sn);
+    ins.item_id = SWORD_ID;
+    b.send(ops::OP_TraderShop, epod::bytes(&ins));
+    settle(
+        &mut b,
+        &[
+            ops::OP_TraderShop,
+            ops::OP_TraderBulkSend,
+            ops::OP_ItemLinkResponse,
+        ],
+    )
+    .await;
+    let welcome = take(&mut b, ops::OP_TraderShop);
+    assert!(
+        welcome
+            .iter()
+            .any(|p| u32_at(p, 0) == 9 && u32_at(p, 8) == 1 && u32_at(p, 12) == 2),
+        "the welcome: one trader, two items"
+    );
+    let bulk = take(&mut b, ops::OP_TraderBulkSend);
+    assert!(
+        bulk.len() == 1 && u32_at(&bulk[0], 0) == 1 && has(&bulk[0], names[0].as_bytes()),
+        "the trader list names the trader"
+    );
+    assert!(
+        !take(&mut b, ops::OP_ItemLinkResponse).is_empty(),
+        "the inspect link"
     );
 
     // ---- B clicks the trader ----

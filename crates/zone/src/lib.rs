@@ -117,6 +117,7 @@ pub mod feign;
 pub mod guild_tribute;
 pub mod items_small;
 pub mod mend;
+pub mod bazaar;
 pub mod pets;
 pub mod player_skills;
 pub mod pod;

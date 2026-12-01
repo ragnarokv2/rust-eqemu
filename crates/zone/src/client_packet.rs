@@ -410,6 +410,8 @@ impl Server {
             OP_Trader => Box::pin(self.handle_trader(id, d)).await,
             OP_TraderShop => Box::pin(self.handle_trader_shop(id, d)).await,
             OP_TraderBuy => Box::pin(self.handle_trader_buy(id, d)).await,
+            OP_BazaarSearch => Box::pin(self.handle_bazaar_search(id, d)).await,
+            OP_BazaarInspect => Box::pin(self.handle_bazaar_inspect(id, d)).await,
             OP_ShopPlayerBuy => Box::pin(self.handle_shop_player_buy(id, d)).await,
             OP_ShopPlayerSell => Box::pin(self.handle_shop_player_sell(id, d)).await,
             OP_RaidInvite => Box::pin(self.handle_raid_command(id, d)).await,

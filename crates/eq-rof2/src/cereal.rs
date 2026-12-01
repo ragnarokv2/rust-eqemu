@@ -310,55 +310,110 @@ impl SellItem {
     }
 }
 
-/// BazaarSearchResultsFromDB_Struct (only the fields rof2.cpp reads are named)
+/// BazaarSearchResultsFromDB_Struct
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BazaarResult {
+    pub count: u32,
     pub trader_id: u32,
     pub item_id: u32,
+    pub serial_number: u32,
     pub charges: u32,
     pub cost: u32,
-    pub count: u32,
+    pub slot_id: u32,
     pub icon_id: u32,
+    pub sum_charges: u32,
     pub trader_zone_id: u32,
+    pub trader_zone_instance_id: i32,
+    pub trader_entity_id: u32,
     pub item_stat: u32,
     pub stackable: bool,
     pub item_name: Vec<u8>,
     pub serial_number_rof: Vec<u8>,
+    pub trader_name: Vec<u8>,
+}
+
+impl BazaarResult {
+    /// `serialize`: the fields in order (the archive of the vector is a u64 length first)
+    pub fn write(&self, o: &mut Out) {
+        o.u32(self.count);
+        o.u32(self.trader_id);
+        o.u32(self.item_id);
+        o.u32(self.serial_number);
+        o.u32(self.charges);
+        o.u32(self.cost);
+        o.u32(self.slot_id);
+        o.u32(self.icon_id);
+        o.u32(self.sum_charges);
+        o.u32(self.trader_zone_id);
+        o.u32(self.trader_zone_instance_id as u32);
+        o.u32(self.trader_entity_id);
+        o.u32(self.item_stat);
+        o.u8(self.stackable as u8);
+        o.string(&self.item_name);
+        o.string(&self.serial_number_rof);
+        o.string(&self.trader_name);
+    }
+}
+
+/// `ar(results)` for a `std::vector<BazaarSearchResultsFromDB_Struct>`
+pub fn bazaar_results_write(results: &[BazaarResult]) -> Vec<u8> {
+    let mut o = Out::default();
+    o.u64(results.len() as u64);
+    for r in results {
+        r.write(&mut o);
+    }
+    o.0
 }
 
 pub fn bazaar_results(a: &mut In) -> Result<Vec<BazaarResult>> {
     let n = a.len(77)?;
     let mut v = Vec::with_capacity(n);
     for _ in 0..n {
-        let count = a.u32()?;
-        let trader_id = a.u32()?;
-        let item_id = a.u32()?;
-        let _serial = a.u32()?;
-        let charges = a.u32()?;
-        let cost = a.u32()?;
-        let _slot = a.u32()?;
-        let icon_id = a.u32()?;
-        let _sum = a.u32()?;
-        let trader_zone_id = a.u32()?;
-        let _inst = a.u32()?;
-        let _ent = a.u32()?;
-        let item_stat = a.u32()?;
-        let stackable = a.u8()? != 0;
-        let item_name = a.string()?;
-        let serial_number_rof = a.string()?;
-        let _trader_name = a.string()?;
         v.push(BazaarResult {
-            trader_id,
-            item_id,
-            charges,
-            cost,
-            count,
-            icon_id,
-            trader_zone_id,
-            item_stat,
-            stackable,
-            item_name,
-            serial_number_rof,
+            count: a.u32()?,
+            trader_id: a.u32()?,
+            item_id: a.u32()?,
+            serial_number: a.u32()?,
+            charges: a.u32()?,
+            cost: a.u32()?,
+            slot_id: a.u32()?,
+            icon_id: a.u32()?,
+            sum_charges: a.u32()?,
+            trader_zone_id: a.u32()?,
+            trader_zone_instance_id: a.i32()?,
+            trader_entity_id: a.u32()?,
+            item_stat: a.u32()?,
+            stackable: a.u8()? != 0,
+            item_name: a.string()?,
+            serial_number_rof: a.string()?,
+            trader_name: a.string()?,
         });
     }
     Ok(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bazaar_results_round_trip() {
+        let r = BazaarResult {
+            count: 1,
+            trader_id: 7,
+            serial_number: 99,
+            cost: 1000,
+            charges: 3,
+            stackable: true,
+            trader_zone_instance_id: -1,
+            item_name: b"Rusty Sword".to_vec(),
+            serial_number_rof: b"0000000000000099".to_vec(),
+            trader_name: b"Merchant".to_vec(),
+            item_stat: 5,
+            ..Default::default()
+        };
+        let bytes = bazaar_results_write(&[r.clone(), r.clone()]);
+        let back = bazaar_results(&mut In::new(&bytes)).unwrap();
+        assert_eq!(back, vec![r.clone(), r]);
+    }
 }

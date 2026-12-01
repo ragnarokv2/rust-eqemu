@@ -1462,3 +1462,285 @@ fn group4_gm_opcodes_are_refused_for_a_player() {
         );
     });
 }
+
+// ===================================================================================================
+// group 4: the guild bank (zone/ops-ad)
+// ===================================================================================================
+
+/// A guild of two: `lead` creates it (a plain name), invites `mem`, who accepts as a recruit.
+async fn two_member_guild(
+    st: &Stack,
+    a: &eq_bot::Bot,
+    b: &eq_bot::Bot,
+    lead: &str,
+    mem: &str,
+) -> u32 {
+    let mut c = st.conn().await;
+    let p = st.prefix.clone();
+    a.send_raw(ops::OP_GuildCreate, b"Bank Guild\0".to_vec());
+    let mut gid = 0u32;
+    for _ in 0..20 {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let g: Option<u32> = c
+            .query_first(format!(
+                "SELECT id FROM {p}guilds WHERE name = 'Bank Guild'"
+            ))
+            .await
+            .unwrap();
+        if let Some(g) = g {
+            gid = g;
+            break;
+        }
+    }
+    assert!(gid != 0, "the guild was created");
+    let since = b.op_count(ops::OP_GuildInvite);
+    let mut inv = vec![0u8; 136];
+    put(&mut inv, 0, 64, mem);
+    put(&mut inv, 64, 64, lead);
+    a.send_raw(ops::OP_GuildInvite, inv);
+    assert!(
+        b.wait_op(ops::OP_GuildInvite, since, Duration::from_secs(5))
+            .await
+    );
+    let mut acc = vec![0u8; 136];
+    put(&mut acc, 0, 64, lead);
+    put(&mut acc, 64, 64, mem);
+    acc[132..136].copy_from_slice(&gid.to_le_bytes());
+    b.send_raw(ops::OP_GuildInviteAccept, acc);
+    for _ in 0..20 {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let r: Option<u32> = c
+            .query_first(format!(
+                "SELECT rank FROM {p}guild_members WHERE char_id = (SELECT id FROM {p}character_data WHERE name = '{mem}')"
+            ))
+            .await
+            .unwrap();
+        if r == Some(8) {
+            return gid;
+        }
+    }
+    panic!("the member did not join the guild");
+}
+
+/// An OP_GuildBank body in the RoF2 layout (24 bytes: action, then the fields of the action).
+fn bank_msg(action: u32, slot: u16, area: u16, quantity: u32) -> Vec<u8> {
+    let mut b = vec![0u8; 24];
+    b[0..4].copy_from_slice(&action.to_le_bytes());
+    match action {
+        2 => b[12..16].copy_from_slice(&u32::from(slot).to_le_bytes()), // promote: Slot
+        _ => {
+            b[12..14].copy_from_slice(&slot.to_le_bytes());
+            b[14..16].copy_from_slice(&area.to_le_bytes());
+            b[20..24].copy_from_slice(&quantity.to_le_bytes());
+        }
+    }
+    b
+}
+
+/// RoF2 permissions action (5): the slot of the main area, the permission and the member name.
+fn bank_permission(slot: u16, permission: u32, member: &str) -> Vec<u8> {
+    let mut b = vec![0u8; 88];
+    b[0..4].copy_from_slice(&5u32.to_le_bytes());
+    b[12..14].copy_from_slice(&slot.to_le_bytes());
+    b[20..24].copy_from_slice(&permission.to_le_bytes());
+    put(&mut b, 24, 64, member);
+    b
+}
+
+type BankRow = (u32, u32, u32, i32, String, u32);
+
+async fn bank_rows(st: &Stack, gid: u32) -> Vec<BankRow> {
+    let mut c = st.conn().await;
+    c.query(format!(
+        "SELECT area, slot, item_id, quantity, donator, permissions FROM {}guild_bank WHERE guild_id = {gid} ORDER BY area, slot",
+        st.prefix
+    ))
+    .await
+    .unwrap()
+}
+
+async fn until_bank<F: Fn(&[BankRow]) -> bool>(st: &Stack, gid: u32, f: F) -> Vec<BankRow> {
+    let mut rows = vec![];
+    for _ in 0..20 {
+        rows = bank_rows(st, gid).await;
+        if f(&rows) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    rows
+}
+
+#[test]
+fn group4_guild_bank_deposit_withdraw_and_permissions() {
+    let mut tweaks = zone_lines(345, 0);
+    tweaks.truncate(1); // only the way in: the guild hall (zone 345) is where the bank lives
+    tweaks.push("REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Guild:PlayerCreationAllowed', 'true')".into());
+    run_with(tweaks, |st| async move {
+        if st.zid == 345 {
+            eprintln!("the start zone is the guild hall, skipping");
+            return;
+        }
+        let (lead, mem) = ("Bankerlead", "Bankermem");
+        let mut a = st.new_character("bankerlead", lead).await;
+        let mut b = st.new_character("bankermem", mem).await;
+        give(&st, lead, 23, 5013, 1).await; // Rusty Short Sword (tradable, no-rent off)
+        give(&st, lead, 24, 1425, 5).await; // five rations
+        give(&st, mem, 23, 5013, 1).await; // the recruit's own sword
+        st.enter(&mut a, lead).await;
+        st.enter(&mut b, mem).await;
+        let gid = two_member_guild(&st, &a, &b, lead, mem).await;
+
+        // outside the guild hall the bank only answers with an ack and changes nothing
+        let acks = a.op_count(ops::OP_GuildBank);
+        a.move_item((0, 23), (0, 33), 0);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        a.send_raw(ops::OP_GuildBank, bank_msg(4, 0, 0, 0));
+        assert!(
+            a.wait_op(ops::OP_GuildBank, acks, Duration::from_secs(5))
+                .await,
+            "the bank is acked outside the hall"
+        );
+        assert!(
+            bank_rows(&st, gid).await.is_empty(),
+            "nothing banked outside the hall"
+        );
+        a.move_item((0, 33), (0, 23), 0);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+
+        // both walk into the guild hall
+        for bot in [&a, &b] {
+            zone_via_line(bot, 345);
+        }
+        for bot in [&a, &b] {
+            bot.wait_until(
+                |m| m.me.zone_id == 345 && m.me.id != 0,
+                Duration::from_secs(90),
+            )
+            .await
+            .expect("in the guild hall");
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+
+        // the leader (a banker) puts the sword on the cursor and deposits it
+        a.move_item((0, 23), (0, 33), 0);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let acks = a.op_count(ops::OP_GuildBank);
+        a.send_raw(ops::OP_GuildBank, bank_msg(4, 0, 0, 0));
+        assert!(
+            a.wait_op(ops::OP_GuildBank, acks, Duration::from_secs(5))
+                .await
+        );
+        let rows = until_bank(&st, gid, |r| !r.is_empty()).await;
+        assert_eq!(
+            rows,
+            vec![(0, 0, 5013, 1, lead.to_string(), 0)],
+            "the sword is in the deposit area, banker-only"
+        );
+
+        // the recruit may not deposit: an item on its cursor stays there and nothing is banked
+        b.move_item((0, 23), (0, 33), 0);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        b.send_raw(ops::OP_GuildBank, bank_msg(4, 0, 0, 0));
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(
+            bank_rows(&st, gid).await.len(),
+            1,
+            "a recruit's deposit is refused"
+        );
+        assert!(
+            b.with_model(|m| m.texts.iter().any(|t| t.contains("permission to deposit"))),
+            "and told why"
+        );
+        b.move_item((0, 33), (0, 23), 0);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+
+        // the recruit may not promote either; the leader promotes the sword to the main area
+        b.send_raw(ops::OP_GuildBank, bank_msg(2, 0, 0, 0));
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(
+            bank_rows(&st, gid).await[0].0,
+            0,
+            "a recruit cannot promote"
+        );
+        a.send_raw(ops::OP_GuildBank, bank_msg(2, 0, 0, 0));
+        let rows = until_bank(&st, gid, |r| r.first().is_some_and(|x| x.0 == 1)).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            (rows[0].0, rows[0].2),
+            (1, 5013),
+            "promoted to the main area"
+        );
+        let slot = rows[0].1 as u16;
+
+        // the leader makes it public; the recruit still has no withdraw rank, so nothing moves
+        a.send_raw(ops::OP_GuildBank, bank_permission(slot, 3, ""));
+        let rows = until_bank(&st, gid, |r| r.first().is_some_and(|x| x.5 == 3)).await;
+        assert_eq!(rows[0].5, 3, "public permission stored");
+        b.send_raw(ops::OP_GuildBank, bank_msg(6, slot, 1, 1));
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(
+            bank_rows(&st, gid).await.len(),
+            1,
+            "a recruit cannot withdraw"
+        );
+        assert!(
+            b.with_model(|m| m.texts.iter().any(|t| t.contains("permission to withdraw"))),
+            "and is told"
+        );
+
+        // promoted to officer (rank 3) the member may withdraw: the item lands on its cursor
+        let mut promote = vec![0u8; 136];
+        put(&mut promote, 0, 64, mem);
+        put(&mut promote, 64, 64, lead);
+        promote[132..136].copy_from_slice(&3u32.to_le_bytes());
+        a.send_raw(ops::OP_GuildPromote, promote);
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        let cid = |n: &str| format!("(SELECT id FROM {p}character_data WHERE name = '{n}')");
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let r: Option<u32> = c
+                .query_first(format!(
+                    "SELECT rank FROM {p}guild_members WHERE char_id = {}",
+                    cid(mem)
+                ))
+                .await
+                .unwrap();
+            if r == Some(3) {
+                break;
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        b.send_raw(ops::OP_GuildBank, bank_msg(6, slot, 1, 1));
+        let rows = until_bank(&st, gid, |r| r.is_empty()).await;
+        assert!(rows.is_empty(), "the officer withdrew the sword: {rows:?}");
+        b.camp(Duration::from_millis(300)).await.expect("camp");
+        a.camp(Duration::from_millis(300)).await.expect("camp");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let got: Vec<(u32, u32)> = c
+            .query(format!(
+                "SELECT slot_id, item_id FROM {p}inventory WHERE item_id = 5013 AND character_id = {} ORDER BY slot_id",
+                cid(mem)
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            got.len(),
+            2,
+            "the member holds its own sword and the banked one: {got:?}"
+        );
+        let lead_swords: Option<u32> = c
+            .query_first(format!(
+                "SELECT COUNT(*) FROM {p}inventory WHERE item_id = 5013 AND character_id = {}",
+                cid(lead)
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            lead_swords,
+            Some(0),
+            "the leader's sword went through the bank"
+        );
+    });
+}

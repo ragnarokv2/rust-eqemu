@@ -66,6 +66,9 @@ pub struct MobInfo {
     pub race: u16,
     pub class: u8,
     pub gender: u8,
+    pub deity: u32,
+    /// the race before an illusion (Mob::GetBaseRace)
+    pub base_race: u16,
     pub bodytype: u8,
     pub size: f32,
     pub engaged: bool,

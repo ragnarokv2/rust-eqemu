@@ -270,6 +270,12 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     let (_, cursor) = client.wait_for(ops::OP_ItemPacket).await;
     assert_eq!(&cursor[..4], &0x67u32.to_le_bytes(), "ItemPacketTrade");
     assert!(contains(&cursor, b"Loot Test Blade"));
+    // "--You have looted a %1.--": the argument is the item link with the name (Corpse::LootItem)
+    let (_, said) = client.wait_for(ops::OP_FormattedMessage).await;
+    assert!(
+        contains(&said, b"") && contains(&said, b"Loot Test Blade"),
+        "the looted message carries the item link: {said:?}"
+    );
     let rows: Vec<(i32, u32)> = conn
         .query(format!(
             "SELECT slot_id, item_id FROM {} WHERE character_id = {id} ORDER BY slot_id",

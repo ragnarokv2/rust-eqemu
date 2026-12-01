@@ -1387,3 +1387,23 @@ end"#,
         ]
     );
 }
+
+#[test]
+fn deity_and_base_race_are_readable() {
+    // lua_modules/client_ext.lua calls Client:GetDeity() and GetBaseRace()
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(e.other:GetDeity() .. " " .. e.other:GetBaseRace() .. " " .. e.other:GetClassName())
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.deity = 396;
+        c.base_race = 8;
+        c.class = 8;
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert_eq!(host.calls(), vec!["say 7 396 8 Bard None"]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+}

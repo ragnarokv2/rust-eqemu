@@ -108,7 +108,12 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     read!("GetMaxHP", 0i64, |i| i.max_hp);
     read!("GetRace", 0u16, |i| i.race);
     read!("GetClass", 0u8, |i| i.class);
+    // GetClassIDName(class, level 1): the base class names
+    read!("GetClassName", String::new(), |i| class_name(i.class)
+        .to_string());
     read!("GetGender", 0u8, |i| i.gender);
+    read!("GetDeity", 0u32, |i| i.deity);
+    read!("GetBaseRace", 0u16, |i| i.base_race);
     read!("GetBodyType", 0u8, |i| i.bodytype);
     read!("GetSize", 0.0f32, |i| i.size);
     read!("GetGrid", 0i32, |i| i.grid);
@@ -412,6 +417,29 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         client_only(e, "GotoBind")?;
         Ok(())
     });
+}
+
+/// GetClassIDName(class_id) for the player classes (level 1 titles).
+fn class_name(class: u8) -> &'static str {
+    match class {
+        1 => "Warrior",
+        2 => "Cleric",
+        3 => "Paladin",
+        4 => "Ranger",
+        5 => "Shadow Knight",
+        6 => "Druid",
+        7 => "Monk",
+        8 => "Bard",
+        9 => "Rogue",
+        10 => "Shaman",
+        11 => "Necromancer",
+        12 => "Wizard",
+        13 => "Magician",
+        14 => "Enchanter",
+        15 => "Beastlord",
+        16 => "Berserker",
+        _ => "UNKNOWN CLASS",
+    }
 }
 
 fn clean_name(name: &str) -> String {

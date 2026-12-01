@@ -964,6 +964,23 @@ mod tests {
         assert!(!s.entity.free_ids.contains(&npc));
     }
 
+    /// NPC::Death only makes a corpse when the top damage dealer (GetHateDamageTop) is a client
+    /// or a client's pet: `#kill` of an NPC nobody fought (empty hate list) leaves none, as in
+    /// upstream (attack.cpp:2549, 2791).
+    #[tokio::test]
+    async fn an_npc_nobody_fought_leaves_no_corpse() {
+        use crate::itest::{dead_db, server};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = server(0, dead_db(), vec![]);
+        let npc = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let hit = DamageHitInfo::default();
+        s.npc_death(npc, npc, &hit, None).await;
+        assert!(!s.entity.npcs.contains_key(&npc), "the NPC is gone");
+        assert!(!s.entity.corpses.contains_key(&npc), "and left no corpse");
+    }
+
     #[test]
     fn crossing_level_boundary_applies_set_level() {
         use crate::client::Client;

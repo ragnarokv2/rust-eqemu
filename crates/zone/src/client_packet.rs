@@ -2288,7 +2288,6 @@ mod guild_create_tests {
 mod exp_bar_tests {
     use crate::client::{Client, ClientState, ConnState};
     use crate::itest;
-    use eq_formulas::Formulas;
     use eq_rof2::ops::OP_ExpUpdate;
 
     /// The zone-in OP_ExpUpdate is 330 * (exp - floor) / (next - floor): 0 for a character that

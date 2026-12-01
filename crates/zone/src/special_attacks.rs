@@ -1397,6 +1397,7 @@ impl Server {
             let c = self.entity.clients.get_mut(&id).unwrap();
             if random < hidechance {
                 c.combat.hidden = true;
+                c.combat.tm_hidden = crate::timer::current_time();
                 let p = appearance(id, 3, 1);
                 self.entity
                     .queue_clients(Some(id), true, OP_SpawnAppearance, &p);

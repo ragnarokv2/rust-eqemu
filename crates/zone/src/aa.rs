@@ -719,6 +719,333 @@ impl<'a> Env<'a> {
     }
 }
 
+/// the spell effects the AA activation reads
+const SE_HASTENED_AA_SKILL: i32 = 264;
+const SE_BUY_AA_RANK: i32 = 472;
+/// ST_Pet, ST_SummonedPet
+const ST_PET: i32 = 14;
+const ST_SUMMONED_PET: i32 = 38;
+const SPELL_FAILURE: u32 = 289;
+const SPELLS: u32 = 264;
+const ABILITY_FAILED: u32 = 116;
+const SNEAK_RESTRICT: u32 = 9240;
+const STAND_TO_CAST: u32 = 12441;
+
+impl Server {
+    /// Client::ActivateAlternateAdvancementAbility: an AA's spell cast from a hotkey, with its
+    /// re-use timer and expendable charge, or the toggle of a passive.
+    /// shortcut: Mob::BreakInvisibleSpells (invisibility buffs) and the bard's instant AA while
+    /// casting are not ported.
+    pub async fn activate_aa(&mut self, id: u16, rank_id: i32, mut target_id: u16) {
+        let Some((data, rules, required)) = self.aa_parts(id) else {
+            return;
+        };
+        let Some(rank) = data.rank(rank_id) else {
+            return;
+        };
+        let Some(ability) = rank.ability.and_then(|a| data.ability(a)) else {
+            return;
+        };
+        let Ok(spell_id) = u16::try_from(rank.spell) else {
+            return;
+        };
+        let Some(entry) = self.spells.get(spell_id).cloned() else {
+            return;
+        };
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let env = Env {
+            data: &data,
+            rules,
+            who: Subject::of(c),
+            required_exp: required,
+        };
+        if !env.can_use(Some(rank)) {
+            return;
+        }
+        let toggle = self.use_toggle_passive_hotkey(&data, rank);
+        // a passive has effects: only the toggle hotkeys may be activated
+        if !rank.effects.is_empty() && !toggle {
+            return;
+        }
+        let (value, charges) = env.get_aa(&c.aa, rank_id);
+        // we do not have the AA, or it is expendable and has no charge left
+        if value == 0 || (ability.charges > 0 && charges < 1) {
+            return;
+        }
+        let timer_type = rank.spell_type as u32 + crate::ptimer::AA_START;
+        let now = crate::unix_now() as u32;
+        // the cooldown
+        let Some(c) = self.cl(id) else { return };
+        if !c.ptimers.expired(timer_type, false, now) {
+            let remain = c.ptimers.remaining(timer_type, now);
+            let (hr, min, sec) = (remain / 3600, (remain / 60) % 60, remain % 60);
+            let msg = if hr >= 1 {
+                format!(
+                    "You can use this ability again in {hr} hour(s) {min} minute(s) {sec} seconds"
+                )
+            } else {
+                format!("You can use this ability again in {min} minute(s) {sec} seconds")
+            };
+            c.message(chat_color::RED, &msg);
+            return;
+        }
+        let reduction = self.aa_cooldown_reduction(&data, id, ability.id);
+        let timer_duration = (rank.recast_time - reduction).max(0) as u32;
+        if !(entry.cast_not_standing || entry.sneak) {
+            self.common_break_invisible(id);
+        }
+        if entry.sneak {
+            let c = &self.entity.clients[&id];
+            let since = crate::timer::current_time().wrapping_sub(c.combat.tm_hidden);
+            if !c.combat.hidden || since < 4000 {
+                if let Some(c) = self.cl(id) {
+                    c.message_string(SPELL_FAILURE, SNEAK_RESTRICT);
+                }
+                return;
+            }
+        }
+        // modern clients do not need the pet targeted for an AA cast on it
+        if matches!(entry.formula.target_type, ST_PET | ST_SUMMONED_PET) {
+            target_id = self.pet_of(id).unwrap_or(0);
+        }
+        // a spell that cannot be cast sitting needs us standing
+        if !entry.cast_not_standing {
+            if self.entity.clients[&id].combat.sitting {
+                self.stand_up(id);
+            }
+            if self.entity.clients[&id].combat.sitting {
+                if let Some(c) = self.cl(id) {
+                    c.message_string(SPELL_FAILURE, STAND_TO_CAST);
+                }
+                return;
+            }
+        }
+        if toggle {
+            self.toggle_passive_aa(id, &data, rank, ability.id).await;
+        } else {
+            let _ = self
+                .begin_aa_cast(id, entry, target_id, rank_id, (timer_type, timer_duration))
+                .await;
+        }
+    }
+
+    fn spell_buys_aa_rank(&self, spell: i32) -> bool {
+        u16::try_from(spell)
+            .ok()
+            .and_then(|s| self.spells.get(s))
+            .is_some_and(|e| e.formula.effect_id.contains(&SE_BUY_AA_RANK))
+    }
+
+    /// Client::UseTogglePassiveHotkey: the rank's spell, or the previous rank's, buys the next rank
+    fn use_toggle_passive_hotkey(&self, data: &AaData, rank: &Rank) -> bool {
+        self.spell_buys_aa_rank(rank.spell)
+            || (rank.prev_id != -1
+                && data
+                    .rank(rank.prev_id)
+                    .is_some_and(|p| self.spell_buys_aa_rank(p.spell)))
+    }
+
+    /// Mob::GetAlternateAdvancementCooldownReduction: HastenedAASkill effects of the owned ranks
+    fn aa_cooldown_reduction(&self, data: &AaData, id: u16, ability_id: i32) -> i32 {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return 0;
+        };
+        let mut total = 0i32;
+        for (&aa, &(value, _)) in &c.aa.ranks {
+            let Some((_, rank)) = data.ability_and_rank(aa, value as i32) else {
+                continue;
+            };
+            for e in &rank.effects {
+                if e.effect_id == SE_HASTENED_AA_SKILL && e.limit_value == ability_id {
+                    total = total.wrapping_add(e.base_value);
+                }
+            }
+        }
+        total
+    }
+
+    /// Client::TogglePassiveAlternativeAdvancement (the weapon stance part is not ported)
+    async fn toggle_passive_aa(&mut self, id: u16, data: &AaData, rank: &Rank, ability_id: i32) {
+        if self.spell_buys_aa_rank(rank.spell) {
+            self.toggle_purchase_aa(id, rank.next_id).await;
+            if let Some(c) = self.cl(id) {
+                c.message(SPELLS, "You enable an ability.");
+            }
+        } else {
+            self.reset_aa_rank(id, data, ability_id).await;
+            self.toggle_purchase_aa(id, rank.prev_id).await;
+            if let Some(c) = self.cl(id) {
+                c.message(SPELLS, "You disable an ability.");
+            }
+        }
+    }
+
+    /// Client::TogglePurchaseAlternativeAdvancementRank: a purchase without messages or price
+    async fn toggle_purchase_aa(&mut self, id: u16, rank_id: i32) {
+        let Some((data, rules, required)) = self.aa_parts(id) else {
+            return;
+        };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let env = Env {
+            data: &data,
+            rules,
+            who: Subject::of(c),
+            required_exp: required,
+        };
+        let Some(rank) = data.rank(rank_id) else {
+            return;
+        };
+        let Some(ability) = rank.ability.and_then(|a| data.ability(a)) else {
+            return;
+        };
+        if !env.can_purchase(&c.aa, c.pp.aapoints, rank, false, false) {
+            return;
+        }
+        env.set_aa(
+            &mut c.aa,
+            ability.first_rank_id,
+            rank.current_value as u32,
+            0,
+        );
+        if let Some(next) = data.next_of(rank)
+            && let Some(p) = env.rank_packet(ability.id, next.current_value)
+        {
+            c.queue(OP_SendAATable, p);
+        }
+        c.aa.bonuses = env.calc_bonuses(&c.aa);
+        c.calc_bonuses(&self.combat_data, &self.rules);
+        self.save_aa(id).await;
+        self.send_aa_points(id);
+        self.send_aa_stats(id);
+    }
+
+    /// Client::ResetAlternateAdvancementRank: the ability goes back to baseline
+    async fn reset_aa_rank(&mut self, id: u16, data: &AaData, ability_id: i32) {
+        let Some(c) = self.cl(id) else { return };
+        let Some(ability) = data.ability(ability_id) else {
+            return;
+        };
+        if c.aa.ranks.remove(&ability_id).is_some() {
+            let filter = format!(
+                "`id` = {} AND `aa_id` = {}",
+                c.character_id, ability.first_rank_id
+            );
+            self.remove_expended_aa(&filter).await;
+            self.save_aa(id).await;
+            self.send_aa_points(id);
+        }
+    }
+
+    /// Client::RemoveExpendedAA: the row of an ability that is gone
+    async fn remove_expended_aa(&mut self, filter: &str) {
+        let _ = async {
+            let mut conn = self.db.conn().await?;
+            self.db
+                .repo::<CharacterAlternateAbilities>()
+                .delete_where(&mut conn, filter)
+                .await
+        }
+        .await;
+    }
+
+    /// Mob::ExpendAlternateAdvancementCharge
+    pub(crate) async fn expend_aa_charge(&mut self, id: u16, ability_id: i32) {
+        let Some(data) = self.zone.as_ref().map(|z| z.aa.clone()) else {
+            return;
+        };
+        let Some(c) = self.cl(id) else { return };
+        let Some(&(value, charges)) = c.aa.ranks.get(&ability_id) else {
+            return;
+        };
+        if charges == 0 {
+            return;
+        }
+        let Some(ability) = data.ability(ability_id) else {
+            return;
+        };
+        if charges == 1 {
+            if let Some(r) = data.rank_by_points(ability, value as i32) {
+                c.epp.expended_aa = c.epp.expended_aa.wrapping_add(r.cost as u32);
+            }
+            let filter = format!(
+                "`id` = {} AND `aa_id` = {}",
+                c.character_id, ability.first_rank_id
+            );
+            c.aa.ranks.remove(&ability_id);
+            self.remove_expended_aa(&filter).await;
+        } else if let Some(e) = c.aa.ranks.get_mut(&ability_id) {
+            e.1 = charges - 1;
+        }
+        self.save_aa(id).await;
+        self.send_aa_points(id);
+    }
+
+    /// The AA part of Mob::SpellFinished (spells.cpp): the charge is spent, the client is told the
+    /// timer runs, and the persistent timer starts
+    pub(crate) async fn aa_cast_finished(
+        &mut self,
+        id: u16,
+        rank_id: i32,
+        timer: Option<(u32, u32)>,
+    ) {
+        let Some(zone) = self.zone.as_ref() else {
+            return;
+        };
+        let Some(rank) = zone.aa.rank(rank_id) else {
+            return;
+        };
+        let (spell_type, ability) = (rank.spell_type, rank.ability);
+        if let Some(a) = ability {
+            self.expend_aa_charge(id, a).await;
+        }
+        self.send_aa_timer(id, spell_type as u32, 0, 0);
+        if let Some((ty, duration)) = timer
+            && let Some(c) = self.cl(id)
+        {
+            c.ptimers.start(ty, duration, crate::unix_now() as u32);
+        }
+    }
+
+    /// Mob::InterruptSpell / StopCasting of an AA cast: the timer is reset
+    pub(crate) fn aa_cast_failed(&mut self, id: u16, rank_id: i32) {
+        if let Some(c) = self.cl(id) {
+            c.message_string(SPELL_FAILURE, ABILITY_FAILED);
+        }
+        self.reset_aa_timer(id, rank_id);
+    }
+
+    /// Mob::CommonBreakInvisible: hiding ends (BreakInvisibleSpells is not ported)
+    pub(crate) fn common_break_invisible(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        if !c.combat.hidden {
+            return;
+        }
+        c.combat.hidden = false;
+        c.queue(OP_CancelSneakHide, vec![]);
+        let mut b = id.to_le_bytes().to_vec();
+        b.extend(3u16.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        self.entity
+            .queue_clients(Some(id), true, OP_SpawnAppearance, &b);
+    }
+
+    /// Client::SetAppearance(eaStanding)
+    fn stand_up(&mut self, id: u16) {
+        if let Some(c) = self.cl(id) {
+            c.combat.sitting = false;
+        }
+        let mut b = id.to_le_bytes().to_vec();
+        b.extend(14u16.to_le_bytes());
+        b.extend(100u32.to_le_bytes());
+        self.entity
+            .queue_clients(Some(id), false, OP_SpawnAppearance, &b);
+    }
+}
+
 /// Client::SendAlternateAdvancementStats: the OP_AAExpUpdate body (AltAdvStats_Struct)
 pub fn stats_packet(exp_aa: u32, required: u32, unspent: u32, per_aa: u32) -> Vec<u8> {
     let mut b = vec![0u8; 12];
@@ -1138,8 +1465,8 @@ impl Server {
         let (action, ability, _target, exp_value) = (word(0), word(1), word(2), word(3));
         match action {
             ACTION_ACTIVATE => {
-                // ActivateAlternateAdvancementAbility (AA spells, hotkeys, timers): not ported
                 log!(AA, "Activating AA [{ability}]");
+                self.activate_aa(id, ability as i32, _target as u16).await;
             }
             ACTION_BUY => self.purchase_aa_rank(id, ability as i32).await,
             ACTION_DISABLE_EXP => {

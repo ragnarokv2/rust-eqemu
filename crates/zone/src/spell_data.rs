@@ -29,6 +29,10 @@ pub struct SpellData {
     pub component_counts: [i32; 4],
     pub no_expend: [i32; 4],
     pub uninterruptible: bool,
+    /// `cast_not_standing`: castable sitting, stunned or mezzed
+    pub cast_not_standing: bool,
+    /// `sneaking` (the C++ `sneak`): needs hiding first
+    pub sneak: bool,
     pub short_buff: bool,
     pub dot_exempt: bool,
     pub suspendable: bool,
@@ -73,6 +77,8 @@ impl SpellData {
                 r.NoexpendReagent4,
             ],
             uninterruptible: r.uninterruptable != 0,
+            cast_not_standing: r.cast_not_standing != 0,
+            sneak: r.sneaking != 0,
             short_buff: r.short_buff_box > 0,
             dot_exempt: r.dot_stacking_exempt != 0,
             suspendable: r.suspendable != 0,

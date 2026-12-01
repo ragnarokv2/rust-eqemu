@@ -95,20 +95,27 @@ async fn seed(db: &Db, id: u32) {
             "INSERT INTO {abilities} (id,name,category,classes,races,deities,drakkin_heritage,status,type,charges,grant_only,first_rank_id,enabled) VALUES \
              (1001,'Test One',1,65535,65535,131071,127,0,1,0,0,5001,1),\
              (1002,'Test Two',1,65535,65535,131071,127,0,1,0,0,5101,1),\
-             (1003,'Test Three',1,2,65535,131071,127,0,1,0,0,5201,1)"
+             (1003,'Test Three',1,2,65535,131071,127,0,1,0,0,5201,1),             (1010,'Test Hotkey',1,65535,65535,131071,127,0,1,0,0,6001,1),             (1011,'Test Charged',1,65535,65535,131071,127,0,1,2,0,6101,1),             (1012,'Test Toggle',1,65535,65535,131071,127,0,1,0,0,6201,1)"
         ),
         format!(
             "INSERT INTO {ranks} (id,upper_hotkey_sid,lower_hotkey_sid,title_sid,desc_sid,cost,level_req,spell,spell_type,recast_time,expansion,prev_id,next_id) VALUES \
              (5001,-1,-1,501,502,2,5,-1,0,0,0,-1,5002),\
              (5002,-1,-1,503,504,3,5,-1,0,0,0,5001,-1),\
              (5101,-1,-1,511,512,1,5,-1,0,0,0,-1,-1),\
-             (5201,-1,-1,521,522,1,5,-1,0,0,0,-1,-1)"
+             (5201,-1,-1,521,522,1,5,-1,0,0,0,-1,-1),             (6001,-1,-1,601,602,0,5,7001,4,300,0,-1,-1),             (6101,-1,-1,611,612,0,5,7001,5,0,0,-1,-1),             (6201,-1,-1,621,622,0,5,7002,6,0,0,-1,6202),             (6202,-1,-1,623,624,0,5,7003,6,0,0,6201,-1)"
         ),
         format!(
-            "INSERT INTO {effects} (rank_id,slot,effect_id,base1,base2) VALUES (5001,1,1,10,0)"
+            "INSERT INTO {effects} (rank_id,slot,effect_id,base1,base2) VALUES (5001,1,1,10,0),(6202,1,1,3,0)"
         ),
         format!("INSERT INTO {prereqs} (rank_id,aa_id,points) VALUES (5101,1001,2)"),
-        format!("INSERT INTO {owned} (id,aa_id,aa_value,charges) VALUES ({id},5001,1,0)"),
+        format!(
+            "INSERT INTO {owned} (id,aa_id,aa_value,charges) VALUES ({id},5001,1,0),({id},6001,1,0),({id},6101,1,2),({id},6201,1,0)"
+        ),
+        // the spell of the two hotkey AAs: instant, on the caster
+        format!(
+            "INSERT INTO {} (id,name,player_1,`range`,cast_time,recovery_time,recast_time,mana,goodEffect,targettype,buffdurationformula,buffduration,skill,resisttype,effectid1,effect_base_value1,formula1) VALUES (7001,'Test AA spell','PLAYER_1',0,0,0,0,0,1,6,0,0,24,0,1,5,100),(7002,'Test toggle off','PLAYER_1',0,0,0,0,0,1,6,0,0,24,0,472,1,100),(7003,'Test toggle on','PLAYER_1',0,0,0,0,0,1,6,0,0,24,0,1,5,100)",
+            db.t("spells_new")
+        ),
         // a running AA re-use timer (shared timer number 7), and one that has run out
         format!(
             "INSERT INTO {timers} (char_id,type,start,duration,enable) VALUES ({id},1007,UNIX_TIMESTAMP()-5,600,1),({id},1008,UNIX_TIMESTAMP()-500,100,1)"
@@ -208,7 +215,11 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     // ability 1001 at rank 1 and the next rank, ability 1002's first rank; class 2's is not sent
     let mut sorted = table.clone();
     sorted.sort_unstable();
-    assert_eq!(sorted, vec![5001, 5002, 5101], "AA table ranks {table:?}");
+    assert_eq!(
+        sorted,
+        vec![5001, 5002, 5101, 6001, 6101, 6201, 6202],
+        "AA table ranks {table:?}"
+    );
     // RoF2 AATable_Struct: spent, assigned, 4 totals, then (id, total cost, charges) entries
     assert_eq!(u32_at(&points, 0), 2);
     assert_eq!((u32_at(&points, 24), u32_at(&points, 28)), (5001, 2));
@@ -258,7 +269,77 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         ))
         .await
         .unwrap();
-    assert_eq!(rows, vec![(5001, 2), (5101, 1)]);
+    assert_eq!(
+        rows,
+        vec![(5001, 2), (5101, 1), (6001, 1), (6101, 1), (6201, 1)]
+    );
+
+    // the hotkey AAs: the first activation casts the spell, tells the client the timer runs and
+    // stores it; a second one is refused with the time left
+    client.got.retain(|(op, _)| *op != ops::OP_AAAction);
+    client.send(ops::OP_AAAction, &aa_action(0, 6001));
+    let (_, timer) = client.wait_for(ops::OP_AAAction).await;
+    // begin 0, shared timer number 4, end 0
+    assert_eq!(
+        (u32_at(&timer, 0), u32_at(&timer, 4), u32_at(&timer, 8)),
+        (0, 4, 0)
+    );
+    client.got.clear();
+    client.send(ops::OP_AAAction, &aa_action(0, 6001));
+    client.pump(300).await;
+    let again = client.got.iter().any(|(op, b)| {
+        *op == ops::OP_SpecialMesg && String::from_utf8_lossy(b).contains("again in")
+    });
+    assert!(again, "the second activation says when it works again");
+    assert!(!client.got.iter().any(|(op, _)| *op == ops::OP_AAAction));
+    // the expendable one: two charges, then the row is gone
+    let charges_q = format!(
+        "SELECT charges FROM {} WHERE id = {id} AND aa_id = 6101",
+        db.t("character_alternate_abilities")
+    );
+    client.send(ops::OP_AAAction, &aa_action(0, 6101));
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while conn.query_first::<u32, _>(&charges_q).await.unwrap() != Some(1) {
+            client.pump(50).await;
+        }
+    })
+    .await
+    .expect("one charge spent");
+    client.send(ops::OP_AAAction, &aa_action(0, 6101));
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while conn
+            .query_first::<u32, _>(&charges_q)
+            .await
+            .unwrap()
+            .is_some()
+        {
+            client.pump(50).await;
+        }
+    })
+    .await
+    .expect("the spent ability's row is removed");
+
+    // the toggle hotkey: the disabled rank's spell buys the next rank, the enabled one switches back
+    let toggle_q = format!(
+        "SELECT aa_value FROM {} WHERE id = {id} AND aa_id = 6201",
+        db.t("character_alternate_abilities")
+    );
+    client.send(ops::OP_AAAction, &aa_action(0, 6201));
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while conn.query_first::<u32, _>(&toggle_q).await.unwrap() != Some(2) {
+            client.pump(50).await;
+        }
+    })
+    .await
+    .expect("the toggle enabled the ability");
+    client.send(ops::OP_AAAction, &aa_action(0, 6202));
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while conn.query_first::<u32, _>(&toggle_q).await.unwrap() != Some(1) {
+            client.pump(50).await;
+        }
+    })
+    .await
+    .expect("the toggle disabled it again");
 
     // logout saves the unspent and spent points
     client.send(ops::OP_Logout, &[]);
@@ -287,7 +368,8 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         ))
         .await
         .unwrap();
-    assert_eq!(left, vec![1007, 1008]);
+    // 1004: the timer the hotkey AA started
+    assert_eq!(left, vec![1004, 1007, 1008]);
     task.abort();
     let _ = task.await;
 }

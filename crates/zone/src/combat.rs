@@ -64,6 +64,8 @@ pub struct Combat {
     pub(crate) sneak: TimerState,
     pub(crate) ranged: TimerState,
     pub(crate) hidden: bool,
+    /// tmHidden: when the hide succeeded (ms)
+    pub(crate) tm_hidden: u32,
     pub(crate) sneaking: bool,
     pub hate: HateList,
     /// `RampageArray`: entity ids that hit this NPC, in order (scrubbed in `clear_combat_target`)
@@ -127,6 +129,7 @@ impl Default for Combat {
             sneak: TimerState::default(),
             ranged: TimerState::default(),
             hidden: false,
+            tm_hidden: 0,
             sneaking: false,
             hate: HateList::default(),
             rampage: Vec::new(),

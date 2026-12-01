@@ -17,6 +17,7 @@ use crate::spell_data::SpellData;
 use crate::timer::Timer;
 
 const INTERRUPTED: u32 = 439;
+const INSUFFICIENT_MANA: u32 = 199;
 const FIZZLE: u32 = 173;
 const WHERE: u8 = INV_WHERE_WORN | INV_WHERE_PERSONAL | INV_WHERE_CURSOR;
 
@@ -42,6 +43,10 @@ pub(crate) struct Cast {
     pub(crate) resist_adjust: i32,
     /// the inventory slot an item click cast from (a charge is used when the cast lands), else -1
     item_slot: i16,
+    /// the AA rank a cast activates (casting_spell_aa_id), 0 for none
+    pub(crate) aa_rank: i32,
+    /// the persistent timer a finished cast starts (casting_spell_timer, duration in seconds)
+    pub(crate) recast: Option<(u32, u32)>,
 }
 
 impl Cast {
@@ -64,6 +69,8 @@ impl Cast {
             ai_index: index,
             resist_adjust,
             item_slot: -1,
+            aa_rank: 0,
+            recast: None,
         }
     }
 }
@@ -225,6 +232,8 @@ impl Server {
             ai_index: 0,
             resist_adjust: 0,
             item_slot,
+            aa_rank: 0,
+            recast: None,
         });
         let begin = BeginCast_Struct {
             caster_id: caster,
@@ -349,6 +358,8 @@ impl Server {
             ai_index: 0,
             resist_adjust: 0,
             item_slot: -1,
+            aa_rank: 0,
+            recast: None,
         };
         if duration == 0 {
             self.finish_client_spell(id, cast).await;
@@ -395,12 +406,23 @@ impl Server {
     }
 
     async fn finish_client_spell(&mut self, id: u16, cast: Cast) {
+        let ok = self.finish_client_spell_inner(id, &cast).await;
+        if cast.aa_rank != 0 {
+            if ok {
+                self.aa_cast_finished(id, cast.aa_rank, cast.recast).await;
+            } else {
+                self.aa_cast_failed(id, cast.aa_rank);
+            }
+        }
+    }
+
+    async fn finish_client_spell_inner(&mut self, id: u16, cast: &Cast) -> bool {
         let Some(c) = self.entity.clients.get_mut(&id) else {
-            return;
+            return false;
         };
         let entry = &cast.spell;
         if c.combat.dead || !c.in_zone() || c.zoning {
-            return;
+            return false;
         }
         let interrupted = c.combat.stun.active()
             || c.mana < i64::from(cast.mana)
@@ -413,17 +435,17 @@ impl Server {
                     }));
         if interrupted {
             self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
-            return;
+            return false;
         }
         let Some(mob) = self.spell_mob_for(id, entry) else {
-            return;
+            return false;
         };
         let Some(center) = cast
             .target
             .and_then(|target| self.cast_center(id, target, entry, &mob))
         else {
             self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
-            return;
+            return false;
         };
         let ae = !matches!(
             crate::spell_targets::cast_action(entry.formula.target_type, entry.range),
@@ -432,7 +454,7 @@ impl Server {
         let targets = self.spell_target_list(id, center, entry);
         if targets.is_empty() && !ae {
             self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
-            return;
+            return false;
         }
         let c = &self.entity.clients[&id];
         let mut reagents = Vec::new();
@@ -460,7 +482,7 @@ impl Server {
                     .is_none_or(|i| count > i32::from(i.charges.max(1)))
             {
                 self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
-                return;
+                return false;
             }
             if no_expend != item {
                 reagents.push((slot, count as i16));
@@ -511,6 +533,85 @@ impl Server {
                 self.delete_item_in_inventory(id, slot, 1, true, true).await;
             }
         }
+        true
+    }
+
+    /// Mob::CastSpell(spell, target, CastingSlot::AltAbility, -1, -1, 0, -1, timer, duration, nullptr,
+    /// rank): an AA's spell. No gem, no fizzle; the persistent timer starts when it lands.
+    /// shortcut: a bard's instant AA while casting, and the song start, are not ported.
+    pub(crate) async fn begin_aa_cast(
+        &mut self,
+        id: u16,
+        entry: Arc<SpellData>,
+        requested: u16,
+        rank: i32,
+        timer: (u32, u32),
+    ) -> bool {
+        let Some(mob) = self.spell_mob_for(id, &entry) else {
+            return false;
+        };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return false;
+        };
+        let recovering = c.casting.recovery.as_mut().is_some_and(|t| !t.check());
+        if !c.in_zone()
+            || c.zoning
+            || c.combat_hp() < 0
+            || c.casting.is_casting()
+            || recovering
+            || (c.combat.stun.active() && !entry.cast_not_standing)
+        {
+            return false;
+        }
+        let f = &entry.formula;
+        let slot = 0xFF;
+        let Some(target) = self.cast_center(id, requested, &entry, &mob) else {
+            self.send_cast_interrupt(id, entry.id, slot, INTERRUPTED);
+            return false;
+        };
+        let mana = f.mana.max(0) as u32;
+        let c = &self.entity.clients[&id];
+        if i64::from(mana) > c.mana {
+            self.send_cast_interrupt(id, entry.id, slot, INSUFFICIENT_MANA);
+            return false;
+        }
+        let origin = c.position;
+        let duration = self
+            .rules
+            .f()
+            .act_spell_casttime(&mob, &self.rules.formula, f, f.cast_time as i32)
+            .max(0) as u32;
+        let begin = BeginCast_Struct {
+            caster_id: id,
+            spell_id: entry.id,
+            cast_time: f.cast_time,
+        };
+        self.entity.queue_close_clients(
+            id,
+            false,
+            self.rules.i("Range:BeginCast") as f32,
+            OP_BeginCast,
+            pod::bytes(&begin),
+        );
+        let cast = Cast {
+            spell: entry,
+            target: Some(target),
+            slot,
+            origin,
+            attacks: 0,
+            mana,
+            timer: Timer::new(duration),
+            ai_index: 0,
+            resist_adjust: 0,
+            aa_rank: rank,
+            recast: Some(timer),
+        };
+        if duration == 0 {
+            self.finish_client_spell(id, cast).await;
+        } else {
+            self.entity.clients.get_mut(&id).unwrap().casting.active = Some(cast);
+        }
+        true
     }
 
     fn send_cast_interrupt(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
@@ -547,6 +648,9 @@ impl Server {
             .and_then(|c| c.casting.active.take())
         {
             self.send_cast_interrupt(id, cast.spell.id, cast.slot, INTERRUPTED);
+            if cast.aa_rank != 0 {
+                self.aa_cast_failed(id, cast.aa_rank);
+            }
         }
     }
 

@@ -487,7 +487,6 @@ impl Server {
         if points == i32::MIN || (points < 0 && i64::from(available) < -i64::from(points)) {
             return false;
         }
-        let mut points = points;
         match theme_id {
             theme::UNUSED => {
                 let split = points / 5;
@@ -528,13 +527,9 @@ impl Server {
                 c.pp.ldon_points_mmc = add_points(c.pp.ldon_points_mmc, mmc);
                 c.pp.ldon_points_ruj = add_points(c.pp.ldon_points_ruj, ruj);
                 c.pp.ldon_points_tak = add_points(c.pp.ldon_points_tak, tak);
-                points -= leftover;
-                // the C++ recurses with what was left over (a loss only)
-                if leftover != 0 {
-                    c.pp.ldon_points_available = add_points(c.pp.ldon_points_available, points);
-                    self.send_ldon_points(id);
-                    return self.update_ldon_points(id, theme::UNUSED, leftover);
-                }
+                // the C++ recurses with what was left over, and with no themed points to take it never ends:
+                // what no theme can give comes off the unthemed balance (the check above covers it)
+                let _ = leftover;
             }
             theme::GUK | theme::MIR | theme::MMC | theme::RUJ | theme::TAK => {
                 let have = match theme_id {
@@ -1023,5 +1018,22 @@ mod tests {
         let a = all(&mut s);
         assert!(a.iter().all(|v| *v >= 0));
         assert_eq!(a[5], i32::MAX);
+    }
+
+    /// LD1: taking unthemed points from a character whose themed counters are all zero ends (it recursed
+    /// for ever) and takes them from the unthemed balance.
+    #[test]
+    fn an_unthemed_loss_with_no_themed_points_ends() {
+        let (mut s, id, _) = world();
+        s.cl(id).unwrap().pp.ldon_points_available = 50;
+        assert!(s.update_ldon_points(id, theme::UNUSED, -20));
+        assert_eq!({ s.cl(id).unwrap().pp.ldon_points_available }, 30);
+        assert!(!s.update_ldon_points(id, theme::UNUSED, -31));
+        assert_eq!({ s.cl(id).unwrap().pp.ldon_points_available }, 30);
+        // some themed points: those go first, the rest comes off the balance
+        s.cl(id).unwrap().pp.ldon_points_guk = 5;
+        assert!(s.update_ldon_points(id, theme::UNUSED, -30));
+        assert_eq!({ s.cl(id).unwrap().pp.ldon_points_available }, 0);
+        assert_eq!({ s.cl(id).unwrap().pp.ldon_points_guk }, 0);
     }
 }

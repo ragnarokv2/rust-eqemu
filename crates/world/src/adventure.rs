@@ -263,8 +263,7 @@ impl World {
         let Some(c) = self.find_character(name).and_then(|id| self.cle(id)) else {
             return false;
         };
-        self.zones_send_to_zone_instance(c.zone, u32::from(c.instance), op, data);
-        true
+        self.zones_send_to_zone_instance(c.zone, u32::from(c.instance), op, data)
     }
 
     async fn adv_char_id(&self, name: &[u8]) -> u32 {
@@ -1190,13 +1189,15 @@ impl World {
             ops::AdventureRequestCreate => self.adv_try_create(p).await,
             ops::AdventureDataRequest => {
                 let name = name64(p, 0);
+                // an event leaves the queue only once it was sent; a zone that cannot be reached keeps the rest
+                // (shortcut: no acknowledgement from the zone that the reward was applied)
                 while let Some(at) = self.adventures.finished.iter().position(|f| f.name == name) {
-                    let fe = self.adventures.finished.remove(at);
-                    self.adv_send(
-                        &name,
-                        ops::AdventureFinish,
-                        &finish_packet(&fe.name, fe.win, fe.points, fe.theme),
-                    );
+                    let fe = &self.adventures.finished[at];
+                    let pkt = finish_packet(&fe.name, fe.win, fe.points, fe.theme);
+                    if !self.adv_send(&name, ops::AdventureFinish, &pkt) {
+                        break;
+                    }
+                    self.adventures.finished.remove(at);
                 }
                 self.adv_send_data(&name).await;
             }
@@ -1657,5 +1658,25 @@ mod tests {
         w.adventure_message(ops::AdventureZoneData, &99u16.to_le_bytes())
             .await;
         assert!(drain(&mut rx).is_empty());
+    }
+
+    /// LD3: a player still marked in a zone whose connection is gone gets nothing sent; the result is kept, and
+    /// stays kept while the zone is still unreachable, until it can be sent.
+    #[tokio::test]
+    async fn a_result_is_kept_while_the_zone_cannot_be_reached() {
+        let mut w = world();
+        add_player(&mut w, "Leader", 10, 30);
+        w.cles[0].instance = 41;
+        running(&mut w, 41, &["Leader"], 3, AdvStatus::WaitingForPrimaryEndTime);
+        w.adv_finished(0, WinStatus::Win).await;
+        assert_eq!(w.adventures.finished.len(), 1, "no zone to tell: queued");
+        let mut p = vec![0u8; 64];
+        put_name(&mut p, 0, b"Leader", 64);
+        w.adventure_message(ops::AdventureDataRequest, &p).await;
+        assert_eq!(w.adventures.finished.len(), 1, "still no zone: still queued");
+        let mut rx = add_zone(&mut w, 1, 10, 41);
+        w.adventure_message(ops::AdventureDataRequest, &p).await;
+        assert!(drain(&mut rx).iter().any(|(o, _)| *o == ops::AdventureFinish));
+        assert!(w.adventures.finished.is_empty());
     }
 }

@@ -658,9 +658,7 @@ impl Server {
             return;
         }
         let mut sold = charges;
-        if !stackable {
-            self.delete_item_in_inventory(id, slot, 0, true, true).await;
-        } else {
+        if stackable {
             if i32::from(held) < sold {
                 sold = i32::from(held);
             }
@@ -676,8 +674,24 @@ impl Server {
                 self.adv_message(id, chat_color::RED, "The merchant does not want that item.");
                 return;
             }
+        }
+        // the whole price must fit the currency before the item goes: a purse at its limit would take the
+        // item and credit nothing
+        let room = self.cl(id).map_or(0, |c| match class_ {
+            CLASS_ADVENTURE_MERCHANT => i64::from(i32::MAX) - i64::from(c.pp.ldon_points_available),
+            CLASS_NORRATHS_KEEPERS_MERCHANT => i64::from(u32::MAX) - i64::from(c.pp.currentRadCrystals),
+            CLASS_DARK_REIGN_MERCHANT => i64::from(u32::MAX) - i64::from(c.pp.currentEbonCrystals),
+            _ => 0,
+        });
+        if i64::from(price) > room {
+            self.adv_message(id, chat_color::RED, "You cannot carry that many points.");
+            return;
+        }
+        if stackable {
             self.delete_item_in_inventory(id, slot, sold as i16, true, true)
                 .await;
+        } else {
+            self.delete_item_in_inventory(id, slot, 0, true, true).await;
         }
         let mut p = vec![0u8; 20];
         p[0..4].copy_from_slice(&1u32.to_le_bytes());
@@ -1754,5 +1768,24 @@ mod tests {
         s.handle_adventure_merchant_sell(a, &sell).await;
         let back = { s.cl(a).unwrap().pp.ldon_points_available };
         assert!(back <= 100, "sold back for no more than the purchase cost: {back}");
+    }
+
+    /// LD2: a purse that cannot take the whole price does not get the item: it stays, nothing is credited.
+    #[tokio::test]
+    async fn a_full_purse_does_not_eat_the_item() {
+        let (mut s, _rx, a, _) = world();
+        let npc = giver(&mut s, CLASS_ADVENTURE_MERCHANT, 0, 70);
+        let sell = |slot: i16| -> Vec<u8> {
+            [1u32, u32::from(npc), u32::from(slot as u16), 1, 0]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect()
+        };
+        let inst = ItemInstance::new(s.get_item(SOLD).unwrap(), 1, &mut s.items.serials);
+        s.cl(a).unwrap().items.inv.put_item(23, inst);
+        s.cl(a).unwrap().pp.ldon_points_available = i32::MAX - 10;
+        s.handle_adventure_merchant_sell(a, &sell(23)).await;
+        assert!(s.cl(a).unwrap().items.inv.get(23).is_some(), "the item stays");
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, i32::MAX - 10);
     }
 }

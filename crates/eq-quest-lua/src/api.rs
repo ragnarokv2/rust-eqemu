@@ -391,6 +391,37 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         op(e, MobOp::SaveGuardSpot { pos, clear });
         Ok(())
     });
+    // SendIllusionPacket({race = , gender = , texture = , ...}): a table of what to change
+    m.add_method("SendIllusionPacket", |_, e, t: Option<mlua::Table>| {
+        let Some(t) = t else { return Ok(()) };
+        if e.r.kind == EntKind::Null {
+            return Ok(());
+        }
+        fn get<T: mlua::FromLua>(t: &mlua::Table, k: &str) -> Option<T> {
+            t.get::<Option<T>>(k).ok().flatten()
+        }
+        e.host.act(HostAction::Illusion {
+            id: e.r.id,
+            args: crate::host::IllusionArgs {
+                race: get(&t, "race"),
+                gender: get(&t, "gender"),
+                texture: get(&t, "texture"),
+                helmtexture: get(&t, "helmtexture"),
+                haircolor: get(&t, "haircolor"),
+                beardcolor: get(&t, "beardcolor"),
+                eyecolor1: get(&t, "eyecolor1"),
+                eyecolor2: get(&t, "eyecolor2"),
+                hairstyle: get(&t, "hairstyle"),
+                luclinface: get(&t, "luclinface"),
+                beard: get(&t, "beard"),
+                drakkin_heritage: get(&t, "drakkin_heritage"),
+                drakkin_tattoo: get(&t, "drakkin_tattoo"),
+                drakkin_details: get(&t, "drakkin_details"),
+                size: get(&t, "size"),
+            },
+        });
+        Ok(())
+    });
     m.add_method("GetGroup", |lua, e, ()| {
         client_only(e, "GetGroup")?;
         let g = info(e).filter(|i| i.group_id != 0);
@@ -1034,6 +1065,32 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
             inn.host.act(HostAction::MobOp {
                 id: o.id,
                 op: MobOp::StopWandering,
+            });
+        }
+        Ok(())
+    });
+    // eq.follow(entity_id[, distance]) / eq.stop_follow(): the NPC the running quest belongs to
+    def!("follow", |_l, inn, a: (u32, Option<i32>)| {
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner)
+            && o.kind == EntKind::Npc
+        {
+            inn.host.act(HostAction::MobOp {
+                id: o.id,
+                op: MobOp::Follow {
+                    target: a.0,
+                    distance: a.1.unwrap_or(10),
+                },
+            });
+        }
+        Ok(())
+    });
+    def!("stop_follow", |_l, inn, _a: ()| {
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner)
+            && o.kind == EntKind::Npc
+        {
+            inn.host.act(HostAction::MobOp {
+                id: o.id,
+                op: MobOp::StopFollow,
             });
         }
         Ok(())

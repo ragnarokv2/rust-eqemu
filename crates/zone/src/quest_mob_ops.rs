@@ -104,6 +104,17 @@ impl Server {
                     );
                 }
             }
+            MobOp::Follow { target, distance } => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.follow_id = target as u16;
+                    n.follow_distance = distance.wrapping_mul(distance);
+                }
+            }
+            MobOp::StopFollow => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.follow_id = 0;
+                }
+            }
             MobOp::StopWandering => {
                 // NPC::StopWandering: off the grid, standing
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
@@ -530,5 +541,55 @@ mod tests {
         s.quest_mob_op(nid, MobOp::StopWandering);
         let n = &s.entity.npcs[&nid];
         assert_eq!((n.wp.grid, n.wp.roamer), (0, false));
+    }
+
+    #[tokio::test]
+    async fn a_following_npc_walks_to_its_target_and_forgets_a_missing_one() {
+        crate::timer::set_for_test(10_000);
+        let (mut s, nid) = server_with_npc();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        c.position = [200.0, 0.0, 3.0, 0.0];
+        let cid = s.entity.add_client(c);
+        s.quest_mob_op(
+            nid,
+            MobOp::Follow {
+                target: u32::from(cid),
+                distance: 10,
+            },
+        );
+        {
+            let n = &s.entity.npcs[&nid];
+            assert_eq!((n.follow_id, n.follow_distance), (cid, 100));
+        }
+        for _ in 0..3 {
+            s.entity
+                .npcs
+                .get_mut(&nid)
+                .unwrap()
+                .ai_movement_timer
+                .trigger();
+            s.npc_process_all().await;
+        }
+        let n = &s.entity.npcs[&nid];
+        assert!(
+            !n.mv.commands.is_empty(),
+            "no movement was queued toward the target"
+        );
+        // the target leaves: the NPC drops the order
+        s.entity.clients.remove(&cid);
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .ai_movement_timer
+            .trigger();
+        s.npc_process_all().await;
+        assert_eq!(s.entity.npcs[&nid].follow_id, 0);
+        s.quest_mob_op(nid, MobOp::StopFollow);
     }
 }

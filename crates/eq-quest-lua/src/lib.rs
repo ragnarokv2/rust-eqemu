@@ -21,7 +21,8 @@ mod instance_api;
 
 pub use host::{
     BucketScope, DataCall, DoorInfo, DoorOp, DzInfo, DzOpKind, EntKind, EntRef, ExpCall, ExpReply,
-    HostAction, InstanceCall, ItemInfo, MobInfo, MobOp, QuestHost, SummonItem, TradeData,
+    HostAction, IllusionArgs, InstanceCall, ItemInfo, MobInfo, MobOp, QuestHost, SummonItem,
+    TradeData,
 };
 
 use mlua::{Function, Lua, Table, Value};

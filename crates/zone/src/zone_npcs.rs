@@ -1009,6 +1009,22 @@ impl Server {
         // what the pets (and whoever fights them) need: NPC targets' bodies, owners' positions
         let target_bodies = self.ai_target_bodies();
         let owner_positions = self.pet_owner_positions();
+        // where the mobs that NPCs follow (eq.follow) stand
+        let follow_positions: std::collections::HashMap<u16, [f32; 4]> = self
+            .entity
+            .npcs
+            .values()
+            .filter(|n| n.follow_id != 0)
+            .filter_map(|n| {
+                let t = n.follow_id;
+                self.entity
+                    .clients
+                    .get(&t)
+                    .map(|c| c.position)
+                    .or_else(|| self.entity.npcs.get(&t).map(|f| f.position))
+                    .map(|p| (t, p))
+            })
+            .collect();
         let mut outcomes = vec![];
         let mut appearance = vec![];
         let mut updates = vec![];
@@ -1063,6 +1079,41 @@ impl Server {
                     } else {
                         let owner = n.pet.as_ref().and_then(|p| owner_positions.get(&p.owner));
                         Server::pet_idle(&mut ctx, n, owner.copied(), &mut appearance);
+                    }
+                    continue;
+                }
+                if n.follow_id != 0 && n.pet.is_none() && !n.p_depop {
+                    // Mob::AI_Process: "Entity has been assigned another entity to follow"
+                    let Some(goal) = follow_positions.get(&n.follow_id).copied() else {
+                        n.follow_id = 0;
+                        n.follow_distance = 100;
+                        n.follow_can_run = true;
+                        continue;
+                    };
+                    if n.buffs.rooted || !n.ai_movement_timer.check() {
+                        continue;
+                    }
+                    let d = {
+                        let [dx, dy, dz] = std::array::from_fn(|i| n.position[i] - goal[i]);
+                        dx * dx + dy * dy + dz * dz
+                    };
+                    if d >= n.follow_distance as f32 {
+                        let run = n.follow_can_run && d >= (n.follow_distance + 150) as f32;
+                        movement::navigate_to(
+                            &mut ctx,
+                            n,
+                            goal[0],
+                            goal[1],
+                            goal[2],
+                            if run {
+                                movement::Mode::Running
+                            } else {
+                                movement::Mode::Walking
+                            },
+                        );
+                    } else {
+                        n.moved = false;
+                        movement::stop_navigation(n);
                     }
                     continue;
                 }

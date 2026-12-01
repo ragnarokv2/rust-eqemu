@@ -229,6 +229,10 @@ pub struct Npc {
     /// respawn2 (the spawn point's id; 0 = not from a spawn point)
     pub spawn2_id: u32,
     pub spawn_group_id: u32,
+    /// Mob::follow_id / follow_distance (squared) / follow_can_run: a quest's `eq.follow`
+    pub follow_id: u16,
+    pub follow_distance: i32,
+    pub follow_can_run: bool,
     /// Mob::orig_name: the name before a `TempName` (empty until one)
     pub orig_name: Vec<u8>,
     pub ignore_despawn: bool,
@@ -396,6 +400,9 @@ impl Npc {
             spawn2_id,
             spawn_group_id: 0,
             orig_name: Vec::new(),
+            follow_id: 0,
+            follow_distance: 100,
+            follow_can_run: true,
             ignore_despawn: t.ignore_despawn,
             p_depop: false,
             spawned: false,

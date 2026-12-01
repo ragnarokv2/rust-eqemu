@@ -304,6 +304,11 @@ pub enum HostAction {
         activity_id: u32,
         count: i32,
     },
+    /// `Mob:SendIllusionPacket{...}`
+    Illusion {
+        id: u32,
+        args: IllusionArgs,
+    },
     /// A door change by its `GetDoorID`
     DoorOp {
         door_id: u32,
@@ -373,6 +378,26 @@ pub struct DoorInfo {
     pub disable_timer: bool,
 }
 
+/// The table of `Mob:SendIllusionPacket{...}`: what is not given stays what the mob has.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct IllusionArgs {
+    pub race: Option<u16>,
+    pub gender: Option<u8>,
+    pub texture: Option<u8>,
+    pub helmtexture: Option<u8>,
+    pub haircolor: Option<u8>,
+    pub beardcolor: Option<u8>,
+    pub eyecolor1: Option<u8>,
+    pub eyecolor2: Option<u8>,
+    pub hairstyle: Option<u8>,
+    pub luclinface: Option<u8>,
+    pub beard: Option<u8>,
+    pub drakkin_heritage: Option<u32>,
+    pub drakkin_tattoo: Option<u32>,
+    pub drakkin_details: Option<u32>,
+    pub size: Option<f32>,
+}
+
 /// What a script changes about one door (`HostAction::DoorOp`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum DoorOp {
@@ -412,6 +437,10 @@ pub enum MobOp {
     AssignWaypoints(i32),
     /// `eq.stop()`: `NPC::StopWandering`
     StopWandering,
+    /// `eq.follow(entity_id[, distance])`: `Mob::SetFollowID` and `SetFollowDistance(distance^2)`
+    Follow { target: u32, distance: i32 },
+    /// `eq.stop_follow()`: `Mob::SetFollowID(0)`
+    StopFollow,
     /// `Mob:SetBodyType(type[, overwrite_orig])`
     SetBodyType { bodytype: u8, overwrite_orig: bool },
     /// `Mob:ChangeSize(size[, unrestricted])`

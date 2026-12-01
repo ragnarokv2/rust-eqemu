@@ -1817,3 +1817,58 @@ end"#,
         host.calls()
     );
 }
+
+#[test]
+fn send_illusion_packet_reads_its_table() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:SendIllusionPacket({race = 128, gender = 1, texture = 5, size = 7.5, hairstyle = 2})
+  e.self:SendIllusionPacket()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::Illusion {
+            id: 7,
+            args: crate::IllusionArgs {
+                race: Some(128),
+                gender: Some(1),
+                texture: Some(5),
+                size: Some(7.5),
+                hairstyle: Some(2),
+                ..Default::default()
+            }
+        }]
+    );
+}
+
+#[test]
+fn follow_and_stop_follow_reach_the_host() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.follow(e.other:GetID())
+  eq.follow(55, 20)
+  eq.stop_follow()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    use HostAction as A;
+    let op = |op| A::MobOp { id: 7, op };
+    assert_eq!(
+        host.actions(),
+        vec![
+            op(MobOp::Follow {
+                target: 3,
+                distance: 10
+            }),
+            op(MobOp::Follow {
+                target: 55,
+                distance: 20
+            }),
+            op(MobOp::StopFollow),
+        ]
+    );
+}

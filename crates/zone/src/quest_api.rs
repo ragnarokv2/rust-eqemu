@@ -276,6 +276,45 @@ impl Server {
                     c.queue(eq_rof2::ops::OP_SpecialMesg, b);
                 }
             }
+            HostAction::Illusion { id, args } => {
+                let id = id as u16;
+                let cur = self
+                    .entity
+                    .npcs
+                    .get(&id)
+                    .map(|n| (n.race, n.gender, n.size))
+                    .or_else(|| {
+                        self.entity
+                            .clients
+                            .get(&id)
+                            .map(|c| (c.race, c.gender, c.size))
+                    });
+                let Some((race, gender, size)) = cur else {
+                    return;
+                };
+                let max = u8::MAX;
+                self.send_illusion(
+                    id,
+                    &crate::illusion::Appearance {
+                        gender_id: args.gender.unwrap_or(gender),
+                        race_id: args.race.unwrap_or(race),
+                        size: args.size.unwrap_or(size),
+                        texture: args.texture.unwrap_or(max),
+                        helmet_texture: args.helmtexture.unwrap_or(max),
+                        hair: args.hairstyle.unwrap_or(max),
+                        hair_color: args.haircolor.unwrap_or(max),
+                        beard: args.beard.unwrap_or(max),
+                        beard_color: args.beardcolor.unwrap_or(max),
+                        eye_color_one: args.eyecolor1.unwrap_or(max),
+                        eye_color_two: args.eyecolor2.unwrap_or(max),
+                        face: args.luclinface.unwrap_or(max),
+                        drakkin_details: args.drakkin_details.unwrap_or(u32::MAX),
+                        drakkin_heritage: args.drakkin_heritage.unwrap_or(u32::MAX),
+                        drakkin_tattoo: args.drakkin_tattoo.unwrap_or(u32::MAX),
+                        target: None,
+                    },
+                );
+            }
             HostAction::MobOp { id, op } => self.quest_mob_op(id as u16, op),
             HostAction::DoorOp { door_id, op } => self.quest_door_op(door_id, op),
             HostAction::TaskActivity {

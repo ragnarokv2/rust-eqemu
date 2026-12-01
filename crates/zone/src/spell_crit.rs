@@ -20,6 +20,8 @@ use crate::Server;
 use crate::spell_data::SpellData;
 use crate::spell_mods::FocusKind;
 
+/// SE_FrenziedDevastation: more spell critical chance
+const FRENZIED_DEVASTATION: i32 = 212;
 const CRITICAL_SPELL_CHANCE: i32 = 294;
 const SPELL_CRIT_DMG_INCREASE: i32 = 155;
 const CRITICAL_DOT_CHANCE: i32 = 273;
@@ -166,6 +168,7 @@ impl Server {
         let base = value;
         let mut chance = i64::from(self.rules.i("Spells:BaseCritChance"));
         chance += self.bonus_sum(caster, CRITICAL_SPELL_CHANCE);
+        chance += self.bonus_sum(caster, FRENZIED_DEVASTATION);
         let wizard = client_class.is_some_and(|(class, level)| {
             class == CLASS_WIZARD && i32::from(level) >= self.rules.i("Spells:WizCritLevel")
         });
@@ -248,7 +251,13 @@ impl Server {
         let critical = chance > 0 && self.roll_percent(chance);
         let modifier = if critical { 2 } else { 1 };
         let mut value = value;
-        let class = self.entity.clients.get(&caster).map(|c| c.class_);
+        // `GetClass() == Class::Cleric`: players and NPCs alike
+        let class = self
+            .entity
+            .clients
+            .get(&caster)
+            .map(|c| c.class_)
+            .or_else(|| self.entity.npcs.get(&caster).map(|n| n.class_));
         if class == Some(CLASS_CLERIC) {
             value += base * i64::from(self.rules.i("Spells:ClericInnateHealFocus")) / 100;
         }
@@ -462,5 +471,25 @@ mod tests {
         assert_eq!(s.extra_spell_amt(&nuke, 4000, -1000), 500);
         s.rules.set("Spells:FlatItemExtraSpellAmt", "true");
         assert_eq!(s.extra_spell_amt(&nuke, 40, -1000), 40);
+    }
+
+    /// Frenzied Devastation adds to the spell critical chance; an NPC Cleric gets the innate heal focus too.
+    #[test]
+    fn frenzied_devastation_and_cleric_npcs_count() {
+        let (mut s, client, npc) = world(5);
+        s.rules.set("Spells:BaseCritChance", "0");
+        let nuke = spell(12, true, 0);
+        // the ratio is there (limit 100), the chance is not
+        bonus_buff(&mut s, client, CRITICAL_SPELL_CHANCE, 0, 100);
+        assert_eq!(s.act_spell_damage(client, &nuke, -100), -100);
+        bonus_buff(&mut s, client, FRENZIED_DEVASTATION, 100, 0);
+        assert_eq!(
+            s.act_spell_damage(client, &nuke, -100),
+            -200,
+            "a critical now"
+        );
+        s.entity.npcs.get_mut(&npc).unwrap().class_ = CLASS_CLERIC;
+        let heal = spell(30, false, 0);
+        assert_eq!(s.act_spell_healing(npc, &heal, 100, npc), 105);
     }
 }

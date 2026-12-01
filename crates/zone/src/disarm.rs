@@ -45,6 +45,10 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
+        // `if (!HasSkill(SkillDisarm)) return;`: no skill, no disarm (and no hate, no timer)
+        if c.pp.skills[SKILL_DISARM] == 0 {
+            return;
+        }
         if c.combat.ability2.active() {
             c.message(CHAT_RED, "Ability recovery time not yet met.");
             return;
@@ -337,6 +341,20 @@ mod tests {
         // the real thing: hate equal to the level, win or lose
         s.handle_disarm(client, &packet(client, npc, 100));
         assert!(s.entity.npcs[&npc].combat.hate.contains(client));
+        // no Disarm skill: nothing, not even hate or the timer (upstream returns first)
+        let (mut s, client, npc) = world(30);
+        s.entity.clients.get_mut(&client).unwrap().pp.skills[SKILL_DISARM] = 0;
+        s.handle_disarm(client, &packet(client, npc, 0));
+        assert!(!s.entity.npcs[&npc].combat.hate.contains(client));
+        assert!(
+            !s.entity
+                .clients
+                .get_mut(&client)
+                .unwrap()
+                .combat
+                .ability2
+                .active()
+        );
         // a feigned player cannot
         crate::timer::set_for_test(40_000);
         s.entity

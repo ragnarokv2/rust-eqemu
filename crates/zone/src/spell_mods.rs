@@ -24,6 +24,11 @@ const RUNE: i32 = 55;
 const MITIGATE_SPELL: i32 = 161;
 const MITIGATE_MELEE: i32 = 162;
 const NEGATE_ATTACKS: i32 = 163;
+const MANA_ABSORB_PERCENT_DAMAGE: i32 = 329;
+const ENDURANCE_ABSORB_PCT_DAMAGE: i32 = 521;
+/// `NumHit::IncomingDamage`, `NumHit::IncomingHitSuccess`
+pub(crate) const NUMHIT_INCOMING_DAMAGE: i32 = 8;
+pub(crate) const NUMHIT_INCOMING_HIT_SUCCESS: i32 = 6;
 const MITIGATE_DOT: i32 = 450;
 const MELEE_THRESHOLD_GUARD: i32 = 451;
 const SPELL_THRESHOLD_GUARD: i32 = 452;
@@ -681,8 +686,10 @@ impl Server {
         let m = self.mitigation_buff(id, NEGATE_ATTACKS, true)?;
         let faded = {
             let b = self.buffs_mut(id)?.slots.get_mut(m.slot)?.as_mut()?;
+            // `--hit_number == 0`: a buff without a count goes below zero and never fades
+            let counted = b.row.numhits > 0;
             b.row.numhits = b.row.numhits.saturating_sub(1);
-            b.row.numhits == 0
+            counted && b.row.numhits == 0
         };
         if faded {
             self.fade_spell_buff(id, m.slot);
@@ -692,6 +699,110 @@ impl Server {
         } else {
             Some(0)
         }
+    }
+
+    /// The largest value of effect `effect` over the buffs of `id` with its limit value
+    /// (`spellbonuses.*`: the biggest wins, as in `ApplySpellsBonuses`).
+    fn buff_effect_max(&mut self, id: u16, effect: i32) -> Option<(i64, i64)> {
+        let mob = self.spell_mob(id)?;
+        let z = self.zone.as_mut()?;
+        let m = self.entity.mob_ref(id)?;
+        let mut rng = FormulaRandom(z.spawns.random.as_mut());
+        let mut best: Option<(i64, i64)> = None;
+        for b in m.buffs.slots.iter().flatten() {
+            let Some(sd) = self.spells.get(b.row.spell_id) else {
+                continue;
+            };
+            for (i, &e) in sd.formula.effect_id.iter().enumerate() {
+                if e != effect {
+                    continue;
+                }
+                let v = crate::buffs::value(self.rules.f(), &mob, &sd.formula, i, b, &mut rng);
+                if best.is_none_or(|(cur, _)| cur < v) {
+                    best = Some((v, i64::from(sd.limit_value[i])));
+                }
+            }
+        }
+        best
+    }
+
+    /// `CheckNumHitsRemaining(type)`: every buff counted in `kind` loses one hit and fades at none left.
+    pub(crate) fn check_numhits_type(&mut self, id: u16, kind: i32) {
+        let counted: Vec<usize> = self
+            .entity
+            .mob_ref(id)
+            .map(|m| {
+                m.buffs
+                    .slots
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, b)| {
+                        b.as_ref().is_some_and(|b| {
+                            b.row.numhits > 0
+                                && self
+                                    .spells
+                                    .get(b.row.spell_id)
+                                    .is_some_and(|s| s.numhits_type == kind)
+                        })
+                    })
+                    .map(|(slot, _)| slot)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut fade = vec![];
+        if let Some(b) = self.buffs_mut(id) {
+            for slot in counted {
+                if let Some(Some(b)) = b.slots.get_mut(slot) {
+                    b.row.numhits -= 1;
+                    if b.row.numhits == 0 {
+                        fade.push(slot);
+                    }
+                }
+            }
+        }
+        for slot in fade {
+            self.fade_spell_buff(id, slot);
+        }
+    }
+
+    /// `Mob::ReduceAllDamage` (melee): a share of the hit paid with mana, a share with endurance (clients),
+    /// then the `IncomingDamage` hit counters.
+    pub(crate) fn reduce_all_damage(&mut self, target: u16, damage: i64) -> i64 {
+        if damage <= 0 {
+            return damage;
+        }
+        let mut damage = damage;
+        if let Some((pct, _)) = self.buff_effect_max(target, MANA_ABSORB_PERCENT_DAMAGE)
+            && pct > 0
+        {
+            let reduced = damage * pct / 100;
+            if let Some(c) = self.entity.clients.get_mut(&target) {
+                if c.mana >= reduced {
+                    damage -= reduced;
+                    let left = c.mana - reduced;
+                    c.set_mana(left);
+                }
+            } else if let Some(n) = self.entity.npcs.get_mut(&target)
+                && n.mob.mana >= reduced
+            {
+                damage -= reduced;
+                n.mob.mana -= reduced;
+            }
+        }
+        if let Some((pct, per_hp)) = self.buff_effect_max(target, ENDURANCE_ABSORB_PCT_DAMAGE)
+            && pct > 0
+            && let Some(c) = self.entity.clients.get_mut(&target)
+        {
+            let reduced = damage * pct / 10000;
+            let drain = (reduced * per_hp / 10000).max(1);
+            if c.endurance >= drain {
+                damage -= reduced;
+                let left = c.endurance - drain;
+                c.set_endurance(left);
+            }
+        }
+        self.check_numhits_type(target, NUMHIT_INCOMING_DAMAGE);
+        damage
     }
 
     /// `Mob::ReduceDamage` (melee) and `Mob::AffectMagicalDamage` (spells and damage shields, DoT ticks):
@@ -1647,5 +1758,90 @@ mod tests {
         );
         s.apply_melee_damage(npc, client, &hit(10)).await;
         assert_eq!(s.entity.clients[&client].combat_hp(), 490);
+    }
+
+    /// A NegateAttacks buff without a hit count keeps absorbing (the C++ counts below zero); one with a
+    /// count fades at its last hit.
+    #[tokio::test]
+    async fn negate_attacks_without_a_count_never_fades() {
+        let (mut s, client, npc) = world();
+        s.spells
+            .insert_for_test(rune_spell(931, NEGATE_ATTACKS, 2, 0, 0));
+        buff_at(&mut s, client, 0, 931, |r| r.numhits = 0);
+        for _ in 0..3 {
+            s.apply_melee_damage(npc, client, &hit(10)).await;
+        }
+        assert_eq!(
+            s.entity.clients[&client].combat_hp(),
+            500,
+            "every hit absorbed"
+        );
+        assert!(
+            s.entity.clients[&client].buffs.slots[0].is_some(),
+            "still there"
+        );
+    }
+
+    /// ReduceAllDamage: a mana absorb pays its share with mana (only when there is enough), an endurance
+    /// absorb with endurance; both leave the hit smaller.
+    #[tokio::test]
+    async fn mana_and_endurance_absorb_part_of_a_melee_hit() {
+        let (mut s, client, npc) = world();
+        s.spells
+            .insert_for_test(ds_spell(940, MANA_ABSORB_PERCENT_DAMAGE, 50, 0));
+        buff_at(&mut s, client, 0, 940, |_| {});
+        s.entity.clients.get_mut(&client).unwrap().max_mana = 100;
+        s.entity.clients.get_mut(&client).unwrap().mana = 100;
+        s.apply_melee_damage(npc, client, &hit(20)).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 490);
+        assert_eq!(s.entity.clients[&client].mana, 90);
+        // not enough mana: the whole hit
+        s.entity.clients.get_mut(&client).unwrap().mana = 5;
+        s.apply_melee_damage(npc, client, &hit(20)).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 470);
+        assert_eq!(s.entity.clients[&client].mana, 5);
+        // endurance: 10 percent (base 1000 of 10000), 1 percent of that hit paid in endurance (limit 100)
+        let (mut s, client, npc) = world();
+        let mut e = ds_spell(941, ENDURANCE_ABSORB_PCT_DAMAGE, 1000, 0);
+        e.limit_value[0] = 100;
+        s.spells.insert_for_test(e);
+        buff_at(&mut s, client, 0, 941, |_| {});
+        s.entity.clients.get_mut(&client).unwrap().max_end = 100;
+        s.entity.clients.get_mut(&client).unwrap().endurance = 50;
+        s.apply_melee_damage(npc, client, &hit(100)).await;
+        assert_eq!(
+            s.entity.clients[&client].combat_hp(),
+            410,
+            "10 percent less"
+        );
+        assert_eq!(
+            s.entity.clients[&client].endurance, 49,
+            "at least one point"
+        );
+    }
+
+    /// A buff counted in incoming hits or incoming damage loses a hit per melee hit and fades at none left.
+    #[tokio::test]
+    async fn incoming_hit_counters_fade_their_buffs() {
+        let (mut s, client, npc) = world();
+        let mut a = ds_spell(950, 254, 0, 0);
+        a.numhits_type = NUMHIT_INCOMING_HIT_SUCCESS;
+        let mut b = ds_spell(951, 254, 0, 0);
+        b.numhits_type = NUMHIT_INCOMING_DAMAGE;
+        s.spells.insert_for_test(a);
+        s.spells.insert_for_test(b);
+        buff_at(&mut s, client, 0, 950, |r| r.numhits = 2);
+        buff_at(&mut s, client, 1, 951, |r| r.numhits = 1);
+        s.apply_melee_damage(npc, client, &hit(5)).await;
+        assert!(s.entity.clients[&client].buffs.slots[0].is_some());
+        assert!(
+            s.entity.clients[&client].buffs.slots[1].is_none(),
+            "one damage hit"
+        );
+        s.apply_melee_damage(npc, client, &hit(5)).await;
+        assert!(
+            s.entity.clients[&client].buffs.slots[0].is_none(),
+            "two hits"
+        );
     }
 }

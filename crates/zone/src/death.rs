@@ -154,7 +154,12 @@ impl Server {
             Some(_) if dot => crate::spell_mods::DamageKind::Dot,
             Some(_) => crate::spell_mods::DamageKind::Spell,
         };
-        let absorbed = self.reduce_damage(target, hit.damage_done, kind);
+        let mut absorbed = self.reduce_damage(target, hit.damage_done, kind);
+        if kind == crate::spell_mods::DamageKind::Melee {
+            // ReduceAllDamage, then the counted incoming hits (TryTriggerThreshHold is not ported)
+            absorbed = self.reduce_all_damage(target, absorbed);
+            self.check_numhits_type(target, crate::spell_mods::NUMHIT_INCOMING_HIT_SUCCESS);
+        }
         if spell.is_some()
             && absorbed != hit.damage_done
             && hit.damage_done > 0

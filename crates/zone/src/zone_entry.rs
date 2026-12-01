@@ -151,6 +151,9 @@ async fn read_inventory(db: &Db, cid: u32) -> (Result<InventoryRaw, String>, Vec
     }
 }
 
+/// Zone-in read tasks running at once.
+pub const MAX_READS: usize = 3;
+
 /// Results waiting for the loop, by (entity id, token).
 pub type Mailbox = Arc<Mutex<HashMap<(u16, u64), ZoneEntryReads>>>;
 
@@ -174,13 +177,15 @@ impl Server {
         self.zone_entry_token += 1;
         let token = self.zone_entry_token;
         self.zone_entry_pending.insert(id, token);
-        let (mailbox, events, writer) = (
+        let (mailbox, events, writer, gate) = (
             self.zone_entry_mailbox.clone(),
             self.events.clone(),
             self.writer.clone(),
+            self.zone_entry_gate.clone(),
         );
         let cid = job.cid;
         tokio::spawn(async move {
+            let _slot = gate.acquire_owned().await;
             // the saves of this character's last session are in the tables before they are read
             if flush_first {
                 writer.flush_at(cid, "zone_entry").await;

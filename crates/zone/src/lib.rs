@@ -359,6 +359,9 @@ pub struct Server {
     /// OP_ZoneEntry reads on their way (zone_entry.rs): the token of each client's task, the results,
     /// and the NoRentExpired answer kept for the inventory packets
     pub zone_entry_token: u64,
+    /// how many zone-in read tasks run at once: each holds several database connections, and a
+    /// crowd of them left the loop's own queries waiting for one
+    pub zone_entry_gate: std::sync::Arc<tokio::sync::Semaphore>,
     pub zone_entry_pending: HashMap<u16, u64>,
     pub zone_entry_mailbox: zone_entry::Mailbox,
     pub zone_in_no_rent: HashMap<u16, bool>,
@@ -383,6 +386,9 @@ impl Server {
             writer: writer::DbWriter::new(db.clone()),
             saves_unflushed: Default::default(),
             zone_entry_token: 0,
+            zone_entry_gate: std::sync::Arc::new(tokio::sync::Semaphore::new(
+                zone_entry::MAX_READS,
+            )),
             zone_entry_pending: HashMap::new(),
             zone_entry_mailbox: Default::default(),
             zone_in_no_rent: HashMap::new(),

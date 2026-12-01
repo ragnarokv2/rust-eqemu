@@ -153,6 +153,8 @@ mod itest_player_corpse;
 mod itest_spells;
 #[cfg(test)]
 mod itest_tasks;
+#[cfg(test)]
+mod itest_zone_reboot;
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};

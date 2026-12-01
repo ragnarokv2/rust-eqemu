@@ -537,10 +537,28 @@ impl Server {
         if self.world.connected() {
             self.set_zone_data(0, 0);
         }
-        self.entity_clear();
-        self.npcs = crate::zone_npcs::NpcList::default();
-        self.quests_stop();
+        self.reset_zone_state();
         self.zone = None;
+    }
+
+    /// Everything of the booted zone that lives outside `Zone`, back to a fresh process's state:
+    /// the C++ zone is a process that exits when the zone sleeps, so any of this that survived
+    /// into the next `Zone::Bootup` of a reused process (`Zone:KillProcessOnDynamicShutdown`
+    /// off) would show the old zone in the new one (its NPCs, doors, objects, merchants, quest
+    /// state, entity ids). Add new per-zone state here.
+    pub fn reset_zone_state(&mut self) {
+        // the clients leave (their streams are released), then the whole entity list is new
+        self.entity_clear();
+        self.entity = crate::entity::EntityList::default();
+        self.npcs = crate::zone_npcs::NpcList::default();
+        self.merchants = Default::default();
+        self.dzs.clear();
+        self.groups.groups.clear();
+        self.raids.raids.clear();
+        self.tradeskills.objects.clear();
+        self.quest_prox = Default::default();
+        self.attack_ctx = Default::default();
+        self.quests_stop();
     }
 
     /// ServerOP_ShutdownAll / CatchSignal: Shutdown()
@@ -591,5 +609,66 @@ mod zone_point_order_tests {
             .map(|p| p.number)
             .collect();
         assert_eq!(numbers, [4, 3, 1]); // virtual #2 skipped, rest reversed
+    }
+}
+
+#[cfg(test)]
+mod zone_reset_tests {
+    use std::sync::Arc;
+
+    use crate::Server;
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    fn zone_with_npcs(s: &mut Server, short: &str, names: &[&str]) -> Vec<u16> {
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, short, 0, 0,
+        ));
+        names
+            .iter()
+            .map(|n| {
+                let t = NpcType {
+                    name: (*n).into(),
+                    max_hp: 10,
+                    current_hp: 10,
+                    ..Default::default()
+                };
+                s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None))
+            })
+            .collect()
+    }
+
+    /// The zone sleeps and a reused process boots another one: nothing of the first is left.
+    #[test]
+    fn a_sleeping_zone_leaves_nothing_for_the_next_one() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let a = zone_with_npcs(&mut s, "qeytoqrg", &["Orc_a", "Orc_b", "Orc_c"]);
+        assert_eq!(s.entity.npcs.len(), 3);
+        // what the NPCs and the zone left around them
+        s.merchants.permanent.insert(7, vec![]);
+        s.quest_prox
+            .npc_vars
+            .insert((a[0], "var".into()), "A".into());
+        s.tradeskills.objects.clear();
+        s.zone_destroy();
+        assert!(s.zone.is_none());
+        assert!(s.entity.npcs.is_empty() && s.entity.corpses.is_empty());
+        assert!(s.entity.doors.is_empty() && s.entity.objects.is_empty());
+        assert!(s.merchants.permanent.is_empty());
+        assert!(s.quest_prox.npc_vars.is_empty());
+        // the second zone starts from the first entity id, like a new process
+        let b = zone_with_npcs(&mut s, "sleeper", &["a_sleeper_guard"]);
+        assert_eq!(b, vec![1]);
+        let names: Vec<String> = s
+            .entity
+            .npcs
+            .values()
+            .map(|n| n.npc_type.name.clone())
+            .collect();
+        assert_eq!(names, vec!["a_sleeper_guard".to_string()]);
     }
 }

@@ -229,14 +229,14 @@ fn info(e: &Ent) -> Option<MobInfo> {
     }
 }
 
-fn mk(lua: &Lua, host: &Rc<dyn QuestHost>, r: EntRef) -> mlua::Result<AnyUserData> {
+pub(crate) fn mk(lua: &Lua, host: &Rc<dyn QuestHost>, r: EntRef) -> mlua::Result<AnyUserData> {
     lua.create_userdata(Ent {
         r,
         host: host.clone(),
     })
 }
 
-fn null() -> EntRef {
+pub(crate) fn null() -> EntRef {
     EntRef {
         id: 0,
         kind: EntKind::Null,
@@ -626,6 +626,8 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     });
     // IsResumedFromZoneSuspend(): zone suspend is not ported
     m.add_method("IsResumedFromZoneSuspend", |_, _, ()| Ok(false));
+    // NPC:SetOOCRegen(amount): out-of-combat regen of a script-set amount is not ported
+    m.add_method("SetOOCRegen", |_, _, _amount: Value| Ok(()));
     m.add_method("IsCasting", |_, e, ()| {
         Ok(info(e).is_some_and(|i| i.casting))
     });

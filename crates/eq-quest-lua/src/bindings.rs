@@ -248,6 +248,21 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
         for c in CLASSES {
             g.set(c, lua.create_table()?)?;
         }
+        // luabind::constructor<>(): `Client()`, `NPC()`, `Mob()` ... make a null object
+        for c in ["Entity", "Mob", "Client", "NPC", "Corpse"] {
+            let Some(inn) = me.upgrade() else { break };
+            let host = inn.host.clone();
+            let mt = lua.create_table()?;
+            mt.set(
+                "__call",
+                lua.create_function(move |lua, _: Variadic<Value>| {
+                    crate::api::mk(lua, &host, crate::api::null())
+                })?,
+            )?;
+            if let Value::Table(t) = g.get::<Value>(c)? {
+                t.set_metatable(Some(mt));
+            }
+        }
         let ev = lua.create_table()?;
         for e in Event::ALL.into_iter().filter(|e| e.lua_event() == *e) {
             ev.set(e.table_name(), e.id())?;

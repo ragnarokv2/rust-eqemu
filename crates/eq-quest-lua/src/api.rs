@@ -20,7 +20,7 @@
 
 use crate::Inner;
 use crate::bindings::Ent;
-use crate::host::{EntKind, EntRef, HostAction, ItemInfo, MobInfo, MobOp, QuestHost};
+use crate::host::{DataCall, EntKind, EntRef, HostAction, ItemInfo, MobInfo, MobOp, QuestHost};
 use mlua::{AnyUserData, Lua, UserData, UserDataMethods, Value, Variadic};
 use std::rc::{Rc, Weak};
 
@@ -419,6 +419,132 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 drakkin_details: get(&t, "drakkin_details"),
                 size: get(&t, "size"),
             },
+        });
+        Ok(())
+    });
+    m.add_method("HasItemEquippedByID", |_, e, item: u32| {
+        client_only(e, "HasItemEquippedByID")?;
+        Ok(info(e).is_some_and(|i| i.equipped.contains(&item)))
+    });
+    m.add_method("GetItemIDAt", |_, e, slot: i32| {
+        client_only(e, "GetItemIDAt")?;
+        Ok(info(e).map_or(-1i64, |i| {
+            i.slot_items
+                .iter()
+                .find(|s| i32::from(s.0) == slot)
+                .map_or(-1, |s| i64::from(s.1))
+        }))
+    });
+    m.add_method("GetAugmentIDAt", |_, e, (slot, aug): (i32, usize)| {
+        client_only(e, "GetAugmentIDAt")?;
+        Ok(info(e).map_or(-1i64, |i| {
+            i.slot_items
+                .iter()
+                .find(|s| i32::from(s.0) == slot)
+                .and_then(|s| s.2.get(aug))
+                .map_or(-1, |a| i64::from(*a))
+        }))
+    });
+    for name in ["GetSkill", "GetRawSkill"] {
+        m.add_method(name, move |_, e, skill: usize| {
+            client_only(e, name)?;
+            Ok(info(e)
+                .and_then(|i| i.skills.get(skill).copied())
+                .unwrap_or(0))
+        });
+    }
+    m.add_method("GetLanguageSkill", |_, e, lang: usize| {
+        client_only(e, "GetLanguageSkill")?;
+        Ok(info(e)
+            .and_then(|i| i.languages.get(lang).copied())
+            .unwrap_or(0))
+    });
+    read!("GetDeity", 0u32, |i| i.deity);
+    m.add_method("IsGrouped", |_, e, ()| {
+        Ok(info(e).is_some_and(|i| i.group_id != 0))
+    });
+    // ClientVersionBit: RoF2
+    m.add_method("GetClientVersionBit", |_, e, ()| {
+        client_only(e, "GetClientVersionBit")?;
+        Ok(32u32)
+    });
+    m.add_method("HasZoneFlag", |_, e, zone: u32| {
+        client_only(e, "HasZoneFlag")?;
+        Ok(info(e).is_some_and(|i| i.zone_flags.contains(&zone)))
+    });
+    for (name, set) in [("SetZoneFlag", true), ("ClearZoneFlag", false)] {
+        m.add_method(name, move |_, e, zone: u32| {
+            client_only(e, name)?;
+            e.host.act(HostAction::ZoneFlag {
+                client: e.r.id,
+                zone,
+                set,
+            });
+            Ok(())
+        });
+    }
+    m.add_method("AddAAPoints", |_, e, points: u32| {
+        client_only(e, "AddAAPoints")?;
+        e.host.act(HostAction::AddAaPoints {
+            client: e.r.id,
+            points,
+        });
+        Ok(())
+    });
+    m.add_method("KeyRingCheck", |_, e, item: u32| {
+        client_only(e, "KeyRingCheck")?;
+        let cid = info(e).map_or(0, |i| i.character_id);
+        Ok(e.host
+            .data_call(DataCall::KeyRingCheck {
+                char_id: cid,
+                item_id: item,
+            })
+            .as_deref()
+            == Some("1"))
+    });
+    m.add_method("KeyRingAdd", |_, e, item: u32| {
+        client_only(e, "KeyRingAdd")?;
+        let cid = info(e).map_or(0, |i| i.character_id);
+        Ok(e.host
+            .data_call(DataCall::KeyRingAdd {
+                char_id: cid,
+                item_id: item,
+            })
+            .as_deref()
+            == Some("1"))
+    });
+    // AddItem({item_id = , charges = , augment_one = ..., attuned = , slot_id = })
+    m.add_method("AddItem", |_, e, t: Option<mlua::Table>| {
+        client_only(e, "AddItem")?;
+        let Some(t) = t else { return Ok(()) };
+        let get = |k: &str| t.get::<Option<u32>>(k).ok().flatten();
+        let Some(item_id) = get("item_id") else {
+            return Ok(());
+        };
+        let names = [
+            "augment_one",
+            "augment_two",
+            "augment_three",
+            "augment_four",
+            "augment_five",
+            "augment_six",
+        ];
+        let mut augments = [0u32; 6];
+        for (a, n) in augments.iter_mut().zip(names) {
+            *a = get(n).unwrap_or(0);
+        }
+        e.host.act(HostAction::AddItem {
+            client: e.r.id,
+            item_id,
+            charges: get("charges").unwrap_or(0) as i16,
+            augments,
+            attuned: t
+                .get::<Option<bool>>("attuned")
+                .ok()
+                .flatten()
+                .unwrap_or(false),
+            // EQ::invslot::slotCursor
+            slot: t.get::<Option<i32>>("slot_id").ok().flatten().unwrap_or(33),
         });
         Ok(())
     });

@@ -1913,3 +1913,99 @@ end"#,
         "{c:?}"
     );
 }
+
+#[test]
+fn client_items_skills_flags_aa_points_and_key_ring() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:SetZoneFlag(5)
+  c:ClearZoneFlag(6)
+  c:AddAAPoints(3)
+  c:AddItem({item_id = 1001, charges = 2, augment_two = 77, attuned = true})
+  c:AddItem({item_id = 1002, charges = 1, slot_id = 23})
+  e.self:Say(tostring(c:HasItemEquippedByID(1001)) .. tostring(c:HasItemEquippedByID(5)) .. "," ..
+    c:GetItemIDAt(2) .. "," .. c:GetItemIDAt(3) .. "," .. c:GetAugmentIDAt(2, 1) .. "," ..
+    c:GetSkill(8) .. "," .. c:GetRawSkill(8) .. "," .. c:GetLanguageSkill(1) .. "," .. c:GetDeity() .. "," ..
+    tostring(c:HasZoneFlag(5)) .. tostring(c:HasZoneFlag(9)) .. tostring(c:IsGrouped()) .. "," .. c:GetClientVersionBit() ..
+    tostring(c:KeyRingCheck(11)) .. tostring(c:KeyRingAdd(12)))
+end"#,
+    );
+    let mut skills = vec![0u32; 100];
+    skills[8] = 150;
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 55,
+            slot_items: vec![(2, 1001, [0, 77, 0, 0, 0, 0])],
+            equipped: vec![1001],
+            skills,
+            languages: vec![0, 99],
+            zone_flags: vec![5],
+            deity: 207,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let c = host.calls();
+    assert!(
+        c[0].contains("truefalse,1001,-1,77,150,150,99,207,truefalsefalse,32"),
+        "{c:?}"
+    );
+    use HostAction as A;
+    let a = host.actions();
+    assert_eq!(
+        a[0],
+        A::ZoneFlag {
+            client: 3,
+            zone: 5,
+            set: true
+        }
+    );
+    assert_eq!(
+        a[1],
+        A::ZoneFlag {
+            client: 3,
+            zone: 6,
+            set: false
+        }
+    );
+    assert_eq!(
+        a[2],
+        A::AddAaPoints {
+            client: 3,
+            points: 3
+        }
+    );
+    assert_eq!(
+        a[3],
+        A::AddItem {
+            client: 3,
+            item_id: 1001,
+            charges: 2,
+            augments: [0, 77, 0, 0, 0, 0],
+            attuned: true,
+            slot: 33
+        }
+    );
+    assert!(matches!(
+        &a[4],
+        A::AddItem {
+            slot: 23,
+            item_id: 1002,
+            ..
+        }
+    ));
+    let d = host.data_log.borrow();
+    assert!(
+        d.iter()
+            .any(|l| l.contains("KeyRingCheck") && l.contains("item_id: 11"))
+    );
+    assert!(
+        d.iter()
+            .any(|l| l.contains("KeyRingAdd") && l.contains("item_id: 12"))
+    );
+}

@@ -100,6 +100,16 @@ pub struct MobInfo {
     /// (0 for a member that is elsewhere), so the length is the member count
     pub group_id: u32,
     pub group_members: Vec<u32>,
+    /// a client's items by inventory slot (bag contents included): (slot, item id, augment ids)
+    pub slot_items: Vec<(i16, u32, [u32; 6])>,
+    /// the item ids worn in the equipment slots (HasItemEquippedByID)
+    pub equipped: Vec<u32>,
+    /// a client's skill values by skill id, language skills by language id, the zone ids it has
+    /// flags for, and its deity
+    pub skills: Vec<u32>,
+    pub languages: Vec<u8>,
+    pub zone_flags: Vec<u32>,
+    pub deity: u32,
 }
 
 /// An item a script can look at (`trade.item1`, `e.item`): `ItemInst` in Lua.
@@ -308,6 +318,26 @@ pub enum HostAction {
     Illusion {
         id: u32,
         args: IllusionArgs,
+    },
+    /// `Client:SetZoneFlag(zone)` / `ClearZoneFlag(zone)`
+    ZoneFlag {
+        client: u32,
+        zone: u32,
+        set: bool,
+    },
+    /// `Client:AddAAPoints(points)`
+    AddAaPoints {
+        client: u32,
+        points: u32,
+    },
+    /// `Client:AddItem({item_id, charges, augment_one ..., attuned, slot_id})`
+    AddItem {
+        client: u32,
+        item_id: u32,
+        charges: i16,
+        augments: [u32; 6],
+        attuned: bool,
+        slot: i32,
     },
     /// A door change by its `GetDoorID`
     DoorOp {
@@ -613,6 +643,10 @@ pub enum DataCall {
         duration: String,
     },
     /// `DelGlobal`
+    /// `Client:KeyRingCheck(item_id)`: "1" when the character's key ring has it
+    KeyRingCheck { char_id: u32, item_id: u32 },
+    /// `Client:KeyRingAdd(item_id)`: "1" when it was added
+    KeyRingAdd { char_id: u32, item_id: u32 },
     GlobalDelete {
         name: String,
         npc_id: u32,
@@ -636,7 +670,7 @@ pub trait QuestHost {
     fn delete_entity_var(&self, _id: u32, _name: &str) -> bool {
         false
     }
-    /// The bucket and quest global calls (see DataCall).
+
     fn data_call(&self, _call: DataCall) -> Option<String> {
         None
     }

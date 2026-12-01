@@ -98,6 +98,29 @@ impl Server {
                 })
                 .collect(),
             tasks_completed: c.tasks.completed_tasks.iter().map(|t| t.task_id).collect(),
+            slot_items: {
+                let mut v = vec![];
+                for (slot, inst) in c.items.inv.top_items() {
+                    v.push((slot, inst.id(), inst.augment_ids()));
+                    for (idx, sub) in &inst.contents {
+                        let s = crate::inventory_profile::InventoryProfile::calc_slot_id2(
+                            slot, *idx as u8,
+                        );
+                        if s >= 0 {
+                            v.push((s, sub.id(), sub.augment_ids()));
+                        }
+                    }
+                }
+                v
+            },
+            equipped: (crate::inventory_profile::invslot::EQUIPMENT_BEGIN
+                ..=crate::inventory_profile::invslot::EQUIPMENT_END)
+                .filter_map(|s| c.items.inv.get(s).map(|i| i.id()))
+                .collect(),
+            skills: { c.pp.skills }.to_vec(),
+            languages: { c.pp.languages }.to_vec(),
+            zone_flags: c.zone_flags.iter().copied().collect(),
+            deity: c.pp.deity,
             group_id: self
                 .groups
                 .get_group_by_char_id(c.character_id)
@@ -324,6 +347,69 @@ impl Server {
                         target: None,
                     },
                 );
+            }
+            HostAction::ZoneFlag { client, zone, set } => {
+                let id = client as u16;
+                let Some(c) = self.entity.clients.get_mut(&id) else {
+                    return;
+                };
+                let cid = c.character_id;
+                let sql = if set && c.zone_flags.insert(zone) {
+                    Some(format!(
+                        "INSERT INTO {} (charID, zoneID) VALUES ({cid}, {zone})",
+                        self.db.t("zone_flags")
+                    ))
+                } else if !set && c.zone_flags.remove(&zone) {
+                    Some(format!(
+                        "DELETE FROM {} WHERE charID = {cid} AND zoneID = {zone}",
+                        self.db.t("zone_flags")
+                    ))
+                } else {
+                    None
+                };
+                if let Some(sql) = sql {
+                    self.queue_sql(cid, sql).await;
+                }
+            }
+            HostAction::AddAaPoints { client, points } => {
+                let id = client as u16;
+                let Some(c) = self.entity.clients.get_mut(&id) else {
+                    return;
+                };
+                // Client::AddAAPoints: the points, EVENT_AA_GAIN, the gain message
+                c.pp.aapoints = c.pp.aapoints.wrapping_add(points);
+                let total = c.pp.aapoints;
+                c.pending_events
+                    .push((crate::quest::Event::AaGain, points.to_string()));
+                let (p, t) = (points.to_string(), total.to_string());
+                if points == 1 && total == 1 {
+                    c.message_string_args(15, 8019, &[t.as_bytes()]);
+                } else if points == 1 && total > 1 {
+                    c.message_string_args(15, 8020, &[t.as_bytes()]);
+                } else {
+                    c.message_string_args(15, 8021, &[p.as_bytes(), t.as_bytes()]);
+                }
+                self.send_aa_stats(id);
+                self.flush_client_events(id);
+            }
+            HostAction::AddItem {
+                client,
+                item_id,
+                charges,
+                augments,
+                attuned,
+                slot,
+            } => {
+                self.summon_item(
+                    client as u16,
+                    item_id,
+                    charges,
+                    augments,
+                    attuned,
+                    slot as u16,
+                    (0, 0, 0),
+                )
+                .await;
             }
             HostAction::MobOp { id, op } => self.quest_mob_op(id as u16, op),
             HostAction::DoorOp { door_id, op } => self.quest_door_op(door_id, op),

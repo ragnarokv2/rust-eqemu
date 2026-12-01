@@ -592,4 +592,34 @@ mod tests {
         assert_eq!(s.entity.npcs[&nid].follow_id, 0);
         s.quest_mob_op(nid, MobOp::StopFollow);
     }
+
+    #[tokio::test]
+    async fn zone_flags_and_aa_points_from_a_script() {
+        use eq_quest_lua::HostAction;
+        let (mut s, _) = server_with_npc();
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.quest_do(HostAction::ZoneFlag {
+            client: u32::from(cid),
+            zone: 5,
+            set: true,
+        })
+        .await;
+        assert!(s.entity.clients[&cid].zone_flags.contains(&5));
+        s.quest_do(HostAction::ZoneFlag {
+            client: u32::from(cid),
+            zone: 5,
+            set: false,
+        })
+        .await;
+        assert!(!s.entity.clients[&cid].zone_flags.contains(&5));
+        s.quest_do(HostAction::AddAaPoints {
+            client: u32::from(cid),
+            points: 3,
+        })
+        .await;
+        assert_eq!({ s.entity.clients[&cid].pp.aapoints }, 3);
+    }
 }

@@ -338,6 +338,32 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             .await;
             None
         }
+        DataCall::KeyRingCheck { char_id, item_id } => {
+            let n = db
+                .raw(&format!(
+                    "SELECT COUNT(*) FROM {} WHERE char_id = {char_id} AND item_id = {item_id}",
+                    db.t("keyring")
+                ))
+                .await
+                .first()
+                .and_then(|r| cell(r, 0))
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0);
+            Some(if n > 0 { "1" } else { "0" }.to_string())
+        }
+        DataCall::KeyRingAdd { char_id, item_id } => {
+            // Client::KeyRingAdd: not twice, not item 0
+            let have = Box::pin(run(db, DataCall::KeyRingCheck { char_id, item_id })).await;
+            if item_id == 0 || have.as_deref() == Some("1") {
+                return Some("0".to_string());
+            }
+            db.raw(&format!(
+                "INSERT INTO {} (char_id, item_id) VALUES ({char_id}, {item_id})",
+                db.t("keyring")
+            ))
+            .await;
+            Some("1".to_string())
+        }
         DataCall::GlobalDelete {
             name,
             npc_id,
@@ -541,6 +567,48 @@ mod db_tests {
                 assert_eq!(getg("q", 0, 55, 2).await, None);
             },
         )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn the_key_ring_adds_once_and_answers() {
+        crate::itest::with_scratch(&[("keyring", "")], |db| async move {
+            let chk = |item_id| {
+                run(
+                    &db,
+                    DataCall::KeyRingCheck {
+                        char_id: 55,
+                        item_id,
+                    },
+                )
+            };
+            let add = |item_id| {
+                run(
+                    &db,
+                    DataCall::KeyRingAdd {
+                        char_id: 55,
+                        item_id,
+                    },
+                )
+            };
+            assert_eq!(chk(11).await.as_deref(), Some("0"));
+            assert_eq!(add(11).await.as_deref(), Some("1"));
+            assert_eq!(chk(11).await.as_deref(), Some("1"));
+            assert_eq!(add(11).await.as_deref(), Some("0"), "not twice");
+            assert_eq!(add(0).await.as_deref(), Some("0"), "not item 0");
+            assert_eq!(
+                run(
+                    &db,
+                    DataCall::KeyRingCheck {
+                        char_id: 56,
+                        item_id: 11
+                    }
+                )
+                .await
+                .as_deref(),
+                Some("0")
+            );
+        })
         .await;
     }
 }

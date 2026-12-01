@@ -128,6 +128,10 @@ impl Server {
         let Some(defender) = self.spell_mob(target) else {
             return;
         };
+        // a blocked buff of the target (or of its owner, for a pet) does not land
+        if self.is_blocked_buff(target, entry.id) {
+            return;
+        }
         let s = &entry.formula;
         let imod = self.instrument_mod(caster, entry);
         if s.detrimental && self.entity.clients.get(&target).is_some_and(|c| c.gminvul) {
@@ -653,6 +657,39 @@ mod tests {
         );
         assert_eq!((p[4], u16::from_le_bytes([p[5], p[6]])), (1, 1));
         assert_eq!(u32::from_le_bytes(p[20..24].try_into().unwrap()), 100);
+    }
+
+    #[tokio::test]
+    async fn a_blocked_buff_does_not_land() {
+        let (mut s, caster, _) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let mut buff = spell(100, 1, 10, 30, false);
+        buff.formula.good_effect = 1;
+        s.spells.insert_for_test(buff.clone());
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .blocked_buffs
+            .insert(100);
+        s.land_spell(caster, caster, &mob, &buff).await;
+        assert!(
+            s.entity.clients[&caster]
+                .buffs
+                .slots
+                .iter()
+                .all(Option::is_none)
+        );
+        // the list is off with the rule
+        s.rules.set("Spells:EnableBlockedBuffs", "false");
+        s.land_spell(caster, caster, &mob, &buff).await;
+        assert!(
+            s.entity.clients[&caster]
+                .buffs
+                .slots
+                .iter()
+                .any(Option::is_some)
+        );
     }
 
     #[tokio::test]

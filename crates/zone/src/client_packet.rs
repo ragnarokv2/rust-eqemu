@@ -141,7 +141,8 @@ impl Server {
             OP_SendAATable => self.send_aa_table(id),
             OP_UpdateAA => self.send_aa_points(id),
             OP_SendAAStats => {
-                // SendAlternateAdvancementTimers (persistent AA timers are not ported), then the empty OP_SendAAStats
+                // SendAlternateAdvancementTimers, then the empty OP_SendAAStats
+                self.send_aa_timers(id);
                 if let Some(c) = self.cl(id) {
                     c.queue(OP_SendAAStats, vec![]);
                 }
@@ -158,6 +159,7 @@ impl Server {
                 }
                 // shortcut: filters are not applied (FilteredMessage is not ported)
             }
+            OP_BlockedBuffs => self.handle_blocked_buffs(id, d),
             OP_SpawnAppearance | OP_WearChange => {}
             OP_WorldObjectsSent => {
                 if let Some(c) = self.cl(id) {
@@ -192,6 +194,9 @@ impl Server {
         match op {
             OP_AAAction => Box::pin(self.handle_aa_action(id, d)).await,
             OP_ResetAA => Box::pin(self.handle_reset_aa(id)).await,
+            OP_BlockedBuffs => self.handle_blocked_buffs(id, d),
+            OP_ClearBlockedBuffs => self.handle_clear_blocked_buffs(id, d),
+            OP_RemoveBlockedBuffs => self.handle_remove_blocked_buffs(id, d),
             OP_CastSpell => Box::pin(self.handle_cast_spell(id, d)).await,
             OP_MemorizeSpell => Box::pin(self.handle_memorize_spell(id, d)).await,
             OP_PetCommands => Box::pin(self.handle_pet_commands(id, d)).await,

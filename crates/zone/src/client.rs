@@ -129,6 +129,9 @@ pub struct Client {
     pub hpupdate_timer: Timer,
     /// quest events a client function raised without the server at hand (`Server::flush_client_events`)
     pub(crate) pending_events: Vec<(crate::quest::Event, String)>,
+    /// PlayerBlockedBuffs / PetBlockedBuffs (blocked_buffs.rs)
+    pub blocked_buffs: std::collections::BTreeSet<u32>,
+    pub pet_blocked_buffs: std::collections::BTreeSet<u32>,
     /// Client::p_timers (the `timers` table)
     pub ptimers: crate::ptimer::PTimers,
     /// `Hooks::class_mask` of the character (0: its one class)
@@ -279,6 +282,8 @@ impl Client {
             global_chat_limiter: Timer::new(rules.i("Chat:IntervalDurationMS") as u32),
             hpupdate_timer: Timer::new(2000),
             ptimers: Default::default(),
+            blocked_buffs: Default::default(),
+            pet_blocked_buffs: Default::default(),
             pending_events: Vec::new(),
             class_mask: 0,
             mana_timer: Timer::new(2000),

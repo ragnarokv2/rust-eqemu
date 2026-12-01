@@ -15,6 +15,7 @@ mod aa_tests;
 pub mod aggro;
 pub mod ai;
 pub mod bard;
+pub mod blocked_buffs;
 pub mod bonuses;
 pub mod buffs;
 pub mod chat;

@@ -33,6 +33,10 @@ pub struct SpellData {
     pub cast_not_standing: bool,
     /// `sneaking` (the C++ `sneak`): needs hiding first
     pub sneak: bool,
+    /// `no_block`: a blocked-buff list cannot hold it
+    pub no_block: bool,
+    /// `SpellAffectIndex`
+    pub affect_index: i32,
     pub short_buff: bool,
     pub dot_exempt: bool,
     pub suspendable: bool,
@@ -54,6 +58,60 @@ pub struct SpellData {
 }
 
 impl SpellData {
+    /// common/spdat.cpp IsBeneficialSpell (with IsGroupSpell)
+    pub fn is_beneficial(&self) -> bool {
+        const ST_TARGET: i32 = 5;
+        const ST_SELF: i32 = 6;
+        const ST_AE_TARGET: i32 = 8;
+        const ST_ANIMAL: i32 = 9;
+        const ST_UNDEAD: i32 = 10;
+        const ST_PET: i32 = 14;
+        const GROUP_TELEPORT: i32 = 3;
+        const AE_BARD: i32 = 40;
+        const GROUP: i32 = 41;
+        const CANCEL_MAGIC: i32 = 27;
+        const DEFENSIVE_PROC: i32 = 323;
+        const HARMONY: i32 = 86;
+        const BIND_SIGHT: i32 = 73;
+        const VOICE_GRAFT: i32 = 75;
+        const SAI_CALM: i32 = 12;
+        const SAI_DISPELL_SIGHT: i32 = 14;
+        const SAI_MEMORY_BLUR: i32 = 27;
+        const SAI_CALM_SONG: i32 = 43;
+        const SKILL_DIVINATION: i32 = 31;
+        const RESIST_MAGIC: i32 = 1;
+        let f = &self.formula;
+        let has = |e: i32| f.effect_id.contains(&e);
+        let t = f.target_type;
+        if f.good_effect == 1 {
+            // a Cancel Magic that is not on self or pet is not beneficial
+            if t != ST_SELF && t != ST_PET && has(CANCEL_MAGIC) {
+                return false;
+            }
+            if matches!(t, ST_TARGET | ST_AE_TARGET | ST_ANIMAL | ST_UNDEAD | ST_PET) {
+                let sai = self.affect_index;
+                if f.resist_type == RESIST_MAGIC {
+                    if f.effect_id[0] != DEFENSIVE_PROC
+                        && matches!(
+                            sai,
+                            SAI_CALM | SAI_DISPELL_SIGHT | SAI_MEMORY_BLUR | SAI_CALM_SONG
+                        )
+                    {
+                        return false;
+                    }
+                } else if (sai == SAI_CALM && has(HARMONY))
+                    || (sai == SAI_CALM_SONG && has(BIND_SIGHT))
+                    || (sai == SAI_DISPELL_SIGHT
+                        && f.skill == SKILL_DIVINATION
+                        && !has(VOICE_GRAFT))
+                {
+                    return false;
+                }
+            }
+        }
+        f.good_effect != 0 || matches!(t, AE_BARD | GROUP | GROUP_TELEPORT)
+    }
+
     pub(crate) fn from_row(r: SpellsNew, id: u16) -> Self {
         Self {
             id,
@@ -79,6 +137,8 @@ impl SpellData {
             uninterruptible: r.uninterruptable != 0,
             cast_not_standing: r.cast_not_standing != 0,
             sneak: r.sneaking != 0,
+            no_block: r.no_block != 0,
+            affect_index: r.SpellAffectIndex,
             short_buff: r.short_buff_box > 0,
             dot_exempt: r.dot_stacking_exempt != 0,
             suspendable: r.suspendable != 0,

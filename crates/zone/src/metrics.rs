@@ -395,6 +395,40 @@ mod tests {
         );
     }
 
+    /// No `server.metrics.port` (or metrics not enabled): nothing is created and nothing listens.
+    #[tokio::test]
+    async fn metrics_off_means_nothing_listens() {
+        let free = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let (mut s, _rx) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.cfg.metrics_port = 0;
+        s.enable_metrics_if_configured();
+        assert!(s.metrics.is_none() && !s.timed());
+        // even with a port in the config, a server without metrics starts no listener
+        s.cfg.metrics_port = free - 1;
+        s.cfg.zone_port = s.cfg.zone_port_low;
+        s.start_metrics_server().await;
+        assert!(s.metrics_task.is_none());
+        assert!(
+            tokio::net::TcpStream::connect(("127.0.0.1", free))
+                .await
+                .is_err()
+        );
+        // with a port it is on
+        s.enable_metrics_if_configured();
+        assert!(s.metrics.is_some() && s.timed());
+        s.start_metrics_server().await;
+        assert!(s.metrics_task.is_some());
+        assert!(
+            tokio::net::TcpStream::connect(("127.0.0.1", free))
+                .await
+                .is_ok()
+        );
+    }
+
     #[test]
     fn opcodes_are_counted_by_name() {
         let m = ZoneMetrics::new();

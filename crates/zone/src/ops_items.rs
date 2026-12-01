@@ -321,7 +321,10 @@ impl Server {
             async {
                 let mut c = db.conn().await?;
                 db.repo::<AccountRewards>()
-                    .get_where(&mut c, &format!("`account_id` = {account} ORDER BY `reward_id`"))
+                    .get_where(
+                        &mut c,
+                        &format!("`account_id` = {account} ORDER BY `reward_id`"),
+                    )
                     .await
             }
             .await,
@@ -343,8 +346,8 @@ impl Server {
     async fn try_reward(&mut self, id: u16, claim: u32) -> bool {
         let Some(c) = self.cl(id) else { return false };
         let account = c.account_id;
-        let Some(slot) = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
-            .find(|s| c.items.inv.get(*s).is_none())
+        let Some(slot) =
+            (invslot::GENERAL_BEGIN..=invslot::GENERAL_END).find(|s| c.items.inv.get(*s).is_none())
         else {
             return false;
         };
@@ -376,9 +379,13 @@ impl Server {
             return false;
         };
         let sql = if amount == 1 {
-            format!("DELETE FROM `account_rewards` WHERE `account_id` = {account} AND `reward_id` = {claim}")
+            format!(
+                "DELETE FROM `account_rewards` WHERE `account_id` = {account} AND `reward_id` = {claim}"
+            )
         } else {
-            format!("UPDATE `account_rewards` SET `amount` = (`amount` - 1) WHERE `account_id` = {account} AND `reward_id` = {claim}")
+            format!(
+                "UPDATE `account_rewards` SET `amount` = (`amount` - 1) WHERE `account_id` = {account} AND `reward_id` = {claim}"
+            )
         };
         let _ = async {
             let mut c = db.conn().await?;
@@ -478,7 +485,9 @@ impl Server {
         let db = self.db.clone();
         let found = async {
             let mut c = db.conn().await?;
-            db.repo::<CharacterEvolvingItems>().find_one(&mut c, unique).await
+            db.repo::<CharacterEvolvingItems>()
+                .find_one(&mut c, unique)
+                .await
         }
         .await;
         let Ok(mut row) = found else { return };
@@ -496,11 +505,16 @@ impl Server {
         }
         let saved = async {
             let mut c = db.conn().await?;
-            db.repo::<CharacterEvolvingItems>().replace_one(&mut c, &row).await
+            db.repo::<CharacterEvolvingItems>()
+                .replace_one(&mut c, &row)
+                .await
         }
         .await;
         if saved.is_err() {
-            log!(Error, "Evolving item {unique} of character {cid} was not saved");
+            log!(
+                Error,
+                "Evolving item {unique} of character {cid} was not saved"
+            );
         }
         let mut p = vec![0u8; EVOLVE_TOGGLE_SIZE];
         p[0..4].copy_from_slice(&EVOLVE_UPDATE_ITEMS.to_le_bytes());

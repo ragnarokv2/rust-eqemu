@@ -96,7 +96,10 @@ impl Server {
             return;
         }
         if let Some(c) = self.cl(id) {
-            c.queue(OP_PVPLeaderBoardDetailsReply, vec![0; PVP_DETAILS_REPLY_SIZE]);
+            c.queue(
+                OP_PVPLeaderBoardDetailsReply,
+                vec![0; PVP_DETAILS_REPLY_SIZE],
+            );
         }
     }
 
@@ -132,7 +135,9 @@ impl Server {
             .dzs
             .values()
             .find(|z| {
-                z.has_member(cid) && z.zone_id == u32::from(zone) && z.instance_id == u32::from(instance)
+                z.has_member(cid)
+                    && z.zone_id == u32::from(zone)
+                    && z.instance_id == u32::from(instance)
             })
             .map(|z| z.id);
         if let Some(dz) = dz {
@@ -201,7 +206,9 @@ impl Server {
             client_version_name: "RoF2".into(),
             account_id: c.account_id,
             character_id: c.character_id,
-            reporter_spoof: i8::from(eq_db_repos::latin1_decode(&clean_mob_name(&c.name)) != reporter),
+            reporter_spoof: i8::from(
+                eq_db_repos::latin1_decode(&clean_mob_name(&c.name)) != reporter,
+            ),
             character_name: name,
             category_id: u32_at(d, 0),
             category_name: text(&d[4..68]),
@@ -279,7 +286,10 @@ impl Server {
                 db.repo::<Petitions>()
                     .get_where(
                         &mut c,
-                        &format!("`charname` = '{}' ORDER BY `petid`", eq_db_repos::escape(&name)),
+                        &format!(
+                            "`charname` = '{}' ORDER BY `petid`",
+                            eq_db_repos::escape(&name)
+                        ),
                     )
                     .await
             }
@@ -342,8 +352,14 @@ mod tests {
         assert_eq!((reporter.as_str(), reported.as_str()), ("Me", "Bad"));
         assert_eq!(lines, "line one\nline two");
         // no text, a missing bar, nothing at all
-        assert_eq!(parse_report(b"a|b"), ("b".into(), "a".into(), String::new()));
-        assert_eq!(parse_report(b"abc"), (String::new(), "abc".into(), String::new()));
+        assert_eq!(
+            parse_report(b"a|b"),
+            ("b".into(), "a".into(), String::new())
+        );
+        assert_eq!(
+            parse_report(b"abc"),
+            (String::new(), "abc".into(), String::new())
+        );
         assert_eq!(parse_report(b""), Default::default());
     }
 

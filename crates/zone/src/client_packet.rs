@@ -319,9 +319,7 @@ impl Server {
             OP_KickPlayers => Box::pin(self.handle_kick_players(id, d)).await,
             OP_EvolveItem => Box::pin(self.handle_evolve_item(id, d)).await,
             OP_PVPLeaderBoardRequest => self.handle_pvp_leaderboard_request(id, d),
-            OP_PVPLeaderBoardDetailsRequest => {
-                self.handle_pvp_leaderboard_details_request(id, d)
-            }
+            OP_PVPLeaderBoardDetailsRequest => self.handle_pvp_leaderboard_details_request(id, d),
             OP_DzChooseZoneReply => Box::pin(self.handle_dz_choose_zone_reply(id, d)).await,
             OP_Report => Box::pin(self.handle_report(id, d)).await,
             OP_Bug => Box::pin(self.handle_bug(id, d)).await,

@@ -90,9 +90,9 @@ mod itest_npcs;
 mod itest_parcels;
 #[cfg(test)]
 mod itest_quests;
+mod itest_sweep;
 #[cfg(test)]
 mod itest_trader;
-mod itest_sweep;
 #[cfg(test)]
 mod itest_tradeskills;
 pub mod ldon;
@@ -139,11 +139,11 @@ pub mod feign;
 pub mod guild_tribute;
 pub mod items_small;
 pub mod mend;
-pub mod parcels;
-pub mod pets;
 pub mod ops_items;
 pub mod ops_misc;
 pub mod ops_skills;
+pub mod parcels;
+pub mod pets;
 pub mod player_skills;
 pub mod pod;
 pub mod procs;

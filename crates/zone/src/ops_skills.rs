@@ -119,8 +119,9 @@ impl Server {
         c.combat.auto_fire = d[0] != 0 && enabled;
         c.combat.auto_attack = false;
         // SetAttackTimer
-        let delay = crate::special_attacks::item_view(c, crate::inventory_profile::invslot::slotRange)
-            .map_or(0, |i| i.delay);
+        let delay =
+            crate::special_attacks::item_view(c, crate::inventory_profile::invslot::slotRange)
+                .map_or(0, |i| i.delay);
         self.start_ranged_timer(id, delay);
     }
 
@@ -137,7 +138,8 @@ impl Server {
             c.message_string(CHAT_TOO_FAR_AWAY, TRY_ATTACKING_SOMEONE);
             c.combat.auto_fire = false;
         }
-        let Some(item) = crate::special_attacks::item_view(c, crate::inventory_profile::invslot::slotRange)
+        let Some(item) =
+            crate::special_attacks::item_view(c, crate::inventory_profile::invslot::slotRange)
         else {
             return;
         };
@@ -196,7 +198,8 @@ impl Server {
             return;
         }
         let reuse = DISARM_TRAPS_REUSE_TIME.max(1);
-        c.ptimers.start(PTIMER_DISARM_TRAPS, (reuse - 1) as u32, now);
+        c.ptimers
+            .start(PTIMER_DISARM_TRAPS, (reuse - 1) as u32, now);
         // FindNearbyTrap finds none: "You have not detected any traps."
         c.message_string(CHAT_SKILLS, LDON_SENSE_TRAP2);
     }
@@ -281,7 +284,10 @@ impl Server {
         }
         if take {
             // the boat must not be attacking anyone else
-            if n.combat.target.is_none_or(|t| t == id && n.combat.hate.hate_of(id) == 0) {
+            if n.combat
+                .target
+                .is_none_or(|t| t == id && n.combat.hate.hate_of(id) == 0)
+            {
                 n.combat.target = Some(id);
             } else {
                 if let Some(c) = self.cl(id) {
@@ -315,12 +321,16 @@ impl Server {
         }
         let city = strtol10(d) as u32;
         let (class, deity, race) = (c.pp.class_, c.pp.deity, c.pp.race);
-        let base = format!("`player_class` = {class} AND `player_deity` = {deity} AND `player_race` = {race}");
+        let base = format!(
+            "`player_class` = {class} AND `player_deity` = {deity} AND `player_race` = {race}"
+        );
         let db = self.db.clone();
         let filtered = format!("{base} {}", self.content.filter_criteria());
         let rows = async {
             let mut conn = db.conn().await?;
-            db.repo::<StartZones>().get_where(&mut conn, &filtered).await
+            db.repo::<StartZones>()
+                .get_where(&mut conn, &filtered)
+                .await
         }
         .await;
         let Ok(rows) = rows else {

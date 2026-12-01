@@ -6,7 +6,7 @@ behave exactly like the program it replaces, so it can be swapped in on a real s
 ## Before you start
 
 - Read [PORTING_STATUS.md](PORTING_STATUS.md): what is ported, what is not, and the known limits.
-- Pick an item from it, or open an issue describing what you want to port or fix, so work is not done twice.
+- Pick an item from its "Not ported yet" list (bots and mercenaries are open; Perl quests are not planned), or open an issue describing what you want to port or fix, so work is not done twice.
 - The upstream C++ is at https://github.com/EQEmu/EQEmu. Name the commit or tree you ported from in
   your pull request; servers built from forks (with their own item or servertalk changes) can differ.
 
@@ -28,7 +28,8 @@ behave exactly like the program it replaces, so it can be swapped in on a real s
 6. **Never bind the ports a server uses** in tests (5998, 5999, 6000, 7778, 9000, 9500, 15900): use
    ephemeral ports.
 7. **Update PORTING_STATUS.md** in the same pull request: what you ported, what you skipped, where it
-   differs from the C++, and what is not live-tested yet.
+   differs from the C++, and what is not live-tested yet. If it changes what the README says is ported
+   or not ported, update the README too.
 
 ## Checks
 
@@ -39,6 +40,9 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
+
+Building the zone needs the MSVC build tools (its Lua engine compiles a vendored LuaJIT); see "Build and
+test" in the README.
 
 Tests bind and connect to 127.0.0.1 only (a test that binds 0.0.0.0 triggers a Windows Firewall prompt
 for every rebuilt binary). Every program has one optional bind address, default all interfaces as in C++

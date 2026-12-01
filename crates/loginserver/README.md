@@ -1,22 +1,22 @@
-# rust-login: EQEmu loginserver in Rust (throwaway spike)
+# rust-login: EQEmu loginserver in Rust
 
-A port of EQEmu's `loginserver` (C++, `main` as of 2026-11-17) to Rust, to show what porting the
-server would be like. It is a spike, not a production server. The C++ source is the spec, and the
-comments point at the C++ function that each piece ports.
+A port of EQEmu's `loginserver` (C++, `main` as of 2026-11-17) to Rust. The C++ source is the spec, and the
+comments point at the C++ function that each piece ports. It is live-tested with a real RoF2 client
+(login, server list, play) next to rust-world.
 
 ## Run it in place of loginserver.exe
 
 ```
-cd C:\eqdev\rust-eqemu
+cd <the repository folder>
 cargo build --release -p rust-login
 # stop loginserver.exe first: this binds the same ports
-target\release\rust-login.exe C:\eqdev\server
+target\release\rust-login.exe <server folder>
 ```
 
 This crate is part of the `rust-eqemu` workspace: the reliable-UDP stream (`proto.rs` below) is now the
 shared `eq-stream` crate and the servertalk framing is `eq-servertalk` (see the workspace README).
 
-The only argument is the server folder. It defaults to `C:\eqdev\server`. The binary reads
+The only argument is the server folder. It defaults to the current folder. The binary reads
 `login.json`, `login_opcodes.conf`, `login_opcodes_sod.conf` and `login_opcodes_larion.conf` from
 that folder. It binds the same ports as the C++ server:
 
@@ -100,8 +100,8 @@ the writes:
 - **XOR and compression encode passes**: the loginserver does not use them.
 - **Writing default opcode files** when one is missing: this port refuses to start instead of
   writing into the server folder.
-- **EQEmu log system and file logs**, and the `database.ping()` keepalive (the mysql_async pool
-  reconnects on its own).
+- The `database.ping()` keepalive (the mysql_async pool reconnects on its own). The EQEmu log system
+  is ported (`crates/eq-log`: categories, levels and `logs/` files).
 
 ## Deliberate deviations from the C++
 
@@ -128,15 +128,13 @@ the writes:
   in order.
 - **Web API JSON** is printed by serde_json (pretty-printed), not jsoncpp. The content is the same.
 
-## Not verified offline (check during the live test)
+## Live-tested, and what is not
 
-- **No real RoF2 client or real `world.exe` has talked to this yet.** The protocol is ported line
-  by line, and the e2e test uses hand-written fakes.
-- **Packet layouts from my reading of the C++.** The ServerListResponse, LoginAccepted and
-  expansion packets follow the C++ field by field. They have been tested against my reading of
-  the C++, not against client captures.
-- **The world's servertalk handshake.** The handshake bytes come from reading
-  `ServertalkClient::SendHandshake`.
+- **Live-tested (2026-11-29):** a real RoF2 client logged in, saw the server list and played into a
+  world (rust-world and the C++ world.exe both registered). The login, server list and play packet
+  layouts were exercised by that client.
+- **Not live-tested:** Titanium and Larion clients (the byte layouts are unverified), account
+  auto-creation, the password hash upgrade, the web API.
 - **World ID 0 on first registration.** If the world's short name is not in `login_world_servers`
   yet, the first registration inserts it but keeps ID 0 for that session, as the C++ does.
 

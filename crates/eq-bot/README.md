@@ -1,13 +1,18 @@
 # eq-bot
 
-A headless RoF2 client for testing EQEmu servers: the Rust ports in this repo, and (later) the C++
-servers for differential parity tests. It is a test tool, not a port of any upstream program.
+A headless RoF2 client for testing EQEmu servers: the Rust ports in this repo, and the vanilla upstream
+C++ servers for differential parity tests (see [DIFF.md](DIFF.md)). It is a test tool, not a port of any
+upstream program. It has not been used against a real client.
 
 It speaks the client side of the EQ stream (`eq-stream`'s `Connection` in client mode: session
 request/response, CRC, sequencing, acks, resends, combined and fragmented packets, keepalive),
 logs in through the loginserver, picks a world, creates or picks a character, follows world to the
 zone, zones in to `OP_ClientReady`, keeps a model of what the server tells it, and acts (chat, move,
-target, auto-attack, camp, zone change).
+target, auto-attack, camp, zone change, and the actions below).
+
+Besides the basics it can move and use inventory items, click doors and ground objects, loot corpses,
+buy from and sell to merchants, cast spells, invite to and run groups and raids, use pet and guild
+commands, accept tasks, combine tradeskill items and send GM commands. The `Bot` methods are in `src/bot.rs`.
 
 ## Safety
 
@@ -91,11 +96,10 @@ slot only). Login server: handshake, `OP_LoginAccepted` (DES), `OP_ServerListRes
 - Movement is a straight line at a fixed speed (default 28 units/s); no pathing, no collision, no zone
   maps. The heading is `atan2(dx, dy)` scaled to 0..512, not the client's table.
 - The position update animation and deltas are minimal (idle animation 0, velocity as deltas).
-- Inventory: only the item count and first slot; item bodies are not decoded. No inventory actions.
+- Inventory: only the item count and first slot are decoded; item bodies are not. Moves are sent as raw slots.
 - Zone changes: the packet flow (`OP_RequestClientZoneChange` -> `OP_ZoneChange` -> world with the
   zoning flag -> `OP_ZoneServerInfo` -> new zone-in) is written but not covered by a test.
-- `OP_TargetMouse` is sent for targeting; rust-zone does not handle it yet (the bot sets its own target).
-- No spells, trades, merchants, loot, groups.
+- No player to player trades, no bazaar, no mail.
 - Only RoF2, only against a server that talks the login opcodes of `sod_opcodes.conf`.
 
 ## Tests
@@ -105,3 +109,22 @@ model; login crypto and layouts; scenario skipping) and `tests/full_flow.rs`, wh
 `EQEMU_SERVER_DIR` set starts rust-login (the real binary, scratch `login_*` tables through
 `RUST_LOGIN_TABLE_PREFIX`), rust-world and rust-zone in-process, and runs a bot through login, character
 creation, zone-in with NPC spawns, say, move, target and camp, then runs the scenario list.
+
+## Soak harness
+
+`src/soak.rs` and `tests/soak.rs` run N bots at once through a loop: zone in, walk, say, target, fight and
+kill, loot, buy and sell, cast, group up in pairs, zone to a neighbour zone and back, camp and relog. Every
+step checks a real server outcome counted from packets. The report lists latency per step, packet counts,
+disconnects, zone main-loop timing and memory, and `scripts/soak_scan.py` scans the server log for errors
+and panics. The tests are ignored by default and need `EQEMU_SERVER_DIR`:
+
+```
+cargo test -p eq-bot --test soak -- --ignored test_soak_5_bots_2_min --nocapture
+```
+
+## C++ differential harness
+
+`tests/diff_cpp.rs` runs one scenario against the vanilla upstream C++ world, zone and loginserver and
+against the Rust servers, and diffs the packets and database rows. It needs `EQEMU_SERVER_DIR` (database
+credentials, read only) and `EQBOT_CPP_BIN`, and skips without them. How to build the C++ side, the masks
+and the results are in [DIFF.md](DIFF.md).

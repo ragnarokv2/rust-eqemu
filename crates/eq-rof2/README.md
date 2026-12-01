@@ -9,7 +9,8 @@ packet structs to the RoF2 client's wire format and back. The spec is upstream E
 - `decode(wire_op, bytes)` / `decode_emu(emu_op, bytes)` returns the emu opcode and struct bytes.
 - `opcodes()` is `utils/patches/patch_RoF2.conf` (in `data/`), read the way `RegularOpcodeManager` reads it.
 
-It ports all 113 `ENCODE`s and 70 `DECODE`s, plus `SerializeItem` and the slot converters.
+It ports all 113 `ENCODE`s and 70 `DECODE`s, plus `SerializeItem` and the slot converters. It is
+live-tested: every real RoF2 client session against rust-world and rust-zone runs through it.
 
 ## Extensions
 

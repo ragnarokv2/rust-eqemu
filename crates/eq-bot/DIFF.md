@@ -6,17 +6,18 @@ received per opcode and the database rows the scenario wrote. The report goes to
 `%TEMP%/eqbot-diff-report.json`).
 
 ```
-set EQEMU_SERVER_DIR=C:/eqdev/server                     # database credentials only (read)
-set EQBOT_CPP_BIN=C:/eqdev/scratch-upstream-build/build-bot/bin/RelWithDebInfo
+set EQEMU_SERVER_DIR=<server folder>                      # database credentials only (read)
+set EQBOT_CPP_BIN=<upstream build>/bin/RelWithDebInfo     # the folder with the C++ exes
+set EQBOT_CPP_SRC=<upstream source tree>                  # its utils/patches is read
 cargo test -p eq-bot --test diff_cpp -- --nocapture      # skips when either variable is missing
 ```
 
 ## What runs, and where
 
 - **C++**: `loginserver.exe`, `world.exe`, `zone.exe` (a dynamic zone) and `shared_memory.exe`, vanilla EQEmu
-  1d9cb5c built in `C:\eqdev\scratch-upstream-build\build-bot` (`diff/build-bot.bat`, targets world, zone,
+  1d9cb5c built in a separate build folder (`diff/build-bot.bat` is the recipe, with its paths set for one machine; targets world, zone,
   loginserver, shared_memory; Perl and Lua off). They run from a temp folder with their own
-  `eqemu_config.json`/`login.json`, on loopback test ports. Nothing in `C:\eqdev\server` is started, stopped or
+  `eqemu_config.json`/`login.json`, on loopback test ports. Nothing in the server folder is started, stopped or
   written (its `maps`, binaries and the live database are not used).
 - **Rust**: rust-login (the binary), rust-world (`rust_world::boot` like the binary's startup) and rust-zone,
   in the test process, on loopback ports.
@@ -25,7 +26,7 @@ cargo test -p eq-bot --test diff_cpp -- --nocapture      # skips when either var
   empty and `items` reduced to the starting items. C++ uses the plain tables, Rust uses `zz_rustzone_eqbot<pid>_*`
   copies inside the same database. Dropped at the end, even when the test fails.
 - **Test-only C++ patch**: C++ world hard-codes its client UDP port 9000 (`world/main.cpp`). `diff/eqbot-world-udp-port.patch`
-  (also in `C:\eqdev\scratch-upstream-build`) reads `EQEMU_WORLD_UDP_PORT`; unset, the port is 9000 as before. It
+  reads `EQEMU_WORLD_UDP_PORT`; unset, the port is 9000 as before. It
   was applied for the build and reverted in the source checkout; the C++ zone also needs a stub `CheckHandin`
   plugin file, which the harness writes into its temp folder.
 

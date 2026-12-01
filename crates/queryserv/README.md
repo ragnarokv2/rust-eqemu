@@ -1,7 +1,7 @@
-# rust-queryserv (spike)
+# rust-queryserv
 
-A throwaway port of EQEmu's `queryserv.exe` to Rust, written to show what porting the server is like.
-The spec was the C++ in EQEmu `main` (2026-11-17).
+A port of EQEmu's `queryserv.exe` to Rust. The spec is the C++ in EQEmu `main` (2026-11-17). It is
+live-tested (player event rows from a GM command, zoning and speech).
 
 ## What it does (same as the C++)
 
@@ -40,8 +40,6 @@ The SQL is built as text, exactly as the C++ repositories build it (`Strings::Es
 ## Skipped
 
 - Discord webhooks for player events (`DiscordManager::QueuePlayerEventMessage`, plus 1,400 lines of formatter).
-- EQEmuLogSys: syncing the `logsys_categories` table and file logs. This program logs to stdout; world does
-  the same `logsys_categories` sync on boot.
 - The legacy (pre-servertalk) world protocol detection on the zone port, and the database ping timer
   (the pool reconnects instead).
 - The batch queue is not flushed on Ctrl-C (the C++ doesn't flush it either).
@@ -49,12 +47,12 @@ The SQL is built as text, exactly as the C++ repositories build it (`Strings::Es
 ## Run it in place of queryserv.exe
 
 ```
-cd C:\eqdev\rust-eqemu
+cd <the repository folder>
 cargo build --release -p rust-queryserv
-C:\eqdev\rust-eqemu\target\release\rust-queryserv.exe C:\eqdev\server
+target\release\rust-queryserv.exe <server folder>
 ```
 
-The argument is the server directory or the `eqemu_config.json` path. It defaults to `C:\eqdev\server`.
+The argument is the server directory or the `eqemu_config.json` path. It defaults to the current folder.
 
 ## Tests
 

@@ -1,5 +1,5 @@
 //! WP-BOT3, the differential harness: the same bot scenario against the vanilla upstream C++ servers
-//! (built in C:/eqdev/scratch-upstream-build, see crates/eq-bot/DIFF.md) and against the Rust servers,
+//! (built separately, see crates/eq-bot/DIFF.md) and against the Rust servers,
 //! then the decoded packets (per opcode) and the database rows the scenario wrote are compared.
 //!
 //! Needs EQEMU_SERVER_DIR (database credentials, read only) and EQBOT_CPP_BIN (the folder with the C++
@@ -7,7 +7,7 @@
 //! 127.0.0.1 with pid-derived or ephemeral ports (never a live port) against one scratch database
 //! `test_eqbot_diff_<pid>` (the database user may only create `test_*` databases), dropped at the end.
 //! The Rust servers use `zz_rustzone_eqbot<pid>_*` tables inside it; the C++ servers use the plain
-//! tables. Nothing of C:\eqdev\server is started, stopped or written.
+//! tables. Nothing of the server folder is started, stopped or written.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};

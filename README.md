@@ -17,20 +17,56 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `eqlaunch.exe` | `crates/tools` (`eqlaunch`) | Ported; live-tested (starts the zones) |
 | `shared_memory.exe` | `crates/tools` (`shared_memory`) | Ported; items and spells files byte-identical to upstream's `shared_memory.exe` on the same database |
 | `common/repositories` | `crates/eq-db-repos` + generator `crates/eqdb-gen` | 249 tables generated from the upstream 1d9cb5c base repository headers |
-| `common/patches/rof2.cpp` | `crates/eq-rof2` | Ported (113 encoders, 70 decoders); matches the C++ on 3,646 recorded vectors; not live-tested |
-| `world.exe` | `crates/world` (`rust-world`) | Ported: servertalk hub, loginserver link, RoF2 character select/create/enter world; live-tested 2026-11-29 (RoF2 client logged in through rust-login + rust-world and entered a C++ zone) |
-| `zone.exe` | `crates/zone` (`rust-zone`) | Core: boot, zone-in, movement, camp, zoning, chat, /who all; live-tested 2026-11-29 (a RoF2 client zoned in, walked, chatted and camped; position saved, money unchanged). Items and inventory (vanilla upstream: load, move, stack, bag, bank, destroy, summon, save; matches a C++ oracle on 9,103 inventory vectors) and NPCs (vanilla upstream: spawn points, spawn groups, conditions/events, respawn timers, spawn/despawn packets, roambox/grid movement on the navmesh; matches C++ oracles on 14,659 vectors), both not live-tested; no spells/combat/loot/quests/trades/merchants |
+| `common/patches/rof2.cpp` | `crates/eq-rof2` | Ported (113 encoders, 70 decoders); matches the C++ on 3,646 recorded vectors; live-tested (every real-client session goes through it) |
+| `world.exe` | `crates/world` (`rust-world`) | Ported: servertalk hub, loginserver link, RoF2 character select/create/delete/enter world, guilds, who; live-tested 2026-11-29 (RoF2 client logged in through rust-login + rust-world, created and deleted a character, entered a C++ zone and rust-zone). Telnet console not ported |
+| `zone.exe` | `crates/zone` (`rust-zone`) | A large part of the zone is ported; see "What the zone does" below and the zone sections of PORTING_STATUS.md. Live-tested with a real RoF2 client on 2026-11-29 (core, NPCs, inventory, character delete) and 2026-11-30 (combat, loot, merchant selling, the AA window, GM commands, a Lua quest hail, zoning, camp and relog persistence); the failures found (merchant buying, spell scribing, `#castspell`) are fixed. The rest is tested with the eq-bot fake client and C++ oracles only |
 | zone geometry (`map.cpp`, `water_map*`, `pathfinder_*`, `position.cpp`) | `crates/eq-map` | Ported from upstream 1d9cb5c; bit-identical to a C++ oracle on 33 zones (~101k vectors) |
-| zone game formulas (combat, spells, experience, faction, stats) | `crates/eq-formulas` | Partly ported (126 C++ functions); exact on 19,012 C++ oracle cases |
-| (test tooling, no upstream program) | `crates/eq-bot` (`eq-bot-run`) | Headless RoF2 bot SDK and scenario runner for testing the servers; see its README |
+| zone game formulas (combat, spells, experience, faction, stats) | `crates/eq-formulas` | Partly ported (117 trait methods); exact on 19,012 C++ oracle cases; the zone computes through it |
+| `common/eqemu_logsys` | `crates/eq-log` | Ported: categories, levels per console/file/gmsay/discord, `logs/` files, reload; used by every program. Discord delivery is not ported |
+| Lua quest engine (`lua_parser*`, `lua_*` bindings) | `crates/eq-quest-lua` | Ported in part, Lua only (mlua with vendored LuaJIT); used by the zone |
+| (test tooling, no upstream program) | `crates/eq-bot` (`eq-bot-run`) | Headless RoF2 bot SDK, scenario runner, C++ differential harness and multi-bot soak harness for testing the servers; see its README |
+
+### What the zone does
+
+Ported from upstream 1d9cb5c (details and limits per subsystem in PORTING_STATUS.md): zone boot, zone-in,
+movement, camp, zoning and chat; items and inventory; NPC spawning, respawn, movement on the navmesh and
+AI (aggro, hate, flee, faction, assist); melee and special attacks, experience and skill-ups; spells, buffs,
+bard songs, NPC spellcasting and pets; NPC loot tables and corpses, player death, corpses, rez and
+consent; HP, mana, endurance and levels; NPC merchants; alternate advancement (the window and
+purchases); groups, raids, group roles and XTargets; guilds; doors, objects and ground spawns;
+tradeskills; tasks; instances, dynamic zones and expeditions; GM commands (the dispatcher and a set of
+common commands); the NPC give window; and a Lua quest engine with the Lua API the common scripts use.
+Saves go through a write-behind queue and the zone loop runs on its own thread.
+
+### What is not ported yet
+
+- **Zone:** spell effects beyond what the PORTING_STATUS spell sections list (AA and spell focus effects,
+  procs, critical spells), AA activation (hotkeys and timers), bazaar, parcels, tribute, global loot, shared
+  tasks, adventures (LDoN), fishing and foraging, horses, player to player trades, most GM commands (the
+  command table is complete; a command that is not ported says so), zone sharding.
+- **Bots and mercenaries:** not ported at all.
+- **Quests:** Lua only. Perl quests are not supported and are not planned.
+- **Other:** Discord webhooks, the world telnet console, other client versions (RoF2 only; the loginserver
+  still accepts Titanium and Larion logins), Linux and macOS (developed and tested on Windows x64).
+- Not live-tested yet: mail, tradeskills, tasks, guilds, raids, pets, instances and expeditions, doors,
+  player death and rez, NPC spellcasting and AI. They have fake-client tests and, where a C++ oracle
+  exists, oracle tests.
 
 Shared libraries: `crates/eq-stream` (the EQ reliable-UDP client protocol), `crates/eq-servertalk`
-(the TCP link between the server programs) and `crates/eq-rof2` (RoF2 packet translation).
+(the TCP link between the server programs), `crates/eq-rof2` (RoF2 packet translation), `crates/eq-db-repos`
+(the database tables), `crates/eq-log` (the log system) and `crates/eq-map` (zone geometry).
 
 ## Build and test
 
 Needs Rust stable (`rust-toolchain.toml` pins it; install with [rustup](https://rustup.rs)). The code
-is developed and tested on Windows x64; `eqlaunch` and `shared_memory` use Windows APIs.
+is developed and tested on Windows x64 with the MSVC toolchain; `eqlaunch` and `shared_memory` use Windows
+APIs.
+
+The Lua quest engine (`crates/eq-quest-lua`, used by the zone) builds a vendored LuaJIT with MSVC's
+`msvcbuild.bat`, so the Visual Studio C++ build tools must be installed, and the build must run in a shell
+where they are found (an "x64 Native Tools" prompt, or after `vcvars64.bat`). If the LuaJIT step fails with
+`'minilua' is not recognized`, the environment variable `NoDefaultCurrentDirectoryInExePath` is set: unset
+it for the cargo command. Linking the test binaries prints a harmless LNK4098 (LIBCMT) warning.
 
 ```
 cargo build --release --workspace
@@ -46,10 +82,23 @@ an EQEmu server folder with a reachable MariaDB:
 |---|---|---|
 | `EQEMU_SERVER_DIR` | the server folder (`eqemu_config.json`, `login.json`, `shared/`, `maps/`) | database tests, the shared_memory comparison, `eqdb-gen`, the `eq-map` oracle and real-file fuzz tests |
 | `EQEMU_CPP_DIR` | an upstream EQEmu source tree (1d9cb5c) | the `eq-db-repos` header comparison |
-| `EQEMU_UPSTREAM_SHARED_MEMORY` | `shared_memory.exe` built from upstream 1d9cb5c (default: the WP-UP scratch build) | the shared_memory comparison (skipped when the exe is missing) |
+| `EQEMU_UPSTREAM_SHARED_MEMORY` | `shared_memory.exe` built from upstream 1d9cb5c | the shared_memory comparison (skipped when the exe is missing) |
+| `EQBOT_CPP_BIN` | the folder with upstream 1d9cb5c `world.exe`, `zone.exe`, `loginserver.exe` and `shared_memory.exe` | the eq-bot C++ differential harness (`cargo test -p eq-bot --test diff_cpp`; skipped without it and `EQEMU_SERVER_DIR`) |
+| `EQBOT_CPP_SRC` | the upstream source tree (its `utils/patches` is read) | the same harness |
+| `EQBOT_DIFF_OUT`, `EQBOT_DIFF_DUMP` | where the harness writes its report, and a folder for the first differing packet of every opcode | the same harness (optional) |
+
+The eq-bot tests (`cargo test -p eq-bot`) run bots against rust-login, rust-world and rust-zone started in
+the test process on loopback ports, with scratch tables. The unit tests need nothing; `tests/full_flow.rs`
+needs `EQEMU_SERVER_DIR`. The multi-bot soak tests are ignored by default and need it too (see
+[crates/eq-bot/README.md](crates/eq-bot/README.md) and [crates/eq-bot/DIFF.md](crates/eq-bot/DIFF.md)).
 
 Database tests never write to real tables: they create `zz_*` copies with `CREATE TABLE ... LIKE`, use
 them, and drop them, even when the test fails. No test binds a port a running server uses.
+
+Every program has an optional bind address, default all interfaces as in the C++: `general.bind_address`
+(loginserver), `server.world.bind_address`, `server.zones.bind_address`, `server.ucs.bind_address` and
+`server.queryserver.bind_address` in the config file. Set it to `127.0.0.1` to keep a program (and the
+Windows Firewall prompt) off the network; the tests do.
 
 ## Run in place of the C++ programs
 
@@ -79,7 +128,11 @@ behaviour, so nothing changes until a fork overrides it.
   `rust_world::Hooks { world, rules }` (its hooks plus its rule table) and calls `rust_world::run(dir, hooks)`;
   `Hooks::vanilla()` is what the public `main.rs` passes.
 - **zone `Hooks { zone, npc, rules, formulas }`** (`crates/zone/src/lib.rs`): `ZoneHooks` (`src/hooks.rs`) covers the
-  client packet and process paths, `NpcHooks` (`src/npc_hooks.rs`) the spawn data (instance version, each
+  client packet and process paths: `client_packet`, `character_loaded`, `before_profile_send`, `complete_connect`,
+  `client_tick`, `client_dropped`, `camp_delay_ms`, `zone_version`, `leave_group_on_disconnect`, `shutdown` and
+  `world_message`, plus `class_mask` (the classes a character can use AA ranks of, stock `1 << class`) and
+  `send_extra_aa` (whether AA ranks past the emu profile's array go into the RoF2 profile's extra entries;
+  stock sends zeros). `NpcHooks` (`src/npc_hooks.rs`) the spawn data (instance version, each
   spawn2 row, after the zone populates), and `rules` is the zone rule table. A fork calls
   `rust_zone::run(args, cfg_path, hooks)`; `Hooks::vanilla()` is the default. Item loading and swapping has a
   separate `ItemHooks` (`src/item_data.rs`) registered once with `item_data::register_hooks`.
@@ -103,8 +156,11 @@ behaviour, so nothing changes until a fork overrides it.
   and builds its own `shared_memory` binary on the library.
 - **`eq_rof2::Extension`** (`crates/eq-rof2`, see its README): extra opcodes, encoders and decoders,
   `item_fixup`, `say_link_body_size` and `placeable`, registered with `eq_rof2::register` before first use.
+  `Context::extra_aa` carries the AA entries a fork's profile holds past the stock array.
 - **`eq_db_repos::set_connection_charset`** (`crates/eq-db-repos/src/conn.rs`): the charset of every
   database connection, default upstream's `utf8mb4`. Call it before opening any pool.
+- **`eq_log` handlers** (`crates/eq-log`): `set_gmsay_handler`, `set_discord_handler` and `set_console_handler`
+  on the log system, for a program that wants log lines in GM chat or elsewhere.
 
 ## Contributing
 

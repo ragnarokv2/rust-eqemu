@@ -5,7 +5,9 @@
 //! Here they are the fields of [`Server`], and each C++ file's functions are an `impl Server`
 //! block in the module of the same name (worldserver.rs, zone_boot.rs, ...). Everything runs on
 //! one task, like the C++ event loop: the 32 ms process timer, the world and queryserv links and
-//! the client UDP socket are polled by one `select!`.
+//! the client UDP socket are polled by one `select!`. That task runs on its own large-stack thread;
+//! the Lua quest engine has another, and most database saves are queued on a write-behind writer
+//! (`writer.rs`).
 
 pub mod aa;
 #[cfg(test)]

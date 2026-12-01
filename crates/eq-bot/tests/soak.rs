@@ -877,7 +877,7 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
         })
         .collect();
 
-    // Save report to C:\eqdev\uat\results\
+    // Save the report to the output folder
     let out_dir = PathBuf::from(r"C:\eqdev\uat\results");
     let (md_path, json_path) = report.save_to(&out_dir).expect("save soak report");
     println!(

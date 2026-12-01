@@ -1,4 +1,4 @@
-//! Throwaway spike: EQEmu's loginserver in Rust. See README.md.
+//! rust-login: EQEmu's loginserver in Rust. See README.md.
 //! main.rs is the event loop (main.cpp, client_manager.cpp, client.cpp, world_server*.cpp glue).
 
 /// LogInfo / LogError through the EQEmu log system (eq-log): console, file and settings as upstream.

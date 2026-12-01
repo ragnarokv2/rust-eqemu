@@ -1,4 +1,4 @@
-//! rust-queryserv: a spike port of EQEmu's queryserv.exe.
+//! rust-queryserv: a port of EQEmu's queryserv.exe.
 //! It accepts zone servers (servertalk server, identifier "Zone") and connects to world as "QueryServ",
 //! then writes player event logs, LFGuild rows and relayed queries to the QS database.
 

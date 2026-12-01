@@ -1,4 +1,4 @@
-//! rust-ucs: a spike port of EQEmu's ucs.exe (ucs/ucs.cpp main loop + Clientlist::Process).
+//! rust-ucs: a port of EQEmu's ucs.exe (ucs/ucs.cpp main loop + Clientlist::Process).
 
 mod db;
 #[cfg(test)]

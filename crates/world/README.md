@@ -3,6 +3,12 @@
 Drop-in for EQEmu's `world.exe` (upstream EQEmu 1d9cb5c). What is ported and what is not:
 the world section of [PORTING_STATUS.md](../../PORTING_STATUS.md).
 
+Live-tested with a real RoF2 client (2026-11-29) through rust-login: character select, character create,
+character delete and entering a C++ zone and rust-zone, next to rust-ucs, rust-queryserv and eqlaunch.
+Besides the servertalk hub it handles guilds and the who/LFG relays for the zone. Not ported: the telnet
+console, the web interface, LDoN adventures. The option `server.world.bind_address` (default all
+interfaces) sets the address of the servertalk TCP listener and the client UDP socket.
+
 ## Run
 
 Stop `world.exe` first, then from the server folder:
@@ -27,7 +33,7 @@ Restart the zones with world anyway for a first live test, so every zone re-regi
 
 ```
 cargo test -p rust-world
-EQEMU_SERVER_DIR=C:\eqdev\server cargo test -p rust-world --test client_flow
+EQEMU_SERVER_DIR=<server folder> cargo test -p rust-world --test client_flow
 ```
 
 `client_flow` needs the database; it copies the tables it uses into `zz_rustworld_*` and drops them.

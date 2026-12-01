@@ -14,7 +14,7 @@
 //! 11. Camp and relog
 //!
 //! Collects per-step latency (min/median/p95/max), packet counts, disconnects, server errors/panics,
-//! and writes JSON + Markdown reports into `C:\eqdev\uat\results\soak_<timestamp>.md/.json`.
+//! and writes JSON + Markdown reports into `SoakConfig::output_dir` as `soak_<timestamp>.md/.json`.
 
 use std::collections::BTreeMap;
 use std::fs;

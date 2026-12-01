@@ -1,8 +1,14 @@
 # Porting status: EQEmu to Rust
 
 What is ported, what is not, and the limits of what is. Updated as each piece lands.
-The public crates (eq-rof2, world, zone) are now vanilla upstream EQEmu 1d9cb5c ports with no fork behaviour; fork-specific
-behaviour lives in private add-on crates behind hooks.
+The crates here are vanilla upstream EQEmu 1d9cb5c ports with no fork behaviour; a fork keeps its own
+behaviour in its own crates behind hooks (see "Extension model for forks" in the README).
+
+Live-tested with a real RoF2 client: loginserver, world, ucs, queryserv, eqlaunch and shared_memory
+(2026-11-29), and the zone: core, NPCs, inventory and character delete (2026-11-29), then combat, loot,
+merchant selling, the AA window, GM commands, a Lua quest hail, zoning, and camp and relog persistence
+(2026-11-30). That run found failures (merchant buying, spell scribing, `#castspell`), which are fixed.
+Everything else marked "not live-tested" below was tested with fake clients (eq-bot) and C++ oracles only.
 Ported from upstream 1d9cb5c (EQEmu main, 2026-11-17). The C++ spec is that commit; the oracles and the
 live tests compare against a C++ build of it.
 
@@ -11,9 +17,10 @@ live tests compare against a C++ build of it.
 | Component | C++ size | State |
 |---|---|---|
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
-| zone (the game) | 350k lines | Core started (`crates/zone`, see below): boot, zone-in, movement, camp, zoning, chat, items and inventory (load, move, stack, bank, destroy, summon, save), NPCs (spawning, respawn, idle movement), ordinary melee with solo kill XP, an initial client spell and buff slice, NPC loot tables and looting NPC corpses, NPC merchants, player groups with group kill XP split, alternate advancement (AA), and the task system (loading, client state, packet serialization, Lua bindings, kill/loot/speak/deliver/explore activities, completion rewards). Trading is pending. Includes the Perl (30k) and Lua (41k) quest engines. |
-| Perl quest engine | 30k lines + 4,106 quest files | No good Rust embedding: Perl quests need converting to Lua, or a C bridge. |
-| Lua quest engine | 41k lines + 3,997 quest files | First slice in `crates/eq-quest-lua` (below): script discovery and load order, say/spawn/death/enter_zone/timer events, encounters, a small Mob/Client/NPC binding surface; wired into `crates/zone` for say/spawn/death/enter_zone/timer (`crates/zone/src/quest.rs`). |
+| zone (the game) | 350k lines | Large part ported (`crates/zone`, see the zone sections below): boot, zone-in, movement, camp, zoning, chat; items and inventory; NPCs, spawning, respawn, movement and AI; melee and special attacks; client and NPC spells, buffs and bard songs; NPC loot and corpses; player death, corpses and resurrection; HP, mana, endurance and levels; NPC merchants; alternate advancement (purchase, not activation); groups, raids and XTargets; guilds; doors, objects and ground spawns; tradeskills; pets; tasks; instances, dynamic zones and expeditions; GM commands; the NPC give window; a Lua quest engine and API. Not ported: see the list after this table. |
+| Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), bazaar, parcels, tribute, global loot, shared tasks, adventures (LDoN), fishing and foraging, horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
+| Perl quest engine | 30k lines + 4,106 quest files | Not ported, and not planned: there is no good Rust embedding. Quests are Lua only; Perl quests need converting to Lua. |
+| Lua quest engine | 41k lines + 3,997 quest files | `crates/eq-quest-lua` (mlua with vendored LuaJIT) wired into `crates/zone` (`crates/zone/src/quest.rs`, `quest_api.rs`): script discovery and load order, most player and NPC events, encounters, timers, proximities, and the Mob/Client/NPC/EntityList/Group/Raid bindings and `eq.*` functions the scripts use most (see the two Lua sections below). Data buckets, task calls, bots, mercs and item/spell scripts are not bound. Live-tested with one hail. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
 | Database tables | 250 upstream headers | All generated (`crates/eq-db-repos`) except `launcher`, which has no integer key (the C++ skips it too). |
 | Hand-written repository extensions | 71 files, 235 methods (inventory estimate) | 71 files / 201 upstream methods ported (all 71 candidate headers complete), excluding Rust SQL builders. |
@@ -259,7 +266,7 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   - `FactionValues::set_character_faction` uses `ON DUPLICATE KEY UPDATE` to preserve upsert semantics for temp and permanent values.
   - `BaseData` and `DbStr` preserve exact caret-separated file line formats matching `base_data_repository.h` and `db_str_repository.h`.
 
-### RoF2 packet layer (`crates/eq-rof2`) - not live-tested
+### RoF2 packet layer (`crates/eq-rof2`) - live-tested (every real-client session above runs through it)
 - Ported from upstream EQEmu 1d9cb5c `common/patches/rof2.cpp` (with `rof2_ops.h`, `rof2_structs.h`,
   `eq_packet_structs.h`, `emu_oplist.h`, `utils/patches/patch_RoF2.conf`). All 113 ENCODEs and 70 DECODEs,
   `SerializeItem`, and the slot converters are ported. Struct layouts come from a header dump (a
@@ -294,8 +301,8 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   this crate. The extension test registers two.
 - World reads the vanilla emu layouts (CharacterSelectEntry_Struct 338 bytes).
 
-### world (`crates/world`, `rust-world`) - live-tested 2026-11-29 (RoF2 login, character select, enter world into a C++ zone; with Rust loginserver, eqlaunch, queryserv, ucs and 5 C++ zones). Character creation live-tested too: a RoF2 client created a Human Warrior and entered West Freeport. Character delete live-tested 2026-11-29 (UAT suite chardelete 14/14: created a throwaway Human Warrior, deleted it through the client confirmation dialog, gone from character select, pre-existing characters preserved, DB soft delete: renamed to `<name>-deleted-<time>` with `deleted_at` set; results `C:\eqdev\uat\results\20261129_222201_chardelete.json`)
-Ported from vanilla upstream EQEmu 1d9cb5c, with no fork behaviour (fork-specific character rules, per-IP policy changes and so on live in a private add-on crate that implements the
+### world (`crates/world`, `rust-world`) - live-tested 2026-11-29 (RoF2 login, character select, enter world into a C++ zone; with Rust loginserver, eqlaunch, queryserv, ucs and 5 C++ zones). Character creation live-tested too: a RoF2 client created a Human Warrior and entered West Freeport. Character delete live-tested 2026-11-29 (scripted real-client run, 14/14 checks: created a throwaway Human Warrior, deleted it through the client confirmation dialog, gone from character select, pre-existing characters preserved, DB soft delete: renamed to `<name>-deleted-<time>` with `deleted_at` set)
+Ported from vanilla upstream EQEmu 1d9cb5c, with no fork behaviour (fork-specific character rules, per-IP policy changes and so on live in a fork's own crate that implements the
 hooks below). Struct layouts are generated from a layoutdump of the upstream headers
 (`tools/regen_structs.sh`, compile-time size/offset asserts; field names checked against the headers
 with `tools/check_structs.py`), `src/ops.rs` from `servertalk.h`, rule defaults (1,003 rules) from
@@ -365,13 +372,13 @@ upstream `ruletypes.h` (`tools/gen_rules.py`).
   above 8 are ignored; packets shorter than the opcode are dropped; who/friends reply sizes are kept
   but never overrun; at most 4096 client UDP datagrams wait for the main loop (more are dropped and
   counted), so a flood while it awaits the database cannot exhaust memory.
-- Not live-tested: everything. Tested with fakes: zones/launcher/UCS/loginserver over localhost TCP
+- Live-tested as listed in the heading. Also tested with fakes: zones/launcher/UCS/loginserver over localhost TCP
   (`tests/servertalk_hub.rs`) and a RoF2 client over UDP through login, char select, create and enter
   world (`tests/client_flow.rs`, needs `EQEMU_SERVER_DIR` and the database; writes only
   `zz_rustworld_*` copies; vanilla expectations: no character-set packet, the class is stored as chosen,
   no buckets).
 
-### zone core (`crates/zone`, `rust-zone`) - not live-tested
+### zone core (`crates/zone`, `rust-zone`) - live-tested 2026-11-29 and 2026-11-30
 - Live-tested 2026-11-29: a RoF2 client went from a C++ zone into rust-zone (static qeynos2) through rust-world, walked, chatted (say, the UCS channel joins) and camped; character_data saved zone 2 and the camp position, and the currency row was unchanged. With rust-login, rust-world, rust-ucs, rust-queryserv and C++ zones alongside.
 Ported from **vanilla upstream EQEmu** (github.com/EQEmu/EQEmu main 1d9cb5c, 2026-11-17), with no fork
 behaviour: a fork plugs in through `ZoneHooks`, `NpcHooks`, `ItemHooks` and a rule table (below). The
@@ -543,7 +550,7 @@ Every default is the upstream behaviour:
 - `NpcHooks` (below) and `ItemHooks` (zone items) stay separate traits.
 
 ### zone items and inventory (`crates/zone`) - live-tested 2026-11-29 (with NPCs)
-- Live-tested 2026-11-29 (UAT suite zonenpcs, 15/15; results `C:\eqdev\uat\results\20261129_215907_zonenpcs.json`): rust-zone with NPCs and real inventory in qeynos2: 177 NPC spawns, latin1 names, targeting, client currency/equipment/inventory = DB, camp, DB currency and 275 inventory rows unchanged, zone saved, re-entry. No crashes; only unhandled RoF2 opcodes were logged (such as OP_FloatListThing).
+- Live-tested 2026-11-29 (scripted real-client run, 15/15 checks): rust-zone with NPCs and real inventory in qeynos2: 177 NPC spawns, latin1 names, targeting, client currency/equipment/inventory = DB, camp, DB currency and 275 inventory rows unchanged, zone saved, re-entry. No crashes; only unhandled RoF2 opcodes were logged (such as OP_FloatListThing).
 Ported from **vanilla upstream EQEmu** (github.com/EQEmu/EQEmu main 1d9cb5c, 2026-11-17). What each
 C++ function became:
 
@@ -721,7 +728,7 @@ Least certain with a real client:
 - bank moves next to a banker NPC (GetClosestBanker reads the NPC list; the itest spawns one).
 
 ### zone NPCs and spawning (`crates/zone`: spawn2.rs, spawngroup.rs, npc_types.rs, npc.rs, movement.rs, zone_npcs.rs) - live-tested 2026-11-29
-- Live-tested 2026-11-29 (UAT suite zonenpcs, 15/15; results `C:\eqdev\uat\results\20261129_215907_zonenpcs.json`): rust-zone with NPCs and real inventory in qeynos2: 177 NPC spawns, latin1 names, targeting, client currency/equipment/inventory = DB, camp, DB currency and 275 inventory rows unchanged, zone saved, re-entry. No crashes; only unhandled RoF2 opcodes were logged (such as OP_FloatListThing).
+- Live-tested 2026-11-29 (scripted real-client run, 15/15 checks): rust-zone with NPCs and real inventory in qeynos2: 177 NPC spawns, latin1 names, targeting, client currency/equipment/inventory = DB, camp, DB currency and 275 inventory rows unchanged, zone saved, re-entry. No crashes; only unhandled RoF2 opcodes were logged (such as OP_FloatListThing).
 Ported from **vanilla upstream EQEmu** (github.com/EQEmu/EQEmu main 1d9cb5c, 2026-11-17); a fork's
 differences go through `NpcHooks` (below). Combat and client spell coverage are below. NPC spell AI, loot and quests are pending.
 What each C++ function became:
@@ -1175,7 +1182,7 @@ Ported from upstream EQEmu 1d9cb5c:
   Its FindPath = FindRoute, GetRandomLocation takes a [0,1) float instead of random.Int.
 - Not tested live: rust-zone uses it for NPC movement (FindBestZ, water, navmesh paths), which is not live-tested.
 
-### Lua quests in the zone (`crates/zone/src/quest.rs`) - integration-tested with a fake client, not live-tested
+### Lua quests in the zone (`crates/zone/src/quest.rs`) - integration-tested with a fake client; one hail live-tested 2026-11-30
 Port of the call sites of `QuestParserCollection` (`client.cpp`, `client_packet.cpp`, `entity.cpp`, `attack.cpp`,
 `QuestManager::Process`). Lua only (Perl is out of scope).
 - **Threading**: the engine (a LuaJIT state behind `Rc`, not `Send`) runs on its own thread, one per booted zone
@@ -1209,7 +1216,7 @@ Port of the call sites of `QuestParserCollection` (`client.cpp`, `client_packet.
   RoF2 client on scratch tables with original scripts in a temp dir: spawn event, repeating timer, enter zone, hail with
   `e.self:Say` + AddEXP + SummonItem, a Lua error, and EVENT_DEATH/DEATH_COMPLETE after a real kill).
 
-### Lua quest engine, first slice (`crates/eq-quest-lua`) - upstream 1d9cb5c, unit-tested against a fake zone, wired into `crates/zone` (below), not live-tested
+### Lua quest engine, first slice (`crates/eq-quest-lua`) - upstream 1d9cb5c, unit-tested against a fake zone, wired into `crates/zone` (below); the second slice below added most of the events and API
 `mlua` 0.10 with vendored LuaJIT (builds with MSVC; see "Building" below). The zone is behind the `QuestHost` trait
 (entities are ids, `EntRef { id, kind }`), so the crate runs without a zone. Port of `lua_parser.cpp`,
 `lua_parser_events.cpp`, parts of `lua_general.cpp`/`lua_mob/client/npc/entity`, and the Lua rules of
@@ -1247,7 +1254,7 @@ Port of the call sites of `QuestParserCollection` (`client.cpp`, `client_packet.
   Shout Emote Message` (any mob), `AddEXP(exp)` and `SummonItem(item[, charges[, aug1..aug5]])` (clients only; on others
   the luabind "nil value" error); a null object (`other` with no initiator) returns defaults. `Spell` (`.valid`, `.null`,
   `ID()`) for `e.spell`.
-- **Not ported yet**: every other event (trade, attack/combat/aggro, signal, hp, item/spell/bot/merc/zone scripts, the
+- **Not ported in this slice** (the second slice below binds many of them): every other event (trade, attack/combat/aggro, signal, hp, item/spell/bot/merc/zone scripts, the
   timer start/stop/pause events, ...), item/spell/bot/merc/zone script discovery, `load_order.txt` Lua mods and the
   mod hooks (`LuaMod`), `luabind` classes other than the six methods above (no `Lua_EntityList`, `Lua_Item`, ...), the other
   `eq.*` functions, `Lua_Encounter` (`e.encounter`, encounter-owned timers via `eq.set_timer(name, ms, encounter)`),
@@ -1430,7 +1437,7 @@ Tested: unit tests (parser, status refusal, help, alias without a settings row) 
 `#kill`, `#summonitem`, `#repop`, `#level`; `#help` and unknown commands answer) and a GM account (status 255: about 25 commands).
 
 ### Lua quest API, second slice (`crates/eq-quest-lua`: api.rs, `crates/zone`: quest_api.rs, trade.rs) - upstream 1d9cb5c, unit- and integration-tested with original scripts
-Chosen by counting calls in the converted quests (counts only, in the uat results folder as `lua_api_usage.md`, nothing copied). **Events** now bound with
+Chosen by counting calls in a large set of existing quest scripts (counts only, nothing copied). **Events** now bound with
 their upstream argument tables: trade (`e.trade.item1..4`, `platinum/gold/silver/copper`, `self`, `other`), attack, combat (`e.joined`), aggro, slay,
 npc_slay, waypoint_arrive/depart (`e.wp`), signal, hp (`hp_event`/`inc_hp_event`), enter/exit, click_door (`e.door:GetDoorID()`), loot (`e.item`,
 `e.corpse`), zone, level_up, killed_merit, cast_on (`spell`, `caster_id`, `caster_level`, `target_id`), task_* (names and ids only); every id equals
@@ -1522,7 +1529,7 @@ Ported from `aggro.cpp`, `mob_ai.cpp` (non-casting parts), `fearpath.cpp`, `fact
 - Not ported: blind-fear branch, spell fear (`spellbonuses.IsFeared`, `ImmuneToFlee`), sneak pull, underwater-only NPC rule, invisibility/feign checks in aggro, raid/group merit faction, `EVENT_CONSIDER`, raid-target consider text, NPC regeneration, `AI_EngagedCastCheck` (spells worker).
 - Zone entity removal: `AiState` stores no entity ids (the fear point is a position); hate entries are already scrubbed by `clear_combat_target`.
 
-### Live-test fixes, round 2 (2026-11-30; report `C:\eqdev\uat\results\20261130_live2.md`)
+### Live-test fixes, round 2 (2026-11-30)
 
 - **Buy with a full inventory** (`merchant.rs`, OP_ShopPlayerBuy, upstream client_packet.cpp:14126): upstream takes the coin first and
   refunds nothing when the item has no room ("shouldn't we be reimbursing" in its comments). Deliberate fix (data loss): the coin check
@@ -1550,7 +1557,7 @@ Ported from `aggro.cpp`, `mob_ai.cpp` (non-casting parts), `fearpath.cpp`, `fact
   `eq.set_anim`, `NPC:SetRunning`, `eq.pause_timer / resume_timer / is_paused_timer` (EVENT_TIMER_PAUSE/RESUME not raised),
   `NPC:ModifyNPCStat` / `eq.modify_npc_stat` (records only the `modify_stat_<name>` entity variable; applying the stats is HELD until
   the MobState refactor). Not ported: area events (ENTER_AREA/LEAVE_AREA), task proximities, `eq.set_proximity_range`.
-  The ranked list of what is still unbound: `C:\eqdev\uat\results\lua_api_missing.md`.
+  The ranked list of what is still unbound is kept outside the repository.
 
 ### Zone spell book, live-test fixes (`crates/zone`: spell_book.rs, npc_stats.rs) - upstream 1d9cb5c, unit-tested
 `OP_MemorizeSpell` from the client (`OPMemorizeSpell`): scribe the scroll on the cursor into a book slot (and delete it), memorize a book spell, forget a gem;
@@ -1670,7 +1677,7 @@ from `common/net/servertalk_*` and `common/servertalk.h` (framing unchanged upst
   task returns its write error, so a caller can drop the peer as the C++ does. Each program keeps its own connection loop, config reader and database setup, because
   they differ.
 
-### eq-formulas (`crates/eq-formulas`) - zone game formulas, oracle-tested, game integration pending
+### eq-formulas (`crates/eq-formulas`) - zone game formulas, oracle-tested, used by the zone through `Hooks::formulas`
 Ported from upstream EQEmu 1d9cb5c. The `Formulas` trait exposes 117 default methods over
 `AsRef<Mob>` and `AsRef<Rules>` inputs. `Vanilla` uses the stock snapshots. Composed formulas
 dispatch through the trait so a caller's overrides reach nested calls. Randomized formulas take

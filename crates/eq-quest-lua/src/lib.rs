@@ -1,6 +1,6 @@
-//! Lua quest engine: the first slice of upstream `zone/lua_parser.cpp`, `lua_parser_events.cpp`, the
+//! Lua quest engine: a port, in slices, of upstream `zone/lua_parser.cpp`, `lua_parser_events.cpp`, the
 //! `lua_mob/lua_client/lua_npc/lua_entity` bindings and the Lua parts of `quest_parser_collection.cpp`,
-//! on mlua + LuaJIT. The zone is behind [`QuestHost`]; wiring it into the zone crate is a later task.
+//! on mlua + LuaJIT. The zone is behind [`QuestHost`]; `crates/zone` implements it and drives the engine.
 //!
 //! Ported (upstream 1d9cb5c): script discovery (`GetQIByNPCQuest`, player, global_npc, global_player,
 //! encounters) and its precedence, one Lua environment per script ("package") that falls back to `_G`,

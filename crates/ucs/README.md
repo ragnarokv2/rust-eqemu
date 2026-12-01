@@ -1,14 +1,14 @@
 # rust-ucs
 
-Throwaway spike: EQEmu's UCS (Universal Chat Service: chat channels and mail for EverQuest clients)
-rewritten in Rust as a drop-in for `ucs.exe`. The C++ under `ucs/` (EQEmu main, 2026-11-17) is the spec.
+A port of EQEmu's UCS (Universal Chat Service: chat channels and mail for EverQuest clients)
+to Rust, a drop-in for `ucs.exe`. Live-tested with a real RoF2 client (chat login, channel join and message; mail is not live-tested). The C++ under `ucs/` (EQEmu main, 2026-11-17) is the spec.
 
 ## Run it in place of ucs.exe
 
 Stop `ucs.exe` first (both bind UDP `server.ucs.port`, 7778 here), then:
 
 ```
-C:\eqdev\rust-eqemu\target\release\rust-ucs.exe --config C:\eqdev\server\eqemu_config.json
+target\release\rust-ucs.exe --config <server folder>\eqemu_config.json
 ```
 
 Optional: `--opcodes <file>`. By default the C++ path `<server dir>/<files.mail_opcodes>` is used; this
@@ -59,8 +59,7 @@ World messages: `ServerOP_UCSMessage` (`;` channel chat, `[` directed command), 
 
 - `ServerOP_PlayerEvent` and `ServerOP_DiscordWebhookMessage` (Discord webhooks: needs cereal decoding of
   player events, the 1,374-line `player_event_discord_formatter.cpp` and an HTTPS client). Logged and dropped.
-- Database log settings / file logs; `ServerOP_ServerReloadRequest` (type Logs) is therefore a no-op. Logs go
-  to stdout.
+- The EQEmu log system is ported (`crates/eq-log`); `ServerOP_ServerReloadRequest` (type Logs) reloads it.
 - "Tells": the C++ ucs has no tell path (tells go through world and zone), so there is nothing to port.
 
 ## Where it differs from the C++, on purpose
@@ -100,4 +99,4 @@ client mode) and a fake world on TCP, against `zz_rustucs_*` tables created `LIK
 and dropped at the end even on failure. It covers login, bad key, chat, mail send/notify/headers/body/
 status/delete, world mail and chat, a permanent channel saved and deleted, buddy/ignore rows, garbage
 datagrams, world reconnect, and stale connection replacement. It needs the local MariaDB from
-`C:\eqdev\server\eqemu_config.json`.
+`eqemu_config.json` in the server folder.

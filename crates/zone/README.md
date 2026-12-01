@@ -1,17 +1,37 @@
 # rust-zone
 
-A port of EQEmu's `zone.exe`, core only: it connects to world as a zone, boots a zone when world
-asks (or at start for a static zone), lets a RoF2 client zone in, walk, talk (say/shout/OOC/
-auction/tells through world), use `/who all`, zone out through zone points, camp and log out, and
-saves the character's position. The character's inventory (ported from vanilla upstream EQEmu)
+A port of EQEmu's `zone.exe` (vanilla upstream 1d9cb5c, RoF2 clients only). It connects to world as a
+zone, boots a zone when world asks (or at start for a static zone), lets a RoF2 client zone in, walk,
+talk (say/shout/OOC/auction/tells through world), use `/who all`, zone out through zone points, camp and
+log out, and saves the character's position. The character's inventory (ported from vanilla upstream EQEmu)
 is loaded at zone-in and sent to the client, and items can be moved, equipped, stacked, split, put
 in bags, moved in and out of the bank (with a banker NPC near), destroyed and summoned, each change
 saved to `inventory`/`sharedbank` as zone.exe saves it. It also populates the zone with its NPCs
 (spawn2, spawn groups, npc_types, spawn conditions and events, respawn timers in respawn_times, the
 spawn and despawn packets) and moves them when idle (roambox, grids/waypoints, MobMovementManager
-updates, the navmesh and FindBestZ from `crates/eq-map`). There are no spells, combat, loot,
-quests, trades, merchants or GM commands yet.
+updates, the navmesh and FindBestZ from `crates/eq-map`).
+
+Since then the zone has gained, each from upstream: NPC AI (aggro, hate, flee, faction); melee and special
+attacks with experience and skill-ups; spells, buffs, bard songs, NPC spellcasting and pets; NPC loot and
+corpses, player death, corpses and resurrection; HP, mana, endurance and levels; NPC merchants; alternate
+advancement (the window and purchases); groups, raids and XTargets; guilds; doors, objects and ground
+spawns; tradeskills; tasks; instances, dynamic zones and expeditions; GM commands; the NPC give window; and
+a Lua quest engine (`crates/eq-quest-lua`, Lua only, no Perl).
+
+Not ported: spell effects beyond the ported slices (focus effects, procs, critical spells), AA activation,
+bazaar, parcels, tribute, global loot, shared tasks, LDoN, fishing and foraging, horses, player to player
+trades, most GM commands, bots and mercenaries.
+
+Live-tested with a real RoF2 client on 2026-11-29 (core, NPCs, inventory, character delete) and 2026-11-30
+(combat, loot, merchant selling, the AA window, GM commands, a Lua quest hail, zoning, camp and relog
+persistence). Other subsystems have fake-client (eq-bot) tests and C++ oracle tests only.
 What is and is not ported, function by function, is in [PORTING_STATUS.md](../../PORTING_STATUS.md).
+
+The zone loop runs on its own large-stack thread; most saves go through a write-behind queue, and the
+quest engine has its own thread. Options in `eqemu_config.json`: `server.zones.bind_address` (default all
+interfaces) and the usual `server.zones.ports` range. Lua quests are read from
+`server.directories.quests` (default `quests/`).
+
 
 ## Run
 
@@ -29,8 +49,8 @@ World assigns the UDP port from `server.zones.ports` when none is given (ServerO
 
 ## Live test next to the C++ zones
 
-1. `cargo build --release -p rust-zone`, then from `C:\eqdev\server`:
-   `..\wt\rust-zone-core\target\release\rust-zone.exe dynamic_rust`
+1. `cargo build --release -p rust-zone` (needs the MSVC build tools for LuaJIT, see the README), then from
+   the server folder: `<repository folder>\target\release\rust-zone.exe dynamic_rust`
    (world, login and the C++ zones keep running; this is one more zone process).
 2. World only picks a sleeping zone that connected earlier, so either boot a zone nobody is in on it
    by hand (`#zonestatus` lists it as `dynamic_rust`; `#zonebootup <its id> <short name>`), or start

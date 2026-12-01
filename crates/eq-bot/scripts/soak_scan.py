@@ -4,7 +4,7 @@
 The zone and world run inside the soak test and print to its stdout, which the test cannot
 capture itself. Run the test with `--nocapture > soak.log`, then:
 
-    python soak_scan.py soak.log C:/eqdev/uat/results/soak_<ts>.md
+    python soak_scan.py soak.log <results folder>/soak_<ts>.md
 
 Adds counts of [Error] lines (digits folded), panics, and the debug entity-removal assertions
 (`still targets` / `still trades` / `still hates`, from `assert_scrubbed`).

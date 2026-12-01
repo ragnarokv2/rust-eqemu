@@ -5,8 +5,10 @@ the world section of [PORTING_STATUS.md](../../PORTING_STATUS.md).
 
 Live-tested with a real RoF2 client (2026-11-29) through rust-login: character select, character create,
 character delete and entering a C++ zone and rust-zone, next to rust-ucs, rust-queryserv and eqlaunch.
-Besides the servertalk hub it handles guilds and the who/LFG relays for the zone. Not ported: the telnet
-console, the web interface, LDoN adventures. The option `server.world.bind_address` (default all
+Besides the servertalk hub it handles guilds (with the guild tribute timers), the who/LFG relays for the
+zone, shared tasks (`shared_tasks.rs`: requests, members, invites, leader changes) and the LDoN adventure
+manager (`adventure.rs`: requests, instances, kill counts, win and loss, the leaderboards). Not ported: the
+telnet console and the web interface. The option `server.world.bind_address` (default all
 interfaces) sets the address of the servertalk TCP listener and the client UDP socket.
 
 ## Run

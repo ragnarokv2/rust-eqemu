@@ -11,16 +11,20 @@ saved to `inventory`/`sharedbank` as zone.exe saves it. It also populates the zo
 spawn and despawn packets) and moves them when idle (roambox, grids/waypoints, MobMovementManager
 updates, the navmesh and FindBestZ from `crates/eq-map`).
 
-Since then the zone has gained, each from upstream: NPC AI (aggro, hate, flee, faction); melee and special
-attacks with experience and skill-ups; spells, buffs, bard songs, NPC spellcasting and pets; NPC loot and
-corpses, player death, corpses and resurrection; HP, mana, endurance and levels; NPC merchants; alternate
-advancement (the window and purchases); groups, raids and XTargets; guilds; doors, objects and ground
-spawns; tradeskills; tasks; instances, dynamic zones and expeditions; GM commands; the NPC give window; and
-a Lua quest engine (`crates/eq-quest-lua`, Lua only, no Perl).
+Since then the zone has gained, each from upstream: NPC AI (aggro, hate, flee, faction); melee, special
+attacks and the player skills with experience and skill-ups; spells, buffs, bard songs, NPC spellcasting
+and pets, with spell effects, focus effects, procs, criticals, damage shields and runes; NPC loot, global
+loot and corpses, player death, corpses and resurrection; HP, mana, endurance and levels; NPC merchants,
+guildmaster training, fishing, foraging and mounts; alternate advancement (purchases and activation);
+groups, raids and XTargets; guilds, guild tribute and personal tribute; the bazaar (trader mode and the
+search window) and parcels; doors, objects and ground spawns; tradeskills; tasks and shared tasks;
+instances, dynamic zones and expeditions; LDoN chests and adventures (with world); cross-zone and
+world-wide quest packets; GM commands, the GM client opcodes and petitions; the NPC give window; and a Lua
+quest engine (`crates/eq-quest-lua`, Lua only, no Perl).
 
-Not ported: spell effects beyond the ported slices (focus effects, procs, critical spells), AA activation,
-bazaar, parcels, tribute, shared tasks, LDoN, player to player
-trades, most GM commands, bots and mercenaries.
+Not ported: player to player trades, barter (buyers), LFG and LFP, a short list of client opcodes, the
+spell and focus effect types PORTING_STATUS lists as not ported, the GM commands that still say "not
+ported", guild halls, bots and mercenaries.
 
 Live-tested with a real RoF2 client on 2026-11-29 (core, NPCs, inventory, character delete) and 2026-11-30
 (combat, loot, merchant selling, the AA window, GM commands, a Lua quest hail, zoning, camp and relog

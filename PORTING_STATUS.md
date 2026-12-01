@@ -7,26 +7,30 @@ behaviour in its own crates behind hooks (see "Extension model for forks" in the
 Live-tested with a real RoF2 client: loginserver, world, ucs, queryserv, eqlaunch and shared_memory
 (2026-11-29), and the zone: core, NPCs, inventory and character delete (2026-11-29), then combat, loot,
 merchant selling, the AA window, GM commands, a Lua quest hail, zoning, and camp and relog persistence
-(2026-11-30). That run found failures (merchant buying, spell scribing, `#castspell`), which are fixed.
+(2026-11-30). Those runs found failures (merchant buying, spell scribing, `#castspell`, guild promotion and
+instance details), which are fixed. A boot sweep starts every zone of the test database (490 of 490).
 Everything else marked "not live-tested" below was tested with fake clients (eq-bot) and C++ oracles only.
 Ported from upstream 1d9cb5c (EQEmu main, 2026-11-17). The C++ spec is that commit; the oracles and the
 live tests compare against a C++ build of it.
+
+Landed since the first status refresh (each has its own section below): spell effects (criticals, procs,
+damage shields, runes, focus effects), the third combat slice (feign death, disarm, mend, evade, lay on
+hands), AA activation, the player skills, the spell and look client opcodes, augments and alternate
+currency, titles and surnames, tribute and guild tribute, shared tasks (world and zone), the bazaar trader
+mode and search, parcels (with the bazaar money hardening), LDoN chests and adventures (zone and world),
+GM commands (spawn, waypoint, NPC editing, `#set`, `#show`, `#find`), the GM client opcodes and petitions,
+cross-zone and world-wide packets, fishing, foraging, mounts, global loot and guildmaster training. The Lua
+bindings grew to about 99% of the calls of a large server quest set (weighted by use).
 
 ## Not ported yet
 
 | Component | C++ size | State |
 |---|---|---|
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
-| zone (the game) | 350k lines | Large part ported (`crates/zone`, see the zone sections below): boot, zone-in, movement, camp, zoning, chat; items and inventory; NPCs, spawning, respawn, movement and AI; melee and special attacks; client and NPC spells, buffs and bard songs; NPC loot and corpses; player death, corpses and resurrection; HP, mana, endurance and levels; NPC merchants; alternate advancement (purchase, not activation); groups, raids and XTargets; guilds; doors, objects and ground spawns; tradeskills; pets; tasks; instances, dynamic zones and expeditions; GM commands; the NPC give window; a Lua quest engine and API. Not ported: see the list after this table. |
-| Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), bazaar, parcels, tribute, shared tasks, adventures (LDoN), most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
-
-| Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), the bazaar search and buyers (barter), parcels, tribute, global loot, shared tasks, adventures (LDoN), fishing and foraging, horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
-
-| Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), buyers (barter), parcels, tribute, global loot, shared tasks, adventures (LDoN), fishing and foraging, horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
-
-| Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), buyers (barter), tribute, global loot, shared tasks, adventures (LDoN), fishing and foraging, horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
+| zone (the game) | 350k lines | Most of it is ported (`crates/zone`, see the zone sections below): boot, zone-in, movement, camp, zoning, chat; items and inventory; NPCs, spawning, respawn, movement and AI; melee, special attacks and the player skills; client and NPC spells, spell effects, buffs and bard songs; NPC loot and corpses; player death, corpses and resurrection; HP, mana, endurance and levels; NPC merchants, fishing, foraging, mounts; alternate advancement (purchase and activation); groups, raids and XTargets; guilds and tribute; the bazaar and parcels; doors, objects and ground spawns; tradeskills; tasks and shared tasks; instances, dynamic zones and expeditions; LDoN adventures; GM commands, GM opcodes and petitions; the NPC give window; a Lua quest engine and API. |
+| Not ported in the zone | - | Player to player trades, barter (buyers), LFG and LFP and a short list of client opcodes (see the gap audit lists in the sections below), the spell and focus effect types the spell sections list as not ported, the GM commands that still print "not ported yet" (the table is complete), guild halls, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
 | Perl quest engine | 30k lines + 4,106 quest files | Not ported, and not planned: there is no good Rust embedding. Quests are Lua only; Perl quests need converting to Lua. |
-| Lua quest engine | 41k lines + 3,997 quest files | `crates/eq-quest-lua` (mlua with vendored LuaJIT) wired into `crates/zone` (`crates/zone/src/quest.rs`, `quest_api.rs`): script discovery and load order, most player and NPC events, encounters, timers, proximities, and the Mob/Client/NPC/EntityList/Group/Raid bindings and `eq.*` functions the scripts use most (see the two Lua sections below). Bots, mercs, item/spell scripts and the rest of the gap list (`lua_api_missing.md`) are not bound; weighted by use in the server quests dir (name match, the gap audit's method) the bound API covers 97.2% of 51,991 calls. Live-tested with one hail. |
+| Lua quest engine | 41k lines + 3,997 quest files | `crates/eq-quest-lua` (mlua with vendored LuaJIT) wired into `crates/zone` (`crates/zone/src/quest.rs`, `quest_api.rs`): script discovery and load order, most player and NPC events, encounters, timers, proximities, and the Mob/Client/NPC/EntityList/Group/Raid bindings and `eq.*` functions the scripts use most (see the two Lua sections below). Bots, mercs, item/spell scripts and the rest of the gap list (`lua_api_missing.md`) are not bound; weighted by use in the server quests dir (name match, the gap audit's method) the bound API covers about 99% of the calls. Live-tested with one hail. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
 | Database tables | 250 upstream headers | All generated (`crates/eq-db-repos`) except `launcher`, which has no integer key (the C++ skips it too). |
 | Hand-written repository extensions | 71 files, 235 methods (inventory estimate) | 71 files / 201 upstream methods ported (all 71 candidate headers complete), excluding Rust SQL builders. |

@@ -13,6 +13,9 @@ target, auto-attack, camp, zone change, and the actions below).
 Besides the basics it can move and use inventory items, click doors and ground objects, loot corpses,
 buy from and sell to merchants, cast spells, invite to and run groups and raids, use pet and guild
 commands, accept tasks, combine tradeskill items and send GM commands. The `Bot` methods are in `src/bot.rs`.
+The soak harness (below) runs many bots through the fight, loot, merchant, group, zone-change and relog loop
+and counts real server outcomes; the zone's boot sweep, its oracles and the C++ differential harness are
+separate (see the main README).
 
 ## Safety
 

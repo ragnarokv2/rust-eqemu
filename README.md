@@ -18,39 +18,48 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `shared_memory.exe` | `crates/tools` (`shared_memory`) | Ported; items and spells files byte-identical to upstream's `shared_memory.exe` on the same database |
 | `common/repositories` | `crates/eq-db-repos` + generator `crates/eqdb-gen` | 249 tables generated from the upstream 1d9cb5c base repository headers |
 | `common/patches/rof2.cpp` | `crates/eq-rof2` | Ported (113 encoders, 70 decoders); matches the C++ on 3,646 recorded vectors; live-tested (every real-client session goes through it) |
-| `world.exe` | `crates/world` (`rust-world`) | Ported: servertalk hub, loginserver link, RoF2 character select/create/delete/enter world, guilds, who; live-tested 2026-11-29 (RoF2 client logged in through rust-login + rust-world, created and deleted a character, entered a C++ zone and rust-zone). Telnet console not ported |
-| `zone.exe` | `crates/zone` (`rust-zone`) | A large part of the zone is ported; see "What the zone does" below and the zone sections of PORTING_STATUS.md. Live-tested with a real RoF2 client on 2026-11-29 (core, NPCs, inventory, character delete) and 2026-11-30 (combat, loot, merchant selling, the AA window, GM commands, a Lua quest hail, zoning, camp and relog persistence); the failures found (merchant buying, spell scribing, `#castspell`) are fixed. The rest is tested with the eq-bot fake client and C++ oracles only |
+| `world.exe` | `crates/world` (`rust-world`) | Ported: servertalk hub, loginserver link, RoF2 character select/create/delete/enter world, guilds, who, shared tasks and the LDoN adventure manager; live-tested 2026-11-29 (RoF2 client logged in through rust-login + rust-world, created and deleted a character, entered a C++ zone and rust-zone). Telnet console not ported |
+| `zone.exe` | `crates/zone` (`rust-zone`) | A large part of the zone is ported; see "What the zone does" below and the zone sections of PORTING_STATUS.md. Live-tested with a real RoF2 client on 2026-11-29 (core, NPCs, inventory, character delete) and 2026-11-30 (combat, loot, merchant selling, the AA window, GM commands, a Lua quest hail, zoning, camp and relog persistence); the failures found (merchant buying, spell scribing, `#castspell`, guild promotion and others from later rounds) are fixed. A boot sweep starts every zone of the test database (490 of 490). The rest is tested with the eq-bot fake client and C++ oracles only |
 | zone geometry (`map.cpp`, `water_map*`, `pathfinder_*`, `position.cpp`) | `crates/eq-map` | Ported from upstream 1d9cb5c; bit-identical to a C++ oracle on 33 zones (~101k vectors) |
 | zone game formulas (combat, spells, experience, faction, stats) | `crates/eq-formulas` | Partly ported (117 trait methods); exact on 19,012 C++ oracle cases; the zone computes through it |
 | `common/eqemu_logsys` | `crates/eq-log` | Ported: categories, levels per console/file/gmsay/discord, `logs/` files, reload; used by every program. Discord delivery is not ported |
-| Lua quest engine (`lua_parser*`, `lua_*` bindings) | `crates/eq-quest-lua` | Ported in part, Lua only (mlua with vendored LuaJIT); used by the zone |
+| Lua quest engine (`lua_parser*`, `lua_*` bindings) | `crates/eq-quest-lua` | Ported in part, Lua only (mlua with vendored LuaJIT); used by the zone. The bound API covers about 99% of the calls of a large server quest set, weighted by use; see its README |
 | (test tooling, no upstream program) | `crates/eq-bot` (`eq-bot-run`) | Headless RoF2 bot SDK, scenario runner, C++ differential harness and multi-bot soak harness for testing the servers; see its README |
 
 ### What the zone does
 
 Ported from upstream 1d9cb5c (details and limits per subsystem in PORTING_STATUS.md): zone boot, zone-in,
-movement, camp, zoning and chat; items and inventory; NPC spawning, respawn, movement on the navmesh and
-AI (aggro, hate, flee, faction, assist); melee and special attacks, experience and skill-ups; spells, buffs,
-bard songs, NPC spellcasting and pets; NPC loot tables and corpses, player death, corpses, rez and
-consent; HP, mana, endurance and levels; NPC merchants; alternate advancement (the window and
-purchases); groups, raids, group roles and XTargets; guilds; doors, objects and ground spawns;
-tradeskills; tasks; instances, dynamic zones and expeditions; GM commands (the dispatcher and a set of
-common commands); the NPC give window; and a Lua quest engine with the Lua API the common scripts use.
-Saves go through a write-behind queue and the zone loop runs on its own thread.
+movement, camp, zoning and chat; items and inventory (augments and crystals, bandolier and potion belt,
+item clicks and recast timers, titles, surnames, splitting coin, alternate currency, the key ring, duels);
+NPC spawning, respawn, movement on the navmesh and AI (aggro, hate, flee, faction, assist); melee, special
+attacks and the player skills (feign death, disarm, mend, evade, lay on hands, pick pocket, sense and
+track, shielding, translocate, sacrifice and the rest), experience and skill-ups, weapon, spell and AA
+procs; spells, buffs, bard songs, NPC spellcasting and pets, with spell effects, focus effects, damage
+shields, criticals, runes and blocked buffs; NPC loot tables, global loot and corpses, player death,
+corpses, rez and consent; HP, mana, endurance and levels; NPC merchants, guildmaster training, fishing,
+foraging and mounts; alternate advancement (purchases, and activation with hotkeys and timers); groups,
+raids, group roles and XTargets; guilds, guild tribute and personal tribute; the bazaar (trader mode and
+the search window) and parcels; doors, objects and ground spawns; tradeskills; tasks and shared tasks
+(with world); instances, dynamic zones and expeditions; LDoN chests and adventures (with world);
+cross-zone and world-wide quest packets; GM commands (the dispatcher, the `#set`, `#show` and `#find`
+families, item, money, spawn, waypoint and NPC editing commands), the GM client opcodes and petitions; the
+NPC give window; and a Lua quest engine with the Lua API the common scripts use (about 99% of the calls
+in a large server quest set, weighted by use). Saves go through a write-behind queue and the zone loop runs
+on its own thread.
 
 ### What is not ported yet
 
-- **Zone:** spell effects beyond what the PORTING_STATUS spell sections list (AA and spell focus effects,
-  procs, critical spells), AA activation (hotkeys and timers), bazaar, parcels, tribute, shared
-  tasks, adventures (LDoN), player to player trades, most GM commands (the
-  command table is complete; a command that is not ported says so), zone sharding.
+- **Zone:** player to player trades, barter (buyers), LFG and LFP, a short list of client opcodes (the gap
+  audit lists them in PORTING_STATUS.md), the spell and focus effect types the PORTING_STATUS spell sections
+  list as not ported, a few GM commands (the command table is complete; a command that is not ported says
+  so), guild halls, zone sharding.
 - **Bots and mercenaries:** not ported at all.
 - **Quests:** Lua only. Perl quests are not supported and are not planned.
 - **Other:** Discord webhooks, the world telnet console, other client versions (RoF2 only; the loginserver
   still accepts Titanium and Larion logins), macOS. Linux is built and tested by CI (the `linux` job) and has a `Dockerfile`, but it is developed on Windows x64 and not yet run against a live client on Linux.
-- Not live-tested yet: mail, tradeskills, tasks, guilds, raids, pets, instances and expeditions, doors,
-  player death and rez, NPC spellcasting and AI. They have fake-client tests and, where a C++ oracle
-  exists, oracle tests.
+- Not live-tested yet: mail, tradeskills, tasks and shared tasks, raids, pets, instances and expeditions,
+  doors, player death and rez, NPC spellcasting and AI, the bazaar, parcels, tribute, LDoN and the
+  player skills. They have fake-client tests and, where a C++ oracle exists, oracle tests.
 
 Shared libraries: `crates/eq-stream` (the EQ reliable-UDP client protocol), `crates/eq-servertalk`
 (the TCP link between the server programs), `crates/eq-rof2` (RoF2 packet translation), `crates/eq-db-repos`

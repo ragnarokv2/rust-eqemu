@@ -125,17 +125,271 @@ impl LoadCtx<'_> {
 
 type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+/// What a zone-in reads of the inventory before any item is built (the reads can run on a task of
+/// their own: the zone loop only builds).
+#[derive(Default)]
+pub struct InventoryRaw {
+    pub rows: Vec<Inventory>,
+    pub evolving: Vec<CharacterEvolvingItems>,
+    pub timestamps: HashMap<u32, u32>,
+    /// the account of the character (0: none, the shared bank is not read) and its shared bank rows
+    pub bank_account: u32,
+    pub bank_rows: Vec<Sharedbank>,
+}
+
+impl InventoryRaw {
+    /// Every item id the rows and the shared bank name, augments included.
+    pub fn item_ids(&self) -> Vec<u32> {
+        let mut ids = vec![];
+        for r in &self.rows {
+            ids.extend([
+                r.item_id,
+                r.augment_one,
+                r.augment_two,
+                r.augment_three,
+                r.augment_four,
+                r.augment_five,
+                r.augment_six,
+            ]);
+        }
+        for e in &self.bank_rows {
+            ids.extend([
+                e.item_id,
+                e.augment_one,
+                e.augment_two,
+                e.augment_three,
+                e.augment_four,
+                e.augment_five,
+                e.augment_six,
+            ]);
+        }
+        ids
+    }
+}
+
+/// The result of building an inventory from its raw rows.
+pub struct InventoryBuilt {
+    /// SharedDatabase::GetInventory's return value
+    pub loaded: bool,
+    /// the rows to write back (their guid is the new serial number)
+    pub queue: Vec<Inventory>,
+    /// shared bank slots the profile refused: the row is deleted
+    pub bad_bank_slots: Vec<i16>,
+}
+
+/// The build half of SharedDatabase::GetInventory + GetSharedBank, no database: the items the rows
+/// name must already be in `ctx.items`.
+pub fn build_inventory(
+    raw: &mut InventoryRaw,
+    ctx: &mut LoadCtx<'_>,
+    char_id: u32,
+    inv: &mut InventoryProfile,
+) -> InventoryBuilt {
+    let mut built = InventoryBuilt {
+        loaded: false,
+        queue: vec![],
+        bad_bank_slots: vec![],
+    };
+    if raw.rows.is_empty() {
+        log!(
+            Error,
+            "Error loading inventory for char_id {char_id} from the database."
+        );
+        return built;
+    }
+    for r in &raw.rows {
+        if r.guid != 0 {
+            ctx.serials.add_guid(r.guid);
+        }
+    }
+    let timestamps = &raw.timestamps;
+    let evolving = &raw.evolving;
+    let pmask = inv.lookup.possessions;
+    let bank_size = inv.lookup.bank;
+    let mut cv_conflict = false;
+    let queue = &mut built.queue;
+    for row in raw.rows.iter_mut() {
+        let slot_id = row.slot_id as i16;
+        let charges = row.charges;
+        let possession = |s: i16| (1u64 << s) & pmask != 0;
+        if within(
+            slot_id,
+            invslot::POSSESSIONS_BEGIN,
+            invslot::POSSESSIONS_END,
+        ) {
+            if !possession(slot_id) {
+                cv_conflict = true;
+                continue;
+            }
+        } else if within(
+            slot_id,
+            invbag::GENERAL_BAGS_BEGIN,
+            invbag::GENERAL_BAGS_END,
+        ) {
+            let parent = invslot::GENERAL_BEGIN
+                + (slot_id - invbag::GENERAL_BAGS_BEGIN) / invbag::SLOT_COUNT;
+            if !possession(parent) {
+                cv_conflict = true;
+                continue;
+            }
+        } else if within(slot_id, invslot::BANK_BEGIN, invslot::BANK_END) {
+            if slot_id - invslot::BANK_BEGIN >= bank_size {
+                cv_conflict = true;
+                continue;
+            }
+        } else if within(slot_id, invbag::BANK_BAGS_BEGIN, invbag::BANK_BAGS_END)
+            && (slot_id - invbag::BANK_BAGS_BEGIN) / invbag::SLOT_COUNT >= bank_size
+        {
+            cv_conflict = true;
+            continue;
+        }
+        let Some(item) = ctx.items.get_item(row.item_id) else {
+            log!(
+                Error,
+                "Warning: charid [{char_id}] has an invalid item_id [{}] in inventory slot [{slot_id}]",
+                row.item_id
+            );
+            continue;
+        };
+        let mut inst = ItemInstance::create_base(item.clone(), charges as i16, ctx.serials);
+        if !row.custom_data.is_empty() {
+            inst.set_custom_data_string(&row.custom_data);
+        }
+        inst.ornament_icon = row.ornament_icon;
+        inst.ornament_idfile = row.ornament_idfile;
+        inst.ornament_hero_model = item.HerosForgeModel; // kept: the item's, not the row's
+        if row.instnodrop != 0
+            || (item.Attuneable != 0
+                && within(slot_id, invslot::EQUIPMENT_BEGIN, invslot::EQUIPMENT_END))
+        {
+            inst.attuned = true;
+        }
+        if row.color > 0 {
+            inst.color = row.color;
+        }
+        if charges == i16::MAX as u16 {
+            inst.charges = -1;
+        } else if charges == 0 && inst.is_stackable() {
+            inst.charges = 1;
+        } else {
+            inst.charges = charges as i16;
+        }
+        if item.RecastDelay != 0 {
+            let rt = item.RecastType;
+            inst.recast_timestamp = if rt != item::RECAST_TYPE_UNLINKED_ITEM {
+                timestamps.get(&(rt as u32)).copied().unwrap_or(0)
+            } else {
+                timestamps.get(&{ item.ID }).copied().unwrap_or(0)
+            };
+        }
+        if item.is_class_common() {
+            let augs = [
+                row.augment_one,
+                row.augment_two,
+                row.augment_three,
+                row.augment_four,
+                row.augment_five,
+                row.augment_six,
+            ];
+            for (i, a) in augs.into_iter().enumerate() {
+                ctx.put_augment(&mut inst, i as u8, a);
+            }
+        }
+        if item.EvolvingItem != 0 {
+            if within(slot_id, invslot::EQUIPMENT_BEGIN, invslot::EQUIPMENT_END) {
+                inst.set_evolve_equipped(true);
+            }
+            // shortcut: only existing character_evolving_items rows are read (the C++ also
+            // inserts a row for an evolving item that has none and recomputes progression
+            // from items_evolving_details); upgrade with the evolving items port.
+            if let Some(t) = evolving.iter().find(|x| x.item_id == row.item_id) {
+                inst.evolving = EvolvingDetails {
+                    id: t.id,
+                    character_id: t.character_id,
+                    item_id: t.item_id,
+                    activated: t.activated != 0,
+                    equipped: t.equipped != 0,
+                    current_amount: t.current_amount as u64,
+                    progression: t.progression,
+                    final_item_id: t.final_item_id,
+                };
+            }
+        }
+        let serial = inst.serial_number;
+        let put = if within(slot_id, invbag::CURSOR_BAG_BEGIN, invbag::CURSOR_BAG_END) {
+            inv.push_cursor(inst)
+        } else {
+            inv.put_item(slot_id, inst)
+        };
+        row.guid = serial as i64 as u64;
+        queue.push(row.clone());
+        if put == invslot::SLOT_INVALID {
+            log!(
+                Error,
+                "Warning: Invalid slot_id for item in inventory for character_id [{char_id}] item_id [{}] slot_id [{slot_id}]",
+                row.item_id
+            );
+        }
+    }
+    if cv_conflict {
+        log!(
+            Error,
+            "ClientVersion/Expansion conflict during inventory load at zone entry for charid: [{char_id}] (inver: [RoF2], gmi: [{}])",
+            inv.gm_inventory()
+        );
+    }
+    ctx.serials.clear_guids();
+    if raw.bank_account == 0 {
+        return built;
+    }
+    let bad_bank_slots = &mut built.bad_bank_slots;
+    for e in &raw.bank_rows {
+        let Some(item) = ctx.items.get_item(e.item_id) else {
+            log!(
+                Error,
+                "Warning: character_id [{char_id}] has an invalid item_id [{}] in slot_id [{}]",
+                e.item_id,
+                e.slot_id
+            );
+            continue;
+        };
+        let mut inst = ItemInstance::create_base(item.clone(), e.charges as i16, ctx.serials);
+        if item.is_class_common() {
+            let augs = [
+                e.augment_one,
+                e.augment_two,
+                e.augment_three,
+                e.augment_four,
+                e.augment_five,
+                e.augment_six,
+            ];
+            for (i, a) in augs.into_iter().enumerate() {
+                ctx.put_augment(&mut inst, i as u8, a);
+            }
+        }
+        if !e.custom_data.is_empty() {
+            inst.set_custom_data_string(&e.custom_data);
+        }
+        let slot = e.slot_id as i16;
+        if inv.put_item(slot, inst) != invslot::SLOT_INVALID {
+            continue;
+        }
+        log!(
+            Error,
+            "Warning: Invalid slot_id for item in shared bank inventory for character_id [{char_id}] item_id [{}] slot_id [{slot}]",
+            e.item_id
+        );
+        bad_bank_slots.push(slot);
+    }
+    built.loaded = true;
+    built
+}
+
 impl Db {
-    /// SharedDatabase::GetInventory(Client*): Ok(false) when the character has no inventory rows
-    /// (the shared bank is then not read either, as in the C++).
-    pub async fn get_inventory(
-        &self,
-        c: &mut Conn,
-        ctx: &mut LoadCtx<'_>,
-        char_id: u32,
-        inv: &mut InventoryProfile,
-    ) -> R<bool> {
-        let mut rows = self
+    /// The read half of GetInventory + GetSharedBank. Empty `rows` mean the character has no
+    /// inventory rows (the shared bank is then not read either, as in the C++).
+    pub async fn read_inventory_raw(&self, c: &mut Conn, char_id: u32) -> R<InventoryRaw> {
+        let rows = self
             .repo::<Inventory>()
             .get_where(
                 c,
@@ -149,251 +403,52 @@ impl Db {
                 &format!("`character_id` = '{char_id}' AND `deleted_at` IS NULL"),
             )
             .await?;
-        if rows.is_empty() {
-            log!(
-                Error,
-                "Error loading inventory for char_id {char_id} from the database."
-            );
-            return Ok(false);
+        let mut raw = InventoryRaw {
+            rows,
+            evolving,
+            ..Default::default()
+        };
+        if raw.rows.is_empty() {
+            return Ok(raw);
         }
-        for r in &rows {
-            if r.guid != 0 {
-                ctx.serials.add_guid(r.guid);
-            }
+        raw.timestamps = self.item_recast_timestamps(c, char_id).await?;
+        raw.bank_account = self.account_id_by_char(c, char_id).await?;
+        if raw.bank_account != 0 {
+            raw.bank_rows = self
+                .repo::<Sharedbank>()
+                .get_where(c, &format!("`account_id` = {}", raw.bank_account))
+                .await?;
         }
-        let timestamps = self.item_recast_timestamps(c, char_id).await?;
-        let mut ids: Vec<u32> = vec![];
-        for r in &rows {
-            ids.extend([
-                r.item_id,
-                r.augment_one,
-                r.augment_two,
-                r.augment_three,
-                r.augment_four,
-                r.augment_five,
-                r.augment_six,
-            ]);
-        }
-        ctx.items.load(self, ctx.rules, ids).await?;
-
-        let pmask = inv.lookup.possessions;
-        let bank_size = inv.lookup.bank;
-        let mut cv_conflict = false;
-        let mut queue = vec![];
-        for row in rows.iter_mut() {
-            let slot_id = row.slot_id as i16;
-            let charges = row.charges;
-            let possession = |s: i16| (1u64 << s) & pmask != 0;
-            if within(
-                slot_id,
-                invslot::POSSESSIONS_BEGIN,
-                invslot::POSSESSIONS_END,
-            ) {
-                if !possession(slot_id) {
-                    cv_conflict = true;
-                    continue;
-                }
-            } else if within(
-                slot_id,
-                invbag::GENERAL_BAGS_BEGIN,
-                invbag::GENERAL_BAGS_END,
-            ) {
-                let parent = invslot::GENERAL_BEGIN
-                    + (slot_id - invbag::GENERAL_BAGS_BEGIN) / invbag::SLOT_COUNT;
-                if !possession(parent) {
-                    cv_conflict = true;
-                    continue;
-                }
-            } else if within(slot_id, invslot::BANK_BEGIN, invslot::BANK_END) {
-                if slot_id - invslot::BANK_BEGIN >= bank_size {
-                    cv_conflict = true;
-                    continue;
-                }
-            } else if within(slot_id, invbag::BANK_BAGS_BEGIN, invbag::BANK_BAGS_END)
-                && (slot_id - invbag::BANK_BAGS_BEGIN) / invbag::SLOT_COUNT >= bank_size
-            {
-                cv_conflict = true;
-                continue;
-            }
-            let Some(item) = ctx.items.get_item(row.item_id) else {
-                log!(
-                    Error,
-                    "Warning: charid [{char_id}] has an invalid item_id [{}] in inventory slot [{slot_id}]",
-                    row.item_id
-                );
-                continue;
-            };
-            let mut inst = ItemInstance::create_base(item.clone(), charges as i16, ctx.serials);
-            if !row.custom_data.is_empty() {
-                inst.set_custom_data_string(&row.custom_data);
-            }
-            inst.ornament_icon = row.ornament_icon;
-            inst.ornament_idfile = row.ornament_idfile;
-            inst.ornament_hero_model = item.HerosForgeModel; // kept: the item's, not the row's
-            if row.instnodrop != 0
-                || (item.Attuneable != 0
-                    && within(slot_id, invslot::EQUIPMENT_BEGIN, invslot::EQUIPMENT_END))
-            {
-                inst.attuned = true;
-            }
-            if row.color > 0 {
-                inst.color = row.color;
-            }
-            if charges == i16::MAX as u16 {
-                inst.charges = -1;
-            } else if charges == 0 && inst.is_stackable() {
-                inst.charges = 1;
-            } else {
-                inst.charges = charges as i16;
-            }
-            if item.RecastDelay != 0 {
-                let rt = item.RecastType;
-                inst.recast_timestamp = if rt != item::RECAST_TYPE_UNLINKED_ITEM {
-                    timestamps.get(&(rt as u32)).copied().unwrap_or(0)
-                } else {
-                    timestamps.get(&{ item.ID }).copied().unwrap_or(0)
-                };
-            }
-            if item.is_class_common() {
-                let augs = [
-                    row.augment_one,
-                    row.augment_two,
-                    row.augment_three,
-                    row.augment_four,
-                    row.augment_five,
-                    row.augment_six,
-                ];
-                for (i, a) in augs.into_iter().enumerate() {
-                    ctx.put_augment(&mut inst, i as u8, a);
-                }
-            }
-            if item.EvolvingItem != 0 {
-                if within(slot_id, invslot::EQUIPMENT_BEGIN, invslot::EQUIPMENT_END) {
-                    inst.set_evolve_equipped(true);
-                }
-                // shortcut: only existing character_evolving_items rows are read (the C++ also
-                // inserts a row for an evolving item that has none and recomputes progression
-                // from items_evolving_details); upgrade with the evolving items port.
-                if let Some(t) = evolving.iter().find(|x| x.item_id == row.item_id) {
-                    inst.evolving = EvolvingDetails {
-                        id: t.id,
-                        character_id: t.character_id,
-                        item_id: t.item_id,
-                        activated: t.activated != 0,
-                        equipped: t.equipped != 0,
-                        current_amount: t.current_amount as u64,
-                        progression: t.progression,
-                        final_item_id: t.final_item_id,
-                    };
-                }
-            }
-            let serial = inst.serial_number;
-            let put = if within(slot_id, invbag::CURSOR_BAG_BEGIN, invbag::CURSOR_BAG_END) {
-                inv.push_cursor(inst)
-            } else {
-                inv.put_item(slot_id, inst)
-            };
-            row.guid = serial as i64 as u64;
-            queue.push(row.clone());
-            if put == invslot::SLOT_INVALID {
-                log!(
-                    Error,
-                    "Warning: Invalid slot_id for item in inventory for character_id [{char_id}] item_id [{}] slot_id [{slot_id}]",
-                    row.item_id
-                );
-            }
-        }
-        if cv_conflict {
-            log!(
-                Error,
-                "ClientVersion/Expansion conflict during inventory load at zone entry for charid: [{char_id}] (inver: [RoF2], gmi: [{}])",
-                inv.gm_inventory()
-            );
-        }
-        if !queue.is_empty() {
-            self.repo::<Inventory>().replace_many(c, &queue).await?;
-        }
-        ctx.serials.clear_guids();
-        self.get_shared_bank(c, ctx, char_id, inv).await
+        Ok(raw)
     }
 
-    /// Database::GetAccountIDByChar
-    pub async fn account_id_by_char(&self, c: &mut Conn, char_id: u32) -> R<u32> {
-        let e = self.repo::<CharacterData>().find_one(c, char_id).await?;
-        Ok(if e.id != 0 { e.account_id as u32 } else { 0 })
-    }
-
-    /// SharedDatabase::GetSharedBank(char_id, inv, true)
-    pub async fn get_shared_bank(
+    /// SharedDatabase::GetInventory(Client*): Ok(false) when the character has no inventory rows
+    /// (the shared bank is then not read either, as in the C++).
+    pub async fn get_inventory(
         &self,
         c: &mut Conn,
         ctx: &mut LoadCtx<'_>,
         char_id: u32,
         inv: &mut InventoryProfile,
     ) -> R<bool> {
-        let account_id = self.account_id_by_char(c, char_id).await?;
-        if account_id == 0 {
-            return Ok(false);
+        let mut raw = self.read_inventory_raw(c, char_id).await?;
+        ctx.items.load(self, ctx.rules, raw.item_ids()).await?;
+        let built = build_inventory(&mut raw, ctx, char_id, inv);
+        if !built.queue.is_empty() {
+            self.repo::<Inventory>()
+                .replace_many(c, &built.queue)
+                .await?;
         }
-        let rows = self
-            .repo::<Sharedbank>()
-            .get_where(c, &format!("`account_id` = {account_id}"))
-            .await?;
-        if rows.is_empty() {
-            return Ok(true);
-        }
-        let mut ids = vec![];
-        for e in &rows {
-            ids.extend([
-                e.item_id,
-                e.augment_one,
-                e.augment_two,
-                e.augment_three,
-                e.augment_four,
-                e.augment_five,
-                e.augment_six,
-            ]);
-        }
-        ctx.items.load(self, ctx.rules, ids).await?;
-        for e in &rows {
-            let Some(item) = ctx.items.get_item(e.item_id) else {
-                log!(
-                    Error,
-                    "Warning: character_id [{char_id}] has an invalid item_id [{}] in slot_id [{}]",
-                    e.item_id,
-                    e.slot_id
-                );
-                continue;
-            };
-            let mut inst = ItemInstance::create_base(item.clone(), e.charges as i16, ctx.serials);
-            if item.is_class_common() {
-                let augs = [
-                    e.augment_one,
-                    e.augment_two,
-                    e.augment_three,
-                    e.augment_four,
-                    e.augment_five,
-                    e.augment_six,
-                ];
-                for (i, a) in augs.into_iter().enumerate() {
-                    ctx.put_augment(&mut inst, i as u8, a);
-                }
-            }
-            if !e.custom_data.is_empty() {
-                inst.set_custom_data_string(&e.custom_data);
-            }
-            let slot = e.slot_id as i16;
-            if inv.put_item(slot, inst) != invslot::SLOT_INVALID {
-                continue;
-            }
-            log!(
-                Error,
-                "Warning: Invalid slot_id for item in shared bank inventory for character_id [{char_id}] item_id [{}] slot_id [{slot}]",
-                e.item_id
-            );
+        for slot in built.bad_bank_slots {
             self.save_inventory(c, char_id, None, slot).await?;
         }
-        Ok(true)
+        Ok(built.loaded)
+    }
+
+    /// Database::GetAccountIDByChar
+    pub async fn account_id_by_char(&self, c: &mut Conn, char_id: u32) -> R<u32> {
+        let e = self.repo::<CharacterData>().find_one(c, char_id).await?;
+        Ok(if e.id != 0 { e.account_id as u32 } else { 0 })
     }
 
     /// SharedDatabase::SaveInventory(char_id, inst, slot_id): tribute slots are never saved; a

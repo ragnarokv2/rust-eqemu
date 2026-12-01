@@ -1,0 +1,234 @@
+//! The database reads of Handle_Connect_OP_ZoneEntry, off the zone loop (nothing in the C++
+//! corresponds to it: there the zone thread blocks on every query).
+//!
+//! `connect_zone_entry` does what needs the loop (the auth check, the antighost save, the client's
+//! identity), starts `read_zone_entry` on a task of its own and returns; the client is waiting for
+//! its profile anyway. When the task is done it leaves its result in the mailbox and tells the loop
+//! (the "zone_entry" event); `finish_zone_entry` then builds the profile and sends the zone-in
+//! packets from memory, as the C++ code after its reads does. Tests without a background writer run
+//! the reads inline.
+//!
+//! Differences from the C++ order: the saved tables (currency, binds, spells, ...) are read before
+//! `Hooks::character_loaded`, not after it; the zone-in inventory rows go back to the database
+//! through the write-behind queue instead of at once.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use eq_db_repos::tables::character_alternate_abilities::CharacterAlternateAbilities;
+use eq_db_repos::tables::items::Items;
+
+use crate::buffs::Buffs;
+use crate::db::Db;
+use crate::inventory_db::InventoryRaw;
+use crate::pets::SavedPet;
+use crate::pod;
+use crate::ptimer::PTimers;
+use crate::rules::Rules;
+use crate::spell_data::Spells;
+use crate::structs::emu::{ExtendedProfile_Struct, PlayerProfile_Struct};
+use crate::zonedb::{AccountInfo, ZoneEntryRow};
+use crate::{Server, log};
+
+/// Everything OP_ZoneEntry reads for one character.
+pub struct ZoneEntryReads {
+    pub account: AccountInfo,
+    pub entry_rows: Vec<ZoneEntryRow>,
+    pub pp: Box<PlayerProfile_Struct>,
+    pub epp: Box<ExtendedProfile_Struct>,
+    pub loaded: bool,
+    pub shared_plat: Option<i32>,
+    pub buffs: Buffs,
+    pub ptimers: PTimers,
+    pub factions: HashMap<i32, i32>,
+    pub mail_key: (String, String),
+    pub entitled: u32,
+    /// (currency, binds) loaded
+    pub tables: (bool, bool),
+    pub aa_rows: Vec<CharacterAlternateAbilities>,
+    /// None: the rule is off, nothing was read
+    pub pet: Option<Option<SavedPet>>,
+    /// the inventory rows, or why they could not be read
+    pub inventory: Result<InventoryRaw, String>,
+    /// the `items` rows the inventory and the shared bank name
+    pub item_rows: Vec<Items>,
+    /// ZoneDatabase::NoRentExpired for the character (read here, used when the inventory is sent)
+    pub no_rent_expired: bool,
+}
+
+/// What the task needs from the server, copied.
+pub struct ZoneEntryJob {
+    pub db: Db,
+    pub rules: Rules,
+    pub spells: Spells,
+    pub cid: u32,
+    pub accid: u32,
+    /// the character name (latin1 text) for NoRentExpired
+    pub name: String,
+}
+
+pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
+    let ZoneEntryJob {
+        db,
+        rules,
+        spells,
+        cid,
+        accid,
+        name,
+    } = j;
+    let share = rules.b("Character:SharedBankPlat");
+    let pet_rule = rules.b("Character:PetZoneWithOwner");
+    let mut pp: Box<PlayerProfile_Struct> = Box::new(pod::zeroed());
+    pp.m_player_profile_version = crate::client::CLIENT_VERSION_ROF2 as u32;
+    let mut epp: Box<ExtendedProfile_Struct> = Box::new(pod::zeroed());
+    let (account, entry_rows, (loaded, tables), shared_plat, buffs, ptimers, factions) = tokio::join!(
+        db.load_account(accid),
+        db.zone_entry_row(cid),
+        async {
+            let loaded = db.load_character_data(&rules, cid, &mut pp, &mut epp).await;
+            let tables = db.load_character_tables(cid, &spells, &mut pp).await;
+            (loaded, tables)
+        },
+        async {
+            if share {
+                Some(db.shared_platinum(accid).await)
+            } else {
+                None
+            }
+        },
+        Buffs::load(&db, &spells, cid),
+        PTimers::load(&db, cid, crate::unix_now() as u32),
+        crate::combat_data::character_factions(&db, cid),
+    );
+    let ((inventory, item_rows), mail_key, entitled, aa_rows, pet, no_rent_expired) = tokio::join!(
+        read_inventory(&db, cid),
+        db.mail_key(cid),
+        db.total_time_played(accid),
+        crate::aa::load_aa_rows(&db, cid),
+        async {
+            if pet_rule {
+                Some(crate::pets::load_pet_info_of(&db, cid).await)
+            } else {
+                None
+            }
+        },
+        db.no_rent_expired(&name),
+    );
+    ZoneEntryReads {
+        account,
+        entry_rows,
+        pp,
+        epp,
+        loaded,
+        shared_plat,
+        buffs,
+        ptimers,
+        factions,
+        mail_key,
+        entitled,
+        tables,
+        aa_rows,
+        pet,
+        inventory,
+        item_rows,
+        no_rent_expired,
+    }
+}
+
+/// ClearOldRecastTimestamps, the inventory rows, and the item rows they name.
+async fn read_inventory(db: &Db, cid: u32) -> (Result<InventoryRaw, String>, Vec<Items>) {
+    let r = async {
+        let mut c = db.conn().await?;
+        db.clear_old_recast_timestamps(&mut c, cid).await?;
+        let raw = db.read_inventory_raw(&mut c, cid).await?;
+        let items = crate::item_data::item_rows(db, raw.item_ids()).await?;
+        Ok::<_, mysql_async::Error>((raw, items))
+    }
+    .await;
+    match r {
+        Ok((raw, items)) => (Ok(raw), items),
+        Err(e) => (Err(e.to_string()), vec![]),
+    }
+}
+
+/// Results waiting for the loop, by (entity id, token).
+pub type Mailbox = Arc<Mutex<HashMap<(u16, u64), ZoneEntryReads>>>;
+
+impl Server {
+    /// Starts the reads for the client: the loop goes on, and `finish_zone_entry` runs when they are done.
+    pub(crate) async fn start_zone_entry_reads(
+        &mut self,
+        id: u16,
+        job: ZoneEntryJob,
+        flush_first: bool,
+    ) {
+        if self.writer.is_sync() || self.db.pool.is_none() {
+            // tests: the writer runs inline, so does this
+            if flush_first {
+                self.writer.flush_at(job.cid, "zone_entry").await;
+            }
+            let reads = read_zone_entry(job).await;
+            self.finish_zone_entry(id, reads).await;
+            return;
+        }
+        self.zone_entry_token += 1;
+        let token = self.zone_entry_token;
+        self.zone_entry_pending.insert(id, token);
+        let (mailbox, events, writer) = (
+            self.zone_entry_mailbox.clone(),
+            self.events.clone(),
+            self.writer.clone(),
+        );
+        let cid = job.cid;
+        tokio::spawn(async move {
+            // the saves of this character's last session are in the tables before they are read
+            if flush_first {
+                writer.flush_at(cid, "zone_entry").await;
+            }
+            let reads = read_zone_entry(job).await;
+            mailbox
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert((id, token), reads);
+            let mut b = id.to_le_bytes().to_vec();
+            b.extend(token.to_le_bytes());
+            let _ = events.send(("zone_entry", crate::servertalk::LinkEvent::Message(0, b)));
+        });
+    }
+
+    /// The "zone_entry" event: the reads of a client are in the mailbox.
+    pub(crate) async fn zone_entry_ready(&mut self, d: &[u8]) {
+        let Ok(b) = <[u8; 10]>::try_from(d) else {
+            return;
+        };
+        let id = u16::from_le_bytes([b[0], b[1]]);
+        let token = u64::from_le_bytes(b[2..10].try_into().unwrap_or_default());
+        let reads = self
+            .zone_entry_mailbox
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&(id, token));
+        // the client left (or the id was reused) while the task read: nothing to finish
+        if self.zone_entry_pending.get(&id) != Some(&token) {
+            return;
+        }
+        self.zone_entry_pending.remove(&id);
+        let Some(reads) = reads else { return };
+        if self
+            .cl(id)
+            .is_none_or(|c| c.conn_state != crate::client::ConnState::ReceivedZoneEntry)
+        {
+            log!(
+                Info,
+                "zone entry reads of client [{id}] dropped: it is gone"
+            );
+            return;
+        }
+        self.finish_zone_entry(id, reads).await;
+    }
+
+    /// A client left: its pending reads are forgotten.
+    pub(crate) fn zone_entry_forget(&mut self, id: u16) {
+        self.zone_entry_pending.remove(&id);
+    }
+}

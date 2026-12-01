@@ -192,6 +192,7 @@ pub mod worldserver;
 pub mod xtargets;
 pub mod zone;
 pub mod zone_boot;
+pub mod zone_entry;
 pub mod zone_npcs;
 pub mod zone_store;
 pub mod zonedb;
@@ -355,6 +356,12 @@ pub struct Server {
     /// characters whose last session was saved without waiting for the writer (a drop that was
     /// not a logout): the next zone-in waits for those saves
     pub saves_unflushed: std::collections::HashSet<u32>,
+    /// OP_ZoneEntry reads on their way (zone_entry.rs): the token of each client's task, the results,
+    /// and the NoRentExpired answer kept for the inventory packets
+    pub zone_entry_token: u64,
+    pub zone_entry_pending: HashMap<u16, u64>,
+    pub zone_entry_mailbox: zone_entry::Mailbox,
+    pub zone_in_no_rent: HashMap<u16, bool>,
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
     /// main.cpp InterserverTimer (10 s) and UpdateWhoTimer (Zone:UpdateWhoTimer seconds): the
@@ -375,6 +382,10 @@ impl Server {
             cfg,
             writer: writer::DbWriter::new(db.clone()),
             saves_unflushed: Default::default(),
+            zone_entry_token: 0,
+            zone_entry_pending: HashMap::new(),
+            zone_entry_mailbox: Default::default(),
+            zone_in_no_rent: HashMap::new(),
             db,
             rules: Rules::default(),
             vars: HashMap::new(),
@@ -521,6 +532,11 @@ impl Server {
             "zone_request" => {
                 if let LinkEvent::Message(_, d) = e {
                     self.world.send(servertalk::OP_ZONE_TO_ZONE_REQUEST, &d);
+                }
+            }
+            "zone_entry" => {
+                if let LinkEvent::Message(_, d) = e {
+                    self.defer(worldserver::Deferred::ZoneEntry(d));
                 }
             }
             "logout" => {

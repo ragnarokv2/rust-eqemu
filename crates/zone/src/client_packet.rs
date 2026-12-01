@@ -272,6 +272,15 @@ impl Server {
             OP_CrystalReclaim => Box::pin(self.handle_crystal_reclaim(id)).await,
             OP_LDoNOpen => Box::pin(self.handle_ldon_open(id)).await,
             OP_LDoNPickLock => Box::pin(self.handle_ldon_pick_lock(id)).await,
+            OP_AdventureInfoRequest => self.handle_adventure_info_request(id, d),
+            OP_AdventureRequest => self.handle_adventure_request(id, d),
+            OP_LDoNButton => self.handle_ldon_button(id, d),
+            OP_LeaveAdventure => self.handle_leave_adventure(id),
+            OP_AdventureLeaderboardRequest => self.handle_adventure_leaderboard_request(id, d),
+            OP_AdventureStatsRequest => Box::pin(self.handle_adventure_stats_request(id)).await,
+            OP_AdventureMerchantRequest => self.handle_adventure_merchant_request(id, d),
+            OP_AdventureMerchantPurchase => Box::pin(self.handle_adventure_merchant_purchase(id, d)).await,
+            OP_AdventureMerchantSell => Box::pin(self.handle_adventure_merchant_sell(id, d)).await,
             OP_LDoNSenseTraps => self.handle_ldon_sense_traps(id),
             OP_LDoNDisarmTraps => Box::pin(self.handle_ldon_disarm_traps(id)).await,
             OP_MemorizeSpell => Box::pin(self.handle_memorize_spell(id, d)).await,
@@ -868,6 +877,7 @@ impl Server {
         c.queue(OP_TimeOfDay, pod::to_vec(&tod));
         Box::pin(self.tribute_zone_in(id)).await;
         Box::pin(self.alt_currency_zone_in(id)).await;
+        Box::pin(self.adventure_zone_in(id)).await;
         let Some(c) = self.cl(id) else { return };
         // SetGMInventory(pp.gm) for CalcBonuses (stats are not ported), then the inventory
         // packets; none when GetInventory found no rows ("Don't load if a length error occurs")

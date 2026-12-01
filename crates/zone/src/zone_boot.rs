@@ -300,6 +300,7 @@ impl Server {
         self.load_merchants().await;
         self.load_temp_merchants().await;
         self.load_ldon_traps().await;
+        self.load_adventure_flavor().await;
         // Zone::Init: LoadGroundSpawns, LoadZoneObjects, LoadZoneDoors
         self.entity.doors.clear();
         self.entity.objects.clear();

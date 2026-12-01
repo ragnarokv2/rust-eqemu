@@ -12,6 +12,7 @@
 pub mod aa;
 #[cfg(test)]
 mod aa_tests;
+pub mod adventure;
 pub mod aggro;
 pub mod ai;
 pub mod bard;
@@ -293,6 +294,10 @@ pub struct Server {
     pub merchants: merchant::Merchants,
     /// Zone::ldon_trap_list / ldon_trap_entry_list
     pub ldon_traps: ldon::LdonTraps,
+    /// Zone::adv_data (ServerZoneAdventureDataReply_Struct), adventure_entry_list_flavor, did_adventure_actions
+    pub adv_data: Option<Vec<u8>>,
+    pub adv_flavor: std::collections::HashMap<u32, String>,
+    pub did_adventure_actions: bool,
     pub groups: groups::GroupManager,
     pub raids: raids::RaidManager,
     /// the dynamic zones this zone knows (dz.rs)
@@ -373,6 +378,9 @@ impl Server {
             npcs: zone_npcs::NpcList::default(),
             merchants: merchant::Merchants::default(),
             ldon_traps: ldon::LdonTraps::default(),
+            adv_data: None,
+            adv_flavor: Default::default(),
+            did_adventure_actions: false,
             groups: groups::GroupManager::default(),
             raids: raids::RaidManager::default(),
             dzs: Default::default(),

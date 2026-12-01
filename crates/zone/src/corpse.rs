@@ -547,6 +547,7 @@ impl Server {
         }
         // safe to ACK now
         ack(self);
+        self.adventure_item_looted(item.ID);
         // ItemInstance::SetRecastTimestamp from the character's recast table
         if item.RecastDelay != 0 {
             let cid = self.cl(id).map_or(0, |c| c.character_id);

@@ -1,0 +1,1551 @@
+//! The zone side of LDoN adventures: client_packet.cpp `Handle_OP_AdventureInfoRequest`,
+//! `AdventureRequest`, `LDoNButton`, `LeaveAdventure`, `AdventureStatsRequest`,
+//! `AdventureLeaderboardRequest`, `AdventureMerchantRequest/Purchase/Sell`, client.cpp
+//! (`NewAdventure`, `SendAdventureDetails`, `SendAdventureCount`, `ClearCurrentAdventure`,
+//! `AdventureFinish`), worldserver.cpp (the ServerOP_Adventure* cases), zone.cpp
+//! (`DoAdventureCountIncrease`, `DoAdventureAssassinationCountIncrease`, `DoAdventureActions`,
+//! `LoadAdventureFlavor`), the kill, loot and rescue hooks of attack.cpp / corpse.cpp and the
+//! adventure door of doors.cpp - upstream 1d9cb5c.
+//!
+//! Not ported: the rescue NPC's hail (`CheckLDoNHail`) and its completion check, the Discord merchant's
+//! PVP stat window update, the keyring entry of the adventure door item, EVENT_LDON_POINTS_*.
+//! Fixed against the upstream (which charges the wrong price or nothing at all): a purchase that cannot be
+//! afforded stops after the message instead of carrying on to give the item, so no item is ever free.
+
+use std::collections::HashMap;
+
+use eq_rof2::ops::*;
+
+use crate::Server;
+use crate::inventory::{USE_NPC_RANGE2, chat_color};
+use crate::inventory_profile::invslot;
+use crate::item_instance::ItemInstance;
+use crate::servertalk::*;
+
+/// `AdventureObjective`
+const ADVENTURE_ASSASSINATE: i32 = 1;
+const ADVENTURE_KILL: i32 = 2;
+const ADVENTURE_COLLECT: i32 = 3;
+/// `Class::` of the merchants
+const CLASS_DISCORD_MERCHANT: u8 = 59;
+const CLASS_ADVENTURE_MERCHANT: u8 = 61;
+const CLASS_NORRATHS_KEEPERS_MERCHANT: u8 = 67;
+const CLASS_DARK_REIGN_MERCHANT: u8 = 68;
+/// `PTimerTypes::pTimerStartAdventureTimer`
+const PTIMER_START_ADVENTURE: u32 = 1;
+/// `DUNGEON_SEALED`, `ADVENTURE_ENTRY_FAILED`
+const DUNGEON_SEALED: u32 = 5141;
+const ADVENTURE_DOOR_ERROR: u32 = 5141;
+/// the pending timers last 8 s (the C++ `Timer(8000)`)
+const PENDING_MS: u32 = 8000;
+
+fn le(d: &[u8], at: usize) -> u32 {
+    d.get(at..at + 4)
+        .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+fn name_of(d: &[u8], at: usize) -> Vec<u8> {
+    d.get(at..at + 64)
+        .map(|b| b.iter().take_while(|c| **c != 0).copied().collect())
+        .unwrap_or_default()
+}
+
+fn put(buf: &mut [u8], at: usize, s: &[u8], max: usize) {
+    let n = s.len().min(max - 1);
+    buf[at..at + n].copy_from_slice(&s[..n]);
+}
+
+fn now() -> u32 {
+    crate::timer::current_time()
+}
+
+/// A deadline `ms` from now (0 is "none")
+fn deadline(ms: u32) -> u32 {
+    now().wrapping_add(ms).max(1)
+}
+
+fn pending(until: u32) -> bool {
+    until != 0 && (until.wrapping_sub(now()) as i32) > 0
+}
+
+/// What a client knows of its adventure: the data world sent (`adv_data`), the adventure it was offered
+/// (`adv_requested_*`) and the pending request timers.
+#[derive(Clone, Debug, Default)]
+pub struct AdventureClient {
+    /// ServerSendAdventureData_Struct (+ finished adventures)
+    pub data: Option<Vec<u8>>,
+    pub requested_id: u32,
+    pub requested_theme: u32,
+    pub requested_members: Vec<u8>,
+    pub requested_count: u32,
+    pub request_until: u32,
+    pub create_until: u32,
+    pub leave_until: u32,
+    pub door_until: u32,
+    pub stats_until: u32,
+    pub leaderboard_until: u32,
+}
+
+impl AdventureClient {
+    /// `Client::IsOnAdventure`: the data names a zone in
+    pub fn is_on_adventure(&self) -> bool {
+        self.data.as_ref().is_some_and(|d| le(d, 604) != 0)
+    }
+}
+
+impl Server {
+    /// `Zone::LoadAdventureFlavor`
+    pub(crate) async fn load_adventure_flavor(&mut self) {
+        use eq_db_repos::tables::adventure_template_entry_flavor::AdventureTemplateEntryFlavor;
+        let db = &self.db;
+        let rows = crate::db::ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<AdventureTemplateEntryFlavor>()
+                    .get_where(&mut c, "1 = 1")
+                    .await
+            }
+            .await,
+            "LoadAdventureFlavor",
+        );
+        self.adv_flavor = rows
+            .into_iter()
+            .map(|r| (r.id, r.text))
+            .collect::<HashMap<_, _>>();
+    }
+
+    fn adv_world_send(&mut self, op: u16, d: &[u8]) {
+        self.world.send(op, d);
+    }
+
+    fn adv_error(&mut self, id: u16, text: &str) {
+        let mut p = vec![0u8; text.len() + 2];
+        p[..text.len()].copy_from_slice(text.as_bytes());
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_AdventureInfo, p);
+        }
+    }
+
+    /// `Handle_OP_AdventureInfoRequest`: the NPC's flavor text (or the default) goes back
+    pub(crate) fn handle_adventure_info_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() < 4 {
+            return;
+        }
+        let Some(template) = self
+            .entity
+            .npcs
+            .get(&(le(d, 0) as u16))
+            .map(|n| n.npc_type.adventure_template)
+        else {
+            return;
+        };
+        let text = match self.adv_flavor.get(&template) {
+            Some(t) => t.clone(),
+            None if template != 0 => {
+                "Choose your difficulty and preferred adventure type.".to_string()
+            }
+            None => return,
+        };
+        self.adv_error(id, &text);
+    }
+
+    /// `Handle_OP_AdventureRequest`: AdventureRequest_Struct {risk, entity_id, type}
+    pub(crate) fn handle_adventure_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() < 12 {
+            return;
+        }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if c.adventure.is_on_adventure() || pending(c.adventure.request_until) {
+            return;
+        }
+        if !c
+            .ptimers
+            .expired(PTIMER_START_ADVENTURE, false, crate::unix_now() as u32)
+        {
+            return;
+        }
+        let name = String::from_utf8_lossy(&c.name).to_string();
+        let leader = c.name.clone();
+        let members: Vec<String> = if let Some(r) = self.raids.by_member(&name) {
+            r.members.iter().map(|m| m.name.clone()).collect()
+        } else if let Some(g) = self.groups.get_group_by_client_name(&name) {
+            g.members.iter().map(|m| m.name.clone()).collect()
+        } else {
+            return;
+        };
+        let (min, max) = (
+            self.rules.i("Adventure:MinNumberForGroup") as usize,
+            self.rules.i("Adventure:MaxNumberForGroup") as usize,
+        );
+        if members.len() < min || members.len() > max {
+            return;
+        }
+        let Some(template) = self
+            .entity
+            .npcs
+            .get(&(le(d, 4) as u16))
+            .map(|n| n.npc_type.adventure_template)
+        else {
+            return;
+        };
+        let mut p = vec![0u8; 71 + 64 * members.len()];
+        put(&mut p, 0, &leader, 64);
+        p[64..68].copy_from_slice(&template.to_le_bytes());
+        p[68] = le(d, 8) as u8;
+        p[69] = le(d, 0) as u8;
+        p[70] = members.len() as u8;
+        for (i, m) in members.iter().enumerate() {
+            put(&mut p, 71 + 64 * i, m.as_bytes(), 64);
+        }
+        self.adv_world_send(OP_ADVENTURE_REQUEST, &p);
+        if let Some(c) = self.cl(id) {
+            c.ptimers
+                .start(PTIMER_START_ADVENTURE, 5, crate::unix_now() as u32);
+        }
+    }
+
+    /// `Handle_OP_LDoNButton`: the leader's yes (or no) to the adventure that was offered
+    pub(crate) fn handle_ldon_button(&mut self, id: u16, d: &[u8]) {
+        let Some(&yes) = d.first() else { return };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if pending(c.adventure.create_until) || c.adventure.is_on_adventure() {
+            return;
+        }
+        // a yes with no offer to answer is not passed on (the C++ asks world to create adventure 0)
+        if yes == 1 && c.adventure.requested_count == 0 {
+            return;
+        }
+        if yes == 1 {
+            let a = &c.adventure;
+            let mut p = vec![0u8; 76 + 64 * a.requested_count as usize];
+            put(&mut p, 0, &c.name, 64);
+            p[64..68].copy_from_slice(&a.requested_theme.to_le_bytes());
+            p[68..72].copy_from_slice(&a.requested_id.to_le_bytes());
+            p[72..76].copy_from_slice(&a.requested_count.to_le_bytes());
+            let m = &a.requested_members;
+            let n = m.len().min(p.len() - 76);
+            p[76..76 + n].copy_from_slice(&m[..n]);
+            c.adventure.create_until = deadline(PENDING_MS);
+            clear_requested(&mut c.adventure);
+            self.adv_world_send(OP_ADVENTURE_REQUEST_CREATE, &p);
+        } else {
+            clear_requested(&mut c.adventure);
+        }
+    }
+
+    /// `Handle_OP_LeaveAdventure` / `Client::LeaveAdventure`
+    pub(crate) fn handle_leave_adventure(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if !c.adventure.is_on_adventure() || pending(c.adventure.leave_until) {
+            return;
+        }
+        c.adventure.leave_until = deadline(PENDING_MS);
+        let mut p = vec![0u8; 64];
+        put(&mut p, 0, &c.name, 64);
+        self.adv_world_send(OP_ADVENTURE_LEAVE, &p);
+    }
+
+    /// `Handle_OP_AdventureLeaderboardRequest`: AdventureLeaderboardRequest_Struct {type, theme, risk}
+    pub(crate) fn handle_adventure_leaderboard_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() < 12 {
+            return;
+        }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if pending(c.adventure.leaderboard_until) {
+            return;
+        }
+        c.adventure.leaderboard_until = deadline(4000);
+        let mut p = vec![0u8; 65];
+        put(&mut p, 0, &c.name, 64);
+        p[64] = (1 + le(d, 4) * 2 + le(d, 0)) as u8;
+        self.adv_world_send(OP_ADVENTURE_LEADERBOARD, &p);
+    }
+
+    /// `Handle_OP_AdventureStatsRequest`: the character's wins and losses, from the database
+    pub(crate) async fn handle_adventure_stats_request(&mut self, id: u16) {
+        use eq_db_repos::tables::adventure_stats::AdventureStats;
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if pending(c.adventure.stats_until) {
+            return;
+        }
+        c.adventure.stats_until = deadline(8000);
+        let cid = c.character_id;
+        let db = &self.db;
+        let row = crate::db::ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<AdventureStats>()
+                    .get_where(&mut c, &format!("player_id = {cid}"))
+                    .await
+            }
+            .await,
+            "GetAdventureStats",
+        )
+        .into_iter()
+        .next();
+        let mut p = vec![0u8; 96];
+        if let Some(s) = row {
+            let wins = [s.guk_wins, s.mir_wins, s.mmc_wins, s.ruj_wins, s.tak_wins];
+            let losses = [
+                s.guk_losses,
+                s.mir_losses,
+                s.mmc_losses,
+                s.ruj_losses,
+                s.tak_losses,
+            ];
+            p[0..4].copy_from_slice(&wins.iter().sum::<u32>().to_le_bytes());
+            p[24..28].copy_from_slice(&losses.iter().sum::<u32>().to_le_bytes());
+            for i in 0..5 {
+                p[4 + 4 * i..8 + 4 * i].copy_from_slice(&wins[i].to_le_bytes());
+                p[28 + 4 * i..32 + 4 * i].copy_from_slice(&losses[i].to_le_bytes());
+            }
+            if let Some(c) = self.cl(id) {
+                c.pp.ldon_wins_guk = wins[0] as i32;
+                c.pp.ldon_wins_mir = wins[1] as i32;
+                c.pp.ldon_wins_mmc = wins[2] as i32;
+                c.pp.ldon_wins_ruj = wins[3] as i32;
+                c.pp.ldon_wins_tak = wins[4] as i32;
+                c.pp.ldon_losses_guk = losses[0] as i32;
+                c.pp.ldon_losses_mir = losses[1] as i32;
+                c.pp.ldon_losses_mmc = losses[2] as i32;
+                c.pp.ldon_losses_ruj = losses[3] as i32;
+                c.pp.ldon_losses_tak = losses[4] as i32;
+            }
+        }
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_AdventureStatsReply, p);
+        }
+    }
+
+    // ---- the adventure merchants ----
+
+    /// the merchant NPC a request names: an adventure, Discord, Norrath's Keepers or Dark Reign merchant in
+    /// reach of the client
+    fn adv_merchant(&self, id: u16, npc: u32, allowed: &[u8]) -> Option<(u16, u32, i32)> {
+        let n = self.entity.npcs.get(&(npc as u16))?;
+        if !allowed.contains(&n.class_) {
+            return None;
+        }
+        let c = self.entity.clients.get(&id)?;
+        let d = (0..3)
+            .map(|i| (c.position[i] - n.position[i]).powi(2))
+            .sum::<f32>();
+        if d > USE_NPC_RANGE2 {
+            return None;
+        }
+        Some((
+            npc as u16,
+            n.npc_type.merchanttype,
+            self.primary_faction_of(npc as u16),
+        ))
+    }
+
+    /// what the merchant offers this client (level and faction), as items
+    fn adv_wares(
+        &self,
+        id: u16,
+        merchant: u32,
+        faction: i32,
+    ) -> Vec<std::sync::Arc<crate::item_data::ItemData>> {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return vec![];
+        };
+        let modded = (faction != 0).then(|| {
+            let m = crate::faction::client_faction_mob(c, faction, false);
+            self.rules
+                .f()
+                .mod_character_faction_level(&m, self.combat_data.factions.get(&faction))
+        });
+        self.merchants
+            .permanent
+            .get(&merchant)
+            .map(|l| {
+                l.iter()
+                    .filter(|e| c.level >= e.level_required)
+                    .filter(|e| modded.is_none_or(|m| m >= i32::from(e.faction_required)))
+                    .filter_map(|e| self.get_item(e.item))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// the theme of an item's `LDoNTheme` bits (0 when it has none or more than the five)
+    fn item_theme(bits: u32) -> u32 {
+        if bits > 16 {
+            0
+        } else if bits & 16 != 0 {
+            crate::ldon::theme::TAK
+        } else if bits & 8 != 0 {
+            crate::ldon::theme::RUJ
+        } else if bits & 4 != 0 {
+            crate::ldon::theme::MMC
+        } else if bits & 2 != 0 {
+            crate::ldon::theme::MIR
+        } else if bits & 1 != 0 {
+            crate::ldon::theme::GUK
+        } else {
+            0
+        }
+    }
+
+    /// `Handle_OP_AdventureMerchantRequest`: AdventureMerchant_Struct {Type, entity_id}
+    pub(crate) fn handle_adventure_merchant_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 8 {
+            return;
+        }
+        let all = [
+            CLASS_ADVENTURE_MERCHANT,
+            CLASS_DISCORD_MERCHANT,
+            CLASS_NORRATHS_KEEPERS_MERCHANT,
+            CLASS_DARK_REIGN_MERCHANT,
+        ];
+        let Some((_, merchant, faction)) = self.adv_merchant(id, le(d, 4), &all) else {
+            return;
+        };
+        let wares = self.adv_wares(id, merchant, faction);
+        let mut text = String::new();
+        for item in &wares {
+            let name = String::from_utf8_lossy(&crate::pod::cstr(&item.Name)).to_string();
+            text += &format!(
+                "^{name}|{}|{}|{}|{}|{}|{}|{}",
+                { item.ID },
+                item.LDoNPrice as i32,
+                Self::item_theme(item.LDoNTheme),
+                u8::from(item.Stackable != 0),
+                u8::from(item.LoreFlag != 0),
+                { item.Races },
+                { item.Classes }
+            );
+        }
+        let mut p = vec![wares.len() as u8];
+        p.extend_from_slice(text.as_bytes());
+        p.push(0);
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_AdventureMerchantResponse, p);
+        }
+    }
+
+    fn adv_message(&mut self, id: u16, color: u32, text: &str) {
+        if let Some(c) = self.cl(id) {
+            c.message(color, text);
+        }
+    }
+
+    /// `Handle_OP_AdventureMerchantPurchase`: Adventure_Purchase_Struct {Type, npcid, itemid, variable}
+    pub(crate) async fn handle_adventure_merchant_purchase(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 16 {
+            return;
+        }
+        let (kind, npc, item_id) = (le(d, 0), le(d, 4), le(d, 8));
+        let all = [
+            CLASS_ADVENTURE_MERCHANT,
+            CLASS_DISCORD_MERCHANT,
+            CLASS_NORRATHS_KEEPERS_MERCHANT,
+            CLASS_DARK_REIGN_MERCHANT,
+        ];
+        let Some((_, merchant, faction)) = self.adv_merchant(id, npc, &all) else {
+            return;
+        };
+        let Some(item) = self
+            .adv_wares(id, merchant, faction)
+            .into_iter()
+            .find(|i| i.ID == item_id)
+        else {
+            self.adv_message(
+                id,
+                chat_color::RED,
+                "Error: The item you purchased does not exist!",
+            );
+            return;
+        };
+        let cost = item.LDoNPrice as i32;
+        if cost < 0 {
+            self.adv_message(id, chat_color::RED, "This item cannot be bought.");
+            return;
+        }
+        let cost = cost as u32;
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (have, what) = match kind {
+            1 => {
+                if c.pp.ldon_points_available < cost as i32 {
+                    self.adv_message(id, chat_color::RED, "You cannot afford that item.");
+                    return;
+                }
+                // the theme's own points must cover it too
+                let (theme, points) = match Self::item_theme(item.LDoNTheme) {
+                    crate::ldon::theme::TAK => ("Takish-Hiz", c.pp.ldon_points_tak),
+                    crate::ldon::theme::RUJ => ("Rujarkian Hills", c.pp.ldon_points_ruj),
+                    crate::ldon::theme::MMC => ("Mistmoore Catacombs", c.pp.ldon_points_mmc),
+                    crate::ldon::theme::MIR => ("Miragul's Menagerie", c.pp.ldon_points_mir),
+                    crate::ldon::theme::GUK => ("Deepest Guk", c.pp.ldon_points_guk),
+                    _ => ("", c.pp.ldon_points_available),
+                };
+                (
+                    points.max(0) as u32,
+                    format!("{theme} Point{}", if cost != 1 { "s" } else { "" }),
+                )
+            }
+            2 => (
+                c.pp.PVPCurrentPoints,
+                format!("PVP Point{}", if cost != 1 { "s" } else { "" }),
+            ),
+            4 => (c.pp.currentRadCrystals, "Radiant Crystals".to_string()),
+            5 => (c.pp.currentEbonCrystals, "Ebon Crystals".to_string()),
+            _ => {
+                self.adv_message(id, chat_color::RED, "Unknown Adventure Merchant Type.");
+                return;
+            }
+        };
+        if have < cost {
+            self.adv_message(
+                id,
+                chat_color::RED,
+                &format!("You need at least {cost} {what} to purchase this item."),
+            );
+            return;
+        }
+        if self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| crate::inventory::check_lore_conflict(&c.items.inv, &item))
+        {
+            let name = String::from_utf8_lossy(&crate::pod::cstr(&item.Name)).to_string();
+            self.adv_message(
+                id,
+                chat_color::YELLOW,
+                &format!("You already have a lore {name} ({}) in your inventory.", {
+                    item.ID
+                }),
+            );
+            return;
+        }
+        // paid before the item is made
+        match kind {
+            1 => {
+                if !self.update_ldon_points(id, 6, -(cost as i32)) {
+                    return;
+                }
+            }
+            2 => {
+                if let Some(c) = self.cl(id) {
+                    c.pp.PVPCurrentPoints -= cost;
+                }
+            }
+            4 | 5 => self.adv_set_crystals(id, kind == 5, have - cost).await,
+            _ => {}
+        }
+        let charges = if item.MaxCharges != 0 {
+            item.MaxCharges
+        } else {
+            1
+        };
+        let mut inst = ItemInstance::new(item.clone(), charges, &mut self.items.serials);
+        if !self
+            .auto_put_loot_in_inventory(id, &mut inst, true, true)
+            .await
+        {
+            self.put_loot_in_inventory(id, invslot::slotCursor, inst)
+                .await;
+        }
+        self.client_save(id, 1).await;
+    }
+
+    /// `Client::SetEbonCrystals` / `SetRadiantCrystals`: the count, saved and sent
+    async fn adv_set_crystals(&mut self, id: u16, ebon: bool, value: u32) {
+        let Some(c) = self.cl(id) else { return };
+        if ebon {
+            c.pp.currentEbonCrystals = value;
+        } else {
+            c.pp.currentRadCrystals = value;
+        }
+        let mut p = vec![];
+        for v in [
+            c.pp.currentRadCrystals,
+            c.pp.currentEbonCrystals,
+            c.pp.careerRadCrystals,
+            c.pp.careerEbonCrystals,
+        ] {
+            p.extend(v.to_le_bytes());
+        }
+        let (cid, loaded, pp) = (c.character_id, c.currency_loaded, c.pp.clone());
+        c.queue(OP_CrystalCountUpdate, p);
+        if loaded {
+            crate::writer::save_currency(&self.writer, cid, &pp).await;
+        }
+    }
+
+    /// `Handle_OP_AdventureMerchantSell`: Adventure_Sell_Struct {unknown, npcid, slot, charges, sell_price}
+    pub(crate) async fn handle_adventure_merchant_sell(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 20 {
+            return;
+        }
+        let (npc, slot, charges) = (le(d, 4), le(d, 8) as i32 as i16, le(d, 12) as i32);
+        let sells = [
+            CLASS_ADVENTURE_MERCHANT,
+            CLASS_NORRATHS_KEEPERS_MERCHANT,
+            CLASS_DARK_REIGN_MERCHANT,
+        ];
+        let Some(vendor) = self
+            .entity
+            .npcs
+            .get(&(npc as u16))
+            .filter(|n| sells.contains(&n.class_))
+        else {
+            self.adv_message(id, chat_color::RED, "Vendor was not found.");
+            return;
+        };
+        let class_ = vendor.class_;
+        if self.adv_merchant(id, npc, &sells).is_none() {
+            self.adv_message(id, chat_color::RED, "Vendor is out of range.");
+            return;
+        }
+        let Some((item, stackable, held)) = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.items.inv.get(slot))
+            .map(|i| (i.item.clone(), i.is_stackable(), i.charges))
+        else {
+            self.adv_message(id, chat_color::RED, "Found no item at that slot.");
+            return;
+        };
+        if item.LDoNSold == 0 || item.LDoNPrice == 0 {
+            self.adv_message(id, chat_color::RED, "The merchant does not want that item.");
+            return;
+        }
+        // (price + 1) * sell back rate / 100, at most the price itself
+        let list = i64::from(item.LDoNPrice);
+        let mut price =
+            (((list + 1) * i64::from(item.LDoNSellBackRate as i32)) / 100).clamp(0, list) as u32;
+        if price == 0 {
+            self.adv_message(id, chat_color::RED, "The merchant does not want that item.");
+            return;
+        }
+        let mut sold = charges;
+        if !stackable {
+            self.delete_item_in_inventory(id, slot, 0, true, true).await;
+        } else {
+            if i32::from(held) < sold {
+                sold = i32::from(held);
+            }
+            if sold <= 0 {
+                self.adv_message(id, chat_color::RED, "Charge mismatch error.");
+                return;
+            }
+            self.delete_item_in_inventory(id, slot, sold as i16, true, true)
+                .await;
+            price = price.saturating_mul(sold as u32);
+        }
+        let mut p = vec![0u8; 20];
+        p[0..4].copy_from_slice(&1u32.to_le_bytes());
+        p[8..12].copy_from_slice(&u32::from(slot as u16).to_le_bytes());
+        p[12..16].copy_from_slice(&(sold as u32).to_le_bytes());
+        p[16..20].copy_from_slice(&price.to_le_bytes());
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_AdventureMerchantSell, p);
+        }
+        match class_ {
+            CLASS_ADVENTURE_MERCHANT => {
+                self.update_ldon_points(id, 6, price as i32);
+            }
+            CLASS_NORRATHS_KEEPERS_MERCHANT => {
+                let v = self.cl(id).map_or(0, |c| c.pp.currentRadCrystals);
+                self.adv_set_crystals(id, false, v.saturating_add(price))
+                    .await;
+            }
+            CLASS_DARK_REIGN_MERCHANT => {
+                let v = self.cl(id).map_or(0, |c| c.pp.currentEbonCrystals);
+                self.adv_set_crystals(id, true, v.saturating_add(price))
+                    .await;
+            }
+            _ => {}
+        }
+        self.client_save(id, 1).await;
+    }
+
+    // ---- what world sends ----
+
+    /// the ServerOP_Adventure* cases of `ZoneServer::HandleMessage` (zone/worldserver.cpp)
+    pub(crate) async fn world_adventure(&mut self, op: u16, d: &[u8]) {
+        let who = |s: &Server, at: usize| s.entity.by_name(&name_of(d, at));
+        match op {
+            OP_ADVENTURE_REQUEST_ACCEPT => {
+                let Some(id) = who(self, 0) else { return };
+                if d.len() < 588 {
+                    return;
+                }
+                let text = name_of(d, 64);
+                let count = le(d, 584);
+                let members = d
+                    .get(588..588 + 64 * count as usize)
+                    .unwrap_or(&[])
+                    .to_vec();
+                let mut p = vec![0u8; text.len() + 2];
+                p[..text.len()].copy_from_slice(&text);
+                if let Some(c) = self.cl(id) {
+                    c.queue(OP_AdventureDetails, p);
+                    let a = &mut c.adventure;
+                    a.requested_id = le(d, 580);
+                    a.requested_theme = le(d, 576);
+                    a.requested_count = (members.len() / 64) as u32;
+                    a.requested_members = members;
+                    a.request_until = 0;
+                }
+            }
+            OP_ADVENTURE_REQUEST_DENY => {
+                let Some(id) = who(self, 0) else { return };
+                let reason = String::from_utf8_lossy(&name_of(d, 64)).to_string();
+                self.adv_error(id, &reason);
+                if let Some(c) = self.cl(id) {
+                    c.adventure.request_until = 0;
+                }
+            }
+            OP_ADVENTURE_CREATE_DENY => {
+                let Some(id) = who(self, 0) else { return };
+                if let Some(c) = self.cl(id) {
+                    clear_requested(&mut c.adventure);
+                    c.adventure.create_until = 0;
+                }
+            }
+            OP_ADVENTURE_DATA => {
+                let Some(id) = who(self, 0) else { return };
+                if d.len() < 618 {
+                    return;
+                }
+                if let Some(c) = self.cl(id) {
+                    clear_requested(&mut c.adventure);
+                    c.adventure.create_until = 0;
+                    c.adventure.data = Some(d.to_vec());
+                }
+                self.send_adventure_details(id);
+            }
+            OP_ADVENTURE_DATA_CLEAR => {
+                let Some(id) = who(self, 0) else { return };
+                if self
+                    .cl(id)
+                    .is_some_and(|c| c.adventure.data.take().is_some())
+                {
+                    self.adv_error(id, "You are not currently assigned to an adventure.");
+                }
+            }
+            OP_ADVENTURE_CLICK_DOOR_REPLY => {
+                let Some(id) = who(self, 0) else { return };
+                if d.len() < 88 {
+                    return;
+                }
+                if let Some(c) = self.cl(id) {
+                    c.adventure.door_until = 0;
+                }
+                let f = |at: usize| f32::from_bits(le(d, at));
+                self.move_pc(id, le(d, 64), le(d, 68), [f(72), f(76), f(80), f(84)]);
+            }
+            OP_ADVENTURE_CLICK_DOOR_ERROR => {
+                let Some(id) = who(self, 0) else { return };
+                if let Some(c) = self.cl(id) {
+                    c.adventure.door_until = 0;
+                    c.message_string(chat_color::RED, ADVENTURE_DOOR_ERROR);
+                }
+            }
+            OP_ADVENTURE_LEAVE_REPLY => {
+                let Some(id) = who(self, 0) else { return };
+                if let Some(c) = self.cl(id) {
+                    c.adventure.leave_until = 0;
+                }
+                self.clear_current_adventure(id);
+            }
+            OP_ADVENTURE_LEAVE_DENY => {
+                let Some(id) = who(self, 0) else { return };
+                if let Some(c) = self.cl(id) {
+                    c.adventure.leave_until = 0;
+                    c.message(
+                        chat_color::RED,
+                        "You cannot leave this adventure at this time.",
+                    );
+                }
+            }
+            OP_ADVENTURE_COUNT_UPDATE => {
+                let Some(id) = who(self, 0) else { return };
+                self.send_adventure_count(id, le(d, 64), le(d, 68));
+            }
+            OP_ADVENTURE_ZONE_DATA => {
+                if d.len() >= 54 {
+                    self.adv_data = Some(d.to_vec());
+                    self.do_adventure_actions().await;
+                }
+            }
+            OP_ADVENTURE_FINISH => {
+                let Some(id) = who(self, 0) else { return };
+                if d.len() < 73 {
+                    return;
+                }
+                let (win, points, theme) = (d[64] != 0, le(d, 65) as i32, le(d, 69));
+                self.update_ldon_points(id, theme, points);
+                let mut p = vec![0u8; 8];
+                p[0..4].copy_from_slice(&u32::from(win).to_le_bytes());
+                p[4..8].copy_from_slice(&(points as u32).to_le_bytes());
+                if let Some(c) = self.cl(id) {
+                    c.queue(OP_AdventureFinish, p);
+                }
+            }
+            OP_ADVENTURE_LEADERBOARD => {
+                let Some(id) = who(self, 0) else { return };
+                if d.len() < 64 + 7220 {
+                    return;
+                }
+                if let Some(c) = self.cl(id) {
+                    c.queue(OP_AdventureLeaderboardReply, d[64..64 + 7220].to_vec());
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// `Client::SendAdventureCount`
+    pub(crate) fn send_adventure_count(&mut self, id: u16, count: u32, total: u32) {
+        let mut p = count.to_le_bytes().to_vec();
+        p.extend(total.to_le_bytes());
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_AdventureUpdate, p);
+        }
+    }
+
+    /// `Client::SendAdventureDetails`: AdventureRequestResponse_Struct (2084 bytes)
+    pub(crate) fn send_adventure_details(&mut self, id: u16) {
+        let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+        let Some(c) = self.cl(id) else { return };
+        let mut p = vec![0u8; 2084];
+        let Some(ad) = c.adventure.data.clone() else {
+            c.queue(OP_AdventureData, p);
+            return;
+        };
+        p[0..4].copy_from_slice(&0xBFC4_0100u32.to_le_bytes());
+        let text = name_of(&ad, 64);
+        put(&mut p, 4, &text, 2048);
+        let (time_to_enter, time_left) = (le(&ad, 580), le(&ad, 576));
+        if time_to_enter != 0 {
+            p[2052..2056].copy_from_slice(&time_to_enter.to_le_bytes());
+        } else {
+            p[2056..2060].copy_from_slice(&time_left.to_le_bytes());
+        }
+        p[2060..2064].copy_from_slice(&le(&ad, 584).to_le_bytes());
+        if le(&ad, 604) == zone_id {
+            // the compass takes the zone in point with x and y the other way round
+            p[2064..2068].copy_from_slice(&le(&ad, 592).to_le_bytes());
+            p[2068..2072].copy_from_slice(&le(&ad, 588).to_le_bytes());
+            p[2076..2080].copy_from_slice(&1u32.to_le_bytes());
+        }
+        p[2080..2084].copy_from_slice(&0x0Au32.to_le_bytes());
+        let (count, total) = (le(&ad, 596), le(&ad, 600));
+        c.queue(OP_AdventureData, p);
+        self.send_adventure_count(id, count, total);
+    }
+
+    /// `Client::ClearCurrentAdventure`
+    fn clear_current_adventure(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        let Some(data) = c.adventure.data.as_mut() else {
+            return;
+        };
+        if le(data, 614) > 0 {
+            // finished ones are kept: only the current one is blanked
+            data[64..576].fill(0);
+            for (at, len) in [
+                (576, 4),
+                (580, 4),
+                (584, 4),
+                (588, 4),
+                (592, 4),
+                (604, 4),
+                (608, 4),
+                (612, 2),
+            ] {
+                data[at..at + len].fill(0);
+            }
+        } else {
+            c.adventure.data = None;
+        }
+        self.adv_error(id, "You are not currently assigned to an adventure.");
+    }
+
+    // ---- the zone's own adventure ----
+
+    /// `Zone::DoAdventureCountIncrease`
+    pub(crate) fn do_adventure_count_increase(&mut self) {
+        let instance = self.zone.as_ref().map_or(0, |z| z.instance_id as u16);
+        let Some(d) = self.adv_data.as_mut() else {
+            return;
+        };
+        let (count, total) = (le(d, 2) as i32, le(d, 6) as i32);
+        if count < total {
+            d[2..6].copy_from_slice(&(count + 1).to_le_bytes());
+            self.adv_world_send(OP_ADVENTURE_COUNT_UPDATE, &instance.to_le_bytes());
+        }
+    }
+
+    /// `Zone::DoAdventureAssassinationCountIncrease`
+    fn do_adventure_assassination_count_increase(&mut self) {
+        let instance = self.zone.as_ref().map_or(0, |z| z.instance_id as u16);
+        let max = self.rules.i("Adventure:NumberKillsForBossSpawn");
+        let Some(d) = self.adv_data.as_mut() else {
+            return;
+        };
+        let n = le(d, 18) as i32;
+        if n < max {
+            d[18..22].copy_from_slice(&(n + 1).to_le_bytes());
+            self.adv_world_send(OP_ADVENTURE_ASSA_COUNT_UPDATE, &instance.to_le_bytes());
+        }
+    }
+
+    /// attack.cpp `NPC::Death`: a kill counts for a kill adventure, or (for an assassination) for the
+    /// boss or the boss's spawn count
+    pub(crate) fn adventure_npc_killed(&mut self, npc_type_id: u32) {
+        let Some(d) = self.adv_data.as_ref() else {
+            return;
+        };
+        match le(d, 10) as i32 {
+            ADVENTURE_KILL => self.do_adventure_count_increase(),
+            ADVENTURE_ASSASSINATE => {
+                if le(d, 14) == npc_type_id {
+                    self.do_adventure_count_increase();
+                } else {
+                    self.do_adventure_assassination_count_increase();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// corpse.cpp: looting the adventure's item counts for a collect adventure
+    pub(crate) fn adventure_item_looted(&mut self, item_id: u32) {
+        let Some(d) = self.adv_data.as_ref() else {
+            return;
+        };
+        if le(d, 10) as i32 == ADVENTURE_COLLECT && le(d, 14) == item_id {
+            self.do_adventure_count_increase();
+        }
+    }
+
+    /// `Zone::DoAdventureActions`: a collect adventure scatters its items over the NPCs; an
+    /// assassination spawns its boss once enough have been killed
+    pub(crate) async fn do_adventure_actions(&mut self) {
+        let Some(d) = self.adv_data.clone() else {
+            return;
+        };
+        if self.did_adventure_actions {
+            return;
+        }
+        let (kind, data_id) = (le(&d, 10) as i32, le(&d, 14));
+        if kind == ADVENTURE_COLLECT {
+            let (count, total) = (le(&d, 2) as i32, le(&d, 6) as i32);
+            let modifier = self.rules.i("Adventure:LDoNLootCountModifier").max(1);
+            let mut left = ((total - count) * 25 / modifier).max(0);
+            // AddLootToNPCS: not pets, chests or the untargetable, spread one at a time
+            let mut ids: Vec<u16> = self
+                .entity
+                .npcs
+                .iter()
+                .filter(|(_, n)| n.pet.is_none() && n.class_ != crate::ldon::CLASS_LDON_TREASURE)
+                .map(|(id, _)| *id)
+                .collect();
+            ids.sort_unstable();
+            if ids.is_empty() {
+                return;
+            }
+            while left > 0 {
+                let mut pool = ids.clone();
+                while !pool.is_empty() && left > 0 {
+                    let k = self
+                        .roll_int(0, pool.len() as i32 - 1)
+                        .clamp(0, pool.len() as i32 - 1) as usize;
+                    let npc = pool.remove(k);
+                    if let Some(n) = self.entity.npcs.get_mut(&npc) {
+                        n.loot_items.push(crate::loot::LootItem::new(data_id));
+                    }
+                    left -= 1;
+                }
+            }
+            self.did_adventure_actions = true;
+        } else if kind == ADVENTURE_ASSASSINATE {
+            if (le(&d, 18) as i32) >= self.rules.i("Adventure:NumberKillsForBossSpawn") {
+                let f =
+                    |at: usize| i32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]]) as f32;
+                let at = [f(22), f(26), f(30), f(34)];
+                if self.quest_spawn_npc(data_id, at).await.is_some() {
+                    self.did_adventure_actions = true;
+                }
+            }
+        } else {
+            self.did_adventure_actions = true;
+        }
+    }
+
+    /// doors.cpp: an adventure door asks world to take the player in (needs the entry item when the rule
+    /// names one)
+    pub(crate) fn adventure_door_click(&mut self, id: u16, door_db_id: u32) {
+        let item = self.rules.i("Adventure:ItemIDToEnablePorts") as u32;
+        let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if item != 0
+            && c.items.inv.has_item(item, 0, 0xFF) == crate::inventory_profile::INVALID_INDEX
+        {
+            c.message_string(chat_color::RED, DUNGEON_SEALED);
+            return;
+        }
+        if pending(c.adventure.door_until) {
+            return;
+        }
+        c.adventure.door_until = deadline(PENDING_MS);
+        let mut p = vec![0u8; 72];
+        put(&mut p, 0, &c.name, 64);
+        p[64..68].copy_from_slice(&door_db_id.to_le_bytes());
+        p[68..72].copy_from_slice(&zone_id.to_le_bytes());
+        self.adv_world_send(OP_ADVENTURE_CLICK_DOOR, &p);
+    }
+
+    /// client_packet.cpp `Handle_Connect`: a character with an adventure asks world for its data
+    pub(crate) async fn adventure_zone_in(&mut self, id: u16) {
+        use eq_db_repos::tables::adventure_members::AdventureMembers;
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (cid, name) = (c.character_id, c.name.clone());
+        let db = &self.db;
+        let rows = crate::db::ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<AdventureMembers>()
+                    .get_where(&mut c, &format!("charid = {cid}"))
+                    .await
+            }
+            .await,
+            "AdventureMembers",
+        );
+        if !rows.is_empty() {
+            let mut p = vec![0u8; 64];
+            put(&mut p, 0, &name, 64);
+            self.adv_world_send(OP_ADVENTURE_DATA_REQUEST, &p);
+        }
+    }
+}
+
+fn clear_requested(a: &mut AdventureClient) {
+    a.requested_id = 0;
+    a.requested_theme = 0;
+    a.requested_members.clear();
+    a.requested_count = 0;
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::client::{Client, ClientState};
+    use crate::item_data::{DbItems, ItemData};
+    use crate::merchant::MerchantEntry;
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+    use crate::servertalk::LinkEvent;
+
+    type Wire = tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>;
+
+    const WARE: u32 = 9100;
+    const LORE_WARE: u32 = 9101;
+    const SOLD: u32 = 9102;
+
+    fn item(id: u32, price: i32, theme: u32) -> ItemData {
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        d.LDoNPrice = price as u32;
+        d.LDoNTheme = theme;
+        d.LDoNSold = 1;
+        d.LDoNSellBackRate = 50;
+        d
+    }
+
+    fn add_client(s: &mut Server, name: &str, cid: u32) -> u16 {
+        let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        c.character_id = cid;
+        c.name = name.as_bytes().to_vec();
+        c.client_state = ClientState::Connected;
+        c.items.loaded = true;
+        c.level = 30;
+        s.entity.add_client(c)
+    }
+
+    fn world() -> (Server, Wire, u16, u16) {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        s.world.on_event(&LinkEvent::Connected(tx));
+        let a = add_client(&mut s, "Alpha", 1);
+        let b = add_client(&mut s, "Beta", 2);
+        let mut src = DbItems::default();
+        src.insert(item(WARE, 40, 2));
+        src.insert(item(LORE_WARE, 10, 1));
+        src.insert(item(SOLD, 100, 0));
+        s.items.source = Box::new(src);
+        (s, rx, a, b)
+    }
+
+    fn sent(rx: &mut Wire) -> Vec<(u16, Vec<u8>)> {
+        let mut out = vec![];
+        while let Ok(f) = rx.try_recv() {
+            if let Some((op, d)) = eq_servertalk::parse_message(&f[5..]) {
+                out.push((op, d.to_vec()));
+            }
+        }
+        out
+    }
+
+    fn count(s: &mut Server, id: u16, op: eq_rof2::EmuOp) -> usize {
+        s.cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == op)
+            .count()
+    }
+
+    fn named(name: &str) -> Vec<u8> {
+        let mut b = vec![0u8; 64];
+        b[..name.len()].copy_from_slice(name.as_bytes());
+        b
+    }
+
+    fn giver(s: &mut Server, class: u8, template: u32, merchant: u32) -> u16 {
+        s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                class_: class,
+                adventure_template: template,
+                merchanttype: merchant,
+                max_hp: 10,
+                current_hp: 10,
+                level: 30,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 1.0, 0.0, 0.0],
+            None,
+        ))
+    }
+
+    /// The NPC's flavor text (or the default) comes back; an NPC with no adventure says nothing.
+    #[test]
+    fn the_giver_tells_what_it_offers() {
+        let (mut s, _rx, a, _) = world();
+        let npc = giver(&mut s, 1, 5, 0);
+        let none = giver(&mut s, 1, 0, 0);
+        s.handle_adventure_info_request(a, &u32::from(npc).to_le_bytes());
+        let text = |s: &mut Server| {
+            s.cl(a)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == OP_AdventureInfo)
+                .map(|(_, b)| b.clone())
+                .collect::<Vec<_>>()
+        };
+        assert!(text(&mut s)[0].starts_with(b"Choose your difficulty"));
+        s.adv_flavor.insert(5, "Guk awaits".into());
+        s.handle_adventure_info_request(a, &u32::from(npc).to_le_bytes());
+        assert!(text(&mut s)[1].starts_with(b"Guk awaits"));
+        s.handle_adventure_info_request(a, &u32::from(none).to_le_bytes());
+        s.handle_adventure_info_request(a, &[1, 2]);
+        assert_eq!(text(&mut s).len(), 2);
+    }
+
+    fn form_group(s: &mut Server, names: &[&str]) {
+        let mut g = crate::groups::Group::new(1, names[0].to_string());
+        for (i, n) in names.iter().enumerate() {
+            g.members.push(crate::groups::GroupMember {
+                name: (*n).to_string(),
+                character_id: i as u32 + 1,
+                is_merc: false,
+                roles: 0,
+            });
+        }
+        s.groups.groups.insert(1, g);
+    }
+
+    fn ask(npc: u16) -> Vec<u8> {
+        [1u32, u32::from(npc), 0]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect()
+    }
+
+    /// A group leader's request goes to world with the group's names; one alone, a too-small group and a
+    /// second request inside the timer do not.
+    #[test]
+    fn a_request_names_the_group_to_world() {
+        let (mut s, mut rx, a, _) = world();
+        let npc = giver(&mut s, 1, 5, 0);
+        s.handle_adventure_request(a, &ask(npc));
+        assert!(sent(&mut rx).is_empty(), "not grouped");
+        form_group(&mut s, &["Alpha"]);
+        s.handle_adventure_request(a, &ask(npc));
+        assert!(sent(&mut rx).is_empty(), "a group of one");
+        form_group(&mut s, &["Alpha", "Beta"]);
+        s.handle_adventure_request(a, &ask(npc));
+        let got = sent(&mut rx);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].0, OP_ADVENTURE_REQUEST);
+        assert_eq!((le(&got[0].1, 64), got[0].1[70]), (5, 2));
+        assert_eq!(name_of(&got[0].1, 0), b"Alpha");
+        assert_eq!(name_of(&got[0].1, 71 + 64), b"Beta");
+        // the five second timer
+        s.handle_adventure_request(a, &ask(npc));
+        assert!(sent(&mut rx).is_empty());
+        // a short packet, an NPC that is not there
+        s.handle_adventure_request(a, &[0u8; 4]);
+    }
+
+    fn accept(leader: &str, id: u32, theme: u32, members: &[&str]) -> Vec<u8> {
+        let mut p = vec![0u8; 588];
+        p[..leader.len()].copy_from_slice(leader.as_bytes());
+        p[64..68].copy_from_slice(b"Kill");
+        p[576..580].copy_from_slice(&theme.to_le_bytes());
+        p[580..584].copy_from_slice(&id.to_le_bytes());
+        p[584..588].copy_from_slice(&(members.len() as u32).to_le_bytes());
+        for m in members {
+            p.extend(named(m));
+        }
+        p
+    }
+
+    /// world's accept shows the offer to the leader; the button sends the create once; the data that
+    /// follows puts both on the adventure.
+    #[tokio::test]
+    async fn two_players_go_from_offer_to_adventure() {
+        let (mut s, mut rx, a, b) = world();
+        s.world_adventure(
+            OP_ADVENTURE_REQUEST_ACCEPT,
+            &accept("Alpha", 7, 1, &["Alpha", "Beta"]),
+        )
+        .await;
+        assert_eq!(count(&mut s, a, OP_AdventureDetails), 1);
+        // no: forgets it
+        s.handle_ldon_button(a, &[0]);
+        s.handle_ldon_button(a, &[1]);
+        assert!(sent(&mut rx).is_empty(), "nothing to create after a no");
+        s.world_adventure(
+            OP_ADVENTURE_REQUEST_ACCEPT,
+            &accept("Alpha", 7, 1, &["Alpha", "Beta"]),
+        )
+        .await;
+        s.handle_ldon_button(a, &[1]);
+        let got = sent(&mut rx);
+        assert_eq!(got[0].0, OP_ADVENTURE_REQUEST_CREATE);
+        assert_eq!(
+            (le(&got[0].1, 64), le(&got[0].1, 68), le(&got[0].1, 72)),
+            (1, 7, 2)
+        );
+        assert_eq!(name_of(&got[0].1, 76 + 64), b"Beta");
+        // pressing it again while the create is pending does nothing
+        s.handle_ldon_button(a, &[1]);
+        assert!(sent(&mut rx).is_empty());
+        // world makes the adventure for both
+        for (who, id) in [("Alpha", a), ("Beta", b)] {
+            let mut d = vec![0u8; 618];
+            d[..who.len()].copy_from_slice(who.as_bytes());
+            d[64..68].copy_from_slice(b"Kill");
+            d[576..580].copy_from_slice(&300u32.to_le_bytes());
+            d[580..584].copy_from_slice(&300u32.to_le_bytes());
+            d[600..604].copy_from_slice(&10u32.to_le_bytes());
+            d[604..608].copy_from_slice(&5u32.to_le_bytes());
+            s.world_adventure(OP_ADVENTURE_DATA, &d).await;
+            assert!(s.cl(id).unwrap().adventure.is_on_adventure());
+            assert_eq!(count(&mut s, id, OP_AdventureData), 1);
+            assert_eq!(count(&mut s, id, OP_AdventureUpdate), 1);
+        }
+        // on an adventure: no new request
+        let npc = giver(&mut s, 1, 5, 0);
+        form_group(&mut s, &["Alpha", "Beta"]);
+        s.handle_adventure_request(a, &ask(npc));
+        assert!(sent(&mut rx).is_empty());
+    }
+
+    fn on_adventure(s: &mut Server, id: u16, name: &str, zone_in: u32) {
+        let mut d = vec![0u8; 618];
+        d[..name.len()].copy_from_slice(name.as_bytes());
+        d[604..608].copy_from_slice(&zone_in.to_le_bytes());
+        s.cl(id).unwrap().adventure.data = Some(d);
+    }
+
+    /// Leaving asks world once; the reply clears the adventure; a refusal keeps it.
+    #[tokio::test]
+    async fn leaving_asks_world() {
+        let (mut s, mut rx, a, _) = world();
+        s.handle_leave_adventure(a);
+        assert!(sent(&mut rx).is_empty(), "not on an adventure");
+        on_adventure(&mut s, a, "Alpha", 5);
+        s.handle_leave_adventure(a);
+        s.handle_leave_adventure(a);
+        let got = sent(&mut rx);
+        assert_eq!(got.len(), 1, "once while pending");
+        assert_eq!(got[0].0, OP_ADVENTURE_LEAVE);
+        s.world_adventure(OP_ADVENTURE_LEAVE_DENY, &named("Alpha"))
+            .await;
+        assert!(s.cl(a).unwrap().adventure.is_on_adventure());
+        s.handle_leave_adventure(a);
+        assert_eq!(sent(&mut rx).len(), 1);
+        s.world_adventure(OP_ADVENTURE_LEAVE_REPLY, &named("Alpha"))
+            .await;
+        assert!(!s.cl(a).unwrap().adventure.is_on_adventure());
+    }
+
+    /// The adventure door asks world once, and needs the entry item when the rule names one.
+    #[test]
+    fn the_adventure_door_asks_world() {
+        let (mut s, mut rx, a, _) = world();
+        s.rules.set("Adventure:ItemIDToEnablePorts", "41000");
+        s.adventure_door_click(a, 33);
+        assert!(sent(&mut rx).is_empty(), "sealed without the item");
+        s.rules.set("Adventure:ItemIDToEnablePorts", "0");
+        s.adventure_door_click(a, 33);
+        s.adventure_door_click(a, 33);
+        let got = sent(&mut rx);
+        assert_eq!(got.len(), 1);
+        assert_eq!((got[0].0, le(&got[0].1, 64)), (OP_ADVENTURE_CLICK_DOOR, 33));
+    }
+
+    fn zone_data(kind: u32, count: u32, total: u32, data_id: u32) -> Vec<u8> {
+        let mut d = vec![0u8; 54];
+        d[0..2].copy_from_slice(&41u16.to_le_bytes());
+        d[2..6].copy_from_slice(&count.to_le_bytes());
+        d[6..10].copy_from_slice(&total.to_le_bytes());
+        d[10..14].copy_from_slice(&kind.to_le_bytes());
+        d[14..18].copy_from_slice(&data_id.to_le_bytes());
+        d
+    }
+
+    /// A kill adventure counts every kill up to the total and tells world each time; none after the total.
+    #[tokio::test]
+    async fn kills_count_up_to_the_total() {
+        let (mut s, mut rx, _, _) = world();
+        s.world_adventure(OP_ADVENTURE_ZONE_DATA, &zone_data(2, 0, 2, 0))
+            .await;
+        sent(&mut rx);
+        for _ in 0..4 {
+            s.adventure_npc_killed(777);
+        }
+        let got = sent(&mut rx);
+        assert_eq!(got.len(), 2, "two counts, then it is full");
+        assert!(got.iter().all(|(o, _)| *o == OP_ADVENTURE_COUNT_UPDATE));
+        assert_eq!(le(s.adv_data.as_ref().unwrap(), 2), 2);
+    }
+
+    /// An assassination counts the boss as a kill and the rest toward the boss spawn; a collect adventure
+    /// counts only its item.
+    #[tokio::test]
+    async fn assassination_and_collect_count_their_own() {
+        let (mut s, mut rx, _, _) = world();
+        s.world_adventure(OP_ADVENTURE_ZONE_DATA, &zone_data(1, 0, 1, 900))
+            .await;
+        sent(&mut rx);
+        s.adventure_npc_killed(5);
+        assert_eq!(sent(&mut rx)[0].0, OP_ADVENTURE_ASSA_COUNT_UPDATE);
+        s.adventure_npc_killed(900);
+        assert_eq!(sent(&mut rx)[0].0, OP_ADVENTURE_COUNT_UPDATE);
+        let (mut s, mut rx, _, _) = world();
+        s.world_adventure(OP_ADVENTURE_ZONE_DATA, &zone_data(3, 0, 2, 321))
+            .await;
+        sent(&mut rx);
+        s.adventure_npc_killed(5);
+        s.adventure_item_looted(1);
+        assert!(sent(&mut rx).is_empty());
+        s.adventure_item_looted(321);
+        assert_eq!(sent(&mut rx)[0].0, OP_ADVENTURE_COUNT_UPDATE);
+    }
+
+    /// A collect adventure puts the item in the NPCs about.
+    #[tokio::test]
+    async fn collect_scatters_the_item_over_the_npcs() {
+        let (mut s, _rx, _, _) = world();
+        let n = giver(&mut s, 1, 0, 0);
+        s.world_adventure(OP_ADVENTURE_ZONE_DATA, &zone_data(3, 0, 4, 321))
+            .await;
+        let loot = s.entity.npcs[&n]
+            .loot_items
+            .iter()
+            .filter(|l| l.item_id == 321)
+            .count();
+        assert_eq!(loot, (4 * 25 / 10) as usize);
+        assert!(s.did_adventure_actions);
+    }
+
+    /// The finish gives the points and tells the player; the count goes to the window.
+    #[tokio::test]
+    async fn a_finish_pays_the_points() {
+        let (mut s, _rx, a, _) = world();
+        let mut d = named("Alpha");
+        d.extend([1u8, 25, 0, 0, 0, 2, 0, 0, 0]);
+        s.world_adventure(OP_ADVENTURE_FINISH, &d).await;
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_mir }, 25);
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, 25);
+        assert_eq!(count(&mut s, a, OP_AdventureFinish), 1);
+        let mut c = named("Alpha");
+        c.extend(7u32.to_le_bytes());
+        c.extend(10u32.to_le_bytes());
+        s.world_adventure(OP_ADVENTURE_COUNT_UPDATE, &c).await;
+        assert_eq!(count(&mut s, a, OP_AdventureUpdate), 1);
+    }
+
+    fn stock(s: &mut Server, merchant: u32) {
+        s.merchants.permanent.insert(
+            merchant,
+            [WARE, LORE_WARE]
+                .iter()
+                .enumerate()
+                .map(|(i, it)| MerchantEntry {
+                    merchant_id: merchant,
+                    slot: i as u32 + 1,
+                    item: *it,
+                    ..Default::default()
+                })
+                .collect(),
+        );
+    }
+
+    fn buy(npc: u16, item: u32, kind: u32) -> Vec<u8> {
+        [kind, u32::from(npc), item, 0]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect()
+    }
+
+    /// The list names the wares with price and theme; a purchase costs the price and gives one item; one
+    /// that cannot be paid for gives nothing and costs nothing.
+    #[tokio::test]
+    async fn buying_with_points_costs_the_price_and_nothing_is_free() {
+        let (mut s, _rx, a, _) = world();
+        stock(&mut s, 70);
+        let npc = giver(&mut s, CLASS_ADVENTURE_MERCHANT, 0, 70);
+        s.load_items(vec![WARE, LORE_WARE]).await;
+        s.handle_adventure_merchant_request(a, &[1, 0, 0, 0, npc as u8, 0, 0, 0]);
+        let list = s
+            .cl(a)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_AdventureMerchantResponse)
+            .unwrap()
+            .1
+            .clone();
+        assert_eq!(list[0], 2);
+        assert!(String::from_utf8_lossy(&list[1..]).contains("|9100|40|2|"));
+        // 30 points: a 40 point item cannot be bought
+        s.set_ldon_points(a, crate::ldon::theme::MIR, 30);
+        s.handle_adventure_merchant_purchase(a, &buy(npc, WARE, 1))
+            .await;
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, 30);
+        assert!(
+            s.cl(a).unwrap().items.inv.has_item(WARE, 0, 0xFF)
+                == crate::inventory_profile::INVALID_INDEX
+        );
+        // 50 points: bought for 40
+        s.set_ldon_points(a, crate::ldon::theme::MIR, 50);
+        s.handle_adventure_merchant_purchase(a, &buy(npc, WARE, 1))
+            .await;
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, 10);
+        assert!(
+            s.cl(a).unwrap().items.inv.has_item(WARE, 0, 0xFF)
+                != crate::inventory_profile::INVALID_INDEX
+        );
+        // an item the merchant does not stock, a far merchant, a wrong size
+        s.handle_adventure_merchant_purchase(a, &buy(npc, SOLD, 1))
+            .await;
+        s.handle_adventure_merchant_purchase(a, &buy(npc, WARE, 1)[..8])
+            .await;
+        s.entity.npcs.get_mut(&npc).unwrap().position = [900.0, 0.0, 0.0, 0.0];
+        s.set_ldon_points(a, crate::ldon::theme::MIR, 500);
+        s.handle_adventure_merchant_purchase(a, &buy(npc, LORE_WARE, 1))
+            .await;
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, 500);
+    }
+
+    /// Crystals buy with the count, never below zero, and never an item for free.
+    #[tokio::test]
+    async fn a_crystal_merchant_cannot_be_overdrawn() {
+        let (mut s, _rx, a, _) = world();
+        stock(&mut s, 71);
+        let npc = giver(&mut s, CLASS_NORRATHS_KEEPERS_MERCHANT, 0, 71);
+        s.load_items(vec![WARE]).await;
+        s.cl(a).unwrap().pp.currentRadCrystals = 30;
+        s.handle_adventure_merchant_purchase(a, &buy(npc, WARE, 4))
+            .await;
+        assert_eq!({ s.cl(a).unwrap().pp.currentRadCrystals }, 30);
+        assert!(
+            s.cl(a).unwrap().items.inv.has_item(WARE, 0, 0xFF)
+                == crate::inventory_profile::INVALID_INDEX
+        );
+        s.cl(a).unwrap().pp.currentRadCrystals = 45;
+        s.handle_adventure_merchant_purchase(a, &buy(npc, WARE, 4))
+            .await;
+        assert_eq!({ s.cl(a).unwrap().pp.currentRadCrystals }, 5);
+    }
+
+    /// Selling an item the merchant takes pays the sell back price once, and only for what leaves.
+    #[tokio::test]
+    async fn selling_pays_the_sell_back_price_once() {
+        let (mut s, _rx, a, _) = world();
+        let npc = giver(&mut s, CLASS_ADVENTURE_MERCHANT, 0, 70);
+        let inst = ItemInstance::new(s.get_item(SOLD).unwrap(), 1, &mut s.items.serials);
+        s.cl(a).unwrap().items.inv.put_item(23, inst);
+        let sell = |slot: u32| -> Vec<u8> {
+            [1u32, u32::from(npc), slot, 1, 0]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect()
+        };
+        s.handle_adventure_merchant_sell(a, &sell(23)).await;
+        // (100 + 1) * 50 / 100 = 50
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, 50);
+        s.handle_adventure_merchant_sell(a, &sell(23)).await;
+        assert_eq!(
+            { s.cl(a).unwrap().pp.ldon_points_available },
+            50,
+            "nothing left to sell"
+        );
+        s.handle_adventure_merchant_sell(a, &sell(23)[..12]).await;
+    }
+
+    /// The leaderboard and stats requests are throttled and go to world.
+    #[tokio::test]
+    async fn the_leaderboard_request_is_throttled() {
+        let (mut s, mut rx, a, _) = world();
+        let req: Vec<u8> = [1u32, 2, 0].iter().flat_map(|v| v.to_le_bytes()).collect();
+        s.handle_adventure_leaderboard_request(a, &req);
+        s.handle_adventure_leaderboard_request(a, &req);
+        let got = sent(&mut rx);
+        assert_eq!(got.len(), 1);
+        assert_eq!(
+            (got[0].0, got[0].1[64]),
+            (OP_ADVENTURE_LEADERBOARD, 1 + 2 * 2 + 1)
+        );
+        // the reply goes to the client
+        let mut r = named("Alpha");
+        r.extend(vec![0u8; 7220]);
+        s.world_adventure(OP_ADVENTURE_LEADERBOARD, &r).await;
+        assert_eq!(count(&mut s, a, OP_AdventureLeaderboardReply), 1);
+        s.handle_adventure_stats_request(a).await;
+        s.handle_adventure_stats_request(a).await;
+        assert_eq!(count(&mut s, a, OP_AdventureStatsReply), 1);
+    }
+}

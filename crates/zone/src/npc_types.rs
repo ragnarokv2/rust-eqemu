@@ -75,6 +75,8 @@ pub struct NpcType {
     pub alt_currency_type: u32,
     /// npc_types.trap_template: the ldon_trap_entries id a chest rolls its trap from
     pub trap_template: u32,
+    /// npc_types.adventure_template_id: the adventure theme this NPC hands out
+    pub adventure_template: u32,
     pub loottable_id: u32,
     pub keeps_sold_items: bool,
     /// npc_types.skip_global_loot / raid_target / rare_spawn
@@ -112,6 +114,7 @@ impl NpcType {
             merchanttype: n.merchant_id,
             alt_currency_type: n.alt_currency_id,
             trap_template: n.trap_template,
+            adventure_template: n.adventure_template_id,
             loottable_id: n.loottable_id,
             keeps_sold_items: n.keeps_sold_items != 0,
             skip_global_loot: n.skip_global_loot != 0,

@@ -390,6 +390,7 @@ impl Server {
                 Box::pin(self.award_kill_exp(winner, &n)).await;
             }
             Box::pin(self.handle_task_kill(winner, n.npc_type.npc_id)).await;
+            self.adventure_npc_killed(n.npc_type.npc_id);
             if !merchant || self.rules.b("Merchant:AllowCorpse") {
                 let mut spawn = n.create_spawn_packet(&self.rules);
                 spawn.spawn.NPC = 2;

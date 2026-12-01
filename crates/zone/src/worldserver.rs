@@ -395,6 +395,19 @@ impl Server {
             0x0304 | 0x0305 | 0x0306 | 0x0308 | 0x0309 | 0x0312 | 0x0314 | 0x0319 => {
                 self.defer(Deferred::SharedTask(op, d.to_vec()));
             }
+            OP_ADVENTURE_REQUEST_ACCEPT
+            | OP_ADVENTURE_REQUEST_DENY
+            | OP_ADVENTURE_CREATE_DENY
+            | OP_ADVENTURE_DATA
+            | OP_ADVENTURE_DATA_CLEAR
+            | OP_ADVENTURE_CLICK_DOOR_REPLY
+            | OP_ADVENTURE_CLICK_DOOR_ERROR
+            | OP_ADVENTURE_LEAVE_REPLY
+            | OP_ADVENTURE_LEAVE_DENY
+            | OP_ADVENTURE_COUNT_UPDATE
+            | OP_ADVENTURE_ZONE_DATA
+            | OP_ADVENTURE_FINISH
+            | OP_ADVENTURE_LEADERBOARD => self.defer(Deferred::Adventure(op, d.to_vec())),
             _ => self.world_handle_client_message(op, d),
         }
     }
@@ -519,6 +532,7 @@ pub enum Deferred {
     WorldOp(u16, Vec<u8>),
     /// ServerOP_ParcelDelivery / ServerOP_ParcelPrune
     Parcel(u16, Vec<u8>),
+    Adventure(u16, Vec<u8>),
 }
 
 impl Server {
@@ -566,6 +580,7 @@ impl Server {
                 Deferred::Parcel(OP_PARCEL_DELIVERY, d) => self.world_parcel_delivery(&d).await,
                 Deferred::Parcel(OP_BAZAAR_PURCHASE, d) => self.world_bazaar_purchase(&d).await,
                 Deferred::Parcel(_, _) => self.world_parcel_prune().await,
+                Deferred::Adventure(op, d) => self.world_adventure(op, &d).await,
             }
         }
     }

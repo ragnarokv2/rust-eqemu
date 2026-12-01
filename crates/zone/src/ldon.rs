@@ -474,7 +474,6 @@ impl Server {
     }
 
     /// `Client::UpdateLDoNPoints`: false when the points are not there to take; sends the totals
-    #[allow(dead_code)] // used by the adventure finish and the CZ/WW update (next groups)
     pub(crate) fn update_ldon_points(&mut self, id: u16, theme_id: u32, points: i32) -> bool {
         let Some(c) = self.cl(id) else { return false };
         let available = c.pp.ldon_points_available;
@@ -559,7 +558,7 @@ impl Server {
     }
 
     /// `Client::SetLDoNPoints`
-    #[allow(dead_code)]
+    #[allow(dead_code)] // the quest API's SetLDoNPoints (not ported on this branch)
     pub(crate) fn set_ldon_points(&mut self, id: u16, theme_id: u32, points: u32) {
         let Some(c) = self.cl(id) else { return };
         let points = points as i32;
@@ -580,7 +579,6 @@ impl Server {
     }
 
     /// OP_AdventurePointsUpdate: AdventurePoints_Update_Struct (140 bytes)
-    #[allow(dead_code)]
     pub(crate) fn send_ldon_points(&mut self, id: u16) {
         let Some(c) = self.cl(id) else { return };
         let mut p = vec![0u8; 140];

@@ -175,6 +175,8 @@ pub struct Client {
     pub pet_blocked_buffs: std::collections::BTreeSet<u32>,
     /// Client::p_timers (the `timers` table)
     pub ptimers: crate::ptimer::PTimers,
+    /// the LDoN adventure state (adventure.rs)
+    pub adventure: crate::adventure::AdventureClient,
     /// `Hooks::class_mask` of the character (0: its one class)
     pub class_mask: u32,
     /// Client::lazy_load_bank_check_timer / m_lazy_load_bank / m_lazy_load_sent_bank_slots
@@ -347,6 +349,7 @@ impl Client {
             global_chat_limiter: Timer::new(rules.i("Chat:IntervalDurationMS") as u32),
             hpupdate_timer: Timer::new(2000),
             ptimers: Default::default(),
+            adventure: Default::default(),
             blocked_buffs: Default::default(),
             pet_blocked_buffs: Default::default(),
             pending_events: Vec::new(),

@@ -396,6 +396,13 @@ pub enum HostAction {
     SendSound {
         client: u32,
     },
+    /// `NPC:AddItem(item_id, charges, equip, aug1 ...)`: into its loot (and worn)
+    NpcAddItem {
+        npc: u32,
+        item_id: u32,
+        charges: u16,
+        equip: bool,
+    },
     /// `Mob:Signal(signal)` of a client (an NPC's is `SignalNpc`)
     SignalClient {
         client: u32,
@@ -627,6 +634,10 @@ pub enum MobOp {
     AssignWaypoints(i32),
     /// `eq.stop()`: `NPC::StopWandering`
     StopWandering,
+    /// `Mob:SetHeading(h)`
+    SetHeading(f32),
+    /// `Mob:SetFlyMode(mode)`
+    SetFlyMode(i8),
     /// `Mob:ProcessSpecialAbilities("id,value^...")`: the abilities are replaced
     ProcessSpecialAbilities(String),
     /// `Mob:SetTargetable(on)`
@@ -829,6 +840,8 @@ pub enum DataCall {
     /// `Client:HasItemOnCorpse(item_id)`: "1" when one of the character's corpses holds the item
     /// or has it in an augment slot
     ItemOnCorpse { char_id: u32, item_id: u32 },
+    /// `eq.get_characters_in_instance(id)`: the character ids, comma separated
+    InstanceCharacters { instance: u32 },
     /// `Client:KeyRingCheck(item_id)`: "1" when the character's key ring has it
     KeyRingCheck { char_id: u32, item_id: u32 },
     /// `Client:KeyRingAdd(item_id)`: "1" when it was added

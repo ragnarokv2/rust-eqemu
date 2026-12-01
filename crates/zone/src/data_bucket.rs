@@ -373,6 +373,10 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 Some((cell(r, 0)?, cell(r, 1).unwrap_or_default()))
             })))
         }
+        DataCall::InstanceCharacters { instance } => {
+            let ids = db.get_characters_in_instance(instance as u16).await;
+            Some(ids.iter().map(u32::to_string).collect::<Vec<_>>().join(","))
+        }
         DataCall::KeyRingCheck { char_id, item_id } => {
             let n = db
                 .raw(&format!(

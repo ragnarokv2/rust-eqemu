@@ -195,6 +195,18 @@ impl Server {
                         .queue_clients(Some(id), false, eq_rof2::ops::OP_Untargetable, &b);
                 }
             }
+            MobOp::SetHeading(h) => {
+                if let Some(m) = self.entity.mob_mut(id) {
+                    m.position[3] = h;
+                }
+            }
+            MobOp::SetFlyMode(mode) => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.flymode = mode;
+                    // AppearanceType::FlyMode
+                    self.send_appearance(id, 19, mode as u32, true);
+                }
+            }
             MobOp::StopWandering => {
                 // NPC::StopWandering: off the grid, standing
                 if let Some(n) = self.entity.npcs.get_mut(&id) {

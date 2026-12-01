@@ -606,6 +606,26 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         },
     );
     // Charmed(): charm pets are not ported, nothing is charmed
+    m.add_method("SetHeading", |_, e, h: f32| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetHeading(h),
+            });
+        }
+        Ok(())
+    });
+    m.add_method("SetFlyMode", |_, e, mode: i32| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetFlyMode(mode.clamp(0, 5) as i8),
+            });
+        }
+        Ok(())
+    });
+    // IsResumedFromZoneSuspend(): zone suspend is not ported
+    m.add_method("IsResumedFromZoneSuspend", |_, _, ()| Ok(false));
     m.add_method("IsCasting", |_, e, ()| {
         Ok(info(e).is_some_and(|i| i.casting))
     });

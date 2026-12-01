@@ -116,6 +116,10 @@ pub struct Client {
     pub pending_dz_invite: Option<crate::dz::PendingDzInvite>,
     pub guildrank: u8,
     pub guild_tribute_opt_in: bool,
+    /// `bandolier_throttle_timer`: one bandolier change per `Character:BandolierSwapDelay`
+    pub bandolier_throttle: Timer,
+    /// the poison a rogue put on the weapon (`AddProcToWeapon(.., POISON_PROC)`)
+    pub poison_proc: Option<crate::bandolier::PoisonProc>,
     pub guild_show: bool,
     pub lfg: bool,
     pub lfp: bool,
@@ -285,6 +289,8 @@ impl Client {
             pending_dz_invite: None,
             guildrank: 0,
             guild_tribute_opt_in: false,
+            bandolier_throttle: Timer::disabled(),
+            poison_proc: None,
             guild_show: true,
             lfg: false,
             lfp: false,

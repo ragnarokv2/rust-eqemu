@@ -312,8 +312,18 @@ pub trait SharedLayout {
         eq_db_repos::conn::connection_charset()
     }
     /// S4: the name of the named mutex that guards the file `name` ("items", "spells").
-    fn mutex_name(&self, _shared_dir: &str, name: &str) -> String {
-        format!("EQEmuMutex_{name}")
+    /// Windows: the kernel mutex's name. Elsewhere: the lock file, `{shared_dir}/{name}.lock`
+    /// (PathManager::GetSharedMemoryPath).
+    fn mutex_name(&self, shared_dir: &str, name: &str) -> String {
+        #[cfg(windows)]
+        {
+            let _ = shared_dir;
+            format!("EQEmuMutex_{name}")
+        }
+        #[cfg(not(windows))]
+        {
+            format!("{}/{name}.lock", shared_dir.trim_end_matches(['/', '\\']))
+        }
     }
 }
 
@@ -865,8 +875,10 @@ async fn load_spells<L: SharedLayout>(
 // ---------------------------------------------------------------- IPC mutex
 
 /// common/ipc_mutex.cpp on Windows: a named kernel mutex shared with zone/world.
+#[cfg(windows)]
 struct IpcMutex(windows_sys::Win32::Foundation::HANDLE);
 
+#[cfg(windows)]
 impl IpcMutex {
     fn lock(name: &str) -> Res<IpcMutex> {
         use windows_sys::Win32::System::Threading::{CreateMutexA, WaitForSingleObject, INFINITE};
@@ -883,6 +895,39 @@ impl IpcMutex {
     }
 }
 
+/// common/ipc_mutex.cpp elsewhere: `lockf(fd, F_LOCK, 0)` on a lock file.
+#[cfg(not(windows))]
+struct IpcMutex(std::fs::File);
+
+#[cfg(not(windows))]
+impl IpcMutex {
+    fn lock(name: &str) -> Res<IpcMutex> {
+        use std::os::fd::AsRawFd;
+        let f = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(name)
+            .map_err(|_| "Could not create mutex.")?;
+        // SAFETY: lockf on a descriptor we own; F_LOCK blocks until the lock is ours.
+        if unsafe { libc::lockf(f.as_raw_fd(), libc::F_LOCK, 0) } != 0 {
+            return Err("Could not lock mutex.".into());
+        }
+        Ok(IpcMutex(f))
+    }
+}
+
+#[cfg(not(windows))]
+impl Drop for IpcMutex {
+    fn drop(&mut self) {
+        use std::os::fd::AsRawFd;
+        // SAFETY: we hold the lock on this descriptor; closing it would release it anyway.
+        unsafe { libc::lockf(self.0.as_raw_fd(), libc::F_ULOCK, 0) };
+    }
+}
+
+#[cfg(windows)]
 impl Drop for IpcMutex {
     fn drop(&mut self) {
         // SAFETY: we own the handle and hold the mutex.
@@ -1089,6 +1134,9 @@ mod tests {
 
     #[test]
     fn upstream_mutex_name_ignores_the_directory() {
+        #[cfg(windows)]
         assert_eq!(Vanilla.mutex_name("shared/", "items"), "EQEmuMutex_items");
+        #[cfg(not(windows))]
+        assert_eq!(Vanilla.mutex_name("shared/", "items"), "shared/items.lock");
     }
 }

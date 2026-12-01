@@ -454,6 +454,7 @@ dependencies = [
  "eq-db-repos",
  "eq-log",
  "eq-servertalk",
+ "libc",
  "memmap2",
  "mysql_async",
  "serde_json",

@@ -12,3 +12,13 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # no EQEmu server here: the database and server tests skip themselves
       - run: cargo test --workspace
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      # the vendored LuaJIT (mlua) builds with cc and make, both on the runner
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      # no EQEmu server here: the database and server tests skip themselves
+      - run: cargo test --workspace

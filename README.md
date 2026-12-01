@@ -47,7 +47,7 @@ Saves go through a write-behind queue and the zone loop runs on its own thread.
 - **Bots and mercenaries:** not ported at all.
 - **Quests:** Lua only. Perl quests are not supported and are not planned.
 - **Other:** Discord webhooks, the world telnet console, other client versions (RoF2 only; the loginserver
-  still accepts Titanium and Larion logins), Linux and macOS (developed and tested on Windows x64).
+  still accepts Titanium and Larion logins), macOS. Linux is built and tested by CI (the `linux` job) and has a `Dockerfile`, but it is developed on Windows x64 and not yet run against a live client on Linux.
 - Not live-tested yet: mail, tradeskills, tasks, guilds, raids, pets, instances and expeditions, doors,
   player death and rez, NPC spellcasting and AI. They have fake-client tests and, where a C++ oracle
   exists, oracle tests.

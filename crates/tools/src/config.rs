@@ -2,6 +2,12 @@
 use serde_json::Value;
 use std::path::PathBuf;
 
+/// common/eqemu_config.cpp: `launcher.exe` defaults to `zone.exe` on Windows and `./zone` elsewhere
+#[cfg(windows)]
+pub const DEFAULT_ZONE_EXE: &str = "zone.exe";
+#[cfg(not(windows))]
+pub const DEFAULT_ZONE_EXE: &str = "./zone";
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub shared_key: String,
@@ -94,7 +100,7 @@ impl Config {
             content_db_name: s(&["content_database", "db"], ""),
             shared_mem_dir: s(&["directories", "shared_memory"], "shared/"),
             logs_dir: s(&["directories", "logs"], "logs/"),
-            zone_exe: s(&["launcher", "exe"], "zone.exe"),
+            zone_exe: s(&["launcher", "exe"], DEFAULT_ZONE_EXE),
             log_prefix: s(&["launcher", "logprefix"], "logs/zone-"),
             log_suffix: s(&["launcher", "logsuffix"], ".log"),
             restart_wait: ms(&["launcher", "timers", "restart"], "10000"),
@@ -119,7 +125,7 @@ mod tests {
         assert_eq!(c.world_ip, "127.0.0.1");
         assert_eq!(c.restart_wait, 500);
         assert_eq!(c.initial_boot_wait, 20000);
-        assert_eq!(c.zone_exe, "zone.exe");
+        assert_eq!(c.zone_exe, DEFAULT_ZONE_EXE);
         assert_eq!(c.shared_mem_dir, "shared/");
     }
 }

@@ -5,6 +5,7 @@ use eqemu_tools::config::Config;
 use eqemu_tools::servertalk::{self, Event};
 use eqemu_tools::strings::strn0cpy;
 use std::collections::BTreeMap;
+#[cfg(windows)]
 use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitCode, Stdio};
@@ -161,13 +162,20 @@ impl Ctx {
         }
     }
 
-    /// ProcLauncher::Terminate (Windows: TerminateProcess(h, 0), graceful is ignored).
+    /// ProcLauncher::Terminate (Windows: TerminateProcess(h, 0); elsewhere: kill(pid, SIGTERM)). Always graceful, as
+    /// every caller here passes `graceful = true`; `shutdown` kills what is left.
     fn terminate(&mut self, pid: u32) -> bool {
         match self.procs.get(&pid) {
+            #[cfg(windows)]
             // SAFETY: the handle belongs to a Child we still own.
             Some((child, _)) => unsafe {
                 windows_sys::Win32::System::Threading::TerminateProcess(child.as_raw_handle(), 0)
                     != 0
+            },
+            #[cfg(unix)]
+            // SAFETY: kill(2) with a pid of a child we have not yet reaped (it is removed from `procs` once waited).
+            Some((child, _)) => unsafe {
+                libc::kill(child.id() as libc::pid_t, libc::SIGTERM) == 0
             },
             None => false,
         }

@@ -895,6 +895,11 @@ impl Server {
         c.aa = aa_state;
         c.class_mask = hooks.class_mask(id, pp.class_ as u8);
         c.pp = pp;
+        // Deviation: the character's GM flag counts only with GM status on the account (upstream trusts the
+        // flag); the cleared flag is saved with the character
+        if c.admin < crate::chat::STATUS_QUEST_TROUPE {
+            c.pp.gm = 0;
+        }
         c.current_hp = i64::from(c.pp.cur_hp);
         c.epp = epp;
         c.combat.factions = factions;

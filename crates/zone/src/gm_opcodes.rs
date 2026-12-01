@@ -59,9 +59,11 @@ fn f32_at(d: &[u8], i: usize) -> f32 {
 
 impl Server {
     /// The GM check every handler makes: false (and the player told) for a player
+    /// Deviation: upstream trusts the character's GM flag alone; a flag without GM status (an old flag after
+    /// a demotion) is refused here too.
     fn gm_only(&mut self, id: u16) -> bool {
         let Some(c) = self.cl(id) else { return false };
-        if c.get_gm() {
+        if c.get_gm() && c.admin >= STATUS_QUEST_TROUPE {
             return true;
         }
         c.message(CHAT_RED, REFUSED);
@@ -377,7 +379,8 @@ impl Server {
         if let Some(t) = st
             && self.entity.corpses.contains_key(&t)
         {
-            self.summon_corpse(id, t, false).await;
+            // Corpse::Summon(this, false, true): the corpse must be within 100 units of the summoner
+            self.summon_corpse(id, t, true).await;
             return;
         }
         let Some(c) = self.entity.clients.get(&id) else {
@@ -1150,5 +1153,92 @@ mod tests {
         // a wrong size is ignored
         s.world_gm_goto(&[0; 5]);
         s.world_kill_player(&[0; 5]);
+    }
+
+    /// `/summon` of a player's own corpse needs it within 100 units (Corpse::Summon(c, false, true)): a
+    /// corpse across the zone stays where it is
+    #[tokio::test]
+    async fn summoning_a_corpse_needs_it_within_a_hundred_units() {
+        use crate::death::Corpse;
+        use crate::player_corpse::PlayerCorpseData;
+        let (mut s, _a, b) = setup();
+        let cid = 7;
+        s.cl(b).unwrap().character_id = cid;
+        s.cl(b).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+        let corpse = Corpse {
+            position: [500.0, 0.0, 0.0, 0.0],
+            spawn: crate::pod::zeroed(),
+            decay: crate::timer::Timer::new(600_000),
+            loot: crate::corpse::CorpseLoot::empty(20, 0),
+            player: Some(PlayerCorpseData::for_test(cid, b"Player")),
+        };
+        let id = s.add_player_corpse(corpse, None);
+        let name = crate::pod::cstr(&s.entity.corpses[&id].spawn.spawn.name);
+        let name = String::from_utf8_lossy(&name).into_owned();
+        // a player (no GM flag) asks for it from 500 units away: refused
+        s.handle_gm_summon(b, &name_packet(152, &name, "Player"))
+            .await;
+        assert_eq!(s.entity.corpses[&id].position[0], 500.0);
+        // and from 50 units it comes
+        s.entity.corpses.get_mut(&id).unwrap().position[0] = 50.0;
+        s.handle_gm_summon(b, &name_packet(152, &name, "Player"))
+            .await;
+        assert_eq!(s.entity.corpses[&id].position[0], 0.0);
+    }
+
+    /// the GM flag alone (an old flag, the account since demoted) is not enough: status 80 is needed too
+    #[tokio::test]
+    async fn the_gm_flag_without_gm_status_is_refused() {
+        let (mut s, a, _b) = setup();
+        let c = s.cl(a).unwrap();
+        c.pp.gm = 1;
+        c.admin = 70;
+        s.handle_gm_toggle(a, &[0u8; 68]);
+        let told = s
+            .cl(a)
+            .unwrap()
+            .outbox
+            .iter()
+            .any(|(_, d)| d.windows(REFUSED.len()).any(|w| w == REFUSED.as_bytes()));
+        assert!(told, "a flag without status is refused");
+        assert!(!s.cl(a).unwrap().tellsoff);
+        // status 80 with the flag works
+        s.cl(a).unwrap().admin = 80;
+        s.cl(a).unwrap().outbox.clear();
+        s.handle_gm_toggle(a, &[0u8; 68]);
+        assert!(s.cl(a).unwrap().tellsoff);
+    }
+
+    /// /kill of a player here sends OP_GMKill (their client kills itself, as upstream); of one not here
+    /// asks world with a ServerOP_KillPlayer carrying the GM's status; a player may not
+    #[tokio::test]
+    async fn gm_kill_reaches_the_victim_here_and_world_otherwise() {
+        let (mut s, a, b) = setup();
+        make_gm(&mut s, a);
+        // not a GM: nothing goes out
+        s.handle_gm_kill(b, &name_packet(129, "Gmguy", "Player"))
+            .await;
+        assert!(sent(&mut s, a, OP_GMKill).is_empty());
+        // a GM, the victim here
+        s.handle_gm_kill(a, &name_packet(129, "Player", "Gmguy"))
+            .await;
+        let got = sent(&mut s, b, OP_GMKill);
+        assert_eq!(got.len(), 1);
+        assert_eq!(&got[0][..6], b"Player");
+        assert!(
+            sent(&mut s, a, OP_GMKill).is_empty(),
+            "not back to the sender"
+        );
+        // a victim that is not here: world is asked
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.handle_gm_kill(a, &name_packet(129, "Faraway", "Gmguy"))
+            .await;
+        let frame = rx.try_recv().expect("a ServerOP_KillPlayer");
+        assert_eq!(u16::from_le_bytes([frame[9], frame[10]]), OP_KILL_PLAYER);
+        let body = &frame[11..];
+        assert_eq!(&body[..6], b"Gmguy\0");
+        assert_eq!(&body[64..71], b"Faraway");
+        assert_eq!(i16::from_le_bytes([body[128], body[129]]), 200);
     }
 }

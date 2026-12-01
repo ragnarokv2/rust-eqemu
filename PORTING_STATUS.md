@@ -2247,3 +2247,9 @@ Upstream: `client_packet.cpp` `Handle_OP_Petition*`, `zone/petitions.cpp`, `Enti
 **WP-F items and rewards** (`ops_items.rs`): `OP_ItemPreview` (the 898 byte hand made packet), `OP_VetClaimRequest` (+ `SendRewards`, `TryReward`, `LoadVeteranRewards` read on first use; a lore conflict still uses the reward up, as upstream; a ninth template row of a claim is dropped where the C++ writes past its array), `OP_KickPlayers` (expedition: leader removes all members; shared task: world), `OP_EvolveItem` UPDATE_ITEMS (toggle) and FINAL_RESULT (the item link at 100%). **Not ported: EvolveItem TRANSFER_XP and TRANSFER_WINDOW_DETAILS** (need the evolving items manager: `DetermineTransferResults`, the cereal reply), and `ProcessEvolvingItem`.
 
 **WP-G misc** (`ops_misc.rs`): `OP_PVPLeaderBoardRequest` / `DetailsRequest` (empty structs, 8024 and 168 bytes, as upstream with no statistics), `OP_DzChooseZoneReply`, `OP_Report` (once per zone-in; the texts are escaped before the repository as `AddReport` does), `OP_Bug` (`bug_reports` row, the staff notice at status 80; the Lua `RegisterBug` hook and the saylink are not ported), `OP_PDeletePetition` (over the `petitions` table; the queue update to the GMs belongs to the petition opcodes of `zone/gm-opcodes`).
+
+- Review hardening (deviations): the GM opcodes and the GM petition operations need the character's GM flag **and** account
+  status 80 (upstream trusts the flag alone); the flag is cleared at zone-in and by a world status update when the status is under
+  80. `OP_GMSummon` of a corpse needs it within 100 units (upstream `Corpse::Summon(c, false, true)`). `ServerOP_GMGoto` is the 130
+  byte C++ struct. A remote or local GM `/kill` of a player sends `OP_GMKill` and the victim's client kills itself, as upstream: a
+  modified client can ignore a GM kill.

@@ -61,7 +61,8 @@ pub struct Petition {
 impl Server {
     fn pet_gm(&mut self, id: u16) -> bool {
         let Some(c) = self.cl(id) else { return false };
-        if c.get_gm() {
+        // the GM flag and the account status, as for the GM opcodes
+        if c.get_gm() && c.admin >= STATUS_QUEST_TROUPE {
             return true;
         }
         c.message(CHAT_RED, REFUSED);

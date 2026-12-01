@@ -207,6 +207,22 @@ impl Server {
                     self.send_health_to_targeters(id, health);
                 }
             }
+            HostAction::GrantAa {
+                id,
+                aa_id,
+                points,
+                ignore_cost,
+            } => {
+                self.grant_aa(id as u16, aa_id, points, ignore_cost).await;
+            }
+            HostAction::GrantAllAa {
+                id,
+                unlock_level,
+                skip_grant_only,
+            } => {
+                self.grant_all_aa_points(id as u16, unlock_level, skip_grant_only)
+                    .await;
+            }
             HostAction::SetLevel { id, level } => {
                 let id = id as u16;
                 if let Some(n) = self.entity.npcs.get_mut(&id) {

@@ -553,6 +553,19 @@ impl Server {
     }
 
     /// QuestParserCollection::EventPlayer.
+    /// The quest events a client function queued (AA points and AA experience gained)
+    pub(crate) fn flush_client_events(&mut self, client: u16) {
+        let events = self
+            .entity
+            .clients
+            .get_mut(&client)
+            .map(|c| std::mem::take(&mut c.pending_events))
+            .unwrap_or_default();
+        for (event, data) in events {
+            self.quest_event_player(event, client, &data);
+        }
+    }
+
     pub fn quest_event_player(&mut self, event: Event, client: u16, data: &str) -> i32 {
         self.quest_event_player_with(event, client, data, None, None)
     }
@@ -714,6 +727,7 @@ impl Server {
             if c.pp.exp > before {
                 c.message_string(334, 138); // Chat::Experience, GAIN_XP
             }
+            self.flush_client_events(id);
             self.client_save_character_data(id).await;
         }
     }

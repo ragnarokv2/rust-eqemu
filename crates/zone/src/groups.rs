@@ -1106,6 +1106,7 @@ impl Server {
         }
 
         for cid in saved_ids {
+            self.flush_client_events(cid);
             self.client_save_character_data(cid).await;
         }
     }

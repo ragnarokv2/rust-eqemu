@@ -95,14 +95,14 @@ async fn seed(db: &Db, id: u32) {
             "INSERT INTO {abilities} (id,name,category,classes,races,deities,drakkin_heritage,status,type,charges,grant_only,first_rank_id,enabled) VALUES \
              (1001,'Test One',1,65535,65535,131071,127,0,1,0,0,5001,1),\
              (1002,'Test Two',1,65535,65535,131071,127,0,1,0,0,5101,1),\
-             (1003,'Test Three',1,2,65535,131071,127,0,1,0,0,5201,1),             (1010,'Test Hotkey',1,65535,65535,131071,127,0,1,0,0,6001,1),             (1011,'Test Charged',1,65535,65535,131071,127,0,1,2,0,6101,1),             (1012,'Test Toggle',1,65535,65535,131071,127,0,1,0,0,6201,1)"
+             (1003,'Test Three',1,2,65535,131071,127,0,1,0,0,5201,1),             (1010,'Test Hotkey',1,65535,65535,131071,127,0,1,0,0,6001,1),             (1011,'Test Charged',1,65535,65535,131071,127,0,1,2,0,6101,1),             (1012,'Test Toggle',1,65535,65535,131071,127,0,1,0,0,6201,1),             (1020,'Test Grant',1,65535,65535,131071,127,0,1,0,0,6301,1)"
         ),
         format!(
             "INSERT INTO {ranks} (id,upper_hotkey_sid,lower_hotkey_sid,title_sid,desc_sid,cost,level_req,spell,spell_type,recast_time,expansion,prev_id,next_id) VALUES \
              (5001,-1,-1,501,502,2,5,-1,0,0,0,-1,5002),\
              (5002,-1,-1,503,504,3,5,-1,0,0,0,5001,-1),\
              (5101,-1,-1,511,512,1,5,-1,0,0,0,-1,-1),\
-             (5201,-1,-1,521,522,1,5,-1,0,0,0,-1,-1),             (6001,-1,-1,601,602,0,5,7001,4,300,0,-1,-1),             (6101,-1,-1,611,612,0,5,7001,5,0,0,-1,-1),             (6201,-1,-1,621,622,0,5,7002,6,0,0,-1,6202),             (6202,-1,-1,623,624,0,5,7003,6,0,0,6201,-1)"
+             (5201,-1,-1,521,522,1,5,-1,0,0,0,-1,-1),             (6001,-1,-1,601,602,0,5,7001,4,300,0,-1,-1),             (6101,-1,-1,611,612,0,5,7001,5,0,0,-1,-1),             (6201,-1,-1,621,622,0,5,7002,6,0,0,-1,6202),             (6202,-1,-1,623,624,0,5,7003,6,0,0,6201,-1),             (6301,-1,-1,631,632,4,5,-1,0,0,0,-1,6302),             (6302,-1,-1,633,634,2,5,-1,0,0,0,6301,-1)"
         ),
         format!(
             "INSERT INTO {effects} (rank_id,slot,effect_id,base1,base2) VALUES (5001,1,1,10,0),(6202,1,1,3,0)"
@@ -151,7 +151,28 @@ fn aa_action(action: u32, ability: u32) -> Vec<u8> {
 
 async fn run(db: Db, id: u32, name: String, account: u32) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    // a player script that grants AAs on a say and reports the AA events
+    let quest_dir = std::env::temp_dir().join(format!("zz_rustaa_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&quest_dir);
+    std::fs::create_dir_all(quest_dir.join("qeynos2")).unwrap();
+    std::fs::create_dir_all(quest_dir.join("global")).unwrap();
+    std::fs::write(
+        quest_dir.join("qeynos2").join("player.lua"),
+        r#"
+function event_say(e)
+  if e.message == "grant" then e.self:GrantAlternateAdvancementAbility(1020, 2, true) end
+  if e.message == "grantall" then e.self:GrantAllAAPoints() end
+end
+function event_aa_buy(e)
+  e.self:Message(15, "aa_buy " .. e.aa_cost .. "," .. e.aa_id .. "," .. e.aa_previous_id .. "," .. e.aa_next_id)
+end
+"#,
+    )
+    .unwrap();
     let (mut zone, rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
+    zone.cfg.dir = std::path::PathBuf::from(std::env::var("EQEMU_SERVER_DIR").unwrap());
+    zone.cfg.map_dir = "maps".into();
+    zone.cfg.quest_dir = quest_dir.to_string_lossy().into_owned();
     assert!(zone.startup().await);
     zone.rules.set("Logging:PlayerEventsQSProcess", "false");
     let task = tokio::spawn(serve(zone, rx, ".".into(), 0));
@@ -217,7 +238,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     sorted.sort_unstable();
     assert_eq!(
         sorted,
-        vec![5001, 5002, 5101, 6001, 6101, 6201, 6202],
+        vec![5001, 5002, 5101, 6001, 6101, 6201, 6202, 6301],
         "AA table ranks {table:?}"
     );
     // RoF2 AATable_Struct: spent, assigned, 4 totals, then (id, total cost, charges) entries
@@ -341,7 +362,45 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     .await
     .expect("the toggle disabled it again");
 
-    // logout saves the unspent and spent points
+    // a script grants an ability (both ranks, for free): the rows, the events, the packets
+    let grant_q = format!(
+        "SELECT aa_value FROM {} WHERE id = {id} AND aa_id = 6301",
+        db.t("character_alternate_abilities")
+    );
+    client.got.clear();
+    client.say(8, b"", b"grant");
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while conn.query_first::<u32, _>(&grant_q).await.unwrap() != Some(2) {
+            client.pump(50).await;
+        }
+    })
+    .await
+    .expect("the grant bought both ranks");
+    client.pump(300).await;
+    let said: Vec<String> = client
+        .got
+        .iter()
+        .filter(|(op, _)| *op == ops::OP_SpecialMesg)
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .collect();
+    // EVENT_AA_BUY per rank: the (free) cost, the rank, the previous and the next rank
+    assert!(
+        said.iter().any(|m| m.contains("aa_buy 0,6301,-1,6302")),
+        "{said:?}"
+    );
+    assert!(
+        said.iter().any(|m| m.contains("aa_buy 0,6302,6301,-1")),
+        "{said:?}"
+    );
+    // GrantAllAAPoints: the client's AA window is cleared and sent again
+    client.got.clear();
+    client.say(8, b"", b"grantall");
+    client.wait_for(ops::OP_ClearAA).await;
+    client.pump(300).await;
+    assert!(client.got.iter().any(|(op, _)| *op == ops::OP_SendAATable));
+    assert!(client.got.iter().any(|(op, _)| *op == ops::OP_RespondAA));
+
+    // logout saves the unspent and spent points (the granted ranks add their total cost, 6)
     client.send(ops::OP_Logout, &[]);
     client.wait_for(ops::OP_CancelTrade).await;
     let saved = format!(
@@ -351,7 +410,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
             let row: Option<(u32, u32)> = conn.query_first(&saved).await.unwrap();
-            if row == Some((1, 6)) {
+            if row == Some((1, 12)) {
                 break;
             }
             client.pump(50).await;
@@ -372,4 +431,5 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     assert_eq!(left, vec![1004, 1007, 1008]);
     task.abort();
     let _ = task.await;
+    let _ = std::fs::remove_dir_all(&quest_dir);
 }

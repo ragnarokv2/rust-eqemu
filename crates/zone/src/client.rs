@@ -127,6 +127,8 @@ pub struct Client {
     pub global_channel_timer: Timer,
     pub global_chat_limiter: Timer,
     pub hpupdate_timer: Timer,
+    /// quest events a client function raised without the server at hand (`Server::flush_client_events`)
+    pub(crate) pending_events: Vec<(crate::quest::Event, String)>,
     /// Client::p_timers (the `timers` table)
     pub ptimers: crate::ptimer::PTimers,
     /// `Hooks::class_mask` of the character (0: its one class)
@@ -277,6 +279,7 @@ impl Client {
             global_chat_limiter: Timer::new(rules.i("Chat:IntervalDurationMS") as u32),
             hpupdate_timer: Timer::new(2000),
             ptimers: Default::default(),
+            pending_events: Vec::new(),
             class_mask: 0,
             mana_timer: Timer::new(2000),
             lazy_load_bank_check_timer: Timer::new(1000),

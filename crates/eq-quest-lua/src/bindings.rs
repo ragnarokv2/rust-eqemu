@@ -192,6 +192,32 @@ impl UserData for Ent {
                 .assign_task(e.r.id, npc_id.unwrap_or(0), task_id, enforce);
             Ok(())
         });
+        // the grants are applied after the script (the result is not known when the call returns)
+        m.add_method(
+            "GrantAlternateAdvancementAbility",
+            |_, e, (aa_id, points, ignore_cost): (i32, i32, Option<bool>)| {
+                e.client_only("GrantAlternateAdvancementAbility")?;
+                e.host.act(crate::host::HostAction::GrantAa {
+                    id: e.r.id,
+                    aa_id,
+                    points,
+                    ignore_cost: ignore_cost.unwrap_or(false),
+                });
+                Ok(true)
+            },
+        );
+        m.add_method(
+            "GrantAllAAPoints",
+            |_, e, (unlock_level, skip_grant_only): (Option<u8>, Option<bool>)| {
+                e.client_only("GrantAllAAPoints")?;
+                e.host.act(crate::host::HostAction::GrantAllAa {
+                    id: e.r.id,
+                    unlock_level: unlock_level.unwrap_or(0),
+                    skip_grant_only: skip_grant_only.unwrap_or(false),
+                });
+                Ok(())
+            },
+        );
         // luabind objects compare by the wrapped pointer
         m.add_meta_method(MetaMethod::Eq, |_, e, other: AnyUserData| {
             Ok(other

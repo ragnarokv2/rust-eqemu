@@ -561,6 +561,55 @@ function event_say(e) e.self:AddEXP(1) end"#,
 }
 
 #[test]
+fn aa_events_carry_their_numbers_and_the_grants_are_queued() {
+    let d = Dir::new();
+    d.put(
+        "testzone/player_v0.lua",
+        r#"function event_aa_buy(e)
+  e.self:Message(1, e.aa_cost .. "," .. e.aa_id .. "," .. e.aa_previous_id .. "," .. e.aa_next_id)
+end
+function event_aa_gain(e) e.self:Message(2, "gain " .. e.aa_gained) end
+function event_aa_loss(e) e.self:Message(3, "loss " .. e.aa_lost) end
+function event_aa_exp_gain(e) e.self:Message(4, "exp " .. e.aa_exp_gained) end
+function event_enter_zone(e)
+  e.self:GrantAlternateAdvancementAbility(1001, 3, true)
+  e.self:GrantAllAAPoints(60)
+end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_player(Event::AaBuy, CLIENT, "2 5002 5001 -1", 0);
+    q.event_player(Event::AaGain, CLIENT, "3", 0);
+    q.event_player(Event::AaLoss, CLIENT, "1", 0);
+    q.event_player(Event::AaExpGain, CLIENT, "70", 0);
+    assert_eq!(
+        h.calls(),
+        vec![
+            "message 3 1 2,5002,5001,-1",
+            "message 3 2 gain 3",
+            "message 3 3 loss 1",
+            "message 3 4 exp 70"
+        ]
+    );
+    q.event_player(Event::EnterZone, CLIENT, "", 0);
+    assert_eq!(
+        h.actions(),
+        vec![
+            HostAction::GrantAa {
+                id: CLIENT,
+                aa_id: 1001,
+                points: 3,
+                ignore_cost: true
+            },
+            HostAction::GrantAllAa {
+                id: CLIENT,
+                unlock_level: 60,
+                skip_grant_only: false
+            },
+        ]
+    );
+}
+
+#[test]
 fn player_script_is_looked_up_again_until_it_exists() {
     let d = Dir::new();
     let (q, h) = engine(&d);
@@ -682,6 +731,10 @@ fn event_ids_match_upstream_enum() {
         (63, "event_encounter_unload"),
         (78, "event_death_complete"),
         (103, "event_task_before_update"),
+        (104, "event_aa_buy"),
+        (105, "event_aa_gain"),
+        (106, "event_aa_exp_gain"),
+        (142, "event_aa_loss"),
     ];
     let ids: Vec<(i32, &str)> = Event::ALL.iter().map(|e| (e.id(), e.lua_name())).collect();
     assert_eq!(ids, want);

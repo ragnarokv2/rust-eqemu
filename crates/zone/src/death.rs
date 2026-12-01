@@ -415,6 +415,7 @@ impl Server {
                     &(new_level - old_level).to_string(),
                 );
             }
+            self.flush_client_events(id);
             self.client_save_character_data(id).await;
         }
     }
@@ -676,6 +677,12 @@ pub(crate) fn apply_exp(
     let aa = aa.min(u64::from(u32::MAX)) as u32;
     let before = c.pp.aapoints;
     c.pp.aapoints = c.pp.aapoints.saturating_add(aa / required);
+    // EVENT_AA_EXP_GAIN: the change of the AA experience (unsigned, like the C++)
+    if c.pp.expAA != aa % required {
+        let change = (aa % required).wrapping_sub(c.pp.expAA);
+        c.pending_events
+            .push((crate::quest::Event::AaExpGain, change.to_string()));
+    }
     c.pp.expAA = aa % required;
     let gained = c.pp.aapoints.saturating_sub(before);
     if aa >= required && gained > 0 {
@@ -689,6 +696,8 @@ pub(crate) fn apply_exp(
         } else {
             c.message_string_args(334, 8021, &[gained_text.as_bytes(), total_text.as_bytes()]);
         }
+        c.pending_events
+            .push((crate::quest::Event::AaGain, gained.to_string()));
     }
     finish_set_exp(c, data, rules, &m, xp);
     true
@@ -973,6 +982,19 @@ mod tests {
         let (points, xp) = (c.pp.aapoints, c.pp.expAA);
         assert_eq!((points, xp), (1, 5));
         assert!(c.outbox.iter().any(|(op, _)| *op == OP_AAExpUpdate));
+        // the quest events: one AA point, and the AA experience went from 95 to 5 (an unsigned change)
+        let events: Vec<_> = c
+            .pending_events
+            .iter()
+            .map(|(e, d)| (e.id(), d.clone()))
+            .collect();
+        assert_eq!(
+            events,
+            vec![
+                (106, 5u32.wrapping_sub(95).to_string()),
+                (105, "1".to_string())
+            ]
+        );
 
         c.level = 50;
         c.pp.level = 50;

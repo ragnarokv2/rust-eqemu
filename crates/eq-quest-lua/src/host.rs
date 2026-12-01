@@ -161,6 +161,19 @@ pub enum HostAction {
         id: u32,
         hp: i64,
     },
+    /// `Client:GrantAlternateAdvancementAbility(aa_id, points, ignore_cost)`
+    GrantAa {
+        id: u32,
+        aa_id: i32,
+        points: i32,
+        ignore_cost: bool,
+    },
+    /// `Client:GrantAllAAPoints(unlock_level, skip_grant_only)`
+    GrantAllAa {
+        id: u32,
+        unlock_level: u8,
+        skip_grant_only: bool,
+    },
     SetLevel {
         id: u32,
         level: u8,

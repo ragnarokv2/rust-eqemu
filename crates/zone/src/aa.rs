@@ -719,6 +719,111 @@ impl<'a> Env<'a> {
     }
 }
 
+impl Server {
+    /// Client::GrantAlternateAdvancementAbility: ranks 1..=`points` of an ability are bought in
+    /// order (the price unless `ignore_cost`), those the character cannot take are skipped
+    pub async fn grant_aa(&mut self, id: u16, aa_id: i32, points: i32, ignore_cost: bool) -> bool {
+        let Some((data, _, required)) = self.aa_parts(id) else {
+            return false;
+        };
+        let mut granted = false;
+        for i in 1..=points {
+            let Some((_, rank)) = data.ability_and_rank(aa_id, i) else {
+                continue;
+            };
+            if rank.ability.is_none() {
+                continue;
+            }
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                return granted;
+            };
+            let env = Env {
+                data: &data,
+                rules: AaRules::from_rules(&self.rules),
+                who: Subject::of(c),
+                required_exp: required,
+            };
+            if !env.can_purchase(&c.aa, c.pp.aapoints, rank, !ignore_cost, false) {
+                continue;
+            }
+            granted = true;
+            if c.finish_aa_purchase(&env, rank.id, ignore_cost, true) {
+                self.aa_bought_event(id, rank, ignore_cost);
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.calc_bonuses(&self.combat_data, &self.rules);
+                }
+                self.save_aa(id).await;
+            }
+        }
+        granted
+    }
+
+    /// EVENT_AA_BUY of FinishAlternateAdvancementPurchase: cost, rank id, previous and next rank
+    pub(crate) fn aa_bought_event(&mut self, id: u16, rank: &Rank, ignore_cost: bool) {
+        let cost = if ignore_cost { 0 } else { rank.cost };
+        self.quest_event_player(
+            crate::quest::Event::AaBuy,
+            id,
+            &format!("{cost} {} {} {}", rank.id, rank.prev_id, rank.next_id),
+        );
+    }
+
+    /// Client::GrantAllAAPoints: every rank the character may use, up to `unlock_level` (0: the
+    /// character's level), is given for free; the tables are sent again
+    pub async fn grant_all_aa_points(&mut self, id: u16, unlock_level: u8, skip_grant_only: bool) {
+        let Some((data, _, required)) = self.aa_parts(id) else {
+            return;
+        };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let level = if unlock_level != 0 {
+            i32::from(unlock_level)
+        } else {
+            i32::from(c.level)
+        };
+        let mut bought = vec![];
+        for ability in data.abilities.values() {
+            if ability.charges > 0 || (ability.grant_only && skip_grant_only) {
+                continue;
+            }
+            let mut rank = data.rank(ability.first_rank_id);
+            let mut seen = HashSet::new();
+            while let Some(r) = rank {
+                let env = Env {
+                    data: &data,
+                    rules: AaRules::from_rules(&self.rules),
+                    who: Subject::of(c),
+                    required_exp: required,
+                };
+                if !seen.insert(r.id) || !env.can_use(Some(r)) {
+                    break;
+                }
+                if r.level_req <= level && !env.has_purchased(&c.aa, r) {
+                    c.finish_aa_purchase(&env, r.id, true, false);
+                    bought.push((r.id, r.prev_id, r.next_id));
+                }
+                rank = data.next_of(r);
+            }
+        }
+        c.calc_bonuses(&self.combat_data, &self.rules);
+        for (rank, prev, next) in bought {
+            self.quest_event_player(
+                crate::quest::Event::AaBuy,
+                id,
+                &format!("0 {rank} {prev} {next}"),
+            );
+        }
+        self.save_aa(id).await;
+        let Some(c) = self.cl(id) else { return };
+        c.queue(OP_ClearLeadershipAbilities, vec![]);
+        c.queue(OP_ClearAA, vec![]);
+        self.send_aa_table(id);
+        self.send_aa_points(id);
+        self.send_aa_stats(id);
+    }
+}
+
 /// the spell effects the AA activation reads
 const SE_HASTENED_AA_SKILL: i32 = 264;
 const SE_BUY_AA_RANK: i32 = 472;
@@ -1374,6 +1479,10 @@ impl Server {
             return;
         }
         if c.finish_aa_purchase(&env, rank_id, false, true) {
+            self.aa_bought_event(id, rank, false);
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                return;
+            };
             // CalcBonuses: the new rank's bonuses reach the vitals
             c.calc_bonuses(&self.combat_data, &self.rules);
             self.save_aa(id).await;

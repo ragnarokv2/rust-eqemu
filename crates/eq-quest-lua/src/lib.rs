@@ -70,10 +70,14 @@ pub enum Event {
     ProximitySay = 32,
     DeathComplete = 78,
     TaskBeforeUpdate = 103,
+    AaBuy = 104,
+    AaGain = 105,
+    AaExpGain = 106,
+    AaLoss = 142,
 }
 
 impl Event {
-    pub const ALL: [Event; 33] = [
+    pub const ALL: [Event; 37] = [
         Event::Say,
         Event::Trade,
         Event::Death,
@@ -107,6 +111,10 @@ impl Event {
         Event::EncounterUnload,
         Event::DeathComplete,
         Event::TaskBeforeUpdate,
+        Event::AaBuy,
+        Event::AaGain,
+        Event::AaExpGain,
+        Event::AaLoss,
     ];
 
     pub fn id(self) -> i32 {
@@ -152,6 +160,10 @@ impl Event {
             Event::ProximitySay => "event_proximity_say",
             Event::DeathComplete => "event_death_complete",
             Event::TaskBeforeUpdate => "event_task_before_update",
+            Event::AaBuy => "event_aa_buy",
+            Event::AaGain => "event_aa_gain",
+            Event::AaExpGain => "event_aa_exp_gain",
+            Event::AaLoss => "event_aa_loss",
         }
     }
 
@@ -1017,6 +1029,22 @@ impl Inner {
                 t.set("activity_id", aid)?;
                 t.set("task_id", tid)?;
             }
+            Event::AaBuy => {
+                let mut parts = data.split_whitespace();
+                let mut next = || {
+                    parts
+                        .next()
+                        .and_then(|s| s.parse::<i64>().ok())
+                        .unwrap_or(0)
+                };
+                t.set("aa_cost", next())?;
+                t.set("aa_id", next())?;
+                t.set("aa_previous_id", next())?;
+                t.set("aa_next_id", next())?;
+            }
+            Event::AaGain => t.set("aa_gained", data.trim().parse::<i64>().unwrap_or(0))?,
+            Event::AaLoss => t.set("aa_lost", data.trim().parse::<i64>().unwrap_or(0))?,
+            Event::AaExpGain => t.set("aa_exp_gained", data.trim().parse::<i64>().unwrap_or(0))?,
             _ => {}
         }
         Ok(())

@@ -617,6 +617,9 @@ impl Server {
             return;
         };
         let amount = to_int(&sep.a(1));
+        // Mob::Damage adds the attacker to the NPC's hate list with the damage (the corpse and the
+        // loot go to whoever has the most damage on it)
+        self.spell_hate(id, t.id(), 0, amount);
         self.apply_spell_damage(id, t.id(), amount, SPELL_UNKNOWN, false)
             .await;
     }

@@ -537,6 +537,8 @@ impl Server {
                 skill: SKILL_DRAGON_PUNCH,
                 ..Default::default()
             };
+            // Mob::Damage credits the attacker on the hate list: the corpse is made
+            self.spell_hate(id, n, 0, hit.damage_done);
             self.apply_melee_damage(id, n, &hit).await;
             killed += 1;
         }
@@ -2062,6 +2064,35 @@ mod tests {
             "the pet of a player lives"
         );
         let _ = m;
+    }
+
+    /// #damage and #killallnpcs credit the GM like any attacker: the NPC leaves a corpse with its loot.
+    #[tokio::test]
+    async fn gm_damage_kills_leave_a_corpse_with_loot() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        let (mut s, a, _b) = gm();
+        for line in ["#damage 99999", "#killallnpcs victim"] {
+            let t = std::sync::Arc::new(NpcType {
+                name: "a_victim".into(),
+                level: 5,
+                max_hp: 30,
+                current_hp: 30,
+                npc_id: 9,
+                ..Default::default()
+            });
+            let mut n = Npc::new(t, 0, [1.0, 0.0, 0.0, 0.0], None);
+            n.loot_items.push(crate::loot::LootItem::new(1001));
+            let id = s.add_npc(n);
+            target(&mut s, a, id);
+            run(&mut s, a, line).await;
+            assert!(!s.entity.npcs.contains_key(&id), "{line}: it died");
+            let corpse = s.entity.corpses.get(&id);
+            assert!(
+                corpse.is_some_and(|c| c.loot.items.len() == 1),
+                "{line}: corpse with its item"
+            );
+        }
     }
 
     #[tokio::test]

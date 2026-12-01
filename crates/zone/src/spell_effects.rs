@@ -346,7 +346,7 @@ impl Server {
         }
     }
 
-    fn spell_hate(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
+    pub(crate) fn spell_hate(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
         // a client in the zone, or a client's pet (its kills are credited to the owner)
         let credited = self
             .entity

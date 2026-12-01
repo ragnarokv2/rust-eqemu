@@ -3,17 +3,27 @@
 //!
 //! Under #set: gm_speed, flymode, aa_points, skill_all, skill_all_max, mana, endurance, language,
 //! last_name, anon. Top level: givemoney, takeplatinum, removeitem, countitem, emptyinventory, save,
-//! nukebuffs, npcsay, npcshout, npcemote, stun, attack, killallnpcs, loc.
+//! nukebuffs, npcsay, npcshout, npcemote, stun, attack, killallnpcs, loc. Under #show: aa_points,
+//! distance, hatelist, inventory, buffs, skills. Under #find: skill, language, spell, body_type.
+//! Also scribespell, unscribespell, unmemspells, hp, mystats, myskills, movechar.
 
 use eq_rof2::ops::*;
 
 use crate::Server;
-use crate::gm_names::{FLYMODE_NAMES, LANGUAGE_NAMES, SKILL_NAMES};
+use crate::gm_names::{BODY_TYPE_NAMES, FLYMODE_NAMES, LANGUAGE_NAMES, SKILL_NAMES};
 use crate::gmcmd::{Sep, commify, to_bool, to_int};
 use crate::gmcmd_cmds::Tgt;
 
 /// EQ::skills::HIGHEST_SKILL
 const HIGHEST_SKILL: usize = 77;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Find {
+    Skill,
+    Language,
+    Spell,
+    BodyType,
+}
+
 /// SPELL_UNKNOWN
 const SPELL_UNKNOWN_U16: u16 = 0xFFFF;
 /// MAX_SPECIALIZED_SKILL
@@ -37,6 +47,13 @@ impl Server {
             "command_attack" => self.cmd_attack(id, sep),
             "command_killallnpcs" => self.cmd_killallnpcs(id, sep).await,
             "command_loc" => self.cmd_loc(id),
+            "command_scribespell" => self.cmd_scribespell(id, sep).await,
+            "command_unscribespell" => self.cmd_unscribespell(id, sep).await,
+            "command_unmemspells" => self.cmd_unmemspells(id).await,
+            "command_hp" => self.cmd_hp(id),
+            "command_mystats" => self.show_stats(id, false),
+            "command_myskills" => self.show_skills_of(id, id),
+            "command_movechar" => self.cmd_movechar(id, sep).await,
             _ => return false,
         }
         true
@@ -268,7 +285,7 @@ impl Server {
                 n.loot_items
                     .iter()
                     .filter(|i| i.item_id == item_id)
-                    .map(|i| u32::from(i.charges.max(1) as u16))
+                    .map(|i| u32::from(i.charges.max(1)))
                     .sum()
             }),
         };
@@ -578,9 +595,657 @@ impl Server {
             "SetLanguage" => self.set_language(id, sep).await,
             "SetLastName" => self.set_last_name(id, sep).await,
             "SetAnon" => self.set_anon(id, sep).await,
+            "ShowAAPoints" => self.show_aa_points(id),
+            "ShowDistance" => self.show_distance(id),
+            "ShowHateList" => self.show_hate_list(id),
+            "ShowInventory" => self.show_inventory(id, sep),
+            "ShowBuffs" => self.show_buffs(id),
+            "ShowSkills" => self.show_skills(id),
+            "FindSkill" => self.find_by_name(id, sep, Find::Skill),
+            "FindLanguage" => self.find_by_name(id, sep, Find::Language),
+            "FindBodyType" => self.find_by_name(id, sep, Find::BodyType),
+            "FindSpell" => self.find_by_name(id, sep, Find::Spell),
             _ => return false,
         }
         true
+    }
+
+    /// Client::SendPopupToClient(title, text): OP_OnLevelMessage with the Yes and No buttons named
+    /// and no timeout. A title or text that does not fit is dropped, as upstream does.
+    fn send_popup(&mut self, id: u16, title: &str, text: &str) {
+        if title.len() > 127 || text.len() > 4095 {
+            return;
+        }
+        let mut p: eq_rof2::structs::emu::OnLevelMessage_Struct = eq_rof2::pod::zeroed();
+        crate::pod::strcpy(&mut p.Title, title.as_bytes());
+        crate::pod::strcpy(&mut p.Text, text.as_bytes());
+        p.Duration = 0xFFFF_FFFF;
+        crate::pod::strcpy(&mut p.ButtonName0, b"Yes");
+        crate::pod::strcpy(&mut p.ButtonName1, b"No");
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.queue(OP_OnLevelMessage, eq_rof2::pod::bytes(&p).to_vec());
+        }
+    }
+
+    /// DialogueWindow::Table / TableRow / TableCell
+    fn table(rows: &[Vec<String>]) -> String {
+        if rows.is_empty() {
+            return String::new();
+        }
+        let body: String = rows
+            .iter()
+            .map(|r| {
+                let cells: String = r
+                    .iter()
+                    .map(|c| {
+                        if c.is_empty() {
+                            "<td></td>".to_string()
+                        } else {
+                            format!("<td>{c}</td>")
+                        }
+                    })
+                    .collect();
+                format!("<tr>{cells}</tr>")
+            })
+            .collect();
+        format!("<table>{body}</table>")
+    }
+
+    fn show_aa_points(&mut self, id: u16) {
+        let t = self.client_target(id);
+        let Some(c) = self.entity.clients.get(&t) else {
+            return;
+        };
+        let (points, spent) = (
+            i64::from({ c.pp.aapoints }),
+            i64::from({ c.pp.aapoints_spent }),
+        );
+        let total = points + spent;
+        if total == 0 {
+            let d = self.target_desc(id, Tgt::Client(t), true);
+            self.gm_msg(
+                id,
+                &format!("{d} {} no AA Points.", if t == id { "have" } else { "has" }),
+            );
+            return;
+        }
+        let d = if t == id {
+            "Yourself".to_string()
+        } else {
+            self.target_desc(id, Tgt::Client(t), false)
+        };
+        self.gm_msg(
+            id,
+            &format!(
+                "AA Points for {d} | Current: {} Spent: {} Total: {}",
+                commify(points),
+                commify(spent),
+                commify(total)
+            ),
+        );
+    }
+
+    fn show_distance(&mut self, id: u16) {
+        let Some(t) = self.gm_target(id).filter(|t| *t != Tgt::Client(id)) else {
+            self.gm_msg(id, "You must have a target to use this command.");
+            return;
+        };
+        let (a, b) = (self.gm_position(Tgt::Client(id)), self.gm_position(t));
+        let dist = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+        let d = self.target_desc(id, t, false);
+        self.gm_msg(id, &format!("{d} is {dist:.2} units from you."));
+    }
+
+    fn show_hate_list(&mut self, id: u16) {
+        let Some(Tgt::Npc(n)) = self.gm_target(id) else {
+            self.gm_msg(id, "You must target an NPC to use this command.");
+            return;
+        };
+        let entries: Vec<(u16, i64, i64)> = self
+            .entity
+            .npcs
+            .get(&n)
+            .map(|n| n.combat.hate.entries().collect())
+            .unwrap_or_default();
+        let d = self.target_desc(id, Tgt::Npc(n), false);
+        if entries.is_empty() {
+            self.gm_msg(id, &format!("{d} has nothing on its hatelist."));
+            return;
+        }
+        self.gm_msg(id, &format!("Displaying hate list for {d}."));
+        for (i, (e, damage, hate)) in entries.into_iter().enumerate() {
+            let name = if let Some(c) = self.entity.clients.get(&e) {
+                Some(String::from_utf8_lossy(&c.name).into_owned())
+            } else {
+                self.entity
+                    .npcs
+                    .get(&e)
+                    .map(|n| String::from_utf8_lossy(&n.name).into_owned())
+            };
+            let line = match name {
+                Some(name) => format!(
+                    "Hate Entity {} | Name: {name} ({e}) Damage: {damage} Hate: {hate}",
+                    i + 1
+                ),
+                None => format!("Hate Entity {} | Damage: {damage} Hate: {hate}", i + 1),
+            };
+            self.gm_msg(id, &line);
+        }
+    }
+
+    fn show_inventory_usage(&mut self, id: u16) {
+        for (k, v) in [
+            ("equip", "Equipment"),
+            ("gen", "General"),
+            ("cursor", "Cursor"),
+            ("poss", "Equipment, General, and Cursor"),
+            ("limbo", "Limbo"),
+            ("curlim", "Cursor and Limbo"),
+            ("trib", "Tribute"),
+            ("bank", "Bank"),
+            ("shbank", "Shared Bank"),
+            ("allbank", "Bank and Shared Bank"),
+            ("trade", "Trade"),
+            ("world", "World"),
+            ("all", "all"),
+        ] {
+            self.gm_msg(
+                id,
+                &format!("Usage: #show inventory {k} - Shows items in {v} slots"),
+            );
+        }
+    }
+
+    /// #show inventory (peekinv): the items, their bag contents and augments of the scope. Not
+    /// ported: the limbo, tribute and world scopes.
+    fn show_inventory(&mut self, id: u16, sep: &Sep) {
+        use crate::inventory_profile::{invbag, invslot};
+        if sep.argnum < 2 {
+            self.show_inventory_usage(id);
+            return;
+        }
+        // (begin, end, has bags)
+        type Range = (i16, i16, bool);
+        let equip: Range = (invslot::EQUIPMENT_BEGIN, invslot::EQUIPMENT_END, false);
+        let gen_: Range = (invslot::GENERAL_BEGIN, invslot::GENERAL_END, true);
+        let cursor: Range = (invslot::slotCursor, invslot::slotCursor, true);
+        let bank: Range = (invslot::BANK_BEGIN, invslot::BANK_END, true);
+        let shbank: Range = (invslot::SHARED_BANK_BEGIN, invslot::SHARED_BANK_END, true);
+        let trade: Range = (invslot::TRADE_BEGIN, invslot::TRADE_END, true);
+        let scopes: Vec<Range> = match sep.a(2).to_lowercase().as_str() {
+            "all" => vec![equip, gen_, cursor, bank, shbank, trade],
+            "allbank" => vec![bank, shbank],
+            "bank" => vec![bank],
+            "cursor" => vec![cursor],
+            "equip" => vec![equip],
+            "gen" => vec![gen_],
+            "poss" => vec![equip, gen_, cursor],
+            "shbank" => vec![shbank],
+            "trade" => vec![trade],
+            "limbo" | "curlimbo" | "trib" | "world" => {
+                self.gm_msg(id, "That inventory scope is not ported.");
+                return;
+            }
+            _ => {
+                self.show_inventory_usage(id);
+                return;
+            }
+        };
+        let t = self.client_target(id);
+        let d = self.target_desc(id, Tgt::Client(t), false);
+        self.gm_msg(id, &format!("Displaying inventory of {d}."));
+        let mut lines = vec![];
+        let stack = |i: &crate::item_instance::ItemInstance| {
+            if i.is_stackable() && i.charges > 0 {
+                format!(" (Stack of {})", i.charges)
+            } else {
+                String::new()
+            }
+        };
+        if let Some(c) = self.entity.clients.get(&t) {
+            for (begin, end, bags) in scopes {
+                for main in begin..=end {
+                    let Some(inst) = c.items.inv.get(main) else {
+                        continue;
+                    };
+                    lines.push(format!(
+                        "Slot {main} | {} ({}/{}){}",
+                        crate::inventory::item_link(Some(&inst.item)),
+                        inst.id(),
+                        inst.serial_number,
+                        stack(inst)
+                    ));
+                    for a in 0..6u8 {
+                        if let Some(aug) = inst.augment(a).filter(|_| inst.is_class_common()) {
+                            lines.push(format!(
+                                "Slot {main} (Augment Slot {a}) | {} ({}){}",
+                                crate::inventory::item_link(Some(&aug.item)),
+                                aug.id(),
+                                stack(aug)
+                            ));
+                        }
+                    }
+                    if !bags || !inst.is_class_bag() {
+                        continue;
+                    }
+                    for sub_i in invbag::SLOT_BEGIN..=invbag::SLOT_END {
+                        let Some(sub) = inst.contents.get(&(sub_i as u8)) else {
+                            continue;
+                        };
+                        let slot = crate::inventory_profile::InventoryProfile::calc_slot_id2(
+                            main,
+                            sub_i as u8,
+                        );
+                        lines.push(format!(
+                            "Slot {slot} Bag Slot {main}/{sub_i} | {} ({}/{}){}",
+                            crate::inventory::item_link(Some(&sub.item)),
+                            sub.id(),
+                            sub.serial_number,
+                            stack(sub)
+                        ));
+                        for a in 0..6u8 {
+                            if let Some(aug) = sub.augment(a).filter(|_| sub.is_class_common()) {
+                                lines.push(format!(
+                                    "Slot {slot} Bag Slot {sub_i} (Augment Slot {a}) | {} ({}){}",
+                                    crate::inventory::item_link(Some(&aug.item)),
+                                    aug.id(),
+                                    stack(sub)
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if lines.is_empty() {
+            let you = self.target_desc(id, Tgt::Client(t), true);
+            self.gm_msg(
+                id,
+                &format!(
+                    "{you} {} no items in that scope.",
+                    if t == id { "have" } else { "has" }
+                ),
+            );
+        }
+        for l in lines {
+            self.gm_msg(id, &l);
+        }
+    }
+
+    /// Mob::ShowBuffs: a popup table of the target's buffs
+    fn show_buffs(&mut self, id: u16) {
+        let t = self.any_target(id);
+        let mut rows = vec![
+            ["Slot", "Spell", "Spell ID", "Duration", "Hits"]
+                .map(String::from)
+                .to_vec(),
+        ];
+        if let Some(m) = self.entity.mob_ref(t.id()) {
+            for (i, b) in m.buffs.slots.iter().enumerate() {
+                let Some(b) = b else { continue };
+                let Some(sp) = self.spells.get(b.row.spell_id) else {
+                    continue;
+                };
+                // DF_Permanent (50) and DF_Aura (51)
+                let permanent = matches!(sp.formula.buff_duration_formula, 50 | 51);
+                let time = crate::strings::seconds_to_time(i64::from(b.row.ticsremaining) * 6);
+                rows.push(vec![
+                    i.to_string(),
+                    sp.name.clone(),
+                    b.row.spell_id.to_string(),
+                    if permanent { "Permanent".into() } else { time },
+                    b.row.numhits.to_string(),
+                ]);
+            }
+        }
+        let d = if t == Tgt::Client(id) {
+            "Yourself".to_string()
+        } else {
+            self.target_desc(id, t, false)
+        };
+        let table = Self::table(&rows);
+        self.send_popup(id, &format!("Buffs on {d}"), &table);
+    }
+
+    /// #show skills: a popup table of the skills the target can have
+    fn show_skills(&mut self, id: u16) {
+        let t = self.client_target(id);
+        self.show_skills_of(id, t);
+    }
+
+    fn show_skills_of(&mut self, id: u16, t: u16) {
+        let mut rows = vec![
+            ["ID", "Name", "Current", "Max", "Raw"]
+                .map(String::from)
+                .to_vec(),
+        ];
+        for (skill, name) in SKILL_NAMES {
+            let (can, max) = self.skill_caps_of(t, usize::from(*skill));
+            if can && max != 0 {
+                let have = self
+                    .entity
+                    .clients
+                    .get(&t)
+                    .map_or(0, |c| c.pp.skills[usize::from(*skill)]);
+                rows.push(vec![
+                    skill.to_string(),
+                    (*name).into(),
+                    have.to_string(),
+                    max.to_string(),
+                    have.to_string(),
+                ]);
+            }
+        }
+        let d = if t == id {
+            "Yourself".to_string()
+        } else {
+            self.target_desc(id, Tgt::Client(t), false)
+        };
+        let table = Self::table(&rows);
+        self.send_popup(id, &format!("Skills for {d}"), &table);
+    }
+
+    /// #find skill / language / spell / body_type: by id or by part of the name
+    fn find_by_name(&mut self, id: u16, sep: &Sep, kind: Find) {
+        let (one, many) = match kind {
+            Find::Skill => ("Skill", "Skills"),
+            Find::Language => ("Language", "Languages"),
+            Find::Spell => ("Spell", "Spells"),
+            Find::BodyType => ("Body Type", "Body Types"),
+        };
+        let all: Vec<(u32, String)> = match kind {
+            Find::Skill => SKILL_NAMES
+                .iter()
+                .map(|(i, n)| (u32::from(*i), (*n).to_string()))
+                .collect(),
+            Find::Language => LANGUAGE_NAMES
+                .iter()
+                .enumerate()
+                .map(|(i, n)| (i as u32, (*n).to_string()))
+                .collect(),
+            Find::BodyType => BODY_TYPE_NAMES
+                .iter()
+                .map(|(i, n)| (*i, (*n).to_string()))
+                .collect(),
+            Find::Spell => (0..self.spells.records)
+                .filter_map(|i| {
+                    let e = self.spells.get(i as u16)?;
+                    (i >= 2).then(|| (i, e.name.clone()))
+                })
+                .collect(),
+        };
+        if sep.is_number(2) {
+            let want = to_int(&sep.a(2));
+            match all.iter().find(|(i, _)| i64::from(*i) == want) {
+                Some((i, n)) => self.gm_msg(id, &format!("{one} {i} | {n}")),
+                None if kind == Find::BodyType => {
+                    self.gm_msg(id, &format!("Body Type {want} does not exist."));
+                }
+                None => self.gm_msg(id, &format!("{one} ID {want} was not found.")),
+            }
+            return;
+        }
+        let needle = sep.plus(2).to_lowercase();
+        let mut found = 0;
+        for (i, n) in &all {
+            if !n.to_lowercase().contains(&needle) {
+                continue;
+            }
+            self.gm_msg(id, &format!("{one} {i} | {n}"));
+            found += 1;
+            if found == 50 && matches!(kind, Find::Skill | Find::Spell) {
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "50 {many} {} matching '{}', max reached.",
+                        if kind == Find::Skill {
+                            "were found"
+                        } else {
+                            "found"
+                        },
+                        sep.plus(2)
+                    ),
+                );
+                return;
+            }
+        }
+        self.gm_msg(
+            id,
+            &format!(
+                "{found} {}{} found matching '{}'.",
+                one,
+                if found != 1 { "s" } else { "" },
+                sep.plus(2)
+            ),
+        );
+    }
+
+    async fn cmd_scribespell(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg(id, "Usage: #scribespell [Spell ID]");
+            return;
+        }
+        let t = self.gm_client_target(id);
+        let spell = to_int(&sep.a(1)).max(0) as u32;
+        let Some(sp) = u16::try_from(spell)
+            .ok()
+            .and_then(|s| self.spells.get(s).cloned())
+        else {
+            self.gm_msg(
+                id,
+                &format!("Spell ID {spell} is an unknown spell and cannot be scribed."),
+            );
+            return;
+        };
+        let (name, f) = (sp.name.clone(), &sp.formula);
+        let t_name = self
+            .entity
+            .clients
+            .get(&t)
+            .map(|c| String::from_utf8_lossy(&c.name).into_owned())
+            .unwrap_or_default();
+        let class = self.entity.clients.get(&t).map_or(1, |c| c.class_);
+        if let Some(c) = self.entity.clients.get_mut(&t) {
+            c.message(
+                crate::worldserver::chat::WHITE,
+                &format!("Scribing {name} ({spell}) to spellbook."),
+            );
+        }
+        if t != id {
+            self.gm_msg(id, &format!("Scribing {name} ({spell}) for {t_name}."));
+        }
+        let usable = f.classes[0] != 0
+            && f.skill != 52
+            && f.classes[usize::from(class).saturating_sub(1).min(15)] > 0
+            && !self.rules.f().is_discipline(sp.id, f);
+        if !usable {
+            self.gm_msg(id, "Your target cannot scribe this spell.");
+            return;
+        }
+        let (free, has) = self
+            .entity
+            .clients
+            .get(&t)
+            .map(|c| {
+                let book = c.pp.spell_book;
+                (
+                    book.iter().position(|&b| b == u32::MAX),
+                    book.contains(&spell),
+                )
+            })
+            .unwrap_or((None, false));
+        match free {
+            Some(slot) if !has => self.client_scribe_spell(t, sp.id, slot).await,
+            _ => {
+                if let Some(c) = self.entity.clients.get_mut(&t) {
+                    c.message(
+                        crate::worldserver::chat::WHITE,
+                        &format!("Unable to scribe {name} ({spell}) to your spellbook."),
+                    );
+                }
+                if t != id {
+                    self.gm_msg(
+                        id,
+                        &format!("Unable to scribe {name} ({spell}) for {t_name}."),
+                    );
+                }
+            }
+        }
+    }
+
+    async fn cmd_unscribespell(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg(
+                id,
+                "Usage: #unscribespell [Spell ID] - Unscribe a spell from your or your target's spell book by Spell ID",
+            );
+            return;
+        }
+        let t = self.gm_client_target(id);
+        let spell = to_int(&sep.a(1)).clamp(0, 65535) as u16;
+        let Some(name) = self.spells.get(spell).map(|s| s.name.clone()) else {
+            self.gm_msg(id, &format!("Spell ID {spell} could not be found."));
+            return;
+        };
+        let slot = self.entity.clients.get(&t).and_then(|c| {
+            let book = c.pp.spell_book;
+            book.iter().position(|&b| b == u32::from(spell))
+        });
+        match slot {
+            Some(slot) => {
+                self.client_unscribe_spell(t, slot);
+                self.save_spells(t).await;
+                let d = if t == id {
+                    "yourself".to_string()
+                } else {
+                    self.target_desc(id, Tgt::Client(t), false)
+                };
+                self.gm_msg(id, &format!("Unscribing {name} ({spell}) from {d}."));
+            }
+            None => {
+                let d = self.target_desc(id, Tgt::Client(t), true);
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "{d} {} not have {name} ({spell}) scribed.",
+                        if t == id { "do" } else { "does" }
+                    ),
+                );
+            }
+        }
+    }
+
+    async fn cmd_unmemspells(&mut self, id: u16) {
+        let t = self.gm_client_target(id);
+        let gems: Vec<usize> = self
+            .entity
+            .clients
+            .get(&t)
+            .map(|c| {
+                let gems = c.pp.mem_spells;
+                gems.iter()
+                    .enumerate()
+                    .filter(|(_, s)| **s != u32::MAX)
+                    .map(|(i, _)| i)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if gems.is_empty() {
+            let d = self.target_desc(id, Tgt::Client(t), true);
+            self.gm_msg(
+                id,
+                &format!(
+                    "{d} {} no spells to unmemorize.",
+                    if t == id { "have" } else { "has" }
+                ),
+            );
+            return;
+        }
+        let n = gems.len();
+        for gem in gems {
+            self.client_unmem_spell(t, gem).await;
+        }
+        if t != id {
+            let d = self.target_desc(id, Tgt::Client(t), false);
+            self.gm_msg(id, &format!("{d} has had {n} spells unmemorized."));
+        }
+    }
+
+    /// #hp: the client's health, mana and endurance are sent again
+    fn cmd_hp(&mut self, id: u16) {
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            let health = c.send_hp_update(true);
+            c.check_mana_end_update();
+            self.send_health_to_targeters(id, health);
+        }
+    }
+
+    /// #movechar [id|name] [zone id|short name]: the saved zone of a character, position cleared
+    async fn cmd_movechar(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 {
+            self.gm_msg(
+                id,
+                "Usage: #movechar [Character ID|Character Name] [Zone ID|Zone Short Name]",
+            );
+            return;
+        }
+        let ct = self.db.t("character_data");
+        let by = if sep.is_number(1) {
+            format!("`id` = {}", to_int(&sep.a(1)))
+        } else {
+            format!("`name` = '{}'", eq_db_repos::escape(&sep.a(1)))
+        };
+        let found = self
+            .db
+            .raw_ok(&format!(
+                "SELECT `id`, `name` FROM `{ct}` WHERE {by} LIMIT 1"
+            ))
+            .await
+            .and_then(|rows| rows.into_iter().next());
+        let Some(row) = found else {
+            let who = sep.a(1);
+            self.gm_msg(id, &format!("Character {who} could not be found."));
+            return;
+        };
+        let text = |v: &Option<Vec<u8>>| {
+            String::from_utf8_lossy(v.as_deref().unwrap_or_default()).into_owned()
+        };
+        let (cid, cname) = (to_int(&text(&row[0])), text(&row[1]));
+        let zone_id = if sep.is_number(2) {
+            to_int(&sep.a(2)) as u32
+        } else {
+            self.store.zone_id(&sep.a(2).to_lowercase())
+        };
+        let short = self.store.zone_name(zone_id).map(str::to_string);
+        let Some(short) = short.filter(|_| zone_id != 0) else {
+            if sep.is_number(2) {
+                self.gm_msg(id, &format!("Zone ID {zone_id} could not be found."));
+            } else {
+                self.gm_msg(id, "Invalid zone.");
+            }
+            return;
+        };
+        let long = self
+            .store
+            .zone_long_name(zone_id)
+            .unwrap_or_default()
+            .to_string();
+        let ok = self
+            .db
+            .raw_ok(&format!(
+                "UPDATE `{ct}` SET `zone_id` = {zone_id}, `x` = -1, `y` = -1, `z` = -1 WHERE `id` = {cid}"
+            ))
+            .await
+            .is_some();
+        let r = if ok { "Succeeded" } else { "Failed" };
+        self.gm_msg(
+            id,
+            &format!("Character Move {r} | Character: {cname} ({cid})"),
+        );
+        self.gm_msg(
+            id,
+            &format!("Character Move {r} | Zone: {long} ({short}) ID: {zone_id}"),
+        );
     }
 
     /// The caller's client target, else the caller (the `GetTarget()->IsClient()` of the C++).
@@ -1366,5 +2031,267 @@ mod tests {
             "Location for Yourself | XYZ: 1.50, 2.50, 3.50 Heading: 64.00"
         );
         assert_eq!(out[1], "Map not loaded for this zone.");
+    }
+
+    #[tokio::test]
+    async fn show_aa_points_distance_and_hatelist() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        let (mut s, a, b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#show aa_points").await,
+            ["You have no AA Points."]
+        );
+        {
+            let c = s.entity.clients.get_mut(&a).unwrap();
+            c.pp.aapoints = 1200;
+            c.pp.aapoints_spent = 34;
+        }
+        assert_eq!(
+            run(&mut s, a, "#show aa_points").await,
+            ["AA Points for Yourself | Current: 1,200 Spent: 34 Total: 1,234"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#show distance").await,
+            ["You must have a target to use this command."]
+        );
+        s.entity.clients.get_mut(&b).unwrap().position = [3.0, 4.0, 0.0, 0.0];
+        target(&mut s, a, b);
+        assert_eq!(
+            run(&mut s, a, "#show distance").await,
+            ["Other (2) is 5.00 units from you."]
+        );
+        let t = std::sync::Arc::new(NpcType {
+            name: "a_rat".into(),
+            level: 1,
+            ..Default::default()
+        });
+        let n = s.add_npc(Npc::new(t, 0, [0.0; 4], None));
+        target(&mut s, a, n);
+        assert_eq!(
+            run(&mut s, a, "#show hatelist").await,
+            [format!("a rat ({n}) has nothing on its hatelist.")]
+        );
+        s.entity
+            .npcs
+            .get_mut(&n)
+            .unwrap()
+            .combat
+            .hate
+            .add(b, 50, 20);
+        let out = run(&mut s, a, "#show hatelist").await;
+        assert_eq!(out[0], format!("Displaying hate list for a rat ({n})."));
+        assert_eq!(
+            out[1],
+            format!("Hate Entity 1 | Name: Other ({b}) Damage: 20 Hate: 50")
+        );
+    }
+
+    #[tokio::test]
+    async fn show_inventory_lists_slots_bags_and_augments() {
+        let (mut s, a, _) = gm();
+        assert_eq!(
+            run(&mut s, a, "#show inventory").await.len(),
+            13,
+            "the usage lines"
+        );
+        assert_eq!(
+            run(&mut s, a, "#show inventory limbo").await,
+            ["That inventory scope is not ported."]
+        );
+        put_item(&mut s, a, 23, 700, 3, true);
+        put_item(&mut s, a, 4, 701, 1, false);
+        let out = run(&mut s, a, "#show inventory gen").await;
+        assert_eq!(out[0], "Displaying inventory of yourself.");
+        assert!(out[1].starts_with("Slot 23 | "), "{out:?}");
+        assert!(
+            out[1].ends_with("(700/") || out[1].contains("(700/"),
+            "{out:?}"
+        );
+        assert!(out[1].ends_with("(Stack of 3)"), "{out:?}");
+        assert_eq!(out.len(), 2, "the equipment item is out of scope");
+        let out = run(&mut s, a, "#show inventory equip").await;
+        assert!(out[1].starts_with("Slot 4 | "), "{out:?}");
+        let out = run(&mut s, a, "#show inventory cursor").await;
+        assert_eq!(
+            out,
+            [
+                "Displaying inventory of yourself.",
+                "You have no items in that scope."
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn show_buffs_and_skills_open_popups_and_find_lists_names() {
+        let (mut s, a, _) = gm();
+        s.combat_data.caps.insert((1, 65, 33), 200);
+        s.combat_data.caps.insert((1, 30, 33), 120);
+        s.entity.clients.get_mut(&a).unwrap().pp.skills[33] = 77;
+        s.command_dispatch(a, b"#show skills", false).await;
+        let popups: Vec<Vec<u8>> = s.entity.clients[&a]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_OnLevelMessage)
+            .map(|(_, d)| d.clone())
+            .collect();
+        assert_eq!(popups.len(), 1);
+        let text = String::from_utf8_lossy(&popups[0]).into_owned();
+        assert!(text.contains("Skills for Yourself"), "{text}");
+        assert!(
+            text.contains("<td>33</td><td>Mend</td><td>77</td><td>120</td><td>77</td>"),
+            "{text}"
+        );
+        s.entity.clients.get_mut(&a).unwrap().outbox.clear();
+        s.command_dispatch(a, b"#show buffs", false).await;
+        let any = s.entity.clients[&a]
+            .outbox
+            .iter()
+            .any(|(op, _)| *op == OP_OnLevelMessage);
+        assert!(any, "an empty buff table is still shown");
+        // #find
+        assert_eq!(run(&mut s, a, "#find skill 33").await, ["Skill 33 | Mend"]);
+        assert_eq!(
+            run(&mut s, a, "#find skill 99").await,
+            ["Skill ID 99 was not found."]
+        );
+        let out = run(&mut s, a, "#find skill pierc").await;
+        assert_eq!(out.last().unwrap(), "2 Skills found matching 'pierc'.");
+        assert_eq!(
+            run(&mut s, a, "#find language 3").await,
+            ["Language 3 | Elvish"]
+        );
+        let out = run(&mut s, a, "#find language tongue").await;
+        assert_eq!(
+            out,
+            [
+                "Language 0 | Common Tongue",
+                "Language 16 | Combine Tongue",
+                "2 Languages found matching 'tongue'."
+            ]
+        );
+        let out = run(&mut s, a, "#find body_type undead").await;
+        assert_eq!(
+            out,
+            [
+                "Body Type 3 | Undead",
+                "Body Type 8 | Summoned Undead",
+                "2 Body Types found matching 'undead'."
+            ]
+        );
+        assert_eq!(
+            run(&mut s, a, "#find body_type 99").await,
+            ["Body Type 99 does not exist."]
+        );
+        let mut sp = crate::spell_data::SpellData::from_row(
+            eq_db_repos::tables::spells_new::SpellsNew {
+                name: "Minor Healing".into(),
+                ..Default::default()
+            },
+            200,
+        );
+        sp.formula.effect_id = [254; 12];
+        s.spells.insert_for_test(sp);
+        s.spells.records = 201;
+        assert_eq!(
+            run(&mut s, a, "#find spell 200").await,
+            ["Spell 200 | Minor Healing"]
+        );
+        let out = run(&mut s, a, "#find spell healing").await;
+        assert_eq!(
+            out,
+            [
+                "Spell 200 | Minor Healing",
+                "1 Spell found matching 'healing'."
+            ]
+        );
+        assert_eq!(
+            run(&mut s, a, "#find spell 5").await,
+            ["Spell ID 5 was not found."]
+        );
+    }
+
+    #[tokio::test]
+    async fn spell_book_commands_hp_mystats_and_movechar() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, a, _) = gm();
+        let mut sp = crate::spell_data::SpellData::from_row(
+            SpellsNew {
+                name: "Test Bolt".into(),
+                ..Default::default()
+            },
+            10,
+        );
+        sp.formula.classes[0] = 5;
+        sp.formula.effect_id = [254; 12];
+        s.spells.insert_for_test(sp);
+        s.spells.records = 11;
+        {
+            let c = s.entity.clients.get_mut(&a).unwrap();
+            c.pp.spell_book = [u32::MAX; crate::zonedb::SPELLBOOK_SIZE];
+            c.pp.mem_spells = [u32::MAX; 12];
+        }
+        assert_eq!(
+            run(&mut s, a, "#scribespell").await,
+            ["Usage: #scribespell [Spell ID]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#scribespell 999").await,
+            ["Spell ID 999 is an unknown spell and cannot be scribed."]
+        );
+        let out = run(&mut s, a, "#scribespell 10").await;
+        assert_eq!(out, ["Scribing Test Bolt (10) to spellbook."]);
+        assert_eq!({ s.entity.clients[&a].pp.spell_book[0] }, 10);
+        // already in the book
+        let out = run(&mut s, a, "#scribespell 10").await;
+        assert_eq!(
+            out,
+            [
+                "Scribing Test Bolt (10) to spellbook.",
+                "Unable to scribe Test Bolt (10) to your spellbook."
+            ]
+        );
+        s.entity.clients.get_mut(&a).unwrap().pp.mem_spells[2] = 10;
+        assert_eq!(run(&mut s, a, "#unmemspells").await, Vec::<String>::new());
+        assert_eq!({ s.entity.clients[&a].pp.mem_spells[2] }, u32::MAX);
+        assert_eq!(
+            run(&mut s, a, "#unmemspells").await,
+            ["You have no spells to unmemorize."]
+        );
+        let out = run(&mut s, a, "#unscribespell 10").await;
+        assert_eq!(out, ["Unscribing Test Bolt (10) from yourself."]);
+        assert_eq!({ s.entity.clients[&a].pp.spell_book[0] }, u32::MAX);
+        assert_eq!(
+            run(&mut s, a, "#unscribespell 10").await,
+            ["You do not have Test Bolt (10) scribed."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#unscribespell 999").await,
+            ["Spell ID 999 could not be found."]
+        );
+        // #hp sends the health again
+        s.entity.clients.get_mut(&a).unwrap().outbox.clear();
+        s.command_dispatch(a, b"#hp", false).await;
+        assert!(!s.entity.clients[&a].outbox.is_empty());
+        s.entity.clients.get_mut(&a).unwrap().outbox.clear();
+        // #mystats and #myskills
+        let out = run(&mut s, a, "#mystats").await;
+        assert!(!out.is_empty(), "the stats lines");
+        s.command_dispatch(a, b"#myskills", false).await;
+        assert!(
+            s.entity.clients[&a]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == OP_OnLevelMessage)
+        );
+        // #movechar: no such character in the (unreachable) database
+        assert_eq!(
+            run(&mut s, a, "#movechar Nobody qeynos2").await,
+            ["Character Nobody could not be found."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#movechar").await,
+            ["Usage: #movechar [Character ID|Character Name] [Zone ID|Zone Short Name]"]
+        );
     }
 }

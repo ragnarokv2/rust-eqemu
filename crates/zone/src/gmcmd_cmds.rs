@@ -4,7 +4,7 @@
 //! mana_full, endurance_full, skill, exp, aa_exp (aa only), time, weather; under #find: item,
 //! npctype, zone; under #show: stats, npc_stats, who.
 //!
-//! #instance and #dz are in gmcmd_dz.rs.
+//! #instance and #dz are in gmcmd_dz.rs, more commands in gmcmd_more.rs.
 //!
 //! Not ported (the command answers that it is not ported yet): every other command, set/show/find
 //! sub command, #goto and #summon of a player in another zone (they go through the world server),
@@ -1531,7 +1531,7 @@ impl Server {
     // ---- #show --------------------------------------------------------------------------
 
     /// #show stats / npc_stats: a short form of Mob::ShowStats
-    fn show_stats(&mut self, id: u16, npc_only: bool) {
+    pub(crate) fn show_stats(&mut self, id: u16, npc_only: bool) {
         let t = self.gm_target(id);
         let t = match (t, npc_only) {
             (Some(Tgt::Npc(n)), _) => Tgt::Npc(n),
@@ -1710,7 +1710,7 @@ const SKILL_TIGER_CLAW: i32 = 52;
 
 impl Server {
     /// The client the command works on: the GM's player target, else the caller.
-    fn gm_client_target(&self, id: u16) -> u16 {
+    pub(crate) fn gm_client_target(&self, id: u16) -> u16 {
         match self.gm_target(id) {
             Some(Tgt::Client(t)) if self.entity.clients.get(&id).is_some_and(|c| c.get_gm()) => t,
             _ => id,

@@ -1494,6 +1494,12 @@ upstream), `command_realdispatch` (refusal text for a status below the command o
 `#summon` (target, player in this zone), `#kill`, `#damage`, `#depop`, `#depopzone`, `#repop`, `#summonitem` and `#giveitem` (item ids and
 item links), `#npctypespawn`, `#spawn`, `#reload rules|quests` (also `#rq`), `#help`; `#set` level, gm, invulnerable, hide_me, hp, hp_full,
 mana_full, endurance_full, skill, exp, aa_exp (aa), time, weather; `#find` item, npctype, zone; `#show` stats, npc_stats, who.
+More commands (`crates/zone/src/gmcmd_more.rs`, each with the upstream usage and answers): under `#set` gm_speed, flymode, aa_points, skill_all, skill_all_max, mana, endurance, language,
+last_name and anon (the character-id form); under `#show` aa_points, distance, hatelist, inventory (the equip, gen, cursor, poss, bank, shbank, allbank, trade and all scopes; limbo,
+tribute and world are not ported), buffs and skills (popup windows through `OP_OnLevelMessage`); under `#find` skill, language, spell and body_type; and `#givemoney`, `#takeplatinum`,
+`#removeitem`, `#countitem`, `#emptyinventory`, `#save` (a client), `#nukebuffs`, `#npcsay`, `#npcshout`, `#npcemote`, `#stun`, `#attack`, `#killallnpcs`, `#loc` (the location and the best Z;
+no LoS benchmark or water region line), `#scribespell`, `#unscribespell`, `#unmemspells`, `#hp`, `#mystats`, `#myskills` and `#movechar`. `#set gm_speed` and `flymode` write the account
+row, `#set last_name` and `anon` the character row. Differences: `#killallnpcs` spares only the caller's own pets (no `IsAttackAllowed`), `#save` has no player corpse form.
 Not ported (the command says so): every other command and sub command, `#goto`/`#summon` of a player in another zone and
 `#show zone_status` (they go through the world server), `#worldshutdown` (the Rust world has no shutdown order), `#reload` of anything but
 rules and quests (the C++ asks the world server, here this zone reloads at once), `#set time` goes to this zone only (the C++ sets the world

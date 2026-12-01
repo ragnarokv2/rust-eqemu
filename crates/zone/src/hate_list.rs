@@ -29,6 +29,11 @@ impl HateList {
         self.0.iter().find(|e| e.id == id).map(|e| e.seq)
     }
 
+    /// (entity id, damage, hate) in list order
+    pub fn entries(&self) -> impl Iterator<Item = (u16, i64, i64)> + '_ {
+        self.0.iter().map(|e| (e.id, e.damage, e.hate))
+    }
+
     pub fn contains(&self, id: u16) -> bool {
         self.0.iter().any(|e| e.id == id)
     }

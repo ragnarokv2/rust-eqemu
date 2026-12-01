@@ -1499,7 +1499,7 @@ last_name and anon (the character-id form); under `#show` aa_points, distance, h
 tribute and world are not ported), buffs and skills (popup windows through `OP_OnLevelMessage`); under `#find` skill, language, spell and body_type; and `#givemoney`, `#takeplatinum`,
 `#removeitem`, `#countitem`, `#emptyinventory`, `#save` (a client), `#nukebuffs`, `#npcsay`, `#npcshout`, `#npcemote`, `#stun`, `#attack`, `#killallnpcs`, `#loc` (the location and the best Z;
 no LoS benchmark or water region line), `#scribespell`, `#unscribespell`, `#unmemspells`, `#hp`, `#mystats`, `#myskills` and `#movechar`. `#set gm_speed` and `flymode` write the account
-row, `#set last_name` and `anon` the character row. Differences: `#killallnpcs` spares only the caller's own pets (no `IsAttackAllowed`), `#save` has no player corpse form.
+row, `#set last_name` and `anon` the character row. Differences: `#killallnpcs` uses the port's `attack_allowed` (no PvP, so players' pets are spared) and the melee damage path with the Dragon Punch skill; `#movechar` refuses a character that is in this zone (upstream writes the row, and the next save overwrites it); `#givemoney` and `#takeplatinum` take each argument as a u32 like `ToUnsignedInt`; `#save` has no player corpse form.
 Not ported (the command says so): every other command and sub command, `#goto`/`#summon` of a player in another zone and
 `#show zone_status` (they go through the world server), `#worldshutdown` (the Rust world has no shutdown order), `#reload` of anything but
 rules and quests (the C++ asks the world server, here this zone reloads at once), `#set time` goes to this zone only (the C++ sets the world

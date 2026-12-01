@@ -24,8 +24,8 @@ enum Find {
     BodyType,
 }
 
-/// SPELL_UNKNOWN
-const SPELL_UNKNOWN_U16: u16 = 0xFFFF;
+/// EQ::skills::SkillDragonPunch
+const SKILL_DRAGON_PUNCH: usize = 21;
 /// MAX_SPECIALIZED_SKILL
 const MAX_SPECIALIZED_SKILL: u32 = 50;
 
@@ -132,9 +132,10 @@ impl Server {
             return;
         }
         let t = self.client_target(id);
+        // Strings::ToUnsignedInt: a u32 per argument
         let amount = |i: usize| {
             if sep.is_number(i) {
-                to_int(&sep.a(i)).max(0) as u64
+                to_int(&sep.a(i)).clamp(0, i64::from(u32::MAX)) as u64
             } else {
                 0
             }
@@ -167,7 +168,7 @@ impl Server {
             return;
         }
         let t = self.client_target(id);
-        let plat = to_int(&sep.a(1)).max(0) as u64;
+        let plat = to_int(&sep.a(1)).clamp(0, i64::from(u32::MAX)) as u64;
         if plat == 0 {
             self.gm_msg_red(id, usage);
             return;
@@ -516,16 +517,21 @@ impl Server {
                     || String::from_utf8_lossy(&n.name)
                         .to_lowercase()
                         .contains(&search))
-                    // IsAttackAllowed(caster): not the caller's own pets
-                    && n.pet.as_ref().is_none_or(|p| p.owner != id)
+                    // IsAttackAllowed(caster): not another player's pet (nor the caller's own)
+                    && self.attack_allowed(id, n.id)
             })
             .map(|n| n.id)
             .collect();
         let mut killed = 0;
         for n in targets {
             let hp = self.entity.npcs.get(&n).map_or(0, |n| n.current_hp);
-            self.apply_spell_damage(id, n, hp + 1000, SPELL_UNKNOWN_U16, true)
-                .await;
+            // Damage(caster, GetHP() + 1000, SPELL_UNKNOWN, SkillDragonPunch)
+            let hit = eq_formulas::combat::DamageHitInfo {
+                damage_done: hp + 1000,
+                skill: SKILL_DRAGON_PUNCH,
+                ..Default::default()
+            };
+            self.apply_melee_damage(id, n, &hit).await;
             killed += 1;
         }
         let matched = if search.is_empty() {
@@ -1211,6 +1217,20 @@ impl Server {
             String::from_utf8_lossy(v.as_deref().unwrap_or_default()).into_owned()
         };
         let (cid, cname) = (to_int(&text(&row[0])), text(&row[1]));
+        // an online character would overwrite the move at its next save (upstream writes anyway):
+        // for one in this zone, say so
+        if self
+            .entity
+            .clients
+            .values()
+            .any(|c| i64::from(c.character_id) == cid)
+        {
+            self.gm_msg(
+                id,
+                &format!("{cname} ({cid}) is in this zone: use #zone, #goto or #summon instead."),
+            );
+            return;
+        }
         let zone_id = if sep.is_number(2) {
             to_int(&sep.a(2)) as u32
         } else {
@@ -1221,7 +1241,7 @@ impl Server {
             if sep.is_number(2) {
                 self.gm_msg(id, &format!("Zone ID {zone_id} could not be found."));
             } else {
-                self.gm_msg(id, "Invalid zone.");
+                self.gm_msg_red(id, "Invalid zone.");
             }
             return;
         };
@@ -1884,6 +1904,11 @@ mod tests {
             (1, 2, 0, 5)
         );
         target(&mut s, a, b);
+        // a number past u32 does not overflow
+        assert_eq!(
+            run(&mut s, a, "#takeplatinum 99999999999999999999").await[0],
+            "Unable to subtract 4,294,967,295 platinum from Other (2)."
+        );
         let out = run(&mut s, a, "#givemoney 1200").await;
         assert_eq!(out, ["Added 1,200 platinum to Other (2)."]);
         // the carried platinum is 1 + 2/10 = 1: two cannot be taken from the caller
@@ -2007,8 +2032,23 @@ mod tests {
         // killallnpcs with a search string, then without any NPC left
         let out = run(&mut s, a, "#killallnpcs zzz").await;
         assert_eq!(out, ["There were no NPCs to kill that matched 'zzz'."]);
+        // another player's pet is not attackable: it is spared
+        let pet = std::sync::Arc::new(NpcType {
+            name: "a_guard_pet".into(),
+            level: 1,
+            max_hp: 10,
+            current_hp: 10,
+            ..Default::default()
+        });
+        let mut p = Npc::new(pet, 0, [2.0, 0.0, 0.0, 0.0], None);
+        p.pet = Some(crate::pets::PetState::new(b, b"Other".to_vec(), 0, 0, 0));
+        let pet_id = s.add_npc(p);
         let out = run(&mut s, a, "#killallnpcs guard").await;
         assert_eq!(out, ["Killed 2 NPCs that matched 'guard'."]);
+        assert!(
+            s.entity.npcs.contains_key(&pet_id),
+            "the pet of a player lives"
+        );
         let _ = m;
     }
 

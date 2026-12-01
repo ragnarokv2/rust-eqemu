@@ -590,6 +590,9 @@ impl Server {
 
     /// The sub commands of #set / #show / #find in this file. False = not one of them.
     pub(crate) async fn run_sub_more(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
+        if self.run_find_table(id, func, sep) {
+            return true;
+        }
         match func {
             "SetGMSpeed" => self.set_gm_speed(id, sep).await,
             "SetFlymode" => self.set_flymode(id, sep).await,

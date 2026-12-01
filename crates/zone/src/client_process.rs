@@ -69,6 +69,7 @@ impl Server {
         let db = self.db.clone();
         if let Some(c) = self.cl(id) {
             c.buffs.save(&db, cid).await;
+            c.ptimers.store(&db, cid, unix_now() as u32).await;
         }
         // the pet rows (character_pet_info, _buffs, _inventory)
         self.save_pet_info(id).await;

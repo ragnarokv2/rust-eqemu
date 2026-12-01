@@ -357,3 +357,36 @@ fn saved_rows_and_loaded_slots() {
     // the first rank id of the ability is stored
     assert_eq!(saved, vec![row(100, 2)]);
 }
+
+#[tokio::test]
+async fn the_running_aa_timers_go_to_the_client_and_a_reset_ends_them() {
+    use crate::ptimer::AA_START;
+    let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    let now = crate::unix_now() as u32;
+    c.ptimers.start(AA_START + 7, 600, now - 10);
+    c.ptimers.start(55, 600, now); // not an AA timer
+    let id = s.entity.add_client(c);
+    s.send_aa_timers(id);
+    let out: Vec<_> = s.entity.clients[&id]
+        .outbox
+        .iter()
+        .filter(|(op, _)| *op == eq_rof2::ops::OP_AAAction)
+        .map(|(_, d)| d.clone())
+        .collect();
+    assert_eq!(out.len(), 1);
+    let w = |d: &[u8], i: usize| u32::from_le_bytes(d[i * 4..i * 4 + 4].try_into().unwrap());
+    // begin, ability (the shared timer number), end
+    assert_eq!((w(&out[0], 0), w(&out[0], 1)), (now - 10, 7));
+    s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+    s.reset_aa_timers(id);
+    let c = &s.entity.clients[&id];
+    let reset = c
+        .outbox
+        .iter()
+        .find(|(op, _)| *op == eq_rof2::ops::OP_AAAction)
+        .unwrap();
+    assert_eq!((w(&reset.1, 0), w(&reset.1, 1)), (0, 7));
+    assert!(c.ptimers.range(AA_START, crate::ptimer::AA_END).is_empty());
+    assert_eq!(c.ptimers.remaining(55, now), 600, "other timers stay");
+}

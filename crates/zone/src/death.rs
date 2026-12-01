@@ -525,6 +525,13 @@ impl Server {
                 && level >= self.rules.i("Character:DeathItemLossLevel"))
                 || self.rules.b("Character:LeaveNakedCorpses");
         }
+        // ResetOnDeathAlternateAdvancement, and the classic Lay on Hands timer
+        self.reset_on_death_aa(target);
+        if let Some(c) = self.entity.clients.get_mut(&target)
+            && c.class_ == 3
+        {
+            c.ptimers.clear(PTIMER_LAY_HANDS);
+        }
         let mut id = target;
         if leave_corpse {
             // AddCorpse(corpse, GetID()), SetID(0): the corpse takes the old id
@@ -592,6 +599,9 @@ impl Server {
 }
 
 /// Client::AddEXP and the XP/AA accounting part of Client::SetEXP.
+/// pTimerLayHands
+const PTIMER_LAY_HANDS: u32 = 87;
+
 fn apply_kill_exp(
     c: &mut crate::client::Client,
     data: &crate::combat_data::CombatData,

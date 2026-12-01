@@ -127,6 +127,8 @@ pub struct Client {
     pub global_channel_timer: Timer,
     pub global_chat_limiter: Timer,
     pub hpupdate_timer: Timer,
+    /// Client::p_timers (the `timers` table)
+    pub ptimers: crate::ptimer::PTimers,
     /// `Hooks::class_mask` of the character (0: its one class)
     pub class_mask: u32,
     /// Client::lazy_load_bank_check_timer / m_lazy_load_bank / m_lazy_load_sent_bank_slots
@@ -274,6 +276,7 @@ impl Client {
             global_channel_timer: Timer::new(1000),
             global_chat_limiter: Timer::new(rules.i("Chat:IntervalDurationMS") as u32),
             hpupdate_timer: Timer::new(2000),
+            ptimers: Default::default(),
             class_mask: 0,
             mana_timer: Timer::new(2000),
             lazy_load_bank_check_timer: Timer::new(1000),

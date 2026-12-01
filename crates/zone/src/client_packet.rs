@@ -455,7 +455,7 @@ impl Server {
         // ClearOldRecastTimestamps, SetGMInventory(true), GetInventory, and the reads that do not
         // depend on each other, in one wait
         let accid = auth.accid;
-        let (loaditems, loaded, shared_plat, buffs, factions, (mk, mk_full), entitled) = tokio::join!(
+        let (loaditems, loaded, shared_plat, buffs, ptimers, factions, (mk, mk_full), entitled) = tokio::join!(
             self.load_inventory(id),
             db.load_character_data(&rules, cid, &mut pp, &mut epp),
             async {
@@ -466,6 +466,7 @@ impl Server {
                 }
             },
             crate::buffs::Buffs::load(&db, &spells, cid),
+            crate::ptimer::PTimers::load(&db, cid, unix_now() as u32),
             crate::combat_data::character_factions(&db, cid),
             db.mail_key(cid),
             db.total_time_played(accid),
@@ -607,6 +608,7 @@ impl Server {
             .await;
         let Some(c) = self.cl(id) else { return };
         c.buffs = buffs;
+        c.ptimers = ptimers;
         c.aa = aa_state;
         c.class_mask = hooks.class_mask(id, pp.class_ as u8);
         c.pp = pp;
@@ -782,6 +784,9 @@ impl Server {
             self.send_aa_stats(id);
         }
         self.send_exp_update(id);
+
+        // SendAlternateAdvancementTimers (after the experience bar)
+        self.send_aa_timers(id);
         let Some(c) = self.cl(id) else { return };
         let mut zsn: ZoneInSendName_Struct = pod::zeroed();
         strcpy(&mut zsn.name, &pod::cstr(&c.pp.name));

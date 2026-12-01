@@ -1053,6 +1053,81 @@ impl Server {
         }
     }
 
+    /// Client::SendAlternateAdvancementTimer: one OP_AAAction timer entry
+    pub fn send_aa_timer(&mut self, id: u16, ability: u32, begin: u32, end: u32) {
+        let Some(c) = self.cl(id) else { return };
+        let mut b = begin.to_le_bytes().to_vec();
+        b.extend(ability.to_le_bytes());
+        b.extend(end.to_le_bytes());
+        c.queue(OP_AAAction, b);
+    }
+
+    /// Client::SendAlternateAdvancementTimers: every running AA timer
+    pub fn send_aa_timers(&mut self, id: u16) {
+        let now = crate::unix_now() as u32;
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        for (ty, start) in c
+            .ptimers
+            .range(crate::ptimer::AA_START, crate::ptimer::AA_END)
+        {
+            self.send_aa_timer(id, ty - crate::ptimer::AA_START, start, now);
+        }
+    }
+
+    /// Client::ResetAlternateAdvancementTimer: the timer of the rank of a failed cast
+    pub(crate) fn reset_aa_timer(&mut self, id: u16, rank_id: i32) {
+        let Some(rank) = self
+            .zone
+            .as_ref()
+            .and_then(|z| z.aa.rank(rank_id))
+            .map(|r| r.spell_type)
+        else {
+            return;
+        };
+        self.send_aa_timer(id, rank as u32, 0, crate::unix_now() as u32);
+        if let Some(c) = self.cl(id) {
+            c.ptimers.clear(rank as u32 + crate::ptimer::AA_START);
+        }
+    }
+
+    /// Client::ResetAlternateAdvancementTimers: every AA timer is told to end and cleared
+    pub fn reset_aa_timers(&mut self, id: u16) {
+        let now = crate::unix_now() as u32;
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let timers = c
+            .ptimers
+            .range(crate::ptimer::AA_START, crate::ptimer::AA_END);
+        for (ty, _) in timers {
+            self.send_aa_timer(id, ty - crate::ptimer::AA_START, 0, now);
+            if let Some(c) = self.cl(id) {
+                c.ptimers.clear(ty);
+            }
+        }
+    }
+
+    /// Client::ResetOnDeathAlternateAdvancement: the timers of the AAs that reset on death (only
+    /// the database needs it: the client is dying)
+    pub(crate) fn reset_on_death_aa(&mut self, id: u16) {
+        let Some(data) = self.zone.as_ref().map(|z| z.aa.clone()) else {
+            return;
+        };
+        let Some(c) = self.cl(id) else { return };
+        let types: Vec<u32> =
+            c.aa.ranks
+                .iter()
+                .filter_map(|(&ability, &(value, _))| data.ability_and_rank(ability, value as i32))
+                .filter(|(a, _)| a.reset_on_death)
+                .map(|(_, r)| r.spell_type as u32 + crate::ptimer::AA_START)
+                .collect();
+        for ty in types {
+            c.ptimers.clear(ty);
+        }
+    }
+
     /// Handle_OP_AAAction
     pub async fn handle_aa_action(&mut self, id: u16, d: &[u8]) {
         if d.len() != 16 {

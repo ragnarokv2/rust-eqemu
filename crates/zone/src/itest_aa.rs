@@ -67,6 +67,7 @@ async fn aa_table_profile_purchase_and_save() {
         ("aa_rank_effects", ""),
         ("aa_rank_prereqs", ""),
         ("character_alternate_abilities", ""),
+        ("timers", ""),
     ]);
     with_scratch_at(Scratch("zz_"), &tables, move |db| async move {
         seed(&db, id).await;
@@ -85,6 +86,7 @@ async fn seed(db: &Db, id: u32) {
     let effects = db.t("aa_rank_effects");
     let prereqs = db.t("aa_rank_prereqs");
     let owned = db.t("character_alternate_abilities");
+    let timers = db.t("timers");
     for sql in [
         format!(
             "UPDATE {ch} SET level=60, class=1, race=1, gm=0, mana=0, zone_id={ZONE_ID}, x=1, y=2, z=3, heading=0, aa_points=5, aa_points_spent=2, aa_exp=0 WHERE id={id}"
@@ -107,6 +109,10 @@ async fn seed(db: &Db, id: u32) {
         ),
         format!("INSERT INTO {prereqs} (rank_id,aa_id,points) VALUES (5101,1001,2)"),
         format!("INSERT INTO {owned} (id,aa_id,aa_value,charges) VALUES ({id},5001,1,0)"),
+        // a running AA re-use timer (shared timer number 7), and one that has run out
+        format!(
+            "INSERT INTO {timers} (char_id,type,start,duration,enable) VALUES ({id},1007,UNIX_TIMESTAMP()-5,600,1),({id},1008,UNIX_TIMESTAMP()-500,100,1)"
+        ),
     ] {
         conn.query_drop(sql).await.unwrap();
     }
@@ -213,6 +219,20 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     // level 60: the AA experience bar and unspent points (5)
     let (_, stats) = client.wait_for(ops::OP_AAExpUpdate).await;
     assert_eq!(u16::from_le_bytes([stats[4], stats[5]]), 5);
+    // the stored AA timer is sent at zone-in (begin, shared timer number, now); the expired one is not
+    client.pump(300).await;
+    let timers: Vec<_> = client
+        .got
+        .iter()
+        .filter(|(op, _)| *op == ops::OP_AAAction)
+        .map(|(_, b)| (u32_at(b, 4), u32_at(b, 0), u32_at(b, 8)))
+        .collect();
+    assert_eq!(timers.len(), 1, "AA timers sent: {timers:?}");
+    assert_eq!(timers[0].0, 7);
+    assert!(
+        (5..=15).contains(&(timers[0].2 - timers[0].1)),
+        "running for about 5 seconds"
+    );
 
     // a rank whose prerequisite is not met is refused (no reply), then 5002 is bought
     client.send(ops::OP_AAAction, &aa_action(3, 5101));
@@ -258,6 +278,16 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     })
     .await
     .expect("AA points were not saved on logout");
+    // the unexpired timer is still in the table after the save; the expired row is left alone (the
+    // C++ drops an expired row at load without deleting it)
+    let left: Vec<u32> = conn
+        .query(format!(
+            "SELECT type FROM {} WHERE char_id = {id} ORDER BY type",
+            db.t("timers")
+        ))
+        .await
+        .unwrap();
+    assert_eq!(left, vec![1007, 1008]);
     task.abort();
     let _ = task.await;
 }

@@ -289,6 +289,18 @@ impl QuestEngine {
         self.0.reload(reset_timers);
     }
 
+    /// Loads the scripts a zone would use for these NPC types (the zone's player script, the global
+    /// scripts, each NPC's script) and returns the load errors so far. Used by the boot sweep.
+    pub fn check_scripts(&self, npc_type_ids: &[u32]) -> Vec<String> {
+        self.0.ensure_global_npc();
+        self.0.ensure_player(PlayerPkg::Local);
+        self.0.ensure_player(PlayerPkg::Global);
+        for id in npc_type_ids {
+            self.0.ensure_npc(*id);
+        }
+        self.errors()
+    }
+
     /// Script errors so far, oldest first (`GetErrors`).
     pub fn errors(&self) -> Vec<String> {
         self.0.st.borrow().errors.iter().cloned().collect()

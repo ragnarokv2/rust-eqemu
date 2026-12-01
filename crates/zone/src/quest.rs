@@ -112,6 +112,8 @@ enum Req {
         reply: Sender<Reply>,
     },
     StopTimers(u32),
+    /// load the scripts of these NPC types; the load errors come back
+    Check(Vec<u32>, Sender<Vec<String>>),
 }
 
 /// Zone side of the engine thread. Dropping it stops the thread.
@@ -388,6 +390,9 @@ fn engine_thread(
                 },
                 reply,
             ),
+            Req::Check(ids, reply) => {
+                let _ = reply.send(engine.check_scripts(&ids));
+            }
             Req::StopTimers(id) => {
                 host.entity_vars.borrow_mut().retain(|(e, _), _| *e != id);
                 engine.stop_mob_timers(id);
@@ -398,6 +403,20 @@ fn engine_thread(
 }
 
 impl Quests {
+    /// Loads the scripts of these NPC types and returns the Lua load errors so far (the boot sweep).
+    pub fn check_scripts(&self, npc_type_ids: Vec<u32>) -> Vec<String> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let sent = self
+            .tx
+            .lock()
+            .map(|t| t.send(Req::Check(npc_type_ids, tx)).is_ok())
+            .unwrap_or(false);
+        if !sent {
+            return vec![];
+        }
+        rx.recv().unwrap_or_default()
+    }
+
     /// QuestParserCollection::Init + ReloadQuests for a freshly booted zone.
     pub fn start(
         quest_dirs: Vec<PathBuf>,

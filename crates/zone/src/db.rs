@@ -115,7 +115,17 @@ impl Db {
 
     pub async fn conn(&self) -> R<Conn> {
         match &self.pool {
-            Some(p) => p.get_conn().await,
+            Some(p) => {
+                let t0 = std::time::Instant::now();
+                let c = p.get_conn().await;
+                // a connection that took this long to get is a pool that is used up (or a new
+                // connection that is slow): the zone loop waits like everyone else
+                let ms = t0.elapsed().as_millis();
+                if ms >= 50 {
+                    crate::log!(Warning, "database connection took {ms} ms to get");
+                }
+                c
+            }
             None => Err(mysql_async::DriverError::PoolDisconnected.into()),
         }
     }

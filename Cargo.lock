@@ -1391,6 +1391,7 @@ dependencies = [
  "eq-formulas",
  "eq-log",
  "eq-map",
+ "eq-metrics",
  "eq-quest-lua",
  "eq-rof2",
  "eq-servertalk",

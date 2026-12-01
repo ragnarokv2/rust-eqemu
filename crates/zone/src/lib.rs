@@ -104,6 +104,7 @@ pub mod loop_stats;
 pub mod loot;
 pub mod merchant;
 pub mod misc_ops;
+pub mod metrics;
 pub mod mob;
 pub mod movement;
 pub mod names;
@@ -299,6 +300,9 @@ pub struct Server {
     pub udp_rx: Option<Receiver<(std::net::SocketAddr, Vec<u8>)>>,
     /// timing of `serve`'s arms, for the soak report (None = off)
     pub loop_stats: Option<std::sync::Arc<std::sync::Mutex<loop_stats::LoopStats>>>,
+    /// optional metrics (`server.metrics.port`; None = off, see metrics.rs)
+    pub metrics: Option<std::sync::Arc<metrics::ZoneMetrics>>,
+    metrics_task: Option<tokio::task::JoinHandle<()>>,
     /// item data, the item serial numbers (inventory.rs)
     pub items: inventory::Items,
     /// EntityList's NPCs
@@ -399,6 +403,8 @@ impl Server {
             udp_tx,
             udp_rx: Some(udp_rx),
             loop_stats: None,
+            metrics: None,
+            metrics_task: None,
             items: inventory::Items::default(),
             npcs: zone_npcs::NpcList::default(),
             merchants: merchant::Merchants::default(),
@@ -553,14 +559,19 @@ impl Server {
     /// The body of main.cpp's 32 ms loop_fn.
     /// End a timed phase of `process` (see `loop_stats`).
     fn phase(&self, name: &'static str, t: Option<Instant>) {
-        if let (Some(t), Some(st)) = (t, &self.loop_stats) {
-            st.lock()
-                .unwrap()
-                .phases
-                .entry(name)
-                .or_default()
-                .push(t.elapsed().as_micros() as u32);
+        let Some(t) = t else { return };
+        let us = t.elapsed().as_micros() as u32;
+        if let Some(st) = &self.loop_stats {
+            st.lock().unwrap().phases.entry(name).or_default().push(us);
         }
+        if let Some(m) = &self.metrics {
+            m.phase(name, us as u64);
+        }
+    }
+
+    /// True when a timing consumer (the soak's `loop_stats` or the metrics) wants `Instant`s.
+    pub(crate) fn timed(&self) -> bool {
+        self.loop_stats.is_some() || self.metrics.is_some()
     }
 
     /// The InterserverTimer / UpdateWhoTimer part of main.cpp's loop_fn: every Zone:UpdateWhoTimer
@@ -580,7 +591,7 @@ impl Server {
     }
 
     pub async fn process(&mut self) {
-        let t = self.loop_stats.is_some().then(Instant::now);
+        let t = self.timed().then(Instant::now);
         self.open_net().await;
         // stream_identifier.Process / PopIdentified: a Client per identified stream
         let identified = match self.net.as_mut() {
@@ -612,38 +623,38 @@ impl Server {
         if self.is_zone_loaded() {
             // entity_list.Process (CheckSpawnQueue), then MobProcess: clients, then NPCs
             self.phase("phase: net open and identify", t);
-            let t = self.loop_stats.is_some().then(Instant::now);
+            let t = self.timed().then(Instant::now);
             self.update_frame_time();
             self.check_spawn_queue();
             self.phase("phase: frame time and spawn queue", t);
-            let t = self.loop_stats.is_some().then(Instant::now);
+            let t = self.timed().then(Instant::now);
             Box::pin(self.process_client_spells()).await;
             Box::pin(self.process_bard_songs()).await;
             self.process_xtargets();
             Box::pin(self.process_npc_spells()).await;
             self.phase("phase: client spells", t);
-            let t = self.loop_stats.is_some().then(Instant::now);
+            let t = self.timed().then(Instant::now);
             Box::pin(self.process_clients()).await;
             self.phase("phase: process_clients", t);
-            let t = self.loop_stats.is_some().then(Instant::now);
+            let t = self.timed().then(Instant::now);
             Box::pin(self.npc_process_all()).await;
             self.phase("phase: npc_process_all", t);
-            let t = self.loop_stats.is_some().then(Instant::now);
+            let t = self.timed().then(Instant::now);
             Box::pin(self.process_spell_ticks()).await;
             self.door_object_process();
             Box::pin(self.process_corpses()).await;
             self.barter_expire_escrow().await;
             self.phase("phase: spell ticks, doors, corpses", t);
-            let t = self.loop_stats.is_some().then(Instant::now);
+            let t = self.timed().then(Instant::now);
             Box::pin(self.quest_process()).await;
             self.phase("phase: quests", t);
-            let t = self.loop_stats.is_some().then(Instant::now);
+            let t = self.timed().then(Instant::now);
             if !Box::pin(self.zone_process()).await {
                 self.zone_shutdown(false).await;
             }
             self.phase("phase: zone_process", t);
         }
-        let t = self.loop_stats.is_some().then(Instant::now);
+        let t = self.timed().then(Instant::now);
         self.qs_check_for_connect_state();
         self.update_who_tick();
         self.pump_all();
@@ -656,11 +667,34 @@ impl Server {
         );
     }
 
+    /// `server.metrics.port` + (this zone's UDP port - `server.zones.ports.low`) on 127.0.0.1, so each
+    /// zone process of a launcher gets its own port. Not started when the metrics are off.
+    async fn start_metrics_server(&mut self) {
+        let Some(m) = &self.metrics else { return };
+        let off = self.cfg.zone_port.saturating_sub(self.cfg.zone_port_low);
+        let Some(port) = self.cfg.metrics_port.checked_add(off) else {
+            log!(
+                Warning,
+                "Metrics port [{}] + [{off}] is out of range",
+                self.cfg.metrics_port
+            );
+            return;
+        };
+        match eq_metrics::serve(port, m.registry.clone()).await {
+            Ok((addr, task)) => {
+                log!(Info, "Metrics on http://{addr}/metrics");
+                self.metrics_task = Some(task);
+            }
+            Err(e) => log!(Warning, "Unable to bind metrics port [{port}]: {e}"),
+        }
+    }
+
     /// The EQStreamManager is created on the first loop pass that has a zone port.
     pub async fn open_net(&mut self) {
         if self.net.is_some() || self.cfg.zone_port == 0 {
             return;
         }
+        self.start_metrics_server().await;
         log!(
             Info,
             "Starting EQ Network server on port [{}]",
@@ -798,7 +832,11 @@ pub async fn run(args: Vec<String>, cfg_path: &std::path::Path, hooks: Hooks) ->
         eq_log::start(eq_log::Platform::Zone, &logs, &mut c, false).await;
     }
     let (tx, rx) = unbounded_channel();
+    let metrics_on = cfg.metrics_port != 0;
     let mut s = Server::new(cfg, db, tx);
+    if metrics_on {
+        s.metrics = Some(metrics::ZoneMetrics::new());
+    }
     s.rules = Rules::with_defaults(hooks.rules);
     s.rules.formulas = rules::FormulaHandle(hooks.formulas);
     s.store.hooks = Some(hooks.zone.clone());
@@ -888,6 +926,9 @@ pub async fn serve(
                 drain_link_events(&mut s, &mut rx).await;
                 let (t0, c0) = (Instant::now(), loop_stats::thread_cpu());
                 timer::set_current_time(start);
+                if let Some(m) = &s.metrics {
+                    m.tick_lag.observe(t0.saturating_duration_since(due.into_std()));
+                }
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     let lag = t0.saturating_duration_since(due.into_std());
@@ -899,6 +940,10 @@ pub async fn serve(
                     st.clients.push(s.numclients);
                 }
                 s.process().await;
+                if let Some(m) = &s.metrics {
+                    m.tick_wall.observe(t0.elapsed());
+                    m.tick_cpu.observe(loop_stats::thread_cpu() - c0);
+                }
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();
                     st.tick_wall_us.push(t0.elapsed().as_micros() as u32);

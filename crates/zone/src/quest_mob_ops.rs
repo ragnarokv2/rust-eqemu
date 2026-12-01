@@ -1,0 +1,359 @@
+//! What scripts change about one mob (`HostAction::MobOp`) and `EntityList:MessageClose`:
+//! Mob::SetSpecialAbility / SetSpecialAbilityParam / ModSkillDmgTaken / TempName / SetBodyType /
+//! ChangeSize, NPC::SaveGuardSpot.
+//!
+//! Not ported: the respawn of the spawn packet when a body type change needs one (types 11 and
+//! 65+), and the item/spell bonuses of GetSkillDmgTaken (only the script's modifier is applied).
+
+use eq_formulas::mob::special as sp;
+use eq_quest_lua::MobOp;
+
+use crate::Server;
+use crate::npc::{make_name_unique, remove_numbers};
+
+/// The `special_abilities` column of a type: "id,value[,param ...]^..." (the inverse of
+/// `combat_data::abilities`)
+pub(crate) fn encode_abilities(
+    special: &[i32; sp::MAX],
+    param: &[[i32; sp::MAX_PARAMETERS]; sp::MAX],
+) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for id in 0..sp::MAX {
+        let last = param[id].iter().rposition(|&p| p != 0);
+        if special[id] == 0 && last.is_none() {
+            continue;
+        }
+        let mut e = format!("{id},{}", special[id]);
+        if let Some(l) = last {
+            for p in &param[id][..=l] {
+                e.push_str(&format!(",{p}"));
+            }
+        }
+        out.push(e);
+    }
+    out.join("^")
+}
+
+/// `SkillDmgTaken_Mod` has `HIGHEST_SKILL + 2` slots; the last is "all skills"
+const SLOTS: usize = eq_formulas::mob::ALL_SKILLS + 1;
+
+impl Server {
+    pub(crate) fn quest_mob_op(&mut self, id: u16, op: MobOp) {
+        match op {
+            MobOp::SetSpecialAbility { ability, level } => {
+                let Some(n) = self.entity.npcs.get_mut(&id) else {
+                    return;
+                };
+                if !(0..sp::MAX as i32).contains(&ability) {
+                    return;
+                }
+                n.ai.special[ability as usize] = level;
+                n.sync_special_abilities();
+            }
+            MobOp::SetSpecialAbilityParam {
+                ability,
+                param,
+                value,
+            } => {
+                let Some(n) = self.entity.npcs.get_mut(&id) else {
+                    return;
+                };
+                if !(0..sp::MAX as i32).contains(&ability)
+                    || !(0..sp::MAX_PARAMETERS as i32).contains(&param)
+                {
+                    return;
+                }
+                n.ai.special_param[ability as usize][param as usize] = value;
+                n.sync_special_abilities();
+            }
+            MobOp::ModSkillDmgTaken { skill, value } => {
+                let slot = if skill == -1 {
+                    SLOTS - 1
+                } else if (0..SLOTS as i32 - 1).contains(&skill) {
+                    skill as usize
+                } else {
+                    return;
+                };
+                let combat = if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    &mut n.combat
+                } else if let Some(c) = self.entity.clients.get_mut(&id) {
+                    &mut c.combat
+                } else {
+                    return;
+                };
+                if combat.skill_dmg_taken.len() < SLOTS {
+                    combat.skill_dmg_taken.resize(SLOTS, 0);
+                }
+                combat.skill_dmg_taken[slot] = value as i16;
+            }
+            MobOp::TempName(new) => self.quest_temp_name(id, new),
+            MobOp::SaveGuardSpot { pos, clear } => {
+                let Some(n) = self.entity.npcs.get_mut(&id) else {
+                    return;
+                };
+                n.guard_point = match (pos, clear) {
+                    (Some(p), _) => p,
+                    (None, true) => [0.0; 4],
+                    (None, false) => n.position,
+                };
+                if !clear && n.guard_point[3] == 0.0 {
+                    // "hack to make IsGuarding simpler"
+                    n.guard_point[3] = 0.0001;
+                }
+            }
+            MobOp::SetBodyType {
+                bodytype,
+                overwrite_orig: _,
+            } => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.bodytype = bodytype;
+                } else if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.bodytype = bodytype;
+                }
+            }
+            MobOp::ChangeSize { size, unrestricted } => {
+                let pet = self.entity.npcs.get(&id).is_some_and(|n| n.pet.is_some());
+                let client = self.entity.clients.contains_key(&id);
+                let mut s = size.clamp(1.0, 255.0);
+                if !unrestricted && (client || pet) {
+                    s = size.clamp(3.0, 15.0);
+                }
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.size = s;
+                } else if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.size = s;
+                } else {
+                    return;
+                }
+                // AppearanceType::Size
+                self.send_appearance(id, 29, s as u32, true);
+            }
+        }
+    }
+
+    /// Mob::TempName: a new name (or the original one back) made unique, sent to every client
+    fn quest_temp_name(&mut self, id: u16, new: Option<String>) {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        let old = n.name.clone();
+        let orig = if n.orig_name.is_empty() {
+            old.clone()
+        } else {
+            n.orig_name.clone()
+        };
+        let base = match &new {
+            Some(s) => s.as_bytes().to_vec(),
+            None => crate::quest::clean_mob_name(&String::from_utf8_lossy(&orig)).into_bytes(),
+        };
+        let base: Vec<u8> = base.into_iter().take(63).collect();
+        let name = {
+            let plain = remove_numbers(&base);
+            let others = self
+                .entity
+                .npcs
+                .values()
+                .map(|n| n.name.as_slice())
+                .chain(self.entity.clients.values().map(|c| c.name.as_slice()));
+            make_name_unique(&plain, others)
+        };
+        let mut data = vec![0u8; 200];
+        data[..old.len().min(63)].copy_from_slice(&old[..old.len().min(63)]);
+        data[64..64 + old.len().min(63)].copy_from_slice(&old[..old.len().min(63)]);
+        data[128..128 + name.len().min(63)].copy_from_slice(&name[..name.len().min(63)]);
+        data[196] = 1;
+        self.entity
+            .queue_clients(Some(id), false, eq_rof2::ops::OP_MobRename, &data);
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            if n.orig_name.is_empty() {
+                n.orig_name = old;
+            }
+            if new.is_none() {
+                n.orig_name.clear();
+            }
+            n.name = name;
+        }
+    }
+
+    /// EntityList::MessageClose(sender, skip_sender, dist, type, message)
+    pub(crate) fn quest_message_close(
+        &mut self,
+        sender: u16,
+        skip_sender: bool,
+        dist: f32,
+        ty: u32,
+        msg: &str,
+    ) {
+        let pos = if let Some(n) = self.entity.npcs.get(&sender) {
+            n.position
+        } else if let Some(c) = self.entity.clients.get(&sender) {
+            c.position
+        } else {
+            return;
+        };
+        let d2 = dist * dist;
+        for (&cid, c) in self.entity.clients.iter_mut() {
+            let (dx, dy, dz) = (
+                c.position[0] - pos[0],
+                c.position[1] - pos[1],
+                c.position[2] - pos[2],
+            );
+            if dx * dx + dy * dy + dz * dz <= d2 && !(skip_sender && cid == sender) {
+                c.message(ty, msg);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    fn server_with_npc() -> (Server, u16) {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let t = NpcType {
+            name: "Guard_Test".into(),
+            special_abilities: "1,1^21,1".into(),
+            ..Default::default()
+        };
+        let id = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 4.0], None));
+        (s, id)
+    }
+
+    #[test]
+    fn special_abilities_round_trip_through_the_type_column() {
+        let (mut s, id) = server_with_npc();
+        s.quest_mob_op(
+            id,
+            MobOp::SetSpecialAbility {
+                ability: 5,
+                level: 1,
+            },
+        );
+        s.quest_mob_op(
+            id,
+            MobOp::SetSpecialAbilityParam {
+                ability: 5,
+                param: 1,
+                value: 20,
+            },
+        );
+        s.quest_mob_op(
+            id,
+            MobOp::SetSpecialAbility {
+                ability: 21,
+                level: 0,
+            },
+        );
+        // out of range: ignored
+        s.quest_mob_op(
+            id,
+            MobOp::SetSpecialAbility {
+                ability: 9999,
+                level: 1,
+            },
+        );
+        let n = &s.entity.npcs[&id];
+        assert_eq!(n.ai.special[5], 1);
+        assert_eq!(n.ai.special_param[5][1], 20);
+        assert_eq!(n.npc_type.special_abilities, "1,1^5,1,0,20");
+        // the column parses back to what the AI holds
+        let (v, p) = crate::combat_data::abilities(&n.npc_type.special_abilities);
+        assert_eq!((v[5], p[5][1], v[21]), (1, 20, 0));
+    }
+
+    #[test]
+    fn skill_damage_taken_is_per_skill_plus_all_skills() {
+        let (mut s, id) = server_with_npc();
+        s.quest_mob_op(
+            id,
+            MobOp::ModSkillDmgTaken {
+                skill: 1,
+                value: 50,
+            },
+        );
+        s.quest_mob_op(
+            id,
+            MobOp::ModSkillDmgTaken {
+                skill: -1,
+                value: -20,
+            },
+        );
+        let c = &s.entity.npcs[&id].combat;
+        assert_eq!(c.skill_dmg_taken_for(1), 30);
+        assert_eq!(c.skill_dmg_taken_for(2), -20);
+        s.quest_mob_op(
+            id,
+            MobOp::ModSkillDmgTaken {
+                skill: -1,
+                value: -300,
+            },
+        );
+        assert_eq!(s.entity.npcs[&id].combat.skill_dmg_taken_for(2), -100);
+        // a skill past the table is ignored
+        s.quest_mob_op(
+            id,
+            MobOp::ModSkillDmgTaken {
+                skill: 500,
+                value: 9,
+            },
+        );
+    }
+
+    #[test]
+    fn guard_spot_size_and_temp_name() {
+        let (mut s, id) = server_with_npc();
+        s.quest_mob_op(
+            id,
+            MobOp::SaveGuardSpot {
+                pos: None,
+                clear: false,
+            },
+        );
+        assert_eq!(s.entity.npcs[&id].guard_point, [1.0, 2.0, 3.0, 4.0]);
+        s.quest_mob_op(
+            id,
+            MobOp::SaveGuardSpot {
+                pos: Some([5.0, 6.0, 7.0, 0.0]),
+                clear: false,
+            },
+        );
+        assert_eq!(s.entity.npcs[&id].guard_point, [5.0, 6.0, 7.0, 0.0001]);
+        s.quest_mob_op(
+            id,
+            MobOp::SaveGuardSpot {
+                pos: None,
+                clear: true,
+            },
+        );
+        assert_eq!(s.entity.npcs[&id].guard_point, [0.0; 4]);
+        s.quest_mob_op(
+            id,
+            MobOp::ChangeSize {
+                size: 400.0,
+                unrestricted: false,
+            },
+        );
+        assert_eq!(s.entity.npcs[&id].size, 255.0);
+        let before = s.entity.npcs[&id].name.clone();
+        s.quest_mob_op(id, MobOp::TempName(Some("Bob".into())));
+        let renamed = s.entity.npcs[&id].name.clone();
+        assert!(renamed.starts_with(b"Bob"), "{renamed:?}");
+        s.quest_mob_op(id, MobOp::TempName(None));
+        assert_ne!(s.entity.npcs[&id].name, renamed);
+        assert!(before.len() >= 3);
+    }
+
+    #[test]
+    fn race_and_class_names_follow_upstream() {
+        assert_eq!(crate::names::race_name(1), "Human");
+        assert_eq!(crate::names::race_name(210), "Air Elemental");
+        assert_eq!(crate::names::race_name(60000), "UNKNOWN RACE");
+        assert_eq!(crate::names::class_name(1), "Warrior");
+        assert_eq!(crate::names::class_name(200), "Unknown");
+    }
+}

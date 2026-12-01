@@ -100,6 +100,8 @@ pub struct Combat {
     pub(crate) hate_cleanup: Timer,
     /// the summon special ability's timer
     pub(crate) summon: Option<Timer>,
+    /// `SkillDmgTaken_Mod` (`Mob:ModSkillDmgTaken`): per skill, the last slot is every skill
+    pub skill_dmg_taken: Vec<i16>,
 }
 
 #[derive(Default)]
@@ -174,7 +176,16 @@ impl Default for Combat {
             classattack: Timer::new(1000),
             hate_cleanup: Timer::new(6000),
             summon: None,
+            skill_dmg_taken: Vec::new(),
         }
+    }
+}
+
+impl Combat {
+    /// `SkillDmgTaken_Mod[skill] + SkillDmgTaken_Mod[all skills]`, at least -100
+    pub fn skill_dmg_taken_for(&self, skill: usize) -> i32 {
+        let at = |i: usize| self.skill_dmg_taken.get(i).copied().map_or(0, i32::from);
+        (at(skill) + at(eq_formulas::mob::ALL_SKILLS)).max(-100)
     }
 }
 
@@ -1276,6 +1287,17 @@ impl Server {
         // the rampage damage modifier (CommonOutgoingHitSuccess)
         if hit.damage_done > 0 && self.attack_ctx.spec_mod > 0 {
             hit.damage_done = hit.damage_done * i64::from(self.attack_ctx.spec_mod) / 100;
+        }
+        // GetSkillDmgTaken: the script's per-skill and all-skill modifiers (percent, at least -100)
+        if hit.damage_done > 0 {
+            let m = self
+                .entity
+                .npcs
+                .get(&target)
+                .map(|n| &n.combat)
+                .or_else(|| self.entity.clients.get(&target).map(|c| &c.combat))
+                .map_or(0, |c| c.skill_dmg_taken_for(hit.skill));
+            hit.damage_done += hit.damage_done * i64::from(m) / 100;
         }
         if let Some(ms) = stun {
             if let Some(n) = self.entity.npcs.get_mut(&target) {

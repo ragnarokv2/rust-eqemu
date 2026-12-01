@@ -86,6 +86,13 @@ pub struct MobInfo {
     pub corpse: bool,
     /// item ids a client carries (worn, bags, cursor)
     pub items: Vec<u32>,
+    /// NPC:GetSp2 (spawn group id), GetSpawnPointID (spawn2 id)
+    pub spawn_group_id: u32,
+    pub spawn_point_id: u32,
+    /// NPC:GetGuardPoint*
+    pub guard_point: [f32; 4],
+    /// Mob:GetBaseRace
+    pub base_race: u16,
 }
 
 /// An item a script can look at (`trade.item1`, `e.item`): `ItemInst` in Lua.
@@ -281,12 +288,48 @@ pub enum HostAction {
         stat: String,
         value: String,
     },
+    /// `Mob:SetSpecialAbility` and the other state changes of one mob
+    MobOp {
+        id: u32,
+        op: MobOp,
+    },
+    /// `EntityList:MessageClose(sender, skip_sender, distance, type, message)`
+    MessageClose {
+        sender: u32,
+        skip_sender: bool,
+        dist: f32,
+        ty: u32,
+        msg: String,
+    },
     /// `Client:Faction(faction_id, value, temp)` (faction hits are not applied by this zone yet)
     Faction {
         client: u32,
         faction: i32,
         value: i32,
     },
+}
+
+/// What a script changes about one mob (`HostAction::MobOp`), applied by the zone after the event.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MobOp {
+    /// `Mob:SetSpecialAbility(ability, level)`
+    SetSpecialAbility { ability: i32, level: i32 },
+    /// `Mob:SetSpecialAbilityParam(ability, param, value)`
+    SetSpecialAbilityParam {
+        ability: i32,
+        param: i32,
+        value: i32,
+    },
+    /// `Mob:ModSkillDmgTaken(skill, percent)` (-1 = every skill)
+    ModSkillDmgTaken { skill: i32, value: i32 },
+    /// `Mob:TempName([name])`: None puts the original name back
+    TempName(Option<String>),
+    /// `NPC:SaveGuardSpot([clear | x, y, z, heading])`
+    SaveGuardSpot { pos: Option<[f32; 4]>, clear: bool },
+    /// `Mob:SetBodyType(type[, overwrite_orig])`
+    SetBodyType { bodytype: u8, overwrite_orig: bool },
+    /// `Mob:ChangeSize(size[, unrestricted])`
+    ChangeSize { size: f32, unrestricted: bool },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).
@@ -478,6 +521,14 @@ pub trait QuestHost {
     }
     /// A zone side effect a script asked for.
     fn act(&self, _action: HostAction) {}
+    /// `GetRaceIDName(race)`.
+    fn race_name(&self, _race: u16) -> String {
+        String::new()
+    }
+    /// `GetClassIDName(class)`.
+    fn class_name(&self, _class: u8) -> String {
+        String::new()
+    }
     /// `eq.get_rule(name)`.
     fn rule(&self, _name: &str) -> Option<String> {
         None

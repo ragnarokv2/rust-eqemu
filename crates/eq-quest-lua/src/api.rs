@@ -20,7 +20,7 @@
 
 use crate::Inner;
 use crate::bindings::Ent;
-use crate::host::{EntKind, EntRef, HostAction, ItemInfo, MobInfo, QuestHost};
+use crate::host::{EntKind, EntRef, HostAction, ItemInfo, MobInfo, MobOp, QuestHost};
 use mlua::{AnyUserData, Lua, UserData, UserDataMethods, Value, Variadic};
 use std::rc::{Rc, Weak};
 
@@ -211,6 +211,107 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("AccountID", |_, e, ()| {
         client_only(e, "AccountID")?;
         Ok(info(e).map_or(0, |i| i.account_id))
+    });
+    read!("GetSp2", 0u32, |i| i.spawn_group_id);
+    read!("GetSpawnPointID", 0u32, |i| i.spawn_point_id);
+    read!("GetGuardPointX", 0.0f32, |i| i.guard_point[0]);
+    read!("GetGuardPointY", 0.0f32, |i| i.guard_point[1]);
+    read!("GetGuardPointZ", 0.0f32, |i| i.guard_point[2]);
+    read!("GetBaseRace", 0u16, |i| i.base_race);
+    // GetRaceIDName / GetClassIDName of the zone crate's tables come through the host
+    m.add_method("GetRaceName", |_, e, ()| {
+        Ok(info(e).map_or(String::new(), |i| e.host.race_name(i.race)))
+    });
+    m.add_method("GetBaseRaceName", |_, e, ()| {
+        Ok(info(e).map_or(String::new(), |i| e.host.race_name(i.base_race)))
+    });
+    m.add_method("GetClassName", |_, e, ()| {
+        Ok(info(e).map_or(String::new(), |i| e.host.class_name(i.class)))
+    });
+    // ---- state changes of one mob (HostAction::MobOp) ----
+    let op = |e: &Ent, op: MobOp| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::MobOp { id: e.r.id, op });
+        }
+    };
+    m.add_method(
+        "SetSpecialAbility",
+        move |_, e, (ability, level): (i32, i32)| {
+            op(e, MobOp::SetSpecialAbility { ability, level });
+            Ok(())
+        },
+    );
+    m.add_method(
+        "SetSpecialAbilityParam",
+        move |_, e, (ability, param, value): (i32, i32, i32)| {
+            op(
+                e,
+                MobOp::SetSpecialAbilityParam {
+                    ability,
+                    param,
+                    value,
+                },
+            );
+            Ok(())
+        },
+    );
+    m.add_method(
+        "ModSkillDmgTaken",
+        move |_, e, (skill, value): (i32, i32)| {
+            op(e, MobOp::ModSkillDmgTaken { skill, value });
+            Ok(())
+        },
+    );
+    m.add_method("TempName", move |_, e, name: Option<String>| {
+        op(e, MobOp::TempName(name));
+        Ok(())
+    });
+    m.add_method(
+        "SetBodyType",
+        move |_, e, (bodytype, overwrite_orig): (u8, Option<bool>)| {
+            op(
+                e,
+                MobOp::SetBodyType {
+                    bodytype,
+                    overwrite_orig: overwrite_orig.unwrap_or(false),
+                },
+            );
+            Ok(())
+        },
+    );
+    m.add_method(
+        "ChangeSize",
+        move |_, e, (size, unrestricted): (f32, Option<bool>)| {
+            op(
+                e,
+                MobOp::ChangeSize {
+                    size,
+                    unrestricted: unrestricted.unwrap_or(false),
+                },
+            );
+            Ok(())
+        },
+    );
+    // SaveGuardSpot(), SaveGuardSpot(clear), SaveGuardSpot(x, y, z, heading): an NPC's
+    m.add_method("SaveGuardSpot", move |_, e, a: Variadic<Value>| {
+        if e.r.kind != EntKind::Npc {
+            return Ok(());
+        }
+        let n = |v: Option<&Value>| match v {
+            Some(Value::Number(n)) => *n as f32,
+            Some(Value::Integer(i)) => *i as f32,
+            _ => 0.0,
+        };
+        let (pos, clear) = if a.len() >= 4 {
+            (
+                Some([n(a.first()), n(a.get(1)), n(a.get(2)), n(a.get(3))]),
+                false,
+            )
+        } else {
+            (None, matches!(a.first(), Some(Value::Boolean(true))))
+        };
+        op(e, MobOp::SaveGuardSpot { pos, clear });
+        Ok(())
     });
     // ---- changes ----
     m.add_method("WipeHateList", |_, e, ()| {
@@ -488,6 +589,24 @@ impl UserData for EntityList {
         m.add_method("IsMobSpawnedByNpcTypeID", move |_, l, id: u32| {
             Ok(by_type(&l.host, id).is_some())
         });
+        // MessageClose(sender, skip_sender, distance, type, message)
+        m.add_method(
+            "MessageClose",
+            |_, l, (sender, skip_sender, dist, ty, msg): (AnyUserData, bool, f32, u32, String)| {
+                if let Ok(s) = sender.borrow::<Ent>()
+                    && s.r.kind != EntKind::Null
+                {
+                    l.host.act(HostAction::MessageClose {
+                        sender: s.r.id,
+                        skip_sender,
+                        dist,
+                        ty,
+                        msg,
+                    });
+                }
+                Ok(())
+            },
+        );
         m.add_method("GetClientByID", |lua, l, id: u32| {
             let r = l
                 .host

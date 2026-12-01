@@ -1408,3 +1408,74 @@ end"#,
     assert_eq!(host.calls(), vec!["say 7 396 8 Bard None"]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
 }
+
+#[test]
+fn mob_state_changes_reach_the_host_as_mob_ops() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:SetSpecialAbility(5, 1)
+  e.self:SetSpecialAbilityParam(5, 1, 20)
+  e.self:ModSkillDmgTaken(-1, -20)
+  e.self:TempName("Bob")
+  e.self:TempName()
+  e.self:SetBodyType(3)
+  e.self:ChangeSize(8.5, true)
+  e.self:SaveGuardSpot()
+  e.self:SaveGuardSpot(true)
+  e.self:SaveGuardSpot(1, 2, 3, 4)
+  eq.get_entity_list():MessageClose(e.self, true, 100, 15, "hi")
+  e.self:Say(tostring(e.self:GetSp2()) .. e.self:GetRaceName() .. e.self:GetClassName())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    use HostAction as A;
+    let op = |op| A::MobOp { id: 7, op };
+    assert_eq!(
+        host.actions(),
+        vec![
+            op(MobOp::SetSpecialAbility {
+                ability: 5,
+                level: 1
+            }),
+            op(MobOp::SetSpecialAbilityParam {
+                ability: 5,
+                param: 1,
+                value: 20
+            }),
+            op(MobOp::ModSkillDmgTaken {
+                skill: -1,
+                value: -20
+            }),
+            op(MobOp::TempName(Some("Bob".into()))),
+            op(MobOp::TempName(None)),
+            op(MobOp::SetBodyType {
+                bodytype: 3,
+                overwrite_orig: false
+            }),
+            op(MobOp::ChangeSize {
+                size: 8.5,
+                unrestricted: true
+            }),
+            op(MobOp::SaveGuardSpot {
+                pos: None,
+                clear: false
+            }),
+            op(MobOp::SaveGuardSpot {
+                pos: None,
+                clear: true
+            }),
+            op(MobOp::SaveGuardSpot {
+                pos: Some([1.0, 2.0, 3.0, 4.0]),
+                clear: false
+            }),
+            A::MessageClose {
+                sender: 7,
+                skip_sender: true,
+                dist: 100.0,
+                ty: 15,
+                msg: "hi".into()
+            },
+        ]
+    );
+}

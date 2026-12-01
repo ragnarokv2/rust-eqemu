@@ -229,6 +229,8 @@ pub struct Npc {
     /// respawn2 (the spawn point's id; 0 = not from a spawn point)
     pub spawn2_id: u32,
     pub spawn_group_id: u32,
+    /// Mob::orig_name: the name before a `TempName` (empty until one)
+    pub orig_name: Vec<u8>,
     pub ignore_despawn: bool,
     pub p_depop: bool,
     pub spawned: bool,
@@ -265,6 +267,13 @@ pub struct Npc {
 }
 
 impl Npc {
+    /// Mob::SetSpecialAbility keeps the type's `special_abilities` in step with the AI state
+    /// (the combat code reads the column)
+    pub fn sync_special_abilities(&mut self) {
+        let s = crate::quest_mob_ops::encode_abilities(&self.ai.special, &self.ai.special_param);
+        Arc::make_mut(&mut self.npc_type).special_abilities = s;
+    }
+
     /// `GetSpecialAbility(SpecialAbility::Rampage)`: the rampage list only fills for these
     pub fn rampage_ability(&self) -> bool {
         crate::combat_data::abilities(&self.npc_type.special_abilities).0
@@ -386,6 +395,7 @@ impl Npc {
             guard_anim: EA_STANDING,
             spawn2_id,
             spawn_group_id: 0,
+            orig_name: Vec::new(),
             ignore_despawn: t.ignore_despawn,
             p_depop: false,
             spawned: false,

@@ -270,6 +270,12 @@ impl QuestHost for ThreadHost {
     fn log_quest_error(&self, msg: &str) {
         log!(Quests, "{}", msg.trim());
     }
+    fn race_name(&self, race: u16) -> String {
+        crate::names::race_name(race).to_string()
+    }
+    fn class_name(&self, class: u8) -> String {
+        crate::names::class_name(class).to_string()
+    }
     fn instance_call(&self, call: eq_quest_lua::InstanceCall) -> u32 {
         self.instances.call(call)
     }

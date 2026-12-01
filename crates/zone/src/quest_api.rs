@@ -43,6 +43,10 @@ impl Server {
             target: u32::from(n.combat.target.unwrap_or(0)),
             hate_list: n.combat.hate.ids().map(u32::from).collect(),
             grid: n.wp.grid,
+            spawn_group_id: n.spawn_group_id,
+            spawn_point_id: n.spawn2_id,
+            guard_point: n.guard_point,
+            base_race: n.race,
             ..Default::default()
         }
     }
@@ -70,6 +74,7 @@ impl Server {
             character_id: c.character_id,
             gm: c.pp.gm != 0,
             items,
+            base_race: c.pp.race as u16,
             ..Default::default()
         }
     }
@@ -160,6 +165,14 @@ impl Server {
                 }
                 self.quest_spawn_npc(npc_type, pos).await;
             }
+            HostAction::MobOp { id, op } => self.quest_mob_op(id as u16, op),
+            HostAction::MessageClose {
+                sender,
+                skip_sender,
+                dist,
+                ty,
+                msg,
+            } => self.quest_message_close(sender as u16, skip_sender, dist, ty, &msg),
             HostAction::DoAnim { id, anim, speed } => {
                 self.do_anim_speed(id as u16, anim as u8, speed as u8);
             }

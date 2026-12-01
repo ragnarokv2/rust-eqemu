@@ -19,7 +19,7 @@ mod instance_api;
 
 pub use host::{
     DzInfo, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, HostAction, InstanceCall, ItemInfo,
-    MobInfo, QuestHost, SummonItem, TradeData,
+    MobInfo, MobOp, QuestHost, SummonItem, TradeData,
 };
 
 use mlua::{Function, Lua, Table, Value};

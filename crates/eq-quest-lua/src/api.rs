@@ -242,6 +242,20 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    // DoAnim(anim[, speed[, ackreq[, filter]]]): the ack request and the filter are the clients'
+    m.add_method(
+        "DoAnim",
+        |_, e, (anim, speed, _ack, _filter): (i32, Option<i32>, Option<bool>, Option<i32>)| {
+            if e.r.kind != EntKind::Null {
+                e.host.act(HostAction::DoAnim {
+                    id: e.r.id,
+                    anim,
+                    speed: speed.unwrap_or(0),
+                });
+            }
+            Ok(())
+        },
+    );
     m.add_method("SetHP", |_, e, hp: i64| {
         if e.r.kind != EntKind::Null {
             e.host.act(HostAction::SetHp { id: e.r.id, hp });
@@ -714,6 +728,42 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
             t.set(k.as_str(), v.as_str())?;
         }
         Ok(t)
+    });
+    def!("do_anim", |_l,
+                     inn,
+                     a: (
+        i32,
+        Option<i32>,
+        Option<bool>,
+        Option<i32>
+    )| {
+        // QuestManager::doanim: the animation of the mob the running quest belongs to
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner) {
+            inn.host.act(HostAction::DoAnim {
+                id: o.id,
+                anim: a.0,
+                speed: a.1.unwrap_or(0),
+            });
+        }
+        Ok(())
+    });
+    def!("create_ground_object", |_l,
+                                  inn,
+                                  a: (
+        u32,
+        f32,
+        f32,
+        f32,
+        f32,
+        Option<u32>
+    )| {
+        inn.host.act(HostAction::CreateGroundObject {
+            item: a.0,
+            pos: [a.1, a.2, a.3, a.4],
+            decay_ms: a.5.unwrap_or(300_000),
+        });
+        // the entity id is not known until the zone has made the object
+        Ok(0u32)
     });
     def!("zone_emote", |_l, inn, a: (u32, String)| {
         inn.host.act(HostAction::ZoneEmote {

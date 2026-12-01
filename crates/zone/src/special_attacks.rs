@@ -467,6 +467,11 @@ impl Server {
 
     /// `Mob::DoAnim` (throttled by the 100 ms attack animation timer).
     pub(crate) fn do_anim(&mut self, id: u16, action: u8) {
+        self.do_anim_speed(id, action, 10);
+    }
+
+    /// `Mob::DoAnim(animation_id, animation_speed)`: a speed of 0 is 10.
+    pub(crate) fn do_anim_speed(&mut self, id: u16, action: u8, speed: u8) {
         let Some(from) = self.combat_body(id) else {
             return;
         };
@@ -480,7 +485,7 @@ impl Server {
         if ready {
             let packet = Animation_Struct {
                 spawnid: id,
-                speed: 10,
+                speed: if speed == 0 { 10 } else { speed },
                 action,
             };
             self.queue_melee_near(from, id, id, OP_Animation, pod::bytes(&packet));

@@ -1270,3 +1270,67 @@ end"#,
     }));
     assert!(host.exp_log.borrow()[0].starts_with("Create { requester: 3, character_id: 555"));
 }
+
+#[test]
+fn the_constant_tables_exist_like_upstream() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(MT.Yellow .. " " .. MT.NPCQuestSay .. " " .. MT.SayEcho .. " " .. Class.ROGUE .. " " ..
+    Slot.Primary .. " " .. Slot.Cursor .. " " .. Faction.Apprehensive .. " " .. Appearance.Dead .. " " ..
+    Zone.qeynos .. " " .. Skill.Brewing .. " " .. Language.Elvish .. " " .. BT.Undead)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // MT 15/10/307, Class 9, Slot 13/33, Faction 6, Appearance 3, Zone 1, Skill 65, Language 3, BT 3
+    assert_eq!(
+        host.calls(),
+        vec!["say 7 15 10 307 9 13 33 6 3 1 65 3 3 None"]
+    );
+}
+
+#[test]
+fn do_anim_and_create_ground_object_reach_the_host() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:DoAnim(29)
+  e.self:DoAnim(8, 20, true, 0)
+  eq.do_anim(36)
+  eq.create_ground_object(84090, 1.5, 2.5, 3.5, 4.5, 60000)
+  eq.create_ground_object(84091, 5, 6, 7, 8)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    use HostAction as A;
+    assert_eq!(
+        host.actions(),
+        vec![
+            A::DoAnim {
+                id: 7,
+                anim: 29,
+                speed: 0
+            },
+            A::DoAnim {
+                id: 7,
+                anim: 8,
+                speed: 20
+            },
+            A::DoAnim {
+                id: 7,
+                anim: 36,
+                speed: 0
+            },
+            A::CreateGroundObject {
+                item: 84090,
+                pos: [1.5, 2.5, 3.5, 4.5],
+                decay_ms: 60000
+            },
+            A::CreateGroundObject {
+                item: 84091,
+                pos: [5.0, 6.0, 7.0, 8.0],
+                decay_ms: 300_000
+            },
+        ]
+    );
+}

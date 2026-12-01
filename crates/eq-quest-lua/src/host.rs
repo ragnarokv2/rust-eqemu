@@ -139,6 +139,18 @@ pub enum HostAction {
         color: u32,
         msg: String,
     },
+    /// `Mob:DoAnim(anim, speed)` / `eq.do_anim`: OP_Animation to the clients near that mob
+    DoAnim {
+        id: u32,
+        anim: i32,
+        speed: i32,
+    },
+    /// `eq.create_ground_object(item, x, y, z, heading, decay_ms)` (the entity id is not returned)
+    CreateGroundObject {
+        item: u32,
+        pos: [f32; 4],
+        decay_ms: u32,
+    },
     /// `eq.set_next_hp_event(percent)` / `set_next_inc_hp_event` for the running NPC
     SetNextHpEvent {
         npc: u32,

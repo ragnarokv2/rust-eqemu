@@ -12,6 +12,7 @@
 
 mod api;
 mod bindings;
+mod constants;
 mod expedition_api;
 mod host;
 mod instance_api;

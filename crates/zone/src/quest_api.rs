@@ -156,6 +156,32 @@ impl Server {
                 }
                 self.quest_spawn_npc(npc_type, pos).await;
             }
+            HostAction::DoAnim { id, anim, speed } => {
+                self.do_anim_speed(id as u16, anim as u8, speed as u8);
+            }
+            HostAction::CreateGroundObject {
+                item,
+                pos,
+                decay_ms,
+            } => {
+                // EntityList::CreateGroundObject: nothing for an unknown item
+                self.load_items(vec![item]).await;
+                if let Some(data) = self.get_item(item) {
+                    let charges = data.MaxCharges;
+                    let inst = crate::item_instance::ItemInstance::create_base(
+                        data,
+                        charges,
+                        &mut self.items.serials,
+                    );
+                    let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+                    let mut o = crate::doors::Object::for_item(inst, pos, decay_ms, zone_id);
+                    crate::doors::fix_object_z(
+                        self.zone.as_ref().and_then(|z| z.spawns.map.as_ref()),
+                        &mut o,
+                    );
+                    self.add_object(o, true);
+                }
+            }
             HostAction::ZoneEmote { color, msg } => {
                 for c in self.entity.clients.values_mut() {
                     c.message(color, &msg);

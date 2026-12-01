@@ -446,7 +446,7 @@ impl Server {
         }
     }
 
-    fn spell_stun(&mut self, id: u16, duration: i64, max_level: i32, detrimental: bool) {
+    pub(crate) fn spell_stun(&mut self, id: u16, duration: i64, max_level: i32, detrimental: bool) {
         let Some(mob) = self.spell_mob(id) else {
             return;
         };

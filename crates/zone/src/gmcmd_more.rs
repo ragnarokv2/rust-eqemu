@@ -2,7 +2,8 @@
 //! gmcmd_cmds.rs. Each command keeps the upstream usage text and answers.
 //!
 //! Under #set: gm_speed, flymode, aa_points, skill_all, skill_all_max, mana, endurance, language,
-//! last_name, anon.
+//! last_name, anon. Top level: givemoney, takeplatinum, removeitem, countitem, emptyinventory, save,
+//! nukebuffs, npcsay, npcshout, npcemote, stun, attack, killallnpcs, loc.
 
 use eq_rof2::ops::*;
 
@@ -13,13 +14,555 @@ use crate::gmcmd_cmds::Tgt;
 
 /// EQ::skills::HIGHEST_SKILL
 const HIGHEST_SKILL: usize = 77;
+/// SPELL_UNKNOWN
+const SPELL_UNKNOWN_U16: u16 = 0xFFFF;
 /// MAX_SPECIALIZED_SKILL
 const MAX_SPECIALIZED_SKILL: u32 = 50;
 
 impl Server {
     /// The commands of this file. False = not one of them.
-    pub(crate) async fn run_command_more(&mut self, _id: u16, _func: &str, _sep: &Sep) -> bool {
-        false
+    pub(crate) async fn run_command_more(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
+        match func {
+            "command_givemoney" => self.cmd_givemoney(id, sep),
+            "command_takeplatinum" => self.cmd_takeplatinum(id, sep),
+            "command_removeitem" => self.cmd_removeitem(id, sep).await,
+            "command_countitem" => self.cmd_countitem(id, sep).await,
+            "command_emptyinventory" => self.cmd_emptyinventory(id).await,
+            "command_save" => self.cmd_save(id).await,
+            "command_nukebuffs" => self.cmd_nukebuffs(id, sep),
+            "command_npcsay" | "command_npcshout" | "command_npcemote" => {
+                self.cmd_npc_speech(id, sep, func);
+            }
+            "command_stun" => self.cmd_stun(id, sep),
+            "command_attack" => self.cmd_attack(id, sep),
+            "command_killallnpcs" => self.cmd_killallnpcs(id, sep).await,
+            "command_loc" => self.cmd_loc(id),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Strings::Money(platinum, gold, silver, copper) with thousands separators
+    fn money_text(p: u64, g: u64, s: u64, c: u64) -> String {
+        let parts: Vec<String> = [
+            (p, " platinum"),
+            (g, " gold"),
+            (s, " silver"),
+            (c, " copper"),
+        ]
+        .iter()
+        .filter(|(v, _)| *v > 0)
+        .map(|(v, n)| format!("{}{n}", commify(*v as i64)))
+        .collect();
+        match parts.len() {
+            0 => "0 copper".into(),
+            1 => parts[0].clone(),
+            n => {
+                let mut out = String::new();
+                for (i, p) in parts.iter().enumerate() {
+                    out += p;
+                    if i + 2 < n {
+                        out += ", ";
+                    } else if i + 2 == n {
+                        out += if n > 2 { ", and " } else { " and " };
+                    }
+                }
+                out
+            }
+        }
+    }
+
+    /// GetInventorySlots: possessions, general bags, cursor bags, bank, bank bags, shared bank and its bags
+    fn inventory_slots() -> Vec<i16> {
+        use crate::inventory_profile::{invbag, invslot};
+        [
+            (invslot::POSSESSIONS_BEGIN, invslot::POSSESSIONS_END),
+            (invbag::GENERAL_BAGS_BEGIN, invbag::GENERAL_BAGS_END),
+            (invbag::CURSOR_BAG_BEGIN, invbag::CURSOR_BAG_END),
+            (invslot::BANK_BEGIN, invslot::BANK_END),
+            (invbag::BANK_BAGS_BEGIN, invbag::BANK_BAGS_END),
+            (invslot::SHARED_BANK_BEGIN, invslot::SHARED_BANK_END),
+            (invbag::SHARED_BANK_BAGS_BEGIN, invbag::SHARED_BANK_BAGS_END),
+        ]
+        .into_iter()
+        .flat_map(|(a, b)| a..=b)
+        .collect()
+    }
+
+    /// Client::CountItem: every instance, a stack counted by its charges
+    fn count_item(&self, t: u16, item_id: u32) -> u32 {
+        let Some(c) = self.entity.clients.get(&t) else {
+            return 0;
+        };
+        Self::inventory_slots()
+            .into_iter()
+            .filter_map(|s| c.items.inv.get(s))
+            .filter(|i| i.id() == item_id)
+            .map(|i| {
+                if i.is_stackable() {
+                    i.charges.max(0) as u32
+                } else {
+                    1
+                }
+            })
+            .sum()
+    }
+
+    fn cmd_givemoney(&mut self, id: u16, sep: &Sep) {
+        let usage = "Usage: #givemoney [Platinum] [Gold] [Silver] [Copper]";
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg_red(id, usage);
+            return;
+        }
+        let t = self.client_target(id);
+        let amount = |i: usize| {
+            if sep.is_number(i) {
+                to_int(&sep.a(i)).max(0) as u64
+            } else {
+                0
+            }
+        };
+        let (p, g, s, c) = (amount(1), amount(2), amount(3), amount(4));
+        if p == 0 && g == 0 && s == 0 && c == 0 {
+            self.gm_msg_red(id, usage);
+            return;
+        }
+        if let Some(cl) = self.entity.clients.get_mut(&t) {
+            cl.add_money_to_pp(c + s * 10 + g * 100 + p * 1000, true);
+        }
+        let d = self.target_desc(id, Tgt::Client(t), false);
+        self.gm_msg(
+            id,
+            &format!("Added {} to {d}.", Self::money_text(p, g, s, c)),
+        );
+    }
+
+    fn gm_msg_red(&mut self, id: u16, m: &str) {
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.message(crate::worldserver::chat::RED, m);
+        }
+    }
+
+    fn cmd_takeplatinum(&mut self, id: u16, sep: &Sep) {
+        let usage = "Usage: #takeplatinum [Platinum]";
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg_red(id, usage);
+            return;
+        }
+        let t = self.client_target(id);
+        let plat = to_int(&sep.a(1)).max(0) as u64;
+        if plat == 0 {
+            self.gm_msg_red(id, usage);
+            return;
+        }
+        // Client::TakePlatinum: the carried platinum counts the lower coins as fractions
+        let ok = self.entity.clients.get_mut(&t).is_some_and(|c| {
+            let carried = i64::from(c.pp.platinum)
+                + i64::from(c.pp.gold) / 10
+                + i64::from(c.pp.silver) / 100
+                + i64::from(c.pp.copper) / 1000;
+            carried as u64 >= plat && c.take_money_from_pp(plat * 1000, true)
+        });
+        let d = self.target_desc(id, Tgt::Client(t), false);
+        let m = Self::money_text(plat, 0, 0, 0);
+        if ok {
+            self.gm_msg(id, &format!("Subtracted {m} from {d}."));
+        } else {
+            self.gm_msg_red(id, &format!("Unable to subtract {m} from {d}."));
+        }
+    }
+
+    async fn cmd_removeitem(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg(id, "Usage: #removeitem [Item ID] [Amount]");
+            return;
+        }
+        let t = self.client_target(id);
+        let item_id = to_int(&sep.a(1)) as u32;
+        self.load_items(vec![item_id]).await;
+        let Some(item) = self.get_item(item_id) else {
+            self.gm_msg(id, &format!("Item ID {item_id} could not be found."));
+            return;
+        };
+        let link = crate::inventory::item_link(Some(&item));
+        let amount = if sep.is_number(2) {
+            to_int(&sep.a(2)).max(0) as u32
+        } else {
+            1
+        };
+        let have = self.count_item(t, item_id);
+        let d = self.target_desc(id, Tgt::Client(t), false);
+        if have == 0 {
+            self.gm_msg(
+                id,
+                &format!("Could not find any {link} ({item_id}) to delete from {d}."),
+            );
+        } else if have >= amount {
+            self.remove_item_by_id(t, item_id, amount).await;
+            self.gm_msg(
+                id,
+                &format!("Removed {amount} {link} ({item_id}) from {d}."),
+            );
+        } else {
+            self.remove_item_by_id(t, item_id, have).await;
+            self.gm_msg(
+                id,
+                &format!(
+                    "Removed {have} {link} ({item_id}) from {d} because {} did not have {amount} {link} ({item_id}).",
+                    if t == id { "you" } else { "they" }
+                ),
+            );
+        }
+    }
+
+    /// Client::RemoveItem(item_id, quantity)
+    async fn remove_item_by_id(&mut self, t: u16, item_id: u32, quantity: u32) {
+        let mut removed = 0u32;
+        for slot in Self::inventory_slots() {
+            if removed == quantity {
+                break;
+            }
+            let Some((stackable, charges)) = self
+                .entity
+                .clients
+                .get(&t)
+                .and_then(|c| c.items.inv.get(slot))
+                .filter(|i| i.id() == item_id)
+                .map(|i| (i.is_stackable(), i.charges))
+            else {
+                continue;
+            };
+            let charges = if stackable { charges.max(0) as u32 } else { 0 };
+            let stack = charges.max(1);
+            if removed + stack <= quantity {
+                removed += stack;
+                self.delete_item_in_inventory(t, slot, charges as i16, true, true)
+                    .await;
+            } else {
+                let left = quantity - removed;
+                if left > 0 && stack >= left {
+                    removed += left;
+                    self.delete_item_in_inventory(t, slot, left as i16, true, true)
+                        .await;
+                }
+            }
+        }
+    }
+
+    async fn cmd_countitem(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg(id, "Usage: #countitem [Item ID]");
+            return;
+        }
+        let t = self.any_target(id);
+        let item_id = to_int(&sep.a(1)).max(0) as u32;
+        self.load_items(vec![item_id]).await;
+        let Some(item) = self.get_item(item_id) else {
+            self.gm_msg(id, &format!("Item ID {item_id} could not be found."));
+            return;
+        };
+        let count = match t {
+            Tgt::Client(c) => self.count_item(c, item_id),
+            // NPC::CountItem: the items it carries as loot
+            Tgt::Npc(n) => self.entity.npcs.get(&n).map_or(0, |n| {
+                n.loot_items
+                    .iter()
+                    .filter(|i| i.item_id == item_id)
+                    .map(|i| u32::from(i.charges.max(1) as u16))
+                    .sum()
+            }),
+        };
+        let d = self.target_desc(id, t, true);
+        self.gm_msg(
+            id,
+            &format!(
+                "{d} {} {} {}.",
+                if t == Tgt::Client(id) { "have" } else { "has" },
+                if count != 0 {
+                    count.to_string()
+                } else {
+                    "no".into()
+                },
+                crate::inventory::item_link(Some(&item))
+            ),
+        );
+    }
+
+    async fn cmd_emptyinventory(&mut self, id: u16) {
+        let t = match self.gm_target(id) {
+            Some(Tgt::Client(t)) if self.entity.clients.get(&id).is_some_and(|c| c.pp.gm != 0) => t,
+            _ => id,
+        };
+        let mut removed = 0u32;
+        for slot in Self::inventory_slots() {
+            let Some(charges) = self
+                .entity
+                .clients
+                .get(&t)
+                .and_then(|c| c.items.inv.get(slot))
+                .map(|i| i.charges)
+            else {
+                continue;
+            };
+            removed += (charges.max(0) as u32).max(1);
+            self.delete_item_in_inventory(t, slot, 0, true, true).await;
+        }
+        let d = self.target_desc(id, Tgt::Client(t), true);
+        if removed == 0 {
+            self.gm_msg(
+                id,
+                &format!(
+                    "{d} {} no items to delete.",
+                    if t == id { "have" } else { "has" }
+                ),
+            );
+            return;
+        }
+        let d = self.target_desc(id, Tgt::Client(t), false);
+        self.gm_msg(
+            id,
+            &format!(
+                "Inventory cleared for {d}, {removed} item{} deleted.",
+                if removed != 1 { "s" } else { "" }
+            ),
+        );
+    }
+
+    async fn cmd_save(&mut self, id: u16) {
+        let Some(Tgt::Client(t)) = self.gm_target(id) else {
+            self.gm_msg(
+                id,
+                "You must target a player or player corpse to use this command.",
+            );
+            return;
+        };
+        let ok = self.client_save(t, 2).await;
+        let d = self.target_desc(id, Tgt::Client(t), true);
+        self.gm_msg(
+            id,
+            &format!(
+                "{d} {} been {} saved.",
+                if t == id { "have" } else { "has" },
+                if ok { "successfully" } else { "failed to be" }
+            ),
+        );
+    }
+
+    fn cmd_nukebuffs(&mut self, id: u16, sep: &Sep) {
+        let t = self.any_target(id);
+        let what = sep.a(1).to_lowercase();
+        let (beneficial, detrimental, help) = (
+            what.contains("beneficial"),
+            what.contains("detrimental"),
+            what.contains("help"),
+        );
+        if help {
+            self.gm_msg(id, "Usage: #nukebuffs");
+            self.gm_msg(id, "Usage: #nukebuffs beneficial");
+            self.gm_msg(id, "Usage: #nukebuffs detrimental");
+            return;
+        }
+        let slots: Vec<usize> = self
+            .entity
+            .mob_ref(t.id())
+            .map(|m| {
+                m.buffs
+                    .slots
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, b)| {
+                        let b = b.as_ref()?;
+                        let bad = self
+                            .spells
+                            .get(b.row.spell_id)
+                            .is_some_and(|s| s.formula.detrimental);
+                        (!(beneficial && bad) && !(detrimental && !bad)).then_some(i)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        for slot in slots {
+            self.fade_spell_buff(t.id(), slot);
+        }
+        let kind = if beneficial {
+            " beneficial"
+        } else if detrimental {
+            " detrimental"
+        } else {
+            ""
+        };
+        let d = self.target_desc(id, t, false);
+        self.gm_msg(id, &format!("Faded all{kind} buffs for {d}."));
+    }
+
+    /// #npcsay, #npcshout, #npcemote: the targeted NPC speaks (GENERIC_SAY / SHOUT / EMOTE)
+    fn cmd_npc_speech(&mut self, id: u16, sep: &Sep, func: &str) {
+        let Some(Tgt::Npc(n)) = self.gm_target(id) else {
+            self.gm_msg(id, "You must target an NPC to use this command.");
+            return;
+        };
+        if sep.argnum == 0 {
+            self.gm_msg(
+                id,
+                &format!("Usage: #{} [Message]", &func["command_".len()..]),
+            );
+            return;
+        }
+        let msg = sep.plus(1);
+        match func {
+            "command_npcsay" => self.mob_message_close(n, 200.0, 10, 1032, &msg),
+            "command_npcemote" => self.mob_message_close(n, 200.0, 10, 1036, &msg),
+            _ => {
+                let name = self.mob_clean_name(n);
+                let args: [&[u8]; 2] = [name.as_bytes(), msg.as_bytes()];
+                for c in self.entity.clients.values_mut() {
+                    c.message_string_args(262, 1034, &args);
+                }
+            }
+        }
+    }
+
+    fn cmd_stun(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg(id, "Usage: #stun [Duration]");
+            return;
+        }
+        let duration = to_int(&sep.a(1)).clamp(0, 2_000_000_000);
+        let t = self.any_target(id);
+        if duration > 0 {
+            self.spell_stun(t.id(), duration, 0, false);
+        } else if let Some(m) = self.mob_mut(t.id()) {
+            // Stun(0): the stun ends
+            m.combat.stun = Default::default();
+        }
+        let d = self.target_desc(id, t, false);
+        let m = if duration != 0 {
+            format!(
+                "You stunned {d} for {}.",
+                crate::worldserver::milliseconds_to_time(duration as u32)
+            )
+        } else {
+            format!("You unstunned {d}.")
+        };
+        self.gm_msg(id, &m);
+    }
+
+    fn cmd_attack(&mut self, id: u16, sep: &Sep) {
+        let Some(Tgt::Npc(n)) = self.gm_target(id) else {
+            self.gm_msg(id, "You must target an NPC to use this command.");
+            return;
+        };
+        let name = sep.plus(1);
+        if name.is_empty() {
+            self.gm_msg(id, "Usage: #attack [Entity Name]");
+            return;
+        }
+        let wanted = name.to_lowercase();
+        let found = self
+            .entity
+            .clients
+            .values()
+            .find(|c| String::from_utf8_lossy(&c.name).to_lowercase() == wanted)
+            .map(|c| Tgt::Client(c.id))
+            .or_else(|| {
+                self.entity
+                    .npcs
+                    .values()
+                    .find(|x| String::from_utf8_lossy(&x.name).to_lowercase() == wanted)
+                    .map(|x| Tgt::Npc(x.id))
+            });
+        match found {
+            Some(e) => {
+                self.npc_add_to_hate_list(n, e.id(), 1, false);
+                let npc = self.mob_clean_name(n);
+                let d = self.target_desc(id, e, false);
+                // Chat::EchoChat1
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.message(315, &format!("{npc} whispers, 'Attacking {d}.'"));
+                }
+            }
+            None => self.gm_msg(
+                id,
+                &format!("No entity by the name of '{name}' could be found."),
+            ),
+        }
+    }
+
+    async fn cmd_killallnpcs(&mut self, id: u16, sep: &Sep) {
+        let search = sep.a(1).to_lowercase();
+        let targets: Vec<u16> = self
+            .entity
+            .npcs
+            .values()
+            .filter(|n| {
+                (search.is_empty()
+                    || String::from_utf8_lossy(&n.name)
+                        .to_lowercase()
+                        .contains(&search))
+                    // IsAttackAllowed(caster): not the caller's own pets
+                    && n.pet.as_ref().is_none_or(|p| p.owner != id)
+            })
+            .map(|n| n.id)
+            .collect();
+        let mut killed = 0;
+        for n in targets {
+            let hp = self.entity.npcs.get(&n).map_or(0, |n| n.current_hp);
+            self.apply_spell_damage(id, n, hp + 1000, SPELL_UNKNOWN_U16, true)
+                .await;
+            killed += 1;
+        }
+        let matched = if search.is_empty() {
+            String::new()
+        } else {
+            format!(" that matched '{search}'")
+        };
+        if killed > 0 {
+            self.gm_msg(
+                id,
+                &format!(
+                    "Killed {killed} NPC{}{matched}.",
+                    if killed != 1 { "s" } else { "" }
+                ),
+            );
+        } else {
+            self.gm_msg(id, &format!("There were no NPCs to kill{matched}."));
+        }
+    }
+
+    fn cmd_loc(&mut self, id: u16) {
+        let t = self.any_target(id);
+        let p = self.gm_position(t);
+        let d = if t == Tgt::Client(id) {
+            "Yourself".to_string()
+        } else {
+            self.target_desc(id, t, false)
+        };
+        self.gm_msg(
+            id,
+            &format!(
+                "Location for {d} | XYZ: {:.2}, {:.2}, {:.2} Heading: {:.2}",
+                p[0], p[1], p[2], p[3]
+            ),
+        );
+        let best = self.zone.as_ref().and_then(|z| {
+            z.spawns.map.as_ref().map(|m| {
+                let size = match t {
+                    Tgt::Client(i) => self.entity.clients.get(&i).map_or(0.0, |c| c.size),
+                    Tgt::Npc(i) => self.entity.npcs.get(&i).map_or(0.0, |n| n.size),
+                };
+                // HEAD_POSITION = 0.9
+                let z = p[2] + (if size == 0.0 { 6.0 } else { size }) * 0.9;
+                let mut at = eq_map::Vec3::new(p[0], p[1], z);
+                m.find_best_z(&mut at, None)
+            })
+        });
+        match best {
+            None => self.gm_msg(id, "Map not loaded for this zone."),
+            Some(b) if b != eq_map::BEST_Z_INVALID => {
+                self.gm_msg(id, &format!("Best Z for {d} | {b:.2}"));
+            }
+            Some(_) => self.gm_msg(id, "Could not find Best Z."),
+        }
     }
 
     /// The sub commands of #set / #show / #find in this file. False = not one of them.
@@ -627,5 +1170,201 @@ mod tests {
         // a character id that is not in the database
         let out = run(&mut s, a, "#set anon 999 2").await;
         assert_eq!(out, ["Character ID 999 does not exist or is invalid."]);
+    }
+
+    fn put_item(s: &mut Server, id: u16, slot: i16, item_id: u32, charges: i16, stack: bool) {
+        use eq_rof2::structs::emu::ItemData;
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = item_id;
+        d.Slots = 0xfff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        d.Stackable = u8::from(stack);
+        d.StackSize = 20;
+        let item = std::sync::Arc::new(d);
+        let inst =
+            crate::item_instance::ItemInstance::create_base(item, charges, &mut s.items.serials);
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .items
+            .inv
+            .put_item(slot, inst);
+    }
+
+    fn known_item(s: &mut Server, item_id: u32) {
+        use eq_rof2::structs::emu::ItemData;
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = item_id;
+        let mut src = crate::item_data::DbItems::default();
+        src.insert(d);
+        s.items.source = Box::new(src);
+    }
+
+    #[tokio::test]
+    async fn money_commands_add_and_take_coin() {
+        let (mut s, a, b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#givemoney").await,
+            ["Usage: #givemoney [Platinum] [Gold] [Silver] [Copper]"]
+        );
+        let out = run(&mut s, a, "#givemoney 1 2 0 5").await;
+        assert_eq!(out, ["Added 1 platinum, 2 gold, and 5 copper to yourself."]);
+        let c = &s.entity.clients[&a];
+        assert_eq!(
+            ({ c.pp.platinum }, { c.pp.gold }, { c.pp.silver }, {
+                c.pp.copper
+            }),
+            (1, 2, 0, 5)
+        );
+        target(&mut s, a, b);
+        let out = run(&mut s, a, "#givemoney 1200").await;
+        assert_eq!(out, ["Added 1,200 platinum to Other (2)."]);
+        // the carried platinum is 1 + 2/10 = 1: two cannot be taken from the caller
+        s.entity.clients.get_mut(&a).unwrap().combat.target = None;
+        assert_eq!(
+            run(&mut s, a, "#takeplatinum 2").await,
+            ["Unable to subtract 2 platinum from yourself."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#takeplatinum 1").await,
+            ["Subtracted 1 platinum from yourself."]
+        );
+        assert_eq!({ s.entity.clients[&a].pp.platinum }, 0);
+        assert_eq!(
+            run(&mut s, a, "#takeplatinum").await,
+            ["Usage: #takeplatinum [Platinum]"]
+        );
+    }
+
+    #[tokio::test]
+    async fn item_commands_count_remove_and_empty() {
+        let (mut s, a, _) = gm();
+        known_item(&mut s, 500);
+        put_item(&mut s, a, 23, 500, 5, true);
+        put_item(&mut s, a, 24, 500, 1, false);
+        let link = crate::inventory::item_link(s.get_item(500).as_deref());
+        assert_eq!(
+            run(&mut s, a, "#countitem 500").await,
+            [format!("You have 6 {link}.")]
+        );
+        assert_eq!(
+            run(&mut s, a, "#countitem 77").await,
+            ["Item ID 77 could not be found."]
+        );
+        let out = run(&mut s, a, "#removeitem 500 4").await;
+        assert_eq!(out, [format!("Removed 4 {link} (500) from yourself.")]);
+        assert_eq!(s.count_item(a, 500), 2);
+        let out = run(&mut s, a, "#removeitem 500 9").await;
+        assert_eq!(
+            out,
+            [format!(
+                "Removed 2 {link} (500) from yourself because you did not have 9 {link} (500)."
+            )]
+        );
+        assert_eq!(s.count_item(a, 500), 0);
+        assert_eq!(
+            run(&mut s, a, "#removeitem 500").await,
+            [format!(
+                "Could not find any {link} (500) to delete from yourself."
+            )]
+        );
+        put_item(&mut s, a, 25, 500, 3, true);
+        let out = run(&mut s, a, "#emptyinventory").await;
+        assert_eq!(out, ["Inventory cleared for yourself, 3 items deleted."]);
+        assert_eq!(
+            run(&mut s, a, "#emptyinventory").await,
+            ["You have no items to delete."]
+        );
+    }
+
+    #[tokio::test]
+    async fn npc_commands_speak_stun_attack_and_kill() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        let (mut s, a, b) = gm();
+        let t = NpcType {
+            name: "a_guard".into(),
+            level: 10,
+            max_hp: 100,
+            current_hp: 100,
+            ..Default::default()
+        };
+        let t = std::sync::Arc::new(t);
+        let n = s.add_npc(Npc::new(t.clone(), 0, [0.0; 4], None));
+        let m = s.add_npc(Npc::new(t, 0, [1.0, 0.0, 0.0, 0.0], None));
+        assert_eq!(
+            run(&mut s, a, "#npcsay hi").await,
+            ["You must target an NPC to use this command."]
+        );
+        target(&mut s, a, n);
+        assert_eq!(
+            run(&mut s, a, "#npcsay").await,
+            ["Usage: #npcsay [Message]"]
+        );
+        s.command_dispatch(a, b"#npcsay hello there", false).await;
+        assert!(
+            s.entity.clients[&a]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == OP_FormattedMessage)
+        );
+        s.entity.clients.get_mut(&a).unwrap().outbox.clear();
+        // stun
+        let out = run(&mut s, a, "#stun 3000").await;
+        assert!(out[0].starts_with("You stunned "), "{out:?}");
+        assert!(s.entity.npcs.get_mut(&n).unwrap().combat.stun.active());
+        assert_eq!(
+            run(&mut s, a, "#stun 0").await[0]
+                .split(' ')
+                .take(2)
+                .collect::<Vec<_>>(),
+            ["You", "unstunned"]
+        );
+        // attack: the guard hates the other client
+        let out = run(&mut s, a, "#attack other").await;
+        assert_eq!(out, ["a guard whispers, 'Attacking Other (2).'"]);
+        assert!(s.entity.npcs[&n].combat.hate.contains(b));
+        assert_eq!(
+            run(&mut s, a, "#attack nobody").await,
+            ["No entity by the name of 'nobody' could be found."]
+        );
+        // nukebuffs: help text, then the plain fade
+        assert_eq!(
+            run(&mut s, a, "#nukebuffs help").await[0],
+            "Usage: #nukebuffs"
+        );
+        assert_eq!(
+            run(&mut s, a, "#nukebuffs").await,
+            [format!("Faded all buffs for a guard ({n}).")]
+        );
+        // killallnpcs with a search string, then without any NPC left
+        let out = run(&mut s, a, "#killallnpcs zzz").await;
+        assert_eq!(out, ["There were no NPCs to kill that matched 'zzz'."]);
+        let out = run(&mut s, a, "#killallnpcs guard").await;
+        assert_eq!(out, ["Killed 2 NPCs that matched 'guard'."]);
+        let _ = m;
+    }
+
+    #[tokio::test]
+    async fn save_and_loc() {
+        let (mut s, a, b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#save").await,
+            ["You must target a player or player corpse to use this command."]
+        );
+        target(&mut s, a, b);
+        let out = run(&mut s, a, "#save").await;
+        assert_eq!(out.len(), 1);
+        assert!(out[0].starts_with("Other (2) has been "), "{out:?}");
+        s.entity.clients.get_mut(&a).unwrap().combat.target = None;
+        s.entity.clients.get_mut(&a).unwrap().position = [1.5, 2.5, 3.5, 64.0];
+        let out = run(&mut s, a, "#loc").await;
+        assert_eq!(
+            out[0],
+            "Location for Yourself | XYZ: 1.50, 2.50, 3.50 Heading: 64.00"
+        );
+        assert_eq!(out[1], "Map not loaded for this zone.");
     }
 }

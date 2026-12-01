@@ -665,7 +665,7 @@ impl Server {
         }
     }
 
-    fn mob_clean_name(&self, id: u16) -> String {
+    pub(crate) fn mob_clean_name(&self, id: u16) -> String {
         if let Some(n) = self.entity.npcs.get(&id) {
             clean_mob_name(&String::from_utf8_lossy(&n.name))
         } else if let Some(c) = self.entity.clients.get(&id) {

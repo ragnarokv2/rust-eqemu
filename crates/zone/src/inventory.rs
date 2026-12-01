@@ -1017,19 +1017,13 @@ impl Server {
             return;
         };
         let slot = m.from_slot as i16;
-        if let Some(cl) = self.cl(id)
-            && cl
-                .items
-                .inv
-                .get(slot)
-                .is_some_and(|i| i.item.ItemType == item::ITEM_TYPE_ALCOHOL)
-        {
-            // drinking (intoxication, the alcohol tolerance skill-up, the message to others):
-            // skills and intoxication are not ported
-            log!(
-                Inventory,
-                "alcohol consumed from slot [{slot}]; intoxication is not ported"
-            );
+        let alcohol = self
+            .cl(id)
+            .and_then(|cl| cl.items.inv.get(slot))
+            .filter(|i| i.item.ItemType == item::ITEM_TYPE_ALCOHOL)
+            .map(|i| i.item.name());
+        if let Some(name) = alcohol {
+            self.drink_alcohol(id, &name);
         }
         self.delete_item_in_inventory(id, slot, 1, true, true).await;
         if (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&slot) {

@@ -1806,7 +1806,7 @@ impl Server {
         if instant {
             self.spell_finished(id, target.id(), &entry).await;
         } else {
-            self.cast_spell_from_item_slot(id, target.id(), &entry);
+            self.cast_spell_from_item_slot(id, target.id(), &entry, -1);
         }
         let d = self.target_desc(id, target, false);
         self.gm_msg(

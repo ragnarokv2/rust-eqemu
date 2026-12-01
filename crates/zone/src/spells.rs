@@ -40,6 +40,8 @@ pub(crate) struct Cast {
     pub(crate) timer: Timer,
     pub(crate) ai_index: usize,
     pub(crate) resist_adjust: i32,
+    /// the inventory slot an item click cast from (a charge is used when the cast lands), else -1
+    item_slot: i16,
 }
 
 impl Cast {
@@ -61,6 +63,7 @@ impl Cast {
             timer: Timer::new(ms),
             ai_index: index,
             resist_adjust,
+            item_slot: -1,
         }
     }
 }
@@ -202,6 +205,7 @@ impl Server {
         caster: u16,
         target: u16,
         entry: &Arc<SpellData>,
+        item_slot: i16,
     ) {
         let Some(c) = self.entity.clients.get_mut(&caster) else {
             return;
@@ -220,6 +224,7 @@ impl Server {
             timer: Timer::new(entry.formula.cast_time),
             ai_index: 0,
             resist_adjust: 0,
+            item_slot,
         });
         let begin = BeginCast_Struct {
             caster_id: caster,
@@ -343,6 +348,7 @@ impl Server {
             timer: Timer::new(duration),
             ai_index: 0,
             resist_adjust: 0,
+            item_slot: -1,
         };
         if duration == 0 {
             self.finish_client_spell(id, cast).await;
@@ -490,6 +496,21 @@ impl Server {
             self.land_spell(id, target, &mob, entry).await;
         }
         self.send_spell_mana(id, entry.id, cast.slot as i32, false);
+        // DeleteChargeFromSlot: an item click that landed uses a charge (or the item, when it has
+        // none left) unless the item has unlimited charges (MaxCharges -1)
+        if cast.item_slot >= 0 {
+            let slot = cast.item_slot;
+            let used = self.entity.clients.get(&id).is_some_and(|c| {
+                c.items.inv.get(slot).is_some_and(|i| {
+                    i.charges != 0 && i.item.Click.Effect == i32::from(entry.id) && {
+                        i.item.MaxCharges
+                    } > -1
+                })
+            });
+            if used {
+                self.delete_item_in_inventory(id, slot, 1, true, true).await;
+            }
+        }
     }
 
     fn send_cast_interrupt(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {

@@ -1416,6 +1416,21 @@ Kept C++ behaviour: `FindBestZ` replaces a static object's z even when it finds 
 Also fixed: the meditate and pick lock skill ids used by the vitals regen.
 Pinned in `doors.rs` tests and by the eq-bot diff harness (doors and ground spawns identical to the vanilla C++ zone).
 
+### zone item use (`crates/zone/src/item_use.rs`) - upstream 1d9cb5c, unit-tested, not live-tested
+`Handle_OP_ItemVerifyRequest` (the RoF2 right-click): `OP_ItemVerifyReply` {slot, 0, target} goes out first, as upstream does, so the client never
+waits; then the checks (a missing item prints the red error and deletes the slot, an invalid or detrimental-out-of-combat spell, stun or a cast under
+way re-enable the spell bar with `OP_ManaChange`, the slot must be equipment, general or a bag), an augment's click effect replacing the item's, the
+out-of-charges (182) and level (136) messages, and the cast of the click effect. The click casts as `#castspell` does (the cast time, no mana); a charge
+is used when it lands (`GetItemSlotToConsumeCharge`: not for MaxCharges -1 or an augment). `Handle_OP_Consume` + `Client::Consume`: food and drink add
+`CastTime_ * 100` (half when force fed) to hunger or thirst, delete one item, tell nearby clients (strings 1091, 1093) and send `OP_Stamina`; the
+"already full" answer is the same packet. The alcohol part of `Handle_OP_DeleteItem` is ported (the drinking message, the Alcohol Tolerance skill-up,
+intoxication + `(270 - skill) * 0.111111108 + 10`, clamped 0..200). `Handle_OP_ConfirmDelete` does nothing, as upstream. `Handle_OP_ReadBook` +
+`Client::ReadBook` (`books` row by name, the book type and `can_scribe` from `tradeskill_recipe.learned_by_item_id` for items in the possessions
+and bags, `GarbleMessage` for a language the character does not know fully) then `OP_FinishWindow`.
+Not ported: item and augment recast timers (`pTimerItemStart`, `HasItemRecastTimer`), bard item clicks that replace a song, spell scrolls and tomes read by
+a click (`MemorizeSpellFromItem`, `TrainDiscipline`), charm (scaling) items, the pet target of a click, the EVENT_ITEM_CLICK, EVENT_ITEM_CLICK_CAST and
+EVENT_READ_ITEM quest events, the cheat manager, hunger and thirst ticking down, and the player event logs.
+
 ### zone GM commands (`crates/zone`: gmcmd.rs, gmcmd_cmds.rs, gmcmd_table.rs) - upstream 1d9cb5c, integration-tested with eq-bot
 The `#` command dispatcher of `zone/command.cpp`: `Seperator` (quotes, 10 arguments of 100 bytes), the full `command_add` list with its
 default status levels (generated into `gmcmd_table.rs`), `command_init` (the `command_settings` status levels and aliases, the

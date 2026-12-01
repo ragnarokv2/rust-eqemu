@@ -1,0 +1,689 @@
+//! Using items: client_packet.cpp `Handle_OP_ItemVerifyRequest` (right-click: clicky spells),
+//! `Handle_OP_Consume` with `Client::Consume` (food and drink), `Handle_OP_ConfirmDelete`,
+//! `Handle_OP_ReadBook` with `Client::ReadBook`, and the alcohol part of `Handle_OP_DeleteItem`.
+//!
+//! Always answered: OP_ItemVerifyReply goes out before any check, as upstream does, so the client
+//! never waits for a reply. Not ported: item and augment recast timers (`pTimerItemStart`,
+//! `HasItemRecastTimer`), bard item clicks that replace a song, spell scrolls and tomes read by a
+//! click (`MemorizeSpellFromItem`, `TrainDiscipline`), charm (scaling) items, the pet target of a
+//! click, the quest events (EVENT_ITEM_CLICK*, EVENT_READ_ITEM), the cheat manager and the
+//! player event logs. A click casts through the same path as `#castspell`: the cast runs for the
+//! spell's cast time, no mana, and a charge is used when it lands.
+
+use eq_db_repos::tables::books::Books;
+use eq_db_repos::tables::tradeskill_recipe::TradeskillRecipe;
+
+use crate::db::ok;
+use crate::inventory::chat_color;
+use crate::inventory_profile::{invbag, invslot};
+use crate::item_data::{ItemDataExt, item};
+use eq_rof2::ops::*;
+
+use crate::{Server, log};
+
+const ITEM_TYPE_FOOD: u8 = 14;
+const ITEM_TYPE_DRINK: u8 = 15;
+const ITEM_TYPE_SPELL: u8 = 20;
+const SKILL_ALCOHOL_TOLERANCE: usize = 66;
+/// ItemEffectClick, ItemEffectExpendable, ItemEffectEquipClick, ItemEffectClick2
+const CLICK_TYPES: [u8; 4] = [1, 3, 4, 5];
+const ITEMS_INSUFFICIENT_LEVEL: u32 = 136;
+const ITEM_OUT_OF_CHARGES: u32 = 182;
+const EATING_MESSAGE: u32 = 1091;
+const DRINKING_MESSAGE: u32 = 1093;
+/// the highest hunger or thirst value the client shows
+const STAMINA_SHOWN: i32 = 6000;
+const MAX_LANGUAGE: u8 = 100;
+/// EQ::constants::SAY_LINK_BODY_SIZE for RoF2
+const SAY_LINK_BODY_SIZE: usize = 56;
+
+impl Server {
+    /// `EntityList::MessageCloseString(sender, true, 50, 0, string_id, sender name, item name)`:
+    /// everyone within 50 units except the sender.
+    fn message_close_string_skip_sender(&mut self, id: u16, string_id: u32, item_name: &str) {
+        let Some(from) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (pos, name) = (from.position, from.name.clone());
+        let args: [&[u8]; 2] = [&name, item_name.as_bytes()];
+        for (cid, c) in self.entity.clients.iter_mut() {
+            let (dx, dy, dz) = (
+                c.position[0] - pos[0],
+                c.position[1] - pos[1],
+                c.position[2] - pos[2],
+            );
+            if *cid != id && dx * dx + dy * dy + dz * dz <= 50.0 * 50.0 {
+                c.message_string_args(0, string_id, &args);
+            }
+        }
+    }
+
+    /// Client::SendSpellBarEnable
+    fn send_spell_bar_enable(&mut self, id: u16, spell_id: i32) {
+        self.send_spell_mana(id, u16::try_from(spell_id).unwrap_or(0), -1, false);
+    }
+
+    /// The part of the click that casts: the item's (or an augment's) click effect.
+    fn item_click_cast(
+        &mut self,
+        id: u16,
+        slot: i16,
+        click: eq_rof2::structs::emu::ItemEffect_Struct,
+        charges: i16,
+        target: u16,
+    ) {
+        let (effect, level2) = ({ click.Effect }, click.Level2);
+        if charges == 0 {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(chat_color::RED, ITEM_OUT_OF_CHARGES);
+            }
+            return;
+        }
+        let level = self.entity.clients.get(&id).map_or(0, |c| c.level);
+        if level < level2 {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(chat_color::RED, ITEMS_INSUFFICIENT_LEVEL);
+            }
+            return;
+        }
+        let Some(entry) = u16::try_from(effect)
+            .ok()
+            .and_then(|e| self.spells.get(e).cloned())
+        else {
+            return;
+        };
+        self.cast_spell_from_item_slot(id, target, &entry, slot);
+    }
+
+    /// Handle_OP_ItemVerifyRequest
+    pub async fn handle_item_verify_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 8 {
+            log!(
+                Error,
+                "OP size error: OP_ItemVerifyRequest expected:[8] got:[{}]",
+                d.len()
+            );
+            return;
+        }
+        let slot_id = i32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+        let target = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
+        // ItemVerifyReply_Struct {slot, spell, target}: the spell stays 0
+        let mut reply = slot_id.to_le_bytes().to_vec();
+        reply.extend(0u32.to_le_bytes());
+        reply.extend(target.to_le_bytes());
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        c.queue(OP_ItemVerifyReply, reply);
+        if slot_id < 0 {
+            log!(
+                Debug,
+                "Unknown slot being used by [{}] slot being used is [{slot_id}]",
+                String::from_utf8_lossy(&c.name)
+            );
+            return;
+        }
+        let Some(slot) = i16::try_from(slot_id).ok() else {
+            return;
+        };
+        let Some(inst) = c.items.inv.get(slot).cloned() else {
+            c.message(
+                chat_color::RED,
+                &format!("Error: item not found in inventory slot #{slot_id}"),
+            );
+            self.delete_item_in_inventory(id, slot, 0, true, true).await;
+            return;
+        };
+        let spell_id = inst.item.Click.Effect;
+        if spell_id > 0 {
+            let entry = u16::try_from(spell_id)
+                .ok()
+                .and_then(|s| self.spells.get(s).cloned());
+            let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
+            let c = self.entity.clients.get_mut(&id).unwrap();
+            // IsStunned and the invalid spell; a cast already under way (a bard's song swap
+            // is not ported)
+            if entry.is_none()
+                || c.combat.stun.active()
+                || entry.as_ref().is_some_and(|e| e.formula.detrimental) && !can_combat
+                || c.casting.is_casting()
+            {
+                self.send_spell_bar_enable(id, spell_id);
+                return;
+            }
+        }
+        let c = &self.entity.clients[&id];
+        let supported = (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&slot)
+            || (invslot::GENERAL_BEGIN..=invslot::GENERAL_END).contains(&slot)
+            || (invbag::GENERAL_BAGS_BEGIN..=invbag::GENERAL_BAGS_END).contains(&slot);
+        if !supported {
+            let name = String::from_utf8_lossy(&c.name).into_owned();
+            log!(
+                Debug,
+                "invalid slot [{slot_id}] for an item click by [{name}]"
+            );
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(
+                    chat_color::RED,
+                    &format!("Error: Invalid inventory slot for using effects (inventory slot #{slot_id})"),
+                );
+            }
+            return;
+        }
+        // an augment with a click effect takes the item's place
+        let aug = (0..6u8).find_map(|r| {
+            inst.augment(r).filter(|a| {
+                let t = a.item.Click.Type;
+                CLICK_TYPES.contains(&t)
+            })
+        });
+        let spell_id = aug.map_or(spell_id, |a| a.item.Click.Effect);
+        let item_type = inst.item.ItemType;
+        if spell_id <= 0
+            && !matches!(
+                item_type,
+                ITEM_TYPE_FOOD | ITEM_TYPE_DRINK | item::ITEM_TYPE_ALCOHOL | ITEM_TYPE_SPELL
+            )
+        {
+            log!(Debug, "Item with no effect right clicked");
+            return;
+        }
+        if !inst.is_class_common() {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(
+                    chat_color::RED,
+                    &format!("Error: item not found in inventory slot #{slot_id}"),
+                );
+            }
+            return;
+        }
+        let target = u16::try_from(target).unwrap_or(0);
+        if item_type == ITEM_TYPE_SPELL {
+            // tomes and skill books (TrainDiscipline) and scribing a scroll from a click
+            // (MemorizeSpellFromItem) are not ported
+            log!(Debug, "spell scroll click in slot [{slot_id}]: not ported");
+        } else if inst.item.Click.Effect > 0 && CLICK_TYPES.contains(&inst.item.Click.Type) {
+            self.item_click_cast(id, slot, inst.item.Click, inst.charges, target);
+        } else if let Some(a) = aug {
+            self.item_click_cast(id, slot, a.item.Click, a.charges, target);
+        } else {
+            log!(
+                Debug,
+                "Error: unknown item->Click.Type ([{}])",
+                inst.item.Click.Type
+            );
+        }
+    }
+
+    /// Handle_OP_ConfirmDelete: nothing.
+    pub fn handle_confirm_delete(&mut self, _id: u16, _d: &[u8]) {}
+
+    fn send_stamina(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let shown = |v: i32| (if v > STAMINA_SHOWN { STAMINA_SHOWN } else { v }) as u32;
+        let mut p = shown(c.pp.hunger_level).to_le_bytes().to_vec();
+        p.extend(shown(c.pp.thirst_level).to_le_bytes());
+        c.queue(OP_Stamina, p);
+    }
+
+    /// Handle_OP_Consume (Consume_Struct {slot, auto_consumed, unknown, type, unknown})
+    pub async fn handle_consume(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 16 {
+            log!(
+                Error,
+                "OP size error: OP_Consume expected:[16] got:[{}]",
+                d.len()
+            );
+            return;
+        }
+        let slot = u32::from_le_bytes([d[0], d[1], d[2], d[3]]) as i16;
+        let auto = u32::from_le_bytes([d[4], d[5], d[6], d[7]]) == 0xFFFF_FFFF;
+        let ty = d[12];
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let full = match ty {
+            1 => c.pp.hunger_level > STAMINA_SHOWN,
+            2 => c.pp.thirst_level > STAMINA_SHOWN,
+            _ => false,
+        };
+        if full {
+            self.send_stamina(id);
+            return;
+        }
+        let Some(inst) = c.items.inv.get(slot) else {
+            log!(Error, "Consuming from empty slot [{slot}]");
+            return;
+        };
+        let (name, cast_time) = (inst.item.name(), { inst.item.CastTime_ });
+        match ty {
+            1 | 2 => {
+                self.consume(id, &name, cast_time, ty == 1, slot, auto)
+                    .await
+            }
+            _ => {
+                log!(Error, "OP_Consume: unknown type, type:[{ty}]");
+                return;
+            }
+        }
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.pp.hunger_level = c.pp.hunger_level.min(50000);
+            c.pp.thirst_level = c.pp.thirst_level.min(50000);
+        }
+        self.send_stamina(id);
+    }
+
+    /// Client::Consume (food or drink)
+    async fn consume(
+        &mut self,
+        id: u16,
+        name: &str,
+        cast_time: i32,
+        food: bool,
+        slot: i16,
+        auto: bool,
+    ) {
+        let mut increase = cast_time.wrapping_mul(100);
+        if !auto {
+            // force feeding is half as effective
+            increase /= 2;
+        }
+        if increase < 0 {
+            return;
+        }
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            if food {
+                c.pp.hunger_level = c.pp.hunger_level.wrapping_add(increase);
+            } else {
+                c.pp.thirst_level = c.pp.thirst_level.wrapping_add(increase);
+            }
+        }
+        self.delete_item_in_inventory(id, slot, 1, false, true)
+            .await;
+        if !auto {
+            // no message if the client consumed for us
+            let msg = if food {
+                EATING_MESSAGE
+            } else {
+                DRINKING_MESSAGE
+            };
+            self.message_close_string_skip_sender(id, msg, name);
+        }
+    }
+
+    /// The alcohol part of Handle_OP_DeleteItem: the drinking message, the alcohol tolerance
+    /// skill-up and the intoxication it adds (RoF2 is past SoD).
+    pub fn drink_alcohol(&mut self, id: u16, name: &str) {
+        self.message_close_string_skip_sender(id, DRINKING_MESSAGE, name);
+        self.check_increase_skill(id, SKILL_ALCOHOL_TOLERANCE, None, 25);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let tolerance = i32::from(c.pp.skills[SKILL_ALCOHOL_TOLERANCE] as i16);
+        // int16 IntoxicationIncrease = (270 - tol) * 0.111111108 + 10: the sum is truncated once
+        let mut increase = (((270 - tolerance) as f64 * 0.111_111_108) + 10.0) as i16;
+        if increase < 0 {
+            increase = 1;
+        }
+        // SetIntoxication clamps to 0..200
+        c.pp.intoxication = (c.pp.intoxication as i32 + i32::from(increase)).clamp(0, 200) as u32;
+    }
+
+    /// Handle_OP_ReadBook
+    pub async fn handle_read_book(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 28 {
+            log!(
+                Error,
+                "Wrong size: OP_ReadBook, size=[{}], expected [28]",
+                d.len()
+            );
+            return;
+        }
+        let (window, mut ty) = (d[0], d[1]);
+        let invslot = i16::from_le_bytes([d[2], d[3]]);
+        let target_id = i32::from_le_bytes([d[4], d[5], d[6], d[7]]);
+        let file: String = d[8..28]
+            .iter()
+            .take_while(|b| **b != 0)
+            .map(|b| *b as char)
+            .collect();
+        self.read_book(id, window, &mut ty, invslot, target_id, &file)
+            .await;
+        // SoF and later: the end of the book window
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.queue(OP_FinishWindow, vec![]);
+        }
+    }
+
+    /// Client::ReadBook
+    async fn read_book(
+        &mut self,
+        id: u16,
+        window: u8,
+        ty: &mut u8,
+        invslot: i16,
+        target_id: i32,
+        file: &str,
+    ) {
+        if file.is_empty() {
+            return;
+        }
+        let db = self.db.clone();
+        let w = format!("`name` = '{}'", eq_db_repos::escape(file));
+        let books: Vec<Books> = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<Books>().get_where(&mut c, &w).await
+            }
+            .await,
+            "GetBook",
+        );
+        let Some(book) = books.into_iter().next() else {
+            return;
+        };
+        let mut text = eq_db_repos::latin1_encode(&book.txtfile);
+        if text.is_empty() {
+            return;
+        }
+        let mut can_scribe = 0u8;
+        let item_id = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.items.inv.get(invslot))
+            .map(|i| (i.item.ID, i.item.Book));
+        if invslot <= invbag::GENERAL_BAGS_END
+            && let Some((item_id, book_type)) = item_id
+        {
+            let w = format!("learned_by_item_id = {item_id} LIMIT 1");
+            let recipes: Vec<TradeskillRecipe> = ok(
+                async {
+                    let mut c = db.conn().await?;
+                    db.repo::<TradeskillRecipe>().get_where(&mut c, &w).await
+                }
+                .await,
+                "ReadBook recipe",
+            );
+            *ty = book_type;
+            can_scribe = u8::from(!recipes.is_empty());
+        }
+        // a language the character does not know well garbles the text
+        if (0..28).contains(&book.language) {
+            let known = self
+                .entity
+                .clients
+                .get(&id)
+                .map_or(MAX_LANGUAGE, |c| c.pp.languages[book.language as usize]);
+            if known < MAX_LANGUAGE {
+                self.garble_message(&mut text, MAX_LANGUAGE - known);
+            }
+        }
+        // BookText_Struct {window, type, invslot, target_id, can_cast, can_scribe, booktext[1]}
+        let mut p = vec![window, *ty];
+        p.extend(invslot.to_le_bytes());
+        p.extend(target_id.to_le_bytes());
+        p.extend([0, can_scribe]);
+        p.extend(text);
+        p.push(0);
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.queue(OP_ReadBook, p);
+        }
+    }
+
+    /// Client::GarbleMessage: letters change with `variance` percent chance (text links are kept).
+    fn garble_message(&mut self, message: &mut [u8], variance: u8) {
+        const ALPHA: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+        const DELIMITER: u8 = 0x12;
+        if message.first() == Some(&b'#') {
+            return;
+        }
+        let Some(z) = self.zone.as_mut() else { return };
+        let mut delimiters = 0;
+        let mut i = 0;
+        while i < message.len() && message[i] != 0 {
+            if message[i] == DELIMITER {
+                if delimiters & 1 == 0 {
+                    i += SAY_LINK_BODY_SIZE;
+                }
+                delimiters += 1;
+                i += 1;
+                continue;
+            }
+            let chance = z.spawns.random.int(0, 115) as u8;
+            if message[i].is_ascii_alphabetic() && chance <= variance {
+                message[i] = ALPHA[z.spawns.random.int(0, 51) as usize];
+            }
+            i += 1;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::item_instance::ItemInstance;
+    use eq_db_repos::tables::spells_new::SpellsNew;
+    use eq_rof2::structs::emu::ItemData;
+    use std::sync::Arc;
+
+    fn fixture() -> (Server, u16) {
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        c.level = 10;
+        let id = s.entity.add_client(c);
+        (s, id)
+    }
+
+    fn put(s: &mut Server, id: u16, slot: i16, f: impl FnOnce(&mut ItemData), charges: i16) {
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = 77;
+        d.Slots = 0xfff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        d.MaxCharges = charges;
+        f(&mut d);
+        let mut inst = ItemInstance::create_base(Arc::new(d), charges, &mut s.items.serials);
+        inst.charges = charges;
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .items
+            .inv
+            .put_item(slot, inst);
+    }
+
+    fn out(s: &mut Server, id: u16, op: eq_rof2::EmuOp) -> Vec<Vec<u8>> {
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        let (hit, rest): (Vec<_>, Vec<_>) = c.outbox.drain(..).partition(|(o, _)| *o == op);
+        c.outbox.extend(rest);
+        hit.into_iter().map(|(_, b)| b).collect()
+    }
+
+    fn request(slot: i32, target: u32) -> Vec<u8> {
+        let mut b = slot.to_le_bytes().to_vec();
+        b.extend(target.to_le_bytes());
+        b
+    }
+
+    fn reply(slot: i32, target: u32) -> Vec<u8> {
+        let mut b = slot.to_le_bytes().to_vec();
+        b.extend(0u32.to_le_bytes());
+        b.extend(target.to_le_bytes());
+        b
+    }
+
+    fn spell(id: u16) -> crate::spell_data::SpellData {
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), id);
+        sp.formula.effect_id = [254; 12];
+        sp.formula.cast_time = 1000;
+        sp.formula.detrimental = false;
+        sp
+    }
+
+    #[tokio::test]
+    async fn an_item_verify_request_is_always_answered() {
+        let (mut s, id) = fixture();
+        // an empty slot, a bad slot, an item without an effect, a bad size
+        s.handle_item_verify_request(id, &request(25, 9)).await;
+        s.handle_item_verify_request(id, &request(-1, 3)).await;
+        put(&mut s, id, 24, |_| {}, 0);
+        s.handle_item_verify_request(id, &request(24, 5)).await;
+        assert_eq!(
+            out(&mut s, id, OP_ItemVerifyReply),
+            vec![reply(25, 9), reply(-1, 3), reply(24, 5)]
+        );
+        s.handle_item_verify_request(id, &[0; 3]).await;
+        assert!(out(&mut s, id, OP_ItemVerifyReply).is_empty());
+    }
+
+    #[tokio::test]
+    async fn clicking_an_item_casts_its_spell_and_refuses_when_it_cannot() {
+        let (mut s, id) = fixture();
+        s.spells.insert_for_test(spell(900));
+        s.spells.records = 901;
+        let clicky = |d: &mut ItemData| {
+            d.Click.Effect = 900;
+            d.Click.Type = 1;
+            d.Click.Level2 = 5;
+        };
+        // out of charges: no cast
+        put(&mut s, id, 24, clicky, 0);
+        s.handle_item_verify_request(id, &request(24, 0)).await;
+        assert_eq!(out(&mut s, id, OP_ItemVerifyReply).len(), 1);
+        assert!(!s.entity.clients[&id].casting.is_casting());
+        // too low a level
+        put(
+            &mut s,
+            id,
+            24,
+            |d| {
+                clicky(d);
+                d.Click.Level2 = 60;
+            },
+            3,
+        );
+        s.handle_item_verify_request(id, &request(24, 0)).await;
+        assert!(!s.entity.clients[&id].casting.is_casting());
+        // a click effect with no spell: the spell bar is enabled again
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        put(
+            &mut s,
+            id,
+            24,
+            |d| {
+                clicky(d);
+                d.Click.Effect = 5000;
+            },
+            3,
+        );
+        s.handle_item_verify_request(id, &request(24, 0)).await;
+        assert_eq!(out(&mut s, id, OP_ManaChange).len(), 1);
+        // a good click starts the cast
+        put(&mut s, id, 24, clicky, 3);
+        s.handle_item_verify_request(id, &request(24, u32::from(id)))
+            .await;
+        assert!(s.entity.clients[&id].casting.is_casting());
+        assert_eq!(out(&mut s, id, OP_BeginCast).len(), 1);
+        // a click while casting is refused (and answered)
+        s.handle_item_verify_request(id, &request(24, 0)).await;
+        assert_eq!(
+            out(&mut s, id, OP_ItemVerifyReply).last(),
+            Some(&reply(24, 0))
+        );
+        assert_eq!(out(&mut s, id, OP_ManaChange).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn eating_and_drinking_fill_the_stomach_and_the_client_is_told() {
+        let (mut s, id) = fixture();
+        let food = |d: &mut ItemData| {
+            d.ItemType = ITEM_TYPE_FOOD;
+            d.CastTime_ = 20;
+            d.Stackable = 1;
+            d.StackSize = 20;
+        };
+        put(&mut s, id, 24, food, 1);
+        let mut c = vec![0u8; 16];
+        c[0] = 24;
+        c[4..8].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+        c[12] = 1;
+        s.entity.clients.get_mut(&id).unwrap().pp.hunger_level = 100;
+        s.handle_consume(id, &c).await;
+        let cl = &s.entity.clients[&id];
+        assert_eq!({ cl.pp.hunger_level }, 2100, "20 * 100 points added");
+        assert!(cl.items.inv.get(24).is_none(), "the food is eaten");
+        let mut stamina = 2100u32.to_le_bytes().to_vec();
+        stamina.extend(0u32.to_le_bytes());
+        assert_eq!(out(&mut s, id, OP_Stamina), vec![stamina]);
+        // full: the item stays and the stamina is sent again
+        put(&mut s, id, 24, |d| d.ItemType = ITEM_TYPE_DRINK, 1);
+        s.entity.clients.get_mut(&id).unwrap().pp.thirst_level = 7000;
+        c[12] = 2;
+        s.handle_consume(id, &c).await;
+        assert!(s.entity.clients[&id].items.inv.get(24).is_some());
+        assert_eq!(out(&mut s, id, OP_Stamina).len(), 1);
+        // a bad size is ignored
+        s.handle_consume(id, &c[..8]).await;
+    }
+
+    #[tokio::test]
+    async fn drinking_alcohol_adds_intoxication_up_to_200() {
+        let (mut s, id) = fixture();
+        put(
+            &mut s,
+            id,
+            24,
+            |d| {
+                d.ItemType = item::ITEM_TYPE_ALCOHOL;
+                d.Stackable = 1;
+                d.StackSize = 20;
+            },
+            1,
+        );
+        s.entity.clients.get_mut(&id).unwrap().pp.skills[SKILL_ALCOHOL_TOLERANCE] = 70;
+        let mut d = 24u32.to_le_bytes().to_vec();
+        d.extend(0xFFFF_FFFFu32.to_le_bytes());
+        d.extend(1u32.to_le_bytes());
+        s.handle_delete_item(id, &d).await;
+        let c = &s.entity.clients[&id];
+        // (270 - 70) * 0.111111108 + 10, truncated
+        assert_eq!({ c.pp.intoxication }, 32);
+        assert!(c.items.inv.get(24).is_none());
+        s.entity.clients.get_mut(&id).unwrap().pp.intoxication = 199;
+        s.drink_alcohol(id, "Ale");
+        assert_eq!({ s.entity.clients[&id].pp.intoxication }, 200);
+    }
+
+    #[tokio::test]
+    async fn reading_a_book_always_closes_the_window_and_confirm_delete_is_quiet() {
+        let (mut s, id) = fixture();
+        let mut b = vec![0u8; 28];
+        b[8..13].copy_from_slice(b"bk123");
+        s.handle_read_book(id, &b).await;
+        assert_eq!(
+            out(&mut s, id, OP_FinishWindow).len(),
+            1,
+            "even without the book"
+        );
+        s.handle_read_book(id, &b[..5]).await;
+        assert!(out(&mut s, id, OP_FinishWindow).is_empty());
+        s.handle_confirm_delete(id, &[0; 4]);
+        // a command is never garbled
+        let mut cmd = b"#abc".to_vec();
+        s.garble_message(&mut cmd, 100);
+        assert_eq!(cmd, b"#abc");
+    }
+}

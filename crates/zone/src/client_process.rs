@@ -307,6 +307,7 @@ impl Server {
                 self.entity
                     .queue_clients(Some(id), true, OP_ClientUpdate, &b);
             }
+            self.lazy_load_bank(id);
             let Some(c) = self.cl(id) else { return false };
             if c.mana_timer.check() {
                 c.check_mana_end_update();

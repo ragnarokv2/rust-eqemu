@@ -129,6 +129,10 @@ pub struct Client {
     pub hpupdate_timer: Timer,
     /// `Hooks::class_mask` of the character (0: its one class)
     pub class_mask: u32,
+    /// Client::lazy_load_bank_check_timer / m_lazy_load_bank / m_lazy_load_sent_bank_slots
+    pub lazy_load_bank_check_timer: Timer,
+    pub lazy_load_bank: bool,
+    pub lazy_sent_bank_slots: i16,
     /// Mob::mana_timer: CheckManaEndUpdate every 2 s
     pub mana_timer: Timer,
     pub camp_timer: Timer,
@@ -272,6 +276,9 @@ impl Client {
             hpupdate_timer: Timer::new(2000),
             class_mask: 0,
             mana_timer: Timer::new(2000),
+            lazy_load_bank_check_timer: Timer::new(1000),
+            lazy_load_bank: false,
+            lazy_sent_bank_slots: 0,
             camp_timer: Timer::new(29000),
             autosave_timer: Timer::new(
                 (rules.i("Character:AutosaveIntervalS") as u32).wrapping_mul(1000),
@@ -419,7 +426,7 @@ impl Client {
         s.set_animation(0);
         s.findable = 0;
         s.npc_tint_id = 0;
-        s.light = 0;
+        s.light = self.items.inv.find_brightest_light_type();
         s.showhelm = (self.pp.showhelm != 0) as u8;
         s.invis = 0;
         s.IsMercenary = 0;
@@ -464,7 +471,54 @@ impl Client {
         s.NPC = if for_self { 10 } else { 0 };
         s.is_pet = 0;
         s.size = 0.0;
+        self.fill_equipment(&mut ns.spawn);
         ns
+    }
+
+    /// Mob::FillSpawnStruct's equipment loop for a client: what the worn items look like
+    /// (GetEquipmentMaterial, IsEliteMaterialItem, GetHerosForgeModel, GetEquipmentColor).
+    /// shortcut: ornamentation augments and the mob texture profile (illusions) are not read.
+    fn fill_equipment(&self, s: &mut Spawn_Struct) {
+        use crate::inventory_profile::InventoryProfile;
+        for m in 0..9usize {
+            let inst = self
+                .items
+                .inv
+                .get(InventoryProfile::calc_slot_from_material(m as u8));
+            let tint = self.pp.item_tint.Slot[m].Color;
+            let Some(inst) = inst else {
+                s.equipment_tint.Slot[m].Color = tint;
+                continue;
+            };
+            let item = &inst.item;
+            let material = if m >= 7 {
+                // the weapon models: the ornamentation IDFile, else the IDFile number
+                let file = pod::cstr(&item.IDFile);
+                let numeric = file.len() > 2 && file[2..].iter().all(u8::is_ascii_digit);
+                match inst.ornament_idfile {
+                    0 if numeric => std::str::from_utf8(&file[2..])
+                        .ok()
+                        .and_then(|n| n.parse().ok())
+                        .unwrap_or(0),
+                    0 => 0,
+                    o => o,
+                }
+            } else {
+                u32::from(item.Material)
+            };
+            let mut hero = match inst.ornament_hero_model(m as i32) {
+                0 if m <= 7 => item.HerosForgeModel,
+                h => h,
+            };
+            if (1..=999).contains(&hero) {
+                hero = hero * 100 + m as u32;
+            }
+            let slot = &mut s.equipment.Slot[m];
+            slot.Material = material;
+            slot.EliteModel = item.EliteMaterial;
+            slot.HerosForgeModel = hero;
+            s.equipment_tint.Slot[m].Color = if tint != 0 { tint } else { item.Color };
+        }
     }
 
     /// Mob::MakeSpawnUpdate

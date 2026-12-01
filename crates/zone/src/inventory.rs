@@ -1056,6 +1056,62 @@ impl Server {
         self.send_item_packet(id, 0, &inst, packet_type::VIEW_LINK);
     }
 
+    /// Mob::IsCloseToBanker: a Class::Banker NPC in the close mob list (the scan distance)
+    fn close_to_banker(&self, id: u16) -> bool {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let range = self.rules.i("Range:MobCloseScanDistance") as f32;
+        self.entity.npcs.values().any(|n| {
+            let d: f32 = (0..3)
+                .map(|i| (n.position[i] - c.position[i]).powi(2))
+                .sum();
+            n.class_ == 40 && d <= range * range
+        })
+    }
+
+    /// Client::Process, Inventory:LazyLoadBank: once a banker is close, the bank and the shared
+    /// bank go out as OP_ItemPacket (ItemPacketTrade), one per item.
+    pub(crate) fn lazy_load_bank(&mut self, id: u16) {
+        if !self.rules.b("Inventory:LazyLoadBank") {
+            return;
+        }
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (loaded, sent) = (c.lazy_load_bank, c.lazy_sent_bank_slots);
+        if !loaded
+            && self
+                .cl(id)
+                .is_some_and(|c| c.lazy_load_bank_check_timer.check())
+            && sent <= invslot::SHARED_BANK_END
+            && self.close_to_banker(id)
+        {
+            let Some(c) = self.cl(id) else { return };
+            c.lazy_load_bank = true;
+            c.lazy_load_bank_check_timer.disable();
+        }
+        for _ in 0..5000 {
+            let Some(c) = self.cl(id) else { return };
+            if !c.lazy_load_bank || c.lazy_sent_bank_slots > invslot::SHARED_BANK_END {
+                break;
+            }
+            // jump the gaps
+            let s = c.lazy_sent_bank_slots;
+            c.lazy_sent_bank_slots = if s < invslot::BANK_BEGIN {
+                invslot::BANK_BEGIN
+            } else if s > invslot::BANK_END && s < invslot::SHARED_BANK_BEGIN {
+                invslot::SHARED_BANK_BEGIN
+            } else {
+                s + 1
+            };
+            let slot = c.lazy_sent_bank_slots;
+            if let Some(inst) = c.items.inv.get(slot).cloned() {
+                self.send_item_packet(id, slot, &inst, packet_type::TRADE);
+            }
+        }
+    }
+
     /// EntityList::GetClosestBanker: the nearest Class::Banker NPC and its squared X/Y distance
     /// (a uint32 in the C++).
     fn closest_banker(&self, id: u16) -> Option<(String, f32)> {

@@ -291,3 +291,49 @@ fn a_forks_formulas_decide_the_vitals_the_regen_the_bonuses_and_the_skill_caps()
     assert_eq!(s.combat_data.cap(1, 20, 5), 250);
     assert_eq!(s.combat_data.cap(1, 20, 6), 0);
 }
+
+#[test]
+fn the_own_spawn_shows_the_worn_items_and_the_brightest_light() {
+    let (mut c, _s) = client(10, 1);
+    // head: an armor material with a tint; primary: a weapon model by IDFile; a brighter light on the wrist
+    c.items.inv.put_item(
+        2,
+        item(|d| {
+            d.Material = 5;
+            d.Color = 0x00ff_0000;
+            d.EliteMaterial = 2;
+            d.Light = 3;
+        }),
+    );
+    c.items.inv.put_item(
+        13,
+        item(|d| {
+            d.IDFile[..2].copy_from_slice(&[b'I' as i8, b'T' as i8]);
+            d.IDFile[2..5].copy_from_slice(&[b'1' as i8, b'0' as i8, b'7' as i8]);
+        }),
+    );
+    c.items.inv.put_item(10, item(|d| d.Light = 6));
+    let s = c.fill_spawn_struct(true).spawn;
+    let (head, primary) = (s.equipment.Slot[0], s.equipment.Slot[7]);
+    assert_eq!(({ head.Material }, { head.EliteModel }), (5, 2));
+    assert_eq!({ s.equipment_tint.Slot[0].Color }, 0x00ff_0000);
+    assert_eq!({ primary.Material }, 107);
+    assert_eq!({ s.light }, 6);
+}
+
+#[test]
+fn the_first_food_and_drink_in_the_general_slots_count_as_worn_bonuses() {
+    let (mut c, s) = client(10, 1);
+    let edible = |t: u8, hp: i32| {
+        item(move |d| {
+            d.ItemType = t;
+            d.HP = hp;
+            d.HeroicSta = 7;
+        })
+    };
+    c.items.inv.put_item(23, edible(14, 100));
+    c.items.inv.put_item(24, edible(14, 900)); // the second food does not count
+    c.items.inv.put_item(25, edible(15, 50));
+    let b = ItemBonuses::calc(&c, &s.rules);
+    assert_eq!((b.hp, b.heroic[1]), (150, 14));
+}

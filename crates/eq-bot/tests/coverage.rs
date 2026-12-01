@@ -434,3 +434,173 @@ fn group2_guild_and_bazaar() {
         },
     );
 }
+
+#[test]
+fn group2_bazaar_trader_buy() {
+    run(|st| async move {
+        // a trader with a Trader's Satchel (item 17899) holding five rations, a buyer with coin
+        let (seller, buyer) = ("Bazseller", "Bazbuyer");
+        let mut s = st.new_character("bazseller", seller).await;
+        let mut b = st.new_character("bazbuyer", buyer).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        give(&st, seller, 23, 17899, 0).await;
+        give(&st, seller, 4010, 1425, 5).await;
+        c.query_drop(format!(
+            "REPLACE INTO {p}character_currency (id, platinum) SELECT id, 50 FROM {p}character_data WHERE name = '{buyer}'"
+        ))
+        .await
+        .unwrap();
+        st.enter(&mut s, seller).await;
+        st.enter(&mut b, buyer).await;
+
+        // the trader lists the ration at 500 copper each: OP_Trader, RoF2 ClickTrader_Struct (action 1)
+        // (the serial numbers are the zone's: price every serial the inventory packet carried, the server
+        // only lists what is in a satchel)
+        let serials = s.with_model(|m| m.item_serials.clone());
+        assert!(!serials.is_empty(), "serials in OP_CharInventory");
+        let mut start = vec![0u8; 4404];
+        start[0..4].copy_from_slice(&1u32.to_le_bytes());
+        for (i, sn) in serials.iter().take(200).enumerate() {
+            put(&mut start, 4 + i * 18, 17, &sn.to_string());
+            start[3604 + i * 4..3608 + i * 4].copy_from_slice(&500u32.to_le_bytes());
+        }
+        s.send_raw(ops::OP_Trader, start);
+        let mut listed: Vec<(u32, u32, u32)> = vec![];
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            listed = c
+                .query(format!(
+                    "SELECT item_id, item_cost, item_sn FROM {p}trader WHERE char_id = (SELECT id FROM {p}character_data WHERE name = '{seller}')"
+                ))
+                .await
+                .unwrap();
+            if !listed.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(listed.len(), 1, "the trader's list is stored: {listed:?}");
+        assert_eq!((listed[0].0, listed[0].1), (1425, 500));
+        let serial = listed[0].2.to_string();
+
+        // the buyer clicks the trader, then buys: a wrong price is refused, the listed one goes through
+        let trader_id = u32::from(s.with_model(|m| m.me.id));
+        let mut click = vec![0u8; 12];
+        click[0..4].copy_from_slice(&28u32.to_le_bytes());
+        click[4..8].copy_from_slice(&trader_id.to_le_bytes());
+        let since = b.op_count(ops::OP_TraderShop);
+        b.send_raw(ops::OP_TraderShop, click);
+        assert!(
+            b.wait_op(ops::OP_TraderShop, since, Duration::from_secs(5))
+                .await,
+            "the trader answers the click"
+        );
+        let buy = |price: u32| {
+            let mut t = vec![0u8; 284];
+            t[0..4].copy_from_slice(&10u32.to_le_bytes()); // BUY_TRADER_ITEM
+            t[16..20].copy_from_slice(&trader_id.to_le_bytes());
+            put(&mut t, 20, 64, buyer);
+            put(&mut t, 84, 64, seller);
+            put(&mut t, 180, 64, "Tundrabear Sandwich");
+            put(&mut t, 244, 17, &serial);
+            t[264..268].copy_from_slice(&1425u32.to_le_bytes());
+            t[268..272].copy_from_slice(&price.to_le_bytes());
+            t[280..284].copy_from_slice(&1u32.to_le_bytes());
+            t
+        };
+        // the client sends a purchase as OP_TraderShop (action 10); the answer comes back as OP_TraderBuy
+        let answers =
+            |b: &eq_bot::Bot| b.op_count(ops::OP_TraderBuy) + b.op_count(ops::OP_TraderShop);
+        let before = answers(&b);
+        b.send_raw(ops::OP_TraderShop, buy(1));
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(answers(&b) > before, "the refused purchase is answered");
+        let before = answers(&b);
+        b.send_raw(ops::OP_TraderShop, buy(500));
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(answers(&b) > before, "the purchase is answered");
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        b.camp(Duration::from_millis(300)).await.expect("camp");
+        s.camp(Duration::from_millis(300)).await.expect("camp");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let got: Vec<(u32, u32)> = c
+            .query(format!(
+                "SELECT item_id, charges FROM {p}inventory WHERE item_id = 1425 AND character_id = (SELECT id FROM {p}character_data WHERE name = '{buyer}')"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(got, vec![(1425, 1)], "the buyer got exactly one ration");
+        let left: Vec<u32> = c
+            .query(format!(
+                "SELECT charges FROM {p}inventory WHERE slot_id = 4010 AND character_id = (SELECT id FROM {p}character_data WHERE name = '{seller}')"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(left, vec![4], "four rations are left with the trader");
+        let plat: Option<(u32, u32)> = c
+            .query_first(format!(
+                "SELECT platinum, copper FROM {p}character_currency WHERE id = (SELECT id FROM {p}character_data WHERE name = '{buyer}')"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            plat.map(|c| c.0),
+            Some(49),
+            "the buyer paid 500 copper: {plat:?}"
+        );
+    });
+}
+
+/// Moving an item through the cursor, before and after right-clicking a clicky item.
+#[test]
+fn clicky_then_move() {
+    run(|st| async move {
+        let name = "Clickmover";
+        let mut bot = st.new_character("clickmover", name).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "DELETE FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = '{name}')"
+        ))
+        .await
+        .unwrap();
+        give(&st, name, 25, 2300, 1).await; // boots A: moved before any click
+        give(&st, name, 31, 2300, 1).await; // boots B: clicked, then moved
+        give(&st, name, 27, 1425, 1).await; // a ration: moved after the click
+        st.enter(&mut bot, name).await;
+        // a move of a single, non-stackable item carries a count of 0 (the server refuses a count above
+        // the item's StackSize with 'Insufficient number in stack', as upstream does)
+        let through_cursor = |from: i16, to: i16| {
+            bot.move_item((0, from), (0, 33), 0);
+            bot.move_item((0, 33), (0, to), 0);
+        };
+        through_cursor(25, 26);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let since = bot.op_count(ops::OP_ItemVerifyReply);
+        let mut req = main_slot(31);
+        req.extend(0u32.to_le_bytes());
+        bot.send_raw(ops::OP_ItemVerifyRequest, req);
+        assert!(
+            bot.wait_op(ops::OP_ItemVerifyReply, since, Duration::from_secs(5))
+                .await
+        );
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        through_cursor(27, 28);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        through_cursor(31, 32);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        bot.camp(Duration::from_millis(300)).await.expect("camp");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let rows: Vec<(u32, u32)> = c
+            .query(format!(
+                "SELECT slot_id, item_id FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = '{name}') ORDER BY slot_id"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            rows,
+            vec![(26, 2300), (28, 1425), (32, 2300)],
+            "boots A before the click, the ration and boots B after it"
+        );
+    });
+}

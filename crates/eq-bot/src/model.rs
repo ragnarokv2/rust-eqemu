@@ -68,6 +68,8 @@ pub struct Model {
     pub objects: BTreeMap<u32, ObjectInfo>,
     /// item count and first item's (inventory type, slot) from OP_CharInventory
     pub inventory: Option<(u32, Option<(u8, u16)>)>,
+    /// the item serial numbers in OP_CharInventory (16 digit strings), in packet order
+    pub item_serials: Vec<u64>,
     pub packets_seen: u64,
     /// every incoming packet by emu opcode, so a test can check that the server answered
     pub op_counts: BTreeMap<u16, u64>,
@@ -398,6 +400,7 @@ impl Model {
                 }
             }
             ops::OP_CharInventory => {
+                self.item_serials = wire::item_serials(d);
                 if let Some(i) = wire::inventory_summary(d) {
                     ev.push(Event::Inventory { count: i.0 });
                     self.inventory = Some(i);

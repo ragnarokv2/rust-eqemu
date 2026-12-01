@@ -524,6 +524,28 @@ pub fn inventory_summary(d: &[u8]) -> Option<(u32, Option<(u8, u16)>)> {
     Some((n, first))
 }
 
+/// The unique item serial numbers of an OP_CharInventory: every item is serialized with its serial as
+/// 16 decimal digits (RoF2 `serial_number_rof`). Found by scanning, so the order is the packet's.
+pub fn item_serials(d: &[u8]) -> Vec<u64> {
+    let mut out = vec![];
+    let mut i = 0;
+    while i + 16 <= d.len() {
+        let run = d[i..].iter().take_while(|b| b.is_ascii_digit()).count();
+        if run == 16 {
+            if let Some(n) = std::str::from_utf8(&d[i..i + 16])
+                .ok()
+                .and_then(|s| s.parse().ok())
+            {
+                out.push(n);
+            }
+            i += 16;
+        } else {
+            i += run.max(1);
+        }
+    }
+    out
+}
+
 /// A door from OP_SpawnDoor (RoF2 Door_Struct, 100 bytes each).
 #[derive(Clone, Debug, PartialEq)]
 pub struct DoorInfo {

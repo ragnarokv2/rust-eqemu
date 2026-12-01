@@ -812,7 +812,7 @@ impl Server {
     async fn quest_flush_once(&mut self) {
         for a in std::mem::take(&mut self.quest_pending) {
             if let Action::Do(h) = a {
-                self.quest_do(h).await;
+                Box::pin(self.quest_do(h)).await;
             } else if let Action::AddExp(id, exp) = a {
                 self.client_add_exp(id as u16, exp).await;
             } else if let Action::Summon(id, it) = a {

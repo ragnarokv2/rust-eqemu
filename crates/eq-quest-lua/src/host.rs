@@ -109,6 +109,10 @@ pub struct MobInfo {
     pub skills: Vec<u32>,
     pub languages: Vec<u8>,
     pub zone_flags: Vec<u32>,
+    /// a cast is under way, the appearance (EmuAppearance) and an NPC's stats by `GetNPCStat` name
+    pub casting: bool,
+    pub appearance: u8,
+    pub npc_stats: Vec<(String, f32)>,
     /// the spells of the buffs and the entity id of each one's caster
     pub buffs: Vec<(u16, u16)>,
 }
@@ -342,6 +346,10 @@ pub enum HostAction {
     Spawn2Enabled {
         spawn2_id: u32,
         enabled: bool,
+    },
+    /// `Client:SendSound()`
+    SendSound {
+        client: u32,
     },
     /// `Mob:Signal(signal)` of a client (an NPC's is `SignalNpc`)
     SignalClient {

@@ -44,6 +44,37 @@ impl Server {
             hate_list: n.combat.hate.ids().map(u32::from).collect(),
             grid: n.wp.grid,
             spawn_group_id: n.spawn_group_id,
+            casting: n.casting.is_casting(),
+            appearance: n.appearance,
+            npc_stats: {
+                let c = &n.npc_type.combat;
+                let r = |i: usize| c.resists.get(i).copied().unwrap_or(0) as f32;
+                vec![
+                    ("ac".to_string(), c.ac as f32),
+                    ("atk".to_string(), c.atk as f32),
+                    ("str".to_string(), c.strength as f32),
+                    ("agi".to_string(), c.agility as f32),
+                    ("dex".to_string(), c.dexterity as f32),
+                    ("int".to_string(), c.intelligence as f32),
+                    ("_int".to_string(), c.intelligence as f32),
+                    ("accuracy".to_string(), c.accuracy as f32),
+                    ("avoidance".to_string(), c.avoidance as f32),
+                    ("mr".to_string(), r(0)),
+                    ("fr".to_string(), r(1)),
+                    ("cr".to_string(), r(2)),
+                    ("pr".to_string(), r(3)),
+                    ("dr".to_string(), r(4)),
+                    ("cor".to_string(), r(5)),
+                    ("phr".to_string(), r(6)),
+                    ("min_hit".to_string(), c.min_damage as f32),
+                    ("max_hit".to_string(), c.max_damage as f32),
+                    ("attack_count".to_string(), f32::from(c.attack_count)),
+                    ("attack_speed".to_string(), c.attack_speed),
+                    ("attack_delay".to_string(), c.attack_delay as f32),
+                    ("runspeed".to_string(), n.npc_type.runspeed),
+                    ("max_hp".to_string(), n.npc_type.max_hp as f32),
+                ]
+            },
             buffs: n
                 .buffs
                 .slots
@@ -126,6 +157,8 @@ impl Server {
             skills: { c.pp.skills }.to_vec(),
             languages: { c.pp.languages }.to_vec(),
             zone_flags: c.zone_flags.iter().copied().collect(),
+            casting: c.casting.is_casting(),
+            appearance: u8::from(c.combat.sitting),
             buffs: c
                 .buffs
                 .slots
@@ -380,6 +413,21 @@ impl Server {
                     }
                     SpawnOp::Enable(on) => z.spawns.spawn2_list[idx].enabled = on,
                     SpawnOp::ForceDespawn => self.spawn2_force_despawn(idx).await,
+                }
+            }
+            HostAction::SendSound { client } => {
+                // Client::SendSound: the fixed 68 bytes of the C++ (memset truncates its values)
+                let mut x = vec![0u8; 68];
+                x[0] = 0x22;
+                x[4..6].fill(0x02);
+                x[8..10].fill(0x24);
+                x[12..14].fill(0x01);
+                x[16] = 0x05;
+                for o in [40, 44, 48, 52, 56, 60, 64] {
+                    x[o..o + 4].fill(0xFF);
+                }
+                if let Some(c) = self.entity.clients.get_mut(&(client as u16)) {
+                    c.queue(eq_rof2::ops::OP_Sound, x);
                 }
             }
             HostAction::SpellFinished {

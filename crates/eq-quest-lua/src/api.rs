@@ -484,6 +484,24 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         },
     );
     // Charmed(): charm pets are not ported, nothing is charmed
+    m.add_method("IsCasting", |_, e, ()| {
+        Ok(info(e).is_some_and(|i| i.casting))
+    });
+    read!("GetAppearance", 0u8, |i| i.appearance);
+    m.add_method("GetNPCStat", |_, e, name: String| {
+        Ok(info(e).map_or(0.0f32, |i| {
+            let n = name.to_lowercase();
+            i.npc_stats
+                .iter()
+                .find(|(k, _)| *k == n)
+                .map_or(0.0, |(_, v)| *v)
+        }))
+    });
+    m.add_method("SendSound", |_, e, ()| {
+        client_only(e, "SendSound")?;
+        e.host.act(HostAction::SendSound { client: e.r.id });
+        Ok(())
+    });
     m.add_method("Charmed", |_, _, ()| Ok(false));
     m.add_method("ProcessSpecialAbilities", |_, e, s: String| {
         if e.r.kind == EntKind::Npc {

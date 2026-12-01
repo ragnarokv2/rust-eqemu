@@ -789,4 +789,30 @@ mod tests {
         })
         .await;
     }
+
+    #[tokio::test]
+    async fn send_sound_is_the_fixed_packet_and_npc_stats_reach_the_snapshot() {
+        let (mut s, nid) = server_with_npc();
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.quest_do(eq_quest_lua::HostAction::SendSound {
+            client: u32::from(cid),
+        })
+        .await;
+        let (_, d) = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_Sound)
+            .cloned()
+            .expect("OP_Sound");
+        assert_eq!(
+            (d.len(), d[0], d[4], d[8], d[16], d[40], d[67]),
+            (68, 0x22, 2, 0x24, 5, 0xFF, 0xFF)
+        );
+        let info = s.npc_info(&s.entity.npcs[&nid]);
+        assert!(info.npc_stats.iter().any(|(k, _)| k == "ac"));
+        assert!(!info.casting);
+    }
 }

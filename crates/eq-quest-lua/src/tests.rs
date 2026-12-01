@@ -2231,3 +2231,33 @@ end"#,
     );
     assert!(host.calls()[0].contains("36831false"), "{:?}", host.calls());
 }
+
+#[test]
+fn casting_appearance_npc_stats_and_send_sound() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:SendSound()
+  e.self:Say(tostring(e.self:IsCasting()) .. e.self:GetAppearance() .. "," .. e.self:GetNPCStat("AC") .. "," .. e.self:GetNPCStat("nope"))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        NPC,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            name: "Guard".into(),
+            casting: true,
+            appearance: 1,
+            npc_stats: vec![("ac".into(), 120.0)],
+            ..Default::default()
+        },
+    );
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(host.actions(), vec![HostAction::SendSound { client: 3 }]);
+    assert!(
+        host.calls()[0].contains("true1,120,0"),
+        "{:?}",
+        host.calls()
+    );
+}

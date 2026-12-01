@@ -54,12 +54,12 @@ impl Server {
             "command_mystats" => self.show_stats(id, false),
             "command_myskills" => self.show_skills_of(id, id),
             "command_movechar" => self.cmd_movechar(id, sep).await,
-            "command_spawnfix" => self.cmd_spawnfix(id).await,
-            "command_wp" => self.cmd_wp(id, sep).await,
-            "command_wpadd" => self.cmd_wpadd(id, sep).await,
-            "command_grid" => self.cmd_grid(id, sep).await,
-            "command_npcspawn" => self.cmd_npcspawn(id, sep).await,
-            "command_npcedit" => self.cmd_npcedit(id, sep).await,
+            "command_spawnfix" => Box::pin(self.cmd_spawnfix(id)).await,
+            "command_wp" => Box::pin(self.cmd_wp(id, sep)).await,
+            "command_wpadd" => Box::pin(self.cmd_wpadd(id, sep)).await,
+            "command_grid" => Box::pin(self.cmd_grid(id, sep)).await,
+            "command_npcspawn" => Box::pin(self.cmd_npcspawn(id, sep)).await,
+            "command_npcedit" => Box::pin(self.cmd_npcedit(id, sep)).await,
             _ => return false,
         }
         true
@@ -597,8 +597,8 @@ impl Server {
     /// The sub commands of #set / #show / #find in this file. False = not one of them.
     pub(crate) async fn run_sub_more(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
         if self.run_find_table(id, func, sep)
-            || self.run_find_data(id, func, sep).await
-            || self.run_sub_set2(id, func, sep).await
+            || Box::pin(self.run_find_data(id, func, sep)).await
+            || Box::pin(self.run_sub_set2(id, func, sep)).await
         {
             return true;
         }

@@ -587,6 +587,33 @@ impl Stack {
         bot
     }
 
+    /// A new character on a GM account (status 250, the character a GM): the account is made by a first
+    /// login, given the status, and logged in again (world reads the status when the account logs in).
+    pub async fn new_gm(&self, user: &str, name: &str) -> Bot {
+        let first = self.new_character(user, name).await;
+        let mut c = self.conn().await;
+        let p = &self.prefix;
+        c.query_drop(format!(
+            "UPDATE {p}account SET status = 250 WHERE id = (SELECT account_id FROM {p}character_data WHERE name = '{name}')"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET gm = 1 WHERE name = '{name}'"
+        ))
+        .await
+        .unwrap();
+        drop(first);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let mut bot = Bot::connect(self.config())
+            .await
+            .expect("connect to loginserver");
+        bot.login(user, &format!("{user}pw"))
+            .await
+            .expect("login again");
+        bot
+    }
+
     /// Enter the world with a character made by `new_character` and wait for NPC spawns.
     pub async fn enter(&self, bot: &mut Bot, name: &str) {
         bot.enter_world(name).await.expect("enter world");

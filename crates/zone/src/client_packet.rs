@@ -259,6 +259,11 @@ impl Server {
             OP_DuelAccept => self.handle_duel_accept(id, d),
             OP_DuelDecline => self.handle_duel_decline(id, d),
             OP_MoveMultipleItems => Box::pin(self.handle_move_multiple_items(id, d)).await,
+            OP_AltCurrencyMerchantRequest => Box::pin(self.handle_alt_currency_merchant_request(id, d)).await,
+            OP_AltCurrencyPurchase => Box::pin(self.handle_alt_currency_purchase(id, d)).await,
+            OP_AltCurrencyReclaim => Box::pin(self.handle_alt_currency_reclaim(id, d)).await,
+            OP_AltCurrencySell => Box::pin(self.handle_alt_currency_sell(id, d)).await,
+            OP_AltCurrencySellSelection => self.handle_alt_currency_sell_selection(id, d),
             OP_MemorizeSpell => Box::pin(self.handle_memorize_spell(id, d)).await,
             OP_PetCommands => Box::pin(self.handle_pet_commands(id, d)).await,
             OP_DzAddPlayer => {
@@ -800,6 +805,7 @@ impl Server {
         let Some(c) = self.cl(id) else { return };
         c.queue(OP_TimeOfDay, pod::to_vec(&tod));
         Box::pin(self.tribute_zone_in(id)).await;
+        Box::pin(self.alt_currency_zone_in(id)).await;
         let Some(c) = self.cl(id) else { return };
         // SetGMInventory(pp.gm) for CalcBonuses (stats are not ported), then the inventory
         // packets; none when GetInventory found no rows ("Don't load if a length error occurs")

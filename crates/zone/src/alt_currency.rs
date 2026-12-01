@@ -1,0 +1,865 @@
+//! Alternate currencies: client.cpp `SendAltCurrencies`, `SendAlternateCurrencyValue(s)`,
+//! `Get/Set/AddAlternateCurrencyValue`, inventory.cpp `NukeItem`, client_packet.cpp
+//! `Handle_OP_AltCurrencyMerchantRequest`, `OP_AltCurrencyPurchase`, `OP_AltCurrencySell`,
+//! `OP_AltCurrencySellSelection`, `OP_AltCurrencyReclaim` - upstream 1d9cb5c.
+//!
+//! The values live in `character_alt_currency` (`Client::alt_currency`, read when the client zones in and
+//! written on every change); the currencies in `alternate_currency` are read when needed.
+//! Not ported: `EVENT_ALT_CURRENCY_*` quest events, the merchant buy and sell player event logs, the trader
+//! and buyer mode ending of a reclaim.
+
+use eq_db_repos::tables::{
+    alternate_currency::AlternateCurrency, character_alt_currency::CharacterAltCurrency,
+};
+use eq_rof2::ops::*;
+
+use crate::Server;
+use crate::inventory::{USE_NPC_RANGE2, chat_color};
+use crate::inventory_profile::{
+    INV_WHERE_CURSOR, INV_WHERE_PERSONAL, INV_WHERE_WORN, invbag, invslot,
+};
+use crate::item_instance::ItemInstance;
+
+/// `Class::AlternateCurrencyMerchant`
+const CLASS_ALT_CURRENCY_MERCHANT: u8 = 70;
+/// `AlternateCurrencyMode::Populate` and `Update`
+const MODE_POPULATE: u32 = 8;
+const MODE_UPDATE: u32 = 7;
+
+fn u32_at(d: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]])
+}
+
+impl Server {
+    /// `Zone::AlternateCurrencies`: (currency id, item id)
+    pub(crate) async fn alt_currencies(&mut self) -> Vec<(u32, u32)> {
+        if let Some(l) = &self.alt_currency_list {
+            return l.clone();
+        }
+        let Ok(mut conn) = self.db.conn().await else {
+            return vec![];
+        };
+        let rows: Vec<AlternateCurrency> = crate::db::ok(
+            self.db
+                .repo::<AlternateCurrency>()
+                .get_where(&mut conn, "TRUE ORDER BY id")
+                .await,
+            "LoadAlternateCurrencies",
+        );
+        let list: Vec<(u32, u32)> = rows
+            .into_iter()
+            .map(|r| (r.id as u32, r.item_id as u32))
+            .collect();
+        self.alt_currency_list = Some(list.clone());
+        list
+    }
+
+    /// `Zone::GetCurrencyItemID`
+    async fn currency_item_id(&mut self, currency_id: u32) -> u32 {
+        if currency_id == 0 {
+            return 0;
+        }
+        self.alt_currencies()
+            .await
+            .into_iter()
+            .find(|(id, _)| *id == currency_id)
+            .map_or(0, |(_, item)| item)
+    }
+
+    /// `Client::GetAlternateCurrencyValue`
+    pub(crate) async fn alt_currency_value(&mut self, id: u16, currency_id: u32) -> u32 {
+        self.ensure_alt_currency(id).await;
+        self.entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.alt_currency.get(&currency_id).copied())
+            .unwrap_or(0)
+    }
+
+    /// `database.LoadAltCurrencyValues`, once
+    async fn ensure_alt_currency(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        if c.alt_currency_loaded {
+            return;
+        }
+        let cid = c.character_id;
+        let mut values = std::collections::HashMap::new();
+        if let Ok(mut conn) = self.db.conn().await {
+            let rows: Vec<CharacterAltCurrency> = crate::db::ok(
+                self.db
+                    .repo::<CharacterAltCurrency>()
+                    .get_where(&mut conn, &format!("char_id = {cid}"))
+                    .await,
+                "LoadAltCurrencyValues",
+            );
+            for r in rows {
+                values.insert(r.currency_id, r.amount);
+            }
+        }
+        if let Some(c) = self.cl(id) {
+            // a value changed before the load keeps its place
+            for (k, v) in values {
+                c.alt_currency.entry(k).or_insert(v);
+            }
+            c.alt_currency_loaded = true;
+        }
+    }
+
+    /// `ZoneDatabase::UpdateAltCurrencyValue`
+    async fn save_alt_currency(&self, cid: u32, currency_id: u32, value: u32) {
+        let Ok(mut conn) = self.db.conn().await else {
+            return;
+        };
+        let repo = self.db.repo::<CharacterAltCurrency>();
+        crate::db::ok(
+            repo.delete_where(
+                &mut conn,
+                &format!("char_id = {cid} AND currency_id = {currency_id}"),
+            )
+            .await,
+            "UpdateAltCurrencyValue",
+        );
+        crate::db::ok(
+            repo.insert_many(
+                &mut conn,
+                &[CharacterAltCurrency {
+                    char_id: cid,
+                    currency_id,
+                    amount: value,
+                }],
+            )
+            .await,
+            "UpdateAltCurrencyValue",
+        );
+    }
+
+    /// `Client::SendAlternateCurrencyValue`: AltCurrencyUpdate_Struct (88 bytes)
+    fn send_alt_currency_value(&mut self, id: u16, currency_id: u32, send_if_null: bool) {
+        let Some(c) = self.cl(id) else { return };
+        let value = c.alt_currency.get(&currency_id).copied().unwrap_or(0);
+        if value == 0 && !send_if_null {
+            return;
+        }
+        let mut p = vec![0u8; 88];
+        p[0..4].copy_from_slice(&MODE_UPDATE.to_le_bytes());
+        let n = c.name.len().min(63);
+        p[4..4 + n].copy_from_slice(&c.name[..n]);
+        p[68..72].copy_from_slice(&currency_id.to_le_bytes());
+        p[72..76].copy_from_slice(&1u32.to_le_bytes());
+        p[76..80].copy_from_slice(&value.to_le_bytes());
+        c.queue(OP_AltCurrency, p);
+    }
+
+    /// `Client::AddAlternateCurrencyValue`: the new balance (a balance never goes below zero)
+    pub(crate) async fn add_alt_currency(&mut self, id: u16, currency_id: u32, amount: i64) -> u32 {
+        if amount == 0
+            || !self
+                .alt_currencies()
+                .await
+                .iter()
+                .any(|(c, _)| *c == currency_id)
+        {
+            return 0;
+        }
+        self.ensure_alt_currency(id).await;
+        let Some(c) = self.cl(id) else { return 0 };
+        let cur = i64::from(c.alt_currency.get(&currency_id).copied().unwrap_or(0));
+        let new_value = (cur + amount).clamp(0, i64::from(u32::MAX)) as u32;
+        c.alt_currency.insert(currency_id, new_value);
+        let cid = c.character_id;
+        self.save_alt_currency(cid, currency_id, new_value).await;
+        self.send_alt_currency_value(id, currency_id, true);
+        new_value
+    }
+
+    /// `Client::SetAlternateCurrencyValue`
+    async fn set_alt_currency(&mut self, id: u16, currency_id: u32, value: u32) {
+        let cur = self.alt_currency_value(id, currency_id).await;
+        if cur == value
+            || !self
+                .alt_currencies()
+                .await
+                .iter()
+                .any(|(c, _)| *c == currency_id)
+        {
+            return;
+        }
+        let Some(c) = self.cl(id) else { return };
+        c.alt_currency.insert(currency_id, value);
+        let cid = c.character_id;
+        self.save_alt_currency(cid, currency_id, value).await;
+        self.send_alt_currency_value(id, currency_id, true);
+    }
+
+    /// `Client::SendAltCurrencies` and `SendAlternateCurrencyValues`: at zone-in the list of currencies and
+    /// the client's balances
+    pub(crate) async fn alt_currency_zone_in(&mut self, id: u16) {
+        let list = self.alt_currencies().await;
+        if list.is_empty() {
+            return;
+        }
+        let mut items = vec![];
+        for (_, item_id) in &list {
+            items.push(self.get_item(*item_id).map(|i| (i.Icon, i.StackSize)));
+        }
+        // AltCurrencyPopulate_Struct {opcode, count, entries {currency_number, 1, currency_number, item_id,
+        // icon, stack_size}}
+        let mut p = MODE_POPULATE.to_le_bytes().to_vec();
+        p.extend((list.len() as u32).to_le_bytes());
+        for ((cur, item_id), item) in list.iter().zip(&items) {
+            let (icon, stack) = item.map_or((1000, 1000), |(i, s)| (i, s as u32));
+            for v in [*cur, 1, *cur, *item_id, icon, stack] {
+                p.extend(v.to_le_bytes());
+            }
+        }
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_AltCurrency, p);
+        }
+        self.ensure_alt_currency(id).await;
+        for (cur, _) in &list {
+            self.send_alt_currency_value(id, *cur, false);
+        }
+    }
+
+    /// The alt currency merchant NPC within reach and its currency
+    fn alt_merchant(&self, id: u16, entity: u32) -> Option<(u16, u32, u32, i32)> {
+        let npc = u16::try_from(entity).ok()?;
+        let n = self.entity.npcs.get(&npc)?;
+        let c = self.entity.clients.get(&id)?;
+        let d: [f32; 3] = std::array::from_fn(|i| c.position[i] - n.position[i]);
+        if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > USE_NPC_RANGE2
+            || n.class_ != CLASS_ALT_CURRENCY_MERCHANT
+            || n.npc_type.alt_currency_type == 0
+        {
+            return None;
+        }
+        Some((
+            npc,
+            n.npc_type.alt_currency_type,
+            n.npc_type.merchanttype,
+            self.primary_faction_of(npc),
+        ))
+    }
+
+    /// The entries of a merchant list a client may see: level and faction (`GetModCharacterFactionLevel`)
+    fn alt_merchant_entries(
+        &self,
+        id: u16,
+        merchant: u32,
+        faction: i32,
+    ) -> Vec<crate::merchant::MerchantEntry> {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return vec![];
+        };
+        let modded = if faction != 0 {
+            let m = crate::faction::client_faction_mob(c, faction, false);
+            Some(
+                self.rules
+                    .f()
+                    .mod_character_faction_level(&m, self.combat_data.factions.get(&faction)),
+            )
+        } else {
+            None
+        };
+        self.merchants
+            .permanent
+            .get(&merchant)
+            .map(|list| {
+                list.iter()
+                    .filter(|ml| c.level >= ml.level_required)
+                    .filter(|ml| modded.is_none_or(|m| m >= i32::from(ml.faction_required)))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// `Handle_OP_AltCurrencyMerchantRequest`: the merchant's entity id (4 bytes); the answer is the text
+    /// `currency|1|currency|count^name|id|cost|0|1|races|classes^...`
+    pub(crate) async fn handle_alt_currency_merchant_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 4 {
+            return;
+        }
+        let Some((_, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
+            return;
+        };
+        if self.currency_item_id(currency).await == 0 {
+            return;
+        }
+        let mut head = format!("{currency}|1|{currency}");
+        let mut body = String::new();
+        let mut count = 0;
+        for ml in self.alt_merchant_entries(id, merchant, faction) {
+            if count >= 255 {
+                break;
+            }
+            if let Some(item) = self.get_item(ml.item) {
+                let name = String::from_utf8_lossy(&crate::pod::cstr(&item.Name)).to_string();
+                let (iid, races, classes) = (item.ID, item.Races, item.Classes);
+                body.push_str(&format!(
+                    "^{name}|{iid}|{}|0|1|{races}|{classes}",
+                    ml.alt_currency_cost
+                ));
+                count += 1;
+            }
+        }
+        if count > 0 {
+            head.push_str(&format!("|{count}{body}"));
+        } else {
+            head.push_str("|0");
+        }
+        let mut p = head.into_bytes();
+        p.push(0);
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_AltCurrencyMerchantReply, p);
+        }
+    }
+
+    /// `Handle_OP_AltCurrencyPurchase`: {merchant_entity_id, item_id, unknown}. The item must be on the
+    /// merchant's list (people try to inject packets to get items summoned), the balance must cover the cost.
+    pub(crate) async fn handle_alt_currency_purchase(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 12 {
+            return;
+        }
+        let Some((_, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
+            return;
+        };
+        let item_id = u32_at(d, 4);
+        let entry = self
+            .alt_merchant_entries(id, merchant, faction)
+            .into_iter()
+            .find(|ml| ml.item == item_id && self.get_item(ml.item).is_some());
+        let Some(ml) = entry else {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat_color::RED,
+                    "Error: The item you purchased does not exist!",
+                );
+            }
+            return;
+        };
+        let Some(item) = self.get_item(ml.item) else {
+            return;
+        };
+        let cost = u32::from(ml.alt_currency_cost);
+        if cost > self.alt_currency_value(id, currency).await {
+            if let Some(c) = self.cl(id) {
+                c.message(chat_color::RED, "You cannot afford that item right now.");
+            }
+            return;
+        }
+        if self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| crate::inventory::check_lore_conflict(&c.items.inv, &item))
+        {
+            if let Some(c) = self.cl(id) {
+                c.message(chat_color::YELLOW, "You can only have one of a lore item.");
+            }
+            return;
+        }
+        self.add_alt_currency(id, currency, -i64::from(cost)).await;
+        let charges = if item.MaxCharges != 0 {
+            item.MaxCharges as i16
+        } else {
+            1
+        };
+        let mut inst = ItemInstance::create_base(item, charges, &mut self.items.serials);
+        if !self
+            .auto_put_loot_in_inventory(id, &mut inst, true, true)
+            .await
+        {
+            self.put_loot_in_inventory(id, invslot::slotCursor, inst)
+                .await;
+        }
+        Box::pin(self.client_save(id, 1)).await;
+    }
+
+    /// `Client::NukeItem(item, where)`: every item of that id leaves; what the stacks held is counted
+    async fn nuke_item(&mut self, id: u16, item_id: u32, wh: u8) -> u32 {
+        if item_id == 0 {
+            return 0;
+        }
+        let mut slots: Vec<i16> = vec![];
+        if wh & INV_WHERE_WORN != 0 {
+            slots.extend(invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END);
+        }
+        if wh & INV_WHERE_CURSOR != 0 {
+            slots.push(invslot::slotCursor);
+            slots.extend(invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END);
+        }
+        if wh & INV_WHERE_PERSONAL != 0 {
+            slots.extend(invslot::GENERAL_BEGIN..=invslot::GENERAL_END);
+            slots.extend(invbag::GENERAL_BAGS_BEGIN..=invbag::GENERAL_BAGS_END);
+        }
+        let mut removed = 0u32;
+        for slot in slots {
+            let Some(c) = self.entity.clients.get(&id) else {
+                return removed;
+            };
+            let Some(inst) = c.items.inv.get(slot).filter(|i| i.item.ID == item_id) else {
+                continue;
+            };
+            removed += if inst.item.Stackable != 0 {
+                inst.charges.max(0) as u32
+            } else {
+                1
+            };
+            self.delete_item_in_inventory(id, slot, 0, true, true).await;
+        }
+        removed
+    }
+
+    /// `Handle_OP_AltCurrencyReclaim`: AltCurrencyReclaim_Struct {currency_id, unknown, count, reclaim_flag}.
+    /// Flag 1 turns the items on the character into currency, else currency becomes items on the cursor
+    /// (never more than the balance).
+    pub(crate) async fn handle_alt_currency_reclaim(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 16 {
+            return;
+        }
+        let (currency, count, flag) = (u32_at(d, 0), u32_at(d, 8), u32_at(d, 12));
+        let item_id = self.currency_item_id(currency).await;
+        if item_id == 0 {
+            return;
+        }
+        if flag == 1 {
+            let removed = self
+                .nuke_item(
+                    id,
+                    item_id,
+                    INV_WHERE_WORN | INV_WHERE_PERSONAL | INV_WHERE_CURSOR,
+                )
+                .await;
+            if removed > 0 {
+                self.add_alt_currency(id, currency, i64::from(removed))
+                    .await;
+            }
+        } else {
+            let have = self.alt_currency_value(id, currency).await;
+            if have == 0 || count == 0 {
+                return;
+            }
+            // the amount comes off first; what is summoned is what came off
+            let give = count.min(have);
+            self.set_alt_currency(id, currency, have - give).await;
+            let to_slot = invslot::slotCursor as u16;
+            if !self
+                .summon_item(
+                    id,
+                    item_id,
+                    give.min(i16::MAX as u32) as i16,
+                    [0; 6],
+                    false,
+                    to_slot,
+                    (0, 0, 0),
+                )
+                .await
+            {
+                // nothing was handed out: the currency goes back
+                self.set_alt_currency(id, currency, have).await;
+            }
+        }
+    }
+
+    /// The sell back price of an item an alt currency merchant lists (`LDoNSellBackRate`), clamped to the
+    /// list price
+    fn alt_sell_cost(&self, ml: &crate::merchant::MerchantEntry, sell_back_rate: u32) -> u32 {
+        let list = u32::from(ml.alt_currency_cost);
+        ((list + 1) * sell_back_rate / 100).min(list)
+    }
+
+    /// `Handle_OP_AltCurrencySellSelection`: AltCurrencySelectItem_Struct {merchant_entity_id, slot_id, ..}
+    /// (48 bytes); the answer names the item and what the merchant would pay
+    pub(crate) fn handle_alt_currency_sell_selection(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 48 {
+            return;
+        }
+        let Some((_, _, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
+            return;
+        };
+        let slot = u32_at(d, 4) as i16;
+        let Some(item) = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.items.inv.get(slot))
+            .map(|i| i.item.clone())
+        else {
+            return;
+        };
+        let mut cost = 0;
+        if self.rules.b("Merchant:EnableAltCurrencySell") {
+            if let Some(ml) = self
+                .alt_merchant_entries(id, merchant, faction)
+                .into_iter()
+                .find(|ml| ml.item == item.ID)
+            {
+                cost = self.alt_sell_cost(&ml, item.LDoNSellBackRate);
+            }
+        }
+        // AltCurrencySelectItemReply_Struct (88 bytes)
+        let mut p = vec![0u8; 88];
+        p[4] = 0xFF;
+        p[5] = 0xFF;
+        p[6..8].copy_from_slice(&0xFFFFu16.to_le_bytes());
+        p[8..10].copy_from_slice(&0xFFFFu16.to_le_bytes());
+        let name = crate::pod::cstr(&item.Name);
+        let n = name.len().min(63);
+        p[10..10 + n].copy_from_slice(&name[..n]);
+        p[76..80].copy_from_slice(&cost.to_le_bytes());
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_AltCurrencySellSelection, p);
+        }
+    }
+
+    /// `Handle_OP_AltCurrencySell`: AltCurrencySellItem_Struct {merchant_entity_id, slot_id, charges, cost}.
+    /// The item (or the charges, never more than it has) goes, the currency comes.
+    pub(crate) async fn handle_alt_currency_sell(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 16 {
+            return;
+        }
+        let Some((_, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
+            return;
+        };
+        let slot = u32_at(d, 4) as i16;
+        let mut charges = u32_at(d, 8);
+        let Some((item, stackable, held)) = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.items.inv.get(slot))
+            .map(|i| (i.item.clone(), i.is_stackable(), i.charges))
+        else {
+            return;
+        };
+        if !self.rules.b("Merchant:EnableAltCurrencySell") {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat_color::RED,
+                    "Selling alternate currency items is disabled.",
+                );
+            }
+            return;
+        }
+        let Some(ml) = self
+            .alt_merchant_entries(id, merchant, faction)
+            .into_iter()
+            .find(|ml| ml.item == item.ID)
+        else {
+            return;
+        };
+        let mut cost = self.alt_sell_cost(&ml, item.LDoNSellBackRate);
+        if !stackable {
+            self.delete_item_in_inventory(id, slot, 0, true, true).await;
+        } else {
+            charges = charges.min(held.max(0) as u32);
+            if charges == 0 {
+                if let Some(c) = self.cl(id) {
+                    c.message(chat_color::RED, "Charge mismatch error.");
+                }
+                return;
+            }
+            self.delete_item_in_inventory(id, slot, charges as i16, true, true)
+                .await;
+            cost = cost.saturating_mul(charges);
+        }
+        let mut reply = d.to_vec();
+        reply[8..12].copy_from_slice(&charges.to_le_bytes());
+        reply[12..16].copy_from_slice(&cost.to_le_bytes());
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_AltCurrencySell, reply);
+        }
+        self.add_alt_currency(id, currency, i64::from(cost)).await;
+        Box::pin(self.client_save(id, 1)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::client::{Client, ClientState};
+    use crate::item_data::{DbItems, ItemData};
+    use crate::merchant::MerchantEntry;
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    const CURRENCY: u32 = 5;
+    const CURRENCY_ITEM: u32 = 9001;
+    const WARES: u32 = 9100;
+    const NO_WARES: u32 = 9101;
+
+    fn item(id: u32, stack: bool, sell_back: u32) -> ItemData {
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        d.Icon = 500 + id;
+        d.LDoNSellBackRate = sell_back;
+        if stack {
+            d.Stackable = 1;
+            d.StackSize = 1000;
+        }
+        d
+    }
+
+    fn world() -> (Server, u16, u16) {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.alt_currency_list = Some(vec![(CURRENCY, CURRENCY_ITEM)]);
+        s.rules.set("Merchant:EnableAltCurrencySell", "true");
+        let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        c.character_id = 9;
+        c.client_state = ClientState::Connected;
+        c.level = 30;
+        c.items.loaded = true;
+        c.alt_currency_loaded = true;
+        let id = s.entity.add_client(c);
+        let mut n = Npc::new(
+            Arc::new(NpcType {
+                max_hp: 10,
+                current_hp: 10,
+                level: 30,
+                merchanttype: 77,
+                alt_currency_type: CURRENCY,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 1.0, 0.0, 0.0],
+            None,
+        );
+        n.class_ = CLASS_ALT_CURRENCY_MERCHANT;
+        let npc = s.add_npc(n);
+        s.merchants.permanent.insert(
+            77,
+            vec![MerchantEntry {
+                merchant_id: 77,
+                slot: 1,
+                item: WARES,
+                alt_currency_cost: 100,
+                ..Default::default()
+            }],
+        );
+        let mut src = DbItems::default();
+        src.insert(item(CURRENCY_ITEM, true, 0));
+        src.insert(item(WARES, false, 50));
+        src.insert(item(NO_WARES, false, 50));
+        s.items.source = Box::new(src);
+        (s, id, npc)
+    }
+
+    fn le(v: &[u32]) -> Vec<u8> {
+        v.iter().flat_map(|x| x.to_le_bytes()).collect()
+    }
+
+    fn count_of(s: &mut Server, id: u16, item: u32) -> i64 {
+        let c = s.cl(id).unwrap();
+        let mut n = 0i64;
+        for slot in (invslot::EQUIPMENT_BEGIN..=invslot::slotCursor)
+            .chain(invbag::GENERAL_BAGS_BEGIN..=invbag::CURSOR_BAG_END)
+        {
+            if let Some(i) = c.items.inv.get(slot).filter(|i| i.item.ID == item) {
+                n += if i.is_stackable() {
+                    i64::from(i.charges)
+                } else {
+                    1
+                };
+            }
+        }
+        // the items waiting behind the first on the cursor
+        for i in c
+            .items
+            .inv
+            .cursor
+            .iter()
+            .skip(1)
+            .filter(|i| i.item.ID == item)
+        {
+            n += if i.is_stackable() {
+                i64::from(i.charges)
+            } else {
+                1
+            };
+        }
+        n
+    }
+
+    /// At zone-in the currency list and the balances reach the client; a balance never goes below zero.
+    #[tokio::test]
+    async fn the_currency_list_and_balances_are_sent_and_never_negative() {
+        let (mut s, id, _npc) = world();
+        s.cl(id).unwrap().alt_currency.insert(CURRENCY, 40);
+        s.alt_currency_zone_in(id).await;
+        let pkts: Vec<Vec<u8>> = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_AltCurrency)
+            .map(|(_, b)| b.clone())
+            .collect();
+        assert_eq!(u32_at(&pkts[0], 0), MODE_POPULATE);
+        assert_eq!(u32_at(&pkts[0], 4), 1);
+        assert_eq!(u32_at(&pkts[1], 0), MODE_UPDATE);
+        assert_eq!(u32_at(&pkts[1], 76), 40);
+        assert_eq!(s.add_alt_currency(id, CURRENCY, -1000).await, 0);
+        assert_eq!(s.alt_currency_value(id, CURRENCY).await, 0);
+        // a currency that does not exist
+        assert_eq!(s.add_alt_currency(id, 99, 5).await, 0);
+        assert_eq!(s.alt_currency_value(id, 99).await, 0);
+    }
+
+    /// The merchant list answer names the wares; one out of reach or not an alt currency merchant answers
+    /// nothing.
+    #[tokio::test]
+    async fn the_merchant_lists_its_wares_for_those_who_are_near() {
+        let (mut s, id, npc) = world();
+        s.handle_alt_currency_merchant_request(id, &le(&[u32::from(npc)]))
+            .await;
+        let reply = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_AltCurrencyMerchantReply)
+            .map(|(_, b)| String::from_utf8_lossy(b).to_string())
+            .unwrap();
+        assert!(reply.starts_with("5|1|5|1^"), "{reply}");
+        assert!(reply.contains("|9100|100|0|1|"));
+        s.entity.npcs.get_mut(&npc).unwrap().position = [900.0, 0.0, 0.0, 0.0];
+        s.handle_alt_currency_merchant_request(id, &le(&[u32::from(npc)]))
+            .await;
+        assert_eq!(
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == OP_AltCurrencyMerchantReply)
+                .count(),
+            1
+        );
+    }
+
+    /// A purchase costs exactly the list price and gives one item; an item off the list, a short balance and
+    /// a lore conflict give nothing and cost nothing.
+    #[tokio::test]
+    async fn purchases_cost_the_list_price_and_nothing_is_free() {
+        let (mut s, id, npc) = world();
+        let m = u32::from(npc);
+        s.cl(id).unwrap().alt_currency.insert(CURRENCY, 250);
+        s.handle_alt_currency_purchase(id, &le(&[m, NO_WARES, 1]))
+            .await;
+        assert_eq!(
+            s.alt_currency_value(id, CURRENCY).await,
+            250,
+            "not on the list"
+        );
+        s.handle_alt_currency_purchase(id, &le(&[m, WARES, 1]))
+            .await;
+        assert_eq!(s.alt_currency_value(id, CURRENCY).await, 150);
+        assert_eq!(count_of(&mut s, id, WARES), 1);
+        s.handle_alt_currency_purchase(id, &le(&[m, WARES, 1]))
+            .await;
+        assert_eq!(s.alt_currency_value(id, CURRENCY).await, 50);
+        // not enough for another
+        s.handle_alt_currency_purchase(id, &le(&[m, WARES, 1]))
+            .await;
+        assert_eq!(s.alt_currency_value(id, CURRENCY).await, 50);
+        assert_eq!(count_of(&mut s, id, WARES), 2);
+        // out of reach, a wrong size
+        s.cl(id).unwrap().alt_currency.insert(CURRENCY, 500);
+        s.entity.npcs.get_mut(&npc).unwrap().position = [900.0, 0.0, 0.0, 0.0];
+        s.handle_alt_currency_purchase(id, &le(&[m, WARES, 1]))
+            .await;
+        s.handle_alt_currency_purchase(id, &le(&[m, WARES])).await;
+        assert_eq!(s.alt_currency_value(id, CURRENCY).await, 500);
+        assert_eq!(count_of(&mut s, id, WARES), 2);
+    }
+
+    /// Reclaim turns items into currency and currency into items without making or losing any: asking
+    /// for more than the balance gives the balance.
+    #[tokio::test]
+    async fn reclaiming_converts_without_making_or_losing_currency() {
+        let (mut s, id, _npc) = world();
+        let put = |s: &mut Server, slot: i16, n: i16| {
+            let inst = ItemInstance::create_base(
+                s.get_item(CURRENCY_ITEM).unwrap(),
+                n,
+                &mut s.items.serials,
+            );
+            s.cl(id).unwrap().items.inv.put_item(slot, inst);
+        };
+        put(&mut s, 23, 30);
+        put(&mut s, 24, 12);
+        // items to currency: 42 in all
+        s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 0, 1]))
+            .await;
+        assert_eq!(s.alt_currency_value(id, CURRENCY).await, 42);
+        assert_eq!(count_of(&mut s, id, CURRENCY_ITEM), 0, "the items are gone");
+        // currency to items: 10 of 42; the total of items and currency stays 42
+        s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 10, 0]))
+            .await;
+        assert_eq!(s.alt_currency_value(id, CURRENCY).await, 32);
+        assert_eq!(count_of(&mut s, id, CURRENCY_ITEM), 10);
+        // more than there is: the balance
+        s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 1_000_000, 0]))
+            .await;
+        let held = count_of(&mut s, id, CURRENCY_ITEM);
+        let bal = i64::from(s.alt_currency_value(id, CURRENCY).await);
+        assert_eq!(held + bal, 42, "{held} + {bal}");
+        // an unknown currency, a zero count
+        s.handle_alt_currency_reclaim(id, &le(&[77, 0, 5, 0])).await;
+        s.handle_alt_currency_reclaim(id, &le(&[CURRENCY, 0, 0, 0]))
+            .await;
+        let held2 = count_of(&mut s, id, CURRENCY_ITEM);
+        assert_eq!(
+            held2 + i64::from(s.alt_currency_value(id, CURRENCY).await),
+            42
+        );
+    }
+
+    /// Selling takes the item, pays the sell back price (half the list here), never more than the stack
+    /// holds; the selection answer shows the price.
+    #[tokio::test]
+    async fn selling_pays_the_sell_back_price_for_what_leaves() {
+        let (mut s, id, npc) = world();
+        let m = u32::from(npc);
+        let inst = ItemInstance::create_base(s.get_item(WARES).unwrap(), 1, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.put_item(23, inst);
+        let mut sel = vec![0u8; 48];
+        sel[0..4].copy_from_slice(&m.to_le_bytes());
+        sel[4..8].copy_from_slice(&23u32.to_le_bytes());
+        s.handle_alt_currency_sell_selection(id, &sel);
+        let reply = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_AltCurrencySellSelection)
+            .unwrap()
+            .1
+            .clone();
+        // (100 + 1) * 50 / 100 = 50
+        assert_eq!(u32_at(&reply, 76), 50);
+        s.handle_alt_currency_sell(id, &le(&[m, 23, 1, 0])).await;
+        assert_eq!(s.alt_currency_value(id, CURRENCY).await, 50);
+        assert_eq!(count_of(&mut s, id, WARES), 0);
+        // the same slot again: nothing there
+        s.handle_alt_currency_sell(id, &le(&[m, 23, 1, 0])).await;
+        assert_eq!(s.alt_currency_value(id, CURRENCY).await, 50);
+        // an item the merchant does not list, selling switched off
+        let other =
+            ItemInstance::create_base(s.get_item(NO_WARES).unwrap(), 1, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.put_item(24, other);
+        s.handle_alt_currency_sell(id, &le(&[m, 24, 1, 0])).await;
+        assert_eq!(count_of(&mut s, id, NO_WARES), 1);
+        let again = ItemInstance::create_base(s.get_item(WARES).unwrap(), 1, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.put_item(25, again);
+        s.rules.set("Merchant:EnableAltCurrencySell", "false");
+        s.handle_alt_currency_sell(id, &le(&[m, 25, 1, 0])).await;
+        assert_eq!(count_of(&mut s, id, WARES), 1);
+        assert_eq!(s.alt_currency_value(id, CURRENCY).await, 50);
+    }
+}

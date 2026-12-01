@@ -41,7 +41,7 @@ pub(crate) fn faction_race(c: &Client) -> u32 {
 }
 
 /// The client side of `GetFactionLevel` with only the fields it reads.
-fn client_faction_mob(c: &Client, faction_id: i32, npc_on_hate_list: bool) -> Mob {
+pub(crate) fn client_faction_mob(c: &Client, faction_id: i32, npc_on_hate_list: bool) -> Mob {
     let _ = npc_on_hate_list;
     Mob {
         is_client: true,

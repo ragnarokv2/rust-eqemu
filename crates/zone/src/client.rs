@@ -120,6 +120,12 @@ pub struct Client {
     pub bandolier_throttle: Timer,
     /// the poison a rogue put on the weapon (`AddProcToWeapon(.., POISON_PROC)`)
     pub poison_proc: Option<crate::bandolier::PoisonProc>,
+    /// `duel_target` and `duelaccepted`
+    pub duel_target: u16,
+    pub dueling: bool,
+    /// `alternate_currency`: currency id -> amount (alt_currency.rs)
+    pub alt_currency: std::collections::HashMap<u32, u32>,
+    pub alt_currency_loaded: bool,
     pub guild_show: bool,
     pub lfg: bool,
     pub lfp: bool,
@@ -291,6 +297,10 @@ impl Client {
             guild_tribute_opt_in: false,
             bandolier_throttle: Timer::disabled(),
             poison_proc: None,
+            duel_target: 0,
+            dueling: false,
+            alt_currency: Default::default(),
+            alt_currency_loaded: false,
             guild_show: true,
             lfg: false,
             lfp: false,

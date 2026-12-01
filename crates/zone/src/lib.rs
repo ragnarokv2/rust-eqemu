@@ -102,6 +102,7 @@ pub mod race_heights;
 pub mod guild_tribute;
 pub mod appearance_ops;
 pub mod bandolier;
+pub mod alt_currency;
 pub mod items_small;
 pub mod pets;
 pub mod pod;
@@ -235,6 +236,8 @@ pub struct Server {
     pub spells: Spells,
     /// WorldServer::oocmuted
     pub ooc_muted: bool,
+    /// `Zone::AlternateCurrencies` (id, item id), read on first use (alt_currency.rs)
+    pub(crate) alt_currency_list: Option<Vec<(u32, u32)>>,
     /// the GM command list (gmcmd.rs)
     pub gm_commands: gmcmd::Commands,
     pub udp_tx: Sender<(std::net::SocketAddr, Vec<u8>)>,
@@ -316,6 +319,7 @@ impl Server {
             net: None,
             spells: Spells::default(),
             ooc_muted: false,
+            alt_currency_list: None,
             gm_commands: Default::default(),
             udp_tx,
             udp_rx: Some(udp_rx),

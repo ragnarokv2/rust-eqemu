@@ -46,7 +46,6 @@ impl Server {
             spawn_group_id: n.spawn_group_id,
             spawn_point_id: n.spawn2_id,
             guard_point: n.guard_point,
-            base_race: n.race,
             ..Default::default()
         }
     }
@@ -74,7 +73,6 @@ impl Server {
             character_id: c.character_id,
             gm: c.pp.gm != 0,
             items,
-            base_race: c.pp.race as u16,
             tasks_active: c
                 .tasks
                 .all_active_tasks()

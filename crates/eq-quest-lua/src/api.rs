@@ -252,7 +252,6 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     read!("GetGuardPointX", 0.0f32, |i| i.guard_point[0]);
     read!("GetGuardPointY", 0.0f32, |i| i.guard_point[1]);
     read!("GetGuardPointZ", 0.0f32, |i| i.guard_point[2]);
-    read!("GetBaseRace", 0u16, |i| i.base_race);
     // GetRaceIDName / GetClassIDName of the zone crate's tables come through the host
     m.add_method("GetRaceName", |_, e, ()| {
         Ok(info(e).map_or(String::new(), |i| e.host.race_name(i.race)))

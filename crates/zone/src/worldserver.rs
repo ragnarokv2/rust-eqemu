@@ -379,7 +379,6 @@ impl Server {
             0x0304 | 0x0305 | 0x0306 | 0x0308 | 0x0309 | 0x0312 | 0x0314 | 0x0319 => {
                 self.defer(Deferred::SharedTask(op, d.to_vec()));
             }
-            0x4503 | 0x4509 => self.world_cz_message(op, d),
             _ => self.world_handle_client_message(op, d),
         }
     }

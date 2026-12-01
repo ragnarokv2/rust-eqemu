@@ -13,8 +13,8 @@
 mod api;
 mod bindings;
 mod constants;
-mod data_api;
 pub mod cz_api;
+mod data_api;
 mod expedition_api;
 mod host;
 mod instance_api;

@@ -198,9 +198,15 @@ async fn seed_death(db: &Db, id: u32) {
 
 /// The zone up and the fake world connected; returns the serve task, the world and the client port.
 async fn boot(db: &Db) -> (tokio::task::JoinHandle<i32>, FakeWorld, u16) {
+    boot_with(db, true).await
+}
+
+/// `sync_writes` false runs the saves through the write-behind queue, as the binary does.
+async fn boot_with(db: &Db, sync_writes: bool) -> (tokio::task::JoinHandle<i32>, FakeWorld, u16) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (mut zone, rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
     assert!(zone.startup().await);
+    zone.writer.set_sync(sync_writes);
     zone.rules.set("Combat:UseRevampHandToHand", "false");
     zone.rules.set("Logging:PlayerEventsQSProcess", "false");
     let task = tokio::spawn(serve(zone, rx, ".".into(), 0));
@@ -263,6 +269,107 @@ async fn login(
     client.wait_for(ops::OP_SpawnAppearance).await;
     client.send(ops::OP_ClientReady, &[]);
     (client, myself, others)
+}
+
+/// Fights the hostile NPC until it kills the player; returns once the bind transfer arrives.
+async fn die(world: &mut FakeWorld, port: u16, id: u32, name: &str, account: u32) -> FakeClient {
+    let (mut client, myself, others) = login(world, port, id, name, account).await;
+    let npc = others
+        .iter()
+        .find(|(_, b)| b.starts_with(b"Corpse_Test_NPC"))
+        .expect("the hostile NPC")
+        .0;
+    client.send(ops::OP_TargetMouse, &npc.to_le_bytes());
+    client.wait_for(ops::OP_MobHealth).await;
+    client.send(ops::OP_AutoAttack, &[1, 0, 0, 0]);
+    let (_, death) = client.wait_for(ops::OP_Death).await;
+    assert_eq!(&death[..4], &myself.to_le_bytes(), "the player died");
+    client.wait_for(ops::OP_ZonePlayerToBind).await;
+    client
+}
+
+/// A GM's death leaves no corpse and takes nothing (upstream Client::Death: the corpse, the
+/// experience and the item loss are inside `if (!GetGM())`): live 2026-11-30 a GM character died
+/// in a dynamic zone, respawned at the bind point and had no corpse row.
+#[tokio::test]
+async fn a_gm_death_leaves_no_corpse_and_keeps_the_coin() {
+    let Some((id, name, account)) = character().await else {
+        return;
+    };
+    let t = tables(id, account);
+    let t: Vec<(&str, &str)> = t.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        seed_death(&db, id).await;
+        let mut conn = db.conn().await.unwrap();
+        conn.query_drop(format!(
+            "UPDATE {} SET gm = 1 WHERE id = {id}",
+            db.t("character_data")
+        ))
+        .await
+        .unwrap();
+        let (task, mut world, port) = boot(&db).await;
+        let client = die(&mut world, port, id, &name, account).await;
+        let corpses: Vec<u32> = conn
+            .query(format!(
+                "SELECT id FROM {} WHERE charid = {id}",
+                db.t("character_corpses")
+            ))
+            .await
+            .unwrap();
+        assert!(corpses.is_empty(), "a GM leaves no corpse: {corpses:?}");
+        let money: Vec<(i32, i32, i32, i32)> = conn
+            .query(format!(
+                "SELECT platinum, gold, silver, copper FROM {} WHERE id = {id}",
+                db.t("character_currency")
+            ))
+            .await
+            .unwrap();
+        assert_eq!(money, [(5, 6, 7, 8)], "the coin stays with the GM");
+        drop(client);
+        task.abort();
+    })
+    .await;
+}
+
+/// The corpse row and the coin are in the database when the zone shuts down right after the
+/// death, with the saves going through the write-behind queue.
+#[tokio::test]
+async fn a_player_corpse_with_the_coin_survives_a_shutdown_right_after_the_death() {
+    let Some((id, name, account)) = character().await else {
+        return;
+    };
+    let t = tables(id, account);
+    let t: Vec<(&str, &str)> = t.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        seed_death(&db, id).await;
+        let (task, mut world, port) = boot_with(&db, false).await;
+        let client = die(&mut world, port, id, &name, account).await;
+        drop(client);
+        world.send(OP_SHUTDOWN_ALL, &[]).await;
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(30), task).await;
+        let mut conn = db.conn().await.unwrap();
+        let corpses: Vec<(u32, u32, u32, u32)> = conn
+            .query(format!(
+                "SELECT platinum, gold, silver, copper FROM {} WHERE charid = {id}",
+                db.t("character_corpses")
+            ))
+            .await
+            .unwrap();
+        assert_eq!(corpses, [(5, 6, 7, 8)], "the corpse row holds the coin");
+        let money: Vec<(i32, i32, i32, i32)> = conn
+            .query(format!(
+                "SELECT platinum, gold, silver, copper FROM {} WHERE id = {id}",
+                db.t("character_currency")
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            money,
+            [(0, 0, 0, 0)],
+            "the player's coin went to the corpse"
+        );
+    })
+    .await;
 }
 
 #[tokio::test]

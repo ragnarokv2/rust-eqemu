@@ -250,6 +250,15 @@ impl Server {
             OP_SetTitle => Box::pin(self.handle_set_title(id, d)).await,
             OP_Surname => Box::pin(self.handle_surname(id, d)).await,
             OP_Split => Box::pin(self.handle_split(id, d)).await,
+            OP_TradeBusy => self.handle_trade_busy(d),
+            OP_TradeRequestAck => self.handle_trade_request_ack(d),
+            OP_OpenContainer => {}
+            OP_ItemPreviewRequest => self.handle_item_preview_request(id, d),
+            OP_KeyRing => Box::pin(self.handle_key_ring(id)).await,
+            OP_RequestDuel => self.handle_request_duel(id, d),
+            OP_DuelAccept => self.handle_duel_accept(id, d),
+            OP_DuelDecline => self.handle_duel_decline(id, d),
+            OP_MoveMultipleItems => Box::pin(self.handle_move_multiple_items(id, d)).await,
             OP_MemorizeSpell => Box::pin(self.handle_memorize_spell(id, d)).await,
             OP_PetCommands => Box::pin(self.handle_pet_commands(id, d)).await,
             OP_DzAddPlayer => {

@@ -636,6 +636,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_buff_list_goes_out_whole() {
+        let (mut s, caster, _) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let bonus = spell(100, 69, 50, 1, false);
+        s.spells.insert_for_test(bonus.clone());
+        s.land_spell(caster, caster, &mob, &bonus).await;
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.send_buffs_packet(caster);
+        let out = &s.entity.clients[&caster].outbox;
+        let (_, p) = out.iter().find(|(op, _)| *op == OP_BuffCreate).unwrap();
+        // entity id, all buffs, one entry for spell 100
+        assert_eq!(
+            u32::from_le_bytes(p[..4].try_into().unwrap()),
+            u32::from(caster)
+        );
+        assert_eq!((p[4], u16::from_le_bytes([p[5], p[6]])), (1, 1));
+        assert_eq!(u32::from_le_bytes(p[20..24].try_into().unwrap()), 100);
+    }
+
+    #[tokio::test]
     async fn buffs_apply_hp_mana_stats_root_snare_and_stun() {
         let (mut s, caster, npc) = zone_fixture();
         let mob = s.spell_mob(caster).unwrap();

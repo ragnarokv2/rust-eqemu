@@ -755,6 +755,7 @@ impl Server {
         if self.cl(id).is_some_and(|c| c.level >= 51) {
             self.send_aa_stats(id);
         }
+        self.send_exp_update(id);
         let Some(c) = self.cl(id) else { return };
         let mut zsn: ZoneInSendName_Struct = pod::zeroed();
         strcpy(&mut zsn.name, &pod::cstr(&c.pp.name));
@@ -843,6 +844,110 @@ impl Server {
     }
 
     /// Client::CompleteConnect (the parts this port has, in order).
+    /// Client::SendZoneInPackets: the experience bar (OP_ExpUpdate, 330 steps)
+    fn send_exp_update(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+        let (f, r) = (self.rules.f(), self.rules.formula_rules());
+        let (next, this) = (
+            f.exp_for_level(&m, r, u16::from(c.level) + 1),
+            f.exp_for_level(&m, r, u16::from(c.level)),
+        );
+        // the C++ guards the divide by zero and the error value of GetEXPForLevel
+        if next != this && next != u32::MAX && this != u32::MAX {
+            let bar = (c.pp.exp.wrapping_sub(this)) as f32 / next.wrapping_sub(this) as f32;
+            let mut b = ((330.0f32 * bar) as u32).to_le_bytes().to_vec();
+            b.extend(0u32.to_le_bytes());
+            if let Some(c) = self.cl(id) {
+                c.queue(OP_ExpUpdate, b);
+            }
+        }
+    }
+
+    /// Mob::MakeBuffsPacket(for_target = false) for a client: OP_BuffCreate with every buff
+    pub(crate) fn send_buffs_packet(&mut self, id: u16) {
+        let Some(m) = self.entity.mob_ref(id) else {
+            return;
+        };
+        let names: Vec<Vec<u8>> = self
+            .entity
+            .clients
+            .values()
+            .map(|c| c.name.clone())
+            .collect();
+        let mut entries = vec![];
+        let mut name_lengths = 0i32;
+        for (slot, b) in m.buffs.slots.iter().enumerate() {
+            let Some(b) = b else { continue };
+            if !self.spells.is_valid(u32::from(b.row.spell_id)) {
+                continue;
+            }
+            let mut e: eq_rof2::structs::emu::BuffIconEntry_Struct = eq_rof2::pod::zeroed();
+            e.buff_slot = slot as u32;
+            e.spell_id = u32::from(b.row.spell_id);
+            e.tics_remaining = b.row.ticsremaining;
+            e.num_hits = b.row.numhits;
+            // the caster's name when the caster is in the zone
+            if names
+                .iter()
+                .any(|n| n.as_slice() == b.row.caster_name.as_bytes())
+            {
+                strn0cpy(&mut e.caster, b.row.caster_name.as_bytes());
+                name_lengths += b.row.caster_name.len() as i32;
+            }
+            entries.push(e);
+        }
+        let mut h: eq_rof2::structs::emu::BuffIcon_Struct = eq_rof2::pod::zeroed();
+        h.entity_id = u32::from(id);
+        h.count = entries.len() as u16;
+        h.all_buffs = 1;
+        h.tic_timer = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(0, |c| c.tic_timer.remaining() as i32);
+        h.r#type = 0;
+        h.name_lengths = name_lengths;
+        let mut b = eq_rof2::pod::bytes(&h).to_vec();
+        for e in &entries {
+            b.extend_from_slice(eq_rof2::pod::bytes(e));
+        }
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_BuffCreate, b);
+        }
+    }
+
+    /// ZoneDatabase::LoadCharacterDisciplines: the learned disciplines, then OP_DisciplineUpdate
+    async fn load_character_disciplines(&mut self, id: u16) {
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        let rows = async {
+            let mut conn = self.db.conn().await?;
+            self.db
+                .repo::<eq_db_repos::tables::character_disciplines::CharacterDisciplines>()
+                .get_where(&mut conn, &format!("`id` = {cid}"))
+                .await
+        }
+        .await;
+        let Ok(rows) = rows else { return };
+        let valid: Vec<(usize, u32)> = rows
+            .iter()
+            .filter(|e| self.spells.is_valid(u32::from(e.disc_id)) && usize::from(e.slot_id) < 100)
+            .map(|e| (usize::from(e.slot_id), u32::from(e.disc_id)))
+            .collect();
+        let Some(c) = self.cl(id) else { return };
+        let mut d = c.pp.disciplines;
+        d.values = [0; 100];
+        for (slot, disc) in valid {
+            d.values[slot] = disc;
+        }
+        c.pp.disciplines = d;
+        c.queue(OP_DisciplineUpdate, pod::to_vec(&d));
+    }
+
     pub(crate) async fn complete_connect(&mut self, id: u16) {
         let hooks = self.hooks.clone();
         hooks.complete_connect(self, id).await;
@@ -938,7 +1043,11 @@ impl Server {
                 self.tasks.send_completed_tasks_to_client(c);
             }
         }
-        // alternate currency, guilds, dynamic zones, adventures, buffs packet, bazaar: not ported
+        // MakeBuffsPacket(false): the whole buff list
+        self.send_buffs_packet(id);
+        // LoadCharacterDisciplines
+        self.load_character_disciplines(id).await;
+        // alternate currency, guilds, dynamic zones, adventures, bazaar: not ported
         // worldserver.RequestTellQueue(GetName())
         let mut rq = [0i8; 64];
         if let Some(c) = self.cl(id) {

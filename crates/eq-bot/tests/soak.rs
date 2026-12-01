@@ -771,6 +771,12 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
     let mut zone_stats = Vec::new();
     // 3. Two dynamic zone servers (Server 1 for start zone, Server 2 for neighbour zone)
     for i in 1..=2 {
+        // SOAK_METRICS=1: the zones run with metrics on (their pages on a free port + 1 and + 2)
+        let metrics_port = if std::env::var("SOAK_METRICS").is_ok() {
+            safe_free_tcp().saturating_sub(1)
+        } else {
+            0
+        };
         let zcfg = rust_zone::config::Config {
             shared_key: KEY.into(),
             world_ip: "127.0.0.1".into(),
@@ -778,6 +784,8 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
             qs_host: "127.0.0.1".into(),
             qs_port: 0,
             bind_address: "127.0.0.1".into(),
+            metrics_port,
+            zone_port_low: zone_ports_low,
             ..Default::default()
         };
         let (ztx, zrx) = tokio::sync::mpsc::unbounded_channel();
@@ -788,6 +796,7 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
         );
         s.launcher_name = "NONE".into();
         s.launched_name = format!("dynamic_eqbot_{i}");
+        s.enable_metrics_if_configured();
         s.rules.set("Logging:PlayerEventsQSProcess", "false");
         s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
         s.rules.set("Zone:ClientLinkdeadMS", "0");

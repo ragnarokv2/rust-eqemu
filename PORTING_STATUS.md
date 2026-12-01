@@ -2347,3 +2347,32 @@ Upstream: `client_packet.cpp` `Handle_OP_Petition*`, `zone/petitions.cpp`, `Enti
 
 ### GM moves keep the NPC where it was put; the bard-song scenario's GM account
 `#summon` and a script's `GMMove`/`MoveTo` on an NPC save the guard spot as upstream's `Mob::GMMove(save_guard_spot = true)` does (`Npc::save_guard_spot`: a heading of 0 is stored as 0.0001), so a moved NPC no longer walks back to its old spawn point. The live-test-5 report of an unlootable corpse after a summon is not reproduced by the tests (a summoned NPC's corpse is lootable in a zone test and in the eq-bot stack); this change is the one difference from upstream found there. eq-bot's bard-song scenario gives its bard's account GM status (a GM flag without it is cleared at zone-in, and the unskilled bard then missed notes at random).
+
+## Beyond the C++: metrics (`crates/eq-metrics`; `crates/zone/src/metrics.rs`, `crates/world/src/metrics.rs`) - Rust-only, no upstream counterpart
+
+Not a port: an addition for operators (README "Metrics" has how to enable it and the series). Off by default.
+- Enabled by the config key `server.metrics.port` (not a rule: the rule table mirrors upstream's). 0 or absent
+  = off: no registry, no listener, no timing, no extra packets, and `#perf` does not exist (it is only added to
+  the command list when metrics are on, so `command_settings` of a server without metrics is upstream's list).
+  Every existing parity, oracle and itest suite runs with it off and is unchanged.
+- world serves on the port itself, each zone on port + 1 + (its UDP port - `server.zones.ports.low`), 127.0.0.1
+  only, GET /metrics, Prometheus text 0.0.4, no authentication. axum 0.8 (already used by the loginserver), no
+  other new dependency.
+- Counters, gauges and histograms are atomics with fixed buckets (100 us to 1 s), no per-sample storage. The Lua
+  hook is a default no-op `QuestHost::timing_on` / `quest_timing` (a fork's host does not need to change).
+- Cost: a 25 bot, 3 minute soak (`SOAK_BOTS=25 SOAK_MINS=3`, `SOAK_METRICS=1` for the run with metrics on),
+  zone tick wall time p50 2218 us off / 1784 us on (start zone) and 346 / 367 us (neighbour zone); the
+  differences are small and not in one direction; one run each, not a repeated A/B, and p95 and max are
+  dominated by spikes (44 to 54 ms and 0.8 to 1.9 s in these runs).
+  The 10 minute, 25 bot run (13 to 17 thousand ticks per zone): tick wall p50 2022 us off / 2000 us on (start zone),
+  350 / 388 us (neighbour zone); p95 57.3 / 53.0 ms and 3.8 / 2.2 ms; the maxima are multi-second stalls in both
+  modes (2.6 / 2.2 s and 3.3 / 4.4 s), so the tail is not attributable to metrics. The tick CPU
+  series cannot resolve 1% (the OS thread timer ticks at 15.6 ms), so the cost was bounded by the work: per
+  tick about nine phase observations plus nine gauge stores and a lock for the last-minute window, per packet one
+  map lookup and three atomic adds, per Lua handler two map lookups; microseconds against a 32 ms tick.
+- Not in v1: loginserver's own page (its link state is `world_login_link_up`), world aggregating the zones,
+  a Grafana dashboard, alerts, per-player network statistics. `#perf` shows the last minute for the tick and
+  totals since boot for opcodes and Lua scripts.
+- Tests: unit tests for the format, buckets, label escaping and the localhost-only server; zone tests for the
+  tick phases, gauges, opcode and Lua series, `#perf`, and that nothing listens with metrics off; the eq-bot
+  full-flow scenario scrapes the zone pages with a bot logged in.

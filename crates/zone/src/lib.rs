@@ -100,6 +100,7 @@ mod upstream_opcodes;
 #[rustfmt::skip]
 pub mod race_heights;
 pub mod guild_tribute;
+pub mod appearance_ops;
 pub mod bandolier;
 pub mod pets;
 pub mod pod;

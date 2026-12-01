@@ -1641,6 +1641,17 @@ Not ported: the dynamic zone of a shared task (world's `DynamicZoneManager` cach
 
 Tests: unit tests in tribute.rs, guild_tribute.rs and the zone and world shared_tasks.rs; the eq-bot full flow runs a shared task with two bots (the script assigns it to the first, the first invites the second, the second accepts, a walk completes the explore activity for both, world records the completion, the second quits).
 
+### Zone spell and look client opcodes (`crates/zone`: spell_client_ops.rs, bandolier.rs, appearance_ops.rs) - upstream 1d9cb5c, unit-tested
+
+| Upstream | Port |
+|---|---|
+| `Handle_OP_Buff`, `OP_BuffRemoveRequest`, `OP_SwapSpell`, `OP_DeleteSpell`, `OP_LoadSpellSet`, `OP_TestBuff` | Clicking a beneficial buff off (a detrimental one is only echoed), removing a buff of the player or the pet by slot (a GM any; only beneficial buffs and bind sight come off), swapping and deleting spell book slots (the book is saved), clearing the gems a spell set names, and `EVENT_TEST_BUFF` when `Character:EnableTestBuff` is on. |
+| `Handle_OP_Bandolier`, `CreateBandolier`, `RemoveBandolier`, `SetBandolier`, `MoveItemToInventory`, `Handle_OP_PotionBelt` | Create takes the weapon slots, remove clears, set swaps the weapons in (one charge of ammo, the old weapons back to the first free slot the way the client does, the cursor when full) and holds the next change for `Character:BandolierSwapDelay`; the potion belt takes and empties slots 0-3 (the emptied row is deleted too: the C++ leaves it). `character_bandolier` and `character_potionbelt` are written. |
+| `Handle_OP_ApplyPoison` | Rogues only; a poison above the level is refused, a roll of three in four keeps the proc on `Client::poison_proc`; the poison is always used up. |
+| `Handle_OP_Dye`, `DyeArmor`, `Handle_OP_FaceChange`, `SetFaceAppearance`, `Handle_OP_Illusion`, `SendWearChange` | Dyeing worn armor costs a Vial of Prismatic Dye per changed tint, saves the color and shows the new wear change to everybody; a face change updates and saves the profile and goes to the others as `OP_SetFace`; an illusion changes a Game Master's race for everybody. |
+
+Not ported: the poison proc is only remembered (`procs.rs` of the spell effects branch has to try it), the wear change duplicate filter, the illusion texture, face and size fields (upstream ignores them too).
+
 ### Zone NPC AI, slice 2 (`crates/zone`: ai.rs, aggro.rs, faction.rs; tests in those files and itest_npc_ai.rs) - upstream 1d9cb5c, unit- and fake-client tested, not live-tested
 
 Ported from `aggro.cpp`, `mob_ai.cpp` (non-casting parts), `fearpath.cpp`, `faction.cpp`, `client.cpp` (`Handle_OP_Consider`, `SetFactionLevel`, `RewardFaction`), `hate_list.cpp` (`DoFactionHits`).

@@ -533,7 +533,7 @@ impl Client {
     /// Mob::FillSpawnStruct's equipment loop for a client: what the worn items look like
     /// (GetEquipmentMaterial, IsEliteMaterialItem, GetHerosForgeModel, GetEquipmentColor).
     /// shortcut: ornamentation augments and the mob texture profile (illusions) are not read.
-    fn fill_equipment(&self, s: &mut Spawn_Struct) {
+    pub(crate) fn fill_equipment(&self, s: &mut Spawn_Struct) {
         use crate::inventory_profile::InventoryProfile;
         for m in 0..9usize {
             let inst = self

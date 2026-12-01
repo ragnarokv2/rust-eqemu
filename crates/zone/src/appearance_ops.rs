@@ -1,0 +1,322 @@
+//! The look opcodes a client sends: client_packet.cpp `Handle_OP_Dye` (`Client::DyeArmor`),
+//! `Handle_OP_FaceChange` (`Mob::SetFaceAppearance`) and `Handle_OP_Illusion`, with `Mob::SendWearChange` -
+//! upstream 1d9cb5c.
+//!
+//! shortcut: `SendWearChange` leaves out the per-client duplicate filter of 1d9cb5c (it only saves packets).
+
+use eq_db_repos::tables::character_material::CharacterMaterial;
+use eq_rof2::ops::*;
+use eq_rof2::structs::emu::WearChange_Struct;
+
+use crate::Server;
+use crate::inventory::{Save, chat_color};
+use crate::inventory_profile::{INV_WHERE_PERSONAL, INVALID_INDEX, InventoryProfile};
+use crate::structs::emu::Spawn_Struct;
+
+/// `Vial of Prismatic Dye`
+const PRISMATIC_DYE: u32 = 32557;
+/// `EQ::textures::LastTintableTexture` (the feet)
+const LAST_TINTABLE_TEXTURE: usize = 6;
+/// `FACE_ACCEPTED`
+const FACE_ACCEPTED: u32 = 12028;
+
+impl Server {
+    /// `Mob::SendWearChange(material_slot)` for a client: the look of one slot to everybody in the zone.
+    pub(crate) fn send_wear_change(&mut self, id: u16, slot: usize) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let mut s: Spawn_Struct = crate::pod::zeroed();
+        c.fill_equipment(&mut s);
+        let m = s.equipment.Slot[slot];
+        let mut w: WearChange_Struct = eq_rof2::pod::zeroed();
+        w.spawn_id = id;
+        w.material = m.Material;
+        w.elite_material = m.EliteModel;
+        w.hero_forge_model = m.HerosForgeModel;
+        w.color.Color = s.equipment_tint.Slot[slot].Color;
+        w.wear_slot_id = slot as u8;
+        self.entity
+            .queue_clients(Some(id), false, OP_WearChange, eq_rof2::pod::bytes(&w));
+    }
+
+    /// `Handle_OP_Dye`: a TintProfile (nine tints). Each worn armor tint that differs costs a Vial of Prismatic
+    /// Dye; without one the dyeing stops there.
+    pub(crate) async fn handle_dye(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 36 {
+            return;
+        }
+        for i in 0..=LAST_TINTABLE_TEXTURE {
+            let new = u32::from_le_bytes(d[i * 4..i * 4 + 4].try_into().unwrap());
+            let Some(c) = self.entity.clients.get(&id) else {
+                return;
+            };
+            let old = c.pp.item_tint.Slot[i].Color;
+            if (old & 0x00FF_FFFF) == (new & 0x00FF_FFFF) {
+                continue;
+            }
+            let vial = c.items.inv.has_item(PRISMATIC_DYE, 1, INV_WHERE_PERSONAL);
+            if vial == INVALID_INDEX {
+                if let Some(c) = self.cl(id) {
+                    c.message(chat_color::RED, "Could not locate A Vial of Prismatic Dye.");
+                }
+                return;
+            }
+            self.delete_item_in_inventory(id, vial, 1, true, true).await;
+            let slot = InventoryProfile::calc_slot_from_material(i as u8);
+            // Tint_Struct: blue, green, red, use tint
+            let (blue, green, red, use_tint) = (
+                new as u8,
+                (new >> 8) as u8,
+                (new >> 16) as u8,
+                (new >> 24) as u8,
+            );
+            let color = (u32::from(red) << 16) | (u32::from(green) << 8) | u32::from(blue);
+            let Some(c) = self.cl(id) else { return };
+            let cid = c.character_id;
+            let worn = c.items.inv.get_mut(slot).map(|inst| {
+                inst.color = color;
+            });
+            if worn.is_some() {
+                let tint = c.pp.item_tint.Slot[i].Color;
+                c.pp.item_tint.Slot[i].Color =
+                    (tint & 0x00FF_FFFF) | if use_tint != 0 { 0xFF00_0000 } else { 0 };
+                if let Ok(mut conn) = self.db.conn().await {
+                    let repo = self.db.repo::<CharacterMaterial>();
+                    crate::db::ok(
+                        repo.delete_where(&mut conn, &format!("id = {cid} AND slot = {i}"))
+                            .await,
+                        "SaveCharacterMaterialColor",
+                    );
+                    crate::db::ok(
+                        repo.insert_many(
+                            &mut conn,
+                            &[CharacterMaterial {
+                                id: cid,
+                                slot: i as u8,
+                                blue,
+                                green,
+                                red,
+                                use_tint: u8::from(use_tint != 0) * 0xFF,
+                                color,
+                            }],
+                        )
+                        .await,
+                        "SaveCharacterMaterialColor",
+                    );
+                }
+                self.inv_save(id, Save::Slot(slot)).await;
+            }
+            if let Some(c) = self.cl(id) {
+                let t = c.pp.item_tint.Slot[i].Color;
+                c.pp.item_tint.Slot[i].Color = (t & 0xFF00_0000) | color;
+            }
+            self.send_wear_change(id, i);
+        }
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_Dye, vec![]);
+        }
+    }
+
+    /// `Handle_OP_FaceChange`: FaceChange_Struct {haircolor, beardcolor, eyecolor1, eyecolor2, hairstyle, beard,
+    /// face, pad, drakkin heritage, tattoo, details, entity_id}: the new look to the others, the profile
+    /// updated and saved.
+    pub(crate) async fn handle_face_change(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 24 {
+            crate::log!(
+                Error,
+                "Invalid size for OP_FaceChange: Expected: [24], Got: [{}]",
+                d.len()
+            );
+            return;
+        }
+        // Mob::SetFaceAppearance: OP_SetFace with the entity id, to everybody else
+        let mut out = d.to_vec();
+        out[20..24].copy_from_slice(&u32::from(id).to_le_bytes());
+        self.entity.queue_clients(Some(id), true, OP_SetFace, &out);
+        let Some(c) = self.cl(id) else { return };
+        c.pp.haircolor = d[0];
+        c.pp.beardcolor = d[1];
+        c.pp.eyecolor1 = d[2];
+        c.pp.eyecolor2 = d[3];
+        c.pp.hairstyle = d[4];
+        c.pp.beard = d[5];
+        c.pp.face = d[6];
+        c.pp.drakkin_heritage = u32::from_le_bytes(d[8..12].try_into().unwrap());
+        c.pp.drakkin_tattoo = u32::from_le_bytes(d[12..16].try_into().unwrap());
+        c.pp.drakkin_details = u32::from_le_bytes(d[16..20].try_into().unwrap());
+        Box::pin(self.client_save(id, 0)).await;
+        if let Some(c) = self.cl(id) {
+            c.message_string(chat_color::RED, FACE_ACCEPTED);
+        }
+    }
+
+    /// `Handle_OP_Illusion`: Illusion_Struct (256 bytes; race at 68). A Game Master only: the race changes and
+    /// everybody (the sender too) is shown the packet.
+    pub(crate) fn handle_illusion(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 256 {
+            crate::log!(
+                Error,
+                "Received invalid sized OP_Illusion: got [{}], expected [256]",
+                d.len()
+            );
+            return;
+        }
+        let Some(c) = self.cl(id) else { return };
+        if !c.get_gm() {
+            return;
+        }
+        c.race = u16::from_le_bytes([d[68], d[69]]);
+        self.entity.queue_clients(Some(id), false, OP_Illusion, d);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::Client;
+    use crate::inventory_profile::invslot;
+    use crate::item_data::{DbItems, ItemData};
+    use crate::item_instance::ItemInstance;
+
+    fn world() -> (Server, u16, u16) {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut ids = vec![];
+        for n in 0..2u32 {
+            let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+            c.character_id = 5 + n;
+            c.client_state = crate::client::ClientState::Connected;
+            c.items.loaded = true;
+            ids.push(s.entity.add_client(c));
+        }
+        let mut src = DbItems::default();
+        let mut vest: ItemData = eq_rof2::pod::zeroed();
+        vest.ID = 1001;
+        vest.Material = 7;
+        src.insert(vest);
+        let mut vial: ItemData = eq_rof2::pod::zeroed();
+        vial.ID = PRISMATIC_DYE;
+        vial.Stackable = 1;
+        vial.StackSize = 20;
+        src.insert(vial);
+        s.items.source = Box::new(src);
+        (s, ids[0], ids[1])
+    }
+
+    fn give(s: &mut Server, id: u16, slot: i16, item: u32, charges: i16) {
+        let inst =
+            ItemInstance::create_base(s.get_item(item).unwrap(), charges, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.put_item(slot, inst);
+    }
+
+    fn count(s: &mut Server, id: u16, op: eq_rof2::EmuOp) -> usize {
+        s.cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == op)
+            .count()
+    }
+
+    fn dye(chest: u32) -> Vec<u8> {
+        let mut d = vec![0u8; 36];
+        d[4..8].copy_from_slice(&chest.to_le_bytes());
+        d
+    }
+
+    /// A new tint on a worn armor piece costs a vial and shows to everybody; with no vial nothing changes
+    /// and the player is told; the same tint costs nothing.
+    #[tokio::test]
+    async fn dyeing_armor_uses_a_vial_and_shows_the_new_color() {
+        let (mut s, a, b) = world();
+        let chest = InventoryProfile::calc_slot_from_material(1);
+        give(&mut s, a, chest, 1001, 1);
+        // blue 0x33, green 0x22, red 0x11, use tint
+        let want = 0x0111_2233u32 | 0xFF00_0000;
+        s.handle_dye(a, &dye(want)).await;
+        assert_eq!(count(&mut s, a, OP_WearChange), 0);
+        let told = s
+            .cl(a)
+            .unwrap()
+            .outbox
+            .iter()
+            .any(|(_, m)| String::from_utf8_lossy(m).contains("Prismatic"));
+        assert!(told, "no vial");
+        assert_eq!({ s.cl(a).unwrap().pp.item_tint.Slot[1].Color }, 0);
+        // with a vial (three of them)
+        give(&mut s, a, 23, PRISMATIC_DYE, 3);
+        s.handle_dye(a, &dye(want)).await;
+        let c = s.cl(a).unwrap();
+        assert_eq!(c.items.inv.get(23).map(|i| i.charges), Some(2));
+        assert_eq!(c.items.inv.get(chest).map(|i| i.color), Some(0x0011_2233));
+        assert_eq!(
+            { c.pp.item_tint.Slot[1].Color } & 0x00FF_FFFF,
+            0x0011_2233 & 0x00FF_FFFF
+        );
+        assert_eq!(count(&mut s, a, OP_Dye), 1, "the answer of the dyeing");
+        assert_eq!(count(&mut s, a, OP_WearChange), 1);
+        assert_eq!(count(&mut s, b, OP_WearChange), 1, "the others see it");
+        // the same tint again: no vial, no packet
+        let before = count(&mut s, a, OP_WearChange);
+        s.handle_dye(a, &dye(want)).await;
+        assert_eq!(count(&mut s, a, OP_WearChange), before);
+        assert_eq!(
+            s.cl(a).unwrap().items.inv.get(23).map(|i| i.charges),
+            Some(2)
+        );
+        // a short packet
+        s.handle_dye(a, &[0u8; 8]).await;
+    }
+
+    /// A face change reaches the others with the sender's id, updates the profile and answers with the
+    /// accepted line; a wrong size does nothing.
+    #[tokio::test]
+    async fn a_face_change_reaches_the_others_and_the_profile() {
+        let (mut s, a, b) = world();
+        let mut d = vec![0u8; 24];
+        d[0] = 3;
+        d[4] = 5;
+        d[6] = 7;
+        d[8..12].copy_from_slice(&2u32.to_le_bytes());
+        s.handle_face_change(a, &d).await;
+        let c = s.cl(a).unwrap();
+        assert_eq!((c.pp.haircolor, c.pp.hairstyle, c.pp.face), (3, 5, 7));
+        assert_eq!({ c.pp.drakkin_heritage }, 2);
+        assert_eq!(count(&mut s, b, OP_SetFace), 1);
+        assert_eq!(count(&mut s, a, OP_SetFace), 0, "not back to the sender");
+        let pkt = s
+            .cl(b)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_SetFace)
+            .unwrap()
+            .1
+            .clone();
+        assert_eq!(
+            u32::from_le_bytes(pkt[20..24].try_into().unwrap()),
+            u32::from(a)
+        );
+        s.handle_face_change(a, &[0u8; 5]).await;
+        assert_eq!(count(&mut s, b, OP_SetFace), 1);
+    }
+
+    /// Only a Game Master changes race with an illusion, and everybody gets the packet.
+    #[test]
+    fn illusions_are_for_game_masters() {
+        let (mut s, a, b) = world();
+        let mut d = vec![0u8; 256];
+        d[68..70].copy_from_slice(&75u16.to_le_bytes());
+        s.handle_illusion(a, &d);
+        assert_eq!(count(&mut s, b, OP_Illusion), 0);
+        s.cl(a).unwrap().pp.gm = 1;
+        s.handle_illusion(a, &d);
+        assert_eq!(s.cl(a).unwrap().race, 75);
+        assert_eq!(count(&mut s, b, OP_Illusion), 1);
+        assert_eq!(count(&mut s, a, OP_Illusion), 1);
+        s.handle_illusion(a, &d[..100]);
+        assert_eq!(count(&mut s, b, OP_Illusion), 1);
+        let _ = invslot::slotCursor;
+    }
+}

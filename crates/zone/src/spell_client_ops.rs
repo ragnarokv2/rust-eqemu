@@ -225,7 +225,7 @@ mod tests {
     fn buff(s: &mut Server, mob: u16, slot: usize, spell: u16, good: bool) {
         let mut d = SpellData::from_row(SpellsNew::default(), spell);
         d.formula.good_effect = i8::from(good);
-        d.formula.target_type = if good { 5 } else { 5 };
+        d.formula.target_type = 5;
         s.spells.insert_for_test(d);
         let b = s.buffs_mut(mob).unwrap();
         if b.slots.len() <= slot {

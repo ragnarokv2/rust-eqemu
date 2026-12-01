@@ -55,6 +55,7 @@ impl Server {
             "command_unscribespell" => self.cmd_unscribespell(id, sep).await,
             "command_unmemspells" => self.cmd_unmemspells(id).await,
             "command_hp" => self.cmd_hp(id),
+            "command_perf" => self.cmd_perf(id),
             "command_mystats" => self.show_stats(id, false),
             "command_myskills" => self.show_skills_of(id, id),
             "command_movechar" => self.cmd_movechar(id, sep).await,
@@ -1244,6 +1245,18 @@ impl Server {
     }
 
     /// #hp: the client's health, mana and endurance are sent again
+    /// #perf (Rust-only, only when `server.metrics.port` is set): the zone's own numbers.
+    fn cmd_perf(&mut self, id: u16) {
+        let lines = self
+            .metrics
+            .as_ref()
+            .map(|m| m.perf_lines(self))
+            .unwrap_or_default();
+        for l in lines {
+            self.gm_msg(id, &l);
+        }
+    }
+
     fn cmd_hp(&mut self, id: u16) {
         if let Some(c) = self.entity.clients.get_mut(&id) {
             let health = c.send_hp_update(true);

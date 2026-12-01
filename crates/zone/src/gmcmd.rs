@@ -214,6 +214,17 @@ impl Server {
                 func: f,
             });
         }
+        // Rust-only, and only with metrics on: the command table (and so command_settings) of a
+        // server without metrics is the upstream list.
+        if self.metrics.is_some() {
+            cmds.names.insert("perf".into(), cmds.recs.len());
+            order.push("perf".to_string());
+            cmds.recs.push(Rec {
+                desc: "perf - the zone's tick time, load, database queue and slowest opcodes and Lua scripts (metrics)",
+                admin: 100,
+                func: "command_perf",
+            });
+        }
         let table = self.db.t("command_settings");
         let rows = self
             .db
@@ -255,7 +266,7 @@ impl Server {
         }
         let orphans: Vec<&String> = settings
             .keys()
-            .filter(|c| !cmds.names.contains_key(*c))
+            .filter(|c| !cmds.names.contains_key(*c) && *c != "perf")
             .collect();
         if !orphans.is_empty() {
             let list = orphans
@@ -526,6 +537,42 @@ mod tests {
         assert_eq!(s.command_dispatch(id, b"#nosuchcommand", false).await, -2);
         assert_eq!(s.command_dispatch(id, b"#ai", false).await, 0);
         assert_eq!(said(&mut s, id), ["The command #ai is not ported yet."]);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn perf_exists_only_with_metrics_and_needs_status() {
+        // metrics off: not a command
+        let (mut s, id) = gm(255);
+        assert_eq!(s.command_dispatch(id, b"#perf", false).await, -2);
+        // metrics on: status 100 and up
+        let (mut s, id) = gm(99);
+        s.metrics = Some(crate::metrics::ZoneMetrics::new());
+        s.gm_commands = Default::default();
+        assert_eq!(s.command_dispatch(id, b"#perf", false).await, -1);
+        let (mut s, id) = gm(100);
+        let m = crate::metrics::ZoneMetrics::new();
+        m.tick_done(
+            std::time::Duration::from_micros(2500),
+            std::time::Duration::from_micros(2000),
+        );
+        m.opcode_in("OP_Jump", 40);
+        m.lua_event(
+            "npc_12",
+            "event_say",
+            std::time::Duration::from_micros(900),
+            false,
+        );
+        s.metrics = Some(m);
+        assert_eq!(s.command_dispatch(id, b"#perf", false).await, 0);
+        let out = said(&mut s, id);
+        assert_eq!(out.len(), 4, "{out:?}");
+        assert!(
+            out[0].starts_with("Tick, last minute (1 ticks): p50 2.50 ms"),
+            "{out:?}"
+        );
+        assert_eq!(out[1], "Clients 1, NPCs 0, DB queue 0");
+        assert!(out[2].contains("OP_Jump 0.0 ms/1"), "{out:?}");
+        assert!(out[3].contains("npc_12 0.9 ms/1"), "{out:?}");
     }
 
     #[tokio::test(flavor = "current_thread")]

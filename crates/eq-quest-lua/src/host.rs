@@ -109,6 +109,8 @@ pub struct MobInfo {
     pub skills: Vec<u32>,
     pub languages: Vec<u8>,
     pub zone_flags: Vec<u32>,
+    /// the spells of the buffs and the entity id of each one's caster
+    pub buffs: Vec<(u16, u16)>,
 }
 
 /// An item a script can look at (`trade.item1`, `e.item`): `ItemInst` in Lua.
@@ -318,6 +320,17 @@ pub enum HostAction {
         id: u32,
         args: IllusionArgs,
     },
+    /// `Mob:Signal(signal)` of a client (an NPC's is `SignalNpc`)
+    SignalClient {
+        client: u32,
+        signal: i32,
+    },
+    /// `Mob:CameraEffect(duration, intensity[, client])`: the one client or every client
+    CameraEffect {
+        client: Option<u32>,
+        duration: u32,
+        intensity: f32,
+    },
     /// `Client:SetZoneFlag(zone)` / `ClearZoneFlag(zone)`
     ZoneFlag {
         client: u32,
@@ -466,6 +479,22 @@ pub enum MobOp {
     AssignWaypoints(i32),
     /// `eq.stop()`: `NPC::StopWandering`
     StopWandering,
+    /// `NPC:SetGrid(grid)`
+    SetGrid(i32),
+    /// `NPC:PauseWandering(seconds)` (below 1: until resumed)
+    PauseWandering(i32),
+    /// `Mob:BuffFadeAll()`
+    BuffFadeAll,
+    /// `NPC:AI_SetRoambox(distance, max_x, min_x, max_y, min_y[, delay, min_delay])`
+    SetRoambox {
+        distance: f32,
+        max_x: f32,
+        min_x: f32,
+        max_y: f32,
+        min_y: f32,
+        delay: u32,
+        min_delay: u32,
+    },
     /// `eq.follow(entity_id[, distance])`: `Mob::SetFollowID` and `SetFollowDistance(distance^2)`
     Follow { target: u32, distance: i32 },
     /// `eq.stop_follow()`: `Mob::SetFollowID(0)`
@@ -743,6 +772,10 @@ pub trait QuestHost {
     /// `GetClassIDName(class)`.
     fn class_name(&self, _class: u8) -> String {
         String::new()
+    }
+    /// `Mob::CalculateHeadingToTarget`: the heading (0..512) from one point to another.
+    fn heading_angle(&self, _from: [f32; 2], _to: [f32; 2]) -> f32 {
+        0.0
     }
     /// The zone's EQ clock: (hour 1..=24, minute).
     fn eq_time(&self) -> (u8, u8) {

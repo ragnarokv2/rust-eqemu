@@ -44,6 +44,13 @@ impl Server {
             hate_list: n.combat.hate.ids().map(u32::from).collect(),
             grid: n.wp.grid,
             spawn_group_id: n.spawn_group_id,
+            buffs: n
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .map(|b| (b.row.spell_id, b.caster))
+                .collect(),
             spawn_point_id: n.spawn2_id,
             guard_point: n.guard_point,
             ..Default::default()
@@ -119,6 +126,13 @@ impl Server {
             skills: { c.pp.skills }.to_vec(),
             languages: { c.pp.languages }.to_vec(),
             zone_flags: c.zone_flags.iter().copied().collect(),
+            buffs: c
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .map(|b| (b.row.spell_id, b.caster))
+                .collect(),
             group_id: self
                 .groups
                 .get_group_by_char_id(c.character_id)
@@ -345,6 +359,28 @@ impl Server {
                         target: None,
                     },
                 );
+            }
+            HostAction::SignalClient { client, signal } => {
+                self.quest_event_player(Event::Signal, client as u16, &signal.to_string());
+            }
+            HostAction::CameraEffect {
+                client,
+                duration,
+                intensity,
+            } => {
+                let mut b = duration.to_le_bytes().to_vec();
+                b.extend(intensity.to_le_bytes());
+                match client {
+                    Some(c) => {
+                        if let Some(c) = self.entity.clients.get_mut(&(c as u16)) {
+                            c.queue_connected(eq_rof2::ops::OP_CameraEffect, b);
+                        }
+                    }
+                    None => {
+                        self.entity
+                            .queue_clients(None, false, eq_rof2::ops::OP_CameraEffect, &b)
+                    }
+                }
             }
             HostAction::ZoneFlag { client, zone, set } => {
                 let id = client as u16;

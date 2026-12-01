@@ -115,6 +115,66 @@ impl Server {
                     n.follow_id = 0;
                 }
             }
+            MobOp::SetGrid(grid) => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.wp.grid = grid;
+                }
+            }
+            MobOp::PauseWandering(seconds) => {
+                // NPC::PauseWandering: off the grid for a while, or until resumed
+                if let Some(n) = self.entity.npcs.get_mut(&id)
+                    && n.wp.grid != 0
+                {
+                    n.moving = false;
+                    n.wp.distracted_from_grid = true;
+                    crate::movement::stop_navigation(n);
+                    if seconds < 1 {
+                        n.wp.grid = -n.wp.grid;
+                    } else {
+                        n.ai_walking_timer
+                            .start((seconds as u32).wrapping_mul(1000));
+                    }
+                }
+            }
+            MobOp::BuffFadeAll => {
+                let slots: Vec<usize> = self
+                    .entity
+                    .mob_ref(id)
+                    .map(|m| {
+                        m.buffs
+                            .slots
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(i, b)| b.as_ref().map(|_| i))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for slot in slots {
+                    self.fade_spell_buff(id, slot);
+                }
+            }
+            MobOp::SetRoambox {
+                distance,
+                max_x,
+                min_x,
+                max_y,
+                min_y,
+                delay,
+                min_delay,
+            } => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    let r = &mut n.roambox;
+                    r.distance = distance;
+                    r.max_x = max_x;
+                    r.min_x = min_x;
+                    r.max_y = max_y;
+                    r.min_y = min_y;
+                    // "this will trigger a recalc"
+                    r.dest_x = max_x + 1.0;
+                    r.delay = delay;
+                    r.min_delay = min_delay;
+                }
+            }
             MobOp::StopWandering => {
                 // NPC::StopWandering: off the grid, standing
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
@@ -621,5 +681,35 @@ mod tests {
         })
         .await;
         assert_eq!({ s.entity.clients[&cid].pp.aapoints }, 3);
+    }
+
+    #[test]
+    fn grid_pause_roambox_and_buff_fade_ops() {
+        let (mut s, nid) = server_with_npc();
+        s.quest_mob_op(nid, MobOp::SetGrid(12));
+        assert_eq!(s.entity.npcs[&nid].wp.grid, 12);
+        // pause until resumed: the grid number goes negative
+        s.quest_mob_op(nid, MobOp::PauseWandering(0));
+        let n = &s.entity.npcs[&nid];
+        assert_eq!((n.wp.grid, n.wp.distracted_from_grid), (-12, true));
+        s.quest_mob_op(
+            nid,
+            MobOp::SetRoambox {
+                distance: 40.0,
+                max_x: 10.0,
+                min_x: -10.0,
+                max_y: 20.0,
+                min_y: -20.0,
+                delay: 3000,
+                min_delay: 500,
+            },
+        );
+        let r = &s.entity.npcs[&nid].roambox;
+        assert_eq!(
+            (r.distance, r.max_x, r.dest_x, r.delay, r.min_delay),
+            (40.0, 10.0, 11.0, 3000, 500)
+        );
+        // no buffs: fading all is a no-op that does not panic
+        s.quest_mob_op(nid, MobOp::BuffFadeAll);
     }
 }

@@ -284,6 +284,9 @@ impl QuestHost for ThreadHost {
     fn class_name(&self, class: u8) -> String {
         crate::names::class_name(class).to_string()
     }
+    fn heading_angle(&self, from: [f32; 2], to: [f32; 2]) -> f32 {
+        eq_map::position::calculate_heading_angle_between_positions(from[0], from[1], to[0], to[1])
+    }
     fn eq_time(&self) -> (u8, u8) {
         let v = self.clock.load(Ordering::Relaxed);
         (((v >> 8) as u8).max(1), v as u8)

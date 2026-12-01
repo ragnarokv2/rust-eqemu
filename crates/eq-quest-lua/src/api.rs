@@ -422,6 +422,99 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    m.add_method("Signal", |_, e, signal: i32| {
+        match e.r.kind {
+            EntKind::Npc => e.host.act(HostAction::SignalNpc {
+                npc: e.r.id,
+                signal,
+            }),
+            EntKind::Client => e.host.act(HostAction::SignalClient {
+                client: e.r.id,
+                signal,
+            }),
+            _ => {}
+        }
+        Ok(())
+    });
+    m.add_method("CalculateHeadingToTarget", |_, e, (x, y): (f32, f32)| {
+        Ok(info(e).map_or(0.0, |i| {
+            e.host.heading_angle([i.pos[0], i.pos[1]], [x, y]) as f64
+        }))
+    });
+    // FindBuff(spell_id[, caster_id])
+    m.add_method("FindBuff", |_, e, (spell, caster): (u16, Option<u16>)| {
+        Ok(info(e).is_some_and(|i| {
+            i.buffs
+                .iter()
+                .any(|b| b.0 == spell && caster.is_none_or(|c| b.1 == c))
+        }))
+    });
+    m.add_method("BuffFadeAll", |_, e, ()| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::BuffFadeAll,
+            });
+        }
+        Ok(())
+    });
+    // CameraEffect(duration, intensity[, client[, global]])
+    m.add_method(
+        "CameraEffect",
+        |_, e, (duration, intensity, c, _global): (u32, f32, Option<AnyUserData>, Option<bool>)| {
+            let client = c
+                .and_then(|c| c.borrow::<Ent>().ok().map(|c| c.r))
+                .filter(|r| r.kind == EntKind::Client)
+                .map(|r| r.id);
+            if e.r.kind != EntKind::Null {
+                e.host.act(HostAction::CameraEffect {
+                    client,
+                    duration,
+                    intensity,
+                });
+            }
+            Ok(())
+        },
+    );
+    m.add_method("SetGrid", |_, e, grid: i32| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetGrid(grid),
+            });
+        }
+        Ok(())
+    });
+    m.add_method("PauseWandering", |_, e, seconds: i32| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::PauseWandering(seconds),
+            });
+        }
+        Ok(())
+    });
+    // AI_SetRoambox(distance, max_x, min_x, max_y, min_y[, delay, min_delay])
+    m.add_method(
+        "AI_SetRoambox",
+        |_, e, a: (f32, f32, f32, f32, f32, Option<u32>, Option<u32>)| {
+            if e.r.kind == EntKind::Npc {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::SetRoambox {
+                        distance: a.0,
+                        max_x: a.1,
+                        min_x: a.2,
+                        max_y: a.3,
+                        min_y: a.4,
+                        delay: a.5.unwrap_or(2500),
+                        min_delay: a.6.unwrap_or(1000),
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
     m.add_method("HasItemEquippedByID", |_, e, item: u32| {
         client_only(e, "HasItemEquippedByID")?;
         Ok(info(e).is_some_and(|i| i.equipped.contains(&item)))
@@ -900,6 +993,14 @@ impl UserData for EntityList {
                 crate::data_api::door_object(lua, &l.host, id)
             });
         }
+        m.add_method("GetClientByCharID", |lua, l, cid: u32| {
+            let r = l
+                .host
+                .entities(EntKind::Client)
+                .into_iter()
+                .find(|r| l.host.mob_info(r.id).is_some_and(|i| i.character_id == cid));
+            mk(lua, &l.host, r.unwrap_or(null()))
+        });
         m.add_method("GetClientByID", |lua, l, id: u32| {
             let r = l
                 .host

@@ -2009,3 +2009,81 @@ end"#,
             .any(|l| l.contains("KeyRingAdd") && l.contains("item_id: 12"))
     );
 }
+
+#[test]
+fn mob_signal_heading_buffs_camera_grid_pause_roambox_and_char_lookup() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Signal(5)
+  e.other:Signal(6)
+  e.self:SetGrid(12)
+  e.self:PauseWandering(0)
+  e.self:AI_SetRoambox(40, 10, -10, 20, -20)
+  e.self:AI_SetRoambox(40, 10, -10, 20, -20, 3000, 500)
+  e.self:BuffFadeAll()
+  e.self:CameraEffect(500, 2.5)
+  e.self:CameraEffect(100, 1, e.other)
+  e.self:Say(tostring(e.other:FindBuff(100)) .. tostring(e.other:FindBuff(100, 8)) .. tostring(e.other:FindBuff(100, 9)) ..
+    tostring(e.other:FindBuff(7)) .. "," .. e.self:CalculateHeadingToTarget(1, 2) .. "," ..
+    eq.get_entity_list():GetClientByCharID(55):GetName())
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 55,
+            buffs: vec![(100, 8)],
+            ..Default::default()
+        },
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    use HostAction as A;
+    let op = |op| A::MobOp { id: 7, op };
+    assert_eq!(
+        host.actions(),
+        vec![
+            A::SignalNpc { npc: 7, signal: 5 },
+            A::SignalClient {
+                client: 3,
+                signal: 6
+            },
+            op(MobOp::SetGrid(12)),
+            op(MobOp::PauseWandering(0)),
+            op(MobOp::SetRoambox {
+                distance: 40.0,
+                max_x: 10.0,
+                min_x: -10.0,
+                max_y: 20.0,
+                min_y: -20.0,
+                delay: 2500,
+                min_delay: 1000
+            }),
+            op(MobOp::SetRoambox {
+                distance: 40.0,
+                max_x: 10.0,
+                min_x: -10.0,
+                max_y: 20.0,
+                min_y: -20.0,
+                delay: 3000,
+                min_delay: 500
+            }),
+            op(MobOp::BuffFadeAll),
+            A::CameraEffect {
+                client: None,
+                duration: 500,
+                intensity: 2.5
+            },
+            A::CameraEffect {
+                client: Some(3),
+                duration: 100,
+                intensity: 1.0
+            },
+        ]
+    );
+    let c = host.calls();
+    assert!(c[0].contains("truetruefalsefalse,0,mob3"), "{c:?}");
+}

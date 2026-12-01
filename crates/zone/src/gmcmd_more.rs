@@ -58,6 +58,7 @@ impl Server {
             "command_wp" => self.cmd_wp(id, sep).await,
             "command_wpadd" => self.cmd_wpadd(id, sep).await,
             "command_grid" => self.cmd_grid(id, sep).await,
+            "command_npcspawn" => self.cmd_npcspawn(id, sep).await,
             _ => return false,
         }
         true

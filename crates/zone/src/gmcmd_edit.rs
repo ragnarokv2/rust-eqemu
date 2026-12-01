@@ -9,12 +9,12 @@ use crate::gmcmd::{Sep, to_int};
 use crate::gmcmd_cmds::Tgt;
 
 impl Server {
-    fn zone_id_here(&self) -> u32 {
+    pub(crate) fn zone_id_here(&self) -> u32 {
         self.zone.as_ref().map_or(0, |z| z.zone_id)
     }
 
     /// The targeted NPC (entity id), else the "You must target an NPC" answer
-    fn target_npc(&mut self, id: u16) -> Option<u16> {
+    pub(crate) fn target_npc(&mut self, id: u16) -> Option<u16> {
         if let Some(Tgt::Npc(n)) = self.gm_target(id) {
             return Some(n);
         }
@@ -22,7 +22,7 @@ impl Server {
         None
     }
 
-    async fn scalar(&self, sql: String) -> i64 {
+    pub(crate) async fn scalar(&self, sql: String) -> i64 {
         self.db
             .raw(&sql)
             .await

@@ -54,6 +54,7 @@ mod gmcmd_edit;
 mod gmcmd_find;
 mod gmcmd_find_data;
 mod gmcmd_more;
+mod gmcmd_npcspawn;
 mod gmcmd_set2;
 mod gmcmd_table;
 pub mod group_roles;

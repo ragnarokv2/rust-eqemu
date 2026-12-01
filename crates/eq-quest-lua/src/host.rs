@@ -1004,4 +1004,14 @@ pub trait QuestHost {
     fn log_quest_error(&self, msg: &str) {
         eprintln!("[quests] {}", msg.trim());
     }
+    /// Rust-only: true when `quest_timing` wants the time of each event handler (metrics).
+    fn timing_on(&self) -> bool {
+        false
+    }
+    /// Rust-only: one handler of `event` (the Lua function name) ran in `script` (the package:
+    /// `npc_<type id>`, `global_npc`, `player`, `global_player`, `encounter_<name>`); `failed` when
+    /// the script raised an error. Only called when `timing_on`.
+    fn quest_timing(&self, script: &str, event: &str, elapsed: std::time::Duration, failed: bool) {
+        let _ = (script, event, elapsed, failed);
+    }
 }

@@ -711,6 +711,10 @@ pub trait QuestHost {
     fn class_name(&self, _class: u8) -> String {
         String::new()
     }
+    /// The zone's EQ clock: (hour 1..=24, minute).
+    fn eq_time(&self) -> (u8, u8) {
+        (1, 0)
+    }
     /// `eq.get_rule(name)`.
     fn rule(&self, _name: &str) -> Option<String> {
         None

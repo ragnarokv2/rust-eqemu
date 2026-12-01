@@ -92,6 +92,7 @@ impl QuestHost for Fake {
         match e {
             7 => 100,
             8 => 200,
+            9 => 555,
             _ => 0,
         }
     }
@@ -1870,5 +1871,45 @@ end"#,
             }),
             op(MobOp::StopFollow),
         ]
+    );
+}
+
+#[test]
+fn expansion_checks_zone_time_target_global_and_attack_npc_type() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(eq.is_dragons_of_norrath_enabled()) .. tostring(eq.is_classic_enabled()) ..
+    tostring(eq.is_current_expansion_the_serpents_spine()) .. tostring(eq.is_current_expansion_classic()))
+  local t = eq.get_zone_time()
+  e.self:Say(t.zone_hour .. ":" .. t.zone_minute .. ":" .. t.zone_time)
+  eq.target_global("g", 5, "M5", 100, 200, 2)
+  eq.attack_npc_type(555)
+  eq.attack_npc_type(999)
+end"#,
+    );
+    host.add_mob(9, EntKind::Npc, "Victim", [0.0; 4]);
+    host.mobs.borrow_mut().get_mut(&9).unwrap().npc_type_id = 555;
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let c = host.calls();
+    // the fake host has no Expansion rule: everything is on (EXPANSION_ALL), none is the current
+    assert!(c[0].contains("truetruefalsefalse"), "{c:?}");
+    assert!(c[1].contains("0:0:0"), "{c:?}");
+    assert!(
+        host.data_log
+            .borrow()
+            .iter()
+            .any(|l| l.contains("GlobalSet")
+                && l.contains("npc_id: 100")
+                && l.contains("char_id: 200"))
+    );
+    assert!(
+        host.actions()
+            .contains(&HostAction::Attack { npc: 7, target: 9 })
+    );
+    assert!(
+        c.iter()
+            .any(|l| l.contains("I am unable to locate NPC type 999")),
+        "{c:?}"
     );
 }

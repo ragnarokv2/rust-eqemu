@@ -134,6 +134,16 @@ impl Server {
         let Some(q) = self.quests.as_ref() else {
             return;
         };
+        if let Some(t) = self
+            .zone
+            .as_ref()
+            .and_then(|z| z.zone_time.get_current_eq_time_of_day(crate::unix_now()))
+        {
+            q.clock.store(
+                (u32::from(t.hour) << 8) | u32::from(t.minute),
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
         let mut g = q.doors.lock().unwrap_or_else(|e| e.into_inner());
         g.clear();
         for d in self.entity.doors.values() {

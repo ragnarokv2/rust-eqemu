@@ -121,6 +121,8 @@ pub struct Quests {
     has_timers: Arc<AtomicBool>,
     /// the zone's doors by `GetDoorID`, refreshed with every snapshot (`Lua_Door` reads them)
     pub(crate) doors: Arc<Mutex<HashMap<u32, eq_quest_lua::DoorInfo>>>,
+    /// the zone's EQ clock (hour << 8 | minute), refreshed with every snapshot
+    pub(crate) clock: Arc<std::sync::atomic::AtomicU32>,
     dead: AtomicBool,
 }
 
@@ -139,6 +141,7 @@ struct ThreadHost {
     /// `Mob::SetEntityVariable` values by (entity id, name); dropped with the mob
     entity_vars: RefCell<HashMap<(u32, String), String>>,
     pub(crate) doors: Arc<Mutex<HashMap<u32, eq_quest_lua::DoorInfo>>>,
+    clock: Arc<std::sync::atomic::AtomicU32>,
 }
 
 impl ThreadHost {
@@ -281,6 +284,10 @@ impl QuestHost for ThreadHost {
     fn class_name(&self, class: u8) -> String {
         crate::names::class_name(class).to_string()
     }
+    fn eq_time(&self) -> (u8, u8) {
+        let v = self.clock.load(Ordering::Relaxed);
+        (((v >> 8) as u8).max(1), v as u8)
+    }
     fn door_info(&self, door_id: u32) -> Option<eq_quest_lua::DoorInfo> {
         self.doors
             .lock()
@@ -403,6 +410,8 @@ impl Quests {
         let thread_slot = instance_slot.clone();
         let doors: Arc<Mutex<HashMap<u32, eq_quest_lua::DoorInfo>>> = Arc::default();
         let thread_doors = doors.clone();
+        let clock: Arc<std::sync::atomic::AtomicU32> = Arc::default();
+        let thread_clock = clock.clone();
         let has_timers = Arc::new(AtomicBool::new(false));
         let ht = has_timers.clone();
         let zone = zone.to_string();
@@ -421,6 +430,7 @@ impl Quests {
                     instances: crate::quest_instances::InstanceBackend::new(thread_slot),
                     entity_vars: RefCell::new(HashMap::new()),
                     doors: thread_doors,
+                    clock: thread_clock,
                 });
                 engine_thread(
                     rx,
@@ -437,6 +447,7 @@ impl Quests {
             tx: Mutex::new(tx),
             has_timers,
             doors,
+            clock,
             dead: AtomicBool::new(false),
         };
         if let Err(e) = spawned {

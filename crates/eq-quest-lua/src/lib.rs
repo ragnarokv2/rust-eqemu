@@ -15,6 +15,7 @@ mod bindings;
 mod constants;
 pub mod cz_api;
 mod data_api;
+mod eq_misc;
 mod expedition_api;
 mod host;
 mod instance_api;

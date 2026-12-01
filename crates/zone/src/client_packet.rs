@@ -259,7 +259,9 @@ impl Server {
             OP_DuelAccept => self.handle_duel_accept(id, d),
             OP_DuelDecline => self.handle_duel_decline(id, d),
             OP_MoveMultipleItems => Box::pin(self.handle_move_multiple_items(id, d)).await,
-            OP_AltCurrencyMerchantRequest => Box::pin(self.handle_alt_currency_merchant_request(id, d)).await,
+            OP_AltCurrencyMerchantRequest => {
+                Box::pin(self.handle_alt_currency_merchant_request(id, d)).await
+            }
             OP_AltCurrencyPurchase => Box::pin(self.handle_alt_currency_purchase(id, d)).await,
             OP_AltCurrencyReclaim => Box::pin(self.handle_alt_currency_reclaim(id, d)).await,
             OP_AltCurrencySell => Box::pin(self.handle_alt_currency_sell(id, d)).await,

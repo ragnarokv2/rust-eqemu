@@ -1744,3 +1744,213 @@ fn group4_guild_bank_deposit_withdraw_and_permissions() {
         );
     });
 }
+
+// ===================================================================================================
+// group 4: barter (zone/buyer)
+// ===================================================================================================
+
+/// A buyer stall at the start point: the zone's first door becomes a buyer stall door (door type 155) with
+/// a 100-unit square around it, so the stack's start zone counts as a barter stall.
+fn buyer_stall() -> Vec<String> {
+    vec![
+        "UPDATE {p}doors SET opentype = 155, size = 10000, pos_x = (SELECT x FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1), \
+         pos_y = (SELECT y FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1), pos_z = (SELECT z FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1) \
+         WHERE id = (SELECT i FROM (SELECT MIN(id) AS i FROM {p}doors WHERE zone = '{short}') t)"
+            .to_string(),
+    ]
+}
+
+fn cstr_into(o: &mut Vec<u8>, s: &str) {
+    o.extend(s.as_bytes());
+    o.push(0);
+}
+
+/// RoF2 OP_BuyerItems "buy line" (action 6): one line for `item`, `quantity` wanted at `cost` copper each.
+fn rof2_buy_line(slot: u32, item: u32, name: &str, quantity: u32, cost: u32) -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend(6u32.to_le_bytes());
+    b.extend(1u16.to_le_bytes());
+    b.extend(slot.to_le_bytes());
+    b.push(1); // enabled
+    b.extend(item.to_le_bytes());
+    cstr_into(&mut b, name);
+    b.extend(0u32.to_le_bytes()); // icon (the server uses its own)
+    b.extend(quantity.to_le_bytes());
+    b.push(1); // toggle
+    b.extend(cost.to_le_bytes());
+    b.extend(0u32.to_le_bytes()); // no compensation items
+    b.extend([0u8; 13]);
+    b
+}
+
+/// RoF2 OP_BuyerItems "sell item" (action 9), a sale in the buyer's zone at the vendor (method 0).
+fn rof2_sell(buyer_entity: u32, slot: u32, item: u32, name: &str, quantity: u32) -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend(9u32.to_le_bytes());
+    b.extend(0u32.to_le_bytes()); // purchase method: by vendor
+    b.extend(0u32.to_le_bytes());
+    b.extend(buyer_entity.to_le_bytes());
+    b.extend(0u32.to_le_bytes()); // buyer id: the zone checks the entity
+    b.extend([0u8; 11]);
+    b.extend(slot.to_le_bytes());
+    b.push(1);
+    b.extend(item.to_le_bytes());
+    cstr_into(&mut b, name);
+    b.extend(0u32.to_le_bytes());
+    b.extend(quantity.to_le_bytes()); // what the line wants (the zone uses its own line)
+    b.push(1);
+    b.extend(1u32.to_le_bytes()); // a price the zone ignores
+    b.extend(0u32.to_le_bytes()); // no compensation items
+    b.extend([0u8; 13]);
+    b.extend(quantity.to_le_bytes()); // seller quantity
+    b
+}
+
+#[test]
+fn group4_barter_buy_line_and_sale_between_two_bots() {
+    run_with(buyer_stall(), |st| async move {
+        let (buyer, seller) = ("Barterbuyer", "Bartersell");
+        let mut a = st.new_character("barterbuyer", buyer).await;
+        let mut s = st.new_character("bartersell", seller).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        let cid = |n: &str| format!("(SELECT id FROM {p}character_data WHERE name = '{n}')");
+        give(&st, seller, 23, 1425, 5).await; // five rations
+        c.query_drop(format!(
+            "REPLACE INTO {p}character_currency (id, platinum) SELECT id, 50 FROM {p}character_data WHERE name = '{buyer}'"
+        ))
+        .await
+        .unwrap();
+        st.enter(&mut a, buyer).await;
+        st.enter(&mut s, seller).await;
+        let buyer_entity = u32::from(a.with_model(|m| m.me.id));
+
+        // barter mode on: the stall is checked, the buyer row is written
+        let since = a.op_count(ops::OP_Barter);
+        a.send_raw(ops::OP_Barter, 2u32.to_le_bytes().to_vec());
+        assert!(
+            a.wait_op(ops::OP_Barter, since, Duration::from_secs(5))
+                .await,
+            "barter mode answers"
+        );
+        let on: Option<u32> = c
+            .query_first(format!(
+                "SELECT COUNT(*) FROM {p}buyer WHERE char_id = {}",
+                cid(buyer)
+            ))
+            .await
+            .unwrap();
+        assert_eq!(on, Some(1), "the buyer is registered");
+
+        // a buy line: three rations at 500 copper each
+        a.send_raw(
+            ops::OP_BuyerItems,
+            rof2_buy_line(0, 1425, "Tundrabear Sandwich", 3, 500),
+        );
+        let mut line: Vec<(u32, u32, u32)> = vec![];
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            line = c
+                .query(format!(
+                    "SELECT item_id, item_qty, item_price FROM {p}buyer_buy_lines WHERE buyer_id = (SELECT id FROM {p}buyer WHERE char_id = {})",
+                    cid(buyer)
+                ))
+                .await
+                .unwrap();
+            if !line.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(line, vec![(1425, 3, 500)], "the buy line is stored");
+
+        // the seller opens the buyer (OP_Barter inspect begin, RoF2 action 11)
+        let mut open = Vec::new();
+        for v in [11u32, buyer_entity, 0] {
+            open.extend(v.to_le_bytes());
+        }
+        let since = s.op_count(ops::OP_Barter);
+        s.send_raw(ops::OP_Barter, open);
+        assert!(
+            s.wait_op(ops::OP_Barter, since, Duration::from_secs(5))
+                .await,
+            "the seller is shown the buyer's window"
+        );
+        tokio::time::sleep(Duration::from_secs(1)).await;
+
+        // selling more than the line wants is refused whole: nothing moves
+        let answers = s.op_count(ops::OP_BuyerItems);
+        s.send_raw(
+            ops::OP_BuyerItems,
+            rof2_sell(buyer_entity, 0, 1425, "Tundrabear Sandwich", 5),
+        );
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(
+            s.op_count(ops::OP_BuyerItems) > answers,
+            "the refusal is answered"
+        );
+        let left: Vec<u32> = c
+            .query(format!(
+                "SELECT charges FROM {p}inventory WHERE slot_id = 23 AND character_id = {}",
+                cid(seller)
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            left,
+            vec![5],
+            "a sale above the line's quantity changed nothing"
+        );
+
+        // two of the three: the items change hands at the buyer's price
+        let answers = s.op_count(ops::OP_BuyerItems);
+        s.send_raw(
+            ops::OP_BuyerItems,
+            rof2_sell(buyer_entity, 0, 1425, "Tundrabear Sandwich", 2),
+        );
+        assert!(
+            s.wait_op(ops::OP_BuyerItems, answers, Duration::from_secs(5))
+                .await,
+            "the sale is answered"
+        );
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        a.camp(Duration::from_millis(300)).await.expect("camp");
+        s.camp(Duration::from_millis(300)).await.expect("camp");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let got: Vec<(u32, u32)> = c
+            .query(format!(
+                "SELECT item_id, charges FROM {p}inventory WHERE item_id = 1425 AND character_id = {}",
+                cid(buyer)
+            ))
+            .await
+            .unwrap();
+        assert_eq!(got, vec![(1425, 2)], "the buyer got two rations: {got:?}");
+        let left: Vec<u32> = c
+            .query(format!(
+                "SELECT charges FROM {p}inventory WHERE item_id = 1425 AND character_id = {}",
+                cid(seller)
+            ))
+            .await
+            .unwrap();
+        assert_eq!(left, vec![3], "the seller kept three");
+        let paid: Option<(u32, u32, u32, u32)> = c
+            .query_first(format!(
+                "SELECT platinum, gold, silver, copper FROM {p}character_currency WHERE id = {}",
+                cid(seller)
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            paid,
+            Some((1, 0, 0, 0)),
+            "the seller was paid 2 x 500 copper"
+        );
+        let plat: Option<u32> = c
+            .query_first(format!(
+                "SELECT platinum FROM {p}character_currency WHERE id = {}",
+                cid(buyer)
+            ))
+            .await
+            .unwrap();
+        assert_eq!(plat, Some(49), "the buyer paid the same");
+    });
+}

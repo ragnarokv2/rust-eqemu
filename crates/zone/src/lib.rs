@@ -99,6 +99,7 @@ pub mod spells;
 mod upstream_opcodes;
 #[rustfmt::skip]
 pub mod race_heights;
+pub mod guild_tribute;
 pub mod pets;
 pub mod pod;
 pub mod procs;

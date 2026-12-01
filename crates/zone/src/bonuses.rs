@@ -288,6 +288,14 @@ impl ItemBonuses {
                 add_item(&cx, &mut b, inst, false, 0, false);
             }
         }
+        // the guild tribute items (IsOfClientBot: the slots 450 and 451)
+        for slot in crate::inventory_profile::invslot::GUILD_TRIBUTE_BEGIN
+            ..=crate::inventory_profile::invslot::GUILD_TRIBUTE_END
+        {
+            if let Some(inst) = c.items.inv.get(slot) {
+                add_item(&cx, &mut b, inst, false, 0, true);
+            }
+        }
         // the active tribute's items (Client tribute_active: AddItemBonuses(is_tribute))
         if c.pp.tribute_active != 0 {
             for slot in crate::inventory_profile::invslot::TRIBUTE_BEGIN

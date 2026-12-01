@@ -539,6 +539,7 @@ pub struct Guild {
     pub url: String,
     pub rank_names: [String; 9],
     pub permissions: [u8; 31],
+    pub tribute: crate::guild_tribute::GuildTribute,
 }
 
 impl Default for Guild {
@@ -564,6 +565,7 @@ impl Default for Guild {
             url: String::new(),
             rank_names,
             permissions,
+            tribute: Default::default(),
         }
     }
 }
@@ -656,7 +658,7 @@ impl GuildManager {
         self.guilds.clear();
         let rows = db
             .raw(&format!(
-                "SELECT id, name, leader, minstatus, motd, motd_setter, channel, url FROM {} WHERE `id` < '{MAX_GUILD_ID}'",
+                "SELECT id, name, leader, minstatus, motd, motd_setter, channel, url, favor FROM {} WHERE `id` < '{MAX_GUILD_ID}'",
                 db.t("guilds")
             ))
             .await;
@@ -669,6 +671,10 @@ impl GuildManager {
             let motd_setter = str_val(cell(&r, 5));
             let channel = str_val(cell(&r, 6));
             let url = str_val(cell(&r, 7));
+            let tribute = crate::guild_tribute::GuildTribute {
+                favor: num(cell(&r, 8)) as u32,
+                ..Default::default()
+            };
 
             let g = Guild {
                 id,
@@ -679,10 +685,30 @@ impl GuildManager {
                 motd_setter,
                 channel,
                 url,
+                tribute,
                 ..Default::default()
             };
 
             self.guilds.insert(id, g);
+        }
+
+        // Load the guild tributes (a time_remaining of 0 or above the rule keeps the stored value, as upstream)
+        for r in db
+            .raw(&format!(
+                "SELECT guild_id, tribute_id_1, tribute_id_2, tribute_id_1_tier, tribute_id_2_tier, enabled, time_remaining FROM {}",
+                db.t("guild_tributes")
+            ))
+            .await
+        {
+            let gid = num(cell(&r, 0)) as u32;
+            if let Some(g) = self.guilds.get_mut(&gid) {
+                g.tribute.id_1 = num(cell(&r, 1)) as u32;
+                g.tribute.id_2 = num(cell(&r, 2)) as u32;
+                g.tribute.id_1_tier = num(cell(&r, 3)) as u32;
+                g.tribute.id_2_tier = num(cell(&r, 4)) as u32;
+                g.tribute.enabled = num(cell(&r, 5)) as u32;
+                g.tribute.time_remaining = num(cell(&r, 6)) as u32;
+            }
         }
 
         // Load ranks
@@ -729,7 +755,7 @@ impl GuildManager {
         }
         let rows = db
             .raw(&format!(
-                "SELECT id, name, leader, minstatus, motd, motd_setter, channel, url FROM {} WHERE `id` = {guild_id}",
+                "SELECT id, name, leader, minstatus, motd, motd_setter, channel, url, favor FROM {} WHERE `id` = {guild_id}",
                 db.t("guilds")
             ))
             .await;
@@ -748,6 +774,20 @@ impl GuildManager {
             url: str_val(cell(r, 7)),
             ..Default::default()
         };
+        g.tribute.favor = num(cell(r, 8)) as u32;
+        for r in db
+            .raw(&format!(
+                "SELECT tribute_id_1, tribute_id_2, tribute_id_1_tier, tribute_id_2_tier, enabled FROM {} WHERE guild_id = {guild_id}",
+                db.t("guild_tributes")
+            ))
+            .await
+        {
+            g.tribute.id_1 = num(cell(&r, 0)) as u32;
+            g.tribute.id_2 = num(cell(&r, 1)) as u32;
+            g.tribute.id_1_tier = num(cell(&r, 2)) as u32;
+            g.tribute.id_2_tier = num(cell(&r, 3)) as u32;
+            g.tribute.enabled = num(cell(&r, 4)) as u32;
+        }
 
         // Ranks
         for r in db
@@ -1437,6 +1477,9 @@ impl crate::Server {
             {
                 let gid = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
                 self.send_guild_members_list_to_guild(gid).await;
+            }
+            0x0070 | 0x0072 | 0x0073 | 0x0074 | 0x0075 | 0x0076 | 0x0077 => {
+                self.world_guild_tribute_message(op, d).await;
             }
             _ => {}
         }

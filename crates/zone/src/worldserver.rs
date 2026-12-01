@@ -361,7 +361,9 @@ impl Server {
             | OP_GUILD_CHANNEL
             | OP_GUILD_URL
             | OP_GUILD_SEND_GUILD_LIST
-            | OP_GUILD_MEMBERS_LIST => {
+            | OP_GUILD_MEMBERS_LIST
+            | 0x0070
+            | 0x0072..=0x0077 => {
                 self.defer(Deferred::Guild(op, d.to_vec()));
             }
             _ => self.world_handle_client_message(op, d),

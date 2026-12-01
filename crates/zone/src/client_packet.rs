@@ -323,6 +323,14 @@ impl Server {
             OP_TributeToggle => self.handle_tribute_toggle(id, d).await,
             OP_TributeUpdate => self.handle_tribute_update(id, d).await,
             OP_TributeNPC => {}
+            OP_OpenGuildTributeMaster => self.handle_open_guild_tribute_master(id, d),
+            OP_GuildSelectTribute => self.handle_guild_tribute_select(id, d).await,
+            OP_GuildModifyBenefits => self.handle_guild_tribute_modify_benefits(id, d),
+            OP_GuildOptInOut => self.handle_guild_tribute_opt_in_out(id, d).await,
+            OP_GuildSaveActiveTributes => self.handle_guild_tribute_save_active(id, d).await,
+            OP_GuildTributeToggleReq => self.handle_guild_tribute_toggle(id, d),
+            OP_GuildTributeDonateItem => self.handle_guild_tribute_donate_item(id, d).await,
+            OP_GuildTributeDonatePlat => self.handle_guild_tribute_donate_plat(id, d).await,
             OP_GMTraining => Box::pin(self.handle_gm_training(id, d)).await,
             OP_GMTrainSkill => Box::pin(self.handle_gm_train_skill(id, d)).await,
             OP_GMEndTraining => Box::pin(self.handle_gm_end_training(id, d)).await,
@@ -1325,6 +1333,7 @@ impl Server {
                     }
                 }
             }
+            self.guild_tribute_zone_in(id).await;
         }
     }
 

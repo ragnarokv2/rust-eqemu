@@ -248,6 +248,10 @@ pub struct Server {
     pub writer: writer::DbWriter,
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
+    /// main.cpp InterserverTimer (10 s) and UpdateWhoTimer (Zone:UpdateWhoTimer seconds): the
+    /// client list keepalive that stops world from timing the zone's players out
+    pub interserver_timer: timer::Timer,
+    pub update_who_timer: timer::Timer,
     /// the zone task manager
     pub tasks: task_manager::TaskManager,
     /// tests without a database: Zone::Init skips the spawn loads (which fail Init there)
@@ -302,6 +306,8 @@ impl Server {
             quest_pending: vec![],
             quest_prox: Default::default(),
             tradeskills: tradeskills::State::default(),
+            interserver_timer: timer::Timer::new(10_000),
+            update_who_timer: timer::Timer::new(120_000),
             tasks: task_manager::TaskManager::new(),
             #[cfg(test)]
             skip_npc_load: false,
@@ -419,6 +425,22 @@ impl Server {
         }
     }
 
+    /// The InterserverTimer / UpdateWhoTimer part of main.cpp's loop_fn: every Zone:UpdateWhoTimer
+    /// seconds (checked every 10 s) the client list keepalive goes to world. True when it was due.
+    pub(crate) fn update_who_tick(&mut self) -> bool {
+        if !self.interserver_timer.check() {
+            return false;
+        }
+        self.interserver_timer.start(10_000);
+        if !self.update_who_timer.check() {
+            return false;
+        }
+        self.update_who_timer
+            .start(self.rules.i("Zone:UpdateWhoTimer").max(1) as u32 * 1000);
+        self.update_who_all(false);
+        true
+    }
+
     pub async fn process(&mut self) {
         let t = self.loop_stats.is_some().then(Instant::now);
         self.open_net().await;
@@ -484,6 +506,7 @@ impl Server {
         }
         let t = self.loop_stats.is_some().then(Instant::now);
         self.qs_check_for_connect_state();
+        self.update_who_tick();
         self.pump_all();
         if let Some(n) = self.net.as_mut() {
             n.flush();

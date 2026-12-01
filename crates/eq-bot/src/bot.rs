@@ -368,6 +368,7 @@ impl Bot {
             logout_at: None,
             logout_sent: false,
             zeros: 0,
+            zoning_zeros: None,
             ready_at: None,
         };
         self.task = Some(tokio::spawn(task.run()));
@@ -681,6 +682,9 @@ struct ZoneTask {
     logout_at: Option<tokio::time::Instant>,
     logout_sent: bool,
     zeros: u32,
+    /// `zeros` when a zone change was requested: the real client sends OP_DeleteSpawn on the
+    /// OP_PreLogoutReply and goes to world on the OP_LogoutReply (both wire opcode 0)
+    zoning_zeros: Option<u32>,
     ready_at: Option<tokio::time::Instant>,
 }
 
@@ -728,6 +732,26 @@ impl ZoneTask {
         if w == 0 {
             // OP_PreLogoutReply / OP_LogoutReply share the unmapped wire opcode 0 in patch_RoF2.conf
             self.zeros += 1;
+            if let Some(z0) = self.zoning_zeros {
+                match self.zeros - z0 {
+                    1 => {
+                        let id = self.model.lock().unwrap().me.id;
+                        send(
+                            &self.zone,
+                            ops::OP_DeleteSpawn,
+                            &u32::from(id).to_le_bytes(),
+                        );
+                    }
+                    2 => {
+                        self.zoning_zeros = None;
+                        if let Err(e) = self.rezone().await {
+                            eprintln!("[eq-bot] zoning failed: {e}");
+                            self.publish(Event::Disconnected);
+                        }
+                    }
+                    _ => {}
+                }
+            }
             return;
         }
         let events = self.model.lock().unwrap().apply(op, &d);
@@ -748,6 +772,7 @@ impl ZoneTask {
             ops::OP_RaidUpdate if self.stage == Stage::WaitReady => self.client_ready(),
             ops::OP_RequestClientZoneChange => {
                 if let Some((z, i, x, y, zz)) = wire::request_zone_change(&d) {
+                    self.zoning_zeros = Some(self.zeros);
                     let n = self.name();
                     send(
                         &self.zone,
@@ -759,6 +784,7 @@ impl ZoneTask {
             ops::OP_ZoneChange => {
                 if let Some((_, _, success)) = wire::zone_change_reply(&d)
                     && success == 1
+                    && self.zoning_zeros.take().is_some()
                     && let Err(e) = self.rezone().await
                 {
                     eprintln!("[eq-bot] zoning failed: {e}");
@@ -829,6 +855,7 @@ impl ZoneTask {
             }
             Cmd::Logout => self.send_logout(),
             Cmd::ZoneTo(z, i) => {
+                self.zoning_zeros = Some(self.zeros);
                 let (n, me) = {
                     let m = self.model.lock().unwrap();
                     (m.me.name.clone(), m.me.clone())

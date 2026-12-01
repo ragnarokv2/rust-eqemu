@@ -24,6 +24,23 @@ impl Server {
         self.entity.clients.get_mut(&id)
     }
 
+    /// Client::Handle_OP_DeleteSpawn: the client sends it with its own id when it zones (after the
+    /// OP_PreLogoutReply) or logs out, and waits for the OP_LogoutReply before it connects to world
+    /// (without it the client waits out a two minute timeout).
+    pub(crate) fn handle_delete_spawn(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        c.queue(OP_LogoutReply, vec![]);
+        let packet = crate::structs::emu::DeleteSpawn_Struct {
+            spawn_id: u32::from(id),
+            Decay: 0,
+        };
+        self.entity
+            .queue_clients(Some(id), false, OP_DeleteSpawn, pod::bytes(&packet));
+        if let Some(c) = self.cl(id) {
+            c.disconnect();
+        }
+    }
+
     /// An opcode without a handler: logged by name the first time (the C++ only raises
     /// EVENT_UNHANDLED_OPCODE; its PacketClientServer category is off by default, so this uses
     /// Info to reach a default log), counted for the summary at shutdown.
@@ -201,6 +218,7 @@ impl Server {
             OP_SpawnAppearance => self.handle_melee_appearance(id, d),
             OP_ClientUpdate => self.handle_client_update(id, d),
             OP_Camp => Box::pin(self.handle_camp(id)).await,
+            OP_DeleteSpawn => self.handle_delete_spawn(id),
             OP_Logout => {
                 log!(Debug, "[{}] sent a logout packet", self.name_of(id));
                 // the client goes to character select on the reply and world reads the rows there:

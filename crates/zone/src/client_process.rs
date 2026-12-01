@@ -720,3 +720,63 @@ mod stack_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod zone_line_tests {
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::itest::{dead_db, server};
+    use eq_rof2::ops::{OP_DeleteSpawn, OP_LogoutReply};
+
+    fn connected(s: &mut crate::Server, name: &[u8]) -> u16 {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = name.to_vec();
+        s.entity.add_client(c)
+    }
+
+    /// The RoF2 client sends OP_DeleteSpawn when it zones and waits for the OP_LogoutReply before it
+    /// connects to world (live 2026-11-30: unhandled, the client waited out a 2 minute timeout).
+    #[tokio::test(flavor = "current_thread")]
+    async fn delete_spawn_answers_with_the_logout_reply_and_tells_the_others() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let a = connected(&mut s, b"Zoner");
+        let b = connected(&mut s, b"Bystander");
+        s.cl(a).unwrap().outbox.clear();
+        s.cl(b).unwrap().outbox.clear();
+        assert!(
+            s.handle_connected(a, OP_DeleteSpawn, &(a as u32).to_le_bytes())
+                .await
+        );
+        let ca = s.cl(a).unwrap();
+        assert!(ca.outbox.iter().any(|(op, _)| *op == OP_LogoutReply));
+        assert_eq!(ca.client_state, ClientState::Disconnected);
+        // QueueClients(this, outapp, false): the sender gets it too, as in the C++
+        assert!(ca.outbox.iter().any(|(op, _)| *op == OP_DeleteSpawn));
+        assert!(
+            s.cl(b)
+                .unwrap()
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == OP_DeleteSpawn)
+        );
+    }
+
+    /// main.cpp: every Zone:UpdateWhoTimer seconds (checked every 10 s) the client list keepalive
+    /// goes to world; without it world drops the zone's players after about 210 s (live: Offline).
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_client_list_keepalive_goes_out_every_update_who_interval() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        crate::timer::set_for_test(0);
+        s.interserver_timer = crate::timer::Timer::new(10_000);
+        s.update_who_timer = crate::timer::Timer::new(120_000);
+        crate::timer::set_for_test(11_000);
+        assert!(!s.update_who_tick(), "10 s: who timer not due");
+        crate::timer::set_for_test(121_001);
+        assert!(s.update_who_tick(), "120 s passed");
+        crate::timer::set_for_test(131_002);
+        assert!(!s.update_who_tick(), "restarted");
+        crate::timer::set_for_test(250_000);
+        assert!(s.update_who_tick());
+    }
+}

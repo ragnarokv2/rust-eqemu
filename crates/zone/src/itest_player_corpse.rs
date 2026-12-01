@@ -881,9 +881,12 @@ async fn the_corpse_save_waits_for_the_owners_queued_saves() {
     let done = Arc::new(AtomicBool::new(false));
     let d = done.clone();
     s.writer
-        .submit(1, move |_| async move {
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-            d.store(true, Ordering::SeqCst);
+        .submit(1, move |_| {
+            let d = d.clone();
+            async move {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                d.store(true, Ordering::SeqCst);
+            }
         })
         .await;
     s.save_player_corpse(corpse).await;

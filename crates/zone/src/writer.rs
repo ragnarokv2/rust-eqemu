@@ -282,8 +282,11 @@ mod tests {
         // characters 3 and 7 share a shard (id % 4)
         w.submit(3, |_| async { panic!("bad row") }).await;
         let r = ran.clone();
-        w.submit(7, move |_| async move {
-            r.fetch_add(1, Ordering::SeqCst);
+        w.submit(7, move |_| {
+            let r = r.clone();
+            async move {
+                r.fetch_add(1, Ordering::SeqCst);
+            }
         })
         .await;
         tokio::time::timeout(std::time::Duration::from_secs(5), w.flush(3))

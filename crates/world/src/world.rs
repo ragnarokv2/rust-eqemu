@@ -127,6 +127,7 @@ pub struct World {
     pub guild_zone_server_ids: HashMap<u32, BTreeSet<u32>>,
 
     pub guilds: Guilds,
+    pub shared_tasks: crate::shared_tasks::SharedTasks,
     pub lfp: LfpList,
     pub net: Option<Net>,
     pub hooks: std::sync::Arc<dyn crate::hooks::WorldHooks>,
@@ -182,6 +183,7 @@ impl World {
             gm_zone_server_ids: BTreeSet::new(),
             guild_zone_server_ids: HashMap::new(),
             guilds: Guilds::default(),
+            shared_tasks: Default::default(),
             lfp: LfpList::default(),
             net: None,
             hooks: std::sync::Arc::new(crate::hooks::Vanilla),
@@ -427,6 +429,7 @@ impl World {
     pub async fn process(&mut self) {
         self.clients_process().await;
         self.guilds_process().await;
+        self.shared_tasks_process().await;
         if self.parcel_prune_timer.check()
             && self.rules.b("Parcel:EnableParcelMerchants")
             && self.rules.b("Parcel:EnablePruning")

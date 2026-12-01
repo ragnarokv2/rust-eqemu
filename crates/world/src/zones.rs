@@ -1543,13 +1543,7 @@ impl World {
             | ops::SharedTaskLock
             | ops::SharedTaskEndByDz
             | ops::SharedTaskEnd
-            | ops::SharedTaskKickPlayers => {
-                // shortcut: SharedTaskManager (1.8k lines) is not ported; shared task requests
-                // from zones are dropped (solo tasks are zone-side and unaffected)
-                eq_log::info!(
-                    "[zone] shared task opcode {op:#06x} ignored (SharedTaskManager not ported)"
-                );
-            }
+            | ops::SharedTaskKickPlayers => self.shared_task_zone_message(op, p).await,
             ops::DzCreated
             | ops::DzAddPlayer
             | ops::DzSaveInvite

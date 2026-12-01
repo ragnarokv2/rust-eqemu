@@ -28,6 +28,7 @@ pub mod ops;
 pub mod pod;
 pub mod rule_defaults;
 pub mod rules;
+pub mod shared_tasks;
 #[rustfmt::skip]
 pub mod structs;
 #[rustfmt::skip]
@@ -188,6 +189,7 @@ pub async fn boot(w: &mut World) -> Result<(), String> {
     eq_log::info!("[boot] Loaded [{}] zones", w.zone_rows.len());
     w.db.boot_cleanup(&w.rules).await;
     w.guilds_load().await;
+    w.shared_tasks_load().await;
     // rules: UpdateOrphanedRules / UpdateInjectedRules / RestoreRuleNotes are not run (they would
     // delete or rewrite rules this build does not know, e.g. a fork's own rules)
     let set = w.variable("RuleSet");

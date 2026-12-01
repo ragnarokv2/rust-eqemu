@@ -196,6 +196,7 @@ mod itest_dz;
 mod itest_gm_edit;
 #[cfg(test)]
 mod itest_guilds;
+#[cfg(test)]
 mod itest_instances;
 #[cfg(test)]
 mod itest_loot;

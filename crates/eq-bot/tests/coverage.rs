@@ -910,3 +910,59 @@ fn group3_ldon_adventure_request() {
         );
     });
 }
+
+/// A rat that always carries a ration: killed by melee, its corpse is opened and the loot window
+/// holds the ration (OP_ItemPacket with the loot slot), then it is taken to the cursor.
+fn looter_tables() -> Vec<String> {
+    vec![
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 1425".to_string(),
+        "INSERT INTO {p}loottable (id, name, mincash, maxcash, avgcoin) VALUES (1900030, 'cov looter', 0, 0, 0)".to_string(),
+        "INSERT INTO {p}loottable_entries (loottable_id, lootdrop_id, multiplier, droplimit, mindrop, probability) VALUES (1900030, 1900030, 1, 0, 0, 100)".to_string(),
+        "INSERT INTO {p}lootdrop (id, name) VALUES (1900030, 'cov looter drop')".to_string(),
+        "INSERT INTO {p}lootdrop_entries (lootdrop_id, item_id, item_charges, equip_item, chance, multiplier) VALUES (1900030, 1425, 1, 0, 100, 1)".to_string(),
+        "INSERT INTO {p}npc_types (id, name, level, race, class, hp, gender, bodytype, loottable_id) VALUES (1900030, 'Looter_Cov', 2, 1, 1, 3, 0, 1, 1900030)".to_string(),
+        "INSERT INTO {p}spawngroup (id, name) VALUES (1900030, 'cov1900030')".to_string(),
+        "INSERT INTO {p}spawnentry (spawngroupID, npcID, chance) VALUES (1900030, 1900030, 100)".to_string(),
+        "INSERT INTO {p}spawn2 (id, spawngroupID, zone, version, x, y, z, heading, respawntime, variance) \
+         SELECT 1900030, 1900030, '{short}', 0, x + 2, y, z, 0, 600, 0 FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1"
+            .to_string(),
+    ]
+}
+
+#[test]
+fn group3_kill_an_npc_and_see_its_loot() {
+    use eq_bot::Event;
+    run_with(looter_tables(), |st| async move {
+        let name = "Zimbot";
+        let mut bot = st.new_character("zimbot", name).await;
+        st.enter(&mut bot, name).await;
+        bot.wait_until(|m| m.spawns.values().any(|s| s.info.name.contains("Looter")), Duration::from_secs(15))
+            .await
+            .expect("the looter spawns");
+        let npc = npc_id(&bot, "Looter").unwrap();
+        let (x, y, z) = bot.with_model(|m| {
+            let s = m.spawns.values().find(|s| s.info.id == u32::from(npc)).unwrap();
+            (s.info.x, s.info.y, s.info.z)
+        });
+        bot.move_to_and_wait(x - 1.0, y, z, Duration::from_secs(10)).await.expect("walk to it");
+        bot.target_id(npc);
+        bot.wait_until(|m| m.target == Some(npc), Duration::from_secs(5)).await.expect("target");
+        let mut ev = bot.events();
+        bot.auto_attack(true);
+        ev.wait_for(|e| matches!(e, Event::Death { spawn_id } if *spawn_id == u32::from(npc)), Duration::from_secs(60))
+            .await
+            .expect("the looter dies");
+        bot.auto_attack(false);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+
+        // open the corpse: the ration is offered in a loot slot
+        let items0 = bot.op_count(ops::OP_ItemPacket);
+        bot.loot_request(u32::from(npc));
+        assert!(
+            bot.wait_op(ops::OP_ItemPacket, items0, Duration::from_secs(5)).await,
+            "the corpse offers its item (loot responses {:?})",
+            bot.with_model(|m| m.loot_responses.clone())
+        );
+        bot.end_loot(u32::from(npc));
+    });
+}

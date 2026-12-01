@@ -281,6 +281,9 @@ pub async fn boot(
     // the zone's content: this zone's spawn tables
     let groups = format!("SELECT spawngroupID FROM spawn2 WHERE zone = '{short}'");
     let zid = { combo.Zone };
+    let npcs = format!("SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups})");
+    let lts = format!("SELECT loottable_id FROM npc_types WHERE id IN ({npcs})");
+    let lds = format!("SELECT lootdrop_id FROM loottable_entries WHERE loottable_id IN ({lts})");
     let content: Vec<(&str, String)> = vec![
         ("spawn2", format!("zone = '{short}'")),
         ("spawngroup", format!("id IN ({groups})")),
@@ -291,9 +294,14 @@ pub async fn boot(
         ),
         ("grid", format!("zoneid = {zid}")),
         ("grid_entries", format!("zoneid = {zid}")),
+        // the loot of this zone's NPCs (a kill drops what the real tables give)
+        ("loottable", format!("id IN ({lts})")),
+        ("loottable_entries", format!("loottable_id IN ({lts})")),
+        ("lootdrop", format!("id IN ({lds})")),
+        ("lootdrop_entries", format!("lootdrop_id IN ({lds})")),
         (
             "items",
-            "id IN (SELECT item_id FROM starting_items) OR id IN (SELECT item FROM ground_spawns) OR id IN (SELECT itemid FROM object)".to_string(),
+            format!("id IN (SELECT item_id FROM starting_items) OR id IN (SELECT item FROM ground_spawns) OR id IN (SELECT itemid FROM object) OR id IN (SELECT item_id FROM lootdrop_entries WHERE lootdrop_id IN ({lds}))"),
         ),
         (
             "spells_new",

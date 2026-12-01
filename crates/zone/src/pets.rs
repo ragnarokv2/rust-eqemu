@@ -738,7 +738,7 @@ impl Server {
             .unwrap_or(id)
     }
 
-    fn clean_name(&self, id: u16) -> Vec<u8> {
+    pub(crate) fn clean_name(&self, id: u16) -> Vec<u8> {
         if let Some(c) = self.entity.clients.get(&id) {
             remove_numbers(&c.name)
         } else if let Some(n) = self.entity.npcs.get(&id) {

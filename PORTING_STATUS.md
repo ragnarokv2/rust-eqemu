@@ -1417,6 +1417,17 @@ Kept C++ behaviour: `FindBestZ` replaces a static object's z even when it finds 
 Also fixed: the meditate and pick lock skill ids used by the vitals regen.
 Pinned in `doors.rs` tests and by the eq-bot diff harness (doors and ground spawns identical to the vanilla C++ zone).
 
+### zone guildmaster training (`crates/zone/src/gm_training.rs`) - upstream 1d9cb5c, unit-tested, not live-tested
+`Handle_OP_GMTraining` + `Client::OPGMTraining`: for a trainer NPC (class 20..=35) of the client's class (`Character:AllowCrossClassTrainers`) within `USE_NPC_RANGE2`, the
+server returns the 448 byte `GMTrainee_Struct` with, for every skill, the cap at `Character:MaxLevel` after the specialization rules (non gnomes get 0 for tinkering), the
+upstream ending bytes, and the trainer's welcome speech (strings 1204-1207). `OP_GMTrainSkill` + `OPGMTrainSkill`: needs a training point; a language costs
+`(skill - 10)^3 / 100` copper and goes up by one (saved to `character_languages`); a skill must be one the class can have at `MaxLevel` and have a cap at the current
+level, a new one starts at the train level, `Skills:MaxTrainTradeskills` / `MaxTrainResearch` / `MaxTrainSpecializations` and the cap stop the training with "more skilled
+than I" (12931) from the trainer, the specialization rule (one primary specialization over 50, the others held at 50) applies, the cost is the same cube formula, `OP_SkillUpdate`
+and the SoF+ `OP_GMTrainSkillConfirm` go out and a point is spent. `OP_GMEndTraining` always answers `OP_GMEndTrainingResponse`, then the goodbye speech (1208-1211).
+Kept C++ behaviour: `SkillCaps::GetSkillTrainLevel` finds the cap row of the maximum level and returns 1 (its loop never changes the key), so a new skill starts at 1.
+Not ported: the item, spell and AA bonuses to a cap (`RaiseSkillCap`, `GrantForage`) and a second specialization (`SecondaryForte`), the pre-RoF2 berserker piercing swap.
+
 ### zone item use (`crates/zone/src/item_use.rs`) - upstream 1d9cb5c, unit-tested, not live-tested
 `Handle_OP_ItemVerifyRequest` (the RoF2 right-click): `OP_ItemVerifyReply` {slot, 0, target} goes out first, as upstream does, so the client never
 waits; then the checks (a missing item prints the red error and deletes the slot, an invalid or detrimental-out-of-combat spell, stun or a cast under

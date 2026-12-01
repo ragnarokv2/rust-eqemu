@@ -34,6 +34,7 @@ pub mod dz_db;
 pub mod entity;
 pub mod eqtime;
 pub mod faction;
+pub mod gm_training;
 pub mod gmcmd;
 mod gmcmd_cmds;
 mod gmcmd_table;

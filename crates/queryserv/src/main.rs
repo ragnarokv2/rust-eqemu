@@ -89,7 +89,7 @@ async fn main() {
     log!("Server (TCP) listener started on port [{}]", cfg.qs_port);
     tokio::select! {
         r = serve(cfg, Tables::REAL, rules, listener) => if let Err(e) = r { log!("{e}"); std::process::exit(1) },
-        _ = tokio::signal::ctrl_c() => log!("Shutting down"),
+        sig = eq_servertalk::shutdown_signal() => log!("Shutting down on signal [{sig}]"),
     }
 }
 

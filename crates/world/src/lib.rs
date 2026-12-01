@@ -168,9 +168,9 @@ pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
     w.start_client_listener(&bind, 9000).await;
     let stx = tx.clone();
     tokio::spawn(async move {
-        if tokio::signal::ctrl_c().await.is_ok() {
-            let _ = stx.send(Ev::Shutdown);
-        }
+        let sig = eq_servertalk::shutdown_signal().await;
+        eq_log::info!("[main] Recieved signal: [{sig}]");
+        let _ = stx.send(Ev::Shutdown);
     });
     world::run(w, rx).await;
 }

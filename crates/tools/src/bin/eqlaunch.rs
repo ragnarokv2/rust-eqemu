@@ -501,14 +501,14 @@ async fn main() -> ExitCode {
     let mut connecting: Option<tokio::task::JoinHandle<std::io::Result<TcpStream>>> = None;
     let mut rbuf = servertalk::FrameReader::default();
     let mut tmp = [0u8; 8192];
-    let ctrl_c = tokio::signal::ctrl_c();
+    let ctrl_c = eq_servertalk::shutdown_signal();
     tokio::pin!(ctrl_c);
     log!("Starting main loop...");
 
     loop {
         let mut drop_conn = false;
         tokio::select! {
-            _ = &mut ctrl_c => { log!("Caught signal"); break; }
+            sig = &mut ctrl_c => { log!("Caught signal [{sig}]"); break; }
             _ = tick.tick() => l.tick(clock.elapsed().as_millis() as u32),
             _ = reconnect.tick(), if conn.is_none() && connecting.is_none() && addr.1 != 0 => {
                 let a = addr.clone();

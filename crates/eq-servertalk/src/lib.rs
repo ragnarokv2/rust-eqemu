@@ -176,6 +176,61 @@ pub fn spawn_writer(
     (tx, h)
 }
 
+/// The signal that asks a server to stop, as upstream's `CatchSignal` (zone/main.cpp, world/main.cpp) takes it:
+/// SIGINT (Ctrl-C) everywhere and, on Unix, SIGTERM (`docker stop`, systemd, eqlaunch) and SIGHUP too.
+/// Resolves with the signal number. Create it once, before the main loop (a signal that arrives while no
+/// listener exists is the default action: the process ends without saving), and poll that one future.
+pub async fn shutdown_signal() -> i32 {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let (Ok(mut term), Ok(mut hup)) = (
+            signal(SignalKind::terminate()),
+            signal(SignalKind::hangup()),
+        ) else {
+            let _ = tokio::signal::ctrl_c().await;
+            return 2;
+        };
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => 2,
+            _ = term.recv() => 15,
+            _ = hup.recv() => 1,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+        2
+    }
+}
+
+#[cfg(all(test, unix))]
+mod signal_tests {
+    use super::shutdown_signal;
+
+    /// each of the three signals ends the wait with its number (raised on this process; the handlers
+    /// replace the default action, so the test process survives)
+    #[tokio::test(flavor = "current_thread")]
+    async fn sigterm_sighup_and_sigint_are_caught() {
+        for sig in [libc::SIGTERM, libc::SIGHUP, libc::SIGINT] {
+            let wait = shutdown_signal();
+            tokio::pin!(wait);
+            // the future registers its handlers when first polled
+            assert!(
+                tokio::time::timeout(std::time::Duration::from_millis(50), &mut wait)
+                    .await
+                    .is_err()
+            );
+            // SAFETY: raise(3) of a signal the process has a handler for
+            unsafe { libc::raise(sig) };
+            let got = tokio::time::timeout(std::time::Duration::from_secs(5), wait)
+                .await
+                .expect("the signal ends the wait");
+            assert_eq!(got, sig);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! The framing tests of the four copies this replaced (loginserver world.rs, ucs servertalk.rs,

@@ -7,4 +7,8 @@ description = "Servertalk (non-legacy) TCP framing and handshake, shared by logi
 publish = false
 
 [dependencies]
-tokio = { version = "1", features = ["net", "io-util", "sync", "rt"] }
+tokio = { version = "1", features = ["net", "io-util", "sync", "rt", "signal"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"
+tokio = { version = "1", features = ["net", "io-util", "sync", "rt", "macros", "signal", "time"] }

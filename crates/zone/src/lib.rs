@@ -853,6 +853,9 @@ pub async fn serve(
         return 1;
     };
     let stats = s.loop_stats.clone();
+    // SIGINT, SIGTERM and SIGHUP end the loop and run the shutdown below (write-behind flush, zone save)
+    let shutdown = eq_servertalk::shutdown_signal();
+    tokio::pin!(shutdown);
     while s.running {
         tokio::select! {
             due = tick.tick() => {
@@ -906,8 +909,8 @@ pub async fn serve(
                     st.link_cpu_us.push((loop_stats::thread_cpu() - c0).as_micros() as u32);
                 }
             }
-            _ = tokio::signal::ctrl_c() => {
-                log!(Info, "Recieved signal: [2]");
+            sig = &mut shutdown => {
+                log!(Info, "Recieved signal: [{sig}]");
                 s.running = false;
             }
         }

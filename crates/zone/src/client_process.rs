@@ -386,6 +386,13 @@ impl Server {
             {
                 Box::pin(self.go_fish(id, false, true)).await;
             }
+            // TrackingTimer: the way to what the player tracks
+            if let Some(c) = self.cl(id)
+                && c.tracking.id != 0
+                && c.tracking.timer.check()
+            {
+                self.do_tracking(id);
+            }
             let Some(c) = self.cl(id) else { return false };
             // hpupdate_timer: SendHPUpdate (it restarts the timer itself)
             if c.hpupdate_timer.check_reset(false) {

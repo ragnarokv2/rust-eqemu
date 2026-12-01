@@ -116,6 +116,7 @@ pub mod items_small;
 pub mod mend;
 mod data_bucket;
 pub mod pets;
+pub mod player_skills;
 pub mod pod;
 pub mod procs;
 pub mod ptimer;

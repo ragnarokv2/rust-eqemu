@@ -2020,3 +2020,21 @@ system that keeps entity ids and is not scrubbed here will point at whatever reu
   stored rows.
 
 - Tests bind loopback only: every test and helper uses 127.0.0.1; every program has one optional, Rust-only bind address (default 0.0.0.0 like C++): loginserver `general.bind_address`, world `server.world.bind_address` (servertalk TCP and client UDP), zone `server.zones.bind_address`, ucs `server.ucs.bind_address`, queryserv `server.queryserver.bind_address`. Tests and harness configs set 127.0.0.1.
+
+## Zone player skills, group 1 (`player_skills.rs`)
+
+Upstream: `client_packet.cpp` `Handle_OP_Assist`, `AssistGroup`, `SenseHeading`, `SenseTraps`, `SafeFallSuccess`, `SafePoint`,
+`UnderWorld`, `RandomReq`, `Track`, `TrackTarget`, `TrackUnknown`, `Begging`; `client_process.cpp` `DoTracking`; `entity.cpp`
+`MakeTrackPacket`; `client.cpp` `SetTrackingID`, `GetClassTrackingDistanceMultiplier`.
+- Assist answers the assistee's target (0 out of the 200 range unless GM, `Combat:AssistNoTargetSelf`); AssistGroup names a
+  mob in range. SenseHeading and SafeFall only train (`Skills:TrainSenseHeading`). `/random` (swapped bounds, 0..0 is 0..100) is
+  heard by clients within 400. SafePoint, UnderWorld and TrackUnknown do nothing (the C++ only feeds its movement cheat check).
+- Track: a class with a tracking multiplier gets the skill at 1 on first use, a skill-up chance after, and the list of trackable
+  mobs within max(skill x multiplier, 300) (no invisible ones: invisibility is not kept per client here; newest first by entity
+  id instead of the spawn time stamp). TrackTarget sets the target, the two second timer tells the direction, "You have found",
+  or the loss; a removed mob is scrubbed from `Client::tracking` (and tells the loss at once) and `assert_scrubbed` checks it.
+- Begging: the persistent timer (8 s), the attack chance, copper under skill 50 and silver above; a begging target that
+  attacks is put on the beggar's hate list (`Mob::Attack` is not called).
+- SenseTraps: the timer and the skill-up are ported, traps are not (there is no `Trap`), so it always finds none.
+- Not ported: `EVENT_USE_SKILL`, `GetSkillReuseTime` bonuses.
+- Tests: unit tests in `player_skills.rs`.

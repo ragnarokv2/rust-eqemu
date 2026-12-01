@@ -293,6 +293,17 @@ impl Server {
             OP_Mend => self.handle_mend(id),
             OP_Bind_Wound => Box::pin(self.handle_bind_wound(id, d)).await,
             OP_Hide => Box::pin(self.handle_hide_sneak(id, false, d)).await,
+            OP_Assist => self.handle_assist(id, d),
+            OP_AssistGroup => self.handle_assist_group(id, d),
+            OP_SenseHeading => self.handle_sense_heading(id),
+            OP_SenseTraps => self.handle_sense_traps(id),
+            OP_SafeFallSuccess => self.handle_safe_fall_success(id),
+            // nothing to do: the zone does not act on these (upstream returns / cheat manager only)
+            OP_SafePoint | OP_UnderWorld | OP_TrackUnknown => {}
+            OP_RandomReq => self.handle_random_req(id, d),
+            OP_Track => Box::pin(self.handle_track(id)).await,
+            OP_TrackTarget => self.handle_track_target(id, d),
+            OP_Begging => self.handle_begging(id),
             OP_Sneak => Box::pin(self.handle_hide_sneak(id, true, d)).await,
             OP_Consider => self.handle_consider(id, d),
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),

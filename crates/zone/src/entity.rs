@@ -237,6 +237,12 @@ impl Server {
         self.npcs.limits.remove(&id);
         for c in self.entity.clients.values_mut() {
             c.last_seen_mob_position.remove(&id);
+            // Client::TrackingID: the id may be reused
+            if c.tracking.id == id {
+                c.tracking.id = 0;
+                // TRACK_LOST_TARGET (DoTracking would tell it at its next tick)
+                c.message_string(270, 12681);
+            }
         }
         // a tradeskill container the client had open, and what scripts queued for it
         for o in self.entity.objects.values_mut() {
@@ -277,6 +283,7 @@ impl Server {
                 "client {} still targets {id}",
                 c.id
             );
+            debug_assert!(c.tracking.id != id, "client {} still tracks {id}", c.id);
             debug_assert!(
                 c.combat.bindwound_target != Some(id),
                 "client {} still binds {id}",

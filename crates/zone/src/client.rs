@@ -204,6 +204,8 @@ pub struct Client {
     pub merchant_session_entity_id: u32,
     /// the NPC trade window (trade.rs)
     pub trade: crate::trade::TradeState,
+    /// Client::TrackingID and TrackingTimer (player_skills.rs)
+    pub tracking: crate::player_skills::TrackingState,
     /// DraggedCorpses: (corpse name, corpse entity id)
     pub dragged_corpses: Vec<(String, u16)>,
     /// RespawnFromHoverTimer (None = disabled)
@@ -364,6 +366,7 @@ impl Client {
             bulk_npc_pos_update_timer: Timer::new(60 * 1000),
             merchant_session_entity_id: 0,
             trade: Default::default(),
+            tracking: Default::default(),
             dragged_corpses: Vec::new(),
             hover_timer: None,
             pending_rezz_exp: -1,

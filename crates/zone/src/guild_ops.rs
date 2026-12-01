@@ -25,15 +25,46 @@ fn text(b: &[u8]) -> String {
 }
 
 /// The carried or banked coin as the fewest coins: negative counts are zero first (BankerChange).
+/// When the platinum of the total does not fit the field, the purse is left as it is (the C++ cap threw the
+/// excess away).
 fn convert_coin(p: &mut i32, g: &mut i32, s: &mut i32, c: &mut i32) {
     let total = (*c).max(0) as u64
         + (*s).max(0) as u64 * 10
         + (*g).max(0) as u64 * 100
         + (*p).max(0) as u64 * 1000;
+    let Ok(plat) = i32::try_from(total / 1000) else {
+        return;
+    };
     *c = (total % 10) as i32;
     *s = (total / 10 % 10) as i32;
     *g = (total / 100 % 10) as i32;
-    *p = (total / 1000).min(i32::MAX as u64) as i32;
+    *p = plat;
+}
+
+/// May `actor` change the alt flag of `target`? Their own, or with the permission. (The C++ compared the
+/// typed name as a prefix of the actor's own, so "Ann" could change "Anna"; the character ids are compared.)
+fn alt_edit_allowed(actor_cid: u32, target_cid: u32, has_permission: bool) -> bool {
+    actor_cid == target_cid || has_permission
+}
+
+/// Why a leadership transfer is refused, if it is: the actor must be the guild's current leader, the
+/// recipient another member of the same guild.
+fn leader_transfer_refusal(
+    guild_leader: u32,
+    actor_cid: u32,
+    target_cid: u32,
+    target_guild: u32,
+    gid: u32,
+) -> Option<&'static str> {
+    if guild_leader != actor_cid {
+        Some("You must be the guild leader to reassign guild leadership.")
+    } else if target_cid == actor_cid {
+        Some("You already lead the guild.")
+    } else if target_guild != gid {
+        Some("That player must be a member of your guild to become its leader.")
+    } else {
+        None
+    }
 }
 
 impl Server {
@@ -45,19 +76,37 @@ impl Server {
         };
         let g = self.db.t("guilds");
         let m = self.db.t("guild_members");
+        // the guild row and both member rows change together or not at all, each scoped to this guild
         let queries = [
-            format!("UPDATE {g} SET `leader` = {new_leader} WHERE `id` = {guild_id}"),
             format!(
-                "UPDATE {m} SET `rank` = {GUILD_OFFICER}, `banker` = 0 WHERE `char_id` = {old_leader}"
+                "UPDATE {g} SET `leader` = {new_leader} WHERE `id` = {guild_id} AND `leader` = {old_leader}"
             ),
             format!(
-                "UPDATE {m} SET `rank` = {GUILD_LEADER}, `banker` = 1 WHERE `char_id` = {new_leader}"
+                "UPDATE {m} SET `rank` = {GUILD_OFFICER}, `banker` = 0 WHERE `char_id` = {old_leader} AND `guild_id` = {guild_id}"
+            ),
+            format!(
+                "UPDATE {m} SET `rank` = {GUILD_LEADER}, `banker` = 1 WHERE `char_id` = {new_leader} AND `guild_id` = {guild_id}"
             ),
         ];
-        for q in &queries {
-            if self.db.raw_ok(q).await.is_none() {
-                return false;
+        let db = self.db.clone();
+        let done = async {
+            use mysql_async::prelude::Queryable;
+            let mut c = db.conn().await?;
+            let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
+            for q in &queries {
+                tx.query_drop(q).await?;
+                let n: Option<i64> = tx.query_first("SELECT ROW_COUNT()").await?;
+                if n.unwrap_or(0) < 1 {
+                    // nothing matched: roll back (dropping the transaction does)
+                    return Ok::<bool, mysql_async::Error>(false);
+                }
             }
+            tx.commit().await?;
+            Ok(true)
+        }
+        .await;
+        if !matches!(done, Ok(true)) {
+            return false;
         }
         if let Some(g) = self.guilds.guilds.get_mut(&guild_id) {
             g.leader = new_leader;
@@ -87,26 +136,27 @@ impl Server {
             }
             return;
         };
-        let Some((gid, rank, me)) = self
+        let Some((gid, me, my_cid)) = self
             .cl(id)
-            .map(|c| (c.guild_id, c.guildrank, c.name.clone()))
+            .map(|c| (c.guild_id, c.name.clone(), c.character_id))
         else {
             return;
         };
-        if rank != GUILD_LEADER {
+        let Some((new_cid, new_name, new_guild)) = self
+            .cl(nid)
+            .map(|c| (c.character_id, c.name.clone(), c.guild_id))
+        else {
+            return;
+        };
+        // Deviation: the actor is checked against the guild's current leader id and the recipient must be a
+        // member of the same guild (the C++ checks the rank flag and leaves the recipient's guild unchecked)
+        let leader = self.guilds.get_guild(gid).map_or(0, |g| g.leader);
+        if let Some(why) = leader_transfer_refusal(leader, my_cid, new_cid, new_guild, gid) {
             if let Some(c) = self.cl(id) {
-                c.message(
-                    chat::RED,
-                    "You must be the guild leader to reassign guild leadership.",
-                );
+                c.message(chat::RED, why);
             }
             return;
         }
-        let Some((new_cid, new_name)) = self.cl(nid).map(|c| (c.character_id, c.name.clone()))
-        else {
-            return;
-        };
-        // C++ leaves the new leader's own guild unchecked; kept (only the new leader's member row is written)
         if self.set_guild_leader(gid, new_cid).await {
             if let Some(c) = self.cl(id) {
                 c.message(
@@ -194,12 +244,11 @@ impl Server {
         if d.len() != 136 {
             return;
         }
-        let Some((gid, rank, cid, me, in_guild)) = self.cl(id).map(|c| {
+        let Some((gid, rank, cid, in_guild)) = self.cl(id).map(|c| {
             (
                 c.guild_id,
                 c.guildrank,
                 c.character_id,
-                c.name.clone(),
                 c.is_in_a_guild(),
             )
         }) else {
@@ -226,15 +275,14 @@ impl Server {
             return say(self, "Only the guild leader can assign guild bankers!");
         }
         if is_alt != new_alt {
-            // strncasecmp(GetName(), member, strlen(GetName())): the own name as a prefix of the typed one
-            let own = me.len() <= member.len() && member[..me.len()].eq_ignore_ascii_case(&me);
-            if !own
-                && !self.guilds.check_permission(
-                    gid,
-                    rank,
-                    GUILD_ACTION_MEMBERS_CHANGE_ALT_FLAG_FOR_OTHER,
-                )
-            {
+            // Deviation: the characters are compared (the C++ took the own name as a prefix of the typed one,
+            // so "Ann" could change "Anna")
+            let perm = self.guilds.check_permission(
+                gid,
+                rank,
+                GUILD_ACTION_MEMBERS_CHANGE_ALT_FLAG_FOR_OTHER,
+            );
+            if !alt_edit_allowed(cid, gci.char_id, perm) {
                 return say(
                     self,
                     &format!("You are not allowed to change the alt status of {member_s}"),
@@ -251,7 +299,7 @@ impl Server {
         if is_banker != new_banker {
             gci.banker = new_banker;
             let q = format!(
-                "UPDATE {m} SET `banker` = {} WHERE `char_id` = {}",
+                "UPDATE {m} SET `banker` = {} WHERE `char_id` = {} AND `guild_id` = {gid}",
                 u8::from(new_banker),
                 gci.char_id
             );
@@ -270,7 +318,7 @@ impl Server {
         if is_alt != new_alt {
             gci.alt = new_alt;
             let q = format!(
-                "UPDATE {m} SET `alt` = {} WHERE `char_id` = {}",
+                "UPDATE {m} SET `alt` = {} WHERE `char_id` = {} AND `guild_id` = {gid}",
                 u8::from(new_alt),
                 gci.char_id
             );
@@ -341,7 +389,7 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
-    use super::convert_coin;
+    use super::*;
 
     #[test]
     fn coin_converts_to_the_fewest_coins_and_negatives_are_zero() {
@@ -355,5 +403,45 @@ mod tests {
         let (mut p, mut g, mut s, mut c) = (i32::MAX, i32::MAX, i32::MAX, i32::MAX);
         convert_coin(&mut p, &mut g, &mut s, &mut c);
         assert!(p > 0);
+    }
+
+    /// no value is thrown away: when the platinum of the total would not fit, the purse stays as it was
+    #[test]
+    fn coin_conversion_never_discards_value() {
+        let (mut p, mut g, mut s, mut c) = (i32::MAX, 10, 0, 0);
+        convert_coin(&mut p, &mut g, &mut s, &mut c);
+        assert_eq!((p, g, s, c), (i32::MAX, 10, 0, 0), "left alone");
+        let (mut p, mut g, mut s, mut c) = (i32::MAX - 1, 10, 0, 0);
+        convert_coin(&mut p, &mut g, &mut s, &mut c);
+        assert_eq!((p, g, s, c), (i32::MAX, 0, 0, 0), "an exact fit converts");
+        // mixed denominations near the limit keep every copper
+        let (mut p, mut g, mut s, mut c) = (i32::MAX - 1, 5, 25, 7);
+        convert_coin(&mut p, &mut g, &mut s, &mut c);
+        let total = |p: i64, g: i64, s: i64, c: i64| p * 1000 + g * 100 + s * 10 + c;
+        assert_eq!(
+            total(i64::from(p), i64::from(g), i64::from(s), i64::from(c)),
+            total(i64::from(i32::MAX - 1), 5, 25, 7)
+        );
+    }
+
+    #[test]
+    fn an_alt_flag_is_changed_by_its_owner_or_with_the_permission() {
+        // Ann (character 1) and Anna (2): the name prefix no longer makes them the same person
+        assert!(!alt_edit_allowed(1, 2, false));
+        assert!(alt_edit_allowed(1, 1, false));
+        assert!(alt_edit_allowed(1, 2, true));
+    }
+
+    #[test]
+    fn a_leadership_transfer_needs_the_leader_and_a_member_of_the_same_guild() {
+        // leader 10 of guild 5 hands over to 11
+        assert_eq!(leader_transfer_refusal(10, 10, 11, 5, 5), None);
+        // a rank flag is not the leader: the actor must be the guild's leader id
+        assert!(leader_transfer_refusal(10, 12, 11, 5, 5).is_some());
+        // the recipient in another guild, or in none
+        assert!(leader_transfer_refusal(10, 10, 11, 6, 5).is_some());
+        assert!(leader_transfer_refusal(10, 10, 11, 0, 5).is_some());
+        // to oneself
+        assert!(leader_transfer_refusal(10, 10, 10, 5, 5).is_some());
     }
 }

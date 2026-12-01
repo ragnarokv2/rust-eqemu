@@ -108,6 +108,8 @@ pub struct Client {
     pub filters: [u8; crate::live_opcodes::FILTER_COUNT],
     /// Client::tgb (target group buff)
     pub tgb: bool,
+    /// `CanUseReport`: one /report per zone-in
+    pub can_use_report: bool,
     /// Mob::m_player_state (OP_PlayerStateAdd / Remove)
     pub player_state: u32,
     /// controlling_boat_id
@@ -310,6 +312,7 @@ impl Client {
             horse_id: 0,
             filters: [1; crate::live_opcodes::FILTER_COUNT],
             tgb: false,
+            can_use_report: true,
             player_state: 0,
             controlling_boat_id: 0,
             pending_dz_invite: None,

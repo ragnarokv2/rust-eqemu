@@ -318,6 +318,14 @@ impl Server {
             OP_VetClaimRequest => Box::pin(self.handle_vet_claim_request(id, d)).await,
             OP_KickPlayers => Box::pin(self.handle_kick_players(id, d)).await,
             OP_EvolveItem => Box::pin(self.handle_evolve_item(id, d)).await,
+            OP_PVPLeaderBoardRequest => self.handle_pvp_leaderboard_request(id, d),
+            OP_PVPLeaderBoardDetailsRequest => {
+                self.handle_pvp_leaderboard_details_request(id, d)
+            }
+            OP_DzChooseZoneReply => Box::pin(self.handle_dz_choose_zone_reply(id, d)).await,
+            OP_Report => Box::pin(self.handle_report(id, d)).await,
+            OP_Bug => Box::pin(self.handle_bug(id, d)).await,
+            OP_PDeletePetition => Box::pin(self.handle_pdelete_petition(id, d)).await,
             OP_AutoFire => self.handle_auto_fire(id, d),
             OP_DisarmTraps => self.handle_disarm_traps(id),
             OP_ManaChange => self.handle_mana_change(id, d),

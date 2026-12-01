@@ -142,6 +142,7 @@ pub mod mend;
 pub mod parcels;
 pub mod pets;
 pub mod ops_items;
+pub mod ops_misc;
 pub mod ops_skills;
 pub mod player_skills;
 pub mod pod;

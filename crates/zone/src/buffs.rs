@@ -312,6 +312,9 @@ impl Server {
         buffs.dirty = true;
         self.queue_buff_packet(id, slot, &buff, false);
         self.recalculate_buffs(id);
+        // Mob::SpellEffect (UF and later): the whole buff list goes to the client, which is what
+        // puts the icon in the buff or song window (OP_Buff only updates a known buff)
+        self.send_buffs_to_own_client(id);
         true
     }
 
@@ -325,6 +328,14 @@ impl Server {
         buffs.dirty = true;
         self.queue_buff_packet(id, slot, &buff, true);
         self.recalculate_buffs(id);
+        // Mob::BuffFadeBySlot ends with MakeBuffsPacket(false) for the client itself
+        self.send_buffs_to_own_client(id);
+    }
+
+    fn send_buffs_to_own_client(&mut self, id: u16) {
+        if self.entity.clients.contains_key(&id) {
+            self.send_buffs_packet(id);
+        }
     }
 
     fn queue_buff_packet(&mut self, id: u16, slot: usize, buff: &Buff, fade: bool) {

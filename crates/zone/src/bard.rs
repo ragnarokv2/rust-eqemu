@@ -289,6 +289,53 @@ mod tests {
         assert!(s.entity.clients[&id].casting.song.is_none());
     }
 
+    /// A buff song (Warsong: short_buff_box 1, 3 ticks) lands in the song window: a buff slot
+    /// from 42 up, announced to the client with that slot, and refreshed by the next pulse.
+    #[tokio::test]
+    async fn a_buff_song_lands_in_the_song_window() {
+        let (mut s, id) = bard_fixture();
+        let mut warsong = song(734, 41);
+        warsong.formula.effect_id = [254; 12];
+        warsong.formula.effect_id[0] = se::CHA;
+        warsong.formula.formula[0] = 100;
+        warsong.formula.base_value[0] = 5;
+        warsong.formula.target_type = 6;
+        warsong.formula.buff_duration_formula = 5;
+        warsong.formula.buff_duration = 3;
+        warsong.formula.valid = true;
+        warsong.formula.detrimental = false;
+        warsong.short_buff = true;
+        warsong.range = 100.0;
+        let warsong = Arc::new(warsong);
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.start_song(id, &warsong, 0, id);
+        crate::timer::set_for_test(16_001);
+        s.process_bard_songs().await;
+        let m = s.entity.mob_ref(id).unwrap();
+        let slot = m
+            .buffs
+            .slots
+            .iter()
+            .position(|b| b.as_ref().is_some_and(|b| b.row.spell_id == 734));
+        assert!(
+            slot.is_some_and(|i| i >= 42),
+            "the song is in a song slot: {slot:?}"
+        );
+        let sent: Vec<_> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_Buff)
+            .collect();
+        assert!(!sent.is_empty(), "the client is told about the song buff");
+        assert!(
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_BuffCreate),
+            "the whole buff list goes out, it puts the icon in the song window"
+        );
+    }
+
     #[tokio::test]
     async fn a_song_ends_abruptly_when_its_target_is_gone() {
         let (mut s, id) = bard_fixture();

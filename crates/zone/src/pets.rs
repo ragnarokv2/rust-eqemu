@@ -1988,57 +1988,6 @@ fn chat_shout() -> u32 {
     crate::worldserver::chat::SHOUT
 }
 
-/// ZoneDatabase::LoadPetInfo for the current pet.
-pub(crate) async fn load_pet_info_of(db: &crate::db::Db, cid: u32) -> Option<SavedPet> {
-    let mut conn = db.conn().await.ok()?;
-    let filter = format!("`char_id` = {cid} AND `pet` = 0");
-    let info = db
-        .repo::<CharacterPetInfo>()
-        .get_where(&mut conn, &filter)
-        .await
-        .ok()?
-        .into_iter()
-        .next()?;
-    let mut p = SavedPet {
-        name: info.petname,
-        power: info.petpower as i16,
-        spell_id: info.spell_id as u16,
-        hp: i64::from(info.hp),
-        mana: i64::from(info.mana),
-        size: info.size,
-        taunting: info.taunting != 0,
-        ..Default::default()
-    };
-    for b in db
-        .repo::<CharacterPetBuffs>()
-        .get_where(&mut conn, &filter)
-        .await
-        .ok()?
-    {
-        if (0..30).contains(&b.slot) {
-            p.buffs.push((
-                b.slot as u16,
-                b.spell_id as u16,
-                b.caster_level as u8,
-                b.ticsremaining,
-                b.counters,
-                b.instrument_mod,
-            ));
-        }
-    }
-    for i in db
-        .repo::<CharacterPetInventory>()
-        .get_where(&mut conn, &filter)
-        .await
-        .ok()?
-    {
-        if (0..EQUIPMENT_COUNT as i32).contains(&i.slot) {
-            p.items.push((i.slot as u8, i.item_id as u32));
-        }
-    }
-    Some(p)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

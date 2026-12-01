@@ -9,7 +9,10 @@ root = pathlib.Path(sys.argv[1]) / "common"
 read = lambda f: (root / f).read_text(encoding="latin-1")
 
 races_h = read("races.h")
-race = {n: int(v) for n, v in re.findall(r"constexpr uint16 (\w+)\s*=\s*(\d+);", races_h)}
+# only `namespace Race { ... }` (RaceBitmask repeats the names with other values)
+races_ns = races_h[races_h.index("namespace Race {"):]
+races_ns = races_ns[: races_ns.index("\n}")]
+race = {n: int(v) for n, v in re.findall(r"constexpr uint16 (\w+)\s*=\s*(\d+);", races_ns)}
 src = read("races.cpp")
 body = src[src.index("const char* GetRaceIDName(uint16 race_id)"):]
 body = body[: body.index("default:")]

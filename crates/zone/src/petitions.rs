@@ -363,7 +363,11 @@ impl Server {
             return;
         }
         let Some(c) = self.cl(id) else { return };
-        let (gm, account) = (c.get_gm(), text(&c.account_name));
+        // the same GM test as every other petition action: the flag and the account status
+        let (gm, account) = (
+            c.get_gm() && c.admin >= STATUS_QUEST_TROUPE,
+            text(&c.account_name),
+        );
         let petid = u32_at(d, 0);
         if !gm {
             let owner = !resolve
@@ -541,5 +545,28 @@ mod tests {
         let up = sent(&mut s, a, OP_PetitionUpdate);
         assert_eq!(u32_at(&up[0], 8), u32::MAX);
         assert!(field(&up[0], 24, 32).is_empty());
+    }
+
+    /// delete and resolve use the same GM test as the other petition actions: a GM flag on an account
+    /// under GM status (`#set gm on` on a player) resolves nothing, a real GM still does
+    #[tokio::test]
+    async fn resolve_and_delete_need_gm_status_as_well_as_the_flag() {
+        let (mut s, a, _b) = setup();
+        let c = s.cl(a).unwrap();
+        c.pp.gm = 1;
+        c.admin = 70;
+        let mut d = vec![0u8; PETITION_UPDATE_SIZE];
+        d[0..4].copy_from_slice(&7u32.to_le_bytes());
+        for resolve in [true, false] {
+            s.handle_petition_delete(a, &d, resolve).await;
+            assert!(
+                sent(&mut s, a, OP_PetitionUpdate).is_empty(),
+                "resolve={resolve}"
+            );
+            assert!(refused(&mut s, a));
+        }
+        s.cl(a).unwrap().admin = 80;
+        s.handle_petition_delete(a, &d, true).await;
+        assert!(!sent(&mut s, a, OP_PetitionUpdate).is_empty());
     }
 }

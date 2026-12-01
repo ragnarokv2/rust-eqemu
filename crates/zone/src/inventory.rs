@@ -39,6 +39,7 @@ pub mod packet_type {
     pub const LOOT: i32 = 0x66;
     pub const TRADE: i32 = 0x67;
     pub const LIMBO: i32 = 0x6A;
+    pub const TRIBUTE_ITEM: i32 = 0x6C;
 }
 
 /// USE_NPC_RANGE2 (200 squared)

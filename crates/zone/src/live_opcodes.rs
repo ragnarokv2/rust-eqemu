@@ -33,13 +33,15 @@ const RACE_BOAT: u16 = 72;
 const RACE_ROWBOAT: u16 = 502;
 /// EQ::textures::weaponPrimary
 const WEAPON_PRIMARY: u8 = 7;
-const MAX_TRIBUTE_TIERS: usize = 10;
+pub(crate) const MAX_TRIBUTE_TIERS: usize = 10;
 
 /// One `tributes` row with its `tribute_levels` (ZoneDatabase::LoadTributes).
+#[derive(Clone)]
 pub(crate) struct TributeData {
     pub id: u32,
     pub unknown: u32,
     pub name: String,
+    pub description: String,
     pub is_guild: bool,
     /// (level, cost, item id)
     pub tiers: Vec<(u32, u32, u32)>,
@@ -319,7 +321,7 @@ impl Server {
     }
 
     /// ZoneDatabase::LoadTributes (read once, when the first client asks)
-    async fn tribute_list(&mut self) -> &[TributeData] {
+    pub(crate) async fn tribute_list(&mut self) -> &[TributeData] {
         if self.tributes.is_none() {
             let db = self.db.clone();
             let (rows, levels): (Vec<Tributes>, Vec<TributeLevels>) = ok(
@@ -344,6 +346,7 @@ impl Server {
                     id: r.id,
                     unknown: r.unknown,
                     name: r.name,
+                    description: r.descr,
                     is_guild: r.isguild != 0,
                     tiers: vec![],
                 })
@@ -618,6 +621,7 @@ mod tests {
                 id: 7,
                 unknown: 2,
                 name: "Might".into(),
+                description: String::new(),
                 is_guild: false,
                 tiers: vec![(1, 100, 55)],
             },
@@ -625,6 +629,7 @@ mod tests {
                 id: 8,
                 unknown: 1,
                 name: "Hall".into(),
+                description: String::new(),
                 is_guild: true,
                 tiers: vec![(1, 5, 6)],
             },

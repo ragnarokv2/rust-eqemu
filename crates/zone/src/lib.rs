@@ -110,6 +110,7 @@ pub mod quest_prox;
 pub mod random;
 pub mod spell_crit;
 pub mod trade;
+pub mod tribute;
 pub mod writer;
 #[rustfmt::skip]
 pub mod rule_defaults;

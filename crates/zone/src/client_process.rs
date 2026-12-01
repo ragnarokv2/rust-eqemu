@@ -50,9 +50,7 @@ impl Server {
             c.pp.RestTimer = c.vitals.rest_timer.remaining() / 1000;
         }
         c.pp.lastlogin = now as u32;
-        // tribute_timer is never started here: Disabled -> 0xFFFFFFFF, tribute_active 0
-        c.pp.tribute_time_remaining = 0xFFFF_FFFF;
-        c.pp.tribute_active = 0;
+        c.tribute_save_state();
         if c.pp.hunger_level < 0 {
             c.pp.hunger_level = 0;
         }
@@ -86,6 +84,7 @@ impl Server {
                     if loaded.2 {
                         db.save_character_binds(cid, &pp).await;
                     }
+                    db.save_character_tribute(cid, &pp).await;
                     if loaded.0 {
                         db.save_character_data(cid, aid, &pp, &epp, exp_enabled, &mail, ib)
                             .await;
@@ -377,6 +376,7 @@ impl Server {
             {
                 Box::pin(self.drag_corpses(id)).await;
             }
+            Box::pin(self.tribute_timer_tick(id)).await;
             // fishing_timer: the line comes in
             if self
                 .entity

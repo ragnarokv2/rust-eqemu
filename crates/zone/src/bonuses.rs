@@ -98,13 +98,15 @@ fn add_item(
     inst: &ItemInstance,
     is_augment: bool,
     recommended_override: i32,
+    is_tribute: bool,
 ) {
     let item = &inst.item;
     if !item.is_class_common() || (item.AugType == 0 && is_augment) {
         return;
     }
     // IsClient && !IsEquipable(base race, class): food and drink still count
-    if !item.is_equipable(cx.race, u16::from(cx.class))
+    if !is_tribute
+        && !item.is_equipable(cx.race, u16::from(cx.class))
         && item.ItemType != 14 /* food */
         && item.ItemType != 15
     /* drink */
@@ -260,7 +262,7 @@ fn add_item(
     if !is_augment {
         for i in 0..6 {
             if let Some(aug) = inst.augment(i) {
-                add_item(cx, b, aug, true, recommended);
+                add_item(cx, b, aug, true, recommended, false);
             }
         }
     }
@@ -283,7 +285,17 @@ impl ItemBonuses {
                 continue; // is_ammo_item: no bonuses
             }
             if let Some(inst) = c.items.inv.get(slot) {
-                add_item(&cx, &mut b, inst, false, 0);
+                add_item(&cx, &mut b, inst, false, 0, false);
+            }
+        }
+        // the active tribute's items (Client tribute_active: AddItemBonuses(is_tribute))
+        if c.pp.tribute_active != 0 {
+            for slot in crate::inventory_profile::invslot::TRIBUTE_BEGIN
+                ..=crate::inventory_profile::invslot::TRIBUTE_END
+            {
+                if let Some(inst) = c.items.inv.get(slot) {
+                    add_item(&cx, &mut b, inst, false, 0, true);
+                }
             }
         }
         b.calc_heroic(c.class_, rules);
@@ -314,7 +326,7 @@ impl ItemBonuses {
                 15 if !drink => drink = true,
                 _ => continue,
             }
-            add_item(cx, self, inst, false, 0);
+            add_item(cx, self, inst, false, 0, false);
         }
     }
 

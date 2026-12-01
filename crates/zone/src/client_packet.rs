@@ -316,6 +316,13 @@ impl Server {
             OP_QueryUCSServerStatus => self.handle_query_ucs_server_status(id),
             OP_ItemVerifyRequest => Box::pin(self.handle_item_verify_request(id, d)).await,
             OP_ConfirmDelete => self.handle_confirm_delete(id, d),
+            OP_OpenTributeMaster => self.handle_open_tribute_master(id, d).await,
+            OP_TributeItem => self.handle_tribute_item(id, d).await,
+            OP_TributeMoney => self.handle_tribute_money(id, d),
+            OP_SelectTribute => self.handle_select_tribute(id, d).await,
+            OP_TributeToggle => self.handle_tribute_toggle(id, d).await,
+            OP_TributeUpdate => self.handle_tribute_update(id, d).await,
+            OP_TributeNPC => {}
             OP_GMTraining => Box::pin(self.handle_gm_training(id, d)).await,
             OP_GMTrainSkill => Box::pin(self.handle_gm_train_skill(id, d)).await,
             OP_GMEndTraining => Box::pin(self.handle_gm_end_training(id, d)).await,
@@ -740,7 +747,8 @@ impl Server {
         let weather = self.zone.as_ref().map_or(0, |z| z.zone_weather);
         let Some(c) = self.cl(id) else { return };
         c.queue(OP_TimeOfDay, pod::to_vec(&tod));
-        // DoTributeUpdate: tribute is not ported
+        Box::pin(self.tribute_zone_in(id)).await;
+        let Some(c) = self.cl(id) else { return };
         // SetGMInventory(pp.gm) for CalcBonuses (stats are not ported), then the inventory
         // packets; none when GetInventory found no rows ("Don't load if a length error occurs")
         let gm = c.get_gm();

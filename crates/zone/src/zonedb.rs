@@ -771,6 +771,33 @@ impl Db {
         ok(r, "SaveCharacterBinds");
     }
 
+    /// ZoneDatabase::SaveCharacterTribute: the chosen tributes replace the rows
+    pub async fn save_character_tribute(&self, cid: u32, pp: &PlayerProfile_Struct) {
+        let v: Vec<CharacterTribute> = pp
+            .tributes
+            .iter()
+            .filter(|t| t.tribute != u32::MAX)
+            .map(|t| CharacterTribute {
+                character_id: cid,
+                tier: t.tier as u8,
+                tribute: t.tribute,
+                ..Default::default()
+            })
+            .collect();
+        let r: R<u64> = async {
+            let mut c = self.conn().await?;
+            let repo = self.rp::<CharacterTribute>();
+            repo.delete_where(&mut c, &format!("character_id = {cid}"))
+                .await?;
+            if v.is_empty() {
+                return Ok(0);
+            }
+            repo.insert_many(&mut c, &v).await
+        }
+        .await;
+        ok(r, "SaveCharacterTribute");
+    }
+
     /// CompleteConnect's first-login / last_login update of character_data.
     pub async fn update_login_times(&self, cid: u32) -> (u32, u32, bool) {
         let r: R<(u32, u32, bool)> = async {

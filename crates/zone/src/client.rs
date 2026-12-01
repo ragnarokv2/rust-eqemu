@@ -90,6 +90,10 @@ pub struct Client {
     pub guild_id: u32,
     /// fishing_timer: the line comes in when it fires (fishing.rs)
     pub fishing_timer: Timer,
+    /// tribute_timer: the active tribute is paid for again when it fires (tribute.rs)
+    pub tribute_timer: Timer,
+    /// the tribute master the client last dealt with
+    pub tribute_master_id: u32,
     /// the entity id of the horse the client rides (0 = none)
     pub horse_id: u16,
     /// ClientFilters (SetServerFilter): eqFilterMode per eqFilterType
@@ -259,6 +263,8 @@ impl Client {
             flymode: 0,
             guild_id: GUILD_NONE,
             fishing_timer: Timer::disabled(),
+            tribute_timer: Timer::disabled(),
+            tribute_master_id: 0xFFFF_FFFF,
             horse_id: 0,
             filters: [1; crate::live_opcodes::FILTER_COUNT],
             tgb: false,

@@ -61,6 +61,9 @@ pub struct LoopStats {
     pub phases: std::collections::BTreeMap<&'static str, Series>,
     /// wall time of `handle_packet` per client opcode (emu opcode number), microseconds
     pub handlers: std::collections::BTreeMap<u16, Series>,
+    /// the same handlers' thread CPU time: wall - cpu is time spent waiting (database, locks, the
+    /// operating system running something else)
+    pub handlers_cpu: std::collections::BTreeMap<u16, Series>,
 }
 
 /// One row of the report: name, unit, (samples, p50, p95, max).
@@ -103,6 +106,15 @@ impl LoopStats {
                 "us",
                 s.summary(),
             ));
+            if let Some(c) = self.handlers_cpu.get(op) {
+                rows.push((
+                    Box::leak(
+                        format!("handler cpu: {}", eq_rof2::EmuOp(*op).name()).into_boxed_str(),
+                    ),
+                    "us",
+                    c.summary(),
+                ));
+            }
         }
         rows
     }

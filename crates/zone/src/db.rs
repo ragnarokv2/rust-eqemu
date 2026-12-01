@@ -49,14 +49,13 @@ const POOL_MAX: usize = 96;
 
 impl Db {
     pub fn connect(c: &DbCfg) -> Db {
-        let opts =
-            eq_db_repos::conn::opts(&c.host, c.port, &c.user, &c.pass, &c.name)
-                .wait_timeout(None)
-                // a pool that keeps more connections open: a burst (a crowd zoning in, the write
-                // queue's shards) otherwise opens new ones, which took up to 300 ms in the soak
-                .pool_opts(mysql_async::PoolOpts::default().with_constraints(
-                    mysql_async::PoolConstraints::new(POOL_MIN, POOL_MAX).unwrap_or_default(),
-                ));
+        let opts = eq_db_repos::conn::opts(&c.host, c.port, &c.user, &c.pass, &c.name)
+            .wait_timeout(None)
+            // a pool that keeps more connections open: a burst (a crowd zoning in, the write
+            // queue's shards) otherwise opens new ones, which took up to 300 ms in the soak
+            .pool_opts(mysql_async::PoolOpts::default().with_constraints(
+                mysql_async::PoolConstraints::new(POOL_MIN, POOL_MAX).unwrap_or_default(),
+            ));
         Db {
             pool: Some(Pool::new(opts.clone())),
             prefix: String::new(),

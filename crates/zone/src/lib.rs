@@ -54,6 +54,7 @@ mod gmcmd_edit;
 mod gmcmd_find;
 mod gmcmd_find_data;
 mod gmcmd_more;
+mod gmcmd_npcedit;
 mod gmcmd_npcspawn;
 mod gmcmd_set2;
 mod gmcmd_table;
@@ -106,6 +107,7 @@ pub mod npc_hooks;
 pub mod npc_spells;
 pub mod npc_stats;
 pub mod npc_types;
+mod npcedit_table;
 #[cfg(test)]
 mod oracle_tests;
 pub mod petitions;

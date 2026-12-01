@@ -59,6 +59,7 @@ impl Server {
             "command_wpadd" => self.cmd_wpadd(id, sep).await,
             "command_grid" => self.cmd_grid(id, sep).await,
             "command_npcspawn" => self.cmd_npcspawn(id, sep).await,
+            "command_npcedit" => self.cmd_npcedit(id, sep).await,
             _ => return false,
         }
         true

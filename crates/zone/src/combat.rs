@@ -80,6 +80,9 @@ pub struct Combat {
     pub(crate) lay_hands: TimerState,
     pub(crate) harm_touch: TimerState,
     pub(crate) knightattack: Timer,
+    /// the proc limit timers (`spell_proclimit_timer`): (origin, kind) -> timer; origin is the buff spell, or
+    /// minus the AA rank id
+    pub(crate) proc_limits: HashMap<(i32, u8), Timer>,
     /// `bindwound_timer` (10 s while a bind runs) and `bindwound_target` (the target's entity id; 0 = it is gone)
     pub(crate) bindwound: Option<Timer>,
     pub(crate) bindwound_target: Option<u16>,
@@ -158,6 +161,7 @@ impl Default for Combat {
             lay_hands: TimerState::default(),
             harm_touch: TimerState::default(),
             knightattack: Timer::new(1000),
+            proc_limits: HashMap::new(),
             bindwound: None,
             bindwound_target: None,
             forget: None,
@@ -286,7 +290,7 @@ pub(crate) fn can_dual_wield(c: &Client, data: &CombatData) -> bool {
             || matches!(c.class_, class::MONK | class::BEASTLORD | 26 | 34))
 }
 
-fn weapon_skill(itemtype: u8) -> usize {
+pub(crate) fn weapon_skill(itemtype: u8) -> usize {
     match itemtype {
         0 => skill::ONE_HAND_SLASHING,
         1 => skill::TWO_HAND_SLASHING,

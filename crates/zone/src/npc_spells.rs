@@ -205,6 +205,35 @@ impl Server {
         }
         // std::sort by priority, highest first (unstable in C++; stable here)
         spells.sort_by_key(|s| std::cmp::Reverse(s.priority));
+        // attack_proc / range_proc / defensive_proc: the list's own, the parent's when it has none
+        {
+            let valid = |s: i16| s > 1;
+            let pick = |child: i16, chance: i32, p: Option<(i16, i32)>| {
+                if valid(child) {
+                    Some((child as u16, chance))
+                } else {
+                    p.filter(|(s, _)| valid(*s)).map(|(s, c)| (s as u16, c))
+                }
+            };
+            let (h, ph) = (&list.header, parent.as_ref().map(|p| &p.header));
+            n.innate_procs = crate::procs::InnateProcs {
+                melee: pick(
+                    h.attack_proc,
+                    i32::from(h.proc_chance),
+                    ph.map(|p| (p.attack_proc, i32::from(p.proc_chance))),
+                ),
+                ranged: pick(
+                    h.range_proc,
+                    i32::from(h.rproc_chance) + 100,
+                    ph.map(|p| (p.range_proc, i32::from(p.rproc_chance) + 100)),
+                ),
+                defensive: pick(
+                    h.defensive_proc,
+                    i32::from(h.dproc_chance) + 100,
+                    ph.map(|p| (p.defensive_proc, i32::from(p.dproc_chance) + 100)),
+                ),
+            };
+        }
         let h = &list.header;
         let own = h.fail_recast != 0
             || h.engaged_no_sp_recast_min != 0

@@ -37,12 +37,75 @@ pub(crate) const SLOT_PRIMARY: i32 = 13;
 pub(crate) const SLOT_SECONDARY: i32 = 14;
 pub(crate) const SLOT_RANGE: i32 = 11;
 
-/// A spell proc off a buff: the spell it casts, its chance in percent and the buff's spell.
+/// What kind of proc: they have their own limit timers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ProcKind {
+    Melee = 0,
+    Ranged = 1,
+    Defensive = 2,
+}
+
+/// SE_Proc_Timer_Modifier and SE_LimitToSkill
+const PROC_TIMER_MODIFIER: i32 = 512;
+const LIMIT_TO_SKILL: i32 = 428;
+const HIGHEST_SKILL: i32 = 77;
+const SKILL_HAND_TO_HAND: i32 = 28;
+/// `NumHit::DefensiveSpellProcs` and `NumHit::OffensiveSpellProcs`
+const NUMHIT_DEFENSIVE_PROCS: i32 = 10;
+const NUMHIT_OFFENSIVE_PROCS: i32 = 11;
+
+/// A spell proc off a buff or an AA: the spell it casts, its chance in percent, where it comes from (the
+/// buff's spell, minus the AA rank id), its lock out time in ms and the skills it is limited to.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SpellProc {
     pub spell: u16,
     pub chance: i32,
     pub base_spell: u16,
+    pub origin: i32,
+    pub reuse: u32,
+    /// None: no skill limit (`PassLimitToSkill`)
+    pub skills: Option<Vec<i32>>,
+}
+
+/// An NPC spell list's procs: (spell, chance in percent); the ranged and defensive chances already hold
+/// their 100.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InnateProcs {
+    pub melee: Option<(u16, i32)>,
+    pub ranged: Option<(u16, i32)>,
+    pub defensive: Option<(u16, i32)>,
+}
+
+/// The effects of one spell or AA rank, as (effect id, base value, limit value).
+type Eff = (i32, i32, i32);
+
+/// `GetSpellProcLimitTimer`: the limit value of the first SE_Proc_Timer_Modifier after a proc effect of `kind`.
+fn limit_timer(effs: &[Eff], proc_effects: &[i32]) -> u32 {
+    let mut seen = false;
+    for &(id, _, limit) in effs {
+        if proc_effects.contains(&id) {
+            seen = true;
+        }
+        if seen && id == PROC_TIMER_MODIFIER {
+            return limit.max(0) as u32;
+        }
+    }
+    0
+}
+
+/// `PassLimitToSkill`'s data: the skills the effects limit the proc to (None when there is no limit).
+fn skill_limits(effs: &[Eff], proc_effect: i32) -> Option<Vec<i32>> {
+    let mut seen = false;
+    let mut out: Option<Vec<i32>> = None;
+    for &(id, base, _) in effs {
+        if id == proc_effect {
+            seen = true;
+        }
+        if seen && id == LIMIT_TO_SKILL && base <= HIGHEST_SKILL {
+            out.get_or_insert_with(Vec::new).push(base);
+        }
+    }
+    out
 }
 
 impl Server {
@@ -73,17 +136,154 @@ impl Server {
             let Some(sd) = self.spells.get(b.row.spell_id) else {
                 continue;
             };
+            let effs: Vec<Eff> = (0..12)
+                .map(|i| {
+                    (
+                        sd.formula.effect_id[i],
+                        sd.formula.base_value[i],
+                        sd.limit_value[i],
+                    )
+                })
+                .collect();
             for (i, &e) in sd.formula.effect_id.iter().enumerate() {
                 if effects.contains(&e) {
                     out.push(SpellProc {
                         spell: self.proc_id(sd, i),
                         chance: 100 + sd.limit_value[i],
                         base_spell: b.row.spell_id,
+                        origin: i32::from(b.row.spell_id),
+                        reuse: limit_timer(&effs, effects),
+                        // only SE_AddMeleeProc and SE_RangedProc carry a skill limit
+                        skills: match e {
+                            ADD_MELEE_PROC | RANGED_PROC => skill_limits(&effs, e),
+                            _ => None,
+                        },
                     });
                 }
             }
         }
         out
+    }
+
+    /// `aabonuses.SpellProc / RangedProc / DefensiveProc`: the procs of the AA ranks of a client. The
+    /// melee and ranged lock out time is the proc's rate modifier (the C++ reads the wrong slot), a
+    /// defensive one the SE_Proc_Timer_Modifier after it.
+    pub(crate) fn aa_procs(&self, id: u16, effects: &[i32]) -> Vec<SpellProc> {
+        let (Some(c), Some(z)) = (self.entity.clients.get(&id), self.zone.as_ref()) else {
+            return vec![];
+        };
+        let defensive = effects == [DEFENSIVE_PROC];
+        let mut out = vec![];
+        for (&aa, &(points, _)) in &c.aa.ranks {
+            let Some((_, rank)) = z.aa.ability_and_rank(aa, points as i32) else {
+                continue;
+            };
+            let effs: Vec<Eff> = rank
+                .effects
+                .iter()
+                .map(|e| (e.effect_id, e.base_value, e.limit_value))
+                .collect();
+            for &(e, base, limit) in &effs {
+                if effects.contains(&e) {
+                    out.push(SpellProc {
+                        spell: base as u16,
+                        chance: 100 + limit,
+                        base_spell: 0,
+                        origin: -rank.id,
+                        reuse: if defensive {
+                            limit_timer(&effs, effects)
+                        } else {
+                            limit.max(0) as u32
+                        },
+                        skills: skill_limits(&effs, e),
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    fn combat_of(&mut self, id: u16) -> Option<&mut crate::combat::Combat> {
+        if self.entity.clients.contains_key(&id) {
+            return self.entity.clients.get_mut(&id).map(|c| &mut c.combat);
+        }
+        self.entity.npcs.get_mut(&id).map(|n| &mut n.combat)
+    }
+
+    /// Is a limit timer of this proc still running? (`IsProcLimitTimerActive`)
+    fn proc_limited(&mut self, id: u16, p: &SpellProc, kind: ProcKind) -> bool {
+        if p.reuse == 0 {
+            return false;
+        }
+        let Some(combat) = self.combat_of(id) else {
+            return false;
+        };
+        let key = (p.origin, kind as u8);
+        match combat.proc_limits.get_mut(&key) {
+            Some(t) => {
+                if t.check() {
+                    combat.proc_limits.remove(&key);
+                    false
+                } else {
+                    true
+                }
+            }
+            None => false,
+        }
+    }
+
+    /// A proc went off: its limit timer starts and its hit counter ticks (`SetProcLimitTimer`,
+    /// `CheckNumHitsRemaining(OffensiveSpellProcs / DefensiveSpellProcs)`).
+    fn proc_fired(&mut self, id: u16, p: &SpellProc, kind: ProcKind) {
+        if p.reuse > 0
+            && let Some(combat) = self.combat_of(id)
+        {
+            combat
+                .proc_limits
+                .insert((p.origin, kind as u8), crate::timer::Timer::new(p.reuse));
+        }
+        if p.base_spell != 0 {
+            self.check_numhits_of(
+                id,
+                p.base_spell,
+                if kind == ProcKind::Defensive {
+                    NUMHIT_DEFENSIVE_PROCS
+                } else {
+                    NUMHIT_OFFENSIVE_PROCS
+                },
+            );
+        }
+    }
+
+    /// `CheckNumHitsRemaining(type, 0, spell_id)`: the buff of `spell_id` counts one hit when its type is
+    /// `kind`, and fades at none left.
+    fn check_numhits_of(&mut self, id: u16, spell: u16, kind: i32) {
+        if self
+            .spells
+            .get(spell)
+            .is_none_or(|s| s.numhits_type != kind)
+        {
+            return;
+        }
+        let Some(b) = self.buffs_mut(id) else { return };
+        let mut fade = None;
+        for (slot, b) in b.slots.iter_mut().enumerate() {
+            let Some(b) = b else { continue };
+            if b.row.spell_id == spell && b.row.numhits > 0 {
+                b.row.numhits -= 1;
+                if b.row.numhits == 0 {
+                    fade = Some(slot);
+                }
+            }
+        }
+        if let Some(slot) = fade {
+            self.fade_spell_buff(id, slot);
+        }
+    }
+
+    /// `PassLimitToSkill`: no limit, or the weapon skill is one of them.
+    fn passes_skill_limit(p: &SpellProc, skill: i32) -> bool {
+        p.skills.as_ref().is_none_or(|l| l.contains(&skill))
     }
 
     /// `GetWeaponSpeedbyHand` in ms: the attack timer of the hand, at least `Combat:MinHastedDelay`.
@@ -163,7 +363,23 @@ impl Server {
         defender: u16,
         hand: i32,
     ) {
-        let procs = self.buff_procs(defender, &[DEFENSIVE_PROC]);
+        let mut procs = self.buff_procs(defender, &[DEFENSIVE_PROC]);
+        if let Some((spell, pct)) = self
+            .entity
+            .npcs
+            .get(&defender)
+            .and_then(|n| n.innate_procs.defensive)
+        {
+            procs.push(SpellProc {
+                spell,
+                chance: pct,
+                base_spell: 0,
+                origin: 0,
+                reuse: 0,
+                skills: None,
+            });
+        }
+        procs.extend(self.aa_procs(defender, &[DEFENSIVE_PROC]));
         if procs.is_empty() {
             return;
         }
@@ -206,9 +422,13 @@ impl Server {
             return;
         }
         for p in procs {
+            if self.proc_limited(defender, &p, ProcKind::Defensive) {
+                continue;
+            }
             let c = chance * (p.chance as f32 / 100.0);
-            if self.proc_roll(c) {
+            if self.proc_roll(c) && p.spell > 1 {
                 Box::pin(self.exec_weapon_proc(defender, p.spell, attacker)).await;
+                self.proc_fired(defender, &p, ProcKind::Defensive);
             }
         }
     }
@@ -347,13 +567,14 @@ impl Server {
         }
     }
 
-    /// `Mob::TrySpellProc`: the buff procs (melee, or ranged for the ranged slot).
+    /// `Mob::TrySpellProc`: the buff procs (melee, or ranged for the ranged slot), an NPC's innate one and
+    /// the AA procs.
     pub(crate) async fn try_spell_proc(
         &mut self,
         id: u16,
         on: u16,
         hand: i32,
-        _weapon: Option<&Arc<ItemData>>,
+        weapon: Option<&Arc<ItemData>>,
     ) {
         let bonus = 0.0f32;
         let mut chance = self.proc_chances(id, bonus, hand);
@@ -361,23 +582,62 @@ impl Server {
             chance /= 2.0;
         }
         let ranged = hand == SLOT_RANGE;
-        let procs = self.buff_procs(
-            id,
-            if ranged {
-                &[RANGED_PROC]
-            } else {
-                &[ADD_MELEE_PROC, WEAPON_PROC]
-            },
-        );
+        let skill = weapon.map_or(SKILL_HAND_TO_HAND, |w| {
+            crate::combat::weapon_skill(w.ItemType) as i32
+        });
+        let (effects, kind): (&[i32], ProcKind) = if ranged {
+            (&[RANGED_PROC], ProcKind::Ranged)
+        } else {
+            (&[ADD_MELEE_PROC, WEAPON_PROC], ProcKind::Melee)
+        };
         let is_pet = self.entity.npcs.get(&id).is_some_and(|n| n.pet.is_some());
         if is_pet && hand != SLOT_PRIMARY {
             // pets only proc spell procs from the primary hand
             return;
         }
+        let innate = self
+            .entity
+            .npcs
+            .get(&id)
+            .map(|n| n.innate_procs)
+            .unwrap_or_default();
+        let mut procs = self.buff_procs(id, effects);
+        // an NPC's list proc: a plain percent chance, no proc chance scaling
+        if !ranged
+            && let Some((spell, pct)) = innate.melee
+            && self.roll_percent(i64::from(pct))
+        {
+            Box::pin(self.exec_weapon_proc(id, spell, on)).await;
+        }
+        if ranged && let Some((spell, pct)) = innate.ranged {
+            procs.push(SpellProc {
+                spell,
+                chance: pct,
+                base_spell: 0,
+                origin: 0,
+                reuse: 0,
+                skills: None,
+            });
+        }
         for p in procs {
+            if !Self::passes_skill_limit(&p, skill) || self.proc_limited(id, &p, kind) {
+                continue;
+            }
             let c = chance * (p.chance as f32 / 100.0);
             if self.proc_roll(c) {
                 Box::pin(self.exec_weapon_proc(id, p.spell, on)).await;
+                self.proc_fired(id, &p, kind);
+            }
+        }
+        // the AA procs
+        for p in self.aa_procs(id, effects) {
+            if !Self::passes_skill_limit(&p, skill) || self.proc_limited(id, &p, kind) {
+                continue;
+            }
+            let c = chance * (p.chance as f32 / 100.0);
+            if self.proc_roll(c) && p.spell > 1 {
+                Box::pin(self.exec_weapon_proc(id, p.spell, on)).await;
+                self.proc_fired(id, &p, kind);
             }
         }
     }
@@ -602,5 +862,107 @@ mod tests {
             Some(w.item.clone());
         s.npc_hit_procs(npc, client, SLOT_PRIMARY).await;
         assert_eq!(s.entity.clients[&client].combat_hp(), 470);
+    }
+
+    /// Edit a test buff's spell: more effects, a hit count.
+    fn tweak(s: &mut Server, spell: u16, f: impl FnOnce(&mut SpellData)) {
+        let mut d = (**s.spells.get(spell).unwrap()).clone();
+        f(&mut d);
+        s.spells.insert_for_test(d);
+    }
+
+    /// A SE_Proc_Timer_Modifier after the proc effect locks the proc out for its limit value in ms.
+    #[tokio::test]
+    async fn a_proc_limit_timer_locks_the_proc_out() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(800, 25));
+        proc_buff(&mut s, client, 810, ADD_MELEE_PROC, 800, 0);
+        tweak(&mut s, 810, |d| {
+            d.formula.effect_id[1] = PROC_TIMER_MODIFIER;
+            d.limit_value[1] = 6000;
+        });
+        s.try_combat_procs(client, npc, SLOT_PRIMARY, None).await;
+        s.try_combat_procs(client, npc, SLOT_PRIMARY, None).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 975, "once, then locked");
+        crate::timer::set_for_test(10_000 + 6_001);
+        s.try_combat_procs(client, npc, SLOT_PRIMARY, None).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 950, "free again");
+    }
+
+    /// SE_LimitToSkill after the proc effect: only that weapon skill procs; hand to hand is skill 28.
+    #[tokio::test]
+    async fn a_skill_limiter_keeps_other_skills_from_procing() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(800, 25));
+        proc_buff(&mut s, client, 810, ADD_MELEE_PROC, 800, 0);
+        tweak(&mut s, 810, |d| {
+            d.formula.effect_id[1] = LIMIT_TO_SKILL;
+            d.formula.base_value[1] = 3; // piercing
+        });
+        s.try_combat_procs(client, npc, SLOT_PRIMARY, None).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 1000, "hand to hand: no");
+        tweak(&mut s, 810, |d| {
+            d.formula.base_value[1] = SKILL_HAND_TO_HAND
+        });
+        s.try_combat_procs(client, npc, SLOT_PRIMARY, None).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 975);
+    }
+
+    /// A buff with numhits of the offensive proc kind fades after that many procs.
+    #[tokio::test]
+    async fn numhits_count_procs_and_the_buff_fades() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(800, 25));
+        proc_buff(&mut s, client, 810, ADD_MELEE_PROC, 800, 0);
+        tweak(&mut s, 810, |d| {
+            d.numhits = 2;
+            d.numhits_type = NUMHIT_OFFENSIVE_PROCS;
+        });
+        s.entity.clients.get_mut(&client).unwrap().mob.buffs.slots[0]
+            .as_mut()
+            .unwrap()
+            .row
+            .numhits = 2;
+        for _ in 0..3 {
+            s.try_combat_procs(client, npc, SLOT_PRIMARY, None).await;
+        }
+        assert_eq!(s.entity.npcs[&npc].current_hp, 950, "two procs, then gone");
+        assert!(s.entity.clients[&client].mob.buffs.slots[0].is_none());
+    }
+
+    /// The AA procs (SE_AddMeleeProc on an AA rank) fire, with the same limit timer.
+    #[test]
+    fn aa_rank_effects_become_procs() {
+        let effs: Vec<Eff> = vec![(ADD_MELEE_PROC, 800, 20), (PROC_TIMER_MODIFIER, 0, 3000)];
+        assert_eq!(limit_timer(&effs, &[ADD_MELEE_PROC]), 3000);
+        assert_eq!(skill_limits(&effs, ADD_MELEE_PROC), None);
+        let lim: Vec<Eff> = vec![
+            (ADD_MELEE_PROC, 800, 0),
+            (LIMIT_TO_SKILL, 7, 0),
+            (LIMIT_TO_SKILL, 99, 0),
+        ];
+        assert_eq!(skill_limits(&lim, ADD_MELEE_PROC), Some(vec![7]));
+    }
+
+    /// An NPC spell list's own melee, ranged and defensive procs, the parent's when it has none.
+    #[tokio::test]
+    async fn npc_innate_procs_fire() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(800, 25));
+        s.spells.insert_for_test(nuke(801, 40));
+        s.entity.npcs.get_mut(&npc).unwrap().innate_procs = InnateProcs {
+            melee: Some((800, 100)),
+            ranged: None,
+            defensive: Some((801, 200)),
+        };
+        s.npc_hit_procs(npc, client, SLOT_PRIMARY).await;
+        assert_eq!(
+            s.entity.clients[&client].combat_hp(),
+            475,
+            "the attack proc"
+        );
+        // the NPC being hit: its defensive proc strikes the client
+        s.trigger_defensive_procs(client, npc, SLOT_PRIMARY).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 435);
     }
 }

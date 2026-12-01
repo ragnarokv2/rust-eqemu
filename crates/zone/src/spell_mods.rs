@@ -525,6 +525,10 @@ impl Server {
     pub(crate) fn init_buff_runes(&mut self, buff: &mut Buff, spell: &SpellData, target: &Mob) {
         let Some(z) = self.zone.as_mut() else { return };
         let mut rng = FormulaRandom(z.spawns.random.as_mut());
+        // `buffs[slot].hit_number = spells[spell].hit_number`
+        if spell.numhits > 0 {
+            buff.row.numhits = spell.numhits as u32;
+        }
         for (i, &e) in spell.formula.effect_id.iter().enumerate() {
             let max = spell.formula.max_value[i];
             match e {

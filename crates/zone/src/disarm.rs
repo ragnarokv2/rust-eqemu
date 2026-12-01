@@ -78,7 +78,7 @@ impl Server {
         if c.combat.feigned || self.is_feigned(target) {
             return;
         }
-        let own_skill = u32::from(c.pp.skills[SKILL_DISARM]);
+        let own_skill = c.pp.skills[SKILL_DISARM];
         let p_level = i32::from(c.level.max(1));
         if skill != own_skill || !self.attack_allowed(id, target) {
             if let Some(c) = self.entity.clients.get_mut(&id) {

@@ -946,13 +946,12 @@ Kept C++ quirks: `OPCombatAbility` computes the haste modifier as `10000 / (100 
 100-based, so every combat ability reuse time is halved at no haste. An NPC's `DoClassAttacks` default reuse is `TauntReuseTime * 1000` for classes without an attack.
 The ability reuse timers are not persisted (`p_timers` in C++ survive a camp).
 
-Not ported (still deferred): feign death and disarm, rogue evade, harm touch and lay on hands (spell casts: the NPC
-knight timer and the client AA/discipline path belong with the spells slice), the NPC pet taunt, Master Wu (`DoubleSpecialAttack`),
+Not ported (still deferred): the NPC pet taunt, Master Wu (`DoubleSpecialAttack`),
 `SkillReuseTime`, `ConsumeProjectile` (Endless Quiver) and `DoubleRangedAttack` bonuses (the spell/item/AA bonus structs do not carry
 them), `ProjectileDmgOnImpact` and the arrow/item animation, ranged and special attack procs and `TryCastOnSkillUse`, elemental weapon
 damage, frontal backstab and chaotic stab bonuses, `CanFacestab`, armor penetration and crit options of the NPC special ability
 parameters, `AddToHateList` side effects beyond hate and damage (assist calls, XTargets), the EVENT_USE_SKILL/EVENT_SKILL_UP quest
-events and PvP special attacks. Feign death memory, aura and XTarget scrubs stay open in the removal checklist.
+events and PvP special attacks. Feign death, disarm, rogue evade, mend, bind wound, harm touch and lay on hands are in 'Zone combat, third slice'.
 
 Unit tests (`special_attacks.rs`) cover the base damage formulas against the C++ expressions, the size mod and skill-up chance,
 each ability (kick, bash, frenzy, monk specials with their own timer, backstab behind and in front, taunt), archery (range, too close,
@@ -1615,10 +1614,10 @@ Criticals (spell_crit.rs): direct damage (`GetActSpellDamage`: SE 294 / 155 and 
 damage by cast time), DoT ticks (`GetActDoTDamage`: SE 273 / 375, double), heals and HoTs (`GetActSpellHealing`: SE 274 / 319, Cleric innate focus, item
 heal amount, SE 120 heal rate), with "You deliver a critical blast!" / "You perform an exceptional heal!" and the bystanders' lines.
 Not ported: spell / AA focus effects other than the six kinds above (hate, reagent, twincast, `focusFc*` flat and percent focuses), `numhits`, focus limit
-timers, the `damageshieldtypes` table, off-hand DS mitigation, proc limit timers and the skill limiter, AA procs, NPC innate procs, `ProcChanceSPA`,
+timers, the `damageshieldtypes` table, off-hand DS mitigation, `ProcChanceSPA`,
 twinproc, skill damage amounts (`Spells:AllowExtraDmgSkill`), vulnerability, Frenzied Devastation, harm touch criticals, the critical decay effects, the
 crit message filters, item worn spell effects (`itembonuses.SpellDamageShield`, `CriticalSpellChance` from items). NegateAttacks counts its hits on the
-buff row (`numhits`), other numhits buffs are not counted. Entity ids: none of this holds an entity id (procs are read from buffs when tried), so
+buff row (`numhits`); the offensive and defensive proc numhits are counted in the combat slice 3 (the other numhits types are not). Entity ids: none of this holds an entity id (procs are read from buffs when tried), so
 nothing is added to the removal scrub / `assert_scrubbed`.
 
 ### Zone tribute and guild tribute (`crates/zone`: tribute.rs, guild_tribute.rs; world side in `crates/world/src/guilds.rs`) - upstream 1d9cb5c, unit-tested
@@ -1651,6 +1650,19 @@ Tests: unit tests in tribute.rs, guild_tribute.rs and the zone and world shared_
 | `Handle_OP_Dye`, `DyeArmor`, `Handle_OP_FaceChange`, `SetFaceAppearance`, `Handle_OP_Illusion`, `SendWearChange` | Dyeing worn armor costs a Vial of Prismatic Dye per changed tint, saves the color and shows the new wear change to everybody; a face change updates and saves the profile and goes to the others as `OP_SetFace`; an illusion changes a Game Master's race for everybody. |
 
 Not ported: the poison proc is only remembered (`procs.rs` of the spell effects branch has to try it), the wear change duplicate filter, the illusion texture, face and size fields (upstream ignores them too).
+
+### Zone combat, third slice (`crates/zone`: feign.rs, disarm.rs, mend.rs, special_attacks.rs, spells.rs, procs.rs) - upstream 1d9cb5c, unit-tested
+
+| Upstream | Port |
+|---|---|
+| `client_packet.cpp` `Handle_OP_FeignDeath`, `Mob::SetFeigned`, `ClientFeignAggro` / `ClearFeignAggro`, `NPC::CheckSignal` feign memory, `Client::feign_memory_list` | Skill roll with its fail message and timer, the aggro wipe (immunity special 27 keeps the hate, level 35+ NPCs remember at `FeignDeathMemoryChance`-style 60 percent, else the XTarget slot goes), the 2 minute zone forget, standing up on any appearance change, no melee or hate while feigned, hostile spells break it, SE 74. The NPC memory ids are scrubbed in `MobState::detach_entity` and checked in `assert_scrubbed`. |
+| `Handle_OP_Disarm`, `NPC::Disarm`, `Object` from an item | The 8 s shared timer, the checks, the chance by skill and level, the weapon leaving the NPC (loot list and `OP_WearChange`) and landing on the ground unless magic or no-drop, skill-ups. |
+| `Mob::RogueEvade`, `Handle_OP_Hide` | The hide key while an NPC hates the rogue keeps 40-70 percent of the hate. |
+| `Handle_OP_Mend`, `Handle_OP_Bind_Wound`, `Client::BindWound` | Mend: the quarter heal, critical mend, worsening at a low skill, 6 minute timer. Bind wound: the bandage, 10 s timer, both heal formulas (`UseOldBindWound`), range and movement checks, the target scrub (`bindwound_target`). |
+| `Handle_OP_CastSpell` ability slot, `Client::DoClassAttacks`, `NPC::DoClassAttacks` | Lay on Hands and Harm Touch as spell casts with their 4300 s timers (a Paladin's death clears the Lay on Hands one), the Harm Touch level pick, `HarmTouchCritRatio`, Unholy Aura disease resist, the Improved Lay on Hands AA, and the NPC Shadow Knight / Paladin knight attacks. |
+| `Mob::TrySpellProc`, `GetSpellProcLimitTimer`, `PassLimitToSkill`, `NPC::AI_AddNPCSpells` procs, `CheckNumHitsRemaining` | Proc limit timers (SE 512, per origin and kind), the skill limiter (SE 428), AA procs (melee, ranged, defensive), an NPC spell list's attack / ranged / defensive procs (the parent list's when it has none), and the offensive / defensive proc numhits (`numhits` copied to the buff at cast). |
+
+Not ported: twinproc, `ProcChanceSPA`, the NPC ranged attack's innate proc (the ranged list proc fires from a client's or NPC's ranged slot only through `try_spell_proc`), the other `numhits` types, the aura scrub.
 
 ### Zone NPC AI, slice 2 (`crates/zone`: ai.rs, aggro.rs, faction.rs; tests in those files and itest_npc_ai.rs) - upstream 1d9cb5c, unit- and fake-client tested, not live-tested
 
@@ -1948,6 +1960,7 @@ system that keeps entity ids and is not scrubbed here will point at whatever reu
 - [x] pets: a removed pet is scrubbed from hate lists, targets and other pets' target locks (`take_npc` + `clear_combat_target`, id freed once); a removed owner depops its pet (`clear_combat_target` clears `Npc::pet` and sets `p_depop`, as `SetPet(0)`); charm fade and temp pets / `DestroyTempPets` stay unticked (not ported)
 - [x] trade (`FinishTrade` and reset for the other side): `trade_npc_removed` from `clear_combat_target` closes the window, refunds the coin and returns the items at the next `quest_flush`
 - [x] spell-holding ids: buff caster ids (`Buffs::detach_caster`: a DoT of a removed caster keeps ticking without credit), a client's active cast target and bard song target (`CastingState::detach_target`), an NPC's cast target and its "don't heal/dot/root/snare me before" gates (`NpcAi::detach_target`); `assert_scrubbed` checks the NPC cast and the bard song. Charm and root caster ids are not kept anywhere yet (charm is not ported)
+- [x] feign death memory (`Combat::feign_memory`) and the bind wound target: scrubbed in `MobState::detach_entity`, checked in `assert_scrubbed`
 - [ ] auras (`RemoveAuraFromMobs`)
 - [x] NPC AI state (`ai.rs` `AiState`): keeps no entity ids (fear point and flags only), nothing to scrub
 

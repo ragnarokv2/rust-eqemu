@@ -273,12 +273,12 @@ impl Server {
             return;
         }
         let mut percent_base = 50;
-        if skill > 200 {
-            if class == CLASS_MONK || class == CLASS_BEASTLORD {
-                percent_base = 70;
-            } else if level > 50 && matches!(class, CLASS_WARRIOR | CLASS_ROGUE | CLASS_CLERIC) {
-                percent_base = 70;
-            }
+        if skill > 200
+            && (class == CLASS_MONK
+                || class == CLASS_BEASTLORD
+                || (level > 50 && matches!(class, CLASS_WARRIOR | CLASS_ROGUE | CLASS_CLERIC)))
+        {
+            percent_base = 70;
         }
         let max_percent = (percent_base + max_bonus).clamp(0, 100);
         let max_hp = (max * max_percent / 100).min(max);

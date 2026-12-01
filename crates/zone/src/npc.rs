@@ -256,6 +256,8 @@ pub struct Npc {
     pub next_inc_hp_event: i32,
     /// the spell list and casting state (npc_spells.rs)
     pub spell_ai: Option<Box<crate::npc_spells::NpcAi>>,
+    /// the spell list's attack, ranged and defensive procs (`PermaProcs`, `RangedProcs`, `DefensiveProcs`)
+    pub innate_procs: crate::procs::InnateProcs,
     /// the pet state when a client owns this NPC (pets.rs)
     pub pet: Option<crate::pets::PetState>,
     /// the AI state beyond movement and hate (ai.rs)
@@ -411,6 +413,7 @@ impl Npc {
             next_hp_event: -1,
             next_inc_hp_event: -1,
             spell_ai: None,
+            innate_procs: Default::default(),
             pet: None,
             ai: crate::ai::AiState::new(&t.special_abilities),
         };

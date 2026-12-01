@@ -45,7 +45,7 @@ impl Server {
         // reuse time less the bonus skill reuse (not ported), at least a second
         let reuse = (FEIGN_DEATH_REUSE).max(1);
         c.combat.feign.start((reuse - 1) * 1000);
-        let skill = u32::from(c.pp.skills[SKILL_FEIGN_DEATH]);
+        let skill = c.pp.skills[SKILL_FEIGN_DEATH];
         let (primary, secondary) = if skill > 100 {
             (100, (skill - 100) / 2)
         } else {

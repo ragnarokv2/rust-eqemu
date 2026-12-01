@@ -314,6 +314,15 @@ impl Server {
                 c.zonesummon_id = zone_id as u16;
                 c.zonesummon_ignorerestrictions = 1;
             }
+            ZoneMode::Rewind => {
+                c.message(
+                    crate::worldserver::chat::YELLOW,
+                    "Rewinding to previous location.",
+                );
+                c.zone_summon_location = to;
+                c.zonesummon_id = zone_id as u16;
+                c.zonesummon_ignorerestrictions = ignore_restrictions;
+            }
             ZoneMode::ZoneSolicited => {
                 c.zone_summon_location = to;
                 c.zonesummon_id = zone_id as u16;

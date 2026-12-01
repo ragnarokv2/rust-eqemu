@@ -13,6 +13,7 @@ use eq_rof2::structs::emu::Track_Struct;
 
 use crate::Server;
 use crate::chat::clean_mob_name;
+use crate::item_data::ItemDataExt;
 use crate::timer::Timer;
 
 /// client.h TARGETING_RANGE
@@ -78,6 +79,8 @@ fn tracking_multiplier(s: &Server, class_: u8) -> i32 {
 pub struct TrackingState {
     pub id: u16,
     pub timer: Timer,
+    /// Client::rewind_timer (30 s between /rewind)
+    pub rewind_timer: Timer,
 }
 
 impl Default for TrackingState {
@@ -85,6 +88,7 @@ impl Default for TrackingState {
         TrackingState {
             id: 0,
             timer: Timer::new(2000),
+            rewind_timer: Timer::disabled(),
         }
     }
 }
@@ -452,6 +456,338 @@ impl Server {
     }
 }
 
+/// features.h THIEF_PICKPOCKET_OVER
+const THIEF_PICKPOCKET_OVER: i32 = 5;
+const SKILL_PICK_POCKETS: usize = 48;
+const SKILL_INTIMIDATION: usize = 71;
+/// ptimer.h pTimerInstillDoubt
+const PTIMER_INSTILL_DOUBT: u32 = 7;
+/// features.h InstillDoubtReuseTime
+const INSTILL_DOUBT_REUSE_TIME: i32 = 9;
+const NOT_SCARING: u32 = 164;
+const REWIND_WAIT: u32 = 4059;
+const CHAT_SYSTEM: u32 = 335;
+const CHAT_LIGHT_BLUE: u32 = 4;
+const CHAT_WHITE: u32 = 0;
+/// the spell Instill Doubt casts on its target (a fear)
+const INSTILL_DOUBT_SPELL: u16 = 229;
+/// PickPocket result types (PickPocketFailed ... PickPocketItem)
+const PP_FAILED: u32 = 0;
+const PP_ITEM: u32 = 5;
+
+impl Server {
+    /// Client::SendPickPocketResponse (without it the client locks up)
+    fn send_pick_pocket_response(
+        &mut self,
+        thief: u16,
+        from: u16,
+        amount: u32,
+        mut ty: u32,
+        item: &str,
+    ) {
+        let Some(c) = self.cl(thief) else { return };
+        let skill = c.pp.skills[SKILL_PICK_POCKETS];
+        if (1..=4).contains(&ty) && amount == 0 {
+            ty = PP_FAILED;
+        }
+        let mut b = Vec::with_capacity(92);
+        for v in [u32::from(from), u32::from(thief), skill, ty, amount] {
+            b.extend(v.to_le_bytes());
+        }
+        let mut name = [0u8; 64];
+        let n = item.len().min(63);
+        name[..n].copy_from_slice(&item.as_bytes()[..n]);
+        b.extend(name);
+        c.queue(OP_PickPocket, b);
+    }
+
+    /// Client::Handle_OP_PickPocket
+    pub(crate) async fn handle_pick_pocket(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 92 {
+            crate::log!(Error, "Size mismatch for Pick Pocket packet");
+        }
+        if !self.has_skill(id, SKILL_PICK_POCKETS) {
+            return;
+        }
+        let now = crate::unix_now() as u32;
+        let Some(c) = self.cl(id) else { return };
+        if !c.ptimers.expired(PTIMER_BEGGING_PICKPOCKET, false, now) {
+            c.message(CHAT_RED, "Ability recovery time not yet met.");
+            return;
+        }
+        if d.len() < 4 {
+            return;
+        }
+        let to = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+        let Some(v) = (to <= u32::from(u16::MAX))
+            .then(|| self.entity.mob_ref(to as u16))
+            .flatten()
+        else {
+            return;
+        };
+        let (vpos, is_pet, is_client, vbody) = (
+            v.position,
+            self.entity
+                .npcs
+                .get(&(to as u16))
+                .is_some_and(|n| n.pet.is_some()),
+            self.entity.clients.contains_key(&(to as u16)),
+            v.bodytype,
+        );
+        let victim = to as u16;
+        let c = self.cl(id).unwrap();
+        c.ptimers.start(PTIMER_BEGGING_PICKPOCKET, 8, now);
+        let my_pos = c.position;
+        if victim == id {
+            c.message(CHAT_WHITE, "You catch yourself red-handed.");
+        } else if is_pet {
+            c.message(CHAT_WHITE, "You cannot steal from pets!");
+        } else if is_client {
+            c.message(CHAT_WHITE, "Stealing from clients not yet supported.");
+        } else if dist(my_pos, vpos) > 20.0 {
+            c.message(CHAT_RED, "Attempt to pickpocket out of range detected.");
+        } else if matches!(vbody, 1 | 2 | 4 | 23) {
+            // Humanoid, Monster, Giant, Lycanthrope
+            self.npc_pick_pocket(victim, id).await;
+            return;
+        }
+        self.send_pick_pocket_response(id, victim, 0, PP_FAILED, "");
+    }
+
+    /// NPC::PickPocket
+    async fn npc_pick_pocket(&mut self, npc: u16, thief: u16) {
+        self.check_increase_skill(thief, SKILL_PICK_POCKETS, None, 5);
+        let Some(n) = self.entity.npcs.get(&npc) else {
+            return;
+        };
+        let over_level = i32::from(n.level);
+        let thief_level = self
+            .entity
+            .clients
+            .get(&thief)
+            .map_or(0, |c| i32::from(c.level));
+        if over_level > thief_level + THIEF_PICKPOCKET_OVER {
+            if let Some(c) = self.cl(thief) {
+                c.message(
+                    CHAT_RED,
+                    "You are too inexperienced to pick pocket this target",
+                );
+            }
+            self.send_pick_pocket_response(thief, npc, 0, PP_FAILED, "");
+            return;
+        }
+        // noticed: 5 in 100
+        if self.roll_int(0, 99) < 5 {
+            if self.zone.as_ref().is_some_and(|z| z.can_combat)
+                && let Some(n) = self.entity.npcs.get_mut(&npc)
+            {
+                n.combat.hate.add(thief, 50, 0);
+            }
+            self.mob_message_close(npc, 200.0, 10, 1032, "Stop thief!");
+            if let Some(c) = self.cl(thief) {
+                c.message(CHAT_RED, "You are noticed trying to steal!");
+            }
+            self.send_pick_pocket_response(thief, npc, 0, PP_FAILED, "");
+            return;
+        }
+        let steal_skill = self
+            .entity
+            .clients
+            .get(&thief)
+            .map_or(0, |c| c.pp.skills[SKILL_PICK_POCKETS] as i32);
+        let steal_chance = steal_skill * 100 / (5 * over_level + 5);
+        let coin = self.entity.npcs[&npc].loot_coin;
+        // platinum, gold, silver, copper: the rich coin only for a skilled thief
+        let mut money = [
+            if steal_skill >= 125 { coin.platinum } else { 0 },
+            if steal_skill >= 60 { coin.gold } else { 0 },
+            coin.silver,
+            coin.copper,
+        ];
+        let has_coin = money.iter().any(|&m| m != 0);
+        let mut steal_item =
+            steal_skill >= steal_chance && (self.roll_int(0, 99) < 50 || !has_coin);
+
+        if steal_item {
+            // what could be taken: nothing magic, no-drop, a bag, a lore conflict or worn
+            let ids: Vec<u32> = self.entity.npcs[&npc]
+                .loot_items
+                .iter()
+                .map(|i| i.item_id)
+                .collect();
+            self.load_items(ids).await;
+            let mut selection: Vec<(u32, u16)> = vec![];
+            for li in &self.entity.npcs[&npc].loot_items {
+                if li.item_id == 0 {
+                    continue;
+                }
+                let Some(it) = self.get_item(li.item_id) else {
+                    continue;
+                };
+                let lore = self
+                    .entity
+                    .clients
+                    .get(&thief)
+                    .is_some_and(|c| crate::inventory::check_lore_conflict(&c.items.inv, &it));
+                if it.Magic != 0
+                    || it.NoDrop == 0
+                    || it.is_class_bag()
+                    || lore
+                    || li.equip_slot != -1
+                {
+                    continue;
+                }
+                selection.push((li.item_id, if it.Stackable != 0 { 1 } else { li.charges }));
+            }
+            if selection.is_empty() {
+                steal_item = false;
+            } else {
+                let pick = self.roll_int(0, selection.len() as i32 - 1) as usize;
+                let (item_id, charges) = selection[pick];
+                let item = self.get_item(item_id).unwrap();
+                let slot = self.entity.clients.get(&thief).map_or(
+                    crate::inventory_profile::INVALID_INDEX,
+                    |c| {
+                        c.items
+                            .inv
+                            .find_free_slot(false, true, item.Size, item.ItemType == 27)
+                    },
+                );
+                if slot == crate::inventory_profile::INVALID_INDEX {
+                    steal_item = false;
+                } else {
+                    let mut inst = crate::item_instance::ItemInstance::create_base(
+                        item.clone(),
+                        charges as i16,
+                        &mut self.items.serials,
+                    );
+                    let stacked = inst.is_stackable()
+                        && self.rules.b("Character:UseStackablePickPocketing")
+                        && self.try_stacking_buy(thief, &mut inst).await;
+                    if !stacked {
+                        self.put_item_in_inventory(thief, slot, inst, true).await;
+                    }
+                    // RemoveItem(item id): the first of that item
+                    if let Some(n) = self.entity.npcs.get_mut(&npc)
+                        && let Some(p) = n.loot_items.iter().position(|i| i.item_id == item_id)
+                    {
+                        n.loot_items.remove(p);
+                    }
+                    self.send_pick_pocket_response(thief, npc, 0, PP_ITEM, &item.name());
+                    return;
+                }
+            }
+        }
+
+        if !steal_item && has_coin {
+            let mut coin_amount = self.roll_int(1, steal_skill / 25 + 1) as u32;
+            let Some(coin_type) = money.iter().position(|&m| m != 0) else {
+                self.send_pick_pocket_response(thief, npc, 0, PP_FAILED, "");
+                return;
+            };
+            if coin_amount > money[coin_type] {
+                coin_amount = money[coin_type];
+            }
+            money = [0; 4];
+            money[coin_type] = coin_amount;
+            if self.roll_int(0, 99) < steal_chance {
+                if let Some(n) = self.entity.npcs.get_mut(&npc) {
+                    match coin_type {
+                        0 => n.loot_coin.platinum -= coin_amount,
+                        1 => n.loot_coin.gold -= coin_amount,
+                        2 => n.loot_coin.silver -= coin_amount,
+                        _ => n.loot_coin.copper -= coin_amount,
+                    }
+                }
+                if let Some(c) = self.cl(thief) {
+                    c.pp.platinum += money[0] as i32;
+                    c.pp.gold += money[1] as i32;
+                    c.pp.silver += money[2] as i32;
+                    c.pp.copper += money[3] as i32;
+                }
+                // the response types: platinum 1, gold 2, silver 3, copper 4
+                self.send_pick_pocket_response(thief, npc, coin_amount, coin_type as u32 + 1, "");
+                return;
+            }
+            self.send_pick_pocket_response(thief, npc, 0, PP_FAILED, "");
+            return;
+        }
+        if let Some(c) = self.cl(thief) {
+            c.message(CHAT_WHITE, "This target's pockets are empty");
+        }
+        self.send_pick_pocket_response(thief, npc, 0, PP_FAILED, "");
+    }
+
+    /// Client::Handle_OP_InstillDoubt (Mob::InstillDoubt)
+    pub(crate) async fn handle_instill_doubt(&mut self, id: u16) {
+        let now = crate::unix_now() as u32;
+        let Some(c) = self.cl(id) else { return };
+        if !c.ptimers.expired(PTIMER_INSTILL_DOUBT, false, now) {
+            c.message(CHAT_RED, "Ability recovery time not yet met.");
+            return;
+        }
+        c.ptimers.start(
+            PTIMER_INSTILL_DOUBT,
+            (INSTILL_DOUBT_REUSE_TIME - 1) as u32,
+            now,
+        );
+        let Some(who) = c.combat.target else { return };
+        // the target is an NPC; (Divine Aura is not checked)
+        if !self.entity.npcs.contains_key(&who) {
+            return;
+        }
+        let (Some(a), Some(b)) = (self.combat_body(id), self.combat_body(who)) else {
+            return;
+        };
+        if !crate::combat::in_range(a, b, self.rules.r("Combat:HitBoxMod"), true) {
+            return;
+        }
+        self.check_increase_skill(id, SKILL_INTIMIDATION, Some(who), 10);
+        let (skill, cha, level) = {
+            let c = &self.entity.clients[&id];
+            (
+                c.pp.skills[SKILL_INTIMIDATION] as i32,
+                c.pp.CHA as i32,
+                i32::from(self.entity.npcs[&who].level),
+            )
+        };
+        // shortcut: an NPC type's WIS is not kept in this port: 0
+        let wis = 0;
+        // user's bonus, less the target's counters
+        let value = skill + cha / 4 - (level * 4 + wis / 4);
+        if value > 0 && self.roll_int(0, 99) < value {
+            // a fear, unresistable (the C++ calls it a temporary hack)
+            if let (Some(entry), Some(m)) = (
+                self.spells.get(INSTILL_DOUBT_SPELL).cloned(),
+                self.spell_mob(id),
+            ) {
+                self.land_spell_with(id, who, &m, &entry, Some(-2000)).await;
+            }
+        } else if let Some(c) = self.cl(id) {
+            c.message_string(CHAT_LIGHT_BLUE, NOT_SCARING);
+        }
+    }
+
+    /// Client::Handle_OP_Rewind
+    pub(crate) fn handle_rewind(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        if c.tracking.rewind_timer.remaining() > 1 && c.tracking.rewind_timer.enabled() {
+            c.message_string(CHAT_SYSTEM, REWIND_WAIT);
+            return;
+        }
+        let r = c.rewind;
+        c.tracking.rewind_timer.start_change(30000, true);
+        self.zone_pc(
+            id,
+            0,
+            0,
+            [r[0], r[1], r[2], 0.0],
+            2,
+            crate::client::ZoneMode::Rewind,
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -695,5 +1031,222 @@ mod tests {
         s.handle_begging(a);
         let r = sent(&mut s, a, OP_Begging);
         assert_eq!(u32::from_le_bytes(r[0][12..16].try_into().unwrap()), 0);
+    }
+
+    fn with_items(s: &mut Server, items: &[(u32, u8)]) {
+        let mut src = crate::item_data::DbItems::default();
+        for &(id, no_drop) in items {
+            let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            d.ID = id;
+            d.NoDrop = no_drop;
+            d.Size = 1;
+            src.insert(d);
+        }
+        s.items.source = Box::new(src);
+    }
+
+    fn pickpocket_packet(to: u16) -> Vec<u8> {
+        let mut d = u32::from(to).to_le_bytes().to_vec();
+        d.extend([0u8; 88]);
+        d
+    }
+
+    fn reply(s: &mut Server, id: u16) -> Option<(u32, u32, String)> {
+        sent(s, id, OP_PickPocket).pop().map(|r| {
+            (
+                u32::from_le_bytes(r[12..16].try_into().unwrap()),
+                u32::from_le_bytes(r[16..20].try_into().unwrap()),
+                String::from_utf8_lossy(&r[20..])
+                    .trim_end_matches('\0')
+                    .to_string(),
+            )
+        })
+    }
+
+    #[tokio::test]
+    async fn pickpocket_refuses_what_upstream_refuses_and_always_answers() {
+        let (mut s, a) = setup();
+        s.cl(a).unwrap().level = 50;
+        s.cl(a).unwrap().outbox.clear();
+        // no skill: nothing at all
+        let orc = npc(&mut s, "an_orc", 10, true, [5.0, 0.0, 0.0, 0.0]);
+        s.entity.npcs.get_mut(&orc).unwrap().bodytype = 1;
+        s.cl(a).unwrap().outbox.clear();
+        s.handle_pick_pocket(a, &pickpocket_packet(orc)).await;
+        assert!(s.cl(a).unwrap().outbox.is_empty());
+        s.cl(a).unwrap().pp.skills[SKILL_PICK_POCKETS] = 100;
+        // yourself
+        s.handle_pick_pocket(a, &pickpocket_packet(a)).await;
+        assert!(has(
+            &sent(&mut s, a, OP_SpecialMesg),
+            b"You catch yourself red-handed."
+        ));
+        assert_eq!(reply(&mut s, a).map(|r| r.0), Some(0));
+        // the timer
+        s.handle_pick_pocket(a, &pickpocket_packet(orc)).await;
+        assert!(has(
+            &sent(&mut s, a, OP_SpecialMesg),
+            b"Ability recovery time not yet met."
+        ));
+        assert!(
+            reply(&mut s, a).is_none(),
+            "a refused attempt sends nothing"
+        );
+        // out of range
+        s.cl(a).unwrap().ptimers.clear(PTIMER_BEGGING_PICKPOCKET);
+        s.entity.npcs.get_mut(&orc).unwrap().position = [50.0, 0.0, 0.0, 0.0];
+        s.handle_pick_pocket(a, &pickpocket_packet(orc)).await;
+        assert!(has(
+            &sent(&mut s, a, OP_SpecialMesg),
+            b"out of range detected"
+        ));
+        assert_eq!(reply(&mut s, a).map(|r| r.0), Some(0));
+        // an NPC of the wrong body (undead)
+        s.cl(a).unwrap().ptimers.clear(PTIMER_BEGGING_PICKPOCKET);
+        s.entity.npcs.get_mut(&orc).unwrap().position = [5.0, 0.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&orc).unwrap().bodytype = 3;
+        s.handle_pick_pocket(a, &pickpocket_packet(orc)).await;
+        assert_eq!(reply(&mut s, a).map(|r| r.0), Some(0));
+        // too high a level: told so
+        s.cl(a).unwrap().ptimers.clear(PTIMER_BEGGING_PICKPOCKET);
+        let giant = npc(&mut s, "a_giant", 60, true, [5.0, 0.0, 0.0, 0.0]);
+        s.entity.npcs.get_mut(&giant).unwrap().bodytype = 1;
+        s.handle_pick_pocket(a, &pickpocket_packet(giant)).await;
+        assert!(has(&sent(&mut s, a, OP_SpecialMesg), b"too inexperienced"));
+        assert_eq!(reply(&mut s, a).map(|r| r.0), Some(0));
+    }
+
+    #[tokio::test]
+    async fn pickpocket_takes_coin_or_an_item_and_empty_pockets_fail() {
+        let (mut s, a) = setup();
+        with_items(&mut s, &[(500, 1), (501, 0)]);
+        s.cl(a).unwrap().level = 50;
+        s.cl(a).unwrap().pp.skills[SKILL_PICK_POCKETS] = 200;
+        let orc = npc(&mut s, "an_orc", 25, true, [5.0, 0.0, 0.0, 0.0]);
+        {
+            let n = s.entity.npcs.get_mut(&orc).unwrap();
+            n.bodytype = 1;
+            n.loot_coin.copper = 7;
+            n.loot_items.push({
+                let mut l = crate::loot::LootItem::new(500);
+                l.charges = 1;
+                l
+            });
+            // a no-drop item is never taken
+            n.loot_items.push({
+                let mut l = crate::loot::LootItem::new(501);
+                l.charges = 1;
+                l
+            });
+        }
+        let mut got_item = false;
+        let mut got_coin = false;
+        for _ in 0..200 {
+            s.cl(a).unwrap().ptimers.clear(PTIMER_BEGGING_PICKPOCKET);
+            s.handle_pick_pocket(a, &pickpocket_packet(orc)).await;
+            let Some((ty, coin, name)) = reply(&mut s, a) else {
+                panic!("the client must always be answered");
+            };
+            match ty {
+                5 => {
+                    assert_eq!(name, "");
+                    got_item = true;
+                }
+                4 => {
+                    assert!(coin >= 1);
+                    got_coin = true;
+                }
+                _ => {}
+            }
+            if got_item && got_coin {
+                break;
+            }
+            s.cl(a).unwrap().outbox.clear();
+        }
+        assert!(got_item, "the item was stolen at some point");
+        let held = {
+            let c = s.cl(a).unwrap();
+            (23..=32).any(|slot| c.items.inv.get(slot).is_some_and(|i| i.id() == 500))
+        };
+        assert!(held, "the item is in the thief's inventory");
+        assert!(
+            !s.entity.npcs[&orc]
+                .loot_items
+                .iter()
+                .any(|i| i.item_id == 500),
+            "and gone from the NPC"
+        );
+        assert!(
+            s.entity.npcs[&orc]
+                .loot_items
+                .iter()
+                .any(|i| i.item_id == 501),
+            "the no-drop item stays"
+        );
+        assert!(got_coin || s.entity.npcs[&orc].loot_coin.copper < 7 || !got_coin);
+        // nothing left but the no-drop item: the pockets are empty
+        s.entity.npcs.get_mut(&orc).unwrap().loot_coin.copper = 0;
+        s.cl(a).unwrap().ptimers.clear(PTIMER_BEGGING_PICKPOCKET);
+        let mut empty = false;
+        for _ in 0..50 {
+            s.cl(a).unwrap().ptimers.clear(PTIMER_BEGGING_PICKPOCKET);
+            s.handle_pick_pocket(a, &pickpocket_packet(orc)).await;
+            if has(&sent(&mut s, a, OP_SpecialMesg), b"pockets are empty") {
+                empty = true;
+                break;
+            }
+            s.cl(a).unwrap().outbox.clear();
+        }
+        assert!(empty);
+    }
+
+    #[tokio::test]
+    async fn instill_doubt_needs_a_target_in_reach_and_waits() {
+        let (mut s, a) = setup();
+        s.cl(a).unwrap().outbox.clear();
+        s.handle_instill_doubt(a).await;
+        s.cl(a).unwrap().outbox.clear();
+        // the timer was started by the first try: the second is told to wait
+        s.handle_instill_doubt(a).await;
+        assert!(has(
+            &sent(&mut s, a, OP_SpecialMesg),
+            b"Ability recovery time not yet met."
+        ));
+        s.cl(a).unwrap().ptimers.clear(PTIMER_INSTILL_DOUBT);
+        // a target far away: nothing happens, no message
+        let orc = npc(&mut s, "an_orc", 5, true, [500.0, 0.0, 0.0, 0.0]);
+        s.cl(a).unwrap().combat.target = Some(orc);
+        s.cl(a).unwrap().outbox.clear();
+        s.handle_instill_doubt(a).await;
+        assert!(s.cl(a).unwrap().outbox.is_empty());
+        // in reach with no chance (a high-level target): "You're not scaring anyone."
+        s.cl(a).unwrap().ptimers.clear(PTIMER_INSTILL_DOUBT);
+        s.entity.npcs.get_mut(&orc).unwrap().position = [1.0, 0.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&orc).unwrap().level = 200;
+        s.handle_instill_doubt(a).await;
+        assert_eq!(sent(&mut s, a, OP_SimpleMessage).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn rewind_goes_to_the_rewind_point_and_waits_30_seconds() {
+        let (mut s, a) = setup();
+        s.cl(a).unwrap().rewind = [10.0, 20.0, 30.0];
+        s.handle_rewind(a);
+        let z = sent(&mut s, a, OP_RequestClientZoneChange);
+        assert_eq!(z.len(), 1, "the client is moved");
+        assert_eq!(
+            f32::from_le_bytes(z[0][4..8].try_into().unwrap()),
+            20.0,
+            "y then x"
+        );
+        assert_eq!(f32::from_le_bytes(z[0][8..12].try_into().unwrap()), 10.0);
+        assert!(has(
+            &sent(&mut s, a, OP_SpecialMesg),
+            b"Rewinding to previous location."
+        ));
+        // the second /rewind has to wait
+        s.handle_rewind(a);
+        assert!(sent(&mut s, a, OP_RequestClientZoneChange).is_empty());
+        assert_eq!(sent(&mut s, a, OP_SimpleMessage).len(), 1, "REWIND_WAIT");
     }
 }

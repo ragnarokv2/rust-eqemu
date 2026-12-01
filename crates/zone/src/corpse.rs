@@ -51,7 +51,7 @@ fn commify(n: u32) -> String {
 }
 
 /// Strings::Money(platinum, gold, silver, copper) with commas
-fn money(c: Coin) -> String {
+pub(crate) fn money(c: Coin) -> String {
     let names = [" platinum", " gold", " silver", " copper"];
     let parts: Vec<String> = [c.platinum, c.gold, c.silver, c.copper]
         .into_iter()

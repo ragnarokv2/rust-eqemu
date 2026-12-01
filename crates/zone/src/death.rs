@@ -91,7 +91,7 @@ impl Server {
         spell: u16,
         tick: bool,
     ) {
-        self.apply_damage(
+        Box::pin(self.apply_damage(
             source,
             target,
             &DamageHitInfo {
@@ -100,7 +100,7 @@ impl Server {
             },
             Some((spell, tick)),
             tick,
-        )
+        ))
         .await;
     }
 
@@ -112,7 +112,7 @@ impl Server {
         amount: i64,
         spell: u16,
     ) {
-        self.apply_damage(
+        Box::pin(self.apply_damage(
             source,
             target,
             &DamageHitInfo {
@@ -121,7 +121,7 @@ impl Server {
             },
             Some((spell, true)),
             false,
-        )
+        ))
         .await;
     }
 

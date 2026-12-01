@@ -347,6 +347,22 @@ async fn run(db: Db, name: String, cid: u32, aid: u32) {
     now.sort();
     wait_rows(&db, cid, &mut a, &now, "delete").await;
 
+    // ---- drop the cursor item on the ground (OP_GroundSpawn from the client), then pick it up
+    // again: the cursor row goes away and comes back
+    a.pump(100).await;
+    a.send(ops::OP_GroundSpawn, &[0u8; 8]);
+    // the RoF2 object packet starts with the drop id
+    let (_, obj) = a.wait_for(ops::OP_GroundSpawn).await;
+    let drop_id = u32::from_le_bytes(obj[0..4].try_into().unwrap());
+    let kept = now.clone();
+    now.retain(|r| r.0 != 33);
+    wait_rows(&db, cid, &mut a, &now, "drop").await;
+    let mut click = drop_id.to_le_bytes().to_vec();
+    click.extend(0u32.to_le_bytes());
+    a.send(ops::OP_ClickObject, &click);
+    now = kept;
+    wait_rows(&db, cid, &mut a, &now, "pickup").await;
+
     // ---- camp (instant in the Bazaar) and log out
     a.send(ops::OP_Camp, &[]);
     a.pump(400).await;

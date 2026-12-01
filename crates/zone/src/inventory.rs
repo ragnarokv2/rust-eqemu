@@ -1455,7 +1455,7 @@ impl Server {
     }
 
     /// Client::CanTradeFVNoDropItem
-    fn can_trade_fv_no_drop_item(&self, id: u16) -> bool {
+    pub(crate) fn can_trade_fv_no_drop_item(&self, id: u16) -> bool {
         let rule = self.rules.i("World:FVNoDropFlag");
         let gm_min = self.rules.i("Character:MinStatusForNoDropExemptions");
         let admin = self.entity.clients.get(&id).map_or(0, |c| c.admin as i32);

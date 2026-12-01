@@ -243,6 +243,7 @@ impl Server {
             OP_ChannelMessage => Box::pin(self.handle_channel_message(id, d)).await,
             OP_WhoAllRequest => self.handle_who_all_request(id, d),
             OP_ClickDoor => Box::pin(self.handle_click_door(id, d)).await,
+            OP_GroundSpawn => Box::pin(self.handle_create_object(id)).await,
             OP_ClickObject => Box::pin(self.handle_click_object(id, d)).await,
             OP_ClickObjectAction => self.handle_click_object_action(id, d),
             OP_MoveItem => Box::pin(self.handle_move_item(id, d)).await,

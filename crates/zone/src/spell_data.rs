@@ -55,8 +55,6 @@ pub struct SpellData {
     pub song_cap: i32,
     /// `not_focusable` (the `not_extendable` column): focus effects do not apply to the spell
     pub not_focusable: bool,
-    /// `numhits`: the number of hits a buff takes
-    pub numhits: i32,
     /// `limit_value` (the `effect_limit_value` columns, base2): what an effect's second value means depends on
     /// the effect (a focus limit, a rune's per-hit cap)
     pub limit_value: [i32; 12],
@@ -161,7 +159,6 @@ impl SpellData {
             cone_stop: r.ConeStopAngle,
             song_cap: r.songcap,
             not_focusable: r.not_extendable != 0,
-            numhits: r.numhits,
             limit_value: [
                 r.effect_limit_value1,
                 r.effect_limit_value2,

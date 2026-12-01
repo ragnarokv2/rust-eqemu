@@ -96,6 +96,7 @@ pub mod spells;
 pub mod race_heights;
 pub mod pets;
 pub mod pod;
+pub mod procs;
 pub mod ptimer;
 pub mod quest;
 mod quest_api;

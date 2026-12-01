@@ -531,7 +531,7 @@ impl Server {
         for (i, &e) in spell.formula.effect_id.iter().enumerate() {
             let max = spell.formula.max_value[i];
             match e {
-                RUNE | ABSORB_MAGIC => {
+                RUNE | ABSORB_MAGIC | NEGATE_ATTACKS => {
                     let v = crate::buffs::value(
                         self.rules.f(),
                         target,
@@ -541,16 +541,16 @@ impl Server {
                         &mut rng,
                     )
                     .max(0) as u32;
-                    if e == RUNE {
-                        buff.row.melee_rune = v;
-                    } else {
-                        buff.row.magic_rune = v;
+                    match e {
+                        RUNE => buff.row.melee_rune = v,
+                        ABSORB_MAGIC => buff.row.magic_rune = v,
+                        // `buffs[buffslot].hit_number = effect_value`
+                        _ => buff.row.numhits = v,
                     }
                 }
                 MITIGATE_MELEE | MELEE_THRESHOLD_GUARD => buff.row.melee_rune = max.max(0) as u32,
                 MITIGATE_SPELL | SPELL_THRESHOLD_GUARD => buff.row.magic_rune = max.max(0) as u32,
                 MITIGATE_DOT => buff.row.dot_rune = max,
-                NEGATE_ATTACKS => buff.row.numhits = spell.numhits.max(0) as u32,
                 _ => {}
             }
         }
@@ -1619,8 +1619,7 @@ mod tests {
     #[tokio::test]
     async fn negate_attacks_absorbs_its_hits_and_fades() {
         let (mut s, client, npc) = world();
-        let mut spell = rune_spell(930, NEGATE_ATTACKS, 0, 0, 0);
-        spell.numhits = 2;
+        let spell = rune_spell(930, NEGATE_ATTACKS, 2, 0, 0);
         s.spells.insert_for_test(spell.clone());
         let mut mob = s.spell_mob(client).unwrap();
         let mut buff = Buff {

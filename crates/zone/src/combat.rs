@@ -755,6 +755,17 @@ impl Server {
         if !los || !is_facing(a, b) {
             return;
         }
+        // TryCombatProcs and the defender's defensive procs, every attack tick of a hand
+        for (tick, hand) in [(main, SLOT_PRIMARY), (off, SLOT_SECONDARY)] {
+            if !tick {
+                continue;
+            }
+            Box::pin(self.client_hand_procs(id, target, hand)).await;
+        }
+        if !self.entity.npcs.contains_key(&target) {
+            return;
+        }
+        let c = &self.entity.clients[&id];
         let m = client_mob(c, &self.combat_data, &self.rules);
         if main {
             Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
@@ -892,6 +903,7 @@ impl Server {
         self.npc_engaged_start(id);
         if primary {
             Box::pin(self.npc_main_hand_rounds(id, target, false)).await;
+            Box::pin(self.trigger_defensive_procs(id, target, SLOT_PRIMARY)).await;
             // flurry, rampage or area rampage: one of them a round
             Box::pin(self.npc_special_round(id, target)).await;
         }
@@ -918,6 +930,7 @@ impl Server {
     }
 
     pub(crate) async fn melee_swing(&mut self, mut source: u16, mut target: u16, mut hand: i32) {
+        let first = (source, target, hand);
         let mut pending = Vec::new();
         // Resolve ripostes before applying their suspended swings. Classic chains must stay bounded.
         for depth in 0..16 {
@@ -936,8 +949,16 @@ impl Server {
             std::mem::swap(&mut source, &mut target);
             hand = SLOT_PRIMARY;
         }
+        let first_hit = pending.first().is_some_and(|p| p.2.0.damage_done > 0);
         for (source, target, (hit, hate)) in pending.into_iter().rev() {
             Box::pin(self.deliver_hit(source, target, hit, hate)).await;
+        }
+        // NPC::Attack: a landed hit tries the NPC's weapon and buff procs
+        if first_hit
+            && self.entity.npcs.contains_key(&first.0)
+            && self.combat_body(first.1).is_some()
+        {
+            Box::pin(self.npc_hit_procs(first.0, first.1, first.2)).await;
         }
     }
 

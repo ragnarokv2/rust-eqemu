@@ -44,6 +44,9 @@ pub struct Config {
     pub zone_port: u16,
     /// server.zones.bind_address (Rust-only, default all interfaces): the client UDP socket
     pub bind_address: String,
+    /// server.metrics.port (Rust-only, 0 or absent = metrics off) and server.zones.ports.low
+    pub metrics_port: u16,
+    pub zone_port_low: u16,
 }
 
 /// jsoncpp `get(k, default).asString()`: numbers and bools are accepted as text too.
@@ -114,6 +117,8 @@ impl Config {
             lua_module_dir: g(d, "lua_modules", "lua_modules/"),
             zone_port: 0,
             bind_address: g(&s["zones"], "bind_address", "0.0.0.0"),
+            metrics_port: port(&s["metrics"], "port", "0"),
+            zone_port_low: port(&s["zones"]["ports"], "low", "7000"),
         }
     }
 
@@ -142,5 +147,13 @@ mod tests {
         );
         assert_eq!((c.world_tcp_port, c.shared_key.as_str()), (9123, "k"));
         assert_eq!(c.content_db.map(|d| d.port), Some(3307));
+        // metrics are off unless server.metrics.port is set
+        let c = Config::from_json(&serde_json::json!({}), Path::new("."));
+        assert_eq!((c.metrics_port, c.zone_port_low), (0, 7000));
+        let c = Config::from_json(
+            &serde_json::json!({"server": {"metrics": {"port": 9100}, "zones": {"ports": {"low": "7200"}}}}),
+            Path::new("."),
+        );
+        assert_eq!((c.metrics_port, c.zone_port_low), (9100, 7200));
     }
 }

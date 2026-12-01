@@ -346,7 +346,7 @@ impl Server {
 
     /// Client::Process. False = remove the client (the caller then runs ~Client).
     pub async fn client_process(&mut self, id: u16) -> bool {
-        let t_cp = self.loop_stats.is_some().then(std::time::Instant::now);
+        let t_cp = self.timed().then(std::time::Instant::now);
         let established = self
             .entity
             .clients
@@ -446,13 +446,13 @@ impl Server {
                         .and_then(|c| c.vitals_tic(data, rules))
                 };
                 self.send_health_to_targeters(id, health);
-                let t = self.loop_stats.is_some().then(std::time::Instant::now);
+                let t = self.timed().then(std::time::Instant::now);
                 let Some(c) = self.cl(id) else { return false };
                 if c.autosave_timer.check() {
                     Box::pin(self.client_save(id, 0)).await;
                     self.phase("client autosave (client_save)", t);
                 }
-                let t = self.loop_stats.is_some().then(std::time::Instant::now);
+                let t = self.timed().then(std::time::Instant::now);
                 Box::pin(self.inv_snapshot_if_due(id)).await;
                 self.phase("client inventory snapshot check", t);
                 let Some(c) = self.cl(id) else { return false };
@@ -504,7 +504,7 @@ impl Server {
             }
         }
         self.phase("cp: timers and state", t_cp);
-        let t_cp = self.loop_stats.is_some().then(std::time::Instant::now);
+        let t_cp = self.timed().then(std::time::Instant::now);
         // the stream's packets
         let addr = match self.cl(id) {
             Some(c) => c.addr,
@@ -514,7 +514,7 @@ impl Server {
         loop {
             let p = self.net.as_mut().and_then(|n| n.pop(&addr));
             let Some((op, d, _wire)) = p else { break };
-            let t = self.loop_stats.is_some().then(std::time::Instant::now);
+            let t = self.timed().then(std::time::Instant::now);
             let ok = self.handle_packet(id, op, &d).await;
             if let (Some(t), Some(st)) = (t, &self.loop_stats) {
                 st.lock()
@@ -661,10 +661,10 @@ impl Server {
     pub async fn process_clients(&mut self) {
         let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
         for id in ids {
-            let t = self.loop_stats.is_some().then(std::time::Instant::now);
+            let t = self.timed().then(std::time::Instant::now);
             let alive = Box::pin(self.client_process(id)).await;
             self.phase("pc: client_process", t);
-            let t = self.loop_stats.is_some().then(std::time::Instant::now);
+            let t = self.timed().then(std::time::Instant::now);
             if !alive {
                 Box::pin(self.client_destroy(id)).await;
                 self.phase("pc: client_destroy", t);
@@ -674,7 +674,7 @@ impl Server {
                 self.phase("pc: client_melee_tick", t);
             }
         }
-        let t = self.loop_stats.is_some().then(std::time::Instant::now);
+        let t = self.timed().then(std::time::Instant::now);
         self.pump_all();
         self.phase("pc: pump_all", t);
     }

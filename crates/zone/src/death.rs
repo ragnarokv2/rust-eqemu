@@ -113,6 +113,18 @@ impl Server {
         let Some(to) = self.combat_body(target) else {
             return;
         };
+        // Mob::Damage: physical damage (not archery or throwing) sets off the damage shield first,
+        // whether the hit kills or not
+        const ARCHERY: usize = 7;
+        const THROWING: usize = 51;
+        if spell.is_none()
+            && hit.damage_done > 0
+            && source != target
+            && hit.skill != ARCHERY
+            && hit.skill != THROWING
+        {
+            Box::pin(self.damage_shield(target, source, false)).await;
+        }
         // runes take their share first (Mob::RuneAbsorb)
         let absorbed = self.rune_absorb(target, hit.damage_done, spell.is_some());
         let mut reduced;
@@ -188,10 +200,6 @@ impl Server {
                 let max = (c.max_hp - c.vitals.item.hp) as i32;
                 group_hp_update = Some((cur, max));
             }
-        }
-        // a melee hit that did not kill: the defender's damage shield hurts the attacker
-        if spell.is_none() && hit.damage_done > 0 && source != target {
-            Box::pin(self.damage_shield(target, source)).await;
         }
         if let Some(p) = npc_health {
             // whoever targets the NPC or holds it in an extended target slot

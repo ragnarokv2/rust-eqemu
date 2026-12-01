@@ -25,6 +25,14 @@ use crate::spell_data::SpellData;
 
 const RUNE: i32 = 55;
 const DAMAGE_SHIELD: i32 = 59;
+const REVERSE_DS: i32 = 121;
+const SPELL_DAMAGE_SHIELD: i32 = 157;
+const DS_MITIGATION_AMOUNT: i32 = 467;
+const DS_MITIGATION_PERCENT: i32 = 468;
+/// Chat::DamageShield
+const DAMAGE_SHIELD_COLOR: u32 = 329;
+/// OTHER_HIT_NONMELEE
+const OTHER_HIT_NONMELEE: u32 = 434;
 const ABSORB_MAGIC: i32 = 78;
 
 const IMPROVED_DAMAGE: i32 = 124;
@@ -532,50 +540,168 @@ impl Server {
 
     /// Mob::DamageShield: what the defender's buffs and items hurt an attacker with, and the spell it is
     /// credited to.
-    pub(crate) fn damage_shield_amount(&mut self, defender: u16) -> Option<(i64, u16)> {
-        let mob = self.spell_mob(defender)?;
+    /// The sum of effect `effect` over the buffs of `id` (`spellbonuses.*`) and the spell that gave the
+    /// last of it.
+    pub(crate) fn buff_effect_sum(&mut self, id: u16, effect: i32) -> (i64, Option<u16>) {
+        let Some(mob) = self.spell_mob(id) else {
+            return (0, None);
+        };
         let mut total = 0i64;
-        let mut credit = 0xFFFFu16;
+        let mut last = None;
         if let Some(z) = self.zone.as_mut() {
-            let buffs = &self.entity.mob_ref(defender)?.buffs;
+            let Some(m) = self.entity.mob_ref(id) else {
+                return (0, None);
+            };
             let mut rng = FormulaRandom(z.spawns.random.as_mut());
-            for b in buffs.slots.iter().flatten() {
+            for b in m.buffs.slots.iter().flatten() {
                 let Some(sd) = self.spells.get(b.row.spell_id) else {
                     continue;
                 };
                 for (i, &e) in sd.formula.effect_id.iter().enumerate() {
-                    if e == DAMAGE_SHIELD {
-                        let v =
+                    if e == effect {
+                        total +=
                             crate::buffs::value(self.rules.f(), &mob, &sd.formula, i, b, &mut rng);
-                        // the base value is negative: it is damage
-                        if v < 0 {
-                            total += -v;
-                            credit = b.row.spell_id;
-                        }
+                        last = Some(b.row.spell_id);
                     }
                 }
             }
         }
-        if let Some(c) = self.entity.clients.get(&defender) {
-            total += i64::from(
-                crate::bonuses::ItemBonuses::calc(c, &self.rules)
-                    .damage_shield
-                    .max(0),
-            );
-        }
-        (total > 0).then_some((total, credit))
+        (total, last)
     }
 
-    /// A melee hit landed on `defender`: whoever hit takes the damage shield (Mob::DamageShield).
-    pub(crate) async fn damage_shield(&mut self, defender: u16, attacker: u16) {
-        if defender == attacker {
+    /// The sum of the base values of effect `effect` over the AA ranks of a client (`aabonuses.*`).
+    pub(crate) fn aa_effect_sum(&self, id: u16, effect: i32) -> i64 {
+        let (Some(c), Some(z)) = (self.entity.clients.get(&id), self.zone.as_ref()) else {
+            return 0;
+        };
+        c.aa.ranks
+            .iter()
+            .filter_map(|(&aa, &(points, _))| z.aa.ability_and_rank(aa, points as i32))
+            .flat_map(|(_, r)| r.effects.iter())
+            .filter(|e| e.effect_id == effect)
+            .map(|e| i64::from(e.base_value))
+            .sum()
+    }
+
+    /// `GetDamageShieldType`: the damage shield packet type of a spell (there is no `damageshieldtypes`
+    /// table here: the guess from the resist type).
+    fn damage_shield_type(&self, spell: Option<u16>) -> u32 {
+        const DS_DECAY: u32 = 244;
+        const DS_TORMENT: u32 = 247;
+        const DS_BURN: u32 = 248;
+        const DS_THORNS: u32 = 249;
+        match spell
+            .and_then(|s| self.spells.get(s))
+            .map(|s| s.formula.resist_type)
+        {
+            Some(3) => DS_TORMENT,
+            Some(2) => DS_BURN,
+            Some(5) => DS_DECAY,
+            _ => DS_THORNS,
+        }
+    }
+
+    /// `Mob::DamageShield(attacker, spell_ds)` for `defender` who was hit by `attacker`: the damage
+    /// shield (spell buffs, with AA and worn item shields added to a spell's, less the attacker's
+    /// mitigation) hurts the attacker, a positive one heals them, and the attacker's reverse damage shield
+    /// hurts them too. `spell_ds` is the SE_SpellDamageShield feedback of a detrimental spell.
+    pub(crate) async fn damage_shield(&mut self, defender: u16, attacker: u16, spell_ds: bool) {
+        if defender == attacker
+            || self.combat_body(defender).is_none()
+            || self.combat_body(attacker).is_none()
+        {
             return;
         }
-        let Some((amount, spell)) = self.damage_shield_amount(defender) else {
-            return;
+        let item = |s: &Server, id: u16| {
+            s.entity
+                .clients
+                .get(&id)
+                .map(|c| crate::bonuses::ItemBonuses::calc(c, &s.rules))
         };
-        self.apply_spell_damage(defender, attacker, amount, spell, true)
+        let (mut ds, spell, mut rev_ds, rev_spell);
+        if !spell_ds {
+            let (d, sp) = self.buff_effect_sum(defender, DAMAGE_SHIELD);
+            let (r, rsp) = self.buff_effect_sum(attacker, REVERSE_DS);
+            (ds, spell, rev_ds, rev_spell) = (d, sp, r, rsp);
+        } else {
+            let (d, _) = self.buff_effect_sum(defender, SPELL_DAMAGE_SHIELD);
+            // (the worn items' spell damage shield comes from item spell effects: not ported)
+            ds = d + self.aa_effect_sum(defender, SPELL_DAMAGE_SHIELD);
+            // "you are burned"
+            (spell, rev_ds, rev_spell) = (Some(2166), 0, None);
+        }
+        if ds == 0 && rev_ds == 0 {
+            return;
+        }
+        let spell_id = spell.unwrap_or(0);
+        if ds < 0 {
+            if !spell_ds {
+                // the AA shield adds to it, a worn +damage shield only works with a shield spell
+                ds += self.aa_effect_sum(defender, DAMAGE_SHIELD);
+                ds -= item(self, defender).map_or(0, |b| i64::from(b.damage_shield));
+                let amount = self.aa_effect_sum(attacker, DS_MITIGATION_AMOUNT)
+                    + self.buff_effect_sum(attacker, DS_MITIGATION_AMOUNT).0;
+                ds -= amount;
+                if ds >= 0 {
+                    return;
+                }
+                let mut percent = item(self, attacker).map_or(0, |b| i64::from(b.ds_mitigation));
+                percent -= self.aa_effect_sum(attacker, DS_MITIGATION_PERCENT)
+                    + self.buff_effect_sum(attacker, DS_MITIGATION_PERCENT).0;
+                ds -= ds * percent / 100;
+            }
+            self.apply_spell_damage(defender, attacker, -ds, spell_id, true)
+                .await;
+            // the damage shield packet to everybody near the shield
+            if let Some(from) = self.combat_body(defender) {
+                let name = self.clean_name(defender);
+                let kind = self.damage_shield_type(spell);
+                let packet = eq_rof2::structs::emu::CombatDamage_Struct {
+                    target: attacker,
+                    source: defender,
+                    r#type: kind as u8,
+                    spellid: 0,
+                    damage: ds as u32,
+                    force: 0.0,
+                    hit_heading: 0.0,
+                    hit_pitch: 0.0,
+                    special: 0,
+                };
+                let range = self.rules.i("Range:DamageMessages") as f32;
+                for c in self.entity.clients.values_mut() {
+                    if crate::combat::dist_squared((&*c).into(), from) < range * range {
+                        c.queue(
+                            eq_rof2::ops::OP_Damage,
+                            eq_rof2::pod::bytes(&packet).to_vec(),
+                        );
+                    }
+                }
+                // "<defender> was hit by non-melee for N points of damage."
+                if let Some(c) = self.entity.clients.get_mut(&attacker) {
+                    c.message_string_args(
+                        DAMAGE_SHIELD_COLOR,
+                        OTHER_HIT_NONMELEE,
+                        &[&name, (-ds).to_string().as_bytes()],
+                    );
+                }
+            }
+        } else if ds > 0 && !spell_ds {
+            // a positive shield heals the attacker
+            self.spell_hit_points(defender, attacker, ds, spell_id, true)
+                .await;
+        }
+        // the reverse damage shield is on the attacker: the defender hits them back
+        if rev_ds < 0 {
+            rev_ds = -rev_ds;
+            self.apply_spell_damage(
+                defender,
+                attacker,
+                rev_ds,
+                rev_spell.unwrap_or(0xFFFF),
+                true,
+            )
             .await;
+        }
     }
 }
 
@@ -766,6 +892,124 @@ mod tests {
         // a spell does not trigger the shield
         s.apply_spell_damage(npc, client, 10, 777, true).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 993);
+    }
+
+    fn ds_spell(id: u16, effect: i32, base: i32, resist: i32) -> SpellData {
+        let mut ds = sp(id);
+        ds.formula.effect_id[0] = effect;
+        ds.formula.formula[0] = 100;
+        ds.formula.base_value[0] = base;
+        ds.formula.buff_duration = 50;
+        ds.formula.resist_type = resist;
+        ds
+    }
+
+    fn damage_packets(s: &Server, id: u16) -> Vec<eq_rof2::structs::emu::CombatDamage_Struct> {
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_Damage)
+            .filter_map(|(_, b)| eq_rof2::pod::read(b).ok())
+            .collect()
+    }
+
+    /// The shield sends OP_Damage (type from the spell: burn for fire) and the "was hit by non-melee"
+    /// line, before a killing hit too; a shield that is only a worn item's does nothing.
+    #[tokio::test]
+    async fn the_damage_shield_packet_message_and_killing_hits() {
+        let (mut s, client, npc) = world();
+        s.spells
+            .insert_for_test(ds_spell(902, DAMAGE_SHIELD, -7, 2));
+        put_buff(&mut s, client, 902, |_| {});
+        s.apply_melee_damage(npc, client, &hit(10)).await;
+        let ds: Vec<_> = damage_packets(&s, client)
+            .into_iter()
+            .filter(|p| p.spellid == 0 && p.source == client)
+            .collect();
+        assert_eq!(ds.len(), 1, "one damage shield packet");
+        assert_eq!(
+            (ds[0].target, ds[0].r#type, ds[0].damage as i32),
+            (npc, 248, -7)
+        );
+        // the shield answers a hit that kills the wearer too (Mob::Damage runs it first)
+        let (mut s, client, npc) = world();
+        s.spells
+            .insert_for_test(ds_spell(902, DAMAGE_SHIELD, -7, 0));
+        put_buff(&mut s, npc, 902, |_| {});
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 5;
+        s.apply_melee_damage(client, npc, &hit(10)).await;
+        assert!(!s.entity.npcs.contains_key(&npc) || s.entity.npcs[&npc].current_hp <= 0);
+        assert_eq!(
+            s.entity.clients[&client].combat_hp(),
+            493,
+            "the killer took the shield"
+        );
+        // a +damage shield on an item without a shield spell does nothing
+        let (mut s, client, npc) = world();
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9100;
+        d.Slots = 0x7f_ffff;
+        d.DamageShield = 5;
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .items
+            .inv
+            .put_item(
+                2,
+                ItemInstance::new(Arc::new(d), 0, &mut Serials::default()),
+            );
+        s.apply_melee_damage(npc, client, &hit(10)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 1000);
+    }
+
+    /// A reverse damage shield is on the attacker; a positive shield heals the attacker; the attacker's
+    /// mitigation reduces the shield (amount, then percent).
+    #[tokio::test]
+    async fn reverse_shields_healing_shields_and_mitigation() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(ds_spell(903, REVERSE_DS, -9, 0));
+        put_buff(&mut s, npc, 903, |_| {});
+        s.apply_melee_damage(npc, client, &hit(10)).await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp, 991,
+            "the reverse shield hurt its own wearer"
+        );
+        // healing shield
+        let (mut s, client, npc) = world();
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 900;
+        s.spells
+            .insert_for_test(ds_spell(904, DAMAGE_SHIELD, 20, 0));
+        put_buff(&mut s, client, 904, |_| {});
+        s.apply_melee_damage(npc, client, &hit(10)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 920);
+        // mitigation: 3 off the amount (-7 + 3 = -4), then 50 percent
+        let (mut s, client, npc) = world();
+        s.spells
+            .insert_for_test(ds_spell(902, DAMAGE_SHIELD, -7, 0));
+        put_buff(&mut s, client, 902, |_| {});
+        s.spells
+            .insert_for_test(ds_spell(905, DS_MITIGATION_AMOUNT, -3, 0));
+        s.spells
+            .insert_for_test(ds_spell(906, DS_MITIGATION_PERCENT, -50, 0));
+        let b = s.buffs_mut(npc).unwrap();
+        b.slots.resize_with(4, || None);
+        for (i, sid) in [(0usize, 905u16), (1, 906)] {
+            b.slots[i] = Some(Buff {
+                row: CharacterBuffs {
+                    spell_id: sid,
+                    caster_level: 30,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster: 0,
+            });
+        }
+        s.apply_melee_damage(npc, client, &hit(10)).await;
+        // 7 - 3 = 4, and the percent buff (-50 means 50 percent less): 4 - 4 * 50 / 100... the sign of the
+        // percent is the C++'s: ds_mitigation = item - spell percent = 0 - (-50) = 50; DS -= DS * 50 / 100
+        assert_eq!(s.entity.npcs[&npc].current_hp, 1000 - 2);
     }
 
     #[test]

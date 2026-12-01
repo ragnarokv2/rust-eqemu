@@ -162,6 +162,10 @@ impl Server {
         if s.detrimental && self.entity.npcs.contains_key(&target) {
             self.spell_hate(caster, target, i64::from(entry.extra_hate.max(0)) + 1, 0);
         }
+        // SpellOnTarget: a feedbackable spell is answered by the target's spell damage shield
+        if entry.feedbackable && caster != target {
+            Box::pin(self.damage_shield(target, caster, true)).await;
+        }
         if resist <= 0.0 {
             if let Some(c) = self.entity.clients.get_mut(&caster) {
                 c.message(13, "Your target resisted the spell.");
@@ -314,7 +318,7 @@ impl Server {
         n.combat.hate.add(caster, hate + initial, dmg);
     }
 
-    async fn spell_hit_points(
+    pub(crate) async fn spell_hit_points(
         &mut self,
         caster: u16,
         target: u16,

@@ -55,6 +55,8 @@ pub struct SpellData {
     pub song_cap: i32,
     /// `not_focusable` (the `not_extendable` column): focus effects do not apply to the spell
     pub not_focusable: bool,
+    /// `feedbackable`: the target's spell damage shield answers the spell
+    pub feedbackable: bool,
     /// `teleport_zone`: the pets-table type of a pet spell
     pub teleport_zone: String,
 }
@@ -154,6 +156,7 @@ impl SpellData {
             cone_stop: r.ConeStopAngle,
             song_cap: r.songcap,
             not_focusable: r.not_extendable != 0,
+            feedbackable: r.field160 != 0,
             teleport_zone: r.teleport_zone.clone(),
             formula: Spell {
                 valid: true,

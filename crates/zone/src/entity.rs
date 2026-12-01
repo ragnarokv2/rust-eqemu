@@ -223,6 +223,8 @@ impl Server {
     /// First half of `remove_entity`: out of the maps and scrubbed, the id still taken (a corpse
     /// takes an NPC's id over; `release_entity_id` finishes it).
     pub(crate) fn detach_entity(&mut self, id: u16) -> Removed {
+        // the /shield of the one that goes, on both sides
+        self.shield_clear_variables(id);
         let r = Removed {
             npc: self.entity.npcs.remove(&id),
             client: self.entity.detach_client(id),

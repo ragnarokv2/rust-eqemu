@@ -386,6 +386,12 @@ impl Server {
             {
                 Box::pin(self.go_fish(id, false, true)).await;
             }
+            // shield_timer: the /shield runs out
+            if let Some(c) = self.cl(id)
+                && c.combat.shield.timer.check()
+            {
+                self.shield_ability_finish(id);
+            }
             // TrackingTimer: the way to what the player tracks
             if let Some(c) = self.cl(id)
                 && c.tracking.id != 0

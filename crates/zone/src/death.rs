@@ -136,6 +136,20 @@ impl Server {
         let Some(to) = self.combat_body(target) else {
             return;
         };
+        // a /shield takes its share of a hit on the shielded mob
+        let shielded;
+        let plan = if spell.is_none() {
+            self.shield_plan(target, hit)
+        } else {
+            None
+        };
+        let hit = if let Some((shielder, taken, rest)) = plan {
+            Box::pin(self.apply_melee_damage(source, shielder, &taken)).await;
+            shielded = rest;
+            &shielded
+        } else {
+            hit
+        };
         // Mob::Damage: physical damage (not archery or throwing) sets off the damage shield first,
         // whether the hit kills or not
         const ARCHERY: usize = 7;
@@ -496,6 +510,8 @@ impl Server {
             // coin and items in an open trade window go back before the corpse takes the rest
             self.trade_cancel_for(target, false).await;
         }
+        // a dead shielder or shielded mob ends the /shield on both sides
+        self.shield_clear_variables(target);
         let Some(c) = self
             .entity
             .clients

@@ -102,6 +102,8 @@ pub struct Combat {
     pub(crate) summon: Option<Timer>,
     /// `SkillDmgTaken_Mod` (`Mob:ModSkillDmgTaken`): per skill, the last slot is every skill
     pub skill_dmg_taken: Vec<i16>,
+    /// /shield: who shields this mob and whom it shields (player_skills.rs)
+    pub shield: crate::player_skills::ShieldState,
 }
 
 #[derive(Default)]
@@ -177,6 +179,7 @@ impl Default for Combat {
             hate_cleanup: Timer::new(6000),
             summon: None,
             skill_dmg_taken: Vec::new(),
+            shield: Default::default(),
         }
     }
 }

@@ -265,6 +265,19 @@ impl Server {
                 self.feign_death_effect(target, entry, i);
                 continue;
             }
+            // SE_Sacrifice and SE_Translocate ask the client to accept (player_skills.rs)
+            if matches!(effect, 95 | 104) {
+                if self.entity.clients.contains_key(&target)
+                    && self.entity.mob_ref(caster).is_some()
+                {
+                    if effect == 104 {
+                        self.send_translocate_confirm(target, caster, entry.id);
+                    } else {
+                        self.sacrifice_confirm(target, caster);
+                    }
+                }
+                continue;
+            }
             // SE_SummonPet, SE_SummonBSTPet and SE_Familiar make the target's pet (pets.rs)
             if matches!(effect, 33 | 106 | 108) {
                 self.summon_pet_effect(target, entry).await;

@@ -7,6 +7,7 @@
 //! bonuses (the reuse is the plain 9 seconds of sense traps), `Mob::Attack` of a begging
 //! target (it is put on the beggar's hate list: it attacks on its next turn).
 
+use eq_formulas::combat::DamageHitInfo;
 use eq_map::position::calculate_heading_angle_between_positions;
 use eq_rof2::ops::*;
 use eq_rof2::structs::emu::Track_Struct;
@@ -81,6 +82,11 @@ pub struct TrackingState {
     pub timer: Timer,
     /// Client::rewind_timer (30 s between /rewind)
     pub rewind_timer: Timer,
+    /// Client::PendingTranslocate, PendingTranslocateData and TranslocateTime
+    pub translocate: Option<PendingTranslocate>,
+    pub translocate_time: i64,
+    /// Client::PendingSacrifice and sacrifice_caster_id
+    pub sacrifice_caster: Option<u16>,
 }
 
 impl Default for TrackingState {
@@ -89,6 +95,9 @@ impl Default for TrackingState {
             id: 0,
             timer: Timer::new(2000),
             rewind_timer: Timer::disabled(),
+            translocate: None,
+            translocate_time: 0,
+            sacrifice_caster: None,
         }
     }
 }
@@ -228,7 +237,7 @@ impl Server {
             return;
         }
         if c.pp.skills[SKILL_TRACKING] == 0 {
-            self.set_skill(id, SKILL_TRACKING, 1).await;
+            Box::pin(self.set_skill(id, SKILL_TRACKING, 1)).await;
         } else {
             self.check_increase_skill(id, SKILL_TRACKING, None, 15);
         }
@@ -548,7 +557,7 @@ impl Server {
             c.message(CHAT_RED, "Attempt to pickpocket out of range detected.");
         } else if matches!(vbody, 1 | 2 | 4 | 23) {
             // Humanoid, Monster, Giant, Lycanthrope
-            self.npc_pick_pocket(victim, id).await;
+            Box::pin(self.npc_pick_pocket(victim, id)).await;
             return;
         }
         self.send_pick_pocket_response(id, victim, 0, PP_FAILED, "");
@@ -615,7 +624,7 @@ impl Server {
                 .iter()
                 .map(|i| i.item_id)
                 .collect();
-            self.load_items(ids).await;
+            Box::pin(self.load_items(ids)).await;
             let mut selection: Vec<(u32, u16)> = vec![];
             for li in &self.entity.npcs[&npc].loot_items {
                 if li.item_id == 0 {
@@ -663,9 +672,9 @@ impl Server {
                     );
                     let stacked = inst.is_stackable()
                         && self.rules.b("Character:UseStackablePickPocketing")
-                        && self.try_stacking_buy(thief, &mut inst).await;
+                        && Box::pin(self.try_stacking_buy(thief, &mut inst)).await;
                     if !stacked {
-                        self.put_item_in_inventory(thief, slot, inst, true).await;
+                        Box::pin(self.put_item_in_inventory(thief, slot, inst, true)).await;
                     }
                     // RemoveItem(item id): the first of that item
                     if let Some(n) = self.entity.npcs.get_mut(&npc)
@@ -761,7 +770,7 @@ impl Server {
                 self.spells.get(INSTILL_DOUBT_SPELL).cloned(),
                 self.spell_mob(id),
             ) {
-                self.land_spell_with(id, who, &m, &entry, Some(-2000)).await;
+                Box::pin(self.land_spell_with(id, who, &m, &entry, Some(-2000))).await;
             }
         } else if let Some(c) = self.cl(id) {
             c.message_string(CHAT_LIGHT_BLUE, NOT_SCARING);
@@ -787,6 +796,600 @@ impl Server {
         );
     }
 }
+
+/// ptimer.h pTimerShieldAbility
+const PTIMER_SHIELD_ABILITY: u32 = 86;
+/// common.h SHIELD_ABILITY_RECAST_TIME
+const SHIELD_ABILITY_RECAST_TIME: u32 = 180;
+const CHAT_BLUE: u32 = 16;
+const SHIELD_TARGET_NPC: u32 = 3278;
+const ALREADY_SHIELDED: u32 = 3279;
+const ALREADY_SHIELDING: u32 = 3280;
+const START_SHIELDING: u32 = 3281;
+const END_SHIELDING: u32 = 3282;
+const TARGET_TOO_FAR: u32 = 124;
+/// the item type of a shield
+const ITEM_TYPE_SHIELD: u8 = 8;
+
+/// The /shield state of a mob (Mob::m_shielder_id, m_shield_target_id and the mitigations)
+pub struct ShieldState {
+    /// who shields this mob
+    pub shielder_id: u16,
+    /// who this mob shields
+    pub shield_target_id: u16,
+    /// the percent of a hit the shielded mob does not take
+    pub shield_target_mitigation: i32,
+    /// the percent of the shielded mob's hit the shielder does not take
+    pub shielder_mitigation: i32,
+    pub shielder_max_distance: i32,
+    pub timer: Timer,
+}
+
+impl Default for ShieldState {
+    fn default() -> Self {
+        ShieldState {
+            shielder_id: 0,
+            shield_target_id: 0,
+            shield_target_mitigation: 0,
+            shielder_mitigation: 0,
+            shielder_max_distance: 0,
+            timer: Timer::disabled(),
+        }
+    }
+}
+
+impl Server {
+    /// MessageCloseString(this, false, 100, 0, string_id, args): to everyone within 100
+    fn shield_message_close(&mut self, sender: u16, string_id: u32, args: &[&[u8]]) {
+        let mut b = 0i32.to_le_bytes().to_vec();
+        b.extend(string_id.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        for a in args {
+            b.extend_from_slice(a);
+            b.push(0);
+        }
+        b.push(0);
+        self.entity
+            .queue_close_clients(sender, false, 100.0, OP_FormattedMessage, &b);
+    }
+
+    fn shield_mob_name(&self, id: u16) -> Vec<u8> {
+        self.entity
+            .mob_ref(id)
+            .map(|m| clean_mob_name(&m.name))
+            .unwrap_or_default()
+    }
+
+    /// Client::Handle_OP_Shielding (a warrior's /shield)
+    pub(crate) fn handle_shielding(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 4 {
+            crate::log!(
+                Error,
+                "OP size error: OP_Shielding expected:[4] got:[{}]",
+                d.len()
+            );
+            return;
+        }
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        if c.level < 30 || c.class_ != 1 {
+            return;
+        }
+        if !self.rules.b("Combat:EnableWarriorShielding") {
+            if let Some(c) = self.cl(id) {
+                c.message(CHAT_WHITE, "/shield is disabled.");
+            }
+            return;
+        }
+        let now = crate::unix_now() as u32;
+        let c = self.cl(id).unwrap();
+        if !c.ptimers.expired(PTIMER_SHIELD_ABILITY, false, now) {
+            let remaining = c.ptimers.remaining(PTIMER_SHIELD_ABILITY, now);
+            c.message(
+                CHAT_WHITE,
+                &format!(
+                    "You can use the ability /shield in {}.",
+                    crate::strings::seconds_to_time(i64::from(remaining))
+                ),
+            );
+            return;
+        }
+        let target = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+        if self.shield_ability(id, target, 15, 12000, 50, 25, true, false)
+            && let Some(c) = self.cl(id)
+        {
+            c.ptimers
+                .start(PTIMER_SHIELD_ABILITY, SHIELD_ABILITY_RECAST_TIME, now);
+        }
+    }
+
+    /// Mob::ShieldAbility (the extended shielding and duration bonuses of AAs, items and spells
+    /// are not ported: they add 0)
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn shield_ability(
+        &mut self,
+        id: u16,
+        target_id: u32,
+        max_distance: i32,
+        duration_ms: i32,
+        target_mitigation: i32,
+        shielder_mitigation: i32,
+        _use_aa: bool,
+        can_shield_npc: bool,
+    ) -> bool {
+        let is_client = self.entity.clients.contains_key(&id);
+        let tid = if target_id <= u32::from(u16::MAX) {
+            target_id as u16
+        } else {
+            0
+        };
+        let Some(t) = self.entity.mob_ref(tid) else {
+            return false;
+        };
+        let tpos = t.position;
+        let target_is_npc = self.entity.npcs.contains_key(&tid);
+        if !can_shield_npc && target_is_npc {
+            if is_client && let Some(c) = self.cl(id) {
+                c.message_string(CHAT_WHITE, SHIELD_TARGET_NPC);
+            }
+            return false;
+        }
+        // the client says "You can not shield yourself"
+        if tid == id {
+            return false;
+        }
+        // a shielder or target that left the zone is forgotten
+        for m in [tid, id] {
+            let sh = self
+                .entity
+                .mob_ref(m)
+                .map_or(0, |x| x.combat.shield.shielder_id);
+            if sh != 0
+                && self.entity.mob_ref(sh).is_none()
+                && let Some(x) = self.entity.mob_mut(m)
+            {
+                x.combat.shield.shielder_id = 0;
+            }
+        }
+        let (my_shielder, my_target, mypos) = {
+            let m = self.entity.mob_ref(id).unwrap();
+            (
+                m.combat.shield.shielder_id,
+                m.combat.shield.shield_target_id,
+                m.position,
+            )
+        };
+        let (t_shielder, t_target) = {
+            let m = self.entity.mob_ref(tid).unwrap();
+            (
+                m.combat.shield.shielder_id,
+                m.combat.shield.shield_target_id,
+            )
+        };
+        if my_shielder != 0 || t_shielder != 0 {
+            if is_client && let Some(c) = self.cl(id) {
+                c.message_string(CHAT_WHITE, ALREADY_SHIELDED);
+            }
+            return false;
+        }
+        if my_target != 0 || t_target != 0 {
+            if is_client && let Some(c) = self.cl(id) {
+                c.message_string(CHAT_WHITE, ALREADY_SHIELDING);
+            }
+            return false;
+        }
+        let max_distance = max_distance.max(0);
+        if dist(tpos, mypos) > max_distance as f32 {
+            if let Some(c) = self.cl(id) {
+                c.message_string(CHAT_BLUE, TARGET_TOO_FAR);
+            }
+            return false;
+        }
+        let (me, them) = (self.shield_mob_name(id), self.shield_mob_name(tid));
+        self.shield_message_close(id, START_SHIELDING, &[&me, &them]);
+        if let Some(m) = self.entity.mob_mut(id) {
+            m.combat.shield.shield_target_id = tid;
+            m.combat.shield.shielder_mitigation = shielder_mitigation;
+            m.combat.shield.shielder_max_distance = max_distance;
+            m.combat.shield.timer.start(duration_ms.max(1) as u32);
+        }
+        if let Some(m) = self.entity.mob_mut(tid) {
+            m.combat.shield.shielder_id = id;
+            m.combat.shield.shield_target_mitigation = target_mitigation;
+        }
+        true
+    }
+
+    /// Mob::ShieldAbilityFinish: the time ran out
+    pub(crate) fn shield_ability_finish(&mut self, id: u16) {
+        let tid = self
+            .entity
+            .mob_ref(id)
+            .map_or(0, |m| m.combat.shield.shield_target_id);
+        if self.entity.mob_ref(tid).is_some() {
+            let (me, them) = (self.shield_mob_name(id), self.shield_mob_name(tid));
+            self.shield_message_close(id, END_SHIELDING, &[&me, &them]);
+            if let Some(t) = self.entity.mob_mut(tid) {
+                t.combat.shield.shielder_id = 0;
+                t.combat.shield.shield_target_mitigation = 0;
+            }
+        }
+        if let Some(m) = self.entity.mob_mut(id) {
+            m.combat.shield = ShieldState::default();
+        }
+    }
+
+    /// Mob::ShieldAbilityClearVariables: a mob that dies or leaves ends the shielding on both sides
+    pub(crate) fn shield_clear_variables(&mut self, id: u16) {
+        let Some(m) = self.entity.mob_ref(id) else {
+            return;
+        };
+        let (shielder, target) = (
+            m.combat.shield.shielder_id,
+            m.combat.shield.shield_target_id,
+        );
+        if shielder != 0
+            && let Some(s) = self.entity.mob_mut(shielder)
+        {
+            s.combat.shield = ShieldState::default();
+        }
+        if target != 0
+            && let Some(t) = self.entity.mob_mut(target)
+        {
+            t.combat.shield.shielder_id = 0;
+            t.combat.shield.shield_target_mitigation = 0;
+        }
+        if let Some(m) = self.entity.mob_mut(id) {
+            m.combat.shield = ShieldState::default();
+        }
+    }
+
+    /// The shield part of a hit on `target` (Mob::DoShieldDamageOnShielder and the target's own
+    /// reduction): who takes which share. None = not shielded. (Sync, so the damage path's future
+    /// stays small: the caller applies the shielder's share.)
+    pub(crate) fn shield_plan(
+        &mut self,
+        target: u16,
+        hit: &DamageHitInfo,
+    ) -> Option<(u16, DamageHitInfo, DamageHitInfo)> {
+        let m = self.entity.mob_ref(target)?;
+        let (shielder, tmit, tpos) = (
+            m.combat.shield.shielder_id,
+            m.combat.shield.shield_target_mitigation,
+            m.position,
+        );
+        if shielder == 0 || hit.damage_done <= 0 {
+            return None;
+        }
+        let Some(sm) = self.entity.mob_ref(shielder) else {
+            if let Some(t) = self.entity.mob_mut(target) {
+                t.combat.shield.shielder_id = 0;
+                t.combat.shield.shield_target_mitigation = 0;
+            }
+            return None;
+        };
+        let (spos, maxd, mut mitigation) = (
+            sm.position,
+            sm.combat.shield.shielder_max_distance,
+            sm.combat.shield.shielder_mitigation,
+        );
+        if dist(tpos, spos) > maxd as f32 {
+            // too far away: the shielding ends, no message
+            if let Some(s) = self.entity.mob_mut(shielder) {
+                s.combat.shield = ShieldState::default();
+            }
+            if let Some(t) = self.entity.mob_mut(target) {
+                t.combat.shield.shielder_id = 0;
+                t.combat.shield.shield_target_mitigation = 0;
+            }
+            return None;
+        }
+        // 25% by default, up to 50 with a shield: 1% per 2 AC of it
+        if let Some(c) = self.entity.clients.get(&shielder)
+            && let Some(sh) = c
+                .items
+                .inv
+                .get(crate::inventory_profile::invslot::slotSecondary)
+            && sh.item.ItemType == ITEM_TYPE_SHIELD
+        {
+            mitigation += sh.item.AC * 50 / 100;
+            mitigation = mitigation.min(50);
+        }
+        let mut taken = hit.clone();
+        taken.damage_done -= hit.damage_done * i64::from(mitigation) / 100;
+        let mut rest = hit.clone();
+        rest.damage_done -= hit.damage_done * i64::from(tmit) / 100;
+        Some((shielder, taken, rest))
+    }
+}
+
+const SAC_TOO_LOW: u32 = 203;
+const SAC_TOO_HIGH: u32 = 204;
+const CHAT_RED2: u32 = 13;
+/// SPELL_UNKNOWN
+const SPELL_UNKNOWN: u32 = 0xFFFF;
+
+/// Client::PendingTranslocateData
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PendingTranslocate {
+    pub spell_id: u16,
+    pub zone_id: u32,
+    pub instance_id: u32,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub heading: f32,
+}
+
+impl Server {
+    /// Client::SendOPTranslocateConfirm: the client is asked to accept a translocate
+    pub(crate) fn send_translocate_confirm(&mut self, id: u16, caster: u16, spell_id: u16) {
+        let Some(entry) = self.spells.get(spell_id) else {
+            return;
+        };
+        let (teleport_zone, base) = (entry.teleport_zone.clone(), entry.formula.base_value);
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        if c.tracking.translocate.is_some() {
+            return;
+        }
+        let Some(caster_name) = self.entity.mob_ref(caster).map(|m| m.name.clone()) else {
+            return;
+        };
+        let bind = c.pp.binds[0];
+        let mut p = PendingTranslocate {
+            spell_id,
+            ..Default::default()
+        };
+        // the three bind-point translocates; the others name a zone and a place
+        if matches!(spell_id, 1422 | 1334 | 3243) {
+            p.zone_id = bind.zone_id;
+            p.instance_id = bind.instance_id;
+            (p.x, p.y, p.z, p.heading) = (bind.x, bind.y, bind.z, bind.heading);
+        } else {
+            p.zone_id = self.store.zone_id(&teleport_zone);
+            p.instance_id = 0;
+            (p.y, p.x, p.z, p.heading) = (base[0] as f32, base[1] as f32, base[2] as f32, 0.0);
+        }
+        // Translocate_Struct {ZoneID, SpellID, unknown008, Caster[64], y, x, z, Complete}
+        let mut b = Vec::with_capacity(92);
+        b.extend(p.zone_id.to_le_bytes());
+        b.extend(u32::from(spell_id).to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        let mut name = [0u8; 64];
+        let n = caster_name.len().min(63);
+        name[..n].copy_from_slice(&caster_name[..n]);
+        b.extend(name);
+        for v in [p.y, p.x, p.z] {
+            b.extend(v.to_le_bytes());
+        }
+        b.extend(0u32.to_le_bytes());
+        let c = self.cl(id).unwrap();
+        c.tracking.translocate = Some(p);
+        c.tracking.translocate_time = crate::unix_now();
+        c.queue(OP_Translocate, b);
+    }
+
+    /// Client::Handle_OP_Translocate: the answer to the confirmation
+    pub(crate) fn handle_translocate(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 92 {
+            crate::log!(
+                Debug,
+                "Size mismatch in OP_Translocate expected 92 got [{}]",
+                d.len()
+            );
+            return;
+        }
+        let complete = u32::from_le_bytes([d[88], d[89], d[90], d[91]]);
+        let limit = self.rules.i("Spells:TranslocateTimeLimit");
+        let Some(c) = self.cl(id) else { return };
+        let Some(p) = c.tracking.translocate.clone() else {
+            return;
+        };
+        if limit != 0 && crate::unix_now() > c.tracking.translocate_time + i64::from(limit) {
+            c.message(
+                CHAT_RED2,
+                "You did not accept the Translocate within the required time limit.",
+            );
+            c.tracking.translocate = None;
+            return;
+        }
+        if complete == 1 {
+            let (zone, instance) = self
+                .zone
+                .as_ref()
+                .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+            let in_zone = zone == p.zone_id && instance == p.instance_id;
+            let is_translocate = self
+                .spells
+                .get(p.spell_id)
+                .is_some_and(|s| s.formula.effect_id.contains(&TRANSLOCATE_EFFECT));
+            // an already-there translocate to the bind goes through GoToBind (the client would
+            // otherwise move itself with x and y swapped)
+            if is_translocate && in_zone {
+                if let Some(c) = self.cl(id) {
+                    c.tracking.translocate = None;
+                }
+                self.go_to_bind(id);
+                return;
+            }
+            // ClearAggro(this)
+            for n in self.entity.npcs.values_mut() {
+                n.combat.hate.remove(id);
+            }
+            self.move_pc_mode(
+                id,
+                p.zone_id,
+                p.instance_id,
+                [p.x, p.y, p.z, p.heading],
+                crate::client::ZoneMode::ZoneSolicited,
+            );
+        }
+        if let Some(c) = self.cl(id) {
+            c.tracking.translocate = None;
+        }
+    }
+
+    /// Client::SacrificeConfirm: the victim is asked to accept
+    pub(crate) fn sacrifice_confirm(&mut self, id: u16, caster: u16) {
+        let min = self.rules.i("Spells:SacrificeMinLevel");
+        let max = self.rules.i("Spells:SacrificeMaxLevel");
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        if c.tracking.sacrifice_caster.is_some() {
+            return;
+        }
+        let level = i32::from(c.level);
+        if level < min {
+            if let Some(m) = self.cl(caster) {
+                m.message_string(CHAT_RED2, SAC_TOO_LOW);
+            }
+            return;
+        }
+        if level > max {
+            if let Some(m) = self.cl(caster) {
+                m.message_string(CHAT_RED2, SAC_TOO_HIGH);
+            }
+            return;
+        }
+        // Sacrifice_Struct {CasterID, TargetID, Confirm}; the answer carries only the victim
+        let mut b = u32::from(caster).to_le_bytes().to_vec();
+        b.extend(u32::from(id).to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        let c = self.cl(id).unwrap();
+        c.queue(OP_Sacrifice, b);
+        c.tracking.sacrifice_caster = Some(caster);
+    }
+
+    /// Client::Handle_OP_Sacrifice
+    pub(crate) async fn handle_sacrifice(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 12 {
+            crate::log!(
+                Debug,
+                "Size mismatch in OP_Sacrifice expected 12 got [{}]",
+                d.len()
+            );
+            return;
+        }
+        let confirm = u32::from_le_bytes([d[8], d[9], d[10], d[11]]);
+        let Some(c) = self.cl(id) else { return };
+        let Some(caster) = c.tracking.sacrifice_caster else {
+            crate::log!(Error, "Unexpected OP_Sacrifice reply");
+            return;
+        };
+        if confirm != 0 && self.entity.mob_ref(caster).is_some() {
+            Box::pin(self.sacrifice(id, caster)).await;
+        }
+        if let Some(c) = self.cl(id) {
+            c.tracking.sacrifice_caster = None;
+        }
+    }
+
+    /// Client::Sacrifice: a special case of dying
+    async fn sacrifice(&mut self, id: u16, caster: u16) {
+        let min = self.rules.i("Spells:SacrificeMinLevel");
+        let max = self.rules.i("Spells:SacrificeMaxLevel");
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let level = i32::from(c.level);
+        if level < min || level > max {
+            if let Some(m) = self.cl(caster) {
+                m.message_string(CHAT_RED2, SAC_TOO_LOW);
+            }
+            return;
+        }
+        let exploss = (f64::from(level) * (f64::from(level) / 18.0) * 12000.0) as i64;
+        if exploss >= i64::from(c.pp.exp) {
+            return;
+        }
+        let left = u64::from(c.pp.exp) - exploss as u64;
+        {
+            let c = self.entity.clients.get_mut(&id).unwrap();
+            let old = c.level;
+            crate::death::set_exp(c, &self.combat_data, &self.rules, left);
+            let new = c.level;
+            if new != old {
+                self.send_appearance(id, 22, u32::from(new), false);
+            }
+        }
+        let c = self.entity.clients.get_mut(&id).unwrap();
+        c.send_logout_packets();
+        // the become corpse packet to the client, then the death
+        let [x, y, z, _] = c.position;
+        let mut become_packet = u32::from(id).to_le_bytes().to_vec();
+        become_packet.extend([y, x, z].into_iter().flat_map(f32::to_le_bytes));
+        c.queue(OP_BecomeCorpse, become_packet.clone());
+        let bind = c.pp.binds[0];
+        let mut death = Vec::with_capacity(32);
+        for v in [
+            u32::from(id),
+            u32::from(caster),
+            u32::from(id),
+            bind.zone_id,
+            SPELL_UNKNOWN,
+            0xe7,
+            0,
+            0,
+        ] {
+            death.extend(v.to_le_bytes());
+        }
+        self.entity.queue_clients(None, false, OP_Death, &death);
+        // BuffFadeAll
+        let slots = self.entity.mob_ref(id).map_or(0, |m| m.buffs.slots.len());
+        for i in 0..slots {
+            self.fade_spell_buff(id, i);
+        }
+        // UnmemSpellAll: nothing memorized
+        if let Some(c) = self.cl(id) {
+            c.pp.mem_spells = [0xFFFF_FFFF; 12];
+        }
+        // the corpse takes the old id
+        let mut id = id;
+        if self.rules.b("Character:LeaveCorpses") {
+            let old = id;
+            if let Some(new_id) = self.entity.rekey_client(old) {
+                id = new_id;
+                self.clear_combat_target(old);
+                if let Some(corpse) = self
+                    .make_player_corpse(id, old, 0, crate::player_corpse::killed_by::NONE)
+                    .await
+                {
+                    self.add_player_corpse(corpse, Some(old));
+                    Box::pin(self.save_player_corpse(old)).await;
+                    self.entity
+                        .queue_clients(Some(id), true, OP_BecomeCorpse, &become_packet);
+                } else {
+                    self.entity.release_id(old);
+                }
+            }
+        }
+        Box::pin(self.client_save(id, 0)).await;
+        // GoToDeath: to the bind point
+        self.move_pc_mode(
+            id,
+            bind.zone_id,
+            bind.instance_id,
+            [bind.x, bind.y, bind.z, bind.heading],
+            crate::client::ZoneMode::ZoneToBindPoint,
+        );
+        // the caster gets the sacrifice item
+        let item = self.rules.i("Spells:SacrificeItemID") as u32;
+        if self.entity.clients.contains_key(&caster) {
+            Box::pin(self.summon_item(caster, item, -1, [0; 6], false, 33, (0, 0, 0))).await;
+        } else if let Some(n) = self.entity.npcs.get_mut(&caster) {
+            let mut li = crate::loot::LootItem::new(item);
+            li.charges = 1;
+            n.loot_items.push(li);
+        }
+    }
+}
+
+/// SpellEffect::Translocate
+const TRANSLOCATE_EFFECT: i32 = 104;
 
 #[cfg(test)]
 mod tests {
@@ -1248,5 +1851,291 @@ mod tests {
         s.handle_rewind(a);
         assert!(sent(&mut s, a, OP_RequestClientZoneChange).is_empty());
         assert_eq!(sent(&mut s, a, OP_SimpleMessage).len(), 1, "REWIND_WAIT");
+    }
+
+    fn warrior_and_friend() -> (Server, u16, u16) {
+        let (mut s, a) = setup();
+        let b = s.client_new("127.0.0.1:2".parse().unwrap());
+        s.cl(b).unwrap().client_state = ClientState::Connected;
+        for (id, pos) in [(a, [0.0; 4]), (b, [5.0, 0.0, 0.0, 0.0])] {
+            let c = s.cl(id).unwrap();
+            c.position = pos;
+            c.level = 50;
+            c.mob.current_hp = 1000;
+            c.mob.max_hp = 1000;
+            c.outbox.clear();
+        }
+        s.cl(a).unwrap().class_ = 1;
+        (s, a, b)
+    }
+
+    fn hp(s: &mut Server, id: u16) -> i64 {
+        s.cl(id).unwrap().mob.current_hp
+    }
+
+    fn hit(damage: i64) -> DamageHitInfo {
+        DamageHitInfo {
+            damage_done: damage,
+            skill: 1,
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn shield_splits_a_hit_between_the_shielded_and_the_shielder() {
+        let (mut s, a, b) = warrior_and_friend();
+        s.handle_shielding(a, &u32::from(b).to_le_bytes());
+        assert_eq!(s.cl(a).unwrap().combat.shield.shield_target_id, b);
+        assert_eq!(s.cl(b).unwrap().combat.shield.shielder_id, a);
+        assert!(
+            !sent(&mut s, b, OP_FormattedMessage).is_empty(),
+            "START_SHIELDING is heard"
+        );
+        // 100 damage on B: B takes 50%, A takes 75% of the 100
+        let npc = npc(&mut s, "an_orc", 5, true, [5.0, 1.0, 0.0, 0.0]);
+        s.apply_melee_damage(npc, b, &hit(100)).await;
+        assert_eq!(hp(&mut s, b), 950);
+        assert_eq!(hp(&mut s, a), 925);
+        // a warrior is out of /shield for 3 minutes
+        s.shield_ability_finish(a);
+        assert_eq!(s.cl(b).unwrap().combat.shield.shielder_id, 0);
+        s.handle_shielding(a, &u32::from(b).to_le_bytes());
+        assert!(has(
+            &sent(&mut s, a, OP_SpecialMesg),
+            b"You can use the ability /shield in"
+        ));
+        // no more split after the end
+        s.apply_melee_damage(npc, b, &hit(100)).await;
+        assert_eq!(hp(&mut s, b), 850);
+        assert_eq!(hp(&mut s, a), 925);
+    }
+
+    #[tokio::test]
+    async fn shield_is_refused_for_the_wrong_class_level_target_or_state() {
+        let (mut s, a, b) = warrior_and_friend();
+        let bytes = u32::from(b).to_le_bytes();
+        // under level 30, not a warrior, a wrong size: nothing
+        s.cl(a).unwrap().level = 29;
+        s.handle_shielding(a, &bytes);
+        s.cl(a).unwrap().level = 50;
+        s.cl(a).unwrap().class_ = 2;
+        s.handle_shielding(a, &bytes);
+        s.cl(a).unwrap().class_ = 1;
+        s.handle_shielding(a, &[1]);
+        assert_eq!(s.cl(b).unwrap().combat.shield.shielder_id, 0);
+        // yourself, an NPC
+        s.handle_shielding(a, &u32::from(a).to_le_bytes());
+        assert_eq!(s.cl(a).unwrap().combat.shield.shield_target_id, 0);
+        let orc = npc(&mut s, "an_orc", 5, true, [5.0, 0.0, 0.0, 0.0]);
+        s.cl(a).unwrap().outbox.clear();
+        s.handle_shielding(a, &u32::from(orc).to_le_bytes());
+        assert_eq!(
+            sent(&mut s, a, OP_SimpleMessage).len(),
+            1,
+            "SHIELD_TARGET_NPC"
+        );
+        // too far
+        s.cl(b).unwrap().position = [50.0, 0.0, 0.0, 0.0];
+        s.handle_shielding(a, &bytes);
+        assert_eq!(sent(&mut s, a, OP_SimpleMessage).len(), 1, "TARGET_TOO_FAR");
+        assert_eq!(s.cl(a).unwrap().combat.shield.shield_target_id, 0);
+        // a target that already has a shielder
+        s.cl(b).unwrap().position = [5.0, 0.0, 0.0, 0.0];
+        s.cl(b).unwrap().combat.shield.shielder_id = 77;
+        s.entity.mob_mut(b).unwrap().combat.shield.shielder_id = orc;
+        s.handle_shielding(a, &bytes);
+        assert_eq!(
+            sent(&mut s, a, OP_SimpleMessage).len(),
+            1,
+            "ALREADY_SHIELDED"
+        );
+        // the rule off
+        s.cl(b).unwrap().combat.shield = ShieldState::default();
+        s.rules.set("Combat:EnableWarriorShielding", "false");
+        s.handle_shielding(a, &bytes);
+        assert!(has(
+            &sent(&mut s, a, OP_SpecialMesg),
+            b"/shield is disabled."
+        ));
+    }
+
+    #[tokio::test]
+    async fn shield_ends_when_the_shielded_moves_away_or_either_dies_or_leaves() {
+        let (mut s, a, b) = warrior_and_friend();
+        s.handle_shielding(a, &u32::from(b).to_le_bytes());
+        // the shielded walks past the 15 units: the next hit is all theirs and the shield is gone
+        s.cl(b).unwrap().position = [40.0, 0.0, 0.0, 0.0];
+        let orc = npc(&mut s, "an_orc", 5, true, [40.0, 1.0, 0.0, 0.0]);
+        s.apply_melee_damage(orc, b, &hit(100)).await;
+        assert_eq!(hp(&mut s, b), 900);
+        assert_eq!(hp(&mut s, a), 1000);
+        assert_eq!(s.cl(a).unwrap().combat.shield.shield_target_id, 0);
+        // a leaving shielder frees the shielded
+        s.cl(b).unwrap().position = [5.0, 0.0, 0.0, 0.0];
+        s.cl(a).unwrap().ptimers.clear(PTIMER_SHIELD_ABILITY);
+        s.handle_shielding(a, &u32::from(b).to_le_bytes());
+        assert_eq!(s.cl(b).unwrap().combat.shield.shielder_id, a);
+        s.remove_entity(a, Some(1));
+        assert_eq!(s.cl(b).unwrap().combat.shield.shielder_id, 0);
+        assert_eq!(s.cl(b).unwrap().combat.shield.shield_target_mitigation, 0);
+    }
+
+    fn translocate_spell(
+        id: u16,
+        zone: &str,
+        y: i32,
+        x: i32,
+        z: i32,
+    ) -> crate::spell_data::SpellData {
+        let mut e = crate::spell_data::SpellData::from_row(
+            eq_db_repos::tables::spells_new::SpellsNew::default(),
+            id,
+        );
+        e.formula.effect_id = [254; 12];
+        e.formula.effect_id[0] = TRANSLOCATE_EFFECT;
+        e.formula.base_value = [0; 12];
+        e.formula.base_value[0] = y;
+        e.formula.base_value[1] = x;
+        e.formula.base_value[2] = z;
+        e.teleport_zone = zone.into();
+        e
+    }
+
+    fn answer(complete: u32) -> Vec<u8> {
+        let mut d = vec![0u8; 92];
+        d[88..92].copy_from_slice(&complete.to_le_bytes());
+        d
+    }
+
+    #[tokio::test]
+    async fn translocate_asks_waits_for_the_answer_and_moves_the_client() {
+        let (mut s, a) = setup();
+        let caster = npc(&mut s, "a_wizard", 50, true, [0.0; 4]);
+        s.spells
+            .insert_for_test(translocate_spell(2000, "qeytoqrg", 11, 22, 33));
+        s.cl(a).unwrap().outbox.clear();
+        // an answer with nothing pending does nothing
+        s.handle_translocate(a, &answer(1));
+        assert!(s.cl(a).unwrap().outbox.is_empty());
+        s.send_translocate_confirm(a, caster, 2000);
+        let q = sent(&mut s, a, OP_Translocate);
+        assert_eq!(q.len(), 1);
+        assert_eq!(q[0].len(), 92);
+        assert_eq!(
+            u32::from_le_bytes(q[0][4..8].try_into().unwrap()),
+            2000,
+            "the spell"
+        );
+        assert!(
+            has(&q, b"a wizard")
+                || has(&q, b"a_wizard")
+                || has(&q, b"awizard")
+                || has(&q, b"wizard")
+        );
+        // a second confirmation while one is pending is dropped
+        s.send_translocate_confirm(a, caster, 2000);
+        assert!(sent(&mut s, a, OP_Translocate).is_empty());
+        // refusing forgets it
+        s.handle_translocate(a, &answer(0));
+        assert!(s.cl(a).unwrap().tracking.translocate.is_none());
+        assert!(sent(&mut s, a, OP_RequestClientZoneChange).is_empty());
+        // accepting moves the client to the spell's zone and place; the mob that hated it forgets
+        s.entity
+            .npcs
+            .get_mut(&caster)
+            .unwrap()
+            .combat
+            .hate
+            .add(a, 5, 0);
+        s.send_translocate_confirm(a, caster, 2000);
+        sent(&mut s, a, OP_Translocate);
+        s.handle_translocate(a, &answer(1));
+        let z = sent(&mut s, a, OP_RequestClientZoneChange);
+        assert_eq!(z.len(), 1);
+        assert_eq!(
+            f32::from_le_bytes(z[0][4..8].try_into().unwrap()),
+            11.0,
+            "y"
+        );
+        assert_eq!(
+            f32::from_le_bytes(z[0][8..12].try_into().unwrap()),
+            22.0,
+            "x"
+        );
+        assert!(s.entity.npcs[&caster].combat.hate.is_empty(), "ClearAggro");
+        assert!(s.cl(a).unwrap().tracking.translocate.is_none());
+        // a wrong size is ignored
+        s.handle_translocate(a, &[0; 4]);
+    }
+
+    #[tokio::test]
+    async fn translocate_has_a_time_limit_when_the_rule_says() {
+        let (mut s, a) = setup();
+        let caster = npc(&mut s, "a_wizard", 50, true, [0.0; 4]);
+        s.spells
+            .insert_for_test(translocate_spell(2000, "qeytoqrg", 1, 2, 3));
+        s.rules.set("Spells:TranslocateTimeLimit", "30");
+        s.send_translocate_confirm(a, caster, 2000);
+        s.cl(a).unwrap().tracking.translocate_time -= 31;
+        s.cl(a).unwrap().outbox.clear();
+        s.handle_translocate(a, &answer(1));
+        assert!(has(
+            &sent(&mut s, a, OP_SpecialMesg),
+            b"within the required time limit"
+        ));
+        assert!(sent(&mut s, a, OP_RequestClientZoneChange).is_empty());
+        assert!(s.cl(a).unwrap().tracking.translocate.is_none());
+    }
+
+    #[tokio::test]
+    async fn sacrifice_needs_a_level_in_range_and_the_victims_yes() {
+        let (mut s, a) = setup();
+        let caster = npc(&mut s, "a_necro", 60, true, [0.0; 4]);
+        s.cl(a).unwrap().outbox.clear();
+        // too low: the caster is told (an NPC caster has no client to tell), nothing is asked
+        s.cl(a).unwrap().level = 40;
+        s.sacrifice_confirm(a, caster);
+        assert!(sent(&mut s, a, OP_Sacrifice).is_empty());
+        s.cl(a).unwrap().level = 50;
+        s.sacrifice_confirm(a, caster);
+        let q = sent(&mut s, a, OP_Sacrifice);
+        assert_eq!(q.len(), 1);
+        assert_eq!(
+            u32::from_le_bytes(q[0][0..4].try_into().unwrap()),
+            u32::from(caster)
+        );
+        assert_eq!(
+            u32::from_le_bytes(q[0][4..8].try_into().unwrap()),
+            u32::from(a)
+        );
+        assert_eq!(s.cl(a).unwrap().tracking.sacrifice_caster, Some(caster));
+        // a no: nothing happens, the pending state is gone
+        let mut no = vec![0u8; 12];
+        s.handle_sacrifice(a, &no).await;
+        assert!(s.cl(a).unwrap().tracking.sacrifice_caster.is_none());
+        assert!(!s.cl(a).unwrap().combat.dead);
+        // an answer nobody asked for
+        no[8] = 1;
+        s.handle_sacrifice(a, &no).await;
+        assert!(!s.cl(a).unwrap().combat.dead);
+        // a yes: the experience goes and the client dies
+        s.sacrifice_confirm(a, caster);
+        s.cl(a).unwrap().pp.exp = 5_000_000;
+        s.cl(a).unwrap().outbox.clear();
+        s.handle_sacrifice(a, &no).await;
+        // the corpse took the old id: the client has a new one
+        let me = *s.entity.clients.keys().next().unwrap();
+        let death = sent(&mut s, me, OP_Death);
+        assert_eq!(death.len(), 1, "the death goes out");
+        assert_eq!(
+            u32::from_le_bytes(death[0][4..8].try_into().unwrap()),
+            u32::from(caster)
+        );
+        let exp = s.entity.clients.values().next().map(|c| c.pp.exp);
+        // level 50 loses 50 * 50/18 * 12000 = 1,666,666
+        assert!(
+            exp.is_some_and(|e| e <= 5_000_000 - 1_666_000),
+            "the experience is lost: {exp:?}"
+        );
     }
 }

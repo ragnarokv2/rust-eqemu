@@ -2038,3 +2038,29 @@ Upstream: `client_packet.cpp` `Handle_OP_Assist`, `AssistGroup`, `SenseHeading`,
 - SenseTraps: the timer and the skill-up are ported, traps are not (there is no `Trap`), so it always finds none.
 - Not ported: `EVENT_USE_SKILL`, `GetSkillReuseTime` bonuses.
 - Tests: unit tests in `player_skills.rs`.
+
+## Zone player skills, group 2 (`player_skills.rs`)
+
+Upstream: `client_packet.cpp` `Handle_OP_PickPocket`, `InstillDoubt`, `Rewind`, `Shielding`, `Translocate`, `Sacrifice`;
+`npc.cpp` `NPC::PickPocket`; `special_attacks.cpp` `Mob::InstillDoubt`; `mob.cpp` `ShieldAbility`, `ShieldAbilityFinish`,
+`ShieldAbilityClearVariables`; `attack.cpp` `DoShieldDamageOnShielder`; `client.cpp` `SendOPTranslocateConfirm`, `SacrificeConfirm`,
+`Sacrifice`; `spell_effects.cpp` SE_Translocate (104) and SE_Sacrifice (95).
+- PickPocket: the shared 8 s timer with begging, refusals for yourself, pets, clients, out of reach (20), a body that is not
+  humanoid, monster, giant or lycanthrope, too high a level (+5); noticed 5% (hate 50, "Stop thief!"), an item (not magic,
+  no-drop, a bag, lore conflict or worn; stacks as one; `Character:UseStackablePickPocketing`) or coin (platinum from skill 125,
+  gold from 60), the NPC's loot and coin shrink; every attempt past the guards is answered (the client locks up otherwise).
+- InstillDoubt: the 9 s persistent timer, an NPC target in combat range, the skill-up, `skill + CHA/4 - (level*4 + WIS/4)` as
+  a percent, a fear (spell 229, unresistable) or "You're not scaring anyone." An NPC's WIS is not kept in this port (0), Divine Aura
+  is not checked.
+- Rewind: the rewind point `Client::rewind` (kept by the movement code) with `ZoneMode::Rewind` and the 30 s timer.
+- /shield (warriors, level 30, `Combat:EnableWarriorShielding`, 3 minute recast): the target takes 50% less of a melee hit, the
+  shielder the hit less 25% (up to 50% with a shield: AC/2 percent) from the shielded mob's hit, for 12 s within 15 units; ends on
+  distance, time, death or leaving (state in `Combat::shield`, scrubbed in `detach_entity`, hooked into `apply_damage`). The AA
+  bonuses to range and duration, the SPA 463 shield spell effect and pet shielding are not ported.
+- Translocate: SE_Translocate asks the client (`OP_Translocate`, the spell's zone and place, or the bind point for the three bind
+  translocates), the answer moves it (`move_pc_mode`; `GoToBind` when already in the zone; `Spells:TranslocateTimeLimit`);
+  aggro on the client is cleared. An answer with nothing pending does nothing. `EVENT_SPELL_EFFECT_TRANSLOCATE_COMPLETE` is not raised.
+- Sacrifice: SE_Sacrifice asks the victim (level between `Spells:SacrificeMinLevel` and `MaxLevel`), the yes makes the client lose
+  `level * level/18 * 12000` experience, die (a corpse takes the id, buffs fade, spells unmemorised), go to its bind point, and
+  the caster gets `Spells:SacrificeItemID`. Group and raid `MemberZoned`, proximities and the player events are not ported.
+- Tests: unit tests in `player_skills.rs` (guards, outcomes, hostile packets).

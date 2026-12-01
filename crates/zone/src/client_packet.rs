@@ -279,7 +279,9 @@ impl Server {
             OP_AdventureLeaderboardRequest => self.handle_adventure_leaderboard_request(id, d),
             OP_AdventureStatsRequest => Box::pin(self.handle_adventure_stats_request(id)).await,
             OP_AdventureMerchantRequest => self.handle_adventure_merchant_request(id, d),
-            OP_AdventureMerchantPurchase => Box::pin(self.handle_adventure_merchant_purchase(id, d)).await,
+            OP_AdventureMerchantPurchase => {
+                Box::pin(self.handle_adventure_merchant_purchase(id, d)).await
+            }
             OP_AdventureMerchantSell => Box::pin(self.handle_adventure_merchant_sell(id, d)).await,
             OP_LDoNSenseTraps => self.handle_ldon_sense_traps(id),
             OP_LDoNDisarmTraps => Box::pin(self.handle_ldon_disarm_traps(id)).await,

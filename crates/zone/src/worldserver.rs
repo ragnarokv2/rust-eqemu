@@ -310,6 +310,10 @@ impl Server {
             | crate::worldops::OP_SPAWN_STATUS_CHANGE
             | crate::worldops::OP_UPDATE_SPAWN
             | OP_ZONE_PLAYER => self.defer(Deferred::WorldOp(op, d.to_vec())),
+            // the LDoN updates belong to the adventure code (the cross-zone range below drops them)
+            OP_CZ_LDON_UPDATE | OP_WW_LDON_UPDATE => {
+                self.defer(Deferred::Adventure(op, d.to_vec()))
+            }
             0x4500..=0x4509 | 0x4750..=0x4758 => self.defer(Deferred::CzWw(op, d.to_vec())),
             OP_SPAWN_CONDITION | OP_SPAWN_EVENT => {
                 self.defer(Deferred::Spawn(op, d.to_vec()));
@@ -407,9 +411,7 @@ impl Server {
             | OP_ADVENTURE_COUNT_UPDATE
             | OP_ADVENTURE_ZONE_DATA
             | OP_ADVENTURE_FINISH
-            | OP_ADVENTURE_LEADERBOARD
-            | OP_CZ_LDON_UPDATE
-            | OP_WW_LDON_UPDATE => self.defer(Deferred::Adventure(op, d.to_vec())),
+            | OP_ADVENTURE_LEADERBOARD => self.defer(Deferred::Adventure(op, d.to_vec())),
             _ => self.world_handle_client_message(op, d),
         }
     }

@@ -630,7 +630,7 @@ impl Server {
 
     /// Client::SendPopupToClient(title, text): OP_OnLevelMessage with the Yes and No buttons named
     /// and no timeout. A title or text that does not fit is dropped, as upstream does.
-    fn send_popup(&mut self, id: u16, title: &str, text: &str) {
+    pub(crate) fn send_popup(&mut self, id: u16, title: &str, text: &str) {
         if title.len() > 127 || text.len() > 4095 {
             return;
         }

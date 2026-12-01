@@ -119,7 +119,6 @@ impl Server {
             skills: { c.pp.skills }.to_vec(),
             languages: { c.pp.languages }.to_vec(),
             zone_flags: c.zone_flags.iter().copied().collect(),
-            deity: c.pp.deity,
             group_id: self
                 .groups
                 .get_group_by_char_id(c.character_id)

@@ -109,7 +109,6 @@ pub struct MobInfo {
     pub skills: Vec<u32>,
     pub languages: Vec<u8>,
     pub zone_flags: Vec<u32>,
-    pub deity: u32,
 }
 
 /// An item a script can look at (`trade.item1`, `e.item`): `ItemInst` in Lua.

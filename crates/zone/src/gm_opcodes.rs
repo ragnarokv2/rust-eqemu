@@ -202,7 +202,7 @@ impl Server {
         }
         let new_last = field(d, 128, 64);
         match self.entity.by_name(&name) {
-            Some(t) => self.change_last_name(t, &new_last),
+            Some(t) => self.change_last_name(t, &String::from_utf8_lossy(&new_last)),
             None => {
                 if let Some(c) = self.cl(id) {
                     c.message(CHAT_RED, &format!("/LastName: {} not found", text(&name)));
@@ -215,25 +215,6 @@ impl Server {
         }
         self.entity
             .queue_clients(Some(id), false, OP_GMLastName, &out);
-    }
-
-    /// Client::ChangeLastName: the new last name goes to everyone
-    pub(crate) fn change_last_name(&mut self, id: u16, last: &[u8]) {
-        let Some(c) = self.cl(id) else { return };
-        let mut ln = last.to_vec();
-        ln.truncate(31);
-        c.lastname = ln.clone();
-        pod::strn0cpy(&mut c.pp.last_name, &ln);
-        let name = c.name.clone();
-        let mut p = vec![0u8; 200];
-        put(&mut p, 0, 64, &name);
-        put(&mut p, 64, 64, &name);
-        put(&mut p, 128, 64, &ln);
-        for i in 0..4 {
-            p[192 + 2 * i..194 + 2 * i].copy_from_slice(&1u16.to_le_bytes());
-        }
-        self.entity
-            .queue_clients(Some(id), false, OP_GMLastName, &p);
     }
 
     /// Handle_OP_GMEmoteZone: /emote to the whole zone; ^ splits lines
@@ -331,16 +312,6 @@ impl Server {
     async fn gm_kill_npc(&mut self, npc: u16) {
         let hp = self.entity.npcs.get(&npc).map_or(0, |n| n.current_hp);
         self.apply_spell_damage(0, npc, hp.max(0) + 20, 0xFFFF, true)
-            .await;
-    }
-
-    /// Client::GMKill: a GM's /kill of a client here (world: ServerOP_KillPlayer)
-    async fn gm_kill_client(&mut self, id: u16) {
-        let hp = self.entity.clients.get(&id).map_or(0, |c| c.combat_hp());
-        if let Some(c) = self.cl(id) {
-            c.gminvul = false;
-        }
-        self.apply_spell_damage(0, id, hp.max(0) + 20, 0xFFFF, true)
             .await;
     }
 
@@ -666,23 +637,6 @@ impl Server {
         self.send_popup(id, "Corpses", &html);
     }
 
-    /// Client::SendPopupToClient (OnLevelMessage_Struct)
-    pub(crate) fn send_popup(&mut self, id: u16, title: &str, body: &str) {
-        if title.len() > 127 || body.len() > 4095 {
-            return;
-        }
-        let mut b = vec![0u8; 4294];
-        put(&mut b, 0, 128, title.as_bytes());
-        put(&mut b, 128, 4096, body.as_bytes());
-        b[4224..4228].copy_from_slice(&0u32.to_le_bytes());
-        b[4228..4232].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
-        put(&mut b, 4244, 25, b"Yes");
-        put(&mut b, 4269, 25, b"No");
-        if let Some(c) = self.cl(id) {
-            c.queue(OP_OnLevelMessage, b);
-        }
-    }
-
     /// Handle_OP_GMNameChange: /name (a GM renames a player), and the name change token's form
     pub(crate) async fn handle_gm_name_change(&mut self, id: u16, d: &[u8]) {
         if d.len() == 132 {
@@ -855,143 +809,6 @@ impl Server {
     }
 
     // ---- what world tells a zone ----
-
-    /// ServerOP_KillPlayer: a GM elsewhere kills a player here
-    pub(crate) async fn world_kill_player(&mut self, d: &[u8]) {
-        if d.len() < 130 {
-            return;
-        }
-        let (gm, target) = (field(d, 0, 64), field(d, 64, 64));
-        let admin = i16::from_le_bytes([d[128], d[129]]);
-        let Some(t) = self.entity.by_name(&target) else {
-            return;
-        };
-        let (their_admin, anon) = self
-            .entity
-            .clients
-            .get(&t)
-            .map_or((0, 0), |c| (c.admin, c.pp.anon));
-        let desc = self
-            .zone
-            .as_ref()
-            .map(|z| format!(" in {}", z.description()))
-            .unwrap_or_default();
-        if admin >= their_admin {
-            self.gm_kill_client(t).await;
-            self.send_emote_message(
-                Some(&gm),
-                0,
-                CHAT_WHITE,
-                &format!("Remote Kill | {} killed{desc}", text(&target)),
-            );
-        } else if anon != 1 {
-            self.send_emote_message(
-                Some(&gm),
-                0,
-                CHAT_WHITE,
-                &format!(
-                    "Remote Kill | Your status is not high enough to kill {}{desc}",
-                    text(&target)
-                ),
-            );
-        }
-    }
-
-    /// ServerOP_ZonePlayer: a GM's summon (or goto) of a player here
-    pub(crate) fn world_zone_player(&mut self, d: &[u8]) {
-        let Some(szp) = pod::read::<crate::structs::emu::ServerZonePlayer_Struct>(d) else {
-            return;
-        };
-        let (admin_name, name, zone_name) = (
-            pod::cstr(&szp.adminname),
-            pod::cstr(&szp.name),
-            pod::cstr(&szp.zone),
-        );
-        let Some(t) = self.entity.by_name(&name) else {
-            return;
-        };
-        let zone_id = self.store.zone_id(&text(&zone_name));
-        let (rank, anon) = (szp.adminrank, self.entity.clients[&t].pp.anon);
-        let (x, y, z) = (szp.x_pos, szp.y_pos, szp.z_pos);
-        let long = self
-            .store
-            .zone_long_name(zone_id)
-            .unwrap_or_default()
-            .to_string();
-        if admin_name.eq_ignore_ascii_case(&name) {
-            if let Some(c) = self.cl(t) {
-                c.message(CHAT_WHITE, &format!("Zoning to {long} ({zone_id})."));
-            }
-        } else if anon == 1 && self.entity.clients[&t].admin > rank {
-            return;
-        } else {
-            let mut n = text(&name).to_lowercase();
-            if let Some(f) = n.get_mut(0..1) {
-                f.make_ascii_uppercase();
-            }
-            self.send_emote_message(
-                Some(&admin_name),
-                0,
-                CHAT_WHITE,
-                &format!("Summoning {n} to {x:.2}, {y:.2}, {z:.2} in {long} ({zone_id})."),
-            );
-        }
-        let heading = self.entity.clients[&t].position[3];
-        let instance = szp.instance_id;
-        self.zone_pc(
-            t,
-            zone_id,
-            instance,
-            [x, y, z, heading],
-            szp.ignorerestrictions,
-            ZoneMode::GMSummon,
-        );
-    }
-
-    /// ServerOP_GMGoto: a GM elsewhere goes to a player here
-    pub(crate) fn world_gm_goto(&mut self, d: &[u8]) {
-        if d.len() != 130 {
-            log!(
-                Info,
-                "Wrong size on ServerOP_GMGoto. Got: {}, Expected: 130",
-                d.len()
-            );
-            return;
-        }
-        let (me, to) = (field(d, 0, 64), field(d, 64, 64));
-        let Some(t) = self.entity.by_name(&to) else {
-            return;
-        };
-        let (pos, clean) = {
-            let c = &self.entity.clients[&t];
-            (c.position, crate::chat::clean_mob_name(&c.name))
-        };
-        let Some(z) = self.zone.as_ref() else { return };
-        let (zshort, zdesc, inst) = (z.short_name.clone(), z.description(), z.instance_id);
-        self.send_emote_message(
-            Some(&me),
-            0,
-            CHAT_RED,
-            &format!(
-                "Summoning you to {} in {zdesc} at {:.2}, {:.2}, {:.2}",
-                text(&clean),
-                pos[0],
-                pos[1],
-                pos[2]
-            ),
-        );
-        let mut szp: crate::structs::emu::ServerZonePlayer_Struct = pod::zeroed();
-        pod::strn0cpy(&mut szp.adminname, &me);
-        pod::strn0cpy(&mut szp.name, &me);
-        pod::strn0cpy(&mut szp.zone, zshort.as_bytes());
-        szp.instance_id = inst;
-        szp.x_pos = pos[0];
-        szp.y_pos = pos[1];
-        szp.z_pos = pos[2];
-        szp.ignorerestrictions = 1;
-        self.world
-            .send(crate::servertalk::OP_ZONE_PLAYER, pod::bytes(&szp));
-    }
 }
 
 #[cfg(test)]
@@ -1312,12 +1129,12 @@ mod tests {
         szp.x_pos = 4.0;
         szp.y_pos = 5.0;
         szp.z_pos = 6.0;
-        s.world_zone_player(pod::bytes(&szp));
+        s.world_zone_player(pod::bytes(&szp)).await;
         assert_eq!(sent(&mut s, b, OP_RequestClientZoneChange).len(), 1);
         s.cl(b).unwrap().outbox.clear();
         // an unknown name does nothing
         pod::strn0cpy(&mut szp.name, b"Nobody");
-        s.world_zone_player(pod::bytes(&szp));
+        s.world_zone_player(pod::bytes(&szp)).await;
         assert!(s.cl(b).unwrap().outbox.is_empty());
         // ServerOP_KillPlayer: a rank under the victim's does not kill
         s.cl(b).unwrap().admin = 250;
@@ -1325,13 +1142,13 @@ mod tests {
         put(&mut k, 0, 64, b"Gmguy");
         put(&mut k, 64, 64, b"Player");
         k[128..130].copy_from_slice(&200i16.to_le_bytes());
-        s.world_kill_player(&k).await;
+        s.world_kill_player(&k);
         assert!(
             !s.cl(b).unwrap().combat.dead,
             "a lower rank cannot kill a higher one"
         );
         // a wrong size is ignored
         s.world_gm_goto(&[0; 5]);
-        s.world_kill_player(&[0; 5]).await;
+        s.world_kill_player(&[0; 5]);
     }
 }

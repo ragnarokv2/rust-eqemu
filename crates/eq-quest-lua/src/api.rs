@@ -459,7 +459,6 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             .and_then(|i| i.languages.get(lang).copied())
             .unwrap_or(0))
     });
-    read!("GetDeity", 0u32, |i| i.deity);
     m.add_method("IsGrouped", |_, e, ()| {
         Ok(info(e).is_some_and(|i| i.group_id != 0))
     });

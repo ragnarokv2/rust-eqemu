@@ -497,6 +497,8 @@ pub struct ClientTaskState {
     pub last_completed_task_loaded: usize,
     pub last_offers: Vec<TaskOffer>,
     pub has_explore_task: bool,
+    /// ClientTaskState::m_enabled_tasks (sorted)
+    pub enabled_tasks: Vec<i32>,
 }
 
 impl ClientTaskState {
@@ -520,7 +522,35 @@ impl ClientTaskState {
             last_completed_task_loaded: 0,
             last_offers: Vec::new(),
             has_explore_task: false,
+            enabled_tasks: Vec::new(),
         }
+    }
+
+    /// ClientTaskState::EnableTask for one task: true when it was not enabled before.
+    pub fn enable_task(&mut self, task_id: i32) -> bool {
+        match self.enabled_tasks.binary_search(&task_id) {
+            Ok(_) => false,
+            Err(i) => {
+                self.enabled_tasks.insert(i, task_id);
+                true
+            }
+        }
+    }
+
+    /// ClientTaskState::DisableTask for one task: true when it was enabled.
+    pub fn disable_task(&mut self, task_id: i32) -> bool {
+        match self.enabled_tasks.binary_search(&task_id) {
+            Ok(i) => {
+                self.enabled_tasks.remove(i);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// ClientTaskState::IsTaskEnabled
+    pub fn is_task_enabled(&self, task_id: i32) -> bool {
+        self.enabled_tasks.binary_search(&task_id).is_ok()
     }
 
     pub fn get_client_task_info(

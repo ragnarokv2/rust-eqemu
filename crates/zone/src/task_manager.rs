@@ -257,6 +257,17 @@ impl TaskManager {
             }
         }
 
+        // character_enabledtasks (the C++ reads it at the end of LoadClientState)
+        {
+            let sql = format!(
+                "SELECT `taskid` FROM {} WHERE `charid` = {character_id} AND `taskid` > 0 ORDER BY `taskid` ASC",
+                db.t("character_enabledtasks")
+            );
+            if let Ok(rows) = conn.query::<i32, _>(sql).await {
+                cts.enabled_tasks = rows;
+            }
+        }
+
         if !remove.is_empty() {
             let ids_str = remove
                 .iter()
@@ -1643,6 +1654,106 @@ impl Server {
     }
 }
 
+impl Server {
+    /// Client::EnableTask for one task (REPLACE INTO character_enabledtasks)
+    pub async fn enable_task(&mut self, client_id: u16, task_id: u32) {
+        let Some(c) = self.entity.clients.get_mut(&client_id) else {
+            return;
+        };
+        let cid = c.character_id;
+        if c.tasks.enable_task(task_id as i32) {
+            let t = self.db.t("character_enabledtasks");
+            self.queue_sql(
+                cid,
+                format!("REPLACE INTO {t} (charid, taskid) VALUES ({cid}, {task_id})"),
+            )
+            .await;
+        }
+    }
+
+    /// Client::DisableTask for one task (DELETE FROM character_enabledtasks)
+    pub async fn disable_task(&mut self, client_id: u16, task_id: u32) {
+        let Some(c) = self.entity.clients.get_mut(&client_id) else {
+            return;
+        };
+        let cid = c.character_id;
+        if c.tasks.disable_task(task_id as i32) {
+            let t = self.db.t("character_enabledtasks");
+            self.queue_sql(
+                cid,
+                format!("DELETE FROM {t} WHERE charid = {cid} AND taskid = {task_id}"),
+            )
+            .await;
+        }
+    }
+
+    /// The slot and type an active task of the client is in.
+    pub(crate) fn active_task_slot(
+        &self,
+        client_id: u16,
+        task_id: u32,
+    ) -> Option<(usize, TaskType)> {
+        let c = self.entity.clients.get(&client_id)?;
+        let slot = c
+            .tasks
+            .all_active_tasks()
+            .iter()
+            .find(|t| t.task_id == task_id)
+            .map(|t| t.slot)?;
+        let ty = if slot == TASKSLOTTASK && c.tasks.active_task.task_id == task_id {
+            TaskType::Task
+        } else {
+            TaskType::Quest
+        };
+        Some((slot, ty))
+    }
+
+    /// ClientTaskState::FailTask: the failure packet and EVENT_TASK_FAIL, then the task is removed
+    /// (shared tasks are not ported).
+    pub async fn fail_task(&mut self, client_id: u16, task_id: u32) {
+        let Some((slot, ty)) = self.active_task_slot(client_id, task_id) else {
+            return;
+        };
+        self.quest_event_player(
+            crate::quest::Event::TaskFail,
+            client_id,
+            &task_id.to_string(),
+        );
+        let pkt = self
+            .tasks
+            .build_task_activity_complete(slot, ty, task_id, 0, false, false);
+        if let Some(c) = self.entity.clients.get_mut(&client_id) {
+            c.queue(OP_TaskActivityComplete, pkt);
+        }
+        self.cancel_task(client_id, slot, ty).await;
+    }
+
+    /// ClientTaskState::ResetTaskActivity: the done count goes back to zero.
+    pub async fn reset_task_activity(&mut self, client_id: u16, task_id: u32, activity_id: i32) {
+        if activity_id < 0 {
+            return;
+        }
+        let Some(task) = self.tasks.get_task(task_id) else {
+            return;
+        };
+        if activity_id as usize >= task.activities.len() {
+            return;
+        }
+        let done = self
+            .entity
+            .clients
+            .get(&client_id)
+            .and_then(|c| c.tasks.get_task(task_id))
+            .map(|ti| ti.activity[activity_id as usize])
+            .filter(|a| a.activity_state != ActivityState::Hidden)
+            .map(|a| a.done_count);
+        if let Some(done) = done {
+            self.update_task_activity(client_id, task_id, activity_id as usize, -done)
+                .await;
+        }
+    }
+}
+
 #[cfg(test)]
 mod accept_tests {
     use std::sync::Arc;
@@ -1750,5 +1861,53 @@ mod accept_tests {
         assert!(s.entity.clients[&id].tasks.last_offers.is_empty());
         s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
         assert_eq!(s.entity.clients[&id].tasks.active_task_count, 1);
+    }
+
+    /// CZ/WW task updates: enable and disable keep the sorted list, fail removes the task with the
+    /// failure packet, reset puts an activity back to zero.
+    #[tokio::test]
+    async fn enable_disable_fail_and_reset_a_task() {
+        let task = quest(|t| {
+            t.activities.push(crate::tasks::ActivityInformation {
+                goal_count: 5,
+                ..Default::default()
+            });
+        });
+        let (mut s, id) = setup(task);
+        s.enable_task(id, 30).await;
+        s.enable_task(id, 10).await;
+        s.enable_task(id, 30).await;
+        assert_eq!(s.entity.clients[&id].tasks.enabled_tasks, vec![10, 30]);
+        s.disable_task(id, 10).await;
+        s.disable_task(id, 99).await;
+        assert_eq!(s.entity.clients[&id].tasks.enabled_tasks, vec![30]);
+
+        s.accept_task(id, TASK, NPC, false).await;
+        assert!(s.entity.clients[&id].tasks.is_task_active(TASK));
+        s.update_task_activity(id, TASK, 0, 3).await;
+        assert_eq!(
+            s.entity.clients[&id].tasks.get_task(TASK).unwrap().activity[0].done_count,
+            3
+        );
+        s.reset_task_activity(id, TASK, 0).await;
+        assert_eq!(
+            s.entity.clients[&id].tasks.get_task(TASK).unwrap().activity[0].done_count,
+            0
+        );
+        // an activity that does not exist is ignored
+        s.reset_task_activity(id, TASK, 7).await;
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.fail_task(id, TASK).await;
+        assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
+        let out = &s.entity.clients[&id].outbox;
+        let fail = out
+            .iter()
+            .find(|(op, _)| *op == OP_TaskActivityComplete)
+            .expect("the failure packet");
+        // task_completed is the fifth u32
+        assert_eq!(u32::from_le_bytes(fail.1[16..20].try_into().unwrap()), 0);
+        assert!(out.iter().any(|(op, _)| *op == OP_CancelTask));
+        // a task the client does not have is ignored
+        s.fail_task(id, TASK).await;
     }
 }

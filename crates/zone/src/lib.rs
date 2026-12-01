@@ -30,6 +30,8 @@ pub mod corpse;
 pub mod czww;
 pub mod db;
 pub mod death;
+pub mod dialogue_tables;
+pub mod dialogue_window;
 pub mod doors;
 pub mod dz;
 pub mod dz_db;

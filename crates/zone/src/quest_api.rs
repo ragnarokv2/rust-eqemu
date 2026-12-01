@@ -437,6 +437,7 @@ impl Server {
                     value,
                 );
             }
+            HostAction::CrossZone(m) => self.send_cz_ww(&m),
             HostAction::CastSpell { .. }
             | HostAction::SetAppearance { .. }
             | HostAction::Faction { .. } => {

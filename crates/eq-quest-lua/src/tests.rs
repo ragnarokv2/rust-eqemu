@@ -1695,3 +1695,56 @@ end"#,
         }]
     );
 }
+
+#[test]
+fn cross_zone_and_world_wide_functions_queue_one_packet_each() {
+    use crate::cz_api::{CzMsg, CzWhat, CzWho};
+    let (q, host, _d) = setup(
+        r#"function event_spawn(e)
+  eq.cross_zone_message_player_by_name(15, "Bob", "hi")
+  eq.cross_zone_signal_client_by_char_id(101, 7)
+  eq.cross_zone_signal_npc_by_npctype_id(55, 8)
+  eq.cross_zone_update_activity_by_group_id(3, 1000, 2, 4)
+  eq.cross_zone_move_player_by_guild_id(9, "bazaar", 1, 2, 3)
+  eq.world_wide_signal_client(5, 10, 200)
+  eq.world_wide_marquee(1, 2, 3, 4, 5, "boom")
+  eq.cross_zone_nothing(1)
+end"#,
+    );
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    let got: Vec<CzMsg> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::CrossZone(m) => Some(m),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(got.len(), 7);
+    assert_eq!(
+        got[0],
+        CzMsg {
+            who: CzWho::Name("Bob".into()),
+            what: CzWhat::Message {
+                typ: 15,
+                text: "hi".into()
+            }
+        }
+    );
+    assert_eq!(got[1].who, CzWho::Character(101));
+    assert_eq!(got[2].who, CzWho::Npc(55));
+    assert_eq!(got[3].who, CzWho::Group(3));
+    assert!(matches!(
+        got[3].what,
+        CzWhat::Task {
+            sub: 1,
+            task: 1000,
+            sub_id: 2,
+            count: 4,
+            ..
+        }
+    ));
+    assert_eq!(got[4].who, CzWho::Guild(9));
+    assert_eq!(got[5].who, CzWho::Status { min: 10, max: 200 });
+    assert!(matches!(got[6].what, CzWhat::Marquee { duration: 5, .. }));
+}

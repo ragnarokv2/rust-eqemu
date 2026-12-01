@@ -6,10 +6,11 @@
 //! `min_status..=max_status` (a max of 0 means no upper bound). The parsed packet is one
 //! `Msg` (who + what); applying it is the same for every target kind.
 //!
-//! Not ported: the dialogue window (DialogueWindow::Render, dialogue_window.cpp) and the LDoN
-//! updates (the adventure stats table): both are logged and dropped. The CZ move packet carries
-//! `std::string` members that the C++ copies as raw bytes (undefined behavior between processes);
-//! here it has the fixed layout `CzMoveWire`.
+//! Not ported: the LDoN updates (the adventure stats table; logged and dropped) and bots and
+//! mercenaries. The CZ move packet carries `std::string` members that the C++ copies as raw bytes
+//! (undefined behavior between processes); here it has the fixed layout `CZ_MOVE_SIZE`.
+//! `encode` is the inverse of `parse`: the Lua senders (`eq.cross_zone_*`, `eq.world_wide_*`,
+//! eq-quest-lua `cz_api`) hand a `Msg` to `Server::send_cz_ww`.
 
 use eq_rof2::ops::OP_Marquee;
 
@@ -37,74 +38,7 @@ pub const OP_WW_SIGNAL: u16 = 0x4756;
 pub const OP_WW_SPELL: u16 = 0x4757;
 pub const OP_WW_TASK_UPDATE: u16 = 0x4758;
 
-/// CZUpdateType_*
-#[derive(Clone, Debug, PartialEq)]
-pub enum Who {
-    Character(u32),
-    Group(u32),
-    Raid(u32),
-    Guild(u32),
-    Expedition(u32),
-    Name(String),
-    /// NPC type id
-    Npc(u32),
-    /// world wide: every client with a status in the range
-    Status {
-        min: u8,
-        max: u8,
-    },
-    /// world wide: every NPC
-    AllNpcs,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum What {
-    Message {
-        typ: u32,
-        text: String,
-    },
-    Marquee {
-        typ: u32,
-        priority: u32,
-        fade_in: u32,
-        fade_out: u32,
-        duration: u32,
-        text: String,
-    },
-    Signal(i32),
-    EntityVariable {
-        name: String,
-        value: String,
-    },
-    MoveZone {
-        zone: String,
-        pos: [f32; 4],
-    },
-    MoveInstance {
-        instance_id: u16,
-        pos: [f32; 4],
-    },
-    /// CZSpellUpdateSubtype_Cast / Remove
-    Spell {
-        cast: bool,
-        spell_id: u32,
-    },
-    Task {
-        sub: u8,
-        task: u32,
-        sub_id: i32,
-        count: i32,
-        enforce_level: bool,
-    },
-    Dialogue,
-    Ldon,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Msg {
-    pub who: Who,
-    pub what: What,
-}
+pub use eq_quest_lua::cz_api::{CzMsg as Msg, CzWhat as What, CzWho as Who};
 
 fn u32_at(d: &[u8], o: usize) -> Option<u32> {
     Some(u32::from_le_bytes(d.get(o..o + 4)?.try_into().ok()?))
@@ -197,7 +131,7 @@ pub fn parse(op: u16, d: &[u8]) -> Option<Msg> {
                 enforce_level: *d.get(20)? != 0,
             },
         ),
-        OP_CZ_DIALOGUE_WINDOW => (cz_who(d, 8 + 4096)?, What::Dialogue),
+        OP_CZ_DIALOGUE_WINDOW => (cz_who(d, 8 + 4096)?, What::Dialogue(str_at(d, 8, 4096)?)),
         OP_CZ_LDON_UPDATE => (cz_who(d, 20)?, What::Ldon),
         OP_CZ_MOVE => {
             if d.len() < CZ_MOVE_SIZE {
@@ -301,11 +235,240 @@ pub fn parse(op: u16, d: &[u8]) -> Option<Msg> {
             };
             (who, what)
         }
-        OP_WW_DIALOGUE_WINDOW => (ww_who(d, 4096)?, What::Dialogue),
+        OP_WW_DIALOGUE_WINDOW => (ww_who(d, 4096)?, What::Dialogue(str_at(d, 0, 4096)?)),
         OP_WW_LDON_UPDATE => (ww_who(d, 12)?, What::Ldon),
         _ => return None,
     };
     Some(Msg { who, what })
+}
+
+fn put_str(b: &mut [u8], o: usize, len: usize, s: &str) {
+    let e = eq_db_repos::latin1_encode(s);
+    let n = e.len().min(len - 1);
+    b[o..o + n].copy_from_slice(&e[..n]);
+}
+
+fn put_u32(b: &mut [u8], o: usize, v: u32) {
+    b[o..o + 4].copy_from_slice(&v.to_le_bytes());
+}
+
+fn with_status(mut b: Vec<u8>, at: usize, min: u8, max: u8) -> Vec<u8> {
+    b[at] = min;
+    b[at + 1] = max;
+    b
+}
+
+/// The packet a quest function sends to world: the opcode and the C struct, the inverse of `parse`.
+pub fn encode(m: &Msg) -> Option<(u16, Vec<u8>)> {
+    if let Who::Status { min, max } = m.who {
+        return Some(match &m.what {
+            What::Message { typ, text } => {
+                let mut b = vec![0u8; 520];
+                put_u32(&mut b, 0, *typ);
+                put_str(&mut b, 4, 512, text);
+                (OP_WW_MESSAGE, with_status(b, 516, min, max))
+            }
+            What::Marquee {
+                typ,
+                priority,
+                fade_in,
+                fade_out,
+                duration,
+                text,
+            } => {
+                let mut b = vec![0u8; 536];
+                for (i, v) in [typ, priority, fade_in, fade_out, duration]
+                    .into_iter()
+                    .enumerate()
+                {
+                    put_u32(&mut b, i * 4, *v);
+                }
+                put_str(&mut b, 20, 512, text);
+                (OP_WW_MARQUEE, with_status(b, 532, min, max))
+            }
+            What::Signal(sig) => {
+                let mut b = vec![0u8; 12];
+                put_u32(&mut b, 4, *sig as u32);
+                (OP_WW_SIGNAL, with_status(b, 8, min, max))
+            }
+            What::EntityVariable { name, value } => {
+                let mut b = vec![0u8; 516];
+                put_str(&mut b, 1, 256, name);
+                put_str(&mut b, 257, 256, value);
+                (OP_WW_SET_ENTITY_VARIABLE, with_status(b, 513, min, max))
+            }
+            What::MoveZone { zone, .. } => {
+                let mut b = vec![0u8; 40];
+                put_str(&mut b, 1, 32, zone);
+                (OP_WW_MOVE, with_status(b, 36, min, max))
+            }
+            What::MoveInstance { instance_id, .. } => {
+                let mut b = vec![0u8; 40];
+                b[0] = 1;
+                b[34..36].copy_from_slice(&instance_id.to_le_bytes());
+                (OP_WW_MOVE, with_status(b, 36, min, max))
+            }
+            What::Spell { cast, spell_id } => {
+                let mut b = vec![0u8; 12];
+                b[0] = u8::from(!*cast);
+                put_u32(&mut b, 4, *spell_id);
+                (OP_WW_SPELL, with_status(b, 8, min, max))
+            }
+            What::Task {
+                sub,
+                task,
+                sub_id,
+                count,
+                enforce_level,
+            } => {
+                let mut b = vec![0u8; 20];
+                b[0] = *sub;
+                put_u32(&mut b, 4, *task);
+                put_u32(&mut b, 8, *sub_id as u32);
+                put_u32(&mut b, 12, *count as u32);
+                b[16] = u8::from(*enforce_level);
+                (OP_WW_TASK_UPDATE, with_status(b, 17, min, max))
+            }
+            What::Dialogue(text) => {
+                let mut b = vec![0u8; 4100];
+                put_str(&mut b, 0, 4096, text);
+                (OP_WW_DIALOGUE_WINDOW, with_status(b, 4096, min, max))
+            }
+            What::Ldon => return None,
+        });
+    }
+    if matches!(m.who, Who::AllNpcs) {
+        return Some(match &m.what {
+            What::Signal(sig) => {
+                let mut b = vec![0u8; 12];
+                b[0] = 1;
+                put_u32(&mut b, 4, *sig as u32);
+                (OP_WW_SIGNAL, b)
+            }
+            What::EntityVariable { name, value } => {
+                let mut b = vec![0u8; 516];
+                b[0] = 1;
+                put_str(&mut b, 1, 256, name);
+                put_str(&mut b, 257, 256, value);
+                (OP_WW_SET_ENTITY_VARIABLE, b)
+            }
+            _ => return None,
+        });
+    }
+    // (kind, identifier, character name)
+    let (kind, id, name) = match &m.who {
+        Who::Character(i) => (0u8, *i as i32, String::new()),
+        Who::Group(i) => (1, *i as i32, String::new()),
+        Who::Raid(i) => (2, *i as i32, String::new()),
+        Who::Guild(i) => (3, *i as i32, String::new()),
+        Who::Expedition(i) => (4, *i as i32, String::new()),
+        Who::Name(n) => (5, 0, n.clone()),
+        Who::Npc(i) => (6, *i as i32, String::new()),
+        _ => return None,
+    };
+    let head = |b: &mut [u8]| {
+        b[0] = kind;
+        put_u32(b, 4, id as u32);
+    };
+    Some(match &m.what {
+        What::Message { typ, text } => {
+            let mut b = vec![0u8; 588];
+            head(&mut b);
+            put_u32(&mut b, 8, *typ);
+            put_str(&mut b, 12, 512, text);
+            put_str(&mut b, 524, 64, &name);
+            (OP_CZ_MESSAGE, b)
+        }
+        What::Marquee {
+            typ,
+            priority,
+            fade_in,
+            fade_out,
+            duration,
+            text,
+        } => {
+            let mut b = vec![0u8; 604];
+            head(&mut b);
+            for (i, v) in [typ, priority, fade_in, fade_out, duration]
+                .into_iter()
+                .enumerate()
+            {
+                put_u32(&mut b, 8 + i * 4, *v);
+            }
+            put_str(&mut b, 28, 512, text);
+            put_str(&mut b, 540, 64, &name);
+            (OP_CZ_MARQUEE, b)
+        }
+        What::Signal(sig) => {
+            let mut b = vec![0u8; 76];
+            head(&mut b);
+            put_u32(&mut b, 8, *sig as u32);
+            put_str(&mut b, 12, 64, &name);
+            (OP_CZ_SIGNAL, b)
+        }
+        What::EntityVariable { name: n, value } => {
+            let mut b = vec![0u8; 584];
+            head(&mut b);
+            put_str(&mut b, 8, 256, n);
+            put_str(&mut b, 264, 256, value);
+            put_str(&mut b, 520, 64, &name);
+            (OP_CZ_SET_ENTITY_VARIABLE, b)
+        }
+        What::Spell { cast, spell_id } => {
+            let mut b = vec![0u8; 76];
+            head(&mut b);
+            b[1] = u8::from(!*cast);
+            put_u32(&mut b, 8, *spell_id);
+            put_str(&mut b, 12, 64, &name);
+            (OP_CZ_SPELL, b)
+        }
+        What::Task {
+            sub,
+            task,
+            sub_id,
+            count,
+            enforce_level,
+        } => {
+            let mut b = vec![0u8; 88];
+            head(&mut b);
+            b[1] = *sub;
+            put_u32(&mut b, 8, *task);
+            put_u32(&mut b, 12, *sub_id as u32);
+            put_u32(&mut b, 16, *count as u32);
+            b[20] = u8::from(*enforce_level);
+            put_str(&mut b, 21, 64, &name);
+            (OP_CZ_TASK_UPDATE, b)
+        }
+        What::Dialogue(text) => {
+            let mut b = vec![0u8; 4168];
+            head(&mut b);
+            put_str(&mut b, 8, 4096, text);
+            put_str(&mut b, 4104, 64, &name);
+            (OP_CZ_DIALOGUE_WINDOW, b)
+        }
+        What::MoveZone { zone, pos } => {
+            let mut b = vec![0u8; CZ_MOVE_SIZE];
+            head(&mut b);
+            for (i, v) in pos.iter().enumerate() {
+                put_u32(&mut b, 8 + i * 4, v.to_bits());
+            }
+            put_str(&mut b, 24, 64, &name);
+            put_str(&mut b, 24 + 64, 32, zone);
+            (OP_CZ_MOVE, b)
+        }
+        What::MoveInstance { instance_id, pos } => {
+            let mut b = vec![0u8; CZ_MOVE_SIZE];
+            head(&mut b);
+            b[1] = 1;
+            b[2..4].copy_from_slice(&instance_id.to_le_bytes());
+            for (i, v) in pos.iter().enumerate() {
+                put_u32(&mut b, 8 + i * 4, v.to_bits());
+            }
+            put_str(&mut b, 24, 64, &name);
+            (OP_CZ_MOVE, b)
+        }
+        What::Ldon => return None,
+    })
 }
 
 /// The OP_Marquee packet of Client::SendMarqueeMessage; None when there is nothing to show.
@@ -434,6 +597,13 @@ impl Server {
         }
     }
 
+    /// A quest function's cross-zone or world-wide packet goes to world, which sends it to every zone.
+    pub(crate) fn send_cz_ww(&mut self, m: &Msg) {
+        if let Some((op, b)) = encode(m) {
+            self.world.send(op, &b);
+        }
+    }
+
     pub(crate) async fn apply_cz(&mut self, m: Msg) {
         let npcs = self.cz_npcs(&m.who);
         for n in npcs {
@@ -508,10 +678,7 @@ impl Server {
                 self.cz_task(id, *sub, *task, *sub_id, *count, *enforce_level)
                     .await
             }
-            What::Dialogue => log!(
-                Warning,
-                "cross zone dialogue window is not ported (DialogueWindow::Render)"
-            ),
+            What::Dialogue(text) => self.dialogue_window(id, text),
             What::Ldon => log!(
                 Warning,
                 "cross zone LDoN update is not ported (adventure stats)"
@@ -570,8 +737,8 @@ impl Server {
         }
     }
 
-    /// Client::UpdateTaskActivity / AssignTask / RemoveTaskByTaskID; the reset, disable, enable
-    /// and fail subtypes are not ported (the task system lacks them).
+    /// Client::ResetTaskActivity / UpdateTaskActivity / AssignTask / DisableTask / EnableTask /
+    /// FailTask / RemoveTaskByTaskID
     async fn cz_task(
         &mut self,
         id: u16,
@@ -581,35 +748,35 @@ impl Server {
         count: i32,
         enforce: bool,
     ) {
+        use eq_quest_lua::cz_api::*;
         match sub {
-            1 if sub_id >= 0 => {
-                self.update_task_activity(id, task, sub_id as usize, count)
-                    .await
+            TASK_RESET => self.reset_task_activity(id, task, sub_id).await,
+            TASK_UPDATE => {
+                // a task or activity that does not exist is ignored
+                let valid = self
+                    .tasks
+                    .get_task(task)
+                    .is_some_and(|t| sub_id >= 0 && (sub_id as usize) < t.activities.len());
+                if valid {
+                    self.update_task_activity(id, task, sub_id as usize, count)
+                        .await
+                }
             }
-            2 => {
+            TASK_ASSIGN => {
                 self.handle_assign_task(id, sub_id.max(0) as u16, task, enforce)
                     .await
             }
-            6 => {
-                let slot = self.cl(id).and_then(|c| {
-                    c.tasks
-                        .all_active_tasks()
-                        .iter()
-                        .find(|t| t.task_id == task)
-                        .map(|t| t.slot)
-                });
-                if let Some(slot) = slot {
-                    let ty = if slot == crate::tasks::TASKSLOTTASK {
-                        crate::tasks::TaskType::Task
-                    } else {
-                        crate::tasks::TaskType::Quest
-                    };
+            TASK_DISABLE => self.disable_task(id, task).await,
+            TASK_ENABLE => self.enable_task(id, task).await,
+            TASK_FAIL => self.fail_task(id, task).await,
+            TASK_REMOVE => {
+                if let Some((slot, ty)) = self.active_task_slot(id, task) {
                     self.cancel_task(id, slot, ty).await;
                 }
             }
             s => log!(
                 Warning,
-                "cross zone task update subtype {s} is not ported (task {task})"
+                "cross zone task update subtype {s} is unknown (task {task})"
             ),
         }
     }
@@ -770,5 +937,156 @@ mod tests {
         s.world_cz_ww(OP_CZ_SET_ENTITY_VARIABLE, &v).await;
         assert_eq!(s.quest_prox.npc_vars[&(c, "flag".to_string())], "on");
         let _ = Arc::new(0);
+    }
+
+    #[test]
+    fn what_the_lua_senders_encode_parses_back_the_same() {
+        let msgs = vec![
+            Msg {
+                who: Who::Name("Bob".into()),
+                what: What::Message {
+                    typ: 15,
+                    text: "hi".into(),
+                },
+            },
+            Msg {
+                who: Who::Group(5),
+                what: What::Signal(-2),
+            },
+            Msg {
+                who: Who::Npc(77),
+                what: What::Signal(9),
+            },
+            Msg {
+                who: Who::Guild(3),
+                what: What::EntityVariable {
+                    name: "a".into(),
+                    value: "b".into(),
+                },
+            },
+            Msg {
+                who: Who::Raid(4),
+                what: What::Spell {
+                    cast: false,
+                    spell_id: 55,
+                },
+            },
+            Msg {
+                who: Who::Expedition(8),
+                what: What::Task {
+                    sub: 3,
+                    task: 1000,
+                    sub_id: -1,
+                    count: 1,
+                    enforce_level: false,
+                },
+            },
+            Msg {
+                who: Who::Character(9),
+                what: What::Dialogue("{y}hi~".into()),
+            },
+            Msg {
+                who: Who::Character(9),
+                what: What::Marquee {
+                    typ: 1,
+                    priority: 2,
+                    fade_in: 3,
+                    fade_out: 4,
+                    duration: 5,
+                    text: "m".into(),
+                },
+            },
+            Msg {
+                who: Who::Name("Cy".into()),
+                what: What::MoveZone {
+                    zone: "bazaar".into(),
+                    pos: [1.0, 2.0, 3.0, 4.0],
+                },
+            },
+            Msg {
+                who: Who::Character(2),
+                what: What::MoveInstance {
+                    instance_id: 12,
+                    pos: [0.0; 4],
+                },
+            },
+            Msg {
+                who: Who::Status { min: 10, max: 80 },
+                what: What::Message {
+                    typ: 1,
+                    text: "ww".into(),
+                },
+            },
+            Msg {
+                who: Who::Status { min: 0, max: 0 },
+                what: What::Dialogue("d".into()),
+            },
+            Msg {
+                who: Who::Status { min: 1, max: 2 },
+                what: What::Spell {
+                    cast: true,
+                    spell_id: 7,
+                },
+            },
+            Msg {
+                who: Who::Status { min: 1, max: 2 },
+                what: What::Task {
+                    sub: 1,
+                    task: 5,
+                    sub_id: 2,
+                    count: 3,
+                    enforce_level: false,
+                },
+            },
+            Msg {
+                who: Who::AllNpcs,
+                what: What::Signal(6),
+            },
+            Msg {
+                who: Who::AllNpcs,
+                what: What::EntityVariable {
+                    name: "n".into(),
+                    value: "v".into(),
+                },
+            },
+            Msg {
+                who: Who::Status { min: 5, max: 6 },
+                what: What::MoveZone {
+                    zone: "qeynos".into(),
+                    pos: [0.0; 4],
+                },
+            },
+        ];
+        for m in msgs {
+            let (op, b) = encode(&m).unwrap();
+            assert_eq!(parse(op, &b), Some(m.clone()), "{m:?}");
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_dialogue_window_reaches_a_client_with_its_popup() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let a = client(&mut s, "Alice", 101, 7, 0);
+        s.entity.clients.get_mut(&a).unwrap().data_loaded = true;
+        let m = Msg {
+            who: Who::Character(101),
+            what: What::Dialogue("Hello [there] [friend]".into()),
+        };
+        let (op, b) = encode(&m).unwrap();
+        s.world_cz_ww(op, &b).await;
+        let out = &s.entity.clients[&a].outbox;
+        assert!(
+            out.iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_OnLevelMessage)
+        );
+        assert_eq!(
+            got(&s, a, eq_rof2::ops::OP_SpecialMesg),
+            2,
+            "the choice lines"
+        );
+        assert_eq!(
+            s.quest_prox.npc_vars[&(a, "diawind_npc_response_one".to_string())],
+            "there"
+        );
     }
 }

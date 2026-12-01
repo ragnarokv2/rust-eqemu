@@ -123,6 +123,8 @@ pub struct TradeData {
 /// event returns.
 #[derive(Clone, Debug, PartialEq)]
 pub enum HostAction {
+    /// `eq.cross_zone_*` / `eq.world_wide_*`: sent to world as one ServerOP_CZ* / WW* packet
+    CrossZone(crate::cz_api::CzMsg),
     /// `eq.signal(npc_type_id, signal)`: EVENT_SIGNAL for every NPC of that type
     SignalNpcType {
         npc_type: u32,

@@ -1,0 +1,453 @@
+//! Spell damage, DoT and heal amounts with their critical hits (`effects.cpp`: GetActSpellDamage,
+//! GetActDoTDamage, GetActSpellHealing, GetExtraSpellAmt).
+//!
+//! Direct damage: the chance is `Spells:BaseCritChance` plus SE_CriticalSpellChance (294) of the caster's
+//! buffs and AAs; a Wizard of `Spells:WizCritLevel` and up also has an innate chance with a random ratio;
+//! the ratio is `Spells:BaseCritRatio` plus SE_SpellCritDmgIncrease (155) and the largest limit value of
+//! SE_CriticalSpellChance. A critical blast is announced ("You deliver a critical blast!"). DoT ticks crit with
+//! SE_CriticalDoTChance (273), twice the damage plus SE_DotCritDmgIncrease (375), detrimental spells only.
+//! Heals crit with SE_CriticalHealChance (274, instant) or SE_CriticalHealOverTime (319): double, announced
+//! ("You perform an exceptional heal!"). The improved damage / improved heal focus effects, the Cleric innate
+//! heal focus, the item spell damage / heal amount (`GetExtraSpellAmt`) and the target's heal rate (SE_HealRate,
+//! 120) are part of the amount.
+//!
+//! Not ported: `Spells:AllowExtraDmgSkill` skill damage amounts, vulnerability and the focus effects that add
+//! flat amounts or percentages after the critical (`focusFc*`), `override_crit_chance`, the decay effects
+//! (433-435), Frenzied Devastation, harm touch, NPC `spell_scale` / `spell_focus_dmg`, the filters of the crit
+//! messages.
+
+use crate::Server;
+use crate::spell_data::SpellData;
+use crate::spell_mods::FocusKind;
+
+const CRITICAL_SPELL_CHANCE: i32 = 294;
+const SPELL_CRIT_DMG_INCREASE: i32 = 155;
+const CRITICAL_DOT_CHANCE: i32 = 273;
+const DOT_CRIT_DMG_INCREASE: i32 = 375;
+const CRITICAL_HEAL_CHANCE: i32 = 274;
+const CRITICAL_HEAL_OVER_TIME: i32 = 319;
+const HEAL_RATE: i32 = 120;
+const YOU_CRIT_HEAL: u32 = 427;
+const YOU_CRIT_BLAST: u32 = 428;
+const OTHER_CRIT_HEAL: u32 = 1039;
+const OTHER_CRIT_BLAST: u32 = 1040;
+/// Chat::SpellCrit
+const SPELL_CRIT: u32 = 302;
+const CLASS_CLERIC: u8 = 2;
+const CLASS_WIZARD: u8 = 12;
+
+impl Server {
+    /// The effect `effect` over the caster's buffs and AAs (`spellbonuses.* + aabonuses.*`).
+    fn bonus_sum(&mut self, id: u16, effect: i32) -> i64 {
+        self.buff_effect_sum(id, effect).0 + self.aa_effect_sum(id, effect)
+    }
+
+    /// The largest limit value of `effect` over the buffs and AAs (`SpellCritDmgIncNoStack`).
+    fn bonus_limit_max(&self, id: u16, effect: i32) -> i64 {
+        let mut best = 0i64;
+        if let Some(m) = self.entity.mob_ref(id) {
+            for b in m.buffs.slots.iter().flatten() {
+                if let Some(sd) = self.spells.get(b.row.spell_id) {
+                    for (i, &e) in sd.formula.effect_id.iter().enumerate() {
+                        if e == effect {
+                            best = best.max(i64::from(sd.limit_value[i]));
+                        }
+                    }
+                }
+            }
+        }
+        if let (Some(c), Some(z)) = (self.entity.clients.get(&id), self.zone.as_ref()) {
+            for (&aa, &(points, _)) in &c.aa.ranks {
+                if let Some((_, r)) = z.aa.ability_and_rank(aa, points as i32) {
+                    for e in r.effects.iter().filter(|e| e.effect_id == effect) {
+                        best = best.max(i64::from(e.limit_value));
+                    }
+                }
+            }
+        }
+        best
+    }
+
+    /// `Zone::random.Roll(percent)`: a percent chance.
+    fn roll_percent(&mut self, percent: i64) -> bool {
+        self.zone
+            .as_mut()
+            .is_some_and(|z| (z.spawns.random.int(0, 99) as i64) < percent)
+    }
+
+    /// `Mob::GetExtraSpellAmt`: how much of an item's spell damage / heal amount applies to a spell.
+    fn extra_spell_amt(&self, spell: &SpellData, amount: i64, base: i64) -> i64 {
+        let as_percent = self.rules.b("Spells:ItemExtraSpellAmtCalcAsPercent");
+        if self.rules.b("Spells:FlatItemExtraSpellAmt") {
+            return if as_percent {
+                base.abs() * amount / 100
+            } else {
+                amount
+            };
+        }
+        let f = &spell.formula;
+        let total = i64::from(f.recast_time.max(f.recovery_time)) + i64::from(f.cast_time);
+        let mut amount = if total > 0 && total <= 2500 {
+            amount * 25 / 100
+        } else if total > 2500 && total < 7000 {
+            amount * (167 * ((total - 1000) / 1000)) / 1000
+        } else {
+            amount * total / 7000
+        };
+        // confirmed with parsing: at most half of the base
+        if amount * 2 > base.abs() {
+            amount = base.abs() / 2;
+        }
+        if as_percent {
+            base.abs() * amount / 100
+        } else {
+            amount
+        }
+    }
+
+    /// `spells[spell].classes[(GetClass() % 17) - 1] >= GetLevel() - 5` or the rule that waives it.
+    fn item_amt_applies(&self, caster: u16, spell: &SpellData) -> bool {
+        if spell.no_heal_damage_item_mod {
+            return false;
+        }
+        if self.rules.b("Spells:IgnoreSpellDmgLvlRestriction") {
+            return true;
+        }
+        let Some(c) = self.entity.clients.get(&caster) else {
+            return false;
+        };
+        usize::from(c.class_ % 17)
+            .checked_sub(1)
+            .and_then(|i| spell.formula.classes.get(i))
+            .is_some_and(|&l| i32::from(l) >= i32::from(c.level) - 5)
+    }
+
+    fn crit_message(&mut self, caster: u16, heal: bool, value: i64) {
+        let (you, other) = if heal {
+            (YOU_CRIT_HEAL, OTHER_CRIT_HEAL)
+        } else {
+            (YOU_CRIT_BLAST, OTHER_CRIT_BLAST)
+        };
+        let shown = if heal { value } else { -value }.to_string();
+        let name = self.clean_name(caster);
+        let Some(from) = self.combat_body(caster) else {
+            return;
+        };
+        for c in self.entity.clients.values_mut() {
+            if c.id == caster {
+                c.message_string_args(SPELL_CRIT, you, &[shown.as_bytes()]);
+            } else if crate::combat::dist_squared((&*c).into(), from) <= 100.0 * 100.0 {
+                c.message_string_args(SPELL_CRIT, other, &[&name, shown.as_bytes()]);
+            }
+        }
+    }
+
+    /// `Mob::GetActSpellDamage`: the damage (negative) of a direct spell, improved and maybe critical.
+    pub(crate) fn act_spell_damage(&mut self, caster: u16, spell: &SpellData, value: i64) -> i64 {
+        if spell.formula.target_type == 6 {
+            // ST_Self
+            return value;
+        }
+        let client_class = self
+            .entity
+            .clients
+            .get(&caster)
+            .map(|c| (c.class_, c.level));
+        let base = value;
+        let mut chance = i64::from(self.rules.i("Spells:BaseCritChance"));
+        chance += self.bonus_sum(caster, CRITICAL_SPELL_CHANCE);
+        let wizard = client_class.is_some_and(|(class, level)| {
+            class == CLASS_WIZARD && i32::from(level) >= self.rules.i("Spells:WizCritLevel")
+        });
+        let focus = i64::from(self.focus_effect(caster, FocusKind::Damage, spell));
+        let extra = if client_class.is_some() && self.item_amt_applies(caster, spell) {
+            let spell_dmg = self.entity.clients.get(&caster).map_or(0, |c| {
+                i64::from(crate::bonuses::ItemBonuses::calc(c, &self.rules).spell_dmg)
+            });
+            if spell_dmg > 0 {
+                self.extra_spell_amt(spell, spell_dmg, base)
+            } else {
+                0
+            }
+        } else {
+            0
+        };
+        if chance > 0 || wizard {
+            let mut ratio = i64::from(self.rules.i("Spells:BaseCritRatio"));
+            let mut critical = false;
+            if self.roll_percent(chance) {
+                critical = true;
+                ratio += self.bonus_sum(caster, SPELL_CRIT_DMG_INCREASE);
+                ratio += self.bonus_limit_max(caster, CRITICAL_SPELL_CHANCE);
+            } else if wizard && self.roll_percent(i64::from(self.rules.i("Spells:WizCritChance"))) {
+                // the Wizard innate critical: a random ratio, not a set one
+                let (lo, hi) = (
+                    self.rules.i("Spells:WizardCritMinimumRandomRatio"),
+                    self.rules.i("Spells:WizardCritMaximumRandomRatio"),
+                );
+                ratio += self
+                    .zone
+                    .as_mut()
+                    .map_or(0, |z| i64::from(z.spawns.random.int(lo, hi)));
+                critical = true;
+            }
+            if wizard {
+                ratio += i64::from(self.rules.i("Spells:WizCritRatio"));
+            }
+            if critical {
+                let mut v = base * ratio / 100;
+                v += base * focus / 100;
+                v -= extra * ratio / 100;
+                self.crit_message(caster, false, v);
+                return v;
+            }
+        }
+        base + base * focus / 100 - extra
+    }
+
+    /// `Mob::GetActDoTDamage`: one tick of a DoT (negative), improved and maybe critical.
+    pub(crate) fn act_dot_damage(&mut self, caster: u16, spell: &SpellData, value: i64) -> i64 {
+        let base = value;
+        let focus = i64::from(self.focus_effect(caster, FocusKind::Damage, spell));
+        let chance = self.bonus_sum(caster, CRITICAL_DOT_CHANCE);
+        if spell.formula.detrimental && chance > 0 && self.roll_percent(chance) {
+            let ratio = 200 + self.bonus_sum(caster, DOT_CRIT_DMG_INCREASE);
+            return base * ratio / 100 + (base * focus / 100) * ratio / 100;
+        }
+        base + base * focus / 100
+    }
+
+    /// `Mob::GetActSpellHealing`: the heal (positive) of a direct heal or one tick of a HoT.
+    pub(crate) fn act_spell_healing(
+        &mut self,
+        caster: u16,
+        spell: &SpellData,
+        value: i64,
+        target: u16,
+    ) -> i64 {
+        let base = value;
+        let instant = spell.formula.buff_duration < 1;
+        let chance = if instant {
+            self.bonus_sum(caster, CRITICAL_HEAL_CHANCE)
+        } else {
+            self.bonus_sum(caster, CRITICAL_HEAL_OVER_TIME)
+        };
+        let critical = chance > 0 && self.roll_percent(chance);
+        let modifier = if critical { 2 } else { 1 };
+        let mut value = value;
+        let class = self.entity.clients.get(&caster).map(|c| c.class_);
+        if class == Some(CLASS_CLERIC) {
+            value += base * i64::from(self.rules.i("Spells:ClericInnateHealFocus")) / 100;
+        }
+        value += base * i64::from(self.focus_effect(caster, FocusKind::Heal, spell)) / 100;
+        let heal_amt = self.entity.clients.get(&caster).map_or(0, |c| {
+            i64::from(crate::bonuses::ItemBonuses::calc(c, &self.rules).heal_amt)
+        });
+        if instant {
+            if heal_amt > 0 && self.item_amt_applies(caster, spell) {
+                value += self.extra_spell_amt(spell, heal_amt, base);
+            }
+            // the target's SE_HealRate, after the focus and before the critical
+            value += value * self.bonus_sum(target, HEAL_RATE) / 100;
+            value *= modifier;
+        } else {
+            if self.rules.b("Spells:HOTsScaleWithHealAmt")
+                && heal_amt > 0
+                && self.item_amt_applies(caster, spell)
+            {
+                value += self.extra_spell_amt(spell, heal_amt, base);
+            }
+            value *= modifier;
+        }
+        if critical && instant {
+            self.crit_message(caster, true, value);
+        }
+        value
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use eq_db_repos::tables::character_buffs::CharacterBuffs;
+    use eq_db_repos::tables::spells_new::SpellsNew;
+
+    use super::*;
+    use crate::buffs::Buff;
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    fn world(class: u8) -> (Server, u16, u16) {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.class_ = class;
+        c.level = 30;
+        c.max_hp = 500;
+        c.set_combat_hp(500);
+        let client = s.entity.add_client(c);
+        let npc = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                max_hp: 1000,
+                current_hp: 1000,
+                level: 30,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 1.0, 0.0, 0.0],
+            None,
+        ));
+        (s, client, npc)
+    }
+
+    fn spell(id: u16, detrimental: bool, duration: u32) -> SpellData {
+        let mut n = SpellData::from_row(SpellsNew::default(), id);
+        n.formula.effect_id = [254; 12];
+        n.formula.detrimental = detrimental;
+        n.formula.buff_duration = duration;
+        n.formula.target_type = 5;
+        n.formula.classes = [10; 16];
+        n.formula.classes[7] = 255;
+        n
+    }
+
+    /// A buff of the caster with one effect.
+    fn bonus_buff(s: &mut Server, id: u16, effect: i32, base: i32, limit: i32) {
+        let mut b = spell(900 + effect as u16, false, 50);
+        b.formula.effect_id[0] = effect;
+        b.formula.formula[0] = 100;
+        b.formula.base_value[0] = base;
+        b.limit_value[0] = limit;
+        let spell_id = b.id;
+        s.spells.insert_for_test(b);
+        let buffs = s.buffs_mut(id).unwrap();
+        let free = buffs.slots.iter().position(Option::is_none);
+        let slot = free.unwrap_or_else(|| {
+            buffs.slots.push(None);
+            buffs.slots.len() - 1
+        });
+        buffs.slots[slot] = Some(Buff {
+            row: CharacterBuffs {
+                spell_id,
+                caster_level: 30,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        });
+    }
+
+    /// A critical blast: the ratio is the base plus SE_SpellCritDmgIncrease and the limit value of
+    /// SE_CriticalSpellChance; the caster and bystanders are told.
+    #[test]
+    fn a_critical_blast_uses_the_ratio_and_is_announced() {
+        let (mut s, client, _npc) = world(5);
+        let nuke = spell(10, true, 0);
+        // no chance: plain damage
+        assert_eq!(s.act_spell_damage(client, &nuke, -100), -100);
+        // a sure critical at the default ratio of 100 percent
+        s.rules.set("Spells:BaseCritChance", "100");
+        assert_eq!(s.act_spell_damage(client, &nuke, -100), -100);
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(4).any(|w| w == YOU_CRIT_BLAST.to_le_bytes())),
+            "You deliver a critical blast!"
+        );
+        // +50 percent from SE_SpellCritDmgIncrease and 20 from a limit of SE_CriticalSpellChance
+        bonus_buff(&mut s, client, SPELL_CRIT_DMG_INCREASE, 50, 0);
+        bonus_buff(&mut s, client, CRITICAL_SPELL_CHANCE, 0, 20);
+        assert_eq!(s.act_spell_damage(client, &nuke, -100), -170);
+        // a spell cast on the caster itself is left alone
+        let mut own = spell(11, true, 0);
+        own.formula.target_type = 6;
+        assert_eq!(s.act_spell_damage(client, &own, -100), -100);
+    }
+
+    /// The innate Wizard critical (level 12 and up): a random ratio between the rules' bounds, and the chance
+    /// is `Spells:WizCritChance`.
+    #[test]
+    fn the_wizard_innate_critical_rolls_a_ratio() {
+        let (mut s, client, _npc) = world(12);
+        s.rules.set("Spells:WizCritChance", "100");
+        let nuke = spell(10, true, 0);
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..60 {
+            let v = s.act_spell_damage(client, &nuke, -1000);
+            assert!((-1700..=-1200).contains(&v), "ratio 120..170 percent: {v}");
+            seen.insert(v);
+        }
+        assert!(seen.len() > 5, "it varies");
+        s.rules.set("Spells:WizCritChance", "0");
+        assert_eq!(s.act_spell_damage(client, &nuke, -1000), -1000);
+    }
+
+    /// A DoT tick crits for twice (SE_CriticalDoTChance) plus SE_DotCritDmgIncrease, detrimental only.
+    #[test]
+    fn dot_ticks_crit_for_double() {
+        let (mut s, client, _npc) = world(5);
+        let dot = spell(20, true, 10);
+        assert_eq!(s.act_dot_damage(client, &dot, -10), -10);
+        bonus_buff(&mut s, client, CRITICAL_DOT_CHANCE, 100, 0);
+        assert_eq!(s.act_dot_damage(client, &dot, -10), -20);
+        bonus_buff(&mut s, client, DOT_CRIT_DMG_INCREASE, 50, 0);
+        assert_eq!(s.act_dot_damage(client, &dot, -10), -25);
+        // a beneficial spell never crits as a DoT
+        let hot = spell(21, false, 10);
+        assert_eq!(s.act_dot_damage(client, &hot, -10), -10);
+    }
+
+    /// Heals: the Cleric innate focus, a critical (instant: SE_CriticalHealChance, over time:
+    /// SE_CriticalHealOverTime) doubles, and the target's SE_HealRate counts before it.
+    #[test]
+    fn heals_crit_and_clerics_get_their_innate_focus() {
+        let (mut s, client, _npc) = world(CLASS_CLERIC);
+        let heal = spell(30, false, 0);
+        assert_eq!(s.act_spell_healing(client, &heal, 100, client), 105);
+        bonus_buff(&mut s, client, HEAL_RATE, 10, 0);
+        assert_eq!(s.act_spell_healing(client, &heal, 100, client), 115);
+        bonus_buff(&mut s, client, CRITICAL_HEAL_CHANCE, 100, 0);
+        assert_eq!(s.act_spell_healing(client, &heal, 100, client), 230);
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(4).any(|w| w == YOU_CRIT_HEAL.to_le_bytes())),
+            "You perform an exceptional heal!"
+        );
+        // over time: the over-time chance, no heal rate
+        let hot = spell(31, false, 10);
+        assert_eq!(s.act_spell_healing(client, &hot, 100, client), 105);
+        bonus_buff(&mut s, client, CRITICAL_HEAL_OVER_TIME, 100, 0);
+        assert_eq!(s.act_spell_healing(client, &hot, 100, client), 210);
+    }
+
+    /// The item spell damage / heal amount: scaled by the cast time unless the rules make it flat, never more
+    /// than half the spell.
+    #[test]
+    fn extra_spell_amounts_follow_the_cast_time() {
+        let (mut s, _client, _npc) = world(5);
+        let mut nuke = spell(10, true, 0);
+        nuke.formula.cast_time = 2000;
+        // total cast time up to 2.5 s: a quarter
+        assert_eq!(s.extra_spell_amt(&nuke, 40, -1000), 10);
+        nuke.formula.cast_time = 7000;
+        assert_eq!(s.extra_spell_amt(&nuke, 40, -1000), 40);
+        // at most half of the base
+        assert_eq!(s.extra_spell_amt(&nuke, 4000, -1000), 500);
+        s.rules.set("Spells:FlatItemExtraSpellAmt", "true");
+        assert_eq!(s.extra_spell_amt(&nuke, 40, -1000), 40);
+    }
+}

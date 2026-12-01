@@ -1555,6 +1555,34 @@ effects: the worn items' `Focus.Effect` spells give SE_ImprovedDamage (124, 461)
 Not ported: spell and AA focus effects, focus of augments, critical spells (eq-formulas has no spell critical computation, only the melee one),
 rune and damage shield messages and packets, `dot_rune` and `numhits`, and the 0 percent focus for NPC casters.
 
+### Zone spells, slice 3: spell effects (`crates/zone`: spell_mods.rs, procs.rs, spell_crit.rs) - upstream 1d9cb5c, unit-tested
+Focus effects (`Mob::GetFocusEffect` / `CalcFocusEffect` / `CalcAAFocus`): the worn items' focus spells and those of their augments, the caster's buff
+spells and the AA ranks' focus effects add up (item + spell + AA, each the best of its kind); `Spells:LiveLikeFocusEffects` picks the best of the damage /
+heal / mana cost foci without rolling and rolls the winner once; the limit effects 134-144 and 348 / 385 / 391 / 411 / 412 / 414 (maximum level with its
+per-level reduction `lvlModifier`, resist, target, effect, spell type, spell, minimum duration, instant, minimum level, cast time, mana, spell group, class,
+race, casting skill), `not_focusable` spells (unless SE 460), bard songs take only the duration focus, the "your item feels alive with power" messages.
+`SpellData` now carries `limit_value` (base2), `not_focusable`, `feedbackable`, `no_heal_damage_item_mod`.
+Damage shields (`Mob::DamageShield`): run before the hit applies (a killing hit too, not for archery / throwing), spell DS from buffs, AA DS added, a worn
+DS only counted with a DS spell, the attacker's mitigation (amount, percent, SE 467 / 468 and `ItemBonuses::ds_mitigation`), a positive shield heals the
+attacker, reverse DS (SE 121 on the attacker), spell damage shield feedback of `feedbackable` spells (SE 157), the `OP_Damage` shield packet (type from the
+spell's resist type) and the "was hit by non-melee" message.
+Runes (`ReduceDamage`, `AffectMagicalDamage`): SE_NegateAttacks (hits from the effect value), the melee / spell threshold guards (451 / 452), the
+mitigation runes (162 / 161 / 450: percent, per-hit cap = limit value, pool = max value), the plain runes (55, 78: one rune per hit at the lowest buff
+slot, spells meet 55 then 78, DoTs only the DoT rune), item and AA spell / DoT shielding, `DMG_RUNE` (-6) for a melee hit taken whole, the
+"Spellshield absorbed" message. DoT ticks and damage shield hits are told apart now (`apply_shield_damage`).
+Procs (procs.rs): weapon and augment combat procs with the dex-based chance (`Combat:AdjustProcPerMinute`...), `Combat:OneProcPerWeapon`, the level
+check ("Your will is not sufficient to command this weapon."), buff procs (SE 85 / 419 melee, 201 ranged), defensive procs (SE 323, agility chance and the
+level gap penalty), a beneficial proc spell lands on the one who procs; a client tries them on every attack tick of a hand, an NPC after a landed hit.
+Criticals (spell_crit.rs): direct damage (`GetActSpellDamage`: SE 294 / 155 and the largest limit value as ratio, the Wizard innate critical, item spell
+damage by cast time), DoT ticks (`GetActDoTDamage`: SE 273 / 375, double), heals and HoTs (`GetActSpellHealing`: SE 274 / 319, Cleric innate focus, item
+heal amount, SE 120 heal rate), with "You deliver a critical blast!" / "You perform an exceptional heal!" and the bystanders' lines.
+Not ported: spell / AA focus effects other than the six kinds above (hate, reagent, twincast, `focusFc*` flat and percent focuses), `numhits`, focus limit
+timers, the `damageshieldtypes` table, off-hand DS mitigation, proc limit timers and the skill limiter, AA procs, NPC innate procs, `ProcChanceSPA`,
+twinproc, skill damage amounts (`Spells:AllowExtraDmgSkill`), vulnerability, Frenzied Devastation, harm touch criticals, the critical decay effects, the
+crit message filters, item worn spell effects (`itembonuses.SpellDamageShield`, `CriticalSpellChance` from items). NegateAttacks counts its hits on the
+buff row (`numhits`), other numhits buffs are not counted. Entity ids: none of this holds an entity id (procs are read from buffs when tried), so
+nothing is added to the removal scrub / `assert_scrubbed`.
+
 ### Zone NPC AI, slice 2 (`crates/zone`: ai.rs, aggro.rs, faction.rs; tests in those files and itest_npc_ai.rs) - upstream 1d9cb5c, unit- and fake-client tested, not live-tested
 
 Ported from `aggro.cpp`, `mob_ai.cpp` (non-casting parts), `fearpath.cpp`, `faction.cpp`, `client.cpp` (`Handle_OP_Consider`, `SetFactionLevel`, `RewardFaction`), `hate_list.cpp` (`DoFactionHits`).

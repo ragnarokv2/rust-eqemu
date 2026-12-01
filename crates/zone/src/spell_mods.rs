@@ -9,10 +9,7 @@
 //! SE_IncreaseRange (129) and SE_ReduceManaCost (132), restricted by the limit effects 134-144; the best item
 //! wins (the most negative for a reduction).
 //!
-//! Not ported: spell and AA focus effects, the focus effects of augments, `SpellCritChance` /
-//! `CriticalSpellChance` critical spells (nothing computes them: eq-formulas has only the melee critical
-//! hit), rune messages, damage shield messages and their packet, the `DOT` rune (`dot_rune`), the hit
-//! counters (`numhits`), damage shield `SE_DamageShield` from AA, reflected damage shields of NPC spells.
+//! Not ported: see PORTING_STATUS (slice 3). Entity ids: nothing here holds one (buffs keep their caster as before).
 
 use eq_formulas::Mob;
 use eq_formulas::spells::focus;
@@ -126,6 +123,9 @@ impl FocusKind {
         }
     }
 }
+
+/// A focus spell and the name of the item it comes from (None: a buff).
+type Focus = (u16, Option<Vec<u8>>);
 
 /// One effect slot of a focus spell or an AA rank: effect id, base value, limit value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -452,11 +452,9 @@ impl Server {
         let rand_effectiveness =
             self.rules.b("Spells:LiveLikeFocusEffects") && kind.random_effectiveness();
 
-        let pick = |s: &mut Server,
-                    foci: &[(u16, Option<Vec<u8>>)]|
-         -> (i32, Option<(u16, Option<Vec<u8>>)>) {
+        let pick = |s: &mut Server, foci: &[Focus]| -> (i32, Option<Focus>) {
             let mut real = 0i32;
-            let mut used: Option<(u16, Option<Vec<u8>>)> = None;
+            let mut used: Option<Focus> = None;
             for (id, name) in foci {
                 let Some(fs) = s.spells.get(*id).cloned() else {
                     continue;
@@ -474,19 +472,18 @@ impl Server {
                     used = Some((*id, name.clone()));
                 }
             }
-            if rand_effectiveness && real != 0 {
-                if let Some((id, _)) = &used {
-                    if let Some(fs) = s.spells.get(*id).cloned() {
-                        real = s.calc_focus(kind, &spell_effs(&fs), spell, &who, false, false);
-                    }
-                }
+            if rand_effectiveness
+                && real != 0
+                && let Some((id, _)) = &used
+                && let Some(fs) = s.spells.get(*id).cloned()
+            {
+                real = s.calc_focus(kind, &spell_effs(&fs), spell, &who, false, false);
             }
             (real, used)
         };
-        let items: Vec<(u16, Option<Vec<u8>>)> =
-            item_foci.into_iter().map(|(i, n)| (i, Some(n))).collect();
+        let items: Vec<Focus> = item_foci.into_iter().map(|(i, n)| (i, Some(n))).collect();
         let (total_items, used_item) = pick(self, &items);
-        let buffs: Vec<(u16, Option<Vec<u8>>)> = buff_foci.into_iter().map(|i| (i, None)).collect();
+        let buffs: Vec<Focus> = buff_foci.into_iter().map(|i| (i, None)).collect();
         let (total_buffs, _) = pick(self, &buffs);
         // "Your <item> feels alive with power."
         if let Some((_, Some(name))) = used_item
@@ -1621,7 +1618,7 @@ mod tests {
         let (mut s, client, npc) = world();
         let spell = rune_spell(930, NEGATE_ATTACKS, 2, 0, 0);
         s.spells.insert_for_test(spell.clone());
-        let mut mob = s.spell_mob(client).unwrap();
+        let mob = s.spell_mob(client).unwrap();
         let mut buff = Buff {
             row: CharacterBuffs {
                 spell_id: 930,
@@ -1631,7 +1628,7 @@ mod tests {
             },
             caster: 0,
         };
-        s.init_buff_runes(&mut buff, &spell, &mut mob);
+        s.init_buff_runes(&mut buff, &spell, &mob);
         assert_eq!(buff.row.numhits, 2);
         let b = s.buffs_mut(client).unwrap();
         b.slots.resize_with(4, || None);

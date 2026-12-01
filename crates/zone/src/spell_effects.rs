@@ -271,15 +271,13 @@ impl Server {
                     } else {
                         amount
                     };
-                    // item focus effects: improved damage / improved heal (a direct cast of a client)
-                    if !timed && self.entity.clients.contains_key(&caster) {
-                        let kind = if hp < 0 {
-                            crate::spell_mods::FocusKind::Damage
-                        } else {
-                            crate::spell_mods::FocusKind::Heal
-                        };
-                        let f = i64::from(self.focus_effect(caster, kind, entry));
-                        hp = hp * (100 + f) / 100;
+                    // GetActSpellDamage / GetActSpellHealing: focus, item amounts, criticals (a direct cast)
+                    if !timed {
+                        if hp < 0 {
+                            hp = self.act_spell_damage(caster, entry, hp);
+                        } else if hp > 0 {
+                            hp = self.act_spell_healing(caster, entry, hp, target);
+                        }
                     }
                     self.spell_hit_points(caster, target, hp, entry.id, false)
                         .await;
@@ -528,6 +526,14 @@ impl Server {
                         },
                         &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
                     );
+                    // GetActDoTDamage / GetActSpellHealing for the tick
+                    let amount = if amount < 0 {
+                        self.act_dot_damage(buff.caster, &entry, amount)
+                    } else if amount > 0 {
+                        self.act_spell_healing(buff.caster, &entry, amount, id)
+                    } else {
+                        amount
+                    };
                     if (effect == se::CURRENT_HP && (amount > 0 || caster.is_some()))
                         || (effect == HEAL_OVER_TIME && amount > 0)
                     {

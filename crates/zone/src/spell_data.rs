@@ -55,6 +55,9 @@ pub struct SpellData {
     pub song_cap: i32,
     /// `not_focusable` (the `not_extendable` column): focus effects do not apply to the spell
     pub not_focusable: bool,
+    /// `no_heal_damage_item_mod`: item spell damage / heal amounts do not apply (read from column 219, the
+    /// `maxtargets` column of the schema, as the C++ loader does)
+    pub no_heal_damage_item_mod: bool,
     /// `limit_value` (the `effect_limit_value` columns, base2): what an effect's second value means depends on
     /// the effect (a focus limit, a rune's per-hit cap)
     pub limit_value: [i32; 12],
@@ -159,6 +162,7 @@ impl SpellData {
             cone_stop: r.ConeStopAngle,
             song_cap: r.songcap,
             not_focusable: r.not_extendable != 0,
+            no_heal_damage_item_mod: r.maxtargets != 0,
             limit_value: [
                 r.effect_limit_value1,
                 r.effect_limit_value2,

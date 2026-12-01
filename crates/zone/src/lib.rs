@@ -103,6 +103,7 @@ mod quest_api;
 pub mod quest_instances;
 pub mod quest_prox;
 pub mod random;
+pub mod spell_crit;
 pub mod trade;
 pub mod writer;
 #[rustfmt::skip]

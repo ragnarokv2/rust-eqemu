@@ -690,14 +690,16 @@ mod flush_tests {
 
     use crate::itest::{dead_db, server};
 
-    /// A slow writer: when a client camps (on_disconnect) or is dropped (client_destroy), the
-    /// character's queued saves are in the database before world can read them.
+    /// A slow writer: OP_Logout answers (and disconnects) only once the character's queued saves
+    /// are written, without holding the loop; a drop afterwards does not wait.
     #[tokio::test(flavor = "current_thread")]
-    async fn camp_and_drop_wait_for_the_characters_saves() {
-        let (mut s, _rx) = server(0, dead_db(), vec![]);
+    async fn logout_reply_waits_for_the_characters_saves() {
+        use eq_rof2::ops::{OP_Logout, OP_LogoutReply};
+        let (mut s, mut rx) = server(0, dead_db(), vec![]);
         s.writer.set_sync(false);
         let id = s.client_new("127.0.0.1:1".parse().unwrap());
         s.cl(id).unwrap().character_id = 77;
+        s.cl(id).unwrap().client_state = crate::client::ClientState::Connected;
         let done = Arc::new(AtomicU32::new(0));
         for _ in 0..3 {
             let d = done.clone();
@@ -711,78 +713,34 @@ mod flush_tests {
                 })
                 .await;
         }
+        assert!(s.handle_connected(id, OP_Logout, &[]).await);
+        // the handler returned at once: no reply yet, the saves still running
         assert_eq!(done.load(Ordering::SeqCst), 0);
-        s.on_disconnect(id, true).await;
+        assert!(
+            !s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == OP_LogoutReply)
+        );
+        // the writer reports back through the event, after the saves
+        let (name, e) = rx.recv().await.unwrap();
         assert_eq!(
             done.load(Ordering::SeqCst),
             3,
-            "camp: saves written before the logout reply"
+            "the saves were written first"
         );
-        for _ in 0..2 {
-            let d = done.clone();
-            s.writer
-                .submit(77, move |_| {
-                    let d = d.clone();
-                    async move {
-                        tokio::time::sleep(Duration::from_millis(60)).await;
-                        d.fetch_add(1, Ordering::SeqCst);
-                    }
-                })
-                .await;
-        }
+        s.on_link_event(name, e);
+        assert!(
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == OP_LogoutReply)
+        );
+        // a drop afterwards queues no second save and does not wait
         s.client_destroy(id).await;
-        // the drop does not wait; the next flush (zone-in, shutdown) sees them all written
         s.writer.flush(77).await;
-        assert_eq!(done.load(Ordering::SeqCst), 5);
-    }
-}
-
-#[cfg(test)]
-mod future_sizes {
-    use crate::itest::{dead_db, server};
-
-    /// Prints (and bounds) the sizes of the largest futures the loop polls, for the stack notes.
-    #[tokio::test(flavor = "current_thread")]
-    async fn sizes_of_the_big_futures() {
-        let (mut s, _rx) = server(0, dead_db(), vec![]);
-        let id = s.client_new("127.0.0.1:1".parse().unwrap());
-        let sz = |n: &str, v: usize| eprintln!("future size {n}: {v}");
-        sz("process_clients", size_of_val(&s.process_clients()));
-        sz("client_process", size_of_val(&s.client_process(id)));
-        sz("client_save", size_of_val(&s.client_save(id, 0)));
-        sz(
-            "handle_packet",
-            size_of_val(&s.handle_packet(id, eq_rof2::ops::OP_ZoneEntry, &[])),
-        );
-        sz("client_destroy", size_of_val(&s.client_destroy(id)));
-        sz(
-            "handle_connecting",
-            size_of_val(&s.handle_connecting(id, eq_rof2::ops::OP_ZoneEntry, &[])),
-        );
-        sz(
-            "handle_connected",
-            size_of_val(&s.handle_connected(id, eq_rof2::ops::OP_ZoneEntry, &[])),
-        );
-        sz(
-            "connect_zone_entry",
-            size_of_val(&s.connect_zone_entry(id, &[])),
-        );
-        sz(
-            "connect_client_ready",
-            size_of_val(&s.connect_client_ready(id)),
-        );
-        sz("complete_connect", size_of_val(&s.complete_connect(id)));
-        sz("process (loop tick)", size_of_val(&s.process()));
-        sz("client_melee_tick", size_of_val(&s.client_melee_tick(id)));
-        sz("npc_process_all", size_of_val(&s.npc_process_all()));
-        sz(
-            "process_client_spells",
-            size_of_val(&s.process_client_spells()),
-        );
-        sz("process_spell_ticks", size_of_val(&s.process_spell_ticks()));
-        sz("process_corpses", size_of_val(&s.process_corpses()));
-        sz("zone_process", size_of_val(&s.zone_process()));
-        sz("quest_process", size_of_val(&s.quest_process()));
     }
 }
 

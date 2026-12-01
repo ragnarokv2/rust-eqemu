@@ -67,11 +67,23 @@ impl Server {
         typ: u32,
         msg: &str,
     ) -> bool {
+        self.send_emote_message_min(to, guilddbid, 0, typ, msg)
+    }
+
+    /// `send_emote_message` with the minimum account status that sees it
+    pub fn send_emote_message_min(
+        &mut self,
+        to: Option<&[u8]>,
+        guilddbid: u32,
+        min_status: i16,
+        typ: u32,
+        msg: &str,
+    ) -> bool {
         // vsnprintf into a 4096 byte buffer
         let mut m = eq_db_repos::latin1_encode(msg);
         m.truncate(4095);
         if !self.world.connected() && to.is_none() {
-            self.message_status(guilddbid, 0, typ, &m);
+            self.message_status(guilddbid, min_status, typ, &m);
             return false;
         }
         let mut sem: ServerEmoteMessage_Struct = pod::zeroed();
@@ -80,7 +92,7 @@ impl Server {
             strn0cpy(&mut sem.to, t);
         }
         sem.guilddbid = guilddbid;
-        sem.minstatus = 0;
+        sem.minstatus = min_status as _;
         let mut b = pod::to_vec(&sem);
         // message[0] is the flexible tail: sizeof(struct) + strlen + 1
         b.truncate(core::mem::offset_of!(ServerEmoteMessage_Struct, message));
@@ -271,7 +283,7 @@ impl Server {
                         milliseconds_to_time(ms)
                     ),
                 );
-                // the C++ case has no break and falls into ServerOP_Petition (petitions are not ported)
+                // the C++ case has no break and falls into ServerOP_Petition (the list is the table here)
                 log!(Info, "Got Server Requested Petition List Refresh");
             }
             OP_ZONE_REBOOT => log!(Info, "Got Server Requested Zone reboot"),

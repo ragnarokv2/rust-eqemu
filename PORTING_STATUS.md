@@ -2208,3 +2208,17 @@ Upstream: `client_packet.cpp` `Handle_OP_GMToggle`, `GMHideMe`, `GMLastName`, `G
 - World to zone: `ServerOP_ZonePlayer` (a summon or goto of a player here, instance assignment not ported), `ServerOP_KillPlayer`
   (a rank under the victim's does not kill) and `ServerOP_GMGoto` (answered with a ZonePlayer).
 - Tests: unit tests in `gm_opcodes.rs`: a player is refused every opcode, wrong sizes, and what a GM can do.
+
+## Zone petitions (`petitions.rs`)
+
+Upstream: `client_packet.cpp` `Handle_OP_Petition*`, `zone/petitions.cpp`, `EntityList::SendPetitionToAdmins`,
+`worldserver.cpp` `ServerOP_Petition`.
+- /petition (needs the world link; one per account; the row is keyed by the character id; the "has made a petition" emote goes
+  to status 80 and up), PetitionBug (declined), PetitionQue and PetitionRefresh (no-ops, as upstream).
+- CheckIn (urgency 0-2, last GM, GM text), Checkout (the `Petition_Struct` goes to the GM), UnCheckout and Resolve need a GM;
+  Delete is for the petition's owner or a GM. Upstream checks nothing; a player gets "Your account has been reported for hacking."
+  Unknown petition numbers and wrong sizes are ignored (upstream dereferences a null on CheckIn).
+- The `petitions` table is the list: no per-zone copy, so there is nothing to re-read on `ServerOP_Petition` (the zone logs it);
+  after every change the GMs here get `OP_PetitionUpdate` and world gets a `ServerOP_Petition`.
+- Structs are laid out for an 8 byte `time_t` (`Petition_Struct` 2232, `PetitionUpdate_Struct` 192).
+- Tests: unit tests in `petitions.rs` (a player refused every GM op, sizes, unknown petitions, the admin update).

@@ -33,6 +33,7 @@ pub const OP_WHO: u16 = 0x000B;
 pub const OP_ZONE_PLAYER: u16 = 0x000C;
 pub const OP_KICK_PLAYER: u16 = 0x000D;
 pub const OP_ZONE_STATUS: u16 = 0x0007;
+pub const OP_PETITION: u16 = 0x001E;
 pub const OP_GM_GOTO: u16 = 0x0019;
 pub const OP_KILL_PLAYER: u16 = 0x001F;
 pub const OP_REFRESH_GUILD: u16 = 0x000E;

@@ -97,6 +97,7 @@ pub mod npc_stats;
 pub mod npc_types;
 #[cfg(test)]
 mod oracle_tests;
+pub mod petitions;
 pub mod player_corpse;
 pub mod raid_roles;
 pub mod respawn;

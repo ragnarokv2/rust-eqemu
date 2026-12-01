@@ -1426,10 +1426,10 @@ impl Server {
             return (false, 0);
         };
         let max_level = self.rules.i("Character:MaxLevel") as u8;
-        let can = self.combat_data.cap(c.class_, max_level, skill) > 0;
+        let can = self.combat_data.client_cap(c.class_, c.class_mask, max_level, skill) > 0;
         (
             can,
-            u32::from(self.combat_data.cap(c.class_, c.level, skill)),
+            u32::from(self.combat_data.client_cap(c.class_, c.class_mask, c.level, skill)),
         )
     }
 

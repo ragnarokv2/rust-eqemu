@@ -794,8 +794,16 @@ impl Server {
     ) {
         let Some(c) = self.cl(id) else { return };
         let raw_now = skill_of(c, tradeskill) as u16;
-        let (class, level, skills) = (c.class_, c.level, c.pp.skills);
-        let maxskill = max_skill(&self.combat_data.caps, class, tradeskill, level);
+        let (class, mask, level, skills) = (c.class_, c.class_mask, c.level, c.pp.skills);
+        let maxskill = if mask == 0 || mask == 1u32 << class {
+            max_skill(&self.combat_data.caps, class, tradeskill, level)
+        } else {
+            (1u8..=16)
+                .filter(|k| mask & (1u32 << k) != 0)
+                .map(|k| max_skill(&self.combat_data.caps, k, tradeskill, level))
+                .max()
+                .unwrap_or_default()
+        };
         // TradeSkillMastery (spell, item and AA bonuses) is not ported: 0
         if !can_increase_tradeskill(&skills, tradeskill, maxskill, 0) {
             return;

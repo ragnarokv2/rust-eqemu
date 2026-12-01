@@ -169,7 +169,7 @@ impl Server {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
-        let (class, race) = (c.class_, c.race);
+        let (class, race, mask) = (c.class_, c.race, c.class_mask);
         let max_level = self.rules.i("Character:MaxLevel") as u8;
         let mut out = d.to_vec();
         for sk in 0..=HIGHEST_SKILL {
@@ -177,7 +177,7 @@ impl Server {
                 // non gnomes can't tinker
                 0
             } else {
-                let cap = self.combat_data.cap(class, max_level, sk);
+                let cap = self.combat_data.client_cap(class, mask, max_level, sk);
                 // the highest level the trainer can train to; the client enforces it
                 self.max_skill_after_specialization(id, sk, cap).await
             };
@@ -294,20 +294,20 @@ impl Server {
                 log!(Debug, "Wrong Training Skill (abilities)");
                 return;
             }
-            let (class, level) = {
+            let (class, mask, level) = {
                 let c = &self.entity.clients[&id];
-                (c.class_, c.level)
+                (c.class_, c.class_mask, c.level)
             };
             let max_level = self.rules.i("Character:MaxLevel") as u8;
             // CanHaveSkill
-            if self.combat_data.cap(class, max_level, skill) == 0 {
+            if self.combat_data.client_cap(class, mask, max_level, skill) == 0 {
                 log!(
                     Debug,
                     "Tried to train skill [{skill}], which is not allowed"
                 );
                 return;
             }
-            let max_skill = self.combat_data.cap(class, level, skill);
+            let max_skill = self.combat_data.client_cap(class, mask, level, skill);
             if max_skill == 0 {
                 log!(
                     Debug,

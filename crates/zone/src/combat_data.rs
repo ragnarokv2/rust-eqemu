@@ -159,6 +159,19 @@ impl CombatData {
             .unwrap_or_default();
         self.formulas.0.skill_cap(class, level, skill, db_cap)
     }
+
+    /// Client::MaxSkill: the highest cap over every class of `class_mask` (`1 << class` bits, see
+    /// `ZoneHooks::class_mask`); a stock character is its one class (mask 0 or `1 << class`).
+    pub fn client_cap(&self, class: u8, class_mask: u32, level: u8, skill: usize) -> u16 {
+        if class_mask == 0 || class_mask == 1u32 << class {
+            return self.cap(class, level, skill);
+        }
+        (1u8..=16)
+            .filter(|c| class_mask & (1u32 << c) != 0)
+            .map(|c| self.cap(c, level, skill))
+            .max()
+            .unwrap_or_default()
+    }
 }
 
 pub async fn character_factions(db: &Db, id: u32) -> HashMap<i32, i32> {
@@ -265,4 +278,20 @@ pub fn abilities(
         }
     }
     (values, params)
+}
+
+#[cfg(test)]
+mod client_cap_tests {
+    use super::*;
+
+    #[test]
+    fn client_cap_is_the_highest_over_the_mask_and_stock_for_one_class() {
+        let mut d = CombatData::default();
+        d.caps.insert((1, 50, 7), 100); // Warrior
+        d.caps.insert((9, 50, 7), 220); // Rogue
+        assert_eq!(d.client_cap(1, 1 << 1, 50, 7), 100);
+        assert_eq!(d.client_cap(1, 0, 50, 7), 100);
+        assert_eq!(d.client_cap(1, (1 << 1) | (1 << 9), 50, 7), 220);
+        assert_eq!(d.client_cap(1, (1 << 1) | (1 << 9), 50, 8), 0);
+    }
 }

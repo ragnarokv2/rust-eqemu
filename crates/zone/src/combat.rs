@@ -299,7 +299,7 @@ pub(crate) fn weapon(c: &Client, hand: i32) -> Option<&ItemInstance> {
 pub(crate) fn can_dual_wield(c: &Client, data: &CombatData) -> bool {
     let main = weapon(c, SLOT_PRIMARY);
     let off = weapon(c, SLOT_SECONDARY);
-    (c.pp.skills[skill::DUAL_WIELD] != 0 || data.cap(c.class_, c.level, skill::DUAL_WIELD) != 0)
+    (c.pp.skills[skill::DUAL_WIELD] != 0 || data.client_cap(c.class_, c.class_mask, c.level, skill::DUAL_WIELD) != 0)
         && !main.is_some_and(|w| w.is_weapon() && matches!(w.item.ItemType, 1 | 4 | 35))
         && off.is_none_or(ItemInstance::is_weapon)
         && (main.is_some()
@@ -369,7 +369,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     let skills = pp.skills;
     for (i, &v) in skills.iter().take(HIGHEST_SKILL + 1).enumerate() {
         m.skill[i] = v as u16;
-        m.has_skill[i] = v != 0 || db.cap(c.class_, c.level, i) != 0;
+        m.has_skill[i] = v != 0 || db.client_cap(c.class_, c.class_mask, c.level, i) != 0;
     }
     let ib = crate::bonuses::ItemBonuses::calc(c, rules);
     let f = rules.f();

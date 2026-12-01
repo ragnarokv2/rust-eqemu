@@ -511,7 +511,7 @@ impl Server {
             return false;
         }
         let skillval = c.pp.skills[s] as i32;
-        let maxskill = i32::from(self.combat_data.cap(c.class_, c.level, s));
+        let maxskill = i32::from(self.combat_data.client_cap(c.class_, c.class_mask, c.level, s));
         if let Some(t) = against {
             // no skill-ups on clients, corpses, aggro-immune or gray targets
             let Some(n) = self.entity.npcs.get(&t) else {
@@ -1280,7 +1280,7 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        if self.combat_data.cap(c.class_, c.level, sk::TAUNT) == 0 {
+        if self.combat_data.client_cap(c.class_, c.class_mask, c.level, sk::TAUNT) == 0 {
             return;
         }
         if c.combat.taunt.active() {
@@ -1339,7 +1339,7 @@ impl Server {
             return;
         };
         let have = c.pp.skills[s];
-        if self.combat_data.cap(c.class_, c.level, s) == 0 && have == 0 {
+        if self.combat_data.client_cap(c.class_, c.class_mask, c.level, s) == 0 && have == 0 {
             return;
         }
         let rogue = c.class_ == class::ROGUE;

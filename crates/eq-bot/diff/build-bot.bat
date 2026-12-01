@@ -1,10 +1,10 @@
 @echo off
 rem eq-bot differential harness: vanilla 1d9cb5c world, zone, loginserver (+ucs) in a separate build dir.
-set ROOT=C:\eqdev\scratch-upstream-build
-call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
-set PATH=%PATH:C:\Strawberry\c\bin;=%
-set PATH=%PATH:C:\Strawberry\perl\bin;=%
-set PATH=%PATH:C:\Strawberry\perl\site\bin;=%
+rem Set EQBOT_BUILD_ROOT to a folder holding the upstream tree in src\. Run from a prompt where cl is found
+rem (an x64 Native Tools prompt), or set VCVARS64 to the path of vcvars64.bat.
+if "%EQBOT_BUILD_ROOT%"=="" (echo set EQBOT_BUILD_ROOT first & exit /b 1)
+set ROOT=%EQBOT_BUILD_ROOT%
+if not "%VCVARS64%"=="" call "%VCVARS64%" >nul || exit /b 1
 set VCPKG_ROOT=%ROOT%\src\submodules\vcpkg
 set VCPKG_DOWNLOADS=%ROOT%\vcpkg-downloads
 set VCPKG_DEFAULT_BINARY_CACHE=%ROOT%\vcpkg-bincache

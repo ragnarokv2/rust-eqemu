@@ -7,14 +7,13 @@ use std::path::Path;
 use std::process::Command;
 
 fn server() -> String {
-    std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into())
+    std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| "<EQEMU_SERVER_DIR unset>".into())
 }
 
 /// shared_memory.exe built from upstream EQEmu 1d9cb5c (its DLLs sit beside it).
 fn upstream_exe() -> String {
-    std::env::var("EQEMU_UPSTREAM_SHARED_MEMORY").unwrap_or_else(|_| {
-        r"C:\eqdev\scratch-upstream-build\build\bin\RelWithDebInfo\shared_memory.exe".into()
-    })
+    std::env::var("EQEMU_UPSTREAM_SHARED_MEMORY")
+        .unwrap_or_else(|_| "<EQEMU_UPSTREAM_SHARED_MEMORY unset>".into())
 }
 
 fn first_diff(a: &Path, b: &Path) -> Option<u64> {
@@ -55,7 +54,7 @@ fn first_diff(a: &Path, b: &Path) -> Option<u64> {
 fn output_is_byte_identical_to_upstream() {
     let cfg = Path::new(&server()).join("eqemu_config.json");
     if !cfg.is_file() || !Path::new(&upstream_exe()).is_file() {
-        eprintln!("skipped: needs a local server config and the upstream shared_memory.exe");
+        eprintln!("skipped: needs EQEMU_SERVER_DIR (with eqemu_config.json) and EQEMU_UPSTREAM_SHARED_MEMORY");
         return;
     }
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("shm-test");

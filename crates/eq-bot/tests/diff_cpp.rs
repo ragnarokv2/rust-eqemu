@@ -2,7 +2,8 @@
 //! (built separately, see crates/eq-bot/DIFF.md) and against the Rust servers,
 //! then the decoded packets (per opcode) and the database rows the scenario wrote are compared.
 //!
-//! Needs EQEMU_SERVER_DIR (database credentials, read only) and EQBOT_CPP_BIN (the folder with the C++
+//! Needs EQEMU_SERVER_DIR (database credentials, read only), EQBOT_CPP_SRC (the upstream source tree)
+//! and EQBOT_CPP_BIN (the folder with the C++
 //! world.exe, zone.exe, loginserver.exe and shared_memory.exe); skips without them. Everything runs on
 //! 127.0.0.1 with pid-derived or ephemeral ports (never a live port) against one scratch database
 //! `test_eqbot_diff_<pid>` (the database user may only create `test_*` databases), dropped at the end.
@@ -853,11 +854,14 @@ fn start_cpp(bin: &Path, tmp: &Path, c: &Creds, scratch: &str, patches: &Path) -
 #[test]
 fn cpp_and_rust_servers_agree_on_the_scenario() {
     rust_world::run_big_stack(async {
-        let (Ok(dir), Ok(bin)) = (
+        let (Ok(dir), Ok(bin), Ok(_)) = (
             std::env::var("EQEMU_SERVER_DIR"),
             std::env::var("EQBOT_CPP_BIN"),
+            std::env::var("EQBOT_CPP_SRC"),
         ) else {
-            eprintln!("EQEMU_SERVER_DIR and EQBOT_CPP_BIN not both set, skipping the C++ diff");
+            eprintln!(
+                "EQEMU_SERVER_DIR, EQBOT_CPP_BIN and EQBOT_CPP_SRC not all set, skipping the C++ diff"
+            );
             return;
         };
         let c = creds(&dir);
@@ -902,11 +906,8 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     let tmp = std::env::temp_dir().join(format!("eqbot-cpp-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
-    let patches = Path::new(
-        &std::env::var("EQBOT_CPP_SRC")
-            .unwrap_or_else(|_| "C:/eqdev/scratch-upstream-build/src".into()),
-    )
-    .join("utils/patches");
+    let src = std::env::var("EQBOT_CPP_SRC").expect("checked by the caller");
+    let patches = Path::new(&src).join("utils/patches");
     let cpp = start_cpp(Path::new(&bin), &tmp, &c, &scratch, &patches);
     let (cpp_cap, cpp_err, cpp_steps) = run_bot(cpp.cfg.clone(), &spec).await;
     eprintln!("C++: {} packets, error {cpp_err:?}", cpp_cap.len());

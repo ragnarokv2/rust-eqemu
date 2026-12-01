@@ -40,7 +40,7 @@ const TABLES: [&str; 7] = [
 ];
 
 fn pool() -> Option<Pool> {
-    let dir = std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into());
+    let dir = std::env::var("EQEMU_SERVER_DIR").ok()?;
     let cfg: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(format!("{dir}/eqemu_config.json")).ok()?)
             .ok()?;
@@ -492,7 +492,7 @@ async fn body(pool: Pool) {
 #[tokio::test(flavor = "multi_thread")]
 async fn end_to_end_against_scratch_tables() {
     let Some(pool) = pool() else {
-        eprintln!("no eqemu_config.json, skipping DB test");
+        eprintln!("EQEMU_SERVER_DIR not set or no eqemu_config.json there, skipping DB test");
         return;
     };
     if pool.get_conn().await.is_err() {

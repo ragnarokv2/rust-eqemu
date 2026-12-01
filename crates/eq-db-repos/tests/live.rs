@@ -19,7 +19,7 @@ mod zone_extensions;
 fn config() -> String {
     format!(
         "{}/eqemu_config.json",
-        std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into())
+        std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| "<EQEMU_SERVER_DIR unset>".into())
     )
 }
 fn scratch_prefix() -> String {

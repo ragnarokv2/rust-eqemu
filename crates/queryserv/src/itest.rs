@@ -31,7 +31,10 @@ where
     F: FnOnce(Config, Db) -> Fut,
     Fut: Future<Output = ()> + Send + 'static,
 {
-    let dir = std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into());
+    let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+        eprintln!("EQEMU_SERVER_DIR not set, skipping DB test");
+        return;
+    };
     let Ok(cfg) = config::load(Path::new(&dir)) else {
         eprintln!("no eqemu_config.json, skipping DB test");
         return;

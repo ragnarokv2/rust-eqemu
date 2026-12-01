@@ -495,7 +495,7 @@ async fn main() {
         "--config",
         &format!(
             "{}/eqemu_config.json",
-            std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| r"C:\eqdev\server".into())
+            std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| "<EQEMU_SERVER_DIR unset>".into())
         ),
     );
     let tables_file = arg("--tables", "crates/eqdb-gen/tables.txt");

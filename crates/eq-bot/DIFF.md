@@ -15,7 +15,7 @@ cargo test -p eq-bot --test diff_cpp -- --nocapture      # skips when either var
 ## What runs, and where
 
 - **C++**: `loginserver.exe`, `world.exe`, `zone.exe` (a dynamic zone) and `shared_memory.exe`, vanilla EQEmu
-  1d9cb5c built in a separate build folder (`diff/build-bot.bat` is the recipe, with its paths set for one machine; targets world, zone,
+  1d9cb5c built in a separate build folder (`diff/build-bot.bat` builds it: set `EQBOT_BUILD_ROOT`, and `VCVARS64` unless run from an x64 Native Tools prompt; targets world, zone,
   loginserver, shared_memory; Perl and Lua off). They run from a temp folder with their own
   `eqemu_config.json`/`login.json`, on loopback test ports. Nothing in the server folder is started, stopped or
   written (its `maps`, binaries and the live database are not used).

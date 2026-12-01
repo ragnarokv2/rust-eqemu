@@ -14,7 +14,7 @@
 //! 11. Camp and relog
 //!
 //! Collects per-step latency (min/median/p95/max), packet counts, disconnects, server errors/panics,
-//! and writes JSON + Markdown reports into `SoakConfig::output_dir` as `soak_<timestamp>.md/.json`.
+//! and writes JSON + Markdown reports into `SoakConfig::output_dir` (default: `$EQBOT_SOAK_OUT`, else a folder in the temp dir) as `soak_<timestamp>.md/.json`.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -350,6 +350,13 @@ pub struct SoakConfig {
     pub output_dir: PathBuf,
 }
 
+/// `$EQBOT_SOAK_OUT`, else a folder in the temp dir.
+pub fn default_output_dir() -> PathBuf {
+    std::env::var_os("EQBOT_SOAK_OUT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("eqbot-soak"))
+}
+
 impl SoakConfig {
     pub fn default_for(world_addr: SocketAddr, num_bots: usize, duration: Duration) -> Self {
         Self {
@@ -371,7 +378,7 @@ impl SoakConfig {
                 stats: [80, 75, 75, 80, 75, 75, 75],
             },
             timeout: Duration::from_secs(40),
-            output_dir: PathBuf::from(r"C:\eqdev\uat\results"),
+            output_dir: default_output_dir(),
         }
     }
 }

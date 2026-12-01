@@ -412,6 +412,9 @@ impl Server {
             | OP_ADVENTURE_ZONE_DATA
             | OP_ADVENTURE_FINISH
             | OP_ADVENTURE_LEADERBOARD => self.defer(Deferred::Adventure(op, d.to_vec())),
+            crate::lfg::OP_LFG_MATCHES => self.world_lfg_matches(d),
+            crate::lfg::OP_LFP_MATCHES => self.world_lfp_matches(d),
+            crate::lfg::OP_QUERY_SERV_GENERIC => self.world_query_serv_generic(d),
             _ => self.world_handle_client_message(op, d),
         }
     }

@@ -140,6 +140,11 @@ pub struct Client {
     pub guild_show: bool,
     pub lfg: bool,
     pub lfp: bool,
+    /// the LFG window's filter and comments (lfg.rs)
+    pub lfg_from_level: u8,
+    pub lfg_to_level: u8,
+    pub lfg_match_filter: u8,
+    pub lfg_comments: Vec<u8>,
     pub exp_enabled: bool,
     pub illusion_block: bool,
     pub first_login: u32,
@@ -325,6 +330,10 @@ impl Client {
             guild_show: true,
             lfg: false,
             lfp: false,
+            lfg_from_level: 0,
+            lfg_to_level: 0,
+            lfg_match_filter: 0,
+            lfg_comments: vec![],
             exp_enabled: true,
             illusion_block: false,
             first_login: 0,
@@ -660,7 +669,13 @@ impl Client {
         s.guild_rank = self.guildrank as u32;
         s.guild_tribute_opt_in = self.guild_tribute_opt_in as u8;
         s.LFG = self.lfg as u8;
-        // LFGFromLevel/ToLevel/MatchFilter/Comments: LFG is not ported (always 0)
+        s.LFGFromLevel = self.lfg_from_level;
+        s.LFGToLevel = self.lfg_to_level;
+        s.LFGMatchFilter = self.lfg_match_filter;
+        let n = self.lfg_comments.len().min(63);
+        for (i, b) in self.lfg_comments[..n].iter().enumerate() {
+            s.LFGComments[i] = *b as i8;
+        }
         s
     }
 }

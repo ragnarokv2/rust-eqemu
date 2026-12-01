@@ -96,6 +96,7 @@ mod itest_sweep;
 #[cfg(test)]
 mod itest_tradeskills;
 pub mod ldon;
+pub mod lfg;
 pub mod live_opcodes;
 pub mod loop_stats;
 pub mod loot;

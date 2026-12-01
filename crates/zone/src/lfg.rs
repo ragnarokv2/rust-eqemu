@@ -1,0 +1,878 @@
+//! Looking for group, looking for players and looking for guild: client_packet.cpp `Handle_OP_LFGCommand`,
+//! `LFGGetMatchesRequest`, `LFPCommand`, `LFPGetMatchesRequest`, `LFGuild`, worldserver.cpp `UpdateLFP`,
+//! `StopLFP`, `HandleLFGMatches`, `HandleLFPMatches` and client_process.cpp `HandleLFGuildResponse` -
+//! upstream 1d9cb5c.
+//!
+//! The lists live in world (`lfp.rs`, the who list for LFG) and in queryserv (LFGuild); the zone relays the
+//! client's request and turns the answer into the window's packet. Every size is checked on the way in and
+//! every length on the way out, so a short or hostile packet changes nothing.
+//!
+//! Not ported: the LFGuild status the C++ asks for at zone-in (`SendLFGuildStatus`, `SendGuildLFGuildStatus`).
+
+use eq_db_repos::tables::character_data::CharacterData;
+use eq_rof2::ops::*;
+
+use crate::Server;
+use crate::db::ok;
+use crate::inventory::chat_color;
+
+/// `ServerOP_LFGMatches`, `ServerOP_LFPUpdate`, `ServerOP_LFPMatches`, `ServerOP_QueryServGeneric`
+pub const OP_LFG_MATCHES: u16 = 0x0212;
+pub const OP_LFP_UPDATE: u16 = 0x0213;
+pub const OP_LFP_MATCHES: u16 = 0x0214;
+pub const OP_QUERY_SERV_GENERIC: u16 = 0x4002;
+/// `LFPOff`, `LFPOn`
+const LFP_OFF: u8 = 0;
+const MAX_GROUP_MEMBERS: usize = 6;
+/// GroupLFPMemberEntry: Name[64], Class, Level, Zone, GuildID
+const LFP_MEMBER: usize = 72;
+/// `QSG_LFGuild` and its sub types
+const QSG_LFGUILD: u32 = 0;
+const QSG_PLAYER_MATCHES: u32 = 0;
+const QSG_UPDATE_PLAYER_INFO: u32 = 1;
+const QSG_REQUEST_PLAYER_INFO: u32 = 2;
+const QSG_UPDATE_GUILD_INFO: u32 = 3;
+const QSG_GUILD_MATCHES: u32 = 4;
+const QSG_REQUEST_GUILD_INFO: u32 = 5;
+/// sizes of the structs the client sends
+const LFG_SIZE: usize = 80;
+const LFP_SIZE: usize = 84;
+const LFG_MATCHES_REQUEST: usize = 16;
+const LFP_MATCHES_REQUEST: usize = 12;
+
+fn le(d: &[u8], at: usize) -> u32 {
+    d.get(at..at + 4)
+        .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+fn le16(d: &[u8], at: usize) -> u16 {
+    d.get(at..at + 2)
+        .map_or(0, |b| u16::from_le_bytes([b[0], b[1]]))
+}
+
+fn cstr(d: &[u8]) -> Vec<u8> {
+    d.iter().take_while(|c| **c != 0).copied().collect()
+}
+
+fn put(buf: &mut [u8], at: usize, s: &[u8], max: usize) {
+    let n = s.len().min(max - 1);
+    buf[at..at + n].copy_from_slice(&s[..n]);
+}
+
+/// A ServerPacket's WriteUInt32 / WriteString
+#[derive(Default)]
+struct W(Vec<u8>);
+
+impl W {
+    fn u32(&mut self, v: u32) {
+        self.0.extend(v.to_le_bytes());
+    }
+    fn string(&mut self, s: &[u8]) {
+        self.0.extend_from_slice(s);
+        self.0.push(0);
+    }
+}
+
+/// A ServerPacket's ReadUInt32 / ReadString (an overrun reads zeros and an empty string)
+struct R<'a> {
+    d: &'a [u8],
+    at: usize,
+}
+
+impl R<'_> {
+    fn u32(&mut self) -> u32 {
+        let v = le(self.d, self.at);
+        self.at = (self.at + 4).min(self.d.len());
+        v
+    }
+    fn string(&mut self) -> Vec<u8> {
+        let rest = self.d.get(self.at..).unwrap_or(&[]);
+        let s = cstr(rest);
+        self.at = (self.at + s.len() + 1).min(self.d.len());
+        s
+    }
+}
+
+impl Server {
+    async fn set_lfg_flag(&mut self, cid: u32, lfg: Option<bool>, lfp: Option<bool>) {
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            let repo = db.repo::<CharacterData>();
+            let rows = repo.get_where(&mut c, &format!("`id` = {cid}")).await?;
+            let Some(mut e) = rows.into_iter().next() else {
+                return Ok(0);
+            };
+            if let Some(v) = lfg {
+                e.lfg = u8::from(v);
+            }
+            if let Some(v) = lfp {
+                e.lfp = u8::from(v);
+            }
+            repo.update_one(&mut c, &e).await
+        }
+        .await;
+        ok(r, "SetLFG");
+    }
+
+    /// `Handle_OP_LFGCommand`: LFG_Struct {unknown, value, MatchFilter, unknown, FromLevel, ToLevel, Comments[64]}
+    pub(crate) async fn handle_lfg_command(&mut self, id: u16, d: &[u8]) {
+        if d.len() != LFG_SIZE {
+            crate::log!(
+                Error,
+                "Wrong size on OP_LFGCommand. Got: {}, Expected: {LFG_SIZE}",
+                d.len()
+            );
+            return;
+        }
+        let value = d[4];
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let cid = c.character_id;
+        match value {
+            0 => {
+                if c.lfg {
+                    c.lfg = false;
+                    c.lfg_comments.clear();
+                    self.set_lfg_flag(cid, Some(false), None).await;
+                }
+            }
+            1 => {
+                let was = c.lfg;
+                c.lfg = true;
+                c.lfg_match_filter = d[5];
+                c.lfg_from_level = le(d, 8) as u8;
+                c.lfg_to_level = le(d, 12) as u8;
+                let mut comments = cstr(&d[16..80]);
+                comments.truncate(63);
+                c.lfg_comments = comments;
+                if !was {
+                    self.set_lfg_flag(cid, Some(true), None).await;
+                }
+            }
+            other => {
+                c.message(
+                    chat_color::RED,
+                    &format!("Error: unknown LFG value {other}"),
+                );
+            }
+        }
+        self.client_update_who(id, 0);
+        // the others in the zone see the flag
+        let lfg = self.entity.clients.get(&id).is_some_and(|c| c.lfg);
+        let mut p = u32::from(id).to_le_bytes().to_vec();
+        p.extend([u8::from(lfg), 0, 0, 0]);
+        self.entity
+            .queue_clients(Some(id), true, OP_LFGAppearance, &p);
+    }
+
+    /// `Handle_OP_LFGGetMatchesRequest`: {unknown, FromLevel, ToLevel, Classes}, asked of world
+    pub(crate) fn handle_lfg_get_matches_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() != LFG_MATCHES_REQUEST {
+            crate::log!(
+                Error,
+                "Wrong size: OP_LFGGetMatchesRequest, size=[{}], expected [{LFG_MATCHES_REQUEST}]",
+                d.len()
+            );
+            return;
+        }
+        if !self.world.connected() {
+            if let Some(c) = self.cl(id) {
+                c.message(chat_color::RED, "Error: World server disconnected");
+            }
+            return;
+        }
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        // ServerLFGMatchesRequest_Struct {FromID, QuerierLevel, FromName[64], FromLevel, ToLevel, Classes}
+        let mut p = vec![0u8; 75];
+        p[0..4].copy_from_slice(&u32::from(id).to_le_bytes());
+        p[4] = c.level;
+        put(&mut p, 5, &c.name, 64);
+        p[69] = le(d, 4) as u8;
+        p[70] = le(d, 8) as u8;
+        p[71..75].copy_from_slice(&le(d, 12).to_le_bytes());
+        self.world.send(OP_LFG_MATCHES, &p);
+    }
+
+    /// `Handle_OP_LFPCommand`: LFP_Struct {unknown, Action, MatchFilter, unknown, FromLevel, ToLevel, Classes,
+    /// Comments[64]}; only a group's leader (or a player alone) may list a group
+    pub(crate) async fn handle_lfp_command(&mut self, id: u16, d: &[u8]) {
+        if d.len() != LFP_SIZE {
+            crate::log!(
+                Error,
+                "Wrong size: OP_LFPCommand, size=[{}], expected [{LFP_SIZE}]",
+                d.len()
+            );
+            return;
+        }
+        let action = d[4];
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let cid = c.character_id;
+        let on = action != LFP_OFF;
+        c.lfp = on;
+        let (name, class, level, guild) = (c.name.clone(), c.class_, c.level, c.guild_id);
+        self.set_lfg_flag(cid, None, Some(on)).await;
+        let zone = self.zone.as_ref().map_or(0, |z| z.zone_id);
+        // ServerLFPUpdate_Struct: LeaderID, Action, MatchFilter, FromLevel, ToLevel, Classes, Comments[64],
+        // Members[6]
+        let mut p = vec![0u8; 82 + MAX_GROUP_MEMBERS * LFP_MEMBER];
+        p[0..4].copy_from_slice(&cid.to_le_bytes());
+        for m in 0..MAX_GROUP_MEMBERS {
+            // an empty member: no class, no level, no zone, no guild
+            let at = 82 + m * LFP_MEMBER;
+            p[at + 70..at + 72].copy_from_slice(&0xFFFFu16.to_le_bytes());
+        }
+        if !on {
+            p[4] = LFP_OFF;
+            self.world.send(OP_LFP_UPDATE, &p);
+            return;
+        }
+        p[4] = action;
+        p[5] = d[5];
+        p[6..10].copy_from_slice(&le(d, 8).to_le_bytes());
+        p[10..14].copy_from_slice(&le(d, 12).to_le_bytes());
+        p[14..18].copy_from_slice(&le(d, 16).to_le_bytes());
+        put(&mut p, 18, &cstr(&d[20..84]), 64);
+        // slot 0 is the player (or the leader)
+        let me = crate::npc::remove_numbers(&name);
+        put(&mut p, 82, &me, 64);
+        p[82 + 64..82 + 66].copy_from_slice(&u16::from(class).to_le_bytes());
+        p[82 + 66..82 + 68].copy_from_slice(&u16::from(level).to_le_bytes());
+        p[82 + 68..82 + 70].copy_from_slice(&(zone as u16).to_le_bytes());
+        p[82 + 70..82 + 72].copy_from_slice(&(guild as u16).to_le_bytes());
+        let name_s = String::from_utf8_lossy(&me).to_string();
+        if let Some(g) = self.groups.get_group_by_client_name(&name_s) {
+            // the client does not list a group it does not lead
+            if !g.leader_name.eq_ignore_ascii_case(&name_s) {
+                crate::log!(
+                    Error,
+                    "Client sent LFP on for character [{name_s}] who is grouped but not leader"
+                );
+                return;
+            }
+            // the others by name only: world knows the rest
+            let others = g
+                .members
+                .iter()
+                .filter(|m| !m.name.eq_ignore_ascii_case(&name_s));
+            for (i, m) in others.take(MAX_GROUP_MEMBERS - 1).enumerate() {
+                put(&mut p, 82 + (i + 1) * LFP_MEMBER, m.name.as_bytes(), 64);
+            }
+        }
+        self.world.send(OP_LFP_UPDATE, &p);
+    }
+
+    /// `Handle_OP_LFPGetMatchesRequest`: {unknown, FromLevel, ToLevel}
+    pub(crate) fn handle_lfp_get_matches_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() != LFP_MATCHES_REQUEST {
+            crate::log!(
+                Error,
+                "Wrong size: OP_LFPGetMatchesRequest, size=[{}], expected [{LFP_MATCHES_REQUEST}]",
+                d.len()
+            );
+            return;
+        }
+        if !self.world.connected() {
+            if let Some(c) = self.cl(id) {
+                c.message(chat_color::RED, "Error: World server disconnected");
+            }
+            return;
+        }
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        // ServerLFPMatchesRequest_Struct {FromID, FromLevel, ToLevel, QuerierClass, QuerierLevel, FromName[64]}
+        let mut p = vec![0u8; 72];
+        p[0..4].copy_from_slice(&u32::from(id).to_le_bytes());
+        p[4] = le(d, 4) as u8;
+        p[5] = le(d, 8) as u8;
+        p[6] = c.class_;
+        p[7] = c.level;
+        put(&mut p, 8, &c.name, 64);
+        self.world.send(OP_LFP_MATCHES, &p);
+    }
+
+    /// `WorldServer::HandleLFGMatches`: {EntityID, entries of Name[64], Level, Class, Zone, GuildID, Anon,
+    /// Comments[64]} become the window's list
+    pub(crate) fn world_lfg_matches(&mut self, d: &[u8]) {
+        const ENTRY: usize = 64 + 1 + 1 + 2 + 2 + 2 + 64;
+        if d.len() < 4 {
+            return;
+        }
+        let entries = (d.len() - 4) / ENTRY;
+        let id = le(d, 0) as u16;
+        let mut p = 0x74af_u32.to_le_bytes().to_vec();
+        for i in 0..entries {
+            let e = &d[4 + i * ENTRY..4 + (i + 1) * ENTRY];
+            p.extend(cstr(&e[72..136]));
+            p.push(0);
+            p.extend(cstr(&e[..64]));
+            p.push(0);
+            p.extend((u16::from(e[65])).to_le_bytes()); // Class_
+            p.extend((u16::from(e[64])).to_le_bytes()); // Level
+            p.extend(le16(e, 66).to_le_bytes()); // Zone
+            p.extend(le16(e, 68).to_le_bytes()); // GuildID
+            p.extend(le16(e, 70).to_le_bytes()); // Anon
+        }
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_LFGGetMatchesResponse, p);
+        }
+    }
+
+    /// `WorldServer::HandleLFPMatches`: {EntityID, entries of FromLevel, ToLevel, Classes, Members[6],
+    /// Comments[64]}
+    pub(crate) fn world_lfp_matches(&mut self, d: &[u8]) {
+        const ENTRY: usize = 12 + MAX_GROUP_MEMBERS * LFP_MEMBER + 64;
+        if d.len() < 4 {
+            return;
+        }
+        let entries = (d.len() - 4) / ENTRY;
+        let id = le(d, 0) as u16;
+        let mut p = 0x74af_u32.to_le_bytes().to_vec();
+        for i in 0..entries {
+            let e = &d[4 + i * ENTRY..4 + (i + 1) * ENTRY];
+            let members: Vec<&[u8]> = (0..MAX_GROUP_MEMBERS)
+                .map(|m| &e[12 + m * LFP_MEMBER..12 + (m + 1) * LFP_MEMBER])
+                .filter(|m| m[0] != 0)
+                .collect();
+            p.extend(cstr(&e[12 + MAX_GROUP_MEMBERS * LFP_MEMBER..]));
+            p.push(0);
+            p.extend((le(e, 0) as u16).to_le_bytes());
+            p.extend((le(e, 4) as u16).to_le_bytes());
+            p.extend(le(e, 8).to_le_bytes());
+            p.extend((members.len() as u16).to_le_bytes());
+            for m in members {
+                p.extend(cstr(&m[..64]));
+                p.push(0);
+                for at in [64, 66, 68, 70] {
+                    p.extend(le16(m, at).to_le_bytes());
+                }
+            }
+        }
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_LFPGetMatchesResponse, p);
+        }
+    }
+
+    // ---- looking for a guild (through queryserv) ----
+
+    fn qs_lfguild(&mut self, id: u16, build: impl FnOnce(&mut W)) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (zone, instance) = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+        let mut w = W::default();
+        w.u32(zone);
+        w.u32(instance);
+        w.string(&c.name);
+        w.u32(QSG_LFGUILD);
+        build(&mut w);
+        self.world.send(OP_QUERY_SERV_GENERIC, &w.0);
+    }
+
+    /// `Handle_OP_LFGuild`: the command in the first word
+    pub(crate) fn handle_lfguild(&mut self, id: u16, d: &[u8]) {
+        if d.len() < 4 {
+            return;
+        }
+        let class = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(0, |c| u32::from(c.class_));
+        let level = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(0, |c| u32::from(c.level));
+        let guild_id = self.entity.clients.get(&id).map_or(0, |c| c.guild_id);
+        match le(d, 0) {
+            // LFGuild_PlayerToggle_Struct (624): Comment[256] at 72, TimeZone at 596, Toggle at 600
+            0 => {
+                if d.len() != 624 {
+                    return;
+                }
+                let comment = cstr(&d[72..328]);
+                if comment.len() >= 256 {
+                    return;
+                }
+                let (tz, toggle) = (le(d, 596), u32::from(d[600]));
+                self.qs_lfguild(id, |w| {
+                    w.u32(QSG_UPDATE_PLAYER_INFO);
+                    w.u32(class);
+                    w.u32(level);
+                    w.u32(0); // GetSpentAA: not tracked here
+                    w.string(&comment);
+                    w.u32(toggle);
+                    w.u32(tz);
+                });
+            }
+            // LFGuild_GuildToggle_Struct (616): Comment[256] at 12, FromLevel 524, ToLevel 528, Classes 532,
+            // AACount 536, TimeZone 540, Toggle 544
+            1 => {
+                if d.len() != 616 {
+                    return;
+                }
+                let comment = cstr(&d[12..268]);
+                let guild = self
+                    .guilds
+                    .get_guild_name(guild_id)
+                    .unwrap_or_default()
+                    .to_string();
+                let f = |at: usize| le(d, at);
+                let (from, to, classes, aa, tz, toggle) =
+                    (f(524), f(528), f(532), f(536), f(540), u32::from(d[544]));
+                self.qs_lfguild(id, |w| {
+                    w.u32(QSG_UPDATE_GUILD_INFO);
+                    w.string(guild.as_bytes());
+                    w.string(&comment);
+                    w.u32(from);
+                    w.u32(to);
+                    w.u32(classes);
+                    w.u32(aa);
+                    w.u32(toggle);
+                    w.u32(tz);
+                });
+            }
+            // LFGuild_SearchPlayer_Struct (28): Command, Unknown04, FromLevel, ToLevel, MinAA, TimeZone, Classes
+            3 => {
+                if d.len() != 28 {
+                    return;
+                }
+                self.qs_lfguild(id, |w| {
+                    w.u32(QSG_PLAYER_MATCHES);
+                    for at in [8, 12, 16, 20, 24] {
+                        w.u32(le(d, at));
+                    }
+                });
+            }
+            // LFGuild_SearchGuild_Struct (24): Command, Unknown04, Level, AAPoints, TimeZone, Class
+            4 => {
+                if d.len() != 24 {
+                    return;
+                }
+                self.qs_lfguild(id, |w| {
+                    w.u32(QSG_GUILD_MATCHES);
+                    w.u32(le(d, 8));
+                    w.u32(le(d, 12));
+                    w.u32(le(d, 16));
+                    w.u32(le(d, 20));
+                });
+            }
+            _ => {}
+        }
+    }
+
+    /// `ServerOP_QueryServGeneric` from world: {zone, instance, name, type, ...}; an LFGuild answer is turned
+    /// into the window's packet (`HandleLFGuildResponse`)
+    pub(crate) fn world_query_serv_generic(&mut self, d: &[u8]) {
+        let mut r = R { d, at: 8 };
+        let name = r.string();
+        if r.u32() != QSG_LFGUILD {
+            return;
+        }
+        let Some(id) = self.entity.by_name(&name) else {
+            return;
+        };
+        let sub = r.u32();
+        let out: Option<Vec<u8>> = match sub {
+            QSG_PLAYER_MATCHES => {
+                let n = r.u32();
+                if n as usize > d.len() {
+                    return;
+                }
+                let mut w = W::default();
+                w.u32(3);
+                w.u32(0xeb63);
+                w.u32(n);
+                for _ in 0..n {
+                    let a = r.string();
+                    let b = r.string();
+                    let (level, class, aa, tz) = (r.u32(), r.u32(), r.u32(), r.u32());
+                    w.string(&a);
+                    w.u32(level);
+                    w.u32(class);
+                    w.u32(aa);
+                    w.u32(tz);
+                    w.string(&b);
+                }
+                Some(w.0)
+            }
+            QSG_REQUEST_PLAYER_INFO => {
+                // LFGuild_PlayerToggle_Struct
+                let mut p = vec![0u8; 624];
+                let comment = r.string();
+                put(&mut p, 72, &comment, 256);
+                p[596..600].copy_from_slice(&r.u32().to_le_bytes());
+                p[608..612].copy_from_slice(&r.u32().to_le_bytes());
+                p[600] = r.u32() as u8;
+                Some(p)
+            }
+            QSG_GUILD_MATCHES => {
+                let n = r.u32();
+                if n as usize > d.len() {
+                    return;
+                }
+                let mut w = W::default();
+                w.u32(4);
+                w.u32(0xeb63);
+                w.u32(n);
+                for _ in 0..n {
+                    let a = r.string();
+                    let tz = r.u32();
+                    let b = r.string();
+                    w.string(&a);
+                    w.u32(tz);
+                    w.string(&b);
+                }
+                Some(w.0)
+            }
+            QSG_REQUEST_GUILD_INFO => {
+                // LFGuild_GuildToggle_Struct
+                let mut p = vec![0u8; 616];
+                p[0..4].copy_from_slice(&1u32.to_le_bytes());
+                let comments = r.string();
+                put(&mut p, 12, &comments, 256);
+                let (from, to, classes, aa, tz, posted) =
+                    (r.u32(), r.u32(), r.u32(), r.u32(), r.u32(), r.u32());
+                for (at, v) in [
+                    (524, from),
+                    (528, to),
+                    (532, classes),
+                    (536, aa),
+                    (540, tz),
+                    (548, posted),
+                ] {
+                    p[at..at + 4].copy_from_slice(&v.to_le_bytes());
+                }
+                p[544] = 1;
+                Some(p)
+            }
+            _ => None,
+        };
+        if let (Some(p), Some(c)) = (out, self.cl(id)) {
+            c.queue(OP_LFGuild, p);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::{Client, ClientState};
+    use crate::servertalk::LinkEvent;
+
+    type Wire = tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>;
+
+    fn world() -> (Server, Wire, u16, u16) {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        s.world.on_event(&LinkEvent::Connected(tx));
+        let mut ids = vec![];
+        for (i, name) in ["Seeker", "Watcher"].iter().enumerate() {
+            let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+            c.character_id = i as u32 + 1;
+            c.name = name.as_bytes().to_vec();
+            c.client_state = ClientState::Connected;
+            c.items.loaded = true;
+            c.level = 40;
+            c.class_ = 3;
+            ids.push(s.entity.add_client(c));
+        }
+        (s, rx, ids[0], ids[1])
+    }
+
+    fn sent(rx: &mut Wire) -> Vec<(u16, Vec<u8>)> {
+        let mut out = vec![];
+        while let Ok(f) = rx.try_recv() {
+            if let Some((op, d)) = eq_servertalk::parse_message(&f[5..]) {
+                out.push((op, d.to_vec()));
+            }
+        }
+        out
+    }
+
+    fn lfg(value: u8, from: u32, to: u32, comments: &[u8]) -> Vec<u8> {
+        let mut d = vec![0u8; LFG_SIZE];
+        d[4] = value;
+        d[5] = 2;
+        d[8..12].copy_from_slice(&from.to_le_bytes());
+        d[12..16].copy_from_slice(&to.to_le_bytes());
+        d[16..16 + comments.len()].copy_from_slice(comments);
+        d
+    }
+
+    /// LFG on and off: the flag, the filter and the comment are kept for the who list, the others in the zone
+    /// are told; a wrong size, an unknown value and a comment with no end do no harm.
+    #[tokio::test]
+    async fn looking_for_group_is_kept_and_announced() {
+        let (mut s, _rx, a, b) = world();
+        s.handle_lfg_command(a, &lfg(1, 30, 50, b"fun group")).await;
+        let c = s.cl(a).unwrap();
+        assert!(c.lfg);
+        assert_eq!(
+            (c.lfg_from_level, c.lfg_to_level, c.lfg_match_filter),
+            (30, 50, 2)
+        );
+        assert_eq!(c.lfg_comments, b"fun group");
+        let who = c.who_struct(0, 1, 0);
+        assert_eq!(
+            (who.LFG, who.LFGFromLevel, { who.LFGComments }[0]),
+            (1, 30, b'f' as i8)
+        );
+        let told = s
+            .cl(b)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_LFGAppearance)
+            .unwrap()
+            .1
+            .clone();
+        assert_eq!((le(&told, 0), told[4]), (u32::from(a), 1));
+        assert!(
+            s.cl(a)
+                .unwrap()
+                .outbox
+                .iter()
+                .all(|(o, _)| *o != OP_LFGAppearance),
+            "not to oneself"
+        );
+        s.handle_lfg_command(a, &lfg(0, 0, 0, b"")).await;
+        assert!(!s.cl(a).unwrap().lfg && s.cl(a).unwrap().lfg_comments.is_empty());
+        s.handle_lfg_command(a, &[0u8; 20]).await;
+        s.handle_lfg_command(a, &lfg(9, 1, 2, b"")).await;
+        assert!(!s.cl(a).unwrap().lfg);
+        let mut long = lfg(1, 1, 60, b"");
+        long[16..80].fill(b'x');
+        s.handle_lfg_command(a, &long).await;
+        assert_eq!(s.cl(a).unwrap().lfg_comments.len(), 63);
+    }
+
+    /// A match request goes to world with the asker's level and name and the filter; a wrong size does not.
+    #[tokio::test]
+    async fn a_match_request_goes_to_world() {
+        let (mut s, mut rx, a, _) = world();
+        let mut d = vec![0u8; 16];
+        d[4..8].copy_from_slice(&10u32.to_le_bytes());
+        d[8..12].copy_from_slice(&20u32.to_le_bytes());
+        d[12..16].copy_from_slice(&0x8u32.to_le_bytes());
+        s.handle_lfg_get_matches_request(a, &d);
+        let got = sent(&mut rx);
+        assert_eq!(got[0].0, OP_LFG_MATCHES);
+        let p = &got[0].1;
+        assert_eq!(
+            (le(p, 0), p[4], p[69], p[70], le(p, 71)),
+            (u32::from(a), 40, 10, 20, 8)
+        );
+        assert_eq!(&p[5..11], b"Seeker");
+        s.handle_lfg_get_matches_request(a, &d[..8]);
+        let mut e = vec![0u8; 12];
+        e[4] = 5;
+        e[8] = 9;
+        s.handle_lfp_get_matches_request(a, &e);
+        let got = sent(&mut rx);
+        assert_eq!(got.len(), 1);
+        let p = &got[0].1;
+        assert_eq!(
+            (got[0].0, p[4], p[5], p[6], p[7]),
+            (OP_LFP_MATCHES, 5, 9, 3, 40)
+        );
+        s.handle_lfp_get_matches_request(a, &[1, 2, 3]);
+        assert!(sent(&mut rx).is_empty());
+    }
+
+    fn lfp(action: u8, comments: &[u8]) -> Vec<u8> {
+        let mut d = vec![0u8; LFP_SIZE];
+        d[4] = action;
+        d[5] = 1;
+        d[8..12].copy_from_slice(&20u32.to_le_bytes());
+        d[12..16].copy_from_slice(&60u32.to_le_bytes());
+        d[16..20].copy_from_slice(&0xffffu32.to_le_bytes());
+        d[20..20 + comments.len()].copy_from_slice(comments);
+        d
+    }
+
+    /// LFP on lists the player alone, or the leader first and the others by name; off stops it; a member who
+    /// is not the leader may not list the group.
+    #[tokio::test]
+    async fn looking_for_players_lists_the_group_by_its_leader() {
+        let (mut s, mut rx, a, _) = world();
+        s.handle_lfp_command(a, &lfp(1, b"need healer")).await;
+        let got = sent(&mut rx);
+        let p = &got[0].1;
+        assert_eq!((got[0].0, le(p, 0), p[4]), (OP_LFP_UPDATE, 1, 1));
+        assert_eq!(&p[82..88], b"Seeker");
+        assert_eq!(le16(p, 82 + 64), 3, "the class");
+        assert_eq!(&p[18..29], b"need healer");
+        assert_eq!(p[82 + 72], 0);
+        assert_eq!(le16(p, 82 + 72 + 70), 0xFFFF);
+        let mut g = crate::groups::Group::new(1, "Seeker".into());
+        for (i, n) in ["Seeker", "Friend"].iter().enumerate() {
+            g.members.push(crate::groups::GroupMember {
+                name: (*n).into(),
+                character_id: i as u32,
+                is_merc: false,
+                roles: 0,
+            });
+        }
+        s.groups.groups.insert(1, g);
+        s.handle_lfp_command(a, &lfp(1, b"")).await;
+        let p = &sent(&mut rx)[0].1;
+        assert_eq!(&p[82 + 72..82 + 78], b"Friend");
+        s.handle_lfp_command(a, &lfp(0, b"")).await;
+        let p = &sent(&mut rx)[0].1;
+        assert_eq!(p[4], 0);
+        assert!(!s.cl(a).unwrap().lfp);
+        s.groups.groups.get_mut(&1).unwrap().leader_name = "Friend".into();
+        s.handle_lfp_command(a, &lfp(1, b"")).await;
+        assert!(sent(&mut rx).is_empty());
+        s.handle_lfp_command(a, &[0u8; 10]).await;
+        assert!(sent(&mut rx).is_empty());
+    }
+
+    /// The answers of world become the windows' lists, whatever their length.
+    #[tokio::test]
+    async fn world_answers_become_the_lists() {
+        let (mut s, _rx, a, _) = world();
+        let mut d = u32::from(a).to_le_bytes().to_vec();
+        let mut e = vec![0u8; 136];
+        e[..4].copy_from_slice(b"Ally");
+        e[64] = 50;
+        e[65] = 7;
+        e[66..68].copy_from_slice(&151u16.to_le_bytes());
+        e[68..70].copy_from_slice(&0xFFFFu16.to_le_bytes());
+        e[72..76].copy_from_slice(b"hi!\0");
+        d.extend(&e);
+        s.world_lfg_matches(&d);
+        let p = s
+            .cl(a)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_LFGGetMatchesResponse)
+            .unwrap()
+            .1
+            .clone();
+        assert_eq!(le(&p, 0), 0x74af);
+        assert_eq!(&p[4..], b"hi!\0Ally\0\x07\0\x32\0\x97\0\xff\xff\0\0");
+        let mut torn = d.clone();
+        torn.extend(&e[..50]);
+        s.world_lfg_matches(&torn);
+        s.world_lfg_matches(&[1, 2]);
+        s.world_lfg_matches(&999u32.to_le_bytes());
+        let mut d = u32::from(a).to_le_bytes().to_vec();
+        let mut e = vec![0u8; 12 + 6 * LFP_MEMBER + 64];
+        e[0..4].copy_from_slice(&20u32.to_le_bytes());
+        e[4..8].copy_from_slice(&60u32.to_le_bytes());
+        e[8..12].copy_from_slice(&0xffu32.to_le_bytes());
+        e[12..16].copy_from_slice(b"Lead");
+        e[12 + LFP_MEMBER..12 + LFP_MEMBER + 3].copy_from_slice(b"Two");
+        e[12 + 6 * LFP_MEMBER..12 + 6 * LFP_MEMBER + 5].copy_from_slice(b"need\0");
+        d.extend(&e);
+        s.world_lfp_matches(&d);
+        let p = s
+            .cl(a)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_LFPGetMatchesResponse)
+            .unwrap()
+            .1
+            .clone();
+        assert_eq!(&p[4..9], b"need\0");
+        assert_eq!(le16(&p, 9), 20);
+        assert_eq!(le16(&p, 13), 0xff);
+        assert_eq!(le16(&p, 17), 2, "two members");
+    }
+
+    /// LFGuild: the requests go to queryserv by way of world with the right fields; a wrong size does not;
+    /// the answers turn into the window's packets and a garbled one cannot overrun.
+    #[tokio::test]
+    async fn looking_for_a_guild_goes_through_queryserv() {
+        let (mut s, mut rx, a, _) = world();
+        let mut find = vec![0u8; 24];
+        find[0..4].copy_from_slice(&4u32.to_le_bytes());
+        for (i, v) in [30u32, 100, 7, 3].iter().enumerate() {
+            find[8 + 4 * i..12 + 4 * i].copy_from_slice(&v.to_le_bytes());
+        }
+        s.handle_lfguild(a, &find);
+        let got = sent(&mut rx);
+        assert_eq!(got[0].0, OP_QUERY_SERV_GENERIC);
+        let mut r = R {
+            d: &got[0].1,
+            at: 8,
+        };
+        assert_eq!(r.string(), b"Seeker");
+        assert_eq!(
+            (r.u32(), r.u32(), r.u32(), r.u32(), r.u32(), r.u32()),
+            (0, QSG_GUILD_MATCHES, 30, 100, 7, 3)
+        );
+        let mut people = vec![0u8; 28];
+        people[0..4].copy_from_slice(&3u32.to_le_bytes());
+        s.handle_lfguild(a, &people);
+        assert_eq!(sent(&mut rx).len(), 1);
+        for bad in [
+            vec![0u8; 3],
+            vec![4, 0, 0, 0, 1],
+            vec![3, 0, 0, 0, 1, 2],
+            vec![0, 0, 0, 0, 0, 0, 0, 0],
+            vec![9, 0, 0, 0],
+        ] {
+            s.handle_lfguild(a, &bad);
+        }
+        assert!(sent(&mut rx).is_empty());
+        let mut w = W::default();
+        w.u32(1);
+        w.u32(0);
+        w.string(b"Seeker");
+        w.u32(QSG_LFGUILD);
+        w.u32(QSG_GUILD_MATCHES);
+        w.u32(2);
+        for (n, tz, c) in [("Alpha", 1u32, "hello"), ("Beta", 2, "")] {
+            w.string(n.as_bytes());
+            w.u32(tz);
+            w.string(c.as_bytes());
+        }
+        s.world_query_serv_generic(&w.0);
+        let p = s
+            .cl(a)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_LFGuild)
+            .unwrap()
+            .1
+            .clone();
+        assert_eq!((le(&p, 0), le(&p, 4), le(&p, 8)), (4, 0xeb63, 2));
+        assert_eq!(&p[12..18], b"Alpha\0");
+        let mut w = W::default();
+        w.u32(1);
+        w.u32(0);
+        w.string(b"Seeker");
+        w.u32(QSG_LFGUILD);
+        w.u32(QSG_GUILD_MATCHES);
+        w.u32(0x7fff_ffff);
+        let before = s.cl(a).unwrap().outbox.len();
+        s.world_query_serv_generic(&w.0);
+        s.world_query_serv_generic(&[0u8; 4]);
+        let mut w2 = W::default();
+        w2.u32(1);
+        w2.u32(0);
+        w2.string(b"Nobody");
+        w2.u32(QSG_LFGUILD);
+        w2.u32(QSG_GUILD_MATCHES);
+        w2.u32(0);
+        s.world_query_serv_generic(&w2.0);
+        assert_eq!(s.cl(a).unwrap().outbox.len(), before);
+    }
+}

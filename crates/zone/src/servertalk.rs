@@ -1,7 +1,6 @@
 //! common/servertalk.h opcodes, and EQ::Net::ServertalkClient (common/net/servertalk_client_connection.cpp):
 //! the link zone keeps to world and to queryserv. Framing is the shared eq-servertalk crate.
 
-use std::time::Duration;
 use tokio::io::AsyncReadExt;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -125,7 +124,8 @@ pub enum LinkEvent {
 }
 
 /// ServertalkClient: connect, send the downgrade handshake, report messages; when down, try again
-/// every 100 ms (m_timer(100) calls Connect() whenever there is no connection).
+/// (m_timer(100) calls Connect() whenever there is no connection; here 100 ms, then longer while the
+/// link keeps failing or being dropped, see `eq_servertalk::Backoff`).
 pub async fn run_link(
     name: &'static str,
     host: String,
@@ -139,14 +139,16 @@ pub async fn run_link(
         return;
     }
     let hs = handshake(identifier, &credentials);
+    let mut backoff = eq_servertalk::Backoff::new();
     loop {
         let s = match tokio::net::TcpStream::connect((host.as_str(), port)).await {
             Ok(s) => s,
             Err(_) => {
-                tokio::time::sleep(Duration::from_millis(100)).await;
+                tokio::time::sleep(backoff.next(None)).await;
                 continue;
             }
         };
+        let connected_at = std::time::Instant::now();
         let _ = s.set_nodelay(true);
         log!(NetTCP, "Connected to {host}:{port}");
         let (mut r, w) = s.into_split();
@@ -204,7 +206,7 @@ pub async fn run_link(
         if events.send((name, LinkEvent::Disconnected)).is_err() {
             return;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(backoff.next(Some(connected_at.elapsed()))).await;
     }
 }
 
@@ -241,4 +243,43 @@ impl Link {
 pub fn test_link() -> (Link, tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>) {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     (Link { tx: Some(tx) }, rx)
+}
+
+#[cfg(test)]
+mod backoff_tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Duration;
+
+    /// A peer that accepts and drops every connection at once (the stray second world that fought
+    /// rust-world for the loginserver slot) must not see a reconnect every 100 ms.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_link_that_is_dropped_at_once_reconnects_with_growing_waits() {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let accepts = Arc::new(AtomicU32::new(0));
+        let a = accepts.clone();
+        let acceptor = tokio::spawn(async move {
+            while let Ok((s, _)) = l.accept().await {
+                a.fetch_add(1, Ordering::SeqCst);
+                drop(s);
+            }
+        });
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let link = tokio::spawn(run_link(
+            "test",
+            "127.0.0.1".into(),
+            port,
+            "Zone",
+            String::new(),
+            tx,
+        ));
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        link.abort();
+        acceptor.abort();
+        let n = accepts.load(Ordering::SeqCst);
+        // waits of 100, 200, 400, 800 ms: 4 connections in 1.2 s (about 12 before)
+        assert!((2..=5).contains(&n), "{n} connections in 1.2 s");
+    }
 }

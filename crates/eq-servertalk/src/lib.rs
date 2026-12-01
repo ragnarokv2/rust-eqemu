@@ -12,6 +12,42 @@ pub const CLIENT_HANDSHAKE: u8 = 3;
 pub const CLIENT_DOWNGRADE_HANDSHAKE: u8 = 4;
 pub const MESSAGE: u8 = 5;
 
+/// The wait before a servertalk client connects again. The C++ ServertalkClient calls Connect() every
+/// 100 ms whenever it has no connection; here a link that keeps failing or keeps being dropped right
+/// after it connected (a second world fighting for the loginserver slot did that 2,100 times) waits
+/// longer each time: 100 ms, 200 ms, 400 ms ... up to `CAP`. A connection that lasted `STABLE` (or
+/// more) starts the sequence over, so the first retry after a real outage is still 100 ms.
+#[derive(Clone, Debug)]
+pub struct Backoff {
+    delay: std::time::Duration,
+}
+
+impl Backoff {
+    pub const BASE: std::time::Duration = std::time::Duration::from_millis(100);
+    pub const CAP: std::time::Duration = std::time::Duration::from_secs(5);
+    pub const STABLE: std::time::Duration = std::time::Duration::from_secs(10);
+
+    pub fn new() -> Backoff {
+        Backoff { delay: Self::BASE }
+    }
+
+    /// The wait after an attempt: `up` is how long the connection lasted, None when connecting failed.
+    pub fn next(&mut self, up: Option<std::time::Duration>) -> std::time::Duration {
+        if up.is_some_and(|u| u >= Self::STABLE) {
+            self.delay = Self::BASE;
+        }
+        let wait = self.delay;
+        self.delay = (self.delay * 2).min(Self::CAP);
+        wait
+    }
+}
+
+impl Default for Backoff {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// shortcut: the C++ buffers any frame length; we drop a peer that announces more than 16 MiB.
 pub const MAX_FRAME: usize = 16 << 20;
 
@@ -145,6 +181,20 @@ mod tests {
     //! The framing tests of the four copies this replaced (loginserver world.rs, ucs servertalk.rs,
     //! queryserv wire.rs, tools servertalk.rs), each with its own opcodes and identifiers.
     use super::*;
+
+    #[test]
+    fn the_reconnect_wait_grows_while_the_link_keeps_failing_and_starts_over_after_a_stable_one() {
+        use std::time::Duration as D;
+        let mut b = Backoff::new();
+        let ms = |d: D| d.as_millis();
+        let waits: Vec<u128> = (0..9).map(|_| ms(b.next(None))).collect();
+        assert_eq!(waits, [100, 200, 400, 800, 1600, 3200, 5000, 5000, 5000]);
+        // dropped right after it connected: still growing
+        assert_eq!(ms(b.next(Some(D::from_millis(50)))), 5000);
+        // a connection that lasted: the next wait is the base again, then it grows
+        assert_eq!(ms(b.next(Some(D::from_secs(60)))), 100);
+        assert_eq!(ms(b.next(None)), 200);
+    }
 
     #[test]
     fn login_frames_split_and_join() {

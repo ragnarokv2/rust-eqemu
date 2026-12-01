@@ -236,11 +236,15 @@ async fn serve(cfg: Config, t: Tables, rules: Rules, listener: TcpListener) -> R
     }
 }
 
-/// WorldServer::Connect: ServertalkClient to world, reconnecting every 100 ms like the C++ timer.
+/// WorldServer::Connect: ServertalkClient to world, reconnecting after 100 ms like the C++ timer, then
+/// after longer waits while the link keeps failing (`eq_servertalk::Backoff`).
 async fn world_client(addr: String, key: String, tx: UnboundedSender<Ev>) {
     let mut was_down_logged = false;
+    let mut backoff = eq_servertalk::Backoff::new();
     loop {
+        let mut up = None;
         if let Ok(s) = TcpStream::connect(&addr).await {
+            let connected_at = Instant::now();
             log!("Connected to world at {addr}");
             was_down_logged = false;
             let (mut rd, w) = s.into_split();
@@ -274,6 +278,7 @@ async fn world_client(addr: String, key: String, tx: UnboundedSender<Ev>) {
                 }
             }
             writer.abort();
+            up = Some(connected_at.elapsed());
             let _ = tx.send(Ev::WorldDown);
             log!("Connection lost to world at {addr}, attempting to reconnect...");
         } else if !was_down_logged {
@@ -283,7 +288,7 @@ async fn world_client(addr: String, key: String, tx: UnboundedSender<Ev>) {
         if tx.is_closed() {
             return;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(backoff.next(up)).await;
     }
 }
 

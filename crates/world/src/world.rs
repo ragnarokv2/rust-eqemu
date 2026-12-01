@@ -562,9 +562,11 @@ async fn servertalk_conn(
     let _ = ev.send(Ev::TcpClosed { id });
 }
 
-/// ServertalkClient("World", "") to a loginserver: connect, handshake, reconnect every 100 ms.
+/// ServertalkClient("World", "") to a loginserver: connect, handshake, reconnect (100 ms, then longer
+/// while the link keeps failing or keeps being dropped, see `Backoff`).
 pub async fn ls_client(idx: usize, host: String, port: u16, ev: UnboundedSender<Ev>) {
     let mut logged = false;
+    let mut backoff = eq_servertalk::Backoff::new();
     loop {
         let s = match TcpStream::connect((host.as_str(), port)).await {
             Ok(s) => s,
@@ -575,11 +577,12 @@ pub async fn ls_client(idx: usize, host: String, port: u16, ev: UnboundedSender<
                     );
                     logged = true;
                 }
-                tokio::time::sleep(Duration::from_millis(100)).await;
+                tokio::time::sleep(backoff.next(None)).await;
                 continue;
             }
         };
         logged = false;
+        let connected_at = std::time::Instant::now();
         let local_ip = s
             .local_addr()
             .map(|a| a.ip().to_string())
@@ -634,7 +637,7 @@ pub async fn ls_client(idx: usize, host: String, port: u16, ev: UnboundedSender<
         writer.abort();
         eq_log::info!("[login] Connection lost to {host}:{port}, attempting to reconnect...");
         let _ = ev.send(Ev::LsDown { idx });
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(backoff.next(Some(connected_at.elapsed()))).await;
     }
 }
 
@@ -657,4 +660,35 @@ pub async fn run(mut w: World, mut ev_rx: UnboundedReceiver<Ev>) -> World {
     eq_log::info!("[world] Shutting down zone connections (if any)");
     w.zones_kill_all();
     w
+}
+
+#[cfg(test)]
+mod ls_backoff_tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    /// live test 4: a stray second world and rust-world fought for the loginserver slot and rust-world
+    /// reconnected about 2,100 times in a tight loop. A peer that drops every connection at once
+    /// now sees waits of 100, 200, 400, 800 ms.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_loginserver_link_backs_off_when_it_is_dropped_at_once() {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let accepts = Arc::new(AtomicU32::new(0));
+        let a = accepts.clone();
+        let acceptor = tokio::spawn(async move {
+            while let Ok((s, _)) = l.accept().await {
+                a.fetch_add(1, Ordering::SeqCst);
+                drop(s);
+            }
+        });
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let link = tokio::spawn(ls_client(0, "127.0.0.1".into(), port, tx));
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        link.abort();
+        acceptor.abort();
+        let n = accepts.load(Ordering::SeqCst);
+        assert!((2..=5).contains(&n), "{n} connections in 1.2 s");
+    }
 }

@@ -1,7 +1,6 @@
 //! ucs as a servertalk CLIENT of world (common/net/servertalk_client_connection.cpp). The framing is the
 //! shared eq-servertalk crate, re-exported here; this file keeps ucs's receive-only world link.
 
-use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -18,6 +17,7 @@ pub const OP_PLAYER_EVENT: u16 = 0x5100;
 /// (the C++ m_timer(100) calls Connect() whenever there is no connection).
 pub async fn run(host: String, port: u16, key: String, tx: UnboundedSender<(u16, Vec<u8>)>) {
     let mut was_down_logged = false;
+    let mut backoff = eq_servertalk::Backoff::new();
     loop {
         let mut s = match tokio::net::TcpStream::connect((host.as_str(), port)).await {
             Ok(s) => s,
@@ -28,14 +28,16 @@ pub async fn run(host: String, port: u16, key: String, tx: UnboundedSender<(u16,
                     );
                     was_down_logged = true;
                 }
-                tokio::time::sleep(Duration::from_millis(100)).await;
+                tokio::time::sleep(backoff.next(None)).await;
                 continue;
             }
         };
+        let connected_at = std::time::Instant::now();
         was_down_logged = false;
         eq_log::info!("[world] Connected to {host}:{port}");
         let hs = handshake("UCS", &key);
         if s.write_all(&hs).await.is_err() {
+            tokio::time::sleep(backoff.next(Some(connected_at.elapsed()))).await;
             continue;
         }
         let mut rd = FrameReader::default();
@@ -70,6 +72,6 @@ pub async fn run(host: String, port: u16, key: String, tx: UnboundedSender<(u16,
             }
         }
         eq_log::info!("[world] Connection lost to {host}:{port}, attempting to reconnect...");
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(backoff.next(Some(connected_at.elapsed()))).await;
     }
 }

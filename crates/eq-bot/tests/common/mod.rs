@@ -323,6 +323,11 @@ pub async fn boot(
     .unwrap();
     // scenario content: `{p}` is the table prefix, `{short}` the start zone, `{gm}` the class's guildmaster class
     for t in &tweaks {
+        // `@world_stale_ms=N`: the period of world's client list stale check (10 s upstream)
+        if let Some(ms) = t.strip_prefix("@world_stale_ms=") {
+            w.stale_timer = rust_world::timer::Timer::new(ms.parse().unwrap());
+            continue;
+        }
         let sql = t
             .replace("{p}", &prefix)
             .replace("{short}", &short)

@@ -624,6 +624,11 @@ fn aa_hotkey_tables() -> Vec<String> {
          (6001,-1,-1,601,602,0,5,7001,4,300,0,-1,-1)"
             .to_string(),
     );
+    for t in ["tributes", "tribute_levels"] {
+        v.push(format!("CREATE TABLE IF NOT EXISTS {{p}}{t} LIKE {t}"));
+        v.push(format!("INSERT IGNORE INTO {{p}}{t} SELECT * FROM {t}"));
+    }
+    v.push("CREATE TABLE IF NOT EXISTS {p}character_tribute LIKE character_tribute".to_string());
     // the loader wants every AA table to have rows
     v.push("INSERT INTO {p}aa_rank_effects (rank_id,slot,effect_id,base1,base2) VALUES (5001,1,1,10,0)".to_string());
     v.push("INSERT INTO {p}aa_rank_prereqs (rank_id,aa_id,points) VALUES (5101,1001,2)".to_string());
@@ -636,7 +641,6 @@ fn aa_hotkey_tables() -> Vec<String> {
 }
 
 #[test]
-#[ignore = "WIP: the AA hotkey step passes, the second feign death and the tribute step are not yet right"]
 fn group3_aa_tribute_feign() {
     run_with(aa_hotkey_tables(), |st| async move {
         let name = "Skillbot";
@@ -648,7 +652,7 @@ fn group3_aa_tribute_feign() {
             .await
             .unwrap();
         c.query_drop(format!(
-            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, 27, 250 FROM {p}character_data WHERE name = '{name}'"
+            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, 25, 250 FROM {p}character_data WHERE name = '{name}'"
         ))
         .await
         .unwrap();
@@ -718,5 +722,97 @@ fn group3_aa_tribute_feign() {
         let (active, remaining) = saved.expect("the character row");
         assert_eq!(active, 1, "tribute is on");
         assert!(remaining > 0, "and its time is saved: {remaining}");
+    });
+}
+
+/// A zone line at the start point to zone `to`, arriving at (10, 10, 3); and in zone `to` a line at
+/// that arrival point on to zone `to2`. `{p}`, `{short}` and `{zid}` are filled by the stack.
+fn zone_lines(to: u32, to2: u32) -> Vec<String> {
+    let cols = "(zone, number, y, x, z, heading, target_zone_id, target_x, target_y, target_z, target_heading, client_version_mask)";
+    vec![
+        format!(
+            "INSERT INTO {{p}}zone_points {cols} SELECT '{{short}}', 90, y, x, z, 0, {to}, 10, 10, 3, 0, 4294967295 \
+             FROM {{p}}start_zones WHERE zone_id = {{zid}} LIMIT 1"
+        ),
+        format!(
+            "INSERT INTO {{p}}zone_points {cols} SELECT short_name, 90, 10, 10, 3, 0, {to2}, 10, 10, 3, 0, 4294967295 \
+             FROM {{p}}zone WHERE zoneidnumber = {to} AND version = 0"
+        ),
+    ]
+}
+
+/// The tests walk the lines by asking to zone where the start point has one (the zone checks the
+/// distance to a zone point).
+fn zone_via_line(bot: &eq_bot::Bot, to: u16) {
+    bot.zone_to(to, 0);
+}
+
+#[test]
+fn group3_zoning_after_the_client_list_entry_would_have_gone_stale() {
+    // world's stale check runs every second here (10 s upstream): an entry that is not kept alive
+    // goes after 21 checks, i.e. 21 s here for the 210 s of the C++. The zone's keepalive must hold it.
+    let mut tweaks = zone_lines(3, 4);
+    tweaks.push("@world_stale_ms=1000".into());
+    tweaks.push(
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Zone:UpdateWhoTimer', '1')"
+            .into(),
+    );
+    run_with(tweaks, |st| async move {
+        if matches!(st.zid, 3 | 4) {
+            eprintln!("start zone {} collides with the test zones, skipping", st.zid);
+            return;
+        }
+        let name = "Stalebot";
+        let mut bot = st.new_character("stalebot", name).await;
+        st.enter(&mut bot, name).await;
+        tokio::time::sleep(Duration::from_secs(26)).await;
+        zone_via_line(&bot, 3);
+        bot.wait_until(|m| m.me.zone_id == 3 && m.me.id != 0, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|_| panic!("zoned after 26 s in the zone: {:?}", bot.with_model(|m| m.me.clone())));
+    });
+}
+
+#[test]
+fn group3_a_zone_process_is_reused_for_another_zone_without_the_old_mobs() {
+    let mut tweaks = zone_lines(3, 4);
+    // an empty zone shuts down after the zone row's shutdowndelay (it replaces the rule's)
+    tweaks.push("UPDATE {p}zone SET shutdowndelay = 2000".into());
+    run_with(tweaks, |st| async move {
+        if matches!(st.zid, 3 | 4) {
+            eprintln!("start zone {} collides with the test zones, skipping", st.zid);
+            return;
+        }
+        let name = "Hopbot";
+        let mut bot = st.new_character("hopbot", name).await;
+        st.enter(&mut bot, name).await;
+        bot.wait_until(|m| m.spawns.values().any(|s| s.info.is_npc), Duration::from_secs(15))
+            .await
+            .expect("zone A has mobs");
+        let a_mobs: std::collections::HashSet<String> = bot.with_model(|m| {
+            m.spawns.values().filter(|s| s.info.is_npc).map(|s| s.info.name.clone()).collect()
+        });
+        assert!(!a_mobs.is_empty());
+
+        // A -> B on the idle process; A then empties and shuts down on its own
+        zone_via_line(&bot, 3);
+        bot.wait_until(|m| m.me.zone_id == 3 && m.me.id != 0, Duration::from_secs(60))
+            .await
+            .expect("zoned to B");
+        tokio::time::sleep(Duration::from_secs(15)).await;
+
+        // B -> C: the only free process is the one that ran A
+        zone_via_line(&bot, 4);
+        bot.wait_until(|m| m.me.zone_id == 4 && m.me.id != 0, Duration::from_secs(60))
+            .await
+            .unwrap_or_else(|_| panic!("zoned to C: {:?}", bot.with_model(|m| m.me.clone())));
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let seen: Vec<String> = bot.with_model(|m| {
+            m.spawns.values().filter(|s| s.info.is_npc).map(|s| s.info.name.clone()).collect()
+        });
+        let leaked: Vec<&String> = seen.iter().filter(|n| a_mobs.contains(*n)).collect();
+        assert!(leaked.is_empty(), "no mob of zone A in zone C: {leaked:?}");
+        let short = bot.with_model(|m| m.zone_short.clone());
+        assert_ne!(short, st.short, "the model follows the new zone");
     });
 }

@@ -676,7 +676,14 @@ impl Server {
     }
 
     /// EntityList::MessageCloseString(sender, false, dist, type, string_id, clean name, msg).
-    fn mob_message_close(&mut self, sender: u16, dist: f32, typ: u32, string_id: u32, msg: &str) {
+    pub(crate) fn mob_message_close(
+        &mut self,
+        sender: u16,
+        dist: f32,
+        typ: u32,
+        string_id: u32,
+        msg: &str,
+    ) {
         let pos = if let Some(n) = self.entity.npcs.get(&sender) {
             n.position
         } else if let Some(c) = self.entity.clients.get(&sender) {

@@ -105,6 +105,7 @@ pub mod bandolier;
 pub mod alt_currency;
 pub mod augments;
 pub mod items_small;
+pub mod disarm;
 pub mod feign;
 pub mod pets;
 pub mod pod;

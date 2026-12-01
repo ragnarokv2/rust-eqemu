@@ -771,11 +771,14 @@ fn event_ids_match_upstream_enum() {
         (105, "event_aa_gain"),
         (106, "event_aa_exp_gain"),
         (142, "event_aa_loss"),
+        (30, "event_popup_response"),
+        (31, "event_environmental_damage"),
+        (102, "event_inspect"),
     ];
     let ids: Vec<(i32, &str)> = Event::ALL.iter().map(|e| (e.id(), e.lua_name())).collect();
     assert_eq!(ids, want);
     assert_eq!(Event::from_id(11), Some(Event::Timer));
-    assert_eq!(Event::from_id(30), None);
+    assert_eq!(Event::from_id(200), None);
 }
 
 // ---- the broader API (api.rs) ----------------------------------------------------------------------

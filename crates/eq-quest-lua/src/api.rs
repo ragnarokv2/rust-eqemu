@@ -260,7 +260,15 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(info(e).map_or(String::new(), |i| e.host.race_name(i.base_race)))
     });
     m.add_method("GetClassName", |_, e, ()| {
-        Ok(info(e).map_or(String::new(), |i| e.host.class_name(i.class)))
+        Ok(info(e).map_or(String::new(), |i| {
+            // the zone host knows the names; the built-in table covers a host without them
+            let n = e.host.class_name(i.class);
+            if n.is_empty() {
+                class_name(i.class).to_string()
+            } else {
+                n
+            }
+        }))
     });
     // ---- state changes of one mob (HostAction::MobOp) ----
     let op = |e: &Ent, op: MobOp| {

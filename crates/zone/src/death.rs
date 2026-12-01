@@ -125,6 +125,23 @@ impl Server {
         .await;
     }
 
+    /// The /shield part of Mob::Damage, out of `apply_damage` so its frame stays small: the
+    /// shielder takes its share now, and what is left of the hit is returned.
+    async fn shield_split(
+        &mut self,
+        source: u16,
+        target: u16,
+        hit: &DamageHitInfo,
+        is_spell: bool,
+    ) -> Option<DamageHitInfo> {
+        if is_spell {
+            return None;
+        }
+        let (shielder, taken, rest) = self.shield_plan(target, hit)?;
+        Box::pin(self.apply_melee_damage(source, shielder, &taken)).await;
+        Some(rest)
+    }
+
     async fn apply_damage(
         &mut self,
         source: u16,
@@ -137,19 +154,8 @@ impl Server {
             return;
         };
         // a /shield takes its share of a hit on the shielded mob
-        let shielded;
-        let plan = if spell.is_none() {
-            self.shield_plan(target, hit)
-        } else {
-            None
-        };
-        let hit = if let Some((shielder, taken, rest)) = plan {
-            Box::pin(self.apply_melee_damage(source, shielder, &taken)).await;
-            shielded = rest;
-            &shielded
-        } else {
-            hit
-        };
+        let shielded = Box::pin(self.shield_split(source, target, hit, spell.is_some())).await;
+        let hit = shielded.as_ref().unwrap_or(hit);
         // Mob::Damage: physical damage (not archery or throwing) sets off the damage shield first,
         // whether the hit kills or not
         const ARCHERY: usize = 7;

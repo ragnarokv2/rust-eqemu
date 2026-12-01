@@ -944,8 +944,7 @@ pub async fn serve(
                 }
                 s.process().await;
                 if let Some(m) = &s.metrics {
-                    m.tick_wall.observe(t0.elapsed());
-                    m.tick_cpu.observe(loop_stats::thread_cpu() - c0);
+                    m.tick_done(t0.elapsed(), loop_stats::thread_cpu() - c0);
                     m.update(&s);
                 }
                 if let Some(st) = &stats {

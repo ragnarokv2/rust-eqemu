@@ -4,7 +4,9 @@
 
 use eq_metrics::{Counter, Gauge, Histogram, Registry};
 use std::collections::HashMap;
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// `Server::process` phases that get a `zone_phase_seconds` series: the `loop_stats` phase name
 /// and the label. Names not listed here (the per-client ones inside `process_clients`) are not
@@ -26,6 +28,9 @@ const PHASES: [(&str, &str); 9] = [
         "pump_flush",
     ),
 ];
+
+/// How long `#perf` remembers ticks.
+const WINDOW: Duration = Duration::from_secs(60);
 
 /// A gauge and the function that reads its value from the zone.
 type StateGauge = (Arc<Gauge>, fn(&crate::Server) -> i64);
@@ -57,6 +62,8 @@ pub struct ZoneMetrics {
     scripts: Mutex<HashMap<String, ScriptSeries>>,
     /// per Lua event function name
     lua_events: Mutex<HashMap<String, Arc<Histogram>>>,
+    /// wall time (us) of the ticks of the last minute, for `#perf`
+    window: Mutex<VecDeque<(Instant, u32)>>,
 }
 
 impl ZoneMetrics {
@@ -148,8 +155,93 @@ impl ZoneMetrics {
             ops: Mutex::default(),
             scripts: Mutex::default(),
             lua_events: Mutex::default(),
+            window: Mutex::default(),
             registry,
         })
+    }
+
+    /// A tick finished: into the histograms and the last-minute window.
+    pub fn tick_done(&self, wall: Duration, cpu: Duration) {
+        self.tick_wall.observe(wall);
+        self.tick_cpu.observe(cpu);
+        let now = Instant::now();
+        let mut w = self.window.lock().unwrap();
+        w.push_back((now, wall.as_micros() as u32));
+        while w
+            .front()
+            .is_some_and(|(t, _)| now.duration_since(*t) > WINDOW)
+        {
+            w.pop_front();
+        }
+    }
+
+    /// (ticks, p50, p95, max) in microseconds over the last minute.
+    pub fn tick_window(&self) -> (usize, u32, u32, u32) {
+        let mut v: Vec<u32> = self.window.lock().unwrap().iter().map(|e| e.1).collect();
+        v.sort_unstable();
+        let at = |p: f64| v.get(((v.len() as f64 * p) as usize).min(v.len().saturating_sub(1)));
+        (
+            v.len(),
+            at(0.5).copied().unwrap_or(0),
+            at(0.95).copied().unwrap_or(0),
+            v.last().copied().unwrap_or(0),
+        )
+    }
+
+    /// The five series with the most total time: (name, total us, count).
+    fn top5<'a>(items: impl Iterator<Item = (&'a str, &'a Histogram)>) -> Vec<(String, u64, u64)> {
+        let mut v: Vec<_> = items
+            .map(|(n, h)| (n.to_string(), h.sum_us(), h.count()))
+            .collect();
+        v.sort_by_key(|e| std::cmp::Reverse(e.1));
+        v.truncate(5);
+        v
+    }
+
+    /// The lines of `#perf`.
+    pub fn perf_lines(&self, s: &crate::Server) -> Vec<String> {
+        let ms = |us: u32| us as f64 / 1000.0;
+        let (n, p50, p95, max) = self.tick_window();
+        let mut out = vec![
+            format!(
+                "Tick, last minute ({n} ticks): p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms",
+                ms(p50),
+                ms(p95),
+                ms(max)
+            ),
+            format!(
+                "Clients {}, NPCs {}, DB queue {}",
+                s.entity.clients.len(),
+                s.entity.npcs.len(),
+                s.writer.queued()
+            ),
+        ];
+        let fmt = |label: &str, top: Vec<(String, u64, u64)>| {
+            let list: Vec<String> = top
+                .into_iter()
+                .map(|(n, us, c)| format!("{n} {:.1} ms/{c}", us as f64 / 1000.0))
+                .collect();
+            format!(
+                "{label}: {}",
+                if list.is_empty() {
+                    "none".into()
+                } else {
+                    list.join(", ")
+                }
+            )
+        };
+        let ops = self.ops.lock().unwrap();
+        out.push(fmt(
+            "Top opcodes by handler time since boot",
+            Self::top5(ops.iter().map(|(n, s)| (*n, &*s.handler))),
+        ));
+        drop(ops);
+        let scripts = self.scripts.lock().unwrap();
+        out.push(fmt(
+            "Top Lua scripts by time since boot",
+            Self::top5(scripts.iter().map(|(n, s)| (n.as_str(), &*s.0))),
+        ));
+        out
     }
 
     /// Once per tick: copy the zone's state into the gauges.

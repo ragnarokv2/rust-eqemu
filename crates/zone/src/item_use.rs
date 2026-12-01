@@ -29,6 +29,7 @@ const SKILL_ALCOHOL_TOLERANCE: usize = 66;
 const CLICK_TYPES: [u8; 4] = [1, 3, 4, 5];
 const ITEMS_INSUFFICIENT_LEVEL: u32 = 136;
 const ITEM_OUT_OF_CHARGES: u32 = 182;
+const SPELL_RECAST: u32 = 236;
 const EATING_MESSAGE: u32 = 1091;
 const DRINKING_MESSAGE: u32 = 1093;
 /// the highest hunger or thirst value the client shows
@@ -64,13 +65,16 @@ impl Server {
     }
 
     /// The part of the click that casts: the item's (or an augment's) click effect.
-    fn item_click_cast(
+    #[allow(clippy::too_many_arguments)]
+    async fn item_click_cast(
         &mut self,
         id: u16,
         slot: i16,
         click: eq_rof2::structs::emu::ItemEffect_Struct,
         charges: i16,
         target: u16,
+        cast_time: u32,
+        from_augment: bool,
     ) {
         let (effect, level2) = ({ click.Effect }, click.Level2);
         if charges == 0 {
@@ -92,7 +96,122 @@ impl Server {
         else {
             return;
         };
-        self.cast_spell_from_item_slot(id, target, &entry, slot);
+        // the recast timer of the item (or the augment) must have run out
+        if let Some((recast_type, _, item_id, _)) = self.item_recast_info(id, slot, entry.id)
+            && self.item_recast_active(id, recast_type, item_id)
+        {
+            if from_augment {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.message_string(chat_color::RED, SPELL_RECAST);
+                }
+            } else {
+                // SetItemCooldown: the client greys the item out for the time left
+                self.send_item_recast_timer(id, recast_type, item_id, 0, true);
+            }
+            self.send_spell_bar_enable(id, effect);
+            return;
+        }
+        // the click breaks invisibility, unless the spell can be cast while invisible
+        if !(entry.cast_not_standing || entry.sneak) {
+            self.common_break_invisible(id);
+        }
+        self.cast_spell_from_item_slot(id, target, &entry, slot, cast_time)
+            .await;
+    }
+
+    /// (recast type, delay in seconds, item id, from an augment) of what a click on the item in
+    /// `slot` uses: the item's own recast, else the augment whose click effect is `spell_id`.
+    fn item_recast_info(&self, id: u16, slot: i16, spell_id: u16) -> Option<(i32, u32, u32, bool)> {
+        let inst = self.entity.clients.get(&id)?.items.inv.get(slot)?;
+        if inst.item.RecastDelay > 0 {
+            return Some((
+                inst.item.RecastType,
+                inst.item.RecastDelay,
+                inst.item.ID,
+                false,
+            ));
+        }
+        (0..6u8)
+            .filter_map(|r| inst.augment(r))
+            .find(|a| a.item.Click.Effect == i32::from(spell_id))
+            .filter(|a| a.item.RecastDelay > 0)
+            .map(|a| (a.item.RecastType, a.item.RecastDelay, a.item.ID, true))
+    }
+
+    /// HasItemRecastTimer's timer test
+    fn item_recast_active(&mut self, id: u16, recast_type: i32, item_id: u32) -> bool {
+        let now = crate::unix_now() as u32;
+        let ty = crate::ptimer::item_timer_id(recast_type, item_id);
+        self.entity
+            .clients
+            .get_mut(&id)
+            .is_some_and(|c| !c.ptimers.expired(ty, false, now))
+    }
+
+    /// Client::SendItemRecastTimer: OP_ItemRecastDelay {seconds, type, ignore_casting_requirement}
+    /// (nothing for an unlinked item); `delay` 0 sends the time left on the timer.
+    fn send_item_recast_timer(
+        &mut self,
+        id: u16,
+        recast_type: i32,
+        item_id: u32,
+        delay: u32,
+        ignore_casting_requirement: bool,
+    ) {
+        if recast_type == -1 {
+            return;
+        }
+        let now = crate::unix_now() as u32;
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let delay = if delay == 0 {
+            let left = c
+                .ptimers
+                .remaining(crate::ptimer::item_timer_id(recast_type, item_id), now);
+            if left == u32::MAX { 0 } else { left }
+        } else {
+            delay
+        };
+        if delay == 0 {
+            return;
+        }
+        let mut p = delay.to_le_bytes().to_vec();
+        p.extend((recast_type as u32).to_le_bytes());
+        p.extend([u8::from(ignore_casting_requirement), 0, 0, 0]);
+        c.queue(OP_ItemRecastDelay, p);
+    }
+
+    /// Client::SetItemRecastTimer(spell_id, inventory_slot): a click that landed starts the item's
+    /// (or its augment's) recast timer, saves its ready time and tells the client.
+    pub(crate) async fn set_item_recast_timer(&mut self, id: u16, spell_id: u16, slot: i16) {
+        let Some((recast_type, delay, item_id, from_augment)) =
+            self.item_recast_info(id, slot, spell_id)
+        else {
+            return;
+        };
+        let now = crate::unix_now() as u32;
+        let ty = crate::ptimer::item_timer_id(recast_type, item_id);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        c.ptimers.start(ty, delay, now);
+        let cid = c.character_id;
+        // Database::UpdateItemRecast(character, recast type (or the item id), ready time)
+        let key = if recast_type == -1 {
+            item_id
+        } else {
+            recast_type as u32
+        };
+        let sql = format!(
+            "REPLACE INTO `{}` (`id`, `recast_type`, `timestamp`) VALUES ({cid}, {key}, {})",
+            self.db.t("character_item_recast"),
+            now + delay
+        );
+        self.queue_sql(cid, sql).await;
+        if !from_augment {
+            self.send_item_recast_timer(id, recast_type, item_id, delay, false);
+        }
     }
 
     /// Handle_OP_ItemVerifyRequest
@@ -203,9 +322,27 @@ impl Server {
             // (MemorizeSpellFromItem) are not ported
             log!(Debug, "spell scroll click in slot [{slot_id}]: not ported");
         } else if inst.item.Click.Effect > 0 && CLICK_TYPES.contains(&inst.item.Click.Type) {
-            self.item_click_cast(id, slot, inst.item.Click, inst.charges, target);
+            self.item_click_cast(
+                id,
+                slot,
+                inst.item.Click,
+                inst.charges,
+                target,
+                inst.item.CastTime,
+                false,
+            )
+            .await;
         } else if let Some(a) = aug {
-            self.item_click_cast(id, slot, a.item.Click, a.charges, target);
+            self.item_click_cast(
+                id,
+                slot,
+                a.item.Click,
+                a.charges,
+                target,
+                a.item.CastTime,
+                true,
+            )
+            .await;
         } else {
             log!(
                 Debug,
@@ -558,6 +695,7 @@ mod tests {
             d.Click.Effect = 900;
             d.Click.Type = 1;
             d.Click.Level2 = 5;
+            d.CastTime = 1000;
         };
         // out of charges: no cast
         put(&mut s, id, 24, clicky, 0);
@@ -604,6 +742,64 @@ mod tests {
             Some(&reply(24, 0))
         );
         assert_eq!(out(&mut s, id, OP_ManaChange).len(), 1);
+    }
+
+    /// An instant click lands at once, hides come out of hiding, and the item's recast timer
+    /// refuses the next click until it runs out.
+    #[tokio::test]
+    async fn an_item_click_starts_its_recast_timer_and_breaks_hiding() {
+        let (mut s, id) = fixture();
+        s.spells.insert_for_test(spell(900));
+        s.spells.records = 901;
+        put(
+            &mut s,
+            id,
+            24,
+            |d| {
+                d.Click.Effect = 900;
+                d.Click.Type = 1;
+                d.Click.Level2 = 1;
+                d.CastTime = 0;
+                d.RecastDelay = 60;
+                d.RecastType = 5;
+            },
+            -1,
+        );
+        s.entity.clients.get_mut(&id).unwrap().combat.hidden = true;
+        s.handle_item_verify_request(id, &request(24, u32::from(id)))
+            .await;
+        assert!(
+            !s.entity.clients[&id].combat.hidden,
+            "the click breaks hiding"
+        );
+        assert!(
+            !s.entity.clients[&id].casting.is_casting(),
+            "an instant click is done"
+        );
+        let now = crate::unix_now() as u32;
+        assert!(
+            !s.entity
+                .clients
+                .get_mut(&id)
+                .unwrap()
+                .ptimers
+                .expired(105, false, now)
+        );
+        let sent = out(&mut s, id, OP_ItemRecastDelay);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(&sent[0][0..4], &60u32.to_le_bytes());
+        assert_eq!(&sent[0][4..8], &5u32.to_le_bytes());
+        // the second click is refused: no cast, the spell bar is enabled, the client is told the time left
+        out(&mut s, id, OP_BeginCast);
+        out(&mut s, id, OP_ManaChange);
+        s.handle_item_verify_request(id, &request(24, u32::from(id)))
+            .await;
+        assert!(out(&mut s, id, OP_BeginCast).is_empty());
+        assert_eq!(out(&mut s, id, OP_ManaChange).len(), 1);
+        assert_eq!(out(&mut s, id, OP_ItemRecastDelay).len(), 1);
+        // the timer id of an item without a shared recast type is per item
+        assert_eq!(crate::ptimer::item_timer_id(-1, 77), 77u32.wrapping_neg());
+        assert_eq!(crate::ptimer::item_timer_id(5, 77), 105);
     }
 
     #[tokio::test]

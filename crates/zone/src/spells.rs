@@ -205,14 +205,16 @@ impl Server {
         }
     }
 
-    /// Mob::CastSpell(spell_id, target, CastingSlot::Item, cast_time) as a GM command does it: the client's
-    /// cast starts and runs for the spell's cast time without a gem, mana or components.
-    pub(crate) fn cast_spell_from_item_slot(
+    /// Mob::CastSpell(spell_id, target, CastingSlot::Item, cast_time): the client's cast starts and
+    /// runs for `cast_time` ms (the item's, for a click) without a gem, mana or components; an
+    /// instant one lands at once.
+    pub(crate) async fn cast_spell_from_item_slot(
         &mut self,
         caster: u16,
         target: u16,
         entry: &Arc<SpellData>,
         item_slot: i16,
+        cast_time: u32,
     ) {
         let Some(c) = self.entity.clients.get_mut(&caster) else {
             return;
@@ -220,25 +222,24 @@ impl Server {
         if c.casting.is_casting() {
             return;
         }
-        let origin = c.position;
-        c.casting.active = Some(Cast {
+        let cast = Cast {
             spell: entry.clone(),
             target: Some(target),
             slot: 22,
-            origin,
+            origin: c.position,
             attacks: 0,
             mana: 0,
-            timer: Timer::new(entry.formula.cast_time),
+            timer: Timer::new(cast_time),
             ai_index: 0,
             resist_adjust: 0,
             item_slot,
             aa_rank: 0,
             recast: None,
-        });
+        };
         let begin = BeginCast_Struct {
             caster_id: caster,
             spell_id: entry.id,
-            cast_time: entry.formula.cast_time,
+            cast_time,
         };
         self.entity.queue_close_clients(
             caster,
@@ -247,6 +248,11 @@ impl Server {
             OP_BeginCast,
             pod::bytes(&begin),
         );
+        if cast_time == 0 {
+            self.finish_client_spell(caster, cast).await;
+        } else if let Some(c) = self.entity.clients.get_mut(&caster) {
+            c.casting.active = Some(cast);
+        }
     }
 
     pub(crate) async fn handle_cast_spell(&mut self, id: u16, packet: &[u8]) {
@@ -518,6 +524,11 @@ impl Server {
             self.land_spell(id, target, &mob, entry).await;
         }
         self.send_spell_mana(id, entry.id, cast.slot as i32, false);
+        // Set Recast Timer on item clicks, including augments
+        if cast.item_slot >= 0 {
+            self.set_item_recast_timer(id, entry.id, cast.item_slot)
+                .await;
+        }
         // DeleteChargeFromSlot: an item click that landed uses a charge (or the item, when it has
         // none left) unless the item has unlimited charges (MaxCharges -1)
         if cast.item_slot >= 0 {

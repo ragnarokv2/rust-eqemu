@@ -1810,7 +1810,8 @@ impl Server {
         if instant {
             self.spell_finished(id, target.id(), &entry).await;
         } else {
-            self.cast_spell_from_item_slot(id, target.id(), &entry, -1);
+            self.cast_spell_from_item_slot(id, target.id(), &entry, -1, entry.formula.cast_time)
+                .await;
         }
         let d = self.target_desc(id, target, false);
         self.gm_msg(

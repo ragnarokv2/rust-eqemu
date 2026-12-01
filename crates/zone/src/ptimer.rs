@@ -12,6 +12,19 @@ use mysql_async::prelude::Queryable;
 
 use crate::db::Db;
 
+/// pTimerItemStart: item click recast timers are `ITEM_START + recast type`; items without a shared
+/// recast type use `pTimerNegativeItemReuse * item id` (see `item_timer_id`)
+pub const ITEM_START: u32 = 100;
+
+/// The persistent timer of an item click: `recast_type` -1 (RECAST_TYPE_UNLINKED_ITEM) is per item.
+pub fn item_timer_id(recast_type: i32, item_id: u32) -> u32 {
+    if recast_type == -1 {
+        item_id.wrapping_neg()
+    } else {
+        ITEM_START.wrapping_add(recast_type as u32)
+    }
+}
+
 /// pTimerAAStart / pTimerAAEnd: the AA re-use timers
 pub const AA_START: u32 = 1000;
 pub const AA_END: u32 = 2999;

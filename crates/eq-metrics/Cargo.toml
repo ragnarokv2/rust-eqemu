@@ -1,0 +1,14 @@
+[package]
+name = "eq-metrics"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Optional metrics for the Rust servers (not in the C++): counters, gauges, fixed-bucket histograms, Prometheus text, a localhost HTTP page"
+publish = false
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["net", "rt"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }

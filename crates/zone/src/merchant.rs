@@ -1734,7 +1734,9 @@ mod tests {
         c.pp.platinum = 5;
         c.add_money_to_pp(1234, false);
         assert_eq!(
-            ({ c.pp.platinum }, { c.pp.gold }, { c.pp.silver }, { c.pp.copper }),
+            ({ c.pp.platinum }, { c.pp.gold }, { c.pp.silver }, {
+                c.pp.copper
+            }),
             (6, 2, 3, 4)
         );
     }

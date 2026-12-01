@@ -68,13 +68,13 @@ fn start_city_of(r: &StartZones) -> u32 {
 /// The row of the chosen city (the last of the rows that offer it, as the C++ loop overwrites).
 fn pick_start_city(rows: &[StartZones], city: u32) -> Option<[f32; 4]> {
     rows.iter()
-        .filter(|r| start_city_of(r) == city)
-        .next_back()
+        .rfind(|r| start_city_of(r) == city)
         .map(|r| [r.x, r.y, r.z, r.heading])
 }
 
 /// `Mob::MobAngle(other, ourx, oury)`: the angle in degrees at `other` between where it faces
 /// (`pos` = x, y, z, heading of `other`) and the point (ourx, oury).
+#[allow(clippy::approx_constant)] // the C++ uses 3.1415, kept for the same Sense Heading numbers
 fn mob_angle(pos: [f32; 4], ourx: f32, oury: f32) -> f32 {
     let (mobx, moby) = (-pos[0], pos[1]);
     let mut heading = pos[3] * 360.0 / 512.0;
@@ -427,8 +427,7 @@ mod tests {
     }
 
     fn bind_zone(s: &mut Server, a: u16) -> u32 {
-        let z = s.cl(a).unwrap().pp.binds[START_BIND].zone_id;
-        z
+        s.cl(a).unwrap().pp.binds[START_BIND].zone_id
     }
 
     fn row(zone: i32, bind: i32, x: f32) -> StartZones {

@@ -90,6 +90,7 @@ mod itest_npcs;
 mod itest_parcels;
 #[cfg(test)]
 mod itest_quests;
+#[cfg(test)]
 mod itest_sweep;
 #[cfg(test)]
 mod itest_trader;

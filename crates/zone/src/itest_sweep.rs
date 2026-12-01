@@ -8,7 +8,7 @@
 //! cargo test --release -p rust-zone --lib sweep_all_zones -- --ignored --nocapture
 //! ```
 //!
-//! `SWEEP_OUT` is the report path (default `C:\eqdev\uat\results\zone_sweep_<date>.md`),
+//! `SWEEP_OUT` is the report path (default `zone_sweep_<date>.md` in the temp folder),
 //! `SWEEP_ONLY` a comma separated list of zone short names, `SWEEP_LIMIT` a zone count.
 //! The real tables are only read; everything a boot writes goes to `zz_rustsweep_*` copies.
 
@@ -367,7 +367,7 @@ fn report(results: &[ZoneResult], secs: u64, date: &str) -> String {
         }
     }
     let mut d: Vec<_> = distinct.into_iter().collect();
-    d.sort_by(|a, b| b.1.0.cmp(&a.1.0));
+    d.sort_by_key(|a| std::cmp::Reverse(a.1.0));
     o += "## Distinct log errors (zones that logged each, first zone)\n\n";
     if d.is_empty() {
         o += "None.\n\n";
@@ -572,8 +572,12 @@ async fn sweep_all_zones() {
     real.disconnect().await.ok();
     let results = results.lock().unwrap().clone();
     let date = civil_date(crate::unix_now());
-    let out = std::env::var("SWEEP_OUT")
-        .unwrap_or_else(|_| format!("C:\\eqdev\\uat\\results\\zone_sweep_{date}.md"));
+    let out = std::env::var("SWEEP_OUT").unwrap_or_else(|_| {
+        std::env::temp_dir()
+            .join(format!("zone_sweep_{date}.md"))
+            .to_string_lossy()
+            .into_owned()
+    });
     let md = report(&results, started.elapsed().as_secs(), &date);
     std::fs::write(&out, md).expect("write the report");
     eprintln!("sweep report: {out}");

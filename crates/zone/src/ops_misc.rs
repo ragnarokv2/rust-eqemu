@@ -259,7 +259,7 @@ impl Server {
         self.send_emote_message_min(
             None,
             0,
-            STATUS_QUEST_TROUPE,
+            STATUS_QUEST_TROUPE as i16,
             YELLOW,
             &format!(
                 "{who} has created a new bug report, would you like to view it? (#bugs view {})",
@@ -400,7 +400,7 @@ mod tests {
         s.handle_bug(a, &vec![0xff; 8739]).await;
         s.handle_bug(a, &vec![0xff; 8741]).await;
         s.handle_pdelete_petition(a, &[]).await;
-        s.handle_pdelete_petition(a, &[b'x']).await;
+        s.handle_pdelete_petition(a, b"x").await;
         s.handle_dz_choose_zone_reply(a, &[]).await;
         s.handle_dz_choose_zone_reply(a, &[0xff; 27]).await;
         s.handle_dz_choose_zone_reply(a, &[0xff; 32]).await;

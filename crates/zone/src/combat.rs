@@ -62,6 +62,9 @@ pub struct Combat {
     pub(crate) taunt: TimerState,
     pub(crate) hide: TimerState,
     pub(crate) sneak: TimerState,
+    /// pTimerFishing and pTimerForaging
+    pub(crate) fishing_reuse: TimerState,
+    pub(crate) forage_reuse: TimerState,
     pub(crate) ranged: TimerState,
     pub(crate) hidden: bool,
     /// tmHidden: when the hide succeeded (ms)
@@ -127,6 +130,8 @@ impl Default for Combat {
             taunt: TimerState::default(),
             hide: TimerState::default(),
             sneak: TimerState::default(),
+            fishing_reuse: TimerState::default(),
+            forage_reuse: TimerState::default(),
             ranged: TimerState::default(),
             hidden: false,
             tm_hidden: 0,

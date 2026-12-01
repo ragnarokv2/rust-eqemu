@@ -88,6 +88,10 @@ pub struct Client {
     pub gminvul: bool,
     pub flymode: u8,
     pub guild_id: u32,
+    /// fishing_timer: the line comes in when it fires (fishing.rs)
+    pub fishing_timer: Timer,
+    /// the entity id of the horse the client rides (0 = none)
+    pub horse_id: u16,
     /// ClientFilters (SetServerFilter): eqFilterMode per eqFilterType
     pub filters: [u8; crate::live_opcodes::FILTER_COUNT],
     /// Client::tgb (target group buff)
@@ -256,6 +260,8 @@ impl Client {
             gminvul: false,
             flymode: 0,
             guild_id: GUILD_NONE,
+            fishing_timer: Timer::disabled(),
+            horse_id: 0,
             filters: [1; crate::live_opcodes::FILTER_COUNT],
             tgb: false,
             player_state: 0,

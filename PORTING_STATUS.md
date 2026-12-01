@@ -18,7 +18,7 @@ live tests compare against a C++ build of it.
 |---|---|---|
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
 | zone (the game) | 350k lines | Large part ported (`crates/zone`, see the zone sections below): boot, zone-in, movement, camp, zoning, chat; items and inventory; NPCs, spawning, respawn, movement and AI; melee and special attacks; client and NPC spells, buffs and bard songs; NPC loot and corpses; player death, corpses and resurrection; HP, mana, endurance and levels; NPC merchants; alternate advancement (purchase, not activation); groups, raids and XTargets; guilds; doors, objects and ground spawns; tradeskills; pets; tasks; instances, dynamic zones and expeditions; GM commands; the NPC give window; a Lua quest engine and API. Not ported: see the list after this table. |
-| Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), bazaar, parcels, tribute, shared tasks, adventures (LDoN), fishing and foraging, horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
+| Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), bazaar, parcels, tribute, shared tasks, adventures (LDoN), horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
 | Perl quest engine | 30k lines + 4,106 quest files | Not ported, and not planned: there is no good Rust embedding. Quests are Lua only; Perl quests need converting to Lua. |
 | Lua quest engine | 41k lines + 3,997 quest files | `crates/eq-quest-lua` (mlua with vendored LuaJIT) wired into `crates/zone` (`crates/zone/src/quest.rs`, `quest_api.rs`): script discovery and load order, most player and NPC events, encounters, timers, proximities, and the Mob/Client/NPC/EntityList/Group/Raid bindings and `eq.*` functions the scripts use most (see the two Lua sections below). Data buckets, task calls, bots, mercs and item/spell scripts are not bound. Live-tested with one hail. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
@@ -1435,11 +1435,21 @@ version's cut name and gaps kept; tribute itself is not ported). `OP_FloatListTh
 OP_WorldObjectsSent and OP_SendExpZonein once connected, ...) is dropped by upstream without a word and is now logged only in the `PacketClientServer` category. A wire opcode the
 patch file does not name (the 4-byte `OP_Unknown` sent at zone-in) is logged once with its number, to be identified.
 
+### zone fishing and foraging (`crates/zone/src/fishing.rs`) - upstream 1d9cb5c, unit-tested, not live-tested
+`Handle_OP_Fishing` (an 11 s reuse time; `CanFish`: a pole in the primary hand and bait in the possessions, with `Watermap:CheckForWaterWhenFishing` the rod and line water walk), the
+8 s fishing timer of `Client::Process` and `GoFish`: the skill roll (`Int(0,175) < skill`, bait skill added outside the worn slots, halved above 100), the zone's `fishing` table by weight
+(`zoneid` or 0, `skill_level`, content filtered; an NPC that rises with `npc_chance`, only where the zone allows combat), the junk list when the table gives nothing
+(`Character:UseNoJunkFishing` makes it a fresh fish), the bait used, "You caught ...", the lore check, the item on the cursor and the Fish task activity; a miss can lose the bait,
+spill a beer or catch nothing; the pole breaks one time in 50; the Fishing skill-up. `Handle_OP_Forage` (a 50 s reuse time, `Character:NoSkillsOnHorse`) and `ForageItem`: `Int(0,199) <
+skill`, `Zone:ForageChance` for the `forage` table (by weight, `level` <= skill) else the eight common foods (`Character:UseForageCommonFood`), the string by item type, the
+Forage task activity, the Forage skill-up. Not ported: the player and quest events (EVENT_FISH_*, EVENT_FORAGE_*), `CheckItemDiscoverability`, new tradeskill titles, the second forage of
+`ForageAdditionalItems` (bonuses are not computed) and the water gravity of a fished-up NPC.
+
 ### zone global loot (`crates/zone/src/loot.rs`) - upstream 1d9cb5c, unit-tested
 `ZoneDatabase::LoadGlobalLoot` reads the enabled `global_loot` rows of the zone at boot (content filtered; the `zone` column is a `|` list of zone ids), `GlobalLootEntry::PassesRules`
 checks an NPC (minimum and maximum level, race / class / body type lists with any-of, rare, raid and hot zone as must-be or must-not-be), and `NPC::CheckGlobalLootTables` adds every
 passing table with `AddLootTable(table, is_global = true)` (no cash rolled, the coin stays) right after the NPC's own table at spawn, unless the type has `skip_global_loot`. The three
-spawn paths (spawn2, quest spawns, `#spawn`) share it. Not ported: `#npcloot`-style display (`ShowZoneGlobalLoot`, `ShowNPCGlobalLoot`) and the forage and trap spawns that call it.
+spawn paths (spawn2, quest spawns, `#spawn`) share it. Not ported: `#npcloot`-style display (`ShowZoneGlobalLoot`, `ShowNPCGlobalLoot`) and the trap spawns that call it.
 
 ### zone guildmaster training (`crates/zone/src/gm_training.rs`) - upstream 1d9cb5c, unit-tested, not live-tested
 `Handle_OP_GMTraining` + `Client::OPGMTraining`: for a trainer NPC (class 20..=35) of the client's class (`Character:AllowCrossClassTrainers`) within `USE_NPC_RANGE2`, the

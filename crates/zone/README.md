@@ -19,7 +19,7 @@ spawns; tradeskills; tasks; instances, dynamic zones and expeditions; GM command
 a Lua quest engine (`crates/eq-quest-lua`, Lua only, no Perl).
 
 Not ported: spell effects beyond the ported slices (focus effects, procs, critical spells), AA activation,
-bazaar, parcels, tribute, shared tasks, LDoN, fishing and foraging, horses, player to player
+bazaar, parcels, tribute, shared tasks, LDoN, horses, player to player
 trades, most GM commands, bots and mercenaries.
 
 Live-tested with a real RoF2 client on 2026-11-29 (core, NPCs, inventory, character delete) and 2026-11-30

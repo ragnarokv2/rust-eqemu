@@ -303,6 +303,8 @@ impl Server {
             OP_ClickObjectAction => self.handle_click_object_action(id, d),
             OP_SetServerFilter => self.handle_set_server_filter(id, d),
             OP_TGB => self.handle_tgb(id, d),
+            OP_Fishing => self.handle_fishing(id),
+            OP_Forage => self.handle_forage(id).await,
             OP_WearChange => self.handle_wear_change(id, d),
             OP_PlayerStateAdd => self.handle_player_state(id, d, true),
             OP_PlayerStateRemove => self.handle_player_state(id, d, false),

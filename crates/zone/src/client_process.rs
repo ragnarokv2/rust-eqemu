@@ -377,6 +377,15 @@ impl Server {
             {
                 Box::pin(self.drag_corpses(id)).await;
             }
+            // fishing_timer: the line comes in
+            if self
+                .entity
+                .clients
+                .get_mut(&id)
+                .is_some_and(|c| c.fishing_timer.check())
+            {
+                Box::pin(self.go_fish(id, false, true)).await;
+            }
             let Some(c) = self.cl(id) else { return false };
             // hpupdate_timer: SendHPUpdate (it restarts the timer itself)
             if c.hpupdate_timer.check_reset(false) {

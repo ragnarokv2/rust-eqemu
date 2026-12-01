@@ -1328,6 +1328,17 @@ impl Server {
     }
 
     pub async fn handle_task_loot(&mut self, client_id: u16, item_id: u32) {
+        self.update_tasks_for_item(client_id, TaskActivityType::Loot, item_id)
+            .await;
+    }
+
+    /// Client::UpdateTasksForItem(type, item): the Loot, Fish and Forage activities
+    pub async fn update_tasks_for_item(
+        &mut self,
+        client_id: u16,
+        activity_type: TaskActivityType,
+        item_id: u32,
+    ) {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
             return;
         }
@@ -1343,7 +1354,7 @@ impl Server {
                     continue;
                 };
                 for (act_id, act) in task.activities.iter().enumerate() {
-                    if act.activity_type != TaskActivityType::Loot {
+                    if act.activity_type != activity_type {
                         continue;
                     }
                     if ti.activity[act_id].activity_state != ActivityState::Active {

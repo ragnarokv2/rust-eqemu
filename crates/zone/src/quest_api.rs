@@ -379,7 +379,7 @@ impl Server {
     }
 
     /// QuestManager::spawn2 for an NPC type: the NPC type row, an NPC at the place, its loot.
-    async fn quest_spawn_npc(&mut self, npc_type: u32, pos: [f32; 4]) -> Option<u16> {
+    pub(crate) async fn quest_spawn_npc(&mut self, npc_type: u32, pos: [f32; 4]) -> Option<u16> {
         let disable_last = self.rules.b("NPC:DisableLastNames");
         let z = self.zone.as_mut()?;
         let mut table = std::mem::take(&mut z.spawns.npctable);

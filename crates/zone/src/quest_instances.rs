@@ -59,6 +59,23 @@ impl InstanceBackend {
         r.block_on(run_expedition(db, cfg, c))
     }
 
+    /// The data bucket and quest global calls of the scripts.
+    pub fn data(&self, c: eq_quest_lua::DataCall) -> Option<String> {
+        let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        let cfg = guard.as_ref()?;
+        let mut rt = self.rt.borrow_mut();
+        if rt.is_none() {
+            let r = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .ok()?;
+            let db = r.block_on(async { cfg.db.detached() });
+            *rt = Some((r, db));
+        }
+        let (r, db) = rt.as_ref()?;
+        r.block_on(crate::data_bucket::run(db, c))
+    }
+
     pub fn call(&self, c: InstanceCall) -> u32 {
         let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
         let Some(cfg) = guard.as_ref() else {

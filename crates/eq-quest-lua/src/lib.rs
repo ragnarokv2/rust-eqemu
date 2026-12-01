@@ -13,13 +13,14 @@
 mod api;
 mod bindings;
 mod constants;
+mod data_api;
 mod expedition_api;
 mod host;
 mod instance_api;
 
 pub use host::{
-    DzInfo, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, HostAction, InstanceCall, ItemInfo,
-    MobInfo, MobOp, QuestHost, SummonItem, TradeData,
+    BucketScope, DataCall, DzInfo, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, HostAction,
+    InstanceCall, ItemInfo, MobInfo, MobOp, QuestHost, SummonItem, TradeData,
 };
 
 use mlua::{Function, Lua, Table, Value};
@@ -232,6 +233,8 @@ pub(crate) struct State {
     pub registered: HashMap<String, Vec<RegEvent>>,
     /// `eq.set_global` values (kept in memory for the life of the zone)
     pub qglobals: HashMap<String, String>,
+    /// `Zone::SetVariable` values (the life of the zone)
+    pub zone_vars: HashMap<String, String>,
 }
 
 pub(crate) struct Inner {

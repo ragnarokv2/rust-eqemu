@@ -1,0 +1,546 @@
+//! Data buckets (common/data_bucket.cpp) and quest globals (the `quest_globals` table) for the
+//! scripts. The calls come from the quest engine thread and are answered at once.
+//!
+//! shortcut: upstream keeps an in-memory cache of the buckets in front of the table; every call
+//! here reads and writes the table, which gives the same answers (the cache only saves queries).
+
+use eq_quest_lua::{BucketScope, DataCall};
+use serde_json::{Map, Value};
+
+use crate::db::{Db, cell};
+
+const NESTED: char = '.';
+
+/// Strings::TimeToSeconds: "30s", "5m", "2h", "1d", "1y", "f" (0 = never)
+fn time_to_seconds(s: &str) -> i64 {
+    let s = s.to_lowercase();
+    if s.is_empty() || s == "f" {
+        return 0;
+    }
+    let n: i64 = s
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect::<String>()
+        .parse()
+        .unwrap_or(0);
+    if s.contains('s') {
+        n
+    } else if s.contains('m') {
+        n * 60
+    } else if s.contains('h') {
+        n * 3600
+    } else if s.contains('d') {
+        n * 86400
+    } else if s.contains('y') {
+        n * 31_556_926
+    } else {
+        0
+    }
+}
+
+/// The expiry of SetData: seconds from now, or a time string when it starts or ends with a letter
+fn expires_unix(expires: &str, now: i64) -> i64 {
+    if expires.is_empty() {
+        return 0;
+    }
+    let first = expires.chars().next().unwrap_or('0');
+    let last = expires.chars().last().unwrap_or('0');
+    if first.is_alphabetic() || last.is_alphabetic() {
+        now + time_to_seconds(expires)
+    } else {
+        now + i64::from(crate::strings::to_int(expires))
+    }
+}
+
+/// Mob::QGVarDuration: seconds, None = forever ("F")
+fn qg_duration(fmt: &str) -> Option<i64> {
+    let mut chars = fmt.chars();
+    let Some(kind) = chars.next() else {
+        return Some(0);
+    };
+    let val = i64::from(crate::strings::to_int(chars.as_str()));
+    match kind.to_ascii_lowercase() {
+        'f' => None,
+        'y' => Some(val * 31_556_926),
+        'd' => Some(val * 86400),
+        'h' => Some(val * 3600),
+        'm' => Some(val * 60),
+        's' => Some(val),
+        _ => Some(0),
+    }
+}
+
+/// SetData of a nested key ("a.b.c"): the parent's JSON with the value set; None when the key is an
+/// object or an array already (it is not overwritten)
+pub(crate) fn nested_set(existing: &str, path: &[&str], value: &str) -> Option<String> {
+    fn put(node: &mut Value, path: &[&str], value: &str) -> Option<()> {
+        let obj = node.as_object_mut()?;
+        let (first, rest) = path.split_first()?;
+        if rest.is_empty() {
+            if obj
+                .get(*first)
+                .is_some_and(|v| v.is_object() || v.is_array())
+            {
+                return None;
+            }
+            obj.insert((*first).to_string(), Value::String(value.to_string()));
+            return Some(());
+        }
+        let e = obj
+            .entry((*first).to_string())
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !e.is_object() {
+            *e = Value::Object(Map::new());
+        }
+        put(e, rest, value)
+    }
+    let mut root = serde_json::from_str::<Value>(existing)
+        .ok()
+        .filter(Value::is_object)
+        .unwrap_or_else(|| Value::Object(Map::new()));
+    put(&mut root, path, value)?;
+    Some(root.to_string())
+}
+
+/// GetData of a nested key: the string (or the JSON text of anything else)
+pub(crate) fn nested_get(json: &str, path: &[&str]) -> Option<String> {
+    let mut cur = serde_json::from_str::<Value>(json).ok()?;
+    for part in path {
+        cur = cur.get(*part)?.clone();
+    }
+    Some(match cur {
+        Value::String(s) => s,
+        v => v.to_string(),
+    })
+}
+
+/// DeleteData of a nested key: the parent's JSON without it (None when it is not there)
+pub(crate) fn nested_delete(json: &str, path: &[&str]) -> Option<String> {
+    let mut root = serde_json::from_str::<Value>(json).ok()?;
+    let (last, parents) = path.split_last()?;
+    let mut cur = &mut root;
+    for part in parents {
+        cur = cur.get_mut(*part)?;
+    }
+    cur.as_object_mut()?.remove(*last)?;
+    Some(root.to_string())
+}
+
+/// DataBucket::GetScopedDbFilters
+fn filters(s: &BucketScope) -> String {
+    let eq = |col: &str, v: u32| {
+        if v > 0 {
+            format!("{col} = {v}")
+        } else {
+            format!("{col} = 0")
+        }
+    };
+    let zone = if s.zone_id > 0 {
+        format!(
+            "zone_id = {} AND instance_id = {}",
+            s.zone_id, s.instance_id
+        )
+    } else {
+        "zone_id = 0 AND instance_id = 0".to_string()
+    };
+    format!(
+        "{} AND {} AND {} AND bot_id = 0 AND {zone}",
+        eq("character_id", s.character_id),
+        eq("account_id", s.account_id),
+        eq("npc_id", s.npc_id),
+    )
+}
+
+fn esc(s: &str) -> String {
+    eq_db_repos::escape(s)
+}
+
+struct Row {
+    id: u64,
+    value: String,
+    expires: i64,
+}
+
+async fn find(db: &Db, scope: &BucketScope, top: &str) -> Option<Row> {
+    let rows = db
+        .raw(&format!(
+            "SELECT id, `value`, expires FROM {} WHERE {} AND `key` = '{}' LIMIT 1",
+            db.t("data_buckets"),
+            filters(scope),
+            esc(top)
+        ))
+        .await;
+    let r = rows.first()?;
+    Some(Row {
+        id: cell(r, 0)?.parse().ok()?,
+        value: cell(r, 1).unwrap_or_default(),
+        expires: cell(r, 2).and_then(|v| v.parse().ok()).unwrap_or(0),
+    })
+}
+
+fn now() -> i64 {
+    crate::unix_now()
+}
+
+async fn bucket_delete(db: &Db, scope: &BucketScope, key: &str) -> bool {
+    let parts: Vec<&str> = key.split(NESTED).collect();
+    if parts.len() == 1 {
+        return db
+            .raw_ok(&format!(
+                "DELETE FROM {} WHERE {} AND `key` = '{}'",
+                db.t("data_buckets"),
+                filters(scope),
+                esc(key)
+            ))
+            .await
+            .is_some();
+    }
+    let Some(r) = find(db, scope, parts[0]).await else {
+        return false;
+    };
+    let Some(json) = nested_delete(&r.value, &parts[1..]) else {
+        return false;
+    };
+    db.raw_ok(&format!(
+        "UPDATE {} SET `value` = '{}' WHERE id = {}",
+        db.t("data_buckets"),
+        esc(&json),
+        r.id
+    ))
+    .await
+    .is_some()
+}
+
+async fn bucket_get(db: &Db, scope: &BucketScope, key: &str) -> String {
+    let parts: Vec<&str> = key.split(NESTED).collect();
+    let Some(r) = find(db, scope, parts[0]).await else {
+        return String::new();
+    };
+    if r.expires > 0 && r.expires < now() {
+        bucket_delete(db, scope, parts[0]).await;
+        return String::new();
+    }
+    if parts.len() > 1 {
+        return nested_get(&r.value, &parts[1..]).unwrap_or_default();
+    }
+    r.value
+}
+
+async fn bucket_set(db: &Db, scope: &BucketScope, key: &str, value: &str, expires: &str) {
+    let parts: Vec<&str> = key.split(NESTED).collect();
+    let nested = parts.len() > 1;
+    let existing = find(db, scope, parts[0]).await;
+    // "Nested keys can't expire; set expiration on the parent key"
+    let expires = if nested {
+        0
+    } else {
+        expires_unix(expires, now())
+    };
+    let stored = if nested {
+        let base = existing.as_ref().map_or("{}", |r| r.value.as_str());
+        match nested_set(base, &parts[1..], value) {
+            Some(j) => j,
+            None => return,
+        }
+    } else {
+        value.to_string()
+    };
+    let t = db.t("data_buckets");
+    match existing {
+        Some(r) => {
+            db.raw(&format!(
+                "UPDATE {t} SET `value` = '{}', expires = {expires} WHERE id = {}",
+                esc(&stored),
+                r.id
+            ))
+            .await;
+        }
+        None => {
+            // the scope goes in as upstream does: character, else account, else npc, else zone
+            let (cid, aid, nid, zid, iid) = if scope.character_id > 0 {
+                (scope.character_id, 0, 0, 0, 0)
+            } else if scope.account_id > 0 {
+                (0, scope.account_id, 0, 0, 0)
+            } else if scope.npc_id > 0 {
+                (0, 0, scope.npc_id, 0, 0)
+            } else if scope.zone_id > 0 {
+                (0, 0, 0, scope.zone_id, scope.instance_id)
+            } else {
+                (0, 0, 0, 0, 0)
+            };
+            db.raw(&format!(
+                "INSERT INTO {t} (`key`, `value`, expires, account_id, character_id, npc_id, bot_id, zone_id, instance_id) \
+                 VALUES ('{}', '{}', {expires}, {aid}, {cid}, {nid}, 0, {zid}, {iid})",
+                esc(parts[0]),
+                esc(&stored)
+            ))
+            .await;
+        }
+    }
+}
+
+/// Answers one call of the scripts.
+pub async fn run(db: &Db, call: DataCall) -> Option<String> {
+    match call {
+        DataCall::BucketGet { scope, key } => Some(bucket_get(db, &scope, &key).await),
+        DataCall::BucketSet {
+            scope,
+            key,
+            value,
+            expires,
+        } => {
+            bucket_set(db, &scope, &key, &value, &expires).await;
+            None
+        }
+        DataCall::BucketDelete { scope, key } => Some(
+            if bucket_delete(db, &scope, &key).await {
+                "1"
+            } else {
+                "0"
+            }
+            .to_string(),
+        ),
+        DataCall::GlobalGet {
+            name,
+            npc_id,
+            char_id,
+            zone_id,
+        } => {
+            let rows = db
+                .raw(&format!(
+                    "SELECT `value` FROM {} WHERE name = '{}' AND (npcid = 0 OR npcid = {npc_id}) \
+                     AND (charid = 0 OR charid = {char_id}) AND (zoneid = 0 OR zoneid = {zone_id}) \
+                     AND (expdate IS NULL OR expdate > UNIX_TIMESTAMP()) LIMIT 1",
+                    db.t("quest_globals"),
+                    esc(&name)
+                ))
+                .await;
+            rows.first().and_then(|r| cell(r, 0))
+        }
+        DataCall::GlobalSet {
+            name,
+            value,
+            npc_id,
+            char_id,
+            zone_id,
+            duration,
+        } => {
+            let exp = match qg_duration(&duration) {
+                None => "NULL".to_string(),
+                Some(d) => format!("UNIX_TIMESTAMP() + {d}"),
+            };
+            db.raw(&format!(
+                "REPLACE INTO {} (charid, npcid, zoneid, name, value, expdate) VALUES ({char_id}, {npc_id}, {zone_id}, '{}', '{}', {exp})",
+                db.t("quest_globals"),
+                esc(&name),
+                esc(&value)
+            ))
+            .await;
+            None
+        }
+        DataCall::GlobalDelete {
+            name,
+            npc_id,
+            char_id,
+            zone_id,
+        } => {
+            db.raw(&format!(
+                "DELETE FROM {} WHERE name = '{}' AND (npcid = 0 OR npcid = {npc_id}) \
+                 AND (charid = 0 OR charid = {char_id}) AND (zoneid = {zone_id} OR zoneid = 0)",
+                db.t("quest_globals"),
+                esc(&name)
+            ))
+            .await;
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expiry_forms() {
+        assert_eq!(expires_unix("", 1000), 0);
+        assert_eq!(expires_unix("90", 1000), 1090);
+        assert_eq!(expires_unix("5m", 1000), 1300);
+        assert_eq!(expires_unix("h2", 1000), 1000 + 7200);
+        assert_eq!(expires_unix("1d", 0), 86400);
+        assert_eq!(time_to_seconds("f"), 0);
+    }
+
+    #[test]
+    fn quest_global_durations() {
+        assert_eq!(qg_duration("F"), None);
+        assert_eq!(qg_duration("M5"), Some(300));
+        assert_eq!(qg_duration("H1"), Some(3600));
+        assert_eq!(qg_duration("D2"), Some(172_800));
+        assert_eq!(qg_duration("S7"), Some(7));
+        assert_eq!(qg_duration(""), Some(0));
+        assert_eq!(qg_duration("X9"), Some(0));
+    }
+
+    #[test]
+    fn nested_keys_are_json_under_the_top_key() {
+        let a = nested_set("{}", &["a", "b"], "1").unwrap();
+        assert_eq!(a, r#"{"a":{"b":"1"}}"#);
+        let b = nested_set(&a, &["a", "c"], "2").unwrap();
+        assert_eq!(nested_get(&b, &["a", "c"]).as_deref(), Some("2"));
+        assert_eq!(
+            nested_get(&b, &["a"]).as_deref(),
+            Some(r#"{"b":"1","c":"2"}"#)
+        );
+        // an object is not overwritten by a value
+        assert!(nested_set(&b, &["a"], "x").is_none());
+        let d = nested_delete(&b, &["a", "b"]).unwrap();
+        assert_eq!(nested_get(&d, &["a", "b"]), None);
+        assert!(nested_delete(&d, &["a", "zz"]).is_none());
+        // a plain value as the parent is replaced by an object
+        assert_eq!(nested_set("hello", &["k"], "v").unwrap(), r#"{"k":"v"}"#);
+    }
+
+    #[test]
+    fn scope_filters() {
+        let s = BucketScope {
+            character_id: 5,
+            ..Default::default()
+        };
+        assert_eq!(
+            filters(&s),
+            "character_id = 5 AND account_id = 0 AND npc_id = 0 AND bot_id = 0 AND zone_id = 0 AND instance_id = 0"
+        );
+        let z = BucketScope {
+            zone_id: 2,
+            instance_id: 7,
+            ..Default::default()
+        };
+        assert!(filters(&z).ends_with("zone_id = 2 AND instance_id = 7"));
+    }
+}
+
+#[cfg(test)]
+mod db_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn buckets_and_globals_round_trip_on_scratch_tables() {
+        crate::itest::with_scratch(
+            &[("data_buckets", ""), ("quest_globals", "")],
+            |db| async move {
+                let pc = BucketScope {
+                    character_id: 55,
+                    ..Default::default()
+                };
+                let acct = BucketScope {
+                    account_id: 9,
+                    ..Default::default()
+                };
+                let get = |scope: BucketScope, key: &str| {
+                    run(
+                        &db,
+                        DataCall::BucketGet {
+                            scope,
+                            key: key.into(),
+                        },
+                    )
+                };
+                let set = |scope: BucketScope, key: &str, value: &str, expires: &str| {
+                    run(
+                        &db,
+                        DataCall::BucketSet {
+                            scope,
+                            key: key.into(),
+                            value: value.into(),
+                            expires: expires.into(),
+                        },
+                    )
+                };
+                set(pc.clone(), "k", "v1", "").await;
+                assert_eq!(get(pc.clone(), "k").await.as_deref(), Some("v1"));
+                // scopes are separate
+                assert_eq!(get(acct.clone(), "k").await.as_deref(), Some(""));
+                set(pc.clone(), "k", "v2", "").await;
+                assert_eq!(get(pc.clone(), "k").await.as_deref(), Some("v2"));
+                // nested keys live in the parent's JSON
+                set(pc.clone(), "n.a", "1", "").await;
+                set(pc.clone(), "n.b", "2", "").await;
+                assert_eq!(get(pc.clone(), "n.b").await.as_deref(), Some("2"));
+                assert_eq!(
+                    get(pc.clone(), "n").await.as_deref(),
+                    Some(r#"{"a":"1","b":"2"}"#)
+                );
+                // a bucket past its expiry reads as nothing and is deleted
+                set(pc.clone(), "gone", "x", "1").await;
+                db.raw(&format!(
+                    "UPDATE {} SET expires = 5 WHERE `key` = 'gone'",
+                    db.t("data_buckets")
+                ))
+                .await;
+                assert_eq!(get(pc.clone(), "gone").await.as_deref(), Some(""));
+                let left = db
+                    .raw(&format!(
+                        "SELECT id FROM {} WHERE `key` = 'gone'",
+                        db.t("data_buckets")
+                    ))
+                    .await;
+                assert!(left.is_empty());
+                let del = run(
+                    &db,
+                    DataCall::BucketDelete {
+                        scope: pc.clone(),
+                        key: "k".into(),
+                    },
+                )
+                .await;
+                assert_eq!(del.as_deref(), Some("1"));
+                assert_eq!(get(pc, "k").await.as_deref(), Some(""));
+
+                // quest globals: the char's own, the npc's, a global one
+                let setg = |name: &str, value: &str, npc_id, char_id, zone_id, duration: &str| {
+                    run(
+                        &db,
+                        DataCall::GlobalSet {
+                            name: name.into(),
+                            value: value.into(),
+                            npc_id,
+                            char_id,
+                            zone_id,
+                            duration: duration.into(),
+                        },
+                    )
+                };
+                let getg = |name: &str, npc_id, char_id, zone_id| {
+                    run(
+                        &db,
+                        DataCall::GlobalGet {
+                            name: name.into(),
+                            npc_id,
+                            char_id,
+                            zone_id,
+                        },
+                    )
+                };
+                setg("q", "1", 0, 55, 2, "M5").await;
+                setg("forever", "f", 0, 0, 0, "F").await;
+                setg("old", "x", 0, 55, 2, "S0").await;
+                assert_eq!(getg("q", 0, 55, 2).await.as_deref(), Some("1"));
+                assert_eq!(getg("q", 0, 56, 2).await, None, "another character");
+                assert_eq!(getg("q", 0, 55, 3).await, None, "another zone");
+                assert_eq!(getg("forever", 9, 9, 9).await.as_deref(), Some("f"));
+                run(
+                    &db,
+                    DataCall::GlobalDelete {
+                        name: "q".into(),
+                        npc_id: 0,
+                        char_id: 55,
+                        zone_id: 2,
+                    },
+                )
+                .await;
+                assert_eq!(getg("q", 0, 55, 2).await, None);
+            },
+        )
+        .await;
+    }
+}

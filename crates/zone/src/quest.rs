@@ -134,6 +134,8 @@ struct ThreadHost {
     rules: HashMap<String, String>,
     zone_ids: (u32, u32, String),
     instances: crate::quest_instances::InstanceBackend,
+    /// `Mob::SetEntityVariable` values by (entity id, name); dropped with the mob
+    entity_vars: RefCell<HashMap<(u32, String), String>>,
 }
 
 impl ThreadHost {
@@ -276,6 +278,26 @@ impl QuestHost for ThreadHost {
     fn class_name(&self, class: u8) -> String {
         crate::names::class_name(class).to_string()
     }
+    fn data_call(&self, call: eq_quest_lua::DataCall) -> Option<String> {
+        self.instances.data(call)
+    }
+    fn entity_var(&self, id: u32, name: &str) -> Option<String> {
+        self.entity_vars
+            .borrow()
+            .get(&(id, name.to_string()))
+            .cloned()
+    }
+    fn set_entity_var(&self, id: u32, name: &str, value: &str) {
+        self.entity_vars
+            .borrow_mut()
+            .insert((id, name.to_string()), value.to_string());
+    }
+    fn delete_entity_var(&self, id: u32, name: &str) -> bool {
+        self.entity_vars
+            .borrow_mut()
+            .remove(&(id, name.to_string()))
+            .is_some()
+    }
     fn instance_call(&self, call: eq_quest_lua::InstanceCall) -> u32 {
         self.instances.call(call)
     }
@@ -347,6 +369,7 @@ fn engine_thread(
                 reply,
             ),
             Req::StopTimers(id) => {
+                host.entity_vars.borrow_mut().retain(|(e, _), _| *e != id);
                 engine.stop_mob_timers(id);
                 has_timers.store(engine.has_timers(), Ordering::Relaxed);
             }
@@ -384,6 +407,7 @@ impl Quests {
                     rules,
                     zone_ids,
                     instances: crate::quest_instances::InstanceBackend::new(thread_slot),
+                    entity_vars: RefCell::new(HashMap::new()),
                 });
                 engine_thread(
                     rx,
@@ -622,8 +646,8 @@ impl Server {
     /// A mob left the zone: its quest timers go (QuestManager drops timers of missing mobs).
     pub fn quest_mob_removed(&mut self, id: u16) {
         self.quest_prox_removed(id);
+        // (also for a mob without timers: its entity variables go with it)
         if let Some(q) = self.quests.as_ref()
-            && q.has_timers.load(Ordering::Relaxed)
             && let Ok(t) = q.tx.lock()
         {
             let _ = t.send(Req::StopTimers(id as u32));

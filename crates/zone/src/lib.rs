@@ -114,6 +114,7 @@ pub mod feign;
 pub mod guild_tribute;
 pub mod items_small;
 pub mod mend;
+mod data_bucket;
 pub mod pets;
 pub mod pod;
 pub mod procs;

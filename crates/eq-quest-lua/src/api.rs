@@ -684,6 +684,7 @@ fn seconds(s: &str) -> u64 {
 pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Result<()> {
     crate::instance_api::install(lua, eq, me.clone())?;
     crate::expedition_api::install(lua, eq, me.clone())?;
+    crate::data_api::install(lua, eq, me.clone())?;
     let inner = move || -> mlua::Result<Rc<Inner>> {
         me.upgrade()
             .ok_or_else(|| mlua::Error::runtime("quest engine is gone"))

@@ -40,6 +40,8 @@ struct Fake {
     actions: RefCell<Vec<HostAction>>,
     instance_log: RefCell<Vec<String>>,
     exp_log: RefCell<Vec<String>>,
+    data_log: RefCell<Vec<String>>,
+    evars: RefCell<std::collections::HashMap<(u32, String), String>>,
 }
 
 impl Fake {
@@ -197,6 +199,29 @@ impl QuestHost for Fake {
             }
             _ => crate::ExpReply::default(),
         }
+    }
+    fn data_call(&self, c: crate::DataCall) -> Option<String> {
+        self.data_log.borrow_mut().push(format!("{c:?}"));
+        match c {
+            crate::DataCall::BucketGet { key, .. } => Some(format!("got {key}")),
+            crate::DataCall::BucketDelete { .. } => Some("1".into()),
+            crate::DataCall::GlobalGet { name, .. } if name == "known" => Some("7".into()),
+            _ => None,
+        }
+    }
+    fn entity_var(&self, id: u32, name: &str) -> Option<String> {
+        self.evars.borrow().get(&(id, name.to_string())).cloned()
+    }
+    fn set_entity_var(&self, id: u32, name: &str, value: &str) {
+        self.evars
+            .borrow_mut()
+            .insert((id, name.to_string()), value.to_string());
+    }
+    fn delete_entity_var(&self, id: u32, name: &str) -> bool {
+        self.evars
+            .borrow_mut()
+            .remove(&(id, name.to_string()))
+            .is_some()
     }
     fn instance_call(&self, c: crate::InstanceCall) -> u32 {
         use crate::InstanceCall::*;
@@ -1477,5 +1502,106 @@ end"#,
                 msg: "hi".into()
             },
         ]
+    );
+}
+
+#[test]
+fn buckets_globals_zone_and_entity_variables() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local z = eq.get_zone()
+  z:SetVariable("n", 5)
+  e.self:Say(z:GetVariable("n") .. "|" .. tostring(z:VariableExists("n")) .. "|" .. z:GetVariable("none") .. "|" .. tostring(z:DeleteVariable("n")) .. "|" .. tostring(z:DeleteVariable("n")))
+  e.self:SetEntityVariable("seen", "yes")
+  e.self:Say(e.self:GetEntityVariable("seen") .. tostring(e.self:EntityVariableExists("seen")) .. tostring(e.self:DeleteEntityVariable("seen")) .. "[" .. e.self:GetEntityVariable("seen") .. "]")
+  e.other:SetBucket("k", "v", "1h")
+  e.other:SetAccountBucket("ak", 3)
+  e.self:Say(e.other:GetBucket("k") .. "," .. e.other:GetAccountBucket("ak") .. "," .. eq.get_data("g"))
+  eq.set_data("g", "x", 60)
+  e.other:DeleteBucket("k")
+  z:SetBucket("zk", "zv")
+  e.other:SetGlobal("quest", "1", 5, "M20")
+  e.self:SetGlobal("npcq", "2", 0, "F", e.other)
+  e.self:Say(e.other:GetGlobal("known") .. e.other:GetGlobal("other"))
+  e.other:DelGlobal("quest")
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 55,
+            account_id: 9,
+            ..Default::default()
+        },
+    );
+    host.mobs.borrow_mut().insert(
+        NPC,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            name: "Npc".into(),
+            npc_type_id: 321,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls();
+    assert!(calls[0].contains("5|true||true|false"), "{calls:?}");
+    assert!(calls[1].contains("yestruetrue[]"), "{calls:?}");
+    assert!(calls[2].contains("got k,got ak,got g"), "{calls:?}");
+    assert!(calls[3].contains("7Undefined"), "{calls:?}");
+    let d = host.data_log.borrow().clone();
+    // character scope, account scope, global scope
+    assert!(
+        d[0].contains("BucketSet")
+            && d[0].contains("character_id: 55")
+            && d[0].contains("expires: \"1h\""),
+        "{d:?}"
+    );
+    assert!(
+        d[1].contains("account_id: 9") && d[1].contains("value: \"3\""),
+        "{d:?}"
+    );
+    assert!(
+        d.iter().any(|l| l.contains("BucketSet")
+            && l.contains("key: \"g\"")
+            && l.contains("expires: \"60\"")),
+        "{d:?}"
+    );
+    assert!(
+        d.iter()
+            .any(|l| l.contains("BucketDelete") && l.contains("character_id: 55")),
+        "{d:?}"
+    );
+    assert!(
+        d.iter()
+            .any(|l| l.contains("zone_id: 77") && l.contains("instance_id: 3") && l.contains("zk")),
+        "{d:?}"
+    );
+    // options 5 = no npc, no zone: this client's own, duration kept
+    assert!(
+        d.iter().any(|l| l.contains("GlobalSet")
+            && l.contains("name: \"quest\"")
+            && l.contains("npc_id: 0")
+            && l.contains("char_id: 55")
+            && l.contains("zone_id: 0")
+            && l.contains("duration: \"M20\"")),
+        "{d:?}"
+    );
+    // an npc setting one with a client as "other": npc 321 and that character, this zone
+    assert!(
+        d.iter().any(|l| l.contains("name: \"npcq\"")
+            && l.contains("npc_id: 321")
+            && l.contains("char_id: 55")
+            && l.contains("zone_id: 77")),
+        "{d:?}"
+    );
+    assert!(
+        d.iter().any(|l| l.contains("GlobalDelete")
+            && l.contains("name: \"quest\"")
+            && l.contains("char_id: 55")),
+        "{d:?}"
     );
 }

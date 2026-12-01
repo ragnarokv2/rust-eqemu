@@ -457,7 +457,70 @@ pub enum InstanceCall {
     },
 }
 
+/// Whose data bucket: the non-zero ids of the key (`DataBucketKey`); all zero = a global bucket.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BucketScope {
+    pub account_id: u32,
+    pub character_id: u32,
+    pub npc_id: u32,
+    pub zone_id: u32,
+    pub instance_id: u32,
+}
+
+/// What a script asks of the data tables (answered at once: the script uses the answer).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DataCall {
+    /// `GetBucket` / `get_data`: the value ("" = none)
+    BucketGet { scope: BucketScope, key: String },
+    /// `SetBucket` / `set_data`: `expires` is seconds or "30m", "1h" ... ("" = never)
+    BucketSet {
+        scope: BucketScope,
+        key: String,
+        value: String,
+        expires: String,
+    },
+    /// `DeleteBucket` / `delete_data`: "1" when something was deleted
+    BucketDelete { scope: BucketScope, key: String },
+    /// `GetGlobal`: the quest global visible to this npc / character / zone (None = undefined)
+    GlobalGet {
+        name: String,
+        npc_id: u32,
+        char_id: i32,
+        zone_id: u32,
+    },
+    /// `SetGlobal` after the options were applied; `duration` is the format of QGVarDuration
+    GlobalSet {
+        name: String,
+        value: String,
+        npc_id: u32,
+        char_id: i32,
+        zone_id: u32,
+        duration: String,
+    },
+    /// `DelGlobal`
+    GlobalDelete {
+        name: String,
+        npc_id: u32,
+        char_id: i32,
+        zone_id: u32,
+    },
+}
+
 pub trait QuestHost {
+    /// `Mob:GetEntityVariable` (None = not set): kept by the host for the life of the mob.
+    fn entity_var(&self, _id: u32, _name: &str) -> Option<String> {
+        None
+    }
+    /// `Mob:SetEntityVariable`.
+    fn set_entity_var(&self, _id: u32, _name: &str, _value: &str) {}
+    /// `Mob:DeleteEntityVariable`: whether it existed.
+    fn delete_entity_var(&self, _id: u32, _name: &str) -> bool {
+        false
+    }
+    /// The bucket and quest global calls (see DataCall).
+    fn data_call(&self, _call: DataCall) -> Option<String> {
+        None
+    }
     /// The expedition functions that read or create (see ExpCall).
     fn expedition_call(&self, _call: ExpCall) -> ExpReply {
         ExpReply::default()

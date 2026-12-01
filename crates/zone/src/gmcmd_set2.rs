@@ -28,7 +28,7 @@ impl Server {
             "ShowLineOfSight" => self.show_line_of_sight(id),
             "ShowFieldOfView" => self.show_field_of_view(id),
             "ShowBuriedCorpseCount" => self.show_buried_corpse_count(id).await,
-            _ => return false,
+            _ => return self.run_show2(id, func),
         }
         true
     }

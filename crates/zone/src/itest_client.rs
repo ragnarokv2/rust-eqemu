@@ -280,7 +280,12 @@ async fn run_zone_in(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2])
     assert!(before.is_empty(), "{before:?}");
     assert_eq!(tod.len(), 8);
     let (before, xt) = a.wait_for(ops::OP_XTargetResponse).await;
-    assert!(before.is_empty(), "{before:?}");
+    // DoTributeUpdate comes right after TimeOfDay: the tribute update, then its timer
+    assert_eq!(
+        before,
+        vec![ops::OP_TributeUpdate, ops::OP_TributeTimer],
+        "{before:?}"
+    );
     assert_eq!(&xt[..4], &5u32.to_le_bytes());
     let (_, ws) = a.wait_for(ops::OP_Weather).await;
     assert_eq!(&ws[..4], &0xFFu32.to_le_bytes());

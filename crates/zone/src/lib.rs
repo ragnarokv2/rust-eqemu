@@ -91,6 +91,7 @@ mod itest_parcels;
 mod itest_quests;
 #[cfg(test)]
 mod itest_trader;
+mod itest_sweep;
 #[cfg(test)]
 mod itest_tradeskills;
 pub mod ldon;

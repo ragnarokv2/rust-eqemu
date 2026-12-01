@@ -322,7 +322,13 @@ pub async fn boot(
     .await
     .unwrap();
     // scenario content: `{p}` is the table prefix, `{short}` the start zone, `{gm}` the class's guildmaster class
+    let mut adventures = false;
     for t in &tweaks {
+        // `@world_adventures`: world loads the adventure templates from the scratch tables
+        if t == "@world_adventures" {
+            adventures = true;
+            continue;
+        }
         // `@world_stale_ms=N`: the period of world's client list stale check (10 s upstream)
         if let Some(ms) = t.strip_prefix("@world_stale_ms=") {
             w.stale_timer = rust_world::timer::Timer::new(ms.parse().unwrap());
@@ -415,6 +421,9 @@ pub async fn boot(
         wcfg_ls_port,
         tx.clone(),
     ));
+    if adventures {
+        w.adventure_load().await;
+    }
     let _world_task = tokio::spawn(world::run(w, rx));
     wait_for(&mut lrx, "world registered", 20).await;
 

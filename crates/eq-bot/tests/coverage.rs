@@ -816,3 +816,97 @@ fn group3_a_zone_process_is_reused_for_another_zone_without_the_old_mobs() {
         assert_ne!(short, st.short, "the model follows the new zone");
     });
 }
+
+/// LDoN: a recruiter NPC (adventure template group 5001) next to the start point, and one adventure
+/// for every level in the scratch tables; world loads the templates (`@world_adventures`).
+fn ldon_tables() -> Vec<String> {
+    let mut v: Vec<String> = ["adventure_template", "adventure_template_entry", "adventure_stats", "adventure_members", "adventure_details"]
+        .iter()
+        .map(|t| format!("CREATE TABLE IF NOT EXISTS {{p}}{t} LIKE {t}"))
+        .collect();
+    v.push(
+        "INSERT INTO {p}adventure_template (id, zone, zone_version, is_hard, is_raid, min_level, max_level, type, type_data, type_count, \
+         assa_x, assa_y, assa_z, assa_h, text, duration, zone_in_time, win_points, lose_points, theme, zone_in_zone_id, zone_in_x, \
+         zone_in_y, zone_in_object_id, dest_x, dest_y, dest_z, dest_h, graveyard_zone_id, graveyard_x, graveyard_y, graveyard_z, graveyard_radius) \
+         VALUES (9501, '{short}', 0, 0, 0, 1, 70, 0, 0, 3, 0, 0, 0, 0, 'Cov: kill three rats', 3600, 300, 10, 5, 1, {zid}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+            .to_string(),
+    );
+    v.push("INSERT INTO {p}adventure_template_entry (id, template_id) VALUES (5001, 9501)".to_string());
+    v.push(
+        "INSERT INTO {p}npc_types (id, name, level, race, class, hp, gender, bodytype, adventure_template_id) VALUES \
+         (1900010, 'Recruiter_Cov', 20, 1, 1, 100, 0, 1, 5001)"
+            .to_string(),
+    );
+    v.push("INSERT INTO {p}spawngroup (id, name) VALUES (1900010, 'cov1900010')".to_string());
+    v.push("INSERT INTO {p}spawnentry (spawngroupID, npcID, chance) VALUES (1900010, 1900010, 100)".to_string());
+    v.push(
+        "INSERT INTO {p}spawn2 (id, spawngroupID, zone, version, x, y, z, heading, respawntime, variance) \
+         SELECT 1900010, 1900010, '{short}', 0, x + 3, y, z, 0, 10, 0 FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1"
+            .to_string(),
+    );
+    v.push("@world_adventures".to_string());
+    v
+}
+
+#[test]
+fn group3_ldon_adventure_request() {
+    use eq_bot::Event;
+    run_with(ldon_tables(), |st| async move {
+        let (n0, n1) = ("Ldonlead", "Ldonmate");
+        let mut lead = st.new_character("ldonlead", n0).await;
+        let mut mate = st.new_character("ldonmate", n1).await;
+        st.enter(&mut lead, n0).await;
+        st.enter(&mut mate, n1).await;
+        let mut ev_mate = mate.events();
+        let mut ev_lead = lead.events();
+        lead.group_invite(n1);
+        ev_mate
+            .wait_for(|e| matches!(e, Event::GroupInvite { .. }), Duration::from_secs(5))
+            .await
+            .expect("group invite");
+        mate.group_accept(n0);
+        ev_lead
+            .wait_for(|e| matches!(e, Event::GroupFollow), Duration::from_secs(5))
+            .await
+            .expect("group joined");
+
+        let npc = {
+            lead.wait_until(|m| m.spawns.values().any(|s| s.info.name.contains("Recruiter")), Duration::from_secs(15))
+                .await
+                .expect("the recruiter spawns");
+            npc_id(&lead, "Recruiter").unwrap()
+        };
+        // AdventureRequest_Struct {risk (1 normal, 2 hard), entity id, type (0 any)}
+        let req = |risk: u32, entity: u32| {
+            let mut b = vec![];
+            for v in [risk, entity, 0u32] {
+                b.extend(v.to_le_bytes());
+            }
+            b
+        };
+        // hostile requests first: a short body, an entity that is no NPC, a hard adventure nobody offers
+        lead.send_raw(ops::OP_AdventureRequest, vec![1, 2, 3]);
+        lead.send_raw(ops::OP_AdventureRequest, req(1, 0xFFFF));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(lead.op_count(ops::OP_AdventureDetails), 0);
+
+        // the group of two asks for a normal adventure: world offers the one template (OP_AdventureDetails)
+        let since = lead.op_count(ops::OP_AdventureDetails);
+        lead.send_raw(ops::OP_AdventureRequest, req(1, u32::from(npc)));
+        assert!(
+            lead.wait_op(ops::OP_AdventureDetails, since, Duration::from_secs(10)).await,
+            "the leader is offered an adventure"
+        );
+        // the leader says yes: world creates it and the leader's adventure data follows
+        let since = lead.op_count(ops::OP_AdventureData);
+        lead.send_raw(ops::OP_LDoNButton, vec![1]);
+        assert!(
+            lead.wait_op(ops::OP_AdventureData, since, Duration::from_secs(15)).await,
+            "the adventure is created and its data sent to the leader"
+        );
+        assert!(
+            mate.wait_op(ops::OP_AdventureData, 0, Duration::from_secs(15)).await,
+            "and to the other member"
+        );
+    });
+}

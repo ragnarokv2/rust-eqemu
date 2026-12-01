@@ -87,6 +87,31 @@ impl Server {
                 combat.skill_dmg_taken[slot] = value as i16;
             }
             MobOp::TempName(new) => self.quest_temp_name(id, new),
+            MobOp::AssignWaypoints(grid) => {
+                // NPC::AssignWaypoints(grid_id)
+                let Some(z) = self.zone.as_mut() else { return };
+                let sp = &mut z.spawns;
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.wp.grid = grid;
+                    crate::movement::assign_waypoints(
+                        n,
+                        grid,
+                        0,
+                        &sp.grids,
+                        &sp.grid_entries,
+                        sp.map.as_ref(),
+                        sp.random.as_mut(),
+                    );
+                }
+            }
+            MobOp::StopWandering => {
+                // NPC::StopWandering: off the grid, standing
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.wp.roamer = false;
+                    n.wp.grid = 0;
+                    crate::movement::stop_navigation(n);
+                }
+            }
             MobOp::SaveGuardSpot { pos, clear } => {
                 let Some(n) = self.entity.npcs.get_mut(&id) else {
                     return;
@@ -161,6 +186,22 @@ impl Server {
         if let Some(p) = packet {
             self.entity
                 .queue_clients(None, false, eq_rof2::ops::OP_MoveDoor, &p);
+        }
+    }
+
+    /// QuestManager::UpdateSpawnTimer: the respawn row, and the running timer of a point whose NPC is
+    /// down (the other zones are not told: this world server has no ServerOP_UpdateSpawn)
+    pub(crate) async fn quest_update_spawn_timer(&mut self, spawn2_id: u32, ms: u32) {
+        self.update_respawn_time(spawn2_id, ms / 1000).await;
+        if let Some(z) = self.zone.as_mut()
+            && let Some(s) = z
+                .spawns
+                .spawn2_list
+                .iter_mut()
+                .find(|s| s.spawn2_id == spawn2_id)
+            && s.npc.is_none()
+        {
+            s.timer.start(ms);
         }
     }
 
@@ -450,5 +491,44 @@ mod tests {
         assert!(!door(&s));
         // an unknown door is ignored
         s.quest_door_op(9, DoorOp::SetLockPick(1));
+    }
+
+    #[tokio::test]
+    async fn quest_say_goes_to_one_client_with_the_npc_as_sender_and_stop_leaves_the_grid() {
+        use eq_quest_lua::HostAction;
+        let (mut s, nid) = server_with_npc();
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.quest_do(HostAction::QuestSay {
+            npc: u32::from(nid),
+            client: u32::from(cid),
+            text: "hello there".into(),
+            speak_mode: 1,
+            journal_mode: 2,
+            language: 0,
+            msg_type: 10,
+        })
+        .await;
+        let (_, d) = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_SpecialMesg)
+            .cloned()
+            .expect("a special message");
+        assert_eq!(&d[..3], &[1, 2, 0]);
+        assert_eq!(u32::from_le_bytes([d[3], d[4], d[5], d[6]]), 10);
+        assert!(String::from_utf8_lossy(&d[11..]).starts_with("Guard Test"));
+        assert!(d.windows(11).any(|w| w == b"hello there"));
+        // eq.stop(): off the grid
+        {
+            let n = s.entity.npcs.get_mut(&nid).unwrap();
+            n.wp.grid = 5;
+            n.wp.roamer = true;
+        }
+        s.quest_mob_op(nid, MobOp::StopWandering);
+        let n = &s.entity.npcs[&nid];
+        assert_eq!((n.wp.grid, n.wp.roamer), (0, false));
     }
 }

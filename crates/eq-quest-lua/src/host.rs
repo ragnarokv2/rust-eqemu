@@ -96,6 +96,10 @@ pub struct MobInfo {
     pub tasks_active: Vec<u32>,
     pub task_activities_active: Vec<(u32, u32)>,
     pub tasks_completed: Vec<u32>,
+    /// a client's group: its id and the entity ids of the members in the zone, in slot order
+    /// (0 for a member that is elsewhere), so the length is the member count
+    pub group_id: u32,
+    pub group_members: Vec<u32>,
 }
 
 /// An item a script can look at (`trade.item1`, `e.item`): `ItemInst` in Lua.
@@ -305,6 +309,28 @@ pub enum HostAction {
         door_id: u32,
         op: DoorOp,
     },
+    /// `eq.update_spawn_timer(spawn2_id, milliseconds)`
+    UpdateSpawnTimer {
+        spawn2_id: u32,
+        ms: u32,
+    },
+    /// `eq.spawn_condition(zone, instance, condition, value)`
+    SpawnCondition {
+        zone: String,
+        instance: u32,
+        condition: u16,
+        value: i16,
+    },
+    /// `Mob:QuestSay(client, text[, opts])`: a journalled NPC line to one client
+    QuestSay {
+        npc: u32,
+        client: u32,
+        text: String,
+        speak_mode: i32,
+        journal_mode: i32,
+        language: i32,
+        msg_type: u32,
+    },
     /// `Mob:SetSpecialAbility` and the other state changes of one mob
     MobOp {
         id: u32,
@@ -382,6 +408,10 @@ pub enum MobOp {
     TempName(Option<String>),
     /// `NPC:SaveGuardSpot([clear | x, y, z, heading])`
     SaveGuardSpot { pos: Option<[f32; 4]>, clear: bool },
+    /// `eq.start(grid)`: `NPC::AssignWaypoints`
+    AssignWaypoints(i32),
+    /// `eq.stop()`: `NPC::StopWandering`
+    StopWandering,
     /// `Mob:SetBodyType(type[, overwrite_orig])`
     SetBodyType { bodytype: u8, overwrite_orig: bool },
     /// `Mob:ChangeSize(size[, unrestricted])`

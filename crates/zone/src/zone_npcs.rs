@@ -135,7 +135,7 @@ impl Server {
             .unwrap_or(pod::zeroed())
     }
 
-    fn here(&self) -> (String, u32) {
+    pub(crate) fn here(&self) -> (String, u32) {
         self.zone.as_ref().map_or((String::new(), 0), |z| {
             (z.short_name.clone(), z.instance_id)
         })

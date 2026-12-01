@@ -98,6 +98,20 @@ impl Server {
                 })
                 .collect(),
             tasks_completed: c.tasks.completed_tasks.iter().map(|t| t.task_id).collect(),
+            group_id: self
+                .groups
+                .get_group_by_char_id(c.character_id)
+                .map_or(0, |g| g.id),
+            group_members: self
+                .groups
+                .get_group_by_char_id(c.character_id)
+                .map(|g| {
+                    g.members
+                        .iter()
+                        .map(|m| self.entity.by_char_id(m.character_id).map_or(0, u32::from))
+                        .collect()
+                })
+                .unwrap_or_default(),
             ..Default::default()
         }
     }
@@ -217,6 +231,50 @@ impl Server {
                     return;
                 }
                 self.quest_spawn_npc(npc_type, pos).await;
+            }
+            HostAction::UpdateSpawnTimer { spawn2_id, ms } => {
+                self.quest_update_spawn_timer(spawn2_id, ms).await;
+            }
+            HostAction::SpawnCondition {
+                zone,
+                instance,
+                condition,
+                value,
+            } => {
+                let (short, inst) = self.here();
+                let Some(z) = self.zone.as_mut() else { return };
+                let fx = z.spawns.conditions.set_condition(
+                    (&short, inst),
+                    &zone,
+                    instance,
+                    condition,
+                    value,
+                    false,
+                );
+                self.apply_cond_effects(fx).await;
+            }
+            HostAction::QuestSay {
+                npc,
+                client,
+                text,
+                speak_mode,
+                journal_mode,
+                language,
+                msg_type,
+            } => {
+                // Client::QuestJournalledMessage: the NPC's name is the sender
+                let name = self.mob_clean_name(npc as u16);
+                let mut b = vec![speak_mode as u8, journal_mode as u8, language as u8];
+                b.extend(msg_type.to_le_bytes());
+                b.extend(0u32.to_le_bytes());
+                b.extend(name.as_bytes());
+                b.push(0);
+                b.extend([0u8; 12]);
+                b.extend(eq_db_repos::latin1_encode(&text));
+                b.push(0);
+                if let Some(c) = self.entity.clients.get_mut(&(client as u16)) {
+                    c.queue(eq_rof2::ops::OP_SpecialMesg, b);
+                }
             }
             HostAction::MobOp { id, op } => self.quest_mob_op(id as u16, op),
             HostAction::DoorOp { door_id, op } => self.quest_door_op(door_id, op),

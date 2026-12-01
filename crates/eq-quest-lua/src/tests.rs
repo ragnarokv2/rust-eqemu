@@ -1748,3 +1748,72 @@ end"#,
     assert_eq!(got[5].who, CzWho::Status { min: 10, max: 200 });
     assert!(matches!(got[6].what, CzWhat::Marquee { duration: 5, .. }));
 }
+
+#[test]
+fn start_stop_spawn_timers_conditions_quest_say_and_groups() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.start(20)
+  eq.stop()
+  eq.update_spawn_timer(2623, 1000)
+  eq.spawn_condition("qeynos2", 0, 3, 1)
+  e.self:QuestSay(e.other, "hello", {speak_mode = 2, message_type = 12})
+  local g = e.other:GetGroup()
+  local m = g:GetMember(1)
+  e.self:Say(g:GetID() .. "," .. g:GroupCount() .. "," .. m:GetName() .. "," .. tostring(g:IsGroupMember(e.other)) .. "," .. tostring(g:GetMember(2):GetID()))
+  e.self:Say(tostring(e.self:GetGroup()))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            group_id: 9,
+            group_members: vec![CLIENT, 4, 0],
+            ..Default::default()
+        },
+    );
+    host.add_mob(4, EntKind::Client, "Friend", [0.0; 4]);
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    // (GetGroup on an NPC is the luabind "nil value" error: the script stops there)
+    use HostAction as A;
+    assert_eq!(
+        host.actions(),
+        vec![
+            A::MobOp {
+                id: 7,
+                op: MobOp::AssignWaypoints(20)
+            },
+            A::MobOp {
+                id: 7,
+                op: MobOp::StopWandering
+            },
+            A::UpdateSpawnTimer {
+                spawn2_id: 2623,
+                ms: 1000
+            },
+            A::SpawnCondition {
+                zone: "qeynos2".into(),
+                instance: 0,
+                condition: 3,
+                value: 1
+            },
+            A::QuestSay {
+                npc: 7,
+                client: 3,
+                text: "hello".into(),
+                speak_mode: 2,
+                journal_mode: 0,
+                language: 0,
+                msg_type: 12
+            },
+        ]
+    );
+    assert!(
+        host.calls()[0].contains("9,3,mob4,true,0"),
+        "{:?}",
+        host.calls()
+    );
+}

@@ -24,6 +24,42 @@ use crate::host::{EntKind, EntRef, HostAction, ItemInfo, MobInfo, MobOp, QuestHo
 use mlua::{AnyUserData, Lua, UserData, UserDataMethods, Value, Variadic};
 use std::rc::{Rc, Weak};
 
+/// `Lua_Group`: the members the zone sent with the client
+pub(crate) struct Group {
+    host: Rc<dyn QuestHost>,
+    id: u32,
+    members: Vec<u32>,
+}
+
+impl UserData for Group {
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
+            crate::bindings::class_lookup(lua, &["Group"], key)
+        });
+        m.add_method("GetID", |_, g, ()| Ok(g.id));
+        m.add_method("GroupCount", |_, g, ()| Ok(g.members.len()));
+        // GetMember(index): the member in that slot, a null object when it is not in this zone
+        m.add_method("GetMember", |lua, g, i: usize| {
+            let id = g.members.get(i).copied().unwrap_or(0);
+            mk(
+                lua,
+                &g.host,
+                if id == 0 {
+                    null()
+                } else {
+                    kind_of(&g.host, id)
+                },
+            )
+        });
+        m.add_method("IsGroupMember", |_, g, o: Option<AnyUserData>| {
+            let id = o
+                .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r.id))
+                .unwrap_or(0);
+            Ok(id != 0 && g.members.contains(&id))
+        });
+    }
+}
+
 /// `Lua_ItemInst`
 pub(crate) struct ItemInst(pub ItemInfo);
 
@@ -355,6 +391,59 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         op(e, MobOp::SaveGuardSpot { pos, clear });
         Ok(())
     });
+    m.add_method("GetGroup", |lua, e, ()| {
+        client_only(e, "GetGroup")?;
+        let g = info(e).filter(|i| i.group_id != 0);
+        match g {
+            Some(i) => Ok(Value::UserData(lua.create_userdata(Group {
+                host: e.host.clone(),
+                id: i.group_id,
+                members: i.group_members,
+            })?)),
+            None => Ok(Value::Nil),
+        }
+    });
+    // QuestSay(client, text[, {speak_mode, journal_mode, language, message_type}])
+    m.add_method(
+        "QuestSay",
+        |_, e, (client, text, opts): (AnyUserData, String, Option<mlua::Table>)| {
+            if e.r.kind != EntKind::Npc {
+                return Ok(());
+            }
+            let Some(c) = client.borrow::<Ent>().ok().map(|c| c.r) else {
+                return Ok(());
+            };
+            if c.kind != EntKind::Client {
+                return Ok(());
+            }
+            let get = |k: &str, d: i32| {
+                opts.as_ref()
+                    .and_then(|t| t.get::<Option<i32>>(k).ok().flatten())
+                    .unwrap_or(d)
+            };
+            // the rule turns the journal off whatever the script asks (Log2 = 2)
+            let journal = if e
+                .host
+                .rule("NPC:EnableNPCQuestJournal")
+                .is_some_and(|v| v == "true" || v == "1")
+            {
+                get("journal_mode", 2)
+            } else {
+                0
+            };
+            e.host.act(HostAction::QuestSay {
+                npc: e.r.id,
+                client: c.id,
+                text,
+                // Journal::SpeakMode::Say, CommonTongue, Chat::NPCQuestSay
+                speak_mode: get("speak_mode", 1),
+                journal_mode: journal,
+                language: get("language", 0),
+                msg_type: get("message_type", 10) as u32,
+            });
+            Ok(())
+        },
+    );
     // ---- changes ----
     m.add_method("WipeHateList", |_, e, ()| {
         if e.r.kind == EntKind::Npc {
@@ -925,6 +1014,45 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
             t.set(k.as_str(), v.as_str())?;
         }
         Ok(t)
+    });
+    // eq.start(grid) / eq.stop(): the NPC the running quest belongs to walks its grid / stops
+    def!("start", |_l, inn, grid: i32| {
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner)
+            && o.kind == EntKind::Npc
+        {
+            inn.host.act(HostAction::MobOp {
+                id: o.id,
+                op: MobOp::AssignWaypoints(grid),
+            });
+        }
+        Ok(())
+    });
+    def!("stop", |_l, inn, _a: ()| {
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner)
+            && o.kind == EntKind::Npc
+        {
+            inn.host.act(HostAction::MobOp {
+                id: o.id,
+                op: MobOp::StopWandering,
+            });
+        }
+        Ok(())
+    });
+    def!("update_spawn_timer", |_l, inn, a: (u32, u32)| {
+        inn.host.act(HostAction::UpdateSpawnTimer {
+            spawn2_id: a.0,
+            ms: a.1,
+        });
+        Ok(())
+    });
+    def!("spawn_condition", |_l, inn, a: (String, u32, u16, i16)| {
+        inn.host.act(HostAction::SpawnCondition {
+            zone: a.0,
+            instance: a.1,
+            condition: a.2,
+            value: a.3,
+        });
+        Ok(())
     });
     def!("do_anim", |_l,
                      inn,

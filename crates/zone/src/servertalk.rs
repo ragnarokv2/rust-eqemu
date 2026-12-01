@@ -103,6 +103,7 @@ pub const OP_ADVENTURE_LEADERBOARD: u16 = 0x0162;
 pub const OP_BUYER_MESSAGING: u16 = 0x0122;
 pub const OP_INSTANCE_UPDATE_TIME: u16 = 0x014f;
 pub const OP_WHO_ALL: u16 = 0x0210;
+pub const OP_FRIENDS_WHO: u16 = 0x0211;
 pub const OP_GET_WORLD_TIME: u16 = 0x200C;
 pub const OP_SYNC_WORLD_TIME: u16 = 0x200E;
 pub const OP_WHO_ALL_REPLY: u16 = 0x2010;

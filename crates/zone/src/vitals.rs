@@ -370,7 +370,7 @@ impl Client {
                 base += base / 2;
             }
         }
-        let is_running = self.moving && self.animation != 0;
+        let is_running = self.runmode && self.animation != 0 && self.horse_id == 0;
         let str_now = self.vitals.stats[0];
         let weight_limit = if self.class_ == 7 {
             match level {

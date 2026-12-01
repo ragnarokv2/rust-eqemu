@@ -239,7 +239,8 @@ impl Server {
         if let Some(r) = Box::pin(self.connected_group_d(id, op, d)).await {
             return r;
         }
-        false
+        // the small opcodes and the guild bank (ops_ad.rs); false = no handler
+        Box::pin(self.handle_ops_ad(id, op, d)).await
     }
 
     /// One quarter of the connected opcodes: its own function keeps the frame of the dispatch small.

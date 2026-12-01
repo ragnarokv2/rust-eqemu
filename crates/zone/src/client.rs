@@ -117,6 +117,8 @@ pub struct Client {
     /// the expedition invitation waiting for an answer (dz.rs)
     pub pending_dz_invite: Option<crate::dz::PendingDzInvite>,
     pub guildrank: u8,
+    /// Client::runmode (OP_SetRunMode)
+    pub runmode: bool,
     pub guild_tribute_opt_in: bool,
     /// `bandolier_throttle_timer`: one bandolier change per `Character:BandolierSwapDelay`
     pub bandolier_throttle: Timer,
@@ -319,6 +321,7 @@ impl Client {
             controlling_boat_id: 0,
             pending_dz_invite: None,
             guildrank: 0,
+            runmode: false,
             guild_tribute_opt_in: false,
             bandolier_throttle: Timer::disabled(),
             poison_proc: None,

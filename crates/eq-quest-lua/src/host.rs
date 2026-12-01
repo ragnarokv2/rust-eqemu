@@ -320,6 +320,24 @@ pub enum HostAction {
         id: u32,
         args: IllusionArgs,
     },
+    /// `Mob:SpellFinished(spell_id, target)`: the spell lands at once
+    SpellFinished {
+        caster: u32,
+        target: u32,
+        spell: u32,
+    },
+    /// `Client:DeleteItemInInventory(slot, quantity, update_client)`
+    DeleteItem {
+        client: u32,
+        slot: i32,
+        quantity: i32,
+        update_client: bool,
+    },
+    /// `eq.enable_spawn2(id)` / `eq.disable_spawn2(id)`
+    Spawn2Enabled {
+        spawn2_id: u32,
+        enabled: bool,
+    },
     /// `Mob:Signal(signal)` of a client (an NPC's is `SignalNpc`)
     SignalClient {
         client: u32,
@@ -479,6 +497,10 @@ pub enum MobOp {
     AssignWaypoints(i32),
     /// `eq.stop()`: `NPC::StopWandering`
     StopWandering,
+    /// `Mob:ProcessSpecialAbilities("id,value^...")`: the abilities are replaced
+    ProcessSpecialAbilities(String),
+    /// `Mob:SetTargetable(on)`
+    SetTargetable(bool),
     /// `NPC:SetGrid(grid)`
     SetGrid(i32),
     /// `NPC:PauseWandering(seconds)` (below 1: until resumed)

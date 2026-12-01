@@ -422,6 +422,69 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    // SpellFinished(spell_id, target[, slot[, mana_used[, ...]]]): the spell lands at once
+    m.add_method(
+        "SpellFinished",
+        |_, e, (spell, target, _rest): (u32, Option<AnyUserData>, Variadic<Value>)| {
+            let Some(t) = target
+                .and_then(|t| t.borrow::<Ent>().ok().map(|t| t.r))
+                .filter(|t| t.kind != EntKind::Null)
+            else {
+                return Ok(false);
+            };
+            if e.r.kind == EntKind::Null || !e.host.is_valid_spell(spell) {
+                return Ok(false);
+            }
+            e.host.act(HostAction::SpellFinished {
+                caster: e.r.id,
+                target: t.id,
+                spell,
+            });
+            Ok(true)
+        },
+    );
+    m.add_method("ProcessSpecialAbilities", |_, e, s: String| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::ProcessSpecialAbilities(s),
+            });
+        }
+        Ok(())
+    });
+    m.add_method("SetTargetable", |_, e, on: bool| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetTargetable(on),
+            });
+        }
+        Ok(())
+    });
+    // GetPlayerClassBit(class)
+    m.add_method("GetClassBitmask", |_, e, ()| {
+        Ok(info(e).map_or(0u32, |i| {
+            if (1..=16).contains(&i.class) {
+                1u32 << (i.class - 1)
+            } else {
+                0
+            }
+        }))
+    });
+    // DeleteItemInInventory(slot[, quantity[, update_client]])
+    m.add_method(
+        "DeleteItemInInventory",
+        |_, e, (slot, quantity, update): (i32, Option<i32>, Option<bool>)| {
+            client_only(e, "DeleteItemInInventory")?;
+            e.host.act(HostAction::DeleteItem {
+                client: e.r.id,
+                slot,
+                quantity: quantity.unwrap_or(0),
+                update_client: update.unwrap_or(false),
+            });
+            Ok(())
+        },
+    );
     m.add_method("Signal", |_, e, signal: i32| {
         match e.r.kind {
             EntKind::Npc => e.host.act(HostAction::SignalNpc {
@@ -1322,6 +1385,41 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         }
         Ok(())
     });
+    // enable_spawn2(id) / disable_spawn2(id)
+    def!("enable_spawn2", |_l, inn, id: u32| {
+        inn.host.act(HostAction::Spawn2Enabled {
+            spawn2_id: id,
+            enabled: true,
+        });
+        Ok(())
+    });
+    def!("disable_spawn2", |_l, inn, id: u32| {
+        inn.host.act(HostAction::Spawn2Enabled {
+            spawn2_id: id,
+            enabled: false,
+        });
+        Ok(())
+    });
+    // update_task_activity(character_id, task_id, activity_id, count)
+    def!(
+        "update_task_activity",
+        |_l, inn, a: (u32, u32, u32, i32)| {
+            let target = inn.host.entities(EntKind::Client).into_iter().find(|r| {
+                inn.host
+                    .mob_info(r.id)
+                    .is_some_and(|i| i.character_id == a.0)
+            });
+            if let Some(c) = target {
+                inn.host.act(HostAction::TaskActivity {
+                    client: c.id,
+                    task_id: a.1,
+                    activity_id: a.2,
+                    count: a.3,
+                });
+            }
+            Ok(())
+        }
+    );
     def!("update_spawn_timer", |_l, inn, a: (u32, u32)| {
         inn.host.act(HostAction::UpdateSpawnTimer {
             spawn2_id: a.0,

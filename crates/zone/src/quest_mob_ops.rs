@@ -175,6 +175,26 @@ impl Server {
                     r.min_delay = min_delay;
                 }
             }
+            MobOp::ProcessSpecialAbilities(text) => {
+                // Mob::ProcessSpecialAbilities: the old ones go, the string is read anew
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    let (special, param) = crate::combat_data::abilities(&text);
+                    n.ai.special = special;
+                    n.ai.special_param = param;
+                    n.sync_special_abilities();
+                }
+            }
+            MobOp::SetTargetable(on) => {
+                if let Some(n) = self.entity.npcs.get_mut(&id)
+                    && n.targetable != on
+                {
+                    n.targetable = on;
+                    let mut b = u32::from(id).to_le_bytes().to_vec();
+                    b.extend(u32::from(on).to_le_bytes());
+                    self.entity
+                        .queue_clients(Some(id), false, eq_rof2::ops::OP_Untargetable, &b);
+                }
+            }
             MobOp::StopWandering => {
                 // NPC::StopWandering: off the grid, standing
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
@@ -711,5 +731,29 @@ mod tests {
         );
         // no buffs: fading all is a no-op that does not panic
         s.quest_mob_op(nid, MobOp::BuffFadeAll);
+    }
+
+    #[test]
+    fn special_abilities_are_replaced_and_targetable_goes_to_the_clients() {
+        let (mut s, nid) = server_with_npc();
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.quest_mob_op(nid, MobOp::ProcessSpecialAbilities("6,1^37,1,10,20".into()));
+        let n = &s.entity.npcs[&nid];
+        assert_eq!(
+            (n.ai.special[1], n.ai.special[21], n.ai.special[6]),
+            (0, 0, 1)
+        );
+        assert_eq!(n.ai.special_param[37][..2], [10, 20]);
+        s.quest_mob_op(nid, MobOp::SetTargetable(false));
+        assert!(!s.entity.npcs[&nid].targetable);
+        assert!(
+            s.entity.clients[&cid]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_Untargetable)
+        );
     }
 }

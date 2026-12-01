@@ -2087,3 +2087,103 @@ end"#,
     let c = host.calls();
     assert!(c[0].contains("truetruefalsefalse,0,mob3"), "{c:?}");
 }
+
+#[test]
+fn spell_finished_special_abilities_targetable_delete_item_spawn2_and_task_by_character() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.self:SpellFinished(2000, e.other)) .. tostring(e.self:SpellFinished(1, e.other)) .. tostring(e.self:SpellFinished(2000)))
+  e.self:ProcessSpecialAbilities("1,1^6,1")
+  e.self:SetTargetable(false)
+  e.other:DeleteItemInInventory(23, 1, true)
+  e.other:DeleteItemInInventory(24)
+  eq.enable_spawn2(77)
+  eq.disable_spawn2(78)
+  eq.update_task_activity(55, 9, 2, 1)
+  eq.update_task_activity(56, 9, 2, 1)
+  e.self:Say(e.other:GetClassBitmask() .. "," .. e.self:GetClassBitmask())
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 55,
+            class: 12,
+            ..Default::default()
+        },
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    use HostAction as A;
+    let a = host.actions();
+    assert_eq!(
+        a[0],
+        A::SpellFinished {
+            caster: 7,
+            target: 3,
+            spell: 2000
+        }
+    );
+    assert_eq!(
+        a[1],
+        A::MobOp {
+            id: 7,
+            op: MobOp::ProcessSpecialAbilities("1,1^6,1".into())
+        }
+    );
+    assert_eq!(
+        a[2],
+        A::MobOp {
+            id: 7,
+            op: MobOp::SetTargetable(false)
+        }
+    );
+    assert_eq!(
+        a[3],
+        A::DeleteItem {
+            client: 3,
+            slot: 23,
+            quantity: 1,
+            update_client: true
+        }
+    );
+    assert_eq!(
+        a[4],
+        A::DeleteItem {
+            client: 3,
+            slot: 24,
+            quantity: 0,
+            update_client: false
+        }
+    );
+    assert_eq!(
+        a[5],
+        A::Spawn2Enabled {
+            spawn2_id: 77,
+            enabled: true
+        }
+    );
+    assert_eq!(
+        a[6],
+        A::Spawn2Enabled {
+            spawn2_id: 78,
+            enabled: false
+        }
+    );
+    assert_eq!(
+        a[7],
+        A::TaskActivity {
+            client: 3,
+            task_id: 9,
+            activity_id: 2,
+            count: 1
+        }
+    );
+    assert_eq!(a.len(), 8, "{a:?}");
+    let c = host.calls();
+    assert!(c[0].contains("truefalsefalse"), "{c:?}");
+    assert!(c[1].contains("2048,0"), "{c:?}");
+}

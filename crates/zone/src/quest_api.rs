@@ -360,6 +360,52 @@ impl Server {
                     },
                 );
             }
+            HostAction::SpellFinished {
+                caster,
+                target,
+                spell,
+            } => {
+                if let Some(entry) = u16::try_from(spell)
+                    .ok()
+                    .and_then(|s| self.spells.get(s).cloned())
+                {
+                    self.spell_finished(caster as u16, target as u16, &entry)
+                        .await;
+                }
+            }
+            HostAction::DeleteItem {
+                client,
+                slot,
+                quantity,
+                update_client,
+            } => {
+                self.delete_item_in_inventory(
+                    client as u16,
+                    slot as i16,
+                    quantity as i16,
+                    update_client,
+                    true,
+                )
+                .await;
+            }
+            HostAction::Spawn2Enabled { spawn2_id, enabled } => {
+                if let Some(z) = self.zone.as_mut()
+                    && let Some(s) = z
+                        .spawns
+                        .spawn2_list
+                        .iter_mut()
+                        .find(|s| s.spawn2_id == spawn2_id)
+                {
+                    s.enabled = enabled;
+                }
+                self.db
+                    .raw(&format!(
+                        "UPDATE {} SET enabled = {} WHERE id = {spawn2_id}",
+                        self.db.t("spawn2"),
+                        u8::from(enabled)
+                    ))
+                    .await;
+            }
             HostAction::SignalClient { client, signal } => {
                 self.quest_event_player(Event::Signal, client as u16, &signal.to_string());
             }

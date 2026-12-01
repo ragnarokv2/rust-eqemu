@@ -1120,3 +1120,171 @@ fn group3_a_summoned_npcs_corpse_can_be_looted() {
         bot.end_loot(u32::from(npc));
     });
 }
+
+// ===================================================================================================
+// group 4: parcels, petitions, GM opcodes refused for a player
+// ===================================================================================================
+
+/// A parcel merchant (npc_types.is_parcel_merchant) next to the start point, parcels with no send delay.
+fn parcel_merchant() -> Vec<String> {
+    vec![
+        // a database before upstream's parcel migrations lacks the column the repo reads
+        "ALTER TABLE {p}character_parcels ADD COLUMN IF NOT EXISTS evolve_amount bigint(20) NOT NULL DEFAULT 0".to_string(),
+        "ALTER TABLE {p}character_parcels_containers ADD COLUMN IF NOT EXISTS evolve_amount bigint(20) NOT NULL DEFAULT 0".to_string(),
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Parcel:ParcelDeliveryDelay', '1')".to_string(),
+        "INSERT INTO {p}npc_types (id, name, level, race, class, hp, gender, bodytype, merchant_id, is_parcel_merchant) VALUES \
+         (1900011, 'Parcel_Cov', 20, 1, 41, 100, 0, 1, 1900011, 1)"
+            .to_string(),
+        "INSERT INTO {p}spawngroup (id, name) VALUES (1900011, 'covparcel')".to_string(),
+        "INSERT INTO {p}spawnentry (spawngroupID, npcID, chance) VALUES (1900011, 1900011, 100)".to_string(),
+        "INSERT INTO {p}spawn2 (id, spawngroupID, zone, version, x, y, z, heading, respawntime, variance) \
+         SELECT 1900011, 1900011, '{short}', 0, x + 3, y, z, 0, 10, 0 FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1"
+            .to_string(),
+    ]
+}
+
+fn db_u32(rows: Vec<u32>) -> Option<u32> {
+    rows.into_iter().next()
+}
+
+/// A parcel send (RoF2 Parcel_Struct) from a main inventory slot.
+fn parcel_send(npc: u32, slot: u32, quantity: u32, to: &str, note: &str) -> Vec<u8> {
+    use eq_rof2::pod as epod;
+    let mut p: eq_rof2::structs::rof2::Parcel_Struct = epod::zeroed();
+    p.npc_id = npc;
+    p.inventory_slot = eq_rof2::slots::server_to_rof2_typeless_slot(
+        slot,
+        eq_rof2::consts::eq::invtype::typePossessions,
+    );
+    p.quantity = quantity;
+    let mut t = p.send_to;
+    for (i, c) in to.bytes().enumerate() {
+        t[i] = c as i8;
+    }
+    p.send_to = t;
+    let mut n = p.note;
+    for (i, c) in note.bytes().enumerate() {
+        n[i] = c as i8;
+    }
+    p.note = n;
+    epod::bytes(&p).to_vec()
+}
+
+#[test]
+fn group4_parcels_send_and_retrieve() {
+    run_with(parcel_merchant(), |st| async move {
+        let (from, to) = ("Parcelsend", "Parcelrecv");
+        let mut a = st.new_character("parcelsend", from).await;
+        let mut b = st.new_character("parcelrecv", to).await;
+        give(&st, from, 23, 1425, 5).await; // Tundrabear Sandwich x5
+        st.enter(&mut a, from).await;
+        st.enter(&mut b, to).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        let cid = |n: &str| format!("(SELECT id FROM {p}character_data WHERE name = '{n}')");
+        let merchant = u32::from(npc_id(&a, "Parcel_Cov").expect("the parcel merchant spawned"));
+
+        // A opens the merchant; a parcel to a name nobody has is refused, the stack stays
+        a.open_shop(merchant);
+        assert!(
+            a.wait_op(ops::OP_ShopRequest, 0, Duration::from_secs(5)).await,
+            "the parcel merchant opens"
+        );
+        let since = a.op_count(ops::OP_ShopSendParcel) + a.op_count(ops::OP_FinishTrade);
+        a.send_raw(ops::OP_ShopSendParcel, parcel_send(merchant, 23, 2, "Nobodyherenow", "x"));
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(
+            a.op_count(ops::OP_ShopSendParcel) + a.op_count(ops::OP_FinishTrade) > since,
+            "the window is answered"
+        );
+        let n: Option<u32> = c
+            .query_first(format!("SELECT COUNT(*) FROM {p}character_parcels"))
+            .await
+            .unwrap();
+        assert_eq!(n, Some(0), "nothing was mailed to nobody");
+
+        // two of the five rations go to B with a note
+        let icon = b.op_count(ops::OP_ShopParcelIcon);
+        a.send_raw(ops::OP_ShopSendParcel, parcel_send(merchant, 23, 2, to, "have a bite"));
+        let mut rows: Vec<(u32, u32, String, String)> = vec![];
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            rows = c
+                .query(format!(
+                    "SELECT item_id, quantity, from_name, note FROM {p}character_parcels WHERE char_id = {}",
+                    cid(to)
+                ))
+                .await
+                .unwrap();
+            if !rows.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(
+            rows,
+            vec![(1425, 2, from.to_string(), "have a bite".to_string())],
+            "the parcel is in B's mailbox"
+        );
+        // the sender kept three, B is told by world's delivery (the icon lights)
+        assert!(
+            b.wait_op(ops::OP_ShopParcelIcon, icon, Duration::from_secs(8)).await,
+            "B is told of the new parcel"
+        );
+        let left = db_u32(
+            c.query(format!(
+                "SELECT charges FROM {p}inventory WHERE slot_id = 23 AND character_id = {}",
+                cid(from)
+            ))
+            .await
+            .unwrap(),
+        );
+        assert_eq!(left, Some(3), "A kept three rations");
+
+        // B opens the merchant, the parcel is listed, B retrieves it
+        let items = b.op_count(ops::OP_ItemPacket);
+        b.open_shop(merchant);
+        assert!(
+            b.wait_op(ops::OP_ItemPacket, items, Duration::from_secs(5)).await,
+            "the parcel window lists the parcel"
+        );
+        let slot: u32 = db_u32(
+            c.query(format!(
+                "SELECT slot_id FROM {p}character_parcels WHERE char_id = {}",
+                cid(to)
+            ))
+            .await
+            .unwrap(),
+        )
+        .expect("a parcel slot");
+        let me = u32::from(b.with_model(|m| m.me.id));
+        let mut get = Vec::new();
+        for v in [merchant, me, slot, 1425] {
+            get.extend(v.to_le_bytes());
+        }
+        b.send_raw(ops::OP_ShopRetrieveParcel, get);
+        let mut gone = false;
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let n: Option<u32> = c
+                .query_first(format!("SELECT COUNT(*) FROM {p}character_parcels"))
+                .await
+                .unwrap();
+            if n == Some(0) {
+                gone = true;
+                break;
+            }
+        }
+        assert!(gone, "the retrieved parcel's row is deleted");
+        b.camp(Duration::from_millis(300)).await.expect("camp");
+        a.camp(Duration::from_millis(300)).await.expect("camp");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let got: Vec<(u32, u32)> = c
+            .query(format!(
+                "SELECT item_id, charges FROM {p}inventory WHERE item_id = 1425 AND character_id = {}",
+                cid(to)
+            ))
+            .await
+            .unwrap();
+        assert_eq!(got, vec![(1425, 2)], "B holds the two rations: {got:?}");
+    });
+}

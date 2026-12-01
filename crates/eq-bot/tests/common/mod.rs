@@ -113,6 +113,13 @@ const EMPTY: &[&str] = &[
     "login_world_servers",
     "login_server_admins",
     "login_api_tokens",
+    "character_parcels",
+    "character_parcels_containers",
+    "petitions",
+    "guild_bank",
+    "buyer",
+    "buyer_buy_lines",
+    "buyer_trade_items",
 ];
 
 pub struct Child_(Child);

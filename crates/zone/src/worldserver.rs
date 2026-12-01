@@ -415,6 +415,7 @@ impl Server {
             crate::lfg::OP_LFG_MATCHES => self.world_lfg_matches(d),
             crate::lfg::OP_LFP_MATCHES => self.world_lfp_matches(d),
             crate::lfg::OP_QUERY_SERV_GENERIC => self.world_query_serv_generic(d),
+            OP_BUYER_MESSAGING => self.defer(Deferred::Barter(d.to_vec())),
             _ => self.world_handle_client_message(op, d),
         }
     }
@@ -537,6 +538,7 @@ pub enum Deferred {
     SharedTask(u16, Vec<u8>),
     CzWw(u16, Vec<u8>),
     WorldOp(u16, Vec<u8>),
+    Barter(Vec<u8>),
     /// ServerOP_ParcelDelivery / ServerOP_ParcelPrune
     Parcel(u16, Vec<u8>),
     Adventure(u16, Vec<u8>),
@@ -584,6 +586,7 @@ impl Server {
                 Deferred::SharedTask(op, d) => self.world_shared_task_message(op, &d).await,
                 Deferred::CzWw(op, d) => self.world_cz_ww(op, &d).await,
                 Deferred::WorldOp(op, d) => self.world_op_deferred(op, &d).await,
+                Deferred::Barter(d) => self.world_buyer_messaging(&d).await,
                 Deferred::Parcel(OP_PARCEL_DELIVERY, d) => self.world_parcel_delivery(&d).await,
                 Deferred::Parcel(OP_BAZAAR_PURCHASE, d) => self.world_bazaar_purchase(&d).await,
                 Deferred::Parcel(_, _) => self.world_parcel_prune().await,

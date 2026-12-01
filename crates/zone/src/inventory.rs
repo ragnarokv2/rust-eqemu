@@ -1240,6 +1240,14 @@ impl Server {
                 || satchel(src_inst.as_ref())
                 || satchel(dst_inst.as_ref())
         };
+        // a buyer who moves an item that is a compensation item of a buy line ends buyer mode (barter.rs)
+        let buyer_move = cl.buyer.active
+            && srcitemid > 0
+            && cl
+                .buyer
+                .lines
+                .iter()
+                .any(|l| l.trade_items.iter().any(|t| t.item_id == srcitemid));
         if trader_move {
             self.trader_end_trader(id).await;
             if let Some(cl) = self.cl(id) {
@@ -1248,6 +1256,15 @@ impl Server {
                     "You cannot move your Trader Satchels, or items inside them, while Trading.",
                 );
             }
+        }
+        if buyer_move {
+            if let Some(cl) = self.cl(id) {
+                cl.message(
+                    chat_color::RED,
+                    "You moved an item that is part of an active buy line.",
+                );
+            }
+            self.toggle_buyer_mode(id, false).await;
         }
         // Step 2: a source item is required (world container slots aside)
         if src_inst.is_none() && !(invslot::WORLD_BEGIN..=invslot::WORLD_END).contains(&src) {

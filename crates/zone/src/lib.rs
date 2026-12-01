@@ -17,6 +17,7 @@ pub mod aggro;
 pub mod ai;
 pub mod bard;
 pub mod blocked_buffs;
+pub mod barter;
 pub mod bonuses;
 pub mod buffs;
 pub mod chat;
@@ -305,6 +306,9 @@ pub struct Server {
     pub adv_data: Option<Vec<u8>>,
     pub adv_flavor: std::collections::HashMap<u32, String>,
     pub did_adventure_actions: bool,
+    /// the seller's items while a barter sale in another zone is decided (barter.rs)
+    pub barter_escrow: std::collections::HashMap<u32, barter::Escrow>,
+    pub barter_txn: u32,
     pub groups: groups::GroupManager,
     pub raids: raids::RaidManager,
     /// the dynamic zones this zone knows (dz.rs)
@@ -389,6 +393,8 @@ impl Server {
             adv_data: None,
             adv_flavor: Default::default(),
             did_adventure_actions: false,
+            barter_escrow: Default::default(),
+            barter_txn: 0,
             groups: groups::GroupManager::default(),
             raids: raids::RaidManager::default(),
             dzs: Default::default(),
@@ -607,6 +613,7 @@ impl Server {
             Box::pin(self.process_spell_ticks()).await;
             self.door_object_process();
             Box::pin(self.process_corpses()).await;
+            self.barter_expire_escrow().await;
             self.phase("phase: spell ticks, doors, corpses", t);
             let t = self.loop_stats.is_some().then(Instant::now);
             Box::pin(self.quest_process()).await;

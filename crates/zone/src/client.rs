@@ -226,6 +226,8 @@ pub struct Client {
     pub trade: crate::trade::TradeState,
     /// Client::TrackingID and TrackingTimer (player_skills.rs)
     pub tracking: crate::player_skills::TrackingState,
+    /// barter mode (barter.rs)
+    pub buyer: crate::barter::BuyerState,
     /// DraggedCorpses: (corpse name, corpse entity id)
     pub dragged_corpses: Vec<(String, u16)>,
     /// RespawnFromHoverTimer (None = disabled)
@@ -399,6 +401,7 @@ impl Client {
             merchant_session_entity_id: 0,
             trade: Default::default(),
             tracking: Default::default(),
+            buyer: Default::default(),
             dragged_corpses: Vec::new(),
             hover_timer: None,
             pending_rezz_exp: -1,
@@ -564,7 +567,7 @@ impl Client {
         s.gm = self.get_gm() as u8;
         s.guildID = self.guild_id;
         s.trader = self.bazaar.trader as u8;
-        s.buyer = 0;
+        s.buyer = self.buyer.active as u8;
         s.show_name = 1;
         strcpy(&mut s.title, &pod::cstr(&self.pp.title));
         strcpy(&mut s.suffix, &pod::cstr(&self.pp.suffix));

@@ -514,6 +514,7 @@ impl Server {
             OP_ShopRequest => Box::pin(self.handle_shop_request(id, d)).await,
             OP_ShopEnd => self.handle_shop_end(id, d).await,
             OP_Trader => Box::pin(self.handle_trader(id, d)).await,
+            OP_Barter => self.handle_barter(id, d).await,
             OP_TraderShop => Box::pin(self.handle_trader_shop(id, d)).await,
             OP_TraderBuy => Box::pin(self.handle_trader_buy(id, d)).await,
             OP_BazaarSearch => Box::pin(self.handle_bazaar_search(id, d)).await,

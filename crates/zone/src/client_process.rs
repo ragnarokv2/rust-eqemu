@@ -589,6 +589,7 @@ impl Server {
         if self.cl(id).is_some_and(|c| c.bazaar.trader) {
             self.trader_end_trader(id).await;
         }
+        self.buyer_mode_off_if_active(id).await;
         // a logout already saved (and waited for the writer): saving again only queues work
         if !self.cl(id).is_some_and(|c| c.logout_saved) {
             self.client_save(id, 2).await;

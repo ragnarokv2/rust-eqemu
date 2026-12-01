@@ -167,7 +167,12 @@ impl Server {
                 &mut self.items.serials,
             );
             let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as u16);
-            let o = Object::dropped(&inst, [at[0], at[1], at[2]], 0.0, DROP_DECAY_MS, zone_id);
+            let o = Object::for_item(
+                inst,
+                [at[0], at[1], at[2], 0.0],
+                DROP_DECAY_MS,
+                u32::from(zone_id),
+            );
             self.add_object(o, true);
         }
         // the hand shows nothing now

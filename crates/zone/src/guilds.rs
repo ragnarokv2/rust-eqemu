@@ -1246,12 +1246,25 @@ impl GuildManager {
         banker: bool,
         alt: bool,
     ) {
+        Self::send_rank_update_flag(world, guild_id, char_name, rank, banker, alt, true);
+    }
+
+    /// ZoneGuildManager::MemberRankUpdate with its `no_update` argument.
+    pub fn send_rank_update_flag(
+        world: &crate::servertalk::Link,
+        guild_id: u32,
+        char_name: &[u8],
+        rank: u8,
+        banker: bool,
+        alt: bool,
+        no_update: bool,
+    ) {
         let mut s: ServerGuildRankUpdate_Struct = zeroed();
         s.guild_id = guild_id;
         s.rank = rank as u32;
         s.banker = if banker { 1 } else { 0 };
         s.alt = if alt { 1 } else { 0 };
-        s.no_update = 1;
+        s.no_update = no_update as u8;
         strcpy(&mut s.member_name, char_name);
         world.send(crate::servertalk::OP_GUILD_RANK_UPDATE, pod::bytes(&s));
     }
@@ -1343,16 +1356,36 @@ impl crate::Server {
                 }
                 self.guilds.guilds.remove(&gid);
             }
+            // ServerOP_GuildRankUpdate: EntityList::SendGuildMemberRankAltBanker
             OP_GUILD_RANK_UPDATE => {
                 let Some(s) = pod::read::<ServerGuildRankUpdate_Struct>(d) else {
                     return;
                 };
                 let name = pod::cstr(&s.member_name);
-                if let Some(id) = self.entity.by_name(&name) {
-                    if let Some(c) = self.cl(id) {
-                        c.guildrank = s.rank as u8;
+                let mut p = vec![0u8; 80];
+                p[0..4].copy_from_slice(&s.guild_id.to_le_bytes());
+                p[4..8].copy_from_slice(&s.rank.to_le_bytes());
+                let n = name.len().min(63);
+                p[8..8 + n].copy_from_slice(&name[..n]);
+                let ab = (if s.alt != 0 { 2u32 } else { 0 }) | u32::from(s.banker != 0);
+                p[72..76].copy_from_slice(&ab.to_le_bytes());
+                let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+                for id in ids {
+                    let Some(c) = self.cl(id) else { continue };
+                    if c.guild_id == s.guild_id {
+                        c.queue(OP_GuildMemberRankAltBanker, p.clone());
                     }
-                    self.send_appearance(id, APPEARANCE_GUILD_RANK, s.rank, false);
+                    if c.name == name {
+                        c.guildrank = s.rank as u8;
+                        let gid = c.guild_id;
+                        self.send_appearance(id, APPEARANCE_GUILD_RANK, s.rank, false);
+                        let show = self.guilds.check_permission(
+                            gid,
+                            s.rank as u8,
+                            GUILD_ACTION_DISPLAY_GUILD_NAME,
+                        );
+                        self.send_appearance(id, APPEARANCE_GUILD_SHOW, u32::from(show), true);
+                    }
                 }
             }
             OP_GUILD_MEMBER_UPDATE => {

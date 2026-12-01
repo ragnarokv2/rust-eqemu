@@ -348,6 +348,111 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         );
     }
 
+    // 5b. Banker flags: a member cannot make himself a banker, the leader can
+    let manage = |who: &[u8], member: &[u8], enabled: u32| {
+        let mut b = vec![0u8; 136];
+        b[4..4 + who.len()].copy_from_slice(who);
+        b[68..68 + member.len()].copy_from_slice(member);
+        b[132..136].copy_from_slice(&enabled.to_le_bytes());
+        b
+    };
+    let banker_of = |cid: u32| {
+        let db = db.clone();
+        async move {
+            let mut conn = db.conn().await.unwrap();
+            conn.query_first::<(u32, u32), _>(format!(
+                "SELECT `banker`, `alt` FROM {} WHERE char_id = {cid}",
+                db.t("guild_members")
+            ))
+            .await
+            .unwrap()
+        }
+    };
+    client_b.send(
+        ops::OP_GuildManageBanker,
+        &manage(names[1].as_bytes(), names[1].as_bytes(), 1),
+    );
+    client_b.pump(100).await;
+    assert_eq!(
+        banker_of(cids[1]).await,
+        Some((0, 0)),
+        "a member is no banker"
+    );
+    // a short packet is dropped without a word
+    client_b.send(ops::OP_GuildManageBanker, &[1, 2, 3]);
+    client_a.send(
+        ops::OP_GuildManageBanker,
+        &manage(names[0].as_bytes(), names[1].as_bytes(), 3),
+    );
+    client_a.pump(100).await;
+    assert_eq!(banker_of(cids[1]).await, Some((1, 1)), "banker and alt set");
+    world
+        .expect_any(crate::servertalk::OP_GUILD_RANK_UPDATE)
+        .await;
+    // a member may clear his own alt flag but not the banker flag
+    client_b.send(
+        ops::OP_GuildManageBanker,
+        &manage(names[1].as_bytes(), names[1].as_bytes(), 1),
+    );
+    client_b.pump(100).await;
+    assert_eq!(banker_of(cids[1]).await, Some((1, 0)));
+    client_b.send(
+        ops::OP_GuildManageBanker,
+        &manage(names[1].as_bytes(), names[1].as_bytes(), 0),
+    );
+    client_b.pump(100).await;
+    assert_eq!(
+        banker_of(cids[1]).await,
+        Some((1, 0)),
+        "only the leader unsets a banker"
+    );
+
+    // 5c. Leadership: a member cannot take it, the leader hands it over and back
+    let transfer = |new_leader: &[u8]| {
+        let mut b = vec![0u8; 128];
+        b[64..64 + new_leader.len()].copy_from_slice(new_leader);
+        b
+    };
+    let leader_of = |gid: u32| {
+        let db = db.clone();
+        async move {
+            let mut conn = db.conn().await.unwrap();
+            conn.query_first::<u32, _>(format!(
+                "SELECT leader FROM {} WHERE id = {gid}",
+                db.t("guilds")
+            ))
+            .await
+            .unwrap()
+        }
+    };
+    client_b.send(ops::OP_GuildLeader, &transfer(names[1].as_bytes()));
+    client_b.pump(100).await;
+    assert_eq!(
+        leader_of(gid).await,
+        Some(cids[0]),
+        "a member takes nothing"
+    );
+    client_a.send(ops::OP_GuildLeader, &transfer(names[1].as_bytes()));
+    client_a.pump(100).await;
+    assert_eq!(leader_of(gid).await, Some(cids[1]));
+    assert_eq!(banker_of(cids[1]).await.map(|b| b.0), Some(1));
+    {
+        let mut conn = db.conn().await.unwrap();
+        let ranks: Vec<(u32, u32)> = conn
+            .query(format!(
+                "SELECT char_id, `rank` FROM {} WHERE guild_id = {gid} ORDER BY char_id",
+                db.t("guild_members")
+            ))
+            .await
+            .unwrap();
+        let rank_of = |c: u32| ranks.iter().find(|r| r.0 == c).map(|r| r.1);
+        assert_eq!(rank_of(cids[0]), Some(crate::guilds::GUILD_OFFICER as u32));
+        assert_eq!(rank_of(cids[1]), Some(crate::guilds::GUILD_LEADER as u32));
+    }
+    client_b.send(ops::OP_GuildLeader, &transfer(names[0].as_bytes()));
+    client_b.pump(100).await;
+    assert_eq!(leader_of(gid).await, Some(cids[0]), "handed back");
+
     // 6. Remove: Client A removes Client B from guild
     let mut gr: crate::guilds::GuildCommand_Struct = pod::zeroed();
     strcpy(&mut gr.othername, names[1].as_bytes());
@@ -365,8 +470,14 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         .await;
 
     // Client B receives removal message
-    let (_, remove_msg) = client_b.wait_for(ops::OP_SpecialMesg).await;
-    let remove_text = String::from_utf8_lossy(&remove_msg);
+    // (B's earlier banker and leader messages come first)
+    let remove_text = loop {
+        let (_, m) = client_b.wait_for(ops::OP_SpecialMesg).await;
+        let t = String::from_utf8_lossy(&m).to_string();
+        if t.contains("removed from the guild") {
+            break t;
+        }
+    };
     assert!(
         remove_text.contains("removed from the guild"),
         "Client B heard removal: {remove_text}"

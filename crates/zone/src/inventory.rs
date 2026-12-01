@@ -1116,7 +1116,7 @@ impl Server {
 
     /// EntityList::GetClosestBanker: the nearest Class::Banker NPC and its squared X/Y distance
     /// (a uint32 in the C++).
-    fn closest_banker(&self, id: u16) -> Option<(String, f32)> {
+    pub(crate) fn closest_banker(&self, id: u16) -> Option<(String, f32)> {
         let p = self.entity.clients.get(&id)?.position;
         let mut best: Option<(String, u32)> = None;
         for n in self.entity.npcs.values().filter(|n| n.class_ == 40) {

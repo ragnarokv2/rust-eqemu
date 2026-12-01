@@ -40,6 +40,10 @@ impl Server {
             }
             // PickZone_Struct {int64 session_id; int32 selection_id}: upstream only checks the size
             OP_PickZone => {}
+            OP_GuildLeader => self.handle_guild_leader(id, d).await,
+            OP_GuildStatus => self.handle_guild_status(id, d),
+            OP_GuildManageBanker => self.handle_guild_manage_banker(id, d).await,
+            OP_BankerChange => self.handle_banker_change(id, d),
             OP_BookButton => self.handle_book_button(id, d).await,
             OP_FriendsWho => self.handle_friends_who(id, d),
             _ => return false,

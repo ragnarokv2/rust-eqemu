@@ -2291,3 +2291,13 @@ Upstream: `client_packet.cpp` `Handle_OP_Petition*`, `zone/petitions.cpp`, `Enti
   guild); an alt flag is changed by its owner or with the permission (by character, not a name prefix); the banker coin conversion
   keeps the whole value (an unfittable platinum count leaves the purse alone). Not done: a unique index on the bank slots (the
   upstream schema has none), so two zones racing for one free slot are separated by the guarded insert, not by the database.
+- Guild bank, second round (deviations): the saved cursor is written whole by the bank's transaction (a withdrawal leaves the withdrawn
+  item alone in it, a deposit leaves the rest of the cursor queue) and memory and the client change without a second save; a
+  permission change must match the policy the zone saw; at load the table's slot numbers are rewritten to the compacted numbers the
+  window shows (a row only moves down), so a new row is never offered a slot the table already uses; a guild rank update from world
+  applies only to a character that is in that guild now.
+  Known limitations (beyond one zone process): the other hall zones' open bank windows are not refreshed when one zone changes the
+  bank (a stale zone finds out when it next writes: the write is refused and its copy and window are replaced); there is no unique
+  index on (guild, area, slot) in the upstream schema, so a race for one slot is settled by the guarded insert and the transaction
+  lock, not by the database; the guild bank is only reachable in the guild hall zone. A crash between the commit and the client's
+  update is safe: the item is in the saved cursor and arrives with the next login.

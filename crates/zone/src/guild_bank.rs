@@ -19,8 +19,8 @@ use eq_rof2::ops::*;
 use crate::Server;
 use crate::guilds::*;
 use crate::inventory::{chat_color, check_lore_conflict, packet_type};
-use crate::inventory_db::inventory_row;
-use crate::inventory_profile::invslot;
+use crate::inventory_db::cursor_rows;
+use crate::inventory_profile::{invbag, invslot};
 use crate::item_data::ItemDataExt;
 use crate::item_instance::ItemInstance;
 use crate::log;
@@ -180,6 +180,32 @@ impl Server {
         }
         .await;
         let rows = crate::db::ok(r, "GuildBankRepository::GetWhere");
+        // The window shows the rows of an area compacted in order; the table keeps their old slot numbers, and a
+        // new row would then be offered a slot the table already uses. Write the compacted numbers back (a row
+        // only ever moves down, so no row lands on another's slot).
+        let t = self.db.t("guild_bank");
+        let mut fixes = vec![];
+        let (mut nd, mut nm) = (0u32, 0u32);
+        for r in &rows {
+            let (n, cap) = if r.area == AREA_MAIN {
+                (&mut nm, MAIN_SIZE)
+            } else {
+                (&mut nd, DEPOSIT_SIZE)
+            };
+            if (*n as usize) < cap && *n < r.slot {
+                fixes.push(Step::Sql(
+                    format!(
+                        "UPDATE {t} SET `slot` = {n} WHERE `id` = {} AND `guild_id` = {gid}",
+                        r.id
+                    ),
+                    0,
+                ));
+            }
+            *n += 1;
+        }
+        if !fixes.is_empty() {
+            let _ = self.bank_txn(gid, fixes).await;
+        }
         let mut ids: Vec<u32> = rows.iter().map(|r| r.item_id).collect();
         for r in &rows {
             ids.extend([
@@ -481,6 +507,7 @@ impl Server {
         use mysql_async::prelude::Queryable;
         let db = self.db.clone();
         let bank = db.t("guild_bank");
+        let inv = db.t("inventory");
         let r = async {
             let mut c = db.conn().await?;
             let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
@@ -498,8 +525,17 @@ impl Server {
                             return Ok::<Option<u64>, mysql_async::Error>(None);
                         }
                     }
-                    Step::Inventory(e) => {
-                        db.repo::<Inventory>().replace_one(&mut tx, e).await?;
+                    Step::Cursor(cid, rows) => {
+                        tx.query_drop(format!(
+                            "DELETE FROM {inv} WHERE `character_id` = {cid} AND (`slot_id` = {} OR `slot_id` BETWEEN {} AND {})",
+                            invslot::slotCursor,
+                            invbag::CURSOR_BAG_BEGIN,
+                            invbag::CURSOR_BAG_END
+                        ))
+                        .await?;
+                        for e in rows {
+                            db.repo::<Inventory>().replace_one(&mut tx, e).await?;
+                        }
                     }
                 }
             }
@@ -649,20 +685,20 @@ impl Server {
             ..GuildBank::default()
         };
         let cid = self.cl(id).map_or(0, |c| c.character_id);
-        let item_id = it.ID;
         // what the character's queued saves hold must be in the tables before the cursor row is deleted
         self.writer.flush_at(cid, "guild_bank").await;
+        // the cursor as it is once the front item has gone: persisted whole, in the bank's transaction
+        let rest = {
+            let mut q = self
+                .cl(id)
+                .map(|c| c.items.inv.cursor.clone())
+                .unwrap_or_default();
+            q.pop_front();
+            q
+        };
         let steps = vec![
             Step::Sql(insert_sql(&self.db.t("guild_bank"), &row), 1),
-            Step::Sql(
-                format!(
-                    "DELETE FROM {} WHERE `character_id` = {cid} AND `slot_id` = {} AND `item_id` = {}",
-                    self.db.t("inventory"),
-                    invslot::slotCursor,
-                    item_id
-                ),
-                0,
-            ),
+            Step::Cursor(cid, cursor_rows(cid, &rest)),
         ];
         let t = self.bank_txn(gid, steps).await;
         let Txn::Done(new_id) = t else {
@@ -676,7 +712,8 @@ impl Server {
             b.deposit[slot] = row;
         }
         self.bank_deposit_ack(id, false, ACT_DEPOSIT);
-        self.delete_item_in_inventory(id, invslot::slotCursor, 0, false, true)
+        // memory only: the transaction has saved the cursor
+        self.delete_item_in_inventory(id, invslot::slotCursor, 0, false, false)
             .await;
         self.bank_item_update(gid, AREA_DEPOSIT, slot, true, id);
     }
@@ -700,13 +737,16 @@ impl Server {
         else {
             return;
         };
-        // only the permission columns change, on the row (and item) this zone saw
+        // only the permission columns change, on the row (and item) this zone saw, with the policy it saw
         let sql = format!(
-            "UPDATE {} SET `permissions` = {perms}, `who_for` = '{}' WHERE `id` = {} AND `guild_id` = {gid} AND `item_id` = {}",
+            "UPDATE {} SET `permissions` = {perms}, `who_for` = '{}' WHERE `id` = {} AND `guild_id` = {gid} AND `item_id` = {} \
+             AND `permissions` = {} AND `who_for` = '{}'",
             self.db.t("guild_bank"),
             eq_db_repos::escape(&who),
             row.id,
-            row.item_id
+            row.item_id,
+            row.permissions,
+            eq_db_repos::escape(&row.who_for)
         );
         let t = self.bank_txn(gid, vec![Step::Sql(sql, 1)]).await;
         if !matches!(t, Txn::Done(_)) {
@@ -785,9 +825,11 @@ impl Server {
             }
             return;
         }
-        let Some(inst) = self.bank_instance(&row, take) else {
+        let Some(mut inst) = self.bank_instance(&row, take) else {
             return;
         };
+        // as push_item_on_cursor would have it
+        inst.set_evolve_equipped(false);
         let lore = self
             .entity
             .clients
@@ -814,7 +856,11 @@ impl Server {
         self.writer.flush_at(cid, "guild_bank").await;
         let steps = vec![
             Step::Sql(bank_step, 1),
-            Step::Inventory(inventory_row(cid, &inst, invslot::slotCursor)),
+            // empty hands were checked: the cursor will hold this item alone
+            Step::Cursor(
+                cid,
+                cursor_rows(cid, &std::collections::VecDeque::from([inst.clone()])),
+            ),
         ];
         let t = self.bank_txn(gid, steps).await;
         if !matches!(t, Txn::Done(_)) {
@@ -831,7 +877,11 @@ impl Server {
         if !gone {
             self.bank_item_update(gid, row.area, row.slot as usize, true, id);
         }
-        self.push_item_on_cursor(id, inst, true).await;
+        // memory and the client only: the transaction has saved the cursor
+        if let Some(c) = self.cl(id) {
+            c.items.inv.push_cursor(inst.clone());
+        }
+        self.send_item_packet(id, invslot::slotCursor, &inst, packet_type::LIMBO);
     }
 
     /// GuildBankManager::SplitStack: a stack of the main area into a free slot; both halves stay positive.
@@ -958,8 +1008,9 @@ enum Txn {
 enum Step {
     /// a statement and the fewest rows it must change
     Sql(String, i64),
-    /// the character's inventory row (the cursor) written with the bank change
-    Inventory(Inventory),
+    /// the character's whole cursor as it is after the change: the cursor rows are replaced by these, in the same
+    /// transaction (no second save follows)
+    Cursor(u32, Vec<Inventory>),
 }
 
 /// The row exactly as this zone has it: a zone whose copy is stale matches nothing.
@@ -1647,5 +1698,108 @@ mod tests {
         );
         let twin = vec![restricted.clone(), restricted];
         assert!(merge_plan(&twin, 0, 100).is_some());
+    }
+
+    /// A permission change is made against the policy the zone saw: a stale zone cannot overwrite what another
+    /// zone set since.
+    #[tokio::test]
+    async fn a_stale_permission_change_is_refused() {
+        crate::itest::with_scratch_at(
+            crate::itest::Scratch("zz_"),
+            &[("guild_bank", ""), ("inventory", "")],
+            |db| async move {
+                put_row(&db, AREA_MAIN, 0, ORE, 20, PERM_PUBLIC).await;
+                let (mut a, ia) = zone_on(&db, 7);
+                let (mut b, ib) = zone_on(&db, 7);
+                a.bank_load(GID).await;
+                b.bank_load(GID).await;
+                let set = |perm: u8| {
+                    let mut p = pkt(ACT_PERMISSIONS, 0, 1, 0);
+                    p[16..20].copy_from_slice(&u32::from(perm).to_le_bytes());
+                    p
+                };
+                a.handle_guild_bank(ia, &set(PERM_BANKER_ONLY)).await;
+                // zone B still thinks 'public': its change to 'public if usable' finds another policy
+                b.handle_guild_bank(ib, &set(PERM_PUBLIC_IF_USABLE)).await;
+                assert_eq!(qty(&db, "permissions = 0").await, 20, "A's setting stands");
+            },
+        )
+        .await;
+    }
+
+    /// The window compacts a bank area; the table's slot numbers follow at load, so the next deposit does not
+    /// try a slot the table already uses.
+    #[tokio::test]
+    async fn the_table_slots_follow_the_compacted_window() {
+        crate::itest::with_scratch_at(
+            crate::itest::Scratch("zz_"),
+            &[("guild_bank", ""), ("inventory", "")],
+            |db| async move {
+                // the only deposit row sits at slot 1 (slot 0 was emptied earlier)
+                put_row(&db, AREA_DEPOSIT, 1, SWORD, 1, PERM_BANKER_ONLY).await;
+                let (mut a, ia) = zone_on(&db, 7);
+                a.bank_load(GID).await;
+                assert_eq!(count(&db, "guild_bank", "area = 0 AND slot = 0").await, 1);
+                give_cursor(&mut a, ia, SWORD, 1);
+                a.handle_guild_bank(ia, &pkt(ACT_DEPOSIT, 0, 0, 0)).await;
+                assert!(!holds(&mut a, ia), "the deposit found a free slot");
+                assert_eq!(count(&db, "guild_bank", "area = 0 AND slot = 1").await, 1);
+                assert_eq!(count(&db, "guild_bank", "area = 0").await, 2);
+            },
+        )
+        .await;
+    }
+
+    /// A withdrawal leaves exactly the withdrawn item in the saved cursor, written by the bank's transaction (the
+    /// row carries the serial of the item the player holds), and a deposit leaves the rest of the cursor queue.
+    #[tokio::test]
+    async fn the_cursor_is_saved_whole_by_the_bank_transaction() {
+        crate::itest::with_scratch_at(
+            crate::itest::Scratch("zz_"),
+            &[("guild_bank", ""), ("inventory", "")],
+            |db| async move {
+                put_row(&db, AREA_MAIN, 0, SWORD, 1, PERM_PUBLIC).await;
+                let (mut a, ia) = zone_on(&db, 7);
+                a.bank_load(GID).await;
+                a.handle_guild_bank(ia, &pkt(ACT_WITHDRAW, 0, 1, 1)).await;
+                let serial = a
+                    .cl(ia)
+                    .unwrap()
+                    .items
+                    .inv
+                    .get(invslot::slotCursor)
+                    .map(|i| i.serial_number)
+                    .expect("the sword is in the hand");
+                let inv = db.t("inventory");
+                let r = db
+                    .raw(&format!(
+                        "SELECT item_id, guid FROM {inv} WHERE character_id = 7 AND slot_id = 33"
+                    ))
+                    .await;
+                assert_eq!(r.len(), 1);
+                let guid: i64 = String::from_utf8_lossy(r[0][1].as_ref().unwrap())
+                    .parse()
+                    .unwrap();
+                assert_eq!(guid, i64::from(serial), "the row is the item in the hand");
+                // two items in the hand: the front one is deposited, the other stays saved
+                let (mut b, ib) = zone_on(&db, 9);
+                b.bank_load(GID).await;
+                give_cursor(&mut b, ib, SWORD, 1);
+                give_cursor(&mut b, ib, ORE, 5);
+                b.handle_guild_bank(ib, &pkt(ACT_DEPOSIT, 0, 0, 0)).await;
+                assert_eq!(
+                    count(
+                        &db,
+                        "inventory",
+                        "character_id = 9 AND slot_id = 33 AND item_id = 9001"
+                    )
+                    .await,
+                    1,
+                    "the ore moved to the front of the saved cursor"
+                );
+                assert_eq!(count(&db, "inventory", "character_id = 9").await, 1);
+            },
+        )
+        .await;
     }
 }

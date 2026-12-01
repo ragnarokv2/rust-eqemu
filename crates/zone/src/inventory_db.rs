@@ -64,6 +64,36 @@ pub fn inventory_row(char_id: u32, inst: &ItemInstance, slot: i16) -> Inventory 
     }
 }
 
+/// The `inventory` rows of a whole cursor queue, as `save_cursor` would write them (the first item in the cursor
+/// slot, the next ones in the cursor bag slots, a bag's contents after it), for a writer that puts them in its own
+/// transaction after deleting the cursor rows.
+pub fn cursor_rows(char_id: u32, cursor: &VecDeque<ItemInstance>) -> Vec<Inventory> {
+    let mut rows = vec![];
+    for (i, inst) in (invbag::CURSOR_BAG_BEGIN..).zip(cursor.iter()) {
+        if i > invbag::CURSOR_BAG_END {
+            break;
+        }
+        let slot = if i == invbag::CURSOR_BAG_BEGIN {
+            invslot::slotCursor
+        } else {
+            i
+        };
+        rows.push(inventory_row(char_id, inst, slot));
+        if inst.is_class_bag() && InventoryProfile::supports_containers(slot) {
+            for b in 0..inst.item.BagSlots.min(invbag::SLOT_END as u8 + 1) {
+                if let Some(sub) = inst.get(b) {
+                    rows.push(inventory_row(
+                        char_id,
+                        sub,
+                        InventoryProfile::calc_slot_id2(slot, b),
+                    ));
+                }
+            }
+        }
+    }
+    rows
+}
+
 fn db_charges(inst: &ItemInstance) -> u16 {
     if inst.charges >= 0 {
         inst.charges as u16

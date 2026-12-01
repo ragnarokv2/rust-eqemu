@@ -1392,7 +1392,8 @@ impl crate::Server {
                     if c.guild_id == s.guild_id {
                         c.queue(OP_GuildMemberRankAltBanker, p.clone());
                     }
-                    if c.name == name {
+                    // a late update for a guild the character has since left must not change the rank in its new one
+                    if c.name == name && c.guild_id == s.guild_id {
                         c.guildrank = s.rank as u8;
                         let gid = c.guild_id;
                         self.send_appearance(id, APPEARANCE_GUILD_RANK, s.rank, false);
@@ -1754,5 +1755,30 @@ mod tests {
         assert_eq!(&b[80..84], &10u32.to_le_bytes()); // id = 10
         assert_eq!(&b[84..92], &7u64.to_le_bytes()); // string len = 7
         assert_eq!(&b[92..], b"Knights");
+    }
+
+    /// a rank update for a guild the character no longer belongs to leaves the rank alone
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_late_rank_update_of_another_guild_changes_nothing() {
+        let (mut s, _rx) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.name = b"Ann".to_vec();
+        c.guild_id = 6;
+        c.guildrank = GUILD_MEMBER;
+        let id = s.entity.add_client(c);
+        let mut u: ServerGuildRankUpdate_Struct = zeroed();
+        strcpy(&mut u.member_name, b"Ann");
+        u.rank = u32::from(GUILD_LEADER);
+        // an update for guild 5 (her old guild) arrives
+        u.guild_id = 5;
+        s.world_handle_guild_message(crate::servertalk::OP_GUILD_RANK_UPDATE, pod::bytes(&u))
+            .await;
+        assert_eq!(s.entity.clients[&id].guildrank, GUILD_MEMBER);
+        // one for her own guild applies
+        u.guild_id = 6;
+        s.world_handle_guild_message(crate::servertalk::OP_GUILD_RANK_UPDATE, pod::bytes(&u))
+            .await;
+        assert_eq!(s.entity.clients[&id].guildrank, GUILD_LEADER);
     }
 }

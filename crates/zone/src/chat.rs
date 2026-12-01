@@ -625,7 +625,7 @@ impl Server {
                 }
             }
             OP_KICK_PLAYER => self.world_kick_player(d),
-            OP_SHUTDOWN_ALL | OP_ZONE_PLAYER => {}
+            OP_SHUTDOWN_ALL => {}
             _ => log!(Info, "Unhandled world opcode {op:#06x} ({} bytes)", d.len()),
         }
     }

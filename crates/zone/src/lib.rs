@@ -152,6 +152,7 @@ pub mod tradeskills;
 pub mod vitals;
 #[cfg(test)]
 mod vitals_tests;
+pub mod worldops;
 pub mod worldserver;
 pub mod xtargets;
 pub mod zone;

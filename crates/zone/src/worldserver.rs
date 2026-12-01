@@ -286,6 +286,15 @@ impl Server {
                 let newwid = u32::from_le_bytes([b[4], b[5], b[6], b[7]]);
                 self.set_client_wid(charid, newwid);
             }
+            crate::worldops::OP_VOICE_MACRO => self.world_voice_macro(d),
+            crate::worldops::OP_KILL_PLAYER => self.world_kill_player(d),
+            crate::worldops::OP_GM_GOTO => self.world_gm_goto(d),
+            crate::worldops::OP_REVOKE => self.world_revoke(d),
+            crate::worldops::OP_CAMERA_SHAKE => self.world_camera_shake(d),
+            crate::worldops::OP_FLAG_UPDATE
+            | crate::worldops::OP_SPAWN_STATUS_CHANGE
+            | crate::worldops::OP_UPDATE_SPAWN
+            | OP_ZONE_PLAYER => self.defer(Deferred::WorldOp(op, d.to_vec())),
             0x4500..=0x4509 | 0x4750..=0x4758 => self.defer(Deferred::CzWw(op, d.to_vec())),
             OP_SPAWN_CONDITION | OP_SPAWN_EVENT => {
                 self.defer(Deferred::Spawn(op, d.to_vec()));
@@ -493,6 +502,7 @@ pub enum Deferred {
     Guild(u16, Vec<u8>),
     SharedTask(u16, Vec<u8>),
     CzWw(u16, Vec<u8>),
+    WorldOp(u16, Vec<u8>),
 }
 
 impl Server {
@@ -536,6 +546,7 @@ impl Server {
                 Deferred::Guild(op, d) => self.world_handle_guild_message(op, &d).await,
                 Deferred::SharedTask(op, d) => self.world_shared_task_message(op, &d).await,
                 Deferred::CzWw(op, d) => self.world_cz_ww(op, &d).await,
+                Deferred::WorldOp(op, d) => self.world_op_deferred(op, &d).await,
             }
         }
     }

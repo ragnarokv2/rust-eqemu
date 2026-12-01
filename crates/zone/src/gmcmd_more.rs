@@ -590,7 +590,10 @@ impl Server {
 
     /// The sub commands of #set / #show / #find in this file. False = not one of them.
     pub(crate) async fn run_sub_more(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
-        if self.run_find_table(id, func, sep) || self.run_find_data(id, func, sep).await {
+        if self.run_find_table(id, func, sep)
+            || self.run_find_data(id, func, sep).await
+            || self.run_sub_set2(id, func, sep).await
+        {
             return true;
         }
         match func {

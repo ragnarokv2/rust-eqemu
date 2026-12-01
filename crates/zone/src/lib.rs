@@ -193,8 +193,9 @@ mod itest_combat2;
 #[cfg(test)]
 mod itest_dz;
 #[cfg(test)]
-mod itest_guilds;
+mod itest_gm_edit;
 #[cfg(test)]
+mod itest_guilds;
 mod itest_instances;
 #[cfg(test)]
 mod itest_loot;

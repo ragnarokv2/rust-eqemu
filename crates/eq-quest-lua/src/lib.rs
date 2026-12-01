@@ -867,6 +867,10 @@ impl Inner {
                     t.set("inc_hp_event", -1)?;
                 }
             }
+            Event::PopupResponse => {
+                t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
+                t.set("popup_id", a.data.trim().parse::<i64>().unwrap_or(0))?;
+            }
             Event::CastOn => {
                 // "spell_id caster_id caster_level target_id"
                 let f: Vec<u32> = a

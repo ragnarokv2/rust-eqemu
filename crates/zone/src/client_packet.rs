@@ -287,6 +287,12 @@ impl Server {
             OP_LDoNDisarmTraps => Box::pin(self.handle_ldon_disarm_traps(id)).await,
             OP_EnvDamage => Box::pin(self.handle_env_damage(id, d)).await,
             OP_Emote => self.handle_emote(id, d),
+            OP_InspectRequest => self.handle_inspect_request(id, d).await,
+            OP_InspectAnswer => self.handle_inspect_answer(id, d).await,
+            OP_InspectMessageUpdate => self.handle_inspect_message_update(id, d).await,
+            OP_ItemLinkClick => self.handle_item_link_click(id, d).await,
+            OP_PopupResponse => self.handle_popup_response(id, d).await,
+            OP_LDoNInspect => self.handle_ldon_inspect(id),
             OP_MemorizeSpell => Box::pin(self.handle_memorize_spell(id, d)).await,
             OP_PetCommands => Box::pin(self.handle_pet_commands(id, d)).await,
             OP_DzAddPlayer => {

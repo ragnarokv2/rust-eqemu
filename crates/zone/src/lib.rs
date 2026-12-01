@@ -110,6 +110,7 @@ pub mod npc_spells;
 pub mod npc_stats;
 pub mod npc_types;
 mod npcedit_table;
+pub mod ops_b;
 #[cfg(test)]
 mod oracle_tests;
 pub mod petitions;

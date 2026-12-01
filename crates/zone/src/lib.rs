@@ -667,11 +667,11 @@ impl Server {
         );
     }
 
-    /// `server.metrics.port` + (this zone's UDP port - `server.zones.ports.low`) on 127.0.0.1, so each
+    /// `server.metrics.port` + 1 + (this zone's UDP port - `server.zones.ports.low`) on 127.0.0.1 (world serves on the port itself), so each
     /// zone process of a launcher gets its own port. Not started when the metrics are off.
     async fn start_metrics_server(&mut self) {
         let Some(m) = &self.metrics else { return };
-        let off = self.cfg.zone_port.saturating_sub(self.cfg.zone_port_low);
+        let off = 1 + self.cfg.zone_port.saturating_sub(self.cfg.zone_port_low);
         let Some(port) = self.cfg.metrics_port.checked_add(off) else {
             log!(
                 Warning,

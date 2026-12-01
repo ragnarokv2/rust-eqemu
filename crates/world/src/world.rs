@@ -132,6 +132,8 @@ pub struct World {
     pub adventures: crate::adventure::AdventureManager,
     pub net: Option<Net>,
     pub hooks: std::sync::Arc<dyn crate::hooks::WorldHooks>,
+    /// optional metrics (`server.metrics.port`; None = off)
+    pub metrics: Option<std::sync::Arc<crate::metrics::WorldMetrics>>,
     pub char_create: crate::client::CharCreateData,
     /// content_flags rows (flag_name, enabled) for ContentFilterCriteria
     pub content_flags: Vec<(String, bool)>,
@@ -189,6 +191,7 @@ impl World {
             adventures: Default::default(),
             net: None,
             hooks: std::sync::Arc::new(crate::hooks::Vanilla),
+            metrics: None,
             char_create: Default::default(),
             content_flags: vec![],
             clients_pending_enter: vec![],
@@ -464,6 +467,9 @@ impl World {
         }
         // separate EQ::Timers in the C++ (loginserver status every 15 s)
         self.ls_process();
+        if let Some(m) = &self.metrics {
+            m.update(self);
+        }
     }
 }
 

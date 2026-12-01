@@ -43,6 +43,8 @@ pub struct Config {
     /// WorldConfig: UpdateStats is always true (the constructor sets it; nothing reads it from file)
     pub update_stats: bool,
     pub opcodes_dir: String,
+    /// server.metrics.port (Rust-only, 0 or absent = metrics off)
+    pub metrics_port: u16,
 }
 
 /// `json.get(key, default).asString()`: strings as-is, numbers/bools as their text, null -> default.
@@ -91,6 +93,7 @@ impl Config {
             content_db_host: g(&["server", "content_database", "host"], ""),
             update_stats: true,
             opcodes_dir: g(&["server", "directories", "opcodes"], "./"),
+            metrics_port: to_uint(&g(&["server", "metrics", "port"], "0")) as u16,
             logins: vec![],
         };
         let world = &j["server"]["world"];
@@ -146,5 +149,9 @@ mod tests {
         assert!(!c.logins[0].legacy && c.logins[1].legacy);
         assert_eq!(c.logins[1].port, 5998);
         assert_eq!(c.ucs_host, "eqchat.eqemulator.net");
+        // metrics are off unless server.metrics.port is set
+        assert_eq!(c.metrics_port, 0);
+        let c = Config::parse(r#"{"server":{"metrics":{"port":9100}}}"#).unwrap();
+        assert_eq!(c.metrics_port, 9100);
     }
 }

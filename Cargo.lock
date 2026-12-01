@@ -1374,6 +1374,7 @@ version = "0.1.0"
 dependencies = [
  "eq-db-repos",
  "eq-log",
+ "eq-metrics",
  "eq-rof2",
  "eq-servertalk",
  "eq-stream",

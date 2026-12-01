@@ -1632,7 +1632,9 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         Ok(t)
     });
     def!("stop_all_timers", |_l, inn, _a: Variadic<Value>| {
-        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner) {
+        // the owner is copied out first: a borrow held by the `if let` would panic the borrow_mut
+        let owner = inn.st.borrow().running.last().and_then(|r| r.owner);
+        if let Some(o) = owner {
             inn.st
                 .borrow_mut()
                 .timers

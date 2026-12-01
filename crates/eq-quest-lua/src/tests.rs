@@ -2261,3 +2261,20 @@ end"#,
         host.calls()
     );
 }
+
+#[test]
+fn stop_all_timers_does_not_hold_the_state_borrow() {
+    // it panicked with "RefCell already borrowed" (the zone sweep found it in acrylia)
+    let (q, host, _d) = setup(
+        r#"function event_spawn(e)
+  eq.set_timer("a", 1000)
+  eq.set_timer("b", 2000)
+  eq.stop_all_timers()
+  e.self:Say(tostring(eq.has_timer("a")))
+end"#,
+    );
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    assert!(q.mob_timers(NPC).is_empty());
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let _ = host;
+}

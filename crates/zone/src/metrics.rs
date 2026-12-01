@@ -30,6 +30,9 @@ const PHASES: [(&str, &str); 9] = [
 /// A gauge and the function that reads its value from the zone.
 type StateGauge = (Arc<Gauge>, fn(&crate::Server) -> i64);
 
+/// Handler time and error count of one Lua script.
+type ScriptSeries = (Arc<Histogram>, Arc<Counter>);
+
 /// The series of one client opcode, created on its first use.
 struct OpSeries {
     inbound: Arc<Counter>,
@@ -50,6 +53,10 @@ pub struct ZoneMetrics {
     gauges: [StateGauge; 9],
     phases: HashMap<&'static str, Arc<Histogram>>,
     ops: Mutex<HashMap<&'static str, Arc<OpSeries>>>,
+    /// per Lua script (package name): handler time and errors
+    scripts: Mutex<HashMap<String, ScriptSeries>>,
+    /// per Lua event function name
+    lua_events: Mutex<HashMap<String, Arc<Histogram>>>,
 }
 
 impl ZoneMetrics {
@@ -139,6 +146,8 @@ impl ZoneMetrics {
             ),
             phases,
             ops: Mutex::default(),
+            scripts: Mutex::default(),
+            lua_events: Mutex::default(),
             registry,
         })
     }
@@ -179,6 +188,45 @@ impl ZoneMetrics {
                 })
             })
             .clone()
+    }
+
+    /// One Lua handler ran (called on the quest thread): by script and by event.
+    pub fn lua_event(&self, script: &str, event: &str, elapsed: std::time::Duration, failed: bool) {
+        let (hist, errors) = {
+            let mut m = self.scripts.lock().unwrap();
+            if !m.contains_key(script) {
+                let l = &[("script", script)];
+                let h = self.registry.histogram(
+                    "zone_lua_script_seconds",
+                    "Time of Lua quest handlers, by script (npc_<type id>, global_npc, player, ...).",
+                    l,
+                );
+                let e = self.registry.counter(
+                    "zone_lua_errors_total",
+                    "Lua quest handlers that raised an error, by script.",
+                    l,
+                );
+                m.insert(script.to_string(), (h, e));
+            }
+            m[script].clone()
+        };
+        hist.observe(elapsed);
+        if failed {
+            errors.inc();
+        }
+        let by_event = {
+            let mut m = self.lua_events.lock().unwrap();
+            m.entry(event.to_string())
+                .or_insert_with(|| {
+                    self.registry.histogram(
+                        "zone_lua_event_seconds",
+                        "Time of Lua quest handlers, by event function.",
+                        &[("event", event)],
+                    )
+                })
+                .clone()
+        };
+        by_event.observe(elapsed);
     }
 
     /// A client packet was handled in `us` microseconds.
@@ -223,6 +271,36 @@ mod tests {
             "{t}"
         );
         assert!(!t.contains("client_process"), "{t}");
+    }
+
+    #[test]
+    fn lua_events_are_timed_by_script_and_event() {
+        let m = ZoneMetrics::new();
+        let d = std::time::Duration::from_micros(300);
+        m.lua_event("npc_12", "event_say", d, false);
+        m.lua_event("npc_12", "event_say", d, true);
+        let t = m.registry.render();
+        assert!(
+            t.contains(
+                "zone_lua_script_seconds_count{script=\"npc_12\"} 2
+"
+            ),
+            "{t}"
+        );
+        assert!(
+            t.contains(
+                "zone_lua_event_seconds_count{event=\"event_say\"} 2
+"
+            ),
+            "{t}"
+        );
+        assert!(
+            t.contains(
+                "zone_lua_errors_total{script=\"npc_12\"} 1
+"
+            ),
+            "{t}"
+        );
     }
 
     #[test]

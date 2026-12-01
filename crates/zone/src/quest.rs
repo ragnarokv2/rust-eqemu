@@ -16,7 +16,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub use eq_quest_lua::{
     EntKind, EntRef, Event, HostAction, ItemInfo, MobInfo, SummonItem, TradeData,
@@ -164,6 +164,7 @@ struct ThreadHost {
     clock: Arc<std::sync::atomic::AtomicU32>,
     /// where the running event's questions to the zone go (None outside an event)
     back: RefCell<Option<Sender<Back>>>,
+    metrics: Option<Arc<crate::metrics::ZoneMetrics>>,
 }
 
 impl ThreadHost {
@@ -353,6 +354,14 @@ impl QuestHost for ThreadHost {
     fn log_quest_error(&self, msg: &str) {
         log!(Quests, "{}", msg.trim());
     }
+    fn timing_on(&self) -> bool {
+        self.metrics.is_some()
+    }
+    fn quest_timing(&self, script: &str, event: &str, elapsed: Duration, failed: bool) {
+        if let Some(m) = &self.metrics {
+            m.lua_event(script, event, elapsed, failed);
+        }
+    }
     fn race_name(&self, race: u16) -> String {
         crate::names::race_name(race).to_string()
     }
@@ -539,6 +548,7 @@ impl Quests {
     }
 
     /// QuestParserCollection::Init + ReloadQuests for a freshly booted zone.
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         quest_dirs: Vec<PathBuf>,
         lua_module_dirs: Vec<PathBuf>,
@@ -547,6 +557,7 @@ impl Quests {
         valid_spells: Vec<bool>,
         rules: HashMap<String, String>,
         zone_ids: (u32, u32, String),
+        metrics: Option<Arc<crate::metrics::ZoneMetrics>>,
     ) -> Quests {
         Self::start_with(
             quest_dirs,
@@ -557,6 +568,7 @@ impl Quests {
             rules,
             zone_ids,
             None,
+            metrics,
         )
     }
 
@@ -571,6 +583,7 @@ impl Quests {
         rules: HashMap<String, String>,
         zone_ids: (u32, u32, String),
         ext: Option<eq_quest_lua::LuaExtension>,
+        metrics: Option<Arc<crate::metrics::ZoneMetrics>>,
     ) -> Quests {
         let (tx, rx) = channel();
         let instance_slot: crate::quest_instances::InstanceSlot = Arc::new(Mutex::new(None));
@@ -599,6 +612,7 @@ impl Quests {
                     doors: thread_doors,
                     clock: thread_clock,
                     back: RefCell::new(None),
+                    metrics,
                 });
                 engine_thread(
                     rx,
@@ -710,6 +724,7 @@ impl Server {
             self.quest_rules(),
             (z.zone_id, z.instance_id, z.long_name.clone()),
             self.hooks.lua_extension(),
+            self.metrics.clone(),
         );
         quests.set_instance_backend(crate::quest_instances::InstanceCfg {
             db: self.db.clone(),
@@ -1223,6 +1238,13 @@ mod tests {
     }
 
     fn quests(files: &[(&str, &str)]) -> (Quests, PathBuf) {
+        quests_with(files, None)
+    }
+
+    fn quests_with(
+        files: &[(&str, &str)],
+        metrics: Option<Arc<crate::metrics::ZoneMetrics>>,
+    ) -> (Quests, PathBuf) {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let dir = std::env::temp_dir().join(format!(
             "zz_zonequests_{}_{}",
@@ -1244,6 +1266,7 @@ mod tests {
                 vec![false, false, true],
                 HashMap::new(),
                 (0, 0, String::new()),
+                metrics,
             ),
             dir,
         )
@@ -1366,6 +1389,40 @@ end"#,
         std::thread::sleep(Duration::from_millis(150));
         assert!(tick(&q).actions.is_empty());
         assert!(!q.has_timers.load(Ordering::Relaxed));
+        drop(q);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn handlers_are_timed_into_the_metrics_and_errors_counted() {
+        let m = crate::metrics::ZoneMetrics::new();
+        let (q, dir) = quests_with(
+            &[(
+                "testzone/Orc_Pawn.lua",
+                "function event_say(e) end
+function event_trade(e) error('boom') end",
+            )],
+            Some(m.clone()),
+        );
+        let snap = || vec![npc(10, "Orc_Pawn", 42), client(20)];
+        npc_event(&q, Event::Say, snap(), "hail");
+        npc_event(&q, Event::Trade, snap(), "");
+        let t = m.registry.render();
+        assert!(
+            t.contains(
+                "zone_lua_event_seconds_count{event=\"event_say\"} 1
+"
+            ),
+            "{t}"
+        );
+        assert!(
+            t.contains(
+                "zone_lua_event_seconds_count{event=\"event_trade\"} 1
+"
+            ),
+            "{t}"
+        );
+        assert!(t.contains("zone_lua_errors_total{script=\"npc_"), "{t}");
         drop(q);
         let _ = std::fs::remove_dir_all(dir);
     }

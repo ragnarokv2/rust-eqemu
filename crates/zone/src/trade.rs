@@ -384,6 +384,7 @@ mod tests {
             vec![],
             HashMap::new(),
             (1, 0, "Test".into()),
+            None,
         ));
         (s, cid, 500)
     }

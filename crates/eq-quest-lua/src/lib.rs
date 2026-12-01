@@ -917,10 +917,12 @@ impl Inner {
     /// event returns 0, a numeric return value is the event's result.
     fn run(
         &self,
+        (script, event): (&str, Event),
         func: Function,
         running: Running,
         fill: impl FnOnce(&Lua, &Table) -> mlua::Result<()>,
     ) -> i32 {
+        let t = self.host.timing_on().then(std::time::Instant::now);
         let lua = self.lua();
         self.st.borrow_mut().running.push(running);
         let result = (|| -> mlua::Result<Value> {
@@ -929,6 +931,10 @@ impl Inner {
             func.call::<Value>(args)
         })();
         self.st.borrow_mut().running.pop();
+        if let Some(t) = t {
+            self.host
+                .quest_timing(script, event.lua_name(), t.elapsed(), result.is_err());
+        }
         match result {
             Ok(Value::Integer(i)) => i as i32,
             Ok(Value::Number(n)) => n as i32,
@@ -1133,7 +1139,7 @@ impl Inner {
 
     fn call_npc(&self, package: &str, a: &NpcArgs) -> i32 {
         match self.package_function(a.event.lua_name(), package) {
-            Some(f) => self.run(f, self.running_for_npc(a), |lua, t| {
+            Some(f) => self.run((package, a.event), f, self.running_for_npc(a), |lua, t| {
                 self.fill_npc_args(lua, t, a)
             }),
             None => 0,
@@ -1146,9 +1152,12 @@ impl Inner {
         let mut ret = 0;
         for key in [format!("npc_{type_id}"), "npc_-1".to_string()] {
             for r in self.registered_for(&key, a.event) {
-                let i = self.run(r.func, self.running_for_npc(a), |lua, t| {
-                    self.fill_npc_args(lua, t, a)
-                });
+                let i = self.run(
+                    (&key, a.event),
+                    r.func,
+                    self.running_for_npc(a),
+                    |lua, t| self.fill_npc_args(lua, t, a),
+                );
                 if i != 0 {
                     ret = i;
                 }
@@ -1281,9 +1290,12 @@ impl Inner {
             PlayerPkg::Global => "global_player",
         };
         match self.package_function(event.lua_name(), package) {
-            Some(f) => self.run(f, Self::running_for_player(client), |lua, t| {
-                self.fill_player_args(lua, t, event, client, data)
-            }),
+            Some(f) => self.run(
+                (package, event),
+                f,
+                Self::running_for_player(client),
+                |lua, t| self.fill_player_args(lua, t, event, client, data),
+            ),
             None => 0,
         }
     }
@@ -1291,9 +1303,12 @@ impl Inner {
     fn dispatch_event_player(&self, event: Event, client: u32, data: &str) -> i32 {
         let mut ret = 0;
         for r in self.registered_for("player", event) {
-            let i = self.run(r.func, Self::running_for_player(client), |lua, t| {
-                self.fill_player_args(lua, t, event, client, data)
-            });
+            let i = self.run(
+                ("player", event),
+                r.func,
+                Self::running_for_player(client),
+                |lua, t| self.fill_player_args(lua, t, event, client, data),
+            );
             if i != 0 {
                 ret = i;
             }
@@ -1372,7 +1387,7 @@ impl Inner {
             initiator: None,
             encounter: name.to_string(),
         };
-        self.run(f, running, |_, t| {
+        self.run((&format!("encounter_{name}"), event), f, running, |_, t| {
             t.set("name", name)?;
             match event {
                 Event::Timer => t.set("timer", data)?,

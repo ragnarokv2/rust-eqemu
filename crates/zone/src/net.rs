@@ -50,6 +50,8 @@ pub struct Net {
     pub identified: Vec<SocketAddr>,
     /// wire opcodes of the opcode file that no emu opcode is mapped to, already logged
     unmapped_seen: std::collections::HashSet<u16>,
+    /// counts the packets sent per opcode (None = metrics off)
+    pub metrics: Option<Arc<crate::metrics::ZoneMetrics>>,
 }
 
 pub fn cpp_ip(a: &SocketAddr) -> u32 {
@@ -68,6 +70,7 @@ impl Net {
             ops,
             identified: vec![],
             unmapped_seen: Default::default(),
+            metrics: None,
         }
     }
 
@@ -253,6 +256,9 @@ impl Net {
         };
         if matches!(p.conn.status, Status::Disconnecting | Status::Disconnected) {
             return;
+        }
+        if let Some(m) = &self.metrics {
+            m.opcode_out(op.name());
         }
         let ctx = eq_rof2::Context {
             now: crate::unix_now(),

@@ -739,7 +739,8 @@ impl Server {
                 eq_rof2::OpcodeMap::parse(include_str!("../../eq-rof2/data/patch_RoF2.conf"))
             }
         };
-        let net = Net::new(sock, opts, ops);
+        let mut net = Net::new(sock, opts, ops);
+        net.metrics = self.metrics.clone();
         let sock = net.sock.clone();
         tokio::spawn(udp_reader(sock, self.udp_tx.clone()));
         self.net = Some(net);

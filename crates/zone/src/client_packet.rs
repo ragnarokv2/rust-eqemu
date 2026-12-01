@@ -56,6 +56,9 @@ impl Server {
     /// EVENT_UNHANDLED_OPCODE; its PacketClientServer category is off by default, so this uses
     /// Info to reach a default log), counted for the summary at shutdown.
     fn note_unhandled_opcode(&mut self, op: EmuOp, len: usize, connecting: bool) {
+        if let Some(m) = &self.metrics {
+            m.opcode_unhandled(op.name());
+        }
         let n = self
             .unhandled_opcodes
             .entry(op.name().to_string())

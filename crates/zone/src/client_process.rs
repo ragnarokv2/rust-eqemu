@@ -516,13 +516,19 @@ impl Server {
             let Some((op, d, _wire)) = p else { break };
             let t = self.timed().then(std::time::Instant::now);
             let ok = self.handle_packet(id, op, &d).await;
-            if let (Some(t), Some(st)) = (t, &self.loop_stats) {
-                st.lock()
-                    .unwrap()
-                    .handlers
-                    .entry(op.0)
-                    .or_default()
-                    .push(t.elapsed().as_micros() as u32);
+            if let Some(t) = t {
+                let us = t.elapsed().as_micros() as u32;
+                if let Some(st) = &self.loop_stats {
+                    st.lock()
+                        .unwrap()
+                        .handlers
+                        .entry(op.0)
+                        .or_default()
+                        .push(us);
+                }
+                if let Some(m) = &self.metrics {
+                    m.opcode_in(op.name(), us as u64);
+                }
             }
             if !ok {
                 valid = false;

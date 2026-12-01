@@ -2235,3 +2235,7 @@ Upstream: `client_packet.cpp` `Handle_OP_Petition*`, `zone/petitions.cpp`, `Enti
   after every change the GMs here get `OP_PetitionUpdate` and world gets a `ServerOP_Petition`.
 - Structs are laid out for an 8 byte `time_t` (`Petition_Struct` 2232, `PetitionUpdate_Struct` 192).
 - Tests: unit tests in `petitions.rs` (a player refused every GM op, sizes, unknown petitions, the admin update).
+
+## Zone opcodes, gap audit B packages WP-E, WP-F, WP-G (`ops_skills.rs`, `ops_items.rs`, `ops_misc.rs`) - upstream 1d9cb5c, unit-tested
+
+**WP-E skills** (`ops_skills.rs`): `OP_AutoFire` (one byte; the flag, the ranged timer and the C++ `Client::Process` auto fire tick: bow or thrown item at the target when the timer ran out, `MobAngle` < 56, line of sight, the water match; a second shot of `CheckDoubleRangedAttack` is not ported; turning on auto attack clears it; `Character:EnableRangerAutoFire`), `OP_DisarmTraps` (skill 37, timer 13, 9 s; no trap exists so it always says "You have not detected any traps."), `OP_ManaChange` (empty = stop the song; a body is ignored as upstream), `OP_ControlBoat` (size 8, boat race 72/73 only, one steerer at a time, echo and signal 0; the possible-hack player event is a log line), `OP_SetStartCity` (the `start_zones` rows of the class/deity/race with the content filter; the list of cities when the number is not one; `SetStartZone` with the safe point; the instance id kept for a persistent instance is not ported). The text of `/setstartcity` is parsed as `strtol` over the packet up to a NUL (upstream reads past the buffer).

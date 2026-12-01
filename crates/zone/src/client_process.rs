@@ -669,6 +669,7 @@ impl Server {
                 self.phase("pc: client_destroy", t);
             } else {
                 Box::pin(self.client_melee_tick(id)).await;
+                Box::pin(self.auto_fire_tick(id)).await;
                 self.phase("pc: client_melee_tick", t);
             }
         }

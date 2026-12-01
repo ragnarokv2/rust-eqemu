@@ -47,6 +47,8 @@ impl Default for AttackTimers {
 pub struct Combat {
     pub target: Option<u16>,
     pub auto_attack: bool,
+    /// ranger auto fire (`auto_fire`)
+    pub auto_fire: bool,
     pub dead: bool,
     pub death_timer: Option<Timer>,
     pub sitting: bool,
@@ -140,6 +142,7 @@ impl Default for Combat {
         Self {
             target: None,
             auto_attack: false,
+            auto_fire: false,
             dead: false,
             death_timer: None,
             sitting: false,
@@ -692,6 +695,7 @@ impl Server {
             }
             1 if !c.combat.dead => {
                 c.combat.auto_attack = true;
+                c.combat.auto_fire = false;
                 self.refresh_client_attack_timers(id);
             }
             _ => {}

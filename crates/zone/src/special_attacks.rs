@@ -1512,7 +1512,7 @@ impl Server {
     }
 
     /// `SetAttackTimer` for the range weapon: the shot delay.
-    fn start_ranged_timer(&mut self, id: u16, delay: i32) {
+    pub(crate) fn start_ranged_timer(&mut self, id: u16, delay: i32) {
         let Some(m) = self.fighter(id) else { return };
         let haste = self.rules.f().haste(&m, &self.rules.formula, None);
         let ms = crate::combat::delay_ms(100 * delay, haste, self.rules.i("Combat:MinHastedDelay"));

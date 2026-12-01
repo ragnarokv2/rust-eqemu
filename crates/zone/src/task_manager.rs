@@ -989,7 +989,6 @@ impl Server {
             return;
         }
         let now = accept_time.unwrap_or(crate::unix_now() as u32);
-        let cid = self.cl(client_id).map_or(0, |c| c.character_id);
 
         let Some(task_snapshot) = ({
             let Some(c) = self.entity.clients.get_mut(&client_id) else {

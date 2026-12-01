@@ -2591,7 +2591,9 @@ end"#,
     assert!(q.mob_timers(NPC).is_empty());
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let _ = host;
+}
 
+#[test]
 fn npc_add_item_set_heading_fly_mode() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
@@ -3256,4 +3258,19 @@ end"#,
         "{:?}",
         q.errors()
     );
+}
+
+#[test]
+fn class_constructors_make_null_objects_and_set_ooc_regen_exists() {
+    let (q, host, _d) = setup(
+        r#"local c = Client()
+function event_say(e)
+  e.self:SetOOCRegen(5)
+  e.self:Say(tostring(c:IsClient()) .. tostring(NPC().valid))
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls()[0].contains("false"), "{:?}", host.calls());
 }

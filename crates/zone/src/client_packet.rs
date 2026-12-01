@@ -386,6 +386,7 @@ impl Server {
                 String::from_utf8_lossy(&char_name)
             );
             self.client_save(g, 0).await;
+            self.saves_unflushed.insert(auth.charid);
             if let Some(c) = self.cl(g) {
                 c.disconnect();
             }
@@ -403,7 +404,9 @@ impl Server {
         }
         let db = self.db.clone();
         // the saves of this character's last session must be in the tables before they are read
-        self.writer.flush_at(cid, "zone_entry").await;
+        if self.saves_unflushed.remove(&cid) {
+            self.writer.flush_at(cid, "zone_entry").await;
+        }
         // database.RemoveTempFactions / LoadCharacterFactionValues: factions are not ported
         // independent reads run together: one wait instead of a chain
         let (a, entry_rows) = tokio::join!(db.load_account(auth.accid), db.zone_entry_row(cid));

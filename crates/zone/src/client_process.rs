@@ -557,6 +557,9 @@ impl Server {
         // a logout already saved (and waited for the writer): saving again only queues work
         if !self.cl(id).is_some_and(|c| c.logout_saved) {
             self.client_save(id, 2).await;
+            if let Some(cid) = self.cl(id).map(|c| c.character_id) {
+                self.saves_unflushed.insert(cid);
+            }
         }
         self.pet_owner_left(id).await;
         // Mob::~Mob: CreateDespawnPacket(Decay = !IsCorpse()) to everyone else, scrubbed once

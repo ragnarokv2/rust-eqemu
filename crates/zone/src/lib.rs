@@ -252,6 +252,9 @@ pub struct Server {
     pub quest_prox: quest_prox::QuestProx,
     /// write-behind queue of the database saves
     pub writer: writer::DbWriter,
+    /// characters whose last session was saved without waiting for the writer (a drop that was
+    /// not a logout): the next zone-in waits for those saves
+    pub saves_unflushed: std::collections::HashSet<u32>,
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
     /// main.cpp InterserverTimer (10 s) and UpdateWhoTimer (Zone:UpdateWhoTimer seconds): the
@@ -271,6 +274,7 @@ impl Server {
         Server {
             cfg,
             writer: writer::DbWriter::new(db.clone()),
+            saves_unflushed: Default::default(),
             db,
             rules: Rules::default(),
             vars: HashMap::new(),

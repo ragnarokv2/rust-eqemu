@@ -621,7 +621,8 @@ impl Server {
         let Some(cl) = self.entity.clients.get(&id) else {
             return;
         };
-        let (class, race, deity) = (cl.class_, cl.race, cl.deity);
+        // GetFactionRace: the race underneath an illusion
+        let (class, race, deity) = (cl.class_, cl.pp.race as u16, cl.deity);
         let standing = cl
             .combat
             .factions
@@ -693,7 +694,11 @@ impl Server {
         };
 
         let (npc_class, merchant_id, is_parcel, npc_pos, npc_type_id, npc_faction, is_engaged) = {
-            let Some(npc) = self.entity.npcs.get(&(mc.npc_id as u16)) else {
+            let Some(npc) = self
+                .entity
+                .npcs
+                .get(&(u16::try_from(mc.npc_id).unwrap_or(u16::MAX)))
+            else {
                 log!(
                     Merchants,
                     "OP_ShopRequest from [{id}] ignored: no NPC with entity id [{}]",
@@ -804,7 +809,11 @@ impl Server {
 
         if faction_level >= 7 {
             // Dubious or worse (7, 8, 9)
-            self.merchant_reject_message(id, mc.npc_id as u16, primary_faction);
+            self.merchant_reject_message(
+                id,
+                u16::try_from(mc.npc_id).unwrap_or(u16::MAX),
+                primary_faction,
+            );
             action = MERCHANT_CLOSE;
         }
 
@@ -1715,6 +1724,7 @@ mod tests {
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;
         c.race = 1;
+        c.pp.race = 1;
         c.class_ = 1;
         let id = s.entity.add_client(c);
         let t = NpcType {

@@ -1444,7 +1444,8 @@ is used when it lands (`GetItemSlotToConsumeCharge`: not for MaxCharges -1 or an
 intoxication + `(270 - skill) * 0.111111108 + 10`, clamped 0..200). `Handle_OP_ConfirmDelete` does nothing, as upstream. `Handle_OP_ReadBook` +
 `Client::ReadBook` (`books` row by name, the book type and `can_scribe` from `tradeskill_recipe.learned_by_item_id` for items in the possessions
 and bags, `GarbleMessage` for a language the character does not know fully) then `OP_FinishWindow`.
-Not ported: item and augment recast timers (`pTimerItemStart`, `HasItemRecastTimer`), bard item clicks that replace a song, spell scrolls and tomes read by
+Item clicks keep the item's (or its augment's) recast timer (`pTimerItemStart` + recast type, `-item id` for unlinked items; `character_item_recast`; `OP_ItemRecastDelay`), cast the item's `CastTime` (instant when 0) and break invisibility. Review fixes: `OP_Consume` checks the slot and that the item is food/drink, a no-drop item dropped on the ground is removed from the client and database, a lore duplicate is left on the ground, object clicks need a live, non-zoning client within 3D reach, GM training needs the money.
+Not ported: bard item clicks that replace a song, spell scrolls and tomes read by
 a click (`MemorizeSpellFromItem`, `TrainDiscipline`), charm (scaling) items, the pet target of a click, the EVENT_ITEM_CLICK, EVENT_ITEM_CLICK_CAST and
 EVENT_READ_ITEM quest events, the cheat manager, hunger and thirst ticking down, and the player event logs.
 

@@ -236,6 +236,17 @@ impl Server {
         }
     }
 
+    /// The training costs copper: the character must carry that much.
+    fn can_pay_for_training(&self, id: u16, cost: i64) -> bool {
+        self.entity.clients.get(&id).is_some_and(|c| {
+            let carried = i64::from(c.pp.platinum) * 1000
+                + i64::from(c.pp.gold) * 100
+                + i64::from(c.pp.silver) * 10
+                + i64::from(c.pp.copper);
+            carried >= cost
+        })
+    }
+
     /// Handle_OP_GMTrainSkill + Client::OPGMTrainSkill (GMSkillChange_Struct: npcid u16, 2,
     /// skillbank u16, 2, skill_id u16, 2)
     pub async fn handle_gm_train_skill(&mut self, id: u16, d: &[u8]) {
@@ -270,6 +281,10 @@ impl Server {
                 i64::from(self.entity.clients[&id].pp.languages[usize::from(skill_id)]) - 10;
             if adjusted > 0 {
                 cost = adjusted * adjusted * adjusted / 100;
+            }
+            // stricter than upstream, which trains first and takes what money there is
+            if !self.can_pay_for_training(id, cost) {
+                return;
             }
             self.increase_language_skill(id, usize::from(skill_id))
                 .await;
@@ -351,8 +366,14 @@ impl Server {
                 if adjusted > 0 {
                     cost = adjusted * adjusted * adjusted / 100;
                 }
+                if !self.can_pay_for_training(id, cost) {
+                    return;
+                }
                 self.set_skill(id, skill, have + 1).await;
             }
+        } else {
+            // a bank other than skills (0) and languages (1): nothing to train
+            return;
         }
         // SoF and later: the confirmation lowers the points in the window and prints the message
         // GMTrainSkillConfirm_Struct {SkillID, Cost, NewSkill, TrainerName[64]}
@@ -547,6 +568,20 @@ mod tests {
         s.entity.clients.get_mut(&id).unwrap().pp.points = 0;
         s.handle_gm_train_skill(id, &packet(npc, 0, 33)).await;
         assert_eq!({ s.entity.clients[&id].pp.skills[33] }, 100);
+    }
+
+    #[tokio::test]
+    async fn a_player_who_cannot_pay_is_not_trained() {
+        let (mut s, id, npc) = fixture();
+        {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.pp.skills[33] = 60;
+            (c.pp.platinum, c.pp.gold, c.pp.silver, c.pp.copper) = (0, 0, 0, 1000);
+        }
+        s.handle_gm_train_skill(id, &packet(npc, 0, 33)).await;
+        let c = &s.entity.clients[&id];
+        assert_eq!({ c.pp.skills[33] }, 60);
+        assert_eq!({ c.pp.points }, 5);
     }
 
     #[tokio::test]

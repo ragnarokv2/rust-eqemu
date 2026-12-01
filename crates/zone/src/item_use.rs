@@ -3,8 +3,7 @@
 //! `Handle_OP_ReadBook` with `Client::ReadBook`, and the alcohol part of `Handle_OP_DeleteItem`.
 //!
 //! Always answered: OP_ItemVerifyReply goes out before any check, as upstream does, so the client
-//! never waits for a reply. Not ported: item and augment recast timers (`pTimerItemStart`,
-//! `HasItemRecastTimer`), bard item clicks that replace a song, spell scrolls and tomes read by a
+//! never waits for a reply. Not ported: bard item clicks that replace a song, spell scrolls and tomes read by a
 //! click (`MemorizeSpellFromItem`, `TrainDiscipline`), charm (scaling) items, the pet target of a
 //! click, the quest events (EVENT_ITEM_CLICK*, EVENT_READ_ITEM), the cheat manager and the
 //! player event logs. A click casts through the same path as `#castspell`: the cast runs for the
@@ -375,7 +374,10 @@ impl Server {
             );
             return;
         }
-        let slot = u32::from_le_bytes([d[0], d[1], d[2], d[3]]) as i16;
+        let Ok(slot) = i16::try_from(u32::from_le_bytes([d[0], d[1], d[2], d[3]])) else {
+            log!(Error, "Consuming from a slot out of range");
+            return;
+        };
         let auto = u32::from_le_bytes([d[4], d[5], d[6], d[7]]) == 0xFFFF_FFFF;
         let ty = d[12];
         let Some(c) = self.entity.clients.get(&id) else {
@@ -394,6 +396,16 @@ impl Server {
             log!(Error, "Consuming from empty slot [{slot}]");
             return;
         };
+        // food for the hunger, drink for the thirst (upstream trusts the packet: a sword is eaten too)
+        if (ty == 1 && inst.item.ItemType != ITEM_TYPE_FOOD)
+            || (ty == 2 && inst.item.ItemType != ITEM_TYPE_DRINK)
+        {
+            log!(
+                Error,
+                "OP_Consume of a slot whose item is not food or drink"
+            );
+            return;
+        }
         let (name, cast_time) = (inst.item.name(), { inst.item.CastTime_ });
         match ty {
             1 | 2 => {

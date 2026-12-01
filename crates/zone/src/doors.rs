@@ -1071,6 +1071,13 @@ impl Server {
                     { inst.item.ID }
                 );
                 cl.items.inv.delete_item(slot, 0);
+                // (upstream stops here: the client keeps the item until it relogs)
+                if slot == invslot::slotCursor {
+                    self.send_cursor_buffer(id).await;
+                    self.inv_save(id, crate::inventory::Save::Cursor).await;
+                } else {
+                    self.inv_save(id, crate::inventory::Save::Clear(slot)).await;
+                }
             } else {
                 log!(
                     Inventory,
@@ -1143,8 +1150,21 @@ impl Server {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
-        let (dx, dy) = (c.position[0] - o.data.x, c.position[1] - o.data.y);
-        if (dx * dx + dy * dy).sqrt() > range {
+        // a dead or zoning client uses nothing
+        if c.combat.dead || c.zoning {
+            return;
+        }
+        let (dx, dy, dz) = (
+            c.position[0] - o.data.x,
+            c.position[1] - o.data.y,
+            c.position[2] - o.data.z,
+        );
+        if (dx * dx + dy * dy + dz * dz).sqrt() > range {
+            log!(
+                Debug,
+                "OP_ClickObject from [{id}] refused: object [{oid}] is out of reach ({:.1} > {range})",
+                (dx * dx + dy * dy + dz * dz).sqrt()
+            );
             return;
         }
         self.object_click(id, oid, d).await;
@@ -1169,6 +1189,23 @@ impl Server {
             );
         }
         if o.kind == OBJECT_TEMPORARY {
+            // a dropped item stays on the ground when the client already has a lore duplicate
+            // (upstream destroys it)
+            if !o.ground_spawn
+                && o.item.as_ref().is_some_and(|i| {
+                    self.entity.clients.get(&sender).is_some_and(|c| {
+                        crate::inventory::check_lore_conflict(&c.items.inv, &i.item)
+                    })
+                })
+            {
+                if let Some(c) = self.entity.clients.get_mut(&sender) {
+                    c.message(
+                        crate::inventory::chat_color::YELLOW,
+                        "Duplicate lore item detected",
+                    );
+                }
+                return;
+            }
             // pickup: the item goes to the cursor (unless it is a lore duplicate)
             let item = if o.ground_spawn {
                 o.item.clone()

@@ -45,6 +45,8 @@ pub struct ZoneSpawns {
     pub random: Box<dyn ZoneRandom>,
     /// Zone::m_loottables and friends
     pub loot: crate::loot::LootCache,
+    /// Zone::m_global_loot
+    pub global_loot: Vec<crate::loot::GlobalLootEntry>,
     pub map: Option<Map>,
     pub water: Option<WaterMap>,
     pub pathing: Box<dyn Pathfinder + Send + Sync>,
@@ -71,6 +73,7 @@ impl Default for ZoneSpawns {
             spawn2_timer: Timer::new(1000),
             random: Box::new(StdRandom::default()),
             loot: Default::default(),
+            global_loot: Vec::new(),
             map: None,
             water: None,
             pathing: Box::new(PathfinderNull),
@@ -161,6 +164,7 @@ impl Server {
                 self.db.t("respawn_times")
             ))
             .await;
+        self.load_global_loot().await;
         self.load_spawn_conditions().await;
         if !self.load_zone_spawn_groups().await {
             log!(Error, "Loading spawn groups failed");
@@ -681,7 +685,7 @@ impl Server {
         if npc.guard_point[3] == 0.0 {
             npc.guard_point[3] = 0.0001;
         }
-        // AddLootTable (global loot: not ported)
+        // AddLootTable, then the global loot tables
         self.npc_add_loot_table(&mut npc).await;
         self.npc_add_spells(&mut npc).await;
         npc.spawn_group_id = gid;

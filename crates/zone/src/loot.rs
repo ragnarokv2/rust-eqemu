@@ -1,11 +1,13 @@
 //! NPC loot: zone/loot.cpp (NPC::AddLootTable, AddLootDropTable, AddLootDrop,
 //! CheckTrivialMinMaxLevelDrop) and zone/zone_loot.cpp (Zone::LoadLootTables and the loot table
 //! getters). The rolls draw from `zone->random` in the C++ order so a scripted generator can
-//! replay them. Not ported (see PORTING_STATUS.md): global loot, quest AddItem/RemoveItem,
+//! replay them. Global loot (zone/global_loot_manager.cpp, `ZoneDatabase::LoadGlobalLoot`,
+//! `NPC::CheckGlobalLootTables`) is here too. Not ported (see PORTING_STATUS.md): quest AddItem/RemoveItem,
 //! loot events, NPC light and bow/arrow/weapon flags, the NPC's own inventory profile.
 
 use std::sync::Arc;
 
+use eq_db_repos::tables::global_loot::GlobalLoot;
 use eq_db_repos::tables::lootdrop::Lootdrop;
 use eq_db_repos::tables::lootdrop_entries::LootdropEntries;
 use eq_db_repos::tables::loottable::Loottable;
@@ -190,6 +192,111 @@ pub fn meets_level_requirements(level: u8, e: &LootdropEntries) -> bool {
     true
 }
 
+/// What a global loot rule asks of an NPC (GlobalLootEntry::PassesRules).
+pub struct GlobalLootMob {
+    pub level: u8,
+    pub raid: bool,
+    pub rare: bool,
+    pub race: u16,
+    pub class: u8,
+    pub body_type: u8,
+    pub hotzone: bool,
+}
+
+/// GlobalLoot::RuleTypes
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlobalLootRule {
+    LevelMin,
+    LevelMax,
+    Race,
+    Class,
+    BodyType,
+    Rare,
+    Raid,
+    HotZone,
+}
+
+/// GlobalLootEntry: a loot table and the rules an NPC must pass to get it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GlobalLootEntry {
+    pub loottable_id: u32,
+    pub rules: Vec<(GlobalLootRule, i32)>,
+}
+
+impl GlobalLootEntry {
+    /// The rules ZoneDatabase::LoadGlobalLoot adds for a row, in its order.
+    pub fn from_row(e: &GlobalLoot) -> Self {
+        use GlobalLootRule as R;
+        let mut rules = vec![];
+        for (rule, v) in [
+            (R::LevelMin, e.min_level),
+            (R::LevelMax, e.max_level),
+            (R::Rare, i32::from(e.rare)),
+            (R::Raid, i32::from(e.raid)),
+        ] {
+            if v != 0 {
+                rules.push((rule, v));
+            }
+        }
+        for (rule, list) in [
+            (R::Race, &e.race),
+            (R::Class, &e.class_),
+            (R::BodyType, &e.bodytype),
+        ] {
+            if !list.is_empty() {
+                rules.extend(list.split('|').map(|s| (rule, crate::strings::to_int(s))));
+            }
+        }
+        if e.hot_zone != 0 {
+            rules.push((R::HotZone, i32::from(e.hot_zone)));
+        }
+        GlobalLootEntry {
+            loottable_id: e.loottable_id as u32,
+            rules,
+        }
+    }
+
+    /// GlobalLootEntry::PassesRules
+    pub fn passes(&self, m: &GlobalLootMob) -> bool {
+        use GlobalLootRule as R;
+        let (mut race, mut race_ok) = (false, false);
+        let (mut class, mut class_ok) = (false, false);
+        let (mut body, mut body_ok) = (false, false);
+        for &(rule, v) in &self.rules {
+            match rule {
+                R::LevelMin if i32::from(m.level) < v => return false,
+                R::LevelMax if i32::from(m.level) > v => return false,
+                R::Raid if m.raid != (v != 0) => return false,
+                R::Rare if m.rare != (v != 0) => return false,
+                R::HotZone if m.hotzone != (v != 0) => return false,
+                R::Race => {
+                    race = true;
+                    race_ok |= i32::from(m.race) == v;
+                }
+                R::Class => {
+                    class = true;
+                    class_ok |= i32::from(m.class) == v;
+                }
+                R::BodyType => {
+                    body = true;
+                    body_ok |= i32::from(m.body_type) == v;
+                }
+                _ => {}
+            }
+        }
+        !(race && !race_ok) && !(class && !class_ok) && !(body && !body_ok)
+    }
+}
+
+/// GlobalLootManager::GetGlobalLootTables
+pub fn global_loot_tables(entries: &[GlobalLootEntry], m: &GlobalLootMob) -> Vec<u32> {
+    entries
+        .iter()
+        .filter(|e| e.passes(m))
+        .map(|e| e.loottable_id)
+        .collect()
+}
+
 /// NPC::AddLootTable(loottable_id, is_global = false). The table must be in `cache`.
 pub fn add_loot_table(
     n: &mut Npc,
@@ -198,11 +305,26 @@ pub fn add_loot_table(
     rng: &mut dyn ZoneRandom,
     ctx: &RollCtx,
 ) {
+    add_loot_table_ex(n, cache, loottable_id, false, rng, ctx);
+}
+
+/// NPC::AddLootTable(loottable_id, is_global): a global table keeps the coin the NPC has and rolls
+/// no cash of its own.
+pub fn add_loot_table_ex(
+    n: &mut Npc,
+    cache: &LootCache,
+    loottable_id: u32,
+    is_global: bool,
+    rng: &mut dyn ZoneRandom,
+    ctx: &RollCtx,
+) {
     // a GM spawn (no npc type) gets no loot
     if n.npc_type.npc_id == 0 {
         return;
     }
-    n.loot_coin = Coin::default();
+    if !is_global {
+        n.loot_coin = Coin::default();
+    }
     let Some(l) = cache.table(loottable_id) else {
         return;
     };
@@ -214,7 +336,9 @@ pub fn add_loot_table(
         std::mem::swap(&mut min_cash, &mut max_cash);
     }
     let avg = l.avgcoin;
-    let cash = if max_cash > 0 && avg > 0 && (min_cash..=max_cash).contains(&avg) {
+    let cash = if is_global {
+        0
+    } else if max_cash > 0 && avg > 0 && (min_cash..=max_cash).contains(&avg) {
         let upper_chance = (avg - min_cash) as f32 / (max_cash - min_cash) as f32;
         let roll = rng.real(0.0, 1.0) as f32;
         if roll < upper_chance {
@@ -454,12 +578,38 @@ impl Server {
         }
     }
 
-    /// NPC::AddLootTable() for a freshly spawned NPC (Spawn2::Process).
+    /// NPC::AddLootTable() for a freshly spawned NPC (Spawn2::Process), then the global loot tables
+    /// the NPC passes (`CheckGlobalLootTables`) unless its type skips them.
     pub(crate) async fn npc_add_loot_table(&mut self, n: &mut Npc) {
         if n.npc_type.npc_id == 0 {
             return;
         }
         let id = n.npc_type.loottable_id;
+        self.roll_loot_table(n, id, false).await;
+        if n.npc_type.skip_global_loot {
+            return;
+        }
+        let hotzone = self.zone.as_ref().is_some_and(|z| z.is_hotzone);
+        let mob = GlobalLootMob {
+            level: n.level,
+            raid: n.npc_type.raid_target,
+            rare: n.npc_type.rare_spawn,
+            race: n.race,
+            class: n.class_,
+            body_type: n.npc_type.bodytype,
+            hotzone,
+        };
+        let tables = self
+            .zone
+            .as_ref()
+            .map(|z| global_loot_tables(&z.spawns.global_loot, &mob))
+            .unwrap_or_default();
+        for t in tables {
+            self.roll_loot_table(n, t, true).await;
+        }
+    }
+
+    async fn roll_loot_table(&mut self, n: &mut Npc, id: u32, is_global: bool) {
         self.load_loot_table(id).await;
         let Some(z) = self.zone.as_mut() else { return };
         let spawns = &mut *z.spawns;
@@ -477,7 +627,40 @@ impl Server {
             passes_content,
             item: &|i| items.source.get_item(i),
         };
-        add_loot_table(n, &spawns.loot, id, spawns.random.as_mut(), &ctx);
+        add_loot_table_ex(n, &spawns.loot, id, is_global, spawns.random.as_mut(), &ctx);
+    }
+
+    /// ZoneDatabase::LoadGlobalLoot: the enabled `global_loot` rows of this zone.
+    pub(crate) async fn load_global_loot(&mut self) {
+        let Some(z) = self.zone.as_ref() else { return };
+        let zone_id = z.zone_id.to_string();
+        let w = format!("`enabled` = 1 {}", self.content.filter_criteria());
+        let db = self.db.clone();
+        let rows: Vec<GlobalLoot> = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<GlobalLoot>().get_where(&mut c, &w).await
+            }
+            .await,
+            "LoadGlobalLoot",
+        );
+        if rows.is_empty() {
+            return;
+        }
+        log!(
+            Info,
+            "Loaded [{}] Global Loot Entr{}.",
+            rows.len(),
+            if rows.len() != 1 { "ies" } else { "y" }
+        );
+        let entries: Vec<GlobalLootEntry> = rows
+            .iter()
+            .filter(|e| e.zone.is_empty() || e.zone.split('|').any(|z| z == zone_id))
+            .map(GlobalLootEntry::from_row)
+            .collect();
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.global_loot = entries;
+        }
     }
 }
 
@@ -574,6 +757,97 @@ mod tests {
 
     fn ids(n: &Npc) -> Vec<u32> {
         n.loot_items.iter().map(|i| i.item_id).collect()
+    }
+
+    fn global_row() -> GlobalLoot {
+        GlobalLoot {
+            id: 1,
+            loottable_id: 1,
+            enabled: 1,
+            ..GlobalLoot::default()
+        }
+    }
+
+    fn mob(level: u8, race: u16, class: u8) -> GlobalLootMob {
+        GlobalLootMob {
+            level,
+            raid: false,
+            rare: false,
+            race,
+            class,
+            body_type: 1,
+            hotzone: false,
+        }
+    }
+
+    #[test]
+    fn global_loot_rules_follow_passes_rules() {
+        let mut r = global_row();
+        r.min_level = 10;
+        r.max_level = 20;
+        r.race = "1|2".into();
+        r.class_ = "5".into();
+        let e = GlobalLootEntry::from_row(&r);
+        assert_eq!(
+            e.rules,
+            vec![
+                (GlobalLootRule::LevelMin, 10),
+                (GlobalLootRule::LevelMax, 20),
+                (GlobalLootRule::Race, 1),
+                (GlobalLootRule::Race, 2),
+                (GlobalLootRule::Class, 5)
+            ]
+        );
+        assert!(e.passes(&mob(15, 2, 5)), "any of the races");
+        assert!(!e.passes(&mob(9, 2, 5)), "below the minimum level");
+        assert!(!e.passes(&mob(21, 2, 5)), "above the maximum level");
+        assert!(!e.passes(&mob(15, 3, 5)), "none of the races");
+        assert!(!e.passes(&mob(15, 1, 6)), "not the class");
+        // rare, raid and hot zone are must-be / must-not-be
+        let mut r = global_row();
+        r.rare = 1;
+        r.hot_zone = 1;
+        let e = GlobalLootEntry::from_row(&r);
+        let mut m = mob(1, 1, 1);
+        assert!(!e.passes(&m));
+        m.rare = true;
+        assert!(!e.passes(&m), "not a hot zone");
+        m.hotzone = true;
+        assert!(e.passes(&m));
+        // a row without rules is every NPC's, and the tables come back in entry order
+        let all = GlobalLootEntry::from_row(&global_row());
+        let mut second = all.clone();
+        second.loottable_id = 9;
+        assert_eq!(
+            global_loot_tables(&[all, second], &mob(1, 1, 1)),
+            vec![1, 9]
+        );
+    }
+
+    #[test]
+    fn a_global_table_adds_items_and_keeps_the_coin() {
+        let c = cache(
+            table(500, 500, 0),
+            lte(1, 0, 0, 100.0),
+            vec![lde(1001, 100.0, 1)],
+        );
+        let mut n = npc(10);
+        n.loot_coin = Coin::from_copper(77);
+        let all = items();
+        let lookup = move |id: u32| all.iter().find(|i| i.ID == id).cloned();
+        let ctx = RollCtx {
+            global_multiplier: 1,
+            passes_content: true,
+            item: &lookup,
+        };
+        let mut rng = Scripted::new(&[100.0, 100.0]);
+        add_loot_table_ex(&mut n, &c, 1, true, &mut rng, &ctx);
+        assert_eq!(
+            n.loot_coin,
+            Coin::from_copper(77),
+            "no cash is rolled and the coin stays"
+        );
+        assert_eq!(ids(&n), vec![1001]);
     }
 
     #[test]

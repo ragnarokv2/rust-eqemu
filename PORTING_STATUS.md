@@ -18,7 +18,7 @@ live tests compare against a C++ build of it.
 |---|---|---|
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
 | zone (the game) | 350k lines | Large part ported (`crates/zone`, see the zone sections below): boot, zone-in, movement, camp, zoning, chat; items and inventory; NPCs, spawning, respawn, movement and AI; melee and special attacks; client and NPC spells, buffs and bard songs; NPC loot and corpses; player death, corpses and resurrection; HP, mana, endurance and levels; NPC merchants; alternate advancement (purchase, not activation); groups, raids and XTargets; guilds; doors, objects and ground spawns; tradeskills; pets; tasks; instances, dynamic zones and expeditions; GM commands; the NPC give window; a Lua quest engine and API. Not ported: see the list after this table. |
-| Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), bazaar, parcels, tribute, global loot, shared tasks, adventures (LDoN), fishing and foraging, horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
+| Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), bazaar, parcels, tribute, shared tasks, adventures (LDoN), fishing and foraging, horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
 | Perl quest engine | 30k lines + 4,106 quest files | Not ported, and not planned: there is no good Rust embedding. Quests are Lua only; Perl quests need converting to Lua. |
 | Lua quest engine | 41k lines + 3,997 quest files | `crates/eq-quest-lua` (mlua with vendored LuaJIT) wired into `crates/zone` (`crates/zone/src/quest.rs`, `quest_api.rs`): script discovery and load order, most player and NPC events, encounters, timers, proximities, and the Mob/Client/NPC/EntityList/Group/Raid bindings and `eq.*` functions the scripts use most (see the two Lua sections below). Data buckets, task calls, bots, mercs and item/spell scripts are not bound. Live-tested with one hail. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
@@ -415,7 +415,7 @@ emu structs (`src/structs.rs`) are generated from a layoutdump of the upstream h
   `Process` (dynamic auto-shutdown, weather, auth sweep), `Shutdown`, `~Zone` (SetZoneData(0)),
   `GetTimeSync`, `RequestUCSServerStatus`, `SetUCSServerAvailable`, `StartShutdownTimer` (zone row
   `shutdowndelay`), `ChangeWeather/HasWeather/weatherSend`, `GetClosestZonePoint(WithoutZone)`,
-  `GetZoneDescription`. Not ported: map/water/pathing, LDoN traps, DZ templates, global loot, grids,
+  `GetZoneDescription`. Not ported: map/water/pathing, LDoN traps, DZ templates, grids,
   spawn conditions/groups/spawn2, corpses, traps, adventure, ground spawns, objects, doors, blocked
   spells, veteran rewards, alt currencies, NPC emotes, AA, base data, global buffs (merchants ported in merchant.rs),
   mercs, petitions, data bucket cache, instance timers, zone state saving, `ClearExpiredRespawnTimers`
@@ -803,7 +803,7 @@ What each C++ function became:
 - `fn after_populate<'a>(&'a self, s: &'a mut Server) -> HookFuture<'a>` - after
   PopulateZoneSpawnList's normal load. Default: nothing.
 
-Not ported: global loot (`CheckGlobalLootTables`), quest `AddItem`/`RemoveItem`, factions, merchants, NPC spells and spell
+Not ported: quest `AddItem`/`RemoveItem`, factions, merchants, NPC spells and spell
 effects, special abilities other than DestructibleObject, emotes, quests (EVENT_SPAWN, waypoint
 arrive/depart, signals, spawn condition signals, `ToggleEvent`), **npc_scale_manager
 (`ScaleNPC`): an npc_types row with hp 0 spawns with curHp 0 here, the C++ fills its HP from
@@ -1022,7 +1022,7 @@ lootdrop holds one entry per item id (the first row wins); a probability of exac
 draws its gate roll; a probability above 100 always drops; the 10 ms loot cooldown ends a "Loot All"
 sent twice in one frame; the unlock timer starts at death.
 
-Not ported: global loot (`global_loot`), quest `AddItem`/`RemoveItem`/`CheckGlobalLootTables`/
+Not ported: quest `AddItem`/`RemoveItem`/
 `EVENT_LOOT*`, task loot updates, NPC light from worn items, bow/arrow/two-hander/weapon flags and
 player states of worn loot (`SetBowEquipped`, `SendAddPlayerState`, facestab), the NPC's own
 `InventoryProfile` and `CalcBonuses` from worn loot, wear change packets when a worn item is taken
@@ -1434,6 +1434,12 @@ version's cut name and gaps kept; tribute itself is not ported). `OP_FloatListTh
 `upstream_opcodes.rs` lists the opcodes upstream has a handler for in each state: an opcode in neither list (OP_CharInventory, OP_Unknown, the connecting-only
 OP_WorldObjectsSent and OP_SendExpZonein once connected, ...) is dropped by upstream without a word and is now logged only in the `PacketClientServer` category. A wire opcode the
 patch file does not name (the 4-byte `OP_Unknown` sent at zone-in) is logged once with its number, to be identified.
+
+### zone global loot (`crates/zone/src/loot.rs`) - upstream 1d9cb5c, unit-tested
+`ZoneDatabase::LoadGlobalLoot` reads the enabled `global_loot` rows of the zone at boot (content filtered; the `zone` column is a `|` list of zone ids), `GlobalLootEntry::PassesRules`
+checks an NPC (minimum and maximum level, race / class / body type lists with any-of, rare, raid and hot zone as must-be or must-not-be), and `NPC::CheckGlobalLootTables` adds every
+passing table with `AddLootTable(table, is_global = true)` (no cash rolled, the coin stays) right after the NPC's own table at spawn, unless the type has `skip_global_loot`. The three
+spawn paths (spawn2, quest spawns, `#spawn`) share it. Not ported: `#npcloot`-style display (`ShowZoneGlobalLoot`, `ShowNPCGlobalLoot`) and the forage and trap spawns that call it.
 
 ### zone guildmaster training (`crates/zone/src/gm_training.rs`) - upstream 1d9cb5c, unit-tested, not live-tested
 `Handle_OP_GMTraining` + `Client::OPGMTraining`: for a trainer NPC (class 20..=35) of the client's class (`Character:AllowCrossClassTrainers`) within `USE_NPC_RANGE2`, the

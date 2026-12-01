@@ -244,14 +244,10 @@ impl Server {
         if d.len() != 136 {
             return;
         }
-        let Some((gid, rank, cid, in_guild)) = self.cl(id).map(|c| {
-            (
-                c.guild_id,
-                c.guildrank,
-                c.character_id,
-                c.is_in_a_guild(),
-            )
-        }) else {
+        let Some((gid, rank, cid, in_guild)) = self
+            .cl(id)
+            .map(|c| (c.guild_id, c.guildrank, c.character_id, c.is_in_a_guild()))
+        else {
             return;
         };
         let say = |s: &mut Self, m: &str| {

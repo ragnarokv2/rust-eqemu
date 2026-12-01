@@ -39,6 +39,31 @@ fn in_shared_bank(slot: i16) -> bool {
 }
 
 /// `inst->GetCharges() >= 0 ? inst->GetCharges() : int16 max` as the uint16 column value.
+/// The `inventory` row of an item in a slot (what UpdateInventorySlot writes), for writers that put it in
+/// their own transaction.
+pub fn inventory_row(char_id: u32, inst: &ItemInstance, slot: i16) -> Inventory {
+    let a = inst.augment_ids();
+    Inventory {
+        character_id: char_id,
+        slot_id: slot as i32 as u32,
+        item_id: inst.id(),
+        charges: db_charges(inst),
+        color: inst.color,
+        augment_one: a[0],
+        augment_two: a[1],
+        augment_three: a[2],
+        augment_four: a[3],
+        augment_five: a[4],
+        augment_six: a[5],
+        instnodrop: inst.attuned as u8,
+        custom_data: inst.custom_data_string(),
+        ornament_icon: inst.ornament_icon,
+        ornament_idfile: inst.ornament_idfile,
+        ornament_hero_model: inst.ornament_hero_model(-1) as i32,
+        guid: inst.serial_number as i64 as u64,
+    }
+}
+
 fn db_charges(inst: &ItemInstance) -> u16 {
     if inst.charges >= 0 {
         inst.charges as u16
@@ -409,26 +434,7 @@ impl Db {
         inst: &ItemInstance,
         slot: i16,
     ) -> R<bool> {
-        let a = inst.augment_ids();
-        let e = Inventory {
-            character_id: char_id,
-            slot_id: slot as i32 as u32,
-            item_id: inst.id(),
-            charges: db_charges(inst),
-            color: inst.color,
-            augment_one: a[0],
-            augment_two: a[1],
-            augment_three: a[2],
-            augment_four: a[3],
-            augment_five: a[4],
-            augment_six: a[5],
-            instnodrop: inst.attuned as u8,
-            custom_data: inst.custom_data_string(),
-            ornament_icon: inst.ornament_icon,
-            ornament_idfile: inst.ornament_idfile,
-            ornament_hero_model: inst.ornament_hero_model(-1) as i32,
-            guid: inst.serial_number as i64 as u64,
-        };
+        let e = inventory_row(char_id, inst, slot);
         let replaced = self.repo::<Inventory>().replace_one(c, &e).await?;
         self.save_bag_contents(c, char_id, inst, slot).await?;
         Ok(replaced != 0)

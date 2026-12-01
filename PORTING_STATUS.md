@@ -2281,3 +2281,13 @@ Upstream: `client_packet.cpp` `Handle_OP_Petition*`, `zone/petitions.cpp`, `Enti
   80. `OP_GMSummon` of a corpse needs it within 100 units (upstream `Corpse::Summon(c, false, true)`). `ServerOP_GMGoto` is the 130
   byte C++ struct. A remote or local GM `/kill` of a player sends `OP_GMKill` and the victim's client kills itself, as upstream: a
   modified client can ignore a GM kill.
+
+- Guild bank, review hardening (deviations): every bank change runs in one transaction that first locks the guild's bank rows
+  (`FOR UPDATE`) and writes with a guard on the row as this zone cached it (id, item, quantity, permission, named member), so a
+  zone with a stale copy changes nothing, gets a refusal, and its copy is replaced from the table; a promote or a new row also
+  needs its slot free in the table. A withdrawal and the saved cursor row, and a deposit and the removal of the saved cursor row,
+  commit together (the client is answered after the commit). A merge only joins stacks with the same permission, named member and
+  augments. Guild leadership goes only from the guild's own leader to another member of that guild (one transaction, scoped to the
+  guild); an alt flag is changed by its owner or with the permission (by character, not a name prefix); the banker coin conversion
+  keeps the whole value (an unfittable platinum count leaves the purse alone). Not done: a unique index on the bank slots (the
+  upstream schema has none), so two zones racing for one free slot are separated by the guarded insert, not by the database.

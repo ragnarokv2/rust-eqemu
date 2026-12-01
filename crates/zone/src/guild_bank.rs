@@ -13,11 +13,13 @@
 use std::collections::HashMap;
 
 use eq_db_repos::tables::guild_bank::GuildBank;
+use eq_db_repos::tables::inventory::Inventory;
 use eq_rof2::ops::*;
 
 use crate::Server;
 use crate::guilds::*;
 use crate::inventory::{chat_color, check_lore_conflict, packet_type};
+use crate::inventory_db::inventory_row;
 use crate::inventory_profile::invslot;
 use crate::item_data::ItemDataExt;
 use crate::item_instance::ItemInstance;
@@ -471,6 +473,75 @@ impl Server {
             .is_none_or(|b| b.next_free(area).is_none())
     }
 
+    /// Run the steps as one transaction after taking a lock on the guild's bank rows (`FOR UPDATE`), so two
+    /// zones writing the same bank take turns. A step that changes fewer rows than it must (the row is not
+    /// what this zone cached) rolls everything back: `Stale`. `Done` carries the last insert id of the run;
+    /// `Failed` is a database error (the zone's copy is still right).
+    async fn bank_txn(&self, gid: u32, steps: Vec<Step>) -> Txn {
+        use mysql_async::prelude::Queryable;
+        let db = self.db.clone();
+        let bank = db.t("guild_bank");
+        let r = async {
+            let mut c = db.conn().await?;
+            let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
+            tx.query_drop(format!(
+                "SELECT `id` FROM {bank} WHERE `guild_id` = {gid} FOR UPDATE"
+            ))
+            .await?;
+            for step in &steps {
+                match step {
+                    Step::Sql(sql, min) => {
+                        tx.query_drop(sql).await?;
+                        let n: Option<i64> = tx.query_first("SELECT ROW_COUNT()").await?;
+                        if n.unwrap_or(0) < *min {
+                            // dropping the transaction rolls it back
+                            return Ok::<Option<u64>, mysql_async::Error>(None);
+                        }
+                    }
+                    Step::Inventory(e) => {
+                        db.repo::<Inventory>().replace_one(&mut tx, e).await?;
+                    }
+                }
+            }
+            let id: Option<u64> = tx.query_first("SELECT LAST_INSERT_ID()").await?;
+            tx.commit().await?;
+            Ok(Some(id.unwrap_or(0)))
+        }
+        .await;
+        match r {
+            Ok(Some(id)) => Txn::Done(id),
+            Ok(None) => Txn::Stale,
+            Err(e) => {
+                log!(Error, "Guild bank transaction failed: {e}");
+                Txn::Failed
+            }
+        }
+    }
+
+    /// A transaction that did not commit: a stale copy is dropped and replaced, a database error changes nothing.
+    async fn bank_refused(&mut self, id: u16, gid: u32, t: &Txn) {
+        if matches!(t, Txn::Stale) {
+            self.bank_stale(id, gid).await;
+        }
+    }
+
+    /// This zone's copy of the bank is out of date (another zone changed the rows): drop it, tell the player
+    /// and send the real list.
+    async fn bank_stale(&mut self, id: u16, gid: u32) {
+        log!(
+            Warning,
+            "Guild bank [{gid}] changed under a stale copy; reloading"
+        );
+        self.guilds.banks.remove(&gid);
+        if let Some(c) = self.cl(id) {
+            c.message(
+                chat_color::RED,
+                "The guild bank has changed. Please try again.",
+            );
+        }
+        self.send_guild_bank(id).await;
+    }
+
     /// GuildBankManager::Promote: the item name on success.
     async fn bank_promote(&mut self, id: u16, gid: u32, slot: usize) -> Option<String> {
         let bank = self.guilds.banks.get(&gid)?;
@@ -479,14 +550,16 @@ impl Server {
         let mut new = from.clone();
         new.area = AREA_MAIN;
         new.slot = to as u32;
-        let db = self.db.clone();
-        let r = async {
-            let mut c = db.conn().await?;
-            db.repo::<GuildBank>().update_one(&mut c, &new).await
-        }
-        .await;
-        if let Err(e) = r {
-            log!(Error, "Guild bank promote write failed: {e}");
+        let t = self.db.t("guild_bank");
+        // the row must still be the one this zone saw, and the target slot free in the database too
+        let sql = format!(
+            "UPDATE {t} SET `area` = {AREA_MAIN}, `slot` = {to} WHERE {} AND `area` = {AREA_DEPOSIT} \
+             AND NOT EXISTS (SELECT 1 FROM (SELECT `id` FROM {t} WHERE `guild_id` = {gid} AND `area` = {AREA_MAIN} AND `slot` = {to}) taken)",
+            row_guard(&from)
+        );
+        let t = self.bank_txn(gid, vec![Step::Sql(sql, 1)]).await;
+        if !matches!(t, Txn::Done(_)) {
+            self.bank_refused(id, gid, &t).await;
             return None;
         }
         let name = self.get_item(new.item_id).map(|i| i.name());
@@ -498,7 +571,8 @@ impl Server {
         Some(name.unwrap_or_default())
     }
 
-    /// The cursor item into the deposit area.
+    /// The cursor item into the deposit area. The bank row and the removal of the saved cursor row are one
+    /// transaction; the client is told only after it commits.
     async fn bank_deposit(&mut self, id: u16, gid: u32, rank: u8, me: &[u8]) {
         let nack = |s: &mut Self| s.bank_deposit_ack(id, true, ACT_DEPOSIT);
         if !self
@@ -574,19 +648,30 @@ impl Server {
             permissions: PERM_BANKER_ONLY,
             ..GuildBank::default()
         };
-        let db = self.db.clone();
-        let r = async {
-            let mut c = db.conn().await?;
-            db.repo::<GuildBank>().insert_one(&mut c, row.clone()).await
-        }
-        .await;
-        match r {
-            Ok(e) if e.id != 0 => row.id = e.id,
-            other => {
-                log!(Error, "Guild bank insert failed: {:?}", other.err());
-                return nack(self);
-            }
-        }
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        let item_id = it.ID;
+        // what the character's queued saves hold must be in the tables before the cursor row is deleted
+        self.writer.flush_at(cid, "guild_bank").await;
+        let steps = vec![
+            Step::Sql(insert_sql(&self.db.t("guild_bank"), &row), 1),
+            Step::Sql(
+                format!(
+                    "DELETE FROM {} WHERE `character_id` = {cid} AND `slot_id` = {} AND `item_id` = {}",
+                    self.db.t("inventory"),
+                    invslot::slotCursor,
+                    item_id
+                ),
+                0,
+            ),
+        ];
+        let t = self.bank_txn(gid, steps).await;
+        let Txn::Done(new_id) = t else {
+            // a taken slot (another zone deposited there) or a failed write: nothing changed
+            self.bank_refused(id, gid, &t).await;
+            nack(self);
+            return resend(self, &inst);
+        };
+        row.id = new_id as u32;
         if let Some(b) = self.guilds.banks.get_mut(&gid) {
             b.deposit[slot] = row;
         }
@@ -615,25 +700,28 @@ impl Server {
         else {
             return;
         };
+        // only the permission columns change, on the row (and item) this zone saw
+        let sql = format!(
+            "UPDATE {} SET `permissions` = {perms}, `who_for` = '{}' WHERE `id` = {} AND `guild_id` = {gid} AND `item_id` = {}",
+            self.db.t("guild_bank"),
+            eq_db_repos::escape(&who),
+            row.id,
+            row.item_id
+        );
+        let t = self.bank_txn(gid, vec![Step::Sql(sql, 1)]).await;
+        if !matches!(t, Txn::Done(_)) {
+            return self.bank_refused(id, gid, &t).await;
+        }
         row.permissions = perms as u8;
         row.who_for = who;
-        let db = self.db.clone();
-        let r = async {
-            let mut c = db.conn().await?;
-            db.repo::<GuildBank>().update_one(&mut c, &row).await
-        }
-        .await;
-        if let Err(e) = r {
-            log!(Error, "Guild bank permission write failed: {e}");
-            return;
-        }
         if let Some(b) = self.guilds.banks.get_mut(&gid) {
             b.main[slot] = row;
         }
         self.bank_item_update(gid, AREA_MAIN, slot, true, id);
     }
 
-    /// The withdraw: the row leaves the bank (database first), then the item lands on the cursor.
+    /// The withdraw: the row leaves the bank and the item lands in the saved cursor slot in one transaction
+    /// (the row must still be what this zone saw), then the client gets it.
     async fn bank_withdraw(&mut self, id: u16, gid: u32, rank: u8, me: &[u8], d: &[u8]) {
         let empty_hands = self
             .cl(id)
@@ -708,22 +796,30 @@ impl Server {
         if lore {
             return self.msg_str(id, chat_color::RED, DUP_LORE);
         }
-        let db = self.db.clone();
         let mut left = row.clone();
         let gone = take >= have;
-        let r = async {
-            let mut c = db.conn().await?;
-            if gone {
-                db.repo::<GuildBank>().delete_one(&mut c, row.id).await
-            } else {
-                left.quantity = (have - take) as i32;
-                db.repo::<GuildBank>().update_one(&mut c, &left).await
-            }
-        }
-        .await;
-        if r.is_err() {
-            log!(Error, "Guild bank withdraw write failed: {:?}", r.err());
-            return;
+        let t = self.db.t("guild_bank");
+        let bank_step = if gone {
+            format!("DELETE FROM {t} WHERE {}", row_guard(&row))
+        } else {
+            left.quantity = (have - take) as i32;
+            format!(
+                "UPDATE {t} SET `quantity` = {} WHERE {}",
+                left.quantity,
+                row_guard(&row)
+            )
+        };
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        // queued saves of the character land first; then the bank change and the cursor row commit together
+        self.writer.flush_at(cid, "guild_bank").await;
+        let steps = vec![
+            Step::Sql(bank_step, 1),
+            Step::Inventory(inventory_row(cid, &inst, invslot::slotCursor)),
+        ];
+        let t = self.bank_txn(gid, steps).await;
+        if !matches!(t, Txn::Done(_)) {
+            // another zone took it (or the write failed): nobody gets a second copy
+            return self.bank_refused(id, gid, &t).await;
         }
         if gone {
             self.bank_item_update(gid, row.area, row.slot as usize, false, id);
@@ -760,24 +856,23 @@ impl Server {
         new.id = 0;
         new.slot = to as u32;
         new.quantity = quantity as i32;
-        let db = self.db.clone();
-        let r = async {
-            let mut c = db.conn().await?;
-            let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
-            db.repo::<GuildBank>().update_one(&mut tx, &old).await?;
-            let e = db
-                .repo::<GuildBank>()
-                .insert_one(&mut tx, new.clone())
-                .await?;
-            tx.commit().await?;
-            Ok::<_, mysql_async::Error>(e.id)
-        }
-        .await;
-        let Ok(nid) = r else {
-            log!(Error, "Guild bank split failed: {:?}", r.err());
-            return;
+        let t = self.db.t("guild_bank");
+        let steps = vec![
+            Step::Sql(
+                format!(
+                    "UPDATE {t} SET `quantity` = {} WHERE {}",
+                    old.quantity,
+                    row_guard(&src)
+                ),
+                1,
+            ),
+            Step::Sql(insert_sql(&t, &new), 1),
+        ];
+        let t = self.bank_txn(gid, steps).await;
+        let Txn::Done(nid) = t else {
+            return self.bank_refused(id, gid, &t).await;
         };
-        new.id = nid;
+        new.id = nid as u32;
         if let Some(b) = self.guilds.banks.get_mut(&gid) {
             b.main[slot] = old;
             b.main[to] = new;
@@ -786,69 +881,59 @@ impl Server {
         self.bank_item_update(gid, AREA_MAIN, to, true, id);
     }
 
-    /// GuildBankManager::MergeStacks: the other stacks of the same item pour into this one, smallest first.
+    /// GuildBankManager::MergeStacks: the other stacks of the same item pour into this one, smallest first. Only
+    /// rows with the same permission, named member and augments merge (a restricted stack never joins a public
+    /// one).
     async fn bank_merge(&mut self, id: u16, gid: u32, slot: usize) {
         let Some(bank) = self.guilds.banks.get(&gid) else {
             return;
         };
-        let Some(target) = bank.row(AREA_MAIN, slot).cloned() else {
+        let Some(target_item) = bank.row(AREA_MAIN, slot).map(|r| r.item_id) else {
             return;
         };
-        let Some(item) = self.get_item(target.item_id) else {
+        let Some(item) = self.get_item(target_item) else {
             return;
         };
-        let size = i64::from(item.StackSize);
-        let mut target_q = i64::from(target.quantity.max(0));
-        let mut others: Vec<usize> = (0..MAIN_SIZE)
-            .filter(|&i| i != slot && bank.main[i].item_id == target.item_id)
-            .collect();
-        if item.Stackable == 0 || others.is_empty() || target_q >= size {
+        if item.Stackable == 0 {
             return;
         }
-        others.sort_by_key(|&i| bank.main[i].quantity);
-        let mut plan: Vec<(usize, GuildBank, bool)> = vec![];
-        for i in others {
-            let room = size - target_q;
-            if room <= 0 {
-                break;
-            }
-            let mut r = bank.main[i].clone();
-            let q = i64::from(r.quantity.max(0));
-            let take = room.min(q);
-            target_q += take;
-            r.quantity = (q - take) as i32;
-            plan.push((i, r, take == q));
-        }
-        let mut merged = target.clone();
-        merged.quantity = target_q as i32;
-        let db = self.db.clone();
-        let r = async {
-            let mut c = db.conn().await?;
-            let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
-            let repo = db.repo::<GuildBank>();
-            // the sources shrink first: a failure in between loses, it never duplicates
-            for (_, row, gone) in &plan {
-                if *gone {
-                    repo.delete_one(&mut tx, row.id).await?;
+        let Some((target, merged, plan)) = merge_plan(&bank.main, slot, i64::from(item.StackSize))
+        else {
+            return;
+        };
+        let t = self.db.t("guild_bank");
+        let mut steps = vec![];
+        // the sources shrink first: a failure in between loses, it never duplicates (and it is one
+        // transaction anyway)
+        for (_, row, q) in &plan {
+            steps.push(Step::Sql(
+                if *q == 0 {
+                    format!("DELETE FROM {t} WHERE {}", row_guard(row))
                 } else {
-                    repo.update_one(&mut tx, row).await?;
-                }
-            }
-            repo.update_one(&mut tx, &merged).await?;
-            tx.commit().await?;
-            Ok::<_, mysql_async::Error>(())
+                    format!("UPDATE {t} SET `quantity` = {q} WHERE {}", row_guard(row))
+                },
+                1,
+            ));
         }
-        .await;
-        if r.is_err() {
-            log!(Error, "Guild bank merge failed: {:?}", r.err());
-            return;
+        steps.push(Step::Sql(
+            format!(
+                "UPDATE {t} SET `quantity` = {} WHERE {}",
+                merged.quantity,
+                row_guard(&target)
+            ),
+            1,
+        ));
+        let t = self.bank_txn(gid, steps).await;
+        if !matches!(t, Txn::Done(_)) {
+            return self.bank_refused(id, gid, &t).await;
         }
         let mut touched = vec![slot];
         if let Some(b) = self.guilds.banks.get_mut(&gid) {
             b.main[slot] = merged;
-            for (i, row, gone) in plan {
+            for (i, mut row, q) in plan {
                 touched.push(i);
-                b.main[i] = if gone { GuildBank::default() } else { row };
+                row.quantity = q;
+                b.main[i] = if q == 0 { GuildBank::default() } else { row };
             }
         }
         for s in touched {
@@ -860,6 +945,112 @@ impl Server {
             self.bank_item_update(gid, AREA_MAIN, s, shown, id);
         }
     }
+}
+
+/// How a bank transaction ended.
+enum Txn {
+    Done(u64),
+    Stale,
+    Failed,
+}
+
+/// One step of a bank transaction.
+enum Step {
+    /// a statement and the fewest rows it must change
+    Sql(String, i64),
+    /// the character's inventory row (the cursor) written with the bank change
+    Inventory(Inventory),
+}
+
+/// The row exactly as this zone has it: a zone whose copy is stale matches nothing.
+fn row_guard(r: &GuildBank) -> String {
+    format!(
+        "`id` = {} AND `guild_id` = {} AND `item_id` = {} AND `quantity` = {} AND `permissions` = {} AND `who_for` = '{}'",
+        r.id,
+        r.guild_id,
+        r.item_id,
+        r.quantity,
+        r.permissions,
+        eq_db_repos::escape(&r.who_for)
+    )
+}
+
+/// An INSERT of the row that happens only when its slot is free in the database (`FROM DUAL WHERE NOT
+/// EXISTS`), so two zones cannot both claim one slot.
+fn insert_sql(table: &str, r: &GuildBank) -> String {
+    format!(
+        "INSERT INTO {table} (`guild_id`, `area`, `slot`, `item_id`, `augment_one_id`, `augment_two_id`, `augment_three_id`, \
+         `augment_four_id`, `augment_five_id`, `augment_six_id`, `quantity`, `donator`, `permissions`, `who_for`) \
+         SELECT {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, '{}', {}, '{}' FROM DUAL \
+         WHERE NOT EXISTS (SELECT 1 FROM {table} WHERE `guild_id` = {} AND `area` = {} AND `slot` = {})",
+        r.guild_id,
+        r.area,
+        r.slot,
+        r.item_id,
+        r.augment_one_id,
+        r.augment_two_id,
+        r.augment_three_id,
+        r.augment_four_id,
+        r.augment_five_id,
+        r.augment_six_id,
+        r.quantity,
+        eq_db_repos::escape(&r.donator),
+        r.permissions,
+        eq_db_repos::escape(&r.who_for),
+        r.guild_id,
+        r.area,
+        r.slot
+    )
+}
+
+/// Rows that may merge into one stack: the same item, the same withdrawal policy and named member, the same
+/// augments.
+fn mergeable(a: &GuildBank, b: &GuildBank) -> bool {
+    a.item_id == b.item_id
+        && a.permissions == b.permissions
+        && a.who_for == b.who_for
+        && [
+            a.augment_one_id == b.augment_one_id,
+            a.augment_two_id == b.augment_two_id,
+            a.augment_three_id == b.augment_three_id,
+            a.augment_four_id == b.augment_four_id,
+            a.augment_five_id == b.augment_five_id,
+            a.augment_six_id == b.augment_six_id,
+        ]
+        .iter()
+        .all(|&same| same)
+}
+
+/// The target row, the merged target, and the other rows with their new quantity (0: gone).
+type MergePlan = (GuildBank, GuildBank, Vec<(usize, GuildBank, i32)>);
+
+/// The merge of the stack at `slot`: the target row, the merged target and the other rows with their new
+/// quantity (0: the row is gone), smallest first. None when there is nothing to merge or the stack is full.
+fn merge_plan(main: &[GuildBank], slot: usize, size: i64) -> Option<MergePlan> {
+    let target = main.get(slot).filter(|r| r.item_id != 0)?.clone();
+    let mut target_q = i64::from(target.quantity.max(0));
+    let mut others: Vec<usize> = (0..main.len())
+        .filter(|&i| i != slot && main[i].item_id != 0 && mergeable(&target, &main[i]))
+        .collect();
+    if others.is_empty() || target_q >= size {
+        return None;
+    }
+    others.sort_by_key(|&i| main[i].quantity);
+    let mut plan = vec![];
+    for i in others {
+        let room = size - target_q;
+        if room <= 0 {
+            break;
+        }
+        let r = main[i].clone();
+        let q = i64::from(r.quantity.max(0));
+        let take = room.min(q);
+        target_q += take;
+        plan.push((i, r, (q - take) as i32));
+    }
+    let mut merged = target.clone();
+    merged.quantity = target_q as i32;
+    Some((target, merged, plan))
 }
 
 /// Banks cached per guild (GuildBankManager::banks).
@@ -1107,7 +1298,7 @@ mod tests {
         pool.disconnect().await.ok();
         crate::itest::with_scratch_at(
             crate::itest::Scratch("zz_"),
-            &[("guild_bank", "")],
+            &[("guild_bank", ""), ("inventory", "")],
             |db| async move {
                 let (mut s, id) = fixture(GUILDHALL, 1);
                 s.db = db.clone();
@@ -1194,5 +1385,267 @@ mod tests {
             },
         )
         .await;
+    }
+
+    // ---- hostile cases: two zones with the same bank cached, failed writes, restricted stock ------------
+
+    /// A second (or first) zone process on the same database: guild 5, leader 7, a character of its own.
+    fn zone_on(db: &Db, cid: u32) -> (Server, u16) {
+        let (mut s, id) = fixture(GUILDHALL, 1);
+        s.db = db.clone();
+        s.guilds.banks.clear();
+        s.guilds.guilds.get_mut(&GID).unwrap().leader = 7;
+        let c = s.cl(id).unwrap();
+        c.character_id = cid;
+        c.name = format!("Char{cid}").into_bytes();
+        (s, id)
+    }
+
+    async fn put_row(db: &Db, area: u8, slot: u32, item: u32, q: i32, perms: u8) {
+        db.raw_ok(&format!(
+            "INSERT INTO {} (guild_id, area, slot, item_id, quantity, donator, permissions, who_for) VALUES ({GID}, {area}, {slot}, {item}, {q}, 'x', {perms}, '')",
+            db.t("guild_bank")
+        ))
+        .await
+        .unwrap();
+    }
+
+    async fn count(db: &Db, table: &str, filter: &str) -> i64 {
+        let r = db
+            .raw(&format!(
+                "SELECT COALESCE(SUM(1), 0) FROM {} WHERE {filter}",
+                db.t(table)
+            ))
+            .await;
+        String::from_utf8_lossy(r[0][0].as_ref().unwrap())
+            .parse()
+            .unwrap()
+    }
+
+    async fn qty(db: &Db, filter: &str) -> i64 {
+        let r = db
+            .raw(&format!(
+                "SELECT COALESCE(SUM(quantity), 0) FROM {} WHERE {filter}",
+                db.t("guild_bank")
+            ))
+            .await;
+        String::from_utf8_lossy(r[0][0].as_ref().unwrap())
+            .parse()
+            .unwrap()
+    }
+
+    fn holds(s: &mut Server, id: u16) -> bool {
+        s.cl(id)
+            .unwrap()
+            .items
+            .inv
+            .get(invslot::slotCursor)
+            .is_some()
+    }
+
+    fn give_cursor(s: &mut Server, id: u16, item_id: u32, charges: i16) {
+        let inst =
+            ItemInstance::create_base(s.get_item(item_id).unwrap(), charges, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.push_cursor(inst);
+    }
+
+    /// Both zones cache the bank with one sword in it: the first withdrawal takes it, the second (stale) one
+    /// gets nothing, the sword exists once, and the second zone's copy is replaced by the real bank.
+    #[tokio::test]
+    async fn a_stale_zone_cannot_withdraw_an_item_that_is_already_gone() {
+        crate::itest::with_scratch_at(
+            crate::itest::Scratch("zz_"),
+            &[("guild_bank", ""), ("inventory", "")],
+            |db| async move {
+                put_row(&db, AREA_MAIN, 0, SWORD, 1, PERM_PUBLIC).await;
+                let (mut a, ia) = zone_on(&db, 7);
+                let (mut b, ib) = zone_on(&db, 8);
+                a.bank_load(GID).await;
+                b.bank_load(GID).await;
+                a.handle_guild_bank(ia, &pkt(ACT_WITHDRAW, 0, 1, 1)).await;
+                assert!(holds(&mut a, ia), "the first withdrawal takes the sword");
+                b.handle_guild_bank(ib, &pkt(ACT_WITHDRAW, 0, 1, 1)).await;
+                assert!(!holds(&mut b, ib), "the stale one gets nothing");
+                assert_eq!(
+                    count(&db, "guild_bank", &format!("guild_id = {GID}")).await,
+                    0
+                );
+                assert_eq!(
+                    count(&db, "inventory", "slot_id = 33 AND character_id = 7").await,
+                    1
+                );
+                assert_eq!(
+                    count(&db, "inventory", "character_id = 8").await,
+                    0,
+                    "no second sword"
+                );
+                assert!(
+                    b.guilds.banks[&GID].main.iter().all(|r| r.item_id == 0),
+                    "the stale copy was replaced"
+                );
+            },
+        )
+        .await;
+    }
+
+    /// Two zones both cache a stack of 20 and both take 5: only the first does, the stack is 15, not 15 twice.
+    #[tokio::test]
+    async fn a_stale_zone_cannot_take_the_same_part_of_a_stack_twice() {
+        crate::itest::with_scratch_at(
+            crate::itest::Scratch("zz_"),
+            &[("guild_bank", ""), ("inventory", "")],
+            |db| async move {
+                put_row(&db, AREA_MAIN, 0, ORE, 20, PERM_PUBLIC).await;
+                let (mut a, ia) = zone_on(&db, 7);
+                let (mut b, ib) = zone_on(&db, 8);
+                a.bank_load(GID).await;
+                b.bank_load(GID).await;
+                a.handle_guild_bank(ia, &pkt(ACT_WITHDRAW, 0, 1, 5)).await;
+                b.handle_guild_bank(ib, &pkt(ACT_WITHDRAW, 0, 1, 5)).await;
+                assert!(holds(&mut a, ia) && !holds(&mut b, ib));
+                assert_eq!(qty(&db, "item_id = 9001").await, 15);
+                assert_eq!(count(&db, "inventory", "character_id = 8").await, 0);
+            },
+        )
+        .await;
+    }
+
+    /// A stale copy still says "public" after another zone made the row banker-only: the stale withdrawal is
+    /// refused and nothing restores the old permission.
+    #[tokio::test]
+    async fn a_stale_zone_cannot_use_an_old_permission() {
+        crate::itest::with_scratch_at(
+            crate::itest::Scratch("zz_"),
+            &[("guild_bank", ""), ("inventory", "")],
+            |db| async move {
+                put_row(&db, AREA_MAIN, 0, ORE, 20, PERM_PUBLIC).await;
+                let (mut a, ia) = zone_on(&db, 7);
+                let (mut b, ib) = zone_on(&db, 8);
+                a.bank_load(GID).await;
+                b.bank_load(GID).await;
+                // zone A makes the stack banker-only (permissions packet: slot at 8, permission at 16)
+                let mut p = pkt(ACT_PERMISSIONS, 0, 1, 0);
+                p[16..20].copy_from_slice(&u32::from(PERM_BANKER_ONLY).to_le_bytes());
+                a.handle_guild_bank(ia, &p).await;
+                assert_eq!(qty(&db, "permissions = 0").await, 20);
+                b.handle_guild_bank(ib, &pkt(ACT_WITHDRAW, 0, 1, 5)).await;
+                assert!(!holds(&mut b, ib), "the old 'public' no longer works");
+                assert_eq!(qty(&db, "item_id = 9001").await, 20);
+                assert_eq!(qty(&db, "permissions = 0").await, 20, "still banker-only");
+            },
+        )
+        .await;
+    }
+
+    /// The bank row and the cursor row commit together: without the inventory table the withdrawal changes
+    /// nothing (the sword stays in the bank, the hand stays empty).
+    #[tokio::test]
+    async fn a_failed_cursor_write_undoes_the_withdrawal() {
+        crate::itest::with_scratch_at(
+            crate::itest::Scratch("zz_"),
+            &[("guild_bank", "")],
+            |db| async move {
+                put_row(&db, AREA_MAIN, 0, SWORD, 1, PERM_PUBLIC).await;
+                let (mut a, ia) = zone_on(&db, 7);
+                a.bank_load(GID).await;
+                a.handle_guild_bank(ia, &pkt(ACT_WITHDRAW, 0, 1, 1)).await;
+                assert!(!holds(&mut a, ia));
+                assert_eq!(
+                    count(&db, "guild_bank", &format!("guild_id = {GID}")).await,
+                    1
+                );
+            },
+        )
+        .await;
+    }
+
+    /// The same for a deposit: when the cursor row cannot be removed there is no bank row, and the player keeps
+    /// the sword.
+    #[tokio::test]
+    async fn a_failed_cursor_write_undoes_the_deposit() {
+        crate::itest::with_scratch_at(
+            crate::itest::Scratch("zz_"),
+            &[("guild_bank", "")],
+            |db| async move {
+                let (mut a, ia) = zone_on(&db, 7);
+                a.bank_load(GID).await;
+                give_cursor(&mut a, ia, SWORD, 1);
+                a.handle_guild_bank(ia, &pkt(ACT_DEPOSIT, 0, 0, 0)).await;
+                assert!(holds(&mut a, ia), "the sword is still in the hand");
+                assert_eq!(
+                    count(&db, "guild_bank", &format!("guild_id = {GID}")).await,
+                    0
+                );
+            },
+        )
+        .await;
+    }
+
+    /// Two zones both think deposit slot 0 is free: the second deposit finds it taken, is refused, and its
+    /// player keeps the item.
+    #[tokio::test]
+    async fn two_zones_cannot_claim_one_bank_slot() {
+        crate::itest::with_scratch_at(
+            crate::itest::Scratch("zz_"),
+            &[("guild_bank", ""), ("inventory", "")],
+            |db| async move {
+                let (mut a, ia) = zone_on(&db, 7);
+                let (mut b, ib) = zone_on(&db, 8);
+                a.bank_load(GID).await;
+                b.bank_load(GID).await;
+                give_cursor(&mut a, ia, SWORD, 1);
+                give_cursor(&mut b, ib, SWORD, 1);
+                a.handle_guild_bank(ia, &pkt(ACT_DEPOSIT, 0, 0, 0)).await;
+                b.handle_guild_bank(ib, &pkt(ACT_DEPOSIT, 0, 0, 0)).await;
+                assert!(!holds(&mut a, ia), "the first deposit went in");
+                assert!(
+                    holds(&mut b, ib),
+                    "the second finds the slot taken and keeps the item"
+                );
+                assert_eq!(
+                    count(&db, "guild_bank", &format!("guild_id = {GID} AND area = 0")).await,
+                    1
+                );
+            },
+        )
+        .await;
+    }
+
+    /// Banker-only ore never merges into a public stack, nor a named member's into anybody else's.
+    #[test]
+    fn merging_never_mixes_withdrawal_policies() {
+        let mut restricted = row(1, AREA_MAIN, ORE, 30);
+        restricted.permissions = PERM_BANKER_ONLY;
+        let mut named = row(3, AREA_MAIN, ORE, 5);
+        named.permissions = PERM_SINGLE_MEMBER;
+        named.who_for = "Ann".into();
+        let mut public_a = row(0, AREA_MAIN, ORE, 40);
+        public_a.permissions = PERM_PUBLIC;
+        let mut public_b = row(2, AREA_MAIN, ORE, 20);
+        public_b.permissions = PERM_PUBLIC;
+        let mut augmented = row(4, AREA_MAIN, ORE, 7);
+        augmented.permissions = PERM_PUBLIC;
+        augmented.augment_one_id = 77;
+        let main = vec![
+            public_a,
+            restricted.clone(),
+            public_b,
+            named.clone(),
+            augmented.clone(),
+        ];
+        let (_, merged, plan) = merge_plan(&main, 0, 100).unwrap();
+        assert_eq!(merged.quantity, 60, "only the other public stack joined");
+        assert_eq!(plan.len(), 1);
+        assert_eq!(plan[0].0, 2);
+        // a restricted stack merges with its own kind only
+        let mut open_row = row(5, AREA_MAIN, ORE, 3);
+        open_row.permissions = PERM_PUBLIC;
+        let again = vec![restricted.clone(), named, open_row, augmented];
+        assert!(
+            merge_plan(&again, 0, 100).is_none(),
+            "nothing alike to merge"
+        );
+        let twin = vec![restricted.clone(), restricted];
+        assert!(merge_plan(&twin, 0, 100).is_some());
     }
 }

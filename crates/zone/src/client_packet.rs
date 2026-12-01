@@ -379,6 +379,25 @@ impl Server {
             OP_RecipesFavorite => Box::pin(self.handle_recipes_favorite(id, d)).await,
             OP_RecipesSearch => Box::pin(self.handle_recipes_search(id, d)).await,
             OP_RecipeDetails => Box::pin(self.handle_recipe_details(id, d)).await,
+            OP_SharedTaskRemovePlayer => self.handle_shared_task_member_command(
+                id,
+                crate::shared_tasks::OP_SHARED_TASK_REMOVE_PLAYER,
+                d,
+            ),
+            OP_SharedTaskAddPlayer => self.handle_shared_task_member_command(
+                id,
+                crate::shared_tasks::OP_SHARED_TASK_ADD_PLAYER,
+                d,
+            ),
+            OP_SharedTaskMakeLeader => self.handle_shared_task_member_command(
+                id,
+                crate::shared_tasks::OP_SHARED_TASK_MAKE_LEADER,
+                d,
+            ),
+            OP_SharedTaskInviteResponse => self.handle_shared_task_invite_response(id, d),
+            OP_SharedTaskAcceptNew => Box::pin(self.handle_shared_task_accept(id, d)).await,
+            OP_SharedTaskQuit => self.handle_shared_task_quit(id),
+            OP_SharedTaskPlayerList => self.handle_shared_task_player_list(id),
             OP_AcceptNewTask => Box::pin(self.handle_accept_new_task(id, d)).await,
             OP_CancelTask => Box::pin(self.handle_cancel_task(id, d)).await,
             OP_Jump => {}
@@ -1159,6 +1178,9 @@ impl Server {
                 && let Some(c) = self.entity.clients.get_mut(&id)
             {
                 c.tasks = cts;
+            }
+            self.load_shared_task_state(id).await;
+            if let Some(c) = self.entity.clients.get_mut(&id) {
                 self.tasks.send_active_tasks_to_client(c);
                 self.tasks.send_completed_tasks_to_client(c);
             }

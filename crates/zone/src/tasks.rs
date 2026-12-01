@@ -6,6 +6,7 @@ pub const MAXACTIVITIESPERTASK: usize = 20;
 pub const TASKSLOTEMPTY: u32 = 0;
 pub const MAXCHOOSERENTRIES: usize = 40;
 pub const TASKSLOTTASK: usize = 0;
+pub const TASKSLOTSHAREDTASK: usize = 0;
 
 pub const TASK_UPDATED: u16 = 478;
 pub const YOU_ASSIGNED_TASK: u16 = 8016;
@@ -488,6 +489,8 @@ pub struct TaskOffer {
 #[derive(Clone, Debug, Default)]
 pub struct ClientTaskState {
     pub active_task: ClientTaskInformation,
+    /// the shared task (world keeps it; zone rebuilds this from the shared task rows at load)
+    pub active_shared_task: ClientTaskInformation,
     pub active_quests: [ClientTaskInformation; MAXACTIVEQUESTS],
     pub active_task_count: usize,
     pub completed_tasks: Vec<CompletedTaskInformation>,
@@ -505,6 +508,10 @@ impl ClientTaskState {
         Self {
             active_task: ClientTaskInformation {
                 slot: TASKSLOTTASK,
+                ..Default::default()
+            },
+            active_shared_task: ClientTaskInformation {
+                slot: TASKSLOTSHAREDTASK,
                 ..Default::default()
             },
             active_quests,
@@ -530,6 +537,13 @@ impl ClientTaskState {
                 }
             }
             TaskType::Quest => self.active_quests.get(index),
+            TaskType::Shared => {
+                if index == TASKSLOTSHAREDTASK {
+                    Some(&self.active_shared_task)
+                } else {
+                    None
+                }
+            }
             _ => None,
         }
     }
@@ -548,6 +562,13 @@ impl ClientTaskState {
                 }
             }
             TaskType::Quest => self.active_quests.get_mut(index),
+            TaskType::Shared => {
+                if index == TASKSLOTSHAREDTASK {
+                    Some(&mut self.active_shared_task)
+                } else {
+                    None
+                }
+            }
             _ => None,
         }
     }
@@ -556,7 +577,7 @@ impl ClientTaskState {
         if task_id == 0 {
             return false;
         }
-        if self.active_task.task_id == task_id {
+        if self.active_task.task_id == task_id || self.active_shared_task.task_id == task_id {
             return true;
         }
         self.active_quests.iter().any(|q| q.task_id == task_id)
@@ -570,6 +591,7 @@ impl ClientTaskState {
         match task.type_ {
             TaskType::Task => self.active_task.task_id == TASKSLOTEMPTY,
             TaskType::Quest => self.active_task_count < MAXACTIVEQUESTS,
+            TaskType::Shared => self.active_shared_task.task_id == TASKSLOTEMPTY,
             _ => false,
         }
     }
@@ -578,6 +600,9 @@ impl ClientTaskState {
         let mut res = Vec::new();
         if self.active_task.task_id != TASKSLOTEMPTY {
             res.push(&self.active_task);
+        }
+        if self.active_shared_task.task_id != TASKSLOTEMPTY {
+            res.push(&self.active_shared_task);
         }
         for q in &self.active_quests {
             if q.task_id != TASKSLOTEMPTY {
@@ -592,6 +617,9 @@ impl ClientTaskState {
         if self.active_task.task_id != TASKSLOTEMPTY {
             res.push(&mut self.active_task);
         }
+        if self.active_shared_task.task_id != TASKSLOTEMPTY {
+            res.push(&mut self.active_shared_task);
+        }
         for q in &mut self.active_quests {
             if q.task_id != TASKSLOTEMPTY {
                 res.push(q);
@@ -604,12 +632,18 @@ impl ClientTaskState {
         if self.active_task.task_id == task_id {
             return Some(&self.active_task);
         }
+        if self.active_shared_task.task_id == task_id {
+            return Some(&self.active_shared_task);
+        }
         self.active_quests.iter().find(|q| q.task_id == task_id)
     }
 
     pub fn get_task_mut(&mut self, task_id: u32) -> Option<&mut ClientTaskInformation> {
         if self.active_task.task_id == task_id {
             return Some(&mut self.active_task);
+        }
+        if self.active_shared_task.task_id == task_id {
+            return Some(&mut self.active_shared_task);
         }
         self.active_quests.iter_mut().find(|q| q.task_id == task_id)
     }
@@ -639,6 +673,27 @@ impl ClientTaskState {
                     act.updated = true;
                 }
                 Some(&mut self.active_task)
+            }
+            TaskType::Shared => {
+                if self.active_shared_task.task_id != TASKSLOTEMPTY {
+                    return None;
+                }
+                let st = &mut self.active_shared_task;
+                st.task_id = task.id;
+                st.accepted_time = accept_time;
+                st.updated = true;
+                st.was_rewarded = false;
+                for (i, act) in st.activity.iter_mut().enumerate() {
+                    act.activity_id = if i < task.activity_count {
+                        i as i32
+                    } else {
+                        -1
+                    };
+                    act.done_count = 0;
+                    act.activity_state = ActivityState::Hidden;
+                    act.updated = true;
+                }
+                Some(st)
             }
             TaskType::Quest => {
                 let slot = self
@@ -675,6 +730,18 @@ impl ClientTaskState {
                     let tid = self.active_task.task_id;
                     self.active_task = ClientTaskInformation {
                         slot: TASKSLOTTASK,
+                        ..Default::default()
+                    };
+                    Some(tid)
+                } else {
+                    None
+                }
+            }
+            TaskType::Shared => {
+                if slot == TASKSLOTSHAREDTASK && self.active_shared_task.task_id != TASKSLOTEMPTY {
+                    let tid = self.active_shared_task.task_id;
+                    self.active_shared_task = ClientTaskInformation {
+                        slot: TASKSLOTSHAREDTASK,
                         ..Default::default()
                     };
                     Some(tid)

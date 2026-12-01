@@ -110,6 +110,7 @@ pub mod quest_instances;
 pub mod quest_prox;
 pub mod random;
 pub mod spell_crit;
+pub mod shared_tasks;
 pub mod trade;
 pub mod tribute;
 pub mod writer;

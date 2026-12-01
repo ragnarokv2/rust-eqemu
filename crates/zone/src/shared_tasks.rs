@@ -1,0 +1,846 @@
+//! Shared tasks, the zone side: zone/shared_task_zone_messaging.cpp (`SharedTaskZoneMessaging::HandleWorldMessage`),
+//! the shared task parts of `ClientTaskState` (`AcceptNewTask`, `SharedTaskIncrementDoneCount`, `CancelTask`,
+//! `KickPlayersSharedTask`), `TaskManager::SharedTaskSelector` / `SendSharedTaskSelector`, the shared task opcodes of
+//! client_packet.cpp, and the cross zone messages (`ServerOP_CZMessage`, `ServerOP_CZClientMessageString`) world uses
+//! to talk to a player - upstream 1d9cb5c. World owns the shared task (`crates/world/src/shared_tasks.rs`).
+//!
+//! shortcut: a shared task is not written to `character_tasks` (upstream does, then syncs it with world's rows at every
+//! load); the zone rebuilds the client's shared task from `shared_task_members`, `shared_tasks` and
+//! `shared_task_activity_state` at zone-in, which is what upstream's sync ends up with. The selector looks at the
+//! requester's own level only (world checks the whole group or raid when the request arrives).
+
+use eq_rof2::ops::*;
+
+use crate::task_manager::unlock_activities_internal;
+use crate::tasks::{ActivityState, TASKSLOTEMPTY, TASKSLOTSHAREDTASK, TaskInformation, TaskType};
+use crate::{Server, log};
+
+/// `ServerOP_SharedTask*` (common/shared_tasks.h)
+pub const OP_SHARED_TASK_REQUEST: u16 = 0x0300;
+pub const OP_SHARED_TASK_ADD_PLAYER: u16 = 0x0301;
+pub const OP_SHARED_TASK_MAKE_LEADER: u16 = 0x0302;
+pub const OP_SHARED_TASK_REMOVE_PLAYER: u16 = 0x0303;
+pub const OP_SHARED_TASK_QUIT: u16 = 0x0304;
+pub const OP_SHARED_TASK_UPDATE: u16 = 0x0305;
+pub const OP_SHARED_TASK_MEMBERLIST: u16 = 0x0306;
+pub const OP_SHARED_TASK_REQUEST_MEMBERLIST: u16 = 0x0307;
+pub const OP_SHARED_TASK_ACCEPT_NEW_TASK: u16 = 0x0308;
+pub const OP_SHARED_TASK_INVITE_PLAYER: u16 = 0x0309;
+pub const OP_SHARED_TASK_INVITE_ACCEPTED_PLAYER: u16 = 0x0310;
+pub const OP_SHARED_TASK_PURGE_ALL_COMMAND: u16 = 0x0312;
+pub const OP_SHARED_TASK_PLAYER_LIST: u16 = 0x0313;
+pub const OP_SHARED_TASK_MEMBER_CHANGE: u16 = 0x0314;
+pub const OP_SHARED_TASK_KICK_PLAYERS: u16 = 0x0315;
+pub const OP_SHARED_TASK_FAILED: u16 = 0x0319;
+/// `TaskStr::REQUEST_HAVE`, `NOT_MEET_REQ`
+const STR_REQUEST_HAVE: u32 = 8935;
+const STR_NOT_MEET_REQ: u32 = 8938;
+/// `Chat::Red`
+const RED: u32 = 13;
+
+fn u32_at(d: &[u8], at: usize) -> u32 {
+    d.get(at..at + 4)
+        .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+fn put(p: &mut [u8], at: usize, v: u32) {
+    p[at..at + 4].copy_from_slice(&v.to_le_bytes());
+}
+
+fn name_at(d: &[u8], at: usize) -> String {
+    let b = d.get(at..at + 64).unwrap_or_default();
+    let n = b.iter().position(|&c| c == 0).unwrap_or(b.len());
+    String::from_utf8_lossy(&b[..n]).to_string()
+}
+
+fn put_name(p: &mut [u8], at: usize, name: &str) {
+    let b = name.as_bytes();
+    let n = b.len().min(63);
+    p[at..at + n].copy_from_slice(&b[..n]);
+}
+
+impl Server {
+    // ---------------------------------------------------------------- zone -> world
+
+    /// `AcceptNewTask`'s shared branch: ask world for the task
+    pub fn request_shared_task(&mut self, id: u16, task_id: u32, npc_entity_id: u16) {
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        let mut p = vec![0u8; 16];
+        put(&mut p, 0, cid);
+        put(&mut p, 4, task_id);
+        put(&mut p, 8, u32::from(npc_entity_id));
+        self.world.send(OP_SHARED_TASK_REQUEST, &p);
+    }
+
+    /// `IncrementDoneCount`'s shared branch: the new count goes to world, which tells every member
+    pub fn send_shared_task_update(
+        &mut self,
+        id: u16,
+        task: &TaskInformation,
+        activity_id: usize,
+        count: i32,
+    ) {
+        let Some(c) = self.cl(id) else { return };
+        let Some(done) = c
+            .tasks
+            .active_shared_task
+            .activity
+            .get(activity_id)
+            .map(|a| a.done_count)
+        else {
+            return;
+        };
+        let Some(act) = task.activities.get(activity_id) else {
+            return;
+        };
+        let count = count.min(act.goal_count - done);
+        let mut p = vec![0u8; 20];
+        put(&mut p, 0, c.character_id);
+        put(&mut p, 4, task.id);
+        put(&mut p, 8, activity_id as u32);
+        put(&mut p, 12, (done + count).max(0) as u32);
+        self.world.send(OP_SHARED_TASK_UPDATE, &p);
+    }
+
+    /// `CancelTask`'s shared branch: leave through world
+    pub fn quit_shared_task(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        if c.tasks.active_shared_task.task_id == TASKSLOTEMPTY {
+            return;
+        }
+        let mut p = vec![0u8; 12];
+        put(&mut p, 0, c.character_id);
+        put(&mut p, 4, c.tasks.active_shared_task.task_id);
+        p[8] = 1;
+        self.world.send(OP_SHARED_TASK_QUIT, &p);
+    }
+
+    /// `ClientTaskState::KickPlayersSharedTask` (/kickplayers task)
+    pub fn kick_players_shared_task(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        let mut p = vec![0u8; 8];
+        put(&mut p, 0, c.character_id);
+        put(&mut p, 4, c.tasks.active_shared_task.task_id);
+        self.world.send(OP_SHARED_TASK_KICK_PLAYERS, &p);
+    }
+
+    /// The zone-in part (`CompleteConnect`): the shared task from world's rows, then the member list
+    pub async fn load_shared_task_state(&mut self, id: u16) {
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        let t = |n: &str| self.db.t(n);
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT st.id, st.task_id, st.accepted_time FROM {} m JOIN {} st ON st.id = m.shared_task_id \
+                 WHERE m.character_id = {cid} LIMIT 1",
+                t("shared_task_members"),
+                t("shared_tasks")
+            ))
+            .await;
+        let Some(r) = rows.first() else {
+            return;
+        };
+        let num = |i: usize| -> i64 {
+            r.get(i)
+                .and_then(|c| c.as_ref())
+                .and_then(|b| String::from_utf8_lossy(b).trim().parse().ok())
+                .unwrap_or(0)
+        };
+        let (shared_id, task_id, accepted) = (num(0), num(1) as u32, num(2) as u32);
+        let Some(task) = self.tasks.get_task(task_id).cloned() else {
+            return;
+        };
+        let acts = self
+            .db
+            .raw(&format!(
+                "SELECT activity_id, done_count, completed_time FROM {} WHERE shared_task_id = {shared_id}",
+                t("shared_task_activity_state")
+            ))
+            .await;
+        let Some(c) = self.cl(id) else { return };
+        if c.tasks.active_shared_task.task_id != TASKSLOTEMPTY {
+            return;
+        }
+        if c.tasks.accept_task_slot(&task, accepted).is_none() {
+            return;
+        }
+        let st = &mut c.tasks.active_shared_task;
+        st.updated = false;
+        for a in acts {
+            let n = |i: usize| -> i64 {
+                a.get(i)
+                    .and_then(|c| c.as_ref())
+                    .and_then(|b| String::from_utf8_lossy(b).trim().parse().ok())
+                    .unwrap_or(0)
+            };
+            let Some(info) = st.activity.get_mut(n(0) as usize) else {
+                continue;
+            };
+            info.done_count = n(1) as i32;
+            info.activity_state = if n(2) > 0 {
+                ActivityState::Completed
+            } else {
+                ActivityState::Hidden
+            };
+            info.updated = false;
+        }
+        let _ = unlock_activities_internal(&task, st);
+        c.shared_task_id = shared_id;
+        let mut p = vec![0u8; 8];
+        put(&mut p, 0, cid);
+        put(&mut p, 4, task_id);
+        self.world.send(OP_SHARED_TASK_REQUEST_MEMBERLIST, &p);
+    }
+
+    // ---------------------------------------------------------------- client opcodes
+
+    /// `Handle_OP_SharedTaskRemovePlayer` / `AddPlayer` / `MakeLeader`: {field1, field2, player_name[64]}
+    pub fn handle_shared_task_member_command(&mut self, id: u16, op: u16, d: &[u8]) {
+        if d.len() != 72 {
+            log!(
+                Error,
+                "Wrong size on shared task member command | got [{}] expected [72]",
+                d.len()
+            );
+            return;
+        }
+        let Some(c) = self.cl(id) else { return };
+        // live no-ops these commands without a shared task
+        if c.tasks.active_shared_task.task_id == TASKSLOTEMPTY {
+            return;
+        }
+        let mut p = vec![0u8; 72];
+        put(&mut p, 0, c.character_id);
+        put(&mut p, 4, c.tasks.active_shared_task.task_id);
+        p[8..72].copy_from_slice(&d[8..72]);
+        self.world.send(op, &p);
+    }
+
+    /// `Handle_OP_SharedTaskInviteResponse`: {unknown00, invite_id, accepted}
+    pub fn handle_shared_task_invite_response(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 12 {
+            log!(
+                Error,
+                "Wrong size on SharedTaskInviteResponse | got [{}] expected [12]",
+                d.len()
+            );
+            return;
+        }
+        let Some(c) = self.cl(id) else { return };
+        let mut p = vec![0u8; 76];
+        put(&mut p, 0, c.character_id);
+        put(&mut p, 4, u32_at(d, 4));
+        p[8] = d[8];
+        put_name(&mut p, 9, &String::from_utf8_lossy(&c.name));
+        self.world.send(OP_SHARED_TASK_INVITE_ACCEPTED_PLAYER, &p);
+    }
+
+    /// `Handle_OP_SharedTaskAccept`: {unknown00, unknown04, npc_entity_id, task_id, reward_multiplier}
+    pub async fn handle_shared_task_accept(&mut self, id: u16, d: &[u8]) {
+        if d.len() < 16 || !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        let (npc, task_id) = (u32_at(d, 8), u32_at(d, 12));
+        if task_id == 0 {
+            return;
+        }
+        let offered = u16::try_from(npc).ok().is_some_and(|m| {
+            self.cl(id)
+                .is_some_and(|c| c.tasks.can_accept_new_task(task_id, m))
+        });
+        if offered && let Ok(npc) = u16::try_from(npc) {
+            self.accept_task(id, task_id, npc, true).await;
+        }
+        if let Some(c) = self.cl(id) {
+            c.tasks.clear_last_offers();
+        }
+    }
+
+    /// `Handle_OP_SharedTaskQuit`
+    pub fn handle_shared_task_quit(&mut self, id: u16) {
+        self.quit_shared_task(id);
+    }
+
+    /// `Handle_OP_SharedTaskPlayerList`
+    pub fn handle_shared_task_player_list(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        if c.tasks.active_shared_task.task_id == TASKSLOTEMPTY {
+            return;
+        }
+        let mut p = vec![0u8; 8];
+        put(&mut p, 0, c.character_id);
+        put(&mut p, 4, c.tasks.active_shared_task.task_id);
+        self.world.send(OP_SHARED_TASK_PLAYER_LIST, &p);
+    }
+
+    /// `TaskManager::SharedTaskSelector`: the shared tasks of the list the client may ask for
+    pub fn shared_task_selector(&mut self, id: u16, mob_id: u16, tasks: &[u32]) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if c.tasks.active_shared_task.task_id != TASKSLOTEMPTY {
+            c.message_string(RED, STR_REQUEST_HAVE);
+            return;
+        }
+        let level = c.level;
+        let list: Vec<u32> = tasks
+            .iter()
+            .copied()
+            .filter(|&t| {
+                self.tasks.get_task(t).is_some_and(|task| {
+                    task.type_ == TaskType::Shared
+                        && (task.min_level == 0 || level >= task.min_level)
+                        && (task.max_level == 0 || level <= task.max_level)
+                })
+            })
+            .take(crate::tasks::MAXCHOOSERENTRIES)
+            .collect();
+        if list.is_empty() {
+            c.message_string(RED, STR_NOT_MEET_REQ);
+            return;
+        }
+        c.tasks.clear_last_offers();
+        for &t in &list {
+            c.tasks.add_offer(t, mob_id);
+        }
+        let pkt = self
+            .tasks
+            .build_task_select_window_type(mob_id, &list, TaskType::Shared);
+        c.queue(OP_SharedTaskSelectWindow, pkt);
+    }
+
+    // ---------------------------------------------------------------- world -> zone
+
+    /// `SharedTaskZoneMessaging::HandleWorldMessage`
+    pub async fn world_shared_task_message(&mut self, op: u16, d: &[u8]) {
+        match op {
+            OP_SHARED_TASK_ACCEPT_NEW_TASK => {
+                let Some(id) = self.entity.by_char_id(u32_at(d, 0)) else {
+                    return;
+                };
+                let (task_id, npc, time) = (u32_at(d, 4), u32_at(d, 8), u32_at(d, 12));
+                if let Some(c) = self.cl(id) {
+                    c.requesting_shared_task = true;
+                }
+                self.accept_task_at(
+                    id,
+                    task_id,
+                    u16::try_from(npc).unwrap_or(0),
+                    false,
+                    Some(time),
+                )
+                .await;
+                if let Some(c) = self.cl(id) {
+                    c.requesting_shared_task = false;
+                }
+                self.load_shared_task_ids(id).await;
+            }
+            OP_SHARED_TASK_UPDATE => {
+                let Some(id) = self.entity.by_char_id(u32_at(d, 0)) else {
+                    return;
+                };
+                let (task_id, activity, done) =
+                    (u32_at(d, 4), u32_at(d, 8) as usize, u32_at(d, 12));
+                if let Some(c) = self.cl(id) {
+                    c.shared_task_update = true;
+                    // SharedTaskIncrementDoneCount: the count is absolute
+                    if let Some(a) = c.tasks.active_shared_task.activity.get_mut(activity)
+                        && c.tasks.active_shared_task.task_id == task_id
+                    {
+                        a.done_count = done as i32;
+                    } else {
+                        c.shared_task_update = false;
+                        return;
+                    }
+                }
+                self.update_task_activity(id, task_id, activity, 0).await;
+                if let Some(c) = self.cl(id) {
+                    c.shared_task_update = false;
+                }
+            }
+            OP_SHARED_TASK_QUIT => {
+                let Some(id) = self.entity.by_char_id(u32_at(d, 0)) else {
+                    return;
+                };
+                if let Some(c) = self.cl(id) {
+                    c.requested_shared_task_removal = true;
+                }
+                self.cancel_task(id, TASKSLOTSHAREDTASK, TaskType::Shared)
+                    .await;
+                if let Some(c) = self.cl(id) {
+                    c.requested_shared_task_removal = false;
+                    c.shared_task_id = 0;
+                }
+            }
+            OP_SHARED_TASK_MEMBERLIST => {
+                let Some(id) = self.entity.by_char_id(u32_at(d, 0)) else {
+                    return;
+                };
+                let size = u32_at(d, 4) as usize;
+                let Some(list) = d.get(8..8 + size).and_then(parse_members) else {
+                    return;
+                };
+                // SharedTaskMemberList_Struct: two unknown ids, the count, then name, monster mission, leader
+                let mut p = vec![0u8; 8];
+                p.extend((list.len() as u32).to_le_bytes());
+                for (name, leader) in &list {
+                    p.extend(name.as_bytes());
+                    p.push(0);
+                    p.extend(0u32.to_le_bytes());
+                    p.push(u8::from(*leader));
+                }
+                if let Some(c) = self.cl(id) {
+                    c.queue(OP_SharedTaskMemberList, p);
+                }
+            }
+            OP_SHARED_TASK_MEMBER_CHANGE => {
+                let Some(id) = self.entity.by_char_id(u32_at(d, 0)) else {
+                    return;
+                };
+                let removed = d.get(8).copied().unwrap_or(0) != 0;
+                let name = name_at(d, 9);
+                let mut p = vec![0u8; 8];
+                p.push(u8::from(!removed));
+                p.extend(name.as_bytes());
+                p.push(0);
+                if let Some(c) = self.cl(id) {
+                    c.queue(OP_SharedTaskMemberChange, p);
+                }
+            }
+            OP_SHARED_TASK_INVITE_PLAYER => {
+                let Some(id) = self.entity.by_char_id(u32_at(d, 0)) else {
+                    return;
+                };
+                // SharedTaskInvite_Struct {unknown00, invite_id, task_name[64], inviter_name[64]}
+                let mut p = vec![0u8; 136];
+                put(&mut p, 4, u32_at(d, 4));
+                put_name(&mut p, 8, &name_at(d, 8));
+                put_name(&mut p, 72, &name_at(d, 72));
+                if let Some(c) = self.cl(id) {
+                    c.queue(OP_SharedTaskInvite, p);
+                }
+            }
+            OP_SHARED_TASK_PURGE_ALL_COMMAND => {
+                let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+                let cancel = self
+                    .tasks
+                    .build_cancel_task(TASKSLOTSHAREDTASK, TaskType::Shared);
+                for id in ids {
+                    if let Some(c) = self.cl(id) {
+                        c.tasks.active_shared_task = crate::tasks::ClientTaskInformation {
+                            slot: TASKSLOTSHAREDTASK,
+                            ..Default::default()
+                        };
+                        c.shared_task_id = 0;
+                        c.queue(OP_CancelTask, cancel.clone());
+                    }
+                    self.load_shared_task_state(id).await;
+                }
+            }
+            OP_SHARED_TASK_FAILED => {
+                let Some(id) = self.entity.by_char_id(u32_at(d, 0)) else {
+                    return;
+                };
+                let task_id = u32_at(d, 4);
+                // SendTaskFailed: OP_TaskActivityComplete with task_completed 0
+                let pkt = self.tasks.build_task_activity_complete(
+                    TASKSLOTSHAREDTASK,
+                    TaskType::Shared,
+                    task_id,
+                    0,
+                    false,
+                    false,
+                );
+                self.quest_event_player(crate::quest::Event::TaskFail, id, &task_id.to_string());
+                if let Some(c) = self.cl(id) {
+                    c.queue(OP_TaskActivityComplete, pkt);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// the `m_shared_task_id` of a client that just accepted its shared task
+    async fn load_shared_task_ids(&mut self, id: u16) {
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT shared_task_id FROM {} WHERE character_id = {cid} LIMIT 1",
+                self.db.t("shared_task_members")
+            ))
+            .await;
+        let sid = rows
+            .first()
+            .and_then(|r| r.first())
+            .and_then(|c| c.as_ref())
+            .and_then(|b| String::from_utf8_lossy(b).trim().parse::<i64>().ok())
+            .unwrap_or(0);
+        if let Some(c) = self.cl(id) {
+            c.shared_task_id = sid;
+        }
+    }
+
+    /// `ServerOP_CZMessage` (to a character name) and `ServerOP_CZClientMessageString`
+    pub fn world_cz_message(&mut self, op: u16, d: &[u8]) {
+        if op == OP_CZ_MESSAGE {
+            // CZMessage_Struct {u8 update_type, int identifier, u32 type, char message[512], char client_name[64]}
+            if d.len() < 12 + 512 + 64 || d[0] != 5 {
+                return;
+            }
+            let typ = u32_at(d, 8);
+            let msg = d[12..12 + 512]
+                .iter()
+                .position(|&b| b == 0)
+                .map_or(&d[12..12 + 512], |n| &d[12..12 + n]);
+            let name = name_at(d, 12 + 512);
+            if let Some(c) = self
+                .entity
+                .clients
+                .values_mut()
+                .find(|c| String::from_utf8_lossy(&c.name).eq_ignore_ascii_case(&name))
+            {
+                c.message(typ, &String::from_utf8_lossy(msg));
+            }
+        } else {
+            // CZClientMessageString_Struct (packed): string_id, u16 chat_type, client_name[64], args_size, args
+            if d.len() < 74 {
+                return;
+            }
+            let string_id = u32_at(d, 0);
+            let chat = u32::from(u16::from_le_bytes([d[4], d[5]]));
+            let name = name_at(&d[2..], 4);
+            let args_size = (u32_at(d, 70) as usize).min(d.len() - 74);
+            let args: Vec<&[u8]> = d[74..74 + args_size]
+                .split(|&b| b == 0)
+                .filter(|a| !a.is_empty())
+                .collect();
+            if let Some(c) = self
+                .entity
+                .clients
+                .values_mut()
+                .find(|c| String::from_utf8_lossy(&c.name).eq_ignore_ascii_case(&name))
+            {
+                c.message_string_args(chat, string_id, &args);
+            }
+        }
+    }
+}
+
+/// `ServerOP_CZMessage`
+const OP_CZ_MESSAGE: u16 = 0x4503;
+
+/// cereal `BinaryInputArchive` of a `vector<SharedTaskMember>`: (name, is leader)
+fn parse_members(b: &[u8]) -> Option<Vec<(String, bool)>> {
+    let count = u64::from_le_bytes(b.get(0..8)?.try_into().ok()?) as usize;
+    let mut at = 8;
+    let mut out = vec![];
+    for _ in 0..count.min(64) {
+        at += 4;
+        let len = u64::from_le_bytes(b.get(at..at + 8)?.try_into().ok()?) as usize;
+        at += 8;
+        let name = String::from_utf8_lossy(b.get(at..at + len)?).to_string();
+        at += len;
+        let leader = *b.get(at)? != 0;
+        at += 1;
+        out.push((name, leader));
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::Client;
+    use crate::tasks::{ActivityInformation, TaskActivityType};
+
+    type Rx = tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>;
+
+    /// A client and a shared task (id 7, one activity of 2 kills) in the task table, a fake world link.
+    fn world() -> (Server, u16, Rx) {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (link, rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.rules.set("TaskSystem:EnableTaskSystem", "true");
+        let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        c.character_id = 21;
+        c.level = 30;
+        c.name = b"Alice".to_vec();
+        let id = s.entity.add_client(c);
+        s.tasks.tasks.insert(
+            7,
+            TaskInformation {
+                id: 7,
+                type_: TaskType::Shared,
+                title: "A shared task".into(),
+                activity_count: 1,
+                activities: vec![ActivityInformation {
+                    activity_type: TaskActivityType::Kill,
+                    goal_count: 2,
+                    req_activity_id: -1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        (s, id, rx)
+    }
+
+    fn to_world(rx: &mut Rx) -> Vec<(u16, Vec<u8>)> {
+        let mut out = vec![];
+        while let Ok(m) = rx.try_recv() {
+            if let Some((op, d)) = eq_servertalk::parse_message(&m[5..]) {
+                out.push((op, d.to_vec()));
+            }
+        }
+        out
+    }
+
+    fn sent(s: &mut Server, id: u16, op: eq_rof2::EmuOp) -> usize {
+        s.cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == op)
+            .count()
+    }
+
+    fn accept(time: u32, npc: u32) -> Vec<u8> {
+        let mut p = vec![0u8; 16];
+        put(&mut p, 0, 21);
+        put(&mut p, 4, 7);
+        put(&mut p, 8, npc);
+        put(&mut p, 12, time);
+        p
+    }
+
+    /// Asking for a shared task goes to world and takes no slot; world's accept takes it with its time.
+    #[tokio::test]
+    async fn a_shared_task_is_requested_from_world_and_accepted_when_it_answers() {
+        let (mut s, id, mut rx) = world();
+        s.accept_task(id, 7, 99, true).await;
+        let w = to_world(&mut rx);
+        assert_eq!(w[0].0, OP_SHARED_TASK_REQUEST);
+        assert_eq!(
+            (u32_at(&w[0].1, 0), u32_at(&w[0].1, 4), u32_at(&w[0].1, 8)),
+            (21, 7, 99)
+        );
+        assert_eq!(s.entity.clients[&id].tasks.active_shared_task.task_id, 0);
+        s.world_shared_task_message(OP_SHARED_TASK_ACCEPT_NEW_TASK, &accept(1234, 0))
+            .await;
+        let st = &s.entity.clients[&id].tasks.active_shared_task;
+        assert_eq!((st.task_id, st.accepted_time), (7, 1234));
+        assert!(sent(&mut s, id, OP_TaskDescription) >= 1);
+        // a second request is refused locally (the slot is taken) and world is not asked again
+        s.accept_task(id, 7, 99, true).await;
+        assert!(
+            to_world(&mut rx)
+                .iter()
+                .all(|(op, _)| *op == OP_SHARED_TASK_REQUEST)
+        );
+    }
+
+    /// A kill goes to world as an absolute count; the count only changes when world sends it back to everybody,
+    /// and the last one completes the task, which lingers.
+    #[tokio::test]
+    async fn updates_go_through_world_and_come_back_absolute() {
+        let (mut s, id, mut rx) = world();
+        s.cl(id).unwrap().requesting_shared_task = true;
+        s.accept_task_at(id, 7, 0, false, Some(5)).await;
+        s.cl(id).unwrap().requesting_shared_task = false;
+        let _ = to_world(&mut rx);
+        s.update_task_activity(id, 7, 0, 1).await;
+        let w = to_world(&mut rx);
+        assert_eq!(w[0].0, OP_SHARED_TASK_UPDATE);
+        assert_eq!(
+            (u32_at(&w[0].1, 4), u32_at(&w[0].1, 8), u32_at(&w[0].1, 12)),
+            (7, 0, 1)
+        );
+        assert_eq!(
+            s.entity.clients[&id].tasks.active_shared_task.activity[0].done_count, 0,
+            "not before world says so"
+        );
+        // world: the first kill
+        let mut u = vec![0u8; 20];
+        for (at, v) in [(0, 21), (4, 7), (8, 0), (12, 1)] {
+            put(&mut u, at, v);
+        }
+        s.world_shared_task_message(OP_SHARED_TASK_UPDATE, &u).await;
+        assert_eq!(
+            s.entity.clients[&id].tasks.active_shared_task.activity[0].done_count,
+            1
+        );
+        assert!(!s.entity.clients[&id].shared_task_update);
+        // the second one finishes the task: it stays in the slot
+        put(&mut u, 12, 2);
+        s.world_shared_task_message(OP_SHARED_TASK_UPDATE, &u).await;
+        let st = &s.entity.clients[&id].tasks.active_shared_task;
+        assert_eq!((st.task_id, st.was_rewarded), (7, true));
+        assert!(sent(&mut s, id, OP_TaskActivityComplete) >= 2);
+    }
+
+    /// Leaving asks world, world's quit removes the task and tells the client.
+    #[tokio::test]
+    async fn quitting_goes_through_world() {
+        let (mut s, id, mut rx) = world();
+        s.cl(id).unwrap().requesting_shared_task = true;
+        s.accept_task_at(id, 7, 0, false, Some(5)).await;
+        s.cl(id).unwrap().requesting_shared_task = false;
+        let _ = to_world(&mut rx);
+        s.handle_shared_task_quit(id);
+        let w = to_world(&mut rx);
+        assert_eq!(w[0].0, OP_SHARED_TASK_QUIT);
+        assert_eq!(s.entity.clients[&id].tasks.active_shared_task.task_id, 7);
+        let mut q = vec![0u8; 12];
+        put(&mut q, 0, 21);
+        put(&mut q, 4, 7);
+        q[8] = 1;
+        s.world_shared_task_message(OP_SHARED_TASK_QUIT, &q).await;
+        assert_eq!(s.entity.clients[&id].tasks.active_shared_task.task_id, 0);
+        assert!(sent(&mut s, id, OP_CancelTask) >= 1);
+    }
+
+    /// The member commands carry the character and the task; the invite answer carries the name; a client
+    /// without a shared task is ignored.
+    #[tokio::test]
+    async fn member_commands_are_relayed_to_world() {
+        let (mut s, id, mut rx) = world();
+        let mut cmd = vec![0u8; 72];
+        put_name(&mut cmd, 8, "Bob");
+        s.handle_shared_task_member_command(id, OP_SHARED_TASK_ADD_PLAYER, &cmd);
+        assert!(to_world(&mut rx).is_empty(), "no shared task: nothing");
+        s.cl(id).unwrap().requesting_shared_task = true;
+        s.accept_task_at(id, 7, 0, false, Some(5)).await;
+        let _ = to_world(&mut rx);
+        s.handle_shared_task_member_command(id, OP_SHARED_TASK_ADD_PLAYER, &cmd);
+        let w = to_world(&mut rx);
+        assert_eq!(w[0].0, OP_SHARED_TASK_ADD_PLAYER);
+        assert_eq!(
+            (u32_at(&w[0].1, 0), u32_at(&w[0].1, 4), name_at(&w[0].1, 8)),
+            (21, 7, "Bob".into())
+        );
+        let mut resp = vec![0u8; 12];
+        put(&mut resp, 4, 88);
+        resp[8] = 1;
+        s.handle_shared_task_invite_response(id, &resp);
+        let w = to_world(&mut rx);
+        assert_eq!(w[0].0, OP_SHARED_TASK_INVITE_ACCEPTED_PLAYER);
+        assert_eq!((u32_at(&w[0].1, 4), w[0].1[8]), (88, 1));
+        assert_eq!(&w[0].1[9..14], b"Alice");
+    }
+
+    /// World's member list (cereal binary), member change and invite become the client packets.
+    #[tokio::test]
+    async fn world_lists_changes_and_invites_reach_the_client() {
+        let (mut s, id, _rx) = world();
+        let mut m = 2u64.to_le_bytes().to_vec();
+        for (cid, name, lead) in [(21u32, "Alice", true), (22, "Bob", false)] {
+            m.extend(cid.to_le_bytes());
+            m.extend((name.len() as u64).to_le_bytes());
+            m.extend(name.as_bytes());
+            m.push(u8::from(lead));
+        }
+        let mut p = vec![0u8; 8];
+        put(&mut p, 0, 21);
+        put(&mut p, 4, m.len() as u32);
+        p.extend(&m);
+        s.world_shared_task_message(OP_SHARED_TASK_MEMBERLIST, &p)
+            .await;
+        let pkt = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_SharedTaskMemberList)
+            .map(|(_, b)| b.clone())
+            .unwrap();
+        assert_eq!(u32_at(&pkt, 8), 2);
+        assert_eq!(&pkt[12..18], b"Alice\0");
+        assert_eq!(*pkt.last().unwrap(), 0, "Bob is no leader");
+        // a member change: removed 0 in the packet means removed
+        let mut c = vec![0u8; 76];
+        put(&mut c, 0, 21);
+        c[8] = 1;
+        put_name(&mut c, 9, "Bob");
+        s.world_shared_task_message(OP_SHARED_TASK_MEMBER_CHANGE, &c)
+            .await;
+        let pkt = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_SharedTaskMemberChange)
+            .map(|(_, b)| b.clone())
+            .unwrap();
+        assert_eq!((pkt[8], &pkt[9..13]), (0, &b"Bob\0"[..]));
+        // an invite
+        let mut i = vec![0u8; 136];
+        put(&mut i, 0, 21);
+        put(&mut i, 4, 88);
+        put_name(&mut i, 8, "A shared task");
+        put_name(&mut i, 72, "Bob");
+        s.world_shared_task_message(OP_SHARED_TASK_INVITE_PLAYER, &i)
+            .await;
+        let pkt = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_SharedTaskInvite)
+            .map(|(_, b)| b.clone())
+            .unwrap();
+        assert_eq!(u32_at(&pkt, 4), 88);
+        assert_eq!(name_at(&pkt, 72), "Bob");
+    }
+
+    /// The shared selector: a task the level allows, a client that has one already is refused.
+    #[tokio::test]
+    async fn the_selector_offers_shared_tasks_and_remembers_the_offer() {
+        let (mut s, id, _rx) = world();
+        s.handle_task_quest_set_selector(id, 40, &[7], false);
+        assert_eq!(sent(&mut s, id, OP_SharedTaskSelectWindow), 1);
+        assert!(s.entity.clients[&id].tasks.can_accept_new_task(7, 40));
+        // the accept opcode: {unknown, unknown, npc, task, multiplier}
+        let mut a = vec![0u8; 20];
+        put(&mut a, 8, 40);
+        put(&mut a, 12, 7);
+        s.handle_shared_task_accept(id, &a).await;
+        assert!(!s.entity.clients[&id].tasks.can_accept_new_task(7, 40));
+    }
+
+    /// World's text messages reach the client by name.
+    #[test]
+    fn cross_zone_messages_reach_the_named_client() {
+        let (mut s, id, _rx) = world();
+        let mut p = vec![0u8; 12 + 512 + 64];
+        p[0] = 5;
+        put(&mut p, 8, 15);
+        p[12..17].copy_from_slice(b"Hello");
+        p[12 + 512..12 + 512 + 5].copy_from_slice(b"Alice");
+        s.world_cz_message(OP_CZ_MESSAGE, &p);
+        assert!(
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .any(|(_, b)| String::from_utf8_lossy(b).contains("Hello"))
+        );
+        // by string id: id 8951 with one argument
+        let mut q = vec![0u8; 74];
+        put(&mut q, 0, 8951);
+        q[4..6].copy_from_slice(&15u16.to_le_bytes());
+        q[6..11].copy_from_slice(b"Alice");
+        q.extend(b"Quest\0");
+        put(&mut q, 70, 6);
+        let before = s.cl(id).unwrap().outbox.len();
+        s.world_cz_message(0x4509, &q);
+        assert!(s.cl(id).unwrap().outbox.len() > before);
+    }
+}

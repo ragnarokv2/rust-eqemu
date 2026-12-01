@@ -366,6 +366,10 @@ impl Server {
             | 0x0072..=0x0077 => {
                 self.defer(Deferred::Guild(op, d.to_vec()));
             }
+            0x0304 | 0x0305 | 0x0306 | 0x0308 | 0x0309 | 0x0312 | 0x0314 | 0x0319 => {
+                self.defer(Deferred::SharedTask(op, d.to_vec()));
+            }
+            0x4503 | 0x4509 => self.world_cz_message(op, d),
             _ => self.world_handle_client_message(op, d),
         }
     }
@@ -485,6 +489,7 @@ pub enum Deferred {
     Raid(u16, Vec<u8>),
     Dz(u16, Vec<u8>),
     Guild(u16, Vec<u8>),
+    SharedTask(u16, Vec<u8>),
 }
 
 impl Server {
@@ -526,6 +531,7 @@ impl Server {
                 Deferred::Raid(op, d) => self.world_handle_raid_message(op, &d).await,
                 Deferred::Dz(op, d) => self.world_handle_dz_message(op, &d).await,
                 Deferred::Guild(op, d) => self.world_handle_guild_message(op, &d).await,
+                Deferred::SharedTask(op, d) => self.world_shared_task_message(op, &d).await,
             }
         }
     }

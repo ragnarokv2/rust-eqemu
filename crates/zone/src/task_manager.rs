@@ -673,9 +673,18 @@ impl TaskManager {
     }
 
     pub fn build_task_select_window(&self, mob_entity_id: u16, task_ids: &[u32]) -> Vec<u8> {
+        self.build_task_select_window_type(mob_entity_id, task_ids, TaskType::Quest)
+    }
+
+    pub fn build_task_select_window_type(
+        &self,
+        mob_entity_id: u16,
+        task_ids: &[u32],
+        task_type: TaskType,
+    ) -> Vec<u8> {
         let mut buf = TaskBuffer::with_capacity(512);
         buf.write_u32(task_ids.len() as u32);
-        buf.write_u32(TaskType::Quest as u32);
+        buf.write_u32(task_type as u32);
         buf.write_u32(mob_entity_id as u32);
 
         for &id in task_ids {
@@ -692,6 +701,9 @@ impl TaskManager {
         let mut to_send = Vec::new();
         if client.tasks.active_task.task_id != TASKSLOTEMPTY {
             to_send.push(client.tasks.active_task.clone());
+        }
+        if client.tasks.active_shared_task.task_id != TASKSLOTEMPTY {
+            to_send.push(client.tasks.active_shared_task.clone());
         }
         for q in &client.tasks.active_quests {
             if q.task_id != TASKSLOTEMPTY {
@@ -847,6 +859,15 @@ impl Server {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
             return;
         }
+        // any shared task in the list sends the whole list to the shared task selector
+        if tasks.iter().any(|&t| {
+            self.tasks
+                .get_task(t)
+                .is_some_and(|k| k.type_ == TaskType::Shared)
+        }) {
+            self.shared_task_selector(client_id, mob_id, tasks);
+            return;
+        }
         let Some(c) = self.entity.clients.get_mut(&client_id) else {
             return;
         };
@@ -941,10 +962,31 @@ impl Server {
         mob_id: u16,
         enforce_level_requirement: bool,
     ) {
+        self.accept_task_at(client_id, task_id, mob_id, enforce_level_requirement, None)
+            .await;
+    }
+
+    /// `ClientTaskState::AcceptNewTask`; `accept_time` is the time world gave a shared task
+    pub async fn accept_task_at(
+        &mut self,
+        client_id: u16,
+        task_id: u32,
+        mob_id: u16,
+        enforce_level_requirement: bool,
+        accept_time: Option<u32>,
+    ) {
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
             return;
         };
-        let now = crate::unix_now() as u32;
+        // a shared task is requested from world first; its answer comes back here
+        if task.type_ == TaskType::Shared
+            && !self.cl(client_id).is_some_and(|c| c.requesting_shared_task)
+        {
+            self.request_shared_task(client_id, task_id, mob_id);
+            return;
+        }
+        let now = accept_time.unwrap_or(crate::unix_now() as u32);
+        let cid = self.cl(client_id).map_or(0, |c| c.character_id);
 
         let Some(task_snapshot) = ({
             let Some(c) = self.entity.clients.get_mut(&client_id) else {
@@ -996,8 +1038,10 @@ impl Server {
             );
         }
 
-        // Save state to DB
-        self.queue_task_state(client_id).await;
+        // Save state to DB (a shared task lives in world's tables)
+        if task.type_ != TaskType::Shared {
+            self.queue_task_state(client_id).await;
+        }
 
         // Fire events
         let tid_str = task_id.to_string();
@@ -1026,6 +1070,15 @@ impl Server {
 
     pub async fn cancel_task(&mut self, client_id: u16, slot: usize, task_type: TaskType) {
         let cid = self.cl(client_id).map_or(0, |c| c.character_id);
+        // a shared task is left through world, which answers with the real removal
+        if task_type == TaskType::Shared
+            && !self
+                .cl(client_id)
+                .is_some_and(|c| c.requested_shared_task_removal)
+        {
+            self.quit_shared_task(client_id);
+            return;
+        }
         let removed_task_id = {
             let Some(c) = self.entity.clients.get_mut(&client_id) else {
                 return;
@@ -1063,6 +1116,14 @@ impl Server {
             return;
         };
         let act = &task.activities[activity_id];
+
+        // a shared task update goes to world first, which tells every member
+        if task.type_ == TaskType::Shared
+            && !self.cl(client_id).is_some_and(|c| c.shared_task_update)
+        {
+            self.send_shared_task_update(client_id, &task, activity_id, count);
+            return;
+        }
 
         // Fire before update
         let before_str = format!("{count} {activity_id} {task_id}");
@@ -1168,7 +1229,7 @@ impl Server {
 
         if is_task_complete {
             self.complete_task(client_id, task_id).await;
-        } else {
+        } else if task.type_ != TaskType::Shared {
             self.queue_task_state(client_id).await;
         }
     }
@@ -1239,6 +1300,24 @@ impl Server {
                     }
                 }
             }
+        }
+
+        // a shared task lingers at the completion step; world records it and adds the timers
+        if task.type_ == TaskType::Shared {
+            let slot = crate::tasks::TASKSLOTSHAREDTASK;
+            if let Some(c) = self.entity.clients.get_mut(&client_id) {
+                c.tasks.active_shared_task.was_rewarded = true;
+                let pkt = self.tasks.build_task_activity_complete(
+                    slot,
+                    TaskType::Shared,
+                    task_id,
+                    0,
+                    true,
+                    false,
+                );
+                c.queue(OP_TaskActivityComplete, pkt);
+            }
+            return;
         }
 
         // Add to completed_tasks

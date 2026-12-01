@@ -94,6 +94,14 @@ pub struct Client {
     pub tribute_timer: Timer,
     /// the tribute master the client last dealt with
     pub tribute_master_id: u32,
+    /// a shared task request is back from world: accept it for real (`m_requesting_shared_task`)
+    pub requesting_shared_task: bool,
+    /// the update comes from world, not from a local kill (`m_shared_task_update`)
+    pub shared_task_update: bool,
+    /// the quit comes from world (`m_requested_shared_task_removal`)
+    pub requested_shared_task_removal: bool,
+    /// `m_shared_task_id`
+    pub shared_task_id: i64,
     /// the entity id of the horse the client rides (0 = none)
     pub horse_id: u16,
     /// ClientFilters (SetServerFilter): eqFilterMode per eqFilterType
@@ -265,6 +273,10 @@ impl Client {
             fishing_timer: Timer::disabled(),
             tribute_timer: Timer::disabled(),
             tribute_master_id: 0xFFFF_FFFF,
+            requesting_shared_task: false,
+            shared_task_update: false,
+            requested_shared_task_removal: false,
+            shared_task_id: 0,
             horse_id: 0,
             filters: [1; crate::live_opcodes::FILTER_COUNT],
             tgb: false,

@@ -264,6 +264,10 @@ impl Server {
             OP_AltCurrencyReclaim => Box::pin(self.handle_alt_currency_reclaim(id, d)).await,
             OP_AltCurrencySell => Box::pin(self.handle_alt_currency_sell(id, d)).await,
             OP_AltCurrencySellSelection => self.handle_alt_currency_sell_selection(id, d),
+            OP_AugmentInfo => self.handle_augment_info(id, d),
+            OP_AugmentItem => Box::pin(self.handle_augment_item(id, d)).await,
+            OP_CrystalCreate => Box::pin(self.handle_crystal_create(id, d)).await,
+            OP_CrystalReclaim => Box::pin(self.handle_crystal_reclaim(id)).await,
             OP_MemorizeSpell => Box::pin(self.handle_memorize_spell(id, d)).await,
             OP_PetCommands => Box::pin(self.handle_pet_commands(id, d)).await,
             OP_DzAddPlayer => {

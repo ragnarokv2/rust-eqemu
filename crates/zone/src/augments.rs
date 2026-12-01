@@ -1,0 +1,712 @@
+//! Augments and crystals: client_packet.cpp `Handle_OP_AugmentInfo`, `Handle_OP_AugmentItem` (the RoF2
+//! client: insert, swap, safe removal with a distiller, destroy), `Handle_OP_CrystalCreate`,
+//! `Handle_OP_CrystalReclaim`, client.cpp `Add/RemoveEbonCrystals`, `Add/RemoveRadiantCrystals`,
+//! `SendCrystalCounts` - upstream 1d9cb5c.
+//!
+//! The item is changed on a copy and the copy takes the place of the original only when every check has
+//! passed, so a refused action leaves the inventory as it was. A stackable augment goes in as one piece (the
+//! C++ copies its whole stack into the socket). Not ported: the augment quest events, the wear change after an
+//! augment on a worn item (ornamentation), the older tradeskill object augmentation of the pre-RoF clients.
+
+use eq_rof2::ops::*;
+
+use crate::Server;
+use crate::inventory::chat_color;
+use crate::inventory_profile::{invbag, invslot};
+
+/// `AugmentActions`
+const AUG_INSERT: i32 = 0;
+const AUG_REMOVE: i32 = 1;
+const AUG_SWAP: i32 = 2;
+const AUG_DESTROY: i32 = 3;
+/// `EQ::item::ItemTypeAugmentationDistiller` and `ItemTypePerfectedAugmentationDistiller`
+const ITEM_TYPE_DISTILLER: u8 = 56;
+const ITEM_TYPE_PERFECTED_DISTILLER: u8 = 64;
+/// `CrystalReclaimTypes`
+const CRYSTAL_RADIANT: u32 = 4;
+const CRYSTAL_EBON: u32 = 5;
+/// `YOU_RECEIVE`
+const YOU_RECEIVE: u32 = 5941;
+
+fn u32_at(d: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]])
+}
+
+fn i32_at(d: &[u8], at: usize) -> i32 {
+    u32_at(d, at) as i32
+}
+
+impl Server {
+    /// `Handle_OP_AugmentInfo`: AugmentInfo_Struct {itemid, window, augment_info[64]}: the answer carries the
+    /// item's name
+    pub(crate) fn handle_augment_info(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 72 {
+            return;
+        }
+        let Some(item) = self.get_item(u32_at(d, 0)) else {
+            return;
+        };
+        let mut reply = d.to_vec();
+        reply[0..4].copy_from_slice(&0u32.to_le_bytes());
+        reply[8..72].fill(0);
+        let name = crate::pod::cstr(&item.Name);
+        let n = name.len().min(63);
+        reply[8..8 + n].copy_from_slice(&name[..n]);
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_AugmentInfo, reply);
+        }
+    }
+
+    fn aug_error(&mut self, id: u16, msg: &str) {
+        if let Some(c) = self.cl(id) {
+            c.message(chat_color::RED, msg);
+        }
+    }
+
+    /// `Handle_OP_AugmentItem`: AugmentItem_Struct {container_index, container_slot, augment_index,
+    /// augment_slot, dest_inst_id, augment_action} (24 bytes)
+    pub(crate) async fn handle_augment_item(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 24 {
+            crate::log!(
+                Error,
+                "Invalid size for AugmentItem_Struct: Expected: [24], Got: [{}]",
+                d.len()
+            );
+            return;
+        }
+        let (item_slot, solvent_slot) = (i32_at(d, 4), i32_at(d, 12));
+        let (aug_index, action) = (u32_at(d, 8), i32_at(d, 20));
+        let in_range = |s: i32| {
+            (i32::from(invslot::EQUIPMENT_BEGIN)..=i32::from(invslot::GENERAL_END)).contains(&s)
+                || (i32::from(invbag::GENERAL_BAGS_BEGIN)..=i32::from(invbag::GENERAL_BAGS_END))
+                    .contains(&s)
+        };
+        if !in_range(item_slot) {
+            self.aug_error(
+                id,
+                "The server does not allow augmentation actions from this slot.",
+            );
+            return;
+        }
+        let item_slot = item_slot as i16;
+        // the C++ keeps the slot in a uint16, so -1 is not the invalid index there: it finds no item
+        let solvent_slot = Some(solvent_slot as u16 as i16);
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let inv = &c.items.inv;
+        let Some(tobe_auged) = inv.get(item_slot) else {
+            self.aug_error(id, "Error: Invalid item passed for augmenting.");
+            return;
+        };
+        let solvent = solvent_slot.and_then(|s| inv.get(s));
+        if aug_index > 5 {
+            self.aug_error(id, "Error: Invalid Aug Index.");
+            return;
+        }
+        let aug_index = aug_index as u8;
+        let solvent_type = solvent.map(|s| s.item.ItemType);
+        let solvent_id = solvent.map(|s| s.item.ID);
+        let solvent_stackable = solvent.is_some_and(|s| s.is_stackable());
+        let old_aug_info = tobe_auged
+            .augment(aug_index)
+            .map(|a| (a.item.AugDistiller, a.item.ID));
+        // a safe removal needs the right distiller
+        if action == AUG_REMOVE || action == AUG_SWAP {
+            match (solvent_type, old_aug_info) {
+                (None, None) => {
+                    self.aug_error(
+                        id,
+                        "Error: Missing an augmentation distiller for safely removing this augment.",
+                    );
+                    return;
+                }
+                (None, Some((distiller, _))) if distiller != 0 => {
+                    self.aug_error(
+                        id,
+                        "Error: Missing an augmentation distiller for safely removing this augment.",
+                    );
+                    return;
+                }
+                (None, Some(_)) => {}
+                (Some(ITEM_TYPE_DISTILLER), None) => {
+                    self.aug_error(
+                        id,
+                        &format!(
+                            "Error: No augment found in slot {aug_index} for safely removing."
+                        ),
+                    );
+                    return;
+                }
+                (Some(ITEM_TYPE_DISTILLER), Some((distiller, _))) => {
+                    if solvent_id != Some(distiller) {
+                        self.aug_error(
+                            id,
+                            "Error: Wrong augmentation distiller for safely removing this augment.",
+                        );
+                        return;
+                    }
+                }
+                (Some(ITEM_TYPE_PERFECTED_DISTILLER), _) => {}
+                (Some(_), _) => {
+                    self.aug_error(
+                        id,
+                        "Error: Invalid augmentation distiller for safely removing this augment.",
+                    );
+                    return;
+                }
+            }
+        }
+        let allow_invisible = self.rules.b("Items:AugmentItemAllowInvisibleAugments");
+        let allow_multiple = self.rules.b("Inventory:AllowMultipleOfSameAugment");
+        let mut result = tobe_auged.clone();
+        match action {
+            AUG_INSERT | AUG_SWAP => {
+                let Some(new_aug) = inv.get(invslot::slotCursor) else {
+                    self.aug_error(id, "Error: No augment found on cursor for inserting.");
+                    return;
+                };
+                if !allow_multiple && tobe_auged.contains_augment_by_id(new_aug.item.ID) {
+                    self.aug_error(
+                        id,
+                        "Error: Cannot put multiple of the same augment in an item.",
+                    );
+                    return;
+                }
+                if !(tobe_auged.is_augment_slot_available(
+                    new_aug.item.AugType as i32,
+                    aug_index,
+                    allow_invisible,
+                ) && tobe_auged.available_wear_slot(new_aug.item.Slots))
+                {
+                    self.aug_error(id, "Error: No available slot for augment in that item.");
+                    return;
+                }
+                let mut aug = new_aug.clone();
+                if aug.item.Attuneable != 0 {
+                    aug.attuned = true;
+                }
+                // one piece of a stack goes into the socket, the rest stays on the cursor
+                if aug.is_stackable() {
+                    aug.charges = 1;
+                }
+                let new_aug_stackable = new_aug.is_stackable();
+                let old_aug = result.remove_augment(aug_index);
+                result.put_augment(aug_index, aug);
+                if result.augment(aug_index).is_none() {
+                    self.aug_error(
+                        id,
+                        &format!(
+                            "Error: Could not properly insert augmentation into augment slot {aug_index}. Aborting."
+                        ),
+                    );
+                    return;
+                }
+                // out with the old item, the augment and the solvent, then in with the new
+                self.delete_item_in_inventory(id, item_slot, 0, true, true)
+                    .await;
+                self.delete_item_in_inventory(
+                    id,
+                    invslot::slotCursor,
+                    i16::from(new_aug_stackable),
+                    true,
+                    true,
+                )
+                .await;
+                if let Some(s) = solvent_slot.filter(|_| solvent_type.is_some()) {
+                    self.delete_item_in_inventory(id, s, i16::from(solvent_stackable), true, true)
+                        .await;
+                }
+                if let Some(old) = old_aug
+                    && !self
+                        .put_item_in_inventory(id, invslot::slotCursor, old, true)
+                        .await
+                    && let Some(c) = self.cl(id)
+                {
+                    c.message(
+                        chat_color::YELLOW,
+                        "Error: Failed to retrieve old augment after augmentation swap!",
+                    );
+                }
+                if self
+                    .put_item_in_inventory(id, item_slot, result, true)
+                    .await
+                {
+                    self.recalc_client_bonuses(id);
+                } else {
+                    self.aug_error(
+                        id,
+                        "Error: No available slot for end result. Please free up the augment slot.",
+                    );
+                }
+            }
+            AUG_REMOVE => {
+                let Some(old) = result.remove_augment(aug_index) else {
+                    self.aug_error(
+                        id,
+                        &format!(
+                            "Error: Could not find augmentation to remove at index {aug_index}. Aborting."
+                        ),
+                    );
+                    return;
+                };
+                if let Some(s) = solvent_slot.filter(|_| solvent_type.is_some()) {
+                    self.delete_item_in_inventory(id, s, i16::from(solvent_stackable), true, true)
+                        .await;
+                }
+                self.delete_item_in_inventory(id, item_slot, 0, true, true)
+                    .await;
+                if !self
+                    .put_item_in_inventory(id, item_slot, result, true)
+                    .await
+                    && let Some(c) = self.cl(id)
+                {
+                    c.message(
+                        chat_color::YELLOW,
+                        "Error: Failed to return item after de-augmentation!",
+                    );
+                }
+                self.recalc_client_bonuses(id);
+                // the augment goes on the cursor
+                if !self
+                    .put_item_in_inventory(id, invslot::slotCursor, old, true)
+                    .await
+                    && let Some(c) = self.cl(id)
+                {
+                    c.message(
+                        chat_color::YELLOW,
+                        "Error: Failed to return augment after removal from item!",
+                    );
+                }
+            }
+            AUG_DESTROY => {
+                // no solvent is needed to destroy an augment in the RoF2 client
+                if result.augment(aug_index).is_none() {
+                    self.aug_error(
+                        id,
+                        &format!(
+                            "Error: Could not find augmentation to remove at index {aug_index}. Aborting."
+                        ),
+                    );
+                    return;
+                }
+                let _ = result.remove_augment(aug_index);
+                self.delete_item_in_inventory(id, item_slot, 0, true, true)
+                    .await;
+                if !self
+                    .put_item_in_inventory(id, item_slot, result, true)
+                    .await
+                    && let Some(c) = self.cl(id)
+                {
+                    c.message(
+                        chat_color::YELLOW,
+                        "Error: Failed to return item after destroying augment!",
+                    );
+                }
+                self.recalc_client_bonuses(id);
+            }
+            other => crate::log!(
+                Inventory,
+                "Unrecognized augmentation action - cslot: [{item_slot}] aslot: [{solvent_slot:?}] aidx: [{aug_index}] act: [{other}]"
+            ),
+        }
+    }
+
+    fn recalc_client_bonuses(&mut self, id: u16) {
+        let (data, rules) = (&self.combat_data, &self.rules);
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.calc_bonuses(data, rules);
+        }
+    }
+
+    /// `SendCrystalCounts`: CrystalCountUpdate_Struct {radiant, ebon, career radiant, career ebon}
+    fn send_crystal_counts(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        let mut p = vec![];
+        for v in [
+            c.pp.currentRadCrystals,
+            c.pp.currentEbonCrystals,
+            c.pp.careerRadCrystals,
+            c.pp.careerEbonCrystals,
+        ] {
+            p.extend(v.to_le_bytes());
+        }
+        c.queue(OP_CrystalCountUpdate, p);
+    }
+
+    async fn save_client_currency(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        let (cid, loaded) = (c.character_id, c.currency_loaded);
+        let pp = c.pp.clone();
+        if loaded {
+            crate::writer::save_currency(&self.writer, cid, &pp).await;
+        }
+    }
+
+    /// `Client::AddEbonCrystals` / `AddRadiantCrystals`: the counts, saved, sent, and "You receive ..."
+    pub(crate) async fn add_crystals(&mut self, id: u16, ebon: u32, radiant: u32) {
+        let (ebon_item, rad_item) = (
+            self.rules.i("Zone:EbonCrystalItemID") as u32,
+            self.rules.i("Zone:RadiantCrystalItemID") as u32,
+        );
+        for (amount, item, is_ebon) in [(ebon, ebon_item, true), (radiant, rad_item, false)] {
+            let Some(c) = self.cl(id) else { return };
+            if is_ebon {
+                c.pp.currentEbonCrystals = c.pp.currentEbonCrystals.saturating_add(amount);
+                c.pp.careerEbonCrystals = c.pp.careerEbonCrystals.saturating_add(amount);
+            } else {
+                c.pp.currentRadCrystals = c.pp.currentRadCrystals.saturating_add(amount);
+                c.pp.careerRadCrystals = c.pp.careerRadCrystals.saturating_add(amount);
+            }
+            self.save_client_currency(id).await;
+            self.send_crystal_counts(id);
+            let name = self
+                .get_item(item)
+                .map(|i| String::from_utf8_lossy(&crate::pod::cstr(&i.Name)).to_string())
+                .unwrap_or_default();
+            if let Some(c) = self.cl(id) {
+                c.message_string_args(
+                    chat_color::YELLOW,
+                    YOU_RECEIVE,
+                    &[format!("{amount} {name}").as_bytes()],
+                );
+            }
+        }
+    }
+
+    /// `Client::RemoveEbonCrystals` / `RemoveRadiantCrystals`
+    async fn remove_crystals(&mut self, id: u16, amount: u32, ebon: bool) {
+        let Some(c) = self.cl(id) else { return };
+        if ebon {
+            c.pp.currentEbonCrystals = c.pp.currentEbonCrystals.saturating_sub(amount);
+        } else {
+            c.pp.currentRadCrystals = c.pp.currentRadCrystals.saturating_sub(amount);
+        }
+        self.save_client_currency(id).await;
+        self.send_crystal_counts(id);
+    }
+
+    /// `Handle_OP_CrystalCreate`: CrystalReclaim_Struct {type, amount}: crystals from the count become the
+    /// item (never more than the count, never more than one stack)
+    pub(crate) async fn handle_crystal_create(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 8 {
+            return;
+        }
+        let (kind, quantity) = (u32_at(d, 0), u32_at(d, 4));
+        let (radiant, ebon) = (kind == CRYSTAL_RADIANT, kind == CRYSTAL_EBON);
+        if (!radiant && !ebon) || quantity < 1 {
+            return;
+        }
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let current = if radiant {
+            c.pp.currentRadCrystals
+        } else {
+            c.pp.currentEbonCrystals
+        };
+        if current == 0 {
+            return;
+        }
+        let mut amount = quantity.min(current);
+        let item_id = if radiant {
+            self.rules.i("Zone:RadiantCrystalItemID")
+        } else {
+            self.rules.i("Zone:EbonCrystalItemID")
+        } as u32;
+        self.load_items(vec![item_id]).await;
+        // ItemStackSizeConstraint: 1 to 1000
+        let max = self
+            .get_item(item_id)
+            .filter(|i| i.Stackable != 0)
+            .map_or(1, |i| i.StackSize as u32)
+            .clamp(1, 1000);
+        amount = amount.min(max);
+        if !self
+            .summon_item(
+                id,
+                item_id,
+                amount as i16,
+                [0; 6],
+                false,
+                invslot::slotCursor as u16,
+                (0, 0, 0),
+            )
+            .await
+        {
+            return;
+        }
+        self.remove_crystals(id, amount, ebon).await;
+    }
+
+    /// `Handle_OP_CrystalReclaim`: every crystal item on the character goes back to the counts
+    pub(crate) async fn handle_crystal_reclaim(&mut self, id: u16) {
+        let (ebon_item, rad_item) = (
+            self.rules.i("Zone:EbonCrystalItemID") as u32,
+            self.rules.i("Zone:RadiantCrystalItemID") as u32,
+        );
+        let wh = crate::inventory_profile::INV_WHERE_WORN
+            | crate::inventory_profile::INV_WHERE_PERSONAL
+            | crate::inventory_profile::INV_WHERE_CURSOR;
+        let ebon = self.nuke_item(id, ebon_item, wh).await;
+        let radiant = self.nuke_item(id, rad_item, wh).await;
+        if ebon + radiant > 0 {
+            self.add_crystals(id, ebon, radiant).await;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::{Client, ClientState};
+    use crate::item_data::{DbItems, ItemData};
+    use crate::item_instance::ItemInstance;
+
+    const SWORD: u32 = 7001;
+    const AUG: u32 = 7002;
+    const DIST: u32 = 7003;
+    const WRONG_DIST: u32 = 7004;
+    const PERFECT: u32 = 7005;
+    const EBON: u32 = 7100;
+    const RAD: u32 = 7101;
+
+    fn data(id: u32) -> ItemData {
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        d
+    }
+
+    fn sword() -> ItemData {
+        let mut d = data(SWORD);
+        d.Slots = 1 << 13;
+        d.AugSlotType[0] = 1;
+        d.AugSlotVisible[0] = 1;
+        d
+    }
+
+    fn aug() -> ItemData {
+        let mut d = data(AUG);
+        d.AugType = 1;
+        d.Slots = 1 << 13;
+        d.AugDistiller = DIST;
+        d
+    }
+
+    fn world() -> (Server, u16) {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("Zone:EbonCrystalItemID", "7100");
+        s.rules.set("Zone:RadiantCrystalItemID", "7101");
+        let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        c.character_id = 9;
+        c.client_state = ClientState::Connected;
+        c.items.loaded = true;
+        let id = s.entity.add_client(c);
+        let mut src = DbItems::default();
+        src.insert(sword());
+        src.insert(aug());
+        for (item, ty) in [(DIST, 56u8), (WRONG_DIST, 56), (PERFECT, 64)] {
+            let mut d = data(item);
+            d.ItemType = ty;
+            src.insert(d);
+        }
+        for item in [EBON, RAD] {
+            let mut d = data(item);
+            d.Stackable = 1;
+            d.StackSize = 100;
+            src.insert(d);
+        }
+        s.items.source = Box::new(src);
+        (s, id)
+    }
+
+    fn put(s: &mut Server, id: u16, slot: i16, item: u32, charges: i16) {
+        let inst =
+            ItemInstance::create_base(s.get_item(item).unwrap(), charges, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.put_item(slot, inst);
+    }
+
+    /// how many of an item the character holds, in slots and inside the items held
+    fn total(s: &mut Server, id: u16, item: u32) -> i64 {
+        let c = s.cl(id).unwrap();
+        let mut n = 0i64;
+        for slot in (invslot::EQUIPMENT_BEGIN..=invslot::slotCursor)
+            .chain(invbag::GENERAL_BAGS_BEGIN..=invbag::CURSOR_BAG_END)
+        {
+            if let Some(i) = c.items.inv.get(slot) {
+                if i.item.ID == item {
+                    n += if i.is_stackable() {
+                        i64::from(i.charges)
+                    } else {
+                        1
+                    };
+                }
+                n += i.augment_ids().iter().filter(|a| **a == item).count() as i64;
+            }
+        }
+        n + c
+            .items
+            .inv
+            .cursor
+            .iter()
+            .skip(1)
+            .filter(|i| i.item.ID == item)
+            .count() as i64
+    }
+
+    fn act(item_slot: u32, aug_index: u32, solvent: i32, action: u32) -> Vec<u8> {
+        let mut b = vec![];
+        for v in [0u32, item_slot, aug_index, solvent as u32, 0, action] {
+            b.extend(v.to_le_bytes());
+        }
+        b
+    }
+
+    fn in_sword(s: &mut Server, id: u16, slot: i16) -> Option<u32> {
+        s.cl(id)
+            .unwrap()
+            .items
+            .inv
+            .get(slot)
+            .and_then(|i| i.augment(0).map(|a| a.item.ID))
+    }
+
+    /// An insert moves the augment from the cursor into the item: one augment exists before and after.
+    #[tokio::test]
+    async fn inserting_an_augment_moves_it_and_duplicates_nothing() {
+        let (mut s, id) = world();
+        put(&mut s, id, 23, SWORD, 1);
+        put(&mut s, id, invslot::slotCursor, AUG, 1);
+        s.handle_augment_item(id, &act(23, 0, -1, 0)).await;
+        assert_eq!(in_sword(&mut s, id, 23), Some(AUG));
+        assert_eq!(total(&mut s, id, AUG), 1);
+        // a second augment for the taken socket: nothing changes
+        put(&mut s, id, invslot::slotCursor, AUG, 1);
+        s.handle_augment_item(id, &act(23, 0, -1, 0)).await;
+        assert_eq!(
+            total(&mut s, id, AUG),
+            2,
+            "one in the item, one still on the cursor"
+        );
+        // a bad slot, a bad index, a wrong size
+        s.handle_augment_item(id, &act(500, 0, -1, 0)).await;
+        s.handle_augment_item(id, &act(23, 9, -1, 0)).await;
+        s.handle_augment_item(id, &[0u8; 8]).await;
+        assert_eq!(total(&mut s, id, AUG), 2);
+        assert_eq!(total(&mut s, id, SWORD), 1);
+    }
+
+    /// A stack of augments puts in one piece and leaves the rest.
+    #[tokio::test]
+    async fn a_stack_of_augments_inserts_one() {
+        let (mut s, id) = world();
+        let mut src = DbItems::default();
+        src.insert(sword());
+        let mut a = aug();
+        a.Stackable = 1;
+        a.StackSize = 20;
+        src.insert(a);
+        s.items.source = Box::new(src);
+        put(&mut s, id, 23, SWORD, 1);
+        put(&mut s, id, invslot::slotCursor, AUG, 5);
+        s.handle_augment_item(id, &act(23, 0, -1, 0)).await;
+        assert_eq!(total(&mut s, id, AUG), 5, "one in the socket, four left");
+    }
+
+    /// Safe removal needs the augment's own distiller, or a perfected one; the wrong one or none refuses
+    /// and keeps everything; the right one is used up and the augment lands on the cursor.
+    #[tokio::test]
+    async fn removal_needs_the_right_distiller_and_keeps_every_item() {
+        let (mut s, id) = world();
+        put(&mut s, id, 23, SWORD, 1);
+        put(&mut s, id, invslot::slotCursor, AUG, 1);
+        s.handle_augment_item(id, &act(23, 0, -1, 0)).await;
+        put(&mut s, id, 24, WRONG_DIST, 1);
+        put(&mut s, id, 25, DIST, 1);
+        s.handle_augment_item(id, &act(23, 0, -1, 1)).await;
+        s.handle_augment_item(id, &act(23, 0, 24, 1)).await;
+        assert_eq!(in_sword(&mut s, id, 23), Some(AUG));
+        assert_eq!(total(&mut s, id, WRONG_DIST), 1);
+        // an empty socket
+        s.handle_augment_item(id, &act(23, 1, 25, 1)).await;
+        assert_eq!(total(&mut s, id, DIST), 1);
+        // the right one
+        s.handle_augment_item(id, &act(23, 0, 25, 1)).await;
+        assert_eq!(in_sword(&mut s, id, 23), None);
+        assert_eq!(total(&mut s, id, DIST), 0, "used up");
+        assert_eq!(total(&mut s, id, AUG), 1, "on the cursor, once");
+        assert_eq!(total(&mut s, id, SWORD), 1);
+        // a perfected distiller takes any augment out
+        s.handle_augment_item(id, &act(23, 0, -1, 0)).await;
+        put(&mut s, id, 26, PERFECT, 1);
+        s.handle_augment_item(id, &act(23, 0, 26, 1)).await;
+        assert_eq!(in_sword(&mut s, id, 23), None);
+        assert_eq!(total(&mut s, id, AUG), 1);
+    }
+
+    /// Destroy removes the augment for good and nothing else.
+    #[tokio::test]
+    async fn destroying_an_augment_keeps_the_item() {
+        let (mut s, id) = world();
+        put(&mut s, id, 23, SWORD, 1);
+        put(&mut s, id, invslot::slotCursor, AUG, 1);
+        s.handle_augment_item(id, &act(23, 0, -1, 0)).await;
+        s.handle_augment_item(id, &act(23, 0, -1, 3)).await;
+        assert_eq!(total(&mut s, id, AUG), 0);
+        assert_eq!(total(&mut s, id, SWORD), 1);
+        s.handle_augment_item(id, &act(23, 0, -1, 3)).await;
+        assert_eq!(total(&mut s, id, SWORD), 1);
+    }
+
+    /// An augment info answer carries the name; an unknown item or a wrong size answers nothing.
+    #[test]
+    fn augment_info_names_the_item() {
+        let (mut s, id) = world();
+        let mut d = vec![0u8; 72];
+        d[0..4].copy_from_slice(&AUG.to_le_bytes());
+        s.handle_augment_info(id, &d);
+        d[0..4].copy_from_slice(&1u32.to_le_bytes());
+        s.handle_augment_info(id, &d);
+        s.handle_augment_info(id, &d[..9]);
+        assert_eq!(
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == OP_AugmentInfo)
+                .count(),
+            1
+        );
+    }
+
+    fn le(v: &[u32]) -> Vec<u8> {
+        v.iter().flat_map(|x| x.to_le_bytes()).collect()
+    }
+
+    /// Crystals made never exceed the count or one stack; the count falls by what was made; reclaim puts
+    /// every crystal back so count plus items stays the same.
+    #[tokio::test]
+    async fn crystals_are_made_and_reclaimed_without_gain_or_loss() {
+        let (mut s, id) = world();
+        s.cl(id).unwrap().pp.currentEbonCrystals = 250;
+        s.handle_crystal_create(id, &le(&[CRYSTAL_EBON, 1_000_000]))
+            .await;
+        let (count, held) = (
+            { s.cl(id).unwrap().pp.currentEbonCrystals },
+            total(&mut s, id, EBON),
+        );
+        assert_eq!(held, 100, "one stack at most");
+        assert_eq!(i64::from(count) + held, 250);
+        s.handle_crystal_create(id, &le(&[CRYSTAL_RADIANT, 5]))
+            .await;
+        s.handle_crystal_create(id, &le(&[9, 5])).await;
+        s.handle_crystal_create(id, &le(&[CRYSTAL_EBON, 0])).await;
+        s.handle_crystal_create(id, &le(&[CRYSTAL_EBON])).await;
+        assert_eq!(total(&mut s, id, RAD), 0);
+        assert_eq!(total(&mut s, id, EBON), 100);
+        s.handle_crystal_reclaim(id).await;
+        assert_eq!(total(&mut s, id, EBON), 0);
+        assert_eq!({ s.cl(id).unwrap().pp.currentEbonCrystals }, 250);
+    }
+}

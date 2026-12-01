@@ -363,7 +363,7 @@ impl Server {
         }
         self.add_alt_currency(id, currency, -i64::from(cost)).await;
         let charges = if item.MaxCharges != 0 {
-            item.MaxCharges as i16
+            item.MaxCharges
         } else {
             1
         };
@@ -379,7 +379,7 @@ impl Server {
     }
 
     /// `Client::NukeItem(item, where)`: every item of that id leaves; what the stacks held is counted
-    async fn nuke_item(&mut self, id: u16, item_id: u32, wh: u8) -> u32 {
+    pub(crate) async fn nuke_item(&mut self, id: u16, item_id: u32, wh: u8) -> u32 {
         if item_id == 0 {
             return 0;
         }
@@ -491,14 +491,13 @@ impl Server {
             return;
         };
         let mut cost = 0;
-        if self.rules.b("Merchant:EnableAltCurrencySell") {
-            if let Some(ml) = self
+        if self.rules.b("Merchant:EnableAltCurrencySell")
+            && let Some(ml) = self
                 .alt_merchant_entries(id, merchant, faction)
                 .into_iter()
                 .find(|ml| ml.item == item.ID)
-            {
-                cost = self.alt_sell_cost(&ml, item.LDoNSellBackRate);
-            }
+        {
+            cost = self.alt_sell_cost(&ml, item.LDoNSellBackRate);
         }
         // AltCurrencySelectItemReply_Struct (88 bytes)
         let mut p = vec![0u8; 88];

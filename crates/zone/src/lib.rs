@@ -103,6 +103,7 @@ pub mod guild_tribute;
 pub mod appearance_ops;
 pub mod bandolier;
 pub mod alt_currency;
+pub mod augments;
 pub mod items_small;
 pub mod pets;
 pub mod pod;

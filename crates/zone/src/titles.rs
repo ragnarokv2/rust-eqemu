@@ -688,7 +688,6 @@ mod tests {
                     is_looter: false,
                     main_assister: 0,
                     main_marker: 0,
-                    ..Default::default()
                 }
             })
             .collect();

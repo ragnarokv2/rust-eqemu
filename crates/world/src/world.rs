@@ -129,6 +129,7 @@ pub struct World {
     pub guilds: Guilds,
     pub shared_tasks: crate::shared_tasks::SharedTasks,
     pub lfp: LfpList,
+    pub adventures: crate::adventure::AdventureManager,
     pub net: Option<Net>,
     pub hooks: std::sync::Arc<dyn crate::hooks::WorldHooks>,
     pub char_create: crate::client::CharCreateData,
@@ -185,6 +186,7 @@ impl World {
             guilds: Guilds::default(),
             shared_tasks: Default::default(),
             lfp: LfpList::default(),
+            adventures: Default::default(),
             net: None,
             hooks: std::sync::Arc::new(crate::hooks::Vanilla),
             char_create: Default::default(),
@@ -454,7 +456,8 @@ impl World {
         self.zones_process();
         self.launchers_process();
         self.lfp_process();
-        // AdventureManager, SharedTaskManager, DynamicZoneManager::Process: not ported
+        self.adventure_process().await;
+        // SharedTaskManager, DynamicZoneManager::Process: not ported
         if self.interserver_timer.check() {
             self.db.ping().await;
         }

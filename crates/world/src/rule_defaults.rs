@@ -1032,6 +1032,8 @@ pub const DEFAULTS: &[(&str, Kind, &str)] = &[
     ("Channels:DeleteTimer", Kind::Int, "1440"),
     ("EventLog:RecordSellToMerchant", Kind::Bool, "false"),
     ("EventLog:RecordBuyFromMerchant", Kind::Bool, "false"),
+    ("Instances:ReservedInstances", Kind::Int, "100"),
+    ("Instances:RecycleInstanceIds", Kind::Bool, "true"),
     ("Adventure:MinNumberForGroup", Kind::Int, "2"),
     ("Adventure:MaxNumberForGroup", Kind::Int, "6"),
     ("Adventure:MaxLevelRange", Kind::Int, "9"),

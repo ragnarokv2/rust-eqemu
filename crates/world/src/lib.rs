@@ -10,6 +10,7 @@
 //! the upstream headers with compile-time size/offset asserts), `ops.rs` (tools/gen_ops.py),
 //! `rule_defaults.rs` (tools/gen_rules.py).
 
+pub mod adventure;
 pub mod charcreate;
 pub mod charsel;
 pub mod cle;
@@ -190,6 +191,7 @@ pub async fn boot(w: &mut World) -> Result<(), String> {
     w.db.boot_cleanup(&w.rules).await;
     w.guilds_load().await;
     w.shared_tasks_load().await;
+    w.adventure_load().await;
     // rules: UpdateOrphanedRules / UpdateInjectedRules / RestoreRuleNotes are not run (they would
     // delete or rewrite rules this build does not know, e.g. a fork's own rules)
     let set = w.variable("RuleSet");

@@ -1437,12 +1437,7 @@ impl World {
             | ops::AdventureCountUpdate
             | ops::AdventureAssaCountUpdate
             | ops::AdventureZoneData
-            | ops::AdventureLeaderboard => {
-                // shortcut: AdventureManager (LDoN, 2.2k lines) is not ported; requests get no reply
-                eq_log::info!(
-                    "[zone] adventure opcode {op:#06x} ignored (AdventureManager not ported)"
-                );
-            }
+            | ops::AdventureLeaderboard => self.adventure_message(op, p).await,
             ops::LSAccountUpdate => self.ls_send_account_update(p),
             ops::DiscordWebhookMessage | ops::UCSMailMessage => self.ucs_send(op, p),
             ops::UCSServerStatusRequest => {

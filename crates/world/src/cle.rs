@@ -65,7 +65,7 @@ pub struct Cle {
 }
 
 impl Cle {
-    fn blank(id: u32) -> Cle {
+    pub(crate) fn blank(id: u32) -> Cle {
         Cle {
             id,
             ip: 0,

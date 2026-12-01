@@ -142,6 +142,19 @@ fn free_udp_block(n: u16) -> u16 {
         }
     }
 }
+/// GET /metrics from 127.0.0.1:`port`; None when nothing listens.
+async fn scrape(port: u16) -> Option<String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port))
+        .await
+        .ok()?;
+    let req = b"GET /metrics HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
+    s.write_all(req).await.ok()?;
+    let mut body = String::new();
+    s.read_to_string(&mut body).await.ok()?;
+    Some(body)
+}
+
 fn free_tcp() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
@@ -458,7 +471,12 @@ end
         ),
     )
     .unwrap();
+    // zone metrics on: world's first zone gets the first port of the range, so its page is on
+    // metrics_port + 1, the second zone's on + 2
+    let metrics_base = free_tcp().saturating_sub(1);
     let zcfg = rust_zone::config::Config {
+        metrics_port: metrics_base,
+        zone_port_low: zone_ports,
         dir: qdir.clone(),
         quest_dir: "quests/".into(),
         shared_key: KEY.into(),
@@ -479,6 +497,7 @@ end
     );
     s.launcher_name = "NONE".into();
     s.launched_name = "dynamic_eqbot".into();
+    s.enable_metrics_if_configured();
     s.rules.set("Logging:PlayerEventsQSProcess", "false");
     s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
     assert!(s.startup().await, "zone startup");
@@ -503,6 +522,7 @@ end
     );
     s2.launcher_name = "NONE".into();
     s2.launched_name = "dynamic_eqbot2".into();
+    s2.enable_metrics_if_configured();
     s2.rules.set("Logging:PlayerEventsQSProcess", "false");
     s2.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
     assert!(s2.startup().await, "second zone startup");
@@ -599,6 +619,19 @@ end
     bot.wait_until(|m| m.target.is_some(), Duration::from_secs(5))
         .await
         .expect("target");
+
+    // the zone's metrics page: one client, ticks timed, packets counted
+    let mut pages = String::new();
+    for p in [metrics_base + 1, metrics_base + 2] {
+        pages += &scrape(p).await.unwrap_or_default();
+    }
+    assert!(pages.contains("zone_clients 1\n"), "{pages}");
+    assert!(
+        pages.contains("zone_tick_seconds_count{kind=\"wall\"} "),
+        "{pages}"
+    );
+    assert!(pages.contains("zone_opcodes_in_total{op=\""), "{pages}");
+    assert!(pages.contains("zone_world_link_up 1\n"), "{pages}");
 
     // camp: OP_Camp then OP_Logout; the zone answers and we are disconnected
     bot.camp(Duration::from_millis(300)).await.expect("camp");

@@ -667,6 +667,16 @@ impl Server {
         );
     }
 
+    /// Metrics on when `server.metrics.port` is set; otherwise nothing changes and nothing listens.
+    pub fn enable_metrics_if_configured(&mut self) {
+        if self.cfg.metrics_port == 0 {
+            return;
+        }
+        let m = metrics::ZoneMetrics::new();
+        self.writer.set_latency(m.db_write.clone());
+        self.metrics = Some(m);
+    }
+
     /// `server.metrics.port` + 1 + (this zone's UDP port - `server.zones.ports.low`) on 127.0.0.1 (world serves on the port itself), so each
     /// zone process of a launcher gets its own port. Not started when the metrics are off.
     async fn start_metrics_server(&mut self) {
@@ -833,13 +843,8 @@ pub async fn run(args: Vec<String>, cfg_path: &std::path::Path, hooks: Hooks) ->
         eq_log::start(eq_log::Platform::Zone, &logs, &mut c, false).await;
     }
     let (tx, rx) = unbounded_channel();
-    let metrics_on = cfg.metrics_port != 0;
     let mut s = Server::new(cfg, db, tx);
-    if metrics_on {
-        let m = metrics::ZoneMetrics::new();
-        s.writer.set_latency(m.db_write.clone());
-        s.metrics = Some(m);
-    }
+    s.enable_metrics_if_configured();
     s.rules = Rules::with_defaults(hooks.rules);
     s.rules.formulas = rules::FormulaHandle(hooks.formulas);
     s.store.hooks = Some(hooks.zone.clone());

@@ -129,7 +129,8 @@ The binaries are in `target/release/`. Each crate's README has the details.
 
 The public crates are vanilla upstream EQEmu 1d9cb5c and contain no fork behaviour. A fork keeps its own
 behaviour in its own crates and plugs it in through these extension points; every default is the upstream
-behaviour, so nothing changes until a fork overrides it.
+behaviour, so nothing changes until a fork overrides it. See [docs/forking.md](docs/forking.md) for the full
+guide, rule table setup, testing workflow, and a worked example.
 
 - **`WorldHooks`** (`crates/world/src/hooks.rs`): trait object held as `World::hooks`. Methods (async ones
   return a boxed future) are called at the points where world decides character select, creation, entering

@@ -27,6 +27,7 @@ pub mod combat_data;
 pub mod config;
 pub mod content;
 pub mod corpse;
+pub mod czww;
 pub mod db;
 pub mod death;
 pub mod doors;

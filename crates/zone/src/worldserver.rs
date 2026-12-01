@@ -286,6 +286,7 @@ impl Server {
                 let newwid = u32::from_le_bytes([b[4], b[5], b[6], b[7]]);
                 self.set_client_wid(charid, newwid);
             }
+            0x4500..=0x4509 | 0x4750..=0x4758 => self.defer(Deferred::CzWw(op, d.to_vec())),
             OP_SPAWN_CONDITION | OP_SPAWN_EVENT => {
                 self.defer(Deferred::Spawn(op, d.to_vec()));
             }
@@ -491,6 +492,7 @@ pub enum Deferred {
     Dz(u16, Vec<u8>),
     Guild(u16, Vec<u8>),
     SharedTask(u16, Vec<u8>),
+    CzWw(u16, Vec<u8>),
 }
 
 impl Server {
@@ -533,6 +535,7 @@ impl Server {
                 Deferred::Dz(op, d) => self.world_handle_dz_message(op, &d).await,
                 Deferred::Guild(op, d) => self.world_handle_guild_message(op, &d).await,
                 Deferred::SharedTask(op, d) => self.world_shared_task_message(op, &d).await,
+                Deferred::CzWw(op, d) => self.world_cz_ww(op, &d).await,
             }
         }
     }

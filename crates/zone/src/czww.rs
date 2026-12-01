@@ -1,0 +1,774 @@
+//! Cross-zone and world-wide quest messages (WorldServer::HandleMessage ServerOP_CZ* / ServerOP_WW*):
+//! world sends the packet to every zone and each zone applies it to the clients (or NPCs) it has.
+//!
+//! A CZ packet picks its targets with `update_type` (character id, group, raid, guild, expedition,
+//! character name, NPC type); a WW packet reaches every client whose status is in
+//! `min_status..=max_status` (a max of 0 means no upper bound). The parsed packet is one
+//! `Msg` (who + what); applying it is the same for every target kind.
+//!
+//! Not ported: the dialogue window (DialogueWindow::Render, dialogue_window.cpp) and the LDoN
+//! updates (the adventure stats table): both are logged and dropped. The CZ move packet carries
+//! `std::string` members that the C++ copies as raw bytes (undefined behavior between processes);
+//! here it has the fixed layout `CzMoveWire`.
+
+use eq_rof2::ops::OP_Marquee;
+
+use crate::Server;
+use crate::quest::Event;
+use crate::{log, strings};
+
+pub const OP_CZ_DIALOGUE_WINDOW: u16 = 0x4500;
+pub const OP_CZ_LDON_UPDATE: u16 = 0x4501;
+pub const OP_CZ_MARQUEE: u16 = 0x4502;
+pub const OP_CZ_MESSAGE: u16 = 0x4503;
+pub const OP_CZ_MOVE: u16 = 0x4504;
+pub const OP_CZ_SET_ENTITY_VARIABLE: u16 = 0x4505;
+pub const OP_CZ_SIGNAL: u16 = 0x4506;
+pub const OP_CZ_SPELL: u16 = 0x4507;
+pub const OP_CZ_TASK_UPDATE: u16 = 0x4508;
+pub const OP_CZ_CLIENT_MESSAGE_STRING: u16 = 0x4509;
+pub const OP_WW_DIALOGUE_WINDOW: u16 = 0x4750;
+pub const OP_WW_LDON_UPDATE: u16 = 0x4751;
+pub const OP_WW_MARQUEE: u16 = 0x4752;
+pub const OP_WW_MESSAGE: u16 = 0x4753;
+pub const OP_WW_MOVE: u16 = 0x4754;
+pub const OP_WW_SET_ENTITY_VARIABLE: u16 = 0x4755;
+pub const OP_WW_SIGNAL: u16 = 0x4756;
+pub const OP_WW_SPELL: u16 = 0x4757;
+pub const OP_WW_TASK_UPDATE: u16 = 0x4758;
+
+/// CZUpdateType_*
+#[derive(Clone, Debug, PartialEq)]
+pub enum Who {
+    Character(u32),
+    Group(u32),
+    Raid(u32),
+    Guild(u32),
+    Expedition(u32),
+    Name(String),
+    /// NPC type id
+    Npc(u32),
+    /// world wide: every client with a status in the range
+    Status {
+        min: u8,
+        max: u8,
+    },
+    /// world wide: every NPC
+    AllNpcs,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum What {
+    Message {
+        typ: u32,
+        text: String,
+    },
+    Marquee {
+        typ: u32,
+        priority: u32,
+        fade_in: u32,
+        fade_out: u32,
+        duration: u32,
+        text: String,
+    },
+    Signal(i32),
+    EntityVariable {
+        name: String,
+        value: String,
+    },
+    MoveZone {
+        zone: String,
+        pos: [f32; 4],
+    },
+    MoveInstance {
+        instance_id: u16,
+        pos: [f32; 4],
+    },
+    /// CZSpellUpdateSubtype_Cast / Remove
+    Spell {
+        cast: bool,
+        spell_id: u32,
+    },
+    Task {
+        sub: u8,
+        task: u32,
+        sub_id: i32,
+        count: i32,
+        enforce_level: bool,
+    },
+    Dialogue,
+    Ldon,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Msg {
+    pub who: Who,
+    pub what: What,
+}
+
+fn u32_at(d: &[u8], o: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(d.get(o..o + 4)?.try_into().ok()?))
+}
+
+fn i32_at(d: &[u8], o: usize) -> Option<i32> {
+    u32_at(d, o).map(|v| v as i32)
+}
+
+/// A NUL-terminated string in a fixed field.
+fn str_at(d: &[u8], o: usize, len: usize) -> Option<String> {
+    let f = d.get(o..o + len)?;
+    let end = f.iter().position(|&b| b == 0).unwrap_or(len);
+    Some(eq_db_repos::latin1_decode(&f[..end]))
+}
+
+/// The who of a CZ packet: `kind` at byte 0, the identifier at 4, the character name at `name_at`.
+fn cz_who(d: &[u8], name_at: usize) -> Option<Who> {
+    let id = i32_at(d, 4)? as u32;
+    Some(match *d.first()? {
+        0 => Who::Character(id),
+        1 => Who::Group(id),
+        2 => Who::Raid(id),
+        3 => Who::Guild(id),
+        4 => Who::Expedition(id),
+        5 => Who::Name(str_at(d, name_at, 64)?),
+        6 => Who::Npc(id),
+        _ => return None,
+    })
+}
+
+fn ww_who(d: &[u8], min_at: usize) -> Option<Who> {
+    Some(Who::Status {
+        min: *d.get(min_at)?,
+        max: *d.get(min_at + 1)?,
+    })
+}
+
+/// Fixed layout of the CZ move packet (see the module docs): kind u8, subtype u8, instance u16,
+/// identifier u32, x y z heading f32, client name [64], zone short name [32].
+pub const CZ_MOVE_SIZE: usize = 4 + 4 + 16 + 64 + 32;
+
+fn f32_at(d: &[u8], o: usize) -> Option<f32> {
+    u32_at(d, o).map(f32::from_bits)
+}
+
+/// Parses one of the packets above; None when it is too short or names an unknown kind.
+pub fn parse(op: u16, d: &[u8]) -> Option<Msg> {
+    let (who, what) = match op {
+        OP_CZ_MESSAGE => (
+            cz_who(d, 524)?,
+            What::Message {
+                typ: u32_at(d, 8)?,
+                text: str_at(d, 12, 512)?,
+            },
+        ),
+        OP_CZ_MARQUEE => (
+            cz_who(d, 8 + 20 + 512)?,
+            What::Marquee {
+                typ: u32_at(d, 8)?,
+                priority: u32_at(d, 12)?,
+                fade_in: u32_at(d, 16)?,
+                fade_out: u32_at(d, 20)?,
+                duration: u32_at(d, 24)?,
+                text: str_at(d, 28, 512)?,
+            },
+        ),
+        OP_CZ_SIGNAL => (cz_who(d, 12)?, What::Signal(i32_at(d, 8)?)),
+        OP_CZ_SET_ENTITY_VARIABLE => (
+            cz_who(d, 520)?,
+            What::EntityVariable {
+                name: str_at(d, 8, 256)?,
+                value: str_at(d, 264, 256)?,
+            },
+        ),
+        OP_CZ_SPELL => (
+            cz_who(d, 12)?,
+            What::Spell {
+                cast: *d.get(1)? == 0,
+                spell_id: u32_at(d, 8)?,
+            },
+        ),
+        OP_CZ_TASK_UPDATE => (
+            cz_who(d, 21)?,
+            What::Task {
+                sub: *d.get(1)?,
+                task: u32_at(d, 8)?,
+                sub_id: i32_at(d, 12)?,
+                count: i32_at(d, 16)?,
+                enforce_level: *d.get(20)? != 0,
+            },
+        ),
+        OP_CZ_DIALOGUE_WINDOW => (cz_who(d, 8 + 4096)?, What::Dialogue),
+        OP_CZ_LDON_UPDATE => (cz_who(d, 20)?, What::Ldon),
+        OP_CZ_MOVE => {
+            if d.len() < CZ_MOVE_SIZE {
+                return None;
+            }
+            let pos = [
+                f32_at(d, 8)?,
+                f32_at(d, 12)?,
+                f32_at(d, 16)?,
+                f32_at(d, 20)?,
+            ];
+            let zone = str_at(d, 24 + 64, 32)?;
+            // a numeric client name or zone name is ignored (Strings::IsNumber; the C++ also drops
+            // every packet with an empty one, which would make the character kinds unusable)
+            let name = str_at(d, 24, 64)?;
+            if (!name.is_empty() && strings::is_number(&name))
+                || (!zone.is_empty() && strings::is_number(&zone))
+            {
+                return None;
+            }
+            let who = cz_who(d, 24)?;
+            let what = match *d.get(1)? {
+                0 => What::MoveZone { zone, pos },
+                1 => What::MoveInstance {
+                    instance_id: u16::from_le_bytes([d[2], d[3]]),
+                    pos,
+                },
+                _ => return None,
+            };
+            (who, what)
+        }
+        OP_WW_MESSAGE => (
+            ww_who(d, 516)?,
+            What::Message {
+                typ: u32_at(d, 0)?,
+                text: str_at(d, 4, 512)?,
+            },
+        ),
+        OP_WW_MARQUEE => (
+            ww_who(d, 532)?,
+            What::Marquee {
+                typ: u32_at(d, 0)?,
+                priority: u32_at(d, 4)?,
+                fade_in: u32_at(d, 8)?,
+                fade_out: u32_at(d, 12)?,
+                duration: u32_at(d, 16)?,
+                text: str_at(d, 20, 512)?,
+            },
+        ),
+        OP_WW_SIGNAL => {
+            let signal = i32_at(d, 4)?;
+            let who = match *d.first()? {
+                0 => ww_who(d, 8)?,
+                1 => Who::AllNpcs,
+                _ => return None,
+            };
+            (who, What::Signal(signal))
+        }
+        OP_WW_SET_ENTITY_VARIABLE => {
+            let what = What::EntityVariable {
+                name: str_at(d, 1, 256)?,
+                value: str_at(d, 257, 256)?,
+            };
+            let who = match *d.first()? {
+                0 => ww_who(d, 513)?,
+                1 => Who::AllNpcs,
+                _ => return None,
+            };
+            (who, what)
+        }
+        OP_WW_SPELL => (
+            ww_who(d, 8)?,
+            What::Spell {
+                cast: *d.first()? == 0,
+                spell_id: u32_at(d, 4)?,
+            },
+        ),
+        OP_WW_TASK_UPDATE => (
+            ww_who(d, 17)?,
+            What::Task {
+                sub: *d.first()?,
+                task: u32_at(d, 4)?,
+                sub_id: i32_at(d, 8)?,
+                count: i32_at(d, 12)?,
+                enforce_level: *d.get(16)? != 0,
+            },
+        ),
+        OP_WW_MOVE => {
+            let zone = str_at(d, 1, 32)?;
+            let who = ww_who(d, 36)?;
+            let what = match *d.first()? {
+                0 => What::MoveZone {
+                    zone,
+                    pos: [0.0; 4],
+                },
+                1 => What::MoveInstance {
+                    instance_id: u16::from_le_bytes([*d.get(34)?, *d.get(35)?]),
+                    pos: [0.0; 4],
+                },
+                _ => return None,
+            };
+            (who, what)
+        }
+        OP_WW_DIALOGUE_WINDOW => (ww_who(d, 4096)?, What::Dialogue),
+        OP_WW_LDON_UPDATE => (ww_who(d, 12)?, What::Ldon),
+        _ => return None,
+    };
+    Some(Msg { who, what })
+}
+
+/// The OP_Marquee packet of Client::SendMarqueeMessage; None when there is nothing to show.
+pub fn marquee_packet(
+    typ: u32,
+    priority: u32,
+    fade_in: u32,
+    fade_out: u32,
+    duration: u32,
+    text: &str,
+) -> Option<Vec<u8>> {
+    if duration == 0 || text.is_empty() {
+        return None;
+    }
+    let mut b = Vec::with_capacity(24 + text.len() + 1);
+    for v in [typ, 10, priority, fade_in, fade_out, duration] {
+        b.extend(v.to_le_bytes());
+    }
+    b.extend(eq_db_repos::latin1_encode(text));
+    b.push(0);
+    Some(b)
+}
+
+impl Server {
+    /// ServerOP_CZ* / ServerOP_WW*
+    pub(crate) async fn world_cz_ww(&mut self, op: u16, d: &[u8]) {
+        if op == OP_CZ_CLIENT_MESSAGE_STRING {
+            self.cz_client_message_string(d);
+            return;
+        }
+        let Some(m) = parse(op, d) else {
+            log!(
+                Warning,
+                "cross zone packet {op:#06x} ({} bytes) ignored",
+                d.len()
+            );
+            return;
+        };
+        self.apply_cz(m).await;
+    }
+
+    /// CZClientMessageString_Struct: string id u32, chat type u16, client name [64], args size u32, args
+    fn cz_client_message_string(&mut self, d: &[u8]) {
+        let (Some(string_id), Some(name), Some(size)) =
+            (u32_at(d, 0), str_at(d, 6, 64), u32_at(d, 72))
+        else {
+            return;
+        };
+        let typ = u32::from(u16::from_le_bytes([d[4], d[5]]));
+        let args = d.get(76..).unwrap_or_default();
+        let args = &args[..args.len().min(size as usize)];
+        // the arguments are NUL separated
+        let args: Vec<&[u8]> = args.split(|&b| b == 0).filter(|a| !a.is_empty()).collect();
+        let Some(id) = self.entity.by_name(name.as_bytes()) else {
+            return;
+        };
+        if let Some(c) = self.cl(id) {
+            c.message_string_args(typ, string_id, &args);
+        }
+    }
+
+    /// The clients of this zone a message is for.
+    pub(crate) fn cz_clients(&self, who: &Who) -> Vec<u16> {
+        let by_names = |names: Vec<&str>| -> Vec<u16> {
+            names
+                .into_iter()
+                .filter_map(|n| self.entity.by_name(n.as_bytes()))
+                .collect()
+        };
+        let mut ids: Vec<u16> = match who {
+            Who::Character(c) => self.entity.by_char_id(*c).into_iter().collect(),
+            Who::Group(g) => self.groups.get_group(*g).map_or(vec![], |g| {
+                by_names(g.members.iter().map(|m| m.name.as_str()).collect())
+            }),
+            Who::Raid(r) => self.raids.raids.get(r).map_or(vec![], |r| {
+                by_names(r.members.iter().map(|m| m.name.as_str()).collect())
+            }),
+            Who::Guild(g) => self
+                .entity
+                .clients
+                .values()
+                .filter(|c| c.is_in_a_guild() && c.guild_id == *g)
+                .map(|c| c.id)
+                .collect(),
+            Who::Expedition(e) => self.dzs.get(e).map_or(vec![], |dz| {
+                self.entity
+                    .clients
+                    .values()
+                    .filter(|c| dz.has_member(c.character_id))
+                    .map(|c| c.id)
+                    .collect()
+            }),
+            Who::Name(n) => self.entity.by_name(n.as_bytes()).into_iter().collect(),
+            Who::Status { min, max } => self
+                .entity
+                .clients
+                .values()
+                .filter(|c| c.admin >= i16::from(*min) && (c.admin <= i16::from(*max) || *max == 0))
+                .map(|c| c.id)
+                .collect(),
+            Who::Npc(_) | Who::AllNpcs => vec![],
+        };
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    }
+
+    /// The NPCs a message is for: the first NPC of the type (GetNPCByNPCTypeID), or all of them.
+    fn cz_npcs(&self, who: &Who) -> Vec<u16> {
+        match who {
+            Who::Npc(t) => self
+                .entity
+                .npcs
+                .values()
+                .filter(|n| n.npc_type.npc_id == *t)
+                .map(|n| n.id)
+                .min()
+                .into_iter()
+                .collect(),
+            Who::AllNpcs => {
+                let mut v: Vec<u16> = self.entity.npcs.keys().copied().collect();
+                v.sort_unstable();
+                v
+            }
+            _ => vec![],
+        }
+    }
+
+    pub(crate) async fn apply_cz(&mut self, m: Msg) {
+        let npcs = self.cz_npcs(&m.who);
+        for n in npcs {
+            match &m.what {
+                What::Signal(s) => {
+                    self.quest_event_npc(Event::Signal, n, None, &s.to_string(), 0, &[]);
+                }
+                What::EntityVariable { name, value } => {
+                    self.quest_prox
+                        .npc_vars
+                        .insert((n, name.clone()), value.clone());
+                }
+                _ => {}
+            }
+        }
+        for id in self.cz_clients(&m.who) {
+            self.apply_cz_client(id, &m.what).await;
+        }
+    }
+
+    async fn apply_cz_client(&mut self, id: u16, what: &What) {
+        match what {
+            What::Message { typ, text } => {
+                if let Some(c) = self.cl(id) {
+                    c.message(*typ, text);
+                }
+            }
+            What::Marquee {
+                typ,
+                priority,
+                fade_in,
+                fade_out,
+                duration,
+                text,
+            } => {
+                if let Some(p) =
+                    marquee_packet(*typ, *priority, *fade_in, *fade_out, *duration, text)
+                    && let Some(c) = self.cl(id)
+                {
+                    c.queue(OP_Marquee, p);
+                }
+            }
+            What::Signal(s) => {
+                self.quest_event_player(Event::Signal, id, &s.to_string());
+            }
+            What::EntityVariable { name, value } => {
+                self.quest_prox
+                    .npc_vars
+                    .insert((id, name.clone()), value.clone());
+            }
+            What::MoveZone { zone, pos } => {
+                let zone_id = self.store.zone_id(zone);
+                self.cz_move(id, zone_id, 0, *pos);
+            }
+            What::MoveInstance { instance_id, pos } => {
+                let cid = self.cl(id).map_or(0, |c| c.character_id);
+                let db = self.db.clone();
+                if !db.check_instance_by_char_id(*instance_id, cid).await {
+                    db.add_client_to_instance(*instance_id, cid).await;
+                }
+                let zone_id = db.get_instance_zone_id(*instance_id).await;
+                self.cz_move(id, zone_id, u32::from(*instance_id), *pos);
+            }
+            What::Spell { cast, spell_id } => self.cz_spell(id, *cast, *spell_id).await,
+            What::Task {
+                sub,
+                task,
+                sub_id,
+                count,
+                enforce_level,
+            } => {
+                self.cz_task(id, *sub, *task, *sub_id, *count, *enforce_level)
+                    .await
+            }
+            What::Dialogue => log!(
+                Warning,
+                "cross zone dialogue window is not ported (DialogueWindow::Render)"
+            ),
+            What::Ldon => log!(
+                Warning,
+                "cross zone LDoN update is not ported (adventure stats)"
+            ),
+        }
+    }
+
+    /// Client::MoveZone / MoveZoneInstance: no coordinates means the zone's safe point.
+    fn cz_move(&mut self, id: u16, zone_id: u32, instance_id: u32, pos: [f32; 4]) {
+        let mode = if pos.iter().any(|v| *v != 0.0) {
+            crate::client::ZoneMode::ZoneSolicited
+        } else {
+            crate::client::ZoneMode::ZoneToSafeCoords
+        };
+        self.move_pc_mode(id, zone_id, instance_id, pos, mode);
+    }
+
+    /// ApplySpellBuff / BuffFadeBySpellID on the client and (Zone:AllowCrossZoneSpellsOnPets) its pet.
+    /// Bots and mercenaries are not ported.
+    async fn cz_spell(&mut self, id: u16, cast: bool, spell_id: u32) {
+        let mut targets = vec![id];
+        if self.rules.b("Zone:AllowCrossZoneSpellsOnPets")
+            && let Some(p) = self.pet_of(id)
+        {
+            targets.push(p);
+        }
+        let Some(entry) = self.spells.get(spell_id as u16).cloned() else {
+            return;
+        };
+        for t in targets {
+            if cast {
+                // Mob::ApplySpellBuff: spells without a buff duration do nothing
+                if entry.formula.buff_duration == 0 {
+                    continue;
+                }
+                self.spell_finished(t, t, &entry).await;
+            } else {
+                let slots: Vec<usize> = self
+                    .buffs_mut(t)
+                    .map(|b| {
+                        b.slots
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, s)| {
+                                s.as_ref()
+                                    .is_some_and(|b| u32::from(b.row.spell_id) == spell_id)
+                            })
+                            .map(|(i, _)| i)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for s in slots {
+                    self.fade_spell_buff(t, s);
+                }
+            }
+        }
+    }
+
+    /// Client::UpdateTaskActivity / AssignTask / RemoveTaskByTaskID; the reset, disable, enable
+    /// and fail subtypes are not ported (the task system lacks them).
+    async fn cz_task(
+        &mut self,
+        id: u16,
+        sub: u8,
+        task: u32,
+        sub_id: i32,
+        count: i32,
+        enforce: bool,
+    ) {
+        match sub {
+            1 if sub_id >= 0 => {
+                self.update_task_activity(id, task, sub_id as usize, count)
+                    .await
+            }
+            2 => {
+                self.handle_assign_task(id, sub_id.max(0) as u16, task, enforce)
+                    .await
+            }
+            6 => {
+                let slot = self.cl(id).and_then(|c| {
+                    c.tasks
+                        .all_active_tasks()
+                        .iter()
+                        .find(|t| t.task_id == task)
+                        .map(|t| t.slot)
+                });
+                if let Some(slot) = slot {
+                    let ty = if slot == crate::tasks::TASKSLOTTASK {
+                        crate::tasks::TaskType::Task
+                    } else {
+                        crate::tasks::TaskType::Quest
+                    };
+                    self.cancel_task(id, slot, ty).await;
+                }
+            }
+            s => log!(
+                Warning,
+                "cross zone task update subtype {s} is not ported (task {task})"
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::{Client, ClientState, ConnState};
+    use std::sync::Arc;
+
+    fn put(b: &mut [u8], o: usize, s: &str) {
+        b[o..o + s.len()].copy_from_slice(s.as_bytes());
+    }
+
+    fn cz_message(kind: u8, id: i32, typ: u32, text: &str, name: &str) -> Vec<u8> {
+        let mut b = vec![0u8; 588];
+        b[0] = kind;
+        b[4..8].copy_from_slice(&id.to_le_bytes());
+        b[8..12].copy_from_slice(&typ.to_le_bytes());
+        put(&mut b, 12, text);
+        put(&mut b, 524, name);
+        b
+    }
+
+    #[test]
+    fn packets_parse_at_the_c_struct_offsets() {
+        let m = parse(OP_CZ_MESSAGE, &cz_message(5, 0, 15, "hi", "Bob")).unwrap();
+        assert_eq!(m.who, Who::Name("Bob".into()));
+        assert_eq!(
+            m.what,
+            What::Message {
+                typ: 15,
+                text: "hi".into()
+            }
+        );
+        // CZSignal: kind 6 is an NPC type id
+        let mut b = vec![0u8; 76];
+        b[0] = 6;
+        b[4..8].copy_from_slice(&77i32.to_le_bytes());
+        b[8..12].copy_from_slice(&(-3i32).to_le_bytes());
+        let m = parse(OP_CZ_SIGNAL, &b).unwrap();
+        assert_eq!((m.who, m.what), (Who::Npc(77), What::Signal(-3)));
+        // CZTaskUpdate
+        let mut b = vec![0u8; 88];
+        b[1] = 2;
+        b[4..8].copy_from_slice(&9i32.to_le_bytes());
+        b[8..12].copy_from_slice(&1234u32.to_le_bytes());
+        b[12..16].copy_from_slice(&5i32.to_le_bytes());
+        b[16..20].copy_from_slice(&1i32.to_le_bytes());
+        b[20] = 1;
+        let m = parse(OP_CZ_TASK_UPDATE, &b).unwrap();
+        assert_eq!(m.who, Who::Character(9));
+        assert_eq!(
+            m.what,
+            What::Task {
+                sub: 2,
+                task: 1234,
+                sub_id: 5,
+                count: 1,
+                enforce_level: true
+            }
+        );
+        // WWMessage {type, message[512], min_status, max_status}
+        let mut b = vec![0u8; 520];
+        b[0..4].copy_from_slice(&13u32.to_le_bytes());
+        put(&mut b, 4, "all");
+        b[516] = 10;
+        b[517] = 200;
+        let m = parse(OP_WW_MESSAGE, &b).unwrap();
+        assert_eq!(m.who, Who::Status { min: 10, max: 200 });
+        // too short
+        assert!(parse(OP_CZ_MESSAGE, &[0u8; 20]).is_none());
+        // CZMove names that are numbers are ignored (Strings::IsNumber)
+        let mut b = vec![0u8; CZ_MOVE_SIZE];
+        put(&mut b, 24 + 64, "12345");
+        assert!(parse(OP_CZ_MOVE, &b).is_none());
+        put(&mut b, 24 + 64, "bazaar");
+        b[8..12].copy_from_slice(&1.5f32.to_le_bytes());
+        let m = parse(OP_CZ_MOVE, &b).unwrap();
+        assert_eq!(
+            m.what,
+            What::MoveZone {
+                zone: "bazaar".into(),
+                pos: [1.5, 0.0, 0.0, 0.0]
+            }
+        );
+    }
+
+    #[test]
+    fn the_marquee_packet_is_the_c_struct_and_empty_ones_are_dropped() {
+        assert!(marquee_packet(1, 2, 3, 4, 0, "x").is_none());
+        assert!(marquee_packet(1, 2, 3, 4, 5, "").is_none());
+        let p = marquee_packet(1, 510, 0, 3000, 5000, "hey").unwrap();
+        assert_eq!(p.len(), 24 + 4);
+        assert_eq!(u32::from_le_bytes(p[4..8].try_into().unwrap()), 10);
+        assert_eq!(&p[24..], b"hey\0");
+    }
+
+    fn client(s: &mut Server, name: &str, cid: u32, guild: u32, admin: i16) -> u16 {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = name.as_bytes().to_vec();
+        c.character_id = cid;
+        c.guild_id = guild;
+        c.admin = admin;
+        let id = s.entity.add_client(c);
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        id
+    }
+
+    fn got(s: &Server, id: u16, op: eq_rof2::EmuOp) -> usize {
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == op)
+            .count()
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn targets_are_found_by_character_group_guild_name_and_status() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let a = client(&mut s, "Alice", 101, 7, 0);
+        let b = client(&mut s, "Bob", 102, 7, 80);
+        let c = client(&mut s, "Cy", 103, crate::client::GUILD_NONE, 0);
+        let mut g = crate::groups::Group::new(5, "Alice".into());
+        g.add_member("Alice".into(), 101, false);
+        g.add_member("Cy".into(), 103, false);
+        s.groups.groups.insert(5, g);
+        assert_eq!(s.cz_clients(&Who::Character(102)), vec![b]);
+        assert_eq!(s.cz_clients(&Who::Group(5)), vec![a, c]);
+        assert_eq!(s.cz_clients(&Who::Guild(7)), vec![a, b]);
+        assert_eq!(s.cz_clients(&Who::Name("Cy".into())), vec![c]);
+        assert_eq!(s.cz_clients(&Who::Status { min: 0, max: 0 }), vec![a, b, c]);
+        assert_eq!(s.cz_clients(&Who::Status { min: 50, max: 100 }), vec![b]);
+        assert!(s.cz_clients(&Who::Group(99)).is_empty());
+
+        // a CZMessage to the guild, a WW marquee to status 50+, a signal and an entity variable
+        s.world_cz_ww(OP_CZ_MESSAGE, &cz_message(3, 7, 15, "guild news", ""))
+            .await;
+        assert_eq!(got(&s, a, eq_rof2::ops::OP_SpecialMesg), 1);
+        assert_eq!(got(&s, b, eq_rof2::ops::OP_SpecialMesg), 1);
+        assert_eq!(got(&s, c, eq_rof2::ops::OP_SpecialMesg), 0);
+        let mut m = vec![0u8; 534];
+        m[16..20].copy_from_slice(&5000u32.to_le_bytes());
+        put(&mut m, 20, "boom");
+        m[532] = 50;
+        m[533] = 100;
+        s.world_cz_ww(OP_WW_MARQUEE, &m).await;
+        assert_eq!(got(&s, b, OP_Marquee), 1);
+        assert_eq!(got(&s, a, OP_Marquee), 0);
+        let mut v = vec![0u8; 584];
+        v[0] = 0;
+        v[4..8].copy_from_slice(&103i32.to_le_bytes());
+        put(&mut v, 8, "flag");
+        put(&mut v, 264, "on");
+        s.world_cz_ww(OP_CZ_SET_ENTITY_VARIABLE, &v).await;
+        assert_eq!(s.quest_prox.npc_vars[&(c, "flag".to_string())], "on");
+        let _ = Arc::new(0);
+    }
+}

@@ -607,10 +607,17 @@ fn clicky_then_move() {
 
 /// The scratch AA tables with one hotkey AA (ability 1010, rank 6001: an instant self spell, 300 s re-use).
 fn aa_hotkey_tables() -> Vec<String> {
-    let mut v: Vec<String> = ["aa_ability", "aa_ranks", "aa_rank_effects", "aa_rank_prereqs", "character_alternate_abilities", "timers"]
-        .iter()
-        .map(|t| format!("CREATE TABLE {{p}}{t} LIKE {t}"))
-        .collect();
+    let mut v: Vec<String> = [
+        "aa_ability",
+        "aa_ranks",
+        "aa_rank_effects",
+        "aa_rank_prereqs",
+        "character_alternate_abilities",
+        "timers",
+    ]
+    .iter()
+    .map(|t| format!("CREATE TABLE {{p}}{t} LIKE {t}"))
+    .collect();
     v.push(
         "INSERT INTO {p}aa_ability (id,name,category,classes,races,deities,drakkin_heritage,status,type,charges,grant_only,first_rank_id,enabled) VALUES \
          (1001,'Test One',1,65535,65535,131071,127,0,1,0,0,5001,1), \
@@ -631,7 +638,9 @@ fn aa_hotkey_tables() -> Vec<String> {
     v.push("CREATE TABLE IF NOT EXISTS {p}character_tribute LIKE character_tribute".to_string());
     // the loader wants every AA table to have rows
     v.push("INSERT INTO {p}aa_rank_effects (rank_id,slot,effect_id,base1,base2) VALUES (5001,1,1,10,0)".to_string());
-    v.push("INSERT INTO {p}aa_rank_prereqs (rank_id,aa_id,points) VALUES (5101,1001,2)".to_string());
+    v.push(
+        "INSERT INTO {p}aa_rank_prereqs (rank_id,aa_id,points) VALUES (5101,1001,2)".to_string(),
+    );
     v.push(
         "INSERT INTO {p}spells_new (id,name,player_1,`range`,cast_time,recovery_time,recast_time,mana,goodEffect,targettype,buffdurationformula,buffduration,skill,resisttype,effectid1,effect_base_value1,formula1) VALUES \
          (7001,'Test AA spell','PLAYER_1',0,0,0,0,0,1,6,0,0,24,0,1,5,100)"
@@ -648,9 +657,11 @@ fn group3_aa_tribute_feign() {
         let mut c = st.conn().await;
         let p = st.prefix.clone();
         // level 60 for the AA's level requirement, feign death 250, the hotkey AA owned
-        c.query_drop(format!("UPDATE {p}character_data SET level = 60 WHERE name = '{name}'"))
-            .await
-            .unwrap();
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET level = 60 WHERE name = '{name}'"
+        ))
+        .await
+        .unwrap();
         c.query_drop(format!(
             "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, 25, 250 FROM {p}character_data WHERE name = '{name}'"
         ))
@@ -682,7 +693,8 @@ fn group3_aa_tribute_feign() {
         let since = bot.op_count(ops::OP_AAAction);
         bot.send_raw(ops::OP_AAAction, aa(6001));
         assert!(
-            bot.wait_op(ops::OP_AAAction, since, Duration::from_secs(5)).await,
+            bot.wait_op(ops::OP_AAAction, since, Duration::from_secs(5))
+                .await,
             "the AA hotkey is activated and its timer sent"
         );
         let n0 = bot.with_model(|m| m.texts.len());
@@ -704,7 +716,8 @@ fn group3_aa_tribute_feign() {
         tokio::time::sleep(Duration::from_secs(1)).await;
         let said = bot.with_model(|m| m.texts[n0..].to_vec());
         assert!(
-            said.iter().any(|t| t.contains("Ability recovery time not yet met")),
+            said.iter()
+                .any(|t| t.contains("Ability recovery time not yet met")),
             "the second feign death is refused: {said:?}"
         );
 
@@ -759,7 +772,10 @@ fn group3_zoning_after_the_client_list_entry_would_have_gone_stale() {
     );
     run_with(tweaks, |st| async move {
         if matches!(st.zid, 3 | 4) {
-            eprintln!("start zone {} collides with the test zones, skipping", st.zid);
+            eprintln!(
+                "start zone {} collides with the test zones, skipping",
+                st.zid
+            );
             return;
         }
         let name = "Stalebot";
@@ -767,9 +783,17 @@ fn group3_zoning_after_the_client_list_entry_would_have_gone_stale() {
         st.enter(&mut bot, name).await;
         tokio::time::sleep(Duration::from_secs(26)).await;
         zone_via_line(&bot, 3);
-        bot.wait_until(|m| m.me.zone_id == 3 && m.me.id != 0, Duration::from_secs(60))
-            .await
-            .unwrap_or_else(|_| panic!("zoned after 26 s in the zone: {:?}", bot.with_model(|m| m.me.clone())));
+        bot.wait_until(
+            |m| m.me.zone_id == 3 && m.me.id != 0,
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap_or_else(|_| {
+            panic!(
+                "zoned after 26 s in the zone: {:?}",
+                bot.with_model(|m| m.me.clone())
+            )
+        });
     });
 }
 
@@ -780,35 +804,55 @@ fn group3_a_zone_process_is_reused_for_another_zone_without_the_old_mobs() {
     tweaks.push("UPDATE {p}zone SET shutdowndelay = 2000".into());
     run_with(tweaks, |st| async move {
         if matches!(st.zid, 3 | 4) {
-            eprintln!("start zone {} collides with the test zones, skipping", st.zid);
+            eprintln!(
+                "start zone {} collides with the test zones, skipping",
+                st.zid
+            );
             return;
         }
         let name = "Hopbot";
         let mut bot = st.new_character("hopbot", name).await;
         st.enter(&mut bot, name).await;
-        bot.wait_until(|m| m.spawns.values().any(|s| s.info.is_npc), Duration::from_secs(15))
-            .await
-            .expect("zone A has mobs");
+        bot.wait_until(
+            |m| m.spawns.values().any(|s| s.info.is_npc),
+            Duration::from_secs(15),
+        )
+        .await
+        .expect("zone A has mobs");
         let a_mobs: std::collections::HashSet<String> = bot.with_model(|m| {
-            m.spawns.values().filter(|s| s.info.is_npc).map(|s| s.info.name.clone()).collect()
+            m.spawns
+                .values()
+                .filter(|s| s.info.is_npc)
+                .map(|s| s.info.name.clone())
+                .collect()
         });
         assert!(!a_mobs.is_empty());
 
         // A -> B on the idle process; A then empties and shuts down on its own
         zone_via_line(&bot, 3);
-        bot.wait_until(|m| m.me.zone_id == 3 && m.me.id != 0, Duration::from_secs(60))
-            .await
-            .expect("zoned to B");
+        bot.wait_until(
+            |m| m.me.zone_id == 3 && m.me.id != 0,
+            Duration::from_secs(60),
+        )
+        .await
+        .expect("zoned to B");
         tokio::time::sleep(Duration::from_secs(15)).await;
 
         // B -> C: the only free process is the one that ran A
         zone_via_line(&bot, 4);
-        bot.wait_until(|m| m.me.zone_id == 4 && m.me.id != 0, Duration::from_secs(60))
-            .await
-            .unwrap_or_else(|_| panic!("zoned to C: {:?}", bot.with_model(|m| m.me.clone())));
+        bot.wait_until(
+            |m| m.me.zone_id == 4 && m.me.id != 0,
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("zoned to C: {:?}", bot.with_model(|m| m.me.clone())));
         tokio::time::sleep(Duration::from_secs(2)).await;
         let seen: Vec<String> = bot.with_model(|m| {
-            m.spawns.values().filter(|s| s.info.is_npc).map(|s| s.info.name.clone()).collect()
+            m.spawns
+                .values()
+                .filter(|s| s.info.is_npc)
+                .map(|s| s.info.name.clone())
+                .collect()
         });
         let leaked: Vec<&String> = seen.iter().filter(|n| a_mobs.contains(*n)).collect();
         assert!(leaked.is_empty(), "no mob of zone A in zone C: {leaked:?}");
@@ -820,10 +864,16 @@ fn group3_a_zone_process_is_reused_for_another_zone_without_the_old_mobs() {
 /// LDoN: a recruiter NPC (adventure template group 5001) next to the start point, and one adventure
 /// for every level in the scratch tables; world loads the templates (`@world_adventures`).
 fn ldon_tables() -> Vec<String> {
-    let mut v: Vec<String> = ["adventure_template", "adventure_template_entry", "adventure_stats", "adventure_members", "adventure_details"]
-        .iter()
-        .map(|t| format!("CREATE TABLE IF NOT EXISTS {{p}}{t} LIKE {t}"))
-        .collect();
+    let mut v: Vec<String> = [
+        "adventure_template",
+        "adventure_template_entry",
+        "adventure_stats",
+        "adventure_members",
+        "adventure_details",
+    ]
+    .iter()
+    .map(|t| format!("CREATE TABLE IF NOT EXISTS {{p}}{t} LIKE {t}"))
+    .collect();
     v.push(
         "INSERT INTO {p}adventure_template (id, zone, zone_version, is_hard, is_raid, min_level, max_level, type, type_data, type_count, \
          assa_x, assa_y, assa_z, assa_h, text, duration, zone_in_time, win_points, lose_points, theme, zone_in_zone_id, zone_in_x, \
@@ -831,14 +881,19 @@ fn ldon_tables() -> Vec<String> {
          VALUES (9501, '{short}', 0, 0, 0, 1, 70, 0, 0, 3, 0, 0, 0, 0, 'Cov: kill three rats', 3600, 300, 10, 5, 1, {zid}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
             .to_string(),
     );
-    v.push("INSERT INTO {p}adventure_template_entry (id, template_id) VALUES (5001, 9501)".to_string());
+    v.push(
+        "INSERT INTO {p}adventure_template_entry (id, template_id) VALUES (5001, 9501)".to_string(),
+    );
     v.push(
         "INSERT INTO {p}npc_types (id, name, level, race, class, hp, gender, bodytype, adventure_template_id) VALUES \
          (1900010, 'Recruiter_Cov', 20, 1, 1, 100, 0, 1, 5001)"
             .to_string(),
     );
     v.push("INSERT INTO {p}spawngroup (id, name) VALUES (1900010, 'cov1900010')".to_string());
-    v.push("INSERT INTO {p}spawnentry (spawngroupID, npcID, chance) VALUES (1900010, 1900010, 100)".to_string());
+    v.push(
+        "INSERT INTO {p}spawnentry (spawngroupID, npcID, chance) VALUES (1900010, 1900010, 100)"
+            .to_string(),
+    );
     v.push(
         "INSERT INTO {p}spawn2 (id, spawngroupID, zone, version, x, y, z, heading, respawntime, variance) \
          SELECT 1900010, 1900010, '{short}', 0, x + 3, y, z, 0, 10, 0 FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1"
@@ -861,7 +916,10 @@ fn group3_ldon_adventure_request() {
         let mut ev_lead = lead.events();
         lead.group_invite(n1);
         ev_mate
-            .wait_for(|e| matches!(e, Event::GroupInvite { .. }), Duration::from_secs(5))
+            .wait_for(
+                |e| matches!(e, Event::GroupInvite { .. }),
+                Duration::from_secs(5),
+            )
             .await
             .expect("group invite");
         mate.group_accept(n0);
@@ -871,9 +929,12 @@ fn group3_ldon_adventure_request() {
             .expect("group joined");
 
         let npc = {
-            lead.wait_until(|m| m.spawns.values().any(|s| s.info.name.contains("Recruiter")), Duration::from_secs(15))
-                .await
-                .expect("the recruiter spawns");
+            lead.wait_until(
+                |m| m.spawns.values().any(|s| s.info.name.contains("Recruiter")),
+                Duration::from_secs(15),
+            )
+            .await
+            .expect("the recruiter spawns");
             npc_id(&lead, "Recruiter").unwrap()
         };
         // AdventureRequest_Struct {risk (1 normal, 2 hard), entity id, type (0 any)}
@@ -894,18 +955,21 @@ fn group3_ldon_adventure_request() {
         let since = lead.op_count(ops::OP_AdventureDetails);
         lead.send_raw(ops::OP_AdventureRequest, req(1, u32::from(npc)));
         assert!(
-            lead.wait_op(ops::OP_AdventureDetails, since, Duration::from_secs(10)).await,
+            lead.wait_op(ops::OP_AdventureDetails, since, Duration::from_secs(10))
+                .await,
             "the leader is offered an adventure"
         );
         // the leader says yes: world creates it and the leader's adventure data follows
         let since = lead.op_count(ops::OP_AdventureData);
         lead.send_raw(ops::OP_LDoNButton, vec![1]);
         assert!(
-            lead.wait_op(ops::OP_AdventureData, since, Duration::from_secs(15)).await,
+            lead.wait_op(ops::OP_AdventureData, since, Duration::from_secs(15))
+                .await,
             "the adventure is created and its data sent to the leader"
         );
         assert!(
-            mate.wait_op(ops::OP_AdventureData, 0, Duration::from_secs(15)).await,
+            mate.wait_op(ops::OP_AdventureData, 0, Duration::from_secs(15))
+                .await,
             "and to the other member"
         );
     });
@@ -936,22 +1000,36 @@ fn group3_kill_an_npc_and_see_its_loot() {
         let name = "Zimbot";
         let mut bot = st.new_character("zimbot", name).await;
         st.enter(&mut bot, name).await;
-        bot.wait_until(|m| m.spawns.values().any(|s| s.info.name.contains("Looter")), Duration::from_secs(15))
-            .await
-            .expect("the looter spawns");
+        bot.wait_until(
+            |m| m.spawns.values().any(|s| s.info.name.contains("Looter")),
+            Duration::from_secs(15),
+        )
+        .await
+        .expect("the looter spawns");
         let npc = npc_id(&bot, "Looter").unwrap();
         let (x, y, z) = bot.with_model(|m| {
-            let s = m.spawns.values().find(|s| s.info.id == u32::from(npc)).unwrap();
+            let s = m
+                .spawns
+                .values()
+                .find(|s| s.info.id == u32::from(npc))
+                .unwrap();
             (s.info.x, s.info.y, s.info.z)
         });
-        bot.move_to_and_wait(x - 1.0, y, z, Duration::from_secs(10)).await.expect("walk to it");
+        bot.move_to_and_wait(x - 1.0, y, z, Duration::from_secs(10))
+            .await
+            .expect("walk to it");
         bot.target_id(npc);
-        bot.wait_until(|m| m.target == Some(npc), Duration::from_secs(5)).await.expect("target");
+        bot.wait_until(|m| m.target == Some(npc), Duration::from_secs(5))
+            .await
+            .expect("target");
         let mut ev = bot.events();
         bot.auto_attack(true);
-        ev.wait_for(|e| matches!(e, Event::Death { spawn_id } if *spawn_id == u32::from(npc)), Duration::from_secs(60))
-            .await
-            .expect("the looter dies");
+        ev.wait_for(
+            |e| matches!(e, Event::Death { spawn_id } if *spawn_id == u32::from(npc)),
+            Duration::from_secs(60),
+        )
+        .await
+        .expect("the looter dies");
         bot.auto_attack(false);
         tokio::time::sleep(Duration::from_millis(500)).await;
 
@@ -959,7 +1037,8 @@ fn group3_kill_an_npc_and_see_its_loot() {
         let items0 = bot.op_count(ops::OP_ItemPacket);
         bot.loot_request(u32::from(npc));
         assert!(
-            bot.wait_op(ops::OP_ItemPacket, items0, Duration::from_secs(5)).await,
+            bot.wait_op(ops::OP_ItemPacket, items0, Duration::from_secs(5))
+                .await,
             "the corpse offers its item (loot responses {:?})",
             bot.with_model(|m| m.loot_responses.clone())
         );

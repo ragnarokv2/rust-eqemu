@@ -20,6 +20,7 @@ use eq_formulas::spells::focus;
 use crate::Server;
 use crate::buffs::Buff;
 use crate::combat::FormulaRandom;
+use crate::item_data::ItemDataExt;
 use crate::spell_data::SpellData;
 
 const RUNE: i32 = 55;
@@ -33,6 +34,9 @@ const INCREASE_SPELL_DURATION: i32 = 128;
 const INCREASE_RANGE: i32 = 129;
 const REDUCE_MANA_COST: i32 = 132;
 const IMPROVED_DAMAGE2: i32 = 461;
+const FF_OVERRIDE_NOT_FOCUSABLE: i32 = 460;
+/// Chat::FocusEffect
+const FOCUS_EFFECT_COLOR: u32 = 333;
 
 /// The kinds of focus a cast asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,132 +60,409 @@ impl FocusKind {
             FocusKind::ManaCost => &[REDUCE_MANA_COST],
         }
     }
+
+    /// `CanFocusUseRandomEffectivenessByType`
+    fn random_effectiveness(self) -> bool {
+        matches!(
+            self,
+            FocusKind::Damage | FocusKind::Heal | FocusKind::ManaCost
+        )
+    }
+
+    /// The eqstr of the "your item ..." message (`Mob::GetFocusEffect`); `used` = the focus gave something.
+    fn message(self, used: bool) -> u32 {
+        match self {
+            FocusKind::Haste => 12444,
+            FocusKind::ManaCost => 1230,
+            FocusKind::Duration => 1236,
+            FocusKind::Damage if used => 1235,
+            FocusKind::Damage => 1234,
+            FocusKind::Range => 1231,
+            FocusKind::Heal if used => 1232,
+            FocusKind::Heal => 1233,
+        }
+    }
 }
 
-/// Do the limit effects (134-144) of a focus spell allow `target` (CalcFocusEffect's limit switch)? `level` is
-/// the caster's level of the target spell.
-pub fn focus_allows(focus: &SpellData, target: &SpellData, level: i32) -> bool {
-    let f = &focus.formula;
+/// One effect slot of a focus spell or an AA rank: effect id, base value, limit value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FocusEff {
+    pub id: i32,
+    pub base: i32,
+    pub limit: i32,
+}
+
+/// The effects of a spell as focus effects.
+pub fn spell_effs(s: &SpellData) -> Vec<FocusEff> {
+    (0..s.formula.effect_id.len())
+        .map(|i| FocusEff {
+            id: s.formula.effect_id[i],
+            base: s.formula.base_value[i],
+            limit: s.formula.max_value[i],
+        })
+        .collect()
+}
+
+/// Who the focus is for: the caster's class / race and the level the target spell has for that class.
+#[derive(Clone, Copy, Debug)]
+pub struct FocusWho {
+    /// the target spell's level for the caster's class (255 = no such level); None = an NPC (no level limits)
+    pub level: Option<i32>,
+    pub class: u8,
+    pub race: u16,
+    /// `spell_level <= Character:MaxLevel || !Character:ItemCastsUseFocus`: a level over the focus's
+    /// cap reduces it
+    pub level_cap_applies: bool,
+}
+
+const LIMIT_MANA_MIN: i32 = 348;
+const LIMIT_SPELL_GROUP: i32 = 385;
+const LIMIT_MANA_MAX: i32 = 391;
+const LIMIT_CLASS: i32 = 411;
+const LIMIT_RACE: i32 = 412;
+const LIMIT_CASTING_SKILL: i32 = 414;
+
+/// Corresponds to `Mob::PassLimitClass`: the class bit of the limit (a Bard is bit 8 here, 7 on items).
+fn pass_limit_class(classes: i32, class: u8) -> bool {
+    if class > 16 {
+        return false;
+    }
+    let want = u32::from(class) + 1;
+    let mut c = classes as u32;
+    for current in 1..=16u32 {
+        if c % 2 == 1 && current == want {
+            return true;
+        }
+        c >>= 1;
+    }
+    false
+}
+
+/// The limit effects of a focus (CalcFocusEffect's switch, before the value): `Some(level modifier in
+/// percent)` when `target` is allowed, None when a limit fails. `effs` are the effects of the focus spell
+/// (or one AA rank); the include limits (resist, target, effect, spell, group, skill) pass when any of
+/// one kind matches, the exclude limits (a negative value) fail on a match.
+pub fn focus_limits(effs: &[FocusEff], target: &SpellData, who: &FocusWho) -> Option<i32> {
     let t = &target.formula;
-    // include limits of one kind pass when any of them matches; exclude limits fail on a match
-    let (mut resist_inc, mut resist_ok) = (false, false);
-    let (mut target_inc, mut target_ok) = (false, false);
-    let (mut effect_inc, mut effect_ok) = (false, false);
-    let (mut spell_inc, mut spell_ok) = (false, false);
+    // include limits of one kind: (exists, found)
+    let mut inc = [(false, false); 6];
+    let mut level_modifier = 100;
     let instant = t.buff_duration == 0;
-    for i in 0..f.effect_id.len() {
-        let base = f.base_value[i];
-        match f.effect_id[i] {
-            134 if level > base => return false,
+    for e in effs {
+        let base = e.base;
+        let mut include = |slot: usize, hit: bool| {
+            inc[slot].0 = true;
+            inc[slot].1 |= hit;
+        };
+        match e.id {
+            134 => {
+                if let Some(level) = who.level {
+                    let diff = level - base;
+                    if diff > 0 && who.level_cap_applies {
+                        if e.limit > 0 {
+                            level_modifier -= e.limit * diff;
+                            if level_modifier < 1 {
+                                return None;
+                            }
+                        } else {
+                            return None;
+                        }
+                    }
+                }
+            }
             135 => {
                 if base > 0 {
-                    resist_inc = true;
-                    resist_ok |= t.resist_type == base;
+                    include(0, t.resist_type == base);
                 } else if t.resist_type == -base {
-                    return false;
+                    return None;
                 }
             }
             136 => {
                 if base > 0 {
-                    target_inc = true;
-                    target_ok |= t.target_type == base;
+                    include(1, t.target_type == base);
                 } else if t.target_type == -base {
-                    return false;
+                    return None;
                 }
             }
             137 => {
-                let has = |e: i32| t.effect_id.contains(&e);
+                let has = |x: i32| t.effect_id.contains(&x);
                 if base > 0 {
-                    effect_inc = true;
-                    effect_ok |= has(base);
+                    include(2, has(base));
                 } else if has(-base) {
-                    return false;
+                    return None;
                 }
             }
             138 => {
                 // 0 = detrimental only, 1 = beneficial only
                 if (base == 0) != t.detrimental {
-                    return false;
+                    return None;
                 }
             }
             139 => {
                 if base > 0 {
-                    spell_inc = true;
-                    spell_ok |= i32::from(target.id) == base;
+                    include(3, i32::from(target.id) == base);
                 } else if i32::from(target.id) == -base {
-                    return false;
+                    return None;
                 }
             }
-            140 if i64::from(t.buff_duration) < i64::from(base) => return false,
+            140 if i64::from(t.buff_duration) < i64::from(base) => return None,
             141 => {
                 // 0 = not on instant spells, 1 = only on instant spells
                 if (base == 1) != instant {
-                    return false;
+                    return None;
                 }
             }
-            142 if level < base => return false,
-            143 if i64::from(t.cast_time) < i64::from(base) => return false,
-            144 if i64::from(t.cast_time) > i64::from(base) => return false,
+            142 if who.level.is_some_and(|level| level < base) => return None,
+            143 if i64::from(t.cast_time) < i64::from(base) => return None,
+            144 if i64::from(t.cast_time) > i64::from(base) => return None,
+            LIMIT_MANA_MIN if t.mana < base => return None,
+            LIMIT_MANA_MAX if t.mana > base => return None,
+            LIMIT_SPELL_GROUP => {
+                if base < 0 {
+                    if -base == target.spell_group {
+                        return None;
+                    }
+                } else {
+                    include(4, base == target.spell_group);
+                }
+            }
+            LIMIT_CASTING_SKILL => {
+                if base < 0 {
+                    if -base == t.skill {
+                        return None;
+                    }
+                } else {
+                    include(5, base == t.skill);
+                }
+            }
+            LIMIT_CLASS if !pass_limit_class(base, who.class) => return None,
+            LIMIT_RACE if base != i32::from(who.race) => return None,
             _ => {}
         }
     }
-    (!resist_inc || resist_ok)
-        && (!target_inc || target_ok)
-        && (!effect_inc || effect_ok)
-        && (!spell_inc || spell_ok)
+    if inc.iter().any(|&(exists, found)| exists && !found) {
+        return None;
+    }
+    Some(level_modifier)
+}
+
+/// Do the limit effects (134-144 ...) of a focus spell allow `target`? `level` is the caster's level of the
+/// target spell.
+pub fn focus_allows(focus: &SpellData, target: &SpellData, level: i32) -> bool {
+    let who = FocusWho {
+        level: Some(level),
+        class: 0,
+        race: 0,
+        level_cap_applies: true,
+    };
+    // class / race limits need the caster: tests of the other limits pass none
+    let effs: Vec<FocusEff> = spell_effs(focus)
+        .into_iter()
+        .filter(|e| e.id != LIMIT_CLASS && e.id != LIMIT_RACE)
+        .collect();
+    focus_limits(&effs, target, &who).is_some()
+}
+
+/// `GetFocusRandomEffectivenessValue`: the best focus takes the limit (or the base), others roll.
+fn random_effectiveness_value(
+    base: i32,
+    limit: i32,
+    best_focus: bool,
+    rng: impl FnOnce(i32, i32) -> i32,
+) -> i32 {
+    if best_focus {
+        return if limit != 0 { limit } else { base };
+    }
+    if limit == 0 || base == limit {
+        return base;
+    }
+    rng(base, limit)
 }
 
 impl Server {
-    /// Mob::GetFocusEffect for the worn items of a client: the best value of `kind` for casting `spell`.
+    /// One random int from the zone's generator (0 base without a zone).
+    fn focus_rng(&mut self, lo: i32, hi: i32) -> i32 {
+        self.zone
+            .as_mut()
+            .map_or(lo, |z| z.spawns.random.int(lo, hi))
+    }
+
+    /// `CalcFocusEffect` / `CalcAAFocus` for the effects of one focus: its value for `kind` when the
+    /// limits pass.
+    fn calc_focus(
+        &mut self,
+        kind: FocusKind,
+        effs: &[FocusEff],
+        target: &SpellData,
+        who: &FocusWho,
+        best_focus: bool,
+        aa: bool,
+    ) -> i32 {
+        if target.not_focusable && !effs.iter().any(|e| e.id == FF_OVERRIDE_NOT_FOCUSABLE) {
+            return 0;
+        }
+        let Some(level_modifier) = focus_limits(effs, target, who) else {
+            return 0;
+        };
+        let mut value = 0i32;
+        for e in effs {
+            if !kind.effects().contains(&e.id) {
+                continue;
+            }
+            match kind {
+                FocusKind::Damage | FocusKind::Heal | FocusKind::ManaCost if !aa => {
+                    // Spells:UseClassicSpellFocus (default off) rolls 1..base instead
+                    value = if self.rules.b("Spells:UseClassicSpellFocus") {
+                        if best_focus {
+                            e.base
+                        } else {
+                            self.focus_rng(1, e.base)
+                        }
+                    } else {
+                        random_effectiveness_value(e.base, e.limit, best_focus, |a, b| {
+                            self.focus_rng(a, b)
+                        })
+                    };
+                }
+                FocusKind::ManaCost => value = e.base,
+                _ => {
+                    if e.base > value {
+                        value = e.base;
+                    }
+                }
+            }
+        }
+        (i64::from(value) * i64::from(level_modifier) / 100) as i32
+    }
+
+    /// Mob::GetFocusEffect for a client: the best value of `kind` over the worn items and their
+    /// augments (the item that gave it is named in a message), the caster's buffs and its AAs, added
+    /// up. A bard song takes only the duration focus.
     pub(crate) fn focus_effect(&mut self, caster: u16, kind: FocusKind, spell: &SpellData) -> i32 {
-        if self.rules.b("Items:DisableSpellFocusEffects") {
+        if crate::bard::is_bard_song(spell) && kind != FocusKind::Duration {
             return 0;
         }
         let Some(c) = self.entity.clients.get(&caster) else {
             return 0;
         };
-        let class = usize::from(c.class_);
-        let level = class
+        let class = c.class_;
+        let level = usize::from(class)
             .checked_sub(1)
             .and_then(|i| spell.formula.classes.get(i))
             .map_or(255, |&l| i32::from(l));
-        let mut focus_ids = vec![];
-        for inst in c.items.inv.worn.values() {
-            let id = { inst.item.Focus.Effect };
-            if id > 0 {
-                focus_ids.push(id as u16);
+        let who = FocusWho {
+            level: Some(level),
+            class,
+            race: c.race,
+            level_cap_applies: level <= self.rules.i("Character:MaxLevel")
+                || !self.rules.b("Character:ItemCastsUseFocus"),
+        };
+        // the worn items' focus spells (and those of their augments), with the item's name
+        let mut item_foci: Vec<(u16, Vec<u8>)> = vec![];
+        if !self.rules.b("Items:DisableSpellFocusEffects") {
+            for inst in c.items.inv.worn.values() {
+                let name = inst.item.name().into_bytes();
+                let id = { inst.item.Focus.Effect };
+                if id > 1 {
+                    item_foci.push((id as u16, name.clone()));
+                }
+                for i in 0..6u8 {
+                    if let Some(a) = inst.augment(i) {
+                        let id = { a.item.Focus.Effect };
+                        if id > 1 {
+                            item_foci.push((id as u16, name.clone()));
+                        }
+                    }
+                }
             }
         }
-        let mut best = 0i32;
-        for id in focus_ids {
-            let Some(fs) = self.spells.get(id).cloned() else {
-                continue;
-            };
-            if !focus_allows(&fs, spell, level) {
-                continue;
+        // the caster's buffs
+        let buff_foci: Vec<u16> = c
+            .buffs
+            .slots
+            .iter()
+            .flatten()
+            .map(|b| b.row.spell_id)
+            .filter(|&id| id > 1)
+            .collect();
+        let aa_ranks: Vec<Vec<FocusEff>> = match self.zone.as_ref().map(|z| z.aa.clone()) {
+            Some(data) => {
+                c.aa.ranks
+                    .iter()
+                    .filter_map(|(&id, &(points, _))| data.ability_and_rank(id, points as i32))
+                    .filter(|(_, r)| !r.effects.is_empty())
+                    .map(|(_, r)| {
+                        r.effects
+                            .iter()
+                            .map(|e| FocusEff {
+                                id: e.effect_id,
+                                base: e.base_value,
+                                limit: e.limit_value,
+                            })
+                            .collect()
+                    })
+                    .collect()
             }
-            for (i, &e) in fs.formula.effect_id.iter().enumerate() {
-                if !kind.effects().contains(&e) {
+            None => vec![],
+        };
+        // LiveLikeFocusEffects: the best focus is picked without rolling, then rolled once
+        let rand_effectiveness =
+            self.rules.b("Spells:LiveLikeFocusEffects") && kind.random_effectiveness();
+
+        let pick = |s: &mut Server,
+                    foci: &[(u16, Option<Vec<u8>>)]|
+         -> (i32, Option<(u16, Option<Vec<u8>>)>) {
+            let mut real = 0i32;
+            let mut used: Option<(u16, Option<Vec<u8>>)> = None;
+            for (id, name) in foci {
+                let Some(fs) = s.spells.get(*id).cloned() else {
                     continue;
-                }
-                let base = fs.formula.base_value[i];
-                let limit = fs.formula.max_value[i];
-                // a base and a limit give a random value in between (SE_ImprovedDamage, ReduceManaCost)
-                let v = if limit > base
-                    && matches!(e, IMPROVED_DAMAGE | IMPROVED_DAMAGE2 | REDUCE_MANA_COST)
-                {
-                    self.zone
-                        .as_mut()
-                        .map_or(base, |z| z.spawns.random.int(base, limit))
-                } else {
-                    base
                 };
-                if v.abs() > best.abs() {
-                    best = v;
+                let v = s.calc_focus(
+                    kind,
+                    &spell_effs(&fs),
+                    spell,
+                    &who,
+                    rand_effectiveness,
+                    false,
+                );
+                if (v > 0 && real >= 0 && v > real) || (v < 0 && v < real) {
+                    real = v;
+                    used = Some((*id, name.clone()));
                 }
             }
+            if rand_effectiveness && real != 0 {
+                if let Some((id, _)) = &used {
+                    if let Some(fs) = s.spells.get(*id).cloned() {
+                        real = s.calc_focus(kind, &spell_effs(&fs), spell, &who, false, false);
+                    }
+                }
+            }
+            (real, used)
+        };
+        let items: Vec<(u16, Option<Vec<u8>>)> =
+            item_foci.into_iter().map(|(i, n)| (i, Some(n))).collect();
+        let (total_items, used_item) = pick(self, &items);
+        let buffs: Vec<(u16, Option<Vec<u8>>)> = buff_foci.into_iter().map(|i| (i, None)).collect();
+        let (total_buffs, _) = pick(self, &buffs);
+        // "Your <item> feels alive with power."
+        if let Some((_, Some(name))) = used_item
+            && (rand_effectiveness || total_items != 0)
+        {
+            let string = kind.message(total_items != 0);
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message_string_args(FOCUS_EFFECT_COLOR, string, &[&name]);
+            }
         }
-        best
+        // AAs: the best (largest, or most negative) of the ranks
+        let mut total_aa = 0i32;
+        for effs in &aa_ranks {
+            let v = self.calc_focus(kind, effs, spell, &who, false, true);
+            if (v > 0 && total_aa >= 0 && v > total_aa) || (v < 0 && v < total_aa) {
+                total_aa = v;
+            }
+        }
+        total_items + total_buffs + total_aa
     }
 
     /// The caster's `Mob` for casting `spell`: the focus inputs the formulas read (cast time, duration, range, mana cost).
@@ -520,8 +801,10 @@ mod tests {
         let mut nuke = sp(10);
         nuke.formula.detrimental = true;
         nuke.formula.classes = [10; 16];
+        nuke.formula.classes[7] = 255;
         let mut heal = sp(11);
         heal.formula.classes = [10; 16];
+        heal.formula.classes[7] = 255;
         heal.formula.detrimental = false;
         assert_eq!(s.focus_effect(client, FocusKind::Damage, &nuke), 20);
         assert_eq!(
@@ -534,5 +817,158 @@ mod tests {
         // the formulas read them from the caster's Mob
         let m = s.spell_mob_for(client, &nuke).unwrap();
         assert_eq!(m.focus[focus::MANA_COST], 10);
+    }
+
+    fn worn(s: &mut Server, client: u16, slot: i16, id: u32, focus: i32, aug_focus: i32) {
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        d.Slots = 0x7f_ffff;
+        d.Focus.Effect = focus;
+        let mut inst = ItemInstance::new(Arc::new(d), 0, &mut Serials::default());
+        if aug_focus != 0 {
+            let mut a: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            a.ID = id + 1;
+            a.Focus.Effect = aug_focus;
+            inst.put_augment(
+                0,
+                ItemInstance::new(Arc::new(a), 0, &mut Serials::default()),
+            );
+        }
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .items
+            .inv
+            .put_item(slot, inst);
+    }
+
+    fn focus_of(id: u16, effect: i32, base: i32, limit: i32) -> SpellData {
+        let mut f = sp(id);
+        f.formula.effect_id[0] = effect;
+        f.formula.base_value[0] = base;
+        f.formula.max_value[0] = limit;
+        f
+    }
+
+    fn nuke() -> SpellData {
+        let mut n = sp(10);
+        n.formula.detrimental = true;
+        n.formula.classes = [10; 16];
+        n.formula.classes[7] = 255; // not a bard song
+        n
+    }
+
+    /// Item, augment, buff and AA foci add up (GetFocusEffect: realTotal + realTotal2 + realTotal3), the item
+    /// is named in the "feels alive with power" message.
+    #[test]
+    fn item_augment_buff_and_aa_foci_add_up() {
+        let (mut s, client, _) = world();
+        s.spells
+            .insert_for_test(focus_of(600, IMPROVED_DAMAGE, 20, 0));
+        s.spells
+            .insert_for_test(focus_of(601, IMPROVED_DAMAGE, 9, 0));
+        s.spells
+            .insert_for_test(focus_of(602, IMPROVED_DAMAGE, 7, 0));
+        // the item's own focus (20) loses to its augment's focus: the best of them counts
+        worn(&mut s, client, 2, 9001, 600, 601);
+        put_buff(&mut s, client, 602, |_| {});
+        // AA ability 10, rank 100 carries a damage focus
+        use eq_db_repos::tables::{aa_ability::AaAbility, aa_rank_effects::AaRankEffects};
+        let data = crate::aa::AaData::from_rows(
+            vec![AaAbility {
+                id: 10,
+                first_rank_id: 100,
+                classes: 65535,
+                ..Default::default()
+            }],
+            vec![crate::aa_tests::rank(100, 1, 1, -1)],
+            vec![AaRankEffects {
+                rank_id: 100,
+                slot: 1,
+                effect_id: IMPROVED_DAMAGE,
+                base1: 3,
+                base2: 0,
+            }],
+            vec![],
+        );
+        s.zone.as_mut().unwrap().aa = Arc::new(data);
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .aa
+            .ranks
+            .insert(10, (1, 0));
+        assert_eq!(
+            s.focus_effect(client, FocusKind::Damage, &nuke()),
+            20 + 7 + 3
+        );
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(_, b)| b.windows(4).any(|w| w == 1235u32.to_le_bytes())),
+            "the item's message (ALIVE_WITH_POWER)"
+        );
+        // an augment alone
+        let (mut s, client, _) = world();
+        s.spells
+            .insert_for_test(focus_of(601, IMPROVED_HEAL, 11, 0));
+        worn(&mut s, client, 2, 9001, 0, 601);
+        let mut heal = nuke();
+        heal.formula.detrimental = false;
+        assert_eq!(s.focus_effect(client, FocusKind::Heal, &heal), 11);
+    }
+
+    /// A focus limited by a maximum level loses `limit` percent per level over it (lvlModifier),
+    /// `not_focusable` spells get nothing unless the focus overrides it, a base and a limit roll between.
+    #[test]
+    fn focus_level_modifier_not_focusable_and_rolls() {
+        let (mut s, client, _) = world();
+        let mut f = focus_of(600, IMPROVED_DAMAGE, 20, 0);
+        f.formula.effect_id[1] = 134; // max level 8, 5 percent less per level over
+        f.formula.base_value[1] = 8;
+        f.formula.max_value[1] = 5;
+        s.spells.insert_for_test(f);
+        worn(&mut s, client, 2, 9001, 600, 0);
+        let mut at = |level: u8| {
+            let mut n = nuke();
+            n.formula.classes = [level; 16];
+            n.formula.classes[7] = 255;
+            s.focus_effect(client, FocusKind::Damage, &n)
+        };
+        assert_eq!(at(8), 20);
+        assert_eq!(at(10), 20 * 90 / 100, "two levels over: 90 percent");
+        assert_eq!(at(40), 0, "30 percent... 160 percent off: nothing left");
+        // not_focusable
+        let (mut s, client, _) = world();
+        s.spells
+            .insert_for_test(focus_of(600, IMPROVED_DAMAGE, 20, 0));
+        worn(&mut s, client, 2, 9001, 600, 0);
+        let mut n = nuke();
+        n.not_focusable = true;
+        assert_eq!(s.focus_effect(client, FocusKind::Damage, &n), 0);
+        let mut over = focus_of(601, IMPROVED_DAMAGE, 20, 0);
+        over.formula.effect_id[1] = FF_OVERRIDE_NOT_FOCUSABLE;
+        over.formula.base_value[1] = 1;
+        s.spells.insert_for_test(over);
+        worn(&mut s, client, 3, 9003, 601, 0);
+        assert_eq!(s.focus_effect(client, FocusKind::Damage, &n), 20);
+        // improved heal rolls between base and limit like damage does
+        let (mut s, client, _) = world();
+        s.spells
+            .insert_for_test(focus_of(600, IMPROVED_HEAL, 10, 30));
+        worn(&mut s, client, 2, 9001, 600, 0);
+        let mut heal = nuke();
+        heal.formula.detrimental = false;
+        let rolls: Vec<i32> = (0..40)
+            .map(|_| s.focus_effect(client, FocusKind::Heal, &heal))
+            .collect();
+        assert!(rolls.iter().all(|r| (10..=30).contains(r)));
+        assert!(
+            rolls.iter().min() != rolls.iter().max(),
+            "it varies: {rolls:?}"
+        );
     }
 }

@@ -297,3 +297,171 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     task.abort();
     let _ = task.await;
 }
+
+/// Real loot tables (copied to scratch tables): NPCs spawned with the loot table of a low level gnoll
+/// and a snake carry items often enough, and a table whose entries are all 100% always gives them.
+#[tokio::test]
+async fn spawned_npcs_carry_the_items_their_real_loot_tables_give() {
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+    use std::sync::Arc;
+    let drops = "SELECT lootdrop_id FROM {p}loottable_entries";
+    let _ = drops;
+    let tables: Vec<(&str, &str)> = vec![
+        ("loottable", "id IN (1638, 101211, 102747)"),
+        ("loottable_entries", "loottable_id IN (1638, 101211, 102747)"),
+        (
+            "lootdrop",
+            "id IN (SELECT lootdrop_id FROM loottable_entries WHERE loottable_id IN (1638, 101211, 102747))",
+        ),
+        (
+            "lootdrop_entries",
+            "lootdrop_id IN (SELECT lootdrop_id FROM loottable_entries WHERE loottable_id IN (1638, 101211, 102747))",
+        ),
+        (
+            "items",
+            "id IN (SELECT item_id FROM lootdrop_entries WHERE lootdrop_id IN (SELECT lootdrop_id FROM loottable_entries WHERE loottable_id IN (1638, 101211, 102747)))",
+        ),
+        ("global_loot", "1 = 0"),
+    ];
+    with_scratch_at(Scratch("zz_"), &tables, |db| async move {
+        let (mut s, _rx) = server(0, db, vec![crate::itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        // table 102747 is three 93% drops of one item each with droplimit 1: a guard carries about 2.8
+        for (lt, name, per_kill_at_least) in [(1638u32, "gnoll pup", 0.1f64), (102747, "guard", 2.0)] {
+            let mut items = 0usize;
+            let kills = 300;
+            for _ in 0..kills {
+                let t = NpcType {
+                    npc_id: 2002,
+                    level: 20,
+                    loottable_id: lt,
+                    ..NpcType::default()
+                };
+                let mut n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+                s.npc_add_loot_table(&mut n).await;
+                items += n.loot_items.len();
+            }
+            let per_kill = items as f64 / f64::from(kills);
+            eprintln!("{name}: {per_kill:.2} items per kill");
+            assert!(per_kill >= per_kill_at_least, "{name} carries items: {per_kill}");
+        }
+    })
+    .await;
+}
+
+/// The zone's own spawn path with the real qeynos2 and qeytoqrg content: the spawn2 rows, spawn groups,
+/// NPC types, loot tables, global loot and items of those zones are copied to scratch tables, the zone
+/// boots and spawns, and the NPCs that have a loot table carry items (a regression of "none of the
+/// monsters have items on them" would show here).
+#[tokio::test]
+async fn zone_spawned_npcs_of_real_zones_carry_loot() {
+    for (zone_id, short) in [(2u32, "qeynos2"), (4, "qeytoqrg")] {
+        let groups = format!("SELECT spawngroupID FROM spawn2 WHERE zone = '{short}'");
+        let npcs = format!("SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups})");
+        let lts = format!("SELECT loottable_id FROM npc_types WHERE id IN ({npcs})");
+        let lds = format!("SELECT lootdrop_id FROM loottable_entries WHERE loottable_id IN ({lts})");
+        let spawn2 = format!("zone = '{short}'");
+        let sg = format!("id IN ({groups})");
+        let se = format!("spawngroupID IN ({groups})");
+        let nt = format!("id IN ({npcs})");
+        let lt = format!("id IN ({lts})");
+        let lte = format!("loottable_id IN ({lts})");
+        let ld = format!("id IN ({lds})");
+        let lde = format!("lootdrop_id IN ({lds})");
+        let it = format!("id IN (SELECT item_id FROM lootdrop_entries WHERE lootdrop_id IN ({lds}))");
+        let mut tables = BOOT_TABLES.to_vec();
+        for (t, f) in [
+            ("spawn2", spawn2.as_str()),
+            ("spawngroup", sg.as_str()),
+            ("spawnentry", se.as_str()),
+            ("npc_types", nt.as_str()),
+            ("loottable", lt.as_str()),
+            ("loottable_entries", lte.as_str()),
+            ("lootdrop", ld.as_str()),
+            ("lootdrop_entries", lde.as_str()),
+            ("items", it.as_str()),
+            ("global_loot", "*"),
+            ("grid", ""),
+        ] {
+            tables.retain(|(n, _)| *n != t);
+            tables.push((t, f));
+        }
+        with_scratch_at(Scratch("zz_"), &tables, move |db| async move {
+            let (mut s, _rx) = server(0, db, vec![]);
+            assert!(s.startup().await);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, zone_id, 0, 0, short, 0, 0,
+            ));
+            assert!(s.zone_init(false).await, "zone init {short}");
+            assert!(s.zone_init_npcs().await);
+            let n = s.zone.as_ref().map_or(0, |z| z.spawns.spawn2_list.len());
+            for i in 0..n {
+                s.spawn2_process(i).await;
+            }
+            let (mut spawned, mut with_table, mut with_items) = (0, 0, 0);
+            for npc in s.entity.npcs.values() {
+                spawned += 1;
+                if npc.npc_type.loottable_id != 0 {
+                    with_table += 1;
+                    if !npc.loot_items.is_empty() {
+                        with_items += 1;
+                    }
+                }
+            }
+            eprintln!("{short}: {spawned} spawned, {with_table} with a loot table, {with_items} carry items");
+            assert!(spawned > 20, "{short} spawned NPCs: {spawned}");
+            assert!(with_table > 10, "{short} NPCs have loot tables: {with_table}");
+            assert!(with_items * 10 >= with_table, "{short}: items on NPCs {with_items} of {with_table}");
+        })
+        .await;
+    }
+}
+
+/// Every item a qeynos2 or qeytoqrg NPC can drop goes through the loot item packet and the RoF2
+/// encoder: an item that fails to encode is dropped silently by the stream (an empty loot window).
+#[tokio::test]
+async fn every_real_loot_item_encodes_for_the_rof2_loot_window() {
+    use crate::item_instance::ItemInstance;
+    let zones = "('qeynos2', 'qeytoqrg')";
+    let groups = format!("SELECT spawngroupID FROM spawn2 WHERE zone IN {zones}");
+    let npcs = format!("SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups})");
+    let lts = format!("SELECT loottable_id FROM npc_types WHERE id IN ({npcs})");
+    let lds = format!("SELECT lootdrop_id FROM loottable_entries WHERE loottable_id IN ({lts})");
+    let it = format!("id IN (SELECT item_id FROM lootdrop_entries WHERE lootdrop_id IN ({lds}))");
+    let mut tables = BOOT_TABLES.to_vec();
+    tables.push(("items", it.as_str()));
+    with_scratch_at(Scratch("zz_"), &tables, |db| async move {
+        let (mut s, _rx) = server(0, db.clone(), vec![]);
+        let mut conn = db.conn().await.unwrap();
+        let ids: Vec<u32> = conn
+            .query(format!("SELECT id FROM {}", db.t("items")))
+            .await
+            .unwrap();
+        drop(conn);
+        s.load_items(ids.clone()).await;
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let (mut ok, mut bad) = (0, vec![]);
+        for id in ids {
+            let Some(item) = s.get_item(id) else { continue };
+            let inst = ItemInstance::create_base(item, 1, &mut s.items.serials);
+            let mut b = 0x66i32.to_le_bytes().to_vec();
+            b.extend(c.items.serialize(&inst, 23 + 34));
+            let ctx = eq_rof2::Context {
+                now: 0,
+                items: Some(&c.items.refs),
+                extra_aa: &[],
+            };
+            match eq_rof2::encode(&ctx, ops::OP_ItemPacket, &b) {
+                Ok(p) if !p.is_empty() => ok += 1,
+                Ok(_) => bad.push((id, "nothing".to_string())),
+                Err(e) => bad.push((id, e.to_string())),
+            }
+        }
+        eprintln!("{ok} items encode, {} do not: {:?}", bad.len(), &bad[..bad.len().min(10)]);
+        assert!(ok > 100 && bad.is_empty(), "items that do not encode: {bad:?}");
+    })
+    .await;
+}

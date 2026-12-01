@@ -309,7 +309,10 @@ async fn spawned_npcs_carry_the_items_their_real_loot_tables_give() {
     let _ = drops;
     let tables: Vec<(&str, &str)> = vec![
         ("loottable", "id IN (1638, 101211, 102747)"),
-        ("loottable_entries", "loottable_id IN (1638, 101211, 102747)"),
+        (
+            "loottable_entries",
+            "loottable_id IN (1638, 101211, 102747)",
+        ),
         (
             "lootdrop",
             "id IN (SELECT lootdrop_id FROM loottable_entries WHERE loottable_id IN (1638, 101211, 102747))",
@@ -330,7 +333,9 @@ async fn spawned_npcs_carry_the_items_their_real_loot_tables_give() {
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
         ));
         // table 102747 is three 93% drops of one item each with droplimit 1: a guard carries about 2.8
-        for (lt, name, per_kill_at_least) in [(1638u32, "gnoll pup", 0.1f64), (102747, "guard", 2.0)] {
+        for (lt, name, per_kill_at_least) in
+            [(1638u32, "gnoll pup", 0.1f64), (102747, "guard", 2.0)]
+        {
             let mut items = 0usize;
             let kills = 300;
             for _ in 0..kills {
@@ -346,7 +351,10 @@ async fn spawned_npcs_carry_the_items_their_real_loot_tables_give() {
             }
             let per_kill = items as f64 / f64::from(kills);
             eprintln!("{name}: {per_kill:.2} items per kill");
-            assert!(per_kill >= per_kill_at_least, "{name} carries items: {per_kill}");
+            assert!(
+                per_kill >= per_kill_at_least,
+                "{name} carries items: {per_kill}"
+            );
         }
     })
     .await;
@@ -362,7 +370,8 @@ async fn zone_spawned_npcs_of_real_zones_carry_loot() {
         let groups = format!("SELECT spawngroupID FROM spawn2 WHERE zone = '{short}'");
         let npcs = format!("SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups})");
         let lts = format!("SELECT loottable_id FROM npc_types WHERE id IN ({npcs})");
-        let lds = format!("SELECT lootdrop_id FROM loottable_entries WHERE loottable_id IN ({lts})");
+        let lds =
+            format!("SELECT lootdrop_id FROM loottable_entries WHERE loottable_id IN ({lts})");
         let spawn2 = format!("zone = '{short}'");
         let sg = format!("id IN ({groups})");
         let se = format!("spawngroupID IN ({groups})");
@@ -371,7 +380,8 @@ async fn zone_spawned_npcs_of_real_zones_carry_loot() {
         let lte = format!("loottable_id IN ({lts})");
         let ld = format!("id IN ({lds})");
         let lde = format!("lootdrop_id IN ({lds})");
-        let it = format!("id IN (SELECT item_id FROM lootdrop_entries WHERE lootdrop_id IN ({lds}))");
+        let it =
+            format!("id IN (SELECT item_id FROM lootdrop_entries WHERE lootdrop_id IN ({lds}))");
         let mut tables = BOOT_TABLES.to_vec();
         for (t, f) in [
             ("spawn2", spawn2.as_str()),
@@ -460,8 +470,15 @@ async fn every_real_loot_item_encodes_for_the_rof2_loot_window() {
                 Err(e) => bad.push((id, e.to_string())),
             }
         }
-        eprintln!("{ok} items encode, {} do not: {:?}", bad.len(), &bad[..bad.len().min(10)]);
-        assert!(ok > 100 && bad.is_empty(), "items that do not encode: {bad:?}");
+        eprintln!(
+            "{ok} items encode, {} do not: {:?}",
+            bad.len(),
+            &bad[..bad.len().min(10)]
+        );
+        assert!(
+            ok > 100 && bad.is_empty(),
+            "items that do not encode: {bad:?}"
+        );
     })
     .await;
 }

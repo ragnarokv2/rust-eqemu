@@ -726,13 +726,19 @@ mod tests {
             let mob = s.spell_mob(caster).unwrap();
             s.land_spell(caster, npc, &mob, &sp).await;
             if dot {
-                assert!(s.entity.npcs.contains_key(&npc), "a DoT does not kill at once");
+                assert!(
+                    s.entity.npcs.contains_key(&npc),
+                    "a DoT does not kill at once"
+                );
                 for time in [6001, 12002] {
                     crate::timer::set_for_test(time);
                     s.process_spell_ticks().await;
                 }
             }
-            assert!(!s.entity.npcs.contains_key(&npc), "the NPC died (dot: {dot})");
+            assert!(
+                !s.entity.npcs.contains_key(&npc),
+                "the NPC died (dot: {dot})"
+            );
             let corpse = s.entity.corpses.get(&npc).expect("a corpse");
             assert_eq!(corpse.loot.items.len(), 1, "with its item (dot: {dot})");
         }

@@ -76,6 +76,10 @@ pub struct Combat {
     pub(crate) feign: TimerState,
     /// `pTimerMend`
     pub(crate) mend: TimerState,
+    /// `pTimerLayHands` and `pTimerHarmTouch` (4300 s) and an NPC knight's `knightattack_timer`
+    pub(crate) lay_hands: TimerState,
+    pub(crate) harm_touch: TimerState,
+    pub(crate) knightattack: Timer,
     /// `bindwound_timer` (10 s while a bind runs) and `bindwound_target` (the target's entity id; 0 = it is gone)
     pub(crate) bindwound: Option<Timer>,
     pub(crate) bindwound_target: Option<u16>,
@@ -151,6 +155,9 @@ impl Default for Combat {
             feigned: false,
             feign: TimerState::default(),
             mend: TimerState::default(),
+            lay_hands: TimerState::default(),
+            harm_touch: TimerState::default(),
+            knightattack: Timer::new(1000),
             bindwound: None,
             bindwound_target: None,
             forget: None,
@@ -937,6 +944,7 @@ impl Server {
         if primary {
             Box::pin(self.npc_main_hand_rounds(id, target, false)).await;
             Box::pin(self.trigger_defensive_procs(id, target, SLOT_PRIMARY)).await;
+            Box::pin(self.npc_knight_attack(id, target)).await;
             // flurry, rampage or area rampage: one of them a round
             Box::pin(self.npc_special_round(id, target)).await;
         }

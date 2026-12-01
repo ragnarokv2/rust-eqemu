@@ -500,6 +500,10 @@ impl Server {
             return target;
         };
         c.combat.dead = true;
+        // a Paladin's Lay on Hands is ready again after dying
+        if c.class_ == 3 {
+            c.combat.lay_hands = Default::default();
+        }
         c.combat.death_timer = Some(Timer::new(5000));
         c.combat.auto_attack = false;
         c.combat.target = None;

@@ -86,6 +86,8 @@ const ANIM_EAGLE_STRIKE: u8 = 47;
 
 // string ids and message types
 const TARGET_OUT_OF_RANGE: u32 = 100;
+/// SPELL_NPC_HARM_TOUCH
+const SPELL_NPC_HARM_TOUCH: u16 = 929;
 const EVADE_SUCCESS: u32 = 343;
 const EVADE_FAIL: u32 = 344;
 const HIDE_FAIL: u32 = 345;
@@ -2224,6 +2226,41 @@ impl Server {
 
     /// `NPC::DoClassAttacks`: kick, bash, backstab, frenzy and the monk specials for an NPC of that
     /// class. Harm touch and lay on hands (spell casts) and the pet taunt are not ported.
+    /// The `ka_time` part of `NPC::DoClassAttacks`: a Shadow Knight casts Harm Touch at its target, a Paladin
+    /// below 20 percent casts Lay on Hands on itself; the knight timer then waits the spell's reuse time
+    /// (4300 s), a minute at least a second, a Paladin that is healthy looks again in two seconds.
+    pub(crate) async fn npc_knight_attack(&mut self, id: u16, target: u16) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if !n.combat.knightattack.check_reset(false) {
+            return;
+        }
+        let class = n.class_;
+        if !matches!(class, class::SHADOW_KNIGHT | class::PALADIN)
+            || !self.attack_allowed(id, target)
+        {
+            return;
+        }
+        let mut reuse = 1000;
+        if class == class::SHADOW_KNIGHT {
+            if let Some(spell) = self.spells.get(SPELL_NPC_HARM_TOUCH).cloned() {
+                Box::pin(self.spell_finished(id, target, &spell)).await;
+                reuse = crate::spells::KNIGHT_REUSE_SECONDS as u32 * 1000;
+            }
+        } else if self.fighter_hp_ratio(id) < 20.0 {
+            if let Some(spell) = self.spells.get(crate::spells::SPELL_LAY_ON_HANDS).cloned() {
+                Box::pin(self.spell_finished(id, id, &spell)).await;
+                reuse = crate::spells::KNIGHT_REUSE_SECONDS as u32 * 1000;
+            }
+        } else {
+            reuse = 2000;
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.combat.knightattack = crate::timer::Timer::new(reuse);
+        }
+    }
+
     pub(crate) async fn npc_class_attacks(&mut self, id: u16, target: u16) {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;

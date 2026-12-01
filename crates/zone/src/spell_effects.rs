@@ -1,5 +1,9 @@
 //! Ordinary spell application, buff bonuses, and six-second spell ticks.
 
+/// DISC_UNHOLY_AURA and the Improved Lay on Hands AA (aaImprovedLayOnHands)
+const DISC_UNHOLY_AURA: u16 = 4520;
+const AA_IMPROVED_LAY_ON_HANDS: i32 = 189;
+
 use eq_db_repos::tables::character_buffs::CharacterBuffs;
 use eq_formulas::{
     Mob, StatBonuses,
@@ -139,11 +143,24 @@ impl Server {
         }
         let r = &self.rules.formula;
         let mut rng = FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
-        let resist = if s.detrimental && caster != target && s.resist_type != 0 {
+        // a Harm Touch under the Unholy Aura discipline resists as disease
+        let resist_type = if crate::spell_crit::is_harm_touch(entry.id)
+            && self.entity.mob_ref(caster).is_some_and(|m| {
+                m.buffs
+                    .slots
+                    .iter()
+                    .flatten()
+                    .any(|b| b.row.spell_id == DISC_UNHOLY_AURA)
+            }) {
+            5
+        } else {
+            s.resist_type
+        };
+        let resist = if s.detrimental && caster != target && resist_type != 0 {
             self.rules.f().resist_spell(
                 &defender,
                 r,
-                s.resist_type as u8,
+                resist_type as u8,
                 entry.id,
                 s,
                 Some(m),
@@ -282,6 +299,17 @@ impl Server {
             );
             match effect {
                 se::CURRENT_HP | se::CURRENT_HP_ONCE => {
+                    // Lay on Hands with the Improved Lay on Hands AA heals the whole of the target
+                    let amount = if entry.id == crate::spells::SPELL_LAY_ON_HANDS
+                        && self.entity.clients.get(&caster).is_some_and(|c| {
+                            c.aa.ranks
+                                .get(&AA_IMPROVED_LAY_ON_HANDS)
+                                .is_some_and(|r| r.0 > 0)
+                        }) {
+                        self.mob_hp(target).map_or(amount, |(_, max)| max)
+                    } else {
+                        amount
+                    };
                     let mut hp = if amount < 0 {
                         (amount as f64 * f64::from(resist) * 0.01) as i64
                     } else {

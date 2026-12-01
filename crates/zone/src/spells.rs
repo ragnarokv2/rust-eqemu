@@ -18,6 +18,13 @@ use crate::timer::Timer;
 
 const INTERRUPTED: u32 = 439;
 const INSUFFICIENT_MANA: u32 = 199;
+/// `CastingSlot::Ability` (Lay on Hands, Harm Touch)
+const ABILITY_SLOT: u32 = 20;
+pub(crate) const SPELL_LAY_ON_HANDS: u16 = 87;
+pub(crate) const SPELL_HARM_TOUCH: u16 = 88;
+pub(crate) const SPELL_HARM_TOUCH2: u16 = 2821;
+/// `HarmTouchReuseTime` and `LayOnHandsReuseTime`
+pub(crate) const KNIGHT_REUSE_SECONDS: i32 = 4300;
 const FIZZLE: u32 = 173;
 const WHERE: u8 = INV_WHERE_WORN | INV_WHERE_PERSONAL | INV_WHERE_CURSOR;
 
@@ -262,9 +269,21 @@ impl Server {
         if packet.len() != size_of::<CastSpell_Struct>() {
             return;
         }
-        let Ok(spell_id) = u16::try_from(request.spell_id) else {
+        let Ok(mut spell_id) = u16::try_from(request.spell_id) else {
             return;
         };
+        // the Ability slot casts Lay on Hands and Harm Touch (no gem, their own 4300 s timers)
+        let ability = request.slot == ABILITY_SLOT;
+        if ability {
+            match self.ability_spell(id, spell_id) {
+                Ok(Some(spell)) => spell_id = spell,
+                Ok(None) => return,
+                Err(()) => {
+                    self.send_cast_interrupt(id, spell_id, request.slot, INTERRUPTED);
+                    return;
+                }
+            }
+        }
         let Some(entry) = self.spells.get(spell_id).cloned() else {
             return;
         };
@@ -298,8 +317,8 @@ impl Server {
             .and_then(|i| entry.formula.classes.get(usize::from(i)))
             .copied();
         let f = &entry.formula;
-        if gems.get(slot as usize) != Some(&u32::from(spell_id))
-            || (slot >= 8 && self.rules.b("Spells:RequireMnemonicRetention"))
+        if (!ability && gems.get(slot as usize) != Some(&u32::from(spell_id)))
+            || (!ability && slot >= 8 && self.rules.b("Spells:RequireMnemonicRetention"))
             || level.is_none_or(|level| level == 255 || mob.level < level)
             || f.endurance_cost != 0
             || (self.rules.f().is_bard_instrument_skill(f.skill) && mob.class != crate::bard::BARD)
@@ -372,6 +391,36 @@ impl Server {
         } else {
             self.entity.clients.get_mut(&id).unwrap().casting.active = Some(cast);
         }
+    }
+
+    /// The `CastingSlot::Ability` branch of `Handle_OP_CastSpell`: Lay on Hands for a Paladin, Harm Touch (the
+    /// version the level has) for a Shadow Knight, each on its timer. Ok(None): not the class's ability.
+    /// Err: the timer holds ("Ability recovery time not yet met.").
+    fn ability_spell(&mut self, id: u16, spell: u16) -> Result<Option<u16>, ()> {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return Ok(None);
+        };
+        let (class, level) = (c.class_, c.level);
+        let (timer, pick) = if spell == SPELL_LAY_ON_HANDS && class == 3 {
+            (&mut c.combat.lay_hands, SPELL_LAY_ON_HANDS)
+        } else if matches!(spell, SPELL_HARM_TOUCH | SPELL_HARM_TOUCH2) && class == 5 {
+            (
+                &mut c.combat.harm_touch,
+                if level < 40 {
+                    SPELL_HARM_TOUCH
+                } else {
+                    SPELL_HARM_TOUCH2
+                },
+            )
+        } else {
+            return Ok(None);
+        };
+        if timer.active() {
+            c.message(13, "Ability recovery time not yet met.");
+            return Err(());
+        }
+        timer.start(KNIGHT_REUSE_SECONDS * 1000);
+        Ok(Some(pick))
     }
 
     fn cast_center(
@@ -698,5 +747,195 @@ mod tests {
             interrupt_chance([-2.0, 0.0, 0.0, 0.0], [2.0, 0.0, 0.0, 0.0], 200, 0),
             Some(80.0)
         );
+    }
+}
+
+#[cfg(test)]
+mod knight_tests {
+    use std::sync::Arc;
+
+    use eq_db_repos::tables::spells_new::SpellsNew;
+
+    use super::*;
+    const ABILITY_SLOT: u32 = 20;
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    fn spell(id: u16, damage: i32, target_type: i32, detrimental: bool) -> SpellData {
+        let mut n = SpellData::from_row(SpellsNew::default(), id);
+        n.formula.effect_id = [254; 12];
+        // SE_CurrentHPOnce
+        n.formula.effect_id[0] = 79;
+        n.formula.formula[0] = 100;
+        n.formula.base_value[0] = damage;
+        n.formula.target_type = target_type;
+        n.formula.detrimental = detrimental;
+        n.formula.classes = [1; 16];
+        n.range = 100.0;
+        n
+    }
+
+    fn world(class: u8) -> (Server, u16, u16) {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.class_ = class;
+        c.level = 45;
+        // a GM never fizzles: the casts here are deterministic
+        c.pp.gm = 1;
+        c.max_hp = 1000;
+        c.set_combat_hp(1000);
+        let client = s.entity.add_client(c);
+        let npc = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                max_hp: 10_000,
+                current_hp: 10_000,
+                level: 45,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 1.0, 0.0, 0.0],
+            None,
+        ));
+        s.entity.clients.get_mut(&client).unwrap().combat.target = Some(npc);
+        (s, client, npc)
+    }
+
+    fn ability_cast(s: &mut Server, spell: u16, target: u16) -> Vec<u8> {
+        let mut r: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+        r.slot = ABILITY_SLOT;
+        r.spell_id = u32::from(spell);
+        r.inventoryslot = 0xFFFF;
+        r.target_id = u32::from(target);
+        let _ = s;
+        eq_rof2::pod::to_vec(&r)
+    }
+
+    /// A Shadow Knight casts the Harm Touch the level asks for through the Ability slot, once per 4300 s; a
+    /// Paladin cannot.
+    #[tokio::test]
+    async fn harm_touch_goes_through_the_ability_slot_and_its_timer() {
+        // level 45: the better one, whichever of the two the client names
+        let (mut s, client, npc) = world(5);
+        s.spells.insert_for_test(spell(88, -100, 5, true));
+        s.spells.insert_for_test(spell(2821, -300, 5, true));
+        let p = ability_cast(&mut s, 88, npc);
+        s.handle_cast_spell(client, &p).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 300);
+        // the timer: "Ability recovery time not yet met."
+        s.handle_cast_spell(client, &p).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 300);
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(_, b)| String::from_utf8_lossy(b).contains("recovery time"))
+        );
+        // below level 40: the first one
+        let (mut s, client, npc) = world(5);
+        s.spells.insert_for_test(spell(88, -100, 5, true));
+        s.spells.insert_for_test(spell(2821, -300, 5, true));
+        s.entity.clients.get_mut(&client).unwrap().level = 30;
+        let p = ability_cast(&mut s, 2821, npc);
+        s.handle_cast_spell(client, &p).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        // after 4300 s it works again
+        crate::timer::set_for_test(10_000 + 4_301_000);
+        s.handle_cast_spell(client, &p).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 200);
+        // not the class's ability
+        let (mut s, client, npc) = world(3);
+        s.spells.insert_for_test(spell(88, -100, 5, true));
+        let p = ability_cast(&mut s, 88, npc);
+        s.handle_cast_spell(client, &p).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
+    }
+
+    /// Lay on Hands heals through the same slot with its own timer, which dying clears; the AA heals it all.
+    #[tokio::test]
+    async fn lay_on_hands_heals_and_death_resets_its_timer() {
+        let (mut s, client, _npc) = world(3);
+        s.spells.insert_for_test(spell(87, 300, 5, false));
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .set_combat_hp(100);
+        let p = ability_cast(&mut s, 87, client);
+        s.handle_cast_spell(client, &p).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 400);
+        assert!(
+            s.entity
+                .clients
+                .get_mut(&client)
+                .unwrap()
+                .combat
+                .lay_hands
+                .active()
+        );
+        // the Improved Lay on Hands AA: all the hit points
+        s.entity.clients.get_mut(&client).unwrap().combat.lay_hands = Default::default();
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .aa
+            .ranks
+            .insert(189, (1, 0));
+        s.handle_cast_spell(client, &p).await;
+        assert!(s.entity.clients[&client].combat_hp() >= 1000, "all of it");
+    }
+
+    /// A Harm Touch criticals harder (Spells:HarmTouchCritRatio 200 on top of 100), another nuke does not.
+    #[test]
+    fn harm_touch_has_its_own_critical_ratio() {
+        let (mut s, client, _npc) = world(5);
+        s.rules.set("Spells:BaseCritChance", "100");
+        let mut ht = spell(88, -100, 5, true);
+        ht.formula.classes[7] = 255;
+        let mut other = spell(101, -100, 5, true);
+        other.formula.classes[7] = 255;
+        assert_eq!(s.act_spell_damage(client, &ht, -100), -300);
+        assert_eq!(s.act_spell_damage(client, &other, -100), -100);
+    }
+
+    /// An NPC Shadow Knight touches its target, an NPC Paladin lays hands on itself below 20 percent, each then
+    /// waits 4300 s; a healthy Paladin looks again in two seconds.
+    #[tokio::test]
+    async fn npc_knights_cast_harm_touch_and_lay_on_hands() {
+        let (mut s, client, npc) = world(1);
+        s.spells.insert_for_test(spell(929, -250, 5, true));
+        s.entity.npcs.get_mut(&npc).unwrap().class_ = 5;
+        crate::timer::set_for_test(11_100);
+        s.npc_knight_attack(npc, client).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 1000 - 250);
+        crate::timer::set_for_test(12_200);
+        s.npc_knight_attack(npc, client).await;
+        assert_eq!(
+            s.entity.clients[&client].combat_hp(),
+            1000 - 250,
+            "waits its reuse"
+        );
+        // the Paladin
+        let (mut s, client, npc) = world(1);
+        s.spells.insert_for_test(spell(87, 500, 6, false));
+        s.entity.npcs.get_mut(&npc).unwrap().class_ = 3;
+        crate::timer::set_for_test(11_100);
+        s.npc_knight_attack(npc, client).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000, "healthy: nothing");
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 1000;
+        crate::timer::set_for_test(13_200);
+        s.npc_knight_attack(npc, client).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 1500);
     }
 }

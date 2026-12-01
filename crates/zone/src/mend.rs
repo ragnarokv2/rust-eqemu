@@ -106,7 +106,7 @@ impl Server {
     }
 
     /// (current, max) hit points of a client or NPC.
-    fn mob_hp(&self, id: u16) -> Option<(i64, i64)> {
+    pub(crate) fn mob_hp(&self, id: u16) -> Option<(i64, i64)> {
         if let Some(c) = self.entity.clients.get(&id) {
             return Some((c.combat_hp(), c.max_hp));
         }

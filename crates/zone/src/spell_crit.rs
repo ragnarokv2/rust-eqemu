@@ -36,6 +36,16 @@ const SPELL_CRIT: u32 = 302;
 const CLASS_CLERIC: u8 = 2;
 const CLASS_WIZARD: u8 = 12;
 
+/// `IsHarmTouchSpell`: Harm Touch, its upgrade and Improved Harm Touch.
+pub(crate) fn is_harm_touch(spell: u16) -> bool {
+    matches!(
+        spell,
+        crate::spells::SPELL_HARM_TOUCH | crate::spells::SPELL_HARM_TOUCH2 | SPELL_IMP_HARM_TOUCH
+    )
+}
+
+const SPELL_IMP_HARM_TOUCH: u16 = 2774;
+
 impl Server {
     /// The effect `effect` over the caster's buffs and AAs (`spellbonuses.* + aabonuses.*`).
     pub(crate) fn bonus_sum(&mut self, id: u16, effect: i32) -> i64 {
@@ -193,6 +203,9 @@ impl Server {
             }
             if wizard {
                 ratio += i64::from(self.rules.i("Spells:WizCritRatio"));
+            }
+            if client_class.is_some() && is_harm_touch(spell.id) {
+                ratio += i64::from(self.rules.i("Spells:HarmTouchCritRatio"));
             }
             if critical {
                 let mut v = base * ratio / 100;

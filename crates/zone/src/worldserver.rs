@@ -13,6 +13,9 @@ pub mod chat {
     pub const RED: u32 = 13;
     pub const YELLOW: u32 = 15;
     pub const EMOTE: u32 = 263;
+    pub const NON_MELEE: u32 = 283;
+    pub const MELEE_CRIT: u32 = 301;
+    pub const SPELL_CRIT: u32 = 302;
     pub const SHOUT: u32 = 262;
     pub const DEFAULT_TEXT: u32 = 273;
     pub const ECHO_TELL: u32 = 308;

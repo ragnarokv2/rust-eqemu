@@ -48,6 +48,8 @@ pub struct Net {
     pub ops: OpcodeMap,
     /// streams identified since the last pop (EQStreamIdentifier::PopIdentified)
     pub identified: Vec<SocketAddr>,
+    /// wire opcodes of the opcode file that no emu opcode is mapped to, already logged
+    unmapped_seen: std::collections::HashSet<u16>,
 }
 
 pub fn cpp_ip(a: &SocketAddr) -> u32 {
@@ -65,6 +67,7 @@ impl Net {
             opts,
             ops,
             identified: vec![],
+            unmapped_seen: Default::default(),
         }
     }
 
@@ -217,6 +220,14 @@ impl Net {
             let wire = u16::from_le_bytes([app[0], app[1]]);
             let body = &app[2..];
             let emu = self.ops.eq_to_emu(wire);
+            if emu == ops::OP_Unknown && self.unmapped_seen.insert(wire) {
+                // a client opcode the patch file does not name: upstream drops it too
+                log!(
+                    Info,
+                    "Client sent the unmapped wire opcode 0x{wire:04x} ({} bytes)",
+                    app.len() - 2
+                );
+            }
             return Some(match eq_rof2::decode_emu(emu, body) {
                 Ok((op, d)) => (op, d, wire),
                 Err(e) => {

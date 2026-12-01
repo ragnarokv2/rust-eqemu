@@ -25,6 +25,10 @@ pub struct Config {
     pub telnet_ip: String,
     pub qs_host: String,
     pub qs_port: u16,
+    /// server.ucs.host / port and server.world.shortname (the chat server the client is told of)
+    pub ucs_host: String,
+    pub ucs_port: u16,
+    pub short_name: String,
     pub db: DbCfg,
     /// Multi-tenancy content database; `None` = the same database (content_db.SetMySQL(database)).
     pub content_db: Option<DbCfg>,
@@ -97,6 +101,9 @@ impl Config {
             telnet_ip: g(&w["telnet"], "ip", "127.0.0.1"),
             qs_host: g(&s["queryserver"], "host", "localhost"),
             qs_port: port(&s["queryserver"], "port", "9500"),
+            ucs_host: g(&s["ucs"], "host", "eqchat.eqemulator.net"),
+            ucs_port: port(&s["ucs"], "port", "7778"),
+            short_name: g(w, "shortname", ""),
             db: db(&s["database"], "eq"),
             content_db: (!content.host.is_empty()).then_some(content),
             patch_dir: g(d, "patches", "./"),

@@ -88,6 +88,16 @@ pub struct Client {
     pub gminvul: bool,
     pub flymode: u8,
     pub guild_id: u32,
+    /// ClientFilters (SetServerFilter): eqFilterMode per eqFilterType
+    pub filters: [u8; crate::live_opcodes::FILTER_COUNT],
+    /// Client::tgb (target group buff)
+    pub tgb: bool,
+    /// Mob::m_player_state (OP_PlayerStateAdd / Remove)
+    pub player_state: u32,
+    /// controlling_boat_id
+    pub controlling_boat_id: u16,
+    /// PlayerBlockedBuffs and PetBlockedBuffs
+    pub blocked_buffs: [std::collections::BTreeSet<u32>; 2],
     /// the expedition invitation waiting for an answer (dz.rs)
     pub pending_dz_invite: Option<crate::dz::PendingDzInvite>,
     pub guildrank: u8,
@@ -246,6 +256,11 @@ impl Client {
             gminvul: false,
             flymode: 0,
             guild_id: GUILD_NONE,
+            filters: [1; crate::live_opcodes::FILTER_COUNT],
+            tgb: false,
+            player_state: 0,
+            controlling_boat_id: 0,
+            blocked_buffs: Default::default(),
             pending_dz_invite: None,
             guildrank: 0,
             guild_tribute_opt_in: false,
@@ -434,7 +449,7 @@ impl Client {
         s.class_ = self.class_;
         s.gender = self.gender;
         s.level = self.level;
-        s.PlayerState = 0;
+        s.PlayerState = self.player_state;
         s.deity = self.deity as u16;
         s.set_animation(0);
         s.findable = 0;

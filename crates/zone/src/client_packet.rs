@@ -15,7 +15,7 @@ use crate::zonedb::SPELL_GEM_COUNT;
 use crate::{Server, log, unix_now};
 
 /// Size check as the C++ does (`app->size != sizeof(T)`), then the struct.
-fn exact<T: pod::Pod>(d: &[u8]) -> Option<T> {
+pub(crate) fn exact<T: pod::Pod>(d: &[u8]) -> Option<T> {
     (d.len() == size_of::<T>()).then(|| pod::read(d)).flatten()
 }
 
@@ -61,6 +61,22 @@ impl Server {
             .entry(op.name().to_string())
             .or_insert(0);
         *n += 1;
+        let upstream_list = if connecting {
+            crate::upstream_opcodes::UPSTREAM_CONNECTING
+        } else {
+            crate::upstream_opcodes::UPSTREAM_CONNECTED
+        };
+        if !upstream_list.contains(&op.name()) {
+            // upstream drops it without a word (it only raises EVENT_UNHANDLED_OPCODE)
+            if *n == 1 {
+                log!(
+                    PacketClientServer,
+                    "Client opcode [{}] has no upstream handler ({len} bytes): ignored",
+                    op.name()
+                );
+            }
+            return;
+        }
         if *n == 1 {
             log!(
                 Info,
@@ -164,13 +180,22 @@ impl Server {
                 }
                 // SoF and later get the zone-in packets after OP_WorldObjectsSent
             }
-            OP_SetServerFilter => {
-                if exact::<SetServerFilter_Struct>(d).is_none() {
-                    log!(Error, "Received invalid sized OP_SetServerFilter");
+            OP_SetServerFilter => self.handle_set_server_filter(id, d),
+            OP_TGB => {
+                if d.len() != 4 {
+                    log!(
+                        Error,
+                        "Invalid size on OP_TGB: Expected [4], Got [{}]",
+                        d.len()
+                    );
+                } else {
+                    self.handle_tgb(id, d);
                 }
-                // shortcut: filters are not applied (FilteredMessage is not ported)
             }
+            OP_SendTributes => self.send_tributes(id).await,
+            OP_RequestGuildTributes => self.send_guild_tributes(id).await,
             OP_BlockedBuffs => self.handle_blocked_buffs(id, d),
+            // Handle_Connect_OP_WearChange: "not sure what these are supposed to mean to us"
             OP_SpawnAppearance | OP_WearChange => {}
             OP_WorldObjectsSent => {
                 if let Some(c) = self.cl(id) {
@@ -276,6 +301,17 @@ impl Server {
             OP_GroundSpawn => Box::pin(self.handle_create_object(id)).await,
             OP_ClickObject => Box::pin(self.handle_click_object(id, d)).await,
             OP_ClickObjectAction => self.handle_click_object_action(id, d),
+            OP_SetServerFilter => self.handle_set_server_filter(id, d),
+            OP_TGB => self.handle_tgb(id, d),
+            OP_WearChange => self.handle_wear_change(id, d),
+            OP_PlayerStateAdd => self.handle_player_state(id, d, true),
+            OP_PlayerStateRemove => self.handle_player_state(id, d, false),
+            OP_BoardBoat => self.handle_board_boat(id, d),
+            OP_LeaveBoat => self.handle_leave_boat(id),
+            // Handle_OP_AutoAttack2 returns at once; OP_FloatListThing goes to the cheat manager (not ported)
+            OP_AutoAttack2 | OP_FloatListThing => {}
+            OP_MercenaryTimerRequest => self.handle_mercenary_timer_request(id, d),
+            OP_QueryUCSServerStatus => self.handle_query_ucs_server_status(id),
             OP_ItemVerifyRequest => Box::pin(self.handle_item_verify_request(id, d)).await,
             OP_ConfirmDelete => self.handle_confirm_delete(id, d),
             OP_GMTraining => Box::pin(self.handle_gm_training(id, d)).await,

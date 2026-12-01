@@ -70,6 +70,7 @@ mod itest_npcs;
 mod itest_quests;
 #[cfg(test)]
 mod itest_tradeskills;
+pub mod live_opcodes;
 pub mod loop_stats;
 pub mod loot;
 pub mod merchant;
@@ -93,6 +94,7 @@ pub mod spell_effects;
 pub mod spell_mods;
 pub mod spell_targets;
 pub mod spells;
+mod upstream_opcodes;
 #[rustfmt::skip]
 pub mod race_heights;
 pub mod pets;
@@ -244,6 +246,8 @@ pub struct Server {
     pub(crate) attack_ctx: special_attacks::AttackCtx,
     /// skill-ups waiting for their character_skills row: (character id, skill, value)
     pub(crate) skill_saves: Vec<(u32, usize, u16)>,
+    /// the tributes tables, read when the first client asks (live_opcodes.rs)
+    pub(crate) tributes: Option<Vec<live_opcodes::TributeData>>,
     /// fork hooks (vanilla by default)
     pub hooks: std::sync::Arc<dyn hooks::ZoneHooks>,
     pub npc_hooks: std::sync::Arc<dyn npc_hooks::NpcHooks>,
@@ -313,6 +317,7 @@ impl Server {
             combat_data: combat_data::CombatData::default(),
             attack_ctx: special_attacks::AttackCtx::default(),
             skill_saves: Vec::new(),
+            tributes: None,
             hooks: std::sync::Arc::new(hooks::Vanilla),
             npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),
             quests: None,

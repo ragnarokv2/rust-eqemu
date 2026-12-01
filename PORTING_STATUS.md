@@ -1422,6 +1422,19 @@ Kept C++ behaviour: `FindBestZ` replaces a static object's z even when it finds 
 Also fixed: the meditate and pick lock skill ids used by the vitals regen.
 Pinned in `doors.rs` tests and by the eq-bot diff harness (doors and ground spawns identical to the vanilla C++ zone).
 
+### zone opcodes a real client sends while playing (`crates/zone/src/live_opcodes.rs`, `upstream_opcodes.rs`) - upstream 1d9cb5c, unit-tested, not live-tested
+What `Client::HandlePacket` does with each, ported: `OP_SetServerFilter` (`Client::ServerFilter`: the client's filter table; `MessageString` drops a hidden spell damage, melee crit
+or spell crit message, the other `FilteredMessage*` calls are not made), `OP_TGB` (`OPTGB`, `Character:EnableTGB`), `OP_WearChange` (relayed to the other clients with the hero forge
+model recomputed for the slot), `OP_PlayerStateAdd` / `Remove` (kept in the spawn's `PlayerState` and relayed), `OP_BoardBoat` / `OP_LeaveBoat` (the client's boat id; a client that
+controls a boat is not otherwise handled), `OP_DeleteSpawn` (logout reply, delete to everybody, the client is dropped), `OP_AutoAttack2` (nothing, as upstream),
+`OP_MercenaryTimerRequest` (nothing without mercenaries), `OP_QueryUCSServerStatus` (`OP_SetChatServer` and `OP_SetChatServer2` with `server.ucs.host` / `port`, `server.world.shortname`
+and the mail key, only while the UCS is up), `OP_BlockedBuffs` (`Spells:EnableBlockedBuffs`: the player's and the pet's list, with the two replies; a blocked buff is not refused yet),
+and, while connecting, `OP_SendTributes` / `OP_RequestGuildTributes` (the `tributes` and `tribute_levels` tables read once, one packet per tribute, the C++ byte order, and the guild
+version's cut name and gaps kept; tribute itself is not ported). `OP_FloatListThing` goes to upstream's cheat manager, which is not ported: ignored.
+`upstream_opcodes.rs` lists the opcodes upstream has a handler for in each state: an opcode in neither list (OP_CharInventory, OP_Unknown, the connecting-only
+OP_WorldObjectsSent and OP_SendExpZonein once connected, ...) is dropped by upstream without a word and is now logged only in the `PacketClientServer` category. A wire opcode the
+patch file does not name (the 4-byte `OP_Unknown` sent at zone-in) is logged once with its number, to be identified.
+
 ### zone guildmaster training (`crates/zone/src/gm_training.rs`) - upstream 1d9cb5c, unit-tested, not live-tested
 `Handle_OP_GMTraining` + `Client::OPGMTraining`: for a trainer NPC (class 20..=35) of the client's class (`Character:AllowCrossClassTrainers`) within `USE_NPC_RANGE2`, the
 server returns the 448 byte `GMTrainee_Struct` with, for every skill, the cap at `Character:MaxLevel` after the specialization rules (non gnomes get 0 for tinkering), the

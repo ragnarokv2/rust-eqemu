@@ -127,6 +127,9 @@ impl Client {
 
     /// Client::MessageString(type, string_id): OP_SimpleMessage.
     pub fn message_string(&mut self, typ: u32, string_id: u32) {
+        if crate::live_opcodes::message_filtered(&self.filters, typ) {
+            return;
+        }
         let mut b = string_id.to_le_bytes().to_vec();
         b.extend(typ.to_le_bytes());
         b.extend(0u32.to_le_bytes());

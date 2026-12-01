@@ -347,14 +347,18 @@ impl Server {
     }
 
     fn spell_hate(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
-        if caster == 0
-            || caster == target
-            || !self
-                .entity
-                .clients
-                .get(&caster)
-                .is_some_and(|c| c.in_zone() && !c.combat.dead)
-        {
+        // a client in the zone, or a client's pet (its kills are credited to the owner)
+        let credited = self
+            .entity
+            .clients
+            .get(&caster)
+            .is_some_and(|c| c.in_zone() && !c.combat.dead)
+            || self.entity.npcs.get(&caster).is_some_and(|n| {
+                n.pet
+                    .as_ref()
+                    .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
+            });
+        if caster == 0 || caster == target || !credited {
             return;
         }
         let Some(n) = self.entity.npcs.get_mut(&target) else {
@@ -704,6 +708,70 @@ mod tests {
                 ticks
             );
         }
+    }
+
+    /// A kill by a spell alone (a direct hit, a DoT tick, a bard song pulse is the same landing)
+    /// leaves a corpse with the NPC's items: the caster is credited with the damage.
+    #[tokio::test]
+    async fn spell_and_dot_kills_leave_a_corpse_with_the_loot() {
+        for dot in [false, true] {
+            let (mut s, caster, npc) = zone_fixture();
+            {
+                let n = s.entity.npcs.get_mut(&npc).unwrap();
+                n.current_hp = 5;
+                n.loot_items.push(crate::loot::LootItem::new(1001));
+            }
+            let sp = spell(100, se::CURRENT_HP, -7, if dot { 1 } else { 0 }, true);
+            s.spells.insert_for_test(sp.clone());
+            let mob = s.spell_mob(caster).unwrap();
+            s.land_spell(caster, npc, &mob, &sp).await;
+            if dot {
+                assert!(s.entity.npcs.contains_key(&npc), "a DoT does not kill at once");
+                for time in [6001, 12002] {
+                    crate::timer::set_for_test(time);
+                    s.process_spell_ticks().await;
+                }
+            }
+            assert!(!s.entity.npcs.contains_key(&npc), "the NPC died (dot: {dot})");
+            let corpse = s.entity.corpses.get(&npc).expect("a corpse");
+            assert_eq!(corpse.loot.items.len(), 1, "with its item (dot: {dot})");
+        }
+    }
+
+    /// A pet's spell kill is credited to its owner: the corpse is made and holds the loot.
+    #[tokio::test]
+    async fn a_pets_spell_kill_leaves_a_corpse_for_the_owner() {
+        let (mut s, owner, npc) = zone_fixture();
+        let pet = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [1.0; 4],
+            None,
+        ));
+        s.entity.npcs.get_mut(&pet).unwrap().pet = Some(crate::pets::PetState::new(
+            owner,
+            b"Owner".to_vec(),
+            0,
+            0,
+            0,
+        ));
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.current_hp = 5;
+            n.loot_items.push(crate::loot::LootItem::new(1001));
+        }
+        let sp = spell(100, se::CURRENT_HP, -50, 0, true);
+        s.spells.insert_for_test(sp.clone());
+        let mob = s.spell_mob(pet).unwrap();
+        s.land_spell(pet, npc, &mob, &sp).await;
+        let corpse = s.entity.corpses.get(&npc).expect("a corpse");
+        assert_eq!(corpse.loot.items.len(), 1);
     }
 
     #[tokio::test]

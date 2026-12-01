@@ -991,6 +991,19 @@ impl Server {
         if !stackable {
             quantity = if charges > 0 { charges } else { 1 };
         }
+        // the item is only taken when the table still lists it
+        if !self
+            .trader_rows(char_id)
+            .await
+            .iter()
+            .any(|r| r.item_sn as i32 == serial)
+        {
+            log!(
+                Trading,
+                "No trader row for serial [{serial}]: nothing removed"
+            );
+            return;
+        }
         if charges <= quantity || (charges <= 0 && quantity == 1) || !stackable {
             self.delete_item_in_inventory(trader, slot, quantity, false, true)
                 .await;
@@ -1024,22 +1037,20 @@ impl Server {
         // part of a stack: the table keeps the rest
         let db = self.db.clone();
         let left = (charges - quantity) as i32;
+        let _ = left;
         let res = async {
             let mut c = db.conn().await?;
-            let repo = db.repo::<Trader>();
-            let rows = repo
-                .get_where(
-                    &mut c,
-                    &format!("char_id = '{char_id}' AND item_sn = '{}'", sn as u32),
-                )
-                .await?;
-            if rows.len() != 1 {
-                return Ok(0);
-            }
-            let mut r = rows.into_iter().next().unwrap();
-            r.item_charges = left;
-            r.listing_date = unix_now();
-            repo.replace_one(&mut c, &r).await
+            // relative, so a concurrent change of the quantity is not overwritten
+            eq_db_repos::repo::query_affected(
+                &mut c,
+                &format!(
+                    "UPDATE `{}` SET item_charges = item_charges - {quantity}, listing_date = FROM_UNIXTIME({}) WHERE char_id = '{char_id}' AND item_sn = '{}' AND item_charges >= {quantity}",
+                    db.t("trader"),
+                    unix_now(),
+                    sn as u32
+                ),
+            )
+            .await
         }
         .await;
         ok(res, "TraderRepository::UpdateQuantity");
@@ -1081,6 +1092,11 @@ impl Server {
             self.trade_request_failed(id, tbs);
             return;
         }
+        if trader == id {
+            // nobody buys from themselves
+            self.trade_request_failed(id, tbs);
+            return;
+        }
         let mut out: TraderBuy_Struct = pod::zeroed();
         out.item_id = tbs.item_id;
 
@@ -1111,7 +1127,30 @@ impl Server {
         } else {
             wanted
         };
-        let price = tbs.price;
+        // the price is what the trader listed, never what the client says; a client that saw an
+        // other price (the trader changed it) is refused and browses again
+        let trader_cid = self
+            .entity
+            .clients
+            .get(&trader)
+            .map_or(0, |c| c.character_id);
+        let listed = self
+            .trader_rows(trader_cid)
+            .await
+            .into_iter()
+            .find(|r| r.item_sn == tbs.item_id)
+            .map_or(0, |r| r.item_cost);
+        let price = listed;
+        if listed == 0 || tbs.price != listed {
+            let sent = tbs.price;
+            log!(
+                Trading,
+                "Bazaar: purchase refused, the client sent price [{sent}] and the trader listed [{listed}]"
+            );
+            self.trade_request_failed(id, tbs);
+            return;
+        }
+        tbs.price = listed;
         let (trader_name, buyer_name) = {
             let n = |c: Option<&crate::client::Client>| {
                 c.map(|c| String::from_utf8_lossy(&c.name).into_owned())
@@ -1162,16 +1201,6 @@ impl Server {
             self.trade_request_failed(id, tbs);
             return;
         }
-        if let Some(c) = self.cl(trader) {
-            c.add_money_to_pp(total, true);
-        }
-        for who in [id, trader] {
-            if let Some(cl) = self.entity.clients.get(&who) {
-                let (cid, pp) = (cl.character_id, cl.pp.clone());
-                crate::writer::save_currency(&self.writer, cid, &pp).await;
-            }
-        }
-
         // ReturnTraderReq: the customer's answer (item id 0 for RoF+, as the C++ passes it)
         let mut ret = *tbs;
         ret.item_id = 0;
@@ -1212,7 +1241,6 @@ impl Server {
         } else {
             buy.charges.max(0) as u16
         };
-        self.send_trader_item(id, buy.id(), give, &t).await;
         if self.rules.b("Bazaar:AuditTrail") {
             self.bazaar_audit_trail(
                 &trader_name,
@@ -1224,8 +1252,20 @@ impl Server {
             )
             .await;
         }
+        // the item leaves the trader and reaches the buyer before any coin is written: a crash in
+        // between loses the sale, never an item or coin twice
         self.find_and_nuke_trader_item(trader, tbs.item_id as i32, out.quantity as i16, id)
             .await;
+        self.send_trader_item(id, buy.id(), give, &t).await;
+        if let Some(c) = self.cl(trader) {
+            c.add_money_to_pp(total, true);
+        }
+        for who in [id, trader] {
+            if let Some(cl) = self.entity.clients.get(&who) {
+                let (cid, pp) = (cl.character_id, cl.pp.clone());
+                crate::writer::save_currency(&self.writer, cid, &pp).await;
+            }
+        }
         if let Some(c) = self.cl(trader) {
             c.queue(OP_Trader, pod::to_vec(&out));
         }
@@ -1241,7 +1281,7 @@ impl Server {
         cost: u32,
         tran_type: u32,
     ) {
-        let esc = |s: &str| s.replace('\\', "\\\\").replace('\'', "\\'");
+        let esc = eq_db_repos::escape;
         let sql = format!(
             "INSERT INTO `{}` (`time`, `seller`, `buyer`, `itemname`, `quantity`, `totalcost`, `trantype`) VALUES (NOW(), '{}', '{}', '{}', {quantity}, {cost}, {tran_type})",
             self.db.t("trader_audit"),
@@ -1489,6 +1529,10 @@ const INSUFFICIENT_FUNDS: u32 = 7;
 /// ServerOP_BazaarPurchase: the TraderBuy_Struct, the augments, the buyer, the quantity the trader
 /// had and the `trader` row id (BazaarPurchaseMessaging_Struct, 320 bytes)
 const BAZAAR_PURCHASE_SIZE: usize = 320;
+/// `already_sold` of a ServerOP_BazaarPurchase: the request, the trader's zone done, or not served
+const PURCHASE_REQUEST: u32 = 0;
+const PURCHASE_DONE: u32 = 1;
+const PURCHASE_REFUSED: u32 = 2;
 
 /// Client::DetermineMoneyString
 pub fn money_string(cp: u64) -> String {
@@ -1516,25 +1560,78 @@ pub fn money_string(cp: u64) -> String {
 }
 
 impl Server {
+    /// Give a claimed row back (or claim it): `listing_date` stays, so what other buyers saw
+    /// is still what is listed.
     async fn trader_active_transaction(&self, row_id: u64, on: bool) {
         let db = self.db.clone();
         let r = async {
             let mut c = db.conn().await?;
-            db.repo::<Trader>()
-                .update_active_transaction(&mut c, row_id, on)
-                .await
+            eq_db_repos::repo::query_affected(
+                &mut c,
+                &format!(
+                    "UPDATE `{}` SET active_transaction = {} WHERE id = {row_id}",
+                    db.t("trader"),
+                    u8::from(on)
+                ),
+            )
+            .await
         }
         .await;
         ok(r, "TraderRepository::UpdateActiveTransaction");
     }
 
-    /// Client::BuyTraderItemOutsideBazaar: a purchase from the search window, delivered by parcel
+    /// One statement claims a row for a purchase: of two buyers (in any zone process) only one
+    /// finds `active_transaction = 0`.
+    async fn claim_trader_row(&self, row_id: u64) -> bool {
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            eq_db_repos::repo::query_affected(
+                &mut c,
+                &format!(
+                    "UPDATE `{}` SET active_transaction = 1 WHERE id = {row_id} AND active_transaction = 0",
+                    db.t("trader")
+                ),
+            )
+            .await
+        }
+        .await;
+        ok(r, "TraderRepository::ClaimForTransaction") == 1
+    }
+
+    /// The pending purchases of this zone's customers, by `trader` row: what the answer of the
+    /// trader's zone completes or undoes.
+    async fn row_by_id(&self, row_id: u64) -> Option<Trader> {
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<Trader>()
+                .get_where(&mut c, &format!("`id` = {row_id} LIMIT 1"))
+                .await
+        }
+        .await;
+        ok(r, "TraderRepository::GetWhere").into_iter().next()
+    }
+
+    /// Client::BuyTraderItemOutsideBazaar: a purchase from the search window, delivered by parcel.
+    /// The buyer's zone claims the row, takes the coin and asks the trader's zone (through world)
+    /// to take the item and pay the trader; the parcel is made when that zone answers.
     pub(crate) async fn buy_trader_item_outside_bazaar(
         &mut self,
         id: u16,
         tbs: &mut TraderBuy_Struct,
     ) {
         let (trader_cid, serial) = (tbs.trader_id, serial_of(tbs) as u32);
+        let my_cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        let fail = |this: &mut Server, tbs: &mut TraderBuy_Struct, sub: u32| {
+            tbs.method = BAZAAR_BY_PARCEL;
+            tbs.sub_action = sub;
+            this.trade_request_failed(id, tbs);
+        };
+        if trader_cid == my_cid {
+            fail(self, tbs, PURCHASE_FAILED);
+            return;
+        }
         let db = self.db.clone();
         let r = async {
             let mut c = db.conn().await?;
@@ -1552,29 +1649,37 @@ impl Server {
             .clients
             .get(&id)
             .map_or(0, |c| c.bazaar.transaction_date);
-        let fail = |this: &mut Server, tbs: &mut TraderBuy_Struct, sub: u32| {
-            tbs.method = BAZAAR_BY_PARCEL;
-            tbs.sub_action = sub;
-            this.trade_request_failed(id, tbs);
+        if item.id == 0 || seen < item.listing_date || item.active_transaction != 0 {
+            log!(
+                Trading,
+                "Attempt to purchase an item outside of the Bazaar trader_id [{trader_cid}] item serial_number [{serial}] The Traders data was outdated or the item is in a transaction."
+            );
+            fail(self, tbs, DATA_OUT_DATED);
+            return;
+        }
+        // the price is the trader's, not the client's
+        let (sent_price, listed) = (tbs.price, item.item_cost);
+        if listed == 0 || sent_price != listed {
+            log!(
+                Trading,
+                "Bazaar parcel purchase refused: the client sent price [{sent_price}] and the trader listed [{listed}]"
+            );
+            fail(self, tbs, DATA_OUT_DATED);
+            return;
+        }
+        if !self.claim_trader_row(item.id).await {
+            log!(
+                Trading,
+                "Bazaar parcel purchase: another buyer holds item [{serial}]"
+            );
+            fail(self, tbs, DATA_OUT_DATED);
+            return;
+        }
+        // from here the row is ours: every way out gives it back
+        let Some(item) = self.row_by_id(item.id).await else {
+            fail(self, tbs, DATA_OUT_DATED);
+            return;
         };
-        if item.id == 0 || seen < item.listing_date {
-            log!(
-                Trading,
-                "Attempt to purchase an item outside of the Bazaar trader_id [{trader_cid}] item serial_number [{serial}] The Traders data was outdated."
-            );
-            fail(self, tbs, DATA_OUT_DATED);
-            return;
-        }
-        if item.active_transaction != 0 {
-            log!(
-                Trading,
-                "Attempt to purchase an item outside of the Bazaar trader_id [{trader_cid}] item serial_number [{serial}] The item is already within an active transaction."
-            );
-            fail(self, tbs, DATA_OUT_DATED);
-            return;
-        }
-        self.trader_active_transaction(item.id, true).await;
-
         self.load_trader_items(std::slice::from_ref(&item)).await;
         let Some(buy) = self.trader_row_item(&item, false) else {
             log!(
@@ -1587,7 +1692,6 @@ impl Server {
             fail(self, tbs, PURCHASE_FAILED);
             return;
         };
-        let my_cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
         let next_slot = self.find_next_free_parcel_slot(my_cid).await;
         if next_slot == crate::inventory_profile::INVALID_INDEX as i32 {
             self.trader_active_transaction(item.id, false).await;
@@ -1595,33 +1699,30 @@ impl Server {
             return;
         }
 
-        // the quantity of this purchase
+        // what is bought: one of a plain item (its charges go with it), up to the stack otherwise
         let mut charges = tbs.quantity as i32;
+        let quantity;
         if !buy.is_stackable() {
             charges = if buy.charges <= 0 {
                 1
             } else {
                 buy.charges as i32
             };
+            quantity = 1u32;
         } else {
             if charges <= 0 {
-                log!(
-                    Trading,
-                    "Rejecting purchase with zero/negative quantity [{charges}] for stackable item"
-                );
                 self.trader_active_transaction(item.id, false).await;
                 fail(self, tbs, PURCHASE_FAILED);
                 return;
             }
-            if charges > item.item_charges {
-                charges = item.item_charges;
-            }
-            tbs.quantity = charges as u32;
+            charges = charges.min(item.item_charges);
+            quantity = charges as u32;
         }
-        let quantity = tbs.quantity;
-        let price = tbs.price;
+        tbs.quantity = quantity;
+        let price = listed;
+        tbs.price = price;
         let total_cost = price as u64 * quantity as u64;
-        if total_cost > MAX_TRANSACTION_VALUE {
+        if total_cost == 0 || total_cost > MAX_TRANSACTION_VALUE {
             if let Some(c) = self.cl(id) {
                 c.message(
                     chat_color::RED,
@@ -1646,6 +1747,10 @@ impl Server {
             fail(self, tbs, INSUFFICIENT_FUNDS);
             return;
         }
+        if let Some(c) = self.entity.clients.get(&id) {
+            let (cid, pp) = (c.character_id, c.pp.clone());
+            crate::writer::save_currency(&self.writer, cid, &pp).await;
+        }
         if let Some(c) = self.cl(id) {
             c.message(
                 chat_color::RED,
@@ -1657,99 +1762,34 @@ impl Server {
             let n = tbs.seller_name;
             String::from_utf8_lossy(&pod::cstr(&n)).into_owned()
         };
-        let augs = buy.augment_ids();
-        let parcel = CharacterParcels {
-            from_name: seller.clone(),
-            note: "Delivered from a Bazaar Purchase".into(),
-            sent_date: unix_now(),
-            quantity: charges as u32,
-            item_id: buy.id(),
-            aug_slot_1: augs[0],
-            aug_slot_2: augs[1],
-            aug_slot_3: augs[2],
-            aug_slot_4: augs[3],
-            aug_slot_5: augs[4],
-            aug_slot_6: augs[5],
-            char_id: my_cid,
-            slot_id: next_slot as u32,
-            id: 0,
-            ..Default::default()
-        };
-        let db = self.db.clone();
-        let r = async {
-            let mut c = db.conn().await?;
-            db.repo::<CharacterParcels>()
-                .insert_one(&mut c, parcel.clone())
-                .await
-        }
-        .await;
         let my_name = self
             .entity
             .clients
             .get(&id)
             .map(|c| String::from_utf8_lossy(&c.name).into_owned())
             .unwrap_or_default();
-        if r.as_ref().map_or(0, |p| p.id) == 0 {
-            log!(
-                Error,
-                "Failed to add parcel to database.  From {} to {my_name} item {} quantity {}",
-                parcel.from_name,
-                parcel.item_id,
-                parcel.quantity
-            );
-            if let Some(c) = self.cl(id) {
-                c.message(
-                    chat_color::YELLOW,
-                    "Unable to save parcel to the database. Please contact an administrator.",
-                );
-            }
-            self.trader_active_transaction(item.id, false).await;
-            fail(self, tbs, PURCHASE_FAILED);
-            return;
-        }
-
-        // ReturnTraderReq: RoF+ names the item id
-        let mut ret = *tbs;
-        ret.item_id = buy.id();
-        ret.quantity = quantity;
-        ret.trader_id = id as u32;
-        ret.already_sold = 0;
-        if let Some(c) = self.cl(id) {
-            c.queue(OP_TraderBuy, pod::to_vec(&ret));
-        }
-
-        // the buyer's mailbox: world tells the zone the parcel is there
-        let mut ps: eq_rof2::structs::emu::Parcel_Struct = pod::zeroed();
-        ps.item_slot = parcel.slot_id;
-        pod::strn0cpy(&mut ps.send_to, my_name.as_bytes());
-        self.world
-            .send(crate::servertalk::OP_PARCEL_DELIVERY, &pod::to_vec(&ps));
-
-        // the trader's row is gone, or the stack is smaller
-        let db = self.db.clone();
-        let (row_id, row_char, row_sn) = (item.id, item.char_id, item.item_sn);
-        let all = item.item_charges <= quantity as i32 || !buy.is_stackable();
-        let left = item.item_charges - quantity as i32;
-        let r = async {
-            let mut c = db.conn().await?;
-            let repo = db.repo::<Trader>();
-            if all {
-                repo.delete_one(&mut c, row_id).await
-            } else {
-                repo.update_quantity(&mut c, row_char, row_sn, left as i16)
-                    .await
-            }
-        }
-        .await;
-        ok(r, "TraderRepository::DeleteOne/UpdateQuantity");
-
-        if self.rules.b("Bazaar:AuditTrail") {
-            self.bazaar_audit_trail(&seller, &my_name, &buy.item.name(), quantity, price, 0)
-                .await;
-        }
+        let augs = buy.augment_ids();
+        self.bazaar_pending.insert(
+            item.id,
+            PendingParcelBuy {
+                buyer_cid: my_cid,
+                buyer_name: my_name.clone(),
+                tbs: *tbs,
+                item_id: buy.id(),
+                item_name: buy.item.name(),
+                augs,
+                charges: charges as u32,
+                quantity,
+                price,
+                paid: total_cost + fee,
+                seller,
+            },
+        );
 
         // ServerOP_BazaarPurchase: the trader's zone takes the item and pays the trader
-        let mut m = pod::to_vec(tbs);
+        let mut req = *tbs;
+        req.already_sold = PURCHASE_REQUEST;
+        let mut m = pod::to_vec(&req);
         for v in [
             augs[0],
             augs[1],
@@ -1768,18 +1808,13 @@ impl Server {
         name[..n].copy_from_slice(&my_name.as_bytes()[..n]);
         m[20..84].copy_from_slice(&name);
         self.world.send(crate::servertalk::OP_BAZAAR_PURCHASE, &m);
-
         if let Some(c) = self.cl(id) {
             c.send_money_update();
         }
-        if let Some(c) = self.entity.clients.get(&id) {
-            let (cid, pp) = (c.character_id, c.pp.clone());
-            crate::writer::save_currency(&self.writer, cid, &pp).await;
-        }
     }
 
-    /// ServerOP_BazaarPurchase: a customer bought from a trader of this zone by parcel; the item
-    /// leaves the trader's inventory and the coin goes to the trader.
+    /// ServerOP_BazaarPurchase, by what `already_sold` says: a request for this zone's trader, the
+    /// answer (done, or the trader could not be served) for this zone's pending buyer.
     pub async fn world_bazaar_purchase(&mut self, d: &[u8]) {
         if d.len() != BAZAAR_PURCHASE_SIZE {
             return;
@@ -1787,21 +1822,56 @@ impl Server {
         let Ok(tbs) = eq_rof2::pod::read::<TraderBuy_Struct>(&d[..284]) else {
             return;
         };
-        let (trader_cid, price, quantity) = (tbs.trader_id, tbs.price, tbs.quantity);
+        let marker = tbs.already_sold;
         let row_id = u32le(d, 316);
-        let Some(trader) = self
+        match marker {
+            PURCHASE_REQUEST => self.bazaar_purchase_request(d, tbs, row_id).await,
+            PURCHASE_DONE | PURCHASE_REFUSED => {
+                self.bazaar_purchase_answer(tbs, row_id, marker == PURCHASE_DONE)
+                    .await
+            }
+            _ => {}
+        }
+    }
+
+    fn bazaar_answer(&mut self, d: &[u8], marker: u32) {
+        let mut m = d.to_vec();
+        m[272..276].copy_from_slice(&marker.to_le_bytes());
+        self.world.send(crate::servertalk::OP_BAZAAR_PURCHASE, &m);
+    }
+
+    /// The trader's zone: take the item, pay the trader, shrink or delete the row, answer.
+    async fn bazaar_purchase_request(&mut self, d: &[u8], tbs: TraderBuy_Struct, row_id: u32) {
+        let (trader_cid, quantity) = (tbs.trader_id, tbs.quantity);
+        let sn = serial_of(&tbs) as i32;
+        let trader = self
             .entity
             .clients
             .iter()
             .find(|(_, c)| c.character_id == trader_cid)
-            .map(|(i, _)| *i)
-        else {
+            .map(|(i, _)| *i);
+        // the row says what it costs and that this purchase holds it
+        let row = self.row_by_id(u64::from(row_id)).await;
+        let ok_row = row.as_ref().filter(|r| {
+            r.active_transaction != 0
+                && r.char_id == trader_cid
+                && r.item_sn as i32 == sn
+                && r.item_cost > 0
+                && quantity > 0
+                && quantity as i32 <= r.item_charges.max(1)
+        });
+        let (Some(trader), Some(row)) = (trader, ok_row) else {
             log!(
                 Trading,
-                "Request trader_id [{trader_cid}] could not be found in this zone"
+                "Request trader_id [{trader_cid}] could not be served in this zone"
             );
+            self.bazaar_answer(d, PURCHASE_REFUSED);
             return;
         };
+        if self.find_trader_item(trader, sn, quantity as u16).is_none() {
+            self.bazaar_answer(d, PURCHASE_REFUSED);
+            return;
+        }
         let customer = self.entity.clients[&trader].bazaar.customer_id;
         if customer != 0
             && let Some(c) = self.cl(customer)
@@ -1809,21 +1879,188 @@ impl Server {
             // CancelTraderTradeWindow
             c.queue(OP_ShopEnd, vec![]);
         }
-        let sn = serial_of(&tbs) as i32;
-        self.trader_active_transaction(u64::from(row_id), false)
-            .await;
+        let price = row.item_cost;
+        let (all, row_id) = (row.item_charges <= quantity as i32, row.id);
+        // the item first, the row, then the coin
         self.remove_item_by_serial_number(trader, sn, quantity)
             .await;
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            let sql = if all {
+                format!("DELETE FROM `{}` WHERE id = {row_id}", db.t("trader"))
+            } else {
+                format!(
+                    "UPDATE `{}` SET item_charges = item_charges - {quantity}, active_transaction = 0, listing_date = FROM_UNIXTIME({}) WHERE id = {row_id}",
+                    db.t("trader"),
+                    unix_now()
+                )
+            };
+            eq_db_repos::repo::query_affected(&mut c, &sql).await
+        }
+        .await;
+        ok(r, "TraderRepository::SettlePurchase");
         let total = price as u64 * quantity as u64;
+        let mut paid = tbs;
+        paid.price = price;
         if let Some(c) = self.cl(trader) {
             c.add_money_to_pp(total, true);
-            c.queue(OP_Trader, pod::to_vec(&tbs));
+            c.queue(OP_Trader, pod::to_vec(&paid));
         }
         if let Some(c) = self.entity.clients.get(&trader) {
             let (cid, pp) = (c.character_id, c.pp.clone());
             crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
+        self.bazaar_answer(d, PURCHASE_DONE);
     }
+
+    /// The buyer's zone: the trader's zone took the item (make the parcel) or could not (give the
+    /// coin back and free the row).
+    async fn bazaar_purchase_answer(&mut self, tbs: TraderBuy_Struct, row_id: u32, done: bool) {
+        let Some(p) = self.bazaar_pending.remove(&u64::from(row_id)) else {
+            log!(
+                Trading,
+                "Bazaar purchase answer for row [{row_id}] with nobody waiting for it"
+            );
+            return;
+        };
+        // the pending purchase is the truth, not what travelled
+        let _ = tbs;
+        let buyer = self
+            .entity
+            .clients
+            .iter()
+            .find(|(_, c)| c.character_id == p.buyer_cid)
+            .map(|(i, _)| *i);
+        if !done {
+            self.trader_active_transaction(u64::from(row_id), false)
+                .await;
+            self.refund_cp(p.buyer_cid, buyer, p.paid).await;
+            if let Some(b) = buyer {
+                let mut t = p.tbs;
+                t.method = BAZAAR_BY_PARCEL;
+                t.sub_action = PURCHASE_FAILED;
+                self.trade_request_failed(b, &t);
+            }
+            return;
+        }
+        let slot = self.find_next_free_parcel_slot(p.buyer_cid).await;
+        let parcel = CharacterParcels {
+            from_name: p.seller.clone(),
+            note: "Delivered from a Bazaar Purchase".into(),
+            sent_date: unix_now(),
+            quantity: p.charges,
+            item_id: p.item_id,
+            aug_slot_1: p.augs[0],
+            aug_slot_2: p.augs[1],
+            aug_slot_3: p.augs[2],
+            aug_slot_4: p.augs[3],
+            aug_slot_5: p.augs[4],
+            aug_slot_6: p.augs[5],
+            char_id: p.buyer_cid,
+            slot_id: slot.max(0) as u32,
+            id: 0,
+            ..Default::default()
+        };
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<CharacterParcels>()
+                .insert_one(&mut c, parcel.clone())
+                .await
+        }
+        .await;
+        if slot < 0 || r.as_ref().map_or(0, |x| x.id) == 0 {
+            // the trader is paid and has lost the item: the buyer gets the coin back
+            log!(
+                Error,
+                "Failed to add parcel to database.  From {} to {} item {} quantity {}",
+                parcel.from_name,
+                p.buyer_name,
+                parcel.item_id,
+                parcel.quantity
+            );
+            self.refund_cp(p.buyer_cid, buyer, p.paid).await;
+            if let Some(b) = buyer {
+                if let Some(c) = self.cl(b) {
+                    c.message(
+                        chat_color::YELLOW,
+                        "Unable to save parcel to the database. Please contact an administrator.",
+                    );
+                }
+                let mut t = p.tbs;
+                t.method = BAZAAR_BY_PARCEL;
+                t.sub_action = PURCHASE_FAILED;
+                self.trade_request_failed(b, &t);
+            }
+            return;
+        }
+        // ReturnTraderReq: RoF+ names the item id
+        if let Some(b) = buyer {
+            let mut ret = p.tbs;
+            ret.item_id = p.item_id;
+            ret.quantity = p.quantity;
+            ret.trader_id = b as u32;
+            ret.already_sold = 0;
+            if let Some(c) = self.cl(b) {
+                c.queue(OP_TraderBuy, pod::to_vec(&ret));
+                c.send_money_update();
+            }
+        }
+        // the buyer's mailbox: world tells the zone the parcel is there
+        let mut ps: eq_rof2::structs::emu::Parcel_Struct = pod::zeroed();
+        ps.item_slot = parcel.slot_id;
+        pod::strn0cpy(&mut ps.send_to, p.buyer_name.as_bytes());
+        self.world
+            .send(crate::servertalk::OP_PARCEL_DELIVERY, &pod::to_vec(&ps));
+        if self.rules.b("Bazaar:AuditTrail") {
+            self.bazaar_audit_trail(
+                &p.seller,
+                &p.buyer_name,
+                &p.item_name,
+                p.quantity,
+                p.price,
+                0,
+            )
+            .await;
+        }
+    }
+
+    /// Coin back to a buyer, online or not.
+    async fn refund_cp(&mut self, cid: u32, online: Option<u16>, cp: u64) {
+        if let Some(b) = online {
+            if let Some(c) = self.cl(b) {
+                c.add_money_to_pp(cp, true);
+            }
+            if let Some(c) = self.entity.clients.get(&b) {
+                let (cid, pp) = (c.character_id, c.pp.clone());
+                crate::writer::save_currency(&self.writer, cid, &pp).await;
+            }
+            return;
+        }
+        let sql = format!(
+            "UPDATE `{}` SET copper = copper + {cp} WHERE id = {cid}",
+            self.db.t("character_currency")
+        );
+        let _ = self.db.raw(&sql).await;
+    }
+}
+
+/// A parcel purchase waiting for the trader's zone (`Server::bazaar_pending`, by `trader` row).
+#[derive(Clone)]
+pub struct PendingParcelBuy {
+    pub buyer_cid: u32,
+    pub buyer_name: String,
+    pub tbs: TraderBuy_Struct,
+    pub item_id: u32,
+    pub item_name: String,
+    pub augs: [u32; 6],
+    pub charges: u32,
+    pub quantity: u32,
+    pub price: u32,
+    /// the coin taken: price times quantity and the delivery fee
+    pub paid: u64,
+    pub seller: String,
 }
 
 fn u32le(d: &[u8], i: usize) -> u32 {

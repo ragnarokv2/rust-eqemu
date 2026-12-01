@@ -251,6 +251,8 @@ pub struct Server {
     pub running: bool,
     pub world_was_connected: bool,
     pub deferred: Vec<worldserver::Deferred>,
+    /// parcel purchases waiting for the trader's zone (trader.rs)
+    pub bazaar_pending: HashMap<u64, trader::PendingParcelBuy>,
     pub entity: EntityList,
     /// the EQStreamManager, opened once the zone port is known
     pub net: Option<Net>,
@@ -336,6 +338,7 @@ impl Server {
             running: true,
             world_was_connected: false,
             deferred: vec![],
+            bazaar_pending: HashMap::new(),
             entity: EntityList::default(),
             net: None,
             spells: Spells::default(),

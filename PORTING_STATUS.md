@@ -2162,3 +2162,27 @@ purchase messages, the prune) was already ported.
   listed and retrieved, a coin parcel moved with `OP_MoveCoin`, sent and retrieved; the DB rows, inventories and coin are
   checked), `itest_trader.rs` (a purchase by parcel from the search window). Live-tested: not yet.
 
+### Bazaar money hardening (review of zone/bazaar; deviations from upstream on purpose)
+
+Upstream trusts the client's price and quantity and does the sale in separate, non-atomic steps. Here:
+- The price of a purchase is the `trader` row's `item_cost`; a client that sends another price (0, 1, a stale one) is
+  refused (`OP_TraderBuy` answered with `already_sold` 0xFFFFFFFF) and nothing moves, for the vendor and the parcel
+  purchase alike. A plain item is always quantity 1, a stack is clamped to what the row holds, a zero total is refused.
+  A trader cannot buy from themselves.
+- A parcel purchase claims the row with one statement (`UPDATE trader SET active_transaction = 1 WHERE id = ? AND
+  active_transaction = 0`, one affected row wins), so two buyers in any two zone processes cannot both hold it; every
+  refusal gives the row back (`listing_date` is not touched by a claim or its release).
+- A parcel purchase is two-phase over `ServerOP_BazaarPurchase` (`already_sold` 0 request, 1 done, 2 refused): the buyer's
+  zone takes the coin (and saves it) and holds the row; the trader's zone checks the row (still claimed, same serial, enough
+  charges, the row's price, not the message's), removes the item, settles the row (delete, or shrink by the quantity),
+  pays the trader and answers; only that answer makes the parcel (so the buyer never has a parcel for an item the trader
+  still holds). When the trader cannot be served (camped, in no zone) world bounces the request to the buyer's zone as
+  refused and the coin is given back and the row freed. The answers need a pending purchase in the buyer's zone
+  (`Server::bazaar_pending`), so a forged answer does nothing. A crash of the buyer's zone between the coin and the
+  answer loses that sale's coin (never an item or coin twice).
+- The vendor purchase moves the item first (trader's satchel, the `trader` row, then the buyer's inventory) and writes
+  the coin last; a sale whose row is no longer listed removes nothing; a stack shrinks with a relative `UPDATE`.
+- The audit trail escapes with the shared helper.
+- Tests: `itest_trader` (a vendor purchase with price 0, 1, 99 and 101 for an item at 100; a parcel purchase with price 0, 1,
+  99, quantity 0, as the trader, a second buyer while the first is pending, a refusing trader's zone and the full
+  two-phase sale).

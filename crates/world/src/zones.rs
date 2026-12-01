@@ -1585,13 +1585,36 @@ impl World {
             ops::BazaarPurchase => {
                 let s: BazaarPurchaseMessaging_Struct = read_padded(p);
                 let trader = { s.trader_buy_struct.trader_id };
+                let (marker, buyer) = ({ s.trader_buy_struct.already_sold }, { s.buyer_id });
+                if marker != 0 {
+                    // the trader's zone answered: it goes to the buyer's zone
+                    if let Some(c) = self.find_cle_by_character_id(buyer)
+                        && let Some(c) = self.cle(c)
+                    {
+                        self.zones_send_to_zone_instance(c.zone, c.instance as u32, op, p);
+                    }
+                    return;
+                }
                 if trader == 0 {
                     return;
                 }
-                if let Some(c) = self.find_cle_by_character_id(trader)
-                    && let Some(c) = self.cle(c)
-                {
-                    self.zones_send_to_zone_instance(c.zone, c.instance as u32, op, p);
+                let served = self
+                    .find_cle_by_character_id(trader)
+                    .and_then(|c| self.cle(c))
+                    .is_some_and(|c| {
+                        self.zones_send_to_zone_instance(c.zone, c.instance as u32, op, p)
+                    });
+                if !served {
+                    // nobody can take the item: the buyer's zone gives the coin back
+                    let mut m = p.to_vec();
+                    if m.len() >= 276 {
+                        m[272..276].copy_from_slice(&2u32.to_le_bytes());
+                    }
+                    if let Some(c) = self.find_cle_by_character_id(buyer)
+                        && let Some(c) = self.cle(c)
+                    {
+                        self.zones_send_to_zone_instance(c.zone, c.instance as u32, op, &m);
+                    }
                 }
             }
             ops::BuyerMessaging => {

@@ -465,7 +465,6 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], mode: M
     );
 
     if mode == Mode::Parcel {
-        // ---- B buys 2 of the 10 arrows from the search window, by parcel ----
         let mut buy: TraderBuy_Struct = epod::zeroed();
         buy.action = 10;
         buy.method = 1;
@@ -478,9 +477,152 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], mode: M
         buy.serial_number = serial_str(arrow_sn);
         buy.price = 100;
         buy.quantity = 2;
+        let coin = |cid: u32| {
+            let db = db.clone();
+            async move {
+                let mut c = db.conn().await.unwrap();
+                let p: Option<(u32, u32, u32, u32)> = c
+                    .query_first(format!(
+                        "SELECT platinum, gold, silver, copper FROM {} WHERE id = {cid}",
+                        db.t("character_currency")
+                    ))
+                    .await
+                    .unwrap();
+                p.unwrap()
+            }
+        };
+        let mailbox = || {
+            let db = db.clone();
+            async move {
+                let mut c = db.conn().await.unwrap();
+                c.query::<(u32, u32, u32, String), _>(format!(
+                    "SELECT char_id, item_id, quantity, from_name FROM {}",
+                    db.t("character_parcels")
+                ))
+                .await
+                .unwrap()
+            }
+        };
+        let arrows_row = || {
+            let db = db.clone();
+            async move {
+                let mut c = db.conn().await.unwrap();
+                c.query::<(u32, u32, u8), _>(format!(
+                    "SELECT item_charges, item_cost, active_transaction FROM {} WHERE item_id = {ARROW_ID}",
+                    db.t("trader")
+                ))
+                .await
+                .unwrap()
+            }
+        };
+        assert_eq!(arrows_row().await, vec![(10, 100, 0)]);
+        // the search sets what the buyer has seen
+        b.got.clear();
+        b.send(ops::OP_TraderShop, epod::bytes(&search("", 0)));
+        settle(&mut b, &[ops::OP_BazaarSearch]).await;
+        b.got.clear();
+        let before = coin(cids[1]).await;
+
+        // ---- hostile: a price of 0, a wrong price, quantity 0 ----
+        for (price, quantity) in [(0u32, 2u32), (1, 2), (99, 2), (100, 0)] {
+            let mut bad = buy;
+            bad.price = price;
+            bad.quantity = quantity;
+            b.send(ops::OP_TraderShop, epod::bytes(&bad));
+            settle(&mut b, &[ops::OP_TraderShop]).await;
+            let reply = take(&mut b, ops::OP_TraderShop);
+            assert!(
+                reply
+                    .iter()
+                    .any(|p| u32_at(p, 0) == 10 && u32_at(p, 272) == u32::MAX),
+                "price {price} quantity {quantity} is refused"
+            );
+            assert_eq!(coin(cids[1]).await, before, "no coin moved");
+            assert!(mailbox().await.is_empty(), "no parcel was made");
+            assert_eq!(
+                arrows_row().await,
+                vec![(10, 100, 0)],
+                "the row is free again"
+            );
+        }
+        // a buyer is not the trader
+        let mut own = buy;
+        own.trader_id = cids[1];
+        b.send(ops::OP_TraderShop, epod::bytes(&own));
+        settle(&mut b, &[ops::OP_TraderShop]).await;
+        assert!(!take(&mut b, ops::OP_TraderShop).is_empty());
+        assert!(mailbox().await.is_empty());
+
+        // ---- the trader's zone cannot serve it: the coin comes back, the row is free ----
+        b.send(ops::OP_TraderShop, epod::bytes(&buy));
+        b.pump(300).await;
+        let request = world.expect_any(OP_BAZAAR_PURCHASE).await;
+        assert_eq!(request.len(), 320);
+        assert_eq!(
+            u32_at(&request, 272),
+            0,
+            "a request, whatever the client sent"
+        );
+        assert_eq!(arrows_row().await, vec![(10, 100, 1)], "the row is held");
+        assert_ne!(coin(cids[1]).await, before, "the coin is taken");
+        let mut refused = request.clone();
+        refused[272..276].copy_from_slice(&2u32.to_le_bytes());
+        world.send(OP_BAZAAR_PURCHASE, &refused).await;
+        settle(&mut b, &[ops::OP_TraderShop]).await;
+        let reply = take(&mut b, ops::OP_TraderShop);
+        assert!(
+            reply
+                .iter()
+                .any(|p| u32_at(p, 0) == 10 && u32_at(p, 272) == u32::MAX)
+        );
+        // the denominations may differ after a refund; the value is what counts
+        let cp = |c: (u32, u32, u32, u32)| c.0 * 1000 + c.1 * 100 + c.2 * 10 + c.3;
+        until("the coin is back", || async {
+            cp(coin(cids[1]).await) == cp(before)
+        })
+        .await;
+        assert_eq!(
+            arrows_row().await,
+            vec![(10, 100, 0)],
+            "the row is free again"
+        );
+        assert!(mailbox().await.is_empty(), "no parcel for a refused sale");
+
+        // ---- B buys 2 of the 10 arrows from the search window, by parcel ----
         b.got.clear();
         a.got.clear();
         b.send(ops::OP_TraderShop, epod::bytes(&buy));
+        b.pump(300).await;
+        let request = world.expect_any(OP_BAZAAR_PURCHASE).await;
+        // a second buyer of the same row, before the first is settled, is refused
+        b.send(ops::OP_TraderShop, epod::bytes(&buy));
+        settle(&mut b, &[ops::OP_TraderShop]).await;
+        let second = take(&mut b, ops::OP_TraderShop);
+        assert!(
+            second
+                .iter()
+                .any(|p| u32_at(p, 0) == 10 && u32_at(p, 272) == u32::MAX),
+            "the row is held by the first purchase"
+        );
+        assert!(
+            !take(&mut b, ops::OP_SpecialMesg).is_empty(),
+            "'You paid 40c for the parcel delivery.'"
+        );
+        assert!(
+            mailbox().await.is_empty(),
+            "no parcel before the trader's zone answered"
+        );
+        // the world sends the request on to the zone of the trader: the item leaves, the coin comes
+        world.send(OP_BAZAAR_PURCHASE, &request).await;
+        settle(&mut a, &[ops::OP_DeleteItem, ops::OP_MoneyUpdate]).await;
+        assert!(
+            take(&mut a, ops::OP_DeleteItem).len() == 2,
+            "two arrows leave the trader's satchel"
+        );
+        // and its answer goes back to the buyer's zone
+        let answer = world.expect_any(OP_BAZAAR_PURCHASE).await;
+        assert_eq!(u32_at(&answer, 272), 1, "done");
+        world.send(OP_BAZAAR_PURCHASE, &answer).await;
         settle(&mut b, &[ops::OP_TraderShop]).await;
         let reply = take(&mut b, ops::OP_TraderShop);
         assert!(
@@ -489,73 +631,35 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], mode: M
                 .any(|p| u32_at(p, 0) == 10 && u32_at(p, 272) == 0),
             "the purchase is answered, not refused"
         );
-        assert!(
-            !take(&mut b, ops::OP_SpecialMesg).is_empty(),
-            "'You paid 40c for the parcel delivery.'"
-        );
         let parcel = world.expect_any(OP_PARCEL_DELIVERY).await;
         assert!(
             has(&parcel, names[1].as_bytes()),
             "the delivery names the buyer"
         );
-        let purchase = world.expect_any(OP_BAZAAR_PURCHASE).await;
-        assert_eq!(purchase.len(), 320, "world is told what sold");
-        let mut conn = db.conn().await.unwrap();
-        let mailbox: Vec<(u32, u32, u32, String)> = conn
-            .query(format!(
-                "SELECT char_id, item_id, quantity, from_name FROM {}",
-                db.t("character_parcels")
-            ))
-            .await
-            .unwrap();
         assert_eq!(
-            mailbox,
+            mailbox().await,
             vec![(cids[1], ARROW_ID, 2, names[0].clone())],
             "the parcel is B's"
         );
-        let left = rows(
-            &db,
-            format!(
-                "SELECT item_id, item_cost, item_charges FROM {} WHERE item_id = {ARROW_ID}",
-                db.t("trader")
-            ),
-        )
-        .await;
-        assert_eq!(left, vec![(ARROW_ID, 100, 8)], "the trader table keeps 8");
-        until("B paid the price and the fee", || async {
-            let mut c = db.conn().await.unwrap();
-            let p: Option<(u32, u32, u32)> = c
-                .query_first(format!(
-                    "SELECT platinum, gold, silver FROM {} WHERE id = {}",
-                    db.t("character_currency"),
-                    cids[1]
-                ))
-                .await
-                .unwrap();
-            // 100 platinum less 200 copper and the 20% fee (40 copper): 99p 7g 6s
-            p == Some((99, 7, 6))
-        })
-        .await;
-        // the world sends the purchase on to the zone of the trader: the item leaves, the coin comes
-        world.send(OP_BAZAAR_PURCHASE, &purchase).await;
-        settle(&mut a, &[ops::OP_DeleteItem, ops::OP_MoneyUpdate]).await;
-        assert!(
-            take(&mut a, ops::OP_DeleteItem).len() == 2,
-            "two arrows leave the trader's satchel"
+        assert_eq!(
+            arrows_row().await,
+            vec![(8, 100, 0)],
+            "the trader table keeps 8"
         );
-        until("the trader is paid", || async {
-            let mut c = db.conn().await.unwrap();
-            let p: Option<(u32, u32)> = c
-                .query_first(format!(
-                    "SELECT gold, silver FROM {} WHERE id = {}",
-                    db.t("character_currency"),
-                    cids[0]
-                ))
-                .await
-                .unwrap();
-            p == Some((2, 0))
+        // 100 platinum less 200 copper and the 20% fee (40 copper): 99p 7g 6s
+        until("B paid the price and the fee", || async {
+            coin(cids[1]).await == (99, 7, 6, 0)
         })
         .await;
+        until("the trader is paid", || async {
+            let c = coin(cids[0]).await;
+            (c.1, c.2) == (2, 0)
+        })
+        .await;
+        // an answer nobody waits for does nothing
+        world.send(OP_BAZAAR_PURCHASE, &answer).await;
+        b.pump(300).await;
+        assert_eq!(mailbox().await.len(), 1);
         return;
     }
 
@@ -653,6 +757,35 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], mode: M
     )
     .await;
     assert_eq!(sword_cost, vec![(SWORD_ID, 800, 1)]);
+
+    // ---- hostile: the client's price is not the trader's ----
+    for price in [0u32, 1, 99, 101] {
+        let mut bad: TraderBuy_Struct = epod::zeroed();
+        bad.action = 10;
+        bad.trader_id = a_id;
+        bad.serial_number = serial_str(arrow_sn);
+        bad.price = price;
+        bad.quantity = 4;
+        b.send(ops::OP_TraderShop, epod::bytes(&bad));
+        settle(&mut b, &[ops::OP_TraderShop]).await;
+        let reply = take(&mut b, ops::OP_TraderShop);
+        assert!(
+            reply
+                .iter()
+                .any(|p| u32_at(p, 0) == 10 && u32_at(p, 272) == u32::MAX),
+            "price {price} for arrows listed at 100 is refused"
+        );
+    }
+    let still = rows(
+        &db,
+        format!(
+            "SELECT item_id, item_cost, item_charges FROM {} WHERE item_id = {ARROW_ID}",
+            db.t("trader")
+        ),
+    )
+    .await;
+    assert_eq!(still, vec![(ARROW_ID, 100, 10)], "nothing sold");
+    a.got.clear();
 
     // ---- B buys 4 of the 10 arrows ----
     let mut buy: TraderBuy_Struct = epod::zeroed();

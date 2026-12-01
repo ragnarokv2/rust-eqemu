@@ -800,6 +800,8 @@ impl Server {
                     c.queue(OP_AdventureFinish, p);
                 }
             }
+            OP_CZ_LDON_UPDATE => self.cz_ldon_update(d).await,
+            OP_WW_LDON_UPDATE => self.ww_ldon_update(d).await,
             OP_ADVENTURE_LEADERBOARD => {
                 let Some(id) = who(self, 0) else { return };
                 if d.len() < 64 + 7220 {
@@ -1388,6 +1390,120 @@ mod tests {
             .count();
         assert_eq!(loot, (4 * 25 / 10) as usize);
         assert!(s.did_adventure_actions);
+    }
+
+    fn cz(kind: u8, sub: u8, ident: u32, theme: u32, points: i32, name: &str) -> Vec<u8> {
+        let mut d = vec![0u8; 78];
+        d[0] = kind;
+        d[1] = sub;
+        d[2..6].copy_from_slice(&ident.to_le_bytes());
+        d[6..10].copy_from_slice(&theme.to_le_bytes());
+        d[10..14].copy_from_slice(&points.to_le_bytes());
+        d[14..14 + name.len()].copy_from_slice(name.as_bytes());
+        d
+    }
+
+    /// A CZ LDoN update reaches the character, the group, the guild or the named player it is for, and only
+    /// them: points and wins and losses (and their removal) land on the profile.
+    #[tokio::test]
+    async fn a_cross_zone_ldon_update_reaches_who_it_names() {
+        let (mut s, _rx, a, b) = world();
+        form_group(&mut s, &["Alpha", "Beta"]);
+        s.cl(b).unwrap().guild_id = 9;
+        // one character: points to theme 3, then a win and a loss
+        s.world_adventure(OP_CZ_LDON_UPDATE, &cz(0, 1, 1, 3, 12, ""))
+            .await;
+        assert_eq!(
+            ({ s.cl(a).unwrap().pp.ldon_points_mmc }, {
+                s.cl(b).unwrap().pp.ldon_points_mmc
+            }),
+            (12, 0)
+        );
+        s.world_adventure(OP_CZ_LDON_UPDATE, &cz(0, 2, 1, 3, 1, ""))
+            .await;
+        s.world_adventure(OP_CZ_LDON_UPDATE, &cz(0, 0, 1, 3, 1, ""))
+            .await;
+        assert_eq!(
+            ({ s.cl(a).unwrap().pp.ldon_wins_mmc }, {
+                s.cl(a).unwrap().pp.ldon_losses_mmc
+            }),
+            (1, 1)
+        );
+        s.world_adventure(OP_CZ_LDON_UPDATE, &cz(0, 4, 1, 3, 1, ""))
+            .await;
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_wins_mmc }, 0);
+        // the group (both), the guild (Beta), the name (Alpha)
+        s.world_adventure(OP_CZ_LDON_UPDATE, &cz(1, 1, 1, 1, 5, ""))
+            .await;
+        assert_eq!(
+            ({ s.cl(a).unwrap().pp.ldon_points_guk }, {
+                s.cl(b).unwrap().pp.ldon_points_guk
+            }),
+            (5, 5)
+        );
+        s.world_adventure(OP_CZ_LDON_UPDATE, &cz(3, 1, 9, 1, 2, ""))
+            .await;
+        assert_eq!(
+            ({ s.cl(a).unwrap().pp.ldon_points_guk }, {
+                s.cl(b).unwrap().pp.ldon_points_guk
+            }),
+            (5, 7)
+        );
+        s.world_adventure(OP_CZ_LDON_UPDATE, &cz(5, 1, 0, 1, 3, "Alpha"))
+            .await;
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_guk }, 8);
+        // taking away more than there is changes nothing; an unknown theme or type does nothing; short is ignored
+        s.world_adventure(OP_CZ_LDON_UPDATE, &cz(0, 1, 1, 1, -100, ""))
+            .await;
+        s.world_adventure(OP_CZ_LDON_UPDATE, &cz(0, 1, 1, 9, 5, ""))
+            .await;
+        s.world_adventure(OP_CZ_LDON_UPDATE, &cz(9, 1, 1, 1, 5, ""))
+            .await;
+        s.world_adventure(OP_CZ_LDON_UPDATE, &[0u8; 10]).await;
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_guk }, 8);
+        let sum = { s.cl(a).unwrap().pp.ldon_points_available };
+        assert_eq!(
+            sum,
+            12 + 5 + 3 + 5 - 5 + 5,
+            "available follows the points taken"
+        );
+    }
+
+    /// A world update reaches the clients inside the status range.
+    #[tokio::test]
+    async fn a_world_wide_ldon_update_follows_the_status_range() {
+        let (mut s, _rx, a, b) = world();
+        s.cl(b).unwrap().admin = 80;
+        let ww = |sub: u8, min: u8, max: u8| {
+            let mut d = vec![0u8; 11];
+            d[0] = sub;
+            d[1..5].copy_from_slice(&2u32.to_le_bytes());
+            d[5..9].copy_from_slice(&4i32.to_le_bytes());
+            d[9] = min;
+            d[10] = max;
+            d
+        };
+        s.world_adventure(OP_WW_LDON_UPDATE, &ww(1, 0, 0)).await;
+        assert_eq!(
+            ({ s.cl(a).unwrap().pp.ldon_points_mir }, {
+                s.cl(b).unwrap().pp.ldon_points_mir
+            }),
+            (4, 4)
+        );
+        s.world_adventure(OP_WW_LDON_UPDATE, &ww(1, 50, 0)).await;
+        assert_eq!(
+            ({ s.cl(a).unwrap().pp.ldon_points_mir }, {
+                s.cl(b).unwrap().pp.ldon_points_mir
+            }),
+            (4, 8)
+        );
+        s.world_adventure(OP_WW_LDON_UPDATE, &ww(1, 0, 10)).await;
+        assert_eq!(
+            ({ s.cl(a).unwrap().pp.ldon_points_mir }, {
+                s.cl(b).unwrap().pp.ldon_points_mir
+            }),
+            (8, 8)
+        );
     }
 
     /// The finish gives the points and tells the player; the count goes to the window.

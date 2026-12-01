@@ -578,6 +578,169 @@ impl Server {
         self.send_ldon_points(id);
     }
 
+    /// `Client::UpdateLDoNWinLoss`: the profile's counters and the stats row
+    pub(crate) async fn update_ldon_win_loss(
+        &mut self,
+        id: u16,
+        theme_id: u32,
+        win: bool,
+        remove: bool,
+    ) {
+        use eq_db_repos::ext::account_features::LDoNTheme;
+        use eq_db_repos::tables::adventure_stats::AdventureStats;
+        let delta = if remove { -1 } else { 1 };
+        let Some(c) = self.cl(id) else { return };
+        let pp = &mut c.pp;
+        let theme = match (theme_id, win) {
+            (theme::GUK, true) => {
+                pp.ldon_wins_guk += delta;
+                LDoNTheme::Guk
+            }
+            (theme::GUK, false) => {
+                pp.ldon_losses_guk += delta;
+                LDoNTheme::Guk
+            }
+            (theme::MIR, true) => {
+                pp.ldon_wins_mir += delta;
+                LDoNTheme::Mir
+            }
+            (theme::MIR, false) => {
+                pp.ldon_losses_mir += delta;
+                LDoNTheme::Mir
+            }
+            (theme::MMC, true) => {
+                pp.ldon_wins_mmc += delta;
+                LDoNTheme::Mmc
+            }
+            (theme::MMC, false) => {
+                pp.ldon_losses_mmc += delta;
+                LDoNTheme::Mmc
+            }
+            (theme::RUJ, true) => {
+                pp.ldon_wins_ruj += delta;
+                LDoNTheme::Ruj
+            }
+            (theme::RUJ, false) => {
+                pp.ldon_losses_ruj += delta;
+                LDoNTheme::Ruj
+            }
+            (theme::TAK, true) => {
+                pp.ldon_wins_tak += delta;
+                LDoNTheme::Tak
+            }
+            (theme::TAK, false) => {
+                pp.ldon_losses_tak += delta;
+                LDoNTheme::Tak
+            }
+            _ => return,
+        };
+        let cid = c.character_id;
+        let db = &self.db;
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<AdventureStats>()
+                .update_adventure_stats_entry(&mut c, cid, theme, win, remove)
+                .await
+        }
+        .await;
+        crate::db::ok(r, "UpdateAdventureStatsEntry");
+    }
+
+    /// one subtype of a CZ or WW LDoN update on one client
+    async fn ldon_update_one(&mut self, id: u16, subtype: u8, theme_id: u32, points: i32) {
+        match subtype {
+            0 => self.update_ldon_win_loss(id, theme_id, false, false).await,
+            1 => {
+                self.update_ldon_points(id, theme_id, points);
+            }
+            2 => self.update_ldon_win_loss(id, theme_id, true, false).await,
+            3 => self.update_ldon_win_loss(id, theme_id, false, true).await,
+            4 => self.update_ldon_win_loss(id, theme_id, true, true).await,
+            _ => {}
+        }
+    }
+
+    /// `ServerOP_CZLDoNUpdate`: CZLDoNUpdate_Struct {update_type, update_subtype, update_identifier,
+    /// theme_id, points, client_name[64]} for a character, group, raid, guild, expedition or name
+    pub(crate) async fn cz_ldon_update(&mut self, d: &[u8]) {
+        if d.len() < 78 {
+            return;
+        }
+        let (kind, subtype) = (d[0], d[1]);
+        let ident = u32::from_le_bytes([d[2], d[3], d[4], d[5]]);
+        let theme_id = u32::from_le_bytes([d[6], d[7], d[8], d[9]]);
+        let points = i32::from_le_bytes([d[10], d[11], d[12], d[13]]);
+        let name: Vec<u8> = d[14..78].iter().take_while(|c| **c != 0).copied().collect();
+        let targets: Vec<u16> = match kind {
+            0 => self.entity.by_char_id(ident).into_iter().collect(),
+            1 => self
+                .groups
+                .get_group(ident)
+                .map(|g| {
+                    g.members
+                        .iter()
+                        .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            2 => self
+                .raids
+                .raids
+                .get(&ident)
+                .map(|r| {
+                    r.members
+                        .iter()
+                        .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            3 => self
+                .entity
+                .clients
+                .values()
+                .filter(|c| c.guild_id == ident)
+                .map(|c| c.id)
+                .collect(),
+            4 => self
+                .entity
+                .clients
+                .values()
+                .filter(|c| {
+                    self.dz_of_character(c.character_id)
+                        .is_some_and(|dz| dz.id == ident)
+                })
+                .map(|c| c.id)
+                .collect(),
+            5 => self.entity.by_name(&name).into_iter().collect(),
+            _ => vec![],
+        };
+        for id in targets {
+            self.ldon_update_one(id, subtype, theme_id, points).await;
+        }
+    }
+
+    /// `ServerOP_WWLDoNUpdate`: WWLDoNUpdate_Struct {update_type, theme_id, points, min_status, max_status}
+    /// for every client in the status range (a max status of 0 means no upper limit)
+    pub(crate) async fn ww_ldon_update(&mut self, d: &[u8]) {
+        if d.len() < 11 {
+            return;
+        }
+        let subtype = d[0];
+        let theme_id = u32::from_le_bytes([d[1], d[2], d[3], d[4]]);
+        let points = i32::from_le_bytes([d[5], d[6], d[7], d[8]]);
+        let (min, max) = (i16::from(d[9]), i16::from(d[10]));
+        let ids: Vec<u16> = self
+            .entity
+            .clients
+            .values()
+            .filter(|c| c.admin >= min && (c.admin <= max || max == 0))
+            .map(|c| c.id)
+            .collect();
+        for id in ids {
+            self.ldon_update_one(id, subtype, theme_id, points).await;
+        }
+    }
+
     /// OP_AdventurePointsUpdate: AdventurePoints_Update_Struct (140 bytes)
     pub(crate) fn send_ldon_points(&mut self, id: u16) {
         let Some(c) = self.cl(id) else { return };

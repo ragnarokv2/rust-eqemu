@@ -407,7 +407,9 @@ impl Server {
             | OP_ADVENTURE_COUNT_UPDATE
             | OP_ADVENTURE_ZONE_DATA
             | OP_ADVENTURE_FINISH
-            | OP_ADVENTURE_LEADERBOARD => self.defer(Deferred::Adventure(op, d.to_vec())),
+            | OP_ADVENTURE_LEADERBOARD
+            | OP_CZ_LDON_UPDATE
+            | OP_WW_LDON_UPDATE => self.defer(Deferred::Adventure(op, d.to_vec())),
             _ => self.world_handle_client_message(op, d),
         }
     }

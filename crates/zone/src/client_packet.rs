@@ -790,7 +790,9 @@ impl Server {
             self.send_zone_in_packets(id);
         }
         self.complete_connect(id).await;
-        // SendHPUpdate needs max HP (formulas): not ported
+        // SendHPUpdate: the client's HP, mana and endurance cells and the targeters' bars
+        let health = self.cl(id).and_then(|c| c.send_hp_update(false));
+        self.send_health_to_targeters(id, health);
     }
 
     /// Client::SendZoneInPackets
@@ -2279,5 +2281,79 @@ mod guild_create_tests {
         // only a guild this zone has never heard of reports the error
         let m = s.guilds.make_guild_motd(8, b"Testt");
         assert!(String::from_utf8_lossy(&m).contains("ERROR GETTING MOTD!"));
+    }
+}
+
+#[cfg(test)]
+mod exp_bar_tests {
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::itest;
+    use eq_formulas::Formulas;
+    use eq_rof2::ops::OP_ExpUpdate;
+
+    /// The zone-in OP_ExpUpdate is 330 * (exp - floor) / (next - floor): 0 for a character that
+    /// stands on its level's base experience (what `#level` leaves, as upstream SetLevel does),
+    /// and a real step count for one with experience in the level.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_zone_in_exp_bar_follows_the_experience_inside_the_level() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.level = 70;
+        c.class_ = 8; // bard
+        let id = s.entity.add_client(c);
+        let (floor, next) = {
+            let c = &s.entity.clients[&id];
+            let m = crate::combat::client_mob(c, &s.combat_data, &s.rules);
+            let f = s.rules.f();
+            (
+                f.exp_for_level(&m, s.rules.formula_rules(), 70),
+                f.exp_for_level(&m, s.rules.formula_rules(), 71),
+            )
+        };
+        let bar = |s: &mut crate::Server, exp: u32| -> u32 {
+            s.entity.clients.get_mut(&id).unwrap().pp.exp = exp;
+            s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+            s.send_exp_update(id);
+            let (_, b) = s.entity.clients[&id]
+                .outbox
+                .iter()
+                .find(|(op, _)| *op == OP_ExpUpdate)
+                .expect("an OP_ExpUpdate")
+                .clone();
+            u32::from_le_bytes(b[..4].try_into().unwrap())
+        };
+        assert_eq!(bar(&mut s, floor), 0, "at the level's base: an empty bar");
+        let half = floor + (next - floor) / 2;
+        let steps = bar(&mut s, half);
+        assert!(
+            (164..=166).contains(&steps),
+            "half way is about 165 of 330: {steps}"
+        );
+    }
+
+    /// Handle_Connect_OP_ClientReady ends with SendHPUpdate (the client's HP cells).
+    #[tokio::test(flavor = "current_thread")]
+    async fn client_ready_sends_the_hp_update() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ReceivedZoneEntry;
+        c.level = 10;
+        c.class_ = 8;
+        let id = s.entity.add_client(c);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.max_hp = 100;
+        c.set_hp(50); // loaded from the database: different from the last HP sent (0)
+        c.outbox.clear();
+        s.connect_client_ready(id).await;
+        assert!(
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_HPUpdate),
+            "OP_HPUpdate after the client is ready"
+        );
     }
 }

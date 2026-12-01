@@ -514,7 +514,7 @@ impl Server {
     /// Client::Death for a client. Returns the client's entity id afterwards: a player who leaves
     /// a corpse hands the id to it (the other clients know the corpse by the player's old id) and
     /// gets a fresh one (Client::SetID(0), then ClearHover's GetFreeID, at once here).
-    async fn client_melee_death(
+    pub(crate) async fn client_melee_death(
         &mut self,
         target: u16,
         source: u16,

@@ -79,10 +79,13 @@ pub enum Event {
     AaExpGain = 106,
     AaLoss = 142,
     TestBuff = 87,
+    PopupResponse = 30,
+    EnvironmentalDamage = 31,
+    Inspect = 102,
 }
 
 impl Event {
-    pub const ALL: [Event; 38] = [
+    pub const ALL: [Event; 41] = [
         Event::Say,
         Event::Trade,
         Event::Death,
@@ -121,6 +124,9 @@ impl Event {
         Event::AaGain,
         Event::AaExpGain,
         Event::AaLoss,
+        Event::PopupResponse,
+        Event::EnvironmentalDamage,
+        Event::Inspect,
     ];
 
     pub fn id(self) -> i32 {
@@ -171,6 +177,9 @@ impl Event {
             Event::AaExpGain => "event_aa_exp_gain",
             Event::AaLoss => "event_aa_loss",
             Event::TestBuff => "event_test_buff",
+            Event::PopupResponse => "event_popup_response",
+            Event::EnvironmentalDamage => "event_environmental_damage",
+            Event::Inspect => "event_inspect",
         }
     }
 
@@ -1064,6 +1073,24 @@ impl Inner {
             Event::AaGain => t.set("aa_gained", data.trim().parse::<i64>().unwrap_or(0))?,
             Event::AaLoss => t.set("aa_lost", data.trim().parse::<i64>().unwrap_or(0))?,
             Event::AaExpGain => t.set("aa_exp_gained", data.trim().parse::<i64>().unwrap_or(0))?,
+            Event::PopupResponse => t.set("popup_id", data.trim().parse::<i64>().unwrap_or(0))?,
+            Event::EnvironmentalDamage => {
+                let mut parts = data.split_whitespace();
+                let mut next = || {
+                    parts
+                        .next()
+                        .and_then(|s| s.parse::<i64>().ok())
+                        .unwrap_or(0)
+                };
+                t.set("env_damage", next())?;
+                t.set("env_damage_type", next())?;
+                t.set("env_final_damage", next())?;
+            }
+            Event::Inspect => {
+                if let Some(o) = self.player_extra.borrow().1 {
+                    t.set("other", self.ent(lua, o)?)?;
+                }
+            }
             _ => {}
         }
         Ok(())

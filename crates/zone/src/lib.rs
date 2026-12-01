@@ -38,6 +38,7 @@ pub mod doors;
 pub mod dz;
 pub mod dz_db;
 pub mod entity;
+pub mod env_emote;
 pub mod eqtime;
 pub mod faction;
 pub mod fishing;

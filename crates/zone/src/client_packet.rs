@@ -285,6 +285,8 @@ impl Server {
             OP_AdventureMerchantSell => Box::pin(self.handle_adventure_merchant_sell(id, d)).await,
             OP_LDoNSenseTraps => self.handle_ldon_sense_traps(id),
             OP_LDoNDisarmTraps => Box::pin(self.handle_ldon_disarm_traps(id)).await,
+            OP_EnvDamage => Box::pin(self.handle_env_damage(id, d)).await,
+            OP_Emote => self.handle_emote(id, d),
             OP_MemorizeSpell => Box::pin(self.handle_memorize_spell(id, d)).await,
             OP_PetCommands => Box::pin(self.handle_pet_commands(id, d)).await,
             OP_DzAddPlayer => {

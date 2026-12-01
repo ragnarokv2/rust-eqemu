@@ -132,6 +132,8 @@ pub struct Client {
     pub parcel: crate::parcels::ParcelState,
     /// SetBecomeNPC / GetBecomeNPCLevel: a GM turned this client into an NPC (the level cap)
     pub become_npc: Option<i32>,
+    /// when each kind of environmental damage was last counted (env_emote.rs)
+    pub env_damage_at: [u32; 4],
     pub guild_show: bool,
     pub lfg: bool,
     pub lfp: bool,
@@ -314,6 +316,7 @@ impl Client {
             bazaar: Default::default(),
             parcel: Default::default(),
             become_npc: None,
+            env_damage_at: [0; 4],
             guild_show: true,
             lfg: false,
             lfp: false,

@@ -320,10 +320,7 @@ impl Server {
 
     /// Client::Handle_OP_GuildBank (emu layout: the action first).
     pub async fn handle_guild_bank(&mut self, id: u16, d: &[u8]) {
-        let in_hall = self
-            .zone
-            .as_ref()
-            .is_some_and(|z| z.zone_id as u32 == GUILDHALL);
+        let in_hall = self.zone.as_ref().is_some_and(|z| z.zone_id == GUILDHALL);
         // `GuildBanks` is only created in the guild hall
         if !in_hall {
             return self.bank_ack(id);

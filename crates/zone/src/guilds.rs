@@ -1310,7 +1310,7 @@ impl crate::Server {
                         && self
                             .zone
                             .as_ref()
-                            .is_some_and(|z| z.zone_id as u32 == crate::guild_bank::GUILDHALL)
+                            .is_some_and(|z| z.zone_id == crate::guild_bank::GUILDHALL)
                     {
                         hall_bank = Some(id);
                     }

@@ -495,6 +495,11 @@ pub fn marquee_packet(
 impl Server {
     /// ServerOP_CZ* / ServerOP_WW*
     pub(crate) async fn world_cz_ww(&mut self, op: u16, d: &[u8]) {
+        // the LDoN updates are the adventure code's (cz_ldon_update / ww_ldon_update pick their own targets)
+        if op == OP_CZ_LDON_UPDATE || op == OP_WW_LDON_UPDATE {
+            self.world_adventure(op, d).await;
+            return;
+        }
         if op == OP_CZ_CLIENT_MESSAGE_STRING {
             self.cz_client_message_string(d);
             return;
@@ -656,15 +661,31 @@ impl Server {
             }
             What::MoveZone { zone, pos } => {
                 let zone_id = self.store.zone_id(zone);
+                // an unknown zone name is zone 0, which move_pc_mode takes for the current zone: refuse it
+                if zone_id == 0 {
+                    log!(
+                        Warning,
+                        "cross zone move to an unknown zone [{zone}] ignored"
+                    );
+                    return;
+                }
                 self.cz_move(id, zone_id, 0, *pos);
             }
             What::MoveInstance { instance_id, pos } => {
                 let cid = self.cl(id).map_or(0, |c| c.character_id);
                 let db = self.db.clone();
+                // an instance that does not exist is refused before anybody is added to it
+                let zone_id = db.get_instance_zone_id(*instance_id).await;
+                if zone_id == 0 {
+                    log!(
+                        Warning,
+                        "cross zone move to an unknown instance [{instance_id}] ignored"
+                    );
+                    return;
+                }
                 if !db.check_instance_by_char_id(*instance_id, cid).await {
                     db.add_client_to_instance(*instance_id, cid).await;
                 }
-                let zone_id = db.get_instance_zone_id(*instance_id).await;
                 self.cz_move(id, zone_id, u32::from(*instance_id), *pos);
             }
             What::Spell { cast, spell_id } => self.cz_spell(id, *cast, *spell_id).await,
@@ -679,10 +700,8 @@ impl Server {
                     .await
             }
             What::Dialogue(text) => self.dialogue_window(id, text),
-            What::Ldon => log!(
-                Warning,
-                "cross zone LDoN update is not ported (adventure stats)"
-            ),
+            // routed to the adventure code in world_cz_ww before the packet is parsed
+            What::Ldon => {}
         }
     }
 
@@ -705,7 +724,11 @@ impl Server {
         {
             targets.push(p);
         }
-        let Some(entry) = self.spells.get(spell_id as u16).cloned() else {
+        // a u32 from the packet: 65536 + N is not spell N
+        let Some(entry) = u16::try_from(spell_id)
+            .ok()
+            .and_then(|s| self.spells.get(s).cloned())
+        else {
             return;
         };
         for t in targets {
@@ -1087,6 +1110,44 @@ mod tests {
         assert_eq!(
             s.quest_prox.npc_vars[&(a, "diawind_npc_response_one".to_string())],
             "there"
+        );
+    }
+
+    /// a cross zone move to a zone name or an instance that does not exist does nothing (the zone id 0 would
+    /// otherwise mean "this zone"), and a spell id above 65535 is not the spell of its low 16 bits
+    #[tokio::test(flavor = "current_thread")]
+    async fn unknown_zones_instances_and_wide_spell_ids_are_refused() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let a = client(&mut s, "Alice", 101, 0, 0);
+        s.entity.clients.get_mut(&a).unwrap().data_loaded = true;
+        for what in [
+            What::MoveZone {
+                zone: "nowhere".into(),
+                pos: [0.0; 4],
+            },
+            What::MoveInstance {
+                instance_id: 4242,
+                pos: [0.0; 4],
+            },
+            What::Spell {
+                cast: true,
+                spell_id: 65536 + 7,
+            },
+        ] {
+            let m = Msg {
+                who: Who::Character(101),
+                what,
+            };
+            s.apply_cz(m).await;
+        }
+        assert!(
+            s.entity.clients[&a].outbox.is_empty(),
+            "nothing was sent: {:?}",
+            s.entity.clients[&a]
+                .outbox
+                .iter()
+                .map(|(o, _)| *o)
+                .collect::<Vec<_>>()
         );
     }
 }

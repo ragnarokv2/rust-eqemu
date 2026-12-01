@@ -43,6 +43,19 @@ fn field(d: &[u8], off: usize, len: usize) -> Vec<u8> {
     f[..n].to_vec()
 }
 
+/// `%` and `_` of a search text are not wildcards (and the escape character is itself): LIKE's default
+/// escape is a backslash, which the SQL string escape then doubles.
+fn like_escape(s: &str) -> String {
+    let mut r = String::with_capacity(s.len());
+    for c in s.chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            r.push('\\');
+        }
+        r.push(c);
+    }
+    r
+}
+
 fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
@@ -68,6 +81,27 @@ impl Server {
         }
         c.message(CHAT_RED, REFUSED);
         false
+    }
+
+    /// Is the client `target` of a higher status than the GM `gm`? Then the GM is told so.
+    fn outranked(&mut self, gm: u16, target: u16, what: &str, name: &[u8]) -> bool {
+        let rank = |s: &Self, i: u16| s.entity.clients.get(&i).map(|c| c.admin);
+        let (Some(mine), Some(theirs)) = (rank(self, gm), rank(self, target)) else {
+            return false;
+        };
+        if theirs <= mine {
+            return false;
+        }
+        if let Some(c) = self.cl(gm) {
+            c.message(
+                CHAT_RED,
+                &format!(
+                    "Your Status Level is not high enough to {what} {}",
+                    text(name)
+                ),
+            );
+        }
+        true
     }
 
     /// EntityList::GetMob(name): a client, an NPC or a corpse by name
@@ -254,7 +288,11 @@ impl Server {
             return;
         }
         let name = field(d, 0, 64);
-        if self.entity.by_name(&name).is_some() {
+        if let Some(t) = self.entity.by_name(&name) {
+            // Deviation: a GM may not kick a higher status (upstream only checks that for a player in another zone)
+            if self.outranked(id, t, "kick", &name) {
+                return;
+            }
             self.entity.queue_clients(Some(id), true, OP_GMKick, d);
             return;
         }
@@ -289,6 +327,10 @@ impl Server {
         let name = field(d, 0, 64);
         if let Some(obj) = self.mob_by_name(&name) {
             if self.entity.clients.contains_key(&obj) {
+                // Deviation: a GM may not kill a higher status (as for a player in another zone)
+                if self.outranked(id, obj, "kill", &name) {
+                    return;
+                }
                 self.entity.queue_clients(Some(id), true, OP_GMKill, d);
             } else if self.entity.npcs.contains_key(&obj) {
                 self.gm_kill_npc(obj).await;
@@ -578,7 +620,7 @@ impl Server {
             .raw(&format!(
                 "SELECT `charname`, `zone_id`, `x`, `y`, `z`, `heading`, UNIX_TIMESTAMP(`time_of_death`), `is_rezzed`, `is_buried` FROM `{}` WHERE `charname` LIKE '%{}%' ORDER BY `charname` LIMIT {MAX_RESULTS}",
                 self.db.t("character_corpses"),
-                eq_db_repos::escape(&name)
+                eq_db_repos::escape(&like_escape(&name))
             ))
             .await;
         let cell = |r: &Vec<Option<Vec<u8>>>, i: usize| {
@@ -1240,5 +1282,40 @@ mod tests {
         assert_eq!(&body[..6], b"Gmguy\0");
         assert_eq!(&body[64..71], b"Faraway");
         assert_eq!(i16::from_le_bytes([body[128], body[129]]), 200);
+    }
+
+    #[test]
+    fn like_wildcards_of_a_search_are_escaped() {
+        assert_eq!(like_escape("a_b%c\\d"), "a\\_b\\%c\\\\d");
+        assert_eq!(like_escape("plain"), "plain");
+    }
+
+    /// a GM cannot kick or kill a GM of a higher status in the zone; an equal one can
+    #[tokio::test]
+    async fn a_gm_cannot_kick_or_kill_a_higher_status_here() {
+        let (mut s, a, b) = setup();
+        make_gm(&mut s, a);
+        s.cl(a).unwrap().admin = 100;
+        s.cl(b).unwrap().admin = 200;
+        s.handle_gm_kick(a, &name_packet(129, "Player", "Gmguy"));
+        s.handle_gm_kill(a, &name_packet(129, "Player", "Gmguy"))
+            .await;
+        assert!(sent(&mut s, b, OP_GMKick).is_empty());
+        assert!(sent(&mut s, b, OP_GMKill).is_empty());
+        let told = s
+            .cl(a)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(_, d)| d.windows(18).any(|w| w == b"not high enough to"))
+            .count();
+        assert_eq!(told, 2, "the GM is told twice");
+        // an equal status goes through
+        s.cl(b).unwrap().admin = 100;
+        s.handle_gm_kick(a, &name_packet(129, "Player", "Gmguy"));
+        s.handle_gm_kill(a, &name_packet(129, "Player", "Gmguy"))
+            .await;
+        assert_eq!(sent(&mut s, b, OP_GMKick).len(), 1);
+        assert_eq!(sent(&mut s, b, OP_GMKill).len(), 1);
     }
 }

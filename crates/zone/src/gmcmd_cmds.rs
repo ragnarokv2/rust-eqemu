@@ -4,6 +4,8 @@
 //! mana_full, endurance_full, skill, exp, aa_exp (aa only), time, weather; under #find: item,
 //! npctype, zone; under #show: stats, npc_stats, who.
 //!
+//! #instance and #dz are in gmcmd_dz.rs.
+//!
 //! Not ported (the command answers that it is not ported yet): every other command, set/show/find
 //! sub command, #goto and #summon of a player in another zone (they go through the world server),
 //! #show zone_status (world), #worldshutdown (the Rust world has no shutdown order). Messages that carry a saylink are plain text here.
@@ -70,7 +72,7 @@ impl Server {
         format!("{} ({})", self.gm_name(t), t.id())
     }
 
-    fn gm_msg(&mut self, id: u16, m: &str) {
+    pub(crate) fn gm_msg(&mut self, id: u16, m: &str) {
         if let Some(c) = self.cl(id) {
             c.message(WHITE, m);
         }
@@ -176,6 +178,8 @@ impl Server {
             "command_unmemspell" => self.cmd_unmemspell(id, sep).await,
             "command_castspell" => self.cmd_castspell(id, sep).await,
             "command_unscribespells" => self.cmd_unscribespells(id).await,
+            "command_instance" => self.cmd_instance(id, sep).await,
+            "command_dz" => self.cmd_dz(id, sep).await,
             "command_set" => self.cmd_parent(id, sep, "set").await,
             "command_show" => self.cmd_parent(id, sep, "show").await,
             "command_find" => self.cmd_parent(id, sep, "find").await,

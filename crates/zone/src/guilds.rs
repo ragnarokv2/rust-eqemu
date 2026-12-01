@@ -217,17 +217,17 @@ unsafe impl Pod for GuildInviteAccept_Struct {}
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
 pub struct GuildPromoteStruct {
-    pub name: [i8; 64],
     pub target: [i8; 64],
-    pub myrank: u32,
+    pub name: [i8; 64],
     pub rank: u32,
+    pub myrank: u32,
 }
 const _: () = {
     assert!(core::mem::size_of::<GuildPromoteStruct>() == 136);
-    assert!(core::mem::offset_of!(GuildPromoteStruct, name) == 0);
-    assert!(core::mem::offset_of!(GuildPromoteStruct, target) == 64);
-    assert!(core::mem::offset_of!(GuildPromoteStruct, myrank) == 128);
-    assert!(core::mem::offset_of!(GuildPromoteStruct, rank) == 132);
+    assert!(core::mem::offset_of!(GuildPromoteStruct, target) == 0);
+    assert!(core::mem::offset_of!(GuildPromoteStruct, name) == 64);
+    assert!(core::mem::offset_of!(GuildPromoteStruct, rank) == 128);
+    assert!(core::mem::offset_of!(GuildPromoteStruct, myrank) == 132);
 };
 unsafe impl Pod for GuildPromoteStruct {}
 

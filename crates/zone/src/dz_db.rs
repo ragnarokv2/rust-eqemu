@@ -626,6 +626,31 @@ impl Db {
         .await;
     }
 
+    /// DynamicZone::RemoveCharacterLockouts: all of the character's, one expedition's or one event's
+    pub async fn dz_remove_character_lockouts(&self, char_id: u32, expedition: &str, event: &str) {
+        let mut cond = format!("character_id = {char_id}");
+        if !event.is_empty() {
+            cond += &format!(
+                " AND expedition_name = '{}' AND event_name = '{}'",
+                eq_db_repos::escape(expedition),
+                eq_db_repos::escape(event)
+            );
+        } else if !expedition.is_empty() {
+            cond += &format!(
+                " AND expedition_name = '{}'",
+                eq_db_repos::escape(expedition)
+            );
+        }
+        self.dz_update(
+            format!(
+                "DELETE FROM {} WHERE {cond}",
+                self.t("character_expedition_lockouts")
+            ),
+            "DzRemoveCharacterLockouts",
+        )
+        .await;
+    }
+
     pub async fn dz_remove_lockout(&self, dz_id: u32, event: &str) {
         self.dz_update(
             format!(

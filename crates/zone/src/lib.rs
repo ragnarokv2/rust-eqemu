@@ -38,6 +38,7 @@ pub mod faction;
 pub mod gm_training;
 pub mod gmcmd;
 mod gmcmd_cmds;
+mod gmcmd_dz;
 mod gmcmd_table;
 pub mod group_roles;
 pub mod groups;

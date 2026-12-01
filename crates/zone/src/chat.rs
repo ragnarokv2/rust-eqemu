@@ -921,7 +921,11 @@ impl Server {
                         );
                         crate::guilds::GuildManager::send_to_world_send_guild_list(&self.world);
                         if let Some(lid) = self.entity.by_char_id(leader.char_id) {
+                            // the guild's name first: the client builds "You have joined <name>"
+                            // from the list when the guild id appearance arrives
+                            let list = self.guilds.make_guild_list();
                             if let Some(lc) = self.cl(lid) {
+                                lc.queue(eq_rof2::ops::OP_GuildsList, list);
                                 lc.guild_id = new_id;
                                 lc.guildrank = crate::guilds::GUILD_LEADER;
                                 lc.guild_show = true;

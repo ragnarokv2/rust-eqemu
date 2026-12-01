@@ -1195,6 +1195,10 @@ impl Server {
             return;
         };
 
+        // a guild this zone has not heard of yet (made in another zone) is read from the database
+        if in_guild && !self.guilds.guild_exists(guild_id) {
+            self.guilds.refresh_guild(&self.db, guild_id).await;
+        }
         // 1. Send OP_GuildMOTD (always, even if not in a guild)
         let motd = self.guilds.make_guild_motd(guild_id, &c_name);
         if let Some(c) = self.cl(id) {
@@ -2226,5 +2230,54 @@ mod guild_create_tests {
         // as a member: fine
         s.handle_guild_invite(officer, &invite(5)).await;
         assert_eq!(s.guilds.verify_and_clear_invite(77, 1), Some(5));
+    }
+
+    /// Live test 3: the leader's /guildpromote was refused because the struct had target and
+    /// name, rank and myrank swapped; the permission checks now pass and the lookup is reached.
+    #[tokio::test]
+    async fn the_leader_may_promote_and_the_promote_struct_has_the_upstream_layout() {
+        let (mut s, leader) = setup();
+        let g = crate::guilds::Guild {
+            id: 1,
+            ..Default::default()
+        };
+        s.guilds.guilds.insert(1, g);
+        {
+            let c = s.entity.clients.get_mut(&leader).unwrap();
+            c.guild_id = 1;
+            c.guildrank = crate::guilds::GUILD_LEADER;
+        }
+        // as the client sends it: target at 0, the sender at 64, the new rank in myrank at 132
+        let mut p = vec![0u8; 136];
+        p[..6].copy_from_slice(b"Friend");
+        p[64..69].copy_from_slice(b"Admin");
+        p[132..136].copy_from_slice(&5u32.to_le_bytes());
+        s.handle_guild_promote(leader, &p).await;
+        let t = texts(&mut s, leader);
+        assert!(!t.contains("permission"), "refused: {t}");
+        // (the dead test database finds nobody, which is after the permission checks)
+        assert!(t.contains("Unable to find 'Friend'"), "{t}");
+        let promote: crate::guilds::GuildPromoteStruct = crate::pod::read(&p).unwrap();
+        assert_eq!({ promote.myrank }, 5);
+        // a member without the permission is still refused
+        s.entity.clients.get_mut(&leader).unwrap().guildrank = crate::guilds::GUILD_MEMBER;
+        s.handle_guild_promote(leader, &p).await;
+        assert!(texts(&mut s, leader).contains("You don't have permission to promote."));
+    }
+
+    /// A guild without a MOTD sends an empty one, not the error text.
+    #[test]
+    fn a_guild_without_a_motd_sends_an_empty_one() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let g = crate::guilds::Guild {
+            id: 7,
+            ..Default::default()
+        };
+        s.guilds.guilds.insert(7, g);
+        let m = s.guilds.make_guild_motd(7, b"Testt");
+        assert!(!String::from_utf8_lossy(&m).contains("ERROR"));
+        // only a guild this zone has never heard of reports the error
+        let m = s.guilds.make_guild_motd(8, b"Testt");
+        assert!(String::from_utf8_lossy(&m).contains("ERROR GETTING MOTD!"));
     }
 }

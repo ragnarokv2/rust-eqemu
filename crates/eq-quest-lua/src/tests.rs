@@ -2281,3 +2281,22 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let _ = host;
 }
+
+#[test]
+fn add_item_charges_do_not_wrap() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:AddItem({item_id = 5, charges = 65536})
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(matches!(
+        host.actions()[0],
+        HostAction::AddItem {
+            charges: i16::MAX,
+            ..
+        }
+    ));
+}

@@ -550,13 +550,32 @@ impl Server {
                 attuned,
                 slot,
             } => {
+                // a script's numbers are not trusted: no oversize stacks, and the item only
+                // goes to a free equipment/general slot (else the cursor)
+                self.load_items(vec![item_id]).await;
+                let cap = self.get_item(item_id).map_or(0, |i| {
+                    i32::from(if i.Stackable != 0 {
+                        i.StackSize.max(1)
+                    } else {
+                        i.MaxCharges
+                    })
+                });
+                let charges = i32::from(charges).min(cap.max(1)) as i16;
+                use crate::inventory_profile::invslot;
+                let cursor = invslot::slotCursor;
+                let free = i16::try_from(slot).ok().filter(|&s| {
+                    (invslot::EQUIPMENT_BEGIN..=invslot::GENERAL_END).contains(&s)
+                        && self.entity.clients.get(&(client as u16)).is_some_and(|c| {
+                            c.items.inv.slot_enabled(s) && c.items.inv.get(s).is_none()
+                        })
+                });
                 self.summon_item(
                     client as u16,
                     item_id,
                     charges,
                     augments,
                     attuned,
-                    slot as u16,
+                    free.unwrap_or(cursor) as u16,
                     (0, 0, 0),
                 )
                 .await;

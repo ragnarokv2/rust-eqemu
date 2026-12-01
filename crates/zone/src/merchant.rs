@@ -526,15 +526,24 @@ impl Client {
     /// Client::AddMoneyToPP (zone/client.cpp:2864).
     pub fn add_money_to_pp(&mut self, mut copper: u64, update_client: bool) {
         let plat = copper / 1000;
-        self.pp.platinum = self.pp.platinum.saturating_add(plat as i32);
+        self.pp.platinum = self
+            .pp
+            .platinum
+            .saturating_add(i32::try_from(plat).unwrap_or(i32::MAX));
         copper -= plat * 1000;
 
         let gold = copper / 100;
-        self.pp.gold = self.pp.gold.saturating_add(gold as i32);
+        self.pp.gold = self
+            .pp
+            .gold
+            .saturating_add(i32::try_from(gold).unwrap_or(i32::MAX));
         copper -= gold * 100;
 
         let silver = copper / 10;
-        self.pp.silver = self.pp.silver.saturating_add(silver as i32);
+        self.pp.silver = self
+            .pp
+            .silver
+            .saturating_add(i32::try_from(silver).unwrap_or(i32::MAX));
         copper -= silver * 10;
 
         self.pp.copper = self.pp.copper.saturating_add(copper as i32);
@@ -1714,6 +1723,22 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn add_money_to_pp_saturates_instead_of_wrapping() {
+        let rules = Default::default();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &rules);
+        c.pp.platinum = 5;
+        // #givemoney 3000000000: 3e9 platinum does not fit an i32 and must not go negative
+        c.add_money_to_pp(3_000_000_000u64 * 1000, false);
+        assert_eq!({ c.pp.platinum }, i32::MAX);
+        c.pp.platinum = 5;
+        c.add_money_to_pp(1234, false);
+        assert_eq!(
+            ({ c.pp.platinum }, { c.pp.gold }, { c.pp.silver }, { c.pp.copper }),
+            (6, 2, 3, 4)
+        );
+    }
+
     use super::*;
     use crate::client::{ClientState, ConnState};
     use crate::npc::Npc;

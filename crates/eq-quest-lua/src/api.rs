@@ -751,7 +751,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         e.host.act(HostAction::AddItem {
             client: e.r.id,
             item_id,
-            charges: get("charges").unwrap_or(0) as i16,
+            charges: i16::try_from(get("charges").unwrap_or(0)).unwrap_or(i16::MAX),
             augments,
             attuned: t
                 .get::<Option<bool>>("attuned")

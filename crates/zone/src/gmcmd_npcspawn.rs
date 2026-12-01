@@ -114,18 +114,17 @@ impl Server {
             self.db.t("spawnentry"),
             self.db.t("npc_types"),
         );
-        let sg_name = format!(
-            "{short}_{}_{}",
-            eq_db_repos::escape(&name_raw),
-            crate::unix_now()
-        );
+        let sg_name = format!("{short}_{}_{}", name_raw, crate::unix_now());
         let respawn = if extra > 0 { extra as u32 } else { 1200 };
         let esc_short = eq_db_repos::escape(&short);
         match sub.as_str() {
             "add" => {
                 // a new group and spawn2 for the same NPC type
                 self.db
-                    .raw(&format!("INSERT INTO {sg_t} (`name`) VALUES ('{sg_name}')"))
+                    .raw(&format!(
+                        "INSERT INTO {sg_t} (`name`) VALUES ('{}')",
+                        eq_db_repos::escape(&sg_name)
+                    ))
                     .await;
                 let sg = self.spawngroup_by_name(&sg_name).await;
                 if sg == 0 {
@@ -209,7 +208,10 @@ impl Server {
                     ))
                     .await;
                 self.db
-                    .raw(&format!("INSERT INTO {sg_t} (`name`) VALUES ('{sg_name}')"))
+                    .raw(&format!(
+                        "INSERT INTO {sg_t} (`name`) VALUES ('{}')",
+                        eq_db_repos::escape(&sg_name)
+                    ))
                     .await;
                 let sg = self.spawngroup_by_name(&sg_name).await;
                 if sg == 0 {

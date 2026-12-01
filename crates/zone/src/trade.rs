@@ -267,8 +267,11 @@ mod tests {
     use crate::{Server, itest};
 
     fn script_dir(script: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("zz_trade_{}_{}", std::process::id(), script.len()));
+        // one directory per call: tests with the same script text run in parallel in this process,
+        // and a shared directory let one test's remove_dir_all race another's create (the CI flake)
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("zz_trade_{}_{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("testzone")).unwrap();
         std::fs::write(dir.join("testzone").join("Trade_Tester.lua"), script).unwrap();

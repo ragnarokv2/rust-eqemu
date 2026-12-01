@@ -688,7 +688,7 @@ mod tests {
         put_item(&mut s, 23, 5000, 5);
         s.handle_tribute_item(id, &le(&[23, 0, m, 0])).await;
         s.handle_tribute_item(id, &le(&[23, 6, m, 0])).await;
-        s.handle_tribute_item(id, &le(&[0x1_0017 & 0xFFFF_FFFF, 1, m, 0]))
+        s.handle_tribute_item(id, &le(&[0x1_0017, 1, m, 0]))
             .await;
         assert_eq!(
             s.entity.clients[&id].items.inv.get(23).map(|i| i.charges),

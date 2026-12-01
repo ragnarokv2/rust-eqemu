@@ -386,4 +386,9 @@ mod tests {
         c.pp.skills = skills;
         assert_eq!(s.instrument_mod(id, &drum), 10);
     }
+
+    #[test]
+    fn song_flow_fits_a_1mb_stack() {
+        crate::itest::small_stack(1 << 20, a_buff_song_lands_in_the_song_window);
+    }
 }

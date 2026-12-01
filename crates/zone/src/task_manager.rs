@@ -1910,4 +1910,12 @@ mod accept_tests {
         // a task the client does not have is ignored
         s.fail_task(id, TASK).await;
     }
+
+    #[test]
+    fn task_accept_flow_fits_a_1mb_stack() {
+        crate::itest::small_stack(
+            1 << 20,
+            an_offered_task_is_accepted_with_the_upstream_checks,
+        );
+    }
 }

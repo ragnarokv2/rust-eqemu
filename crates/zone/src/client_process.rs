@@ -815,6 +815,12 @@ mod stack_tests {
     /// fake-client flows must not overflow a small stack in a debug build.
     fn small(bytes: usize, f: fn()) {
         let t = std::thread::Builder::new()
+            .name(
+                std::thread::current()
+                    .name()
+                    .unwrap_or("stack-guard")
+                    .to_string(),
+            )
             .stack_size(bytes)
             .spawn(f)
             .unwrap();
@@ -838,13 +844,10 @@ mod stack_tests {
         );
     }
 
-    // 1.5 MB, not 1: with /shield, skill damage mods and the proc paths the combat flow needs a
-    // little over 1 MB in a debug build (it passes at 1.25 MB). The binary's loop has 32 MB and the
-    // test threads 2 MB. Trim the combat futures (box more) before raising this again.
     #[test]
-    fn combat_flow_fits_a_1_5mb_stack() {
+    fn combat_flow_fits_a_1mb_stack() {
         small(
-            1536 << 10,
+            1 << 20,
             crate::itest_combat2::kick_skill_up_and_a_flurrying_npc,
         );
     }

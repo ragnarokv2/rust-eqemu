@@ -192,8 +192,8 @@ impl Server {
                     self.handle_tgb(id, d);
                 }
             }
-            OP_SendTributes => self.send_tributes(id).await,
-            OP_RequestGuildTributes => self.send_guild_tributes(id).await,
+            OP_SendTributes => Box::pin(self.send_tributes(id)).await,
+            OP_RequestGuildTributes => Box::pin(self.send_guild_tributes(id)).await,
             OP_BlockedBuffs => self.handle_blocked_buffs(id, d),
             // Handle_Connect_OP_WearChange: "not sure what these are supposed to mean to us"
             OP_SpawnAppearance | OP_WearChange => {}
@@ -227,6 +227,23 @@ impl Server {
             // The pending bind transfer owns the position until the client zones.
             return true;
         }
+        if let Some(r) = Box::pin(self.connected_group_a(id, op, d)).await {
+            return r;
+        }
+        if let Some(r) = Box::pin(self.connected_group_b(id, op, d)).await {
+            return r;
+        }
+        if let Some(r) = Box::pin(self.connected_group_c(id, op, d)).await {
+            return r;
+        }
+        if let Some(r) = Box::pin(self.connected_group_d(id, op, d)).await {
+            return r;
+        }
+        false
+    }
+
+    /// One quarter of the connected opcodes: its own function keeps the frame of the dispatch small.
+    async fn connected_group_a(&mut self, id: u16, op: EmuOp, d: &[u8]) -> Option<bool> {
         match op {
             OP_AAAction => Box::pin(self.handle_aa_action(id, d)).await,
             OP_ResetAA => Box::pin(self.handle_reset_aa(id)).await,
@@ -309,6 +326,14 @@ impl Server {
             OP_DzRemovePlayer => Box::pin(self.handle_dz_remove_player(id, d)).await,
             OP_DzMakeLeader => Box::pin(self.handle_dz_make_leader(id, d)).await,
             OP_DzSwapPlayer => Box::pin(self.handle_dz_swap_player(id, d)).await,
+            _ => return None,
+        }
+        Some(true)
+    }
+
+    /// One quarter of the connected opcodes: its own function keeps the frame of the dispatch small.
+    async fn connected_group_b(&mut self, id: u16, op: EmuOp, d: &[u8]) -> Option<bool> {
+        match op {
             OP_DzQuit => Box::pin(self.handle_dz_quit(id)).await,
             OP_DzPlayerList => self.handle_dz_player_list(id),
             OP_DzListTimers => Box::pin(self.handle_dz_list_timers(id)).await,
@@ -365,7 +390,7 @@ impl Server {
                 // the client goes to character select on the reply and world reads the rows there:
                 // the C++ has saved by then (synchronously), so the reply waits for the queued
                 // saves, without holding the loop (the writer reports back through an event)
-                self.client_save(id, 0).await;
+                Box::pin(self.client_save(id, 0)).await;
                 if let Some(c) = self.cl(id) {
                     c.logout_saved = true;
                 }
@@ -392,7 +417,7 @@ impl Server {
                 }
             }
             OP_Save | OP_SaveOnZoneReq => {
-                self.client_save(id, 0).await;
+                Box::pin(self.client_save(id, 0)).await;
             }
             OP_ZoneChange => Box::pin(self.handle_zone_change(id, d)).await,
             OP_ChannelMessage => Box::pin(self.handle_channel_message(id, d)).await,
@@ -404,7 +429,15 @@ impl Server {
             OP_SetServerFilter => self.handle_set_server_filter(id, d),
             OP_TGB => self.handle_tgb(id, d),
             OP_Fishing => self.handle_fishing(id),
-            OP_Forage => self.handle_forage(id).await,
+            _ => return None,
+        }
+        Some(true)
+    }
+
+    /// One quarter of the connected opcodes: its own function keeps the frame of the dispatch small.
+    async fn connected_group_c(&mut self, id: u16, op: EmuOp, d: &[u8]) -> Option<bool> {
+        match op {
+            OP_Forage => Box::pin(self.handle_forage(id)).await,
             OP_WearChange => self.handle_wear_change(id, d),
             OP_PlayerStateAdd => self.handle_player_state(id, d, true),
             OP_PlayerStateRemove => self.handle_player_state(id, d, false),
@@ -416,21 +449,27 @@ impl Server {
             OP_QueryUCSServerStatus => self.handle_query_ucs_server_status(id),
             OP_ItemVerifyRequest => Box::pin(self.handle_item_verify_request(id, d)).await,
             OP_ConfirmDelete => self.handle_confirm_delete(id, d),
-            OP_OpenTributeMaster => self.handle_open_tribute_master(id, d).await,
-            OP_TributeItem => self.handle_tribute_item(id, d).await,
-            OP_TributeMoney => self.handle_tribute_money(id, d).await,
-            OP_SelectTribute => self.handle_select_tribute(id, d).await,
-            OP_TributeToggle => self.handle_tribute_toggle(id, d).await,
-            OP_TributeUpdate => self.handle_tribute_update(id, d).await,
+            OP_OpenTributeMaster => Box::pin(self.handle_open_tribute_master(id, d)).await,
+            OP_TributeItem => Box::pin(self.handle_tribute_item(id, d)).await,
+            OP_TributeMoney => Box::pin(self.handle_tribute_money(id, d)).await,
+            OP_SelectTribute => Box::pin(self.handle_select_tribute(id, d)).await,
+            OP_TributeToggle => Box::pin(self.handle_tribute_toggle(id, d)).await,
+            OP_TributeUpdate => Box::pin(self.handle_tribute_update(id, d)).await,
             OP_TributeNPC => {}
             OP_OpenGuildTributeMaster => self.handle_open_guild_tribute_master(id, d),
-            OP_GuildSelectTribute => self.handle_guild_tribute_select(id, d).await,
+            OP_GuildSelectTribute => Box::pin(self.handle_guild_tribute_select(id, d)).await,
             OP_GuildModifyBenefits => self.handle_guild_tribute_modify_benefits(id, d),
-            OP_GuildOptInOut => self.handle_guild_tribute_opt_in_out(id, d).await,
-            OP_GuildSaveActiveTributes => self.handle_guild_tribute_save_active(id, d).await,
+            OP_GuildOptInOut => Box::pin(self.handle_guild_tribute_opt_in_out(id, d)).await,
+            OP_GuildSaveActiveTributes => {
+                Box::pin(self.handle_guild_tribute_save_active(id, d)).await
+            }
             OP_GuildTributeToggleReq => self.handle_guild_tribute_toggle(id, d),
-            OP_GuildTributeDonateItem => self.handle_guild_tribute_donate_item(id, d).await,
-            OP_GuildTributeDonatePlat => self.handle_guild_tribute_donate_plat(id, d).await,
+            OP_GuildTributeDonateItem => {
+                Box::pin(self.handle_guild_tribute_donate_item(id, d)).await
+            }
+            OP_GuildTributeDonatePlat => {
+                Box::pin(self.handle_guild_tribute_donate_plat(id, d)).await
+            }
             OP_GMTraining => Box::pin(self.handle_gm_training(id, d)).await,
             OP_GMTrainSkill => Box::pin(self.handle_gm_train_skill(id, d)).await,
             OP_GMEndTraining => Box::pin(self.handle_gm_end_training(id, d)).await,
@@ -483,6 +522,14 @@ impl Server {
             OP_BazaarInspect => Box::pin(self.handle_bazaar_inspect(id, d)).await,
             OP_ShopPlayerBuy => Box::pin(self.handle_shop_player_buy(id, d)).await,
             OP_ShopPlayerSell => Box::pin(self.handle_shop_player_sell(id, d)).await,
+            _ => return None,
+        }
+        Some(true)
+    }
+
+    /// One quarter of the connected opcodes: its own function keeps the frame of the dispatch small.
+    async fn connected_group_d(&mut self, id: u16, op: EmuOp, d: &[u8]) -> Option<bool> {
+        match op {
             OP_RaidInvite => Box::pin(self.handle_raid_command(id, d)).await,
             OP_GroupInvite | OP_GroupInvite2 => Box::pin(self.handle_group_invite(id, op, d)).await,
             OP_GroupFollow | OP_GroupFollow2 => Box::pin(self.handle_group_follow(id, d)).await,
@@ -544,9 +591,9 @@ impl Server {
             OP_GuildPublicNote => Box::pin(self.handle_guild_public_note(id, d)).await,
             OP_GuildDelete => Box::pin(self.handle_guild_delete(id, d)).await,
             OP_GuildUpdate => Box::pin(self.handle_guild_update(id, d)).await,
-            _ => return false,
+            _ => return None,
         }
-        true
+        Some(true)
     }
 
     pub fn name_of(&self, id: u16) -> String {

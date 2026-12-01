@@ -104,6 +104,23 @@ pub fn test_zone_row() -> ZoneRow {
     }
 }
 
+/// Runs `f` on a thread with a `bytes` stack (the Windows main thread has 1 MB): the guards that
+/// keep the fake-client flows from needing more than the stack the binary's callers give them.
+pub fn small_stack(bytes: usize, f: fn()) {
+    std::thread::Builder::new()
+        .name(
+            std::thread::current()
+                .name()
+                .unwrap_or("stack-guard")
+                .to_string(),
+        )
+        .stack_size(bytes)
+        .spawn(f)
+        .unwrap()
+        .join()
+        .expect("the flow overflowed or failed on a small stack");
+}
+
 /// A server whose world link goes to `world_port`, with `zones` as its zone table.
 pub fn server(
     world_port: u16,

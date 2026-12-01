@@ -248,9 +248,8 @@ impl Server {
             let current = previous.saturating_sub(hit.damage_done.max(0));
             c.set_combat_hp(current);
             if current <= -11 && hit.damage_done > 0 {
-                let target = self
-                    .client_melee_death(target, source, hit, death_spell)
-                    .await;
+                let target =
+                    Box::pin(self.client_melee_death(target, source, hit, death_spell)).await;
                 if self.entity.npcs.contains_key(&source) {
                     // EVENT_SLAY: an NPC killed a player
                     self.quest_event_npc(
@@ -1123,5 +1122,13 @@ mod tests {
         ));
         let (points, xp, percent) = (c.pp.aapoints, c.pp.expAA, c.epp.perAA);
         assert_eq!((points, xp, percent), (1, 0, 0));
+    }
+
+    #[test]
+    fn npc_death_flow_fits_a_1mb_stack() {
+        crate::itest::small_stack(
+            1 << 20,
+            npc_death_clears_limit_and_position_without_freeing_corpse_id,
+        );
     }
 }

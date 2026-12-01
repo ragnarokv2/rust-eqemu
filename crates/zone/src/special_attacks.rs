@@ -851,8 +851,7 @@ impl Server {
             return;
         };
         let word = |i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
-        self.op_combat_ability(id, word(0), word(4), word(8) as usize)
-            .await;
+        Box::pin(self.op_combat_ability(id, word(0), word(4), word(8) as usize)).await;
     }
 
     pub(crate) async fn op_combat_ability(
@@ -3488,6 +3487,22 @@ mod tests {
         s.entity.clients.get_mut(&rogue).unwrap().combat.auto_attack = true;
         s.handle_hide_sneak(rogue, false, &[]).await;
         assert_eq!(s.entity.npcs[&n].combat.hate.hate_of(rogue), 1000);
+    }
+
+    #[test]
+    fn backstab_flow_fits_a_1mb_stack() {
+        crate::itest::small_stack(
+            1 << 20,
+            a_rogue_backstabs_from_behind_with_a_piercer_and_swings_normally_from_the_front,
+        );
+    }
+
+    #[test]
+    fn archery_flow_fits_a_1mb_stack() {
+        crate::itest::small_stack(
+            1 << 20,
+            archery_shoots_in_range_consumes_an_arrow_and_obeys_the_ranged_timer,
+        );
     }
 }
 

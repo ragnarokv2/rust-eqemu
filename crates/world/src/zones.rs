@@ -213,11 +213,7 @@ impl World {
                 .iter()
                 .find(|z| z.zone_id == zone_id && z.instance_id == 0)
         };
-        if let Some(z) = z {
-            self.conn_send(z.conn, op, d);
-            return true;
-        }
-        false
+        z.is_some_and(|z| self.conn_send(z.conn, op, d))
     }
     pub fn zones_send_booted(&self, op: u16, data: &[u8]) {
         for z in self.zs.iter().filter(|z| z.zone_id > 0) {

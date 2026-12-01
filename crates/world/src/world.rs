@@ -212,10 +212,11 @@ impl World {
         self.variables.get(&name.to_ascii_lowercase()).cloned()
     }
 
-    pub fn conn_send(&self, id: ConnId, op: u16, data: &[u8]) {
-        if let Some(c) = self.conns.get(&id) {
-            let _ = c.tx.send(message(op, data));
-        }
+    /// false when there is no such connection or its writer is gone (the message was not queued)
+    pub fn conn_send(&self, id: ConnId, op: u16, data: &[u8]) -> bool {
+        self.conns
+            .get(&id)
+            .is_some_and(|c| c.tx.send(message(op, data)).is_ok())
     }
 
     /// Handle()->Disconnect(): the reader task ends and reports TcpClosed.

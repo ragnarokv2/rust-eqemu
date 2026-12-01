@@ -678,7 +678,7 @@ impl Server {
         // the whole price must fit the currency before the item goes: a purse at its limit would take the
         // item and credit nothing
         let room = self.cl(id).map_or(0, |c| match class_ {
-            CLASS_ADVENTURE_MERCHANT => i64::from(i32::MAX) - i64::from(c.pp.ldon_points_available),
+            CLASS_ADVENTURE_MERCHANT => i64::from(i32::MAX) - i64::from(c.pp.ldon_points_available.max(0)),
             CLASS_NORRATHS_KEEPERS_MERCHANT => i64::from(u32::MAX) - i64::from(c.pp.currentRadCrystals),
             CLASS_DARK_REIGN_MERCHANT => i64::from(u32::MAX) - i64::from(c.pp.currentEbonCrystals),
             _ => 0,

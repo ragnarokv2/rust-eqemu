@@ -1679,4 +1679,17 @@ mod tests {
         assert!(drain(&mut rx).iter().any(|(o, _)| *o == ops::AdventureFinish));
         assert!(w.adventures.finished.is_empty());
     }
+
+    /// LD3 (second look): a registered zone whose writer is gone does not count as told.
+    #[tokio::test]
+    async fn a_zone_with_a_dead_writer_is_not_told() {
+        let mut w = world();
+        let rx = add_zone(&mut w, 1, 10, 41);
+        drop(rx);
+        add_player(&mut w, "Leader", 10, 30);
+        w.cles[0].instance = 41;
+        running(&mut w, 41, &["Leader"], 3, AdvStatus::WaitingForPrimaryEndTime);
+        w.adv_finished(0, WinStatus::Win).await;
+        assert_eq!(w.adventures.finished.len(), 1, "queued, the send failed");
+    }
 }

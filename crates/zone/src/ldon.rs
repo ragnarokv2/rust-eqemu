@@ -490,46 +490,44 @@ impl Server {
         match theme_id {
             theme::UNUSED => {
                 let split = points / 5;
-                let (mut guk, mut mir, mut mmc, mut ruj, mut tak) =
-                    (split + points % 5, split, split, split, split);
-                let mut leftover = 0;
+                let (guk, mir, mmc, ruj, tak) = (split + points % 5, split, split, split, split);
                 if points < 0 {
+                    // an even share from every theme as the C++ does, then what a theme could not give from
+                    // the first themes that still hold points (the C++ recurses with it and, with nothing
+                    // left to take, never ends); what no theme holds comes off the unthemed balance, which
+                    // the check above covers
                     let have = [
                         c.pp.ldon_points_guk,
                         c.pp.ldon_points_mir,
                         c.pp.ldon_points_mmc,
                         c.pp.ldon_points_ruj,
                         c.pp.ldon_points_tak,
-                    ];
-                    if have[0] < -guk {
-                        mir += guk + have[0];
-                        guk = -have[0];
+                    ]
+                    .map(|v| i64::from(v.max(0)));
+                    let mut need: i64 = -i64::from(points);
+                    let shares = [guk, mir, mmc, ruj, tak].map(|v| -i64::from(v));
+                    let mut taken = [0i64; 5];
+                    for i in 0..5 {
+                        taken[i] = shares[i].min(have[i]).max(0);
+                        need -= taken[i];
                     }
-                    if have[1] < -mir {
-                        mmc += mir + have[1];
-                        mir = -have[1];
+                    for i in 0..5 {
+                        let more = (have[i] - taken[i]).min(need).max(0);
+                        taken[i] += more;
+                        need -= more;
                     }
-                    if have[2] < -mmc {
-                        ruj += mmc + have[2];
-                        mmc = -have[2];
-                    }
-                    if have[3] < -ruj {
-                        tak += ruj + have[3];
-                        ruj = -have[3];
-                    }
-                    if have[4] < -tak {
-                        leftover = tak + have[4];
-                        tak = -have[4];
-                    }
+                    c.pp.ldon_points_guk = (i64::from(c.pp.ldon_points_guk.max(0)) - taken[0]) as i32;
+                    c.pp.ldon_points_mir = (i64::from(c.pp.ldon_points_mir.max(0)) - taken[1]) as i32;
+                    c.pp.ldon_points_mmc = (i64::from(c.pp.ldon_points_mmc.max(0)) - taken[2]) as i32;
+                    c.pp.ldon_points_ruj = (i64::from(c.pp.ldon_points_ruj.max(0)) - taken[3]) as i32;
+                    c.pp.ldon_points_tak = (i64::from(c.pp.ldon_points_tak.max(0)) - taken[4]) as i32;
+                } else {
+                    c.pp.ldon_points_guk = add_points(c.pp.ldon_points_guk, guk);
+                    c.pp.ldon_points_mir = add_points(c.pp.ldon_points_mir, mir);
+                    c.pp.ldon_points_mmc = add_points(c.pp.ldon_points_mmc, mmc);
+                    c.pp.ldon_points_ruj = add_points(c.pp.ldon_points_ruj, ruj);
+                    c.pp.ldon_points_tak = add_points(c.pp.ldon_points_tak, tak);
                 }
-                c.pp.ldon_points_guk = add_points(c.pp.ldon_points_guk, guk);
-                c.pp.ldon_points_mir = add_points(c.pp.ldon_points_mir, mir);
-                c.pp.ldon_points_mmc = add_points(c.pp.ldon_points_mmc, mmc);
-                c.pp.ldon_points_ruj = add_points(c.pp.ldon_points_ruj, ruj);
-                c.pp.ldon_points_tak = add_points(c.pp.ldon_points_tak, tak);
-                // the C++ recurses with what was left over, and with no themed points to take it never ends:
-                // what no theme can give comes off the unthemed balance (the check above covers it)
-                let _ = leftover;
             }
             theme::GUK | theme::MIR | theme::MMC | theme::RUJ | theme::TAK => {
                 let have = match theme_id {
@@ -1035,5 +1033,35 @@ mod tests {
         assert!(s.update_ldon_points(id, theme::UNUSED, -30));
         assert_eq!({ s.cl(id).unwrap().pp.ldon_points_available }, 0);
         assert_eq!({ s.cl(id).unwrap().pp.ldon_points_guk }, 0);
+    }
+
+    /// LD1 (second look): an unthemed loss takes what the first themes hold when the even share is more than
+    /// a theme has; nothing that could be taken stays behind, and what no theme holds comes off the balance.
+    #[test]
+    fn an_unthemed_loss_uses_the_themes_that_hold_points() {
+        let (mut s, id, _) = world();
+        s.cl(id).unwrap().pp.ldon_points_guk = 10;
+        s.cl(id).unwrap().pp.ldon_points_available = 10;
+        assert!(s.update_ldon_points(id, theme::UNUSED, -10));
+        assert_eq!({ s.cl(id).unwrap().pp.ldon_points_guk }, 0);
+        assert_eq!({ s.cl(id).unwrap().pp.ldon_points_available }, 0);
+        // spread over several, one short of its share
+        let p = &mut s.cl(id).unwrap().pp;
+        p.ldon_points_guk = 1;
+        p.ldon_points_mir = 20;
+        p.ldon_points_tak = 4;
+        p.ldon_points_available = 30;
+        assert!(s.update_ldon_points(id, theme::UNUSED, -25));
+        let p = s.cl(id).unwrap().pp.clone();
+        assert_eq!(
+            [p.ldon_points_guk, p.ldon_points_mir, p.ldon_points_mmc, p.ldon_points_ruj, p.ldon_points_tak, p.ldon_points_available],
+            [0, 0, 0, 0, 0, 5],
+            "25 of the 25 held in themes, the balance keeps the other 5"
+        );
+        // a legacy negative counter is a zero, not a number to negate
+        s.cl(id).unwrap().pp.ldon_points_mmc = -50;
+        s.cl(id).unwrap().pp.ldon_points_available = 5;
+        assert!(s.update_ldon_points(id, theme::UNUSED, -5));
+        assert!({ s.cl(id).unwrap().pp.ldon_points_mmc } <= 0);
     }
 }

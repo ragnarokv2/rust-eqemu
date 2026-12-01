@@ -122,7 +122,7 @@ impl Server {
     }
 
     /// Mob::GMMove for an NPC: the new place and its position update
-    fn gm_move_npc(&mut self, nid: u16, to: [f32; 4]) {
+    pub(crate) fn gm_move_npc(&mut self, nid: u16, to: [f32; 4]) {
         let Some(n) = self.entity.npcs.get_mut(&nid) else {
             return;
         };

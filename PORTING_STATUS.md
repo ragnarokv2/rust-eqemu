@@ -2186,3 +2186,25 @@ Upstream trusts the client's price and quantity and does the sale in separate, n
 - Tests: `itest_trader` (a vendor purchase with price 0, 1, 99 and 101 for an item at 100; a parcel purchase with price 0, 1,
   99, quantity 0, as the trader, a second buyer while the first is pending, a refusing trader's zone and the full
   two-phase sale).
+
+## Zone GM client opcodes (`gm_opcodes.rs`)
+
+Upstream: `client_packet.cpp` `Handle_OP_GMToggle`, `GMHideMe`, `GMLastName`, `GMEmoteZone`, `GMKick`, `GMKill`, `GMGoto`,
+`GMSummon` (`client_process.cpp` `OPGMSummon`), `GMFind`, `GMServers`, `GMBecomeNPC`, `GMDelCorpse`, `GMSearchCorpse`,
+`GMNameChange`, `GMZoneRequest`, `GMZoneRequest2`; `worldserver.cpp` `ServerOP_ZonePlayer`, `ServerOP_KillPlayer`,
+`ServerOP_GMGoto`.
+- Every opcode that changes anything first checks `GetGM()`: a player is told "Your account has been reported for hacking."
+  and nothing happens (the POSSIBLE_HACK player event is not written). A wrong packet size is ignored even from a GM.
+  `OP_GMSummon` needs status 80 for a mob or player (a corpse may be summoned by anyone, the corpse decides) and
+  `OP_GMServers` is world's to refuse, as upstream. Deviations: `OP_GMSearchCorpse` also needs a GM (upstream lists any
+  corpse for anyone who sends it), and the name change token form of `OP_GMNameChange` (`AltChangeName_Struct`) answers
+  "ineligible" (`ChangeFirstName` and the `name_change_allowed` bucket are not ported).
+- /toggle (tells), /hideme (`set_hide_me`: the `hideme` account column, the spawn removed or shown to players of a lower
+  status), /lastname (`change_last_name` to everyone), /emote (the zone, `^` splits lines), /kick and /kill of a player here
+  (the packet goes to them), of an NPC (killed), or by world (`ServerOP_KickPlayer`, `ServerOP_KillPlayer`), /goto a mob here
+  or by world (`ServerOP_GMGoto`), /find, /servers (`ServerOP_ZoneStatus`), /becomenpc (the flag and level are kept in
+  `Client::become_npc`; the upstream rules it turns on are not ported), /delcorpse, /searchcorpse (a popup, up to ten
+  corpses), /name (`character_data`, `name_filter`), /zone (`GMZoneRequest`: the safe point; `GMZoneRequest2`: zones to it).
+- World to zone: `ServerOP_ZonePlayer` (a summon or goto of a player here, instance assignment not ported), `ServerOP_KillPlayer`
+  (a rank under the victim's does not kill) and `ServerOP_GMGoto` (answered with a ZonePlayer).
+- Tests: unit tests in `gm_opcodes.rs`: a player is refused every opcode, wrong sizes, and what a GM can do.

@@ -130,6 +130,8 @@ pub struct Client {
     pub bazaar: crate::trader::TraderState,
     /// the parcel window and mailbox (parcels.rs)
     pub parcel: crate::parcels::ParcelState,
+    /// SetBecomeNPC / GetBecomeNPCLevel: a GM turned this client into an NPC (the level cap)
+    pub become_npc: Option<i32>,
     pub guild_show: bool,
     pub lfg: bool,
     pub lfp: bool,
@@ -309,6 +311,7 @@ impl Client {
             alt_currency_loaded: false,
             bazaar: Default::default(),
             parcel: Default::default(),
+            become_npc: None,
             guild_show: true,
             lfg: false,
             lfp: false,

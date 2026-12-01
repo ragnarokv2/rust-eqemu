@@ -40,6 +40,7 @@ pub mod eqtime;
 pub mod faction;
 pub mod fishing;
 pub mod gm_names;
+pub mod gm_opcodes;
 pub mod gm_training;
 pub mod gmcmd;
 mod gmcmd_cmds;

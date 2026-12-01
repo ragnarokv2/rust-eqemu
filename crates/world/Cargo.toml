@@ -20,6 +20,7 @@ eq-servertalk = { path = "../eq-servertalk" }
 eq-rof2 = { path = "../eq-rof2" }
 eq-stream = { path = "../eq-stream" }
 eq-log = { path = "../eq-log" }
+eq-metrics = { path = "../eq-metrics" }
 rand = "0.9"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "signal"] }
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }

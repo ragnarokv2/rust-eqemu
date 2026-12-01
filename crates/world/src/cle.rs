@@ -237,6 +237,11 @@ impl World {
         }
         let online_now = c.online;
         self.numplayers = self.numplayers.wrapping_add_signed(players);
+        if players == 1
+            && let Some(m) = &self.metrics
+        {
+            m.logins.inc();
+        }
         if status < Status::Zoning {
             self.cle_camp(id, None);
         }

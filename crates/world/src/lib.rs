@@ -25,6 +25,7 @@ pub mod hooks;
 pub mod launchers;
 pub mod lfp;
 pub mod login;
+pub mod metrics;
 pub mod ops;
 pub mod pod;
 pub mod rule_defaults;
@@ -130,6 +131,7 @@ pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
         );
     }
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let metrics_port = cfg.metrics_port;
     let tcp_port = cfg.world_tcp_port;
     let bind = cfg.bind_address.clone();
     let key = cfg.shared_key.clone();
@@ -140,6 +142,14 @@ pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
         .collect();
     let mut w = World::new(cfg, Rules::with_defaults(hooks.rules), db, tx.clone());
     w.hooks = hooks.world;
+    if metrics_port != 0 {
+        let m = metrics::WorldMetrics::new();
+        match eq_metrics::serve(metrics_port, m.registry.clone()).await {
+            Ok((addr, _)) => eq_log::info!("[main] Metrics on http://{addr}/metrics"),
+            Err(e) => eq_log::warn!("[main] Unable to bind metrics port [{metrics_port}]: {e}"),
+        }
+        w.metrics = Some(m);
+    }
     if let Err(e) = boot(&mut w).await {
         die(&e);
     }

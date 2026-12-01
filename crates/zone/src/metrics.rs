@@ -2,9 +2,9 @@
 //! unless `server.metrics.port` is set in the config: `Server::metrics` stays `None`, nothing
 //! listens and no timing is taken.
 
-use eq_metrics::{Gauge, Histogram, Registry};
+use eq_metrics::{Counter, Gauge, Histogram, Registry};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// `Server::process` phases that get a `zone_phase_seconds` series: the `loop_stats` phase name
 /// and the label. Names not listed here (the per-client ones inside `process_clients`) are not
@@ -30,6 +30,14 @@ const PHASES: [(&str, &str); 9] = [
 /// A gauge and the function that reads its value from the zone.
 type StateGauge = (Arc<Gauge>, fn(&crate::Server) -> i64);
 
+/// The series of one client opcode, created on its first use.
+struct OpSeries {
+    inbound: Arc<Counter>,
+    outbound: Arc<Counter>,
+    unhandled: Arc<Counter>,
+    handler: Arc<Histogram>,
+}
+
 pub struct ZoneMetrics {
     pub registry: Arc<Registry>,
     /// one `Server::process` tick: wall and CPU time of the zone thread
@@ -41,6 +49,7 @@ pub struct ZoneMetrics {
     pub db_write: Arc<Histogram>,
     gauges: [StateGauge; 9],
     phases: HashMap<&'static str, Arc<Histogram>>,
+    ops: Mutex<HashMap<&'static str, Arc<OpSeries>>>,
 }
 
 impl ZoneMetrics {
@@ -129,6 +138,7 @@ impl ZoneMetrics {
                 &[],
             ),
             phases,
+            ops: Mutex::default(),
             registry,
         })
     }
@@ -138,6 +148,52 @@ impl ZoneMetrics {
         for (g, f) in &self.gauges {
             g.set(f(s));
         }
+    }
+
+    fn op(&self, name: &'static str) -> Arc<OpSeries> {
+        let mut ops = self.ops.lock().unwrap();
+        ops.entry(name)
+            .or_insert_with(|| {
+                let (r, l) = (&self.registry, &[("op", name)]);
+                Arc::new(OpSeries {
+                    inbound: r.counter(
+                        "zone_opcodes_in_total",
+                        "Client packets received, by opcode.",
+                        l,
+                    ),
+                    outbound: r.counter(
+                        "zone_opcodes_out_total",
+                        "Packets queued to clients, by opcode.",
+                        l,
+                    ),
+                    unhandled: r.counter(
+                        "zone_opcodes_unhandled_total",
+                        "Client packets with no handler, by opcode.",
+                        l,
+                    ),
+                    handler: r.histogram(
+                        "zone_opcode_seconds",
+                        "Time of the client packet handler, by opcode.",
+                        l,
+                    ),
+                })
+            })
+            .clone()
+    }
+
+    /// A client packet was handled in `us` microseconds.
+    pub fn opcode_in(&self, op: &'static str, us: u64) {
+        let s = self.op(op);
+        s.inbound.inc();
+        s.handler.observe_us(us);
+    }
+
+    pub fn opcode_out(&self, op: &'static str) {
+        self.op(op).outbound.inc();
+    }
+
+    pub fn opcode_unhandled(&self, op: &'static str) {
+        self.op(op).unhandled.inc();
     }
 
     pub fn phase(&self, name: &str, us: u64) {
@@ -167,6 +223,44 @@ mod tests {
             "{t}"
         );
         assert!(!t.contains("client_process"), "{t}");
+    }
+
+    #[test]
+    fn opcodes_are_counted_by_name() {
+        let m = ZoneMetrics::new();
+        m.opcode_in("OP_Jump", 40);
+        m.opcode_in("OP_Jump", 60);
+        m.opcode_out("OP_Jump");
+        m.opcode_unhandled("OP_Weird");
+        let t = m.registry.render();
+        assert!(
+            t.contains(
+                "zone_opcodes_in_total{op=\"OP_Jump\"} 2
+"
+            ),
+            "{t}"
+        );
+        assert!(
+            t.contains(
+                "zone_opcodes_out_total{op=\"OP_Jump\"} 1
+"
+            ),
+            "{t}"
+        );
+        assert!(
+            t.contains(
+                "zone_opcode_seconds_count{op=\"OP_Jump\"} 2
+"
+            ),
+            "{t}"
+        );
+        assert!(
+            t.contains(
+                "zone_opcodes_unhandled_total{op=\"OP_Weird\"} 1
+"
+            ),
+            "{t}"
+        );
     }
 
     /// A tick through `Server::process` fills the phase histograms; with metrics off nothing is timed.

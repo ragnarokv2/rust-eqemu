@@ -1803,23 +1803,68 @@ impl Server {
 
     /// ZoneDatabase::LoadPetInfo for the current pet.
     pub(crate) async fn load_pet_info(&self, cid: u32) -> Option<SavedPet> {
-        load_pet_info_of(&self.db, cid).await
+        let mut conn = self.db.conn().await.ok()?;
+        let filter = format!("`char_id` = {cid} AND `pet` = 0");
+        let info = self
+            .db
+            .repo::<CharacterPetInfo>()
+            .get_where(&mut conn, &filter)
+            .await
+            .ok()?
+            .into_iter()
+            .next()?;
+        let mut p = SavedPet {
+            name: info.petname,
+            power: info.petpower as i16,
+            spell_id: info.spell_id as u16,
+            hp: i64::from(info.hp),
+            mana: i64::from(info.mana),
+            size: info.size,
+            taunting: info.taunting != 0,
+            ..Default::default()
+        };
+        for b in self
+            .db
+            .repo::<CharacterPetBuffs>()
+            .get_where(&mut conn, &filter)
+            .await
+            .ok()?
+        {
+            if (0..30).contains(&b.slot) {
+                p.buffs.push((
+                    b.slot as u16,
+                    b.spell_id as u16,
+                    b.caster_level as u8,
+                    b.ticsremaining,
+                    b.counters,
+                    b.instrument_mod,
+                ));
+            }
+        }
+        for i in self
+            .db
+            .repo::<CharacterPetInventory>()
+            .get_where(&mut conn, &filter)
+            .await
+            .ok()?
+        {
+            if (0..EQUIPMENT_COUNT as i32).contains(&i.slot) {
+                p.items.push((i.slot as u8, i.item_id as u32));
+            }
+        }
+        Some(p)
     }
 
     /// Handle_Connect_OP_ZoneEntry's "Load Pet": MakePoweredPet from the saved row, then
     /// SetPetState (buffs, items), SetHP, and the taunting flag.
-    pub(crate) async fn restore_pet(&mut self, owner: u16, pre: Option<Option<SavedPet>>) {
+    pub(crate) async fn restore_pet(&mut self, owner: u16) {
         if !self.rules.b("Character:PetZoneWithOwner") {
             return;
         }
         let Some(cid) = self.entity.clients.get(&owner).map(|c| c.character_id) else {
             return;
         };
-        let loaded = match pre {
-            Some(p) => p,
-            None => self.load_pet_info(cid).await,
-        };
-        let Some(p) = loaded else {
+        let Some(p) = self.load_pet_info(cid).await else {
             return;
         };
         if p.spell_id <= 1

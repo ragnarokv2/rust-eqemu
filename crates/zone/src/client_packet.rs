@@ -537,29 +537,14 @@ impl Server {
             c.lskey = auth.lskey.clone();
             c.tellsoff = auth.tellsoff;
         }
-        // the reads were started when world admitted the client (zone_prefetch.rs); without them
-        // (or when a save of this character came after) they run here, with the inventory load
-        let pre = self.take_prefetch(cid, ghost.is_some()).await;
-        let unflushed = self.saves_unflushed.remove(&cid);
-        let accid = auth.accid;
-        let (loaditems, p) = match pre {
-            Some(p) => (self.load_inventory(id).await, p),
-            None => {
-                // the saves of this character's last session must be in the tables before they are read
-                if unflushed {
-                    self.writer.flush_at(cid, "zone_entry").await;
-                }
-                let submitted = self.writer.submitted(cid);
-                let (db, rules, spells) =
-                    (self.db.clone(), self.rules.clone(), self.spells.clone());
-                tokio::join!(
-                    self.load_inventory(id),
-                    crate::zone_prefetch::read_all(&db, &rules, &spells, cid, accid, submitted)
-                )
-            }
-        };
+        let db = self.db.clone();
+        // the saves of this character's last session must be in the tables before they are read
+        if self.saves_unflushed.remove(&cid) {
+            self.writer.flush_at(cid, "zone_entry").await;
+        }
         // database.RemoveTempFactions / LoadCharacterFactionValues: factions are not ported
-        let (a, entry_rows) = (p.account, p.entry_rows);
+        // independent reads run together: one wait instead of a chain
+        let (a, entry_rows) = tokio::join!(db.load_account(auth.accid), db.zone_entry_row(cid));
         if let Some(c) = self.cl(id)
             && a.found
         {
@@ -623,26 +608,44 @@ impl Server {
         self.writer
             .submit(cid, move |db| async move { db.set_ingame(cid, 1).await })
             .await;
-        let (loaded, shared_plat, buffs, ptimers, factions) =
-            (p.loaded, p.shared_plat, p.buffs, p.ptimers, p.factions);
-        let (mk, mk_full) = p.mail_key;
-        let entitled = p.entitled;
-        let (mut pp, epp) = (p.pp, p.epp);
+        let share_bank_plat = self.rules.b("Character:SharedBankPlat");
         let rules = self.rules.clone();
-        if self.cl(id).is_none() {
-            return;
-        }
+        let spells = self.spells.clone();
+        let Some(c) = self.cl(id) else { return };
+        let mut pp = std::mem::replace(&mut c.pp, Box::new(pod::zeroed()));
+        let mut epp = std::mem::replace(&mut c.epp, Box::new(pod::zeroed()));
+        // ClearOldRecastTimestamps, SetGMInventory(true), GetInventory, and the reads that do not
+        // depend on each other, in one wait
+        let accid = auth.accid;
+        let (loaditems, loaded, shared_plat, buffs, ptimers, factions, (mk, mk_full), entitled) = tokio::join!(
+            self.load_inventory(id),
+            db.load_character_data(&rules, cid, &mut pp, &mut epp),
+            async {
+                if share_bank_plat {
+                    Some(db.shared_platinum(accid).await)
+                } else {
+                    None
+                }
+            },
+            crate::buffs::Buffs::load(&db, &spells, cid),
+            crate::ptimer::PTimers::load(&db, cid, unix_now() as u32),
+            crate::combat_data::character_factions(&db, cid),
+            db.mail_key(cid),
+            db.total_time_played(accid),
+        );
         if let Some(sp) = shared_plat {
             pp.platinum_shared = sp;
         }
         let hooks = self.hooks.clone();
         hooks.character_loaded(self, id, cid, &mut pp).await;
-        let (currency_loaded, binds_loaded) = p.tables;
+        let (currency_loaded, binds_loaded) =
+            db.load_character_tables(cid, &self.spells, &mut pp).await;
         let safe = self.safe_point();
         let (zone_id, instance_id, pvpzone) = self
             .zone
             .as_ref()
             .map_or((0, 0, false), |z| (z.zone_id, z.instance_id, z.pvpzone));
+        let rules = self.rules.clone();
         let spell_records = self.spells.records;
         let Some(c) = self.cl(id) else { return };
         c.ingame = true;
@@ -721,9 +724,7 @@ impl Server {
         };
         // LoadAlternateAdvancement
         let admin = self.cl(id).map_or(0, |c| c.admin);
-        let (aa_state, _) = self
-            .load_alternate_advancement(id, &mut pp, admin, Some(p.aa_rows))
-            .await;
+        let (aa_state, _) = self.load_alternate_advancement(id, &mut pp, admin).await;
         // bot settings, key ring and group are not ported.
         if spell_records > 0 {
             let mut gems = pp.mem_spells;
@@ -810,7 +811,7 @@ impl Server {
         c.queue(OP_PlayerProfile, ppb);
         self.recalculate_buffs(id);
         // Load Pet (NPC:PetZoneWithOwner); familiars and suspended minions are not ported
-        self.restore_pet(id, p.pet).await;
+        self.restore_pet(id).await;
         let Some(c) = self.cl(id) else { return };
         // OP_ZoneEntry: our spawn, hp 1, NPC 0, z lifted by 6 (EQ19 units)
         let mut sze = c.fill_spawn_struct(true);

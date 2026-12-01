@@ -158,7 +158,6 @@ pub mod xtargets;
 pub mod zone;
 pub mod zone_boot;
 pub mod zone_npcs;
-pub mod zone_prefetch;
 pub mod zone_store;
 pub mod zonedb;
 pub mod zoning;
@@ -294,8 +293,6 @@ pub struct Server {
     /// characters whose last session was saved without waiting for the writer (a drop that was
     /// not a logout): the next zone-in waits for those saves
     pub saves_unflushed: std::collections::HashSet<u32>,
-    /// zone-in reads started when world admitted the client
-    pub prefetch: zone_prefetch::PrefetchTable,
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
     /// main.cpp InterserverTimer (10 s) and UpdateWhoTimer (Zone:UpdateWhoTimer seconds): the
@@ -316,7 +313,6 @@ impl Server {
             cfg,
             writer: writer::DbWriter::new(db.clone()),
             saves_unflushed: Default::default(),
-            prefetch: Default::default(),
             db,
             rules: Rules::default(),
             vars: HashMap::new(),

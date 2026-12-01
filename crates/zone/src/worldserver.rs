@@ -222,7 +222,6 @@ impl Server {
                             z.remove_auth_lsid(szic.lsid);
                             z.add_auth(&szic);
                         }
-                        self.start_prefetch(szic.charid, szic.accid);
                     }
                 } else {
                     self.defer(Deferred::Bootup {

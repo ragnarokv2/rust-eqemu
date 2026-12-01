@@ -179,16 +179,6 @@ impl DbWriter {
         }
     }
 
-    /// Jobs submitted for `character_id` so far.
-    pub fn submitted(&self, character_id: u32) -> u64 {
-        self.pending
-            .counts
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&character_id)
-            .map_or(0, |c| c.0)
-    }
-
     /// Jobs not finished yet, over all characters (the soak report shows it).
     pub fn queued(&self) -> u64 {
         self.pending

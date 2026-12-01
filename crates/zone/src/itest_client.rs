@@ -151,17 +151,6 @@ async fn test_characters(pool: &mysql_async::Pool) -> Vec<(u32, String, u32)> {
 
 #[tokio::test]
 async fn zone_in_move_chat_who_and_camp() {
-    zone_in_flow(false).await;
-}
-
-/// The same flow with the write-behind queue running in the background: world's admission starts
-/// the zone-in reads (zone_prefetch.rs) and OP_ZoneEntry uses them.
-#[tokio::test]
-async fn zone_in_with_prefetched_reads() {
-    zone_in_flow(true).await;
-}
-
-async fn zone_in_flow(background_writer: bool) {
     let Some(pool) = db_pool().await else { return };
     let chars = test_characters(&pool).await;
     pool.disconnect().await.ok();
@@ -214,23 +203,16 @@ async fn zone_in_flow(background_writer: bool) {
     let cids = [chars[0].0, chars[1].0];
     let aids = [chars[0].2, chars[1].2];
     with_scratch(&all, move |db| async move {
-        run_zone_in(db, names, cids, aids, background_writer).await;
+        run_zone_in(db, names, cids, aids).await;
     })
     .await;
 }
 
-async fn run_zone_in(
-    db: Db,
-    names: [String; 2],
-    cids: [u32; 2],
-    aids: [u32; 2],
-    background_writer: bool,
-) {
+async fn run_zone_in(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
     use mysql_async::prelude::Queryable;
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let wport = l.local_addr().unwrap().port();
     let (mut s, rx) = server(wport, db.clone(), vec![]);
-    s.writer.set_sync(!background_writer);
     assert!(s.startup().await);
     // both characters in one spot of the scratch copy, so they are inside each other's spawn range
     {

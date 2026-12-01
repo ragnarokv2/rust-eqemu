@@ -244,6 +244,13 @@ impl Server {
                 self.summon_pet_effect(target, entry).await;
                 continue;
             }
+            // SE_SummonHorse: a client's mount
+            if effect == crate::horse::SE_SUMMON_HORSE {
+                if self.entity.clients.contains_key(&target) {
+                    self.summon_horse(target, entry.id).await;
+                }
+                continue;
+            }
             if !matches!(effect, se::CURRENT_HP_ONCE | 358 | STUN)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {

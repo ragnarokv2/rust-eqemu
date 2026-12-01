@@ -42,7 +42,7 @@ Saves go through a write-behind queue and the zone loop runs on its own thread.
 
 - **Zone:** spell effects beyond what the PORTING_STATUS spell sections list (AA and spell focus effects,
   procs, critical spells), AA activation (hotkeys and timers), bazaar, parcels, tribute, shared
-  tasks, adventures (LDoN), horses, player to player trades, most GM commands (the
+  tasks, adventures (LDoN), player to player trades, most GM commands (the
   command table is complete; a command that is not ported says so), zone sharding.
 - **Bots and mercenaries:** not ported at all.
 - **Quests:** Lua only. Perl quests are not supported and are not planned.

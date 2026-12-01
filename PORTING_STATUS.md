@@ -18,7 +18,7 @@ live tests compare against a C++ build of it.
 |---|---|---|
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
 | zone (the game) | 350k lines | Large part ported (`crates/zone`, see the zone sections below): boot, zone-in, movement, camp, zoning, chat; items and inventory; NPCs, spawning, respawn, movement and AI; melee and special attacks; client and NPC spells, buffs and bard songs; NPC loot and corpses; player death, corpses and resurrection; HP, mana, endurance and levels; NPC merchants; alternate advancement (purchase, not activation); groups, raids and XTargets; guilds; doors, objects and ground spawns; tradeskills; pets; tasks; instances, dynamic zones and expeditions; GM commands; the NPC give window; a Lua quest engine and API. Not ported: see the list after this table. |
-| Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), bazaar, parcels, tribute, shared tasks, adventures (LDoN), horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
+| Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), bazaar, parcels, tribute, shared tasks, adventures (LDoN), most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
 | Perl quest engine | 30k lines + 4,106 quest files | Not ported, and not planned: there is no good Rust embedding. Quests are Lua only; Perl quests need converting to Lua. |
 | Lua quest engine | 41k lines + 3,997 quest files | `crates/eq-quest-lua` (mlua with vendored LuaJIT) wired into `crates/zone` (`crates/zone/src/quest.rs`, `quest_api.rs`): script discovery and load order, most player and NPC events, encounters, timers, proximities, and the Mob/Client/NPC/EntityList/Group/Raid bindings and `eq.*` functions the scripts use most (see the two Lua sections below). Data buckets, task calls, bots, mercs and item/spell scripts are not bound. Live-tested with one hail. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
@@ -1434,6 +1434,13 @@ version's cut name and gaps kept; tribute itself is not ported). `OP_FloatListTh
 `upstream_opcodes.rs` lists the opcodes upstream has a handler for in each state: an opcode in neither list (OP_CharInventory, OP_Unknown, the connecting-only
 OP_WorldObjectsSent and OP_SendExpZonein once connected, ...) is dropped by upstream without a word and is now logged only in the `PacketClientServer` category. A wire opcode the
 patch file does not name (the 4-byte `OP_Unknown` sent at zone-in) is logged once with its number, to be identified.
+
+### zone mounts (`crates/zone/src/horse.rs`) - upstream 1d9cb5c, unit-tested, not live-tested
+SE_SummonHorse (spell effect 113) on a client: the `horses` row named by the spell's `teleport_zone` becomes a one hit point NPC type ("Unclaimed_Mount", abilities `19,1^20,1^24,1`,
+race, gender, texture, mount speed; built once per spell) that spawns at the rider as `<Name>`s_Mount00`; the client mounts it by itself. A rider already on a mount gets "You are already on a
+mount" (189); `Client::SetHorseId` removes the old horse; the horse buff fading, or the client leaving the zone, removes the NPC; `BuffFadeBySitModifier` fades the rider's `disallow_sit`
+buffs. `Character:NoSkillsOnHorse` stops foraging. Not ported: `Character:PreventMountsFromZoning` and the outdoor check when the mount buff is restored at zone-in,
+`Character:DismountWater`, the horse as the rider's pet (it has no owner here), and the no-bind-wound rule.
 
 ### zone fishing and foraging (`crates/zone/src/fishing.rs`) - upstream 1d9cb5c, unit-tested, not live-tested
 `Handle_OP_Fishing` (an 11 s reuse time; `CanFish`: a pole in the primary hand and bait in the possessions, with `Watermap:CheckForWaterWhenFishing` the rod and line water walk), the

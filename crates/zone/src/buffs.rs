@@ -328,6 +328,14 @@ impl Server {
         buffs.dirty = true;
         self.queue_buff_packet(id, slot, &buff, true);
         self.recalculate_buffs(id);
+        // BuffFadeBySlot -> SE_SummonHorse: the rider dismounts
+        if self
+            .spells
+            .get(buff.row.spell_id)
+            .is_some_and(|s| s.formula.effect_id.contains(&crate::horse::SE_SUMMON_HORSE))
+        {
+            self.set_horse_id(id, 0);
+        }
         // Mob::BuffFadeBySlot ends with MakeBuffsPacket(false) for the client itself
         self.send_buffs_to_own_client(id);
     }

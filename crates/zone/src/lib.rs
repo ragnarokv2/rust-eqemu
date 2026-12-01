@@ -46,6 +46,7 @@ pub mod groups;
 pub mod guilds;
 pub mod hate_list;
 pub mod hooks;
+pub mod horse;
 pub mod innates;
 pub mod instance_zone;
 pub mod instances;
@@ -249,6 +250,9 @@ pub struct Server {
     pub(crate) skill_saves: Vec<(u32, usize, u16)>,
     /// the tributes tables, read when the first client asks (live_opcodes.rs)
     pub(crate) tributes: Option<Vec<live_opcodes::TributeData>>,
+    /// the NPC types of the horse spells (horse.rs); None = no `horses` row
+    pub(crate) horse_types:
+        std::collections::HashMap<u16, Option<std::sync::Arc<npc_types::NpcType>>>,
     /// fork hooks (vanilla by default)
     pub hooks: std::sync::Arc<dyn hooks::ZoneHooks>,
     pub npc_hooks: std::sync::Arc<dyn npc_hooks::NpcHooks>,
@@ -319,6 +323,7 @@ impl Server {
             attack_ctx: special_attacks::AttackCtx::default(),
             skill_saves: Vec::new(),
             tributes: None,
+            horse_types: Default::default(),
             hooks: std::sync::Arc::new(hooks::Vanilla),
             npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),
             quests: None,

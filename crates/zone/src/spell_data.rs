@@ -65,6 +65,9 @@ pub struct SpellData {
     pub feedbackable: bool,
     /// `teleport_zone`: the pets-table type of a pet spell
     pub teleport_zone: String,
+    /// disallow_sit / no_block (a buff that fades when riding or sitting, one that cannot be blocked)
+    pub disallow_sit: bool,
+    pub no_block: bool,
 }
 
 impl SpellData {
@@ -179,6 +182,8 @@ impl SpellData {
             ],
             feedbackable: r.field160 != 0,
             teleport_zone: r.teleport_zone.clone(),
+            disallow_sit: r.disallow_sit != 0,
+            no_block: r.no_block != 0,
             formula: Spell {
                 valid: true,
                 detrimental: r.goodEffect == 0,

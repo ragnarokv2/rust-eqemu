@@ -26,13 +26,13 @@ use crate::worldserver::chat::WHITE;
 const SPELL_UNKNOWN: u16 = 0xFFFF;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Tgt {
+pub(crate) enum Tgt {
     Client(u16),
     Npc(u16),
 }
 
 impl Tgt {
-    fn id(self) -> u16 {
+    pub(crate) fn id(self) -> u16 {
         match self {
             Tgt::Client(i) | Tgt::Npc(i) => i,
         }
@@ -41,7 +41,7 @@ impl Tgt {
 
 impl Server {
     /// Client::GetTarget as a client or an NPC
-    fn gm_target(&self, id: u16) -> Option<Tgt> {
+    pub(crate) fn gm_target(&self, id: u16) -> Option<Tgt> {
         let t = self.entity.clients.get(&id)?.combat.target?;
         if self.entity.clients.contains_key(&t) {
             Some(Tgt::Client(t))
@@ -52,7 +52,7 @@ impl Server {
         }
     }
 
-    fn gm_name(&self, t: Tgt) -> String {
+    pub(crate) fn gm_name(&self, t: Tgt) -> String {
         let n = match t {
             Tgt::Client(i) => self.entity.clients.get(&i).map(|c| c.name.clone()),
             Tgt::Npc(i) => self
@@ -65,7 +65,7 @@ impl Server {
     }
 
     /// Mob::GetTargetDescription (lower case "yourself" / "you" for the caller)
-    fn target_desc(&self, from: u16, t: Tgt, you: bool) -> String {
+    pub(crate) fn target_desc(&self, from: u16, t: Tgt, you: bool) -> String {
         if t == Tgt::Client(from) {
             return if you { "You" } else { "yourself" }.into();
         }
@@ -78,14 +78,14 @@ impl Server {
         }
     }
 
-    fn gm_position(&self, t: Tgt) -> [f32; 4] {
+    pub(crate) fn gm_position(&self, t: Tgt) -> [f32; 4] {
         match t {
             Tgt::Client(i) => self.entity.clients.get(&i).map_or([0.0; 4], |c| c.position),
             Tgt::Npc(i) => self.entity.npcs.get(&i).map_or([0.0; 4], |n| n.position),
         }
     }
 
-    fn gm_max_hp(&self, t: Tgt) -> i64 {
+    pub(crate) fn gm_max_hp(&self, t: Tgt) -> i64 {
         match t {
             Tgt::Client(i) => self.entity.clients.get(&i).map_or(0, |c| c.max_hp),
             Tgt::Npc(i) => self.entity.npcs.get(&i).map_or(0, |n| n.max_hp),
@@ -93,7 +93,7 @@ impl Server {
     }
 
     /// Mob::SetHP and SendHPUpdate
-    fn gm_set_hp(&mut self, t: Tgt, hp: i64) {
+    pub(crate) fn gm_set_hp(&mut self, t: Tgt, hp: i64) {
         match t {
             Tgt::Client(i) => {
                 let Some(c) = self.entity.clients.get_mut(&i) else {
@@ -184,6 +184,9 @@ impl Server {
             "command_show" => self.cmd_parent(id, sep, "show").await,
             "command_find" => self.cmd_parent(id, sep, "find").await,
             _ => {
+                if self.run_command_more(id, func, sep).await {
+                    return;
+                }
                 let name = sep.a(0);
                 self.gm_msg(id, &format!("The command {name} is not ported yet."));
             }
@@ -258,6 +261,9 @@ impl Server {
                 "#show zone_status needs the world server's zone list, which is not ported.",
             ),
             _ => {
+                if self.run_sub_more(id, func, sep).await {
+                    return;
+                }
                 let name = sep.a(1);
                 self.gm_msg(id, &format!("The sub command {name} is not ported yet."));
             }
@@ -333,7 +339,7 @@ impl Server {
         }
     }
 
-    fn gm_msg_yellow(&mut self, id: u16, m: &str) {
+    pub(crate) fn gm_msg_yellow(&mut self, id: u16, m: &str) {
         if let Some(c) = self.cl(id) {
             c.message(crate::worldserver::chat::YELLOW, m);
         }

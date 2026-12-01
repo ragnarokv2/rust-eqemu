@@ -55,6 +55,11 @@ pub struct SpellData {
     pub song_cap: i32,
     /// `not_focusable` (the `not_extendable` column): focus effects do not apply to the spell
     pub not_focusable: bool,
+    /// `numhits`: the number of hits a buff takes
+    pub numhits: i32,
+    /// `limit_value` (the `effect_limit_value` columns, base2): what an effect's second value means depends on
+    /// the effect (a focus limit, a rune's per-hit cap)
+    pub limit_value: [i32; 12],
     /// `feedbackable`: the target's spell damage shield answers the spell
     pub feedbackable: bool,
     /// `teleport_zone`: the pets-table type of a pet spell
@@ -156,6 +161,21 @@ impl SpellData {
             cone_stop: r.ConeStopAngle,
             song_cap: r.songcap,
             not_focusable: r.not_extendable != 0,
+            numhits: r.numhits,
+            limit_value: [
+                r.effect_limit_value1,
+                r.effect_limit_value2,
+                r.effect_limit_value3,
+                r.effect_limit_value4,
+                r.effect_limit_value5,
+                r.effect_limit_value6,
+                r.effect_limit_value7,
+                r.effect_limit_value8,
+                r.effect_limit_value9,
+                r.effect_limit_value10,
+                r.effect_limit_value11,
+                r.effect_limit_value12,
+            ],
             feedbackable: r.field160 != 0,
             teleport_zone: r.teleport_zone.clone(),
             formula: Spell {

@@ -24,6 +24,14 @@ use crate::item_data::ItemDataExt;
 use crate::spell_data::SpellData;
 
 const RUNE: i32 = 55;
+const MITIGATE_SPELL: i32 = 161;
+const MITIGATE_MELEE: i32 = 162;
+const NEGATE_ATTACKS: i32 = 163;
+const MITIGATE_DOT: i32 = 450;
+const MELEE_THRESHOLD_GUARD: i32 = 451;
+const SPELL_THRESHOLD_GUARD: i32 = 452;
+/// `DMG_RUNE`: the damage shown for a hit a rune took whole
+const DMG_RUNE: i64 = -6;
 const DAMAGE_SHIELD: i32 = 59;
 const REVERSE_DS: i32 = 121;
 const SPELL_DAMAGE_SHIELD: i32 = 157;
@@ -45,6 +53,33 @@ const IMPROVED_DAMAGE2: i32 = 461;
 const FF_OVERRIDE_NOT_FOCUSABLE: i32 = 460;
 /// Chat::FocusEffect
 const FOCUS_EFFECT_COLOR: u32 = 333;
+
+/// What a hit is, for `reduce_damage`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DamageKind {
+    Melee,
+    /// a direct spell (and a damage shield)
+    Spell,
+    /// a DoT tick
+    Dot,
+}
+
+#[derive(Clone, Copy)]
+enum RuneKind {
+    Melee,
+    Magic,
+}
+
+/// A buff that a mitigation bonus names (`spellbonuses.Mitigate*Rune`, the threshold guards ...).
+#[derive(Clone, Copy, Debug)]
+struct Mitigation {
+    slot: usize,
+    percent: i64,
+    /// the effect's limit value: the most one hit gives up (threshold guards: the smallest hit it works on)
+    per_hit: i64,
+    /// the effect's max value: what the rune holds
+    pool: i64,
+}
 
 /// The kinds of focus a cast asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,7 +141,7 @@ pub fn spell_effs(s: &SpellData) -> Vec<FocusEff> {
         .map(|i| FocusEff {
             id: s.formula.effect_id[i],
             base: s.formula.base_value[i],
-            limit: s.formula.max_value[i],
+            limit: s.limit_value[i],
         })
         .collect()
 }
@@ -487,55 +522,283 @@ impl Server {
         Some(m)
     }
 
-    /// The SE_Rune / SE_AbsorbMagicAtt amounts of a new buff (`melee_rune`, `magic_rune`).
+    /// What a buff's effects start with (`Mob::SpellEffect` with a buff slot): the rune amounts of SE_Rune and
+    /// SE_AbsorbMagicAtt (their value), of the mitigation runes and the threshold guards (the effect's max
+    /// value), the DoT rune, and the number of hits an SE_NegateAttacks buff takes.
     pub(crate) fn init_buff_runes(&mut self, buff: &mut Buff, spell: &SpellData, target: &Mob) {
         let Some(z) = self.zone.as_mut() else { return };
         let mut rng = FormulaRandom(z.spawns.random.as_mut());
         for (i, &e) in spell.formula.effect_id.iter().enumerate() {
-            if e == RUNE || e == ABSORB_MAGIC {
-                let v =
-                    crate::buffs::value(self.rules.f(), target, &spell.formula, i, buff, &mut rng)
-                        .max(0) as u32;
-                if e == RUNE {
-                    buff.row.melee_rune = v;
-                } else {
-                    buff.row.magic_rune = v;
+            let max = spell.formula.max_value[i];
+            match e {
+                RUNE | ABSORB_MAGIC => {
+                    let v = crate::buffs::value(
+                        self.rules.f(),
+                        target,
+                        &spell.formula,
+                        i,
+                        buff,
+                        &mut rng,
+                    )
+                    .max(0) as u32;
+                    if e == RUNE {
+                        buff.row.melee_rune = v;
+                    } else {
+                        buff.row.magic_rune = v;
+                    }
                 }
+                MITIGATE_MELEE | MELEE_THRESHOLD_GUARD => buff.row.melee_rune = max.max(0) as u32,
+                MITIGATE_SPELL | SPELL_THRESHOLD_GUARD => buff.row.magic_rune = max.max(0) as u32,
+                MITIGATE_DOT => buff.row.dot_rune = max,
+                NEGATE_ATTACKS => buff.row.numhits = spell.numhits.max(0) as u32,
+                _ => {}
             }
         }
     }
 
-    /// Mob::RuneAbsorb: the damage left after the runes took their share. `magic` = a spell hit.
-    pub(crate) fn rune_absorb(&mut self, target: u16, damage: i64, magic: bool) -> i64 {
+    /// The buff of `id` that `spellbonuses.<effect>` names: of the buffs with `effect` the one with the
+    /// highest value (`percent`), the first of equals (`keep_first`: the lowest slot wins whatever the
+    /// value, as the rune and negate-attacks bonuses do).
+    fn mitigation_buff(&mut self, id: u16, effect: i32, keep_first: bool) -> Option<Mitigation> {
+        let mob = self.spell_mob(id)?;
+        let z = self.zone.as_mut()?;
+        let m = self.entity.mob_ref(id)?;
+        let mut rng = FormulaRandom(z.spawns.random.as_mut());
+        let mut best: Option<Mitigation> = None;
+        for (slot, b) in m.buffs.slots.iter().enumerate() {
+            let Some(b) = b else { continue };
+            let Some(sd) = self.spells.get(b.row.spell_id) else {
+                continue;
+            };
+            for (i, &e) in sd.formula.effect_id.iter().enumerate() {
+                if e != effect {
+                    continue;
+                }
+                let percent =
+                    crate::buffs::value(self.rules.f(), &mob, &sd.formula, i, b, &mut rng);
+                let found = Mitigation {
+                    slot,
+                    percent,
+                    per_hit: i64::from(sd.limit_value[i]),
+                    pool: i64::from(sd.formula.max_value[i]),
+                };
+                let better = match &best {
+                    None => true,
+                    Some(_) if keep_first => false,
+                    Some(old) => old.percent < percent,
+                };
+                if better && (percent != 0 || keep_first) {
+                    best = Some(found);
+                }
+            }
+        }
+        best
+    }
+
+    fn rune_field(&mut self, id: u16, slot: usize, kind: RuneKind) -> Option<&mut u32> {
+        let b = self.buffs_mut(id)?.slots.get_mut(slot)?.as_mut()?;
+        Some(match kind {
+            RuneKind::Melee => &mut b.row.melee_rune,
+            RuneKind::Magic => &mut b.row.magic_rune,
+        })
+    }
+
+    /// The SE_MitigateMeleeDamage / MitigateSpellDamage / MitigateDotDamage rune of `ReduceDamage`:
+    /// `percent` of the damage, at most `per_hit`, out of the rune's `pool` (no pool: a plain percent).
+    fn apply_mitigation_rune(
+        &mut self,
+        id: u16,
+        m: &Mitigation,
+        damage: i64,
+        kind: RuneKind,
+        dot: bool,
+    ) -> i64 {
+        let mut reduce = damage * m.percent / 100;
+        if m.per_hit != 0 && reduce > m.per_hit {
+            reduce = m.per_hit;
+        }
+        let rune = if dot {
+            self.buffs_mut(id)
+                .and_then(|b| b.slots.get(m.slot))
+                .and_then(|b| b.as_ref())
+                .map_or(0, |b| i64::from(b.row.dot_rune))
+        } else {
+            self.rune_field(id, m.slot, kind)
+                .map_or(0, |r| i64::from(*r))
+        };
+        if m.pool != 0 && reduce >= rune {
+            self.fade_spell_buff(id, m.slot);
+            damage - rune
+        } else {
+            if m.pool != 0 {
+                let left = (rune - reduce) as i32;
+                if dot {
+                    if let Some(Some(b)) = self
+                        .buffs_mut(id)
+                        .map(|b| b.slots.get_mut(m.slot))
+                        .and_then(|s| s)
+                    {
+                        b.row.dot_rune = left;
+                    }
+                } else if let Some(r) = self.rune_field(id, m.slot, kind) {
+                    *r = left as u32;
+                }
+            }
+            damage - reduce
+        }
+    }
+
+    /// `Mob::RuneAbsorb`: the lowest buff slot with a rune of `kind` (SE_Rune / SE_AbsorbMagicAtt) takes
+    /// what it holds of the damage; a rune that is used up fades. Returns what is left.
+    fn rune_absorb(&mut self, id: u16, damage: i64, kind: RuneKind) -> i64 {
+        let effect = match kind {
+            RuneKind::Melee => RUNE,
+            RuneKind::Magic => ABSORB_MAGIC,
+        };
+        let Some(m) = self.mitigation_buff(id, effect, true) else {
+            return damage;
+        };
+        let Some(rune) = self.rune_field(id, m.slot, kind).map(|r| i64::from(*r)) else {
+            return damage;
+        };
+        if rune == 0 {
+            return damage;
+        }
+        if rune > damage {
+            if let Some(r) = self.rune_field(id, m.slot, kind) {
+                *r = (rune - damage) as u32;
+            }
+            return 0;
+        }
+        self.fade_spell_buff(id, m.slot);
+        damage - rune
+    }
+
+    /// SE_NegateAttacks: the buff absorbs a hit (or `max` of it) and counts it; when its hits are used
+    /// up it fades. None = no such buff; Some(damage left).
+    fn negate_attack(&mut self, id: u16, damage: i64) -> Option<i64> {
+        let m = self.mitigation_buff(id, NEGATE_ATTACKS, true)?;
+        let faded = {
+            let b = self.buffs_mut(id)?.slots.get_mut(m.slot)?.as_mut()?;
+            b.row.numhits = b.row.numhits.saturating_sub(1);
+            b.row.numhits == 0
+        };
+        if faded {
+            self.fade_spell_buff(id, m.slot);
+        }
+        if m.pool != 0 && damage > m.pool {
+            Some(damage - m.pool)
+        } else {
+            Some(0)
+        }
+    }
+
+    /// `Mob::ReduceDamage` (melee) and `Mob::AffectMagicalDamage` (spells and damage shields, DoT ticks):
+    /// negated attacks, shielding, threshold guards, mitigation runes and the plain runes, in the C++ order.
+    /// A melee hit that is taken completely returns DMG_RUNE (-6), a spell 0.
+    pub(crate) fn reduce_damage(&mut self, target: u16, damage: i64, kind: DamageKind) -> i64 {
         if damage <= 0 {
             return damage;
         }
-        let Some(buffs) = self.buffs_mut(target) else {
-            return damage;
+        let absorbed = if kind == DamageKind::Melee {
+            DMG_RUNE
+        } else {
+            0
         };
-        let mut left = damage;
-        let mut faded = vec![];
-        for (slot, b) in buffs.slots.iter_mut().enumerate() {
-            let Some(b) = b else { continue };
-            let rune = if magic {
-                &mut b.row.magic_rune
-            } else {
-                &mut b.row.melee_rune
-            };
-            if *rune == 0 || left <= 0 {
-                continue;
-            }
-            let take = left.min(i64::from(*rune));
-            *rune -= take as u32;
-            left -= take;
-            if *rune == 0 && b.row.melee_rune == 0 && b.row.magic_rune == 0 {
-                faded.push(slot);
+        let mut damage = damage;
+        if kind != DamageKind::Dot {
+            match self.negate_attack(target, damage) {
+                Some(0) => return absorbed,
+                Some(left) => damage = left,
+                None => {}
             }
         }
-        for slot in faded {
-            self.fade_spell_buff(target, slot);
+        let item = self
+            .entity
+            .clients
+            .get(&target)
+            .map(|c| crate::bonuses::ItemBonuses::calc(c, &self.rules));
+        match kind {
+            DamageKind::Melee => {
+                let mut disable_rune = false;
+                if let Some(g) = self.mitigation_buff(target, MELEE_THRESHOLD_GUARD, false)
+                    && damage > g.per_hit
+                {
+                    disable_rune = true;
+                    let reduce = damage * g.percent / 100;
+                    let rune = self
+                        .rune_field(target, g.slot, RuneKind::Melee)
+                        .map_or(0, |r| i64::from(*r));
+                    if reduce >= rune {
+                        damage -= rune;
+                        self.fade_spell_buff(target, g.slot);
+                    } else {
+                        if let Some(r) = self.rune_field(target, g.slot, RuneKind::Melee) {
+                            *r = (rune - reduce) as u32;
+                        }
+                        damage -= reduce;
+                    }
+                }
+                if !disable_rune
+                    && let Some(m) = self.mitigation_buff(target, MITIGATE_MELEE, false)
+                {
+                    damage = self.apply_mitigation_rune(target, &m, damage, RuneKind::Melee, false);
+                }
+                if damage < 1 {
+                    return absorbed;
+                }
+                damage = self.rune_absorb(target, damage, RuneKind::Melee);
+            }
+            DamageKind::Dot => {
+                let shielding = item.as_ref().map_or(0, |b| i64::from(b.dot_shielding))
+                    + self.aa_effect_sum(target, MITIGATE_DOT);
+                damage -= damage * shielding / 100;
+                if let Some(m) = self.mitigation_buff(target, MITIGATE_DOT, false) {
+                    damage = self.apply_mitigation_rune(target, &m, damage, RuneKind::Magic, true);
+                }
+            }
+            DamageKind::Spell => {
+                // spell shielding first, so that the runes do not take the raw damage
+                let shielding = item.as_ref().map_or(0, |b| i64::from(b.spell_shield))
+                    + self.aa_effect_sum(target, MITIGATE_SPELL);
+                damage -= damage * shielding / 100;
+                let mut disable_rune = false;
+                // (the C++ tests the melee guard's minimum here and writes the melee rune: kept)
+                let melee_guard = self.mitigation_buff(target, MELEE_THRESHOLD_GUARD, false);
+                if let Some(g) = self.mitigation_buff(target, SPELL_THRESHOLD_GUARD, false)
+                    && damage > melee_guard.map_or(0, |m| m.per_hit)
+                {
+                    disable_rune = true;
+                    let reduce = damage * g.percent / 100;
+                    let rune = self
+                        .rune_field(target, g.slot, RuneKind::Magic)
+                        .map_or(0, |r| i64::from(*r));
+                    if reduce >= rune {
+                        damage -= rune;
+                        self.fade_spell_buff(target, g.slot);
+                    } else {
+                        if let Some(r) = self.rune_field(target, g.slot, RuneKind::Melee) {
+                            *r = (rune - reduce).max(0) as u32;
+                        }
+                        damage -= reduce;
+                    }
+                }
+                if !disable_rune
+                    && let Some(m) = self.mitigation_buff(target, MITIGATE_SPELL, false)
+                {
+                    damage = self.apply_mitigation_rune(target, &m, damage, RuneKind::Magic, false);
+                }
+                if damage < 1 {
+                    return 0;
+                }
+                // regular runes absorb spell damage (not DoTs) too
+                damage = self.rune_absorb(target, damage, RuneKind::Melee);
+                if damage >= 1 {
+                    damage = self.rune_absorb(target, damage, RuneKind::Magic);
+                }
+            }
         }
-        left
+        if damage < 1 { absorbed } else { damage }
     }
 
     /// Mob::DamageShield: what the defender's buffs and items hurt an attacker with, and the spell it is
@@ -650,7 +913,7 @@ impl Server {
                     + self.buff_effect_sum(attacker, DS_MITIGATION_PERCENT).0;
                 ds -= ds * percent / 100;
             }
-            self.apply_spell_damage(defender, attacker, -ds, spell_id, true)
+            self.apply_shield_damage(defender, attacker, -ds, spell_id)
                 .await;
             // the damage shield packet to everybody near the shield
             if let Some(from) = self.combat_body(defender) {
@@ -693,14 +956,8 @@ impl Server {
         // the reverse damage shield is on the attacker: the defender hits them back
         if rev_ds < 0 {
             rev_ds = -rev_ds;
-            self.apply_spell_damage(
-                defender,
-                attacker,
-                rev_ds,
-                rev_spell.unwrap_or(0xFFFF),
-                true,
-            )
-            .await;
+            self.apply_shield_damage(defender, attacker, rev_ds, rev_spell.unwrap_or(0xFFFF))
+                .await;
         }
     }
 }
@@ -832,6 +1089,9 @@ mod tests {
     #[tokio::test]
     async fn runes_soak_melee_then_fade() {
         let (mut s, client, npc) = world();
+        s.spells.insert_for_test(ds_spell(900, RUNE, 30, 0));
+        s.spells
+            .insert_for_test(ds_spell(901, ABSORB_MAGIC, 100, 0));
         put_buff(&mut s, client, 900, |r| r.melee_rune = 30);
         s.apply_melee_damage(npc, client, &hit(20)).await;
         assert_eq!(
@@ -861,7 +1121,7 @@ mod tests {
         put_buff(&mut s, client, 901, |r| r.magic_rune = 100);
         s.apply_melee_damage(npc, client, &hit(5)).await;
         assert_eq!(s.entity.clients[&client].combat_hp(), 480);
-        s.apply_spell_damage(npc, client, 40, 777, true).await;
+        s.apply_spell_damage(npc, client, 40, 777, false).await;
         assert_eq!(s.entity.clients[&client].combat_hp(), 480);
         assert_eq!(
             s.entity.clients[&client].buffs.slots[0]
@@ -1091,7 +1351,7 @@ mod tests {
         let mut f = sp(id);
         f.formula.effect_id[0] = effect;
         f.formula.base_value[0] = base;
-        f.formula.max_value[0] = limit;
+        f.limit_value[0] = limit;
         f
     }
 
@@ -1173,7 +1433,7 @@ mod tests {
         let mut f = focus_of(600, IMPROVED_DAMAGE, 20, 0);
         f.formula.effect_id[1] = 134; // max level 8, 5 percent less per level over
         f.formula.base_value[1] = 8;
-        f.formula.max_value[1] = 5;
+        f.limit_value[1] = 5;
         s.spells.insert_for_test(f);
         worn(&mut s, client, 2, 9001, 600, 0);
         let mut at = |level: u8| {
@@ -1214,5 +1474,178 @@ mod tests {
             rolls.iter().min() != rolls.iter().max(),
             "it varies: {rolls:?}"
         );
+    }
+
+    /// buff slot `slot` of `id` is spell `spell` (rows set by `f`)
+    fn buff_at(
+        s: &mut Server,
+        id: u16,
+        slot: usize,
+        spell: u16,
+        f: impl FnOnce(&mut CharacterBuffs),
+    ) {
+        let mut row = CharacterBuffs {
+            spell_id: spell,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        f(&mut row);
+        let b = s.buffs_mut(id).unwrap();
+        if b.slots.len() < 6 {
+            b.slots.resize_with(6, || None);
+        }
+        b.slots[slot] = Some(Buff { row, caster: 0 });
+    }
+
+    fn rune_spell(id: u16, effect: i32, base: i32, limit: i32, max: i32) -> SpellData {
+        let mut r = ds_spell(id, effect, base, 0);
+        r.limit_value[0] = limit;
+        r.formula.max_value[0] = max;
+        r
+    }
+
+    fn melee_rune_of(s: &Server, id: u16, slot: usize) -> Option<u32> {
+        s.entity.clients[&id].buffs.slots[slot]
+            .as_ref()
+            .map(|b| b.row.melee_rune)
+    }
+
+    /// Only the lowest rune takes a hit (spellbonuses.MeleeRune names one slot); a rune that is taken whole
+    /// shows as DMG_RUNE (-6); spells meet the plain runes then the magic runes, a DoT neither.
+    #[tokio::test]
+    async fn one_rune_per_hit_and_spells_meet_both_kinds() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(ds_spell(910, RUNE, 10, 0));
+        buff_at(&mut s, client, 0, 910, |r| r.melee_rune = 10);
+        buff_at(&mut s, client, 1, 910, |r| r.melee_rune = 30);
+        s.apply_melee_damage(npc, client, &hit(25)).await;
+        assert_eq!(
+            s.entity.clients[&client].combat_hp(),
+            485,
+            "10 absorbed, 15 through"
+        );
+        assert_eq!(melee_rune_of(&s, client, 0), None, "the first rune is gone");
+        assert_eq!(
+            melee_rune_of(&s, client, 1),
+            Some(30),
+            "the second one was not touched"
+        );
+        // taken whole: the packet shows DMG_RUNE
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        let taken = s.reduce_damage(client, 20, DamageKind::Melee);
+        let from = s.combat_body(npc).unwrap();
+        s.send_melee_damage(
+            npc,
+            client,
+            &DamageHitInfo {
+                damage_done: taken,
+                ..Default::default()
+            },
+            from,
+        );
+        assert!(
+            damage_packets(&s, client)
+                .iter()
+                .any(|p| p.damage as i32 == -6)
+        );
+        assert_eq!(melee_rune_of(&s, client, 1), Some(10));
+        // a spell: the plain rune (10) first, then the magic rune
+        s.spells.insert_for_test(ds_spell(911, ABSORB_MAGIC, 50, 0));
+        buff_at(&mut s, client, 2, 911, |r| r.magic_rune = 50);
+        assert_eq!(s.reduce_damage(client, 30, DamageKind::Spell), 0);
+        assert_eq!(
+            melee_rune_of(&s, client, 1),
+            None,
+            "the plain rune (10) was used up"
+        );
+        let magic = s.entity.clients[&client].buffs.slots[2]
+            .as_ref()
+            .unwrap()
+            .row
+            .magic_rune;
+        assert_eq!(magic, 30, "the magic rune took the other 20");
+        // a DoT tick meets neither
+        assert_eq!(s.reduce_damage(client, 15, DamageKind::Dot), 15);
+    }
+
+    /// SE_MitigateMeleeDamage: a percent, capped per hit, out of a pool; SE_MitigateSpellDamage and
+    /// SE_MitigateDotDamage the same for spells and DoTs.
+    #[tokio::test]
+    async fn mitigation_runes_cap_per_hit_and_draw_on_their_pool() {
+        let (mut s, client, _npc) = world();
+        // 50 percent, at most 4 a hit, a pool of 20
+        s.spells
+            .insert_for_test(rune_spell(920, MITIGATE_MELEE, 50, 4, 20));
+        buff_at(&mut s, client, 0, 920, |r| r.melee_rune = 20);
+        assert_eq!(s.reduce_damage(client, 10, DamageKind::Melee), 6);
+        assert_eq!(melee_rune_of(&s, client, 0), Some(16));
+        // a small hit: 50 percent of 6 = 3 (under the cap)
+        assert_eq!(s.reduce_damage(client, 6, DamageKind::Melee), 3);
+        assert_eq!(melee_rune_of(&s, client, 0), Some(13));
+        // the pool runs dry: what is left of the rune is taken and the buff fades
+        buff_at(&mut s, client, 0, 920, |r| r.melee_rune = 3);
+        assert_eq!(s.reduce_damage(client, 10, DamageKind::Melee), 7);
+        assert_eq!(melee_rune_of(&s, client, 0), None);
+        // spells
+        s.spells
+            .insert_for_test(rune_spell(921, MITIGATE_SPELL, 25, 0, 100));
+        buff_at(&mut s, client, 1, 921, |r| r.magic_rune = 100);
+        assert_eq!(s.reduce_damage(client, 40, DamageKind::Spell), 30);
+        assert_eq!(
+            s.entity.clients[&client].buffs.slots[1]
+                .as_ref()
+                .unwrap()
+                .row
+                .magic_rune,
+            90
+        );
+        // DoTs
+        s.spells
+            .insert_for_test(rune_spell(922, MITIGATE_DOT, 50, 0, 100));
+        buff_at(&mut s, client, 2, 922, |r| r.dot_rune = 100);
+        assert_eq!(s.reduce_damage(client, 20, DamageKind::Dot), 10);
+        assert_eq!(
+            s.entity.clients[&client].buffs.slots[2]
+                .as_ref()
+                .unwrap()
+                .row
+                .dot_rune,
+            90
+        );
+    }
+
+    /// SE_NegateAttacks takes the hits it has, then fades.
+    #[tokio::test]
+    async fn negate_attacks_absorbs_its_hits_and_fades() {
+        let (mut s, client, npc) = world();
+        let mut spell = rune_spell(930, NEGATE_ATTACKS, 0, 0, 0);
+        spell.numhits = 2;
+        s.spells.insert_for_test(spell.clone());
+        let mut mob = s.spell_mob(client).unwrap();
+        let mut buff = Buff {
+            row: CharacterBuffs {
+                spell_id: 930,
+                caster_level: 30,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        };
+        s.init_buff_runes(&mut buff, &spell, &mut mob);
+        assert_eq!(buff.row.numhits, 2);
+        let b = s.buffs_mut(client).unwrap();
+        b.slots.resize_with(4, || None);
+        b.slots[0] = Some(buff);
+        s.apply_melee_damage(npc, client, &hit(10)).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 500);
+        s.apply_melee_damage(npc, client, &hit(10)).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 500);
+        assert!(
+            s.entity.clients[&client].buffs.slots[0].is_none(),
+            "out of hits"
+        );
+        s.apply_melee_damage(npc, client, &hit(10)).await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 490);
     }
 }

@@ -80,7 +80,7 @@ impl Server {
         target: u16,
         hit: &DamageHitInfo,
     ) {
-        Box::pin(self.apply_damage(source, target, hit, None)).await;
+        Box::pin(self.apply_damage(source, target, hit, None, false)).await;
     }
 
     pub(crate) async fn apply_spell_damage(
@@ -99,6 +99,28 @@ impl Server {
                 ..Default::default()
             },
             Some((spell, tick)),
+            tick,
+        )
+        .await;
+    }
+
+    /// Damage from a damage shield: a direct spell hit that sends no packet (the shield sends its own).
+    pub(crate) async fn apply_shield_damage(
+        &mut self,
+        source: u16,
+        target: u16,
+        amount: i64,
+        spell: u16,
+    ) {
+        self.apply_damage(
+            source,
+            target,
+            &DamageHitInfo {
+                damage_done: amount,
+                ..Default::default()
+            },
+            Some((spell, true)),
+            false,
         )
         .await;
     }
@@ -109,6 +131,7 @@ impl Server {
         target: u16,
         hit: &DamageHitInfo,
         spell: Option<(u16, bool)>,
+        dot: bool,
     ) {
         let Some(to) = self.combat_body(target) else {
             return;
@@ -125,8 +148,27 @@ impl Server {
         {
             Box::pin(self.damage_shield(target, source, false)).await;
         }
-        // runes take their share first (Mob::RuneAbsorb)
-        let absorbed = self.rune_absorb(target, hit.damage_done, spell.is_some());
+        // shielding and runes take their share first (ReduceDamage, AffectMagicalDamage)
+        let kind = match spell {
+            None => crate::spell_mods::DamageKind::Melee,
+            Some(_) if dot => crate::spell_mods::DamageKind::Dot,
+            Some(_) => crate::spell_mods::DamageKind::Spell,
+        };
+        let absorbed = self.reduce_damage(target, hit.damage_done, kind);
+        if spell.is_some()
+            && absorbed != hit.damage_done
+            && hit.damage_done > 0
+            && let Some(c) = self.entity.clients.get_mut(&source)
+        {
+            c.message(
+                crate::inventory::chat_color::YELLOW,
+                &format!(
+                    "The Spellshield absorbed {} of {} points of damage",
+                    hit.damage_done - absorbed.max(0),
+                    hit.damage_done
+                ),
+            );
+        }
         let mut reduced;
         let hit = if absorbed != hit.damage_done {
             reduced = hit.clone();

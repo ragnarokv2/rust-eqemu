@@ -835,7 +835,9 @@ pub async fn run(args: Vec<String>, cfg_path: &std::path::Path, hooks: Hooks) ->
     let metrics_on = cfg.metrics_port != 0;
     let mut s = Server::new(cfg, db, tx);
     if metrics_on {
-        s.metrics = Some(metrics::ZoneMetrics::new());
+        let m = metrics::ZoneMetrics::new();
+        s.writer.set_latency(m.db_write.clone());
+        s.metrics = Some(m);
     }
     s.rules = Rules::with_defaults(hooks.rules);
     s.rules.formulas = rules::FormulaHandle(hooks.formulas);
@@ -943,6 +945,7 @@ pub async fn serve(
                 if let Some(m) = &s.metrics {
                     m.tick_wall.observe(t0.elapsed());
                     m.tick_cpu.observe(loop_stats::thread_cpu() - c0);
+                    m.update(&s);
                 }
                 if let Some(st) = &stats {
                     let mut st = st.lock().unwrap();

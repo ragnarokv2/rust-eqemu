@@ -730,6 +730,7 @@ fn event_ids_match_upstream_enum() {
         (62, "event_encounter_load"),
         (63, "event_encounter_unload"),
         (78, "event_death_complete"),
+        (87, "event_test_buff"),
         (103, "event_task_before_update"),
         (104, "event_aa_buy"),
         (105, "event_aa_gain"),

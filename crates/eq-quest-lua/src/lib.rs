@@ -74,10 +74,11 @@ pub enum Event {
     AaGain = 105,
     AaExpGain = 106,
     AaLoss = 142,
+    TestBuff = 87,
 }
 
 impl Event {
-    pub const ALL: [Event; 37] = [
+    pub const ALL: [Event; 38] = [
         Event::Say,
         Event::Trade,
         Event::Death,
@@ -110,6 +111,7 @@ impl Event {
         Event::EncounterLoad,
         Event::EncounterUnload,
         Event::DeathComplete,
+        Event::TestBuff,
         Event::TaskBeforeUpdate,
         Event::AaBuy,
         Event::AaGain,
@@ -164,6 +166,7 @@ impl Event {
             Event::AaGain => "event_aa_gain",
             Event::AaExpGain => "event_aa_exp_gain",
             Event::AaLoss => "event_aa_loss",
+            Event::TestBuff => "event_test_buff",
         }
     }
 

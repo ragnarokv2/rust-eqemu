@@ -234,6 +234,12 @@ impl Server {
             OP_ClearBlockedBuffs => self.handle_clear_blocked_buffs(id, d),
             OP_RemoveBlockedBuffs => self.handle_remove_blocked_buffs(id, d),
             OP_CastSpell => Box::pin(self.handle_cast_spell(id, d)).await,
+            OP_Buff => self.handle_buff(id, d),
+            OP_BuffRemoveRequest => self.handle_buff_remove_request(id, d),
+            OP_SwapSpell => self.handle_swap_spell(id, d).await,
+            OP_DeleteSpell => self.handle_delete_spell(id, d).await,
+            OP_LoadSpellSet => self.handle_load_spell_set(id, d).await,
+            OP_TestBuff => self.handle_test_buff(id),
             OP_MemorizeSpell => Box::pin(self.handle_memorize_spell(id, d)).await,
             OP_PetCommands => Box::pin(self.handle_pet_commands(id, d)).await,
             OP_DzAddPlayer => {

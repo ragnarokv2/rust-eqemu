@@ -1619,7 +1619,7 @@ impl World {
                         }
                         self.zones_send_booted(op, p);
                     }
-                    BARTER_SELL => {
+                    BARTER_SELL | BARTER_QUERY => {
                         if let Some(c) = self.find_character(&cstr(&s.buyer_name))
                             && let Some(c) = self.cle(c)
                         {
@@ -1627,7 +1627,13 @@ impl World {
                         }
                     }
                     BARTER_FAILED | BARTER_COMPLETE => {
-                        if let Some(c) = self.find_character(&cstr(&s.seller_name))
+                        // the answer goes to the zone that asked (its zone and instance ride in the packet), not
+                        // to wherever the seller is by now: the seller's items are held by the zone he sold from
+                        let (zone, instance) = (s.zone_id, s.sub_action);
+                        let routed =
+                            zone != 0 && self.zones_send_to_zone_instance(zone, instance, op, p);
+                        if !routed
+                            && let Some(c) = self.find_character(&cstr(&s.seller_name))
                             && let Some(c) = self.cle(c)
                         {
                             self.zones_send_to_zone_instance(c.zone, c.instance as u32, op, p);
@@ -1859,6 +1865,8 @@ const BARTER_COMPLETE: u32 = 9;
 const BARTER_ADD: u32 = 26;
 const BARTER_REMOVE: u32 = 27;
 const BARTER_FAILED: u32 = 51;
+/// internal to the Rust zones: the seller zone asks the buyer zone what became of a transaction
+const BARTER_QUERY: u32 = 56;
 
 #[cfg(test)]
 mod tests {
@@ -1888,5 +1896,134 @@ mod tests {
         assert_eq!(&p[68..70], &80i16.to_le_bytes());
         assert_eq!(&p[70..74], &15u32.to_le_bytes());
         assert_eq!(&p[74..], b"hi\0");
+    }
+}
+
+#[cfg(test)]
+mod barter_route_tests {
+    use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+
+    use super::*;
+    use crate::cle::{Cle, Status};
+    use crate::config::Config;
+    use crate::db::Db;
+    use crate::rules::Rules;
+    use crate::timer::Timer;
+    use crate::world::Conn;
+
+    type Rx = UnboundedReceiver<Vec<u8>>;
+
+    fn world() -> World {
+        let cfg = Config::parse(
+            r#"{"server":{"world":{"shortname":"tst","longname":"Test","key":"k",
+            "address":"10.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
+            "loginserver1":{"host":"127.0.0.1","port":"1","account":"a","password":"p"}},
+            "zones":{"ports":{"low":"7000","high":"7002"}}}}"#,
+        )
+        .unwrap();
+        let (tx, _rx) = unbounded_channel();
+        World::new(cfg, Rules::default(), Db::offline(), tx)
+    }
+
+    fn add_zone(w: &mut World, id: u32, zone: u32, instance: u32) -> Rx {
+        let (tx, rx) = unbounded_channel();
+        w.conns.insert(
+            u64::from(id),
+            Conn {
+                tx,
+                kill: None,
+                ident: None,
+                peer: "127.0.0.1:1".parse().unwrap(),
+            },
+        );
+        w.zs.push(ZoneServer {
+            id,
+            conn: u64::from(id),
+            peer: "127.0.0.1:1".parse().unwrap(),
+            client_address: vec![],
+            client_local_address: vec![],
+            client_port: 0,
+            is_booting_up: false,
+            is_static: false,
+            num_players: 0,
+            compiled: vec![],
+            zone_name: vec![],
+            long_name: vec![],
+            zone_id: zone,
+            prev_zone_id: 0,
+            boot_timer: Timer::disabled(1000),
+            instance_id: instance,
+            os_pid: 0,
+            launcher_name: vec![],
+            launched_name: vec![],
+        });
+        rx
+    }
+
+    fn got(rx: &mut Rx) -> usize {
+        let mut n = 0;
+        while rx.try_recv().is_ok() {
+            n += 1;
+        }
+        n
+    }
+
+    fn msg(action: u32, zone: u32, instance: u32, seller: &str) -> Vec<u8> {
+        let mut p = vec![0u8; 248];
+        p[0..4].copy_from_slice(&action.to_le_bytes());
+        p[4..8].copy_from_slice(&instance.to_le_bytes());
+        p[8..12].copy_from_slice(&zone.to_le_bytes());
+        p[12..16].copy_from_slice(&7u32.to_le_bytes());
+        p[108..108 + seller.len()].copy_from_slice(seller.as_bytes());
+        p
+    }
+
+    /// The answer of a barter sale goes to the zone and instance that asked, not to wherever the seller has
+    /// moved since; with no zone named it falls back to the seller's name.
+    #[tokio::test]
+    async fn a_barter_answer_goes_back_to_the_zone_that_asked() {
+        let mut w = world();
+        let mut origin = add_zone(&mut w, 1, 10, 0);
+        let mut other = add_zone(&mut w, 2, 20, 0);
+        let mut inst = add_zone(&mut w, 3, 30, 77);
+        // the seller is now in zone 20
+        let mut c = Cle::blank(1);
+        c.name = b"Seller".to_vec();
+        c.zone = 20;
+        c.online = Status::InZone;
+        w.cles.push(c);
+        for action in [BARTER_COMPLETE, BARTER_FAILED] {
+            w.zone_handle_message(9, ops::BuyerMessaging, &msg(action, 10, 0, "Seller"))
+                .await;
+            assert_eq!(got(&mut origin), 1, "the zone that asked");
+            assert_eq!(got(&mut other), 0);
+        }
+        // an instance
+        w.zone_handle_message(
+            9,
+            ops::BuyerMessaging,
+            &msg(BARTER_COMPLETE, 30, 77, "Seller"),
+        )
+        .await;
+        assert_eq!(got(&mut inst), 1);
+        assert_eq!(got(&mut origin), 0);
+        // no zone named: by the seller's name
+        w.zone_handle_message(9, ops::BuyerMessaging, &msg(BARTER_FAILED, 0, 0, "Seller"))
+            .await;
+        assert_eq!(got(&mut other), 1);
+        // a zone that is not running: by name too
+        w.zone_handle_message(9, ops::BuyerMessaging, &msg(BARTER_FAILED, 99, 0, "Seller"))
+            .await;
+        assert_eq!(got(&mut other), 1);
+        // the question goes to the buyer by name
+        let mut q = msg(BARTER_QUERY, 10, 0, "Seller");
+        q[20..25].copy_from_slice(b"Buyer");
+        let mut b = Cle::blank(2);
+        b.name = b"Buyer".to_vec();
+        b.zone = 20;
+        b.online = Status::InZone;
+        w.cles.push(b);
+        w.zone_handle_message(9, ops::BuyerMessaging, &q).await;
+        assert_eq!(got(&mut other), 1);
     }
 }

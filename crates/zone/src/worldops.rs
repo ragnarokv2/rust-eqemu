@@ -104,7 +104,8 @@ impl Server {
     /// ServerOP_GMGoto: ServerGMGoto_Struct { myname[64], gotoname[64], admin i16 }: the target
     /// is here, so the GM is sent to its place by a ServerOP_ZonePlayer.
     pub(crate) fn world_gm_goto(&mut self, d: &[u8]) {
-        if d.len() != 132 || self.zone.is_none() {
+        // sizeof(ServerGMGoto_Struct): 64 + 64 + an int16, no padding (2 byte alignment)
+        if d.len() != 130 || self.zone.is_none() {
             return;
         }
         let (Some(me), Some(target)) = (name_at(d, 0, 64), name_at(d, 64, 64)) else {
@@ -250,7 +251,7 @@ impl Server {
             if c.admin == a.status {
                 return;
             }
-            c.admin = a.status;
+            apply_status(c, a.status);
         }
         self.client_update_who(id, 0);
     }
@@ -355,10 +356,63 @@ impl Server {
     }
 }
 
+/// A new account status for a client in the zone. Deviation: the character's GM flag counts only with GM
+/// status (80), so a demotion clears it (upstream keeps the flag).
+fn apply_status(c: &mut crate::client::Client, status: i16) {
+    c.admin = status;
+    if status < crate::chat::STATUS_QUEST_TROUPE {
+        c.pp.gm = 0;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::client::{Client, ClientState, ConnState};
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn gm_goto_takes_the_130_byte_struct_and_nothing_else() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeytoqrg", 0, 0,
+        ));
+        client(&mut s, "Target", 0);
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let mut b = vec![0u8; 130];
+        put(&mut b, 0, "Gm");
+        put(&mut b, 64, "Target");
+        // the old 132 byte size is refused, a short one too
+        let mut long = b.clone();
+        long.extend([0, 0]);
+        s.world_gm_goto(&long);
+        s.world_gm_goto(&b[..129]);
+        assert!(rx.try_recv().is_err(), "a wrong size sends nothing");
+        s.world_gm_goto(&b);
+        let ops: Vec<u16> = std::iter::from_fn(|| rx.try_recv().ok())
+            .map(|f| u16::from_le_bytes([f[9], f[10]]))
+            .collect();
+        assert!(
+            ops.contains(&crate::servertalk::OP_ZONE_PLAYER),
+            "the GM is sent after the target: {ops:?}"
+        );
+    }
+
+    #[test]
+    fn a_demotion_clears_the_gm_flag() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let id = client(&mut s, "Old", 100);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.pp.gm = 1;
+        apply_status(c, 80);
+        assert_eq!((c.admin, c.pp.gm), (80, 1));
+        apply_status(c, 50);
+        assert_eq!((c.admin, c.pp.gm), (50, 0));
+    }
 
     fn put(b: &mut [u8], o: usize, s: &str) {
         b[o..o + s.len()].copy_from_slice(s.as_bytes());

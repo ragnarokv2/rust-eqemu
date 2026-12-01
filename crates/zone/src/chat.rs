@@ -32,7 +32,7 @@ const LANG_COMMON: u8 = 0;
 const LANG_UNKNOWN27: u8 = 27;
 const LANG_MAX: u8 = 100;
 /// AccountStatus::QuestTroupe / GMAdmin (common/emu_constants.h)
-const STATUS_QUEST_TROUPE: i16 = 80;
+pub const STATUS_QUEST_TROUPE: i16 = 80;
 pub const STATUS_GM_ADMIN: i16 = 100;
 /// string ids (zone/string_ids.h)
 const WHOALL_NO_RESULTS: u32 = 5029;

@@ -21,6 +21,17 @@ use crate::pod;
 use crate::rules::Rules;
 use crate::{Server, log};
 
+// string_ids.h
+const WONT_SELL_RACE1: u32 = 1154;
+const WONT_SELL_CLASS1: u32 = 1155;
+const WONT_SELL_NONSTDRACE1: u32 = 1160;
+const WONT_SELL_RACE2: u32 = 1161;
+const WONT_SELL_RACE3: u32 = 1162;
+const WONT_SELL_RACE4: u32 = 1163;
+const WONT_SELL_NONSTDRACE2: u32 = 1164;
+const WONT_SELL_NONSTDRACE3: u32 = 1165;
+const WONT_SELL_DEEDS1: u32 = 1166;
+
 /// string ids (zone/string_ids.h)
 pub const MERCHANT_BUSY: u32 = 1003;
 pub const ALREADY_SOLD: u32 = 1002;
@@ -604,14 +615,90 @@ impl Server {
         self.send_merchant_end(id);
     }
 
+    /// Client::MerchantRejectMessage: the merchant says why it will not deal with you, by what
+    /// weighs most in the faction: your own standing or the faction's deity, class or race modifier.
+    pub(crate) fn merchant_reject_message(&mut self, id: u16, merchant: u16, primary_faction: i32) {
+        let Some(cl) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (class, race, deity) = (cl.class_, cl.race, cl.deity);
+        let standing = cl
+            .combat
+            .factions
+            .get(&primary_faction)
+            .copied()
+            .unwrap_or(0);
+        // GetFactionData fails (no mods, standing 0) without a faction
+        let mods = if primary_faction > 0 {
+            self.rules.f().faction_data(
+                self.combat_data.factions.get(&primary_faction),
+                u32::from(class),
+                u32::from(race),
+                deity,
+            )
+        } else {
+            None
+        };
+        let (tmp, fm) = match &mods {
+            Some(m) => (standing, *m),
+            None => (0, Default::default()),
+        };
+        let lowest = tmp.min(fm.deity_mod).min(fm.class_mod.min(fm.race_mod));
+        let Some(z) = self.zone.as_mut() else { return };
+        let mut roll = |a: i32, b: i32| z.spawns.random.int(a, b);
+        let (string_id, args): (u32, Vec<Vec<u8>>) = if primary_faction <= 0 || lowest == tmp {
+            (WONT_SELL_DEEDS1 + roll(0, 5) as u32, vec![])
+        } else if lowest == fm.race_mod {
+            if !crate::npc::is_player_race(race) {
+                let ids = [
+                    WONT_SELL_NONSTDRACE1,
+                    WONT_SELL_NONSTDRACE2,
+                    WONT_SELL_NONSTDRACE3,
+                ];
+                (ids[(roll(1, 3) - 1) as usize], vec![])
+            } else {
+                let ids = [
+                    WONT_SELL_RACE1,
+                    WONT_SELL_RACE2,
+                    WONT_SELL_RACE3,
+                    WONT_SELL_RACE4,
+                ];
+                (
+                    ids[(roll(1, 4) - 1) as usize],
+                    vec![race.to_string().into_bytes()],
+                )
+            }
+        } else if lowest == fm.class_mod {
+            (
+                WONT_SELL_CLASS1 + roll(0, 4) as u32,
+                vec![class.to_string().into_bytes()],
+            )
+        } else {
+            // deity: two plain texts
+            (WONT_SELL_DEEDS1 + roll(0, 1) as u32, vec![])
+        };
+        self.pet_say_close(merchant, string_id, &args);
+    }
+
     /// Client::Handle_OP_ShopRequest (zone/client_packet.cpp:14589).
     pub async fn handle_shop_request(&mut self, id: u16, d: &[u8]) {
         let Some(mc) = exact::<MerchantClick_Struct>(d) else {
+            log!(
+                Merchants,
+                "OP_ShopRequest from [{id}] ignored: wrong size {} (expected {})",
+                d.len(),
+                std::mem::size_of::<MerchantClick_Struct>()
+            );
             return;
         };
 
         let (npc_class, merchant_id, is_parcel, npc_pos, npc_type_id, npc_faction, is_engaged) = {
             let Some(npc) = self.entity.npcs.get(&(mc.npc_id as u16)) else {
+                log!(
+                    Merchants,
+                    "OP_ShopRequest from [{id}] ignored: no NPC with entity id [{}]",
+                    { mc.npc_id }
+                );
                 return;
             };
             (
@@ -627,6 +714,11 @@ impl Server {
 
         // Must be merchant class
         if npc_class != 41 && npc_class != 61 && merchant_id == 0 {
+            log!(
+                Merchants,
+                "OP_ShopRequest from [{id}] ignored: NPC [{}] is class [{npc_class}], not a merchant",
+                { mc.npc_id }
+            );
             return;
         }
 
@@ -641,6 +733,11 @@ impl Server {
             dx * dx + dy * dy + dz * dz <= USE_NPC_RANGE2
         };
         if !in_range {
+            log!(
+                Merchants,
+                "OP_ShopRequest from [{id}] ignored: merchant [{}] is out of range",
+                { mc.npc_id }
+            );
             return;
         }
 
@@ -674,16 +771,16 @@ impl Server {
         }
 
         // Faction check
+        let primary_faction = self
+            .combat_data
+            .npc_factions
+            .get(&npc_faction)
+            .copied()
+            .unwrap_or(0);
         let faction_level = {
             let Some(cl) = self.entity.clients.get(&id) else {
                 return;
             };
-            let primary_faction = self
-                .combat_data
-                .npc_factions
-                .get(&npc_faction)
-                .copied()
-                .unwrap_or(0);
             if primary_faction > 0 {
                 let r = &self.rules.formula;
                 let faction = self.combat_data.factions.get(&primary_faction);
@@ -707,9 +804,7 @@ impl Server {
 
         if faction_level >= 7 {
             // Dubious or worse (7, 8, 9)
-            if let Some(cl) = self.entity.clients.get_mut(&id) {
-                cl.message(chat_color::WHITE, "I will not deal with you.");
-            }
+            self.merchant_reject_message(id, mc.npc_id as u16, primary_faction);
             action = MERCHANT_CLOSE;
         }
 
@@ -1591,6 +1686,95 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::client::{ClientState, ConnState};
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+    use eq_formulas::faction::Faction;
+
+    /// A zone with one merchant (entity id returned) and one client of race 1, class 1.
+    fn reject_fixture(mods: &[(&str, i16)]) -> (Server, u16, u16) {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.race = 1;
+        c.class_ = 1;
+        let id = s.entity.add_client(c);
+        let t = NpcType {
+            class_: 41,
+            level: 10,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None));
+        s.combat_data.factions.insert(
+            5,
+            Faction {
+                base: 0,
+                min: -2000,
+                max: 2000,
+                mods: mods.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+            },
+        );
+        (s, id, npc)
+    }
+
+    /// The string id the merchant said, from the OP_FormattedMessage of the client.
+    fn said_string_id(s: &mut Server, id: u16) -> Option<(u32, String)> {
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        let msgs: Vec<_> = c
+            .outbox
+            .drain(..)
+            .filter(|(op, _)| *op == OP_FormattedMessage)
+            .collect();
+        let (_, b) = msgs.last()?;
+        let text = String::from_utf8_lossy(b).into_owned();
+        let digits: String = text
+            .split(' ')
+            .filter_map(|p| p.parse::<u32>().ok().filter(|v| (1100..1300).contains(v)))
+            .map(|v| v.to_string())
+            .next()?;
+        Some((digits.parse().unwrap(), text))
+    }
+
+    #[tokio::test]
+    async fn the_reject_message_follows_what_weighs_most_in_the_faction() {
+        // the race modifier is the lowest: a race speech with the race number
+        let (mut s, id, npc) = reject_fixture(&[("r1", -500), ("c1", 100)]);
+        s.merchant_reject_message(id, npc, 5);
+        let (sid, text) = said_string_id(&mut s, id).expect("a speech");
+        assert!([1154, 1161, 1162, 1163].contains(&sid), "{sid}");
+        assert!(text.contains('1'), "the race number is an argument");
+        // the class modifier is the lowest
+        let (mut s, id, npc) = reject_fixture(&[("r1", 10), ("c1", -300)]);
+        s.merchant_reject_message(id, npc, 5);
+        let (sid, _) = said_string_id(&mut s, id).expect("a speech");
+        assert!((1155..=1159).contains(&sid), "{sid}");
+        // the deity modifier is the lowest
+        let (mut s, id, npc) = reject_fixture(&[("r1", 10), ("c1", 10)]);
+        s.combat_data
+            .factions
+            .get_mut(&5)
+            .unwrap()
+            .mods
+            .insert("d201".into(), -50);
+        s.entity.clients.get_mut(&id).unwrap().deity = 201;
+        s.merchant_reject_message(id, npc, 5);
+        let (sid, _) = said_string_id(&mut s, id).expect("a speech");
+        assert!((1166..=1167).contains(&sid), "{sid}");
+        // no faction, or your own standing the worst: the deeds speeches
+        let (mut s, id, npc) = reject_fixture(&[]);
+        s.merchant_reject_message(id, npc, 0);
+        let (sid, _) = said_string_id(&mut s, id).expect("a speech");
+        assert!((1166..=1171).contains(&sid), "{sid}");
+    }
 
     #[test]
     fn test_calc_new_price_mod_cases() {

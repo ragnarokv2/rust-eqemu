@@ -608,13 +608,14 @@ impl World {
                 .find_character(&name)
                 .and_then(|id| self.cle(id))
                 .is_some_and(|c| c.online == Status::InZone);
-            if in_zone {
-                self.adv_send(
+            // a zone that cannot be reached right now is as good as a player who is offline: the result waits
+            let sent = in_zone
+                && self.adv_send(
                     &name,
                     ops::AdventureFinish,
                     &finish_packet(&name, win, points, i32::from(t.theme)),
                 );
-            } else {
+            if !sent {
                 self.adventures.finished.push(FinishEvent {
                     name: name.clone(),
                     win,

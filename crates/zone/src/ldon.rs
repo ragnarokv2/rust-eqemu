@@ -80,6 +80,11 @@ pub struct LdonTraps {
     pub entries: HashMap<u32, Vec<u32>>,
 }
 
+/// a points counter plus a change, kept between 0 and `i32::MAX`
+fn add_points(have: i32, change: i32) -> i32 {
+    have.saturating_add(change).max(0)
+}
+
 fn dist2_no_z(a: &[f32; 4], b: &[f32; 4]) -> f32 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)
 }
@@ -477,7 +482,9 @@ impl Server {
     pub(crate) fn update_ldon_points(&mut self, id: u16, theme_id: u32, points: i32) -> bool {
         let Some(c) = self.cl(id) else { return false };
         let available = c.pp.ldon_points_available;
-        if points < 0 && available < -points {
+        // -i32::MIN does not exist, and no counter may pass i32::MAX or go below 0 (a script or a mis-sent
+        // cross-zone packet can name any number)
+        if points == i32::MIN || (points < 0 && i64::from(available) < -i64::from(points)) {
             return false;
         }
         let mut points = points;
@@ -516,15 +523,15 @@ impl Server {
                         tak = -have[4];
                     }
                 }
-                c.pp.ldon_points_guk += guk;
-                c.pp.ldon_points_mir += mir;
-                c.pp.ldon_points_mmc += mmc;
-                c.pp.ldon_points_ruj += ruj;
-                c.pp.ldon_points_tak += tak;
+                c.pp.ldon_points_guk = add_points(c.pp.ldon_points_guk, guk);
+                c.pp.ldon_points_mir = add_points(c.pp.ldon_points_mir, mir);
+                c.pp.ldon_points_mmc = add_points(c.pp.ldon_points_mmc, mmc);
+                c.pp.ldon_points_ruj = add_points(c.pp.ldon_points_ruj, ruj);
+                c.pp.ldon_points_tak = add_points(c.pp.ldon_points_tak, tak);
                 points -= leftover;
                 // the C++ recurses with what was left over (a loss only)
                 if leftover != 0 {
-                    c.pp.ldon_points_available += points;
+                    c.pp.ldon_points_available = add_points(c.pp.ldon_points_available, points);
                     self.send_ldon_points(id);
                     return self.update_ldon_points(id, theme::UNUSED, leftover);
                 }
@@ -541,17 +548,17 @@ impl Server {
                     return false;
                 }
                 match theme_id {
-                    theme::GUK => c.pp.ldon_points_guk += points,
-                    theme::MIR => c.pp.ldon_points_mir += points,
-                    theme::MMC => c.pp.ldon_points_mmc += points,
-                    theme::RUJ => c.pp.ldon_points_ruj += points,
-                    _ => c.pp.ldon_points_tak += points,
+                    theme::GUK => c.pp.ldon_points_guk = add_points(c.pp.ldon_points_guk, points),
+                    theme::MIR => c.pp.ldon_points_mir = add_points(c.pp.ldon_points_mir, points),
+                    theme::MMC => c.pp.ldon_points_mmc = add_points(c.pp.ldon_points_mmc, points),
+                    theme::RUJ => c.pp.ldon_points_ruj = add_points(c.pp.ldon_points_ruj, points),
+                    _ => c.pp.ldon_points_tak = add_points(c.pp.ldon_points_tak, points),
                 }
             }
             _ => {}
         }
         if let Some(c) = self.cl(id) {
-            c.pp.ldon_points_available += points;
+            c.pp.ldon_points_available = add_points(c.pp.ldon_points_available, points);
         }
         self.send_ldon_points(id);
         true
@@ -561,7 +568,7 @@ impl Server {
     #[allow(dead_code)] // the quest API's SetLDoNPoints (not ported on this branch)
     pub(crate) fn set_ldon_points(&mut self, id: u16, theme_id: u32, points: u32) {
         let Some(c) = self.cl(id) else { return };
-        let points = points as i32;
+        let points = i32::try_from(points).unwrap_or(i32::MAX);
         match theme_id {
             theme::GUK => c.pp.ldon_points_guk = points,
             theme::MIR => c.pp.ldon_points_mir = points,
@@ -570,11 +577,15 @@ impl Server {
             theme::TAK => c.pp.ldon_points_tak = points,
             _ => {}
         }
-        c.pp.ldon_points_available = c.pp.ldon_points_guk
-            + c.pp.ldon_points_mir
-            + c.pp.ldon_points_mmc
-            + c.pp.ldon_points_ruj
-            + c.pp.ldon_points_tak;
+        c.pp.ldon_points_available = [
+            c.pp.ldon_points_guk,
+            c.pp.ldon_points_mir,
+            c.pp.ldon_points_mmc,
+            c.pp.ldon_points_ruj,
+            c.pp.ldon_points_tak,
+        ]
+        .iter()
+        .fold(0i32, |a, b| a.saturating_add(*b));
         self.send_ldon_points(id);
     }
 
@@ -971,5 +982,46 @@ mod tests {
         s.entity.npcs.get_mut(&npc).unwrap().ldon.locked = false;
         assert!(!s.ldon_chest_is_hit(npc, id).await);
         assert!(!s.entity.npcs[&npc].ldon.trapped);
+    }
+
+    /// L1: the points a script or a cross-zone packet names cannot overflow a counter, make one negative
+    /// or pass the limit; the totals stay the sum of what is held.
+    #[test]
+    fn points_cannot_overflow() {
+        let (mut s, id, _) = world();
+        let all = |s: &mut Server| {
+            let p = s.cl(id).unwrap().pp.clone();
+            [
+                p.ldon_points_guk,
+                p.ldon_points_mir,
+                p.ldon_points_mmc,
+                p.ldon_points_ruj,
+                p.ldon_points_tak,
+                p.ldon_points_available,
+            ]
+        };
+        // the one number that has no negative
+        assert!(!s.update_ldon_points(id, theme::GUK, i32::MIN));
+        assert!(!s.update_ldon_points(id, theme::UNUSED, i32::MIN));
+        assert!(!s.update_ldon_points(id, 6, i32::MIN));
+        assert_eq!(all(&mut s), [0; 6]);
+        // gains stop at the limit
+        assert!(s.update_ldon_points(id, theme::GUK, i32::MAX));
+        assert!(s.update_ldon_points(id, theme::GUK, i32::MAX));
+        assert!(s.update_ldon_points(id, theme::UNUSED, i32::MAX));
+        assert!(all(&mut s).iter().all(|v| *v >= 0));
+        assert_eq!(all(&mut s)[0], i32::MAX);
+        assert_eq!(all(&mut s)[5], i32::MAX);
+        // the biggest loss takes what is there and no more
+        assert!(s.update_ldon_points(id, theme::UNUSED, -i32::MAX));
+        assert!(all(&mut s).iter().all(|v| *v >= 0), "{:?}", all(&mut s));
+        assert!(!s.update_ldon_points(id, theme::GUK, -i32::MAX), "not enough in the theme now");
+        // set: a number past i32::MAX is the limit, the total saturates
+        s.set_ldon_points(id, theme::MIR, u32::MAX);
+        s.set_ldon_points(id, theme::MMC, u32::MAX);
+        s.set_ldon_points(id, theme::RUJ, u32::MAX);
+        let a = all(&mut s);
+        assert!(a.iter().all(|v| *v >= 0));
+        assert_eq!(a[5], i32::MAX);
     }
 }

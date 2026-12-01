@@ -612,12 +612,35 @@ impl Server {
             self.adv_message(id, chat_color::RED, "Vendor is out of range.");
             return;
         }
+        // only what the client carries loose: a general slot, a slot of a bag, the cursor; not a trade window,
+        // the bank or a worn slot, and not a bag with something in it or an augmented item (what it holds
+        // would go with it)
+        let sellable_slot = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END).contains(&slot)
+            || (crate::inventory_profile::invbag::GENERAL_BAGS_BEGIN
+                ..=crate::inventory_profile::invbag::GENERAL_BAGS_END)
+                .contains(&slot)
+            || slot == invslot::slotCursor;
         let Some((item, stackable, held)) = self
             .entity
             .clients
             .get(&id)
-            .and_then(|c| c.items.inv.get(slot))
-            .map(|i| (i.item.clone(), i.is_stackable(), i.charges))
+            .filter(|_| sellable_slot)
+            .and_then(|c| c.items.inv.get(slot).map(|i| (c, i)))
+            .filter(|(c, i)| {
+                let child_in_use = i.is_class_bag()
+                    && slot <= invslot::GENERAL_END
+                    && (0..i.item.BagSlots).any(|j| {
+                        c.items
+                            .inv
+                            .get(
+                                crate::inventory_profile::InventoryProfile::calc_slot_id2(slot, 0)
+                                    .wrapping_add(j as i16),
+                            )
+                            .is_some()
+                    });
+                !i.is_augmented() && i.contents.is_empty() && !child_in_use
+            })
+            .map(|(_, i)| (i.item.clone(), i.is_stackable(), i.charges))
         else {
             self.adv_message(id, chat_color::RED, "Found no item at that slot.");
             return;
@@ -645,9 +668,16 @@ impl Server {
                 self.adv_message(id, chat_color::RED, "Charge mismatch error.");
                 return;
             }
+            // a stack was bought as one purchase for its MaxCharges charges: it sells back at that price for
+            // that many, so that buying and selling a stack over again makes nothing
+            let per_stack = u64::from(item.MaxCharges.max(1) as u16);
+            price = (u64::from(price) * sold as u64 / per_stack).min(u64::from(u32::MAX)) as u32;
+            if price == 0 {
+                self.adv_message(id, chat_color::RED, "The merchant does not want that item.");
+                return;
+            }
             self.delete_item_in_inventory(id, slot, sold as i16, true, true)
                 .await;
-            price = price.saturating_mul(sold as u32);
         }
         let mut p = vec![0u8; 20];
         p[0..4].copy_from_slice(&1u32.to_le_bytes());
@@ -1663,5 +1693,66 @@ mod tests {
         s.handle_adventure_stats_request(a).await;
         s.handle_adventure_stats_request(a).await;
         assert_eq!(count(&mut s, a, OP_AdventureStatsReply), 1);
+    }
+
+    /// L3: only what the client carries loose is sold: not a worn slot, a bank slot, the trade window, a bag
+    /// with something in it or an augmented item; nothing is paid and nothing is lost for those.
+    #[tokio::test]
+    async fn only_loose_items_are_sold_back() {
+        let (mut s, _rx, a, _) = world();
+        let npc = giver(&mut s, CLASS_ADVENTURE_MERCHANT, 0, 70);
+        let sell = |slot: i16| -> Vec<u8> {
+            [1u32, u32::from(npc), u32::from(slot as u16), 1, 0]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect()
+        };
+        // a worn slot and a bank slot
+        for slot in [invslot::slotPrimary, crate::inventory_profile::invslot::BANK_BEGIN, 2000, -1] {
+            let inst = ItemInstance::new(s.get_item(SOLD).unwrap(), 1, &mut s.items.serials);
+            s.cl(a).unwrap().items.inv.put_item(slot, inst);
+            s.handle_adventure_merchant_sell(a, &sell(slot)).await;
+            assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, 0, "slot {slot}");
+            s.cl(a).unwrap().items.inv.pop_item(slot);
+        }
+        let inst = ItemInstance::new(s.get_item(SOLD).unwrap(), 1, &mut s.items.serials);
+        s.cl(a).unwrap().items.inv.put_item(23, inst);
+        s.handle_adventure_merchant_sell(a, &sell(23)).await;
+        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, 50, "a loose item sells");
+    }
+
+    /// L2: a stack bought for one price and its MaxCharges charges sells back at that price for that many
+    /// charges, so buying and selling it over again does not make points.
+    #[tokio::test]
+    async fn a_stack_cannot_be_bought_once_and_sold_for_each_charge() {
+        let (mut s, _rx, a, _) = world();
+        let mut src = DbItems::default();
+        let mut d = item(WARE, 40, 2);
+        d.Stackable = 1;
+        d.StackSize = 20;
+        d.MaxCharges = 10;
+        d.LDoNSellBackRate = 100;
+        d.LDoNSold = 1;
+        src.insert(d);
+        s.items.source = Box::new(src);
+        stock(&mut s, 70);
+        let npc = giver(&mut s, CLASS_ADVENTURE_MERCHANT, 0, 70);
+        s.load_items(vec![WARE]).await;
+        s.set_ldon_points(a, crate::ldon::theme::MIR, 100);
+        s.handle_adventure_merchant_purchase(a, &buy(npc, WARE, 1)).await;
+        let after_buy = { s.cl(a).unwrap().pp.ldon_points_available };
+        assert_eq!(after_buy, 60);
+        let slot = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+            .find(|sl| s.cl(a).unwrap().items.inv.get(*sl).is_some_and(|i| i.item.ID == WARE))
+            .expect("the stack is in a general slot");
+        let held = s.cl(a).unwrap().items.inv.get(slot).unwrap().charges;
+        assert_eq!(held, 10);
+        let sell: Vec<u8> = [1u32, u32::from(npc), slot as u32, held as u32, 0]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        s.handle_adventure_merchant_sell(a, &sell).await;
+        let back = { s.cl(a).unwrap().pp.ldon_points_available };
+        assert!(back <= 100, "sold back for no more than the purchase cost: {back}");
     }
 }

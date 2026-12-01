@@ -54,6 +54,10 @@ impl Server {
             "command_mystats" => self.show_stats(id, false),
             "command_myskills" => self.show_skills_of(id, id),
             "command_movechar" => self.cmd_movechar(id, sep).await,
+            "command_spawnfix" => self.cmd_spawnfix(id).await,
+            "command_wp" => self.cmd_wp(id, sep).await,
+            "command_wpadd" => self.cmd_wpadd(id, sep).await,
+            "command_grid" => self.cmd_grid(id, sep).await,
             _ => return false,
         }
         true

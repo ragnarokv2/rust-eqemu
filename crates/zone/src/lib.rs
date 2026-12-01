@@ -50,6 +50,7 @@ mod gm_tables;
 pub mod gm_training;
 pub mod gmcmd;
 mod gmcmd_cmds;
+mod gmcmd_edit;
 mod gmcmd_find;
 mod gmcmd_find_data;
 mod gmcmd_more;

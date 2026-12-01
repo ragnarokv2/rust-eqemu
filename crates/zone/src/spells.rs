@@ -603,6 +603,7 @@ impl Server {
             timer: Timer::new(duration),
             ai_index: 0,
             resist_adjust: 0,
+            item_slot: -1,
             aa_rank: rank,
             recast: Some(timer),
         };

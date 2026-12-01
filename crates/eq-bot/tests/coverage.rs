@@ -1187,11 +1187,15 @@ fn group4_parcels_send_and_retrieve() {
         // A opens the merchant; a parcel to a name nobody has is refused, the stack stays
         a.open_shop(merchant);
         assert!(
-            a.wait_op(ops::OP_ShopRequest, 0, Duration::from_secs(5)).await,
+            a.wait_op(ops::OP_ShopRequest, 0, Duration::from_secs(5))
+                .await,
             "the parcel merchant opens"
         );
         let since = a.op_count(ops::OP_ShopSendParcel) + a.op_count(ops::OP_FinishTrade);
-        a.send_raw(ops::OP_ShopSendParcel, parcel_send(merchant, 23, 2, "Nobodyherenow", "x"));
+        a.send_raw(
+            ops::OP_ShopSendParcel,
+            parcel_send(merchant, 23, 2, "Nobodyherenow", "x"),
+        );
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert!(
             a.op_count(ops::OP_ShopSendParcel) + a.op_count(ops::OP_FinishTrade) > since,
@@ -1205,7 +1209,10 @@ fn group4_parcels_send_and_retrieve() {
 
         // two of the five rations go to B with a note
         let icon = b.op_count(ops::OP_ShopParcelIcon);
-        a.send_raw(ops::OP_ShopSendParcel, parcel_send(merchant, 23, 2, to, "have a bite"));
+        a.send_raw(
+            ops::OP_ShopSendParcel,
+            parcel_send(merchant, 23, 2, to, "have a bite"),
+        );
         let mut rows: Vec<(u32, u32, String, String)> = vec![];
         for _ in 0..20 {
             tokio::time::sleep(Duration::from_millis(300)).await;
@@ -1227,7 +1234,8 @@ fn group4_parcels_send_and_retrieve() {
         );
         // the sender kept three, B is told by world's delivery (the icon lights)
         assert!(
-            b.wait_op(ops::OP_ShopParcelIcon, icon, Duration::from_secs(8)).await,
+            b.wait_op(ops::OP_ShopParcelIcon, icon, Duration::from_secs(8))
+                .await,
             "B is told of the new parcel"
         );
         let left = db_u32(
@@ -1244,7 +1252,8 @@ fn group4_parcels_send_and_retrieve() {
         let items = b.op_count(ops::OP_ItemPacket);
         b.open_shop(merchant);
         assert!(
-            b.wait_op(ops::OP_ItemPacket, items, Duration::from_secs(5)).await,
+            b.wait_op(ops::OP_ItemPacket, items, Duration::from_secs(5))
+                .await,
             "the parcel window lists the parcel"
         );
         let slot: u32 = db_u32(
@@ -1286,5 +1295,170 @@ fn group4_parcels_send_and_retrieve() {
             .await
             .unwrap();
         assert_eq!(got, vec![(1425, 2)], "B holds the two rations: {got:?}");
+    });
+}
+
+/// /petition end to end. The RoF2 client has no wire opcode for the GM side (patch_RoF2.conf maps
+/// OP_PetitionUpdate, CheckIn, Checkout, UnCheckout, Delete, Resolve, Que and Refresh to 0x0000), so the
+/// checkout/resolve handlers are only reachable by the unit tests; what a RoF2 player and GM see is the
+/// submit: the row, one petition per account, and the "has made a petition" line to GMs.
+#[test]
+fn group4_petition_submit_and_the_gm_is_told() {
+    run(|st| async move {
+        let (player, gm) = ("Mirthful", "Dawnjudge");
+        let mut a = st.new_character("mirthful", player).await;
+        let mut g = st.new_gm("dawnjudge", gm).await;
+        st.enter(&mut a, player).await;
+        st.enter(&mut g, gm).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        let row =
+            |what: &str| format!("SELECT {what} FROM {p}petitions WHERE charname = '{player}'");
+
+        // world sends a GM-only emote to the zones its cache of GMs lists (rebuilt every 6 s)
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        // /petition: the row is stored with the character's details, the GM is told on the emote channel
+        a.send_raw(ops::OP_Petition, b"My sword is stuck in a wall ".to_vec());
+        let mut text: Option<String> = None;
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            text = c.query_first(row("petitiontext")).await.unwrap();
+            if text.is_some() {
+                break;
+            }
+        }
+        assert_eq!(text.as_deref(), Some("My sword is stuck in a wall"));
+        let petid: u32 = c.query_first(row("petid")).await.unwrap().unwrap();
+        let cid: u32 = c
+            .query_first(format!(
+                "SELECT id FROM {p}character_data WHERE name = '{player}'"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(petid, cid, "the petition is keyed by the character id");
+        let state: Option<(u32, u32, u32)> = c
+            .query_first(row("ischeckedout, urgency, charlevel"))
+            .await
+            .unwrap();
+        assert_eq!(
+            state.map(|s| (s.0, s.1)),
+            Some((0, 0)),
+            "new, not checked out"
+        );
+        let told = format!("{player} has made a petition. ID: {petid}");
+        let mut seen = false;
+        for _ in 0..20 {
+            if g.with_model(|m| m.texts.iter().any(|t| t.contains(&told))) {
+                seen = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        assert!(
+            seen,
+            "the GM is told {told:?}: {:?} {:?}",
+            g.with_model(|m| m.texts.clone()),
+            g.with_model(|m| m.chat.iter().map(|c| format!("{c:?}")).collect::<Vec<_>>())
+        );
+        assert!(
+            !a.with_model(|m| m.texts.iter().any(|t| t.contains("has made a petition"))),
+            "the player is not sent the GM line"
+        );
+
+        // one petition per account: a second one is not stored and the player is told to wait
+        a.send_raw(ops::OP_Petition, b"A second petition ".to_vec());
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let n: Option<u32> = c
+            .query_first(format!("SELECT COUNT(*) FROM {p}petitions"))
+            .await
+            .unwrap();
+        assert_eq!(n, Some(1), "a player has one petition at a time");
+        let text: Option<String> = c.query_first(row("petitiontext")).await.unwrap();
+        assert_eq!(
+            text.as_deref(),
+            Some("My sword is stuck in a wall"),
+            "the first stays"
+        );
+
+        // /petition on a one-byte body does nothing
+        let mut b = st.new_character("quietone", "Quietone").await;
+        st.enter(&mut b, "Quietone").await;
+        b.send_raw(ops::OP_Petition, vec![0u8]);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let n: Option<u32> = c
+            .query_first(format!("SELECT COUNT(*) FROM {p}petitions"))
+            .await
+            .unwrap();
+        assert_eq!(n, Some(1), "an empty petition is ignored");
+    });
+}
+
+#[test]
+fn group4_gm_opcodes_are_refused_for_a_player() {
+    run(|st| async move {
+        let (a_name, b_name) = ("Gmwannabe", "Gmvictim");
+        let mut a = st.new_character("gmwannabe", a_name).await;
+        let mut b = st.new_character("gmvictim", b_name).await;
+        st.enter(&mut a, a_name).await;
+        st.enter(&mut b, b_name).await;
+        let b_pos = b.with_model(|m| (m.me.x, m.me.y, m.me.z));
+        let a_pos = a.with_model(|m| (m.me.x, m.me.y, m.me.z));
+
+        // /kick and /kill (129 bytes: target, GM name, reason), /summon and /goto (152 bytes)
+        let two = |len: usize, at: f32| {
+            let mut d = vec![0u8; len];
+            put(&mut d, 0, 64, b_name);
+            put(&mut d, 64, 64, a_name);
+            if len == 152 {
+                d[136..140].copy_from_slice(&at.to_le_bytes());
+                d[140..144].copy_from_slice(&at.to_le_bytes());
+                d[144..148].copy_from_slice(&at.to_le_bytes());
+            }
+            d
+        };
+        let zone_changes = |bot: &eq_bot::Bot| bot.op_count(ops::OP_RequestClientZoneChange);
+        let (zc_a, zc_b) = (zone_changes(&a), zone_changes(&b));
+        a.send_raw(ops::OP_GMKick, two(129, 0.0));
+        a.send_raw(ops::OP_GMKill, two(129, 0.0));
+        a.send_raw(ops::OP_GMSummon, two(152, 1000.0));
+        a.send_raw(ops::OP_GMGoto, two(152, 0.0));
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(b.op_count(ops::OP_GMKick), 0, "the victim was not kicked");
+        assert_eq!(b.op_count(ops::OP_GMKill), 0, "the victim was not killed");
+        assert_eq!(zone_changes(&b), zc_b, "the victim was not summoned");
+        assert_eq!(
+            zone_changes(&a),
+            zc_a,
+            "the player did not go to the victim"
+        );
+        assert_eq!(b.with_model(|m| (m.me.x, m.me.y, m.me.z)), b_pos);
+        assert_eq!(a.with_model(|m| (m.me.x, m.me.y, m.me.z)), a_pos);
+        // the kick, kill, summon and goto are each answered with the same refusal; the summon of a
+        // non-corpse returns silently (upstream: a plain status check), so three messages at least
+        let refusals = a.with_model(|m| {
+            m.texts
+                .iter()
+                .filter(|t| t.contains("reported for hacking"))
+                .count()
+        });
+        assert!(
+            refusals >= 3,
+            "kick, kill and goto are refused out loud ({refusals})"
+        );
+
+        // the same packet from a GM does reach the victim
+        let mut g = st.new_gm("gmreal", "Gmreal").await;
+        st.enter(&mut g, "Gmreal").await;
+        let mut k = vec![0u8; 129];
+        put(&mut k, 0, 64, b_name);
+        put(&mut k, 64, 64, "Gmreal");
+        let since = b.op_count(ops::OP_GMKick);
+        g.send_raw(ops::OP_GMKick, k);
+        assert!(
+            b.wait_op(ops::OP_GMKick, since, Duration::from_secs(5))
+                .await,
+            "a GM's /kick reaches the player"
+        );
     });
 }

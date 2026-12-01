@@ -126,6 +126,8 @@ pub struct Client {
     /// `alternate_currency`: currency id -> amount (alt_currency.rs)
     pub alt_currency: std::collections::HashMap<u32, u32>,
     pub alt_currency_loaded: bool,
+    /// trader mode, the customer and the trader browsed (trader.rs)
+    pub bazaar: crate::trader::TraderState,
     pub guild_show: bool,
     pub lfg: bool,
     pub lfp: bool,
@@ -303,6 +305,7 @@ impl Client {
             dueling: false,
             alt_currency: Default::default(),
             alt_currency_loaded: false,
+            bazaar: Default::default(),
             guild_show: true,
             lfg: false,
             lfp: false,
@@ -531,7 +534,7 @@ impl Client {
         s.anon = self.pp.anon;
         s.gm = self.get_gm() as u8;
         s.guildID = self.guild_id;
-        s.trader = 0;
+        s.trader = self.bazaar.trader as u8;
         s.buyer = 0;
         s.show_name = 1;
         strcpy(&mut s.title, &pod::cstr(&self.pp.title));

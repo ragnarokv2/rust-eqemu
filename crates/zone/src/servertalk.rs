@@ -10,6 +10,7 @@ use eq_servertalk::{FrameReader, MESSAGE, SERVER_HELLO, handshake, parse_message
 use crate::log;
 
 pub const OP_KEEP_ALIVE: u16 = 0x0001;
+pub const OP_TRADER_MESSAGING: u16 = 0x0120;
 pub const OP_CHANNEL_MESSAGE: u16 = 0x0002;
 pub const OP_SET_ZONE: u16 = 0x0003;
 pub const OP_SHUTDOWN_ALL: u16 = 0x0004;

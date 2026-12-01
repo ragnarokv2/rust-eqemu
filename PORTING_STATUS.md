@@ -19,6 +19,8 @@ live tests compare against a C++ build of it.
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
 | zone (the game) | 350k lines | Large part ported (`crates/zone`, see the zone sections below): boot, zone-in, movement, camp, zoning, chat; items and inventory; NPCs, spawning, respawn, movement and AI; melee and special attacks; client and NPC spells, buffs and bard songs; NPC loot and corpses; player death, corpses and resurrection; HP, mana, endurance and levels; NPC merchants; alternate advancement (purchase, not activation); groups, raids and XTargets; guilds; doors, objects and ground spawns; tradeskills; pets; tasks; instances, dynamic zones and expeditions; GM commands; the NPC give window; a Lua quest engine and API. Not ported: see the list after this table. |
 | Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), bazaar, parcels, tribute, shared tasks, adventures (LDoN), most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
+
+| Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), the bazaar search and buyers (barter), parcels, tribute, global loot, shared tasks, adventures (LDoN), fishing and foraging, horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
 | Perl quest engine | 30k lines + 4,106 quest files | Not ported, and not planned: there is no good Rust embedding. Quests are Lua only; Perl quests need converting to Lua. |
 | Lua quest engine | 41k lines + 3,997 quest files | `crates/eq-quest-lua` (mlua with vendored LuaJIT) wired into `crates/zone` (`crates/zone/src/quest.rs`, `quest_api.rs`): script discovery and load order, most player and NPC events, encounters, timers, proximities, and the Mob/Client/NPC/EntityList/Group/Raid bindings and `eq.*` functions the scripts use most (see the two Lua sections below). Bots, mercs, item/spell scripts and the rest of the gap list (`lua_api_missing.md`) are not bound; weighted by use in the server quests dir (name match, the gap audit's method) the bound API covers 97.2% of 51,991 calls. Live-tested with one hail. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
@@ -630,7 +632,7 @@ C++ function became:
     (ITEM_DESTROY, ITEM_CREATION, POSSIBLE_HACK) and item discovery.
   - `CalcBonuses`/`ApplyWeaponsStance`, `SetMaterial` and `SendWearChange` (worn appearance), the
     auto-attack timer reset, the AFK timer and the casting kick.
-  - bazaar buyer/trader checks and the trader's satchel re-put.
+  - the buyer checks (`CheckIfMovedItemIsPartOfBuyLines`) and the trader's satchel re-put for pre-RoF2 clients (a trader moving a satchel or what is in it ends trader mode, ported).
   - world containers (tradeskill objects): a move to or from slots 4000-4009 is refused.
   - trades: a move into a trade slot from the cursor returns the item to the cursor, as with no
     partner.
@@ -1061,7 +1063,7 @@ Kept C++ behavior:
 - Client coin breakdown deducts higher denominations first, returning proper change into smaller coin pools.
 
 Not ported:
-- Bazaar trader / buyer integration.
+- Bazaar buyer (barter) integration.
 - Parcel merchant system (`is_parcel_merchant`).
 - Feign death / invisibility merchant trading restrictions (deferred pending spell invisibility detection).
 
@@ -1971,6 +1973,8 @@ system that keeps entity ids and is not scrubbed here will point at whatever reu
 - [x] trade (`FinishTrade` and reset for the other side): `trade_npc_removed` from `clear_combat_target` closes the window, refunds the coin and returns the items at the next `quest_flush`
 - [x] spell-holding ids: buff caster ids (`Buffs::detach_caster`: a DoT of a removed caster keeps ticking without credit), a client's active cast target and bard song target (`CastingState::detach_target`), an NPC's cast target and its "don't heal/dot/root/snare me before" gates (`NpcAi::detach_target`); `assert_scrubbed` checks the NPC cast and the bard song. Charm and root caster ids are not kept anywhere yet (charm is not ported)
 - [x] feign death memory (`Combat::feign_memory`) and the bind wound target: scrubbed in `MobState::detach_entity`, checked in `assert_scrubbed`
+
+- [x] bazaar (`Client::trader_id`, `customer_id`): `bazaar_forget` from `detach_entity` clears the customer and browsed-trader ids that name a removed client in every other client (the C++ keeps them and `WithCustomer` re-checks the customer); `assert_scrubbed` checks it (tested in `trader.rs`)
 - [ ] auras (`RemoveAuraFromMobs`)
 - [x] NPC AI state (`ai.rs` `AiState`): keeps no entity ids (fear point and flags only), nothing to scrub
 
@@ -2070,3 +2074,35 @@ Upstream: `client_packet.cpp` `Handle_OP_PickPocket`, `InstillDoubt`, `Rewind`, 
   `level * level/18 * 12000` experience, die (a corpse takes the id, buffs fade, spells unmemorised), go to its bind point, and
   the caster gets `Spells:SacrificeItemID`. Group and raid `MemberZoned`, proximities and the player events are not ported.
 - Tests: unit tests in `player_skills.rs` (guards, outcomes, hostile packets).
+
+## Zone bazaar trader mode (`trader.rs`)
+
+Upstream: `zone/trading.cpp` (`TraderStartTrader`, `TraderEndTrader`, `TraderPriceUpdate`, `TraderShowItems`,
+`BulkSendTraderInventory`, `BuyTraderItem`, `FindAndNukeTraderItem`, `NukeTraderItem`, `SendTraderItem`,
+`UpdateTraderCustomer*`), `client_packet.cpp` `Handle_OP_Trader`, `Handle_OP_TraderShop`, `Handle_OP_TraderBuy`,
+`worldserver.cpp` `ServerOP_TraderMessaging`, `inventory.cpp` the trader check of `SwapItem`. RoF2 only.
+- Begin trader (`OP_Trader` BeginTraderMode): the items of the Trader's Satchels (bag type 51) with the prices the client
+  sent are checked (no-drop refused, an item without a price refused: trader mode ends with the C++ messages), the
+  `trader` rows are replaced, the client gets `TraderAck2`, "Trader Mode ON", `OP_Trader` TraderOn and the world
+  gets `ServerOP_TraderMessaging`, which every zone relays to its clients' bazaar windows (`AddTraderToBazaarWindow`,
+  the 600 trader limit; in the bazaar zone `OP_BecomeTrader` shows the stall).
+- End trader (`OP_Trader` TraderOff, leaving, being moved by a GM command, moving a satchel, selling out): rows deleted,
+  the customer gets `OP_ShopEnd`, world and client are told.
+- Price update / item move: all copies of the item get the price (stacks together, other items by charges), a price of 0
+  takes the item off sale, an item back in the satchels can be put up again, a raise under a browsing customer ends
+  trader mode, the customer's window is updated (item packets, withdrawn/changed messages).
+- Customer: `OP_TraderShop` ClickTrader (one customer at a time, `TRADER_BUSY`), the items as merchant item packets,
+  EndTransaction; `OP_TraderBuy` by vendor: price x quantity (single transaction limit 2,000,000,000 copper, zero price
+  refused), coin from the customer to the trader, the item (or the bought part of a stack) to the customer's
+  inventory (stacking first) and saved, taken from the trader's satchel and the `trader` table, the customer's window
+  updated, the trader told what sold; the trader ends trader mode when nothing is left. `Bazaar:AuditTrail` writes
+  `trader_audit`. `ReturnTraderReq` sends item id 0 to RoF+ clients as the C++ does (its local `item_id` is never set).
+- Kept: `TakeMoneyFromPP` for the customer does not update the client (default `update_client=false`).
+- Not ported: parcel and direct-to-inventory bazaar purchases (the parcel one answers "not enabled" until the parcel
+  system exists; direct-to-inventory answers as upstream), `BuyTraderItemOutsideBazaar`, `ServerOP_BazaarPurchase`,
+  the bazaar search and inspect, player event logs (`TRADER_PURCHASE`, `TRADER_SELL`, possible hack), the buyer mode,
+  `Bazaar:UseAlternateBazaarSearch` shards, pre-RoF2 clients.
+- Tests: `trader.rs` (scrub), `itest_trader.rs` (two fake clients: begin, world relay, browse, price change under a
+  customer, partial stack and whole item purchases with coin, inventory and table checks, sell-out ends trader mode;
+  a refused raise ends it). Live-tested: not yet.
+

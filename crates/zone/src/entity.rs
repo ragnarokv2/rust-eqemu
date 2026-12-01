@@ -235,6 +235,7 @@ impl Server {
         self.groups_unmark_npc(id);
         self.raids_unmark_npc(id);
         self.xtarget_mob_removed(id);
+        self.bazaar_forget(id);
         self.quest_mob_removed(id);
         self.npcs.limits.remove(&id);
         for c in self.entity.clients.values_mut() {
@@ -294,6 +295,11 @@ impl Server {
             debug_assert!(
                 c.trade.with != Some(id),
                 "client {} still trades with {id}",
+                c.id
+            );
+            debug_assert!(
+                c.bazaar.customer_id != id && c.bazaar.trader_id != id,
+                "client {} still has {id} as its bazaar customer or trader",
                 c.id
             );
         }

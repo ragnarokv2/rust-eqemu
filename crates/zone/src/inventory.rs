@@ -1217,8 +1217,38 @@ impl Server {
                 return false;
             }
         }
-        // buyer / trader checks: the bazaar is not ported (nobody is a buyer or trader)
-        let _ = srcitemid;
+        // a trader may not move the satchels or what is in them (IsBuyer: the buyer mode is not ported)
+        let trader_move = cl.bazaar.trader && srcitemid > 0 && {
+            let inv = &cl.items.inv;
+            let satchel = |i: Option<&ItemInstance>| {
+                i.is_some_and(|b| {
+                    b.item.BagType == crate::item_data::item::BAG_TYPE_TRADERS_SATCHEL
+                })
+            };
+            let in_bag = |slot: i16| {
+                if (crate::inventory_profile::invbag::GENERAL_BAGS_BEGIN
+                    ..=crate::inventory_profile::invbag::GENERAL_BAGS_END)
+                    .contains(&slot)
+                {
+                    inv.get(InventoryProfile::calc_slot_id(slot))
+                } else {
+                    None
+                }
+            };
+            satchel(in_bag(src))
+                || satchel(in_bag(dst))
+                || satchel(src_inst.as_ref())
+                || satchel(dst_inst.as_ref())
+        };
+        if trader_move {
+            self.trader_end_trader(id).await;
+            if let Some(cl) = self.cl(id) {
+                cl.message(
+                    chat_color::RED,
+                    "You cannot move your Trader Satchels, or items inside them, while Trading.",
+                );
+            }
+        }
         // Step 2: a source item is required (world container slots aside)
         if src_inst.is_none() && !(invslot::WORLD_BEGIN..=invslot::WORLD_END).contains(&src) {
             if let Some(d) = &dst_inst {

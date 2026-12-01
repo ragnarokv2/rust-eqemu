@@ -76,6 +76,8 @@ mod itest_npcs;
 #[cfg(test)]
 mod itest_quests;
 #[cfg(test)]
+mod itest_trader;
+#[cfg(test)]
 mod itest_tradeskills;
 pub mod live_opcodes;
 pub mod loop_stats;
@@ -132,6 +134,7 @@ pub mod spell_crit;
 pub mod titles;
 pub mod trade;
 pub mod tribute;
+pub mod trader;
 pub mod writer;
 #[rustfmt::skip]
 pub mod rule_defaults;

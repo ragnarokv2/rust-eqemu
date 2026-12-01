@@ -1,0 +1,575 @@
+//! Bazaar trader integration test: two fake RoF2 clients in one zone. The trader (A) puts a sword
+//! and a stack of arrows from a Trader's Satchel up for sale (OP_Trader, the `trader` table), the
+//! customer (B) clicks the trader (OP_TraderShop), sees the items, the trader changes a price, B
+//! buys part of the stack and then the sword (OP_TraderShop BuyTraderItem): the coin moves, the
+//! items move, both sides are saved, and the trader is out of trader mode when nothing is left.
+//! Tests write only to zz_<pid>_ scratch tables; loopback binds only.
+
+use std::time::{Duration, Instant};
+
+use eq_rof2::ops;
+use eq_rof2::pod as epod;
+use eq_rof2::structs::rof2::{
+    BeginTrader_Struct, TraderBuy_Struct, TraderClick_Struct, TraderPriceUpdate_Struct,
+};
+use mysql_async::prelude::Queryable;
+use tokio::net::{TcpListener, UdpSocket};
+
+use crate::db::Db;
+use crate::itest::{BOOT_TABLES, FakeWorld, Scratch, db_pool, server, with_scratch_at};
+use crate::itest_client::FakeClient;
+use crate::pod;
+use crate::serve;
+use crate::servertalk::*;
+use crate::structs::emu::{ServerConnectInfo, ServerZoneIncomingClient_Struct};
+
+const ZONE_ID: u32 = 2;
+const SATCHEL_ID: u32 = 1100;
+const SWORD_ID: u32 = 1101;
+const ARROW_ID: u32 = 1102;
+
+#[tokio::test]
+async fn trader_sells_to_a_customer_and_leaves_trader_mode_when_sold_out() {
+    trader_case(false).await;
+}
+
+/// A price raised while a customer browses ends trader mode (the customer is told to leave).
+#[tokio::test]
+async fn trader_raising_a_price_under_a_customer_ends_trader_mode() {
+    trader_case(true).await;
+}
+
+async fn trader_case(raise: bool) {
+    let Some(pool) = db_pool().await else { return };
+    let characters: Vec<(u32, String, u32)> = pool
+        .get_conn()
+        .await
+        .unwrap()
+        .query(
+            "SELECT c.id, c.name, c.account_id FROM character_data c JOIN account a ON a.id = c.account_id WHERE c.deleted_at IS NULL AND c.name <> '' ORDER BY c.id LIMIT 2",
+        )
+        .await
+        .unwrap();
+    pool.disconnect().await.ok();
+    if characters.len() < 2 {
+        eprintln!(
+            "test database has fewer than two usable characters, skipping trader integration"
+        );
+        return;
+    }
+    let ids = format!("{},{}", characters[0].0, characters[1].0);
+    let accounts = format!("{},{}", characters[0].2, characters[1].2);
+    let id_filter = format!("id IN ({ids})");
+    let char_filter = format!("char_id IN ({ids})");
+    let acct_filter = format!("id IN ({accounts})");
+    let mut tables = BOOT_TABLES.to_vec();
+    tables.extend([
+        ("character_data", id_filter.as_str()),
+        ("account", acct_filter.as_str()),
+        ("guild_members", char_filter.as_str()),
+        ("character_bind", id_filter.as_str()),
+        ("base_data", "level = 1 AND class = 1"),
+        ("npc_faction", ""),
+        ("faction_list", ""),
+        ("faction_list_mod", ""),
+        ("faction_values", ""),
+        ("skill_caps", ""),
+        ("character_currency", ""),
+        ("character_skills", ""),
+        ("character_spells", ""),
+        ("character_memmed_spells", ""),
+        ("character_languages", ""),
+        ("character_material", ""),
+        ("character_bandolier", ""),
+        ("character_potionbelt", ""),
+        ("character_leadership_abilities", ""),
+        ("zone_flags", ""),
+        ("data_buckets", ""),
+        ("trader", ""),
+        ("spells_new", ""),
+        ("inventory", ""),
+        ("sharedbank", ""),
+        ("items", ""),
+        ("character_item_recast", ""),
+        ("character_evolving_items", ""),
+        ("inventory_snapshots", ""),
+    ]);
+    let cids = [characters[0].0, characters[1].0];
+    let names = [characters[0].1.clone(), characters[1].1.clone()];
+    let aids = [characters[0].2, characters[1].2];
+    with_scratch_at(Scratch("zz_"), &tables, move |db| async move {
+        seed(&db, cids).await;
+        run(db, names, cids, aids, raise).await;
+    })
+    .await;
+}
+
+async fn seed(db: &Db, cids: [u32; 2]) {
+    let mut conn = db.conn().await.unwrap();
+    let character = db.t("character_data");
+    let currency = db.t("character_currency");
+    let zone = db.t("zone");
+    let items = db.t("items");
+    let inventory = db.t("inventory");
+    let ids = format!("{},{}", cids[0], cids[1]);
+    let trader = cids[0];
+    for statement in [
+        format!(
+            "UPDATE {zone} SET cancombat = 1, ruleset = 0, zone_exp_multiplier = 1 WHERE zoneidnumber = {ZONE_ID}"
+        ),
+        format!(
+            "UPDATE {character} SET level = 50, class = 1, race = 1, gm = 0, zone_id = {ZONE_ID}, x = 1.1, y = 6.0, z = 3.0, heading = 0 WHERE id IN ({ids})"
+        ),
+        format!(
+            "REPLACE INTO {currency} (id, platinum, gold, silver, copper, platinum_bank, gold_bank, silver_bank, copper_bank, platinum_cursor, gold_cursor, silver_cursor, copper_cursor) VALUES ({}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), ({}, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)",
+            cids[0], cids[1]
+        ),
+        format!(
+            "INSERT INTO {items} (id, Name, idfile, nodrop, norent, price, size, stackable, itemtype, itemclass, bagslots, bagtype, bagsize) VALUES ({SATCHEL_ID}, 'Test Trader Satchel', 'IT63', 1, 1, 0, 1, 0, 0, 1, 10, 51, 3)"
+        ),
+        format!(
+            "INSERT INTO {items} (id, Name, idfile, nodrop, norent, price, size, stackable, itemtype) VALUES ({SWORD_ID}, 'Test Trader Sword', 'IT63', 1, 1, 500, 1, 0, 0)"
+        ),
+        format!(
+            "INSERT INTO {items} (id, Name, idfile, nodrop, norent, price, size, stackable, stacksize, itemtype) VALUES ({ARROW_ID}, 'Test Trader Arrows', 'IT63', 1, 1, 10, 1, 1, 20, 27)"
+        ),
+        format!(
+            "INSERT INTO {inventory} (character_id, slot_id, item_id, charges, custom_data, guid) VALUES ({trader}, 23, {SATCHEL_ID}, 0, '', 0), ({trader}, 4010, {SWORD_ID}, 1, '', 0), ({trader}, 4011, {ARROW_ID}, 10, '', 0)"
+        ),
+    ] {
+        conn.query_drop(statement).await.unwrap();
+    }
+}
+
+fn spawn_id(b: &[u8]) -> u32 {
+    let off = b.iter().position(|&c| c == 0).unwrap() + 1;
+    u32::from_le_bytes(b[off..off + 4].try_into().unwrap())
+}
+
+async fn zone_in(port: u16, name: &str) -> (FakeClient, u32) {
+    let mut c = FakeClient::connect(port).await;
+    c.zone_entry(name.as_bytes());
+    let (_, me) = c.wait_for(ops::OP_ZoneEntry).await;
+    c.wait_for(ops::OP_NewZone).await;
+    c.send(ops::OP_ReqClientSpawn, &[]);
+    c.wait_for(ops::OP_WorldObjectsSent).await;
+    c.send(ops::OP_WorldObjectsSent, &[]);
+    c.wait_for(ops::OP_SpawnAppearance).await;
+    c.send(ops::OP_ClientReady, &[]);
+    (c, spawn_id(&me))
+}
+
+/// What `c` got of `op` so far (the other packets stay).
+fn take(c: &mut FakeClient, op: eq_rof2::EmuOp) -> Vec<Vec<u8>> {
+    let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut c.got)
+        .into_iter()
+        .partition(|(o, _)| *o == op);
+    c.got = rest;
+    mine.into_iter().map(|(_, d)| d).collect()
+}
+
+/// Pump until `c` has got every op of `expect` (a loaded machine is slow), then a little more
+/// for what follows.
+async fn settle(c: &mut FakeClient, expect: &[eq_rof2::EmuOp]) {
+    let t0 = Instant::now();
+    loop {
+        c.pump(50).await;
+        if expect.iter().all(|e| c.got.iter().any(|(o, _)| o == e)) {
+            break;
+        }
+        assert!(t0.elapsed() < Duration::from_secs(10), "no {expect:?}");
+    }
+    c.pump(250).await;
+}
+
+fn u32_at(b: &[u8], i: usize) -> u32 {
+    u32::from_le_bytes(b[i..i + 4].try_into().unwrap())
+}
+
+async fn rows(db: &Db, sql: String) -> Vec<(u32, u32, i32)> {
+    let mut conn = db.conn().await.unwrap();
+    conn.query(sql).await.unwrap()
+}
+
+/// Wait for what the write-behind queue has not written yet.
+async fn until<F, Fut>(what: &str, mut f: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    let t0 = Instant::now();
+    while !f().await {
+        assert!(t0.elapsed() < Duration::from_secs(10), "timeout: {what}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+fn serial_str(sn: u32) -> [i8; 17] {
+    let mut a = [0i8; 17];
+    for (i, b) in format!("{sn:016}").bytes().enumerate() {
+        a[i] = b as i8;
+    }
+    a
+}
+
+async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], raise: bool) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (mut zone, rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
+    assert!(zone.startup().await);
+    zone.rules.set("Logging:PlayerEventsQSProcess", "false");
+    let _task = tokio::spawn(serve(zone, rx, ".".into(), 0));
+
+    let mut world = FakeWorld::accept(&listener).await;
+    world.frame().await;
+    world.expect_any(OP_LS_ZONE_BOOT).await;
+    let port = UdpSocket::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let mut connect: ServerConnectInfo = pod::zeroed();
+    connect.port = port;
+    world.send(OP_SET_CONNECT_INFO, pod::bytes(&connect)).await;
+    for i in 0..2 {
+        let mut incoming: ServerZoneIncomingClient_Struct = pod::zeroed();
+        incoming.zoneid = ZONE_ID;
+        incoming.accid = aids[i];
+        incoming.charid = cids[i];
+        incoming.lsid = 1000 + i as u32;
+        incoming.wid = 50 + i as u32;
+        pod::strn0cpy(&mut incoming.charname, names[i].as_bytes());
+        pod::strn0cpy(&mut incoming.lskey, b"lskey");
+        world.send(OP_ZONE_INC_CLIENT, pod::bytes(&incoming)).await;
+    }
+    loop {
+        let (op, body) = world.msg().await;
+        if op == OP_SET_ZONE && body[2] != 0 {
+            break;
+        }
+    }
+
+    let (mut a, a_id) = zone_in(port, &names[0]).await;
+    let (mut b, b_id) = zone_in(port, &names[1]).await;
+    a.pump(200).await;
+    a.got.clear();
+    b.got.clear();
+
+    // ---- A becomes a trader: the sword for 1000 copper, the arrows for 100 each ----
+    let mut begin: BeginTrader_Struct = epod::zeroed();
+    begin.action = 1;
+    let mut items = begin.items;
+    for (k, it) in items.iter_mut().enumerate().take(16) {
+        it.serial_number = serial_str(k as u32 + 1);
+    }
+    begin.items = items;
+    let mut costs = begin.item_cost;
+    costs[0] = 1000;
+    costs[1] = 100;
+    begin.item_cost = costs;
+    a.send(ops::OP_Trader, epod::bytes(&begin));
+    settle(&mut a, &[ops::OP_Trader]).await;
+    let traders = take(&mut a, ops::OP_Trader);
+    assert!(
+        traders.iter().any(|t| u32_at(t, 0) == 22),
+        "TraderAck2 first, then the mode on: {} packets",
+        traders.len()
+    );
+    assert!(
+        traders
+            .iter()
+            .any(|t| u32_at(t, 0) == 1 && u32_at(t, 4) == a_id),
+        "OP_Trader BeginTraderMode with the trader's entity id"
+    );
+    world.expect_any(OP_TRADER_MESSAGING).await;
+    let listed = rows(
+        &db,
+        format!(
+            "SELECT item_id, item_cost, item_charges FROM {} WHERE char_id = {} ORDER BY slot_id",
+            db.t("trader"),
+            cids[0]
+        ),
+    )
+    .await;
+    assert_eq!(
+        listed,
+        vec![(SWORD_ID, 1000, 1), (ARROW_ID, 100, 10)],
+        "what the trader put up is in the trader table"
+    );
+    let serials: Vec<(u32, u32)> = db
+        .conn()
+        .await
+        .unwrap()
+        .query(format!(
+            "SELECT item_id, item_sn FROM {} WHERE char_id = {} ORDER BY slot_id",
+            db.t("trader"),
+            cids[0]
+        ))
+        .await
+        .unwrap();
+    let (sword_sn, arrow_sn) = (serials[0].1, serials[1].1);
+
+    // world tells every zone: the customer's bazaar window learns the trader
+    let mut tm = Vec::new();
+    for v in [1u32, ZONE_ID, 0, cids[0], a_id] {
+        tm.extend(v.to_le_bytes());
+    }
+    let mut name = [0u8; 64];
+    name[..names[0].len()].copy_from_slice(names[0].as_bytes());
+    tm.extend(name);
+    world.send(OP_TRADER_MESSAGING, &tm).await;
+    settle(&mut b, &[ops::OP_TraderShop]).await;
+    let shop = take(&mut b, ops::OP_TraderShop);
+    assert!(
+        shop.iter().any(|s| u32_at(s, 0) == 24),
+        "AddTraderToBazaarWindow reaches the customer"
+    );
+
+    // ---- B clicks the trader ----
+    let mut click: TraderClick_Struct = epod::zeroed();
+    click.action = 28;
+    click.trader_id = a_id;
+    b.send(ops::OP_TraderShop, epod::bytes(&click));
+    settle(&mut b, &[ops::OP_TraderShop, ops::OP_ItemPacket]).await;
+    let reply = take(&mut b, ops::OP_TraderShop);
+    assert!(
+        reply
+            .iter()
+            .any(|s| u32_at(s, 0) == 28 && u32_at(s, 8) == 1),
+        "ClickTrader approved"
+    );
+    settle(&mut a, &[ops::OP_Trader]).await;
+    let browsing = take(&mut a, ops::OP_Trader);
+    assert!(
+        browsing
+            .iter()
+            .any(|t| u32_at(t, 0) == 13 && u32_at(t, 4) == b_id),
+        "the trader is told who is browsing"
+    );
+    let merchant_items: Vec<_> = take(&mut b, ops::OP_ItemPacket)
+        .into_iter()
+        .filter(|p| u32_at(p, 0) == 0x64)
+        .collect();
+    assert_eq!(
+        merchant_items.len(),
+        2,
+        "the customer sees both items as merchant items"
+    );
+
+    if raise {
+        // ---- A raises a price under B's eyes: trader mode ends ----
+        let mut up: TraderPriceUpdate_Struct = epod::zeroed();
+        up.action = 3;
+        up.serial_number = serial_str(arrow_sn);
+        up.new_price = 200;
+        a.send(ops::OP_Trader, epod::bytes(&up));
+        settle(&mut a, &[]).await;
+        let left = rows(
+            &db,
+            format!(
+                "SELECT item_id, item_cost, item_charges FROM {}",
+                db.t("trader")
+            ),
+        )
+        .await;
+        assert!(
+            left.is_empty(),
+            "the trader table is empty after the refused raise"
+        );
+        settle(&mut b, &[ops::OP_ShopEnd]).await;
+        assert!(
+            !take(&mut b, ops::OP_ShopEnd).is_empty(),
+            "the customer's shop window is closed"
+        );
+        let off = world.expect_any(OP_TRADER_MESSAGING).await;
+        assert_eq!(u32_at(&off, 0), 0, "world is told the trader is off");
+        return;
+    }
+
+    // ---- A lowers the sword to 800 while B browses: B sees the new price ----
+    let mut down: TraderPriceUpdate_Struct = epod::zeroed();
+    down.action = 3;
+    down.serial_number = serial_str(sword_sn);
+    down.new_price = 800;
+    a.send(ops::OP_Trader, epod::bytes(&down));
+    settle(&mut a, &[ops::OP_Trader]).await;
+    let status = take(&mut a, ops::OP_Trader);
+    assert!(
+        status
+            .iter()
+            .any(|t| u32_at(t, 0) == 3 && u32_at(t, 4) == 1),
+        "the trader gets the price-updated status"
+    );
+    settle(&mut b, &[ops::OP_ItemPacket]).await;
+    let refreshed: Vec<_> = take(&mut b, ops::OP_ItemPacket)
+        .into_iter()
+        .filter(|p| u32_at(p, 0) == 0x64)
+        .collect();
+    assert_eq!(
+        refreshed.len(),
+        1,
+        "the customer gets the sword again with its new price"
+    );
+    let sword_cost = rows(
+        &db,
+        format!(
+            "SELECT item_id, item_cost, item_charges FROM {} WHERE item_id = {SWORD_ID}",
+            db.t("trader")
+        ),
+    )
+    .await;
+    assert_eq!(sword_cost, vec![(SWORD_ID, 800, 1)]);
+
+    // ---- B buys 4 of the 10 arrows ----
+    let mut buy: TraderBuy_Struct = epod::zeroed();
+    buy.action = 10;
+    buy.method = 0;
+    buy.trader_id = a_id;
+    buy.serial_number = serial_str(arrow_sn);
+    buy.price = 100;
+    buy.quantity = 4;
+    b.send(ops::OP_TraderShop, epod::bytes(&buy));
+    settle(&mut b, &[ops::OP_TraderShop]).await;
+    let bought = take(&mut b, ops::OP_TraderShop);
+    assert!(
+        bought
+            .iter()
+            .any(|s| u32_at(s, 0) == 10 && u32_at(s, 272) == 0),
+        "the customer's purchase is answered, not refused"
+    );
+    settle(&mut a, &[ops::OP_Trader]).await;
+    let a_got = std::mem::take(&mut a.got);
+    assert!(
+        a_got
+            .iter()
+            .filter(|(o, _)| *o == ops::OP_DeleteItem)
+            .count()
+            == 4,
+        "four arrows leave the trader's satchel"
+    );
+    assert!(
+        a_got
+            .iter()
+            .any(|(o, d)| *o == ops::OP_Trader && u32_at(d, 0) == 10),
+        "the trader is told what sold"
+    );
+    until("the arrows sold", || async {
+        let arrows = rows(
+            &db,
+            format!(
+                "SELECT character_id, slot_id, charges FROM {} WHERE item_id = {ARROW_ID} ORDER BY character_id",
+                db.t("inventory")
+            ),
+        )
+        .await;
+        let t = rows(
+            &db,
+            format!("SELECT item_id, item_cost, item_charges FROM {} WHERE item_id = {ARROW_ID}", db.t("trader")),
+        )
+        .await;
+        arrows.len() == 2
+            && arrows[0] == (cids[0].min(cids[1]), if cids[0] < cids[1] { 4011 } else { 23 }, if cids[0] < cids[1] { 6 } else { 4 })
+            && t == vec![(ARROW_ID, 100, 6)]
+    })
+    .await;
+    until("the coin moved", || async {
+        let c: Vec<(u32, u32, u32)> = db
+            .conn()
+            .await
+            .unwrap()
+            .query(format!(
+                "SELECT id, platinum, gold FROM {} WHERE id IN ({},{}) ORDER BY id",
+                db.t("character_currency"),
+                cids[0],
+                cids[1]
+            ))
+            .await
+            .unwrap();
+        let (a_pay, b_pay) = if cids[0] < cids[1] {
+            (c[0], c[1])
+        } else {
+            (c[1], c[0])
+        };
+        a_pay == (cids[0], 0, 4) && b_pay == (cids[1], 99, 6)
+    })
+    .await;
+
+    // ---- B buys the sword: the trader still has arrows, so still trades ----
+    let mut buy: TraderBuy_Struct = epod::zeroed();
+    buy.action = 10;
+    buy.trader_id = a_id;
+    buy.serial_number = serial_str(sword_sn);
+    buy.price = 800;
+    buy.quantity = 1;
+    b.got.clear();
+    a.got.clear();
+    b.send(ops::OP_TraderShop, epod::bytes(&buy));
+    settle(&mut b, &[ops::OP_TraderShop]).await;
+    settle(&mut a, &[ops::OP_MoveItem]).await;
+    let a_got = std::mem::take(&mut a.got);
+    assert!(
+        a_got.iter().any(|(o, _)| *o == ops::OP_MoveItem),
+        "the sword leaves the trader's satchel"
+    );
+    assert!(
+        !a_got
+            .iter()
+            .any(|(o, d)| *o == ops::OP_Trader && u32_at(d, 0) == 2),
+        "the trader still trades with arrows left"
+    );
+    assert!(
+        take(&mut b, ops::OP_ShopEnd).is_empty(),
+        "the customer's window stays open"
+    );
+
+    // ---- B buys the 6 arrows left: sold out, the trader leaves trader mode ----
+    let mut buy: TraderBuy_Struct = epod::zeroed();
+    buy.action = 10;
+    buy.trader_id = a_id;
+    buy.serial_number = serial_str(arrow_sn);
+    buy.price = 100;
+    buy.quantity = 6;
+    b.send(ops::OP_TraderShop, epod::bytes(&buy));
+    settle(&mut b, &[ops::OP_ShopEnd]).await;
+    settle(&mut a, &[ops::OP_Trader]).await;
+    assert!(
+        !take(&mut b, ops::OP_ShopEnd).is_empty(),
+        "the customer's shop window closes when the trader is sold out"
+    );
+    let a_got = std::mem::take(&mut a.got);
+    assert!(
+        a_got
+            .iter()
+            .any(|(o, d)| *o == ops::OP_Trader && u32_at(d, 0) == 2),
+        "the trader gets the end-trader-mode packet"
+    );
+    let off = world.expect_any(OP_TRADER_MESSAGING).await;
+    assert_eq!(u32_at(&off, 0), 0, "world is told the trader is off");
+    until("sold out", || async {
+        let mine = rows(
+            &db,
+            format!(
+                "SELECT character_id, item_id, charges FROM {} WHERE character_id = {} ORDER BY item_id",
+                db.t("inventory"),
+                cids[1]
+            ),
+        )
+        .await;
+        let t = rows(&db, format!("SELECT item_id, item_cost, item_charges FROM {}", db.t("trader"))).await;
+        // the sword, and the arrows stacked together
+        mine.iter().any(|r| r.1 == SWORD_ID)
+            && mine.iter().filter(|r| r.1 == ARROW_ID).map(|r| r.2).sum::<i32>() == 10
+            && t.is_empty()
+    })
+    .await;
+    let left = rows(
+        &db,
+        format!(
+            "SELECT character_id, item_id, charges FROM {} WHERE character_id = {} AND item_id IN ({SWORD_ID}, {ARROW_ID})",
+            db.t("inventory"),
+            cids[0]
+        ),
+    )
+    .await;
+    assert!(left.is_empty(), "nothing of it is left with the trader");
+}

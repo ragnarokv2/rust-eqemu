@@ -125,6 +125,7 @@ impl Server {
             OP_ZONE_TO_ZONE_REQUEST => self.world_zone_to_zone(d),
             OP_CONSENT => self.world_consent(d),
             OP_CONSENT_RESPONSE => self.world_consent_response(d),
+            OP_TRADER_MESSAGING => self.world_trader_messaging(d),
             OP_REZZ_PLAYER => self.world_rezz_player(d),
             OP_REZZ_PLAYER_REJECT => self.world_rezz_reject(&pod::cstr_u8(d)),
             OP_IS_OWNER_ONLINE => self.world_owner_online(d),

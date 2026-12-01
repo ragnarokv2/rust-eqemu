@@ -273,7 +273,7 @@ impl Server {
     // ---- movement -----------------------------------------------------------------------
 
     /// Client::MovePC / ProcessMovePC / ZonePC for the modes the commands use (ZoneSolicited,
-    /// ZoneToSafeCoords, GMSummon, GMHiddenSummon). Dragged corpses, traders, buyers, pets
+    /// ZoneToSafeCoords, GMSummon, GMHiddenSummon). Dragged corpses, buyers, pets
     /// following, sharding and the instance routing are not ported.
     pub(crate) fn zone_pc(
         &mut self,
@@ -284,6 +284,8 @@ impl Server {
         ignore_restrictions: u8,
         mode: ZoneMode,
     ) {
+        // ProcessMovePC: a trader that is moved stops trading
+        self.trader_end_trader_now(id);
         let (cur_zone, cur_inst, version, safe) = match self.zone.as_ref() {
             Some(z) => (z.zone_id, z.instance_id, z.instance_version, z.safe_points),
             None => return,

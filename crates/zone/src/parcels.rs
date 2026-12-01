@@ -1,0 +1,1130 @@
+//! Parcels (zone/parcels.cpp; client_packet.cpp `Handle_OP_ShopSendParcel`,
+//! `Handle_OP_ShopRetrieveParcel`; worldserver.cpp `ServerOP_ParcelDelivery`, `ServerOP_ParcelPrune`).
+//! RoF2 only.
+//!
+//! A parcel merchant keeps a mailbox: the player sends an item or coin to a character by name
+//! (a `character_parcels` row, and `character_parcels_containers` for what is in a bag), world
+//! tells the zone the receiver is in, and the receiver picks parcels up at any parcel merchant.
+//! The window gets one `OP_ItemPacket` per parcel (a cereal archive the RoF2 encoder turns into
+//! the parcel item packet); a client sends coin by moving it into the trade slot (`OP_MoveCoin`).
+//!
+//! Not ported: the player event logs (`PARCEL_SEND`, `PARCEL_RETRIEVE`), evolving item amounts
+//! beyond the instance field, the parcel timer's phase (it starts at the first use, not at
+//! the client's creation).
+
+use std::collections::BTreeMap;
+
+use eq_db_repos::tables::character_parcels::CharacterParcels;
+use eq_db_repos::tables::character_parcels_containers::CharacterParcelsContainers;
+use eq_rof2::ops::*;
+use eq_rof2::structs::emu::Parcel_Struct;
+
+use crate::Server;
+use crate::chat::clean_mob_name;
+use crate::db::ok;
+use crate::inventory::{chat_color, check_lore_conflict};
+use crate::inventory_profile::{INVALID_INDEX, invbag, invslot};
+use crate::item_data::ItemDataExt;
+use crate::item_instance::ItemInstance;
+use crate::log;
+use crate::timer::Timer;
+
+const PARCEL_MONEY_ITEM_ID: u32 = 99990;
+/// PARCEL_LIMIT
+const PARCEL_LIMIT: usize = 5;
+const PARCEL_SEND_ITEMS: u32 = 0;
+const PARCEL_SEND_MONEY: u32 = 1;
+/// ItemPacketParcel
+const ITEM_PACKET_PARCEL: u32 = 115;
+/// ParcelIcon_Struct::status
+const ICON_OFF: u32 = 0;
+const ICON_ON: u32 = 1;
+const OVERLIMIT: u32 = 2;
+
+const TRADER_BUSY_TWO: u32 = 3192;
+const DUP_LORE: u32 = 290;
+const PARCEL_DELAY: u32 = 734;
+const PARCEL_DUPLICATE_DELETE: u32 = 737;
+const PARCEL_INV_FULL: u32 = 790;
+const PARCEL_STATUS_2: u32 = 5433;
+const PARCEL_STATUS_1: u32 = 5434;
+const PARCEL_DELIVERY_ARRIVED: u32 = 6465;
+const PARCEL_DELIVERY: u32 = 6466;
+const PARCEL_UNKNOWN_NAME: u32 = 6467;
+const PARCEL_DELIVERED: u32 = 6471;
+const PARCEL_DELIVERED_2: u32 = 6472;
+
+/// What a client has of the parcel system (m_parcel_*, parcel_timer, m_parcels).
+pub struct ParcelState {
+    /// the coin moved into the parcel window: platinum, gold, silver, copper
+    pub coin: [i32; 4],
+    pub count: i32,
+    pub enabled: bool,
+    /// GetEngagedWithParcelMerchant
+    pub engaged: bool,
+    pub parcels: BTreeMap<u32, CharacterParcels>,
+    pub timer: Timer,
+}
+
+impl Default for ParcelState {
+    fn default() -> Self {
+        ParcelState {
+            coin: [0; 4],
+            count: 0,
+            enabled: true,
+            engaged: false,
+            parcels: BTreeMap::new(),
+            timer: Timer::new(30_000),
+        }
+    }
+}
+
+fn s(b: &[i8]) -> String {
+    String::from_utf8_lossy(&crate::pod::cstr(b)).into_owned()
+}
+
+fn u32le(d: &[u8], i: usize) -> u32 {
+    u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]])
+}
+
+impl Server {
+    fn parcel_max(&self) -> i32 {
+        self.rules.i("Parcel:ParcelMaxItems")
+    }
+
+    fn parcels_enabled(&self) -> bool {
+        self.rules.b("Parcel:EnableParcelMerchants")
+    }
+
+    /// The name of the NPC a client deals with (GetCleanName)
+    fn parcel_merchant_name(&self, npc: u32) -> Option<String> {
+        let n = self.entity.npcs.get(&(npc as u16))?;
+        Some(String::from_utf8_lossy(&clean_mob_name(&n.name)).into_owned())
+    }
+
+    /// Client::LoadParcels
+    pub(crate) async fn load_parcels(&mut self, id: u16) {
+        let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return;
+        };
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<CharacterParcels>()
+                .get_where(&mut c, &format!("char_id = '{cid}'"))
+                .await
+        }
+        .await;
+        let rows = ok(r, "CharacterParcelsRepository::GetWhere");
+        if let Some(c) = self.cl(id) {
+            c.parcel.parcels = rows.into_iter().map(|p| (p.slot_id, p)).collect();
+            c.parcel.count = c.parcel.parcels.len() as i32;
+        }
+    }
+
+    /// The item of a parcel row, as the parcel window shows it.
+    async fn parcel_instance(&mut self, p: &CharacterParcels) -> Option<ItemInstance> {
+        let mut ids = vec![p.item_id];
+        ids.extend([
+            p.aug_slot_1,
+            p.aug_slot_2,
+            p.aug_slot_3,
+            p.aug_slot_4,
+            p.aug_slot_5,
+            p.aug_slot_6,
+        ]);
+        ids.retain(|&i| i != 0);
+        self.load_items(ids).await;
+        self.create_parcel_item(
+            p.item_id,
+            p.quantity,
+            [
+                p.aug_slot_1,
+                p.aug_slot_2,
+                p.aug_slot_3,
+                p.aug_slot_4,
+                p.aug_slot_5,
+                p.aug_slot_6,
+            ],
+        )
+    }
+
+    /// database.CreateItem(item_id, charges, augments); the items are loaded.
+    fn create_parcel_item(
+        &mut self,
+        item_id: u32,
+        charges: u32,
+        augs: [u32; 6],
+    ) -> Option<ItemInstance> {
+        let item = self.get_item(item_id)?;
+        let aug_items: Vec<_> = augs.iter().map(|&a| self.get_item(a)).collect();
+        let serials = &mut self.items.serials;
+        let mut inst = ItemInstance::create_base(item, charges as i16, serials);
+        for (i, a) in aug_items.into_iter().enumerate() {
+            if let Some(a) = a {
+                inst.put_augment(i as u8, ItemInstance::create_base(a, 0, serials));
+            }
+        }
+        Some(inst)
+    }
+
+    /// The `OP_ItemPacket` of one parcel (the ParcelMessaging_Struct archive).
+    async fn parcel_packet(&mut self, id: u16, p: &CharacterParcels) -> Option<Vec<u8>> {
+        let mut inst = self.parcel_instance(p).await?;
+        inst.charges = p.quantity as i16;
+        inst.merchant_count = 1;
+        inst.merchant_slot = p.slot_id;
+        inst.evolving.current_amount = u64::from(p.evolve_amount);
+        if inst.item.ID == PARCEL_MONEY_ITEM_ID {
+            inst.price = p.quantity;
+            inst.charges = 1;
+        }
+        let cl = self.cl(id)?;
+        let ser = cl.items.serialize(&inst, p.slot_id as i16);
+        let mut o = eq_rof2::cereal::Out::default();
+        o.u32(ITEM_PACKET_PARCEL);
+        o.string(&ser);
+        o.u32(p.sent_date as u32);
+        o.string(&eq_db_repos::latin1_encode(&p.from_name));
+        o.string(&eq_db_repos::latin1_encode(&p.note));
+        o.u32(p.slot_id);
+        Some(o.0)
+    }
+
+    /// Client::SendBulkParcels: opening a parcel merchant
+    pub(crate) async fn send_bulk_parcels(&mut self, id: u16) {
+        if let Some(c) = self.cl(id) {
+            c.parcel.engaged = true;
+        }
+        self.load_parcels(id).await;
+        let parcels: Vec<CharacterParcels> = match self.entity.clients.get(&id) {
+            Some(c) => c.parcel.parcels.values().cloned().collect(),
+            None => return,
+        };
+        if parcels.is_empty() {
+            return;
+        }
+        for p in &parcels {
+            if let Some(pkt) = self.parcel_packet(id, p).await
+                && let Some(c) = self.cl(id)
+            {
+                c.queue(OP_ItemPacket, pkt);
+            }
+        }
+        if parcels.len() >= self.parcel_max().max(0) as usize + PARCEL_LIMIT {
+            let name = self
+                .entity
+                .clients
+                .get(&id)
+                .map(|c| String::from_utf8_lossy(&c.name).into_owned())
+                .unwrap_or_default();
+            log!(
+                Error,
+                "Found {} parcels for Character {name}.  List truncated to the ParcelMaxItems rule [{}] + PARCEL_LIMIT.",
+                parcels.len(),
+                self.parcel_max()
+            );
+            self.send_parcel_status(id).await;
+        }
+    }
+
+    /// Client::SendParcel: one new parcel in the open window
+    pub(crate) async fn send_parcel(&mut self, id: u16, slot: u32) {
+        let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return;
+        };
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<CharacterParcels>()
+                .get_where(
+                    &mut c,
+                    &format!("`char_id` = '{cid}' AND `slot_id` = '{slot}' LIMIT 1"),
+                )
+                .await
+        }
+        .await;
+        let Some(p) = ok(r, "CharacterParcelsRepository::GetWhere")
+            .into_iter()
+            .next()
+        else {
+            return;
+        };
+        if let Some(pkt) = self.parcel_packet(id, &p).await
+            && let Some(c) = self.cl(id)
+        {
+            c.queue(OP_ItemPacket, pkt);
+            c.parcel.parcels.insert(p.slot_id, p);
+        }
+    }
+
+    /// Client::DoParcelCancel: the coin put in the window goes back
+    pub(crate) async fn do_parcel_cancel(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        if c.parcel.coin == [0; 4] {
+            return;
+        }
+        let coin = c.parcel.coin;
+        c.pp.platinum += coin[0];
+        c.pp.gold += coin[1];
+        c.pp.silver += coin[2];
+        c.pp.copper += coin[3];
+        c.parcel.coin = [0; 4];
+        let (cid, pp) = (c.character_id, c.pp.clone());
+        c.send_money_update();
+        crate::writer::save_currency(&self.writer, cid, &pp).await;
+    }
+
+    /// Client::SendParcelIconStatus
+    fn send_parcel_icon_status(&mut self, id: u16) {
+        let max = self.parcel_max();
+        let Some(c) = self.cl(id) else { return };
+        let n = c.parcel.count;
+        let status = if n == 0 {
+            ICON_OFF
+        } else if n > max {
+            OVERLIMIT
+        } else {
+            ICON_ON
+        };
+        c.queue(OP_ShopParcelIcon, status.to_le_bytes().to_vec());
+    }
+
+    /// Client::SendParcelStatus
+    pub(crate) async fn send_parcel_status(&mut self, id: u16) {
+        self.load_parcels(id).await;
+        let max = self.parcel_max();
+        let Some(c) = self.cl(id) else { return };
+        let n = c.parcel.count;
+        if n > 0 {
+            let over = (n - max).max(0);
+            if n == max {
+                c.message(
+                    chat_color::RED,
+                    &format!(
+                        "You have reached the limit of {max} parcels in your mailbox.  You will not be able to send parcels until you retrieve at least 1 parcel. "
+                    ),
+                );
+            } else if over == 1 {
+                c.message_string_args(
+                    chat_color::RED,
+                    PARCEL_STATUS_1,
+                    &[n.to_string().as_bytes(), max.to_string().as_bytes()],
+                );
+            } else if over > 1 {
+                c.message_string_args(
+                    chat_color::RED,
+                    PARCEL_STATUS_2,
+                    &[
+                        n.to_string().as_bytes(),
+                        over.to_string().as_bytes(),
+                        max.to_string().as_bytes(),
+                    ],
+                );
+            } else {
+                c.message(
+                    chat_color::YELLOW,
+                    &format!(
+                        "You have {n} parcels in your mailbox. Please visit a parcel merchant soon."
+                    ),
+                );
+            }
+        }
+        self.send_parcel_icon_status(id);
+    }
+
+    /// Client::SendParcelAck
+    fn send_parcel_ack(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        c.queue(OP_FinishTrade, vec![]);
+        let mut p: Parcel_Struct = eq_rof2::pod::zeroed();
+        p.item_slot = 0xFFFF_FFFF;
+        p.quantity = 0xFFFF_FFFF;
+        c.queue(OP_ShopSendParcel, eq_rof2::pod::to_vec(&p));
+    }
+
+    fn send_parcel_retrieve_ack(&mut self, id: u16) {
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_ShopRetrieveParcel, vec![]);
+        }
+    }
+
+    /// Client::SendParcelDeliveryToWorld: ServerOP_ParcelDelivery (Parcel_Struct)
+    fn send_parcel_delivery_to_world(&mut self, slot: u32, to: &str) {
+        let mut p: Parcel_Struct = eq_rof2::pod::zeroed();
+        p.item_slot = slot;
+        crate::pod::strn0cpy(&mut p.send_to, &eq_db_repos::latin1_encode(to));
+        self.world.send(
+            crate::servertalk::OP_PARCEL_DELIVERY,
+            &eq_rof2::pod::to_vec(&p),
+        );
+    }
+
+    /// Client::FindNextFreeParcelSlot
+    pub(crate) async fn find_next_free_parcel_slot(&self, char_id: u32) -> i32 {
+        let max = self.parcel_max().max(0) as u32;
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<CharacterParcels>()
+                .get_next_free_parcel_slot(&mut c, char_id, max)
+                .await
+        }
+        .await;
+        match r {
+            Ok(v) => v,
+            Err(e) => {
+                log!(Error, "MySQL query failed (FindNextFreeParcelSlot): {e}");
+                INVALID_INDEX as i32
+            }
+        }
+    }
+
+    /// Client::RemoveItemBySerialNumber
+    pub(crate) async fn remove_item_by_serial_number(
+        &mut self,
+        id: u16,
+        serial: i32,
+        quantity: u32,
+    ) {
+        let mut slots: Vec<i16> = vec![];
+        for (a, b) in [
+            (invslot::POSSESSIONS_BEGIN, invslot::POSSESSIONS_END),
+            (invbag::GENERAL_BAGS_BEGIN, invbag::GENERAL_BAGS_END),
+            (invbag::CURSOR_BAG_BEGIN, invbag::CURSOR_BAG_END),
+            (invslot::BANK_BEGIN, invslot::BANK_END),
+            (invbag::BANK_BAGS_BEGIN, invbag::BANK_BAGS_END),
+            (invslot::SHARED_BANK_BEGIN, invslot::SHARED_BANK_END),
+            (invbag::SHARED_BANK_BAGS_BEGIN, invbag::SHARED_BANK_BAGS_END),
+        ] {
+            slots.extend(a..=b);
+        }
+        let mut removed = 0u32;
+        for slot in slots {
+            if removed == quantity {
+                break;
+            }
+            let Some(cl) = self.entity.clients.get(&id) else {
+                return;
+            };
+            let Some(it) = cl.items.inv.get(slot) else {
+                continue;
+            };
+            if it.serial_number != serial {
+                continue;
+            }
+            let charges = if it.is_stackable() {
+                it.charges.max(0) as u32
+            } else {
+                0
+            };
+            let stack_size = charges.max(1);
+            if removed + stack_size <= quantity {
+                removed += stack_size;
+                self.delete_item_in_inventory(id, slot, charges as i16, true, true)
+                    .await;
+            } else {
+                let left = quantity - removed;
+                if left > 0 && stack_size >= left {
+                    removed += left;
+                    self.delete_item_in_inventory(id, slot, left as i16, true, true)
+                        .await;
+                }
+            }
+        }
+    }
+
+    /// Client::DoParcelSend
+    async fn do_parcel_send(&mut self, id: u16, p: &Parcel_Struct) {
+        // IsCasting(): StopCasting()
+        if self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| c.mob.casting.is_casting())
+        {
+            self.interrupt_active_spell(id);
+        }
+        let (npc_id, item_slot, quantity_in, money_flag) =
+            (p.npc_id, p.item_slot, p.quantity, p.money_flag);
+        let send_to = s(&p.send_to);
+        let note = s(&p.note);
+
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<CharacterParcels>()
+                .get_parcel_count_and_character_name(&mut c, &db.t("character_data"), &send_to)
+                .await
+        }
+        .await;
+        let to = ok(
+            r.map(|o| o.unwrap_or_default()),
+            "GetParcelCountAndCharacterName",
+        );
+        let Some(merchant) = self.parcel_merchant_name(npc_id) else {
+            self.send_parcel_ack(id);
+            return;
+        };
+        let me = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| String::from_utf8_lossy(&c.name).into_owned())
+            .unwrap_or_default();
+        let max = self.parcel_max();
+        let tells = |m: &str, text: &str| format!("{m} tells you, '{text}");
+
+        if money_flag != 0 && item_slot != u32::MAX {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat_color::YELLOW,
+                    &format!("{merchant} tells you, 'I am confused!  Do you want to send money or an item?'"),
+                );
+            }
+            self.do_parcel_cancel(id).await;
+            self.send_parcel_ack(id);
+            return;
+        }
+
+        self.load_parcels_if_unknown(id).await;
+        let count = self.entity.clients.get(&id).map_or(0, |c| c.parcel.count);
+        if count >= max {
+            self.send_parcel_icon_status(id);
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat_color::YELLOW,
+                    &tells(&merchant, &format!("Unfortunately, I cannot send your parcel as you are at your parcel limit of {max}. Please retrieve a parcel and try again.")),
+                );
+            }
+            self.do_parcel_cancel(id).await;
+            self.send_parcel_ack(id);
+            return;
+        }
+        if to.parcel_count as i32 >= max {
+            let who = if to.character_name == me {
+                "you".to_string()
+            } else {
+                to.character_name.clone()
+            };
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat_color::YELLOW,
+                    &tells(&merchant, &format!("Unfortunately, {who} cannot accept any more parcels at this time. Please try again later.")),
+                );
+            }
+            self.send_parcel_ack(id);
+            self.do_parcel_cancel(id).await;
+            return;
+        }
+
+        let delay = self.rules.i("Parcel:ParcelDeliveryDelay").max(0) as u32;
+        if let Some(c) = self.cl(id) {
+            if c.parcel.timer.duration() != delay {
+                c.parcel.timer.set_timer(delay);
+            }
+            if c.parcel.timer.check() {
+                c.parcel.enabled = true;
+            }
+            if !c.parcel.enabled {
+                c.message_string_args(chat_color::YELLOW, PARCEL_DELAY, &[merchant.as_bytes()]);
+                self.do_parcel_cancel(id).await;
+                self.send_parcel_ack(id);
+                return;
+            }
+        }
+
+        let mut next_slot = INVALID_INDEX as i32;
+        if !to.character_name.is_empty() {
+            next_slot = self.find_next_free_parcel_slot(to.char_id).await;
+            if next_slot == INVALID_INDEX as i32 {
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        chat_color::YELLOW,
+                        &tells(&merchant, &format!("Unfortunately, {} cannot accept any more parcels at this time. Please try again later.", to.character_name)),
+                    );
+                }
+                self.send_parcel_ack(id);
+                self.do_parcel_cancel(id).await;
+                return;
+            }
+        }
+
+        match money_flag {
+            PARCEL_SEND_ITEMS => {
+                let inst = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .and_then(|c| c.items.inv.get(item_slot as i32 as i16))
+                    .cloned();
+                let Some(inst) = inst else {
+                    log!(
+                        Error,
+                        "Handle_OP_ShopSendParcel Could not find item in inventory slot {} for character {me}.",
+                        item_slot as i32
+                    );
+                    self.send_parcel_ack(id);
+                    self.do_parcel_cancel(id).await;
+                    return;
+                };
+                if to.character_name.is_empty() {
+                    if let Some(c) = self.cl(id) {
+                        c.message_string_args(
+                            chat_color::YELLOW,
+                            PARCEL_UNKNOWN_NAME,
+                            &[
+                                merchant.as_bytes(),
+                                send_to.as_bytes(),
+                                inst.item.name().as_bytes(),
+                            ],
+                        );
+                    }
+                    self.send_parcel_ack(id);
+                    self.do_parcel_cancel(id).await;
+                    return;
+                }
+                let mut quantity = 1u32;
+                if inst.is_stackable() {
+                    quantity = quantity_in;
+                } else if inst.item.MaxCharges > 0 {
+                    quantity = inst.charges.max(0) as u32;
+                }
+                let augs = inst.augment_ids();
+                let mut out = CharacterParcels {
+                    from_name: me.clone(),
+                    note: note.clone(),
+                    sent_date: crate::trader::unix_now(),
+                    quantity,
+                    item_id: inst.id(),
+                    char_id: to.char_id,
+                    slot_id: next_slot as u32,
+                    evolve_amount: inst.evolving.current_amount as u32,
+                    id: 0,
+                    ..Default::default()
+                };
+                if inst.is_augmented() {
+                    out.aug_slot_1 = augs[0];
+                    out.aug_slot_2 = augs[1];
+                    out.aug_slot_3 = augs[2];
+                    out.aug_slot_4 = augs[3];
+                    out.aug_slot_5 = augs[4];
+                    out.aug_slot_6 = augs[5];
+                }
+                if !inst.is_droppable(true, self.rules.i("World:FVNoDropFlag")) {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat_color::YELLOW,
+                            "Unable to send a parcel that is NO-DROP or contains a NO-DROP item.",
+                        );
+                    }
+                    self.send_parcel_ack(id);
+                    self.do_parcel_cancel(id).await;
+                    return;
+                }
+                let db = self.db.clone();
+                let contents: Vec<(u8, &ItemInstance)> =
+                    inst.contents.iter().map(|(k, v)| (*k, v)).collect();
+                let bag = inst.is_none_empty_container();
+                let r = async {
+                    let mut c = db.conn().await?;
+                    let row = db
+                        .repo::<CharacterParcels>()
+                        .insert_one(&mut c, out.clone())
+                        .await?;
+                    if bag && row.id != 0 {
+                        let entries: Vec<CharacterParcelsContainers> = contents
+                            .iter()
+                            .map(|(slot, i)| {
+                                let a = i.augment_ids();
+                                CharacterParcelsContainers {
+                                    parcels_id: row.id,
+                                    slot_id: u32::from(*slot),
+                                    item_id: i.id(),
+                                    aug_slot_1: a[0],
+                                    aug_slot_2: a[1],
+                                    aug_slot_3: a[2],
+                                    aug_slot_4: a[3],
+                                    aug_slot_5: a[4],
+                                    aug_slot_6: a[5],
+                                    quantity: if i.charges >= 0 { i.charges as u32 } else { 1 },
+                                    evolve_amount: i.evolving.current_amount as u32,
+                                    ..Default::default()
+                                }
+                            })
+                            .collect();
+                        db.repo::<CharacterParcelsContainers>()
+                            .insert_many(&mut c, &entries)
+                            .await?;
+                    }
+                    Ok::<_, mysql_async::Error>(row)
+                }
+                .await;
+                let row_id = r.as_ref().map_or(0, |r| r.id);
+                if row_id == 0 {
+                    log!(
+                        Error,
+                        "Failed to add parcel to database.  From {} to {} item {} quantity {}",
+                        out.from_name,
+                        out.char_id,
+                        out.item_id,
+                        out.quantity
+                    );
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat_color::YELLOW,
+                            "Unable to save parcel to the database. Please see an administrator.",
+                        );
+                    }
+                    return;
+                }
+                self.remove_item_by_serial_number(
+                    id,
+                    inst.serial_number,
+                    if out.quantity == 0 { 1 } else { out.quantity },
+                )
+                .await;
+                if let Some(c) = self.cl(id) {
+                    c.queue(OP_ShopSendParcel, vec![]);
+                    // a stack sends exactly what was asked, so nothing is put back
+                    c.message_string_args(
+                        chat_color::YELLOW,
+                        PARCEL_DELIVERY,
+                        &[
+                            merchant.as_bytes(),
+                            inst.item.name().as_bytes(),
+                            to.character_name.as_bytes(),
+                        ],
+                    );
+                }
+                self.send_parcel_delivery_to_world(out.slot_id, &to.character_name);
+            }
+            PARCEL_SEND_MONEY => {
+                self.load_items(vec![PARCEL_MONEY_ITEM_ID]).await;
+                if self.get_item(PARCEL_MONEY_ITEM_ID).is_none() {
+                    self.do_parcel_cancel(id).await;
+                    self.send_parcel_ack(id);
+                    return;
+                }
+                if to.character_name.is_empty() {
+                    if let Some(c) = self.cl(id) {
+                        c.message_string_args(
+                            chat_color::YELLOW,
+                            PARCEL_UNKNOWN_NAME,
+                            &[merchant.as_bytes(), send_to.as_bytes(), b"Money"],
+                        );
+                    }
+                    self.do_parcel_cancel(id).await;
+                    self.send_parcel_ack(id);
+                    return;
+                }
+                let out = CharacterParcels {
+                    from_name: me.clone(),
+                    note,
+                    sent_date: crate::trader::unix_now(),
+                    quantity: quantity_in,
+                    item_id: PARCEL_MONEY_ITEM_ID,
+                    char_id: to.char_id,
+                    slot_id: next_slot as u32,
+                    id: 0,
+                    ..Default::default()
+                };
+                let db = self.db.clone();
+                let r = async {
+                    let mut c = db.conn().await?;
+                    db.repo::<CharacterParcels>()
+                        .insert_one(&mut c, out.clone())
+                        .await
+                }
+                .await;
+                if r.as_ref().map_or(0, |r| r.id) == 0 {
+                    log!(
+                        Error,
+                        "Failed to add parcel to database.  From {} to {} item {} quantity {}",
+                        out.from_name,
+                        to.character_name,
+                        out.item_id,
+                        out.quantity
+                    );
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat_color::YELLOW,
+                            "Unable to save parcel to the database. Please see an administrator.",
+                        );
+                    }
+                    return;
+                }
+                if let Some(c) = self.cl(id) {
+                    c.message_string_args(
+                        chat_color::YELLOW,
+                        PARCEL_DELIVERY,
+                        &[merchant.as_bytes(), b"Money", to.character_name.as_bytes()],
+                    );
+                    c.parcel.coin = [0; 4];
+                    c.queue(OP_FinishTrade, vec![]);
+                }
+                self.send_parcel_delivery_to_world(out.slot_id, &to.character_name);
+            }
+            _ => {}
+        }
+
+        self.send_parcel_ack(id);
+        self.send_parcel_icon_status(id);
+        if let Some(c) = self.cl(id) {
+            c.parcel.enabled = false;
+            c.parcel.timer.enable();
+        }
+    }
+
+    /// GetParcelCount() is what LoadParcels last read: read it when nothing has yet (the window
+    /// was never opened and the zone-in status did not run).
+    async fn load_parcels_if_unknown(&mut self, id: u16) {
+        if self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| c.parcel.parcels.is_empty() && c.parcel.count == 0)
+        {
+            self.load_parcels(id).await;
+        }
+    }
+
+    /// Client::DoParcelRetrieve
+    async fn do_parcel_retrieve(&mut self, id: u16, d: &[u8]) {
+        let (merchant_id, player_id, slot_id, item_id) =
+            (u32le(d, 0), u32le(d, 4), u32le(d, 8), u32le(d, 12));
+        let Some(merchant) = self.parcel_merchant_name(merchant_id) else {
+            self.send_parcel_retrieve_ack(id);
+            return;
+        };
+        let p = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.parcel.parcels.get(&slot_id))
+            .filter(|p| p.item_id == item_id)
+            .cloned();
+        if let Some(p) = p {
+            let quantity = p.quantity;
+            let cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+            if item_id == 0 {
+                log!(
+                    Error,
+                    "Attempt to retrieve parcel with erroneous item id for client character id {cid}."
+                );
+                self.send_parcel_retrieve_ack(id);
+                return;
+            }
+            let Some(mut inst) = self.parcel_instance(&p).await else {
+                self.send_parcel_retrieve_ack(id);
+                return;
+            };
+            inst.evolving.current_amount = u64::from(p.evolve_amount);
+            if inst.is_stackable() {
+                inst.charges = if quantity > 0 { quantity as i16 } else { 1 };
+            }
+            if item_id == PARCEL_MONEY_ITEM_ID {
+                if let Some(c) = self.cl(id) {
+                    c.add_money_to_pp(u64::from(p.quantity), true);
+                    c.message_string_args(
+                        chat_color::YELLOW,
+                        PARCEL_DELIVERED,
+                        &[merchant.as_bytes(), b"Money", p.from_name.as_bytes()],
+                    );
+                }
+                if let Some(c) = self.entity.clients.get(&id) {
+                    let (cid, pp) = (c.character_id, c.pp.clone());
+                    crate::writer::save_currency(&self.writer, cid, &pp).await;
+                }
+            } else {
+                let delete_on_duplicate = self.rules.b("Parcel:DeleteOnDuplicate");
+                if inst.is_class_bag() && inst.item.BagSlots > 0 {
+                    let db = self.db.clone();
+                    let pid = p.id;
+                    let r = async {
+                        let mut c = db.conn().await?;
+                        db.repo::<CharacterParcelsContainers>()
+                            .get_where(&mut c, &format!("`parcels_id` = {pid}"))
+                            .await
+                    }
+                    .await;
+                    for i in ok(r, "CharacterParcelsContainersRepository::GetWhere") {
+                        let mut ids = vec![i.item_id];
+                        ids.extend([
+                            i.aug_slot_1,
+                            i.aug_slot_2,
+                            i.aug_slot_3,
+                            i.aug_slot_4,
+                            i.aug_slot_5,
+                            i.aug_slot_6,
+                        ]);
+                        ids.retain(|&x| x != 0);
+                        self.load_items(ids).await;
+                        let Some(mut item) = self.create_parcel_item(
+                            i.item_id,
+                            i.quantity,
+                            [
+                                i.aug_slot_1,
+                                i.aug_slot_2,
+                                i.aug_slot_3,
+                                i.aug_slot_4,
+                                i.aug_slot_5,
+                                i.aug_slot_6,
+                            ],
+                        ) else {
+                            self.send_parcel_retrieve_ack(id);
+                            return;
+                        };
+                        item.evolving.current_amount = u64::from(i.evolve_amount);
+                        let conflict = self
+                            .entity
+                            .clients
+                            .get(&id)
+                            .is_some_and(|c| check_lore_conflict(&c.items.inv, &item.item));
+                        if conflict {
+                            if delete_on_duplicate {
+                                if let Some(c) = self.cl(id) {
+                                    c.message_string_args(
+                                        chat_color::YELLOW,
+                                        PARCEL_DUPLICATE_DELETE,
+                                        &[inst.item.name().as_bytes()],
+                                    );
+                                }
+                                continue;
+                            }
+                            if let Some(c) = self.cl(id) {
+                                c.message_string(chat_color::YELLOW, DUP_LORE);
+                            }
+                            self.send_parcel_retrieve_ack(id);
+                            return;
+                        }
+                        inst.put(i.slot_id as u8, item);
+                    }
+                }
+                let free = self.entity.clients.get(&id).map_or(INVALID_INDEX, |c| {
+                    c.items
+                        .inv
+                        .find_first_free_slot_that_fits_item_with_stacking(&inst)
+                });
+                if free == INVALID_INDEX {
+                    self.send_parcel_retrieve_ack(id);
+                    if let Some(c) = self.cl(id) {
+                        c.message_string_args(
+                            chat_color::WHITE,
+                            PARCEL_INV_FULL,
+                            &[merchant.as_bytes()],
+                        );
+                    }
+                    return;
+                }
+                let conflict = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .is_some_and(|c| check_lore_conflict(&c.items.inv, &inst.item));
+                if conflict {
+                    if delete_on_duplicate {
+                        if let Some(c) = self.cl(id) {
+                            c.message_string_args(
+                                chat_color::YELLOW,
+                                PARCEL_DUPLICATE_DELETE,
+                                &[inst.item.name().as_bytes()],
+                            );
+                        }
+                    } else {
+                        if let Some(c) = self.cl(id) {
+                            c.message_string(chat_color::YELLOW, DUP_LORE);
+                        }
+                        self.send_parcel_retrieve_ack(id);
+                        return;
+                    }
+                }
+                let name = inst.item.name();
+                if self
+                    .auto_put_loot_in_inventory(id, &mut inst, false, true)
+                    .await
+                    && let Some(c) = self.cl(id)
+                {
+                    c.message_string_args(
+                        chat_color::YELLOW,
+                        PARCEL_DELIVERED_2,
+                        &[
+                            merchant.as_bytes(),
+                            quantity.to_string().as_bytes(),
+                            name.as_bytes(),
+                            p.from_name.as_bytes(),
+                        ],
+                    );
+                }
+            }
+
+            // DeleteParcel
+            let db = self.db.clone();
+            let pid = p.id;
+            let r = async {
+                let mut c = db.conn().await?;
+                db.repo::<CharacterParcels>().delete_one(&mut c, pid).await
+            }
+            .await;
+            match r {
+                Ok(n) if n > 0 => {
+                    if let Some(c) = self.cl(id) {
+                        c.parcel.count -= 1;
+                    }
+                }
+                _ => log!(Error, "Error deleting parcel id {pid} from the database."),
+            }
+            // SendParcelDelete
+            if let Some(c) = self.cl(id) {
+                let mut b = Vec::with_capacity(16);
+                for v in [merchant_id, player_id, slot_id, item_id] {
+                    b.extend(v.to_le_bytes());
+                }
+                c.queue(OP_ShopDeleteParcel, b);
+                c.parcel.parcels.remove(&slot_id);
+            }
+        }
+        self.send_parcel_retrieve_ack(id);
+        self.send_parcel_icon_status(id);
+    }
+
+    /// Client::Handle_OP_ShopSendParcel
+    pub async fn handle_shop_send_parcel(&mut self, id: u16, d: &[u8]) {
+        if d.len() != size_of::<Parcel_Struct>() {
+            log!(
+                Error,
+                "Received Handle_OP_ShopSendParcel packet. Expected size {}, received size {}.",
+                size_of::<Parcel_Struct>(),
+                d.len()
+            );
+            return;
+        }
+        if let Ok(p) = eq_rof2::pod::read::<Parcel_Struct>(d) {
+            self.do_parcel_send(id, &p).await;
+        }
+    }
+
+    /// Client::Handle_OP_ShopRetrieveParcel
+    pub async fn handle_shop_retrieve_parcel(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 16 {
+            log!(
+                Error,
+                "Received Handle_OP_ShopRetrieveParcel packet. Expected size 16, received size {}.",
+                d.len()
+            );
+            return;
+        }
+        self.do_parcel_retrieve(id, d).await;
+    }
+
+    /// ServerOP_ParcelDelivery: a parcel for a character in this zone has arrived
+    pub async fn world_parcel_delivery(&mut self, d: &[u8]) {
+        let Some(p) = (d.len() == size_of::<Parcel_Struct>())
+            .then(|| eq_rof2::pod::read::<Parcel_Struct>(d).ok())
+            .flatten()
+        else {
+            return;
+        };
+        let name = s(&p.send_to);
+        if name.is_empty() {
+            log!(
+                Error,
+                "ServerOP_ParcelDelivery pack received with incorrect character_name of {name}."
+            );
+            return;
+        }
+        let slot = p.item_slot;
+        let target = self
+            .entity
+            .clients
+            .iter()
+            .find(|(_, c)| String::from_utf8_lossy(&c.name).eq_ignore_ascii_case(&name))
+            .map(|(i, _)| *i);
+        if let Some(cid) = target {
+            if let Some(c) = self.cl(cid) {
+                c.message_string(chat_color::YELLOW, PARCEL_DELIVERY_ARRIVED);
+            }
+            self.send_parcel_status(cid).await;
+            if self
+                .entity
+                .clients
+                .get(&cid)
+                .is_some_and(|c| c.parcel.engaged)
+            {
+                self.send_parcel(cid, slot).await;
+            }
+        }
+    }
+
+    /// ServerOP_ParcelPrune: the parcels changed under every open parcel window
+    pub async fn world_parcel_prune(&mut self) {
+        let ids: Vec<u16> = self
+            .entity
+            .clients
+            .iter()
+            .filter(|(_, c)| c.parcel.engaged)
+            .map(|(i, _)| *i)
+            .collect();
+        // the C++ stops at the first client it finds
+        let Some(&id) = ids.first() else { return };
+        if let Some(c) = self.cl(id) {
+            c.message(
+                chat_color::RED,
+                "Parcel data has been updated.  Please re-open the Merchant Window.",
+            );
+            c.parcel.engaged = false;
+        }
+        self.do_parcel_cancel(id).await;
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_ShopEndConfirm, vec![]);
+        }
+    }
+
+    /// The parcel part of Handle_OP_Camp: a client with a parcel window open cannot camp
+    pub(crate) fn parcel_blocks_camp(&mut self, id: u16) -> bool {
+        if !self.parcels_enabled() {
+            return false;
+        }
+        let Some(c) = self.cl(id) else { return false };
+        if !c.parcel.engaged {
+            return false;
+        }
+        c.message_string(chat_color::YELLOW, TRADER_BUSY_TWO);
+        true
+    }
+
+    /// OP_MoveCoin from the inventory into the parcel window (trade slot 3, no trade partner)
+    pub(crate) fn parcel_move_coin(
+        &mut self,
+        id: u16,
+        from: i32,
+        to: i32,
+        t1: usize,
+        t2: usize,
+        amount: i32,
+    ) {
+        if !self.parcels_enabled() || from != 1 || to != 3 || amount < 0 || t1 > 3 || t2 > 3 {
+            return;
+        }
+        let Some(c) = self.cl(id) else { return };
+        // shortcut: upstream moves the coin with no parcel window open too (it comes back at the next
+        // cancel); here only an open parcel window takes coin
+        if !c.parcel.engaged {
+            return;
+        }
+        // coin types: 0 copper, 1 silver, 2 gold, 3 platinum; the window keeps platinum first
+        let value = [1u64, 10, 100, 1000];
+        let have = [c.pp.copper, c.pp.silver, c.pp.gold, c.pp.platinum][t1];
+        let mut take = i64::from(have.min(amount)).max(0) as u64;
+        let add = (take as f64 * (value[t1] as f64 / value[t2] as f64)) as u64;
+        take = (add as f64 * (value[t2] as f64 / value[t1] as f64)) as u64;
+        match t1 {
+            0 => c.pp.copper -= take as i32,
+            1 => c.pp.silver -= take as i32,
+            2 => c.pp.gold -= take as i32,
+            _ => c.pp.platinum -= take as i32,
+        }
+        let slot = [3usize, 2, 1, 0][t2];
+        c.parcel.coin[slot] += add as i32;
+    }
+}

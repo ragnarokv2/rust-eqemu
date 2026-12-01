@@ -11,6 +11,9 @@ use crate::log;
 
 pub const OP_KEEP_ALIVE: u16 = 0x0001;
 pub const OP_TRADER_MESSAGING: u16 = 0x0120;
+pub const OP_PARCEL_DELIVERY: u16 = 0x0090;
+pub const OP_PARCEL_PRUNE: u16 = 0x0091;
+pub const OP_BAZAAR_PURCHASE: u16 = 0x0121;
 pub const OP_CHANNEL_MESSAGE: u16 = 0x0002;
 pub const OP_SET_ZONE: u16 = 0x0003;
 pub const OP_SHUTDOWN_ALL: u16 = 0x0004;

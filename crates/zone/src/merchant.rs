@@ -603,16 +603,24 @@ impl Server {
     }
 
     /// Client::SendMerchantEnd (zone/client.cpp:13276).
-    pub fn send_merchant_end(&mut self, id: u16) {
+    pub async fn send_merchant_end(&mut self, id: u16) {
         if let Some(cl) = self.entity.clients.get_mut(&id) {
             cl.merchant_session_entity_id = 0;
+        }
+        if self.rules.b("Parcel:EnableParcelMerchants") {
+            self.do_parcel_cancel(id).await;
+            if let Some(cl) = self.entity.clients.get_mut(&id) {
+                cl.parcel.engaged = false;
+            }
+        }
+        if let Some(cl) = self.entity.clients.get_mut(&id) {
             cl.queue(OP_ShopEndConfirm, vec![]);
         }
     }
 
     /// Client::Handle_OP_ShopEnd (zone/client_packet.cpp:14121).
-    pub fn handle_shop_end(&mut self, id: u16, _d: &[u8]) {
-        self.send_merchant_end(id);
+    pub async fn handle_shop_end(&mut self, id: u16, _d: &[u8]) {
+        self.send_merchant_end(id).await;
     }
 
     /// Client::MerchantRejectMessage: the merchant says why it will not deal with you, by what
@@ -847,6 +855,9 @@ impl Server {
             if let Some(cl) = self.entity.clients.get_mut(&id) {
                 cl.merchant_session_entity_id = mc.npc_id;
             }
+            if tabs_to_display == TAB_SELL_BUY_PARCEL {
+                self.send_bulk_parcels(id).await;
+            }
         }
     }
 
@@ -977,7 +988,7 @@ impl Server {
 
         let (npc_class, merchant_id, npc_pos, npc_type_id, npc_faction, npc_name) = {
             let Some(npc) = self.entity.npcs.get(&(mp.npcid as u16)) else {
-                self.send_merchant_end(id);
+                self.send_merchant_end(id).await;
                 return;
             };
             (
@@ -991,12 +1002,12 @@ impl Server {
         };
 
         if npc_class != 41 {
-            self.send_merchant_end(id);
+            self.send_merchant_end(id).await;
             return;
         }
 
         if mp.quantity < 1 {
-            self.send_merchant_end(id);
+            self.send_merchant_end(id).await;
             return;
         }
 
@@ -1010,7 +1021,7 @@ impl Server {
             dx * dx + dy * dy + dz * dz <= USE_NPC_RANGE2
         };
         if !in_range {
-            self.send_merchant_end(id);
+            self.send_merchant_end(id).await;
             return;
         }
 
@@ -1053,7 +1064,7 @@ impl Server {
             if let Some(cl) = self.entity.clients.get_mut(&id) {
                 cl.message_string(chat_color::WHITE, ALREADY_SOLD);
             }
-            self.send_merchant_end(id);
+            self.send_merchant_end(id).await;
             return;
         };
 

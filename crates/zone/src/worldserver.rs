@@ -126,6 +126,9 @@ impl Server {
             OP_CONSENT => self.world_consent(d),
             OP_CONSENT_RESPONSE => self.world_consent_response(d),
             OP_TRADER_MESSAGING => self.world_trader_messaging(d),
+            OP_PARCEL_DELIVERY => self.defer(Deferred::Parcel(op, d.to_vec())),
+            OP_PARCEL_PRUNE => self.defer(Deferred::Parcel(op, d.to_vec())),
+            OP_BAZAAR_PURCHASE => self.defer(Deferred::Parcel(op, d.to_vec())),
             OP_REZZ_PLAYER => self.world_rezz_player(d),
             OP_REZZ_PLAYER_REJECT => self.world_rezz_reject(&pod::cstr_u8(d)),
             OP_IS_OWNER_ONLINE => self.world_owner_online(d),
@@ -502,6 +505,8 @@ pub enum Deferred {
     SharedTask(u16, Vec<u8>),
     CzWw(u16, Vec<u8>),
     WorldOp(u16, Vec<u8>),
+    /// ServerOP_ParcelDelivery / ServerOP_ParcelPrune
+    Parcel(u16, Vec<u8>),
 }
 
 impl Server {
@@ -546,6 +551,9 @@ impl Server {
                 Deferred::SharedTask(op, d) => self.world_shared_task_message(op, &d).await,
                 Deferred::CzWw(op, d) => self.world_cz_ww(op, &d).await,
                 Deferred::WorldOp(op, d) => self.world_op_deferred(op, &d).await,
+                Deferred::Parcel(OP_PARCEL_DELIVERY, d) => self.world_parcel_delivery(&d).await,
+                Deferred::Parcel(OP_BAZAAR_PURCHASE, d) => self.world_bazaar_purchase(&d).await,
+                Deferred::Parcel(_, _) => self.world_parcel_prune().await,
             }
         }
     }

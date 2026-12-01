@@ -66,7 +66,7 @@ impl Server {
 
     /// Handle_OP_MoveCoin for the trade window: MoveCoin_Struct {from_slot, to_slot, cointype1,
     /// cointype2, amount}; slot 1 is the inventory, 3 the trade window.
-    pub fn handle_move_coin(&mut self, id: u16, d: &[u8]) {
+    pub async fn handle_move_coin(&mut self, id: u16, d: &[u8]) {
         if d.len() != 20 {
             log!(
                 Error,
@@ -77,6 +77,12 @@ impl Server {
         }
         let w = |i: usize| i32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
         let (from, to, t1, t2, amount) = (w(0), w(4), w(8) as usize, w(12) as usize, w(16));
+        // no trade partner: the coin goes to the parcel window
+        if self.cl(id).is_some_and(|c| c.trade.with.is_none()) {
+            self.parcel_move_coin(id, from, to, t1, t2, amount);
+            self.save_coin(id).await;
+            return;
+        }
         let Some(c) = self.cl(id) else { return };
         if c.trade.with.is_none() || amount <= 0 || t1 != t2 || t1 > 3 {
             return;
@@ -109,6 +115,16 @@ impl Server {
                 }
             }
             _ => {}
+        }
+        // OPMoveCoin ends with SaveCurrency()
+        self.save_coin(id).await;
+    }
+
+    /// Client::SaveCurrency of the coin moves
+    async fn save_coin(&mut self, id: u16) {
+        if let Some(c) = self.entity.clients.get(&id) {
+            let (cid, pp) = (c.character_id, c.pp.clone());
+            crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
     }
 
@@ -153,6 +169,12 @@ impl Server {
     /// items and coin return to the inventory.
     pub async fn handle_cancel_trade(&mut self, id: u16, _d: &[u8]) {
         self.trade_cancel_for(id, true).await;
+        if self.rules.b("Parcel:EnableParcelMerchants") {
+            self.do_parcel_cancel(id).await;
+            if let Some(c) = self.cl(id) {
+                c.parcel.engaged = false;
+            }
+        }
     }
 
     /// Cancel an open NPC trade: the coin and items return to the player. Also for a player who
@@ -329,7 +351,7 @@ end"#,
         for v in [1i32, 3, 3, 3, 3] {
             coin.extend(v.to_le_bytes());
         }
-        s.handle_move_coin(cid, &coin);
+        s.handle_move_coin(cid, &coin).await;
         assert_eq!(
             (
                 { s.entity.clients[&cid].pp.platinum },
@@ -371,12 +393,12 @@ end"#,
         for v in [1i32, 3, 3, 3, 3] {
             coin.extend(v.to_le_bytes());
         }
-        s.handle_move_coin(cid, &coin);
+        s.handle_move_coin(cid, &coin).await;
         assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
         // a calm NPC: the window opens, coin goes in, cancel gives it back
         s.entity.npcs.get_mut(&nid).unwrap().combat.hate.remove(cid);
         s.handle_trade_request(cid, &req).await;
-        s.handle_move_coin(cid, &coin);
+        s.handle_move_coin(cid, &coin).await;
         assert_eq!({ s.entity.clients[&cid].pp.platinum }, 7);
         s.handle_cancel_trade(cid, &[0; 8]).await;
         assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
@@ -394,7 +416,7 @@ end"#,
         for v in [1i32, 3, 3, 3, 4] {
             coin.extend(v.to_le_bytes());
         }
-        s.handle_move_coin(cid, &coin);
+        s.handle_move_coin(cid, &coin).await;
         assert_eq!({ s.entity.clients[&cid].pp.platinum }, 6);
         s.on_disconnect(cid, false).await;
         assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
@@ -439,7 +461,7 @@ function event_signal(e) e.self:Say("signal " .. e.signal) end"#,
         for v in [1i32, 3, 3, 3, 2] {
             coin.extend(v.to_le_bytes());
         }
-        s.handle_move_coin(cid, &coin);
+        s.handle_move_coin(cid, &coin).await;
         assert_eq!({ s.entity.clients[&cid].pp.platinum }, 8);
         // the NPC leaves the zone: coin back, window closed, the item returns on the next flush
         s.remove_npc(nid);

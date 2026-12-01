@@ -31,16 +31,30 @@ const ARROW_ID: u32 = 1102;
 
 #[tokio::test]
 async fn trader_sells_to_a_customer_and_leaves_trader_mode_when_sold_out() {
-    trader_case(false).await;
+    trader_case(Mode::Sell).await;
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Sell,
+    Raise,
+    Parcel,
+}
+
+/// A purchase from the search window is delivered by parcel: the coin and the delivery fee go,
+/// a parcel is in the mailbox, the trader loses the item and gets the coin.
+#[tokio::test]
+async fn trader_sells_by_parcel_from_the_search_window() {
+    trader_case(Mode::Parcel).await;
 }
 
 /// A price raised while a customer browses ends trader mode (the customer is told to leave).
 #[tokio::test]
 async fn trader_raising_a_price_under_a_customer_ends_trader_mode() {
-    trader_case(true).await;
+    trader_case(Mode::Raise).await;
 }
 
-async fn trader_case(raise: bool) {
+async fn trader_case(mode: Mode) {
     let Some(pool) = db_pool().await else { return };
     let characters: Vec<(u32, String, u32)> = pool
         .get_conn()
@@ -94,19 +108,30 @@ async fn trader_case(raise: bool) {
         ("character_item_recast", ""),
         ("character_evolving_items", ""),
         ("inventory_snapshots", ""),
+        ("character_parcels", ""),
+        ("character_parcels_containers", ""),
     ]);
     let cids = [characters[0].0, characters[1].0];
     let names = [characters[0].1.clone(), characters[1].1.clone()];
     let aids = [characters[0].2, characters[1].2];
     with_scratch_at(Scratch("zz_"), &tables, move |db| async move {
         seed(&db, cids).await;
-        run(db, names, cids, aids, raise).await;
+        run(db, names, cids, aids, mode).await;
     })
     .await;
 }
 
 async fn seed(db: &Db, cids: [u32; 2]) {
     let mut conn = db.conn().await.unwrap();
+    // a database before upstream's 9326-9328 migrations lacks this column (the repo reads it)
+    for t in ["character_parcels", "character_parcels_containers"] {
+        conn.query_drop(format!(
+            "ALTER TABLE {} ADD COLUMN IF NOT EXISTS evolve_amount bigint(20) NOT NULL DEFAULT 0",
+            db.t(t)
+        ))
+        .await
+        .unwrap();
+    }
     let character = db.t("character_data");
     let currency = db.t("character_currency");
     let zone = db.t("zone");
@@ -213,11 +238,13 @@ fn serial_str(sn: u32) -> [i8; 17] {
     a
 }
 
-async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], raise: bool) {
+async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], mode: Mode) {
+    let raise = mode == Mode::Raise;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (mut zone, rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
     assert!(zone.startup().await);
     zone.rules.set("Logging:PlayerEventsQSProcess", "false");
+    zone.rules.set("Bazaar:ParcelDeliveryCostMod", "0.20");
     let _task = tokio::spawn(serve(zone, rx, ".".into(), 0));
 
     let mut world = FakeWorld::accept(&listener).await;
@@ -436,6 +463,101 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2], raise: 
         !take(&mut b, ops::OP_ItemLinkResponse).is_empty(),
         "the inspect link"
     );
+
+    if mode == Mode::Parcel {
+        // ---- B buys 2 of the 10 arrows from the search window, by parcel ----
+        let mut buy: TraderBuy_Struct = epod::zeroed();
+        buy.action = 10;
+        buy.method = 1;
+        let mut seller = buy.seller_name;
+        for (i, c) in names[0].bytes().enumerate() {
+            seller[i] = c as i8;
+        }
+        buy.seller_name = seller;
+        buy.trader_id = cids[0];
+        buy.serial_number = serial_str(arrow_sn);
+        buy.price = 100;
+        buy.quantity = 2;
+        b.got.clear();
+        a.got.clear();
+        b.send(ops::OP_TraderShop, epod::bytes(&buy));
+        settle(&mut b, &[ops::OP_TraderShop]).await;
+        let reply = take(&mut b, ops::OP_TraderShop);
+        assert!(
+            reply
+                .iter()
+                .any(|p| u32_at(p, 0) == 10 && u32_at(p, 272) == 0),
+            "the purchase is answered, not refused"
+        );
+        assert!(
+            !take(&mut b, ops::OP_SpecialMesg).is_empty(),
+            "'You paid 40c for the parcel delivery.'"
+        );
+        let parcel = world.expect_any(OP_PARCEL_DELIVERY).await;
+        assert!(
+            has(&parcel, names[1].as_bytes()),
+            "the delivery names the buyer"
+        );
+        let purchase = world.expect_any(OP_BAZAAR_PURCHASE).await;
+        assert_eq!(purchase.len(), 320, "world is told what sold");
+        let mut conn = db.conn().await.unwrap();
+        let mailbox: Vec<(u32, u32, u32, String)> = conn
+            .query(format!(
+                "SELECT char_id, item_id, quantity, from_name FROM {}",
+                db.t("character_parcels")
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            mailbox,
+            vec![(cids[1], ARROW_ID, 2, names[0].clone())],
+            "the parcel is B's"
+        );
+        let left = rows(
+            &db,
+            format!(
+                "SELECT item_id, item_cost, item_charges FROM {} WHERE item_id = {ARROW_ID}",
+                db.t("trader")
+            ),
+        )
+        .await;
+        assert_eq!(left, vec![(ARROW_ID, 100, 8)], "the trader table keeps 8");
+        until("B paid the price and the fee", || async {
+            let mut c = db.conn().await.unwrap();
+            let p: Option<(u32, u32, u32)> = c
+                .query_first(format!(
+                    "SELECT platinum, gold, silver FROM {} WHERE id = {}",
+                    db.t("character_currency"),
+                    cids[1]
+                ))
+                .await
+                .unwrap();
+            // 100 platinum less 200 copper and the 20% fee (40 copper): 99p 7g 6s
+            p == Some((99, 7, 6))
+        })
+        .await;
+        // the world sends the purchase on to the zone of the trader: the item leaves, the coin comes
+        world.send(OP_BAZAAR_PURCHASE, &purchase).await;
+        settle(&mut a, &[ops::OP_DeleteItem, ops::OP_MoneyUpdate]).await;
+        assert!(
+            take(&mut a, ops::OP_DeleteItem).len() == 2,
+            "two arrows leave the trader's satchel"
+        );
+        until("the trader is paid", || async {
+            let mut c = db.conn().await.unwrap();
+            let p: Option<(u32, u32)> = c
+                .query_first(format!(
+                    "SELECT gold, silver FROM {} WHERE id = {}",
+                    db.t("character_currency"),
+                    cids[0]
+                ))
+                .await
+                .unwrap();
+            p == Some((2, 0))
+        })
+        .await;
+        return;
+    }
 
     // ---- B clicks the trader ----
     let mut click: TraderClick_Struct = epod::zeroed();

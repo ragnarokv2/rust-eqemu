@@ -283,6 +283,10 @@ impl Server {
 
     /// Handle_OP_Camp
     pub async fn handle_camp(&mut self, id: u16) {
+        // a parcel window open: no camping (the C++ also stands the player up)
+        if self.parcel_blocks_camp(id) {
+            return;
+        }
         let fast_gm = self.rules.b("Character:EnableHackedFastCampForGM");
         let hook_delay = self.hooks.camp_delay_ms(self, id);
         let Some(c) = self.cl(id) else { return };
@@ -579,6 +583,8 @@ impl Server {
             );
         }
         self.client_update_who(id, 2);
+        // ~Client: the parcel window's coin goes back
+        self.do_parcel_cancel(id).await;
         // ~Client: a trader stops trading
         if self.cl(id).is_some_and(|c| c.bazaar.trader) {
             self.trader_end_trader(id).await;

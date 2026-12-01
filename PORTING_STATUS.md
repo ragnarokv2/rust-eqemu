@@ -23,6 +23,8 @@ live tests compare against a C++ build of it.
 | Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), the bazaar search and buyers (barter), parcels, tribute, global loot, shared tasks, adventures (LDoN), fishing and foraging, horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
 
 | Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), buyers (barter), parcels, tribute, global loot, shared tasks, adventures (LDoN), fishing and foraging, horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
+
+| Not ported in the zone | - | Spell effects beyond the slices below (AA and spell focus effects, procs, critical spells, many spell effect types), AA activation (hotkeys, timers), buyers (barter), tribute, global loot, shared tasks, adventures (LDoN), fishing and foraging, horses, most GM commands (the table is complete, most bodies print "not ported yet"), player to player trades, bots, mercenaries, the Perl quest engine, zone sharding, Discord webhooks, the telnet console. |
 | Perl quest engine | 30k lines + 4,106 quest files | Not ported, and not planned: there is no good Rust embedding. Quests are Lua only; Perl quests need converting to Lua. |
 | Lua quest engine | 41k lines + 3,997 quest files | `crates/eq-quest-lua` (mlua with vendored LuaJIT) wired into `crates/zone` (`crates/zone/src/quest.rs`, `quest_api.rs`): script discovery and load order, most player and NPC events, encounters, timers, proximities, and the Mob/Client/NPC/EntityList/Group/Raid bindings and `eq.*` functions the scripts use most (see the two Lua sections below). Bots, mercs, item/spell scripts and the rest of the gap list (`lua_api_missing.md`) are not bound; weighted by use in the server quests dir (name match, the gap audit's method) the bound API covers 97.2% of 51,991 calls. Live-tested with one hail. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
@@ -1066,7 +1068,6 @@ Kept C++ behavior:
 
 Not ported:
 - Bazaar buyer (barter) integration.
-- Parcel merchant system (`is_parcel_merchant`).
 - Feign death / invisibility merchant trading restrictions (deferred pending spell invisibility detection).
 
 Tests:
@@ -2100,9 +2101,9 @@ Upstream: `zone/trading.cpp` (`TraderStartTrader`, `TraderEndTrader`, `TraderPri
   updated, the trader told what sold; the trader ends trader mode when nothing is left. `Bazaar:AuditTrail` writes
   `trader_audit`. `ReturnTraderReq` sends item id 0 to RoF+ clients as the C++ does (its local `item_id` is never set).
 - Kept: `TakeMoneyFromPP` for the customer does not update the client (default `update_client=false`).
-- Not ported: parcel and direct-to-inventory bazaar purchases (the parcel one answers "not enabled" until the parcel
-  system exists; direct-to-inventory answers as upstream), `BuyTraderItemOutsideBazaar`, `ServerOP_BazaarPurchase`,
-  player event logs (`TRADER_PURCHASE`, `TRADER_SELL`, possible hack), the buyer mode,
+- A purchase by parcel (`BuyTraderItemOutsideBazaar`, `ServerOP_BazaarPurchase`) is ported with the parcels below;
+  direct-to-inventory answers as upstream.
+- Not ported: player event logs (`TRADER_PURCHASE`, `TRADER_SELL`, possible hack), the buyer mode,
   `Bazaar:UseAlternateBazaarSearch` shards, pre-RoF2 clients.
 - Tests: `trader.rs` (scrub), `itest_trader.rs` (two fake clients: begin, world relay, browse, price change under a
   customer, partial stack and whole item purchases with coin, inventory and table checks, sell-out ends trader mode;
@@ -2126,4 +2127,38 @@ Upstream: `common/bazaar.cpp` `Bazaar::GetSearchResults`, `zone/trading.cpp` `Do
 - Tests: `itest_trader.rs` (a fake customer searches all, by name, by minimum price, with no match, and asks for the welcome,
   the trader list and an inspect link; the list is read back by the RoF2 encoder), `eq_rof2::cereal` round trip.
   Live-tested: not yet.
+
+## Zone parcels (`parcels.rs`)
+
+Upstream: `zone/parcels.cpp`, `client_packet.cpp` `Handle_OP_ShopSendParcel`, `Handle_OP_ShopRetrieveParcel`, the parcel
+parts of `Handle_OP_ShopRequest`, `Handle_OP_Camp`, `Handle_OP_CancelTrade`, `SendMerchantEnd`, `~Client`, `OPMoveCoin`,
+`worldserver.cpp` `ServerOP_ParcelDelivery`, `ServerOP_ParcelPrune`, `ServerOP_BazaarPurchase`, `trading.cpp`
+`BuyTraderItemOutsideBazaar`. RoF2 only, with `Parcel:EnableParcelMerchants`. The world half (relaying the delivery and
+purchase messages, the prune) was already ported.
+- A parcel merchant (`npc_types.is_parcel_merchant`) opens with the sell, buy and parcel tabs; the window gets one
+  `OP_ItemPacket` per parcel of `character_parcels` (the cereal archive of `ParcelMessaging_Struct`, serialized by
+  `eq-rof2`'s item packet encoder; a bag's contents are in `character_parcels_containers`), the client is "engaged" until
+  the shop ends, the trade is cancelled or the client leaves (the coin put into the window goes back), and a client
+  cannot camp while engaged (`TRADER_BUSY_TWO`).
+- Send (`OP_ShopSendParcel`): item or coin (not both), refused for a full mailbox (yours or theirs, `Parcel:ParcelMaxItems`),
+  an unknown name (the item stays), a NO-DROP item (or bag holding one), inside the delivery delay
+  (`Parcel:ParcelDeliveryDelay`); the row (and container rows) are inserted at the receiver's next free slot, the item or
+  the sent quantity leaves the sender (`RemoveItemBySerialNumber`), `ServerOP_ParcelDelivery` goes to world; the coin
+  moves into the window with `OP_MoveCoin` (inventory to the trade slot with no trade partner, only while a parcel window is open;
+  upstream also takes it with no window and refunds it at the next cancel) and `OPMoveCoin` now saves
+  the currency as upstream does.
+- Delivery: the receiver is told ("You have received a new parcel delivery!"), the mailbox status and the icon
+  (`OP_ShopParcelIcon`) update, and an open parcel window gets the new parcel. `ServerOP_ParcelPrune` closes open windows.
+- Retrieve (`OP_ShopRetrieveParcel`): money, or the item (a bag with its contents, lore conflicts as `Parcel:DeleteOnDuplicate`
+  says, the inventory must have room) put into the inventory, the row deleted, `OP_ShopDeleteParcel`, the icon.
+- Bazaar by parcel (`TraderBuy_Struct.method` 1): refused for stale search data (`transaction_date` older than the listing),
+  an item in a transaction, a full mailbox, no money (price plus `Bazaar:ParcelDeliveryCostMod` of it); the parcel is added to
+  the buyer's mailbox, the trader row deleted or shrunk, `ServerOP_BazaarPurchase` goes to world and the trader's zone takes
+  the item and pays the trader (`world_bazaar_purchase`).
+- Not ported: the player event logs (`PARCEL_SEND`, `PARCEL_RETRIEVE`, `TRADER_PURCHASE`), `Stand()` of the camp refusal,
+  `Parcel:EnableDirectToInventoryDelivery` (upstream does not either), `Parcel:EnablePruning` itself (world does it); the
+  parcel timer starts at its first use, not at the client's creation.
+- Tests: `itest_parcels.rs` (two fake clients and a parcel merchant: a parcel to nobody, an item parcel sent, delivered,
+  listed and retrieved, a coin parcel moved with `OP_MoveCoin`, sent and retrieved; the DB rows, inventories and coin are
+  checked), `itest_trader.rs` (a purchase by parcel from the search window). Live-tested: not yet.
 

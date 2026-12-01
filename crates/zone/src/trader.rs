@@ -13,6 +13,7 @@
 //! logs, `Bazaar:UseAlternateBazaarSearch` (the shard trader ids), the bazaar search itself
 //! (bazaar.rs).
 
+use eq_db_repos::tables::character_parcels::CharacterParcels;
 use eq_db_repos::tables::trader::Trader;
 use eq_rof2::ops::*;
 use eq_rof2::structs::emu::{
@@ -1365,16 +1366,25 @@ impl Server {
                 }
             }
             BAZAAR_BY_PARCEL => {
-                // BuyTraderItemOutsideBazaar needs the parcel system
-                if let Some(c) = self.cl(id) {
-                    c.message(
-                        chat_color::YELLOW,
-                        "The bazaar parcel delivey system is not enabled on this server.  Please visit the vendor directly in the Bazaar.",
+                if !self.rules.b("Parcel:EnableParcelMerchants")
+                    || !self.rules.b("Bazaar:EnableParcelDelivery")
+                {
+                    log!(
+                        Trading,
+                        "Bazaar purchase attempt by parcel delivery though 'Parcel:EnableParcelMerchants' or 'Bazaar::EnableParcelDelivery' not enabled."
                     );
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat_color::YELLOW,
+                            "The bazaar parcel delivey system is not enabled on this server.  Please visit the vendor directly in the Bazaar.",
+                        );
+                    }
+                    tb.method = BAZAAR_BY_PARCEL;
+                    tb.sub_action = PURCHASE_FAILED;
+                    self.trade_request_failed(id, &tb);
+                    return;
                 }
-                tb.method = BAZAAR_BY_PARCEL;
-                tb.sub_action = PURCHASE_FAILED;
-                self.trade_request_failed(id, &tb);
+                self.buy_trader_item_outside_bazaar(id, &mut tb).await;
             }
             BAZAAR_BY_DIRECT_TO_INVENTORY => {
                 let enabled = self.rules.b("Parcel:EnableDirectToInventoryDelivery");
@@ -1470,6 +1480,354 @@ impl Server {
             c.queue(OP_BecomeTrader, pod::to_vec(&out));
         }
     }
+}
+
+/// BazaarPurchaseSubActions
+const DATA_OUT_DATED: u32 = 3;
+const TOO_MANY_PARCELS: u32 = 5;
+const INSUFFICIENT_FUNDS: u32 = 7;
+/// ServerOP_BazaarPurchase: the TraderBuy_Struct, the augments, the buyer, the quantity the trader
+/// had and the `trader` row id (BazaarPurchaseMessaging_Struct, 320 bytes)
+const BAZAAR_PURCHASE_SIZE: usize = 320;
+
+/// Client::DetermineMoneyString
+pub fn money_string(cp: u64) -> String {
+    let plat = cp / 1000;
+    let gold = (cp - plat * 1000) / 100;
+    let silver = (cp - plat * 1000 - gold * 100) / 10;
+    let copper = cp - plat * 1000 - gold * 100 - silver * 10;
+    if plat == 0 && gold == 0 && silver == 0 && copper == 0 {
+        return "No Money".into();
+    }
+    let mut m = String::new();
+    if plat != 0 {
+        m += &format!("{plat}p ");
+    }
+    if gold != 0 {
+        m += &format!("{gold}g ");
+    }
+    if silver != 0 {
+        m += &format!("{silver}s ");
+    }
+    if copper != 0 {
+        m += &format!("{copper}c");
+    }
+    m
+}
+
+impl Server {
+    async fn trader_active_transaction(&self, row_id: u64, on: bool) {
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<Trader>()
+                .update_active_transaction(&mut c, row_id, on)
+                .await
+        }
+        .await;
+        ok(r, "TraderRepository::UpdateActiveTransaction");
+    }
+
+    /// Client::BuyTraderItemOutsideBazaar: a purchase from the search window, delivered by parcel
+    pub(crate) async fn buy_trader_item_outside_bazaar(
+        &mut self,
+        id: u16,
+        tbs: &mut TraderBuy_Struct,
+    ) {
+        let (trader_cid, serial) = (tbs.trader_id, serial_of(tbs) as u32);
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<Trader>()
+                .get_item_by_serial_number(&mut c, serial, trader_cid)
+                .await
+        }
+        .await;
+        let item = ok(
+            r.map(|o| o.unwrap_or_default()),
+            "TraderRepository::GetItemBySerialNumber",
+        );
+        let seen = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(0, |c| c.bazaar.transaction_date);
+        let fail = |this: &mut Server, tbs: &mut TraderBuy_Struct, sub: u32| {
+            tbs.method = BAZAAR_BY_PARCEL;
+            tbs.sub_action = sub;
+            this.trade_request_failed(id, tbs);
+        };
+        if item.id == 0 || seen < item.listing_date {
+            log!(
+                Trading,
+                "Attempt to purchase an item outside of the Bazaar trader_id [{trader_cid}] item serial_number [{serial}] The Traders data was outdated."
+            );
+            fail(self, tbs, DATA_OUT_DATED);
+            return;
+        }
+        if item.active_transaction != 0 {
+            log!(
+                Trading,
+                "Attempt to purchase an item outside of the Bazaar trader_id [{trader_cid}] item serial_number [{serial}] The item is already within an active transaction."
+            );
+            fail(self, tbs, DATA_OUT_DATED);
+            return;
+        }
+        self.trader_active_transaction(item.id, true).await;
+
+        self.load_trader_items(std::slice::from_ref(&item)).await;
+        let Some(buy) = self.trader_row_item(&item, false) else {
+            log!(
+                Trading,
+                "Unable to find item id [{}] item_sn [{}] on trader",
+                item.item_id,
+                item.item_sn
+            );
+            self.trader_active_transaction(item.id, false).await;
+            fail(self, tbs, PURCHASE_FAILED);
+            return;
+        };
+        let my_cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        let next_slot = self.find_next_free_parcel_slot(my_cid).await;
+        if next_slot == crate::inventory_profile::INVALID_INDEX as i32 {
+            self.trader_active_transaction(item.id, false).await;
+            fail(self, tbs, TOO_MANY_PARCELS);
+            return;
+        }
+
+        // the quantity of this purchase
+        let mut charges = tbs.quantity as i32;
+        if !buy.is_stackable() {
+            charges = if buy.charges <= 0 {
+                1
+            } else {
+                buy.charges as i32
+            };
+        } else {
+            if charges <= 0 {
+                log!(
+                    Trading,
+                    "Rejecting purchase with zero/negative quantity [{charges}] for stackable item"
+                );
+                self.trader_active_transaction(item.id, false).await;
+                fail(self, tbs, PURCHASE_FAILED);
+                return;
+            }
+            if charges > item.item_charges {
+                charges = item.item_charges;
+            }
+            tbs.quantity = charges as u32;
+        }
+        let quantity = tbs.quantity;
+        let price = tbs.price;
+        let total_cost = price as u64 * quantity as u64;
+        if total_cost > MAX_TRANSACTION_VALUE {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat_color::RED,
+                    &format!(
+                        "That would exceed the single transaction limit of {} platinum.",
+                        MAX_TRANSACTION_VALUE / 1000
+                    ),
+                );
+            }
+            self.trader_active_transaction(item.id, false).await;
+            self.trade_request_failed(id, tbs);
+            return;
+        }
+        let fee = (total_cost as f64 * self.rules.r("Bazaar:ParcelDeliveryCostMod") as f64).round()
+            as u64;
+        if !self
+            .cl(id)
+            .is_some_and(|c| c.take_money_from_pp(total_cost + fee, false))
+        {
+            // the C++ logs a possible hack event
+            self.trader_active_transaction(item.id, false).await;
+            fail(self, tbs, INSUFFICIENT_FUNDS);
+            return;
+        }
+        if let Some(c) = self.cl(id) {
+            c.message(
+                chat_color::RED,
+                &format!("You paid {} for the parcel delivery.", money_string(fee)),
+            );
+        }
+
+        let seller = {
+            let n = tbs.seller_name;
+            String::from_utf8_lossy(&pod::cstr(&n)).into_owned()
+        };
+        let augs = buy.augment_ids();
+        let parcel = CharacterParcels {
+            from_name: seller.clone(),
+            note: "Delivered from a Bazaar Purchase".into(),
+            sent_date: unix_now(),
+            quantity: charges as u32,
+            item_id: buy.id(),
+            aug_slot_1: augs[0],
+            aug_slot_2: augs[1],
+            aug_slot_3: augs[2],
+            aug_slot_4: augs[3],
+            aug_slot_5: augs[4],
+            aug_slot_6: augs[5],
+            char_id: my_cid,
+            slot_id: next_slot as u32,
+            id: 0,
+            ..Default::default()
+        };
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<CharacterParcels>()
+                .insert_one(&mut c, parcel.clone())
+                .await
+        }
+        .await;
+        let my_name = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| String::from_utf8_lossy(&c.name).into_owned())
+            .unwrap_or_default();
+        if r.as_ref().map_or(0, |p| p.id) == 0 {
+            log!(
+                Error,
+                "Failed to add parcel to database.  From {} to {my_name} item {} quantity {}",
+                parcel.from_name,
+                parcel.item_id,
+                parcel.quantity
+            );
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    chat_color::YELLOW,
+                    "Unable to save parcel to the database. Please contact an administrator.",
+                );
+            }
+            self.trader_active_transaction(item.id, false).await;
+            fail(self, tbs, PURCHASE_FAILED);
+            return;
+        }
+
+        // ReturnTraderReq: RoF+ names the item id
+        let mut ret = *tbs;
+        ret.item_id = buy.id();
+        ret.quantity = quantity;
+        ret.trader_id = id as u32;
+        ret.already_sold = 0;
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_TraderBuy, pod::to_vec(&ret));
+        }
+
+        // the buyer's mailbox: world tells the zone the parcel is there
+        let mut ps: eq_rof2::structs::emu::Parcel_Struct = pod::zeroed();
+        ps.item_slot = parcel.slot_id;
+        pod::strn0cpy(&mut ps.send_to, my_name.as_bytes());
+        self.world
+            .send(crate::servertalk::OP_PARCEL_DELIVERY, &pod::to_vec(&ps));
+
+        // the trader's row is gone, or the stack is smaller
+        let db = self.db.clone();
+        let (row_id, row_char, row_sn) = (item.id, item.char_id, item.item_sn);
+        let all = item.item_charges <= quantity as i32 || !buy.is_stackable();
+        let left = item.item_charges - quantity as i32;
+        let r = async {
+            let mut c = db.conn().await?;
+            let repo = db.repo::<Trader>();
+            if all {
+                repo.delete_one(&mut c, row_id).await
+            } else {
+                repo.update_quantity(&mut c, row_char, row_sn, left as i16)
+                    .await
+            }
+        }
+        .await;
+        ok(r, "TraderRepository::DeleteOne/UpdateQuantity");
+
+        if self.rules.b("Bazaar:AuditTrail") {
+            self.bazaar_audit_trail(&seller, &my_name, &buy.item.name(), quantity, price, 0)
+                .await;
+        }
+
+        // ServerOP_BazaarPurchase: the trader's zone takes the item and pays the trader
+        let mut m = pod::to_vec(tbs);
+        for v in [
+            augs[0],
+            augs[1],
+            augs[2],
+            augs[3],
+            augs[4],
+            augs[5],
+            my_cid,
+            item.item_charges as u32,
+            item.id as u32,
+        ] {
+            m.extend(v.to_le_bytes());
+        }
+        let mut name = [0u8; 64];
+        let n = my_name.len().min(63);
+        name[..n].copy_from_slice(&my_name.as_bytes()[..n]);
+        m[20..84].copy_from_slice(&name);
+        self.world.send(crate::servertalk::OP_BAZAAR_PURCHASE, &m);
+
+        if let Some(c) = self.cl(id) {
+            c.send_money_update();
+        }
+        if let Some(c) = self.entity.clients.get(&id) {
+            let (cid, pp) = (c.character_id, c.pp.clone());
+            crate::writer::save_currency(&self.writer, cid, &pp).await;
+        }
+    }
+
+    /// ServerOP_BazaarPurchase: a customer bought from a trader of this zone by parcel; the item
+    /// leaves the trader's inventory and the coin goes to the trader.
+    pub async fn world_bazaar_purchase(&mut self, d: &[u8]) {
+        if d.len() != BAZAAR_PURCHASE_SIZE {
+            return;
+        }
+        let Ok(tbs) = eq_rof2::pod::read::<TraderBuy_Struct>(&d[..284]) else {
+            return;
+        };
+        let (trader_cid, price, quantity) = (tbs.trader_id, tbs.price, tbs.quantity);
+        let row_id = u32le(d, 316);
+        let Some(trader) = self
+            .entity
+            .clients
+            .iter()
+            .find(|(_, c)| c.character_id == trader_cid)
+            .map(|(i, _)| *i)
+        else {
+            log!(
+                Trading,
+                "Request trader_id [{trader_cid}] could not be found in this zone"
+            );
+            return;
+        };
+        let customer = self.entity.clients[&trader].bazaar.customer_id;
+        if customer != 0
+            && let Some(c) = self.cl(customer)
+        {
+            // CancelTraderTradeWindow
+            c.queue(OP_ShopEnd, vec![]);
+        }
+        let sn = serial_of(&tbs) as i32;
+        self.trader_active_transaction(u64::from(row_id), false)
+            .await;
+        self.remove_item_by_serial_number(trader, sn, quantity)
+            .await;
+        let total = price as u64 * quantity as u64;
+        if let Some(c) = self.cl(trader) {
+            c.add_money_to_pp(total, true);
+            c.queue(OP_Trader, pod::to_vec(&tbs));
+        }
+        if let Some(c) = self.entity.clients.get(&trader) {
+            let (cid, pp) = (c.character_id, c.pp.clone());
+            crate::writer::save_currency(&self.writer, cid, &pp).await;
+        }
+    }
+}
+
+fn u32le(d: &[u8], i: usize) -> u32 {
+    u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]])
 }
 
 #[cfg(test)]

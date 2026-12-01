@@ -86,6 +86,11 @@ impl Timer {
         self.enabled = false;
     }
 
+    /// Enable: on again, the clock not restarted
+    pub fn enable(&mut self) {
+        self.enabled = true;
+    }
+
     pub fn enabled(&self) -> bool {
         self.enabled
     }

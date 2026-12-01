@@ -74,6 +74,8 @@ mod itest_merchants;
 #[cfg(test)]
 mod itest_npcs;
 #[cfg(test)]
+mod itest_parcels;
+#[cfg(test)]
 mod itest_quests;
 #[cfg(test)]
 mod itest_trader;
@@ -118,6 +120,7 @@ pub mod guild_tribute;
 pub mod items_small;
 pub mod mend;
 pub mod bazaar;
+pub mod parcels;
 pub mod pets;
 pub mod player_skills;
 pub mod pod;

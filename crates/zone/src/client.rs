@@ -128,6 +128,8 @@ pub struct Client {
     pub alt_currency_loaded: bool,
     /// trader mode, the customer and the trader browsed (trader.rs)
     pub bazaar: crate::trader::TraderState,
+    /// the parcel window and mailbox (parcels.rs)
+    pub parcel: crate::parcels::ParcelState,
     pub guild_show: bool,
     pub lfg: bool,
     pub lfp: bool,
@@ -306,6 +308,7 @@ impl Client {
             alt_currency: Default::default(),
             alt_currency_loaded: false,
             bazaar: Default::default(),
+            parcel: Default::default(),
             guild_show: true,
             lfg: false,
             lfp: false,

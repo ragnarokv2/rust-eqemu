@@ -406,11 +406,13 @@ impl Server {
             OP_RespawnWindow => Box::pin(self.handle_respawn_window(id, d)).await,
             OP_EndLootRequest => Box::pin(self.handle_end_loot_request(id, d)).await,
             OP_ShopRequest => Box::pin(self.handle_shop_request(id, d)).await,
-            OP_ShopEnd => self.handle_shop_end(id, d),
+            OP_ShopEnd => self.handle_shop_end(id, d).await,
             OP_Trader => Box::pin(self.handle_trader(id, d)).await,
             OP_TraderShop => Box::pin(self.handle_trader_shop(id, d)).await,
             OP_TraderBuy => Box::pin(self.handle_trader_buy(id, d)).await,
             OP_BazaarSearch => Box::pin(self.handle_bazaar_search(id, d)).await,
+            OP_ShopSendParcel => Box::pin(self.handle_shop_send_parcel(id, d)).await,
+            OP_ShopRetrieveParcel => Box::pin(self.handle_shop_retrieve_parcel(id, d)).await,
             OP_BazaarInspect => Box::pin(self.handle_bazaar_inspect(id, d)).await,
             OP_ShopPlayerBuy => Box::pin(self.handle_shop_player_buy(id, d)).await,
             OP_ShopPlayerSell => Box::pin(self.handle_shop_player_sell(id, d)).await,
@@ -435,7 +437,7 @@ impl Server {
             OP_TradeRequest => Box::pin(self.handle_trade_request(id, d)).await,
             OP_TradeAcceptClick => Box::pin(self.handle_trade_accept_click(id, d)).await,
             OP_CancelTrade => Box::pin(self.handle_cancel_trade(id, d)).await,
-            OP_MoveCoin => self.handle_move_coin(id, d),
+            OP_MoveCoin => self.handle_move_coin(id, d).await,
             OP_TradeSkillCombine => Box::pin(self.handle_trade_skill_combine(id, d)).await,
             OP_RecipeAutoCombine => Box::pin(self.handle_recipe_auto_combine(id, d)).await,
             OP_RecipesFavorite => Box::pin(self.handle_recipes_favorite(id, d)).await,
@@ -1230,6 +1232,10 @@ impl Server {
         if let Some(c) = self.cl(id) {
             // client_data_loaded: Save() writes from now on
             c.client_data_loaded = true;
+        }
+        // Handle_Connect_OP_ClientReady: RoF2 sees what is in the mailbox
+        if self.rules.b("Parcel:EnableParcelMerchants") {
+            self.send_parcel_status(id).await;
         }
         if self.rules.b("TaskSystem:EnableTaskSystem") {
             let mut cts = crate::tasks::ClientTaskState::new();

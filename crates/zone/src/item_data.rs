@@ -156,6 +156,23 @@ pub trait ItemSource: Send + Sync {
     fn load<'a>(&'a mut self, _db: &'a Db, _rules: &'a Rules, _ids: Vec<u32>) -> Fut<'a> {
         Box::pin(async { Ok(()) })
     }
+    /// Item rows another task read (`item_rows`): the ones this source does not hold yet are kept.
+    fn absorb(&mut self, _rows: &[Items], _rules: &Rules) {}
+}
+
+/// The `items` rows of these ids (0 and duplicates skipped), for a task that reads them off the zone loop.
+pub async fn item_rows(db: &Db, ids: Vec<u32>) -> R<Vec<Items>> {
+    let mut want: Vec<u32> = ids.into_iter().filter(|&i| i != 0).collect();
+    want.sort_unstable();
+    want.dedup();
+    if want.is_empty() {
+        return Ok(vec![]);
+    }
+    let list: Vec<String> = want.iter().map(|i| i.to_string()).collect();
+    let mut c = db.conn().await?;
+    db.repo::<Items>()
+        .get_where(&mut c, &format!("`id` IN ({})", list.join(",")))
+        .await
 }
 
 /// The `items` table, read on demand and kept: the rows the C++ shared_memory.exe would have put in
@@ -181,6 +198,17 @@ impl ItemSource for DbItems {
             return None;
         }
         self.cache.get(&id).cloned()
+    }
+
+    fn absorb(&mut self, rows: &[Items], rules: &Rules) {
+        let lr = LoadRules::from(rules);
+        for row in rows {
+            if self.cache.contains_key(&(row.id as u32)) {
+                continue;
+            }
+            let it = fill_item(row, &lr);
+            self.cache.insert(it.ID, Arc::new(it));
+        }
     }
 
     fn load<'a>(&'a mut self, db: &'a Db, rules: &'a Rules, ids: Vec<u32>) -> Fut<'a> {

@@ -1401,19 +1401,13 @@ impl Server {
         id: u16,
         pp: &mut crate::structs::emu::PlayerProfile_Struct,
         admin: i16,
+        rows: Option<Vec<CharacterAlternateAbilities>>,
     ) -> (ClientAa, bool) {
         let cid = self.cl(id).map_or(0, |c| c.character_id);
-        let rows = ok(
-            async {
-                let mut c = self.db.conn().await?;
-                self.db
-                    .repo::<CharacterAlternateAbilities>()
-                    .get_where(&mut c, &format!("`id` = {cid}"))
-                    .await
-            }
-            .await,
-            "LoadAlternateAdvancement",
-        );
+        let rows = match rows {
+            Some(r) => r,
+            None => load_aa_rows(&self.db, cid).await,
+        };
         let data = self.zone.as_ref().map(|z| z.aa.clone()).unwrap_or_default();
         let env = Env {
             data: &data,
@@ -1748,4 +1742,18 @@ impl Server {
             "DeleteCharacterAAs",
         );
     }
+}
+
+/// The character_alternate_abilities rows of LoadAlternateAdvancement.
+pub async fn load_aa_rows(db: &Db, cid: u32) -> Vec<CharacterAlternateAbilities> {
+    ok(
+        async {
+            let mut c = db.conn().await?;
+            db.repo::<CharacterAlternateAbilities>()
+                .get_where(&mut c, &format!("`id` = {cid}"))
+                .await
+        }
+        .await,
+        "LoadAlternateAdvancement",
+    )
 }

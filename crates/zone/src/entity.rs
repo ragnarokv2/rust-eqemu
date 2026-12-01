@@ -286,6 +286,8 @@ impl Server {
     pub(crate) fn detach_entity(&mut self, id: u16) -> Removed {
         // the /shield of the one that goes, on both sides
         self.shield_clear_variables(id);
+        self.zone_entry_forget(id);
+        self.zone_in_no_rent.remove(&id);
         let r = Removed {
             npc: self.entity.npcs.remove(&id),
             client: self.entity.detach_client(id),

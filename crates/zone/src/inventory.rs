@@ -395,6 +395,83 @@ impl Server {
         }
     }
 
+    /// `load_inventory` from rows a task read (zone_entry.rs): the items they name are taken into the
+    /// item source, the inventory is built here and its rows go back to the database through the
+    /// write-behind queue. Returns `loaditems`.
+    pub async fn apply_zone_in_inventory(
+        &mut self,
+        id: u16,
+        raw: Result<crate::inventory_db::InventoryRaw, String>,
+        item_rows: Vec<eq_db_repos::tables::items::Items>,
+    ) -> bool {
+        let exp = self.rules.i("World:ExpansionSettings");
+        let client_based = self.rules.b("World:UseClientBasedExpansionSettings");
+        let fv = self.rules.i("World:FVNoDropFlag");
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return false;
+        };
+        let mut inv = InventoryProfile::new(exp, client_based, true);
+        inv.fv_no_drop_rule = fv;
+        let built = match raw {
+            Ok(mut raw) => {
+                let rules = self.rules.clone();
+                self.items.source.absorb(&item_rows, &rules);
+                let mut ctx = LoadCtx {
+                    items: self.items.source.as_mut(),
+                    rules: &rules,
+                    serials: &mut self.items.serials,
+                };
+                Ok(crate::inventory_db::build_inventory(
+                    &mut raw, &mut ctx, cid, &mut inv,
+                ))
+            }
+            Err(e) => Err(e),
+        };
+        let Some(cl) = self.cl(id) else { return false };
+        match built {
+            Ok(b) => {
+                cl.items.inv = inv;
+                cl.items.loaded = true;
+                let loaded = b.loaded;
+                if !b.queue.is_empty() || !b.bad_bank_slots.is_empty() {
+                    let (queue, bad) = (b.queue, b.bad_bank_slots);
+                    // queued in order with the character's later saves (the rows must not land after them)
+                    self.writer
+                        .submit(cid, move |db| {
+                            let (queue, bad) = (queue.clone(), bad.clone());
+                            async move {
+                                let r: crate::db::R<()> = async {
+                                    let mut c = db.conn().await?;
+                                    if !queue.is_empty() {
+                                        db.repo::<eq_db_repos::tables::inventory::Inventory>()
+                                            .replace_many(&mut c, &queue)
+                                            .await?;
+                                    }
+                                    for s in &bad {
+                                        db.save_inventory(&mut c, cid, None, *s).await?;
+                                    }
+                                    Ok(())
+                                }
+                                .await;
+                                crate::db::ok(r, "SaveZoneInInventory");
+                            }
+                        })
+                        .await;
+                }
+                loaded
+            }
+            Err(e) => {
+                log!(
+                    Error,
+                    "Inventory load for character [{cid}] failed ({e}): inventory changes will not be saved"
+                );
+                cl.items.inv = InventoryProfile::new(exp, client_based, true);
+                cl.items.loaded = false;
+                false
+            }
+        }
+    }
+
     /// The inventory packets of Handle_Connect_OP_ZoneEntry: BulkSendInventoryItems and the
     /// cursor queue after its front, with the GM-inventory switch around them.
     pub async fn send_zone_in_inventory(&mut self, id: u16) {
@@ -436,11 +513,15 @@ impl Server {
             self.inv_save(id, Save::Clear(slot)).await;
         }
         let name = self.cl(id).map(|c| c.name.clone()).unwrap_or_default();
-        if self
-            .db
-            .no_rent_expired(&eq_db_repos::latin1_decode(&name))
-            .await
-        {
+        let expired = match self.zone_in_no_rent.remove(&id) {
+            Some(v) => v,
+            None => {
+                self.db
+                    .no_rent_expired(&eq_db_repos::latin1_decode(&name))
+                    .await
+            }
+        };
+        if expired {
             // DisenchantSummonedBags (Inventory:TransformSummonedBags) is not ported
             if self.rules.b("Inventory:TransformSummonedBags") {
                 log!(

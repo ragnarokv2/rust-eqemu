@@ -539,6 +539,8 @@ pub enum Deferred {
     Guild(u16, Vec<u8>),
     SharedTask(u16, Vec<u8>),
     CzWw(u16, Vec<u8>),
+    /// the zone-in reads of a client are in the mailbox (zone_entry.rs)
+    ZoneEntry(Vec<u8>),
     WorldOp(u16, Vec<u8>),
     Barter(Vec<u8>),
     /// ServerOP_ParcelDelivery / ServerOP_ParcelPrune
@@ -587,6 +589,7 @@ impl Server {
                 Deferred::Guild(op, d) => self.world_handle_guild_message(op, &d).await,
                 Deferred::SharedTask(op, d) => self.world_shared_task_message(op, &d).await,
                 Deferred::CzWw(op, d) => self.world_cz_ww(op, &d).await,
+                Deferred::ZoneEntry(d) => self.zone_entry_ready(&d).await,
                 Deferred::WorldOp(op, d) => self.world_op_deferred(op, &d).await,
                 Deferred::Barter(d) => self.world_buyer_messaging(&d).await,
                 Deferred::Parcel(OP_PARCEL_DELIVERY, d) => self.world_parcel_delivery(&d).await,

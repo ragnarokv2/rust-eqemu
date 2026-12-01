@@ -873,7 +873,7 @@ impl Server {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
-        if c.level < 30 || c.class_ != 1 {
+        if c.level < 30 || !c.has_class(1) {
             return;
         }
         if !self.rules.b("Combat:EnableWarriorShielding") {

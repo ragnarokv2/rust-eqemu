@@ -1342,7 +1342,7 @@ impl Server {
         if self.combat_data.client_cap(c.class_, c.class_mask, c.level, s) == 0 && have == 0 {
             return;
         }
-        let rogue = c.class_ == class::ROGUE;
+        let rogue = c.has_class(class::ROGUE);
         let c = self.entity.clients.get_mut(&id).unwrap();
         let timer = if sneak {
             &mut c.combat.sneak

@@ -303,10 +303,15 @@ pub fn max_skill(caps: &HashMap<(u8, u8, u8), u16>, class: u8, skill_id: usize, 
 }
 
 /// Object::HandleCombine's per-skill class/race gates: the message when the combine is refused.
-pub fn skill_gate(tradeskill: usize, class: u8, race: u16, level: u8) -> Option<String> {
+pub fn skill_gate(
+    tradeskill: usize,
+    has_class: &dyn Fn(u8) -> bool,
+    race: u16,
+    level: u8,
+) -> Option<String> {
     match tradeskill {
         skill::ALCHEMY => {
-            if class != CLASS_SHAMAN {
+            if !has_class(CLASS_SHAMAN) {
                 Some("This tradeskill can only be performed by a shaman.".into())
             } else if level < MIN_LEVEL_ALCHEMY {
                 Some(format!(
@@ -317,7 +322,7 @@ pub fn skill_gate(tradeskill: usize, class: u8, race: u16, level: u8) -> Option<
             }
         }
         skill::TINKERING if race != RACE_GNOME => Some("Only gnomes can tinker.".into()),
-        skill::MAKE_POISON if class != CLASS_ROGUE => Some("Only rogues can mix poisons.".into()),
+        skill::MAKE_POISON if !has_class(CLASS_ROGUE) => Some("Only rogues can mix poisons.".into()),
         _ => None,
     }
 }
@@ -1135,7 +1140,7 @@ impl Server {
             self.ts_reply(id);
             return;
         }
-        if let Some(m) = skill_gate(spec.tradeskill as usize, c.class_, c.race, c.level) {
+        if let Some(m) = skill_gate(spec.tradeskill as usize, &|k| c.has_class(k), c.race, c.level) {
             c.message(RED, &m);
             self.ts_reply(id);
             return;
@@ -1249,7 +1254,7 @@ impl Server {
             queue(self, fail);
             return;
         }
-        if let Some(m) = skill_gate(spec.tradeskill as usize, c.class_, c.race, c.level) {
+        if let Some(m) = skill_gate(spec.tradeskill as usize, &|k| c.has_class(k), c.race, c.level) {
             // the C++ answers these with an empty OP_TradeSkillCombine, not the auto-combine reply
             c.message(RED, &m);
             self.ts_reply(id);
@@ -1801,25 +1806,27 @@ mod tests {
 
     #[test]
     fn skill_gates() {
-        assert!(skill_gate(skill::ALCHEMY, 10, 1, 25).is_none());
+        assert!(skill_gate(skill::ALCHEMY, &|c| c == 10, 1, 25).is_none());
         assert_eq!(
-            skill_gate(skill::ALCHEMY, 1, 1, 60).unwrap(),
+            skill_gate(skill::ALCHEMY, &|c| c == 1, 1, 60).unwrap(),
             "This tradeskill can only be performed by a shaman."
         );
         assert_eq!(
-            skill_gate(skill::ALCHEMY, 10, 1, 24).unwrap(),
+            skill_gate(skill::ALCHEMY, &|c| c == 10, 1, 24).unwrap(),
             "You cannot perform alchemy until you reach level 25."
         );
         assert_eq!(
-            skill_gate(skill::TINKERING, 1, 1, 1).unwrap(),
+            skill_gate(skill::TINKERING, &|c| c == 1, 1, 1).unwrap(),
             "Only gnomes can tinker."
         );
-        assert!(skill_gate(skill::TINKERING, 1, 12, 1).is_none());
+        assert!(skill_gate(skill::TINKERING, &|c| c == 1, 12, 1).is_none());
         assert_eq!(
-            skill_gate(skill::MAKE_POISON, 1, 1, 1).unwrap(),
+            skill_gate(skill::MAKE_POISON, &|c| c == 1, 1, 1).unwrap(),
             "Only rogues can mix poisons."
         );
-        assert!(skill_gate(skill::BAKING, 1, 1, 1).is_none());
+        assert!(skill_gate(skill::BAKING, &|c| c == 1, 1, 1).is_none());
+        // a class mask (a fork's multiclass character) counts: a Warrior-Shaman may do alchemy
+        assert!(skill_gate(skill::ALCHEMY, &|c| c == 1 || c == 10, 1, 25).is_none());
     }
 
     #[test]

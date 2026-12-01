@@ -164,13 +164,13 @@ impl Server {
             .entity
             .clients
             .get(&caster)
-            .map(|c| (c.class_, c.level));
+            .map(|c| (c.has_class(CLASS_WIZARD), c.level));
         let base = value;
         let mut chance = i64::from(self.rules.i("Spells:BaseCritChance"));
         chance += self.bonus_sum(caster, CRITICAL_SPELL_CHANCE);
         chance += self.bonus_sum(caster, FRENZIED_DEVASTATION);
-        let wizard = client_class.is_some_and(|(class, level)| {
-            class == CLASS_WIZARD && i32::from(level) >= self.rules.i("Spells:WizCritLevel")
+        let wizard = client_class.is_some_and(|(is_wizard, level)| {
+            is_wizard && i32::from(level) >= self.rules.i("Spells:WizCritLevel")
         });
         let focus = i64::from(self.focus_effect(caster, FocusKind::Damage, spell));
         let extra = if client_class.is_some() && self.item_amt_applies(caster, spell) {
@@ -256,7 +256,7 @@ impl Server {
             .entity
             .clients
             .get(&caster)
-            .map(|c| c.class_)
+            .map(|c| if c.has_class(CLASS_CLERIC) { CLASS_CLERIC } else { c.class_ })
             .or_else(|| self.entity.npcs.get(&caster).map(|n| n.class_));
         if class == Some(CLASS_CLERIC) {
             value += base * i64::from(self.rules.i("Spells:ClericInnateHealFocus")) / 100;

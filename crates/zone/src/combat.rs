@@ -320,6 +320,16 @@ pub(crate) fn weapon_skill(itemtype: u8) -> usize {
 }
 
 impl Client {
+    /// Mob::HasClass for a player: the class, or any class of the fork's class mask
+    /// (`ZoneHooks::class_mask`; 0 = stock, the one class).
+    pub fn has_class(&self, class: u8) -> bool {
+        if self.class_mask == 0 {
+            self.class_ == class
+        } else {
+            self.class_mask & (1u32 << class) != 0
+        }
+    }
+
     pub(crate) fn combat_hp(&self) -> i64 {
         self.current_hp
     }

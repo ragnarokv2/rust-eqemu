@@ -83,7 +83,7 @@ impl Server {
                     return false;
                 }
                 // Class::None is 0
-                if t.class_ >= 0 && i32::from(c.class_) != i32::from(t.class_) {
+                if t.class_ >= 0 && !c.has_class(t.class_ as u8) {
                     return false;
                 }
                 let spent = c.pp.aapoints_spent as i64;

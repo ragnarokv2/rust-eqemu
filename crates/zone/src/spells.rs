@@ -400,10 +400,10 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return Ok(None);
         };
-        let (class, level) = (c.class_, c.level);
-        let (timer, pick) = if spell == SPELL_LAY_ON_HANDS && class == 3 {
+        let level = c.level;
+        let (timer, pick) = if spell == SPELL_LAY_ON_HANDS && c.has_class(3) {
             (&mut c.combat.lay_hands, SPELL_LAY_ON_HANDS)
-        } else if matches!(spell, SPELL_HARM_TOUCH | SPELL_HARM_TOUCH2) && class == 5 {
+        } else if matches!(spell, SPELL_HARM_TOUCH | SPELL_HARM_TOUCH2) && c.has_class(5) {
             (
                 &mut c.combat.harm_touch,
                 if level < 40 {

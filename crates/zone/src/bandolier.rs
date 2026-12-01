@@ -441,7 +441,7 @@ impl Server {
             .entity
             .clients
             .get(&id)
-            .is_some_and(|c| c.class_ == CLASS_ROGUE);
+            .is_some_and(|c| c.has_class(CLASS_ROGUE));
         if let Some((slot16, item)) = poison.filter(|_| is_rogue) {
             // live always checks for a skill-up, even when the poison is too high
             self.check_increase_skill(id, SKILL_APPLY_POISON, None, 10);

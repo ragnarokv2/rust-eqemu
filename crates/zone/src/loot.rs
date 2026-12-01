@@ -516,6 +516,35 @@ pub fn add_loot_drop(n: &mut Npc, item: &Arc<ItemData>, e: &LootdropEntries) {
     n.loot_items.push(li);
 }
 
+/// NPC::AddItem(item, charges, equip_item, augments): an item on the loot list that no table rolled
+/// (a quest script's). The wear change packet is not sent: the spawn packet shows what is worn.
+pub fn npc_add_item(n: &mut Npc, item: &Arc<ItemData>, charges: u16, equip: bool, augs: [u32; 6]) {
+    let e = LootdropEntries {
+        item_charges: charges,
+        equip_item: u8::from(equip),
+        ..LootdropEntries::default()
+    };
+    add_loot_drop(n, item, &e);
+    if let Some(l) = n.loot_items.last_mut() {
+        l.augs = augs;
+    }
+}
+
+/// NPC::RemoveItem(item_id, quantity, slot): without a quantity and a slot the first such item goes; with
+/// a quantity the stack worn in that slot shrinks, or goes when it is that small.
+pub fn npc_remove_item(n: &mut Npc, item_id: u32, quantity: u16, slot: u16) {
+    let found = n.loot_items.iter().position(|i| {
+        i.item_id == item_id
+            && ((slot == 0 && quantity == 0) || (i.equip_slot as u16 == slot && quantity >= 1))
+    });
+    let Some(p) = found else { return };
+    if slot == 0 && quantity == 0 || n.loot_items[p].charges <= quantity {
+        n.loot_items.remove(p);
+    } else {
+        n.loot_items[p].charges -= quantity;
+    }
+}
+
 /// NPC::CheckTrivialMinMaxLevelDrop: items the killer's level makes trivial are dropped from
 /// the loot (the worn item stays on the NPC: the C++ only re-sends the same wear change).
 pub fn check_trivial_min_max_level_drop(n: &mut Npc, killer_level: u16) {
@@ -609,7 +638,7 @@ impl Server {
         }
     }
 
-    async fn roll_loot_table(&mut self, n: &mut Npc, id: u32, is_global: bool) {
+    pub(crate) async fn roll_loot_table(&mut self, n: &mut Npc, id: u32, is_global: bool) {
         self.load_loot_table(id).await;
         let Some(z) = self.zone.as_mut() else { return };
         let spawns = &mut *z.spawns;

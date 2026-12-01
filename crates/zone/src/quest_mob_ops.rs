@@ -815,4 +815,162 @@ mod tests {
         assert!(info.npc_stats.iter().any(|(k, _)| k == "ac"));
         assert!(!info.casting);
     }
+
+    /// The NPC loot calls of the quests (AddItem on a spawned NPC, AddLootTable, RemoveItem,
+    /// ClearLootItems, AddLootCash, RemoveLootCash) change the loot the corpse will hold.
+    #[tokio::test]
+    async fn a_script_changes_the_loot_of_an_npc() {
+        use crate::item_data::{DbItems, ItemData};
+        use eq_db_repos::tables::{
+            lootdrop::Lootdrop, lootdrop_entries::LootdropEntries, loottable::Loottable,
+            loottable_entries::LoottableEntries,
+        };
+        use eq_quest_lua::HostAction as A;
+        let (mut s, nid) = server_with_npc();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut src = DbItems::default();
+        for id in [8001u32, 8002, 8003] {
+            let mut d: ItemData = eq_rof2::pod::zeroed();
+            d.ID = id;
+            src.insert(d);
+        }
+        s.items.source = Box::new(src);
+        let npc = u32::from(nid);
+        // a spawned NPC has a type id (a GM spawn of type 0 gets no loot)
+        std::sync::Arc::make_mut(&mut s.entity.npcs.get_mut(&nid).unwrap().npc_type).npc_id = 77;
+        s.quest_do(A::NpcAddItem {
+            npc,
+            item_id: 8001,
+            charges: 3,
+            equip: true,
+            augments: [0, 8002, 0, 0, 0, 0],
+        })
+        .await;
+        // an unknown item and an unknown NPC are nothing
+        s.quest_do(A::NpcAddItem {
+            npc,
+            item_id: 424242,
+            charges: 1,
+            equip: true,
+            augments: [0; 6],
+        })
+        .await;
+        s.quest_do(A::NpcAddItem {
+            npc: 60000,
+            item_id: 8001,
+            charges: 1,
+            equip: true,
+            augments: [0; 6],
+        })
+        .await;
+        let n = &s.entity.npcs[&nid];
+        assert_eq!(n.loot_items.len(), 1);
+        assert_eq!(
+            (n.loot_items[0].item_id, n.loot_items[0].charges),
+            (8001, 3)
+        );
+        assert_eq!(n.loot_items[0].augs[1], 8002);
+        // two more of another, then one goes by id, and a quantity takes charges
+        for _ in 0..2 {
+            s.quest_do(A::NpcAddItem {
+                npc,
+                item_id: 8003,
+                charges: 5,
+                equip: false,
+                augments: [0; 6],
+            })
+            .await;
+        }
+        s.quest_do(A::NpcRemoveItem {
+            npc,
+            item_id: 8003,
+            quantity: 0,
+            slot: 0,
+        })
+        .await;
+        assert_eq!(s.entity.npcs[&nid].loot_items.len(), 2);
+        let slot = s.entity.npcs[&nid].loot_items[1].equip_slot as u16;
+        s.quest_do(A::NpcRemoveItem {
+            npc,
+            item_id: 8003,
+            quantity: 2,
+            slot,
+        })
+        .await;
+        assert_eq!(s.entity.npcs[&nid].loot_items[1].charges, 3);
+        s.quest_do(A::NpcRemoveItem {
+            npc,
+            item_id: 8003,
+            quantity: 9,
+            slot,
+        })
+        .await;
+        assert_eq!(s.entity.npcs[&nid].loot_items.len(), 1);
+        // a table rolled onto the NPC (a drop that always happens), the coin set and cleared
+        s.zone.as_mut().unwrap().spawns.loot.merge(
+            vec![Loottable {
+                id: 5,
+                ..Loottable::default()
+            }],
+            vec![LoottableEntries {
+                loottable_id: 5,
+                lootdrop_id: 10,
+                multiplier: 1,
+                droplimit: 0,
+                mindrop: 0,
+                probability: 100.0,
+            }],
+            vec![Lootdrop {
+                id: 10,
+                ..Lootdrop::default()
+            }],
+            vec![LootdropEntries {
+                lootdrop_id: 10,
+                item_id: 8002,
+                chance: 100.0,
+                multiplier: 1,
+                ..LootdropEntries::default()
+            }],
+        );
+        s.quest_do(A::NpcAddLootTable {
+            npc,
+            table: Some(5),
+        })
+        .await;
+        assert!(
+            s.entity.npcs.contains_key(&nid),
+            "the NPC is back in the zone"
+        );
+        let ids: Vec<u32> = s.entity.npcs[&nid]
+            .loot_items
+            .iter()
+            .map(|i| i.item_id)
+            .collect();
+        assert_eq!(ids, [8001, 8002]);
+        s.quest_do(A::NpcLootCash {
+            npc,
+            copper: 1,
+            silver: 2,
+            gold: 3,
+            platinum: 4,
+        })
+        .await;
+        let c = s.entity.npcs[&nid].loot_coin;
+        assert_eq!((c.copper, c.silver, c.gold, c.platinum), (1, 2, 3, 4));
+        let info = s.npc_info(&s.entity.npcs[&nid]);
+        assert_eq!(info.loot.len(), 2);
+        s.quest_do(A::NpcLootCash {
+            npc,
+            copper: 0,
+            silver: 0,
+            gold: 0,
+            platinum: 0,
+        })
+        .await;
+        assert!(s.entity.npcs[&nid].loot_coin.is_empty());
+        s.quest_do(A::NpcClearLoot { npc }).await;
+        assert!(s.entity.npcs[&nid].loot_items.is_empty());
+    }
 }

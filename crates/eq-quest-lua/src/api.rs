@@ -201,6 +201,18 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         0.0
     });
     read!("CountHateList", 0usize, |i| i.hate_list.len());
+    read!("CountLoot", 0usize, |i| i.loot.len());
+    read!("GetLoottableID", 0u32, |i| i.loottable_id);
+    m.add_method("GetLootItemIDBySlot", |_, e, slot: u16| {
+        Ok(info(e).map_or(0, |i| {
+            i.loot.iter().find(|l| l.1 == slot).map_or(0, |l| l.0)
+        }))
+    });
+    m.add_method("GetFirstLootSlotByItemID", |_, e, item_id: u32| {
+        Ok(info(e).map_or(0, |i| {
+            i.loot.iter().find(|l| l.0 == item_id).map_or(0, |l| l.1)
+        }))
+    });
     read!("GetCleanName", String::new(), |i| clean_name(&i.name));
     read!("GetPrimaryFaction", 0i32, |i| i.primary_faction);
     m.add_method("SetRunning", |_, e, running: bool| {
@@ -729,8 +741,42 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             == Some("1"))
     });
     // AddItem({item_id = , charges = , augment_one = ..., attuned = , slot_id = })
-    m.add_method("AddItem", |_, e, t: Option<mlua::Table>| {
+    m.add_method("AddItem", |_, e, args: mlua::MultiValue| {
+        if e.r.kind == EntKind::Npc {
+            // NPC:AddItem(item_id, charges[, equip[, aug1 .. aug6]])
+            let n = |i: usize| match args.iter().nth(i) {
+                Some(Value::Integer(v)) => *v,
+                Some(Value::Number(v)) => *v as i64,
+                _ => 0,
+            };
+            let equip = match args.iter().nth(2) {
+                Some(Value::Boolean(b)) => *b,
+                // the Lua binding's overloads without the flag leave it at the C++ default (true)
+                None => true,
+                _ => false,
+            };
+            let item_id = u32::try_from(n(0)).unwrap_or(0);
+            if item_id != 0 {
+                let mut augments = [0u32; 6];
+                for (k, a) in augments.iter_mut().enumerate() {
+                    *a = u32::try_from(n(3 + k)).unwrap_or(0);
+                }
+                e.host.act(HostAction::NpcAddItem {
+                    npc: e.r.id,
+                    item_id,
+                    // a script's number is not trusted: it fits the 16 bits of the C++ argument
+                    charges: u16::try_from(n(1)).unwrap_or(0),
+                    equip,
+                    augments,
+                });
+            }
+            return Ok(());
+        }
         client_only(e, "AddItem")?;
+        let t = match args.into_iter().next() {
+            Some(Value::Table(t)) => Some(t),
+            _ => None,
+        };
         let Some(t) = t else { return Ok(()) };
         let get = |k: &str| t.get::<Option<u32>>(k).ok().flatten();
         let Some(item_id) = get("item_id") else {
@@ -838,6 +884,63 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 npc: e.r.id,
                 target: o.r.id,
                 hate,
+            });
+        }
+        Ok(())
+    });
+    // the NPC's loot (NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash)
+    m.add_method("AddLootTable", |_, e, id: Option<u32>| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::NpcAddLootTable {
+                npc: e.r.id,
+                table: id,
+            });
+        }
+        Ok(())
+    });
+    m.add_method(
+        "RemoveItem",
+        |_, e, (item_id, quantity, slot): (u32, Option<u16>, Option<u16>)| {
+            if e.r.kind == EntKind::Npc {
+                e.host.act(HostAction::NpcRemoveItem {
+                    npc: e.r.id,
+                    item_id,
+                    quantity: quantity.unwrap_or(0),
+                    slot: slot.unwrap_or(0),
+                });
+            }
+            Ok(())
+        },
+    );
+    m.add_method("ClearLootItems", |_, e, ()| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::NpcClearLoot { npc: e.r.id });
+        }
+        Ok(())
+    });
+    m.add_method(
+        "AddLootCash",
+        |_, e, (copper, silver, gold, platinum): (u32, u32, u32, u32)| {
+            if e.r.kind == EntKind::Npc {
+                e.host.act(HostAction::NpcLootCash {
+                    npc: e.r.id,
+                    copper,
+                    silver,
+                    gold,
+                    platinum,
+                });
+            }
+            Ok(())
+        },
+    );
+    m.add_method("RemoveLootCash", |_, e, ()| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::NpcLootCash {
+                npc: e.r.id,
+                copper: 0,
+                silver: 0,
+                gold: 0,
+                platinum: 0,
             });
         }
         Ok(())

@@ -482,3 +482,43 @@ async fn every_real_loot_item_encodes_for_the_rof2_loot_window() {
     })
     .await;
 }
+
+/// The live server's global_loot rows through LoadGlobalLoot: the rows of every zone and the ones that
+/// list the zone are loaded, the level rule of the Box of Abu-Kar (level 35 and up) picks its table.
+#[tokio::test]
+async fn the_real_global_loot_rows_pick_tables_by_zone_and_level() {
+    use crate::loot::{GlobalLootMob, global_loot_tables};
+    let mut tables = BOOT_TABLES.to_vec();
+    tables.push(("global_loot", "*"));
+    with_scratch_at(Scratch("zz_"), &tables, |db| async move {
+        let (mut s, _rx) = server(0, db, vec![]);
+        assert!(s.startup().await);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.load_global_loot().await;
+        let all = s.zone.as_ref().unwrap().spawns.global_loot.clone();
+        assert!(all.len() >= 10, "global loot rows: {}", all.len());
+        let mob = |level, race| GlobalLootMob {
+            level,
+            raid: false,
+            rare: false,
+            race,
+            class: 1,
+            body_type: 1,
+            hotzone: false,
+        };
+        let high = global_loot_tables(&all, &mob(40, 1));
+        let low = global_loot_tables(&all, &mob(10, 1));
+        assert!(
+            high.contains(&999_900),
+            "a level 40 NPC gets the Box of Abu-Kar table: {high:?}"
+        );
+        assert!(!low.contains(&999_900), "a level 10 NPC does not: {low:?}");
+        // the rows of every zone apply anywhere: by race (human is in the smithing lists, not the pelts)
+        assert!(low.contains(&110_637) && !low.contains(&110_635));
+        // GLB-RawHide lists zones (qeynos2 is zone 2: not one of them)
+        assert!(!high.contains(&110_645));
+    })
+    .await;
+}

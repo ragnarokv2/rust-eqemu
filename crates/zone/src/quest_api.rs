@@ -42,6 +42,12 @@ impl Server {
             engaged: n.is_engaged(),
             target: u32::from(n.combat.target.unwrap_or(0)),
             hate_list: n.combat.hate.ids().map(u32::from).collect(),
+            loot: n
+                .loot_items
+                .iter()
+                .map(|i| (i.item_id, i.lootslot))
+                .collect(),
+            loottable_id: n.npc_type.loottable_id,
             grid: n.wp.grid,
             spawn_group_id: n.spawn_group_id,
             casting: n.casting.is_casting(),
@@ -541,6 +547,61 @@ impl Server {
                 }
                 self.send_aa_stats(id);
                 self.flush_client_events(id);
+            }
+            HostAction::NpcAddItem {
+                npc,
+                item_id,
+                charges,
+                equip,
+                augments,
+            } => {
+                self.load_items(std::iter::once(item_id).chain(augments).collect())
+                    .await;
+                if let Some(item) = self.get_item(item_id)
+                    && let Some(n) = self.entity.npcs.get_mut(&(npc as u16))
+                {
+                    crate::loot::npc_add_item(n, &item, charges, equip, augments);
+                }
+            }
+            HostAction::NpcAddLootTable { npc, table } => {
+                // AddLootTable(loottable_id, is_global = false): the table's coin replaces the NPC's
+                let npc = npc as u16;
+                if let Some(mut n) = self.entity.npcs.remove(&npc) {
+                    let id = table.unwrap_or(n.npc_type.loottable_id);
+                    self.roll_loot_table(&mut n, id, false).await;
+                    self.entity.npcs.insert(npc, n);
+                }
+            }
+            HostAction::NpcRemoveItem {
+                npc,
+                item_id,
+                quantity,
+                slot,
+            } => {
+                if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
+                    crate::loot::npc_remove_item(n, item_id, quantity, slot);
+                }
+            }
+            HostAction::NpcClearLoot { npc } => {
+                if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
+                    n.loot_items.clear();
+                }
+            }
+            HostAction::NpcLootCash {
+                npc,
+                copper,
+                silver,
+                gold,
+                platinum,
+            } => {
+                if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
+                    n.loot_coin = crate::loot::Coin {
+                        copper,
+                        silver,
+                        gold,
+                        platinum,
+                    };
+                }
             }
             HostAction::AddItem {
                 client,

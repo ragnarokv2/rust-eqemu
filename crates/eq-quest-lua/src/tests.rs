@@ -2300,3 +2300,153 @@ end"#,
         }
     ));
 }
+
+/// The NPC loot calls of the quests in the server's quests dir (`e.self:AddItem(id, charges)`,
+/// `npc:AddItem(id, 0, true)`, `spawns[i]:CastToNPC():AddItem(...)`) and the rest of the NPC loot methods.
+#[test]
+fn npc_loot_methods_reach_the_host() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:AddItem(60200, 1)
+  e.self:AddItem(30149, 0, true)
+  e.self:AddItem(5, 3, false, 11, 12)
+  e.other:CastToClient()
+  e.self:CastToNPC():AddItem(54083, 1)
+  e.self:AddItem(0, 1)
+  e.self:AddItem("x", -4)
+  e.self:AddLootTable()
+  e.self:AddLootTable(77)
+  e.self:RemoveItem(60200)
+  e.self:RemoveItem(5, 2, 9)
+  e.self:ClearLootItems()
+  e.self:AddLootCash(1, 2, 3, 4)
+  e.self:RemoveLootCash()
+  e.self:Say(e.self:CountLoot() .. "," .. e.self:GetLoottableID() .. "," ..
+    e.self:GetLootItemIDBySlot(4) .. "," .. e.self:GetFirstLootSlotByItemID(5) .. "," ..
+    e.self:GetFirstLootSlotByItemID(404))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        NPC,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            name: "an_npc".into(),
+            loot: vec![(60200, 3), (5, 4)],
+            loottable_id: 321,
+            ..Default::default()
+        },
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].contains("2,321,5,4,0"),
+        "{:?}",
+        host.calls()
+    );
+    use HostAction as A;
+    let a = host.actions();
+    let n = u32::from(NPC);
+    assert_eq!(
+        a[0],
+        A::NpcAddItem {
+            npc: n,
+            item_id: 60200,
+            charges: 1,
+            equip: true,
+            augments: [0; 6]
+        }
+    );
+    assert_eq!(
+        a[1],
+        A::NpcAddItem {
+            npc: n,
+            item_id: 30149,
+            charges: 0,
+            equip: true,
+            augments: [0; 6]
+        }
+    );
+    assert_eq!(
+        a[2],
+        A::NpcAddItem {
+            npc: n,
+            item_id: 5,
+            charges: 3,
+            equip: false,
+            augments: [11, 12, 0, 0, 0, 0]
+        }
+    );
+    assert_eq!(
+        a[3],
+        A::NpcAddItem {
+            npc: n,
+            item_id: 54083,
+            charges: 1,
+            equip: true,
+            augments: [0; 6]
+        }
+    );
+    // an item id of 0 or a text is nothing to add
+    assert_eq!(
+        a[4],
+        A::NpcAddLootTable {
+            npc: n,
+            table: None
+        }
+    );
+    assert_eq!(
+        a[5],
+        A::NpcAddLootTable {
+            npc: n,
+            table: Some(77)
+        }
+    );
+    assert_eq!(
+        a[6],
+        A::NpcRemoveItem {
+            npc: n,
+            item_id: 60200,
+            quantity: 0,
+            slot: 0
+        }
+    );
+    assert_eq!(
+        a[7],
+        A::NpcRemoveItem {
+            npc: n,
+            item_id: 5,
+            quantity: 2,
+            slot: 9
+        }
+    );
+    assert_eq!(a[8], A::NpcClearLoot { npc: n });
+    assert_eq!(
+        a[9],
+        A::NpcLootCash {
+            npc: n,
+            copper: 1,
+            silver: 2,
+            gold: 3,
+            platinum: 4
+        }
+    );
+    assert_eq!(
+        a[10],
+        A::NpcLootCash {
+            npc: n,
+            copper: 0,
+            silver: 0,
+            gold: 0,
+            platinum: 0
+        }
+    );
+    assert_eq!(a.len(), 11);
+}

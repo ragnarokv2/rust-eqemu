@@ -76,6 +76,9 @@ pub struct MobInfo {
     pub target: u32,
     /// entity ids on the hate list, most hated first (NPCs only)
     pub hate_list: Vec<u32>,
+    /// an NPC's loot: (item id, corpse slot) in list order, and its loot table id
+    pub loot: Vec<(u32, u16)>,
+    pub loottable_id: u32,
     /// the pet owner's entity id (0 = none)
     pub owner: u32,
     pub grid: i32,
@@ -381,6 +384,38 @@ pub enum HostAction {
         augments: [u32; 6],
         attuned: bool,
         slot: i32,
+    },
+    /// `NPC:AddItem(item_id, charges[, equip[, aug1 .. aug6]])`: an item on the NPC's loot list
+    NpcAddItem {
+        npc: u32,
+        item_id: u32,
+        charges: u16,
+        equip: bool,
+        augments: [u32; 6],
+    },
+    /// `NPC:AddLootTable([id])`: roll a loot table (the NPC's own without an id) onto the NPC
+    NpcAddLootTable {
+        npc: u32,
+        table: Option<u32>,
+    },
+    /// `NPC:RemoveItem(item_id[, quantity[, slot]])`
+    NpcRemoveItem {
+        npc: u32,
+        item_id: u32,
+        quantity: u16,
+        slot: u16,
+    },
+    /// `NPC:ClearLootItems()`
+    NpcClearLoot {
+        npc: u32,
+    },
+    /// `NPC:AddLootCash(copper, silver, gold, platinum)` (all zero for `RemoveLootCash`)
+    NpcLootCash {
+        npc: u32,
+        copper: u32,
+        silver: u32,
+        gold: u32,
+        platinum: u32,
     },
     /// A door change by its `GetDoorID`
     DoorOp {

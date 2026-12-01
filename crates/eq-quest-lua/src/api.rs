@@ -20,9 +20,49 @@
 
 use crate::Inner;
 use crate::bindings::Ent;
-use crate::host::{DataCall, EntKind, EntRef, HostAction, ItemInfo, MobInfo, MobOp, QuestHost};
+use crate::host::{
+    DataCall, EntKind, EntRef, HostAction, ItemInfo, MobInfo, MobOp, QuestHost, SpawnOp,
+};
 use mlua::{AnyUserData, Lua, UserData, UserDataMethods, Value, Variadic};
 use std::rc::{Rc, Weak};
+
+/// `Lua_Spawn`: a spawn point by its spawn2 id
+pub(crate) struct Spawn {
+    host: Rc<dyn QuestHost>,
+    id: u32,
+}
+
+impl UserData for Spawn {
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
+            crate::bindings::class_lookup(lua, &["Spawn"], key)
+        });
+        m.add_method("GetID", |_, s, ()| Ok(s.id));
+        // Repop() / Repop(delay)
+        m.add_method("Repop", |_, s, delay: Option<u32>| {
+            s.host.act(HostAction::SpawnOp {
+                spawn2_id: s.id,
+                op: SpawnOp::Repop(delay.unwrap_or(0)),
+            });
+            Ok(())
+        });
+        for (name, op) in [
+            ("Depop", SpawnOp::Depop),
+            ("Reset", SpawnOp::Reset),
+            ("ForceDespawn", SpawnOp::ForceDespawn),
+            ("Enable", SpawnOp::Enable(true)),
+            ("Disable", SpawnOp::Enable(false)),
+        ] {
+            m.add_method(name, move |_, s, ()| {
+                s.host.act(HostAction::SpawnOp {
+                    spawn2_id: s.id,
+                    op: op.clone(),
+                });
+                Ok(())
+            });
+        }
+    }
+}
 
 /// `Lua_Group`: the members the zone sent with the client
 pub(crate) struct Group {
@@ -443,6 +483,8 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(true)
         },
     );
+    // Charmed(): charm pets are not ported, nothing is charmed
+    m.add_method("Charmed", |_, _, ()| Ok(false));
     m.add_method("ProcessSpecialAbilities", |_, e, s: String| {
         if e.r.kind == EntKind::Npc {
             e.host.act(HostAction::MobOp {
@@ -1056,6 +1098,12 @@ impl UserData for EntityList {
                 crate::data_api::door_object(lua, &l.host, id)
             });
         }
+        m.add_method("GetSpawnByID", |lua, l, id: u32| {
+            lua.create_userdata(Spawn {
+                host: l.host.clone(),
+                id,
+            })
+        });
         m.add_method("GetClientByCharID", |lua, l, cid: u32| {
             let r = l
                 .host

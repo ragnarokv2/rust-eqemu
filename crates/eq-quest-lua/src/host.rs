@@ -320,6 +320,11 @@ pub enum HostAction {
         id: u32,
         args: IllusionArgs,
     },
+    /// `Spawn:Repop(delay)` and the other spawn point calls
+    SpawnOp {
+        spawn2_id: u32,
+        op: SpawnOp,
+    },
     /// `Mob:SpellFinished(spell_id, target)`: the spell lands at once
     SpellFinished {
         caster: u32,
@@ -456,6 +461,16 @@ pub struct IllusionArgs {
     pub drakkin_tattoo: Option<u32>,
     pub drakkin_details: Option<u32>,
     pub size: Option<f32>,
+}
+
+/// What a script does to a spawn point (`Lua_Spawn`)
+#[derive(Clone, Debug, PartialEq)]
+pub enum SpawnOp {
+    Repop(u32),
+    Depop,
+    Reset,
+    ForceDespawn,
+    Enable(bool),
 }
 
 /// What a script changes about one door (`HostAction::DoorOp`).

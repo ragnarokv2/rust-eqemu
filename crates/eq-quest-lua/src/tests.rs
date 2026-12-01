@@ -2187,3 +2187,47 @@ end"#,
     assert!(c[0].contains("truefalsefalse"), "{c:?}");
     assert!(c[1].contains("2048,0"), "{c:?}");
 }
+
+#[test]
+fn spawn_points_by_id_and_charmed() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local s = eq.get_entity_list():GetSpawnByID(36831)
+  s:Repop(5)
+  s:Repop()
+  s:Depop()
+  s:Reset()
+  s:ForceDespawn()
+  s:Enable()
+  s:Disable()
+  e.self:Say(s:GetID() .. tostring(e.self:Charmed()))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    use crate::SpawnOp as S;
+    let ops: Vec<S> = host
+        .actions()
+        .into_iter()
+        .map(|a| match a {
+            HostAction::SpawnOp {
+                spawn2_id: 36831,
+                op,
+            } => op,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        ops,
+        vec![
+            S::Repop(5),
+            S::Repop(0),
+            S::Depop,
+            S::Reset,
+            S::ForceDespawn,
+            S::Enable(true),
+            S::Enable(false)
+        ]
+    );
+    assert!(host.calls()[0].contains("36831false"), "{:?}", host.calls());
+}

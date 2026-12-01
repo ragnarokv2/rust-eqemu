@@ -756,4 +756,37 @@ mod tests {
                 .any(|(op, _)| *op == eq_rof2::ops::OP_Untargetable)
         );
     }
+
+    #[tokio::test]
+    async fn a_script_repops_and_disables_a_spawn_point() {
+        use eq_quest_lua::{HostAction, SpawnOp};
+        let (mut s, _) = server_with_npc();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut rng = crate::random::Scripted::default();
+        let sp = crate::spawn2::Spawn2::new(
+            36831, 5, [0.0; 4], 600, 0, 0, 0, false, 0, 0, true, 0, &mut rng,
+        );
+        s.zone.as_mut().unwrap().spawns.spawn2_list.push(sp);
+        s.quest_do(HostAction::SpawnOp {
+            spawn2_id: 36831,
+            op: SpawnOp::Enable(false),
+        })
+        .await;
+        assert!(!s.zone.as_ref().unwrap().spawns.spawn2_list[0].enabled);
+        s.quest_do(HostAction::SpawnOp {
+            spawn2_id: 36831,
+            op: SpawnOp::Repop(2000),
+        })
+        .await;
+        let p = &s.zone.as_ref().unwrap().spawns.spawn2_list[0];
+        assert!(p.npc.is_none() && p.timer.enabled());
+        // an unknown point is ignored
+        s.quest_do(HostAction::SpawnOp {
+            spawn2_id: 1,
+            op: SpawnOp::Depop,
+        })
+        .await;
+    }
 }

@@ -360,6 +360,28 @@ impl Server {
                     },
                 );
             }
+            HostAction::SpawnOp { spawn2_id, op } => {
+                use eq_quest_lua::SpawnOp;
+                let Some(z) = self.zone.as_mut() else { return };
+                let Some(idx) = z
+                    .spawns
+                    .spawn2_list
+                    .iter()
+                    .position(|s| s.spawn2_id == spawn2_id)
+                else {
+                    return;
+                };
+                match op {
+                    SpawnOp::Repop(delay) => z.spawns.spawn2_list[idx].repop(delay),
+                    SpawnOp::Depop => z.spawns.spawn2_list[idx].depop(),
+                    SpawnOp::Reset => {
+                        let sp = &mut z.spawns;
+                        sp.spawn2_list[idx].reset(sp.random.as_mut());
+                    }
+                    SpawnOp::Enable(on) => z.spawns.spawn2_list[idx].enabled = on,
+                    SpawnOp::ForceDespawn => self.spawn2_force_despawn(idx).await,
+                }
+            }
             HostAction::SpellFinished {
                 caster,
                 target,

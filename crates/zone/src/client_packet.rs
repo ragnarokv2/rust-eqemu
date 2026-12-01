@@ -288,6 +288,8 @@ impl Server {
             OP_Taunt => self.handle_taunt(id, d),
             OP_FeignDeath => self.handle_feign_death(id),
             OP_Disarm => self.handle_disarm(id, d),
+            OP_Mend => self.handle_mend(id),
+            OP_Bind_Wound => Box::pin(self.handle_bind_wound(id, d)).await,
             OP_Hide => Box::pin(self.handle_hide_sneak(id, false, d)).await,
             OP_Sneak => Box::pin(self.handle_hide_sneak(id, true, d)).await,
             OP_Consider => self.handle_consider(id, d),

@@ -51,6 +51,10 @@ impl MobState {
         self.combat.hate.remove(id);
         // RemoveFromRampageList
         self.combat.rampage.retain(|&r| r != id);
+        // a bind wound on it is over: the C++ pointer is gone, the timer then reports "gone"
+        if self.combat.bindwound_target == Some(id) {
+            self.combat.bindwound_target = Some(0);
+        }
         // RemoveFromFeignMemory
         self.combat.remove_feign_memory(id);
         if self.combat.target == Some(id) {

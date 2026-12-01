@@ -107,6 +107,7 @@ pub mod augments;
 pub mod items_small;
 pub mod disarm;
 pub mod feign;
+pub mod mend;
 pub mod pets;
 pub mod pod;
 pub mod procs;

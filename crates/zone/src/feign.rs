@@ -16,7 +16,7 @@
 use crate::Server;
 use crate::spell_data::SpellData;
 
-const SKILL_FEIGN_DEATH: usize = 27;
+const SKILL_FEIGN_DEATH: usize = 25;
 const FEIGN_DEATH_REUSE: i32 = 9;
 const FEIGN_MEMORY_DURATION: i32 = 120_000;
 /// SpecialAbility::FeignDeathImmunity
@@ -270,7 +270,7 @@ mod tests {
         c.conn_state = ConnState::ClientConnectFinished;
         c.class_ = 7;
         c.level = 40;
-        c.pp.skills[SKILL_FEIGN_DEATH] = 200;
+        c.pp.skills[SKILL_FEIGN_DEATH] = 500;
         let client = s.entity.add_client(c);
         let npc = s.add_npc(Npc::new(
             Arc::new(NpcType {

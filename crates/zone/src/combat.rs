@@ -74,6 +74,11 @@ pub struct Combat {
     /// what an NPC remembers (entity ids of players who feigned: scrubbed with the other ids)
     pub(crate) feigned: bool,
     pub(crate) feign: TimerState,
+    /// `pTimerMend`
+    pub(crate) mend: TimerState,
+    /// `bindwound_timer` (10 s while a bind runs) and `bindwound_target` (the target's entity id; 0 = it is gone)
+    pub(crate) bindwound: Option<Timer>,
+    pub(crate) bindwound_target: Option<u16>,
     pub(crate) forget: Option<Timer>,
     pub(crate) feign_memory: std::collections::BTreeSet<u16>,
     pub(crate) feign_remember: Timer,
@@ -145,6 +150,9 @@ impl Default for Combat {
             sneaking: false,
             feigned: false,
             feign: TimerState::default(),
+            mend: TimerState::default(),
+            bindwound: None,
+            bindwound_target: None,
             forget: None,
             feign_memory: std::collections::BTreeSet::new(),
             feign_remember: Timer::disabled(),
@@ -724,6 +732,9 @@ impl Server {
         c.combat.sitting = a.parameter == 110;
         if a.parameter == 100 {
             c.camp_timer.disable();
+        }
+        if matches!(a.parameter, 100 | 110) {
+            self.bind_wound_cancel(id);
         }
         // standing, sitting, crouching or looting ends a feign (lying, 115, is the feign itself)
         if a.parameter != 115 {

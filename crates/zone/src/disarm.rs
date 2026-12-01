@@ -17,7 +17,7 @@ use crate::Server;
 use crate::combat::dist_squared;
 use crate::doors::Object;
 
-const SKILL_DISARM: usize = 25;
+const SKILL_DISARM: usize = 16;
 const CHAT_RED: u32 = 13;
 const CHAT_SKILLS: u32 = 270;
 const DISARM_NO_TARGET: u32 = 4583;

@@ -410,6 +410,7 @@ impl Server {
                 return false;
             }
             self.feign_forget_tick(id);
+            Box::pin(self.bind_wound_tick(id)).await;
             let Some(c) = self.cl(id) else { return false };
             if c.camp_timer.check() {
                 Box::pin(self.client_save(id, 0)).await;

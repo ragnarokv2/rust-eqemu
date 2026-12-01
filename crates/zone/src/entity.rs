@@ -278,6 +278,11 @@ impl Server {
                 c.id
             );
             debug_assert!(
+                c.combat.bindwound_target != Some(id),
+                "client {} still binds {id}",
+                c.id
+            );
+            debug_assert!(
                 c.trade.with != Some(id),
                 "client {} still trades with {id}",
                 c.id

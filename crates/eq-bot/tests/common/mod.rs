@@ -1,0 +1,661 @@
+//! (shared by the bot coverage scenarios) Full stack on loopback: rust-login (the real binary), rust-world and rust-zone in this process,
+//! one scratch database prefix, and a bot that logs in, creates a character, zones in, sees NPCs,
+//! says something, moves and camps. Skips without EQEMU_SERVER_DIR or a reachable database.
+//!
+//! Safety: every listener is on 127.0.0.1 with an ephemeral or pid-derived port (never 5998 5999 6000
+//! 7778 9000 9001 9500 15900 or 7000-7100); every table is `zz_rustzone_eqbot<pid>_*`, dropped at the end.
+
+use std::io::{BufRead, BufReader};
+use std::net::SocketAddr;
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
+
+use eq_bot::{Bot, CharSpec, Config, Event};
+use eq_rof2::ops;
+use mysql_async::prelude::Queryable;
+use rust_world::config::Config as WorldConfig;
+use rust_world::db::Db as WorldDb;
+use rust_world::rules::Rules;
+use rust_world::{World, world};
+use tokio::net::{TcpListener, UdpSocket};
+
+const KEY: &str = "eqbottestkey";
+
+/// copied with their rows (content the flows read), `*` = all rows
+const FULL: &[&str] = &[
+    "zone",
+    "zone_points",
+    "doors",
+    "object",
+    "ground_spawns",
+    "start_zones",
+    "starting_items",
+    "char_create_combinations",
+    "char_create_point_allocations",
+    "skill_caps",
+    "content_flags",
+    "name_filter",
+    "rule_sets",
+    "rule_values",
+    "variables",
+    "command_settings",
+    "command_subsettings",
+    "base_data",
+];
+/// empty copies: what the flows write or look up
+const EMPTY: &[&str] = &[
+    "account",
+    "character_data",
+    "character_bind",
+    "character_skills",
+    "character_languages",
+    "character_material",
+    "character_leadership_abilities",
+    "character_currency",
+    "character_spells",
+    "character_memmed_spells",
+    "character_bandolier",
+    "character_potionbelt",
+    "zone_flags",
+    "trader",
+    "inventory",
+    "sharedbank",
+    "character_item_recast",
+    "character_evolving_items",
+    "inventory_snapshots",
+    "data_buckets",
+    "guild_members",
+    "guilds",
+    "guild_tributes",
+    "tribute_levels",
+    "character_pet_name",
+    "account_ip",
+    "account_alt_currency",
+    "group_id",
+    "group_leaders",
+    "raid_members",
+    "tasks",
+    "task_activities",
+    "character_tasks",
+    "character_activities",
+    "completed_tasks",
+    "character_task_timers",
+    "shared_tasks",
+    "shared_task_members",
+    "shared_task_activity_state",
+    "shared_task_dynamic_zones",
+    "completed_shared_tasks",
+    "completed_shared_task_members",
+    "completed_shared_task_activity_state",
+    "instance_list",
+    "instance_list_player",
+    "loottable",
+    "loottable_entries",
+    "lootdrop",
+    "lootdrop_entries",
+    "merchantlist",
+    "merchantlist_temp",
+    "character_corpses",
+    "dynamic_zones",
+    "dynamic_zone_members",
+    "dynamic_zone_lockouts",
+    "character_expedition_lockouts",
+    "character_instance_safereturns",
+    "player_event_log_settings",
+    "npc_types_tint",
+    "spawn2_disabled",
+    "spawn_conditions",
+    "spawn_condition_values",
+    "spawn_events",
+    "respawn_times",
+    "login_accounts",
+    "login_world_servers",
+    "login_server_admins",
+    "login_api_tokens",
+];
+
+pub struct Child_(Child);
+impl Drop for Child_ {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+    }
+}
+
+pub fn free_udp() -> u16 {
+    UdpSocket::from_std(std::net::UdpSocket::bind("127.0.0.1:0").unwrap())
+        .map(|s| s.local_addr().unwrap().port())
+        .unwrap()
+}
+/// the first port of `n` consecutive free UDP ports, well above what free_udp hands out next
+fn free_udp_block(n: u16) -> u16 {
+    loop {
+        let base = free_udp().saturating_add(300);
+        if base > 60000 {
+            continue;
+        }
+        let held: Vec<_> = (0..n)
+            .map(|i| std::net::UdpSocket::bind(("127.0.0.1", base + i)))
+            .collect();
+        if held.iter().all(Result::is_ok) {
+            return base;
+        }
+    }
+}
+fn free_tcp() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+pub async fn wait_for(
+    rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>,
+    needle: &str,
+    secs: u64,
+) {
+    let end = tokio::time::Instant::now() + Duration::from_secs(secs);
+    while let Ok(Some(l)) = tokio::time::timeout_at(end, rx.recv()).await {
+        if l.contains(needle) {
+            return;
+        }
+    }
+    panic!("rust-login never logged {needle:?}");
+}
+
+/// The rust-login executable: `cargo build -p rust-login` (a no-op when current) and its reported path.
+fn login_binary() -> std::path::PathBuf {
+    let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+        .args(["build", "-p", "rust-login", "--message-format=json"])
+        .output()
+        .expect("run cargo");
+    assert!(out.status.success(), "cargo build -p rust-login");
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter(|j| j["target"]["name"] == "rust-login")
+        .find_map(|j| j["executable"].as_str().map(Into::into))
+        .expect("rust-login executable path")
+}
+
+pub async fn boot(
+    pool: mysql_async::Pool,
+    dir: String,
+    prefix: String,
+    tweaks: Vec<String>,
+) -> Stack {
+    let mut c = pool.get_conn().await.unwrap();
+    for t in FULL.iter().chain(EMPTY) {
+        let z = format!("{prefix}{t}");
+        c.query_drop(format!("DROP TABLE IF EXISTS {z}"))
+            .await
+            .unwrap();
+        c.query_drop(format!("CREATE TABLE {z} LIKE {t}"))
+            .await
+            .unwrap();
+    }
+    for t in FULL {
+        c.query_drop(format!("INSERT INTO {prefix}{t} SELECT * FROM {t}"))
+            .await
+            .unwrap();
+    }
+    // a shared task for two (one explore activity over the whole zone): the shared task scenario below
+    c.query_drop(format!(
+        "INSERT INTO {prefix}tasks (id, type, duration, duration_code, title, description, reward_text, reward_id_list, cash_reward, exp_reward, reward_method, min_level, max_level, min_players, max_players, repeatable, enabled) \
+         VALUES (9001, 1, 0, 0, 'Shared Wander', 'Walk around together', 'A walk', '', 0, 0, 0, 0, 0, 1, 6, 1, 1)"
+    ))
+    .await
+    .unwrap();
+    c.query_drop(format!(
+        "INSERT INTO {prefix}task_activities (taskid, activityid, req_activity_id, step, activitytype, target_name, goalmethod, goalcount, npc_match_list, item_id_list, optional, min_x, min_y, min_z, max_x, max_y, max_z) \
+         VALUES (9001, 0, -1, 0, 5, 'anywhere', 0, 1, '', '', 0, -50000, -50000, -50000, 50000, 50000, 50000)"
+    ))
+    .await
+    .unwrap();
+    // the raid kill below is checked on the upstream raid experience rules (the real server may tune them)
+    for (rule, v) in [
+        ("Character:FinalRaidExpMultiplier", "1.0"),
+        ("Character:RaidExpMultiplier", "0.2"),
+    ] {
+        c.query_drop(format!(
+            "REPLACE INTO {prefix}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, '{rule}', '{v}')"
+        ))
+        .await
+        .unwrap();
+    }
+    // the zone boots with combat on (the cast below is a detrimental spell)
+    c.query_drop(format!("UPDATE {prefix}zone SET cancombat = 1"))
+        .await
+        .unwrap();
+
+    // ---- world, loaded from the scratch tables, to pick a start zone that has NPCs
+    let wcfg_ls_port = free_tcp();
+    let zone_ports = free_udp_block(9);
+    let wdb = WorldDb::with_scratch_prefix(pool.clone(), &prefix);
+    let json = format!(
+        r#"{{"server":{{"world":{{"shortname":"tst","longname":"Bot Test World","key":"{KEY}",
+        "address":"127.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
+        "loginserver1":{{"host":"127.0.0.1","port":"{wcfg_ls_port}","account":"a","password":"p"}}}},
+        "ucs":{{"host":"127.0.0.1","port":"7778"}},
+        "zones":{{"ports":{{"low":"{zone_ports}","high":"{}"}}}}}}}}"#,
+        zone_ports + 8
+    );
+    let cfg = WorldConfig::parse(&json).unwrap();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut w = World::new(cfg, Rules::default(), wdb, tx.clone());
+    w.zone_rows = w.db.zones().await;
+    w.load_char_create().await;
+    w.guilds_load().await;
+    w.shared_tasks_load().await;
+
+    // a start zone with NPC spawns in the real database
+    let mut pick = None;
+    for combo in w.char_create.combos.iter() {
+        let zid = { combo.Zone };
+        let short: Option<String> = c
+            .query_first(format!(
+                "SELECT short_name FROM zone WHERE zoneidnumber = {zid} AND version = 0"
+            ))
+            .await
+            .unwrap();
+        let Some(short) = short else { continue };
+        let n: Option<u32> = c
+            .query_first(format!(
+                "SELECT COUNT(*) FROM spawn2 WHERE zone = '{short}' AND version = 0"
+            ))
+            .await
+            .unwrap();
+        if n.unwrap_or(0) > 5 {
+            pick = Some((*combo, short));
+            break;
+        }
+    }
+    let (combo, short) = pick.expect("a start zone with spawns");
+    let alloc = *w
+        .char_create
+        .allocations
+        .iter()
+        .find(|a| a.Index == combo.AllocationIndex)
+        .expect("allocation");
+    // the zone's content: this zone's spawn tables
+    let groups = format!("SELECT spawngroupID FROM spawn2 WHERE zone = '{short}'");
+    let zid = { combo.Zone };
+    let content: Vec<(&str, String)> = vec![
+        ("spawn2", format!("zone = '{short}'")),
+        ("spawngroup", format!("id IN ({groups})")),
+        ("spawnentry", format!("spawngroupID IN ({groups})")),
+        (
+            "npc_types",
+            format!("id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))"),
+        ),
+        ("grid", format!("zoneid = {zid}")),
+        ("grid_entries", format!("zoneid = {zid}")),
+        (
+            "items",
+            "id IN (SELECT item_id FROM starting_items) OR id IN (SELECT item FROM ground_spawns) OR id IN (SELECT itemid FROM object)".to_string(),
+        ),
+        (
+            "spells_new",
+            // the caster spell below, and one real bard song per target type (the bard scenario)
+            "id = (SELECT m FROM (SELECT MAX(id) AS m FROM spells_new) t) OR id = 2601 OR id IN (SELECT i FROM              (SELECT MIN(id) AS i FROM spells_new WHERE classes8 BETWEEN 1 AND 70 AND mana = 0               AND skill IN (41, 42, 49, 54, 70) AND targettype NOT IN (0, 5) AND id < 20000               GROUP BY targettype ORDER BY targettype LIMIT 12) t)"
+                .to_string(),
+        ),
+    ];
+    for (t, filter) in &content {
+        let z = format!("{prefix}{t}");
+        c.query_drop(format!("DROP TABLE IF EXISTS {z}"))
+            .await
+            .unwrap();
+        c.query_drop(format!("CREATE TABLE {z} LIKE {t}"))
+            .await
+            .unwrap();
+        c.query_drop(format!("INSERT INTO {z} SELECT * FROM {t} WHERE {filter}"))
+            .await
+            .unwrap();
+    }
+
+    // no NPC of the zone ignores aggro (the cast below makes its target hate the caster)
+    c.query_drop(format!(
+        "UPDATE {prefix}npc_types SET special_abilities = '', hp = 3, level = 18, \n         merchant_id = 0, class = IF(class IN (40, 41, 61, 62), 1, class)"
+    ))
+    .await
+    .unwrap();
+    // scenario content: `{p}` is the table prefix, `{short}` the start zone, `{gm}` the class's guildmaster class
+    for t in &tweaks {
+        let sql = t
+            .replace("{p}", &prefix)
+            .replace("{short}", &short)
+            .replace("{gm}", &(combo.Class + 19).to_string())
+            .replace("{zid}", &zid.to_string());
+        c.query_drop(&sql)
+            .await
+            .unwrap_or_else(|e| panic!("scenario SQL {sql:?}: {e}"));
+    }
+    // the last spell row of the scratch table becomes a wizard nuke: 1 damage, 0.5 s, range 300
+    let sid: u32 = c
+        .query_first(format!("SELECT MAX(id) FROM {prefix}spells_new"))
+        .await
+        .unwrap()
+        .expect("a spell row");
+    c.query_drop(format!(
+        "UPDATE {prefix}spells_new SET classes12 = 1, effectid1 = 0, effect_base_value1 = -1, formula1 = 100, \
+         targettype = 5, mana = 5, cast_time = 500, recovery_time = 0, recast_time = 0, goodEffect = 0, \
+         buffduration = 0, buffdurationformula = 0, resisttype = 0, uninterruptable = 1, `range` = 300, \
+         skill = 24, basediff = 0, components1 = -1, components2 = -1, components3 = -1, components4 = -1 \
+         WHERE id = {sid}"
+    ))
+    .await
+    .unwrap();
+    // ---- rust-login (the real binary) on loopback ports, scratch login tables
+    let tmp = std::env::temp_dir().join(format!("eq-bot-login-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let ec: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(format!("{dir}/eqemu_config.json")).unwrap())
+            .unwrap();
+    let d = &ec["server"]["database"];
+    let sod = free_udp();
+    let login_cfg = serde_json::json!({
+        "database": {"host": d["host"], "port": d["port"].as_str().and_then(|p| p.parse::<u16>().ok()).unwrap_or(3306),
+                     "db": d["db"], "user": d["username"], "password": d["password"]},
+        "account": {"auto_create_accounts": true},
+        "worldservers": {"unregistered_allowed": true, "show_player_count": true},
+        "web_api": {"enabled": false},
+        "security": {"mode": 14},
+        "general": {"listen_port": wcfg_ls_port, "bind_address": "127.0.0.1"},
+        "client_configuration": {"titanium_port": free_udp(), "sod_port": sod, "larion_port": free_udp(),
+                                 "display_expansions": true, "max_expansions_mask": 524287}
+    });
+    std::fs::write(tmp.join("login.json"), login_cfg.to_string()).unwrap();
+    std::fs::write(
+        tmp.join("login_opcodes.conf"),
+        "OP_SessionReady=0x0001\nOP_Login=0x0002\nOP_ServerListRequest=0x0004\nOP_PlayEverquestRequest=0x000d\nOP_PlayEverquestResponse=0x0021\nOP_ChatMessage=0x0016\nOP_LoginAccepted=0x0017\nOP_ServerListResponse=0x0018\n",
+    )
+    .unwrap();
+    let sodconf = include_str!("../../../loginserver/tests/sod_opcodes.conf");
+    std::fs::write(tmp.join("login_opcodes_sod.conf"), sodconf).unwrap();
+    std::fs::write(tmp.join("login_opcodes_larion.conf"), sodconf).unwrap();
+    let mut child = Command::new(login_binary())
+        .arg(&tmp)
+        .env("RUST_LOGIN_TABLE_PREFIX", &prefix)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let out = child.stdout.take().unwrap();
+    let _login = Child_(child);
+    let (ltx, mut lrx) = tokio::sync::mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        for l in BufReader::new(out).lines().map_while(Result::ok) {
+            eprintln!("login: {l}");
+            let _ = ltx.send(l);
+        }
+    });
+    wait_for(&mut lrx, "[main] server started", 20).await;
+    let _ = std::fs::remove_dir_all(&tmp);
+
+    // ---- world
+    let udp = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    let world_udp: SocketAddr = udp.local_addr().unwrap();
+    w.attach_client_socket(udp);
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let world_tcp = l.local_addr().unwrap().port();
+    tokio::spawn(world::servertalk_server(
+        l,
+        KEY.as_bytes().to_vec(),
+        tx.clone(),
+    ));
+    tokio::spawn(world::ls_client(
+        0,
+        "127.0.0.1".into(),
+        wcfg_ls_port,
+        tx.clone(),
+    ));
+    let _world_task = tokio::spawn(world::run(w, rx));
+    wait_for(&mut lrx, "world registered", 20).await;
+
+    // ---- zone (a free dynamic process that connects to world)
+    // the quest script of the expedition scenario: a player script that answers what the bots say
+    let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
+    std::fs::create_dir_all(qdir.join("quests").join(&short)).unwrap();
+    std::fs::write(
+        qdir.join("quests").join(&short).join("player.lua"),
+        format!(
+            r#"function event_say(e)
+  if e.message == "create" then
+    local exp = eq.create_expedition("{short}", 0, 3600, "Test Expedition", 2, 6)
+    if exp then
+      exp:AddLockout("Boss", 600)
+    end
+  elseif e.message == "sharedtask" then
+    e.self:AssignTask(9001)
+  elseif e.message == "enter" then
+    e.self:MovePCDynamicZone("{short}")
+  elseif e.message == "expire" then
+    local exp = eq.get_expedition_by_char_id(e.self:CharacterID())
+    if exp then
+      eq.update_instance_timer(exp:GetInstanceID(), 4)
+    end
+  end
+end
+"#
+        ),
+    )
+    .unwrap();
+    let zcfg = rust_zone::config::Config {
+        dir: qdir.clone(),
+        quest_dir: "quests/".into(),
+        shared_key: KEY.into(),
+        world_ip: "127.0.0.1".into(),
+        world_tcp_port: world_tcp,
+        qs_host: "127.0.0.1".into(),
+        qs_port: 0,
+        bind_address: "127.0.0.1".into(),
+        ..Default::default()
+    };
+    let (ztx, zrx) = tokio::sync::mpsc::unbounded_channel();
+    let db_opts = eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
+        .expect("database options");
+    let mut s = rust_zone::Server::new(
+        zcfg.clone(),
+        rust_zone::db::Db::with_prefix(pool.clone(), &prefix).with_opts(db_opts.clone().into()),
+        ztx,
+    );
+    s.launcher_name = "NONE".into();
+    s.launched_name = "dynamic_eqbot".into();
+    s.rules.set("Logging:PlayerEventsQSProcess", "false");
+    s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
+    assert!(s.startup().await, "zone startup");
+    // the zone's timers use a per-thread clock (the server runs on one thread): give it its own
+    // current-thread runtime instead of the shared multi-thread one
+    let _zone_thread = std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(rust_zone::serve(s, zrx, ".".into(), 0))
+        })
+        .unwrap();
+    // a second idle zone process: world boots the expedition's instance on it
+    let (ztx2, zrx2) = tokio::sync::mpsc::unbounded_channel();
+    let mut s2 = rust_zone::Server::new(
+        zcfg,
+        rust_zone::db::Db::with_prefix(pool.clone(), &prefix).with_opts(db_opts.into()),
+        ztx2,
+    );
+    s2.launcher_name = "NONE".into();
+    s2.launched_name = "dynamic_eqbot2".into();
+    s2.rules.set("Logging:PlayerEventsQSProcess", "false");
+    s2.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
+    assert!(s2.startup().await, "second zone startup");
+    let _zone_thread2 = std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(rust_zone::serve(s2, zrx2, ".".into(), 0))
+        })
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    Stack {
+        pool,
+        dir,
+        prefix,
+        short,
+        zid,
+        combo,
+        alloc,
+        world_udp,
+        sod,
+        _login,
+    }
+}
+
+/// What a scenario needs from the booted stack.
+pub struct Stack {
+    pub pool: mysql_async::Pool,
+    pub dir: String,
+    pub prefix: String,
+    pub short: String,
+    pub zid: u32,
+    pub combo: rust_world::structs::emu::RaceClassCombos,
+    pub alloc: rust_world::structs::emu::RaceClassAllocation,
+    pub world_udp: SocketAddr,
+    pub sod: u16,
+    _login: Child_,
+}
+
+impl Stack {
+    pub fn config(&self) -> Config {
+        let mut cfg = Config::new(self.world_udp);
+        cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], self.sod)));
+        cfg.timeout = Duration::from_secs(20);
+        cfg
+    }
+
+    /// A fresh account's new character, in the booted start zone.
+    pub async fn new_character(&self, user: &str, name: &str) -> Bot {
+        let mut bot = Bot::connect(self.config())
+            .await
+            .expect("connect to loginserver");
+        bot.login(user, &format!("{user}pw")).await.expect("login");
+        let b = self.alloc.BaseStats;
+        bot.create_character(&CharSpec {
+            name: name.into(),
+            race: { self.combo.Race },
+            class: { self.combo.Class },
+            deity: { self.combo.Deity },
+            start_zone: self.zid,
+            gender: 0,
+            stats: [b[0], b[1], b[2], b[3], b[4], b[5], b[6]],
+        })
+        .await
+        .expect("create character");
+        bot
+    }
+
+    /// Enter the world with a character made by `new_character` and wait for NPC spawns.
+    pub async fn enter(&self, bot: &mut Bot, name: &str) {
+        bot.enter_world(name).await.expect("enter world");
+        bot.wait_until(|m| m.me.id != 0, Duration::from_secs(15))
+            .await
+            .expect("zone-in");
+    }
+
+    pub async fn conn(&self) -> mysql_async::Conn {
+        self.pool.get_conn().await.unwrap()
+    }
+}
+
+/// Boot the stack and run `f` on it (a big stack thread, scratch tables dropped at the end), or skip
+/// without EQEMU_SERVER_DIR or a reachable database.
+pub fn run<F, Fut>(f: F)
+where
+    F: FnOnce(Stack) -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
+{
+    run_with(vec![], f)
+}
+
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// `run` with scenario SQL executed on the scratch tables before the zone boots (see `boot`).
+pub fn run_with<F, Fut>(tweaks: Vec<String>, f: F)
+where
+    F: FnOnce(Stack) -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
+{
+    // one stack at a time: the scenarios share the machine's ports, memory and the database
+    let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    rust_world::run_big_stack(async move {
+        let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+            eprintln!("EQEMU_SERVER_DIR not set, skipping the eq-bot coverage scenarios");
+            return;
+        };
+        let Ok(opts) =
+            eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
+        else {
+            eprintln!("no eqemu_config.json, skipping");
+            return;
+        };
+        let pool = mysql_async::Pool::new(opts);
+        let Ok(mut c) = pool.get_conn().await else {
+            eprintln!("database not reachable, skipping");
+            return;
+        };
+        let prefix = format!("zz_rustzone_eqbot{}_", std::process::id());
+        let p2 = pool.clone();
+        let res = tokio::spawn(async move {
+            let st = boot(p2, dir, prefix_of(), tweaks).await;
+            f(st).await
+        })
+        .await;
+        let tables: Vec<String> = c
+            .query(format!("SHOW TABLES LIKE '{prefix}%'"))
+            .await
+            .unwrap_or_default();
+        for t in tables {
+            assert!(t.starts_with("zz_"));
+            let _ = c.query_drop(format!("DROP TABLE IF EXISTS {t}")).await;
+        }
+        drop(c);
+        pool.disconnect().await.ok();
+        if let Err(e) = res {
+            std::panic::resume_unwind(e.into_panic());
+        }
+    });
+}
+
+fn prefix_of() -> String {
+    format!("zz_rustzone_eqbot{}_", std::process::id())
+}
+
+/// Put `item` (copied from the real items table into the scratch one) in a character's inventory slot.
+pub async fn give(st: &Stack, character: &str, slot: u32, item: u32, charges: u32) {
+    let mut c = st.conn().await;
+    let p = &st.prefix;
+    c.query_drop(format!(
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = {item}"
+    ))
+    .await
+    .unwrap();
+    c.query_drop(format!(
+        "REPLACE INTO {p}inventory (character_id, slot_id, item_id, charges) \
+         SELECT id, {slot}, {item}, {charges} FROM {p}character_data WHERE name = '{character}'"
+    ))
+    .await
+    .unwrap();
+}
+
+/// The RoF2 InventorySlot_Struct of a main inventory slot.
+pub fn main_slot(slot: i16) -> Vec<u8> {
+    let mut b = Vec::new();
+    for v in [0i16, 0, slot, -1, -1, 0] {
+        b.extend(v.to_le_bytes());
+    }
+    b
+}

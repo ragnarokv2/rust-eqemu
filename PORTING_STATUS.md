@@ -1669,6 +1669,20 @@ state save, buffs save, pet save, loot-table and recipe reads, `OP_ZoneEntry` re
 Soak, 25 bots x 4 min, release build, zone 1: tick wall p95 23.5 -> 12.5 ms, max 272 -> 98 ms; udp reader queue max 2066 -> 1388 (cap 4096,
 never reached); OP_ZoneEntry max 72 -> 42 ms, OP_TradeSkillCombine max 96 -> 9 ms; 0 disconnects, 0 findings, same outcome counters.
 
+**Round 3 (fix/zone-loop3).** What the 50-bot profile showed and what changed. `process_clients` is timed in parts (`pc: client_process`,
+`pc: client_destroy`, `pc: client_melee_tick`, `pc: pump_all`, `cp: timers and state`, `cp: packets`); the per-client work itself is small
+(client_process p95 about 50 us); the stalls were awaits: (1) `flush` calls that waited for a character's own queued writes (under 50 bots
+a write takes 50-900 ms, MySQL fsync bound): `on_disconnect` (58 waits, 12 s in 3 minutes, removed: OP_Logout already waits), the zone-change
+hand-off (now sent to world from a background task once the save is written, event `zone_request`), the tradeskill reads of
+`char_recipe_list` (an in-memory overlay of the queued made counts replaces the flush), the group queue at zone-in (kept, correctness), the
+zone-in flush (only after a drop that saved without waiting, `saves_unflushed`); (2) `client_destroy` saving again after a logout (skipped,
+`logout_saved`). `flush` now waits only for the jobs submitted before it; 16 shards. The logout reply is sent by an event that carries the
+character id: an entity id reused while the saves were written is ignored (test). Slow waits (>= 100 ms) and slow queued jobs (>= 300 ms)
+are logged with the flush site. Futures: the combat/death await chains are boxed; the combat, spell, merchant and loot fake-client flows
+pass on a 1 MB stack in a debug build (tests `*_flow_fits_a_1mb_stack`). Not done: the clean 10-minute 25-bot and release 50-bot numbers (the
+machine was shared); the last measured 50-bot x 3 min release run (50 bots, shared machine): tick wall p95 51 ms, max 1.3 s, 0 findings,
+`zone_entry` waits 9 (max 920 ms) before the `saves_unflushed` change. The zone-in itself (about 15 database reads) still runs inline.
+
 ### Zone instances and dynamic zones (`crates/zone`: instances.rs, instance_zone.rs, dz_db.rs, dz.rs, quest_instances.rs; `eq-quest-lua`: instance_api.rs, expedition_api.rs) - upstream 1d9cb5c
 Instances (`database_instances.cpp`): `instance_list`/`instance_list_player` create, unused id, assign (client, group, raid), verify alive and zone, ids and version
 by character, time remaining, set duration, delete; zoning (`zoning.cpp`) now verifies membership and expiry instead of refusing every instance; the instance zone has

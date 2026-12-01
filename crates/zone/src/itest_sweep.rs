@@ -118,6 +118,8 @@ struct ZoneResult {
     lua_errors: Vec<String>,
     log_errors: Vec<String>,
     npc_types: usize,
+    /// the content filter the booted zone applied to its queries
+    criteria: String,
 }
 
 impl ZoneResult {
@@ -221,6 +223,7 @@ async fn boot_one(
             r.map = z.spawns.map.is_some();
             r.water = z.spawns.water.is_some();
         }
+        r.criteria = s.content.filter_criteria();
         r.npcs = s.entity.npcs.len();
         r.doors = s.entity.doors.len();
         r.objects = s.entity.objects.len();
@@ -497,7 +500,6 @@ async fn sweep_all_zones() {
             .collect();
         zones.sort();
         zones.dedup_by_key(|z| z.0);
-        let criteria = probe.content.filter_criteria();
         drop(probe);
         let zones: Vec<_> = zones
             .into_iter()
@@ -511,6 +513,7 @@ async fn sweep_all_zones() {
             if r.short.is_empty() {
                 r.short = short.clone();
             }
+            let criteria = r.criteria.clone();
             let q = |sql: String| count(&real2, sql);
             r.sql_spawn2 = q(format!(
                 "SELECT COUNT(*) FROM spawn2 WHERE zone = '{short}' AND (version = 0 OR version = -1) {criteria}"
@@ -521,16 +524,22 @@ async fn sweep_all_zones() {
                  AND EXISTS (SELECT 1 FROM spawnentry e WHERE e.spawngroupID = s.spawngroupID)"
             ))
             .await;
+            // Zone::LoadZoneObjects also makes a door of every static locked object (type 0)
             r.sql_doors = q(format!(
                 "SELECT COUNT(*) FROM doors WHERE zone = '{short}' AND (version = 0 OR version = -1) {criteria}"
             ))
-            .await;
+            .await
+                + q(format!(
+                    "SELECT COUNT(*) FROM object WHERE zoneid = {id} AND type = 0 AND (version = 0 OR version = -1) {criteria}"
+                ))
+                .await;
             r.sql_objects = q(format!(
                 "SELECT COUNT(*) FROM object WHERE zoneid = {id} AND (version = 0 OR version = -1) {criteria}"
             ))
             .await;
+            // Zone::LoadGroundSpawns: max_allowed objects for each of the first 50 rows with a real item
             r.sql_ground = q(format!(
-                "SELECT COUNT(*) FROM ground_spawns WHERE zoneid = {id} AND (version = 0 OR version = -1) {criteria}"
+                "SELECT COALESCE(SUM(t.max_allowed), 0) FROM (SELECT max_allowed, item FROM ground_spawns                  WHERE zoneid = {id} AND (version = 0 OR version = -1) {criteria} LIMIT 50) t                  WHERE t.item >= 1 AND t.item < 1048575 AND EXISTS (SELECT 1 FROM items i WHERE i.id = t.item)"
             ))
             .await;
             if !r.map_name.is_empty() {

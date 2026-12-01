@@ -70,6 +70,13 @@ pub struct Combat {
     /// tmHidden: when the hide succeeded (ms)
     pub(crate) tm_hidden: u32,
     pub(crate) sneaking: bool,
+    /// feign death: the flag, `pTimerFeignDeath`, the two minute forget timer of a feigned player, and
+    /// what an NPC remembers (entity ids of players who feigned: scrubbed with the other ids)
+    pub(crate) feigned: bool,
+    pub(crate) feign: TimerState,
+    pub(crate) forget: Option<Timer>,
+    pub(crate) feign_memory: std::collections::BTreeSet<u16>,
+    pub(crate) feign_remember: Timer,
     pub hate: HateList,
     /// `RampageArray`: entity ids that hit this NPC, in order (scrubbed in `clear_combat_target`)
     pub rampage: Vec<u16>,
@@ -136,6 +143,11 @@ impl Default for Combat {
             hidden: false,
             tm_hidden: 0,
             sneaking: false,
+            feigned: false,
+            feign: TimerState::default(),
+            forget: None,
+            feign_memory: std::collections::BTreeSet::new(),
+            feign_remember: Timer::disabled(),
             hate: HateList::default(),
             rampage: Vec::new(),
             enraged: false,
@@ -713,6 +725,10 @@ impl Server {
         if a.parameter == 100 {
             c.camp_timer.disable();
         }
+        // standing, sitting, crouching or looting ends a feign (lying, 115, is the feign itself)
+        if a.parameter != 115 {
+            self.set_feigned(id, false);
+        }
         self.entity
             .queue_clients(Some(id), true, OP_SpawnAppearance, body);
     }
@@ -726,6 +742,7 @@ impl Server {
         };
         let Some(target) = c.combat.target.filter(|_| {
             c.in_zone()
+                && !c.combat.feigned
                 && c.combat.auto_attack
                 && !c.casting.is_casting()
                 && !c.combat.dead
@@ -982,7 +999,7 @@ impl Server {
                 .entity
                 .clients
                 .get(&source)
-                .is_some_and(|c| !c.combat.dead)
+                .is_some_and(|c| !c.combat.dead && !c.combat.feigned)
                 || self.entity.npcs.contains_key(&source))
                 && let Some(hate) = hate
                 && let Some(n) = self.entity.npcs.get_mut(&target)
@@ -1349,7 +1366,7 @@ impl Server {
             .clients
             .values_mut()
             .filter_map(|c| {
-                if !c.in_zone() || c.combat.dead || c.zoning || c.pp.gm != 0 {
+                if !c.in_zone() || c.combat.dead || c.zoning || c.pp.gm != 0 || c.combat.feigned {
                     return None;
                 }
                 let interval = if c.mob.moving {

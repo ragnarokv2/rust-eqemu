@@ -166,6 +166,10 @@ impl Server {
         if entry.feedbackable && caster != target {
             Box::pin(self.damage_shield(target, caster, true)).await;
         }
+        // BreakFeignDeathWhenCastOn: a hostile spell stands a feigned player up, resisted or not
+        if s.detrimental && caster != target {
+            self.break_feign_death_when_cast_on(target, resist <= 0.0);
+        }
         if resist <= 0.0 {
             if let Some(c) = self.entity.clients.get_mut(&caster) {
                 c.message(13, "Your target resisted the spell.");
@@ -239,6 +243,11 @@ impl Server {
         }
 
         for (i, &effect) in s.effect_id.iter().enumerate() {
+            // SE_FeignDeath (not Lifeburn, spell 2755): the spell's own chance
+            if effect == 74 && entry.id != 2755 {
+                self.feign_death_effect(target, entry, i);
+                continue;
+            }
             // SE_SummonPet, SE_SummonBSTPet and SE_Familiar make the target's pet (pets.rs)
             if matches!(effect, 33 | 106 | 108) {
                 self.summon_pet_effect(target, entry).await;

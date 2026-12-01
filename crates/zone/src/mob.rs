@@ -51,6 +51,8 @@ impl MobState {
         self.combat.hate.remove(id);
         // RemoveFromRampageList
         self.combat.rampage.retain(|&r| r != id);
+        // RemoveFromFeignMemory
+        self.combat.remove_feign_memory(id);
         if self.combat.target == Some(id) {
             self.combat.target = None;
         }

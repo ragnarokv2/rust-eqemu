@@ -38,7 +38,7 @@ const CLASS_WIZARD: u8 = 12;
 
 impl Server {
     /// The effect `effect` over the caster's buffs and AAs (`spellbonuses.* + aabonuses.*`).
-    fn bonus_sum(&mut self, id: u16, effect: i32) -> i64 {
+    pub(crate) fn bonus_sum(&mut self, id: u16, effect: i32) -> i64 {
         self.buff_effect_sum(id, effect).0 + self.aa_effect_sum(id, effect)
     }
 
@@ -69,7 +69,7 @@ impl Server {
     }
 
     /// `Zone::random.Roll(percent)`: a percent chance.
-    fn roll_percent(&mut self, percent: i64) -> bool {
+    pub(crate) fn roll_percent(&mut self, percent: i64) -> bool {
         self.zone
             .as_mut()
             .is_some_and(|z| (z.spawns.random.int(0, 99) as i64) < percent)

@@ -328,6 +328,11 @@ impl Server {
         }
         for n in self.entity.npcs.values() {
             debug_assert!(
+                !n.combat.feign_memory.contains(&id),
+                "npc {} still remembers {id} feigning",
+                n.id
+            );
+            debug_assert!(
                 n.casting
                     .active
                     .as_ref()

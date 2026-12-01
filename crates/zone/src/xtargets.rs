@@ -315,6 +315,25 @@ impl Server {
         }
     }
 
+    /// `Client::RemoveXTarget(mob)`: one client's slots that hold `mob` let go.
+    pub(crate) fn client_remove_xtarget(&mut self, cid: u16, mob: u16) {
+        let slots: Vec<usize> = {
+            let Some(c) = self.entity.clients.get_mut(&cid) else {
+                return;
+            };
+            let held: Vec<usize> =
+                c.xt.slots
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, s)| s.id == mob && mob != 0)
+                    .map(|(i, _)| i)
+                    .collect();
+            c.xt.forget(mob);
+            held
+        };
+        self.send_xtarget_bulk(cid, &slots);
+    }
+
     /// `Mob` left the zone (or the client): every XTarget slot that held it lets go (RemoveXTarget).
     pub(crate) fn xtarget_mob_removed(&mut self, mob: u16) {
         let ids: Vec<u16> = self.entity.clients.keys().copied().collect();

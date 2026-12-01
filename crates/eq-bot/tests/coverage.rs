@@ -604,3 +604,119 @@ fn clicky_then_move() {
         );
     });
 }
+
+/// The scratch AA tables with one hotkey AA (ability 1010, rank 6001: an instant self spell, 300 s re-use).
+fn aa_hotkey_tables() -> Vec<String> {
+    let mut v: Vec<String> = ["aa_ability", "aa_ranks", "aa_rank_effects", "aa_rank_prereqs", "character_alternate_abilities", "timers"]
+        .iter()
+        .map(|t| format!("CREATE TABLE {{p}}{t} LIKE {t}"))
+        .collect();
+    v.push(
+        "INSERT INTO {p}aa_ability (id,name,category,classes,races,deities,drakkin_heritage,status,type,charges,grant_only,first_rank_id,enabled) VALUES \
+         (1001,'Test One',1,65535,65535,131071,127,0,1,0,0,5001,1), \
+         (1002,'Test Two',1,65535,65535,131071,127,0,1,0,0,5101,1), \
+         (1010,'Test Hotkey',1,65535,65535,131071,127,0,1,0,0,6001,1)"
+            .to_string(),
+    );
+    v.push(
+        "INSERT INTO {p}aa_ranks (id,upper_hotkey_sid,lower_hotkey_sid,title_sid,desc_sid,cost,level_req,spell,spell_type,recast_time,expansion,prev_id,next_id) VALUES \
+         (5001,-1,-1,501,502,2,5,-1,0,0,0,-1,-1), (5101,-1,-1,511,512,1,5,-1,0,0,0,-1,-1), \
+         (6001,-1,-1,601,602,0,5,7001,4,300,0,-1,-1)"
+            .to_string(),
+    );
+    // the loader wants every AA table to have rows
+    v.push("INSERT INTO {p}aa_rank_effects (rank_id,slot,effect_id,base1,base2) VALUES (5001,1,1,10,0)".to_string());
+    v.push("INSERT INTO {p}aa_rank_prereqs (rank_id,aa_id,points) VALUES (5101,1001,2)".to_string());
+    v.push(
+        "INSERT INTO {p}spells_new (id,name,player_1,`range`,cast_time,recovery_time,recast_time,mana,goodEffect,targettype,buffdurationformula,buffduration,skill,resisttype,effectid1,effect_base_value1,formula1) VALUES \
+         (7001,'Test AA spell','PLAYER_1',0,0,0,0,0,1,6,0,0,24,0,1,5,100)"
+            .to_string(),
+    );
+    v
+}
+
+#[test]
+#[ignore = "WIP: the AA hotkey step passes, the second feign death and the tribute step are not yet right"]
+fn group3_aa_tribute_feign() {
+    run_with(aa_hotkey_tables(), |st| async move {
+        let name = "Skillbot";
+        let mut bot = st.new_character("skillbot", name).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        // level 60 for the AA's level requirement, feign death 250, the hotkey AA owned
+        c.query_drop(format!("UPDATE {p}character_data SET level = 60 WHERE name = '{name}'"))
+            .await
+            .unwrap();
+        c.query_drop(format!(
+            "REPLACE INTO {p}character_skills (id, skill_id, value) SELECT id, 27, 250 FROM {p}character_data WHERE name = '{name}'"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "INSERT INTO {p}character_alternate_abilities (id, aa_id, aa_value, charges) SELECT id, 6001, 1, 0 FROM {p}character_data WHERE name = '{name}'"
+        ))
+        .await
+        .unwrap();
+        st.enter(&mut bot, name).await;
+
+        // ---- the AA hotkey: the first activation casts and starts the timer (OP_AAAction back), the second
+        // is refused with the time left
+        let aa = |ability: u32| {
+            let mut b = vec![];
+            for v in [0u32, ability, 0, 0] {
+                b.extend(v.to_le_bytes());
+            }
+            b
+        };
+        eprintln!(
+            "aa ops: table {} stats {} update {} respond {}",
+            bot.op_count(ops::OP_SendAATable),
+            bot.op_count(ops::OP_SendAAStats),
+            bot.op_count(ops::OP_UpdateAA),
+            bot.op_count(ops::OP_RespondAA)
+        );
+        let since = bot.op_count(ops::OP_AAAction);
+        bot.send_raw(ops::OP_AAAction, aa(6001));
+        assert!(
+            bot.wait_op(ops::OP_AAAction, since, Duration::from_secs(5)).await,
+            "the AA hotkey is activated and its timer sent"
+        );
+        let n0 = bot.with_model(|m| m.texts.len());
+        let since = bot.op_count(ops::OP_AAAction);
+        bot.send_raw(ops::OP_AAAction, aa(6001));
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let said = bot.with_model(|m| m.texts[n0..].to_vec());
+        assert!(
+            said.iter().any(|t| t.contains("again in")),
+            "the second activation says when it works again: {said:?}"
+        );
+        assert_eq!(bot.op_count(ops::OP_AAAction), since, "and sends no timer");
+
+        // ---- feign death: the first use starts the re-use timer, the second is refused
+        bot.send_raw(ops::OP_FeignDeath, vec![]);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let n0 = bot.with_model(|m| m.texts.len());
+        bot.send_raw(ops::OP_FeignDeath, vec![]);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let said = bot.with_model(|m| m.texts[n0..].to_vec());
+        assert!(
+            said.iter().any(|t| t.contains("Ability recovery time not yet met")),
+            "the second feign death is refused: {said:?}"
+        );
+
+        // ---- tribute: the toggle turns it on (nothing selected: no points are needed), the state is saved
+        bot.send_raw(ops::OP_TributeToggle, 1u32.to_le_bytes().to_vec());
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        bot.camp(Duration::from_millis(300)).await.expect("camp");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let saved: Option<(u32, u32)> = c
+            .query_first(format!(
+                "SELECT tribute_active, tribute_time_remaining FROM {p}character_data WHERE name = '{name}'"
+            ))
+            .await
+            .unwrap();
+        let (active, remaining) = saved.expect("the character row");
+        assert_eq!(active, 1, "tribute is on");
+        assert!(remaining > 0, "and its time is saved: {remaining}");
+    });
+}

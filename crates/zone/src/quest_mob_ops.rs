@@ -131,6 +131,39 @@ impl Server {
         }
     }
 
+    /// What a script changes about a door (`Lua_Door`), found by its `GetDoorID`
+    pub(crate) fn quest_door_op(&mut self, door_id: u32, op: eq_quest_lua::DoorOp) {
+        use eq_quest_lua::DoorOp;
+        let Some(d) = self
+            .entity
+            .doors
+            .values_mut()
+            .find(|d| u32::from(d.door_id) == door_id)
+        else {
+            return;
+        };
+        let packet = match op {
+            DoorOp::SetLockPick(v) => {
+                d.row.lockpick = v as i16;
+                None
+            }
+            DoorOp::SetKeyItem(v) => {
+                d.row.keyitem = v as i32;
+                None
+            }
+            DoorOp::SetOpenType(v) => {
+                d.row.opentype = v as i16;
+                None
+            }
+            DoorOp::ForceOpen { alt, .. } => Some(d.force_open(alt)),
+            DoorOp::ForceClose { alt, .. } => Some(d.force_close(alt)),
+        };
+        if let Some(p) = packet {
+            self.entity
+                .queue_clients(None, false, eq_rof2::ops::OP_MoveDoor, &p);
+        }
+    }
+
     /// Mob::TempName: a new name (or the original one back) made unique, sent to every client
     fn quest_temp_name(&mut self, id: u16, new: Option<String>) {
         let Some(n) = self.entity.npcs.get(&id) else {
@@ -355,5 +388,67 @@ mod tests {
         assert_eq!(crate::names::race_name(60000), "UNKNOWN RACE");
         assert_eq!(crate::names::class_name(1), "Warrior");
         assert_eq!(crate::names::class_name(200), "Unknown");
+    }
+
+    #[test]
+    fn doors_are_changed_and_forced_open_and_shut() {
+        use eq_quest_lua::DoorOp;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let row = eq_db_repos::tables::doors::Doors {
+            doorid: 5,
+            lockpick: 100,
+            close_timer_ms: 5000,
+            ..Default::default()
+        };
+        s.add_door(crate::doors::Door::new(row));
+        let door = |s: &Server| s.entity.doors.values().next().unwrap().open;
+        s.quest_door_op(5, DoorOp::SetLockPick(0));
+        s.quest_door_op(5, DoorOp::SetKeyItem(77));
+        s.quest_door_op(5, DoorOp::SetOpenType(40));
+        let r = &s.entity.doors.values().next().unwrap().row;
+        assert_eq!((r.lockpick, r.keyitem, r.opentype), (0, 77, 40));
+        s.quest_door_op(
+            5,
+            DoorOp::ForceOpen {
+                sender: 0,
+                alt: false,
+            },
+        );
+        assert!(door(&s));
+        // the plain form toggles: forcing it open again lets the timer go
+        s.quest_door_op(
+            5,
+            DoorOp::ForceOpen {
+                sender: 0,
+                alt: false,
+            },
+        );
+        assert!(!door(&s));
+        s.quest_door_op(
+            5,
+            DoorOp::ForceOpen {
+                sender: 0,
+                alt: true,
+            },
+        );
+        assert!(door(&s));
+        s.quest_door_op(
+            5,
+            DoorOp::ForceClose {
+                sender: 0,
+                alt: true,
+            },
+        );
+        assert!(door(&s), "the alt form only triggers the close timer");
+        s.quest_door_op(
+            5,
+            DoorOp::ForceClose {
+                sender: 0,
+                alt: false,
+            },
+        );
+        assert!(!door(&s));
+        // an unknown door is ignored
+        s.quest_door_op(9, DoorOp::SetLockPick(1));
     }
 }

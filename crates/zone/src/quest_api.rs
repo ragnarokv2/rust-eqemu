@@ -75,6 +75,31 @@ impl Server {
             gm: c.pp.gm != 0,
             items,
             base_race: c.pp.race as u16,
+            tasks_active: c
+                .tasks
+                .all_active_tasks()
+                .iter()
+                .map(|t| t.task_id)
+                .collect(),
+            task_activities_active: c
+                .tasks
+                .all_active_tasks()
+                .iter()
+                .flat_map(|t| {
+                    let n = self
+                        .tasks
+                        .get_task(t.task_id)
+                        .map_or(0, |d| d.activities.len());
+                    t.activity
+                        .iter()
+                        .take(n)
+                        .enumerate()
+                        .filter(|(_, a)| a.activity_state == crate::tasks::ActivityState::Active)
+                        .map(|(i, _)| (t.task_id, i as u32))
+                        .collect::<Vec<_>>()
+                })
+                .collect(),
+            tasks_completed: c.tasks.completed_tasks.iter().map(|t| t.task_id).collect(),
             ..Default::default()
         }
     }
@@ -92,9 +117,39 @@ impl Server {
         }
     }
 
+    /// The doors the scripts of the next event can look at (`EntityList:FindDoor`)
+    fn snap_doors(&self) {
+        let Some(q) = self.quests.as_ref() else {
+            return;
+        };
+        let mut g = q.doors.lock().unwrap_or_else(|e| e.into_inner());
+        g.clear();
+        for d in self.entity.doors.values() {
+            let r = &d.row;
+            g.entry(u32::from(d.door_id))
+                .or_insert_with(|| eq_quest_lua::DoorInfo {
+                    door_id: u32::from(d.door_id),
+                    db_id: r.id as u32,
+                    name: r.name.clone(),
+                    open_type: r.opentype as u32,
+                    lockpick: r.lockpick as u32,
+                    key_item: r.keyitem as u32,
+                    trigger_door: r.triggerdoor as u32,
+                    trigger_type: r.triggertype as u32,
+                    pos: [r.pos_x, r.pos_y, r.pos_z, r.heading],
+                    size: u32::from(r.size),
+                    incline: r.incline as u32,
+                    open: d.open,
+                    invert_state: r.invert_state as u32,
+                    disable_timer: r.disable_timer == 1,
+                });
+        }
+    }
+
     /// The snapshot an event is sent with: every client and NPC (`all`), or nothing yet (the caller adds
     /// the entities it needs; used for the burst of spawn events at zone boot).
     pub(crate) fn snap_for(&self, all: bool) -> Snapshot {
+        self.snap_doors();
         let mut snap = Snapshot::new();
         if all {
             for n in self.entity.npcs.values() {
@@ -166,6 +221,30 @@ impl Server {
                 self.quest_spawn_npc(npc_type, pos).await;
             }
             HostAction::MobOp { id, op } => self.quest_mob_op(id as u16, op),
+            HostAction::DoorOp { door_id, op } => self.quest_door_op(door_id, op),
+            HostAction::TaskActivity {
+                client,
+                task_id,
+                activity_id,
+                count,
+            } => {
+                // ClientTaskState::UpdateTaskActivity's sanity checks: the client has the task, the
+                // activity exists and is not hidden
+                let ok = self.entity.clients.get(&(client as u16)).is_some_and(|c| {
+                    c.tasks.get_task(task_id).is_some_and(|t| {
+                        self.tasks
+                            .get_task(task_id)
+                            .is_some_and(|d| (activity_id as usize) < d.activities.len())
+                            && t.activity.get(activity_id as usize).is_some_and(|a| {
+                                a.activity_state != crate::tasks::ActivityState::Hidden
+                            })
+                    })
+                });
+                if ok {
+                    self.update_task_activity(client as u16, task_id, activity_id as usize, count)
+                        .await;
+                }
+            }
             HostAction::MessageClose {
                 sender,
                 skip_sender,

@@ -93,6 +93,11 @@ pub struct MobInfo {
     pub guard_point: [f32; 4],
     /// Mob:GetBaseRace
     pub base_race: u16,
+    /// a client's task ids in its slots, the (task, activity) pairs that are active, and the
+    /// completed task ids (`IsTaskActive`, `IsTaskActivityActive`, `IsTaskCompleted`)
+    pub tasks_active: Vec<u32>,
+    pub task_activities_active: Vec<(u32, u32)>,
+    pub tasks_completed: Vec<u32>,
 }
 
 /// An item a script can look at (`trade.item1`, `e.item`): `ItemInst` in Lua.
@@ -288,6 +293,18 @@ pub enum HostAction {
         stat: String,
         value: String,
     },
+    /// `Client:UpdateTaskActivity(task, activity, count)`
+    TaskActivity {
+        client: u32,
+        task_id: u32,
+        activity_id: u32,
+        count: i32,
+    },
+    /// A door change by its `GetDoorID`
+    DoorOp {
+        door_id: u32,
+        op: DoorOp,
+    },
     /// `Mob:SetSpecialAbility` and the other state changes of one mob
     MobOp {
         id: u32,
@@ -306,6 +323,45 @@ pub enum HostAction {
         client: u32,
         faction: i32,
         value: i32,
+    },
+}
+
+/// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DoorInfo {
+    /// `GetDoorID` (the in-zone number the clients use)
+    pub door_id: u32,
+    /// `GetDoorDBID`
+    pub db_id: u32,
+    pub name: String,
+    pub open_type: u32,
+    pub lockpick: u32,
+    pub key_item: u32,
+    pub trigger_door: u32,
+    pub trigger_type: u32,
+    pub pos: [f32; 4],
+    pub size: u32,
+    pub incline: u32,
+    pub open: bool,
+    pub invert_state: u32,
+    pub disable_timer: bool,
+}
+
+/// What a script changes about one door (`HostAction::DoorOp`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum DoorOp {
+    SetLockPick(u32),
+    SetKeyItem(u32),
+    SetOpenType(u32),
+    /// `Doors:ForceOpen(sender[, alt_mode])`
+    ForceOpen {
+        sender: u32,
+        alt: bool,
+    },
+    /// `Doors:ForceClose(sender[, alt_mode])`
+    ForceClose {
+        sender: u32,
+        alt: bool,
     },
 }
 
@@ -507,6 +563,10 @@ pub enum DataCall {
 }
 
 pub trait QuestHost {
+    /// `EntityList:FindDoor(door_id)` (None = no such door).
+    fn door_info(&self, _door_id: u32) -> Option<DoorInfo> {
+        None
+    }
     /// `Mob:GetEntityVariable` (None = not set): kept by the host for the life of the mob.
     fn entity_var(&self, _id: u32, _name: &str) -> Option<String> {
         None

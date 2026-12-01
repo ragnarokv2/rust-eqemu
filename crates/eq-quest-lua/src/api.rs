@@ -204,6 +204,41 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         client_only(e, "GetGM")?;
         Ok(info(e).is_some_and(|i| i.gm))
     });
+    m.add_method("IsTaskActive", |_, e, task: i64| {
+        client_only(e, "IsTaskActive")?;
+        Ok(info(e).is_some_and(|i| i.tasks_active.iter().any(|&t| i64::from(t) == task)))
+    });
+    m.add_method("IsTaskCompleted", |_, e, task: i64| {
+        client_only(e, "IsTaskCompleted")?;
+        Ok(info(e).is_some_and(|i| i.tasks_completed.iter().any(|&t| i64::from(t) == task)))
+    });
+    m.add_method(
+        "IsTaskActivityActive",
+        |_, e, (task, activity): (i64, i64)| {
+            client_only(e, "IsTaskActivityActive")?;
+            Ok(info(e).is_some_and(|i| {
+                i.task_activities_active
+                    .iter()
+                    .any(|&(t, a)| i64::from(t) == task && i64::from(a) == activity)
+            }))
+        },
+    );
+    m.add_method(
+        "UpdateTaskActivity",
+        |_, e, (task, activity, count): (u32, i64, i32)| {
+            client_only(e, "UpdateTaskActivity")?;
+            // an activity below 0 is refused like upstream's sanity check
+            if let Ok(activity_id) = u32::try_from(activity) {
+                e.host.act(HostAction::TaskActivity {
+                    client: e.r.id,
+                    task_id: task,
+                    activity_id,
+                    count,
+                });
+            }
+            Ok(())
+        },
+    );
     m.add_method("CharacterID", |_, e, ()| {
         client_only(e, "CharacterID")?;
         Ok(info(e).map_or(0, |i| i.character_id))
@@ -607,6 +642,12 @@ impl UserData for EntityList {
                 Ok(())
             },
         );
+        // FindDoor(door_id) / GetDoorsByDoorID(door_id): the door with that GetDoorID
+        for name in ["FindDoor", "GetDoorsByDoorID"] {
+            m.add_method(name, |lua, l, id: u32| {
+                crate::data_api::door_object(lua, &l.host, id)
+            });
+        }
         m.add_method("GetClientByID", |lua, l, id: u32| {
             let r = l
                 .host

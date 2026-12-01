@@ -200,6 +200,15 @@ impl QuestHost for Fake {
             _ => crate::ExpReply::default(),
         }
     }
+    fn door_info(&self, door_id: u32) -> Option<crate::DoorInfo> {
+        (door_id == 15 || door_id == 12).then(|| crate::DoorInfo {
+            door_id,
+            open_type: 58,
+            lockpick: 100,
+            pos: [1.0, 2.0, 3.0, 4.0],
+            ..Default::default()
+        })
+    }
     fn data_call(&self, c: crate::DataCall) -> Option<String> {
         self.data_log.borrow_mut().push(format!("{c:?}"));
         match c {
@@ -1603,5 +1612,86 @@ end"#,
             && l.contains("name: \"quest\"")
             && l.contains("char_id: 55")),
         "{d:?}"
+    );
+}
+
+#[test]
+fn doors_are_found_read_and_changed() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local el = eq.get_entity_list()
+  local d = el:FindDoor(15)
+  e.self:Say(d:GetDoorID() .. "," .. d:GetOpenType() .. "," .. d:GetLockPick() .. "," .. d:GetX() .. "," .. d:GetHeading())
+  d:SetLockPick(0)
+  d:SetKeyItem(9)
+  d:ForceOpen(e.self)
+  el:GetDoorsByDoorID(15):ForceClose(e.self, true)
+  local none = el:FindDoor(99)
+  none:SetLockPick(1)
+  e.self:Say(none:GetDoorID() .. "," .. none:GetLockPick())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let c = host.calls();
+    assert!(c[0].contains("15,58,100,1,4"), "{c:?}");
+    assert!(c[1].contains("0,0"), "{c:?}");
+    use crate::DoorOp as D;
+    let door = |op| HostAction::DoorOp { door_id: 15, op };
+    assert_eq!(
+        host.actions(),
+        vec![
+            door(D::SetLockPick(0)),
+            door(D::SetKeyItem(9)),
+            door(D::ForceOpen {
+                sender: 7,
+                alt: false
+            }),
+            door(D::ForceClose {
+                sender: 7,
+                alt: true
+            }),
+        ]
+    );
+}
+
+#[test]
+fn task_state_reads_and_update_task_activity() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  e.self:Say(tostring(c:IsTaskActive(5)) .. tostring(c:IsTaskActive(6)) ..
+    tostring(c:IsTaskCompleted(9)) .. tostring(c:IsTaskCompleted(5)) ..
+    tostring(c:IsTaskActivityActive(5, 1)) .. tostring(c:IsTaskActivityActive(5, 0)) .. tostring(c:IsTaskActivityActive(6, 1)))
+  c:UpdateTaskActivity(5, 1, 3)
+  c:UpdateTaskActivity(5, -1, 3)
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            tasks_active: vec![5],
+            task_activities_active: vec![(5, 1)],
+            tasks_completed: vec![9],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].contains("truefalsetruefalsetruefalsefalse"),
+        "{:?}",
+        host.calls()
+    );
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::TaskActivity {
+            client: 3,
+            task_id: 5,
+            activity_id: 1,
+            count: 3
+        }]
     );
 }

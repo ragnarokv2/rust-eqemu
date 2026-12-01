@@ -131,6 +131,45 @@ impl Door {
         d
     }
 
+    /// Doors::ForceOpen: the OP_MoveDoor to send to every client, and the new state of the door
+    pub fn force_open(&mut self, alt: bool) -> Vec<u8> {
+        let packet = self.move_packet(self.open_action());
+        let disable = self.row.disable_timer == 1;
+        // the alt form always opens; the plain form toggles (a second call keeps the timer off)
+        if alt || !self.open {
+            if !disable {
+                self.close_timer.start(0);
+            }
+            self.open = true;
+        } else {
+            self.close_timer.disable();
+            if !disable {
+                self.open = false;
+            }
+        }
+        packet
+    }
+
+    /// Doors::ForceClose
+    pub fn force_close(&mut self, alt: bool) -> Vec<u8> {
+        let packet = self.move_packet(self.close_action());
+        let disable = self.row.disable_timer == 1;
+        if alt {
+            if self.open {
+                self.close_timer.trigger();
+            }
+        } else if !self.open {
+            if !disable {
+                self.close_timer.start(0);
+            }
+            self.open = true;
+        } else {
+            self.close_timer.disable();
+            self.open = false;
+        }
+        packet
+    }
+
     /// Doors::Process: the close timer. Returns the OP_MoveDoor to send, if any.
     fn process(&mut self) -> Option<Vec<u8>> {
         if self.close_timer.enabled() && self.close_timer.check() && self.open {

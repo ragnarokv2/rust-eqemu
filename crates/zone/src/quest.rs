@@ -119,6 +119,8 @@ pub struct Quests {
     instance_slot: crate::quest_instances::InstanceSlot,
     tx: Mutex<Sender<Req>>,
     has_timers: Arc<AtomicBool>,
+    /// the zone's doors by `GetDoorID`, refreshed with every snapshot (`Lua_Door` reads them)
+    pub(crate) doors: Arc<Mutex<HashMap<u32, eq_quest_lua::DoorInfo>>>,
     dead: AtomicBool,
 }
 
@@ -136,6 +138,7 @@ struct ThreadHost {
     instances: crate::quest_instances::InstanceBackend,
     /// `Mob::SetEntityVariable` values by (entity id, name); dropped with the mob
     entity_vars: RefCell<HashMap<(u32, String), String>>,
+    pub(crate) doors: Arc<Mutex<HashMap<u32, eq_quest_lua::DoorInfo>>>,
 }
 
 impl ThreadHost {
@@ -278,6 +281,13 @@ impl QuestHost for ThreadHost {
     fn class_name(&self, class: u8) -> String {
         crate::names::class_name(class).to_string()
     }
+    fn door_info(&self, door_id: u32) -> Option<eq_quest_lua::DoorInfo> {
+        self.doors
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&door_id)
+            .cloned()
+    }
     fn data_call(&self, call: eq_quest_lua::DataCall) -> Option<String> {
         self.instances.data(call)
     }
@@ -391,6 +401,8 @@ impl Quests {
         let (tx, rx) = channel();
         let instance_slot: crate::quest_instances::InstanceSlot = Arc::new(Mutex::new(None));
         let thread_slot = instance_slot.clone();
+        let doors: Arc<Mutex<HashMap<u32, eq_quest_lua::DoorInfo>>> = Arc::default();
+        let thread_doors = doors.clone();
         let has_timers = Arc::new(AtomicBool::new(false));
         let ht = has_timers.clone();
         let zone = zone.to_string();
@@ -408,6 +420,7 @@ impl Quests {
                     zone_ids,
                     instances: crate::quest_instances::InstanceBackend::new(thread_slot),
                     entity_vars: RefCell::new(HashMap::new()),
+                    doors: thread_doors,
                 });
                 engine_thread(
                     rx,
@@ -423,6 +436,7 @@ impl Quests {
             instance_slot,
             tx: Mutex::new(tx),
             has_timers,
+            doors,
             dead: AtomicBool::new(false),
         };
         if let Err(e) = spawned {

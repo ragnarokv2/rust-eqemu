@@ -19,8 +19,8 @@ mod host;
 mod instance_api;
 
 pub use host::{
-    BucketScope, DataCall, DzInfo, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, HostAction,
-    InstanceCall, ItemInfo, MobInfo, MobOp, QuestHost, SummonItem, TradeData,
+    BucketScope, DataCall, DoorInfo, DoorOp, DzInfo, DzOpKind, EntKind, EntRef, ExpCall, ExpReply,
+    HostAction, InstanceCall, ItemInfo, MobInfo, MobOp, QuestHost, SummonItem, TradeData,
 };
 
 use mlua::{Function, Lua, Table, Value};
@@ -998,13 +998,11 @@ impl Inner {
             }
             Event::Timer => t.set("timer", data)?,
             Event::ClickDoor => {
-                let door = lua.create_table()?;
                 let id = self.player_extra.borrow().1.map_or(0, |e| e.id);
-                door.set("id", id)?;
-                for name in ["GetDoorID", "GetID"] {
-                    door.set(name, lua.create_function(move |_, _: mlua::Value| Ok(id))?)?;
-                }
-                t.set("door", door)?;
+                t.set(
+                    "door",
+                    lua.create_userdata(crate::data_api::Door::new(self.host.clone(), id))?,
+                )?;
             }
             Event::Loot => {
                 if let Some(it) = self.player_extra.borrow().0.clone() {

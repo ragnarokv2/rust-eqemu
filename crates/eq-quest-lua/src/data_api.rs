@@ -8,7 +8,7 @@
 
 use crate::Inner;
 use crate::bindings::Ent;
-use crate::host::{BucketScope, DataCall, EntKind, QuestHost};
+use crate::host::{BucketScope, DataCall, DoorInfo, DoorOp, EntKind, HostAction, QuestHost};
 use mlua::{Lua, UserData, UserDataMethods, Value};
 use std::rc::{Rc, Weak};
 
@@ -119,6 +119,104 @@ impl UserData for Zone {
             Ok(delete(&z.host, z.scope(), key))
         });
     }
+}
+
+/// `Lua_Door`: a door by its `GetDoorID`; a door that is not in the zone reads as nothing.
+pub(crate) struct Door {
+    host: Rc<dyn QuestHost>,
+    door_id: u32,
+}
+
+impl Door {
+    pub(crate) fn new(host: Rc<dyn QuestHost>, door_id: u32) -> Self {
+        Self { host, door_id }
+    }
+
+    fn info(&self) -> Option<DoorInfo> {
+        self.host.door_info(self.door_id)
+    }
+
+    fn act(&self, op: DoorOp) {
+        if self.info().is_some() {
+            self.host.act(HostAction::DoorOp {
+                door_id: self.door_id,
+                op,
+            });
+        }
+    }
+}
+
+impl UserData for Door {
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
+            crate::bindings::class_lookup(lua, &["Doors"], key)
+        });
+        macro_rules! read {
+            ($name:literal, $default:expr, |$i:ident| $body:expr) => {
+                m.add_method($name, |_, d, ()| Ok(d.info().map_or($default, |$i| $body)));
+            };
+        }
+        read!("GetDoorID", 0u32, |i| i.door_id);
+        read!("GetID", 0u32, |i| i.door_id);
+        read!("GetDoorDBID", 0u32, |i| i.db_id);
+        read!("GetDoorName", String::new(), |i| i.name);
+        read!("GetOpenType", 0u32, |i| i.open_type);
+        read!("GetLockPick", 0u32, |i| i.lockpick);
+        read!("GetKeyItem", 0u32, |i| i.key_item);
+        read!("GetTriggerDoorID", 0u32, |i| i.trigger_door);
+        read!("GetTriggerType", 0u32, |i| i.trigger_type);
+        read!("GetX", 0.0f32, |i| i.pos[0]);
+        read!("GetY", 0.0f32, |i| i.pos[1]);
+        read!("GetZ", 0.0f32, |i| i.pos[2]);
+        read!("GetHeading", 0.0f32, |i| i.pos[3]);
+        read!("GetSize", 0u32, |i| i.size);
+        read!("GetIncline", 0u32, |i| i.incline);
+        read!("GetInvertState", 0u32, |i| i.invert_state);
+        read!("GetDisableTimer", false, |i| i.disable_timer);
+        m.add_method("SetLockPick", |_, d, v: u32| {
+            d.act(DoorOp::SetLockPick(v));
+            Ok(())
+        });
+        m.add_method("SetKeyItem", |_, d, v: u32| {
+            d.act(DoorOp::SetKeyItem(v));
+            Ok(())
+        });
+        m.add_method("SetOpenType", |_, d, v: u32| {
+            d.act(DoorOp::SetOpenType(v));
+            Ok(())
+        });
+        // ForceOpen(sender[, alt_mode]) / ForceClose(sender[, alt_mode])
+        for (name, open) in [("ForceOpen", true), ("ForceClose", false)] {
+            m.add_method(
+                name,
+                move |_, d, (sender, alt): (mlua::AnyUserData, Option<bool>)| {
+                    let sender = sender.borrow::<Ent>().map_or(0, |e| e.r.id);
+                    let alt = alt.unwrap_or(false);
+                    d.act(if open {
+                        DoorOp::ForceOpen { sender, alt }
+                    } else {
+                        DoorOp::ForceClose { sender, alt }
+                    });
+                    Ok(())
+                },
+            );
+        }
+    }
+}
+
+/// A door by its `GetDoorID` as a script object (`EntityList:FindDoor`)
+pub(crate) fn door_object(
+    lua: &Lua,
+    host: &Rc<dyn QuestHost>,
+    door_id: u32,
+) -> mlua::Result<mlua::AnyUserData> {
+    // door 0 and a door that is not in the zone are the null object
+    let id = if door_id != 0 && host.door_info(door_id).is_some() {
+        door_id
+    } else {
+        0
+    };
+    lua.create_userdata(Door::new(host.clone(), id))
 }
 
 /// `eq.get_zone` and the global bucket functions.

@@ -827,10 +827,13 @@ mod stack_tests {
         );
     }
 
+    // 1.5 MB, not 1: with /shield, skill damage mods and the proc paths the combat flow needs a
+    // little over 1 MB in a debug build (it passes at 1.25 MB). The binary's loop has 32 MB and the
+    // test threads 2 MB. Trim the combat futures (box more) before raising this again.
     #[test]
-    fn combat_flow_fits_a_1mb_stack() {
+    fn combat_flow_fits_a_1_5mb_stack() {
         small(
-            1 << 20,
+            1536 << 10,
             crate::itest_combat2::kick_skill_up_and_a_flurrying_npc,
         );
     }

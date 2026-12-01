@@ -328,8 +328,8 @@ impl Server {
                 crate::unix_now() as u32,
             );
         }
-        // the logout reply sends the client to character select, where world reads the rows
-        self.writer.flush_at(cid, "on_disconnect").await;
+        // no flush: OP_Logout waited for the saves before its reply (the 58 waits of 50 bots
+        // here held the loop 12 s in 3 minutes)
         if let Some(c) = self.cl(id) {
             c.queue(OP_LogoutReply, vec![]);
         }

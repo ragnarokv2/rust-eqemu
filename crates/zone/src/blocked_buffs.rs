@@ -195,6 +195,33 @@ mod tests {
     }
 
     #[test]
+    fn beneficial_follows_the_cpp_exceptions() {
+        let spell = |good: i8, target: i32, effect: i32| {
+            let mut e = crate::spell_data::SpellData::from_row(
+                eq_db_repos::tables::spells_new::SpellsNew::default(),
+                1,
+            );
+            e.formula.good_effect = good;
+            e.formula.target_type = target;
+            e.formula.effect_id = [254; 12];
+            e.formula.effect_id[0] = effect;
+            e
+        };
+        assert!(spell(1, 6, 1).is_beneficial());
+        // a Cancel Magic on a target is not, on self it is
+        assert!(!spell(1, 5, 27).is_beneficial());
+        assert!(spell(1, 6, 27).is_beneficial());
+        // a detrimental spell is not, a group spell is whatever its good effect says
+        assert!(!spell(0, 5, 1).is_beneficial());
+        assert!(spell(0, 41, 1).is_beneficial());
+        // Calm (affect index 12) of a magic spell on a target
+        let mut calm = spell(1, 5, 1);
+        calm.affect_index = 12;
+        calm.formula.resist_type = 1;
+        assert!(!calm.is_beneficial());
+    }
+
+    #[test]
     fn the_list_is_set_added_to_and_cleared_and_the_answer_is_the_list() {
         let (mut s, id) = setup();
         // set: only valid, beneficial, blockable spells are kept

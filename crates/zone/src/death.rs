@@ -153,6 +153,10 @@ impl Server {
         let Some(to) = self.combat_body(target) else {
             return;
         };
+        // NPC::Damage on an LDoN chest: a locked one takes nothing, a trapped one goes off
+        if self.entity.npcs.contains_key(&target) && self.ldon_chest_is_hit(target, source).await {
+            return;
+        }
         // a /shield takes its share of a hit on the shielded mob
         let shielded = Box::pin(self.shield_split(source, target, hit, spell.is_some())).await;
         let hit = shielded.as_ref().unwrap_or(hit);
@@ -306,7 +310,7 @@ impl Server {
         }
     }
 
-    async fn npc_death(
+    pub(crate) async fn npc_death(
         &mut self,
         target: u16,
         source: u16,
@@ -336,6 +340,17 @@ impl Server {
         let Some(mut n) = self.take_npc(target) else {
             return;
         };
+        // an opened LDoN chest plays its animation
+        if n.class_ == crate::ldon::CLASS_LDON_TREASURE {
+            let a = eq_rof2::structs::emu::Animation_Struct {
+                spawnid: target,
+                action: 0x0F,
+                speed: 10,
+            };
+            // QueueCloseClients: every client here (the distance is not checked)
+            self.entity
+                .queue_clients(None, false, OP_Animation, eq_rof2::pod::bytes(&a));
+        }
         // a pet's damage and kills belong to its owner (GetUltimateOwner)
         let credited = n.combat.hate.damage_top().map(|id| self.ultimate_owner(id));
         let source_owner = self.ultimate_owner(source);

@@ -270,6 +270,10 @@ impl Server {
             OP_AugmentItem => Box::pin(self.handle_augment_item(id, d)).await,
             OP_CrystalCreate => Box::pin(self.handle_crystal_create(id, d)).await,
             OP_CrystalReclaim => Box::pin(self.handle_crystal_reclaim(id)).await,
+            OP_LDoNOpen => Box::pin(self.handle_ldon_open(id)).await,
+            OP_LDoNPickLock => Box::pin(self.handle_ldon_pick_lock(id)).await,
+            OP_LDoNSenseTraps => self.handle_ldon_sense_traps(id),
+            OP_LDoNDisarmTraps => Box::pin(self.handle_ldon_disarm_traps(id)).await,
             OP_MemorizeSpell => Box::pin(self.handle_memorize_spell(id, d)).await,
             OP_PetCommands => Box::pin(self.handle_pet_commands(id, d)).await,
             OP_DzAddPlayer => {

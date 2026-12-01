@@ -268,6 +268,8 @@ pub struct Npc {
     pub pet: Option<crate::pets::PetState>,
     /// the AI state beyond movement and hate (ai.rs)
     pub ai: crate::ai::AiState,
+    /// ldon_trapped ... ldon_trap_detected (ldon.rs)
+    pub ldon: crate::ldon::LdonChest,
 }
 
 impl Npc {
@@ -433,6 +435,7 @@ impl Npc {
             innate_procs: Default::default(),
             pet: None,
             ai: crate::ai::AiState::new(&t.special_abilities),
+            ldon: crate::ldon::LdonChest::default(),
         };
         n.ai_think_timer.trigger();
         n.destructible = destructible_from_special_abilities(&t.special_abilities);

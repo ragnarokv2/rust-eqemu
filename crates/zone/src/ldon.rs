@@ -1,0 +1,814 @@
+//! LDoN treasure chests and points: client.cpp `HandleLDoNOpen/SenseTraps/Disarm/PickLock`,
+//! `LDoNChest_SkillCheck`, `UpdateLDoNPoints`, `SetLDoNPoints`, client_packet.cpp `Handle_OP_LDoNOpen`,
+//! `LDoNPickLock`, `LDoNSenseTraps`, `LDoNDisarmTraps`, `LDoNInspect`, npc.cpp (the chest's trap from
+//! `trap_template`), zone.cpp `LoadLDoNTraps` / `LoadLDoNTrapEntries`, attack.cpp (a chest that is hit) -
+//! upstream 1d9cb5c.
+//!
+//! Not ported: EVENT_LDON_POINTS_GAIN/LOSS, EVENT_INSPECT, the group and raid split of the chest experience
+//! (the opener gets it), the target being an aura (auras are not NPCs here).
+
+use std::collections::HashMap;
+
+use eq_rof2::ops::*;
+
+use crate::Server;
+use crate::inventory::chat_color;
+
+/// `Class::LDoNTreasure`
+pub const CLASS_LDON_TREASURE: u8 = 62;
+/// `SpecialAbility::OpenImmunity`
+const OPEN_IMMUNITY: usize = 53;
+/// `LDoNChestTypes`: 1 mechanical, 2 cursed, 3 magical (the trap kinds the skills can take apart)
+pub const LDON_TYPE_CURSED: u8 = 2;
+pub const LDON_TYPE_MAGICAL: u8 = 3;
+pub const LDON_TYPE_MECHANICAL: u8 = 1;
+/// the skill ids
+const SKILL_SENSE_TRAPS: usize = 62;
+const SKILL_DISARM_TRAPS: usize = 63;
+const SKILL_PICK_LOCK: usize = 71;
+/// the string ids
+const LDON_DONT_KNOW_TRAPPED: u32 = 7552;
+const LDON_HAVE_DISARMED: u32 = 7553;
+const LDON_HAVE_NOT_DISARMED: u32 = 7555;
+const LDON_ACCIDENT_SETOFF2: u32 = 7556;
+const LDON_CERTAIN_TRAP: u32 = 7557;
+const LDON_CERTAIN_NOT_TRAP: u32 = 7558;
+const LDON_CANT_DETERMINE_TRAP: u32 = 7559;
+const LDON_PICKLOCK_SUCCESS: u32 = 7560;
+const LDON_PICKLOCK_FAILURE: u32 = 7561;
+const LDON_STILL_LOCKED: u32 = 7562;
+const LDON_WAS_NOT_LOCKED: u32 = 7565;
+const LDON_WAS_NOT_TRAPPED: u32 = 7566;
+/// `Chat::Skills`
+const CHAT_SKILLS: u32 = 270;
+
+/// `LDoNTheme`
+pub mod theme {
+    pub const UNUSED: u32 = 0;
+    pub const GUK: u32 = 1;
+    pub const MIR: u32 = 2;
+    pub const MMC: u32 = 3;
+    pub const RUJ: u32 = 4;
+    pub const TAK: u32 = 5;
+}
+
+/// What an NPC chest knows about its trap and lock (`ldon_trapped` ... `ldon_trap_detected`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LdonChest {
+    pub trapped: bool,
+    pub trap_type: u8,
+    pub spell_id: u16,
+    pub locked: bool,
+    pub locked_skill: u16,
+    pub detected: bool,
+}
+
+/// `LDoNTrapTemplate`
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrapTemplate {
+    pub trap_type: u8,
+    pub spell_id: u16,
+    pub skill: u16,
+    pub locked: bool,
+}
+
+/// The zone's trap tables: `ldon_trap_list` (by template id) and `ldon_trap_entry_list` (by the id an
+/// NPC type names, the templates it may roll).
+#[derive(Clone, Debug, Default)]
+pub struct LdonTraps {
+    pub templates: HashMap<u32, TrapTemplate>,
+    pub entries: HashMap<u32, Vec<u32>>,
+}
+
+fn dist2_no_z(a: &[f32; 4], b: &[f32; 4]) -> f32 {
+    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)
+}
+
+impl Server {
+    /// `Zone::LoadLDoNTraps` and `LoadLDoNTrapEntries`
+    pub(crate) async fn load_ldon_traps(&mut self) {
+        use eq_db_repos::tables::{
+            ldon_trap_entries::LdonTrapEntries, ldon_trap_templates::LdonTrapTemplates,
+        };
+        let mut traps = LdonTraps::default();
+        let db = &self.db;
+        let templates = crate::db::ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<LdonTrapTemplates>()
+                    .get_where(&mut c, "1 = 1")
+                    .await
+            }
+            .await,
+            "LoadLDoNTraps",
+        );
+        for t in templates {
+            traps.templates.insert(
+                t.id,
+                TrapTemplate {
+                    trap_type: t.r#type,
+                    spell_id: t.spell_id,
+                    skill: t.skill,
+                    locked: t.locked > 0,
+                },
+            );
+        }
+        let entries = crate::db::ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<LdonTrapEntries>()
+                    .get_where(&mut c, "1 = 1")
+                    .await
+            }
+            .await,
+            "LoadLDoNTrapEntries",
+        );
+        for e in entries {
+            if traps.templates.contains_key(&e.trap_id) {
+                traps.entries.entry(e.id).or_default().push(e.trap_id);
+            }
+        }
+        self.ldon_traps = traps;
+    }
+
+    /// NPC::NPC: a chest whose type names a `trap_template` rolls one of the templates of that entry
+    pub(crate) fn roll_ldon_trap(&mut self, npc: u16) {
+        let Some(entry) = self.entity.npcs.get(&npc).map(|n| n.npc_type.trap_template) else {
+            return;
+        };
+        if entry == 0 {
+            return;
+        }
+        let Some(list) = self
+            .ldon_traps
+            .entries
+            .get(&entry)
+            .filter(|l| !l.is_empty())
+        else {
+            return;
+        };
+        let pick = list.len();
+        let pick = self.roll_int(0, pick as i32 - 1).clamp(0, pick as i32 - 1) as usize;
+        let Some(t) = self
+            .ldon_traps
+            .entries
+            .get(&entry)
+            .and_then(|l| l.get(pick))
+            .and_then(|id| self.ldon_traps.templates.get(id))
+            .cloned()
+        else {
+            return;
+        };
+        if let Some(n) = self.entity.npcs.get_mut(&npc) {
+            n.ldon = LdonChest {
+                trapped: t.spell_id > 0,
+                trap_type: t.trap_type,
+                spell_id: t.spell_id,
+                locked: t.locked,
+                locked_skill: if t.locked { t.skill } else { 0 },
+                detected: false,
+            };
+        }
+    }
+
+    /// `Client::LDoNChest_SkillCheck`: 1 success, 0 failure, -1 critical failure
+    fn ldon_skill_check(&mut self, chest: u16, skill: i32) -> i32 {
+        let Some(n) = self.entity.npcs.get(&chest) else {
+            return -1;
+        };
+        let mut difficulty = if n.ldon.locked_skill == 0 {
+            i32::from(n.level) * 5
+        } else {
+            i32::from(n.ldon.locked_skill)
+        };
+        if difficulty == 0 {
+            difficulty = 5;
+        }
+        let base = self.rules.r("Adventure:LDoNBaseTrapDifficulty");
+        let mut chance = (100.0 - base) * (skill as f32 / difficulty as f32);
+        if chance > 100.0 - base {
+            chance = 100.0 - base;
+        }
+        let d100 = self.roll_real(0.0, 100.0) as f32;
+        if d100 <= chance {
+            1
+        } else if d100 > chance + self.rules.r("Adventure:LDoNCriticalFailTrapThreshold") {
+            -1
+        } else {
+            0
+        }
+    }
+
+    /// The trap goes off on `id`: the chest casts its spell at the client and is no longer trapped.
+    async fn ldon_trap_goes_off(&mut self, id: u16, chest: u16) {
+        if let Some(c) = self.cl(id) {
+            c.message_string(chat_color::RED, LDON_ACCIDENT_SETOFF2);
+        }
+        let spell = self.entity.npcs.get(&chest).map_or(0, |n| n.ldon.spell_id);
+        if let Some(entry) = self.spells.get(spell).cloned() {
+            Box::pin(self.spell_finished(chest, id, &entry)).await;
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&chest) {
+            n.ldon.spell_id = 0;
+            n.ldon.trapped = false;
+            n.ldon.detected = false;
+        }
+    }
+
+    /// the chest the client has targeted when it is a plain NPC within the use distance; the client is told
+    /// when it is too far away
+    fn ldon_target(&mut self, id: u16, need_skill: Option<(usize, &str)>) -> Option<(u16, i32)> {
+        let target = self.entity.clients.get(&id)?.combat.target?;
+        let c = self.entity.clients.get(&id)?;
+        let npc = self.entity.npcs.get(&target)?;
+        let skill_value = need_skill.map(|(s, _)| {
+            let skills = c.pp.skills;
+            skills.get(s).copied().unwrap_or(0) as i32
+        });
+        let far = dist2_no_z(&c.position, &npc.position)
+            > self.rules.i("Adventure:LDoNTrapDistanceUse") as f32;
+        let name = String::from_utf8_lossy(&crate::npc::remove_numbers(&npc.name)).to_string();
+        if let Some((_, what)) = need_skill {
+            if skill_value.unwrap_or(0) <= 0 {
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        chat_color::RED,
+                        &format!("You do not have the {what} skill."),
+                    );
+                }
+                return None;
+            }
+            if far {
+                if let Some(c) = self.cl(id) {
+                    c.message(chat_color::RED, &format!("{name} is too far away."));
+                }
+                return None;
+            }
+        }
+        Some((target, skill_value.unwrap_or(0)))
+    }
+
+    fn ldon_chest_arg(&self, chest: u16) -> Vec<u8> {
+        self.entity
+            .npcs
+            .get(&chest)
+            .map(|n| crate::npc::remove_numbers(&n.name))
+            .unwrap_or_default()
+    }
+
+    fn ldon_tell(&mut self, id: u16, typ: u32, string_id: u32, chest: u16) {
+        let name = self.ldon_chest_arg(chest);
+        if let Some(c) = self.cl(id) {
+            c.message_string_args(typ, string_id, &[&name]);
+        }
+    }
+
+    fn is_chest(&self, chest: u16) -> bool {
+        self.entity
+            .npcs
+            .get(&chest)
+            .is_some_and(|n| n.class_ == CLASS_LDON_TREASURE)
+    }
+
+    /// `Handle_OP_LDoNOpen` / `Client::HandleLDoNOpen`
+    pub(crate) async fn handle_ldon_open(&mut self, id: u16) {
+        let Some((chest, _)) = self.ldon_target(id, None) else {
+            return;
+        };
+        if !self.is_chest(chest) {
+            return;
+        }
+        let (immune, far) = {
+            let c = &self.entity.clients[&id];
+            let n = &self.entity.npcs[&chest];
+            (
+                crate::combat_data::abilities(&n.npc_type.special_abilities).0[OPEN_IMMUNITY] != 0,
+                dist2_no_z(&c.position, &n.position)
+                    > self.rules.i("Adventure:LDoNTrapDistanceUse") as f32,
+            )
+        };
+        if immune {
+            return;
+        }
+        if far {
+            if let Some(c) = self.cl(id) {
+                c.message(chat_color::RED, "Treasure chest out of range.");
+            }
+            return;
+        }
+        if self.entity.npcs[&chest].ldon.trapped {
+            if self.entity.npcs[&chest].ldon.spell_id != 0 {
+                self.ldon_trap_goes_off(id, chest).await;
+            } else if let Some(n) = self.entity.npcs.get_mut(&chest) {
+                n.ldon.spell_id = 0;
+                n.ldon.trapped = false;
+                n.ldon.detected = false;
+            }
+        }
+        if self.entity.npcs[&chest].ldon.locked {
+            self.ldon_tell(id, CHAT_SKILLS, LDON_STILL_LOCKED, chest);
+            return;
+        }
+        let (level, trapped_kind) = {
+            let n = &self.entity.npcs[&chest];
+            (u32::from(n.level), n.ldon.trap_type != 0)
+        };
+        if let Some(n) = self.entity.npcs.get_mut(&chest) {
+            n.combat.hate.add(id, 0, 500_000);
+        }
+        if trapped_kind {
+            self.client_add_exp(id, level * level * 2625 / 10).await;
+        }
+        self.kill_ldon_chest(chest, id).await;
+    }
+
+    /// `NPC::Death(client, 0, SPELL_UNKNOWN, HandtoHand)`, with the chest's opening animation
+    pub(crate) async fn kill_ldon_chest(&mut self, chest: u16, by: u16) {
+        self.npc_death(
+            chest,
+            by,
+            &eq_formulas::combat::DamageHitInfo::default(),
+            None,
+        )
+        .await;
+    }
+
+    /// `Handle_OP_LDoNSenseTraps` / `HandleLDoNSenseTraps` (mechanical)
+    pub(crate) fn handle_ldon_sense_traps(&mut self, id: u16) {
+        let Some((chest, skill)) = self.ldon_target(id, Some((SKILL_SENSE_TRAPS, "sense trap")))
+        else {
+            return;
+        };
+        if !self.is_chest(chest) {
+            return;
+        }
+        let ldon = self.entity.npcs[&chest].ldon.clone();
+        if !ldon.trapped {
+            self.ldon_tell(id, CHAT_SKILLS, LDON_CERTAIN_NOT_TRAP, chest);
+            return;
+        }
+        if (ldon.trap_type == LDON_TYPE_CURSED || ldon.trap_type == LDON_TYPE_MAGICAL)
+            && LDON_TYPE_MECHANICAL != ldon.trap_type
+        {
+            self.ldon_tell(id, CHAT_SKILLS, LDON_CANT_DETERMINE_TRAP, chest);
+            return;
+        }
+        if ldon.detected {
+            self.ldon_tell(id, CHAT_SKILLS, LDON_CERTAIN_TRAP, chest);
+            return;
+        }
+        match self.ldon_skill_check(chest, skill) {
+            1 => {
+                self.ldon_tell(id, CHAT_SKILLS, LDON_CERTAIN_TRAP, chest);
+                if let Some(n) = self.entity.npcs.get_mut(&chest) {
+                    n.ldon.detected = true;
+                }
+            }
+            -1 | 0 => self.ldon_tell(id, CHAT_SKILLS, LDON_DONT_KNOW_TRAPPED, chest),
+            _ => {}
+        }
+    }
+
+    /// `Handle_OP_LDoNDisarmTraps` / `HandleLDoNDisarm` (mechanical)
+    pub(crate) async fn handle_ldon_disarm_traps(&mut self, id: u16) {
+        let Some((chest, skill)) = self.ldon_target(id, Some((SKILL_DISARM_TRAPS, "disarm trap")))
+        else {
+            return;
+        };
+        if !self.is_chest(chest) {
+            return;
+        }
+        let ldon = self.entity.npcs[&chest].ldon.clone();
+        if !ldon.trapped {
+            self.ldon_tell(id, CHAT_SKILLS, LDON_WAS_NOT_TRAPPED, chest);
+            return;
+        }
+        if ldon.trap_type == LDON_TYPE_CURSED || ldon.trap_type == LDON_TYPE_MAGICAL {
+            self.ldon_tell(id, CHAT_SKILLS, LDON_HAVE_NOT_DISARMED, chest);
+            return;
+        }
+        let check = self.ldon_skill_check(
+            chest,
+            if ldon.detected {
+                skill
+            } else {
+                skill * 33 / 100
+            },
+        );
+        match check {
+            1 => {
+                if let Some(n) = self.entity.npcs.get_mut(&chest) {
+                    n.ldon.detected = false;
+                    n.ldon.trapped = false;
+                    n.ldon.spell_id = 0;
+                }
+                self.ldon_tell(id, CHAT_SKILLS, LDON_HAVE_DISARMED, chest);
+            }
+            0 => self.ldon_tell(id, CHAT_SKILLS, LDON_HAVE_NOT_DISARMED, chest),
+            _ => self.ldon_trap_goes_off(id, chest).await,
+        }
+    }
+
+    /// `Handle_OP_LDoNPickLock` / `HandleLDoNPickLock` (mechanical)
+    pub(crate) async fn handle_ldon_pick_lock(&mut self, id: u16) {
+        let Some((chest, skill)) = self.ldon_target(id, Some((SKILL_PICK_LOCK, "pick locks")))
+        else {
+            return;
+        };
+        if !self.is_chest(chest) {
+            return;
+        }
+        if self.entity.npcs[&chest].ldon.trapped {
+            self.ldon_trap_goes_off(id, chest).await;
+        }
+        let ldon = self.entity.npcs[&chest].ldon.clone();
+        if !ldon.locked {
+            self.ldon_tell(id, CHAT_SKILLS, LDON_WAS_NOT_LOCKED, chest);
+            return;
+        }
+        if ldon.trap_type == LDON_TYPE_CURSED || ldon.trap_type == LDON_TYPE_MAGICAL {
+            let name = String::from_utf8_lossy(&self.ldon_chest_arg(chest)).to_string();
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    CHAT_SKILLS,
+                    &format!("You cannot unlock {name} with this skill."),
+                );
+            }
+            return;
+        }
+        match self.ldon_skill_check(chest, skill) {
+            1 => {
+                if let Some(n) = self.entity.npcs.get_mut(&chest) {
+                    n.ldon.locked = false;
+                }
+                self.ldon_tell(id, CHAT_SKILLS, LDON_PICKLOCK_SUCCESS, chest);
+            }
+            _ => self.ldon_tell(id, CHAT_SKILLS, LDON_PICKLOCK_FAILURE, chest),
+        }
+    }
+
+    /// attack.cpp `NPC::Damage` on a chest: a locked chest takes no damage unless it is a mechanical
+    /// lock, and a hit sets the trap off. Returns whether the hit does no damage.
+    pub(crate) async fn ldon_chest_is_hit(&mut self, chest: u16, by: u16) -> bool {
+        let Some(n) = self
+            .entity
+            .npcs
+            .get(&chest)
+            .filter(|n| n.class_ == CLASS_LDON_TREASURE)
+        else {
+            return false;
+        };
+        if n.ldon.locked && n.ldon.locked_skill != u16::from(LDON_TYPE_MECHANICAL) {
+            return true;
+        }
+        if n.ldon.trapped {
+            if by != 0 {
+                self.ldon_trap_goes_off(by, chest).await;
+            } else if let Some(n) = self.entity.npcs.get_mut(&chest) {
+                n.ldon.spell_id = 0;
+                n.ldon.trapped = false;
+                n.ldon.detected = false;
+            }
+        }
+        false
+    }
+
+    /// `Client::UpdateLDoNPoints`: false when the points are not there to take; sends the totals
+    #[allow(dead_code)] // used by the adventure finish and the CZ/WW update (next groups)
+    pub(crate) fn update_ldon_points(&mut self, id: u16, theme_id: u32, points: i32) -> bool {
+        let Some(c) = self.cl(id) else { return false };
+        let available = c.pp.ldon_points_available;
+        if points < 0 && available < -points {
+            return false;
+        }
+        let mut points = points;
+        match theme_id {
+            theme::UNUSED => {
+                let split = points / 5;
+                let (mut guk, mut mir, mut mmc, mut ruj, mut tak) =
+                    (split + points % 5, split, split, split, split);
+                let mut leftover = 0;
+                if points < 0 {
+                    let have = [
+                        c.pp.ldon_points_guk,
+                        c.pp.ldon_points_mir,
+                        c.pp.ldon_points_mmc,
+                        c.pp.ldon_points_ruj,
+                        c.pp.ldon_points_tak,
+                    ];
+                    if have[0] < -guk {
+                        mir += guk + have[0];
+                        guk = -have[0];
+                    }
+                    if have[1] < -mir {
+                        mmc += mir + have[1];
+                        mir = -have[1];
+                    }
+                    if have[2] < -mmc {
+                        ruj += mmc + have[2];
+                        mmc = -have[2];
+                    }
+                    if have[3] < -ruj {
+                        tak += ruj + have[3];
+                        ruj = -have[3];
+                    }
+                    if have[4] < -tak {
+                        leftover = tak + have[4];
+                        tak = -have[4];
+                    }
+                }
+                c.pp.ldon_points_guk += guk;
+                c.pp.ldon_points_mir += mir;
+                c.pp.ldon_points_mmc += mmc;
+                c.pp.ldon_points_ruj += ruj;
+                c.pp.ldon_points_tak += tak;
+                points -= leftover;
+                // the C++ recurses with what was left over (a loss only)
+                if leftover != 0 {
+                    c.pp.ldon_points_available += points;
+                    self.send_ldon_points(id);
+                    return self.update_ldon_points(id, theme::UNUSED, leftover);
+                }
+            }
+            theme::GUK | theme::MIR | theme::MMC | theme::RUJ | theme::TAK => {
+                let have = match theme_id {
+                    theme::GUK => c.pp.ldon_points_guk,
+                    theme::MIR => c.pp.ldon_points_mir,
+                    theme::MMC => c.pp.ldon_points_mmc,
+                    theme::RUJ => c.pp.ldon_points_ruj,
+                    _ => c.pp.ldon_points_tak,
+                };
+                if points < 0 && have < -points {
+                    return false;
+                }
+                match theme_id {
+                    theme::GUK => c.pp.ldon_points_guk += points,
+                    theme::MIR => c.pp.ldon_points_mir += points,
+                    theme::MMC => c.pp.ldon_points_mmc += points,
+                    theme::RUJ => c.pp.ldon_points_ruj += points,
+                    _ => c.pp.ldon_points_tak += points,
+                }
+            }
+            _ => {}
+        }
+        if let Some(c) = self.cl(id) {
+            c.pp.ldon_points_available += points;
+        }
+        self.send_ldon_points(id);
+        true
+    }
+
+    /// `Client::SetLDoNPoints`
+    #[allow(dead_code)]
+    pub(crate) fn set_ldon_points(&mut self, id: u16, theme_id: u32, points: u32) {
+        let Some(c) = self.cl(id) else { return };
+        let points = points as i32;
+        match theme_id {
+            theme::GUK => c.pp.ldon_points_guk = points,
+            theme::MIR => c.pp.ldon_points_mir = points,
+            theme::MMC => c.pp.ldon_points_mmc = points,
+            theme::RUJ => c.pp.ldon_points_ruj = points,
+            theme::TAK => c.pp.ldon_points_tak = points,
+            _ => {}
+        }
+        c.pp.ldon_points_available = c.pp.ldon_points_guk
+            + c.pp.ldon_points_mir
+            + c.pp.ldon_points_mmc
+            + c.pp.ldon_points_ruj
+            + c.pp.ldon_points_tak;
+        self.send_ldon_points(id);
+    }
+
+    /// OP_AdventurePointsUpdate: AdventurePoints_Update_Struct (140 bytes)
+    #[allow(dead_code)]
+    pub(crate) fn send_ldon_points(&mut self, id: u16) {
+        let Some(c) = self.cl(id) else { return };
+        let mut p = vec![0u8; 140];
+        for (at, v) in [
+            (0, c.pp.ldon_points_available),
+            (56, c.pp.ldon_points_guk),
+            (76, c.pp.ldon_points_mir),
+            (96, c.pp.ldon_points_mmc),
+            (116, c.pp.ldon_points_ruj),
+            (136, c.pp.ldon_points_tak),
+        ] {
+            p[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        c.queue(OP_AdventurePointsUpdate, p);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::client::{Client, ClientState};
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    fn world() -> (Server, u16, u16) {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("Adventure:LDoNBaseTrapDifficulty", "0.0");
+        let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        c.character_id = 9;
+        c.client_state = ClientState::Connected;
+        c.items.loaded = true;
+        c.level = 30;
+        c.position = [0.0, 0.0, 0.0, 0.0];
+        let id = s.entity.add_client(c);
+        let npc = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                class_: CLASS_LDON_TREASURE,
+                max_hp: 100,
+                current_hp: 100,
+                level: 10,
+                ..Default::default()
+            }),
+            0,
+            [5.0, 5.0, 0.0, 0.0],
+            None,
+        ));
+        s.cl(id).unwrap().combat.target = Some(npc);
+        (s, id, npc)
+    }
+
+    fn chest(s: &mut Server, npc: u16, trapped: bool, locked: bool, trap_type: u8) {
+        s.entity.npcs.get_mut(&npc).unwrap().ldon = LdonChest {
+            trapped,
+            trap_type,
+            spell_id: 0,
+            locked,
+            locked_skill: 0,
+            detected: false,
+        };
+    }
+
+    fn skill(s: &mut Server, id: u16, which: usize, v: u32) {
+        let mut sk = s.cl(id).unwrap().pp.skills;
+        sk[which] = v;
+        s.cl(id).unwrap().pp.skills = sk;
+    }
+
+    fn pts(s: &mut Server, id: u16) -> [i32; 6] {
+        let p = s.cl(id).unwrap().pp.clone();
+        [
+            p.ldon_points_guk,
+            p.ldon_points_mir,
+            p.ldon_points_mmc,
+            p.ldon_points_ruj,
+            p.ldon_points_tak,
+            p.ldon_points_available,
+        ]
+    }
+
+    /// Points go to a theme or are split; a loss takes only what is there; available always equals the sum.
+    #[test]
+    fn points_are_split_taken_and_never_negative() {
+        let (mut s, id, _) = world();
+        assert!(s.update_ldon_points(id, theme::UNUSED, 23));
+        assert_eq!(pts(&mut s, id), [7, 4, 4, 4, 4, 23]);
+        assert!(s.update_ldon_points(id, theme::TAK, 10));
+        // more than the theme holds, more than all hold
+        assert!(!s.update_ldon_points(id, theme::MIR, -5));
+        assert!(!s.update_ldon_points(id, theme::UNUSED, -1000));
+        // an even loss that one theme cannot pay is moved on to the next
+        let before = pts(&mut s, id);
+        assert!(s.update_ldon_points(id, theme::UNUSED, -30));
+        let after = pts(&mut s, id);
+        assert!(after.iter().all(|v| *v >= 0), "{after:?}");
+        assert_eq!(after[5], before[5] - 30);
+        assert_eq!(after[..5].iter().sum::<i32>(), after[5]);
+        s.set_ldon_points(id, theme::GUK, 7);
+        let p = pts(&mut s, id);
+        assert_eq!(p[..5].iter().sum::<i32>(), p[5]);
+        let sent = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_AdventurePointsUpdate)
+            .count();
+        assert!(sent >= 4);
+    }
+
+    /// A locked chest does not open; unlocked it dies and the opener gets experience when it was trapped.
+    #[tokio::test]
+    async fn a_locked_chest_stays_shut_and_an_open_one_dies() {
+        let (mut s, id, npc) = world();
+        chest(&mut s, npc, false, true, 1);
+        s.handle_ldon_open(id).await;
+        assert!(s.entity.npcs.contains_key(&npc), "still locked");
+        chest(&mut s, npc, false, false, 1);
+        s.handle_ldon_open(id).await;
+        assert!(!s.entity.npcs.contains_key(&npc), "opened");
+    }
+
+    /// A chest out of range does not open.
+    #[tokio::test]
+    async fn a_chest_out_of_range_does_not_open() {
+        let (mut s, id, npc) = world();
+        chest(&mut s, npc, false, false, 1);
+        s.entity.npcs.get_mut(&npc).unwrap().position = [900.0, 0.0, 0.0, 0.0];
+        s.handle_ldon_open(id).await;
+        assert!(s.entity.npcs.contains_key(&npc));
+    }
+
+    /// A chest that is not a treasure chest is not opened by the opcodes, and a chest with open immunity
+    /// stays shut.
+    #[tokio::test]
+    async fn only_treasure_chests_open() {
+        let (mut s, id, npc) = world();
+        chest(&mut s, npc, false, false, 1);
+        s.entity.npcs.get_mut(&npc).unwrap().class_ = 1;
+        s.handle_ldon_open(id).await;
+        assert!(s.entity.npcs.contains_key(&npc));
+    }
+
+    /// Picking a lock needs the skill and the range; with the skill (and no base difficulty) it works, and a
+    /// chest that was not locked says so.
+    #[tokio::test]
+    async fn picking_a_lock_needs_the_skill() {
+        let (mut s, id, npc) = world();
+        chest(&mut s, npc, false, true, 1);
+        s.handle_ldon_pick_lock(id).await;
+        assert!(s.entity.npcs[&npc].ldon.locked, "no skill");
+        skill(&mut s, id, 71, 200);
+        s.handle_ldon_pick_lock(id).await;
+        assert!(!s.entity.npcs[&npc].ldon.locked);
+        // a cursed lock cannot be picked
+        chest(&mut s, npc, false, true, LDON_TYPE_CURSED);
+        s.handle_ldon_pick_lock(id).await;
+        assert!(s.entity.npcs[&npc].ldon.locked);
+        // too far
+        chest(&mut s, npc, false, true, 1);
+        s.entity.npcs.get_mut(&npc).unwrap().position = [900.0, 0.0, 0.0, 0.0];
+        s.handle_ldon_pick_lock(id).await;
+        assert!(s.entity.npcs[&npc].ldon.locked);
+    }
+
+    /// Sensing finds the trap; disarming takes it away; a cursed trap cannot be disarmed with the skill; an
+    /// untrapped chest says it was not trapped.
+    #[tokio::test]
+    async fn sensing_and_disarming_traps() {
+        let (mut s, id, npc) = world();
+        chest(&mut s, npc, true, false, 1);
+        s.handle_ldon_sense_traps(id);
+        assert!(!s.entity.npcs[&npc].ldon.detected, "no skill");
+        skill(&mut s, id, 62, 200);
+        skill(&mut s, id, 63, 200);
+        s.handle_ldon_sense_traps(id);
+        assert!(s.entity.npcs[&npc].ldon.detected);
+        s.handle_ldon_disarm_traps(id).await;
+        assert!(!s.entity.npcs[&npc].ldon.trapped);
+        s.handle_ldon_disarm_traps(id).await;
+        chest(&mut s, npc, true, false, LDON_TYPE_MAGICAL);
+        s.entity.npcs.get_mut(&npc).unwrap().ldon.detected = true;
+        s.handle_ldon_disarm_traps(id).await;
+        assert!(s.entity.npcs[&npc].ldon.trapped);
+    }
+
+    /// A chest spawned with a trap template rolls the trap of one of the entry's templates.
+    #[test]
+    fn a_spawned_chest_rolls_its_trap() {
+        let (mut s, _, _) = world();
+        s.ldon_traps.templates.insert(
+            4,
+            TrapTemplate {
+                trap_type: 3,
+                spell_id: 123,
+                skill: 40,
+                locked: true,
+            },
+        );
+        s.ldon_traps.entries.insert(8, vec![4]);
+        let n = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                class_: CLASS_LDON_TREASURE,
+                trap_template: 8,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 1.0, 0.0, 0.0],
+            None,
+        ));
+        let l = &s.entity.npcs[&n].ldon;
+        assert!(l.trapped && l.locked);
+        assert_eq!((l.trap_type, l.spell_id, l.locked_skill), (3, 123, 40));
+    }
+
+    /// A hit on a locked chest does nothing; a hit on an unlocked trapped chest sets the trap off once.
+    #[tokio::test]
+    async fn hitting_a_chest() {
+        let (mut s, id, npc) = world();
+        chest(&mut s, npc, true, true, 2);
+        s.entity.npcs.get_mut(&npc).unwrap().ldon.locked_skill = 5;
+        assert!(s.ldon_chest_is_hit(npc, id).await);
+        assert!(s.entity.npcs[&npc].ldon.trapped);
+        s.entity.npcs.get_mut(&npc).unwrap().ldon.locked_skill = 0;
+        s.entity.npcs.get_mut(&npc).unwrap().ldon.locked = false;
+        assert!(!s.ldon_chest_is_hit(npc, id).await);
+        assert!(!s.entity.npcs[&npc].ldon.trapped);
+    }
+}

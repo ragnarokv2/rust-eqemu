@@ -96,6 +96,7 @@ mod itest_trader;
 #[cfg(test)]
 mod itest_tradeskills;
 pub mod live_opcodes;
+pub mod ldon;
 pub mod loop_stats;
 pub mod loot;
 pub mod merchant;
@@ -290,6 +291,8 @@ pub struct Server {
     /// EntityList's NPCs
     pub npcs: zone_npcs::NpcList,
     pub merchants: merchant::Merchants,
+    /// Zone::ldon_trap_list / ldon_trap_entry_list
+    pub ldon_traps: ldon::LdonTraps,
     pub groups: groups::GroupManager,
     pub raids: raids::RaidManager,
     /// the dynamic zones this zone knows (dz.rs)
@@ -369,6 +372,7 @@ impl Server {
             items: inventory::Items::default(),
             npcs: zone_npcs::NpcList::default(),
             merchants: merchant::Merchants::default(),
+            ldon_traps: ldon::LdonTraps::default(),
             groups: groups::GroupManager::default(),
             raids: raids::RaidManager::default(),
             dzs: Default::default(),

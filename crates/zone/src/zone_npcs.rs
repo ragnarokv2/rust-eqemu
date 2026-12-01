@@ -911,6 +911,7 @@ impl Server {
         let upd = npc_position_update(&npc);
         self.entity.npcs.insert(id, npc);
         // EVENT_SPAWN (after the NPC is in the list, so the script can Say and set timers)
+        self.roll_ldon_trap(id);
         self.quest_event_npc(crate::quest::Event::Spawn, id, None, "", 0, &[]);
         // NPC::SendPositionToClients: every client, straight away
         let b = pod::to_vec(&upd);

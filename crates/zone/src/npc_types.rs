@@ -73,6 +73,8 @@ pub struct NpcType {
     pub merchanttype: u32,
     /// `alt_currency_id`: what an alternate currency merchant takes
     pub alt_currency_type: u32,
+    /// npc_types.trap_template: the ldon_trap_entries id a chest rolls its trap from
+    pub trap_template: u32,
     pub loottable_id: u32,
     pub keeps_sold_items: bool,
     /// npc_types.skip_global_loot / raid_target / rare_spawn
@@ -109,6 +111,7 @@ impl NpcType {
             size: n.size,
             merchanttype: n.merchant_id,
             alt_currency_type: n.alt_currency_id,
+            trap_template: n.trap_template,
             loottable_id: n.loottable_id,
             keeps_sold_items: n.keeps_sold_items != 0,
             skip_global_loot: n.skip_global_loot != 0,

@@ -56,6 +56,16 @@ impl HateList {
         }
     }
 
+    /// `HateList::SetHateAmountOnEnt`: the hate of an entry becomes `hate` (an entry is made when there is none).
+    pub fn set_hate(&mut self, id: u16, hate: i64) {
+        if let Some(e) = self.0.iter_mut().find(|e| e.id == id) {
+            e.hate = hate;
+            e.modified = crate::timer::current_time();
+        } else {
+            self.add(id, hate, 0);
+        }
+    }
+
     /// GetEntHateAmount: the hate on the entry (0 when it is not on the list)
     pub fn hate_of(&self, id: u16) -> i64 {
         self.0.iter().find(|e| e.id == id).map_or(0, |e| e.hate)

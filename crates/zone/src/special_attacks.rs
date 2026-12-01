@@ -1319,6 +1319,15 @@ impl Server {
     /// `Handle_OP_Hide` and `Handle_OP_Sneak` (basic: the skill roll, the reuse timer, the
     /// appearance and the rogue messages; rogue evade, shroud of stealth and breaking stealth
     /// from combat are not ported).
+    /// `Mob::RogueEvade`: the NPC keeps 40 to 70 percent of its hate for the rogue, at least 100.
+    pub(crate) fn rogue_evade(&mut self, id: u16, target: u16) {
+        let percent = i64::from(self.roll_int(40, 70));
+        if let Some(n) = self.entity.npcs.get_mut(&target) {
+            let amount = n.combat.hate.hate_of(id) * percent / 100;
+            n.combat.hate.set_hate(id, amount.max(100));
+        }
+    }
+
     pub(crate) async fn handle_hide_sneak(&mut self, id: u16, sneak: bool, body: &[u8]) {
         if !sneak && body.len() == 4 {
             // the newer clients answer OP_CancelSneakHide with a four byte OP_Hide
@@ -1403,14 +1412,36 @@ impl Server {
                     .queue_clients(Some(id), true, OP_SpawnAppearance, &p);
             }
             if rogue {
-                // the evade branch (an engaged rogue ducking out of combat) is not ported
-                let hidden = self.entity.clients[&id].combat.hidden;
-                let _ = (EVADE_SUCCESS, EVADE_FAIL);
+                let c = &self.entity.clients[&id];
+                let hidden = c.combat.hidden;
+                // a rogue who is not auto attacking and has a target that hates them tries to evade
+                let evade_target = c
+                    .combat
+                    .target
+                    .filter(|_| !c.combat.auto_attack)
+                    .filter(|t| {
+                        self.entity
+                            .npcs
+                            .get(t)
+                            .is_some_and(|n| n.combat.hate.contains(id))
+                    });
+                let string = if let Some(t) = evade_target {
+                    if self.roll_int(0, 260) < have as i32 {
+                        self.rogue_evade(id, t);
+                        EVADE_SUCCESS
+                    } else {
+                        EVADE_FAIL
+                    }
+                } else if hidden {
+                    HIDE_SUCCESS
+                } else {
+                    HIDE_FAIL
+                };
                 self.entity
                     .clients
                     .get_mut(&id)
                     .unwrap()
-                    .message_string(0x010e, if hidden { HIDE_SUCCESS } else { HIDE_FAIL });
+                    .message_string(0x010e, string);
             }
         }
         Box::pin(self.flush_skill_saves()).await;
@@ -3377,6 +3408,49 @@ mod tests {
         clear(&mut s, c);
         s.npc_class_attacks(n, c).await;
         assert!(damage_packets(&mut s, c).is_empty());
+    }
+
+    /// A rogue who hides without attacking while an NPC hates them evades: the NPC keeps 40-70 percent of its
+    /// hate (at least 100). The scripted rolls draw the lowest values: 40 percent, and a roll under the skill.
+    #[tokio::test]
+    async fn a_rogue_evades_with_the_hide_key() {
+        let mut s = server_with_zone(&[]);
+        let rogue = add_client(&mut s, class::ROGUE, 50, NEAR);
+        give_skill(&mut s, rogue, sk::HIDE, 100, 200);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 0.0));
+        hate(&mut s, n, rogue, 1000);
+        target(&mut s, rogue, n);
+        s.handle_hide_sneak(rogue, false, &[]).await;
+        assert_eq!(s.entity.npcs[&n].combat.hate.hate_of(rogue), 400);
+        assert!(
+            s.entity.clients[&rogue]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(4).any(|w| w == EVADE_SUCCESS.to_le_bytes()))
+        );
+        // little hate: the floor of 100
+        crate::timer::set_for_test(100_000);
+        s.entity
+            .npcs
+            .get_mut(&n)
+            .unwrap()
+            .combat
+            .hate
+            .set_hate(rogue, 120);
+        s.handle_hide_sneak(rogue, false, &[]).await;
+        assert_eq!(s.entity.npcs[&n].combat.hate.hate_of(rogue), 100);
+        // attacking: no evade
+        crate::timer::set_for_test(200_000);
+        s.entity
+            .npcs
+            .get_mut(&n)
+            .unwrap()
+            .combat
+            .hate
+            .set_hate(rogue, 1000);
+        s.entity.clients.get_mut(&rogue).unwrap().combat.auto_attack = true;
+        s.handle_hide_sneak(rogue, false, &[]).await;
+        assert_eq!(s.entity.npcs[&n].combat.hate.hate_of(rogue), 1000);
     }
 }
 

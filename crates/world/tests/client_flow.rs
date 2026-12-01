@@ -224,6 +224,7 @@ async fn flow(pool: mysql_async::Pool) {
         "char_create_combinations copied"
     );
     w.guilds_load().await;
+    w.shared_tasks_load().await;
     let combo = w.char_create.combos[0];
     let alloc = *w
         .char_create

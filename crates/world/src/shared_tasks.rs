@@ -428,7 +428,7 @@ impl World {
         for r in self
             .db
             .rows(&format!(
-                "SELECT shared_task_id, activity_id, done_count, updated_time, completed_time FROM {}",
+                "SELECT shared_task_id, activity_id, done_count, UNIX_TIMESTAMP(updated_time), UNIX_TIMESTAMP(completed_time) FROM {}",
                 t("shared_task_activity_state")
             ))
             .await
@@ -476,7 +476,7 @@ impl World {
         for r in self
             .db
             .rows(&format!(
-                "SELECT id, task_id, accepted_time, expire_time, completion_time, is_locked FROM {}",
+                "SELECT id, task_id, UNIX_TIMESTAMP(accepted_time), UNIX_TIMESTAMP(expire_time), UNIX_TIMESTAMP(completion_time), is_locked FROM {}",
                 t("shared_tasks")
             ))
             .await
@@ -630,7 +630,7 @@ impl World {
             .iter()
             .map(|a| {
                 format!(
-                    "({}, {}, {}, {}, {})",
+                    "({}, {}, {}, FROM_UNIXTIME(NULLIF({}, 0)), FROM_UNIXTIME(NULLIF({}, 0)))",
                     t.id, a.activity_id, a.done_count, a.updated_time, a.completed_time
                 )
             })
@@ -802,10 +802,10 @@ impl World {
         let rows = self
             .db
             .rows(&format!(
-                "SELECT character_id, timer_type, UNIX_TIMESTAMP(NOW()), expire_time FROM {} WHERE character_id IN ({ids}) \
+                "SELECT character_id, timer_type, UNIX_TIMESTAMP(NOW()), UNIX_TIMESTAMP(expire_time) FROM {} WHERE character_id IN ({ids}) \
                  AND (task_id = {} OR (timer_group > 0 AND timer_type = {TIMER_REPLAY} AND timer_group = {}) \
                  OR (timer_group > 0 AND timer_type = {TIMER_REQUEST} AND timer_group = {})) \
-                 AND expire_time > UNIX_TIMESTAMP(NOW()) ORDER BY timer_type ASC LIMIT 1",
+                 AND expire_time > NOW() ORDER BY timer_type ASC LIMIT 1",
                 self.db.t("character_task_timers"),
                 task.id,
                 task.replay_timer_group,
@@ -845,7 +845,7 @@ impl World {
         let (_, new_id) = self
             .db
             .insert(&format!(
-                "INSERT INTO {} (task_id, accepted_time, expire_time, completion_time, is_locked) VALUES ({task_id}, {now}, {expire}, 0, 0)",
+                "INSERT INTO {} (task_id, accepted_time, expire_time, completion_time, is_locked) VALUES ({task_id}, FROM_UNIXTIME(NULLIF({now}, 0)), FROM_UNIXTIME(NULLIF({expire}, 0)), NULL, 0)",
                 self.db.t("shared_tasks")
             ))
             .await;
@@ -889,7 +889,7 @@ impl World {
             st.add_history(m.character_id);
             if task.request_timer_seconds > 0 {
                 timers.push(format!(
-                    "({}, {task_id}, {TIMER_REQUEST}, {}, {})",
+                    "({}, {task_id}, {TIMER_REQUEST}, {}, FROM_UNIXTIME(NULLIF({}, 0)))",
                     m.character_id,
                     task.request_timer_group,
                     now + i64::from(task.request_timer_seconds)
@@ -974,7 +974,7 @@ impl World {
         let t = &self.shared_tasks.tasks[idx];
         self.db
             .exec(&format!(
-                "UPDATE {} SET completion_time = {now}, is_locked = 1 WHERE id = {}",
+                "UPDATE {} SET completion_time = FROM_UNIXTIME(NULLIF({now}, 0)), is_locked = 1 WHERE id = {}",
                 self.db.t("shared_tasks"),
                 t.id
             ))
@@ -989,7 +989,7 @@ impl World {
         let tb = |n: &str| self.db.t(n);
         self.db
             .exec(&format!(
-                "INSERT INTO {} (id, task_id, accepted_time, expire_time, completion_time, is_locked) VALUES ({}, {}, {}, {}, {}, {})",
+                "INSERT INTO {} (id, task_id, accepted_time, expire_time, completion_time, is_locked) VALUES ({}, {}, FROM_UNIXTIME(NULLIF({}, 0)), FROM_UNIXTIME(NULLIF({}, 0)), FROM_UNIXTIME(NULLIF({}, 0)), {})",
                 tb("completed_shared_tasks"),
                 t.id,
                 t.task_id,
@@ -1019,7 +1019,7 @@ impl World {
                 .iter()
                 .map(|a| {
                     format!(
-                        "({}, {}, {}, {}, {})",
+                        "({}, {}, {}, FROM_UNIXTIME(NULLIF({}, 0)), FROM_UNIXTIME(NULLIF({}, 0)))",
                         t.id, a.activity_id, a.done_count, a.updated_time, a.completed_time
                     )
                 })
@@ -1050,7 +1050,7 @@ impl World {
         let mut rows = vec![];
         for &member in &t.member_history {
             rows.push(format!(
-                "({member}, {}, {TIMER_REPLAY}, {}, {expire})",
+                "({member}, {}, {TIMER_REPLAY}, {}, FROM_UNIXTIME(NULLIF({expire}, 0)))",
                 t.task.id, t.task.replay_timer_group
             ));
             self.st_message(member, YELLOW, &text);
@@ -1434,7 +1434,7 @@ impl World {
             if expire > unix_now() {
                 self.db
                     .exec(&format!(
-                        "INSERT INTO {} (character_id, task_id, timer_type, timer_group, expire_time) VALUES ({character_id}, {task_id}, {TIMER_REQUEST}, {req_group}, {expire})",
+                        "INSERT INTO {} (character_id, task_id, timer_type, timer_group, expire_time) VALUES ({character_id}, {task_id}, {TIMER_REQUEST}, {req_group}, FROM_UNIXTIME(NULLIF({expire}, 0)))",
                         self.db.t("character_task_timers")
                     ))
                     .await;

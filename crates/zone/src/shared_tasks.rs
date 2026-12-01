@@ -135,7 +135,7 @@ impl Server {
         let rows = self
             .db
             .raw(&format!(
-                "SELECT st.id, st.task_id, st.accepted_time FROM {} m JOIN {} st ON st.id = m.shared_task_id \
+                "SELECT st.id, st.task_id, UNIX_TIMESTAMP(st.accepted_time) FROM {} m JOIN {} st ON st.id = m.shared_task_id \
                  WHERE m.character_id = {cid} LIMIT 1",
                 t("shared_task_members"),
                 t("shared_tasks")
@@ -157,11 +157,13 @@ impl Server {
         let acts = self
             .db
             .raw(&format!(
-                "SELECT activity_id, done_count, completed_time FROM {} WHERE shared_task_id = {shared_id}",
+                "SELECT activity_id, done_count, UNIX_TIMESTAMP(completed_time) FROM {} WHERE shared_task_id = {shared_id}",
                 t("shared_task_activity_state")
             ))
             .await;
-        let Some(c) = self.cl(id) else { return };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
         if c.tasks.active_shared_task.task_id != TASKSLOTEMPTY {
             return;
         }
@@ -190,6 +192,8 @@ impl Server {
         }
         let _ = unlock_activities_internal(&task, st);
         c.shared_task_id = shared_id;
+        c.tasks.has_explore_task =
+            crate::task_manager::has_explore_task_check(&c.tasks, &self.tasks);
         let mut p = vec![0u8; 8];
         put(&mut p, 0, cid);
         put(&mut p, 4, task_id);

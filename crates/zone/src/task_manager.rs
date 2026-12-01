@@ -836,6 +836,9 @@ pub fn has_explore_task_check(cts: &ClientTaskState, tm: &TaskManager) -> bool {
     if check_task(&cts.active_task) {
         return true;
     }
+    if check_task(&cts.active_shared_task) {
+        return true;
+    }
     for q in &cts.active_quests {
         if check_task(q) {
             return true;

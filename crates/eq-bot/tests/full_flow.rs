@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use eq_bot::{Bot, CharSpec, Config, Event};
+use eq_rof2::ops;
 use mysql_async::prelude::Queryable;
 use rust_world::config::Config as WorldConfig;
 use rust_world::db::Db as WorldDb;
@@ -73,6 +74,20 @@ const EMPTY: &[&str] = &[
     "account_alt_currency",
     "group_id",
     "group_leaders",
+    "raid_members",
+    "tasks",
+    "task_activities",
+    "character_tasks",
+    "character_activities",
+    "completed_tasks",
+    "character_task_timers",
+    "shared_tasks",
+    "shared_task_members",
+    "shared_task_activity_state",
+    "shared_task_dynamic_zones",
+    "completed_shared_tasks",
+    "completed_shared_task_members",
+    "completed_shared_task_activity_state",
     "instance_list",
     "instance_list_player",
     "loottable",
@@ -213,6 +228,19 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
             .await
             .unwrap();
     }
+    // a shared task for two (one explore activity over the whole zone): the shared task scenario below
+    c.query_drop(format!(
+        "INSERT INTO {prefix}tasks (id, type, duration, duration_code, title, description, reward_text, reward_id_list, cash_reward, exp_reward, reward_method, min_level, max_level, min_players, max_players, repeatable, enabled) \
+         VALUES (9001, 1, 0, 0, 'Shared Wander', 'Walk around together', 'A walk', '', 0, 0, 0, 0, 0, 1, 6, 1, 1)"
+    ))
+    .await
+    .unwrap();
+    c.query_drop(format!(
+        "INSERT INTO {prefix}task_activities (taskid, activityid, req_activity_id, step, activitytype, target_name, goalmethod, goalcount, npc_match_list, item_id_list, optional, min_x, min_y, min_z, max_x, max_y, max_z) \
+         VALUES (9001, 0, -1, 0, 5, 'anywhere', 0, 1, '', '', 0, -50000, -50000, -50000, 50000, 50000, 50000)"
+    ))
+    .await
+    .unwrap();
     // the raid kill below is checked on the upstream raid experience rules (the real server may tune them)
     for (rule, v) in [
         ("Character:FinalRaidExpMultiplier", "1.0"),
@@ -247,6 +275,7 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
     w.zone_rows = w.db.zones().await;
     w.load_char_create().await;
     w.guilds_load().await;
+    w.shared_tasks_load().await;
 
     // a start zone with NPC spawns in the real database
     let mut pick = None;
@@ -414,6 +443,8 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
     if exp then
       exp:AddLockout("Boss", 600)
     end
+  elseif e.message == "sharedtask" then
+    e.self:AssignTask(9001)
   elseif e.message == "enter" then
     e.self:MovePCDynamicZone("{short}")
   elseif e.message == "expire" then
@@ -1208,6 +1239,142 @@ end
             .await
             .unwrap();
         assert_eq!(left, Some(0), "the expedition has no members");
+    }
+
+    // ---- a shared task: the script gives the first bot the task (world creates it), the first invites the
+    // second (world asks, the second accepts), a walk completes the activity for both
+    {
+        let mut cfg = Config::new(world_udp);
+        cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
+        cfg.timeout = Duration::from_secs(20);
+        let names = ["Shrbota", "Shrbotb"];
+        for (i, n) in names.iter().enumerate() {
+            let mut maker = Bot::connect(cfg.clone()).await.expect("connect");
+            maker
+                .login(&format!("shruser{i}"), "shrpass")
+                .await
+                .expect("login");
+            maker
+                .create_character(&CharSpec {
+                    name: (*n).into(),
+                    race: { combo.Race },
+                    class: { combo.Class },
+                    deity: { combo.Deity },
+                    start_zone: zid,
+                    gender: 0,
+                    stats: [b[0], b[1], b[2], b[3], b[4], b[5], b[6]],
+                })
+                .await
+                .expect("create a shared task member");
+            drop(maker);
+        }
+        let mut bots = vec![];
+        for (i, n) in names.iter().enumerate() {
+            let mut bot = Bot::connect(cfg.clone()).await.expect("connect");
+            bot.login(&format!("shruser{i}"), "shrpass")
+                .await
+                .expect("login");
+            bot.enter_world(n).await.expect("enter world");
+            bots.push(bot);
+        }
+        // zoned in for good (the zone drops chat sent while the client is still connecting)
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let count = |sql: String| {
+            let pool = pool.clone();
+            async move {
+                let mut c = pool.get_conn().await.unwrap();
+                c.query_first::<u32, _>(sql).await.unwrap().unwrap_or(0)
+            }
+        };
+        let members = format!("SELECT COUNT(*) FROM {prefix}shared_task_members");
+
+        // the script assigns the task to the first bot: world creates it with that one member
+        let since = bots[0].op_count(ops::OP_SharedTaskMemberList);
+        bots[0].say("sharedtask");
+        assert!(
+            bots[0]
+                .wait_op(ops::OP_SharedTaskMemberList, since, Duration::from_secs(10))
+                .await,
+            "the first bot gets the member list of its new shared task"
+        );
+        assert_eq!(count(members.clone()).await, 1, "one member");
+        let shared_id: u32 = count(format!("SELECT id FROM {prefix}shared_tasks")).await;
+        assert_ne!(shared_id, 0, "a shared task row");
+
+        // the first bot asks for the second (field1, field2, player_name[64])
+        let invited = bots[1].op_count(ops::OP_SharedTaskInvite);
+        let mut add = vec![0u8; 72];
+        add[8..8 + names[1].len()].copy_from_slice(names[1].as_bytes());
+        bots[0].send_raw(ops::OP_SharedTaskAddPlayer, add);
+        assert!(
+            bots[1]
+                .wait_op(ops::OP_SharedTaskInvite, invited, Duration::from_secs(10))
+                .await,
+            "the second bot is invited"
+        );
+        // it accepts (unknown00, invite_id, accepted + 3 bytes padding)
+        let joined = bots[1].op_count(ops::OP_SharedTaskMemberList);
+        let mut resp = vec![0u8; 12];
+        resp[4..8].copy_from_slice(&shared_id.to_le_bytes());
+        resp[8] = 1;
+        bots[1].send_raw(ops::OP_SharedTaskInviteResponse, resp);
+        assert!(
+            bots[1]
+                .wait_op(
+                    ops::OP_SharedTaskMemberList,
+                    joined,
+                    Duration::from_secs(10)
+                )
+                .await,
+            "the second bot gets the member list"
+        );
+        assert_eq!(count(members.clone()).await, 2, "two members");
+
+        // a walk completes the explore activity: both are told, world records the completion
+        let done_a = bots[0].op_count(ops::OP_TaskActivityComplete);
+        let done_b = bots[1].op_count(ops::OP_TaskActivityComplete);
+        let (x, y, z) = bots[0].with_model(|m| (m.me.x, m.me.y, m.me.z));
+        bots[0].move_to(x + 15.0, y + 15.0, z);
+        assert!(
+            bots[0]
+                .wait_op(
+                    ops::OP_TaskActivityComplete,
+                    done_a,
+                    Duration::from_secs(15)
+                )
+                .await,
+            "the walker is told the activity is complete"
+        );
+        assert!(
+            bots[1]
+                .wait_op(
+                    ops::OP_TaskActivityComplete,
+                    done_b,
+                    Duration::from_secs(15)
+                )
+                .await,
+            "the other member is told too (world sends the update to every member)"
+        );
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(
+            count(format!(
+                "SELECT COUNT(*) FROM {prefix}completed_shared_task_members WHERE shared_task_id = {shared_id}"
+            ))
+            .await,
+            2,
+            "world recorded the completion with both members"
+        );
+        // leaving: the second bot quits, only the first is left
+        let quit = bots[1].op_count(ops::OP_CancelTask);
+        bots[1].send_raw(ops::OP_SharedTaskQuit, vec![0u8; 12]);
+        assert!(
+            bots[1]
+                .wait_op(ops::OP_CancelTask, quit, Duration::from_secs(10))
+                .await,
+            "the quitter task window is cleared"
+        );
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(count(members).await, 1, "one member is left");
     }
 
     let _ = std::fs::remove_dir_all(&qdir);

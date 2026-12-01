@@ -720,6 +720,7 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
     w.zone_rows = w.db.zones().await;
     w.load_char_create().await;
     w.guilds_load().await;
+    w.shared_tasks_load().await;
 
     let combo = w
         .char_create

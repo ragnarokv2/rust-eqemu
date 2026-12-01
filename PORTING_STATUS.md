@@ -341,7 +341,7 @@ upstream `ruletypes.h` (`tools/gen_rules.py`).
   `Client::send_char_info(id)` takes no set: a fork keeps its own per-client state in the hook.
 - Not ported: telnet console (world.cpp `console`, so tells to `*name` and console chat echo go
   nowhere), EQW/web interface and the HTTP API, AdventureManager (LDoN; adventure opcodes are
-  dropped), SharedTaskManager (shared task opcodes dropped), world's DynamicZone cache (dz messages
+  dropped), SharedTaskManager (ported: see "Zone and world shared tasks"), world's DynamicZone cache (dz messages
   that only route to a character are handled, cache updates are broadcast unchanged, DzCreated /
   member status / bulk status / seconds-remaining are dropped, no expiry), world-side PlayerEventLogs
   (events are dropped unless `Logging:PlayerEventsQSProcess` sends them to queryserv), the world event
@@ -1103,7 +1103,7 @@ Ported from upstream EQEmu 1d9cb5c (`zone/task_manager.cpp`, `task_client_state.
 | Lua bindings (`crates/eq-quest-lua`) — `eq.task_selector`, `eq.assign_task`, `Client:AssignTask`, and task events | Task quest events (`TaskAccepted`, `TaskStageComplete`, `TaskUpdate`, `TaskComplete`, `TaskFail`, `TaskBeforeUpdate`). Player/client methods for task selection window and direct task assignment. |
 | Activity updates & completion rewards | Activity updates hooked in zone systems: `Kill` (`death.rs`), `Loot` (`corpse.rs`), `SpeakWith` (`quest.rs`), `Deliver` (quest hand-ins), `Explore` (periodic movement check). Completion rewards: Experience via `client_add_exp`, cash/coin breakdown into client currency, item rewards via `summon_item`. Task failure and expiration handled via periodic task timer. |
 
-Not ported: Shared tasks and Dynamic Zones (DZ) integration, DZ task switches, client task leaderboard / active task group sync packets.
+Shared tasks are in "Zone and world shared tasks". Not ported: the dynamic zone integration (DZ), DZ task switches, client task leaderboard / active task group sync packets.
 
 Tests:
 - Unit tests (`tasks.rs`): match list parsing, client task state slot assignment, step-based active element progression, task buffer binary serialization.
@@ -1328,7 +1328,7 @@ scaling, augments, the `Character:Item*Cap` rules; worn and focus spell effects 
 `DoHPRegen/DoManaRegen/DoEnduranceRegen` on the 6 s tic, `CalcRestState`, `Increment/DecrementAggroCount` (computed from the NPC hate lists
 once per NPC cycle), `SetHP/SetMana/SetEndurance`, `Mob::SendHPUpdate`, `CheckManaEndUpdate`, the logged-off replenishment and the saved
 HP/mana/endurance/RestTimer, and `Client::SetLevel` (level update packet, points, CalcBonuses, HP/mana, who level) with the level-up check of
-`SetEXP` used by the kill experience. Not ported: AA and tribute bonuses, spell bonuses other than what the buffs already provide, hunger
+`SetEXP` used by the kill experience. Not ported: AA bonuses (tribute: see "Zone tribute and guild tribute"), spell bonuses other than what the buffs already provide, hunger
 and thirst (never starved), group leadership, the `OP_HPUpdate` copies for groups, raids and XTargets, quest and guild events of SetLevel.
 Kept C++ behaviour: the zone-in profile keeps the saved `cur_hp` (only the mob's HP is clamped).
 Pinned in `vitals_tests.rs` (numbers from the C++ source) and by the eq-bot diff harness against the vanilla C++ zone.
@@ -1349,7 +1349,7 @@ Guilds ported from upstream `common/guild_base.cpp`, `zone/guild.cpp`, `zone/gui
 - Management & permissions: GM `#guild` command (`create`, `delete`, `info`, `list`, `set`, `setrank`, `setleader`, `help`) and client packet equivalents (`OP_GuildCreate`, `OP_GuildDelete`, `OP_GuildInvite`, `OP_GuildInviteAccept`, `OP_GuildPromote`, `OP_GuildDemote`, `OP_GuildRemove`, `OP_SetGuildMOTD`, `OP_GuildUpdate`). Upstream rank permission evaluation based on bitmask flags (`GUILD_ACTION_*`).
 - Live test 3 fixes: `GuildPromoteStruct` had `target`/`name` and `rank`/`myrank` swapped against upstream (target at 0, name at 64, rank 128, myrank 132), so the client's promote asked for rank 0 and was refused as "no permission" even for the leader; `#guild create` sends `OP_GuildsList` to the new leader before the guild id appearance ("You have joined Unknown Guild"); a zone-in for a guild this zone has not cached reads it from the database before the MOTD (an unknown guild still says `ERROR GETTING MOTD!` as upstream). GM `#instance` (create/destroy/add/remove/list) and `#dz` (cache reload/destroy/list/listdb/lockouts remove/makeleader/unlock) are ported (saylinks are plain text; `#dz makeleader` acts on this zone and the database, no world request). An expiring expedition instance sends its members to the dynamic zone's safe return, else to the bind point, exactly as upstream: the safe return is only what a script set with `SetSafeReturn`.
 - Cross-zone servertalk: Guild chat (`/gu`, `CHAN_GUILD`) relayed through world servertalk to members across zones; world member presence updates (`OP_GUILD_MEMBER_UPDATE`, `OP_REQUEST_ONLINE_GUILD_MEMBERS`, `OP_ONLINE_GUILD_MEMBERS_RESPONSE`); rank updates, member add/remove, motd refresh, and guild delete synchronization across zone servers.
-- Not ported: Guild bank, guild halls, guild tributes (all explicitly out of scope).
+- Not ported: Guild bank, guild halls (explicitly out of scope). Guild tributes: see "Zone tribute and guild tribute".
 - Tests: Unit tests for rank permission bit calculations and cereal wire serialization in `guilds.rs`. Integration test `itest_guilds.rs` with fake world and two fake RoF2 clients verifying GM guild creation, invite/accept handshake, `/gu` cross-zone chat heard by both, rank promotion, and member removal with database verification against scratch tables (`zz_*`).
 
 ### Player death, corpses, consent, drag, resurrection (`crates/zone`: `player_corpse.rs`, `respawn.rs`, `death.rs`, `corpse.rs`) - upstream 1d9cb5c, fake-client and unit tested, not live-tested
@@ -1620,6 +1620,26 @@ twinproc, skill damage amounts (`Spells:AllowExtraDmgSkill`), vulnerability, Fre
 crit message filters, item worn spell effects (`itembonuses.SpellDamageShield`, `CriticalSpellChance` from items). NegateAttacks counts its hits on the
 buff row (`numhits`), other numhits buffs are not counted. Entity ids: none of this holds an entity id (procs are read from buffs when tried), so
 nothing is added to the removal scrub / `assert_scrubbed`.
+
+### Zone tribute and guild tribute (`crates/zone`: tribute.rs, guild_tribute.rs; world side in `crates/world/src/guilds.rs`) - upstream 1d9cb5c, unit-tested
+
+| Upstream | Port |
+|---|---|
+| `tribute.cpp` - `ToggleTribute`, `DoTributeUpdate`, `SendTributeTimer`, `ChangeTributeSettings`, `SendTributeDetails`, `TributeItem`, `TributeMoney`, `AddTributePoints`; `client_packet.cpp` - `Handle_OP_OpenTributeMaster`, `OP_TributeItem`, `OP_TributeMoney`, `OP_SelectTribute`, `OP_TributeToggle`, `OP_TributeUpdate`, `OP_TributeNPC`; `client_process.cpp` tribute timer; `bonuses.cpp` tribute items | The tribute master window (a `Class::TributeMaster` NPC within `USE_NPC_RANGE2`), donations (an item's `Favor` per piece, platinum one point each), the choice of up to five tributes with their tiers (`OP_TributeUpdate`, validated against the tables), activation (level check, the cost in points, a full ten minute timer, the items summoned into the tribute slots 400-404 with `ItemPacketTributeItem`), the timer paying again when it runs out, the saved timer rest (`0xFFFFFFFF` when off), `character_tribute` saved with the character, and the tribute items counted by `ItemBonuses::calc` without the equip check. Kept: the level check switches the tribute off and the activation goes on without charging that tier. |
+| `tribute.cpp` - `SendGuildTributeDetails`, `DoGuildTributeUpdate`, `SendGuildActiveTributes`, `SendGuildFavorAndTimer`, the opt in and donation replies; `client_packet.cpp` - `Handle_OP_OpenGuildTributeMaster`, `OP_GuildTributeSelect`, `ModifyBenefits`, `OptInOut`, `SaveActiveTributes`, `Toggle`, `DonateItem`, `DonatePlat`; `worldserver.cpp` - the `ServerOP_GuildTribute*` cases; `guild_base.cpp` favor and tribute rows | The guild's tribute settings (`Guild::tribute`, with `guilds.favor` and `guild_tributes` loaded at boot and on refresh), the seven client packets, the donations (guild favor by item or by platinum at `Guild:TributePlatConversionRate`, the member's total and last donation time), every world message (update, activate, opt in toggle, favor and timer, active tributes, donations) answered to the guild's clients, the two guild tribute items in the slots 450 and 451 for opted in members (level rule `Guild:UseCharacterMaxLevelForGuildTributes`), counted by the bonus path. World keeps the timers and the favor payments (already ported). |
+
+Not ported: the player event log lines of the donations.
+
+### Zone and world shared tasks (`crates/world`: shared_tasks.rs; `crates/zone`: shared_tasks.rs, tasks.rs, task_manager.rs) - upstream 1d9cb5c, unit-tested and tested with two bots through the whole stack
+
+| Upstream | Port |
+|---|---|
+| `shared_task_manager.cpp`, `shared_tasks.cpp` (world) | `SharedTaskManager`: the state restored from `shared_tasks`, `shared_task_members`, `shared_task_activity_state` and `shared_task_dynamic_zones` at boot, the request (group, raid or solo members; level, level spread, player count, GM bypass, replay and request timers), creation with its rows, the accept to every member (only the requester gets the NPC), the member list to everybody, absolute activity updates (clamped, saved, sent to every member), `HandleCompletedActivities` (lock at the lock activity) and `HandleCompletedTask` (completion row and replay timers for every past member), invites (`CanAddPlayer` with its messages), adding, removing, leader changes and the new leader after a leader leaves, the two minute terminate timer under the minimum, `Terminate`, `RemoveEveryoneFromSharedTask`, expiry, purge, lock, end by task and by dynamic zone. The messages to the players go through the cross zone messages (`CZMessage`, `CZClientMessageString`), which the zone did not handle before. |
+| `shared_task_world_messaging.cpp`, `shared_task_zone_messaging.cpp`, `task_client_state.cpp`, `task_manager.cpp`, `client_packet.cpp` (zone) | The shared task slot of `ClientTaskState`, `AcceptNewTask` asking world and taking the task when world answers (with world's accept time), `IncrementDoneCount` sending the new count to world first and applying world's absolute count, completion lingering in the task window, `CancelTask` and `/taskquit` through world, the member list, member change and invite packets, `OP_SharedTaskAddPlayer`, `RemovePlayer`, `MakeLeader`, `InviteResponse`, `AcceptNew`, `Quit`, `PlayerList`, the shared task selector (`OP_SharedTaskSelectWindow`), the failure banner, the purge, and the state rebuilt from world's rows at zone-in. |
+
+Not ported: the dynamic zone of a shared task (world's `DynamicZoneManager` cache is not ported: `ServerOP_SharedTaskCreateDynamicZone` is logged and dropped, a task with a `dz_template_id` is created without one, the dynamic zone members are not kept in step with the task members); the shared task is not written to `character_tasks` (the zone rebuilds it from world's rows at every zone-in, which is what upstream's sync does); the selector checks the requester's own level (world checks the whole group or raid at the request); `/kickplayers task` has no command wired (`kick_players_shared_task` is there); the task timers list (`OP_TaskTimers`) and the completed shared task history (`LoadClientSharedCompletedTasks`).
+
+Tests: unit tests in tribute.rs, guild_tribute.rs and the zone and world shared_tasks.rs; the eq-bot full flow runs a shared task with two bots (the script assigns it to the first, the first invites the second, the second accepts, a walk completes the explore activity for both, world records the completion, the second quits).
 
 ### Zone NPC AI, slice 2 (`crates/zone`: ai.rs, aggro.rs, faction.rs; tests in those files and itest_npc_ai.rs) - upstream 1d9cb5c, unit- and fake-client tested, not live-tested
 

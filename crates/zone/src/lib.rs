@@ -406,9 +406,12 @@ impl Server {
             }
             "logout" => {
                 if let LinkEvent::Message(_, d) = e
-                    && let Ok(b) = <[u8; 2]>::try_from(d.as_slice())
+                    && let Ok(b) = <[u8; 6]>::try_from(d.as_slice())
                 {
-                    self.logout_reply(u16::from_le_bytes(b));
+                    self.logout_reply(
+                        u16::from_le_bytes([b[0], b[1]]),
+                        u32::from_le_bytes([b[2], b[3], b[4], b[5]]),
+                    );
                 }
             }
             _ => {

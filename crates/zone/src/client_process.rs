@@ -787,6 +787,33 @@ mod future_sizes {
 }
 
 #[cfg(test)]
+mod logout_reuse_tests {
+    use crate::itest::{dead_db, server};
+    use eq_rof2::ops::OP_LogoutReply;
+
+    /// The logout reply that waited for the saves names the character: when the entity id has
+    /// been reused by another character meanwhile, nothing happens to the new client.
+    #[tokio::test(flavor = "current_thread")]
+    async fn logout_reply_ignores_a_reused_entity_id() {
+        let (mut s, _rx) = server(0, dead_db(), vec![]);
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        s.cl(id).unwrap().character_id = 9; // the new owner of the id
+        s.logout_reply(id, 5); // the reply of the character that left
+        let c = s.cl(id).unwrap();
+        assert!(!c.outbox.iter().any(|(op, _)| *op == OP_LogoutReply));
+        assert!(c.connected() || !c.is_ld());
+        s.logout_reply(id, 9);
+        assert!(
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == OP_LogoutReply)
+        );
+    }
+}
+
+#[cfg(test)]
 mod stack_tests {
     /// The windows main thread has 1 MB (the binary runs the loop on a 32 MB thread). The
     /// fake-client flows must not overflow a small stack in a debug build.

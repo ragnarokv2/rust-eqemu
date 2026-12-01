@@ -41,9 +41,11 @@ impl Server {
         }
     }
 
-    /// OP_Logout, once the character's saves are written: the reply and the disconnect.
-    pub(crate) fn logout_reply(&mut self, id: u16) {
-        if let Some(c) = self.cl(id) {
+    /// OP_Logout, once the character's saves are written: the reply and the disconnect. The
+    /// entity id may have been reused while the saves were written: only the same character
+    /// is logged out.
+    pub(crate) fn logout_reply(&mut self, id: u16, cid: u32) {
+        if let Some(c) = self.cl(id).filter(|c| c.character_id == cid) {
             c.send_logout_packets();
             c.queue(OP_LogoutReply, vec![]);
             c.disconnect();
@@ -247,14 +249,18 @@ impl Server {
                         .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
                         .await;
                     if self.writer.is_sync() {
-                        self.logout_reply(id);
+                        self.logout_reply(id, cid);
                     } else {
                         let (w, ev) = (self.writer.clone(), self.events.clone());
                         tokio::spawn(async move {
                             w.flush_at(cid, "logout (background)").await;
                             let _ = ev.send((
                                 "logout",
-                                crate::servertalk::LinkEvent::Message(0, id.to_le_bytes().to_vec()),
+                                crate::servertalk::LinkEvent::Message(
+                                    0,
+                                    [id.to_le_bytes().as_slice(), cid.to_le_bytes().as_slice()]
+                                        .concat(),
+                                ),
                             ));
                         });
                     }

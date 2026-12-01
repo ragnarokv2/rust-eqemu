@@ -141,6 +141,7 @@ pub mod items_small;
 pub mod mend;
 pub mod parcels;
 pub mod pets;
+pub mod ops_items;
 pub mod ops_skills;
 pub mod player_skills;
 pub mod pod;
@@ -283,6 +284,8 @@ pub struct Server {
     pub ooc_muted: bool,
     /// `Zone::AlternateCurrencies` (id, item id), read on first use (alt_currency.rs)
     pub(crate) alt_currency_list: Option<Vec<(u32, u32)>>,
+    /// `Zone::VeteranRewards`, read on first use (ops_items.rs)
+    pub(crate) vet_rewards: Option<Vec<ops_items::VetReward>>,
     /// the GM command list (gmcmd.rs)
     pub gm_commands: gmcmd::Commands,
     pub udp_tx: Sender<(std::net::SocketAddr, Vec<u8>)>,
@@ -372,6 +375,7 @@ impl Server {
             spells: Spells::default(),
             ooc_muted: false,
             alt_currency_list: None,
+            vet_rewards: None,
             gm_commands: Default::default(),
             udp_tx,
             udp_rx: Some(udp_rx),

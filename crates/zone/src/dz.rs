@@ -993,6 +993,20 @@ impl Server {
         }
     }
 
+    /// `DynamicZone::DzKickPlayers` (/kickplayers expedition): the leader removes everyone.
+    pub(crate) async fn dz_kick_players(&mut self, id: u16) {
+        let Some(dz) = self.dz_of_client(id) else {
+            return;
+        };
+        if !self.dz_leader_check(id, &dz) {
+            return;
+        }
+        self.dz_remove_all_members(dz.id).await;
+        if let Some(c) = self.cl(id) {
+            text(c, RED, str_id::DZ_REMOVED, &["Everyone", &dz.name]);
+        }
+    }
+
     pub async fn handle_dz_quit(&mut self, id: u16) {
         let Some(dz) = self.dz_of_client(id) else {
             return;

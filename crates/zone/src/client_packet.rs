@@ -239,6 +239,9 @@ impl Server {
                 // the C++ has saved by then (synchronously), so the reply waits for the queued
                 // saves, without holding the loop (the writer reports back through an event)
                 self.client_save(id, 0).await;
+                if let Some(c) = self.cl(id) {
+                    c.logout_saved = true;
+                }
                 if let Some(cid) = self.cl(id).map(|c| c.character_id) {
                     self.writer
                         .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })

@@ -113,6 +113,7 @@ pub struct Client {
     pub zoning: bool,
     pub lock_save_position: bool,
     pub instalog: bool,
+    pub logout_saved: bool,
     pub client_data_loaded: bool,
     /// which saved tables loaded at zone-in: Save never writes one whose load failed (data loss)
     pub data_loaded: bool,
@@ -269,6 +270,7 @@ impl Client {
             zoning: false,
             lock_save_position: false,
             instalog: false,
+            logout_saved: false,
             client_data_loaded: false,
             data_loaded: false,
             currency_loaded: false,

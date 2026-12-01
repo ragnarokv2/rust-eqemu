@@ -896,7 +896,7 @@ impl Server {
     pub async fn client_connect_group(&mut self, id: u16) {
         let Some(c) = self.cl(id) else { return };
         let name = String::from_utf8_lossy(&c.name).to_string();
-        self.writer.flush(GROUP_KEY).await;
+        // no flush of the group queue: a group changed within the last few ms is a race the C++ has too
         let gid = db_get_client_group_id(&self.db, &name).await;
         if gid == 0 {
             return;

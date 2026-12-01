@@ -554,7 +554,10 @@ impl Server {
             );
         }
         self.client_update_who(id, 2);
-        self.client_save(id, 2).await;
+        // a logout already saved (and waited for the writer): saving again only queues work
+        if !self.cl(id).is_some_and(|c| c.logout_saved) {
+            self.client_save(id, 2).await;
+        }
         self.pet_owner_left(id).await;
         // Mob::~Mob: CreateDespawnPacket(Decay = !IsCorpse()) to everyone else, scrubbed once
         let Some(c) = self.remove_entity(id, Some(1)).client else {

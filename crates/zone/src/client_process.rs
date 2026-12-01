@@ -515,16 +515,23 @@ impl Server {
             let p = self.net.as_mut().and_then(|n| n.pop(&addr));
             let Some((op, d, _wire)) = p else { break };
             let t = self.timed().then(std::time::Instant::now);
+            let cpu0 = self
+                .loop_stats
+                .is_some()
+                .then(crate::loop_stats::thread_cpu);
             let ok = self.handle_packet(id, op, &d).await;
             if let Some(t) = t {
                 let us = t.elapsed().as_micros() as u32;
                 if let Some(st) = &self.loop_stats {
-                    st.lock()
-                        .unwrap()
-                        .handlers
-                        .entry(op.0)
-                        .or_default()
-                        .push(us);
+                    let mut st = st.lock().unwrap();
+                    st.handlers.entry(op.0).or_default().push(us);
+                    if let Some(cpu0) = cpu0 {
+                        st.handlers_cpu.entry(op.0).or_default().push(
+                            crate::loop_stats::thread_cpu()
+                                .saturating_sub(cpu0)
+                                .as_micros() as u32,
+                        );
+                    }
                 }
                 if let Some(m) = &self.metrics {
                     m.opcode_in(op.name(), us as u64);

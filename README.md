@@ -125,6 +125,49 @@ Stop the C++ program first: the Rust one binds the same ports. Run from the serv
 
 The binaries are in `target/release/`. Each crate's README has the details.
 
+## Metrics
+
+Not in the C++: a Prometheus page for the running servers, and `#perf` in game for a GM. It is **off by
+default**: with no port configured nothing listens, nothing is timed and nothing extra is sent. It is set in
+the server config file, not as a rule (the rule table mirrors upstream's):
+
+```json
+{ "server": { "metrics": { "port": 9100 } } }
+```
+
+| Program | Page |
+|---|---|
+| `rust-world` | `http://127.0.0.1:9100/metrics` (the port itself) |
+| `rust-zone` | `http://127.0.0.1:<port + 1 + (the zone's UDP port - server.zones.ports.low)>/metrics`, so the first zone world boots is on 9101, the next on 9102 |
+
+Pages are bound to 127.0.0.1 only and have no authentication; put a reverse proxy in front if they must
+leave the machine. A port that cannot be bound is logged as a warning and the server runs on without metrics.
+
+Series (histograms use buckets of 100 us, 500 us, 1 ms, 5 ms, 10 ms, 32 ms, 100 ms and 1 s):
+
+- zone tick: `zone_tick_seconds{kind="wall"|"cpu"}`, `zone_tick_lag_seconds`, `zone_phase_seconds{phase}`
+- zone state: `zone_clients`, `zone_npcs`, `zone_corpses`, `zone_entity_ids_used`, `zone_groups`, `zone_raids`,
+  `zone_world_link_up`, `zone_queryserv_link_up`, `zone_db_queue`, `zone_db_write_seconds`
+- packets: `zone_opcodes_in_total{op}`, `zone_opcodes_out_total{op}`, `zone_opcodes_unhandled_total{op}`,
+  `zone_opcode_seconds{op}` (handler time)
+- Lua: `zone_lua_script_seconds{script}`, `zone_lua_event_seconds{event}`, `zone_lua_errors_total{script}`
+- world: `world_players_online`, `world_zones_up`, `world_zones_booting`, `world_login_link_up`,
+  `world_character_logins_total` (use `rate(...[1m])` for logins per minute)
+
+`#perf` (status 100, only with metrics on; it is not in `command_settings` otherwise) prints the last
+minute of tick times (p50, p95, max), clients, NPCs, the database queue and the five slowest opcodes and Lua
+scripts since boot. A sample scrape config:
+
+```yaml
+scrape_configs:
+  - job_name: rust-eqemu
+    static_configs:
+      - targets: ['127.0.0.1:9100', '127.0.0.1:9101', '127.0.0.1:9102']
+```
+
+The code is `crates/eq-metrics` (atomics and fixed buckets; the page uses axum, already a dependency of the
+loginserver). `SOAK_METRICS=1` runs the eq-bot soak with the zones' metrics on.
+
 ## Extension model for forks
 
 The public crates are vanilla upstream EQEmu 1d9cb5c and contain no fork behaviour. A fork keeps its own

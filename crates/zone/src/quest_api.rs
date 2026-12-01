@@ -103,9 +103,8 @@ impl Server {
                 for (slot, inst) in c.items.inv.top_items() {
                     v.push((slot, inst.id(), inst.augment_ids()));
                     for (idx, sub) in &inst.contents {
-                        let s = crate::inventory_profile::InventoryProfile::calc_slot_id2(
-                            slot, *idx as u8,
-                        );
+                        let s =
+                            crate::inventory_profile::InventoryProfile::calc_slot_id2(slot, *idx);
                         if s >= 0 {
                             v.push((s, sub.id(), sub.augment_ids()));
                         }

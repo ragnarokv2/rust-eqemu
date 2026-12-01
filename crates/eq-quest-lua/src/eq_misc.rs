@@ -6,35 +6,110 @@ use crate::host::{DataCall, EntKind, HostAction};
 use mlua::{Lua, Value};
 use std::rc::Weak;
 
-/// Expansion::ExpansionNumber in order (Classic = 0): the Lua name stem and its number
-const EXPANSIONS: &[&str] = &[
-    "classic",
-    "the_ruins_of_kunark",
-    "the_scars_of_velious",
-    "the_shadows_of_luclin",
-    "the_planes_of_power",
-    "the_legacy_of_ykesha",
-    "lost_dungeons_of_norrath",
-    "gates_of_discord",
-    "omens_of_war",
-    "dragons_of_norrath",
-    "depths_of_darkhollow",
-    "prophecy_of_ro",
-    "the_serpents_spine",
-    "the_buried_sea",
-    "secrets_of_faydwer",
-    "seeds_of_destruction",
-    "underfoot",
-    "house_of_thule",
-    "veil_of_alaris",
-    "rain_of_fear",
-    "call_of_the_forsaken",
-    "the_darkened_sea",
-    "the_broken_mirror",
-    "empires_of_kunark",
-    "ring_of_scale",
-    "the_burning_lands",
-    "torment_of_velious",
+/// Expansion::ExpansionNumber in order (Classic = 0): the two Lua function names of each
+const EXPANSIONS: &[(&str, &str)] = &[
+    ("is_classic_enabled", "is_current_expansion_classic"),
+    (
+        "is_the_ruins_of_kunark_enabled",
+        "is_current_expansion_the_ruins_of_kunark",
+    ),
+    (
+        "is_the_scars_of_velious_enabled",
+        "is_current_expansion_the_scars_of_velious",
+    ),
+    (
+        "is_the_shadows_of_luclin_enabled",
+        "is_current_expansion_the_shadows_of_luclin",
+    ),
+    (
+        "is_the_planes_of_power_enabled",
+        "is_current_expansion_the_planes_of_power",
+    ),
+    (
+        "is_the_legacy_of_ykesha_enabled",
+        "is_current_expansion_the_legacy_of_ykesha",
+    ),
+    (
+        "is_lost_dungeons_of_norrath_enabled",
+        "is_current_expansion_lost_dungeons_of_norrath",
+    ),
+    (
+        "is_gates_of_discord_enabled",
+        "is_current_expansion_gates_of_discord",
+    ),
+    (
+        "is_omens_of_war_enabled",
+        "is_current_expansion_omens_of_war",
+    ),
+    (
+        "is_dragons_of_norrath_enabled",
+        "is_current_expansion_dragons_of_norrath",
+    ),
+    (
+        "is_depths_of_darkhollow_enabled",
+        "is_current_expansion_depths_of_darkhollow",
+    ),
+    (
+        "is_prophecy_of_ro_enabled",
+        "is_current_expansion_prophecy_of_ro",
+    ),
+    (
+        "is_the_serpents_spine_enabled",
+        "is_current_expansion_the_serpents_spine",
+    ),
+    (
+        "is_the_buried_sea_enabled",
+        "is_current_expansion_the_buried_sea",
+    ),
+    (
+        "is_secrets_of_faydwer_enabled",
+        "is_current_expansion_secrets_of_faydwer",
+    ),
+    (
+        "is_seeds_of_destruction_enabled",
+        "is_current_expansion_seeds_of_destruction",
+    ),
+    ("is_underfoot_enabled", "is_current_expansion_underfoot"),
+    (
+        "is_house_of_thule_enabled",
+        "is_current_expansion_house_of_thule",
+    ),
+    (
+        "is_veil_of_alaris_enabled",
+        "is_current_expansion_veil_of_alaris",
+    ),
+    (
+        "is_rain_of_fear_enabled",
+        "is_current_expansion_rain_of_fear",
+    ),
+    (
+        "is_call_of_the_forsaken_enabled",
+        "is_current_expansion_call_of_the_forsaken",
+    ),
+    (
+        "is_the_darkened_sea_enabled",
+        "is_current_expansion_the_darkened_sea",
+    ),
+    (
+        "is_the_broken_mirror_enabled",
+        "is_current_expansion_the_broken_mirror",
+    ),
+    (
+        "is_empires_of_kunark_enabled",
+        "is_current_expansion_empires_of_kunark",
+    ),
+    (
+        "is_ring_of_scale_enabled",
+        "is_current_expansion_ring_of_scale",
+    ),
+    (
+        "is_the_burning_lands_enabled",
+        "is_current_expansion_the_burning_lands",
+    ),
+    (
+        "is_torment_of_velious_enabled",
+        "is_current_expansion_torment_of_velious",
+    ),
 ];
 
 /// Expansion::EXPANSION_ALL
@@ -47,11 +122,11 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
             .and_then(|v| v.trim().parse().ok())
             .unwrap_or(EXPANSION_ALL)
     };
-    for (n, stem) in EXPANSIONS.iter().enumerate() {
+    for (n, (enabled, current_is)) in EXPANSIONS.iter().enumerate() {
         let n = n as i32;
         let m = me.clone();
         eq.set(
-            format!("is_{stem}_enabled"),
+            *enabled,
             lua.create_function(move |_, ()| {
                 let c = current(&m);
                 Ok(c >= n || c == EXPANSION_ALL)
@@ -59,7 +134,7 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
         )?;
         let m = me.clone();
         eq.set(
-            format!("is_current_expansion_{stem}"),
+            *current_is,
             lua.create_function(move |_, ()| Ok(current(&m) == n))?,
         )?;
     }

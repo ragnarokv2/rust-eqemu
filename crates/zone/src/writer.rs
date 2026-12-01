@@ -112,6 +112,11 @@ impl DbWriter {
 
     /// Wait until every job submitted so far for `character_id` has finished.
     pub async fn flush(&self, character_id: u32) {
+        self.flush_at(character_id, "other").await;
+    }
+
+    /// `flush`, with the place named in the slow-wait log.
+    pub async fn flush_at(&self, character_id: u32, site: &'static str) {
         // wait for the jobs submitted so far; later ones do not count (so a busy queue cannot
         // keep a flush waiting)
         let target = self
@@ -121,7 +126,7 @@ impl DbWriter {
             .unwrap_or_else(|e| e.into_inner())
             .get(&character_id)
             .map(|c| (character_id, c.0));
-        self.wait_for(target.into_iter().collect()).await;
+        self.wait_for(target.into_iter().collect(), site).await;
     }
 
     /// Wait for everything submitted so far (shutdown, reads of other characters' rows).
@@ -134,17 +139,17 @@ impl DbWriter {
             .iter()
             .map(|(k, c)| (*k, c.0))
             .collect();
-        self.wait_for(targets).await;
+        self.wait_for(targets, "flush_all").await;
     }
 
-    async fn wait_for(&self, targets: Vec<(u32, u64)>) {
+    async fn wait_for(&self, targets: Vec<(u32, u64)>, site: &'static str) {
         let t0 = std::time::Instant::now();
         self.wait_for_inner(&targets).await;
         let ms = t0.elapsed().as_millis();
         if ms >= 100 {
             crate::log!(
                 Warning,
-                "write queue flush waited {ms} ms for {} character(s), {} job(s) queued",
+                "write queue flush [{site}] waited {ms} ms for {} character(s), {} job(s) queued",
                 targets.len(),
                 self.queued()
             );

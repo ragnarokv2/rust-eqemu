@@ -251,7 +251,7 @@ impl Server {
                     } else {
                         let (w, ev) = (self.writer.clone(), self.events.clone());
                         tokio::spawn(async move {
-                            w.flush(cid).await;
+                            w.flush_at(cid, "logout (background)").await;
                             let _ = ev.send((
                                 "logout",
                                 crate::servertalk::LinkEvent::Message(0, id.to_le_bytes().to_vec()),
@@ -403,7 +403,7 @@ impl Server {
         }
         let db = self.db.clone();
         // the saves of this character's last session must be in the tables before they are read
-        self.writer.flush(cid).await;
+        self.writer.flush_at(cid, "zone_entry").await;
         // database.RemoveTempFactions / LoadCharacterFactionValues: factions are not ported
         // independent reads run together: one wait instead of a chain
         let (a, entry_rows) = tokio::join!(db.load_account(auth.accid), db.zone_entry_row(cid));

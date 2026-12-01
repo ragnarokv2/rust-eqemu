@@ -329,7 +329,7 @@ impl Server {
             );
         }
         // the logout reply sends the client to character select, where world reads the rows
-        self.writer.flush(cid).await;
+        self.writer.flush_at(cid, "on_disconnect").await;
         if let Some(c) = self.cl(id) {
             c.queue(OP_LogoutReply, vec![]);
         }

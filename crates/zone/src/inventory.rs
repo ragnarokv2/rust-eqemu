@@ -1482,7 +1482,7 @@ impl Server {
                 })
                 .await;
         }
-        self.writer.flush(cid).await;
+        self.writer.flush_at(cid, "verify_shared").await;
         let mut c = match self.db.conn().await {
             Ok(c) => c,
             Err(e) => {

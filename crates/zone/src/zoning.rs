@@ -555,7 +555,7 @@ impl Server {
             } else {
                 let (w, ev) = (self.writer.clone(), self.events.clone());
                 tokio::spawn(async move {
-                    w.flush(cid).await;
+                    w.flush_at(cid, "zone request (background)").await;
                     let _ = ev.send((
                         "zone_request",
                         crate::servertalk::LinkEvent::Message(0, req),

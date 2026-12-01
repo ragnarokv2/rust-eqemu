@@ -246,7 +246,8 @@ impl Server {
     /// Client::TributeItem: the points it was worth
     async fn tribute_item(&mut self, id: u16, slot: i16, mut quantity: u32) -> i32 {
         let Some(c) = self.cl(id) else { return 0 };
-        let Some(inst) = c.items.inv.get(slot) else {
+        // a bag would go with everything in it
+        let Some(inst) = c.items.inv.get(slot).filter(|i| !i.is_class_bag()) else {
             return 0;
         };
         // what it is worth
@@ -257,7 +258,7 @@ impl Server {
         }
         // make sure they have enough of them, and take it from the inventory
         if inst.is_stackable() {
-            if i64::from(inst.charges) < i64::from(quantity) {
+            if quantity == 0 || i64::from(inst.charges) < i64::from(quantity) {
                 return 0;
             }
             self.delete_item_in_inventory(id, slot, quantity as i16, true, true)
@@ -266,7 +267,7 @@ impl Server {
             quantity = 1;
             self.delete_item_in_inventory(id, slot, 0, true, true).await;
         }
-        pts = pts.wrapping_mul(quantity as i32);
+        pts = pts.saturating_mul(quantity as i32);
         self.add_tribute_points(id, pts);
         pts
     }
@@ -274,6 +275,9 @@ impl Server {
     /// Client::TributeMoney: the points it was worth
     fn tribute_money(&mut self, id: u16, platinum: u32) -> i32 {
         let Some(c) = self.cl(id) else { return 0 };
+        if platinum == 0 || i32::try_from(platinum).is_err() {
+            return 0;
+        }
         if !c.take_money_from_pp(u64::from(platinum) * 1000, true) {
             c.message(CHAT_RED, "You do not have that much money!");
             return 0;
@@ -326,9 +330,14 @@ impl Server {
         if !self.tribute_master_in_reach(id, master, CLASS_TRIBUTE_MASTER) {
             return;
         }
-        let pts = self
-            .tribute_item(id, u32_at(d, 0) as i16, u32_at(d, 4))
-            .await;
+        let Ok(slot) = i16::try_from(u32_at(d, 0)) else {
+            return;
+        };
+        let pts = self.tribute_item(id, slot, u32_at(d, 4)).await;
+        if pts > 0 {
+            // the item is gone and the points are earned: both are written now
+            Box::pin(self.client_save(id, 0)).await;
+        }
         let mut reply = d.to_vec();
         reply[12..16].copy_from_slice(&pts.to_le_bytes());
         if let Some(c) = self.cl(id) {
@@ -337,7 +346,7 @@ impl Server {
     }
 
     /// Handle_OP_TributeMoney: {platinum, tribute_master_id, tribute_points}
-    pub fn handle_tribute_money(&mut self, id: u16, d: &[u8]) {
+    pub async fn handle_tribute_money(&mut self, id: u16, d: &[u8]) {
         if d.len() != 12 {
             log!(
                 Error,
@@ -354,6 +363,9 @@ impl Server {
             return;
         }
         let pts = self.tribute_money(id, u32_at(d, 0));
+        if pts > 0 {
+            Box::pin(self.client_save(id, 0)).await;
+        }
         let mut reply = d.to_vec();
         reply[8..12].copy_from_slice(&pts.to_le_bytes());
         if let Some(c) = self.cl(id) {
@@ -535,11 +547,11 @@ mod tests {
         let (mut s, id, master) = world();
         let m = u32::from(master);
         s.cl(id).unwrap().pp.platinum = 10;
-        s.handle_tribute_money(id, &le(&[4, m, 0]));
+        s.handle_tribute_money(id, &le(&[4, m, 0])).await;
         assert_eq!({ s.entity.clients[&id].pp.tribute_points }, 4);
         assert_eq!({ s.entity.clients[&id].pp.platinum }, 6);
         assert_eq!(u32_at(&sent(&mut s, id, OP_TributeMoney)[0], 8), 4);
-        s.handle_tribute_money(id, &le(&[50, m, 0]));
+        s.handle_tribute_money(id, &le(&[50, m, 0])).await;
         assert_eq!({ s.entity.clients[&id].pp.tribute_points }, 4);
         // 5 of a stack of 5 at 3 each
         let inst = ItemInstance::create_base(s.get_item(5000).unwrap(), 5, &mut s.items.serials);
@@ -561,7 +573,7 @@ mod tests {
         assert_eq!({ s.entity.clients[&id].pp.tribute_points }, 19);
         // a master out of reach: nothing
         s.entity.npcs.get_mut(&master).unwrap().position = [900.0, 0.0, 0.0, 0.0];
-        s.handle_tribute_money(id, &le(&[1, m, 0]));
+        s.handle_tribute_money(id, &le(&[1, m, 0])).await;
         assert_eq!({ s.entity.clients[&id].pp.platinum }, 6);
     }
 
@@ -653,5 +665,51 @@ mod tests {
         c.tribute_save_state();
         assert!({ c.pp.tribute_time_remaining } <= 600_000);
         assert!({ c.pp.tribute_time_remaining } >= 590_000);
+    }
+
+    /// A zero count, a count past the stack, a bag, a slot that is no slot and an amount that overflows give
+    /// no points and take nothing.
+    #[tokio::test]
+    async fn hostile_donations_give_nothing() {
+        let (mut s, id, master) = world();
+        let m = u32::from(master);
+        let mut src = DbItems::default();
+        src.insert(item(5000, 0, 3, true));
+        src.insert(item(5002, 0, 2_000_000_000, false));
+        let mut bag = item(5003, 0, 9, false);
+        bag.ItemClass = 1;
+        src.insert(bag);
+        s.items.source = Box::new(src);
+        let put_item = |s: &mut Server, slot: i16, item: u32, charges: i16| {
+            let inst =
+                ItemInstance::create_base(s.get_item(item).unwrap(), charges, &mut s.items.serials);
+            s.cl(id).unwrap().items.inv.put_item(slot, inst);
+        };
+        put_item(&mut s, 23, 5000, 5);
+        s.handle_tribute_item(id, &le(&[23, 0, m, 0])).await;
+        s.handle_tribute_item(id, &le(&[23, 6, m, 0])).await;
+        s.handle_tribute_item(id, &le(&[0x1_0017 & 0xFFFF_FFFF, 1, m, 0]))
+            .await;
+        assert_eq!(
+            s.entity.clients[&id].items.inv.get(23).map(|i| i.charges),
+            Some(5)
+        );
+        // a bag keeps its contents
+        put_item(&mut s, 24, 5003, 1);
+        s.handle_tribute_item(id, &le(&[24, 1, m, 0])).await;
+        assert!(s.entity.clients[&id].items.inv.get(24).is_some());
+        // a worth that would wrap the points: they stop at the top
+        put_item(&mut s, 25, 5002, 1);
+        s.handle_tribute_item(id, &le(&[25, 1, m, 0])).await;
+        assert!({ s.entity.clients[&id].pp.tribute_points } < 0x8000_0000);
+        let before = { s.entity.clients[&id].pp.tribute_points };
+        // money: none, zero, more than an i32
+        s.cl(id).unwrap().pp.platinum = 10;
+        s.handle_tribute_money(id, &le(&[0, m, 0])).await;
+        s.handle_tribute_money(id, &le(&[3_000_000_000, m, 0]))
+            .await;
+        s.handle_tribute_money(id, &le(&[11, m, 0])).await;
+        assert_eq!({ s.entity.clients[&id].pp.platinum }, 10);
+        assert_eq!({ s.entity.clients[&id].pp.tribute_points }, before);
     }
 }

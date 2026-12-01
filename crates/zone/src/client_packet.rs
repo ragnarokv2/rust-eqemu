@@ -318,7 +318,7 @@ impl Server {
             OP_ConfirmDelete => self.handle_confirm_delete(id, d),
             OP_OpenTributeMaster => self.handle_open_tribute_master(id, d).await,
             OP_TributeItem => self.handle_tribute_item(id, d).await,
-            OP_TributeMoney => self.handle_tribute_money(id, d),
+            OP_TributeMoney => self.handle_tribute_money(id, d).await,
             OP_SelectTribute => self.handle_select_tribute(id, d).await,
             OP_TributeToggle => self.handle_tribute_toggle(id, d).await,
             OP_TributeUpdate => self.handle_tribute_update(id, d).await,

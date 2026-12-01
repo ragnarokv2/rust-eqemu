@@ -178,6 +178,23 @@ impl Default for SharedTasks {
     }
 }
 
+impl SharedTasks {
+    /// a player has one outstanding invitation: a new one replaces the old
+    fn queue_invitation(&mut self, shared_task_id: i64, character_id: u32) {
+        self.invitations.retain(|i| i.character_id != character_id);
+        self.invitations.push(Invitation {
+            shared_task_id,
+            character_id,
+        });
+    }
+
+    /// the invitations of a task that is gone
+    fn drop_invitations_of_task(&mut self, shared_task_id: i64) {
+        self.invitations
+            .retain(|i| i.shared_task_id != shared_task_id);
+    }
+}
+
 fn unix_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -569,6 +586,7 @@ impl World {
     /// `SharedTaskManager::DeleteSharedTask`
     async fn st_delete(&mut self, shared_task_id: i64) {
         self.shared_tasks.tasks.retain(|s| s.id != shared_task_id);
+        self.shared_tasks.drop_invitations_of_task(shared_task_id);
         for table in [
             "shared_tasks",
             "shared_task_members",
@@ -1112,6 +1130,12 @@ impl World {
         }
         if propagate {
             let t = &self.shared_tasks.tasks[idx];
+            // what world holds, not what the zone asked for
+            let sent_count = t
+                .state
+                .iter()
+                .find(|a| a.activity_id == activity_id)
+                .map_or(done_count, |a| a.done_count);
             self.st_save_activity_state(t).await;
             let t = &self.shared_tasks.tasks[idx];
             for m in &t.members {
@@ -1119,7 +1143,7 @@ impl World {
                 put(&mut p, 0, m.character_id);
                 put(&mut p, 4, task_id);
                 put(&mut p, 8, activity_id);
-                put(&mut p, 12, done_count);
+                put(&mut p, 12, sent_count);
                 p[16] = u8::from(ignore_quest_update);
                 self.st_send(m.character_id, ops::SharedTaskUpdate, &p);
             }
@@ -1400,10 +1424,7 @@ impl World {
             self.st_send(character_id, ops::SharedTaskInvitePlayer, &p);
         }
         let id = t.id;
-        self.shared_tasks.invitations.push(Invitation {
-            shared_task_id: id,
-            character_id,
-        });
+        self.shared_tasks.queue_invitation(id, character_id);
     }
 
     /// `AddPlayerByCharacterIdAndName`
@@ -1657,7 +1678,14 @@ impl World {
             ops::SharedTaskInviteAcceptedPlayer => {
                 let (source, shared_id) = (u32_at(p, 0), i64::from(u32_at(p, 4)));
                 let accepted = p.get(8).copied().unwrap_or(0) != 0;
-                let name = name_of(p.get(9..73).unwrap_or_default());
+                // the name is the character's own as world knows it, not what the message says
+                let Some(name) = self
+                    .find_cle_by_character_id(source)
+                    .and_then(|c| self.cle(c))
+                    .map(|c| name_of(&c.name))
+                else {
+                    return;
+                };
                 let Some(idx) = self.st_find(shared_id) else {
                     return;
                 };
@@ -1777,6 +1805,20 @@ mod tests {
             (false, vec![0, 1]),
             "one step: both"
         );
+    }
+
+    /// An unanswered invitation is replaced by the next one and goes with its task.
+    #[test]
+    fn invitations_do_not_pile_up() {
+        let mut s = SharedTasks::default();
+        for _ in 0..50 {
+            s.queue_invitation(1, 7);
+        }
+        s.queue_invitation(2, 7);
+        s.queue_invitation(2, 8);
+        assert_eq!(s.invitations.len(), 2, "one per player");
+        s.drop_invitations_of_task(2);
+        assert!(s.invitations.is_empty(), "gone with the task");
     }
 
     #[test]

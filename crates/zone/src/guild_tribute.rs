@@ -471,15 +471,34 @@ impl Server {
             );
             return;
         }
-        let gid = self.entity.clients.get(&id).map_or(0, |c| c.guild_id);
+        let Some((gid, rank, own_name)) = self.entity.clients.get(&id).map(|c| {
+            (
+                c.guild_id,
+                c.guildrank,
+                String::from_utf8_lossy(&c.name).to_string(),
+            )
+        }) else {
+            return;
+        };
         let toggle = u32_at(d, 4);
         let player = name_bytes(&d[8..72]);
         let pname =
             String::from_utf8_lossy(&player[..player.iter().position(|&b| b == 0).unwrap_or(64)])
                 .to_string();
+        // anybody may switch themselves; switching another member needs the guild's permission
+        if !pname.eq_ignore_ascii_case(&own_name)
+            && !self.guilds.check_permission(
+                gid,
+                rank,
+                crate::guilds::GUILD_ACTION_TRIBUTE_CHANGE_FOR_OTHERS,
+            )
+        {
+            return;
+        }
         let char_id = self
             .char_info_by_name(&pname)
             .await
+            .filter(|g| g.guild_id == gid)
             .map_or(0, |g| g.char_id);
         // UpdateDbMemberTributeEnabled (nothing when the character is not found)
         if char_id != 0 {
@@ -511,12 +530,45 @@ impl Server {
             );
             return;
         }
-        let gid = self.entity.clients.get(&id).map_or(0, |c| c.guild_id);
+        let Some((gid, rank)) = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| (c.guild_id, c.guildrank))
+        else {
+            return;
+        };
+        if !self.guilds.check_permission(
+            gid,
+            rank,
+            crate::guilds::GUILD_ACTION_TRIBUTE_CHANGE_ACTIVE_BENEFIT,
+        ) {
+            return;
+        }
         let (t1, t2, tier1, tier2) = (u32_at(d, 24), u32_at(d, 28), u32_at(d, 32), u32_at(d, 36));
+        // every chosen tribute must be a guild tribute with that tier (0xFFFFFFFF: none)
+        let list = self.tribute_list().await.to_vec();
+        let valid = |t: u32, tier: u32| {
+            t == 0xFFFF_FFFF
+                || list
+                    .iter()
+                    .any(|x| x.id == t && x.is_guild && (tier as usize) < x.tiers.len())
+        };
+        if !valid(t1, tier1) || !valid(t2, tier2) {
+            return;
+        }
         let tt = self.rules.i("Guild:TributeTime") as u32;
         let Some(g) = self.guilds.guilds.get_mut(&gid) else {
             return;
         };
+        // nothing changed: the timer is not re-armed for free
+        if g.tribute.id_1 == t1
+            && g.tribute.id_2 == t2
+            && g.tribute.id_1_tier == tier1
+            && g.tribute.id_2_tier == tier2
+        {
+            return;
+        }
         g.tribute.enabled = 0;
         g.tribute.id_1 = t1;
         g.tribute.id_2 = t2;
@@ -554,7 +606,21 @@ impl Server {
             );
             return;
         }
-        let gid = self.entity.clients.get(&id).map_or(0, |c| c.guild_id);
+        let Some((gid, rank)) = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| (c.guild_id, c.guildrank))
+        else {
+            return;
+        };
+        if !self.guilds.check_permission(
+            gid,
+            rank,
+            crate::guilds::GUILD_ACTION_TRIBUTE_CHANGE_ACTIVE_BENEFIT,
+        ) {
+            return;
+        }
         if let Some(t) = self.guild_tribute_of(gid) {
             let command = u32_at(d, 0);
             if command == GUILD_TRIBUTES_OFF || command == GUILD_TRIBUTES_ON {
@@ -590,31 +656,40 @@ impl Server {
             return;
         }
         let slot = u16::from_le_bytes([d[4], d[5]]) as i16;
-        let quantity = u32_at(d, 12);
+        let mut quantity = u32_at(d, 12);
+        if !self.guild_tribute_master_in_reach(id, u32_at(d, 16)) {
+            return;
+        }
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
         let gid = c.guild_id;
-        let Some(inst) = c.items.inv.get(slot) else {
+        // a bag would go with everything in it
+        let Some(inst) = c.items.inv.get(slot).filter(|i| !i.is_class_bag()) else {
             return;
         };
-        let mut favor = inst.item.GuildFavor.wrapping_mul(quantity);
         let (stackable, charges) = (inst.is_stackable(), inst.charges);
+        // one piece of anything that does not stack; a stack gives what it holds, never more
+        if stackable {
+            if quantity == 0 || i64::from(quantity) > i64::from(charges) {
+                return;
+            }
+        } else {
+            quantity = 1;
+        }
+        let favor = inst.item.GuildFavor.saturating_mul(quantity);
         if self.guilds.get_guild(gid).is_none() {
             return;
         }
-        // the favor goes to the guild before the item is taken (the C++ order)
-        let member_favor = self.donate_favor(id, gid, favor).await;
+        // the item leaves first (and is flushed), then the guild is credited
         if stackable {
-            if i64::from(charges) < i64::from(quantity) {
-                favor = 0;
-            }
             self.delete_item_in_inventory(id, slot, quantity as i16, false, true)
                 .await;
         } else {
             self.delete_item_in_inventory(id, slot, 0, false, true)
                 .await;
         }
+        let member_favor = self.donate_favor(id, gid, favor).await;
         // GuildTributeDonateItemReply_Struct
         let mut p = vec![0u8; 24];
         p[0..4].copy_from_slice(&d[0..4]);
@@ -641,16 +716,26 @@ impl Server {
             return;
         }
         let quantity = u32_at(d, 0);
+        if quantity == 0 || !self.guild_tribute_master_in_reach(id, u32_at(d, 4)) {
+            return;
+        }
         let gid = self.entity.clients.get(&id).map_or(0, |c| c.guild_id);
         if self.guilds.get_guild(gid).is_none() {
             return;
         }
-        let favor = quantity.wrapping_mul(self.rules.i("Guild:TributePlatConversionRate") as u32);
-        let member_favor = self.donate_favor(id, gid, favor).await;
-        if let Some(c) = self.cl(id) {
-            // TakePlatinum(quantity, false)
-            c.take_money_from_pp(u64::from(quantity) * 1000, false);
+        let rate = self.rules.i("Guild:TributePlatConversionRate").max(0) as u32;
+        let Some(favor) = quantity.checked_mul(rate) else {
+            return;
+        };
+        // the platinum is paid first; no platinum, no favor
+        let paid = self
+            .cl(id)
+            .is_some_and(|c| c.take_money_from_pp(u64::from(quantity) * 1000, false));
+        if !paid {
+            return;
         }
+        Box::pin(self.client_save(id, 0)).await;
+        let member_favor = self.donate_favor(id, gid, favor).await;
         let mut p = vec![0u8; 12];
         put(&mut p, 0, quantity);
         put(&mut p, 8, favor);
@@ -668,7 +753,7 @@ impl Server {
         let Some(g) = self.guilds.guilds.get_mut(&gid) else {
             return 0;
         };
-        g.tribute.favor = g.tribute.favor.wrapping_add(favor);
+        g.tribute.favor = g.tribute.favor.saturating_add(favor);
         let total = g.tribute.favor;
         self.writer.flush_all().await;
         let db = self.db.clone();
@@ -679,7 +764,7 @@ impl Server {
         .await;
         match self.char_info(cid).await {
             Some(gci) if !gci.char_name.is_empty() => {
-                let m = gci.total_tribute.wrapping_add(favor);
+                let m = gci.total_tribute.saturating_add(favor);
                 db.raw(&format!(
                     "UPDATE {} SET total_tribute = {m}, last_tribute = {} WHERE char_id = {cid} AND guild_id = {gid}",
                     db.t("guild_members"),
@@ -927,6 +1012,7 @@ mod tests {
         c.level = 30;
         c.guild_id = 5;
         c.guild_tribute_opt_in = true;
+        c.guildrank = 1;
         let id = s.entity.add_client(c);
         let mut n = Npc::new(
             Arc::new(NpcType {
@@ -1178,6 +1264,7 @@ mod tests {
         put(&mut d, 0, 0);
         d[4..6].copy_from_slice(&23u16.to_le_bytes());
         put(&mut d, 12, 4);
+        put(&mut d, 16, m);
         s.handle_guild_tribute_donate_item(id, &d).await;
         assert_eq!(s.guilds.get_guild(5).unwrap().tribute.favor, 3 * rate + 24);
         assert_eq!(
@@ -1186,5 +1273,141 @@ mod tests {
         );
         let r = sent(&mut s, id, OP_GuildTributeDonateItem);
         assert_eq!(u32_at(&r[0], 20), 24);
+    }
+
+    /// Platinum nobody has buys no favor, and neither does an amount that overflows; a master out of reach
+    /// does nothing.
+    #[tokio::test]
+    async fn hostile_platinum_donations_change_nothing() {
+        let (mut s, id, master, mut rx) = world();
+        let m = u32::from(master);
+        let base = s.guilds.get_guild(5).unwrap().tribute.favor;
+        // nothing to pay with
+        s.handle_guild_tribute_donate_plat(id, &le(&[4_000_000_000, m, 0, 5, 0]))
+            .await;
+        s.handle_guild_tribute_donate_plat(id, &le(&[3, m, 0, 5, 0]))
+            .await;
+        assert_eq!(s.guilds.get_guild(5).unwrap().tribute.favor, base);
+        assert!(sent(&mut s, id, OP_GuildTributeDonatePlat).is_empty());
+        assert!(to_world(&mut rx).is_empty());
+        // plenty of platinum, an amount that overflows the favor
+        s.cl(id).unwrap().pp.platinum = i32::MAX;
+        s.handle_guild_tribute_donate_plat(id, &le(&[4_000_000_000, m, 0, 5, 0]))
+            .await;
+        assert_eq!(s.guilds.get_guild(5).unwrap().tribute.favor, base);
+        // zero, and a master that is not there
+        s.handle_guild_tribute_donate_plat(id, &le(&[0, m, 0, 5, 0]))
+            .await;
+        s.handle_guild_tribute_donate_plat(id, &le(&[1, m + 100, 0, 5, 0]))
+            .await;
+        assert_eq!(s.guilds.get_guild(5).unwrap().tribute.favor, base);
+        assert_eq!({ s.entity.clients[&id].pp.platinum }, i32::MAX);
+    }
+
+    fn donate_item(slot: u16, quantity: u32, master: u32) -> Vec<u8> {
+        let mut d = vec![0u8; 36];
+        d[4..6].copy_from_slice(&slot.to_le_bytes());
+        put(&mut d, 12, quantity);
+        put(&mut d, 16, master);
+        d
+    }
+
+    /// One piece of a thing that does not stack, however many the packet says; a stack gives what it holds,
+    /// never more; zero gives nothing; a bag cannot be given.
+    #[tokio::test]
+    async fn hostile_item_donations_credit_only_what_leaves() {
+        let (mut s, id, master, _rx) = world();
+        let m = u32::from(master);
+        let mut src = DbItems::default();
+        src.insert(item(5100, 0, 6, true));
+        src.insert(item(5200, 0, 10, false));
+        let mut bag = item(5300, 0, 50, false);
+        bag.ItemClass = 1;
+        src.insert(bag);
+        s.items.source = Box::new(src);
+        let put_item = |s: &mut Server, slot: i16, item: u32, charges: i16| {
+            let inst =
+                ItemInstance::create_base(s.get_item(item).unwrap(), charges, &mut s.items.serials);
+            s.cl(id).unwrap().items.inv.put_item(slot, inst);
+        };
+        let favor = |s: &Server| s.guilds.get_guild(5).unwrap().tribute.favor;
+        // a sword, a hundred million of them
+        put_item(&mut s, 23, 5200, 1);
+        s.handle_guild_tribute_donate_item(id, &donate_item(23, 100_000_000, m))
+            .await;
+        assert_eq!(favor(&s), 10);
+        // a stack of 2, a thousand asked: refused, nothing taken
+        put_item(&mut s, 24, 5100, 2);
+        s.handle_guild_tribute_donate_item(id, &donate_item(24, 1000, m))
+            .await;
+        assert_eq!(favor(&s), 10);
+        assert_eq!(
+            s.entity.clients[&id].items.inv.get(24).map(|i| i.charges),
+            Some(2)
+        );
+        // 65536 would cut to zero and take the whole stack
+        s.handle_guild_tribute_donate_item(id, &donate_item(24, 65_536, m))
+            .await;
+        assert_eq!(
+            s.entity.clients[&id].items.inv.get(24).map(|i| i.charges),
+            Some(2)
+        );
+        // zero
+        s.handle_guild_tribute_donate_item(id, &donate_item(24, 0, m))
+            .await;
+        assert_eq!(
+            s.entity.clients[&id].items.inv.get(24).map(|i| i.charges),
+            Some(2)
+        );
+        // a real one
+        s.handle_guild_tribute_donate_item(id, &donate_item(24, 1, m))
+            .await;
+        assert_eq!(favor(&s), 16);
+        // a bag, and a master out of reach
+        put_item(&mut s, 25, 5300, 1);
+        s.handle_guild_tribute_donate_item(id, &donate_item(25, 1, m))
+            .await;
+        put_item(&mut s, 26, 5200, 1);
+        s.handle_guild_tribute_donate_item(id, &donate_item(26, 1, m + 100))
+            .await;
+        assert_eq!(favor(&s), 16);
+        assert!(s.entity.clients[&id].items.inv.get(25).is_some());
+        assert!(s.entity.clients[&id].items.inv.get(26).is_some());
+    }
+
+    /// A rank without the guild's permission cannot save or switch the tributes, nor opt somebody else in or
+    /// out; choices that are not guild tributes are refused and an unchanged choice does not re-arm the timer.
+    #[tokio::test]
+    async fn hostile_tribute_management_needs_the_permission() {
+        let (mut s, id, _master, mut rx) = world();
+        let mut save = vec![0u8; 48];
+        for (at, v) in [(24, 10), (28, 11), (32, 0), (36, 0)] {
+            put(&mut save, at, v);
+        }
+        s.cl(id).unwrap().guildrank = 8;
+        s.handle_guild_tribute_save_active(id, &save).await;
+        s.handle_guild_tribute_toggle(id, &le(&[GUILD_TRIBUTES_ON, 0, 0]));
+        let mut oi = vec![0u8; 80];
+        put(&mut oi, 4, 1);
+        oi[8..16].copy_from_slice(b"Somebody");
+        s.handle_guild_tribute_opt_in_out(id, &oi).await;
+        assert!(to_world(&mut rx).is_empty(), "a recruit changes nothing");
+        assert_eq!(s.guilds.get_guild(5).unwrap().tribute.id_1, 0xFFFF_FFFF);
+        // the leader: a bogus tribute id and a tier it does not have are refused
+        s.cl(id).unwrap().guildrank = 1;
+        let mut bad = save.clone();
+        put(&mut bad, 24, 777);
+        s.handle_guild_tribute_save_active(id, &bad).await;
+        let mut bad = save.clone();
+        put(&mut bad, 32, 9);
+        s.handle_guild_tribute_save_active(id, &bad).await;
+        assert!(to_world(&mut rx).is_empty());
+        // a good one goes through once; the same again is not sent
+        s.handle_guild_tribute_save_active(id, &save).await;
+        assert_eq!(to_world(&mut rx).len(), 1);
+        s.guilds.guilds.get_mut(&5).unwrap().tribute.time_remaining = 1234;
+        s.handle_guild_tribute_save_active(id, &save).await;
+        assert!(to_world(&mut rx).is_empty());
+        assert_eq!(s.guilds.get_guild(5).unwrap().tribute.time_remaining, 1234);
     }
 }

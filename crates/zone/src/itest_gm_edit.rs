@@ -89,7 +89,7 @@ async fn the_spawn_and_grid_editors_write_the_right_rows() {
         ))
         .await;
         let (mut s, id, nid) = fixture(db.clone());
-        let mut run = async |s: &mut Server, cmd: &str| {
+        let run = async |s: &mut Server, cmd: &str| {
             s.command_dispatch(id, cmd.as_bytes(), false).await;
             said(s, id)
         };
@@ -143,7 +143,7 @@ async fn the_spawn_and_grid_editors_write_the_right_rows() {
             let _ = (nid, &s);
             fixture(db.clone())
         };
-        let mut run = async |s: &mut Server, cmd: &str| {
+        let run = async |s: &mut Server, cmd: &str| {
             s.command_dispatch(id, cmd.as_bytes(), false).await;
             said(s, id)
         };

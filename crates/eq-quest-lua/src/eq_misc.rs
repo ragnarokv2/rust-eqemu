@@ -184,6 +184,26 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
             },
         )?,
     )?;
+    // get_characters_in_instance(instance_id): a table of character ids
+    let m2 = me.clone();
+    eq.set(
+        "get_characters_in_instance",
+        lua.create_function(move |lua, instance: u32| {
+            let t = lua.create_table()?;
+            if let Some(i) = m2.upgrade()
+                && let Some(s) = i.host.data_call(DataCall::InstanceCharacters { instance })
+            {
+                for (k, id) in s
+                    .split(',')
+                    .filter_map(|v| v.parse::<u32>().ok())
+                    .enumerate()
+                {
+                    t.set(k + 1, id)?;
+                }
+            }
+            Ok(t)
+        })?,
+    )?;
     // attack_npc_type(npc_type_id): the running NPC takes the first NPC of that type on its hate list
     let m = me;
     eq.set(

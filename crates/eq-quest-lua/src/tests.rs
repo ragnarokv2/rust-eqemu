@@ -2591,6 +2591,32 @@ end"#,
     assert!(q.mob_timers(NPC).is_empty());
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let _ = host;
+
+fn npc_add_item_set_heading_fly_mode() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:AddItem(1001, 3, true)
+  e.self:SetHeading(128)
+  e.self:SetFlyMode(1)
+  e.self:Say(tostring(e.self:IsResumedFromZoneSuspend()) .. #eq.get_characters_in_instance(5))
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let a = host.actions();
+    assert_eq!(a.len(), 3, "{a:?}");
+    assert!(matches!(
+        a[0],
+        HostAction::NpcAddItem {
+            item_id: 1001,
+            charges: 3,
+            equip: true,
+            ..
+        }
+    ));
+    assert!(host.calls()[0].contains("false0"), "{:?}", host.calls());
 }
 
 #[test]

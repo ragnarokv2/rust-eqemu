@@ -125,6 +125,7 @@ impl Server {
             admin: i32::from(c.admin),
             feigned: c.combat.feigned,
             pvp: c.pp.pvp != 0,
+            char_factions: c.combat.factions.iter().map(|(k, v)| (*k, *v)).collect(),
             items,
             tasks_active: c
                 .tasks

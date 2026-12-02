@@ -622,6 +622,23 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         },
     );
     // AddLevelBasedExp([percent[, max_level[, ignore_mods]]]): percent defaults to 100
+    m.add_method("GetCharacterFactionLevel", |_, e, faction: i32| {
+        client_only(e, "GetCharacterFactionLevel")?;
+        Ok(if faction <= 0 {
+            0
+        } else {
+            info(e).map_or(0, |i| {
+                i.char_factions
+                    .iter()
+                    .find(|f| f.0 == faction)
+                    .map_or(0, |f| f.1)
+            })
+        })
+    });
+    m.add_method("GetModCharacterFactionLevel", |_, e, faction: i32| {
+        client_only(e, "GetModCharacterFactionLevel")?;
+        Ok(e.host.client_mod_faction_level(e.r.id, faction))
+    });
     m.add_method("GetPVP", |_, e, ()| {
         client_only(e, "GetPVP")?;
         Ok(info(e).is_some_and(|i| i.pvp))
@@ -1156,6 +1173,19 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             })
             .as_deref()
             == Some("1"))
+    });
+    m.add_method("LearnRecipe", |_, e, recipe: u32| {
+        client_only(e, "LearnRecipe")?;
+        let cid = info(e).map_or(0, |i| i.character_id);
+        if let Some(name) = e.host.data_call(DataCall::LearnRecipe {
+            char_id: cid,
+            recipe_id: recipe,
+        }) {
+            // MessageString(Chat::LightBlue, TRADESKILL_LEARN_RECIPE, name)
+            e.host
+                .mob_message(e.r.id, 4, &format!("You have learned the recipe {name}!"));
+        }
+        Ok(())
     });
     m.add_method("KeyRingAdd", |_, e, item: u32| {
         client_only(e, "KeyRingAdd")?;
@@ -2348,6 +2378,20 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
                     .iter()
                     .any(|&(t, x)| i64::from(t) == a.0 && i64::from(x) == a.1)
             }))
+    });
+    // self_cast(spell): the initiator casts the spell on itself (QuestManager::selfcast)
+    def!("self_cast", |_l, inn, spell: u32| {
+        let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
+        if let Some(o) = o.filter(|o| o.kind != EntKind::Null)
+            && inn.host.is_valid_spell(spell)
+        {
+            inn.host.act(HostAction::SpellFinished {
+                caster: o.id,
+                target: o.id,
+                spell,
+            });
+        }
+        Ok(())
     });
     // get_initiator(): the client that started the running script (QuestManager::GetInitiator)
     // handin(required): QuestManager::handin on the running NPC and its initiator

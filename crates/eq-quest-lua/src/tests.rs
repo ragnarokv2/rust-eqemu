@@ -273,6 +273,9 @@ impl QuestHost for Fake {
         // the class can learn every skill but 5
         skill != 5
     }
+    fn client_mod_faction_level(&self, _client: u32, faction: i32) -> i32 {
+        faction * 2
+    }
     fn client_faction_level(&self, client: u32, args: crate::FactionArgs) -> i32 {
         self.rec(format!("faction {client} {args:?}"));
         3
@@ -297,6 +300,9 @@ impl QuestHost for Fake {
             }
             crate::DataCall::BuryFirstCorpse { char_id } => {
                 Some(if char_id == 4 { "55" } else { "0" }.into())
+            }
+            crate::DataCall::LearnRecipe { recipe_id, .. } => {
+                (recipe_id == 5).then(|| "Tea".into())
             }
             crate::DataCall::SpawnConditionGet { condition, .. } => {
                 Some(format!("{}", condition + 1))
@@ -2141,6 +2147,38 @@ end"#,
             }
         ]
     );
+}
+
+#[test]
+fn learn_recipe_self_cast_and_character_faction() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:LearnRecipe(5)
+  e.other:LearnRecipe(6)
+  eq.self_cast(2000)
+  e.self:Say(e.other:GetCharacterFactionLevel(404) .. " " .. e.other:GetCharacterFactionLevel(1) .. " " .. e.other:GetModCharacterFactionLevel(4))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 9,
+            char_factions: vec![(404, -75)],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls().join("|");
+    assert!(calls.contains("-75 0 8"), "{calls}");
+    assert_eq!(host.actions().len(), 1, "{:?}", host.actions());
+    assert!(
+        calls.contains("You have learned the recipe Tea!"),
+        "{calls}"
+    );
+    assert_eq!(calls.matches("learned the recipe").count(), 1, "{calls}");
 }
 
 #[test]

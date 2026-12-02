@@ -93,6 +93,8 @@ pub struct MobInfo {
     pub feigned: bool,
     /// a client's PVP flag (`Client::GetPVP`)
     pub pvp: bool,
+    /// a client's personal faction values (`Client::GetCharacterFactionLevel`)
+    pub char_factions: Vec<(i32, i32)>,
     pub primary_faction: i32,
     pub corpse: bool,
     /// a corpse: a player's (`Entity::IsPlayerCorpse`), else an NPC's
@@ -965,6 +967,9 @@ pub enum DataCall {
     },
     /// `eq.get_item_name(item_id)`
     ItemName { item_id: u32 },
+    /// `Client:LearnRecipe(recipe_id)`: the recipe's name when it was learned now (None = unknown
+    /// recipe or known already)
+    LearnRecipe { char_id: u32, recipe_id: u32 },
     /// `Client:HasItemOnCorpse(item_id)`: "1" when one of the character's corpses holds the item
     /// or has it in an augment slot
     ItemOnCorpse { char_id: u32, item_id: u32 },
@@ -1099,6 +1104,10 @@ pub trait QuestHost {
     /// `Client::CanHaveSkill`: the client's class has a cap above 0 for the skill.
     fn client_can_have_skill(&self, _client: u32, _skill: u32) -> bool {
         false
+    }
+    /// `Client::GetModCharacterFactionLevel(faction_id)`
+    fn client_mod_faction_level(&self, _client: u32, _faction: i32) -> i32 {
+        0
     }
     /// `Client::GetFactionLevel` with these arguments (FACTION_VALUE; 5 = indifferently).
     fn client_faction_level(&self, _client: u32, _args: FactionArgs) -> i32 {

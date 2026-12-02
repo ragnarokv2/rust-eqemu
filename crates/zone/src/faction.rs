@@ -218,6 +218,21 @@ impl Server {
     /// Lua `Client:GetFactionLevel(char_id, npc_id, race, class, deity, faction, npc)`: the race,
     /// class, deity and character id are the script's, not the client's (as in C++); `npc` may be
     /// nil. Unknown client: indifferent.
+    /// `Client::GetModCharacterFactionLevel`. shortcut: the alliance-spell and item faction bonuses
+    /// are not tracked by this zone (0)
+    pub(crate) fn lua_mod_faction_level(&self, client: u16, faction: i32) -> i32 {
+        let Some(c) = self.entity.clients.get(&client) else {
+            return 0;
+        };
+        let me = Mob {
+            class: c.class_,
+            ..client_faction_mob(c, faction, false)
+        };
+        self.rules
+            .f()
+            .mod_character_faction_level(&me, self.combat_data.factions.get(&faction))
+    }
+
     pub(crate) fn lua_faction_level(&self, client: u16, a: eq_quest_lua::FactionArgs) -> i32 {
         let Some(c) = self.entity.clients.get(&client) else {
             return value::INDIFFERENTLY;

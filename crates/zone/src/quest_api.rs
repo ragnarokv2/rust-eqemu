@@ -48,6 +48,12 @@ impl Server {
                 .map(|i| (i.item_id, i.lootslot))
                 .collect(),
             loottable_id: n.npc_type.loottable_id,
+            hate_entries: n
+                .combat
+                .hate
+                .entries()
+                .map(|(i, d, h)| (u32::from(i), d, h))
+                .collect(),
             grid: n.wp.grid,
             spawn_group_id: n.spawn_group_id,
             casting: n.casting.is_casting(),

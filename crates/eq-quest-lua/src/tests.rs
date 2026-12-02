@@ -3343,3 +3343,41 @@ end"#,
         host.calls()
     );
 }
+
+#[test]
+fn hate_list_entries_and_set_hate() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local n = 0
+  for h in e.self:GetHateList().entries do
+    n = n + h.hate + h.damage
+    e.self:SetHate(h.ent, 7, 9)
+  end
+  e.self:Say(tostring(n))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        NPC,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            name: "Guard".into(),
+            hate_entries: vec![(CLIENT, 30, 100)],
+            ..Default::default()
+        },
+    );
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls()[0].contains("130"), "{:?}", host.calls());
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::MobOp {
+            id: NPC,
+            op: MobOp::SetHate {
+                target: CLIENT,
+                hate: 7,
+                damage: 9
+            }
+        }]
+    );
+}

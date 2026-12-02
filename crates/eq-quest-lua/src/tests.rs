@@ -31,6 +31,9 @@ impl Drop for Dir {
     }
 }
 
+/// a quest_globals row: (name, value, npcid, charid, zoneid)
+type QgRow = (String, String, u32, i32, u32);
+
 #[derive(Default)]
 struct Fake {
     now: Cell<u64>,
@@ -43,6 +46,8 @@ struct Fake {
     data_log: RefCell<Vec<String>>,
     evars: RefCell<std::collections::HashMap<(u32, String), String>>,
     rules: RefCell<std::collections::HashMap<String, String>>,
+    /// quest_globals rows: (name, value, npcid, charid, zoneid)
+    qglobals: RefCell<Vec<QgRow>>,
 }
 
 impl Fake {
@@ -220,6 +225,64 @@ impl QuestHost for Fake {
             crate::DataCall::BucketGet { key, .. } => Some(format!("got {key}")),
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
             crate::DataCall::GlobalGet { name, .. } if name == "known" => Some("7".into()),
+            // the table, as the zone's SQL does it (no expiry here)
+            crate::DataCall::GlobalSet {
+                name,
+                value,
+                npc_id,
+                char_id,
+                zone_id,
+                ..
+            } => {
+                let mut g = self.qglobals.borrow_mut();
+                g.retain(|r| (&r.0, r.2, r.3, r.4) != (&name, npc_id, char_id, zone_id));
+                g.push((name, value, npc_id, char_id, zone_id));
+                None
+            }
+            crate::DataCall::GlobalDelete {
+                name,
+                npc_id,
+                char_id,
+                zone_id,
+            } => {
+                self.qglobals.borrow_mut().retain(|r| {
+                    !(r.0 == name
+                        && (r.2 == 0 || r.2 == npc_id)
+                        && (r.3 == 0 || r.3 == char_id)
+                        && (r.4 == 0 || r.4 == zone_id))
+                });
+                None
+            }
+            crate::DataCall::GlobalsAll {
+                npc_id,
+                char_id,
+                zone_id,
+            } => {
+                let g = self.qglobals.borrow();
+                let mut rows: Vec<_> = g
+                    .iter()
+                    .filter(|r| {
+                        (r.2 == 0 || r.2 == npc_id)
+                            && (r.3 == 0 || r.3 == char_id)
+                            && (r.4 == 0 || r.4 == zone_id)
+                    })
+                    .collect();
+                rows.sort_by_key(|r| {
+                    if r.2 != 0 {
+                        0
+                    } else if r.3 != 0 {
+                        1
+                    } else {
+                        2
+                    }
+                });
+                Some(
+                    rows.iter()
+                        .flat_map(|r| [r.0.as_str(), r.1.as_str()])
+                        .collect::<Vec<_>>()
+                        .join("\0"),
+                )
+            }
             _ => None,
         }
     }
@@ -2882,4 +2945,55 @@ end"#,
         "{:?}",
         host.calls()
     );
+}
+
+#[test]
+fn quest_globals_are_scoped_like_setglobal() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.set_global("a", "mine", 0, "F")     -- this npc type, this character, this zone
+  eq.set_global("b", 5, 7, "M10")        -- everyone everywhere
+  eq.set_global("c", "x", 9, "F")        -- bad options: the defaults
+  e.self:Say(eq.get_qglobals(e.self, e.other).a .. " " .. eq.get_qglobals().b .. " " ..
+    tostring(eq.get_qglobals().a) .. " " .. tostring(eq.get_qglobals(e.other).a) .. " " ..
+    eq.get_qglobals(e.self, e.other).z)
+  eq.delete_global("a")
+  e.self:Say(tostring(eq.get_qglobals(e.self, e.other).a))
+end
+function event_spawn(e)
+  eq.set_global("d", "1", 0, "F")        -- no client: char id is minus the npc type
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        m.get_mut(&NPC).unwrap().npc_type_id = 1234;
+        m.get_mut(&CLIENT).unwrap().character_id = 555;
+    }
+    // the same name at three levels: the zone's row wins, then the character's, then the npc's
+    host.qglobals.borrow_mut().extend([
+        ("z".to_string(), "zone".to_string(), 0, 0, 77),
+        ("z".to_string(), "npc".to_string(), 1234, 555, 77),
+        ("z".to_string(), "char".to_string(), 0, 555, 0),
+    ]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls(),
+        vec!["say 7 mine 5 nil nil zone None", "say 7 nil None",]
+    );
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    let rows = host.qglobals.borrow().clone();
+    assert!(
+        rows.contains(&("b".into(), "5".into(), 0, 0, 0)),
+        "{rows:?}"
+    );
+    assert!(
+        rows.contains(&("c".into(), "x".into(), 1234, 555, 77)),
+        "{rows:?}"
+    );
+    assert!(
+        rows.contains(&("d".into(), "1".into(), 1234, -1234, 77)),
+        "{rows:?}"
+    );
+    assert!(!rows.iter().any(|r| r.0 == "a"), "{rows:?}");
 }

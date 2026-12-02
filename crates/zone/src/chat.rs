@@ -530,8 +530,8 @@ impl Server {
         self.world.send(OP_CHANNEL_MESSAGE, &b)
     }
 
-    /// Handle_OP_WhoAllRequest: /who all goes to world; the zone-only /who (type 0,
-    /// EntityList::ZoneWho) is not ported.
+    /// Handle_OP_WhoAllRequest: /who all goes to world; the zone-only /who (type 0) is answered here
+    /// (`zone_who`).
     pub fn handle_who_all_request(&mut self, id: u16, d: &[u8]) {
         let Some(w) = (d.len() == size_of::<Who_All_Struct>())
             .then(|| pod::read::<Who_All_Struct>(d))
@@ -546,7 +546,7 @@ impl Server {
             return;
         };
         if w.r#type == 0 {
-            log!(Info, "/who (EntityList::ZoneWho) is not ported");
+            self.zone_who(id, &w);
             return;
         }
         let connected = self.world.connected();
@@ -566,6 +566,132 @@ impl Server {
         s.wclass = w.wclass as u16;
         s.wrace = w.wrace as u16;
         self.world.send(OP_WHO, pod::bytes(&s));
+    }
+
+    /// EntityList::ZoneWho: the /who of this zone, answered by the zone (the RoF2 client sends type 0).
+    /// OP_WhoAllResponse in the emu layout (packed: header 64 bytes; per player the format string id, the
+    /// player id string, the name; the rank string id and the guild "<name>"; two ids, the zone string id and
+    /// zone, class, level, race and an empty account; and a last zero), which the RoF2 encoder widens.
+    pub(crate) fn zone_who(&mut self, id: u16, who: &Who_All_Struct) {
+        const NONE: u32 = 0xFFFF_FFFF;
+        let whom = pod::cstr(&who.whom);
+        let (wrace, wclass, low, high, guild) =
+            (who.wrace, who.wclass, who.lvllow, who.lvlhigh, who.guildid);
+        let Some(asker_admin) = self.entity.clients.get(&id).map(|c| c.admin) else {
+            return;
+        };
+        let prefix = |text: &[u8], of: &[u8]| {
+            // strncasecmp(of, text, strlen(whom)) == 0 for the whom length: `text` starts with `of`
+            text.len() >= of.len() && text[..of.len()].eq_ignore_ascii_case(of)
+        };
+        let mut ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+        ids.sort_unstable();
+        let mut body: Vec<u8> = vec![];
+        let mut count = 0u32;
+        for cid in ids {
+            let c = &self.entity.clients[&cid];
+            // Client::GMHideMe(asker)
+            if c.gm_hide_me && c.admin > asker_admin {
+                continue;
+            }
+            if wrace != NONE && u32::from(c.race) != wrace {
+                continue;
+            }
+            if wclass != NONE && u32::from(c.class_) != wclass {
+                continue;
+            }
+            if low != NONE && u32::from(c.level) < low {
+                continue;
+            }
+            if high != NONE && u32::from(c.level) > high {
+                continue;
+            }
+            let is_trader = c.bazaar.trader;
+            let is_buyer = c.buyer.active;
+            if guild != NONE {
+                if guild == 0xFFFF_FFFC && !is_trader {
+                    continue;
+                }
+                if guild == 0xFFFF_FFFB && !is_buyer {
+                    continue;
+                }
+                if guild != c.guild_id {
+                    continue;
+                }
+            }
+            let guild_name = self
+                .guilds
+                .get_guild_name(c.guild_id)
+                .unwrap_or_default()
+                .to_string();
+            if !whom.is_empty() && !prefix(&c.name, &whom) && !prefix(guild_name.as_bytes(), &whom)
+            {
+                continue;
+            }
+            count += 1;
+            let in_guild = c.guild_id != u32::MAX && c.guild_id > 0 && !guild_name.is_empty();
+            let guild_text = if in_guild {
+                format!("<{guild_name}>")
+            } else {
+                String::new()
+            };
+            let anon = c.pp.anon;
+            let format_id: u32 = match anon {
+                1 => 5024, // %T1[ANONYMOUS] %2 %3
+                2 => 5023, // %T1[ANONYMOUS] %2 %3 %4
+                _ => 5025, // %T1[%2 %3] %4 (%5) %6 %7 %8 %9
+            };
+            let (class, level, race) = if anon == 0 {
+                (u32::from(c.class_), u32::from(c.level), u32::from(c.race))
+            } else {
+                (0, 0, 0)
+            };
+            let rank: u32 = if is_trader {
+                12315
+            } else if is_buyer {
+                6056
+            } else if c.admin >= 80 && c.pp.gm != 0 {
+                12312
+            } else {
+                NONE
+            };
+            body.extend(format_id.to_le_bytes());
+            body.extend(NONE.to_le_bytes());
+            body.extend(c.name.iter().take_while(|b| **b != 0));
+            body.push(0);
+            body.extend(rank.to_le_bytes());
+            body.extend(guild_text.as_bytes());
+            body.push(0);
+            body.extend(NONE.to_le_bytes());
+            body.extend(if c.is_ld() { 12313u32 } else { NONE }.to_le_bytes());
+            body.extend(NONE.to_le_bytes()); // ZoneMSGID
+            body.extend(0u32.to_le_bytes()); // Zone
+            body.extend(class.to_le_bytes());
+            body.extend(level.to_le_bytes());
+            body.extend(race.to_le_bytes());
+            body.push(0); // Account
+            body.extend(0u32.to_le_bytes()); // Unknown100
+        }
+        let mut hdr: WhoAllReturnStruct = pod::zeroed();
+        hdr.id = 0;
+        hdr.playerineqstring = 5001;
+        for (d, b) in hdr.line.iter_mut().zip(b"---------------------------") {
+            *d = *b as i8;
+        }
+        hdr.unknown35 = 0x0A;
+        hdr.playersinzonestring = match count {
+            0 => 5029,
+            1 => 5028, // There is %1 player in EverQuest.
+            _ => 5036, // There are %1 players in EverQuest.
+        };
+        hdr.unknown52 = count;
+        hdr.unknown56 = count;
+        hdr.playercount = count;
+        let mut out = pod::bytes(&hdr).to_vec();
+        out.extend(body);
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_WhoAllResponse, out);
+        }
     }
 
     /// World messages for clients (the rest of WorldServer::HandleMessage this port has).
@@ -1315,5 +1441,114 @@ mod tests {
         // common/emu_constants.h AccountStatus
         assert_eq!(STATUS_QUEST_TROUPE, 80);
         assert_eq!(STATUS_GM_ADMIN, 100);
+    }
+
+    fn who_client(s: &mut Server, name: &str, class: u8, level: u8, race: u16, admin: i16) -> u16 {
+        use crate::client::{Client, ClientState, ConnState};
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = name.as_bytes().to_vec();
+        c.class_ = class;
+        c.level = level;
+        c.race = race;
+        c.admin = admin;
+        s.entity.add_client(c)
+    }
+
+    fn who_request(
+        s: &mut Server,
+        from: u16,
+        whom: &str,
+        tweak: impl Fn(&mut Who_All_Struct),
+    ) -> Vec<u8> {
+        let mut w: Who_All_Struct = pod::zeroed();
+        for (i, b) in whom.bytes().enumerate() {
+            w.whom[i] = b as i8;
+        }
+        w.wrace = 0xFFFF_FFFF;
+        w.wclass = 0xFFFF_FFFF;
+        w.lvllow = 0xFFFF_FFFF;
+        w.lvlhigh = 0xFFFF_FFFF;
+        w.gmlookup = 0xFFFF_FFFF;
+        w.guildid = 0xFFFF_FFFF;
+        tweak(&mut w);
+        s.entity.clients.get_mut(&from).unwrap().outbox.clear();
+        s.handle_who_all_request(from, pod::bytes(&w));
+        s.entity.clients[&from]
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == OP_WhoAllResponse)
+            .map(|(_, d)| d.clone())
+            .expect("a who answer")
+    }
+
+    /// The names of the players in a /who answer and its player count (header at 60; per player the format
+    /// id, the id string, the name, then 5 + guild + 1 ... as the upstream packing).
+    fn who_names(d: &[u8]) -> (u32, Vec<String>) {
+        let count = u32::from_le_bytes(d[60..64].try_into().unwrap());
+        let mut at = 64;
+        let mut names = vec![];
+        for _ in 0..count {
+            at += 8;
+            let n: Vec<u8> = d[at..].iter().take_while(|b| **b != 0).copied().collect();
+            at += n.len() + 1;
+            names.push(String::from_utf8(n).unwrap());
+            at += 4; // rank
+            let g = d[at..].iter().take_while(|b| **b != 0).count();
+            at += g + 1 + 4 + 4 + 4 + 4 + 4 + 4 + 4 + 1 + 4;
+        }
+        assert_eq!(at, d.len(), "the packet is exactly the players it counts");
+        (count, names)
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn who_in_the_zone_lists_filters_and_hides() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let me = who_client(&mut s, "Asker", 1, 10, 1, 0);
+        let _bard = who_client(&mut s, "Bardo", 8, 60, 2, 0);
+        let gm = who_client(&mut s, "Gmhidden", 2, 70, 1, 200);
+        s.entity.clients.get_mut(&gm).unwrap().gm_hide_me = true;
+        let anon = who_client(&mut s, "Secret", 3, 50, 4, 0);
+        s.entity.clients.get_mut(&anon).unwrap().pp.anon = 1;
+        // everybody but the hidden GM, in entity order
+        let d = who_request(&mut s, me, "", |_| {});
+        let (n, names) = who_names(&d);
+        assert_eq!(
+            (n, names.as_slice()),
+            (3, &["Asker", "Bardo", "Secret"].map(String::from)[..])
+        );
+        assert_eq!(
+            u32::from_le_bytes(d[40..44].try_into().unwrap()),
+            5036,
+            "There are %1 players"
+        );
+        // the encoder of the RoF2 client takes it
+        eq_rof2::encode(&eq_rof2::Context::default(), OP_WhoAllResponse, &d).unwrap();
+        // by name prefix (case blind), class, level range
+        let (n, names) = who_names(&who_request(&mut s, me, "bar", |_| {}));
+        assert_eq!((n, names), (1, vec!["Bardo".to_string()]));
+        let (n, _) = who_names(&who_request(&mut s, me, "", |w| w.wclass = 8));
+        assert_eq!(n, 1);
+        let (n, _) = who_names(&who_request(&mut s, me, "", |w| {
+            w.lvllow = 11;
+            w.lvlhigh = 59;
+        }));
+        assert_eq!(
+            n, 1,
+            "Secret (anonymous) still has a level 50 for the filter"
+        );
+        // a GM of higher status sees the hidden one
+        let boss = who_client(&mut s, "Boss", 1, 1, 1, 255);
+        let (_, names) = who_names(&who_request(&mut s, boss, "gm", |_| {}));
+        assert_eq!(names, vec!["Gmhidden".to_string()]);
+        // nobody matches: the empty list says so
+        let d = who_request(&mut s, me, "zzz", |_| {});
+        assert_eq!(who_names(&d).0, 0);
+        assert_eq!(u32::from_le_bytes(d[40..44].try_into().unwrap()), 5029);
+        // the anonymous player shows no class, level or race
+        let d = who_request(&mut s, me, "secret", |_| {});
+        let tail = &d[d.len() - 29 - 4..d.len() - 4];
+        assert_eq!(&tail[16..28], &[0u8; 12], "class, level and race are zero");
     }
 }

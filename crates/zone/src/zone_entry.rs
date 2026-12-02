@@ -54,6 +54,11 @@ pub struct ZoneEntryReads {
     pub item_rows: Vec<Items>,
     /// ZoneDatabase::NoRentExpired for the character (read here, used when the inventory is sent)
     pub no_rent_expired: bool,
+    /// the character's guild as the database has it (taken in when the zone does not know the
+    /// guild yet)
+    pub guild: Option<(u32, Option<crate::guilds::Guild>)>,
+    /// what LoadClientTaskState reads (None: the task system is off)
+    pub tasks: Option<Result<crate::task_manager::TaskRaw, String>>,
 }
 
 /// What the task needs from the server, copied.
@@ -78,6 +83,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
     } = j;
     let share = rules.b("Character:SharedBankPlat");
     let pet_rule = rules.b("Character:PetZoneWithOwner");
+    let task_rule = rules.b("TaskSystem:EnableTaskSystem");
     let mut pp: Box<PlayerProfile_Struct> = Box::new(pod::zeroed());
     pp.m_player_profile_version = crate::client::CLIENT_VERSION_ROF2 as u32;
     let mut epp: Box<ExtendedProfile_Struct> = Box::new(pod::zeroed());
@@ -100,7 +106,11 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         PTimers::load(&db, cid, crate::unix_now() as u32),
         crate::combat_data::character_factions(&db, cid),
     );
-    let ((inventory, item_rows), mail_key, entitled, aa_rows, pet, no_rent_expired) = tokio::join!(
+    let guild_id = entry_rows
+        .iter()
+        .find_map(|r| r.guild.map(|g| g.0))
+        .filter(|g| *g != 0);
+    let ((inventory, item_rows), mail_key, entitled, aa_rows, pet, no_rent_expired, guild, tasks) = tokio::join!(
         read_inventory(&db, cid),
         db.mail_key(cid),
         db.total_time_played(accid),
@@ -113,6 +123,24 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
             }
         },
         db.no_rent_expired(&name),
+        async {
+            match guild_id {
+                Some(g) => Some((g, crate::guilds::GuildManager::read_guild(&db, g).await)),
+                None => None,
+            }
+        },
+        async {
+            if !task_rule {
+                return None;
+            }
+            Some(match db.conn().await {
+                Ok(mut c) => {
+                    crate::task_manager::TaskManager::read_client_state_raw(&mut c, &db, cid, true)
+                        .await
+                }
+                Err(e) => Err(e.to_string()),
+            })
+        },
     );
     ZoneEntryReads {
         account,
@@ -132,6 +160,8 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         inventory,
         item_rows,
         no_rent_expired,
+        guild,
+        tasks,
     }
 }
 

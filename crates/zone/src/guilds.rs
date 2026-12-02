@@ -751,9 +751,9 @@ impl GuildManager {
     }
 
     /// Re-reads one guild from database.
-    pub async fn refresh_guild(&mut self, db: &Db, guild_id: u32) -> bool {
+    pub async fn read_guild(db: &Db, guild_id: u32) -> Option<Guild> {
         if guild_id == 0 {
-            return false;
+            return None;
         }
         let rows = db
             .raw(&format!(
@@ -761,10 +761,7 @@ impl GuildManager {
                 db.t("guilds")
             ))
             .await;
-        let Some(r) = rows.first() else {
-            self.guilds.remove(&guild_id);
-            return false;
-        };
+        let r = rows.first()?;
         let mut g = Guild {
             id: num(cell(r, 0)) as u32,
             name: str_val(cell(r, 1)),
@@ -821,8 +818,26 @@ impl GuildManager {
             }
         }
 
-        self.guilds.insert(guild_id, g);
-        true
+        Some(g)
+    }
+
+    /// A guild read elsewhere (see `read_guild`) goes in.
+    pub fn insert_guild(&mut self, guild_id: u32, guild: Guild) {
+        self.guilds.insert(guild_id, guild);
+    }
+
+    /// RefreshGuild: the guild is read again (or forgotten when it is gone).
+    pub async fn refresh_guild(&mut self, db: &Db, guild_id: u32) -> bool {
+        match Self::read_guild(db, guild_id).await {
+            Some(g) => {
+                self.guilds.insert(guild_id, g);
+                true
+            }
+            None => {
+                self.guilds.remove(&guild_id);
+                false
+            }
+        }
     }
 
     /// Creates a guild in the database with default ranks and permissions.

@@ -28,6 +28,11 @@ use crate::movement::{self, Ctx, Mode};
 use crate::npc::{EA_STANDING, Npc, remove_numbers};
 use crate::random::ZoneRandom;
 
+const SE_ADD_PET_COMMAND: i32 = 267;
+const SE_FEIGNED_MINION: i32 = 281;
+/// `PetCommand::Max`
+const PET_COMMAND_MAX: i32 = 34;
+
 /// PET_* (zone/common.h): the commands the RoF2 client sends.
 pub mod cmd {
     pub const HEALTHREPORT: u32 = 0;
@@ -1270,11 +1275,12 @@ impl Server {
             return;
         }
         let feign_roll = self.zone.as_mut().map_or(0, |z| z.spawns.random.int(0, 99));
-        let aa = |c: u32| self.aa_pet_command(id, c);
+        let (aa_cmds, feign_chance) = self.aa_pet_bonuses(id);
+        let aa = |c: u32| aa_cmds.contains(&c);
         let cx = CmdCtx {
             feared: false,
             aa: &aa,
-            feign_chance: 0,
+            feign_chance,
             feign_roll,
         };
         let mut st = state;
@@ -1285,10 +1291,42 @@ impl Server {
         self.run_pet_effects(id, pet, effects);
     }
 
-    /// `aabonuses.PetCommands[command]`: AA bonuses are not computed in this port, so the AA-only
-    /// pet commands (hold, ghold, spellhold, focus, feign, regroup) never apply.
-    fn aa_pet_command(&self, _owner: u16, _command: u32) -> bool {
-        false
+    /// `aabonuses.PetCommands[command]`
+    fn aa_pet_command(&self, owner: u16, command: u32) -> bool {
+        self.aa_pet_bonuses(owner).0.contains(&command)
+    }
+
+    /// The effects of the AA ranks a client owns (`ApplyAABonuses` walks the same list).
+    pub(crate) fn aa_rank_effects(&self, owner: u16) -> Vec<crate::aa::RankEffect> {
+        let (Some(c), Some(z)) = (self.entity.clients.get(&owner), self.zone.as_ref()) else {
+            return vec![];
+        };
+        c.aa.ranks
+            .iter()
+            .filter_map(|(&aa, &(points, _))| z.aa.ability_and_rank(aa, points as i32))
+            .flat_map(|(_, r)| r.effects.iter().cloned())
+            .collect()
+    }
+
+    /// `aabonuses.PetCommands[command]` (SE_AddPetCommand sets `limit` when `base` is nonzero,
+    /// SE_FeignedMinion sets Feign) and `aabonuses.FeignedMinionChance` (the highest `base`).
+    fn aa_pet_bonuses(&self, owner: u16) -> (Vec<u32>, i32) {
+        let (mut cmds, mut feign) = (vec![], 0);
+        for e in self.aa_rank_effects(owner) {
+            match e.effect_id {
+                SE_ADD_PET_COMMAND
+                    if e.base_value != 0 && (0..PET_COMMAND_MAX).contains(&e.limit_value) =>
+                {
+                    cmds.push(e.limit_value as u32)
+                }
+                SE_FEIGNED_MINION => {
+                    feign = feign.max(e.base_value);
+                    cmds.push(cmd::FEIGN);
+                }
+                _ => {}
+            }
+        }
+        (cmds, feign)
     }
 
     /// Apply a command's effects to the world.
@@ -2297,6 +2335,57 @@ mod tests {
         ));
         let pet = s.add_npc(pet);
         (s, owner, other, pet)
+    }
+
+    /// SE_AddPetCommand (base nonzero, limit = the command) and SE_FeignedMinion (base = the chance)
+    /// ranks of a client's AAs give `aabonuses.PetCommands` / `FeignedMinionChance`.
+    #[test]
+    fn pet_aa_ranks_enable_commands_and_the_feign_chance() {
+        use crate::aa::AaData;
+        use eq_db_repos::tables::{
+            aa_ability::AaAbility, aa_rank_effects::AaRankEffects, aa_ranks::AaRanks,
+        };
+        let (mut s, owner, _other, _pet) = fixture();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let ab = |id: u32, first: i32| AaAbility {
+            id,
+            first_rank_id: first,
+            ..Default::default()
+        };
+        let rk = |id: u32| AaRanks {
+            id,
+            cost: 1,
+            next_id: -1,
+            ..Default::default()
+        };
+        let ef = |rank_id: u32, effect_id: i32, base1: i32, base2: i32| AaRankEffects {
+            rank_id,
+            slot: 1,
+            effect_id,
+            base1,
+            base2,
+        };
+        s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
+            vec![ab(10, 100), ab(20, 200), ab(30, 300)],
+            vec![rk(100), rk(200), rk(300)],
+            vec![
+                ef(100, 267, 1, cmd::HOLD as i32),
+                ef(200, 281, 60, 0),
+                ef(300, 267, 0, cmd::GHOLD as i32),
+            ],
+            vec![],
+        ));
+        assert_eq!(s.aa_pet_bonuses(owner), (vec![], 0));
+        let c = s.entity.clients.get_mut(&owner).unwrap();
+        for aa in [10, 20, 30] {
+            c.aa.ranks.insert(aa, (1, 0));
+        }
+        let (mut cmds, chance) = s.aa_pet_bonuses(owner);
+        cmds.sort();
+        // base 0 on the ghold row adds nothing; Feigned Minion adds Feign
+        assert_eq!((cmds, chance), (vec![cmd::HOLD, cmd::FEIGN], 60));
     }
 
     #[test]

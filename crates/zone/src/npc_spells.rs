@@ -767,7 +767,8 @@ impl Server {
                 continue;
             }
             if done {
-                self.npc_finish_cast(id).await;
+                // boxed here, where a cast ends: the pass itself stays a small future
+                Box::pin(self.npc_finish_cast(id)).await;
                 continue;
             }
             let (due, engaged, target, idle_vars) = {

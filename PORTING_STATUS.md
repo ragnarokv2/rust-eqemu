@@ -1924,6 +1924,17 @@ event without a script 1060 -> 36; the timer pass with one timer that is not due
 the entity lists, from a say and from a spawn event; an NPC that already left the lists stays as sent; the timer pass waits for a due
 timer and stops when the script stops it).
 
+### Zone loop: small futures for the passes that usually do nothing (`crates/zone/src`: spells.rs, bard.rs, npc_spells.rs, spell_effects.rs, combat.rs) - not a port, a performance change
+
+The zone loop boxes a future for each of its passes on every pass, and one per client for the melee tick; `Box::pin(fut)` copies the whole
+future, and a future is as large as everything it can hold across an await, used or not. Three passes carried the full spell landing chain
+and two formula `Mob`s (about 9 KB each) inline. The rare inner calls are boxed where they happen now (a cast that ends, a song pulse, a
+buff tick's damage) and the `Mob`s that live across an await are boxed: `process_client_spells` 26552 -> 64 bytes, `process_bard_songs`
+26208 -> 128, `process_npc_spells` 26208 -> 64, `process_spell_ticks` 18912 -> 336, `client_melee_tick` 9312 -> 80 (per client).
+`npc_process_all` keeps its 9.3 KB (the NPC melee tick's `Mob`, made in place for an engaged NPC). No behaviour change.
+Measured (`tick_bench_idle_zone`, release, 400 idle NPCs and 24 clients, median of 15 runs): 53.2 -> 46.5 us per pass.
+`tick_bench_future_sizes` prints the sizes.
+
 ### Zone instances and dynamic zones (`crates/zone`: instances.rs, instance_zone.rs, dz_db.rs, dz.rs, quest_instances.rs; `eq-quest-lua`: instance_api.rs, expedition_api.rs) - upstream 1d9cb5c
 Instances (`database_instances.cpp`): `instance_list`/`instance_list_player` create, unused id, assign (client, group, raid), verify alive and zone, ids and version
 by character, time remaining, set duration, delete; zoning (`zoning.cpp`) now verifies membership and expiry instead of refusing every instance; the instance zone has

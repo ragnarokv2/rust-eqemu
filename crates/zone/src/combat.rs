@@ -839,7 +839,8 @@ impl Server {
             return;
         }
         let c = &self.entity.clients[&id];
-        let m = client_mob(c, &self.combat_data, &self.rules);
+        // boxed: it lives across the swings, and this future is made for every client on every pass
+        let m = Box::new(client_mob(c, &self.combat_data, &self.rules));
         if main {
             Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
             if self.client_double_attack(&m) {

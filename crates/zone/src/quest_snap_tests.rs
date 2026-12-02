@@ -240,3 +240,61 @@ end"#,
     assert!(!s.quests.as_ref().unwrap().has_timers());
     assert!(!s.quests.as_ref().unwrap().timer_due());
 }
+
+/// Timing of the zone loop pass (`Server::process`) with idle NPCs and clients standing among them.
+/// `cargo test --release -p rust-zone tick_bench -- --ignored --nocapture`
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "timing, run by hand"]
+async fn tick_bench_idle_zone() {
+    let (mut s, _, _) = populated("function event_say(e) end");
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    for (i, c) in s.entity.clients.values_mut().enumerate() {
+        c.position = [i as f32 * 15.0, 5.0, 0.0, 0.0];
+    }
+    for n in s.entity.npcs.values_mut() {
+        n.spawned = true;
+    }
+    let ticks = 3000;
+    let t = Instant::now();
+    for _ in 0..ticks {
+        s.process().await;
+    }
+    println!(
+        "{NPCS} NPCs, {CLIENTS} clients: {:.1} us/tick",
+        t.elapsed().as_secs_f64() * 1e6 / f64::from(ticks)
+    );
+}
+
+/// Sizes of the futures the zone loop makes on every pass (each `Box::pin(fut)` copies that many bytes).
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "diagnostic, run by hand"]
+async fn tick_bench_future_sizes() {
+    let (mut s, cid, nid) = populated_with("function event_say(e) end", 2, 1);
+    macro_rules! size {
+        ($($name:literal: $e:expr;)*) => {$(
+            println!("{:>9} bytes  {}", std::mem::size_of_val(&$e), $name);
+        )*};
+    }
+    size! {
+        "process": s.process();
+        "process_client_spells": s.process_client_spells();
+        "process_bard_songs": s.process_bard_songs();
+        "process_npc_spells": s.process_npc_spells();
+        "process_clients": s.process_clients();
+        "client_process": s.client_process(cid);
+        "client_destroy": s.client_destroy(cid);
+        "client_melee_tick": s.client_melee_tick(cid);
+        "auto_fire_tick": s.auto_fire_tick(cid);
+        "npc_process_all": s.npc_process_all();
+        "npc_melee_tick": s.npc_melee_tick(nid);
+        "process_spell_ticks": s.process_spell_ticks();
+        "process_npc_tick_events": s.process_npc_tick_events();
+        "process_corpses": s.process_corpses();
+        "barter_expire_escrow": s.barter_expire_escrow();
+        "quest_process": s.quest_process();
+        "quest_flush": s.quest_flush();
+        "zone_process": s.zone_process();
+    }
+}

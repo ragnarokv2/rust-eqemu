@@ -455,7 +455,8 @@ impl Server {
                 .is_some_and(|cast| cast.timer.check())
             {
                 let cast = c.casting.active.take().unwrap();
-                self.finish_client_spell(id, cast).await;
+                // boxed here, where a cast ends: the pass itself stays a small future
+                Box::pin(self.finish_client_spell(id, cast)).await;
             }
         }
     }

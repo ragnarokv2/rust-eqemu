@@ -628,6 +628,30 @@ fn process_memory_mb() -> (f64, f64) {
     (0.0, 0.0)
 }
 
+/// The soak's quest scripts: a global NPC script and a player script with timers; every third
+/// round one of them is syntactically broken (the old version must keep running).
+fn write_soak_scripts(dir: &std::path::Path, round: u32) {
+    let broken = round % 3 == 2;
+    let npc = if broken {
+        "function event_spawn(e) eq.set_timer('t', 1000 this is not lua".to_string()
+    } else {
+        format!(
+            "function event_spawn(e) eq.set_timer('t', 1000) end
+function event_timer(e) eq.stop_timer('t') end
+function event_say(e) e.self:Say('v{round}') end
+function event_death_complete(e) end"
+        )
+    };
+    let player = format!(
+        "function event_say(e) e.self:Message(15, 'v{round}') end
+function event_enter_zone(e) eq.set_timer('p', 2000) end
+function event_timer(e) eq.stop_timer('p') end"
+    );
+    let q = dir.join("quests/global");
+    let _ = std::fs::write(q.join("global_npc.lua"), npc);
+    let _ = std::fs::write(q.join("global_player.lua"), player);
+}
+
 async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
     let dir =
         std::env::var("EQEMU_SERVER_DIR").expect("EQEMU_SERVER_DIR must be set to run soak tests");
@@ -769,6 +793,15 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
     wait_for(&mut lrx, "world registered", 20).await;
 
     let mut zone_stats = Vec::new();
+    // EQBOT_SOAK_RELOAD=1: quest scripts with timers, rewritten (sometimes broken) and every reload type
+    // sent to both zones while the bots play (the world's ServerReload request, straight into the zones)
+    let reload_soak = std::env::var("EQBOT_SOAK_RELOAD").is_ok();
+    let qdir = std::env::temp_dir().join(format!("eq-bot-soak-quests-{}", std::process::id()));
+    let mut reload_tx = Vec::new();
+    if reload_soak {
+        std::fs::create_dir_all(qdir.join("quests/global")).unwrap();
+        write_soak_scripts(&qdir, 0);
+    }
     // 3. Two dynamic zone servers (Server 1 for start zone, Server 2 for neighbour zone)
     for i in 1..=2 {
         // SOAK_METRICS=1: the zones run with metrics on (their pages on a free port + 1 and + 2)
@@ -786,9 +819,16 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
             bind_address: "127.0.0.1".into(),
             metrics_port,
             zone_port_low: zone_ports_low,
+            dir: if reload_soak {
+                qdir.clone()
+            } else {
+                Default::default()
+            },
+            quest_watch: reload_soak,
             ..Default::default()
         };
         let (ztx, zrx) = tokio::sync::mpsc::unbounded_channel();
+        reload_tx.push(ztx.clone());
         let mut s = rust_zone::Server::new(
             zcfg,
             rust_zone::db::Db::with_prefix(pool.clone(), &prefix),
@@ -862,8 +902,32 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
         })
     };
 
+    let reloader = reload_soak.then(|| {
+        let qdir = qdir.clone();
+        tokio::spawn(async move {
+            // every type from upstream's ServerReload plus the Rust-only ones, 100+ rounds
+            let kinds = [22, 23, 24, 100, 101, 102];
+            for round in 0..u32::MAX {
+                write_soak_scripts(&qdir, round);
+                for tx in &reload_tx {
+                    let k = kinds[round as usize % kinds.len()];
+                    let _ = tx.send((
+                        "world",
+                        rust_zone::servertalk::LinkEvent::Message(
+                            rust_zone::servertalk::OP_SERVER_RELOAD_REQUEST,
+                            rust_zone::hot_reload::request(k, 0),
+                        ),
+                    ));
+                }
+                tokio::time::sleep(Duration::from_millis(700)).await;
+            }
+        })
+    });
     let runner = MultiBotRunner::new(soak_cfg, log_collector);
     let mut report = runner.run().await;
+    if let Some(r) = reloader {
+        r.abort();
+    }
     sampler.abort();
     report.memory = samples.lock().unwrap().clone();
     report.zone_timing = zone_stats
@@ -997,6 +1061,33 @@ fn test_soak_25_bots_10_min() {
         let report = run_soak_stack(25, Duration::from_secs(600)).await;
         println!("{:#?}", report);
         assert_eq!(report.num_bots, 25);
+    });
+}
+
+#[test]
+#[ignore = "manual soak test: 25 bots with a reload every 0.7 s (EQBOT_SOAK_RELOAD)"]
+fn test_soak_25_bots_reload() {
+    rust_world::run_big_stack(async {
+        if std::env::var("EQEMU_SERVER_DIR").is_err() {
+            eprintln!("EQEMU_SERVER_DIR not set, skipping soak test");
+            return;
+        }
+        // SAFETY: set before any other thread reads it
+        unsafe { std::env::set_var("EQBOT_SOAK_RELOAD", "1") };
+        let secs = std::env::var("EQBOT_SOAK_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(240);
+        let report = run_soak_stack(25, Duration::from_secs(secs)).await;
+        println!("{:#?}", report);
+        assert_eq!(report.num_bots, 25);
+        assert!(
+            report
+                .findings
+                .iter()
+                .all(|f| f.kind != "ServerError" || !f.detail.contains("panic")),
+            "a zone panicked"
+        );
     });
 }
 

@@ -356,6 +356,11 @@ mod tests {
     /// A server with a client (id returned), an NPC type 100 "Trade_Tester" (entity id returned) and
     /// the quest engine over `script`.
     fn setup(script: &str) -> (Server, u16, u16) {
+        let (s, c, n, _) = setup_in(script);
+        (s, c, n)
+    }
+
+    fn setup_in(script: &str) -> (Server, u16, u16, PathBuf) {
         let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
         let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         c.client_state = ClientState::Connected;
@@ -377,7 +382,7 @@ mod tests {
         s.entity.npcs.insert(500, npc);
         let dir = script_dir(script);
         s.quests = Some(Quests::start(
-            vec![dir],
+            vec![dir.clone()],
             vec![],
             "testzone",
             0,
@@ -386,7 +391,7 @@ mod tests {
             (1, 0, "Test".into()),
             None,
         ));
-        (s, cid, 500)
+        (s, cid, 500, dir)
     }
 
     fn texts(s: &mut Server, id: u16) -> String {
@@ -462,6 +467,30 @@ end"#,
             "{}",
             texts(&mut s, cid)
         );
+    }
+
+    /// Hot reload in the middle of a hand-in: the window is open when the script changes, the
+    /// accepted trade runs the new script and the items are returned as usual.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_reload_while_the_trade_window_is_open_uses_the_new_script() {
+        let (mut s, cid, nid, dir) = setup_in("function event_trade(e) e.self:Say('old') end");
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
+        std::fs::write(
+            dir.join("testzone").join("Trade_Tester.lua"),
+            "function event_trade(e) e.self:Say('new') e.self:ReturnHandinItems(e.other) end",
+        )
+        .unwrap();
+        let _ = s.server_reload(crate::hot_reload::kind::QUESTS, None).await;
+        s.handle_trade_accept_click(cid, &[]).await;
+        let t = texts(&mut s, cid);
+        assert!(t.contains("new") && !t.contains("old"), "{t}");
+        let c = &s.entity.clients[&cid];
+        assert_eq!(c.items.inv.cursor_item().map(|i| i.id()), Some(1234));
+        assert!(s.handin_items.is_empty());
+        assert_eq!(c.trade, TradeState::default());
     }
 
     async fn hand(s: &mut Server, cid: u16, nid: u16, slots: &[(i16, u32)]) {

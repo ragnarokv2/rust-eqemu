@@ -1312,6 +1312,15 @@ Limits: not reloaded at all: Rust hooks (native code), faction, loot, merchant a
 priority script, needs `#reload quests`. Lua globals of a reloaded script are lost (a new environment). `#reload quests` is the soft reload; the C++ behaviour
 is `#reload quests hard`.
 
+Found by the reload soak (25 bots with a reload of every type each 0.7 s for 4 minutes, scripts rewritten and broken
+in turn; the findings count matched a run without reloads, no panic, no stuck zone, Lua state flat over 100 reloads):
+a buff whose spell a `#reload spells` removed never ticked down or faded (it now fades at the next buff tic).
+Known limits: a soft reload unloads encounters like the C++ `ReloadQuests` (a script loads them again with
+`eq.load_encounter`); a rule override deleted from `rule_values` keeps its value until restart (rows are applied over
+what is loaded, as `LoadRules`); items held by corpses, merchants, NPC loot and open trades keep the old item data until
+they are loaded again; `reload_file` loads the script at once, outside an event, so a top-level statement that asks the
+zone for entities sees none.
+
 Fixed while wiring this: world's `ServerReload::Request` type numbers (`no_zone_boot_required`, the Opcodes, Rules and
 Logs cases) were one too high for Logs and every type after it against upstream's `ServerReload::Type` (Rules was 25,
 SkillCaps' number); they now follow the enum. The zone now reads `ServerOP_ServerReloadRequest` (0x4100) for Quests,

@@ -288,6 +288,12 @@ impl ItemBonuses {
                 add_item(&cx, &mut b, inst, false, 0, false);
             }
         }
+        // a fork's virtual items, while the slot they stand in for is empty
+        for (slot, inst) in &c.bonus_items {
+            if c.items.inv.get(*slot).is_none() {
+                add_item(&cx, &mut b, inst, false, 0, false);
+            }
+        }
         // the guild tribute items (IsOfClientBot: the slots 450 and 451)
         for slot in crate::inventory_profile::invslot::GUILD_TRIBUTE_BEGIN
             ..=crate::inventory_profile::invslot::GUILD_TRIBUTE_END

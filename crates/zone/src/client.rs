@@ -124,6 +124,9 @@ pub struct Client {
     pub bandolier_throttle: Timer,
     /// the poison a rogue put on the weapon (`AddProcToWeapon(.., POISON_PROC)`)
     pub poison_proc: Option<crate::bandolier::PoisonProc>,
+    /// Items that count for the item bonuses while the paired slot is empty, without being worn
+    /// (a fork's virtual items); see `ItemBonuses::calc`
+    pub bonus_items: Vec<(i16, crate::item_instance::ItemInstance)>,
     /// `duel_target` and `duelaccepted`
     pub duel_target: u16,
     pub dueling: bool,
@@ -325,6 +328,7 @@ impl Client {
             guild_tribute_opt_in: false,
             bandolier_throttle: Timer::disabled(),
             poison_proc: None,
+            bonus_items: Vec::new(),
             duel_target: 0,
             dueling: false,
             alt_currency: Default::default(),

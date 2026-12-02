@@ -271,10 +271,11 @@ async fn run(db: Db, ch: (u32, String, u32)) {
         tistan_moves.iter().any(|m| m.2 == 18),
         "grid walk updates after the 10 s delayed grid load: {tistan_moves:?}"
     );
-    // the 10 s timer starts at Zone::Zone, a moment before world hears SetZone
+    // the 10 s timer starts at Zone::Zone, before world hears SetZone (the zone boots in under a
+    // second on a quiet machine: the walk shows about 9.2 s after SetZone then)
     let at = tistan_walk_at.unwrap();
     assert!(
-        at >= Duration::from_millis(9500) && at < Duration::from_secs(12),
+        at >= Duration::from_millis(8500) && at < Duration::from_secs(12),
         "grids load on the 10 s initgrids timer: {at:?}"
     );
     // Guard_Tistan starts at waypoint 1 (spawn point = waypoint 1): turn (delta heading,

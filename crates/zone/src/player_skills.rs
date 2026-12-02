@@ -262,9 +262,13 @@ impl Server {
             distance = 300.0;
         }
         let my_pos = c.position;
+        // a mob the tracker cannot see is not listed
+        let sight = crate::invisibility::Sight::from(c);
+        let unseen =
+            |who: crate::invisibility::Hiding| crate::invisibility::invisible_to(&who, &sight);
         let mut list: Vec<(u16, f32)> = vec![];
         for n in self.entity.npcs.values() {
-            if !n.npc_type.trackable {
+            if !n.npc_type.trackable || unseen(n.into()) {
                 continue;
             }
             let d = dist_no_z(n.position, my_pos);
@@ -274,7 +278,7 @@ impl Server {
             list.push((n.id, d));
         }
         for o in self.entity.clients.values() {
-            if o.id == id {
+            if o.id == id || unseen(o.into()) {
                 continue;
             }
             let d = dist_no_z(o.position, my_pos);
@@ -1561,6 +1565,13 @@ mod tests {
             u32::from_le_bytes(t[0][0..4].try_into().unwrap()),
             u32::from(near)
         );
+        // a mob the tracker cannot see is left out, until the tracker sees the invisible
+        s.entity.npcs.get_mut(&near).unwrap().buffs.invisible = 1;
+        s.handle_track(a).await;
+        assert_eq!(sent(&mut s, a, OP_Track)[0].len(), 0);
+        s.cl(a).unwrap().buffs.see_invis = 1;
+        s.handle_track(a).await;
+        assert_eq!(sent(&mut s, a, OP_Track)[0].len(), 76);
         // a class that cannot track gets nothing
         s.cl(a).unwrap().class_ = 1;
         s.handle_track(a).await;

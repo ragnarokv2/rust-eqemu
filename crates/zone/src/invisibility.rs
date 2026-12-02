@@ -11,7 +11,7 @@
 //!
 //! Not ported: see invisible from items and AAs; `nobuff_invisible` (the invisibility a script or
 //! Fading Memories sets without a buff); improved hide (Shroud of Stealth); `Spells:InvisRequiresGroup`;
-//! NPCs that are invisible to a client stay targetable and trackable.
+//! an NPC that is invisible to a client stays targetable.
 
 use crate::Server;
 use crate::buffs::Buff;

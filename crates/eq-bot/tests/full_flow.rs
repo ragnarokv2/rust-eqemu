@@ -1432,7 +1432,7 @@ end
         let player = qdir.join("quests").join(&short).join("player.lua");
         let script = |v: &str| {
             format!(
-                "function event_say(e) if e.message == \"version\" then e.self:Message(15, \"script {v}\") end end"
+                "function event_say(e) if e.message == \"version\" then e.self:Message(15, \"script {v}\") elseif e.message == \"rule\" then e.self:Message(15, \"rule \" .. eq.get_rule(\"Range:Say\")) end end"
             )
         };
         eq_bot::scenario::gm_say(&gm, "version", "script v1")
@@ -1451,6 +1451,21 @@ end
         eq_bot::scenario::gm_say(&gm, "version", "script v3")
             .await
             .expect("#reload quests loaded the new script");
+        // a rule changed in the database applies after `#reload rules`, to the zone and to the scripts
+        c.query_drop(format!(
+            "REPLACE INTO {prefix}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Range:Say', '123')"
+        ))
+        .await
+        .unwrap();
+        eq_bot::scenario::gm_say(&gm, "#reload rules", "Rules reloaded")
+            .await
+            .expect("#reload rules");
+        eq_bot::scenario::gm_say(&gm, "rule", "rule 123")
+            .await
+            .expect("the script sees the new rule");
+        eq_bot::scenario::gm_say(&gm, "#reload status", "Content generation")
+            .await
+            .expect("#reload status");
         gm.camp(Duration::from_millis(500)).await.expect("camp");
     }
 

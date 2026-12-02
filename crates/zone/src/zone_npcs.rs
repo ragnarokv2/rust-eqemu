@@ -142,7 +142,7 @@ impl Server {
     }
 
     /// The spawn-data instance version (the fork hook's mapping of GetInstanceVersion()).
-    fn content_version(&self) -> u16 {
+    pub(crate) fn content_version(&self) -> u16 {
         let v = self.zone.as_ref().map_or(0, |z| z.instance_version);
         self.npc_hooks.content_version(&self.rules, v)
     }

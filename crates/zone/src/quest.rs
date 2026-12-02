@@ -140,6 +140,8 @@ enum Req {
     ReloadFile(PathBuf, Sender<Vec<String>>),
     /// poll the loaded script files and reload the ones that changed
     Watch(bool),
+    /// Hot reload of content: the rules and the valid spell ids the scripts read
+    SetContent(HashMap<String, String>, Vec<bool>),
 }
 
 /// Zone side of the engine thread. Dropping it stops the thread.
@@ -163,10 +165,10 @@ struct ThreadHost {
     zone: String,
     version: u32,
     start: Instant,
-    valid_spells: Vec<bool>,
+    valid_spells: RefCell<Vec<bool>>,
     cur: RefCell<Snapshot>,
     actions: RefCell<Vec<Action>>,
-    rules: HashMap<String, String>,
+    rules: RefCell<HashMap<String, String>>,
     zone_ids: (u32, u32, String),
     instances: crate::quest_instances::InstanceBackend,
     /// `Mob::SetEntityVariable` values by (entity id, name); dropped with the mob
@@ -344,6 +346,7 @@ impl QuestHost for ThreadHost {
         spell_id >= 2
             && self
                 .valid_spells
+                .borrow()
                 .get(spell_id as usize)
                 .copied()
                 .unwrap_or(false)
@@ -401,7 +404,7 @@ impl QuestHost for ThreadHost {
         self.actions.borrow_mut().push(Action::Do(action));
     }
     fn rule(&self, name: &str) -> Option<String> {
-        self.rules.get(name).cloned()
+        self.rules.borrow().get(name).cloned()
     }
     fn zone_ids(&self) -> (u32, u32, String) {
         self.zone_ids.clone()
@@ -620,6 +623,10 @@ fn engine_thread(
             Req::ReloadFile(f, reply) => {
                 let _ = reply.send(engine.reload_file(&f));
             }
+            Req::SetContent(rules, valid_spells) => {
+                *host.rules.borrow_mut() = rules;
+                *host.valid_spells.borrow_mut() = valid_spells;
+            }
             Req::Watch(on) => {
                 watch = on;
                 if on {
@@ -725,6 +732,13 @@ impl Quests {
         self.ask_errors(|tx| Req::ReloadFile(file, tx))
     }
 
+    /// Hot reload of content (rules, spells): the script thread reads its own copies.
+    pub fn set_content(&self, rules: HashMap<String, String>, valid_spells: Vec<bool>) {
+        if let Ok(t) = self.tx.lock() {
+            let _ = t.send(Req::SetContent(rules, valid_spells));
+        }
+    }
+
     pub fn set_watch(&self, on: bool) {
         if let Ok(t) = self.tx.lock() {
             let _ = t.send(Req::Watch(on));
@@ -800,10 +814,10 @@ impl Quests {
                     zone,
                     version,
                     start: Instant::now(),
-                    valid_spells,
+                    valid_spells: RefCell::new(valid_spells),
                     cur: RefCell::new(HashMap::new()),
                     actions: RefCell::new(vec![]),
-                    rules,
+                    rules: RefCell::new(rules),
                     zone_ids,
                     instances: crate::quest_instances::InstanceBackend::new(thread_slot),
                     entity_vars: RefCell::new(HashMap::new()),

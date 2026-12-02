@@ -582,7 +582,7 @@ impl Server {
                     }
                 }
                 Deferred::Reload(kind) => {
-                    for l in self.server_reload(kind).await {
+                    for l in self.server_reload(kind, None).await {
                         eq_log::info!("[zone] {l}");
                     }
                 }

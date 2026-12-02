@@ -925,8 +925,41 @@ impl Server {
                 if global {
                     self.send_reload(crate::hot_reload::kind::RULES, true);
                 } else {
-                    self.load_rules("default", true).await;
+                    for l in self
+                        .server_reload(crate::hot_reload::kind::RULES, Some(id))
+                        .await
+                    {
+                        self.gm_msg(id, &l);
+                    }
                 }
+            }
+            "spells" | "items" | "npctypes" => {
+                use crate::hot_reload::kind;
+                let k = if what == "spells" {
+                    kind::SPELLS
+                } else {
+                    kind::ITEMS
+                };
+                self.gm_msg(
+                    id,
+                    &format!("Attempting to reload [{what}] {}", how(global)),
+                );
+                if global {
+                    self.send_reload(k, true);
+                } else {
+                    for l in self.server_reload(k, Some(id)).await {
+                        self.gm_msg(id, &l);
+                    }
+                }
+            }
+            "status" => {
+                let m = format!(
+                    "Content generation {}, {} background load(s) running, quest script watcher {}",
+                    self.content_gen,
+                    self.reload_jobs.len(),
+                    if self.cfg.quest_watch { "on" } else { "off" }
+                );
+                self.gm_msg(id, &m);
             }
             "quest" | "quests" => {
                 self.gm_msg(
@@ -950,14 +983,14 @@ impl Server {
                 } else if global {
                     self.send_reload(k, true);
                 } else {
-                    for l in self.server_reload(k).await {
+                    for l in self.server_reload(k, Some(id)).await {
                         self.gm_msg(id, &l);
                     }
                 }
             }
             _ => {
                 for l in [
-                    "Usage: #reload [rules|quests [hard|reset]] [global]",
+                    "Usage: #reload [rules|spells|items|npctypes|quests [hard|reset]] [global], #reload status",
                     "Other reload types are not ported.",
                 ] {
                     self.gm_msg(id, l);

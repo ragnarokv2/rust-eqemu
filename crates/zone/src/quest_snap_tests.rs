@@ -298,3 +298,66 @@ async fn tick_bench_future_sizes() {
         "zone_process": s.zone_process();
     }
 }
+
+/// Timing of the zone loop pass with NPCs in melee with the clients (each client fought by `PER`
+/// NPCs standing on it). `cargo test --release -p rust-zone tick_bench -- --ignored --nocapture`
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "timing, run by hand"]
+async fn tick_bench_fighting_zone() {
+    const PER: usize = 4;
+    let (mut s, _, _) = populated("function event_say(e) end");
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().can_combat = true;
+    // zone.npc_max_aggro_dist: past it an NPC forgets its target
+    s.zone.as_mut().unwrap().newzone_data.npc_aggro_max_dist = 600;
+    let clients: Vec<u16> = s.entity.clients.keys().copied().collect();
+    // an empty zone puts its NPCs to sleep and then shuts down
+    s.numclients = clients.len() as _;
+    // a stream per client, or the first pass takes each client for linkdead; nobody acknowledges
+    // what is sent, so the packets are encoded and queued as for a live client
+    let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let mut net = crate::net::Net::new(
+        sock,
+        eq_stream::Opts::default(),
+        eq_rof2::OpcodeMap::parse(include_str!("../../eq-rof2/data/patch_RoF2.conf")),
+    );
+    let mut request = [0u8; 14];
+    request[1] = eq_stream::OP_SESSION_REQUEST;
+    request[10..14].copy_from_slice(&512u32.to_be_bytes());
+    for (i, c) in s.entity.clients.values_mut().enumerate() {
+        c.addr = format!("127.0.0.1:{}", 20000 + i).parse().unwrap();
+        net.on_udp(c.addr, &request);
+        net.peers.get_mut(&c.addr).unwrap().ident = crate::net::Ident::Identified;
+        c.position = [i as f32 * 40.0, 5.0, 0.0, 0.0];
+        c.max_hp = 2_000_000_000;
+        c.mob.current_hp = 2_000_000_000;
+    }
+    s.net = Some(net);
+    let npcs: Vec<u16> = s.entity.npcs.keys().copied().collect();
+    for (i, id) in npcs.into_iter().take(clients.len() * PER).enumerate() {
+        let target = clients[i / PER];
+        let pos = s.entity.clients[&target].position;
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.spawned = true;
+        n.position = [pos[0] + 2.0, pos[1], pos[2], 0.0];
+        s.npc_add_to_hate_list(id, target, 1000, false);
+    }
+    for n in s.entity.npcs.values_mut() {
+        n.spawned = true;
+    }
+    let ticks = 3000;
+    let t = Instant::now();
+    for _ in 0..ticks {
+        // the test clock: the attack timers come due as they would over 3000 x 33 ms
+        crate::timer::set_for_test(crate::timer::current_time() + 33);
+        s.process().await;
+    }
+    let engaged = s.entity.npcs.values().filter(|n| n.is_engaged()).count();
+    println!(
+        "{NPCS} NPCs ({engaged} fighting), {CLIENTS} clients: {:.1} us/tick",
+        t.elapsed().as_secs_f64() * 1e6 / f64::from(ticks)
+    );
+    assert!(engaged >= clients.len() * PER / 2, "{engaged}");
+}

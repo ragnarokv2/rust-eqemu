@@ -27,6 +27,7 @@ pub use host::{
     SummonItem, TradeData,
 };
 
+pub use mlua;
 use mlua::{Function, Lua, Table, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -215,6 +216,18 @@ impl Event {
     }
 }
 
+/// Extra Lua a downstream crate adds to every fresh Lua state: called on the engine thread right after
+/// the stock bindings are installed (and again after each `reload_quests`), before the init scripts
+/// run. It may add globals, `eq` functions and methods on the class tables (`Client`, `Mob`, `NPC`...).
+/// The host is the engine's `QuestHost`, for `act(HostAction::Custom {..})` and the reads.
+pub type LuaExtension = std::sync::Arc<dyn Fn(&Lua, &Rc<dyn QuestHost>) + Send + Sync>;
+
+/// The entity a `Mob` / `Client` / `NPC` userdata stands for (for functions added by a
+/// [`LuaExtension`]); None when the value is not one of the engine's entity objects.
+pub fn entity_ref(ud: &mlua::AnyUserData) -> Option<EntRef> {
+    ud.borrow::<bindings::Ent>().ok().map(|e| e.r)
+}
+
 /// `PathManager::GetQuestPaths()` / `GetLuaModulePaths()`.
 #[derive(Clone, Debug, Default)]
 pub struct QuestPaths {
@@ -278,6 +291,7 @@ pub(crate) struct State {
 pub(crate) struct Inner {
     me: Weak<Inner>,
     pub host: Rc<dyn QuestHost>,
+    ext: Option<LuaExtension>,
     paths: QuestPaths,
     lua: RefCell<Lua>,
     pub st: RefCell<State>,
@@ -305,9 +319,19 @@ fn first_existing(candidates: &[String]) -> Option<PathBuf> {
 impl QuestEngine {
     /// `QuestParserCollection::Init` -> `LuaParser::Init` -> `ReloadQuests`.
     pub fn new(host: Rc<dyn QuestHost>, paths: QuestPaths) -> QuestEngine {
+        Self::with_extension(host, paths, None)
+    }
+
+    /// [`QuestEngine::new`] with extra Lua registered on every fresh state (see [`LuaExtension`]).
+    pub fn with_extension(
+        host: Rc<dyn QuestHost>,
+        paths: QuestPaths,
+        ext: Option<LuaExtension>,
+    ) -> QuestEngine {
         let inner = Rc::new_cyclic(|me: &Weak<Inner>| Inner {
             me: me.clone(),
             host,
+            ext,
             paths,
             lua: RefCell::new(Lua::new()),
             st: RefCell::new(State::default()),
@@ -568,6 +592,9 @@ impl Inner {
         }
         self.set_module_paths(&lua);
         bindings::install(&lua, self.me.clone());
+        if let Some(ext) = &self.ext {
+            ext(&lua, &self.host);
+        }
         self.run_init_scripts(&lua);
     }
 

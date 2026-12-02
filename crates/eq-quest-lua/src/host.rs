@@ -494,6 +494,13 @@ pub enum HostAction {
         button_names: Option<(String, String)>,
         sound_controls: u32,
     },
+    /// Something a [`crate::LuaExtension`] asks of the zone: the zone gives it to its
+    /// `ZoneHooks::quest_custom_action` (`name` picks the action, `id` is the entity it works on).
+    Custom {
+        name: String,
+        id: u32,
+        args: Vec<String>,
+    },
     /// `Client:SendMarqueeMessage` / `Marquee` (Client::SendMarqueeMessage)
     Marquee {
         client: u32,

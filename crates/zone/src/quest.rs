@@ -399,8 +399,9 @@ fn engine_thread(
     host: Rc<ThreadHost>,
     paths: QuestPaths,
     has_timers: Arc<AtomicBool>,
+    ext: Option<eq_quest_lua::LuaExtension>,
 ) {
-    let engine = QuestEngine::new(host.clone(), paths);
+    let engine = QuestEngine::with_extension(host.clone(), paths, ext);
     let run = |snap: Snapshot, f: &dyn Fn(&QuestEngine) -> i32, reply: Sender<Back>| {
         *host.cur.borrow_mut() = snap;
         *host.back.borrow_mut() = Some(reply.clone());
@@ -506,6 +507,30 @@ impl Quests {
         rules: HashMap<String, String>,
         zone_ids: (u32, u32, String),
     ) -> Quests {
+        Self::start_with(
+            quest_dirs,
+            lua_module_dirs,
+            zone,
+            version,
+            valid_spells,
+            rules,
+            zone_ids,
+            None,
+        )
+    }
+
+    /// [`Quests::start`] with the server fork's extra Lua (`ZoneHooks::lua_extension`)
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_with(
+        quest_dirs: Vec<PathBuf>,
+        lua_module_dirs: Vec<PathBuf>,
+        zone: &str,
+        version: u32,
+        valid_spells: Vec<bool>,
+        rules: HashMap<String, String>,
+        zone_ids: (u32, u32, String),
+        ext: Option<eq_quest_lua::LuaExtension>,
+    ) -> Quests {
         let (tx, rx) = channel();
         let instance_slot: crate::quest_instances::InstanceSlot = Arc::new(Mutex::new(None));
         let thread_slot = instance_slot.clone();
@@ -542,6 +567,7 @@ impl Quests {
                         lua_module_dirs,
                     },
                     ht,
+                    ext,
                 );
             });
         let q = Quests {
@@ -634,7 +660,7 @@ impl Server {
         let Some(z) = self.zone.as_ref() else { return };
         let (q, m) = self.quest_paths();
         let spells = self.spells.valid();
-        let quests = Quests::start(
+        let quests = Quests::start_with(
             q,
             m,
             &z.short_name,
@@ -642,6 +668,7 @@ impl Server {
             spells,
             self.quest_rules(),
             (z.zone_id, z.instance_id, z.long_name.clone()),
+            self.hooks.lua_extension(),
         );
         quests.set_instance_backend(crate::quest_instances::InstanceCfg {
             db: self.db.clone(),
@@ -1341,5 +1368,37 @@ end"#,
         );
         drop(q);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A `HostAction::Custom` a script's Lua extension queued reaches `ZoneHooks::quest_custom_action`,
+    /// and `ZoneHooks::lua_extension` is what `quests_start` hands the engine.
+    #[tokio::test]
+    async fn custom_actions_reach_the_hook() {
+        use crate::hooks::{Fut, ZoneHooks};
+        #[derive(Default)]
+        struct H(Mutex<Vec<String>>);
+        impl ZoneHooks for H {
+            fn quest_custom_action<'a>(
+                &'a self,
+                _z: &'a mut Server,
+                name: &'a str,
+                id: u32,
+                args: &'a [String],
+            ) -> Fut<'a, ()> {
+                self.0.lock().unwrap().push(format!("{name} {id} {args:?}"));
+                Box::pin(async {})
+            }
+        }
+        let h = Arc::new(H::default());
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.hooks = h.clone();
+        s.quest_pending.push(Action::Do(HostAction::Custom {
+            name: "mark".into(),
+            id: 9,
+            args: vec!["a".into()],
+        }));
+        s.quest_flush().await;
+        assert_eq!(*h.0.lock().unwrap(), vec!["mark 9 [\"a\"]".to_string()]);
+        assert!(crate::hooks::Vanilla.lua_extension().is_none());
     }
 }

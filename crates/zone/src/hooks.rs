@@ -131,6 +131,24 @@ pub trait ZoneHooks: Send + Sync {
         Box::pin(async {})
     }
 
+    /// Extra Lua for the quest engine: registered on every fresh Lua state (see
+    /// `eq_quest_lua::LuaExtension`); stock has none
+    fn lua_extension(&self) -> Option<eq_quest_lua::LuaExtension> {
+        None
+    }
+
+    /// A `HostAction::Custom` a `lua_extension` function queued, applied with the other actions of
+    /// the event
+    fn quest_custom_action<'a>(
+        &'a self,
+        z: &'a mut Server,
+        name: &'a str,
+        id: u32,
+        args: &'a [String],
+    ) -> Fut<'a, ()> {
+        Box::pin(async {})
+    }
+
     /// Z9: a servertalk message from world, before the stock HandleMessage; true = handled
     fn world_message(&self, z: &mut Server, op: u16, d: &[u8]) -> bool {
         false

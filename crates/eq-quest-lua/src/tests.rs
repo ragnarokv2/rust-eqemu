@@ -2945,6 +2945,93 @@ end"#,
         "{:?}",
         host.calls()
     );
+
+// ---- the downstream Lua extension -----------------------------------------------------------------
+
+#[test]
+fn lua_extension_adds_eq_functions_and_class_methods() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"function event_say(e)
+  eq.ext_double(21)
+  e.other:ExtMark("a", "b")
+  e.self:Say(tostring(eq.ext_sum(2, 3)))
+end"#,
+    );
+    let host = Rc::new(Fake::default());
+    host.add_mob(7, EntKind::Npc, "Guard_Bob00", [0.0; 4]);
+    host.add_mob(3, EntKind::Client, "Tester", [0.0; 4]);
+    let ext: LuaExtension = std::sync::Arc::new(|lua, host| {
+        let eq: Table = lua.globals().get("eq").unwrap();
+        let h = host.clone();
+        eq.set(
+            "ext_double",
+            lua.create_function(move |_, n: i64| {
+                h.act(HostAction::Custom {
+                    name: "double".into(),
+                    id: 0,
+                    args: vec![(n * 2).to_string()],
+                });
+                Ok(())
+            })
+            .unwrap(),
+        )
+        .unwrap();
+        eq.set(
+            "ext_sum",
+            lua.create_function(|_, (a, b): (i64, i64)| Ok(a + b))
+                .unwrap(),
+        )
+        .unwrap();
+        let client: Table = lua.globals().get("Client").unwrap();
+        let h = host.clone();
+        client
+            .set(
+                "ExtMark",
+                lua.create_function(move |_, (me, a, b): (mlua::AnyUserData, String, String)| {
+                    let id = entity_ref(&me).map_or(0, |r| r.id);
+                    h.act(HostAction::Custom {
+                        name: "mark".into(),
+                        id,
+                        args: vec![a, b],
+                    });
+                    Ok(())
+                })
+                .unwrap(),
+            )
+            .unwrap();
+    });
+    let q = QuestEngine::with_extension(
+        host.clone(),
+        QuestPaths {
+            quest_dirs: vec![d.0.clone()],
+            lua_module_dirs: vec![],
+        },
+        Some(ext),
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::Custom {
+                name: "double".into(),
+                id: 0,
+                args: vec!["42".into()]
+            },
+            HostAction::Custom {
+                name: "mark".into(),
+                id: CLIENT,
+                args: vec!["a".into(), "b".into()]
+            },
+        ]
+    );
+    assert_eq!(host.calls(), vec!["say 7 5 None"]);
+    // a reloaded state gets the extension again
+    q.reload_quests(false);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
 }
 
 #[test]

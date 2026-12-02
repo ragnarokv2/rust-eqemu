@@ -352,7 +352,7 @@ async fn lua_quests_death_events_after_a_kill() {
     const ZONE_ID: u32 = 2;
     let Some(pool) = db_pool().await else { return };
     let character: Option<(u32, String, u32)> = pool.get_conn().await.unwrap().query_first(
-        "SELECT c.id, c.name, c.account_id FROM character_data c JOIN account a ON a.id = c.account_id WHERE c.deleted_at IS NULL AND c.name <> '' ORDER BY c.id LIMIT 1",
+        "SELECT c.id, c.name, c.account_id FROM character_data c JOIN account a ON a.id = c.account_id WHERE c.deleted_at IS NULL AND c.name <> '' AND a.status < 80 ORDER BY c.id LIMIT 1",
     ).await.unwrap();
     pool.disconnect().await.ok();
     let Some((id, name, account)) = character else {

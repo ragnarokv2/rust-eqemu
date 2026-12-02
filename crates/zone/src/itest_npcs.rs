@@ -35,7 +35,7 @@ async fn felwitheb_npcs_spawn_despawn_respawn_and_move() {
     let chars: Vec<(u32, String, u32)> = {
         use mysql_async::prelude::Queryable;
         let mut c = pool.get_conn().await.unwrap();
-        c.query("SELECT id, name, account_id FROM character_data WHERE deleted_at IS NULL ORDER BY id LIMIT 1")
+        c.query("SELECT c.id, c.name, c.account_id FROM character_data c JOIN account a ON a.id = c.account_id WHERE c.deleted_at IS NULL AND a.status < 80 ORDER BY c.id LIMIT 1")
             .await
             .unwrap()
     };

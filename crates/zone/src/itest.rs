@@ -369,6 +369,15 @@ where
                 .unwrap(),
         }
     }
+    // the copy of a real account may be a GM account that cannot be hurt, flies or hides (the tests
+    // fight, die and walk on the ground)
+    if tables.iter().any(|(t, _)| *t == "account") {
+        c.query_drop(format!(
+            "UPDATE {prefix}account SET invulnerable = 0, gmspeed = 0, flymode = 0, hideme = 0, revoked = 0"
+        ))
+        .await
+        .unwrap();
+    }
     let res = tokio::spawn(body(Db::with_prefix(pool.clone(), prefix))).await;
     for (t, _) in tables {
         let z = format!("{prefix}{t}");

@@ -96,8 +96,6 @@ const PARCEL_MONEY_ITEM_ID: u32 = 99990;
 /// an escrow nobody answered is given back after this many seconds
 /// an unanswered escrow asks the buyer's zone how the sale went every this many seconds
 const ESCROW_QUERY_SECONDS: i64 = 20;
-/// and after this many seconds without any answer the items go back by parcel (the outcome is unknown)
-const ESCROW_GIVE_UP_SECONDS: i64 = 600;
 /// the buyer's zone keeps what it decided about a transaction this long
 const OUTCOME_KEEP_SECONDS: i64 = 3600;
 /// a buyer door of the bazaar stalls (`DoorType::BuyerStall`)
@@ -173,6 +171,8 @@ pub enum Outcome {
     Failed(u32),
     /// asked about before it arrived: it never will commit
     Cancelled,
+    /// the buyer zone claimed it and has not finished: nobody may settle it yet
+    Pending,
 }
 
 /// a transaction's identity: seller zone, instance, boot nonce, number
@@ -288,6 +288,8 @@ pub enum Refused {
     NeedsVisit,
     /// the record says an earlier run of this request committed it (at this price)
     AlreadyDone(u32),
+    /// claimed by another run of this request that has not finished
+    InProgress,
 }
 
 impl Refused {
@@ -350,11 +352,38 @@ impl Server {
         }
     }
 
+    /// The record, if there is one: Err when the store cannot be reached.
+    async fn barter_peek(&self, key: &str) -> Result<Option<String>, ()> {
+        #[cfg(test)]
+        if self.db.is_none() {
+            return Ok(TEST_STORE.with(|m| m.borrow().get(key).cloned()));
+        }
+        use mysql_async::prelude::Queryable;
+        let t = self.db.t("data_buckets");
+        let r: crate::db::R<Option<String>> = async {
+            let mut c = self.db.conn().await?;
+            c.query_first(format!(
+                "SELECT value FROM {t} WHERE `key` = '{key}' AND account_id = 0 AND character_id = 0 \
+                 AND npc_id = 0 AND bot_id = 0 AND zone_id = 0 AND instance_id = 0"
+            ))
+            .await
+        }
+        .await;
+        r.map_err(|e| {
+            crate::log!(Error, "barter: the decision record is out of reach: {e}");
+        })
+    }
+
     /// Replaces the record (a commit that could not be completed).
     async fn barter_record(&self, key: &str, value: &str) {
         #[cfg(test)]
         if self.db.is_none() {
-            TEST_STORE.with(|m| m.borrow_mut().insert(key.to_string(), value.to_string()));
+            TEST_STORE.with(|m| {
+                let mut m = m.borrow_mut();
+                if m.get(key).is_some_and(|v| v.starts_with("pending:")) {
+                    m.insert(key.to_string(), value.to_string());
+                }
+            });
             return;
         }
         use mysql_async::prelude::Queryable;
@@ -362,7 +391,7 @@ impl Server {
         let r: crate::db::R<()> = async {
             let mut c = self.db.conn().await?;
             c.query_drop(format!(
-                "UPDATE {t} SET value = '{value}' WHERE `key` = '{key}' AND account_id = 0 AND character_id = 0 \
+                "UPDATE {t} SET value = '{value}' WHERE `key` = '{key}' AND value LIKE 'pending:%' AND account_id = 0 AND character_id = 0 \
                  AND npc_id = 0 AND bot_id = 0 AND zone_id = 0 AND instance_id = 0"
             ))
             .await
@@ -375,6 +404,8 @@ impl Server {
     fn barter_outcome_of(record: &str) -> Outcome {
         if let Some(c) = record.strip_prefix("commit:") {
             Outcome::Done(c.parse().unwrap_or(0))
+        } else if record.starts_with("pending:") {
+            Outcome::Pending
         } else if let Some(r) = record.strip_prefix("failed:") {
             Outcome::Failed(r.parse().unwrap_or(SUB_FAILURE))
         } else {
@@ -496,24 +527,54 @@ impl Server {
                 .clients
                 .get(&id)
                 .is_some_and(|c| c.items.inv.get(slot).is_none());
-            if empty {
-                self.put_item_in_inventory(id, slot, inst, true).await;
-                continue;
+            if empty && self.barter_slot_usable(id, slot) {
+                self.put_item_in_inventory(id, slot, inst.clone(), true).await;
+                if self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .is_some_and(|c| c.items.inv.get(slot).is_some())
+                {
+                    continue;
+                }
             }
             if self.try_stacking_buy(id, &mut inst).await {
                 continue;
             }
             let free = self.entity.clients.get(&id).map_or(INVALID_INDEX, |c| {
-                c.items.inv.find_free_slot(false, true, inst.item.Size, false)
+                c.items.inv.find_free_slot(false, false, inst.item.Size, false)
             });
             if free != INVALID_INDEX {
-                self.put_item_in_inventory(id, free, inst, true).await;
-            } else {
+                self.put_item_in_inventory(id, free, inst.clone(), true).await;
+            }
+            if free == INVALID_INDEX
+                || self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .is_none_or(|c| c.items.inv.get(free).is_none())
+            {
                 let n = if inst.is_stackable() { inst.charges.max(0) as u32 } else { 1 };
                 unplaced.push((inst.item.ID, n));
             }
         }
         unplaced
+    }
+
+    /// A general slot, or a slot of a bag that is still in its place.
+    fn barter_slot_usable(&self, id: u16, slot: i16) -> bool {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        if (invslot::GENERAL_BEGIN..=invslot::GENERAL_END).contains(&slot) {
+            return c.items.inv.slot_enabled(slot);
+        }
+        (invslot::GENERAL_BEGIN..=invslot::GENERAL_END).any(|g| {
+            let base = crate::inventory_profile::InventoryProfile::calc_slot_id2(g, 0);
+            c.items.inv.get(g).is_some_and(|b| {
+                b.is_class_bag() && (base..base.wrapping_add(b.item.BagSlots as i16)).contains(&slot)
+            })
+        })
     }
 
     /// The loose slots (general and their bags) as they are now, to put right after a failed sale.
@@ -567,7 +628,8 @@ impl Server {
             }
             match inv.get(slot) {
                 None => free.push(u8::MAX),
-                Some(b) if b.is_class_bag() => {
+                // a quiver does not take a general item: not counted (the placement skips it too)
+                Some(b) if b.is_class_bag() && b.item.BagType != crate::item_data::item::BAG_TYPE_QUIVER => {
                     let base = crate::inventory_profile::InventoryProfile::calc_slot_id2(slot, 0);
                     for j in 0..b.item.BagSlots {
                         if inv.get(base.wrapping_add(j as i16)).is_none() {
@@ -646,7 +708,7 @@ impl Server {
                 let free = self.entity.clients.get(&id).map_or(INVALID_INDEX, |c| {
                     c.items
                         .inv
-                        .find_free_slot(false, true, inst.item.Size, false)
+                        .find_free_slot(false, false, inst.item.Size, false)
                 });
                 if free == INVALID_INDEX {
                     // undo what was written
@@ -1761,8 +1823,10 @@ impl Server {
         if let Some(b) = self.cl(buyer) {
             b.take_money_from_pp(total, true);
         }
+        // the purse was checked against the same plan: nothing is left over
         if let Some(s) = self.cl(seller) {
-            s.add_money_to_pp(total, true);
+            let unpaid = s.add_money_what_fits(total, true);
+            debug_assert_eq!(unpaid, 0);
         }
         Ok(Sale {
             line: line_at,
@@ -1981,6 +2045,8 @@ impl Server {
             Outcome::Done(cost) => self.reply_remote(d, act::BUYER_COMPLETE, SUB_SUCCESS, cost),
             Outcome::Failed(reason) => self.reply_remote(d, act::FAILED, reason, 0),
             Outcome::Cancelled => self.reply_remote(d, act::FAILED, SUB_FAILURE, 0),
+            // not decided: no answer (the seller's zone asks again later)
+            Outcome::Pending => {}
         }
     }
 
@@ -1993,11 +2059,32 @@ impl Server {
             self.reply_outcome(d, o);
             return;
         }
+        // what was decided anywhere comes before any check of this request (a retry after a restart, a
+        // sale committed by an earlier run, a cancel by the seller zone)
+        match self.barter_peek(&store_key(d)).await {
+            Ok(Some(v)) => {
+                let o = Self::barter_outcome_of(&v);
+                if o != Outcome::Pending {
+                    self.barter_outcomes.insert(key, (o, now()));
+                }
+                self.reply_outcome(d, o);
+                return;
+            }
+            Ok(None) => {}
+            // no record, no commit: the sale is refused while the store cannot be reached
+            Err(()) => {
+                self.reply_outcome(d, Outcome::Failed(SUB_FAILURE));
+                return;
+            }
+        }
         let outcome = match self.remote_sale_commit(d).await {
             Ok(cost) | Err(Refused::AlreadyDone(cost)) => Outcome::Done(cost),
+            Err(Refused::InProgress) => Outcome::Pending,
             Err(why) => Outcome::Failed(why.sub_action()),
         };
-        self.barter_outcomes.insert(key, (outcome, now()));
+        if outcome != Outcome::Pending {
+            self.barter_outcomes.insert(key, (outcome, now()));
+        }
         self.reply_outcome(d, outcome);
     }
 
@@ -2012,11 +2099,13 @@ impl Server {
         }
         // not seen here (the buyer may have moved zones, or this zone restarted): the record decides, and
         // cancels it if nothing was committed anywhere
-        let o = match self.barter_decide(&store_key(d), "cancelled").await {
-            Some((v, _)) => Self::barter_outcome_of(&v),
-            None => Outcome::Cancelled,
+        let Some((v, _)) = self.barter_decide(&store_key(d), "cancelled").await else {
+            return; // unknown: no answer, the seller's zone asks again
         };
-        self.barter_outcomes.insert(key, (o, now()));
+        let o = Self::barter_outcome_of(&v);
+        if o != Outcome::Pending {
+            self.barter_outcomes.insert(key, (o, now()));
+        }
         self.reply_outcome(d, o);
     }
 
@@ -2072,17 +2161,23 @@ impl Server {
         if !self.barter_room_all(buyer, &[(item_id, quantity)]) {
             return Err(Refused::NoRoomBuyer);
         }
-        // claim the transaction first: if the seller's zone gave it up (or an earlier run of this request
-        // committed it before a restart) the record says so, and nothing is committed twice or late
+        // claim the transaction first, as `pending`: the seller's zone cannot cancel it from now on and cannot
+        // settle it until this zone says `commit` after the items and the coin have moved; with no record
+        // (the store out of reach) nothing is committed
         let ckey = store_key(d);
-        if let Some((v, false)) = self
-            .barter_decide(&ckey, &format!("commit:{}", line.cost))
+        match self
+            .barter_decide(&ckey, &format!("pending:{}", line.cost))
             .await
         {
-            return match Self::barter_outcome_of(&v) {
-                Outcome::Done(c) => Err(Refused::AlreadyDone(c)),
-                _ => Err(Refused::NoBuyer),
-            };
+            None => return Err(Refused::NoBuyer),
+            Some((v, false)) => {
+                return match Self::barter_outcome_of(&v) {
+                    Outcome::Done(c) => Err(Refused::AlreadyDone(c)),
+                    Outcome::Pending => Err(Refused::InProgress),
+                    _ => Err(Refused::NoBuyer),
+                };
+            }
+            Some((_, true)) => {}
         }
         if !self.barter_give(buyer, item_id, quantity).await {
             self.barter_record(&ckey, &format!("failed:{SUB_FAILURE}")).await;
@@ -2140,6 +2235,8 @@ impl Server {
         };
         self.send_barter_result(buyer, act::BUYER_COMPLETE, SUB_SUCCESS, SUB_SUCCESS, &done);
         self.client_save(buyer, 0).await;
+        // the items and the coin moved and are saved: now the seller's zone may settle
+        self.barter_record(&ckey, &format!("commit:{}", line.cost)).await;
         Ok(line.cost)
     }
 
@@ -2322,6 +2419,11 @@ impl Server {
                 let mut reply = e.request.clone();
                 if let Some((v, _)) = self.barter_decide(&store_key(&reply), "cancelled").await {
                     match Self::barter_outcome_of(&v) {
+                        Outcome::Pending => {
+                            if let Some(e) = self.barter_escrow.get_mut(&k) {
+                                e.next_query = t + ESCROW_QUERY_SECONDS;
+                            }
+                        }
                         Outcome::Done(c) => {
                             reply[0..4].copy_from_slice(&act::BUYER_COMPLETE.to_le_bytes());
                             reply[92..96].copy_from_slice(&c.to_le_bytes());
@@ -2341,21 +2443,9 @@ impl Server {
             let Some(e) = self.barter_escrow.get(&k) else {
                 continue;
             };
-            if t - e.created > ESCROW_GIVE_UP_SECONDS {
-                if let Some(esc) = self.barter_escrow.remove(&k) {
-                    crate::log!(
-                        Error,
-                        "barter: transaction {k} unanswered for {ESCROW_GIVE_UP_SECONDS} s, the items go back by parcel"
-                    );
-                    self.barter_parcel(
-                        esc.seller_cid,
-                        esc.item_id,
-                        esc.quantity,
-                        "Barter returned",
-                    )
-                    .await;
-                }
-            } else if t >= e.next_query {
+            if t >= e.next_query {
+                // the record is out of reach: ask the buyer's zone, never give up on a clock (it may
+                // have committed)
                 let mut p = e.request.clone();
                 p[0..4].copy_from_slice(&act::QUERY.to_le_bytes());
                 self.world.send(OP_BUYER_MESSAGING, &p);
@@ -3673,10 +3763,10 @@ mod tests {
         );
     }
 
-    /// The seller zone gives up on an escrow nobody answered for ten minutes (the buyer zone gone) and the
-    /// items go back by parcel, never into the inventory twice.
+    /// An escrow nobody answers is cancelled in the record by the seller zone itself and goes back, once;
+    /// a request that comes later is refused.
     #[tokio::test]
-    async fn an_escrow_nobody_answers_goes_back_by_parcel_in_the_end() {
+    async fn an_escrow_nobody_answers_is_cancelled_and_returned() {
         let (mut a, mut arx, seller, mut b, _brx, buyer) = two_zones();
         a.barter_nonce = 0xA0A0;
         b.barter_nonce = 0xB0B0;
@@ -3687,11 +3777,11 @@ mod tests {
             .await;
         wire(&mut arx);
         for e in a.barter_escrow.values_mut() {
-            e.created -= ESCROW_GIVE_UP_SECONDS + 1;
+            e.next_query = 0;
         }
         a.barter_expire_escrow().await;
         assert!(a.barter_escrow.is_empty());
-        assert_eq!(held(&mut a, seller, ORE), 1, "by parcel, not the inventory");
+        assert_eq!(held(&mut a, seller, ORE), 4, "back, once");
     }
 
     /// B6: a purse that is full in every denomination cannot be paid; the price is owed (and stays owed when
@@ -3825,5 +3915,86 @@ mod tests {
         assert!(unplaced.is_empty());
         assert_eq!(held(&mut s, seller, ORE), 9, "6 left + 3 returned, none lost, none overwritten");
         assert_eq!(held(&mut s, seller, GEM), 1, "the new item is still there");
+    }
+
+    /// B1 (second look): a transaction the buyer zone has claimed but not finished is neither cancelled nor
+    /// settled by the seller zone; once it says commit, the seller is paid.
+    #[tokio::test]
+    async fn a_claimed_sale_waits_until_the_buyer_zone_commits() {
+        let (mut a, mut arx, seller, mut b, mut brx, buyer) = two_zones();
+        a.barter_nonce = 0xA0A0;
+        b.barter_nonce = 0xB0B0;
+        stocked(&mut b, buyer, 0, 5, 100, &[]).await;
+        give(&mut a, seller, 23, ORE, 4);
+        a.load_items(vec![ORE]).await;
+        let ms = money(&mut a, seller);
+        a.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 3, OUTSIDE_BAZAAR, 1))
+            .await;
+        let request = wire(&mut arx).remove(0).1;
+        let key = store_key(&request);
+        // the buyer zone is in the middle of it
+        TEST_STORE.with(|m| m.borrow_mut().insert(key.clone(), "pending:100".into()));
+        for e in a.barter_escrow.values_mut() {
+            e.next_query = 0;
+        }
+        a.barter_expire_escrow().await;
+        assert_eq!(a.barter_escrow.len(), 1, "still held");
+        assert_eq!((held(&mut a, seller, ORE), money(&mut a, seller)), (1, ms));
+        // a repeat of the request while it is pending commits nothing and answers nothing
+        b.world_buyer_messaging(&request).await;
+        assert!(wire(&mut brx).is_empty());
+        assert_eq!(held(&mut b, buyer, ORE), 0);
+        // committed
+        TEST_STORE.with(|m| m.borrow_mut().insert(key, "commit:100".into()));
+        for e in a.barter_escrow.values_mut() {
+            e.next_query = 0;
+        }
+        a.barter_expire_escrow().await;
+        assert!(a.barter_escrow.is_empty());
+        assert_eq!(money(&mut a, seller), ms + 300);
+    }
+
+    /// B6 (second look): a local sale pays a purse with maximum platinum through the gold, not into the
+    /// saturated platinum.
+    #[tokio::test]
+    async fn a_local_sale_pays_a_full_platinum_purse() {
+        let (mut s, _rx, buyer, seller) = world();
+        stocked(&mut s, buyer, seller, 2, 1000, &[]).await;
+        give(&mut s, seller, 23, ORE, 2);
+        s.load_items(vec![ORE]).await;
+        s.cl(seller).unwrap().pp.platinum = i32::MAX;
+        s.cl(seller).unwrap().pp.gold = 0;
+        let before = money(&mut s, seller);
+        s.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 1, IN_BAZAAR, 1))
+            .await;
+        assert_eq!(held(&mut s, buyer, ORE), 1, "sold");
+        assert_eq!(money(&mut s, seller), before + 1000, "paid in full");
+    }
+
+    /// B9 (second look): a refund for a bag slot whose bag is gone is not put into the void.
+    #[tokio::test]
+    async fn a_refund_for_a_slot_without_its_bag_goes_elsewhere() {
+        let (mut s, _rx, seller, _b) = world();
+        give(&mut s, seller, 23, ORE, 1);
+        s.load_items(vec![ORE]).await;
+        let mut removed = s.barter_take(seller, ORE, 1).await.unwrap();
+        removed[0].0 = invbag::GENERAL_BAGS_BEGIN + 3; // the bag that held it is not there
+        let unplaced = s.barter_restore(seller, removed).await;
+        assert!(unplaced.is_empty());
+        assert_eq!(held(&mut s, seller, ORE), 1, "in a free slot");
+        assert!(s.cl(seller).unwrap().items.inv.get(invbag::GENERAL_BAGS_BEGIN + 3).is_none());
+    }
+
+    /// B3 (second look): a delivery that finds no room writes nothing, the cursor included.
+    #[tokio::test]
+    async fn a_delivery_without_room_leaves_the_cursor_alone() {
+        let (mut s, _rx, seller, _b) = world();
+        s.load_items(vec![ORE, GEM]).await;
+        for slot in invslot::GENERAL_BEGIN..=invslot::GENERAL_END {
+            give(&mut s, seller, slot, GEM, 1);
+        }
+        let before = s.cl(seller).unwrap().items.inv.cursor.len();
+        assert!(!s.barter_give(seller, ORE, 1).await);
+        assert_eq!(s.cl(seller).unwrap().items.inv.cursor.len(), before);
     }
 }

@@ -8,6 +8,7 @@
 //! The two guild tribute items sit in the slots 450 and 451 and count for the bonuses like worn items without the
 //! equip check. Not ported: the player event log lines of the donations.
 
+use crate::transfer_check::Transfer;
 use eq_rof2::ops::*;
 
 use crate::inventory::{USE_NPC_RANGE2, packet_type};
@@ -655,6 +656,19 @@ impl Server {
             );
             return;
         }
+        if self
+            .transfer_blocked(id, Transfer::GuildTribute, None, true)
+            .await
+        {
+            // GuildTributeDonateItemReply_Struct with no favor
+            let mut p = vec![0u8; 24];
+            p[0..16].copy_from_slice(&d[0..16]);
+            p[16..20].copy_from_slice(&d[20..24]);
+            if let Some(c) = self.cl(id) {
+                c.queue(OP_GuildTributeDonateItem, p);
+            }
+            return;
+        }
         let slot = u16::from_le_bytes([d[4], d[5]]) as i16;
         let mut quantity = u32_at(d, 12);
         if !self.guild_tribute_master_in_reach(id, u32_at(d, 16)) {
@@ -716,6 +730,17 @@ impl Server {
             return;
         }
         let quantity = u32_at(d, 0);
+        if self
+            .transfer_blocked(id, Transfer::GuildTribute, None, true)
+            .await
+        {
+            let mut p = vec![0u8; 12];
+            put(&mut p, 0, quantity);
+            if let Some(c) = self.cl(id) {
+                c.queue(OP_GuildTributeDonatePlat, p);
+            }
+            return;
+        }
         if quantity == 0 || !self.guild_tribute_master_in_reach(id, u32_at(d, 4)) {
             return;
         }

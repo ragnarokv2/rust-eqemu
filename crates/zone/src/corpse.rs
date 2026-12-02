@@ -93,6 +93,9 @@ pub struct CorpseLoot {
     pub items: Vec<LootItem>,
     pub coin: Coin,
     pub allowed_looters: [u32; MAX_LOOTERS],
+    /// The characters that held loot rights on the kill before the corpse unlocked for everyone
+    /// (`allowed_looters` is cleared then); a fork may ask who had rights
+    pub kill_looters: [u32; MAX_LOOTERS],
     /// m_being_looted_by_entity_id
     pub being_looted_by: Option<u16>,
     pub request_type: LootRequestType,
@@ -131,6 +134,7 @@ impl CorpseLoot {
             items: Vec::new(),
             coin: Coin::default(),
             allowed_looters: [0; MAX_LOOTERS],
+            kill_looters: [0; MAX_LOOTERS],
             being_looted_by: None,
             request_type: LootRequestType::Forbidden,
             delay: Timer::new(unlock_ms),
@@ -159,6 +163,7 @@ impl CorpseLoot {
             items,
             coin,
             allowed_looters: [0; MAX_LOOTERS],
+            kill_looters: [0; MAX_LOOTERS],
             being_looted_by: None,
             request_type: LootRequestType::Forbidden,
             delay: Timer::new(rules.i("NPC:CorpseUnlockTimer").max(0) as u32),
@@ -180,6 +185,13 @@ impl CorpseLoot {
     pub fn can_player_loot(&self, character_id: u32) -> bool {
         let listed = self.allowed_looters.iter().filter(|&&l| l != 0).count();
         self.allowed_looters.contains(&character_id) || listed == 0
+    }
+
+    /// Whether the character held loot rights on this kill, now or before it unlocked
+    pub fn had_kill_loot_rights(&self, character_id: u32) -> bool {
+        character_id != 0
+            && (self.allowed_looters.contains(&character_id)
+                || self.kill_looters.contains(&character_id))
     }
 
     /// Corpse::AllowPlayerLoot
@@ -205,6 +217,11 @@ impl CorpseLoot {
             return false;
         }
         if self.delay.check() {
+            for (kill, allowed) in self.kill_looters.iter_mut().zip(self.allowed_looters) {
+                if allowed != 0 {
+                    *kill = allowed;
+                }
+            }
             self.allowed_looters = [0; MAX_LOOTERS];
             self.delay.disable();
         }
@@ -276,6 +293,13 @@ impl Server {
         if let Some(m) = self.hooks.clone().can_loot_corpse(self, id, corpse) {
             if let Some(c) = self.cl(id) {
                 c.message(crate::inventory::chat_color::RED, m);
+            }
+            loot_req_error(self, id, NOT_AT_THIS_TIME);
+            return;
+        }
+        if let Some(m) = self.hooks.clone().corpse_loot_check(self, id, corpse).await {
+            if let Some(c) = self.cl(id) {
+                c.message(crate::inventory::chat_color::RED, &m);
             }
             loot_req_error(self, id, NOT_AT_THIS_TIME);
             return;
@@ -991,6 +1015,13 @@ mod tests {
         assert!(!c.can_player_loot(5), "slot out of range is ignored");
         c.allowed_looters = [0; MAX_LOOTERS];
         assert!(c.can_player_loot(5));
+        // the rights before an unlock are remembered
+        c.allow_player_loot(1, 88);
+        c.delay.start(1);
+        crate::timer::set_for_test(10_000);
+        assert!(c.process());
+        assert!(c.had_kill_loot_rights(88) && !c.had_kill_loot_rights(5));
+        assert!(!c.had_kill_loot_rights(0));
     }
 
     #[test]

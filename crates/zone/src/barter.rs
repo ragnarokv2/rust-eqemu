@@ -24,6 +24,7 @@
 //! sent in full (not as the C++ partial update), `PlayerEvent::BARTER_TRANSACTION`, the camp / zone checks of a
 //! buyer beyond ending buyer mode.
 
+use crate::transfer_check::Transfer;
 use std::collections::HashMap;
 
 use eq_db_repos::ext::bazaar::{BuyerLineItem, BuyerLineTradeItem};
@@ -809,6 +810,21 @@ impl Server {
 
     pub(crate) async fn handle_barter(&mut self, id: u16, d: &[u8]) {
         if d.len() < 4 {
+            return;
+        }
+        // buying and selling through barter hands items and platinum between players
+        if matches!(
+            le(d, 0),
+            act::BUYER_MODE_ON | act::ITEM_UPDATE | act::ITEM_START | act::SELL_ITEM
+        ) && self
+            .transfer_blocked(id, Transfer::PlayerMarket, None, true)
+            .await
+        {
+            if le(d, 0) == act::BUYER_MODE_ON
+                || self.entity.clients.get(&id).is_some_and(|c| c.buyer.active)
+            {
+                self.toggle_buyer_mode(id, false).await;
+            }
             return;
         }
         match le(d, 0) {

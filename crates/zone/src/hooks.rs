@@ -15,6 +15,7 @@ use eq_rof2::EmuOp;
 use crate::Server;
 use crate::rules::Rules;
 use crate::structs::emu::PlayerProfile_Struct;
+use crate::transfer_check::Transfer;
 use eq_rof2::structs::emu::AA_Array;
 
 pub type Fut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -120,6 +121,17 @@ pub trait ZoneHooks: Send + Sync {
         None
     }
 
+    /// OP_LootRequest, like `can_loot_corpse` but with the zone state and the database at hand (a fork
+    /// looks at who owns the corpse or who had loot rights): `Some(message)` refuses the request.
+    fn corpse_loot_check<'a>(
+        &'a self,
+        z: &'a Server,
+        client: u16,
+        corpse: u16,
+    ) -> Fut<'a, Option<String>> {
+        Box::pin(async { None })
+    }
+
     /// NPC::Death after the corpse and its loot list exist: `killer` is the client entity id that
     /// got the kill (None for a non-client kill). A fork may change the loot list here.
     fn npc_corpse_created<'a>(
@@ -161,6 +173,43 @@ pub trait ZoneHooks: Send + Sync {
         killer: Option<u16>,
     ) -> Fut<'a, bool> {
         Box::pin(async { false })
+    }
+
+    /// Items or currency are about to move between characters or accounts (`Transfer`): `Some(reason)`
+    /// refuses it (the reason goes out in red to `client`, unless the call site is silent). `other` is
+    /// the other character's id when there is one (a parcel's recipient or sender, a trader).
+    fn transfer_check<'a>(
+        &'a self,
+        z: &'a Server,
+        client: u16,
+        what: Transfer,
+        other: Option<u32>,
+    ) -> Fut<'a, Option<String>> {
+        Box::pin(async { None })
+    }
+
+    /// Object::HandleAutoCombine: the bags are short of `short` (item id, how many); returns how many of
+    /// each a fork can supply from somewhere else (same order, at most the shortfall). Nothing is taken
+    /// yet: the combine first checks that everything is there. Stock supplies nothing.
+    fn tradeskill_supply<'a>(
+        &'a self,
+        z: &'a Server,
+        client: u16,
+        short: &'a [(u32, u32)],
+    ) -> Fut<'a, Vec<u32>> {
+        Box::pin(async { vec![] })
+    }
+
+    /// Object::HandleAutoCombine, once every component is covered: take what `tradeskill_supply`
+    /// promised (`taken`: item id, how many). false = the combine fails before anything leaves the bags
+    /// (the fork tells the player why).
+    fn tradeskill_take_supply<'a>(
+        &'a self,
+        z: &'a mut Server,
+        client: u16,
+        taken: &'a [(u32, u32)],
+    ) -> Fut<'a, bool> {
+        Box::pin(async { true })
     }
 
     /// Z9: a servertalk message from world, before the stock HandleMessage; true = handled

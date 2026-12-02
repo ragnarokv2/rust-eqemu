@@ -2393,3 +2393,5 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
 - Client::SendToGuildHall as `Server::send_to_guild_hall(client)` (guild hall instance kept in bucket `guild-hall-instance-<guild>`, expiry `Instances:GuildHallExpirationDays`, arrival (-1,-1,3.34) in zone 345); upstream does not check that the client is in a guild.
 - Lua: `Mob:SendSpellEffect` (OP_SpellEffect to the client, zone wide or close by; `perm_effect` / nimbus not kept).
 - Lua: `eq.get_initiator`, `eq.check_title` / `eq.enable_title` (the initiator's `player_titlesets`), `Client:NotifyNewTitlesAvailable`.
+
+- Extension points (default = stock behaviour): `ZoneHooks::transfer_check` (called from ground drop and pickup, the alt currency merchant handlers, parcel send/retrieve, trader on / trader shop click / bazaar-by-parcel buy, barter, guild bank and guild tribute donations), `corpse_loot_check` (OP_LootRequest, async), `tradeskill_supply` / `tradeskill_take_supply` (Object::HandleAutoCombine can take missing components from somewhere else, all or nothing); `CorpseLoot::kill_looters` remembers who had loot rights before the corpse unlocked.

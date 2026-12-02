@@ -1114,6 +1114,16 @@ impl Server {
             String::from_utf8_lossy(&cl.name),
             cl.character_id
         );
+        if self
+            .transfer_blocked(id, crate::transfer_check::Transfer::GroundDrop, None, true)
+            .await
+        {
+            self.send_cursor_buffer(id).await;
+            return;
+        }
+        let Some(cl) = self.entity.clients.get(&id) else {
+            return;
+        };
         if cl.items.inv.check_no_drop(slot, recurse) && !self.can_trade_fv_no_drop_item(id) {
             if let Some(cl) = self.entity.clients.get_mut(&id)
                 && let Some(inst) = cl.items.inv.get(slot)
@@ -1226,6 +1236,24 @@ impl Server {
 
     /// Object::HandleClick
     async fn object_click(&mut self, sender: u16, oid: u16, click: &[u8]) {
+        // an item another player dropped (a ground spawn is the zone's, not a player's)
+        let dropped_item = self
+            .entity
+            .objects
+            .get(&oid)
+            .is_some_and(|o| o.kind == OBJECT_TEMPORARY && !o.ground_spawn && o.item.is_some());
+        if dropped_item
+            && self
+                .transfer_blocked(
+                    sender,
+                    crate::transfer_check::Transfer::GroundPickup,
+                    None,
+                    true,
+                )
+                .await
+        {
+            return;
+        }
         let Some(o) = self.entity.objects.get_mut(&oid) else {
             return;
         };

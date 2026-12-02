@@ -12,6 +12,7 @@
 //! beyond the instance field, the parcel timer's phase (it starts at the first use, not at
 //! the client's creation).
 
+use crate::transfer_check::Transfer;
 use std::collections::BTreeMap;
 
 use eq_db_repos::tables::character_parcels::CharacterParcels;
@@ -276,7 +277,7 @@ impl Server {
     }
 
     /// Client::SendParcelIconStatus
-    fn send_parcel_icon_status(&mut self, id: u16) {
+    pub(crate) fn send_parcel_icon_status(&mut self, id: u16) {
         let max = self.parcel_max();
         let Some(c) = self.cl(id) else { return };
         let n = c.parcel.count;
@@ -1000,6 +1001,26 @@ impl Server {
             return;
         }
         if let Ok(p) = eq_rof2::pod::read::<Parcel_Struct>(d) {
+            let send_to = s(&p.send_to);
+            let recipient = if send_to.is_empty() {
+                0
+            } else {
+                self.character_id_by_name(&send_to).await
+            };
+            if self
+                .transfer_blocked(
+                    id,
+                    Transfer::Parcel,
+                    (recipient != 0).then_some(recipient),
+                    true,
+                )
+                .await
+            {
+                self.send_parcel_icon_status(id);
+                self.do_parcel_cancel(id).await;
+                self.send_parcel_ack(id);
+                return;
+            }
             self.do_parcel_send(id, &p).await;
         }
     }
@@ -1013,6 +1034,27 @@ impl Server {
                 d.len()
             );
             return;
+        }
+        // a parcel from another player is a transfer; system and NPC parcels have no sender
+        let from = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.parcel.parcels.get(&u32le(d, 8)))
+            .map(|p| p.from_name.clone())
+            .filter(|n| !n.is_empty());
+        if let Some(name) = from {
+            let from_id = self.character_id_by_name(&name).await;
+            let me = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+            if from_id != 0
+                && from_id != me
+                && self
+                    .transfer_blocked(id, Transfer::Parcel, Some(from_id), true)
+                    .await
+            {
+                self.send_parcel_retrieve_ack(id);
+                return;
+            }
         }
         self.do_parcel_retrieve(id, d).await;
     }

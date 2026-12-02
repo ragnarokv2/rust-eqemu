@@ -962,6 +962,7 @@ end"#,
             s.spells.valid(),
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
+            None,
         ));
         let mob = s.spell_mob(caster).unwrap();
         let hp = s.entity.clients[&caster].current_hp;

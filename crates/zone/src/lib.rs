@@ -82,6 +82,8 @@ pub mod item_use;
 #[cfg(test)]
 mod itest;
 #[cfg(test)]
+mod quest_bench;
+#[cfg(test)]
 mod itest_client;
 #[cfg(test)]
 mod itest_groups;

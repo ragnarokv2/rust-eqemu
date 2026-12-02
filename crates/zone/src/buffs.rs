@@ -362,7 +362,7 @@ impl Server {
         self.send_buffs_to_own_client(id);
     }
 
-    fn send_buffs_to_own_client(&mut self, id: u16) {
+    pub(crate) fn send_buffs_to_own_client(&mut self, id: u16) {
         if self.entity.clients.contains_key(&id) {
             self.send_buffs_packet(id);
         }

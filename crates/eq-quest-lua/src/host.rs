@@ -293,6 +293,20 @@ pub enum HostAction {
         instance_id: u32,
         pos: [f32; 4],
     },
+    /// `Client:UpdateLDoNPoints(theme, points)` / `eq.add_ldon_points(theme, points)`
+    LdonPoints {
+        client: u32,
+        theme: u32,
+        points: i32,
+    },
+    /// `eq.add_ldon_win` / `add_ldon_loss` / `remove_ldon_win` / `remove_ldon_loss`:
+    /// `Client::UpdateLDoNWinLoss(theme, win, remove)`
+    LdonWinLoss {
+        client: u32,
+        theme: u32,
+        win: bool,
+        remove: bool,
+    },
     /// `Client:SetSkill(skill_id, value)`: `Client::SetSkill` (value cast to uint16)
     SetSkill {
         client: u32,
@@ -657,6 +671,14 @@ pub enum SpawnOp {
     Enable(bool),
 }
 
+/// A client's LDoN counters (`m_pp.ldon_*`), indexed by theme - 1 (GUK, MIR, MMC, RUJ, TAK).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct LdonStats {
+    pub wins: [i32; 5],
+    pub losses: [i32; 5],
+    pub points: [i32; 5],
+}
+
 /// What `Mob:CheckLoS` / `Mob:CheckLoSToLoc` look at.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LosTarget {
@@ -1013,6 +1035,11 @@ pub trait QuestHost {
     /// `Mob::FindGroundZ(x, y, z_offset)` of an entity: the best z on the zone map or BEST_Z_INVALID.
     fn find_ground_z(&self, _id: u32, _x: f32, _y: f32, _z_offset: f32) -> f32 {
         -999_999.0
+    }
+    /// A client's LDoN counters from its profile, by theme GUK, MIR, MMC, RUJ, TAK: (wins, losses,
+    /// points). None for no such client.
+    fn client_ldon_stats(&self, _client: u32) -> Option<LdonStats> {
+        None
     }
     /// `Mob::CheckLosFN`: from mob `id` to another mob (its position and size) or to a point with
     /// a size; false without a zone map.

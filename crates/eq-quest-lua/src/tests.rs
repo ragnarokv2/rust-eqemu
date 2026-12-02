@@ -246,6 +246,13 @@ impl QuestHost for Fake {
             augments: vec![None, Some(item(300))],
         })
     }
+    fn client_ldon_stats(&self, client: u32) -> Option<crate::LdonStats> {
+        (client == CLIENT).then_some(crate::LdonStats {
+            wins: [1, 2, 3, 4, 5],
+            losses: [0, 0, 0, 0, 7],
+            points: [10, 0, 0, 0, -1],
+        })
+    }
     fn check_los(&self, id: u32, to: crate::LosTarget) -> bool {
         self.rec(format!("los {id} {to:?}"));
         true
@@ -3642,6 +3649,59 @@ end"#,
     assert!(
         c.contains(&"say 7 truefalsetruetrue None".to_string()),
         "{c:?}"
+    );
+}
+
+#[test]
+fn ldon_counters_points_and_raid_by_client() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  e.self:Say(c:GetLDoNWins() .. " " .. c:GetLDoNLosses() .. " " .. c:GetLDoNWinsTheme(2) .. " "
+    .. c:GetLDoNLossesTheme(5) .. " " .. c:GetLDoNPointsTheme(1) .. " " .. c:GetLDoNPointsTheme(5)
+    .. " " .. c:GetLDoNWinsTheme(0) .. " " .. c:GetLDoNWinsTheme(6) .. " "
+    .. tostring(eq.get_entity_list():GetRaidByClient(c).valid) .. " "
+    .. tostring(eq.get_entity_list():GetRaidByClient(nil).valid))
+  c:UpdateLDoNPoints(3, -4)
+  eq.add_ldon_points(0, 25)
+  eq.add_ldon_win(1)
+  eq.add_ldon_loss(2)
+  eq.remove_ldon_win(3)
+  eq.remove_ldon_loss(4)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let c = host.calls();
+    assert!(
+        c.contains(&"say 7 15 7 2 7 10 -1 0 0 false false None".to_string()),
+        "{c:?}"
+    );
+    let client = CLIENT;
+    let wl = |theme, win, remove| HostAction::LdonWinLoss {
+        client,
+        theme,
+        win,
+        remove,
+    };
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::LdonPoints {
+                client,
+                theme: 3,
+                points: -4
+            },
+            HostAction::LdonPoints {
+                client,
+                theme: 0,
+                points: 25
+            },
+            wl(1, true, false),
+            wl(2, false, false),
+            wl(3, true, true),
+            wl(4, false, true),
+        ]
     );
 }
 

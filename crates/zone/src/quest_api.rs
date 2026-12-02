@@ -905,6 +905,22 @@ impl Server {
             } => {
                 self.move_pc(client as u16, zone_id, instance_id, pos);
             }
+            HostAction::LdonPoints {
+                client,
+                theme,
+                points,
+            } => {
+                self.update_ldon_points(client as u16, theme, points);
+            }
+            HostAction::LdonWinLoss {
+                client,
+                theme,
+                win,
+                remove,
+            } => {
+                self.update_ldon_win_loss(client as u16, theme, win, remove)
+                    .await;
+            }
             HostAction::SetSkill {
                 client,
                 skill,

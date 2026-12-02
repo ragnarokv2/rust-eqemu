@@ -2317,3 +2317,9 @@ Upstream: `client_packet.cpp` `Handle_OP_Petition*`, `zone/petitions.cpp`, `Enti
   index on (guild, area, slot) in the upstream schema, so a race for one slot is settled by the guarded insert and the transaction
   lock, not by the database; the guild bank is only reachable in the guild hall zone. A crash between the commit and the client's
   update is safe: the item is in the saved cursor and arrives with the next login.
+
+### Zone hooks for forks: class mask and group, loot and corpse (`crates/zone`: hooks.rs, combat_data.rs, groups.rs, corpse.rs, death.rs, inventory.rs)
+
+- `CombatData::client_cap` and `Client::has_class` read `Client::class_mask` (`ZoneHooks::class_mask`; 0 or `1 << class` is the stock one class, so vanilla is unchanged): skill caps are the highest over the classes of the mask, and the poison, rogue skill, Lay on Hands, Harm Touch, tradeskill class gate, wizard and cleric crit, `/shield` and title class checks accept any class of the mask.
+- `ZoneHooks::can_group_with` (group and raid invites), `can_loot_corpse` (OP_LootRequest) and `npc_corpse_created` (after the NPC corpse and its loot list exist) default to allowing everything and doing nothing.
+- `item_link` takes the width of the id and augment fields from `eq_rof2::say_link_body_size()` (5 digits for the stock 56 char body).

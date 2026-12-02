@@ -407,6 +407,8 @@ pub struct ClientAa {
     pub ranks: BTreeMap<i32, (u32, u32)>,
     /// CalcAABonuses of the purchased ranks (the data path for the bonus aggregation)
     pub bonuses: StatBonuses,
+    /// the melee and hate bonuses of the ranks that `bonuses` has no field for (melee_bonuses.rs)
+    pub(crate) melee: crate::melee_bonuses::MeleeBonuses,
     /// the usable ranks past the emu profile's `MAX_PP_AA_ARRAY` entries (at most the RoF2 array's
     /// 60 more), in load order: `Hooks::send_extra_aa` puts them in the profile
     pub overflow: Vec<(u32, u32, u32)>,
@@ -700,6 +702,30 @@ impl<'a> Env<'a> {
                     continue;
                 }
                 crate::spell_bonuses::apply_aa(&mut n, e.effect_id, v, e.limit_value);
+            }
+        }
+        n
+    }
+
+    /// The same walk for the melee and hate bonuses (melee_bonuses.rs `apply_aa`).
+    pub(crate) fn calc_melee_bonuses(
+        &self,
+        state: &ClientAa,
+    ) -> crate::melee_bonuses::MeleeBonuses {
+        let mut n = crate::melee_bonuses::MeleeBonuses::default();
+        for (&id, &(value, _)) in &state.ranks {
+            let Some((_, rank)) = self.data.ability_and_rank(id, value as i32) else {
+                continue;
+            };
+            for e in &rank.effects {
+                if crate::melee_bonuses::is_melee_bonus_effect(e.effect_id) {
+                    crate::melee_bonuses::apply_aa(
+                        &mut n,
+                        e.effect_id,
+                        e.base_value,
+                        e.limit_value,
+                    );
+                }
             }
         }
         n
@@ -1034,6 +1060,7 @@ impl Server {
             c.queue(OP_SendAATable, p);
         }
         c.aa.bonuses = env.calc_bonuses(&c.aa);
+        c.aa.melee = env.calc_melee_bonuses(&c.aa);
         c.calc_bonuses(&self.combat_data, &self.rules);
         self.save_aa(id).await;
         self.send_aa_points(id);
@@ -1215,6 +1242,7 @@ pub fn load_character_aa(
         }
     }
     state.bonuses = env.calc_bonuses(&state);
+    state.melee = env.calc_melee_bonuses(&state);
     (state, slots)
 }
 
@@ -1338,6 +1366,7 @@ impl Client {
         }
         // CalcBonuses
         self.aa.bonuses = env.calc_bonuses(&self.aa);
+        self.aa.melee = env.calc_melee_bonuses(&self.aa);
         true
     }
 }
@@ -1713,6 +1742,7 @@ impl Server {
             slot += 1;
         }
         c.aa.bonuses = env.calc_bonuses(&c.aa);
+        c.aa.melee = env.calc_melee_bonuses(&c.aa);
         c.calc_bonuses(&self.combat_data, &self.rules);
         let cid = c.character_id;
         if refund {

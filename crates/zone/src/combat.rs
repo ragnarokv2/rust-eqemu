@@ -18,6 +18,7 @@ use crate::client::Client;
 use crate::combat_data::{CombatData, abilities_into};
 use crate::hate_list::HateList;
 use crate::item_instance::ItemInstance;
+use crate::melee_bonuses::HitMods;
 use crate::npc::Npc;
 use crate::random::ZoneRandom;
 use crate::rules::Rules;
@@ -568,16 +569,18 @@ pub(crate) fn delay_ms(units: i32, haste: i32, min: i32) -> u32 {
         .max(1) as u32
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn resolve(
     f: &eq_formulas::DynFormulas,
     a: &mut Mob,
     d: &Mob,
     r: &eq_formulas::Rules,
     hit: DamageHitInfo,
+    mods: HitMods,
     riposte: bool,
     rng: &mut impl EqRandom,
 ) -> (DamageHitInfo, Option<i32>) {
-    resolve_with(f, a, d, r, hit, riposte, rng, &mut Vec::new())
+    resolve_with(f, a, d, r, hit, mods, riposte, rng, &mut Vec::new())
 }
 
 /// `resolve`, also collecting the defensive skills `AvoidDamage` asked a client to skill up.
@@ -588,6 +591,7 @@ pub(crate) fn resolve_with(
     d: &Mob,
     r: &eq_formulas::Rules,
     mut hit: DamageHitInfo,
+    mods: HitMods,
     riposte: bool,
     rng: &mut impl EqRandom,
     ups: &mut Vec<usize>,
@@ -613,6 +617,16 @@ pub(crate) fn resolve_with(
         return (hit, None);
     }
     f.apply_damage_table(a, r, &mut hit, rng);
+    // CommonOutgoingHitSuccess: shielding off the minimum damage, the damage modifiers
+    // (ApplyMeleeDamageMods), then the least a hit does (SPA 186)
+    if mods.shielding != 0 {
+        hit.min_damage -= hit.min_damage * i64::from(mods.shielding) / 100;
+    }
+    hit.damage_done += hit.damage_done * i64::from(mods.damage) / 100;
+    let min_mod = hit.base_damage * i64::from(mods.min_damage) / 100;
+    if min_mod != 0 && hit.damage_done < min_mod {
+        hit.damage_done = min_mod;
+    }
     // TryPetCriticalHit (a client's pet) is not ported: such a pet never crits
     let stun = if a.is_pet {
         None
@@ -620,6 +634,11 @@ pub(crate) fn resolve_with(
         f.try_critical_hit(a, r, d, &mut hit, rng)
     };
     hit.damage_done += hit.min_damage;
+    // the damage modifier of a rampage, then what the defender takes more or less of (GetSkillDmgTaken)
+    if mods.spec > 0 {
+        hit.damage_done = hit.damage_done * i64::from(mods.spec) / 100;
+    }
+    hit.damage_done += hit.damage_done * i64::from(mods.taken) / 100;
     (hit, stun)
 }
 
@@ -739,14 +758,16 @@ impl Server {
         let haste = self.rules.f().client_calc_haste(&m, &self.rules.formula);
         let min = self.rules.i("Combat:MinHastedDelay").max(1) as u32;
         let fist_delay = fist(c, &self.rules).1;
+        // SetAttackTimer: hundred hands (buffs) lengthens or shortens the hasted delay
+        let hhe = c.buffs.melee.hundred_hands;
+        let revamp = hhe != 0 && self.rules.b("Spells:Jun182014HundredHandsRevamp");
         let speed = |hand| {
-            delay_ms(
-                100 * weapon(c, hand)
+            let delay = 100
+                * weapon(c, hand)
                     .filter(|w| w.is_weapon())
-                    .map_or(fist_delay, |w| i32::from(w.item.Delay)),
-                haste,
-                1,
-            )
+                    .map_or(fist_delay, |w| i32::from(w.item.Delay));
+            let speed = delay_ms(delay, haste, 1);
+            crate::melee_bonuses::hundred_hands(speed, delay.max(0) as u32, hhe, revamp)
         };
         let primary = speed(SLOT_PRIMARY);
         let secondary = speed(SLOT_SECONDARY);
@@ -866,6 +887,10 @@ impl Server {
             Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
             if self.client_double_attack(&m) {
                 Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                // the extra attacks a double attack can bring (SPA 266 / 498)
+                for _ in 0..self.extra_attacks(id, false, m.two_hander) {
+                    Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                }
                 let triple = if self.rules.b("Combat:ClassicTripleAttack") {
                     m.level >= 60
                         && matches!(
@@ -883,6 +908,10 @@ impl Server {
                     )
                 {
                     Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                    // a triple attack can flurry
+                    for _ in 0..self.flurry_attacks(id) {
+                        Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                    }
                 }
             }
         }
@@ -895,6 +924,9 @@ impl Server {
             Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
             if m.get_skill(skill::DOUBLE_ATTACK) > 149 && self.client_double_attack(&m) {
                 Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
+                for _ in 0..self.extra_attacks(id, true, false) {
+                    Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
+                }
             }
         }
     }
@@ -990,11 +1022,16 @@ impl Server {
             return;
         }
         let haste = self.rules.f().haste(&m, &self.rules.formula, None);
-        let delay = delay_ms(
-            n.npc_type.combat.attack_delay as i32,
-            haste,
-            self.rules.i("Combat:MinHastedDelay"),
-        );
+        // NPC::SetAttackTimer: the hasted delay, then hundred hands
+        let hhe = n.buffs.melee.hundred_hands;
+        let attack_delay = n.npc_type.combat.attack_delay as i32;
+        let delay = crate::melee_bonuses::hundred_hands(
+            delay_ms(attack_delay, haste, 1),
+            attack_delay.max(0) as u32,
+            hhe,
+            hhe != 0 && self.rules.b("Spells:Jun182014HundredHandsRevamp"),
+        )
+        .max(self.rules.i("Combat:MinHastedDelay").max(1) as u32);
         // NPC::SetAttackTimer: a haste or slow that came since counts from the next swing
         if n.combat.timers.primary.enabled() {
             n.combat.timers.primary.set_attack_delay(delay);
@@ -1070,7 +1107,10 @@ impl Server {
         }
         let first_hit = pending.first().is_some_and(|p| p.2.0.damage_done > 0);
         for (source, target, (hit, hate)) in pending.into_iter().rev() {
+            let damage = hit.damage_done;
             Box::pin(self.deliver_hit(source, target, hit, hate)).await;
+            // Client::Attack and NPC::Attack end with MeleeLifeTap
+            Box::pin(self.melee_lifetap(source, damage)).await;
         }
         // NPC::Attack: a landed hit tries the NPC's weapon and buff procs
         if first_hit
@@ -1092,6 +1132,10 @@ impl Server {
     ) {
         {
             let mut first_hate = false;
+            // AddToHateList: the hate modifier of one who is on the list already
+            let hate_mod = Some(self.melee_bonus(source, |b| b.hatemod))
+                .filter(|m| *m != 0)
+                .map(|m| i64::from((100 + m).max(1)));
             if (self
                 .entity
                 .clients
@@ -1103,10 +1147,10 @@ impl Server {
             {
                 first_hate = n.combat.hate.is_empty();
                 n.ai.quest_sent |= first_hate;
-                let initial = if n.combat.hate.contains(source) {
-                    0
+                let (hate, initial) = if n.combat.hate.contains(source) {
+                    (hate_mod.map_or(hate, |m| hate * m / 100), 0)
                 } else {
-                    i64::from(self.rules.i("Aggro:InitialAggroBonus"))
+                    (hate, i64::from(self.rules.i("Aggro:InitialAggroBonus")))
                 };
                 let rampage = n.rampage_ability();
                 let dmg = hit.damage_done.min(n.current_hp);
@@ -1333,12 +1377,16 @@ impl Server {
                 .check()
         };
         let mut ups = Vec::new();
-        let (mut hit, stun) = resolve_with(
+        let mut mods = self.hit_mods(source, target, s);
+        mods.spec = self.attack_ctx.spec_mod;
+        let rng = self.zone.as_mut()?.spawns.random.as_mut();
+        let (hit, stun) = resolve_with(
             self.rules.f(),
             &mut a,
             &d,
             &self.rules.formula,
             hit,
+            mods,
             riposte,
             &mut FormulaRandom(rng),
             &mut ups,
@@ -1346,21 +1394,6 @@ impl Server {
         // the defender's riposte, block, parry and dodge skill-ups (a client only)
         for up in ups {
             self.check_increase_skill(target, up, Some(source), -10);
-        }
-        // the rampage damage modifier (CommonOutgoingHitSuccess)
-        if hit.damage_done > 0 && self.attack_ctx.spec_mod > 0 {
-            hit.damage_done = hit.damage_done * i64::from(self.attack_ctx.spec_mod) / 100;
-        }
-        // GetSkillDmgTaken: the script's per-skill and all-skill modifiers (percent, at least -100)
-        if hit.damage_done > 0 {
-            let m = self
-                .entity
-                .npcs
-                .get(&target)
-                .map(|n| &n.combat)
-                .or_else(|| self.entity.clients.get(&target).map(|c| &c.combat))
-                .map_or(0, |c| c.skill_dmg_taken_for(hit.skill));
-            hit.damage_done += hit.damage_done * i64::from(m) / 100;
         }
         if let Some(ms) = stun {
             if let Some(n) = self.entity.npcs.get_mut(&target) {
@@ -1800,14 +1833,32 @@ mod tests {
             skill: skill::HAND_TO_HAND,
             ..Default::default()
         };
-        let (immune, _) = resolve(&eq_formulas::Vanilla, &mut a, &d, &r, hit, false, &mut rng);
+        let (immune, _) = resolve(
+            &eq_formulas::Vanilla,
+            &mut a,
+            &d,
+            &r,
+            hit,
+            HitMods::default(),
+            false,
+            &mut rng,
+        );
         assert_eq!(immune.damage_done, DMG_INVULNERABLE);
         let hit = DamageHitInfo {
             base_damage: 5,
             skill: skill::HAND_TO_HAND,
             ..Default::default()
         };
-        let (landed, _) = resolve(&eq_formulas::Vanilla, &mut a, &d, &r, hit, false, &mut rng);
+        let (landed, _) = resolve(
+            &eq_formulas::Vanilla,
+            &mut a,
+            &d,
+            &r,
+            hit,
+            HitMods::default(),
+            false,
+            &mut rng,
+        );
         assert!(landed.damage_done > 0);
         assert_eq!(mob_health(0x1234, 2, 3), [0x34, 0x12, 66]);
     }

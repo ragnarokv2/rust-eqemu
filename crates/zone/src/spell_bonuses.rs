@@ -6,9 +6,10 @@
 //!
 //! Not here: the effects other modules read from the buffs themselves (runes, damage shields, procs,
 //! spell criticals, focus effects: spell_mods.rs, procs.rs, spell_crit.rs), root, mesmerise, fear, the
-//! lull line and invisibility (spell_effects.rs `recalculate_buffs`), and every bonus the combat port has
-//! no reader for (damage modifiers, melee mitigation, extra attacks, proc chance, skill damage taken,
-//! flurry, lifetap, death and divine save, reflect, hate modifier).
+//! lull line and invisibility (spell_effects.rs `recalculate_buffs`), the melee and hate bonuses the
+//! structure has no field for (damage modifiers, melee mitigation, extra attacks, proc chance, skill
+//! damage taken, flurry, melee lifetap, stun resist, hundred hands, hate modifier: melee_bonuses.rs),
+//! and the bonuses nothing reads yet (death and divine save, reflect).
 
 use eq_formulas::StatBonuses;
 use eq_formulas::mob::{ALL_SKILLS, HIGHEST_SKILL};

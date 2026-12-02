@@ -812,6 +812,7 @@ impl Server {
         from: Body,
         to: Body,
     ) {
+        let mods = self.hit_mods(source, target, hit.skill);
         let Some(z) = self.zone.as_mut() else { return };
         let (hit, stun) = resolve(
             self.rules.f(),
@@ -819,6 +820,7 @@ impl Server {
             &d,
             &self.rules.formula,
             hit,
+            mods,
             false,
             &mut FormulaRandom(z.spawns.random.as_mut()),
         );
@@ -1779,12 +1781,14 @@ impl Server {
                 hand: SLOT_RANGE,
                 ..Default::default()
             };
+            let mods = self.hit_mods(id, target, sk::ARCHERY);
             let (hit, _) = resolve(
                 self.rules.f(),
                 &mut am,
                 &d,
                 &self.rules.formula,
                 hit,
+                mods,
                 false,
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             );

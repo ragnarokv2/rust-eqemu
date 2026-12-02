@@ -517,9 +517,11 @@ impl Server {
             .map(|c| i32::from(c.level))
             .or_else(|| self.entity.npcs.get(&id).map(|n| i32::from(n.level)))
             .unwrap_or(0);
-        let bonus = self.entity.clients.get(&id).map_or(0.0, |c| {
-            crate::bonuses::ItemBonuses::calc(c, &self.rules).proc_chance as f32 / 10.0
-        });
+        // ProcChanceSPA of the buffs and AA ranks, then the items' combat effects
+        let bonus = self.melee_bonus(id, |b| b.proc_chance) as f32
+            + self.entity.clients.get(&id).map_or(0.0, |c| {
+                crate::bonuses::ItemBonuses::calc(c, &self.rules).proc_chance as f32 / 10.0
+            });
         let mut chance = self.proc_chances(id, bonus, hand);
         if hand == SLOT_SECONDARY {
             chance /= 2.0;

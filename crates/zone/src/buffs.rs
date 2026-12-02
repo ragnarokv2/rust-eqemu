@@ -22,6 +22,8 @@ pub(crate) struct Buff {
 pub struct Buffs {
     pub(crate) slots: Vec<Option<Buff>>,
     pub(crate) stats: StatBonuses,
+    /// the melee and hate bonuses `stats` has no field for (melee_bonuses.rs)
+    pub(crate) melee: crate::melee_bonuses::MeleeBonuses,
     pub(crate) mana_regen: i64,
     pub(crate) rooted: bool,
     /// a buff mesmerises (`Mob::IsMezzed`)
@@ -53,6 +55,7 @@ impl Default for Buffs {
         Self {
             slots: Vec::new(),
             stats: StatBonuses::default(),
+            melee: Default::default(),
             mana_regen: 0,
             rooted: false,
             mezzed: false,

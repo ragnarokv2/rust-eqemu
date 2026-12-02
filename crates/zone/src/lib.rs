@@ -158,6 +158,7 @@ pub mod guild_bank;
 pub mod guild_ops;
 pub mod guild_tribute;
 pub mod items_small;
+pub mod melee_bonuses;
 pub mod mend;
 pub mod ops_ad;
 pub mod ops_items;

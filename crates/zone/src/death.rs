@@ -291,6 +291,10 @@ impl Server {
                 group_hp_update = Some((cur, max));
             }
         }
+        // CommonDamage: a bash, or a warrior's kick, that did damage can stun
+        if spell.is_none() && hit.damage_done > 0 && source != 0 {
+            self.bash_stun(source, target, hit.skill);
+        }
         if let Some(p) = npc_health {
             // whoever targets the NPC or holds it in an extended target slot
             self.queue_mob_health(target, &p);

@@ -10,11 +10,7 @@ use eq_formulas::{
     rng::EqRandom,
     spells::{EffectArgs, ResistOptions, se},
 };
-use eq_rof2::{
-    ops::*,
-    pod,
-    structs::emu::{Action_Struct, Stun_Struct},
-};
+use eq_rof2::{ops::*, pod, structs::emu::Action_Struct};
 
 use crate::Server;
 use crate::buffs::Buff;
@@ -38,6 +34,7 @@ impl Server {
             return;
         };
         let mut bonus = StatBonuses::default();
+        let mut melee = crate::melee_bonuses::MeleeBonuses::default();
         let mut mana_regen = 0i64;
         let mut rooted = false;
         let (mut mezzed, mut feared) = (false, false);
@@ -80,6 +77,7 @@ impl Server {
                         effect,
                         3 | 15 | MANA_REGEN_V2 | ROOT | SE_CHANGE_FRENZY_RAD | SE_HARMONY
                     ) && !crate::spell_bonuses::is_bonus_effect(effect)
+                        && !crate::melee_bonuses::is_melee_bonus_effect(effect)
                         && !inv::is_invisibility_effect(effect)
                         && effect != inv::SE_SEE_INVIS
                     {
@@ -134,6 +132,18 @@ impl Server {
                             fast = fast.max(speed);
                         }
                         15 | MANA_REGEN_V2 => mana_regen = mana_regen.saturating_add(amount),
+                        _ if crate::melee_bonuses::is_melee_bonus_effect(effect) => {
+                            crate::melee_bonuses::apply(
+                                &mut melee,
+                                crate::spell_bonuses::BuffEffect {
+                                    id: effect,
+                                    value: amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX))
+                                        as i32,
+                                    base: entry.formula.base_value[i],
+                                    limit: entry.limit_value[i],
+                                },
+                            );
+                        }
                         _ => crate::spell_bonuses::apply(
                             &mut bonus,
                             &who,
@@ -153,6 +163,7 @@ impl Server {
             return;
         };
         buffs.stats = bonus;
+        buffs.melee = melee;
         // "Bards do not get mana regen from spells."
         buffs.mana_regen = if mob.class == eq_formulas::mob::class::BARD {
             0
@@ -615,6 +626,8 @@ impl Server {
         if caster == 0 || caster == target || !credited {
             return;
         }
+        // AddToHateList: the hate modifier of one who is on the list already
+        let modified = self.hate_modified(caster, hate);
         let Some(n) = self.entity.npcs.get_mut(&target) else {
             return;
         };
@@ -622,13 +635,13 @@ impl Server {
         if has(24) || has(49) {
             return;
         }
-        let initial = if n.combat.hate.contains(caster) {
-            0
+        let hate = if n.combat.hate.contains(caster) {
+            modified
         } else {
-            i64::from(self.rules.i("Aggro:InitialAggroBonus"))
+            hate + i64::from(self.rules.i("Aggro:InitialAggroBonus"))
         };
         let dmg = damage.min(n.current_hp);
-        n.combat.hate.add(caster, hate + initial, dmg);
+        n.combat.hate.add(caster, hate, dmg);
     }
 
     pub(crate) async fn spell_hit_points(
@@ -744,17 +757,11 @@ impl Server {
         if duration == 0 {
             return;
         }
-        self.interrupt_active_spell(id);
-        if let Some(m) = self.mob_mut(id) {
-            m.combat.stun.start(duration);
+        // the stun resist of items, buffs and AA ranks
+        if self.spell_stun_resisted(id) {
+            return;
         }
-        if let Some(c) = self.entity.clients.get_mut(&id) {
-            let mut packet: Stun_Struct = pod::zeroed();
-            packet.duration = duration as u32;
-            c.queue(OP_Stun, pod::bytes(&packet).to_vec());
-        } else if let Some(n) = self.entity.npcs.get_mut(&id) {
-            crate::movement::stop_navigation(n);
-        }
+        self.stun_mob(id, duration);
     }
 
     pub(crate) fn change_spell_mana(&mut self, id: u16, delta: i64) {

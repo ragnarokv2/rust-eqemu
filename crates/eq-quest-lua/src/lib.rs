@@ -528,6 +528,12 @@ impl QuestEngine {
         !self.0.st.borrow().timers.is_empty()
     }
 
+    /// When the next quest timer is due, on the host's clock (`QuestHost::now_ms`); None without
+    /// timers. Before that time `process_timers` has nothing to do.
+    pub fn next_timer_ms(&self) -> Option<u64> {
+        self.0.st.borrow().timers.iter().map(|t| t.next).min()
+    }
+
     /// Drop every quest timer of a mob (done when the mob is removed from the zone).
     pub fn stop_mob_timers(&self, entity_id: u32) {
         self.0

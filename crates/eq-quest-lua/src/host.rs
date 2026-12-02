@@ -3,6 +3,8 @@
 //! a fake. Methods take `&self` (the engine holds the host in an `Rc` and Lua callbacks re-enter it),
 //! so an implementation uses interior mutability.
 
+use std::rc::Rc;
+
 /// What kind of entity a script object wraps (C++: the Lua_Mob / Lua_Client / Lua_NPC / Lua_Corpse class).
 /// `Null` is the C++ "Lua_Mob with a null pointer": every method returns its default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,7 +133,7 @@ pub struct MobInfo {
     /// a cast is under way, the appearance (EmuAppearance) and an NPC's stats by `GetNPCStat` name
     pub casting: bool,
     pub appearance: u8,
-    pub npc_stats: Vec<(String, f32)>,
+    pub npc_stats: Vec<(&'static str, f32)>,
     /// the spells of the buffs and the entity id of each one's caster
     pub buffs: Vec<(u16, u16)>,
 }
@@ -1157,6 +1159,12 @@ pub trait QuestHost {
     /// The snapshot of one entity (None when it is not in the zone).
     fn mob_info(&self, _id: u32) -> Option<MobInfo> {
         None
+    }
+    /// [`QuestHost::mob_info`] behind an `Rc`: what the script API reads, once per call on an
+    /// entity. A host that keeps its snapshot as `Rc<MobInfo>` answers this without a copy; the
+    /// default copies, as `mob_info` does.
+    fn mob(&self, id: u32) -> Option<Rc<MobInfo>> {
+        self.mob_info(id).map(Rc::new)
     }
     /// Every entity of a kind in the zone (entity list calls).
     fn entities(&self, _kind: EntKind) -> Vec<EntRef> {

@@ -272,7 +272,7 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
 
 /// What a mob's scope is for its own buckets and globals: a client's character, an NPC's type.
 fn mob_scope(e: &Ent) -> Option<BucketScope> {
-    let i = e.host.mob_info(e.r.id)?;
+    let i = e.host.mob(e.r.id)?;
     match e.r.kind {
         EntKind::Client => Some(BucketScope {
             character_id: i.character_id,
@@ -288,7 +288,7 @@ fn mob_scope(e: &Ent) -> Option<BucketScope> {
 
 /// The ids a global is keyed by: (npc type id, character id) of a mob; 0 for what it is not.
 fn global_ids(e: &Ent) -> (u32, i32) {
-    let Some(i) = e.host.mob_info(e.r.id) else {
+    let Some(i) = e.host.mob(e.r.id) else {
         return (0, 0);
     };
     match e.r.kind {
@@ -323,7 +323,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     });
     let account = |e: &Ent| -> Option<BucketScope> {
         (e.r.kind == EntKind::Client).then_some(())?;
-        let i = e.host.mob_info(e.r.id)?;
+        let i = e.host.mob(e.r.id)?;
         Some(BucketScope {
             account_id: i.account_id,
             ..Default::default()

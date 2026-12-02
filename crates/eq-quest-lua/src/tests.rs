@@ -2731,7 +2731,7 @@ end"#,
             name: "Guard".into(),
             casting: true,
             appearance: 1,
-            npc_stats: vec![("ac".into(), 120.0)],
+            npc_stats: vec![("ac", 120.0)],
             ..Default::default()
         },
     );
@@ -3477,7 +3477,7 @@ end"#,
         MobInfo {
             kind: Some(EntKind::Npc),
             name: "Guard".into(),
-            npc_stats: vec![("min_hit".into(), 5.0), ("max_hit".into(), 40.0)],
+            npc_stats: vec![("min_hit", 5.0), ("max_hit", 40.0)],
             ..Default::default()
         },
     );

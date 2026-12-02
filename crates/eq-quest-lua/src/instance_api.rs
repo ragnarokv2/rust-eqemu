@@ -34,7 +34,7 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
             .running
             .last()
             .and_then(|r| r.initiator)
-            .and_then(|e| inn.host.mob_info(e.id))
+            .and_then(|e| inn.host.mob(e.id))
             .map_or(0, |m| m.character_id)
     }
     macro_rules! def {

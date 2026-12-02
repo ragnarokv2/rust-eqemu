@@ -62,29 +62,29 @@ impl Server {
                 let c = &n.npc_type.combat;
                 let r = |i: usize| c.resists.get(i).copied().unwrap_or(0) as f32;
                 vec![
-                    ("ac".to_string(), c.ac as f32),
-                    ("atk".to_string(), c.atk as f32),
-                    ("str".to_string(), c.strength as f32),
-                    ("agi".to_string(), c.agility as f32),
-                    ("dex".to_string(), c.dexterity as f32),
-                    ("int".to_string(), c.intelligence as f32),
-                    ("_int".to_string(), c.intelligence as f32),
-                    ("accuracy".to_string(), c.accuracy as f32),
-                    ("avoidance".to_string(), c.avoidance as f32),
-                    ("mr".to_string(), r(0)),
-                    ("fr".to_string(), r(1)),
-                    ("cr".to_string(), r(2)),
-                    ("pr".to_string(), r(3)),
-                    ("dr".to_string(), r(4)),
-                    ("cor".to_string(), r(5)),
-                    ("phr".to_string(), r(6)),
-                    ("min_hit".to_string(), c.min_damage as f32),
-                    ("max_hit".to_string(), c.max_damage as f32),
-                    ("attack_count".to_string(), f32::from(c.attack_count)),
-                    ("attack_speed".to_string(), c.attack_speed),
-                    ("attack_delay".to_string(), c.attack_delay as f32),
-                    ("runspeed".to_string(), n.npc_type.runspeed),
-                    ("max_hp".to_string(), n.npc_type.max_hp as f32),
+                    ("ac", c.ac as f32),
+                    ("atk", c.atk as f32),
+                    ("str", c.strength as f32),
+                    ("agi", c.agility as f32),
+                    ("dex", c.dexterity as f32),
+                    ("int", c.intelligence as f32),
+                    ("_int", c.intelligence as f32),
+                    ("accuracy", c.accuracy as f32),
+                    ("avoidance", c.avoidance as f32),
+                    ("mr", r(0)),
+                    ("fr", r(1)),
+                    ("cr", r(2)),
+                    ("pr", r(3)),
+                    ("dr", r(4)),
+                    ("cor", r(5)),
+                    ("phr", r(6)),
+                    ("min_hit", c.min_damage as f32),
+                    ("max_hit", c.max_damage as f32),
+                    ("attack_count", f32::from(c.attack_count)),
+                    ("attack_speed", c.attack_speed),
+                    ("attack_delay", c.attack_delay as f32),
+                    ("runspeed", n.npc_type.runspeed),
+                    ("max_hp", n.npc_type.max_hp as f32),
                 ]
             },
             buffs: n
@@ -287,21 +287,26 @@ impl Server {
         }
     }
 
-    /// The snapshot an event is sent with: every client and NPC (`all`), or nothing yet (the caller adds
-    /// the entities it needs; used for the burst of spawn events at zone boot).
-    pub(crate) fn snap_for(&self, all: bool) -> Snapshot {
+    /// The snapshot an event is sent with, before the entities it names are added (`snap_add`):
+    /// empty, with the doors and the clock refreshed. Whatever else a script reads, the script
+    /// thread asks for while the zone waits for the event (`snap_all`).
+    pub(crate) fn snap_begin(&self) -> Snapshot {
         self.snap_doors();
+        Snapshot::new()
+    }
+
+    /// Every NPC, client and corpse as scripts see them: what the script thread fetches when a
+    /// script looks beyond the entities its event named (an entity list call, another mob's id).
+    pub(crate) fn snap_all(&self) -> Snapshot {
         let mut snap = Snapshot::new();
-        if all {
-            for n in self.entity.npcs.values() {
-                snap.insert(u32::from(n.id), self.npc_info(n));
-            }
-            for (&id, c) in &self.entity.clients {
-                snap.insert(u32::from(id), self.client_info(c));
-            }
-            for (&id, c) in &self.entity.corpses {
-                snap.insert(u32::from(id), self.corpse_info(c));
-            }
+        for n in self.entity.npcs.values() {
+            snap.insert(u32::from(n.id), self.npc_info(n));
+        }
+        for (&id, c) in &self.entity.clients {
+            snap.insert(u32::from(id), self.client_info(c));
+        }
+        for (&id, c) in &self.entity.corpses {
+            snap.insert(u32::from(id), self.corpse_info(c));
         }
         snap
     }

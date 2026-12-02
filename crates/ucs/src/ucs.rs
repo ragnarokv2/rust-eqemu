@@ -1169,8 +1169,9 @@ impl Ucs {
         for (i, ch) in joined.iter().enumerate() {
             let Some(ch) = ch else { continue };
             let name = self.chan_name(*ch);
-            // a channel already deleted (the C++ would read a dangling pointer) has no name to look up
-            if !name.is_empty() {
+            // a channel already deleted (the C++ would read a dangling pointer) is not looked up. One
+            // that exists may have no name ("join :password" makes it): its member leaves like any other
+            if self.chan(*ch).is_some() {
                 self.remove_client_from_channel(&name, id, directed).await;
             }
             if let Some(c) = self.cm(id) {
@@ -2416,6 +2417,19 @@ mod tests {
     fn duplicate_channels_removed() {
         assert_eq!(remove_duplicate_channels(b"a, b, a, c, b"), b"a, b, c");
         assert_eq!(remove_duplicate_channels(b""), b"");
+    }
+
+    /// "join :password" makes a channel without a name. Leaving it took the name for a deleted
+    /// channel's: the member stayed on its list for good, and the channel was never deleted.
+    #[tokio::test]
+    async fn a_channel_without_a_name_loses_its_member_like_any_other() {
+        let mut u = ucs();
+        let a = login(&mut u, "Alice", 0);
+        u.process_command(a, b"join :pw", false).await;
+        let ch = u.find_channel(b"").expect("the channel without a name");
+        assert_eq!(u.chan(ch).unwrap().members, [a]);
+        u.delete_client(a).await;
+        assert!(u.chan(ch).is_none_or(|c| c.members.is_empty()));
     }
 
     #[tokio::test]

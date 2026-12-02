@@ -4,7 +4,10 @@
 //!
 //! The spell book rows are written with `save_spells` (the whole book) instead of one row per change.
 
+use eq_db_repos::tables::character_buffs::CharacterBuffs;
 use eq_rof2::ops::*;
+
+use crate::buffs::Buff;
 
 use crate::spell_book::SPELL_GEM_COUNT;
 use crate::zonedb::SPELLBOOK_SIZE;
@@ -16,8 +19,41 @@ const SPELLBOOK_UNKNOWN: u32 = 0xFFFF_FFFF;
 const BIND_SIGHT: i32 = 73;
 
 impl Server {
+    /// `Mob::ApplySpellBuff`: `spell` as a buff on `target` with `duration` tics left, with no cast
+    /// (a fork's permanent or timed buffs); a buff of the spell already there only gets the new
+    /// duration. False when the target or spell is unknown or the buff does not stack.
+    pub fn apply_spell_buff(&mut self, target: u16, spell: u16, duration: i32) -> bool {
+        let Some(entry) = self.spells.get(spell).cloned() else {
+            return false;
+        };
+        let Some(mob) = self.spell_mob(target) else {
+            return false;
+        };
+        if let Some(b) = self.buffs_mut(target).and_then(|b| {
+            b.slots
+                .iter_mut()
+                .flatten()
+                .find(|b| b.row.spell_id == spell)
+        }) {
+            b.row.ticsremaining = duration;
+            self.send_buffs_to_own_client(target);
+            return true;
+        }
+        let buff = Buff {
+            row: CharacterBuffs {
+                spell_id: spell,
+                caster_level: mob.level,
+                ticsremaining: duration,
+                persistent: u8::from(entry.persist_death),
+                ..Default::default()
+            },
+            caster: 0,
+        };
+        self.add_spell_buff(target, &entry, buff).is_some()
+    }
+
     /// `BuffFadeBySpellID`: every buff of the spell goes
-    fn buff_fade_by_spell_id(&mut self, id: u16, spell: u32) {
+    pub fn buff_fade_by_spell_id(&mut self, id: u16, spell: u32) {
         let Some(m) = self.entity.mob_ref(id) else {
             return;
         };
@@ -254,6 +290,37 @@ mod tests {
         let mut d = vec![0u8; 48];
         d[8..12].copy_from_slice(&spell.to_le_bytes());
         d
+    }
+
+    /// `apply_spell_buff` adds the buff, and a second call only refreshes its duration
+    #[test]
+    fn apply_spell_buff_adds_then_refreshes() {
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        c.class_ = 2;
+        c.level = 30;
+        let id = s.entity.add_client(c);
+        let mut d = SpellData::from_row(SpellsNew::default(), 700);
+        d.formula.good_effect = 1;
+        d.formula.target_type = 5;
+        s.spells.insert_for_test(d);
+        assert!(!s.apply_spell_buff(id, 701, 10));
+        assert!(s.apply_spell_buff(id, 700, 10));
+        assert!(s.apply_spell_buff(id, 700, 99));
+        let b = s.buffs_mut(id).unwrap();
+        let held: Vec<_> = b.slots.iter().flatten().collect();
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].row.ticsremaining, 99);
+        s.buff_fade_by_spell_id(id, 700);
+        assert!(s.buffs_mut(id).unwrap().slots.iter().all(Option::is_none));
     }
 
     /// A good buff clicked off goes; a bad one is only echoed, and so is 0xFFFF.

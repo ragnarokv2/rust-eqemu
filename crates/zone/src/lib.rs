@@ -61,6 +61,7 @@ mod gmcmd_show2;
 mod gmcmd_table;
 pub mod group_roles;
 pub mod groups;
+pub mod guild_hall;
 pub mod guilds;
 pub mod hate_list;
 pub mod hooks;

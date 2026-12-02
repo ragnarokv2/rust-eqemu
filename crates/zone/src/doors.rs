@@ -843,9 +843,16 @@ impl Server {
             self.adventure_door_click(sender, row.id as u32).await;
             return;
         }
+        // a dynamic zone switch: the Touch task activities, then the character's dynamic zones with that switch
         if row.dz_switch_id != 0 {
-            return;
+            self.handle_task_touch(sender, row.dz_switch_id).await;
+            if self.try_move_pc_dz_switch(sender, row.dz_switch_id) {
+                return;
+            }
         }
+        let Some(c) = self.entity.clients.get(&sender) else {
+            return;
+        };
 
         let cursor = c.items.inv.get(invslot::slotCursor);
         let cursor_id = cursor.map(|i| i.id());

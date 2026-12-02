@@ -9,7 +9,7 @@ use mlua::{Lua, UserData, UserDataMethods, Value, Variadic};
 
 use crate::Inner;
 use crate::bindings::Ent;
-use crate::host::{DzOpKind, EntKind, ExpCall, HostAction, QuestHost};
+use crate::host::{DzLocArg, DzOpKind, EntKind, ExpCall, HostAction, QuestHost};
 
 /// Lua's `Expedition`
 pub(crate) struct Expedition {
@@ -208,6 +208,56 @@ pub(crate) fn add_client_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         let id = e.host.expedition_call(ExpCall::ByCharacter(cid)).id;
         object(lua, &e.host, id)
     });
+    // (task_id, {instance = {zone, version}, compass, safereturn, zonein, switchid}): a missing or bad
+    // instance table does nothing, as the cast exception of the C++ does
+    m.add_method(
+        "CreateTaskDynamicZone",
+        |_, e, (task_id, t): (i32, Value)| {
+            let Value::Table(t) = t else {
+                return Ok(());
+            };
+            let Ok(Value::Table(inst)) = t.get::<Value>("instance") else {
+                return Ok(());
+            };
+            let (Ok(zone), Ok(version)) = (inst.get::<Value>("zone"), inst.get::<Value>("version"))
+            else {
+                return Ok(());
+            };
+            if !matches!(version, Value::Integer(_) | Value::Number(_)) {
+                return Ok(());
+            }
+            let loc = |name: &str| match t.get::<Value>(name) {
+                Ok(Value::Table(l)) => {
+                    let n = |k: &str| l.get::<Value>(k).map_or(0.0, |v| num(&v)) as f32;
+                    Some(DzLocArg {
+                        zone: l
+                            .get::<Value>("zone")
+                            .map_or_else(|_| String::new(), |v| string(Some(&v))),
+                        x: n("x"),
+                        y: n("y"),
+                        z: n("z"),
+                        h: n("h"),
+                    })
+                }
+                _ => None,
+            };
+            let switch_id = match t.get::<Value>("switchid") {
+                Ok(v @ (Value::Integer(_) | Value::Number(_))) => Some(num(&v) as i32),
+                _ => None,
+            };
+            e.host.act(HostAction::CreateTaskDynamicZone {
+                client: e.r.id,
+                task_id,
+                zone: string(Some(&zone)),
+                version: num(&version) as u32,
+                compass: loc("compass"),
+                safe_return: loc("safereturn"),
+                zone_in: loc("zonein"),
+                switch_id,
+            });
+            Ok(())
+        },
+    );
     m.add_method("MovePCDynamicZone", |_, e, a: Variadic<Value>| {
         // (zone name or id [, zone_version, message_if_invalid])
         e.host.act(HostAction::MovePcDynamicZone {

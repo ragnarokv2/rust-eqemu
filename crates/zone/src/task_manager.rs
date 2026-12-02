@@ -1562,6 +1562,53 @@ impl Server {
         }
     }
 
+    /// Client::UpdateTasksOnTouchSwitch: the Touch activities of the door's dynamic zone switch
+    pub async fn handle_task_touch(&mut self, client_id: u16, dz_switch_id: i32) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
+        let proximity = self.rules.b("TaskSystem:EnableTaskProximity");
+        let updates = {
+            let Some(c) = self.entity.clients.get(&client_id) else {
+                return;
+            };
+            let pos = [c.position[0], c.position[1], c.position[2]];
+            let mut to_update = Vec::new();
+            for ti in c.tasks.all_active_tasks() {
+                let Some(task) = self.tasks.get_task(ti.task_id) else {
+                    continue;
+                };
+                for (act_id, act) in task.activities.iter().enumerate() {
+                    if act.activity_type != TaskActivityType::Touch
+                        || ti.activity[act_id].activity_state != ActivityState::Active
+                        || (act.dz_switch_id != 0 && act.dz_switch_id != dz_switch_id)
+                        || (!act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id))
+                    {
+                        continue;
+                    }
+                    if act.has_area
+                        && proximity
+                        && (pos[0] < act.min_x
+                            || pos[0] > act.max_x
+                            || pos[1] < act.min_y
+                            || pos[1] > act.max_y
+                            || pos[2] < act.min_z
+                            || pos[2] > act.max_z)
+                    {
+                        continue;
+                    }
+                    to_update.push((ti.task_id, act_id));
+                }
+            }
+            to_update
+        };
+        for (task_id, act_id) in updates {
+            self.update_task_activity(client_id, task_id, act_id, 1)
+                .await;
+        }
+    }
+
     pub async fn handle_task_deliver(
         &mut self,
         client_id: u16,

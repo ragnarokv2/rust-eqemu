@@ -1784,6 +1784,57 @@ end"#,
 }
 
 #[test]
+fn create_task_dynamic_zone_queues_the_description() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:CreateTaskDynamicZone(77, {
+    instance = { zone = "testzone", version = 2 },
+    compass = { zone = 4, x = 1, y = 2, z = 3 },
+    safereturn = { zone = "qeynos", x = 5, y = 6, z = 7, h = 8 },
+    switchid = 9,
+  })
+  -- no instance table (or no version): nothing happens
+  e.other:CreateTaskDynamicZone(78, { switchid = 1 })
+  e.other:CreateTaskDynamicZone(79, { instance = { zone = "testzone" } })
+  e.other:CreateTaskDynamicZone(80, 5)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    let made: Vec<_> = acts
+        .iter()
+        .filter(|a| matches!(a, HostAction::CreateTaskDynamicZone { .. }))
+        .collect();
+    assert_eq!(made.len(), 1);
+    assert_eq!(
+        *made[0],
+        HostAction::CreateTaskDynamicZone {
+            client: CLIENT,
+            task_id: 77,
+            zone: "testzone".into(),
+            version: 2,
+            compass: Some(DzLocArg {
+                zone: "4".into(),
+                x: 1.0,
+                y: 2.0,
+                z: 3.0,
+                h: 0.0
+            }),
+            safe_return: Some(DzLocArg {
+                zone: "qeynos".into(),
+                x: 5.0,
+                y: 6.0,
+                z: 7.0,
+                h: 8.0
+            }),
+            zone_in: None,
+            switch_id: Some(9),
+        }
+    );
+}
+
+#[test]
 fn the_constant_tables_exist_like_upstream() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

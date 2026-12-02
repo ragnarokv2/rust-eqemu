@@ -19,6 +19,7 @@ pub mod config;
 pub mod db;
 pub mod dbchar;
 pub mod dz;
+pub mod dz_mgr;
 pub mod eqtime;
 pub mod guilds;
 pub mod hooks;

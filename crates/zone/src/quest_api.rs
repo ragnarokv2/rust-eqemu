@@ -1092,6 +1092,23 @@ impl Server {
             HostAction::MovePcDynamicZone { client, zone } => {
                 self.quest_move_pc_dynamic_zone(client as u16, &zone);
             }
+            HostAction::CreateTaskDynamicZone {
+                client,
+                task_id,
+                zone,
+                version,
+                compass,
+                safe_return,
+                zone_in,
+                switch_id,
+            } => self.quest_create_task_dz(
+                client as u16,
+                task_id,
+                &zone,
+                version,
+                [compass, safe_return, zone_in],
+                switch_id,
+            ),
             HostAction::InstanceUpdateTime {
                 instance_id,
                 seconds,

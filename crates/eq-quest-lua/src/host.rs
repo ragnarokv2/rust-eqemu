@@ -328,6 +328,18 @@ pub enum HostAction {
         client: u32,
         zone: String,
     },
+    /// Client:CreateTaskDynamicZone(task_id, dz_info): the dynamic zone of a shared task is made by world
+    CreateTaskDynamicZone {
+        client: u32,
+        task_id: i32,
+        /// the instance's zone: a short name or an id
+        zone: String,
+        version: u32,
+        compass: Option<DzLocArg>,
+        safe_return: Option<DzLocArg>,
+        zone_in: Option<DzLocArg>,
+        switch_id: Option<i32>,
+    },
     /// ServerOP_InstanceUpdateTime for `eq.update_instance_timer`
     InstanceUpdateTime {
         instance_id: u32,
@@ -968,6 +980,16 @@ pub struct ExpReply {
     /// the dynamic zone id (0 = none)
     pub id: u32,
     pub info: Option<DzInfo>,
+}
+
+/// A location table of a dynamic zone description: `{zone = name or id, x, y, z, h}`
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DzLocArg {
+    pub zone: String,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub h: f32,
 }
 
 /// What a script changes in a dynamic zone (applied by the zone after the event).

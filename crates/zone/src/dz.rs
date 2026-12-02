@@ -525,6 +525,71 @@ impl Server {
         }
     }
 
+    /// `ClientTaskState::CreateTaskDynamicZone` (Client:CreateTaskDynamicZone): the shared task's dynamic zone is made
+    /// in world, which gets the request as a cereal archive of the `DynamicZone` (named like the zone, as long as
+    /// the task still runs). World fills the player limits from the task.
+    pub fn quest_create_task_dz(
+        &mut self,
+        client: u16,
+        task_id: i32,
+        zone: &str,
+        version: u32,
+        locs: [Option<eq_quest_lua::DzLocArg>; 3],
+        switch_id: Option<i32>,
+    ) {
+        use crate::tasks::TaskType;
+        let zone_id = self.dz_zone_arg(zone);
+        let Some(task) = self.tasks.get_task(task_id as u32) else {
+            return;
+        };
+        if task.type_ != TaskType::Shared {
+            return;
+        }
+        let name = self
+            .store
+            .zone_long_name(zone_id)
+            .filter(|n| !n.is_empty())
+            .map_or_else(|| task.title.clone(), str::to_string);
+        let Some(c) = self.entity.clients.get(&client) else {
+            return;
+        };
+        let shared = &c.tasks.active_shared_task;
+        // TaskTimeLeft: the rest of the task's time; no limit (or a past one) is capped at a day
+        let now = unix_now() as i64;
+        let left = if shared.task_id == task_id as u32 && task.duration != 0 {
+            (i64::from(shared.accepted_time) + i64::from(task.duration) - now).max(0)
+        } else {
+            -1
+        };
+        let duration = if left < 0 { 86_400 } else { left };
+        let char_id = c.character_id;
+        let loc = |l: &Option<eq_quest_lua::DzLocArg>| {
+            l.as_ref().map(|l| DzLoc {
+                zone_id: self.dz_zone_arg(&l.zone),
+                x: l.x,
+                y: l.y,
+                z: l.z,
+                heading: l.h,
+            })
+        };
+        let req = TaskDzRequest {
+            zone_id,
+            version,
+            switch_id: switch_id.unwrap_or(0),
+            name,
+            compass: loc(&locs[0]),
+            safe_return: loc(&locs[1]),
+            zone_in: loc(&locs[2]),
+            duration,
+        };
+        let blob = req.cereal();
+        let mut p = char_id.to_le_bytes().to_vec();
+        p.extend((task_id as u32).to_le_bytes());
+        p.extend((blob.len() as u32).to_le_bytes());
+        p.extend(blob);
+        self.world.send(0x0311, &p);
+    }
+
     /// Client:MovePCDynamicZone(zone): the client's dynamic zone of that zone
     pub fn quest_move_pc_dynamic_zone(&mut self, client: u16, zone: &str) {
         let zone_id = self.dz_zone_arg(zone);
@@ -1170,6 +1235,54 @@ impl Server {
         self.move_pc_mode(id, zone, inst, pos, mode);
     }
 
+    /// `Client::TryMovePCDynamicZoneSwitch`: one dynamic zone of the character with the switch id takes them in, several
+    /// make the client choose (`OP_DzChooseZone`). True when the character has any.
+    pub fn try_move_pc_dz_switch(&mut self, id: u16, switch_id: i32) -> bool {
+        let Some(char_id) = self.cl(id).map(|c| c.character_id) else {
+            return false;
+        };
+        let mut found: Vec<&Dz> = self
+            .dzs
+            .values()
+            .filter(|d| d.has_member(char_id) && d.switch_id == switch_id)
+            .collect();
+        found.sort_by_key(|d| d.id);
+        match found.len() {
+            0 => return false,
+            1 => {
+                let dz_id = found[0].id;
+                self.dz_move_pc_into(id, dz_id);
+            }
+            _ => {
+                let p = Self::dz_choose_zone_packet(&found);
+                if let Some(c) = self.cl(id) {
+                    c.queue(eq_rof2::ops::OP_DzChooseZone, p);
+                }
+            }
+        }
+        true
+    }
+
+    /// `Client::CreateDzSwitchListPacket`: DynamicZoneChooseZone_Struct {client_id, count, entries[]}
+    fn dz_choose_zone_packet(dzs: &[&Dz]) -> Vec<u8> {
+        let mut p = vec![0u8; 8];
+        p[4..8].copy_from_slice(&(dzs.len() as u32).to_le_bytes());
+        for d in dzs {
+            let mut e = vec![0u8; 208];
+            e[0..2].copy_from_slice(&(d.zone_id as u16).to_le_bytes());
+            e[2..4].copy_from_slice(&(d.instance_id as u16).to_le_bytes());
+            e[8..12].copy_from_slice(&u32::from(d.kind).to_le_bytes());
+            let put = |e: &mut [u8], at: usize, len: usize, s: &str| {
+                let n = s.len().min(len - 1);
+                e[at..at + n].copy_from_slice(&s.as_bytes()[..n]);
+            };
+            put(&mut e, 16, 128, &d.name);
+            put(&mut e, 144, 64, &d.leader.name);
+            p.extend(e);
+        }
+        p
+    }
+
     // ---- the world's messages ----
 
     pub async fn world_handle_dz_message(&mut self, op: u16, d: &[u8]) {
@@ -1235,6 +1348,53 @@ impl Server {
                 }
             }
         }
+    }
+}
+
+/// What `Client::CreateTaskDynamicZone` asks world for.
+pub struct TaskDzRequest {
+    pub zone_id: u32,
+    pub version: u32,
+    pub switch_id: i32,
+    pub name: String,
+    pub compass: Option<DzLoc>,
+    pub safe_return: Option<DzLoc>,
+    pub zone_in: Option<DzLoc>,
+    pub duration: i64,
+}
+
+impl TaskDzRequest {
+    /// `DynamicZoneBase::serialize` through cereal's binary archive (a `DynamicZoneType::Mission`): little endian
+    /// numbers, a string is a u64 length and its bytes, `chrono` values are their 64 bit counts.
+    pub fn cereal(&self) -> Vec<u8> {
+        let mut b = vec![];
+        let s = |b: &mut Vec<u8>, t: &str| {
+            b.extend((t.len() as u64).to_le_bytes());
+            b.extend(t.as_bytes());
+        };
+        for v in [0u32, self.zone_id, 0, self.version, 0, 0] {
+            b.extend(v.to_le_bytes()); // id, zone, instance, version, min and max players (world's)
+        }
+        b.extend(self.switch_id.to_le_bytes());
+        // never expires, has zone in, has member statuses, locked, add replay
+        b.extend([0u8, u8::from(self.zone_in.is_some()), 0, 0, 0]);
+        s(&mut b, &self.name);
+        s(&mut b, "");
+        b.extend(0u32.to_le_bytes()); // leader: id, name, status
+        s(&mut b, "");
+        b.extend(0u32.to_le_bytes());
+        b.extend(4u32.to_le_bytes()); // DynamicZoneType::Mission
+        for l in [&self.compass, &self.safe_return, &self.zone_in] {
+            let l = l.clone().unwrap_or_default();
+            b.extend(l.zone_id.to_le_bytes());
+            for f in [l.x, l.y, l.z, l.heading] {
+                b.extend(f.to_le_bytes());
+            }
+        }
+        b.extend(self.duration.to_le_bytes());
+        b.extend([0u8; 16]); // start and expire time: world sets them
+        b.extend([0u8; 16]); // no members, no lockouts
+        b
     }
 }
 
@@ -1320,6 +1480,117 @@ mod tests {
             i32::from_le_bytes(second[132..136].try_into().unwrap()),
             0,
             "replay"
+        );
+    }
+
+    #[test]
+    fn a_task_dz_request_is_a_cereal_archive_of_a_mission() {
+        let r = TaskDzRequest {
+            zone_id: 7,
+            version: 3,
+            switch_id: -2,
+            name: "Hall".into(),
+            compass: Some(DzLoc {
+                zone_id: 4,
+                x: 1.0,
+                y: 2.0,
+                z: 3.0,
+                heading: 0.0,
+            }),
+            safe_return: None,
+            zone_in: Some(DzLoc {
+                zone_id: 0,
+                x: 9.0,
+                y: 8.0,
+                z: 7.0,
+                heading: 6.0,
+            }),
+            duration: 7200,
+        };
+        let b = r.cereal();
+        let u32_at = |o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap());
+        // id, zone, instance, version, min, max, switch, five flags, then the name
+        assert_eq!((u32_at(4), u32_at(12)), (7, 3));
+        assert_eq!(u32_at(24) as i32, -2);
+        assert_eq!(&b[28..33], &[0, 1, 0, 0, 0], "only the zone in flag");
+        assert_eq!(&b[33..41], &4u64.to_le_bytes());
+        assert_eq!(&b[41..45], b"Hall");
+        // uuid "", leader id, leader name "", status, then the type: Mission
+        let after_name = 45 + 8 + 4 + 8 + 4;
+        assert_eq!(u32_at(after_name), 4);
+        // compass, safe return, zone in (20 bytes each), then the duration and the rest
+        assert_eq!(u32_at(after_name + 4), 4);
+        let zone_in = after_name + 4 + 40;
+        assert_eq!(
+            f32::from_le_bytes(b[zone_in + 4..zone_in + 8].try_into().unwrap()),
+            9.0
+        );
+        let end = zone_in + 20;
+        assert_eq!(&b[end..end + 8], &7200i64.to_le_bytes());
+        assert_eq!(b.len(), end + 8 + 16 + 16);
+    }
+
+    fn switch_fixture() -> (Server, u16) {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.character_id = 2;
+        let id = s.entity.add_client(c);
+        let mut a = dz();
+        a.id = 10;
+        a.switch_id = 9;
+        a.zone_id = 3;
+        a.instance_id = 21;
+        let mut b = dz();
+        b.id = 11;
+        b.switch_id = 9;
+        b.zone_id = 3;
+        b.instance_id = 22;
+        let mut c = dz();
+        c.id = 12;
+        c.switch_id = 5;
+        c.members.retain(|m| m.id == 1);
+        for d in [a, b, c] {
+            s.dzs.insert(d.id, d);
+        }
+        (s, id)
+    }
+
+    #[tokio::test]
+    async fn a_dz_switch_moves_a_member_in_or_lists_the_choices() {
+        let (mut s, id) = switch_fixture();
+        // no dynamic zone with that switch
+        assert!(!s.try_move_pc_dz_switch(id, 77));
+        // the switch 5 dynamic zone does not have this character
+        assert!(!s.try_move_pc_dz_switch(id, 5));
+        assert!(s.cl(id).unwrap().outbox.is_empty());
+        // two dynamic zones with the switch: the client chooses
+        assert!(s.try_move_pc_dz_switch(id, 9));
+        let out = &s.cl(id).unwrap().outbox;
+        let (op, p) = out.last().unwrap();
+        assert_eq!(*op, eq_rof2::ops::OP_DzChooseZone);
+        assert_eq!(p.len(), 8 + 2 * 208);
+        assert_eq!(&p[4..8], &2u32.to_le_bytes());
+        assert_eq!(&p[8..10], &3u16.to_le_bytes());
+        assert_eq!(&p[10..12], &21u16.to_le_bytes());
+        assert!(p[8 + 16..].starts_with(b"Test Exp"));
+        assert_eq!(&p[8 + 208 + 2..8 + 208 + 4], &22u16.to_le_bytes());
+        // one left: the character is moved in (no list)
+        s.dzs.remove(&11);
+        s.cl(id).unwrap().outbox.clear();
+        assert!(s.try_move_pc_dz_switch(id, 9));
+        assert!(
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .all(|o| o.0 != eq_rof2::ops::OP_DzChooseZone)
         );
     }
 }

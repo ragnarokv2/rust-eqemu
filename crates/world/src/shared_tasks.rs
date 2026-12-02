@@ -5,15 +5,15 @@
 //! answers every member's zone with the `ServerOP_SharedTask*` messages. The state is kept in the `shared_tasks`,
 //! `shared_task_members`, `shared_task_activity_state` and `shared_task_dynamic_zones` rows and restored at boot.
 //!
-//! shortcut: the dynamic zone of a shared task (`SharedTaskManager::CreateDynamicZone`, `LoadDynamicZoneTemplate`,
-//! the member changes of the task's dynamic zones) needs world's cache of dynamic zones, which is not ported (see
-//! `dz.rs`): a task with a `dz_template_id` is created without its dynamic zone, `ServerOP_SharedTaskCreateDynamicZone`
-//! is logged and dropped, and the ids already in `shared_task_dynamic_zones` are kept and cleaned up with the task.
+//! The dynamic zone of a shared task (`LoadDynamicZoneTemplate`, `CreateDynamicZone`, the members, leader and end of
+//! the task's dynamic zones) is made and kept in step through `dz_mgr.rs`.
 
 use std::collections::HashMap;
 
 use eq_db_repos::Cells;
-use eq_db_repos::tables::{task_activities::TaskActivities, tasks::Tasks};
+use eq_db_repos::tables::{
+    dynamic_zone_templates::DynamicZoneTemplates, task_activities::TaskActivities, tasks::Tasks,
+};
 
 use crate::ops;
 use crate::timer::Timer;
@@ -935,10 +935,109 @@ impl World {
         self.shared_tasks.tasks.push(st);
         let idx = self.shared_tasks.tasks.len() - 1;
         self.st_handle_completed_activities(idx).await;
+        self.st_load_dz_template(id).await;
         eq_log::info!(
             "[tasks] shared_task_id [{id}] created successfully | task_id [{task_id}] member_count [{n}] current tasks in state [{}]",
             self.shared_tasks.tasks.len()
         );
+    }
+
+    // ---------------------------------------------------------------- dynamic zones
+
+    /// `SharedTaskManager::CreateDynamicZone`: every member of the task is a member of the new dynamic zone.
+    async fn st_create_dz(&mut self, shared_task_id: i64, mut dz: crate::dz_mgr::DzRequest) {
+        let Some(idx) = self.st_find(shared_task_id) else {
+            return;
+        };
+        let t = &self.shared_tasks.tasks[idx];
+        let members: Vec<u32> = t.members.iter().map(|m| m.character_id).collect();
+        if let Some(l) = t.leader() {
+            dz.leader_id = l.character_id;
+        }
+        let dz_id = self.dz_create(&dz, &members).await;
+        if dz_id == 0 {
+            return;
+        }
+        self.db
+            .exec(&format!(
+                "INSERT INTO {} (shared_task_id, dynamic_zone_id) VALUES ({shared_task_id}, {dz_id})",
+                self.db.t("shared_task_dynamic_zones")
+            ))
+            .await;
+        if let Some(idx) = self.st_find(shared_task_id) {
+            self.shared_tasks.tasks[idx].dynamic_zone_ids.push(dz_id);
+        }
+    }
+
+    /// `SharedTaskManager::LoadDynamicZoneTemplate`
+    async fn st_load_dz_template(&mut self, shared_task_id: i64) {
+        let Some(idx) = self.st_find(shared_task_id) else {
+            return;
+        };
+        let task = self.shared_tasks.tasks[idx].task.clone();
+        if task.dz_template_id == 0 {
+            return;
+        }
+        let Some(tpl) = self
+            .db
+            .get_where::<DynamicZoneTemplates>(&format!("id = {}", task.dz_template_id))
+            .await
+            .into_iter()
+            .next()
+        else {
+            return;
+        };
+        let loc = |zone_id: i32, x, y, z, heading| crate::dz_mgr::DzLoc {
+            zone_id: zone_id as u32,
+            x,
+            y,
+            z,
+            heading,
+        };
+        let mut dz = crate::dz_mgr::DzRequest {
+            kind: crate::dz_mgr::DZ_TYPE_MISSION,
+            zone_id: tpl.zone_id as u32,
+            version: tpl.zone_version as u32,
+            name: tpl.name.clone(),
+            min_players: task.min_players,
+            max_players: task.max_players,
+            duration: tpl.duration_seconds as u32,
+            switch_id: tpl.dz_switch_id,
+            compass: loc(
+                tpl.compass_zone_id,
+                tpl.compass_x,
+                tpl.compass_y,
+                tpl.compass_z,
+                0.0,
+            ),
+            safe_return: loc(
+                tpl.return_zone_id,
+                tpl.return_x,
+                tpl.return_y,
+                tpl.return_z,
+                tpl.return_h,
+            ),
+            zone_in: loc(
+                0,
+                tpl.zone_in_x,
+                tpl.zone_in_y,
+                tpl.zone_in_z,
+                tpl.zone_in_h,
+            ),
+            has_zone_in: tpl.override_zone_in != 0,
+            ..Default::default()
+        };
+        if task.duration > dz.duration {
+            dz.duration = task.duration;
+        }
+        self.st_create_dz(shared_task_id, dz).await;
+    }
+
+    /// `RemoveAllMembersFromDynamicZones`
+    async fn st_dz_remove_all(&mut self, idx: usize) {
+        for dz_id in self.shared_tasks.tasks[idx].dynamic_zone_ids.clone() {
+            self.dz_remove_all_members(dz_id).await;
+        }
     }
 
     // ---------------------------------------------------------------- activity and completion
@@ -1167,6 +1266,9 @@ impl World {
         self.shared_tasks.tasks[idx]
             .members
             .retain(|m| m.character_id != character_id);
+        for dz_id in self.shared_tasks.tasks[idx].dynamic_zone_ids.clone() {
+            self.dz_remove_member(dz_id, character_id).await;
+        }
     }
 
     /// `RemoveMember`
@@ -1240,6 +1342,9 @@ impl World {
             task_str::PLAYER_NOW_LEADER,
             &[&new_leader.name, &t.task.title],
         );
+        for dz_id in self.shared_tasks.tasks[idx].dynamic_zone_ids.clone() {
+            self.dz_set_new_leader(dz_id, new_leader.character_id).await;
+        }
     }
 
     /// `CanAddPlayer`
@@ -1482,6 +1587,10 @@ impl World {
         if t.members.len() as u32 >= min_players {
             t.terminate_timer.disable();
         }
+        // the dynamic zones tied to the shared task
+        for dz_id in self.shared_tasks.tasks[idx].dynamic_zone_ids.clone() {
+            self.dz_add_member(dz_id, character_id).await;
+        }
     }
 
     // ---------------------------------------------------------------- ending
@@ -1502,6 +1611,7 @@ impl World {
             );
         }
         let id = t.id;
+        self.st_dz_remove_all(idx).await;
         if erase {
             self.st_delete(id).await;
         }
@@ -1526,6 +1636,7 @@ impl World {
             &["Everyone", &t.task.title],
         );
         let id = t.id;
+        self.st_dz_remove_all(idx).await;
         self.st_delete(id).await;
     }
 
@@ -1553,6 +1664,9 @@ impl World {
 
     /// `PurgeAllSharedTasks`
     async fn st_purge_all(&mut self) {
+        for idx in 0..self.shared_tasks.tasks.len() {
+            self.st_dz_remove_all(idx).await;
+        }
         for table in [
             "shared_tasks",
             "shared_task_members",
@@ -1708,9 +1822,20 @@ impl World {
                 }
             }
             ops::SharedTaskCreateDynamicZone => {
-                eq_log::info!(
-                    "[tasks] ServerOP_SharedTaskCreateDynamicZone ignored (world's dynamic zone cache is not ported)"
-                );
+                // ServerSharedTaskCreateDynamicZone_Struct: source_character_id, task_id, cereal_size, cereal_data
+                let (source, task_id, size) = (u32_at(p, 0), u32_at(p, 4), u32_at(p, 8) as usize);
+                if let Some(idx) = self.st_find_by_character(task_id, source)
+                    && let Some(dz) = p
+                        .get(12..12 + size)
+                        .and_then(crate::dz_mgr::parse_dz_request)
+                {
+                    let id = self.shared_tasks.tasks[idx].id;
+                    // SetMinPlayers / SetMaxPlayers of the task
+                    let mut dz = dz;
+                    dz.min_players = self.shared_tasks.tasks[idx].task.min_players;
+                    dz.max_players = self.shared_tasks.tasks[idx].task.max_players;
+                    self.st_create_dz(id, dz).await;
+                }
             }
             ops::SharedTaskPurgeAllCommand => {
                 self.st_purge_all().await;
@@ -1843,5 +1968,273 @@ mod tests {
             "You may not request this shared task because Bob must wait 1d:2h:3m before they can request another task of this type."
         );
         assert_eq!(dhm(90_061), ["1", "1", "1"].map(String::from));
+    }
+
+    /// The cereal archive a zone's `CreateTaskDynamicZone` sends.
+    fn cereal_request() -> Vec<u8> {
+        let mut b = vec![];
+        let s = |b: &mut Vec<u8>, t: &str| {
+            b.extend((t.len() as u64).to_le_bytes());
+            b.extend(t.as_bytes());
+        };
+        for v in [0u32, 2, 0, 1, 3, 6] {
+            b.extend(v.to_le_bytes()); // id, zone, instance, version, min, max
+        }
+        b.extend(9i32.to_le_bytes()); // switch id
+        b.extend([0u8, 1, 0, 0, 0]); // never expires, has zone in, statuses, locked, replay
+        s(&mut b, "The Hall");
+        s(&mut b, "");
+        b.extend(0u32.to_le_bytes()); // leader id
+        s(&mut b, "");
+        b.extend(0u32.to_le_bytes()); // leader status
+        b.extend(4u32.to_le_bytes()); // Mission
+        for l in [
+            [2.0f32, 1.0, 2.0, 3.0, 0.0],
+            [3.0, 4.0, 5.0, 6.0, 7.0],
+            [0.0, 8.0, 9.0, 10.0, 11.0],
+        ] {
+            b.extend((l[0] as u32).to_le_bytes());
+            for f in &l[1..] {
+                b.extend(f.to_le_bytes());
+            }
+        }
+        b.extend(3600i64.to_le_bytes());
+        b
+    }
+
+    #[test]
+    fn a_task_dz_request_is_read_from_its_cereal_archive() {
+        let blob = cereal_request();
+        let r = crate::dz_mgr::parse_dz_request(&blob).unwrap();
+        assert_eq!((r.kind, r.zone_id, r.version, r.switch_id), (4, 2, 1, 9));
+        assert_eq!((r.min_players, r.max_players, r.duration), (3, 6, 3600));
+        assert_eq!(r.name, "The Hall");
+        assert!(r.has_zone_in);
+        assert_eq!((r.safe_return.zone_id, r.safe_return.heading), (3, 7.0));
+        assert_eq!(r.zone_in.z, 10.0);
+        // a cut archive is refused, never a panic
+        for n in 0..blob.len() {
+            let _ = crate::dz_mgr::parse_dz_request(&blob[..n]);
+        }
+        assert!(crate::dz_mgr::parse_dz_request(&blob[..blob.len() - 1]).is_none());
+    }
+
+    const SCRATCH: &str = "zz_rustworld_";
+    const DZ_TABLES: [&str; 6] = [
+        "instance_list",
+        "instance_list_player",
+        "dynamic_zones",
+        "dynamic_zone_members",
+        "dynamic_zone_templates",
+        "shared_task_dynamic_zones",
+    ];
+
+    async fn scalar(w: &World, sql: String) -> Vec<i64> {
+        w.db.rows(&sql)
+            .await
+            .iter()
+            .filter_map(|r| r.get::<Option<i64>, _>(0).flatten())
+            .collect()
+    }
+
+    /// A shared task with a dynamic zone template: the dynamic zone is made for its members, a new member is
+    /// added, a removed member loses the instance, the leader follows the task and the end empties it.
+    #[test]
+    fn a_shared_task_dz_follows_the_task_members() {
+        let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+            eprintln!("EQEMU_SERVER_DIR not set, skipping the shared task dz test");
+            return;
+        };
+        crate::run_big_stack(async move {
+            let Ok(opts) =
+                eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
+            else {
+                eprintln!("no database config, skipping the shared task dz test");
+                return;
+            };
+            let pool = mysql_async::Pool::new(opts);
+            let Ok(mut c) = pool.get_conn().await else {
+                eprintln!("database not reachable, skipping the shared task dz test");
+                return;
+            };
+            use mysql_async::prelude::Queryable;
+            let prefix = format!("{SCRATCH}{}_", std::process::id());
+            for t in DZ_TABLES {
+                c.query_drop(format!("DROP TABLE IF EXISTS {prefix}{t}"))
+                    .await
+                    .unwrap();
+                c.query_drop(format!("CREATE TABLE {prefix}{t} LIKE {t}"))
+                    .await
+                    .unwrap();
+            }
+            c.query_drop(format!(
+                "INSERT INTO {prefix}dynamic_zone_templates (id, zone_id, zone_version, name, min_players, max_players, duration_seconds, dz_switch_id, compass_zone_id, return_zone_id, return_x, override_zone_in) VALUES (5, 2, 0, 'Test Mission', 1, 6, 1800, 77, 0, 3, 12.5, 0)"
+            ))
+            .await
+            .unwrap();
+            let cfg = crate::config::Config::parse(
+                r#"{"server":{"world":{"shortname":"tst","longname":"Test","key":"k",
+                "address":"10.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
+                "loginserver1":{"host":"127.0.0.1","port":"1","account":"a","password":"p"}},
+                "zones":{"ports":{"low":"7000","high":"7002"}}}}"#,
+            )
+            .unwrap();
+            let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+            let db = crate::db::Db::with_scratch_prefix(pool.clone(), &prefix);
+            let mut w = World::new(cfg, crate::rules::Rules::default(), db, tx);
+            let task = Tasks {
+                id: 900,
+                min_players: 1,
+                max_players: 6,
+                duration: 3600,
+                dz_template_id: 5,
+                ..Default::default()
+            };
+            let member = |id, name: &str, leader| Member {
+                character_id: id,
+                name: name.into(),
+                is_leader: leader,
+            };
+            w.shared_tasks.tasks.push(SharedTask {
+                id: 55,
+                task_id: 900,
+                accepted_time: 0,
+                expire_time: 0,
+                completion_time: 0,
+                is_locked: false,
+                task,
+                state: vec![],
+                members: vec![member(11, "Aa", true), member(12, "Bb", false)],
+                member_history: vec![],
+                dynamic_zone_ids: vec![],
+                terminate_timer: Timer::disabled(0),
+            });
+
+            // the template makes the dynamic zone, for both members, as a mission with the longer duration
+            w.st_load_dz_template(55).await;
+            let dz = w.shared_tasks.tasks[0].dynamic_zone_ids.clone();
+            assert_eq!(dz.len(), 1);
+            let dz = dz[0];
+            let dzt = |t: &str| format!("{prefix}{t}");
+            assert_eq!(
+                scalar(
+                    &w,
+                    format!("SELECT type FROM {} WHERE id = {dz}", dzt("dynamic_zones"))
+                )
+                .await,
+                [i64::from(crate::dz_mgr::DZ_TYPE_MISSION)]
+            );
+            assert_eq!(
+                scalar(
+                    &w,
+                    format!(
+                        "SELECT leader_id FROM {} WHERE id = {dz}",
+                        dzt("dynamic_zones")
+                    )
+                )
+                .await,
+                [11]
+            );
+            let inst = scalar(
+                &w,
+                format!(
+                    "SELECT instance_id FROM {} WHERE id = {dz}",
+                    dzt("dynamic_zones")
+                ),
+            )
+            .await[0];
+            assert_eq!(
+                scalar(
+                    &w,
+                    format!(
+                        "SELECT duration FROM {} WHERE id = {inst}",
+                        dzt("instance_list")
+                    )
+                )
+                .await,
+                [3600]
+            );
+            assert_eq!(
+                scalar(
+                    &w,
+                    format!(
+                        "SELECT zone FROM {} WHERE id = {inst}",
+                        dzt("instance_list")
+                    )
+                )
+                .await,
+                [2]
+            );
+            let players = || {
+                format!(
+                    "SELECT charid FROM {prefix}instance_list_player WHERE id = {inst} ORDER BY charid"
+                )
+            };
+            assert_eq!(scalar(&w, players()).await, [11, 12]);
+            assert_eq!(
+                scalar(
+                    &w,
+                    format!(
+                        "SELECT dynamic_zone_id FROM {} WHERE shared_task_id = 55",
+                        dzt("shared_task_dynamic_zones")
+                    )
+                )
+                .await,
+                [i64::from(dz)]
+            );
+
+            // a new member enters (once), a removed member loses the instance
+            assert!(w.dz_add_member(dz, 13).await);
+            assert!(!w.dz_add_member(dz, 13).await);
+            assert_eq!(scalar(&w, players()).await, [11, 12, 13]);
+            w.st_remove_player(0, 12).await;
+            assert_eq!(scalar(&w, players()).await, [11, 13]);
+            assert_eq!(
+                scalar(&w, format!("SELECT character_id FROM {} WHERE dynamic_zone_id = {dz} ORDER BY character_id", dzt("dynamic_zone_members"))).await,
+                [11, 13]
+            );
+            assert!(!w.dz_remove_member(dz, 12).await, "not a member any more");
+
+            // the leader follows the task; a non member cannot lead
+            w.shared_tasks.tasks[0]
+                .members
+                .push(member(13, "Cc", false));
+            w.st_make_leader(0, "Cc").await;
+            assert_eq!(
+                scalar(
+                    &w,
+                    format!(
+                        "SELECT leader_id FROM {} WHERE id = {dz}",
+                        dzt("dynamic_zones")
+                    )
+                )
+                .await,
+                [13]
+            );
+            assert!(!w.dz_set_new_leader(dz, 99).await);
+
+            // the end of the task empties the dynamic zone
+            w.st_dz_remove_all(0).await;
+            assert!(scalar(&w, players()).await.is_empty());
+            assert!(
+                scalar(
+                    &w,
+                    format!(
+                        "SELECT character_id FROM {} WHERE dynamic_zone_id = {dz}",
+                        dzt("dynamic_zone_members")
+                    )
+                )
+                .await
+                .is_empty()
+            );
+
+            for t in DZ_TABLES {
+                c.query_drop(format!("DROP TABLE IF EXISTS {prefix}{t}"))
+                    .await
+                    .unwrap();
+            }
+            drop(c);
+            pool.disconnect().await.ok();
+        });
     }
 }

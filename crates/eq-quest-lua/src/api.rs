@@ -622,6 +622,15 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         },
     );
     // AddLevelBasedExp([percent[, max_level[, ignore_mods]]]): percent defaults to 100
+    m.add_method("GetPVP", |_, e, ()| {
+        client_only(e, "GetPVP")?;
+        Ok(info(e).is_some_and(|i| i.pvp))
+    });
+    m.add_method("SetPVP", |_, e, on: bool| {
+        client_only(e, "SetPVP")?;
+        e.host.act(HostAction::SetPvp { client: e.r.id, on });
+        Ok(())
+    });
     m.add_method(
         "AddLevelBasedExp",
         |_, e, (pct, max, ign): (Option<u8>, Option<u8>, Option<bool>)| {

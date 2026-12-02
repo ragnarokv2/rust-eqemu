@@ -91,6 +91,8 @@ pub struct MobInfo {
     pub admin: i32,
     /// a client is feigning death
     pub feigned: bool,
+    /// a client's PVP flag (`Client::GetPVP`)
+    pub pvp: bool,
     pub primary_faction: i32,
     pub corpse: bool,
     /// a corpse: a player's (`Entity::IsPlayerCorpse`), else an NPC's
@@ -438,6 +440,11 @@ pub enum HostAction {
         task_id: u32,
         activity_id: u32,
         count: i32,
+    },
+    /// `Client:SetPVP(on)` (with the message)
+    SetPvp {
+        client: u32,
+        on: bool,
     },
     /// `Client:AddLevelBasedExp(percent, max_level, ignore_mods)`
     AddLevelBasedExp {

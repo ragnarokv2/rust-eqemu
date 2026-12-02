@@ -11,7 +11,8 @@ use crate::db::{Db, cell, ok};
 #[derive(Clone, Default)]
 pub struct Spells {
     pub records: u32,
-    entries: HashMap<u16, Arc<SpellData>>,
+    /// shared: a zone-in task takes a copy of the table, and a copy of every entry cost about 90 ms
+    entries: Arc<HashMap<u16, Arc<SpellData>>>,
 }
 
 #[derive(Clone)]
@@ -320,7 +321,10 @@ impl Spells {
             }
         }
         crate::log!(Info, "Loaded [{}] spell records", entries.len());
-        Self { records, entries }
+        Self {
+            records,
+            entries: Arc::new(entries),
+        }
     }
 
     pub fn get(&self, id: u16) -> Option<&Arc<SpellData>> {
@@ -329,7 +333,7 @@ impl Spells {
 
     #[cfg(test)]
     pub(crate) fn insert_for_test(&mut self, spell: SpellData) {
-        self.entries.insert(spell.id, Arc::new(spell));
+        Arc::make_mut(&mut self.entries).insert(spell.id, Arc::new(spell));
     }
 
     pub fn is_valid(&self, id: u32) -> bool {

@@ -615,6 +615,17 @@ impl Server {
 
     /// Handle_Connect_OP_ZoneEntry
     pub(crate) async fn connect_zone_entry(&mut self, id: u16, d: &[u8]) {
+        let mut tm = crate::zone_entry::StepTimer::new("OP_ZoneEntry (loop part)");
+        self.connect_zone_entry_timed(id, d, &mut tm).await;
+        tm.finish();
+    }
+
+    async fn connect_zone_entry_timed(
+        &mut self,
+        id: u16,
+        d: &[u8],
+        tm: &mut crate::zone_entry::StepTimer,
+    ) {
         let Some(cze) = exact::<ClientZoneEntry_Struct>(d) else {
             return;
         };
@@ -630,6 +641,7 @@ impl Server {
         // Antighost: an older client with this name is saved and kicked/disconnected
         let ghost = self.entity.by_name(&char_name).filter(|&g| g != id);
         let auth = self.zone.as_mut().and_then(|z| z.get_auth(&char_name));
+        tm.step("auth");
         let Some(auth) = auth else {
             log!(
                 ClientLogin,
@@ -656,6 +668,7 @@ impl Server {
                 c.disconnect();
             }
         }
+        tm.step("ghost");
         let cid = auth.charid;
         {
             let Some(c) = self.cl(id) else { return };
@@ -670,6 +683,7 @@ impl Server {
         // the saves of this character's last session must be in the tables before they are read;
         // the reads run on a task, `finish_zone_entry` goes on when they are done (zone_entry.rs)
         let unflushed = self.saves_unflushed.remove(&cid);
+        tm.step("client fields");
         let job = crate::zone_entry::ZoneEntryJob {
             db: self.db.clone(),
             rules: self.rules.clone(),
@@ -678,7 +692,9 @@ impl Server {
             accid: auth.accid,
             name: eq_db_repos::latin1_decode(&char_name),
         };
+        tm.step("job clones");
         self.start_zone_entry_reads(id, job, unflushed).await;
+        tm.step("start reads");
     }
 
     /// The rest of Handle_Connect_OP_ZoneEntry, from the reads on.
@@ -686,6 +702,17 @@ impl Server {
         &mut self,
         id: u16,
         r: crate::zone_entry::ZoneEntryReads,
+    ) {
+        let mut tm = crate::zone_entry::StepTimer::new("finish_zone_entry");
+        self.finish_zone_entry_timed(id, r, &mut tm).await;
+        tm.finish();
+    }
+
+    async fn finish_zone_entry_timed(
+        &mut self,
+        id: u16,
+        r: crate::zone_entry::ZoneEntryReads,
+        tm: &mut crate::zone_entry::StepTimer,
     ) {
         let crate::zone_entry::ZoneEntryReads {
             account: a,
@@ -776,13 +803,16 @@ impl Server {
             .submit(cid, move |db| async move { db.set_ingame(cid, 1).await })
             .await;
         // ClearOldRecastTimestamps, SetGMInventory(true), GetInventory: built from the rows read
+        tm.step("account and entry rows");
         let loaditems = self.apply_zone_in_inventory(id, inventory, item_rows).await;
+        tm.step("inventory build");
         if let Some(sp) = shared_plat {
             pp.platinum_shared = sp;
         }
         let hooks = self.hooks.clone();
         hooks.character_loaded(self, id, cid, &mut pp).await;
         let (currency_loaded, binds_loaded) = tables;
+        tm.step("character_loaded hook");
         self.zone_in_no_rent.insert(id, no_rent_expired);
         // a guild this zone has not heard of yet comes with the reads (CompleteConnect would read it)
         if let Some((g, Some(guild))) = guild
@@ -992,7 +1022,9 @@ impl Server {
         c.queue(OP_PlayerProfile, ppb);
         self.recalculate_buffs(id);
         // Load Pet (NPC:PetZoneWithOwner); familiars and suspended minions are not ported
+        tm.step("profile, buffs, bonuses");
         self.restore_pet(id, pet).await;
+        tm.step("restore pet");
         let Some(c) = self.cl(id) else { return };
         // OP_ZoneEntry: our spawn, hp 1, NPC 0, z lifted by 6 (EQ19 units)
         let mut sze = c.fill_spawn_struct(true);
@@ -1003,6 +1035,7 @@ impl Server {
         c.queue(OP_ZoneEntry, pod::to_vec(&sze));
         let _ = self.cl(id).map(|_| ());
         self.send_zone_spawns_bulk(id);
+        tm.step("zone spawns");
         // corpses, PVP and seasonal updates: no corpses here; SendZonePVPUpdates is per client below
         let tod = self
             .zone
@@ -1022,6 +1055,7 @@ impl Server {
         c.items.inv.set_gm_inventory(gm);
         if loaditems {
             self.send_zone_in_inventory(id).await;
+            tm.step("inventory packets");
         }
         let Some(c) = self.cl(id) else { return };
         // dynamic zone safe returns: not ported (instances)

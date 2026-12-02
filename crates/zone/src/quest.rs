@@ -1140,9 +1140,7 @@ impl Server {
             return 0;
         };
         let mut snap = self.snap_begin();
-        if let Some(n) = known {
-            snap.insert(npc as u32, self.npc_info(n));
-        } else {
+        if known.is_none() {
             self.snap_add(&mut snap, npc as u32);
         }
         if let Some(i) = init {
@@ -1150,6 +1148,10 @@ impl Server {
         }
         for e in extra {
             self.snap_add(&mut snap, e.id);
+        }
+        // last: a dying NPC's corpse has its entity id, and the script's `self` is the NPC
+        if let Some(n) = known {
+            snap.insert(npc as u32, self.npc_info(n));
         }
         let (data, extra_v) = (data.to_string(), extra.to_vec());
         let r = q.call_on(Some(&*self), |reply| Req::Npc {

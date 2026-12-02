@@ -690,4 +690,52 @@ mod tests {
         assert_eq!(association_value(0.0, 10), 1);
         assert_eq!(association_value(-1.0, 7), -7);
     }
+
+    #[tokio::test]
+    async fn a_quest_faction_hit_reaches_the_client_and_the_database() {
+        use crate::client::{ClientState, ConnState};
+        use eq_formulas::faction::Faction;
+        crate::itest::with_scratch(&[("faction_values", "")], |db| async move {
+            crate::timer::set_for_test(10_000);
+            let (mut s, _) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.race = 1;
+            c.pp.race = 1;
+            c.class_ = 1;
+            c.character_id = 4242;
+            let id = s.entity.add_client(c);
+            s.combat_data.factions.insert(
+                291,
+                Faction {
+                    base: 0,
+                    min: -2000,
+                    max: 2000,
+                    mods: Default::default(),
+                },
+            );
+            // Client:Faction(291, 10, 0) from a quest script
+            s.quest_do(eq_quest_lua::HostAction::Faction {
+                client: u32::from(id),
+                faction: 291,
+                value: 10,
+                temp: 0,
+            })
+            .await;
+            assert_eq!(s.entity.clients[&id].combat.factions.get(&291), Some(&10));
+            let rows = db
+                .raw(&format!(
+                    "SELECT current_value FROM {} WHERE char_id = 4242 AND faction_id = 291",
+                    db.t("faction_values")
+                ))
+                .await;
+            assert_eq!(rows.len(), 1);
+        })
+        .await;
+    }
 }

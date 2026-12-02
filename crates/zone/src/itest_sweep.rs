@@ -177,6 +177,46 @@ async fn count(pool: &mysql_async::Pool, sql: String) -> i64 {
         .unwrap_or(-1)
 }
 
+/// SWEEP_EXERCISE=1: a client says hail to every NPC, hands it a coin and attacks it, and the NPC
+/// gets a signal, so the scripts that run for those events run for real against the zone's
+/// snapshots. A Lua error in them shows in the zone log (and so in the report).
+fn exercise(s: &mut crate::Server) {
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::quest::Event;
+    use eq_quest_lua::{EntRef, TradeData};
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.name = b"Tester".to_vec();
+    c.race = 1;
+    c.pp.race = 1;
+    c.class_ = 1;
+    c.level = 50;
+    c.character_id = 1_999_001;
+    let cid = s.entity.add_client(c);
+    let who = Some(EntRef::client(u32::from(cid)));
+    let ids: Vec<u16> = s.entity.npcs.keys().copied().collect();
+    for id in ids {
+        for (ev, data) in [
+            (Event::Say, "hail"),
+            (Event::Say, "Hail, Tester"),
+            (Event::Attack, ""),
+            (Event::Combat, "1"),
+            (Event::Aggro, ""),
+            (Event::Signal, "1"),
+            (Event::Combat, "0"),
+        ] {
+            s.quest_event_npc(ev, id, who, data, 0, &[]);
+        }
+        let trade = TradeData {
+            items: vec![None; 4],
+            platinum: 1,
+            ..Default::default()
+        };
+        s.quest_event_trade(id, cid, trade);
+    }
+}
+
 /// Boots one zone on a fresh server over the scratch database.
 async fn boot_one(
     db: Db,
@@ -241,6 +281,20 @@ async fn boot_one(
             .filter(|l| l.contains("Error") || l.contains("ERROR"))
             .cloned()
             .collect();
+        if ok && std::env::var("SWEEP_EXERCISE").is_ok() {
+            exercise(&mut s);
+            // the errors of the events come back with the load errors
+            if let Some(q) = s.quests.as_ref() {
+                r.lua_errors = q.check_scripts(vec![]);
+            }
+            r.log_errors = sink
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|l| l.contains("Error") || l.contains("ERROR"))
+                .cloned()
+                .collect();
+        }
         s.zone_destroy();
         (s, r)
     });
@@ -325,7 +379,7 @@ fn report(results: &[ZoneResult], secs: u64, date: &str) -> String {
                         .collect::<String>()
                 )
             };
-            first += &first_lines(&r.lua_errors, 2);
+            first += &first_lines(&r.lua_errors, 100);
             if !r.log_errors.is_empty() {
                 first += "<br>";
                 first += &first_lines(&r.log_errors, 2);

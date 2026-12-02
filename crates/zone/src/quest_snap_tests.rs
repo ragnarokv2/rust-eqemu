@@ -204,6 +204,48 @@ end"#,
     );
 }
 
+/// A dying NPC's corpse has its entity id. The death script's `self` is the NPC, as the event
+/// sent it, and stays the NPC once the script has made the zone send the rest of its entities
+/// (the corpse among them).
+#[tokio::test(flavor = "current_thread")]
+async fn a_dying_npc_is_itself_and_not_its_corpse() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_death_complete(e)
+  local function who() return e.self:GetName() .. " npc " .. tostring(e.self:IsNPC()) .. " hp " .. e.self:GetHP() end
+  local before = who()
+  local npcs = 0
+  for _ in eq.get_entity_list():GetNPCList().entries do npcs = npcs + 1 end
+  for c in eq.get_entity_list():GetClientList().entries do
+    c:Message(15, "died: " .. before .. " / " .. who() .. " with " .. npcs .. " npcs left")
+  end
+end"#,
+        3,
+        1,
+    );
+    // as at a death: out of the NPC list, its corpse in the zone under the same id
+    let dying = s.entity.npcs.remove(&nid).unwrap();
+    s.entity.corpses.insert(
+        nid,
+        crate::death::Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: crate::timer::Timer::new(600_000),
+            loot: crate::corpse::CorpseLoot::empty(10, 0),
+            player: None,
+        },
+    );
+    let hit = eq_formulas::combat::DamageHitInfo::default();
+    s.quest_npc_death_complete(&dying, Some(cid), &hit, Some(nid));
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(
+        text.contains(
+            "died: Bench_Tester npc true hp 100 / Bench_Tester npc true hp 100 with 3 npcs left"
+        ),
+        "{text}"
+    );
+}
+
 /// QuestManager::Process: the zone asks the script thread only once a timer is due.
 #[tokio::test(flavor = "current_thread")]
 async fn the_timer_pass_waits_for_a_due_timer() {

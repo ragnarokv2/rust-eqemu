@@ -511,6 +511,7 @@ impl Server {
 
     /// Client::BulkSendInventoryItems
     pub async fn bulk_send_inventory_items(&mut self, id: u16) {
+        let mut tm = crate::zone_entry::StepTimer::new("bulk_send_inventory_items");
         // linkdead trade items go back into the inventory
         for slot in invslot::TRADE_BEGIN..=invslot::TRADE_END {
             let Some(cl) = self.cl(id) else { return };
@@ -530,6 +531,7 @@ impl Server {
             self.put_item_in_inventory(id, free, inst, false).await;
             self.inv_save(id, Save::Clear(slot)).await;
         }
+        tm.step("trade slots");
         let name = self.cl(id).map(|c| c.name.clone()).unwrap_or_default();
         let expired = match self.zone_in_no_rent.remove(&id) {
             Some(v) => v,
@@ -549,8 +551,11 @@ impl Server {
             }
             self.remove_no_rent(id, false).await;
         }
+        tm.step("no rent");
         self.remove_duplicate_lore(id).await;
+        tm.step("duplicate lore");
         self.move_slot_not_allowed(id, false).await;
+        tm.step("slots not allowed");
 
         let lazy_bank = self.rules.b("Inventory:LazyLoadBank");
         let Some(cl) = self.cl(id) else { return };
@@ -574,6 +579,8 @@ impl Server {
             ob.extend(cl.items.serialize(i, *s));
         }
         cl.queue(OP_CharInventory, ob);
+        tm.step("serialize");
+        tm.finish();
     }
 
     /// Client::SendItemPacket

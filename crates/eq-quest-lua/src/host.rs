@@ -843,6 +843,14 @@ pub enum DataCall {
     ItemOnCorpse { char_id: u32, item_id: u32 },
     /// `eq.get_characters_in_instance(id)`: the character ids, comma separated
     InstanceCharacters { instance: u32 },
+    /// `Saylink::Create(phrase, silent, link_name)`: the phrase's `saylink` row (made when missing)
+    /// and the link the client shows as `link_name` and says (or, silent, only sends) the phrase
+    /// on a click
+    Saylink {
+        phrase: String,
+        silent: bool,
+        link_name: String,
+    },
     /// `Client:KeyRingCheck(item_id)`: "1" when the character's key ring has it
     KeyRingCheck { char_id: u32, item_id: u32 },
     /// `Client:KeyRingAdd(item_id)`: "1" when it was added

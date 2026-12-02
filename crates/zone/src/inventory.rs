@@ -181,6 +181,24 @@ fn link_wrap(body: String, text: String) -> String {
     format!("{x}{body}{text}{x}", x = '')
 }
 
+/// `SAYLINK_ITEM_ID`: the item id of a quest saylink
+pub const SAYLINK_ITEM_ID: u32 = 0xF_FFFF;
+/// `EQ::constants::SAY_LINK_TEXT_SIZE`
+const SAY_LINK_TEXT_SIZE: usize = 256;
+
+/// `EQ::SayLinkEngine::GenerateQuestSaylink`'s link: the saylink item id, the saylink's id in the
+/// first augment (the second for a silent link) and `text` shown. An empty text, or a link longer
+/// than `SAY_LINK_MAXIMUM_SIZE`, is "<LINKER ERROR>".
+pub fn quest_saylink(saylink_id: u32, silent: bool, text: &str) -> String {
+    let mut aug = [0; 6];
+    aug[usize::from(silent)] = saylink_id;
+    let body = link_body(SAYLINK_ITEM_ID, aug, 0, 0, 0, link_width());
+    if text.chars().count() > SAY_LINK_TEXT_SIZE {
+        return "<LINKER ERROR>".into();
+    }
+    link_wrap(body, text.to_string())
+}
+
 /// SharedDatabase::CreateItemLink (`EQ::SayLinkEngine`, `SayLinkItemData`): 0x12 + the link body (56 chars
 /// for RoF2, or the width `eq_rof2::say_link_body_size()` says) + the name + 0x12.
 pub fn item_link(item: Option<&ItemData>) -> String {
@@ -2024,6 +2042,24 @@ mod link_tests {
             d.Name[i] = b as i8;
         }
         d
+    }
+
+    /// `GenerateQuestSaylink`: item 0xFFFFF, the saylink id in augment 1 (2 when silent)
+    #[test]
+    fn quest_saylinks_carry_the_id_in_the_first_or_second_augment() {
+        let x12 = '\u{12}';
+        let tail = format!("{}{}{}{}{}", "0", "0000", "00", "00000", "00000000");
+        assert_eq!(
+            quest_saylink(0x2A, false, "yes"),
+            format!("{x12}0FFFFF0002A{}{tail}yes{x12}", "00000".repeat(5))
+        );
+        assert_eq!(
+            quest_saylink(0x2A, true, "yes"),
+            format!("{x12}0FFFFF000000002A{}{tail}yes{x12}", "00000".repeat(4))
+        );
+        assert_eq!(quest_saylink(1, false, "x").len(), 2 + 56 + 1);
+        assert_eq!(quest_saylink(1, false, ""), "<LINKER ERROR>");
+        assert_eq!(quest_saylink(1, false, &"a".repeat(257)), "<LINKER ERROR>");
     }
 
     /// The links of `EQ::SayLinkEngine` for RoF2: 0x12, the 56 characters of

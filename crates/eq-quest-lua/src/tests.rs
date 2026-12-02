@@ -253,6 +253,11 @@ impl QuestHost for Fake {
     fn data_call(&self, c: crate::DataCall) -> Option<String> {
         self.data_log.borrow_mut().push(format!("{c:?}"));
         match c {
+            crate::DataCall::Saylink {
+                phrase,
+                silent,
+                link_name,
+            } => Some(format!("<{phrase}|{silent}|{link_name}>")),
             crate::DataCall::ItemOnCorpse { item_id, .. } => {
                 Some(if item_id == 300 { "1" } else { "0" }.into())
             }
@@ -1301,7 +1306,7 @@ end"#,
             .map(|c| c.trim_end_matches(" None").to_string())
             .collect::<Vec<_>>(),
         vec![
-            "say 7 v 1,234,567 5400 testzone 77 3 [hello]",
+            "say 7 v 1,234,567 5400 testzone 77 3 <hello|false|hello>",
             "say 7 nil 5",
             "say 7 true mob8 1 2 3",
         ]
@@ -3379,5 +3384,21 @@ end"#,
                 damage: 9
             }
         }]
+    );
+}
+
+#[test]
+fn say_links_are_made_by_the_zone_with_the_upstream_defaults() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say("[" .. eq.say_link("a") .. "] " .. eq.say_link("b", true) .. " " .. eq.say_link("c", false, "C")
+    .. " " .. eq.say_link("d", false, "") .. " " .. eq.silent_say_link("e") .. " " .. eq.silent_say_link("f", "F"))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls().last().unwrap(),
+        "say 7 [<a|false|a>] <b|true|b> <c|false|C> <d|false|d> <e|true|e> <f|true|F> None"
     );
 }

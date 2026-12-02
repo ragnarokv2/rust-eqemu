@@ -169,11 +169,30 @@ pub fn spawn_writer(
     let (tx, mut rx) = unbounded_channel::<Vec<u8>>();
     let h = tokio::spawn(async move {
         while let Some(b) = rx.recv().await {
+            if b.is_empty() {
+                // the end marker of `close_writer`: everything queued before it is written
+                break;
+            }
             w.write_all(&b).await?;
         }
         Ok(())
     });
     (tx, h)
+}
+
+/// Ends a writer after the messages already queued are on the wire (up to one second), as a C++ `Disconnect` that
+/// follows a `SendPacket` does; aborting the task instead loses a message sent just before the close.
+pub async fn close_writer(
+    tx: &UnboundedSender<Vec<u8>>,
+    mut writer: tokio::task::JoinHandle<std::io::Result<()>>,
+) {
+    let _ = tx.send(Vec::new());
+    if tokio::time::timeout(std::time::Duration::from_secs(1), &mut writer)
+        .await
+        .is_err()
+    {
+        writer.abort();
+    }
 }
 
 /// The signal that asks a server to stop, as upstream's `CatchSignal` (zone/main.cpp, world/main.cpp) takes it:

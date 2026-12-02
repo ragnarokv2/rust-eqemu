@@ -506,9 +506,13 @@ async fn servertalk_conn(
     let mut fr = FrameReader::default();
     let mut identified = false;
     let mut buf = vec![0u8; 65536];
+    let mut killed = false;
     'conn: loop {
         let n = tokio::select! {
-            _ = &mut kill_rx => break,
+            _ = &mut kill_rx => {
+                killed = true;
+                break;
+            }
             r = rd.read(&mut buf) => match r {
                 Ok(0) | Err(_) => break,
                 Ok(n) => n,
@@ -558,7 +562,12 @@ async fn servertalk_conn(
             }
         }
     }
-    writer.abort();
+    if killed {
+        // a Disconnect() right after a SendPacket (ShutdownAll before world exits) still delivers it
+        eq_servertalk::close_writer(&tx, writer).await;
+    } else {
+        writer.abort();
+    }
     let _ = ev.send(Ev::TcpClosed { id });
 }
 

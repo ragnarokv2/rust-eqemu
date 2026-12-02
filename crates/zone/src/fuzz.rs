@@ -544,3 +544,225 @@ fn the_client_opcodes_survive_hostile_input() {
         found.len()
     );
 }
+
+/// Words a command may look for: the tokens of every command's own description, and the usual
+/// hostile arguments (extreme numbers, quotes, link markers, bytes that are no ASCII).
+fn gm_words() -> Vec<Vec<u8>> {
+    let mut words: Vec<Vec<u8>> = Vec::new();
+    for (_, desc, _, _) in crate::gmcmd_table::COMMANDS {
+        for w in desc.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+            if !w.is_empty() && w.len() < 24 {
+                words.push(w.as_bytes().to_vec());
+            }
+        }
+    }
+    for w in [
+        "0",
+        "1",
+        "2",
+        "-1",
+        "255",
+        "256",
+        "65535",
+        "65536",
+        "2147483647",
+        "-2147483648",
+        "4294967295",
+        "9999999999999999999999",
+        "0.5",
+        "-0.0",
+        "1e38",
+        "nan",
+        "inf",
+        "+",
+        "-",
+        ".",
+        "",
+        "\"",
+        "'",
+        "\"a b\"",
+        "%s%n",
+        "{}",
+        "{:.2f}",
+        "on",
+        "off",
+        "true",
+        "false",
+        "Fuzzer",
+        "Victim",
+        "Fuzz_Guard",
+        "qeynos2",
+        "all",
+        "help",
+        "9001",
+        "9002",
+        "9003",
+        "700",
+    ] {
+        words.push(w.as_bytes().to_vec());
+    }
+    words.sort();
+    words.dedup();
+    words
+}
+
+async fn gm_seed(seed: u64, iters: usize, found: &mut BTreeMap<String, (u32, String)>) {
+    install_watchdog();
+    struct Idle;
+    impl Drop for Idle {
+        fn drop(&mut self) {
+            HEARTBEAT.store(0, Ordering::Relaxed);
+        }
+    }
+    let _idle = Idle;
+    let mut r = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    let words = gm_words();
+    let mut done = 0;
+    while done < iters {
+        // a fresh zone whenever a command took the GM away (#kick, #zone, #shutdown ...)
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let (tx, mut wrx) = tokio::sync::mpsc::unbounded_channel();
+        s.world
+            .on_event(&crate::servertalk::LinkEvent::Connected(tx));
+        let mut src = DbItems::default();
+        for (id, name, stack, bag, nodrop) in ITEMS {
+            src.insert(item(id, name, stack, bag, nodrop));
+        }
+        s.items.source = Box::new(src);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let me = add_client(&mut s, "Fuzzer", 1);
+        let other = add_client(&mut s, "Victim", 2);
+        if let Some(c) = s.cl(me) {
+            c.admin = 255;
+        }
+        let npc = {
+            let t = crate::npc_types::NpcType {
+                name: "Fuzz_Guard".into(),
+                max_hp: 100,
+                current_hp: 100,
+                level: 10,
+                ..Default::default()
+            };
+            s.add_npc(crate::npc::Npc::new(
+                std::sync::Arc::new(t),
+                0,
+                [1.0, 2.0, 3.0, 4.0],
+                None,
+            ))
+        };
+        let mut loot = crate::corpse::CorpseLoot::empty(10, 0);
+        loot.items.push(crate::loot::LootItem::new(9001));
+        s.entity.corpses.insert(
+            700,
+            crate::death::Corpse {
+                position: [1.0, 2.0, 3.0, 0.0],
+                spawn: crate::pod::zeroed(),
+                decay: crate::timer::Timer::new(600_000),
+                loot,
+                player: None,
+            },
+        );
+        give(&mut s, me, 23, 9001, 1);
+        give(&mut s, me, 24, 9002, 15);
+        give(&mut s, me, 25, 9003, 1);
+        // up to 400 commands in one zone, so that state from earlier commands is there for later ones
+        for _ in 0..400 {
+            if done >= iters || !s.entity.clients.contains_key(&me) {
+                break;
+            }
+            done += 1;
+            let t = [Some(npc), Some(other), Some(me), None, Some(700)][r.below(5) as usize];
+            if let Some(c) = s.cl(me) {
+                c.combat.target = t;
+            }
+            let (name, usage, ..) = crate::gmcmd_table::COMMANDS
+                [r.below(crate::gmcmd_table::COMMANDS.len() as u64) as usize];
+            // the command's own words (its subcommands) come up more often than the others'
+            let own: Vec<&str> = usage
+                .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .filter(|w| !w.is_empty())
+                .collect();
+            let mut msg = format!("#{name}").into_bytes();
+            for _ in 0..r.below(7) {
+                msg.extend_from_slice(b" ");
+                match r.below(12) {
+                    // bytes that are not ASCII, link markers, control bytes
+                    0 => msg.extend((0..r.below(70)).map(|_| {
+                        [0x12u8, 0xe9, 0xff, 0x80, b'0', b'A', b'f', 0x01][r.below(8) as usize]
+                    })),
+                    1 => msg.extend(
+                        EXTREME[r.below(EXTREME.len() as u64) as usize]
+                            .to_string()
+                            .bytes(),
+                    ),
+                    2 => msg.extend(
+                        format!("-{}", EXTREME[r.below(EXTREME.len() as u64) as usize]).bytes(),
+                    ),
+                    3 => msg.extend(std::iter::repeat_n(b'9', r.below(120) as usize)),
+                    4..=7 if !own.is_empty() => {
+                        msg.extend_from_slice(own[r.below(own.len() as u64) as usize].as_bytes());
+                    }
+                    _ => msg.extend_from_slice(&words[r.below(words.len() as u64) as usize]),
+                }
+            }
+            let desc = format!(
+                "target {t:?} command {:?}",
+                msg.iter().map(|&b| b as char).collect::<String>()
+            );
+            LAST.with(|l| *l.borrow_mut() = desc.clone());
+            HEARTBEAT.fetch_add(1, Ordering::Relaxed);
+            if (Catch(Box::pin(s.command_dispatch(me, &msg, false))))
+                .await
+                .is_err()
+            {
+                let at = WHERE.with(|w| w.borrow().clone());
+                let e = found.entry(at).or_insert((0, desc.clone()));
+                e.0 += 1;
+            }
+            for c in s.entity.clients.values_mut() {
+                c.outbox.clear();
+            }
+            while wrx.try_recv().is_ok() {}
+        }
+    }
+}
+
+/// Every GM command with hostile arguments, by a GM of the highest status with something or
+/// nothing targeted: nothing may panic or hang. `FUZZ_ITERS` and `FUZZ_SEEDS` size the run.
+#[test]
+fn the_gm_commands_survive_hostile_arguments() {
+    let iters: usize = std::env::var("FUZZ_ITERS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3000);
+    let seeds: u64 = std::env::var("FUZZ_SEEDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8);
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let mut found: BTreeMap<String, (u32, String)> = BTreeMap::new();
+    for seed in 1..=seeds {
+        rt.block_on(gm_seed(seed, iters, &mut found));
+    }
+    for (at, (n, desc)) in &found {
+        eprintln!(
+            "FUZZ PANIC x{n} at {at}
+    first input: {desc}"
+        );
+    }
+    assert!(
+        found.is_empty(),
+        "{} distinct panics (see FUZZ PANIC lines)",
+        found.len()
+    );
+}

@@ -679,8 +679,14 @@ impl Server {
             && o != cl
             && msg.len() - o > BODY
         {
-            let body = eq_db_repos::latin1_decode(&msg[o + 1..o + 1 + BODY]);
-            let hex = |from: usize| u32::from_str_radix(&body[from..from + 5], 16).unwrap_or(0);
+            // the bytes, not text: a body with bytes that are no ASCII has no hex number in it
+            let body = &msg[o + 1..o + 1 + BODY];
+            let hex = |from: usize| {
+                std::str::from_utf8(&body[from..from + 5])
+                    .ok()
+                    .and_then(|h| u32::from_str_radix(h, 16).ok())
+                    .unwrap_or(0)
+            };
             item_id = hex(1);
             for (i, a) in augs.iter_mut().enumerate() {
                 *a = hex(6 + i * 5);

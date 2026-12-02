@@ -20,7 +20,7 @@ use mlua::{AnyUserData, Lua, Table, UserDataMethods, Value};
 
 use crate::api::ItemInst;
 use crate::bindings::Ent;
-use crate::host::{EntKind, HostAction, ItemInfo, QuestHost, TradeData};
+use crate::host::{EntKind, EntRef, HostAction, ItemInfo, QuestHost, TradeData};
 
 /// `NPC::HandinMoney`
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -445,6 +445,30 @@ fn client_id(c: &AnyUserData) -> mlua::Result<u32> {
     c.borrow::<Ent>()
         .map(|e| e.r.id)
         .map_err(|_| mlua::Error::runtime("No matching overload found"))
+}
+
+/// `eq.handin(required)`: `QuestManager::handin`, the running NPC's `CheckHandin(initiator, {},
+/// required, {})`; false without an owner NPC or an initiator (a table that is not a table: false).
+pub(crate) fn eq_handin(
+    lua: &Lua,
+    host: &Rc<dyn QuestHost>,
+    owner: Option<EntRef>,
+    initiator: Option<EntRef>,
+    required: Value,
+) -> mlua::Result<bool> {
+    let (Some(owner), Some(_)) = (owner, initiator) else {
+        return Ok(false);
+    };
+    if owner.kind != EntKind::Npc {
+        return Ok(false);
+    }
+    let Value::Table(t) = required else {
+        return Ok(false);
+    };
+    let required = handin_map(host, &t, "Handin")?;
+    Ok(with(lua, |h| {
+        h.check(owner.id, &BTreeMap::new(), &required, &[])
+    }))
 }
 
 /// `NPC:CheckHandin` and `NPC:ReturnHandinItems` (Lua_NPC).

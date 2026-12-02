@@ -1146,6 +1146,41 @@ end"#
 }
 
 #[test]
+fn eq_handin_checks_the_running_npc_and_its_initiator() {
+    let (q, host, _d) = setup(
+        r#"function event_trade(e)
+  e.self:Say(tostring(eq.handin({[1001] = 1})) .. " " .. tostring(eq.handin({[1001] = 1}))
+    .. " " .. tostring(eq.handin("x")))
+end
+function event_say(e)
+  e.self:Say("say " .. tostring(eq.handin({[1001] = 1})))
+end"#,
+    );
+    let trade = trade_of([Some(item(1002, 0)), None, Some(item(1001, 0)), None], 0);
+    q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let c = host.calls();
+    // the second call finds 1001 already taken out of the bucket
+    assert_eq!(c[0], "say 7 true false false None");
+    // FinishTrade (Items:AlwaysReturnHandins) gives back what was not taken
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::ReturnHandin {
+            npc: 7,
+            client: 3,
+            items: vec![(0, None)],
+            copper: 0,
+            silver: 0,
+            gold: 0,
+            platinum: 0
+        }]
+    );
+    // outside a trade nothing was handed in
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert_eq!(host.calls().last().unwrap(), "say 7 say false None");
+}
+
+#[test]
 fn a_failed_hand_in_gives_back_items_and_coin_once() {
     let (q, host, _d) = setup(&format!(
         r#"{ITEMS_LUA}

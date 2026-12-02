@@ -307,6 +307,17 @@ pub enum HostAction {
         win: bool,
         remove: bool,
     },
+    /// `eq.bury_player_corpse`, after the row was buried: the corpse in this zone is saved and
+    /// depopped, else (the character's client is here) world is told to depop it
+    DepopBuriedCorpse {
+        char_id: u32,
+        corpse_id: u32,
+    },
+    /// `eq.summon_buried_player_corpse(char_id, x, y, z, h)`: ZoneDatabase::SummonBuriedCharacterCorpses
+    SummonBuriedCorpse {
+        char_id: u32,
+        pos: [f32; 4],
+    },
     /// `Client:SetSkill(skill_id, value)`: `Client::SetSkill` (value cast to uint16)
     SetSkill {
         client: u32,
@@ -937,6 +948,12 @@ pub enum DataCall {
     /// `Client:HasItemOnCorpse(item_id)`: "1" when one of the character's corpses holds the item
     /// or has it in an augment slot
     ItemOnCorpse { char_id: u32, item_id: u32 },
+    /// `eq.get_player_buried_corpse_count(char_id)` (buried) / `eq.get_player_corpse_count(char_id)`:
+    /// the character's corpse rows
+    CorpseCount { char_id: u32, buried: bool },
+    /// `eq.bury_player_corpse(char_id)`: ZoneDatabase::GetFirstCorpseID (the oldest unburied) and
+    /// BuryCharacterCorpse; the corpse's id, "0" when there is none
+    BuryFirstCorpse { char_id: u32 },
     /// `eq.get_characters_in_instance(id)`: the character ids, comma separated
     InstanceCharacters { instance: u32 },
     /// `Saylink::Create(phrase, silent, link_name)`: the phrase's `saylink` row (made when missing)

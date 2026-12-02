@@ -482,6 +482,43 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             .await
             .first()
             .and_then(|r| cell(r, 0)),
+        DataCall::CorpseCount { char_id, buried } => {
+            // ZoneDatabase::CountCharacterCorpses / GetCharacterBuriedCorpseCount
+            let only = if buried { " AND `is_buried` = 1" } else { "" };
+            let n = db
+                .raw(&format!(
+                    "SELECT COUNT(*) FROM {} WHERE `charid` = {char_id}{only}",
+                    db.t("character_corpses")
+                ))
+                .await
+                .first()
+                .and_then(|r| cell(r, 0))
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0);
+            Some(n.to_string())
+        }
+        DataCall::BuryFirstCorpse { char_id } => {
+            // GetFirstCorpseID, then BuryCharacterCorpse (its result is not checked upstream)
+            let id = db
+                .raw(&format!(
+                    "SELECT id FROM {} WHERE `charid` = {char_id} AND `is_buried` = 0 \
+                     ORDER BY `time_of_death` LIMIT 1",
+                    db.t("character_corpses")
+                ))
+                .await
+                .first()
+                .and_then(|r| cell(r, 0))
+                .and_then(|v| v.parse::<u32>().ok())
+                .unwrap_or(0);
+            if id != 0 {
+                db.raw(&format!(
+                    "UPDATE {} SET `is_buried` = 1 WHERE `id` = {id}",
+                    db.t("character_corpses")
+                ))
+                .await;
+            }
+            Some(id.to_string())
+        }
         DataCall::ItemOnCorpse { char_id, item_id } => {
             // Client::HasItemOnCorpse: any of the character's corpses, the item or one of its augments
             let corpses = db

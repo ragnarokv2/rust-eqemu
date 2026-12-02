@@ -966,4 +966,36 @@ end"#,
         );
         assert_eq!((guk, avail, mir), (15, 15, 2));
     }
+
+    #[tokio::test]
+    async fn a_buried_corpse_in_the_zone_is_depopped() {
+        use crate::death::Corpse;
+        use crate::player_corpse::PlayerCorpseData;
+        let (mut s, _cid, _nid) = setup("");
+        let mut p = PlayerCorpseData::for_test(42, b"Owner");
+        p.db_id = 900;
+        let corpse = Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: crate::timer::Timer::new(600_000),
+            loot: crate::corpse::CorpseLoot::empty(20, 0),
+            player: Some(p),
+        };
+        let id = s.add_player_corpse(corpse, None);
+        // another corpse id: this one stays
+        s.quest_do(eq_quest_lua::HostAction::DepopBuriedCorpse {
+            char_id: 42,
+            corpse_id: 901,
+        })
+        .await;
+        assert!(!s.entity.corpses[&id].loot.depop);
+        s.quest_do(eq_quest_lua::HostAction::DepopBuriedCorpse {
+            char_id: 42,
+            corpse_id: 900,
+        })
+        .await;
+        assert!(s.entity.corpses[&id].loot.depop);
+        // the next Process removes it
+        assert!(s.process_player_corpse(id).await);
+    }
 }

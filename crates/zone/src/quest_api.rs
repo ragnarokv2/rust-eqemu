@@ -905,6 +905,12 @@ impl Server {
             } => {
                 self.move_pc(client as u16, zone_id, instance_id, pos);
             }
+            HostAction::DepopBuriedCorpse { char_id, corpse_id } => {
+                self.quest_depop_buried_corpse(char_id, corpse_id).await;
+            }
+            HostAction::SummonBuriedCorpse { char_id, pos } => {
+                self.quest_summon_buried_corpse(char_id, pos).await;
+            }
             HostAction::LdonPoints {
                 client,
                 theme,

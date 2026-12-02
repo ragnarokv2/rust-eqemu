@@ -137,11 +137,12 @@ impl Server {
                 (s.spell.clone(), s.target)
             };
             let alive = self.spell_mob(id).is_some() && self.spell_mob(target).is_some();
-            let mob = self.spell_mob(id);
+            // boxed (the caster's stats, the landing): the pass itself stays a small future
+            let mob = self.spell_mob(id).map(Box::new);
             match (alive, mob) {
                 (true, Some(mob)) => {
                     for t in self.spell_target_list(id, target, &spell) {
-                        self.land_spell(id, t, &mob, &spell).await;
+                        Box::pin(self.land_spell(id, t, &mob, &spell)).await;
                     }
                 }
                 _ => self.end_song(id, true),

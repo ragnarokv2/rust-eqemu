@@ -621,10 +621,11 @@ impl Server {
                     self.fade_spell_buff(id, slot);
                     continue;
                 };
-                let Some(target) = self.spell_mob(id) else {
+                // boxed: they live across the tick's damage, and this future is made on every pass
+                let Some(target) = self.spell_mob(id).map(Box::new) else {
                     break;
                 };
-                let caster = self.spell_mob(buff.caster);
+                let caster = self.spell_mob(buff.caster).map(Box::new);
                 // Mob::DoBuffTic: EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT / _NPC; a non-zero return skips
                 // this tic's effects (the buff still counts down)
                 let event = if self.entity.clients.contains_key(&id) {
@@ -635,9 +636,9 @@ impl Server {
                 let skip = self.quest_spell_has_sub(entry.id, event) && {
                     let data = format!(
                         "{} {} {} {}",
-                        caster.as_ref().map_or(0, |_| buff.caster),
+                        caster.as_deref().map_or(0, |_| buff.caster),
                         buff.row.ticsremaining,
-                        caster.as_ref().map_or(0, |c| c.level),
+                        caster.as_deref().map_or(0, |c| c.level),
                         slot
                     );
                     self.quest_event_spell(event, id, entry.id, &data) != 0
@@ -654,7 +655,7 @@ impl Server {
                                 entry.formula.resist_type as u8,
                                 entry.id,
                                 &entry.formula,
-                                caster.as_ref(),
+                                caster.as_deref(),
                                 None,
                                 ResistOptions {
                                     is_root: true,
@@ -679,8 +680,8 @@ impl Server {
                         EffectArgs {
                             caster_level: i32::from(buff.row.caster_level),
                             instrument_mod: buff.row.instrument_mod as u32,
-                            caster: caster.as_ref(),
-                            buff_caster: caster.as_ref(),
+                            caster: caster.as_deref(),
+                            buff_caster: caster.as_deref(),
                             ticsremaining: buff.row.ticsremaining,
                         },
                         &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
@@ -696,7 +697,7 @@ impl Server {
                     if (effect == se::CURRENT_HP && (amount > 0 || caster.is_some()))
                         || (effect == HEAL_OVER_TIME && amount > 0)
                     {
-                        self.spell_hit_points(buff.caster, id, amount, entry.id, true)
+                        Box::pin(self.spell_hit_points(buff.caster, id, amount, entry.id, true))
                             .await;
                     }
                     if self.spell_mob(id).is_none() {

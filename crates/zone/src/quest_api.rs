@@ -178,6 +178,26 @@ impl Server {
                 .groups
                 .get_group_by_char_id(c.character_id)
                 .map_or(0, |g| g.id),
+            raid_id: self
+                .raids
+                .by_member(&String::from_utf8_lossy(&c.name))
+                .map_or(0, |r| r.id),
+            raid_members: self
+                .raids
+                .by_member(&String::from_utf8_lossy(&c.name))
+                .map(|r| {
+                    r.members
+                        .iter()
+                        .map(|m| {
+                            (
+                                m.name.clone(),
+                                self.entity.by_char_id(m.character_id).map_or(0, u32::from),
+                                m.group,
+                            )
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
             group_members: self
                 .groups
                 .get_group_by_char_id(c.character_id)

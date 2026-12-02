@@ -64,6 +64,61 @@ impl UserData for Spawn {
     }
 }
 
+/// `Lua_Raid`: the raid the zone sent with the client (id 0 = a null raid)
+pub(crate) struct Raid {
+    host: Rc<dyn QuestHost>,
+    id: u32,
+    members: Vec<(String, u32, u32)>,
+}
+
+impl UserData for Raid {
+    fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("valid", |_, r| Ok(r.id != 0));
+        f.add_field_method_get("null", |_, r| Ok(r.id == 0));
+    }
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
+            crate::bindings::class_lookup(lua, &["Raid"], key)
+        });
+        m.add_method("GetID", |_, r, ()| Ok(r.id));
+        m.add_method("RaidCount", |_, r, ()| Ok(r.members.len()));
+        // GroupCount(group_id)
+        m.add_method("GroupCount", |_, r, g: u32| {
+            Ok(r.members.iter().filter(|m| m.2 == g).count())
+        });
+        // GetMember(index): the member in that slot, a null object when it is not in this zone
+        m.add_method("GetMember", |lua, r, i: usize| {
+            let id = r.members.get(i).map_or(0, |m| m.1);
+            mk(
+                lua,
+                &r.host,
+                if id == 0 {
+                    null()
+                } else {
+                    kind_of(&r.host, id)
+                },
+            )
+        });
+        // GetGroup(client | name): the raid group number, 0xFFFFFFFF when none
+        m.add_method("GetGroup", |_, r, who: Value| {
+            let name = match who {
+                Value::String(s) => s.to_str()?.to_string(),
+                Value::UserData(u) => u
+                    .borrow::<Ent>()
+                    .ok()
+                    .and_then(|e| e.host.mob_info(e.r.id))
+                    .map(|i| i.name)
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            Ok(r.members
+                .iter()
+                .find(|m| m.0.eq_ignore_ascii_case(&name))
+                .map_or(u32::MAX, |m| m.2))
+        });
+    }
+}
+
 /// `Lua_Group`: the members the zone sent with the client
 pub(crate) struct Group {
     host: Rc<dyn QuestHost>,
@@ -993,6 +1048,18 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             slot: t.get::<Option<i32>>("slot_id").ok().flatten().unwrap_or(33),
         });
         Ok(())
+    });
+    // GetRaid(): a null raid (`valid` false) when the client is in none
+    m.add_method("GetRaid", |lua, e, ()| {
+        let i = info(e).unwrap_or_default();
+        lua.create_userdata(Raid {
+            host: e.host.clone(),
+            id: i.raid_id,
+            members: i.raid_members,
+        })
+    });
+    m.add_method("IsRaidGrouped", |_, e, ()| {
+        Ok(info(e).is_some_and(|i| i.raid_id != 0))
     });
     m.add_method("GetGroup", |lua, e, ()| {
         client_only(e, "GetGroup")?;

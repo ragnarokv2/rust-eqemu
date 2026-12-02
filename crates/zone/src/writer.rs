@@ -39,6 +39,8 @@ pub struct DbWriter {
     sync: bool,
     shards: Arc<Mutex<Vec<Shard>>>,
     pending: Arc<Pending>,
+    /// characters whose saves are dropped (`lock_character`)
+    locked: Arc<Mutex<std::collections::HashSet<u32>>>,
     /// time of each job (metrics; None = off)
     latency: Option<Arc<eq_metrics::Histogram>>,
 }
@@ -50,6 +52,7 @@ impl DbWriter {
             sync: false,
             shards: Arc::default(),
             pending: Arc::default(),
+            locked: Arc::default(),
             latency: None,
         }
     }
@@ -68,12 +71,37 @@ impl DbWriter {
         self.sync
     }
 
+    /// Drop every later save of `character_id` until `unlock_character` (a fork that rewrote the
+    /// character's rows keeps the old in-memory character from writing them back). Jobs already
+    /// queued still run: `flush` first.
+    pub fn lock_character(&self, character_id: u32) {
+        self.locked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(character_id);
+    }
+
+    pub fn unlock_character(&self, character_id: u32) {
+        self.locked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&character_id);
+    }
+
     /// Queue `job` behind the earlier jobs of `character_id`.
     pub async fn submit<F, Fut>(&self, character_id: u32, job: F)
     where
         F: Fn(Db) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
+        if self
+            .locked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&character_id)
+        {
+            return;
+        }
         if self.sync {
             job(self.db.clone()).await;
             return;
@@ -274,6 +302,30 @@ mod tests {
         }
         w.flush(9).await;
         assert_eq!(h.count(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_locked_character_drops_its_saves_until_unlocked() {
+        let w = DbWriter::new(Db::none());
+        let n = Arc::new(AtomicU32::new(0));
+        let job = |n: Arc<AtomicU32>| {
+            move |_| {
+                let n = n.clone();
+                async move {
+                    n.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+        };
+        w.lock_character(5);
+        w.submit(5, job(n.clone())).await;
+        w.submit(6, job(n.clone())).await;
+        w.flush(5).await;
+        w.flush(6).await;
+        assert_eq!(n.load(Ordering::SeqCst), 1);
+        w.unlock_character(5);
+        w.submit(5, job(n.clone())).await;
+        w.flush(5).await;
+        assert_eq!(n.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test]

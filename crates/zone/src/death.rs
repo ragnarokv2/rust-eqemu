@@ -588,10 +588,14 @@ impl Server {
             crate::player_corpse::killed_by::NONE
         };
         self.interrupt_active_spell(target);
-        self.hooks
+        if self
+            .hooks
             .clone()
             .client_died(self, target, Some(source))
-            .await;
+            .await
+        {
+            return target;
+        }
         // experience loss, buffs and the corpse: not for a GM
         let mut exp_loss = 0;
         let mut leave_corpse = false;
@@ -987,9 +991,9 @@ mod tests {
                 _z: &'a mut Server,
                 client: u16,
                 killer: Option<u16>,
-            ) -> crate::hooks::Fut<'a, ()> {
+            ) -> crate::hooks::Fut<'a, bool> {
                 self.0.lock().unwrap().push((client, killer));
-                Box::pin(async {})
+                Box::pin(async { true })
             }
         }
         let seen = Arc::new(Seen(Mutex::new(vec![])));
@@ -1009,6 +1013,13 @@ mod tests {
         };
         s.apply_melee_damage(2, client, &hit).await;
         assert_eq!(*seen.0.lock().unwrap(), vec![(client, Some(2))]);
+        // the hook took the death over: no respawn to the bind point
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .all(|&(op, _)| op != OP_ZonePlayerToBind)
+        );
     }
 
     #[tokio::test]

@@ -2035,6 +2035,39 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    // TypesTemporaryPets(type_id[, target[, name[, duration[, follow[, stick]]]]])
+    m.add_method("TypesTemporaryPets", |_, e, args: Variadic<Value>| {
+        if e.r.kind == EntKind::Null {
+            return Ok(());
+        }
+        let int = |i: usize| match args.get(i) {
+            Some(Value::Integer(v)) => *v as u32,
+            Some(Value::Number(n)) => *n as u32,
+            _ => 0,
+        };
+        let target = match args.get(1) {
+            Some(Value::UserData(o)) => o.borrow::<Ent>().map_or(0, |o| o.r.id),
+            _ => 0,
+        };
+        let name = match args.get(2) {
+            Some(Value::String(s)) => s.to_str().map(|s| s.to_string()).unwrap_or_default(),
+            _ => String::new(),
+        };
+        let flag = |i: usize, default: bool| match args.get(i) {
+            Some(Value::Boolean(b)) => *b,
+            _ => default,
+        };
+        e.host.act(HostAction::TypesTemporaryPets {
+            owner: e.r.id,
+            npc_type: int(0),
+            target,
+            name,
+            duration: int(3),
+            follow: flag(4, true),
+            stick: flag(5, false),
+        });
+        Ok(())
+    });
     m.add_method("AddToHateList", |_, e, args: Variadic<Value>| {
         // AddToHateList(other, hate = 0, damage = 0, ...)
         if let (true, Some(Value::UserData(o))) = (e.r.kind == EntKind::Npc, args.first())

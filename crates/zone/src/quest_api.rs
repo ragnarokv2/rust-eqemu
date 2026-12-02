@@ -1369,6 +1369,28 @@ impl Server {
                     eq_rof2::pod::bytes(&begin),
                 );
             }
+            HostAction::TypesTemporaryPets {
+                owner,
+                npc_type,
+                target,
+                name,
+                duration,
+                follow,
+                stick,
+            } => {
+                let name = (!name.is_empty()).then(|| name.into_bytes());
+                let target = (target != 0).then_some(target as u16);
+                self.types_temporary_pets(
+                    owner as u16,
+                    npc_type,
+                    target,
+                    name,
+                    duration,
+                    follow,
+                    stick,
+                )
+                .await;
+            }
             HostAction::CastSpell {
                 caster,
                 target,

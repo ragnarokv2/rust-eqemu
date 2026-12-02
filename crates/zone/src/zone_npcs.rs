@@ -1019,6 +1019,7 @@ impl Server {
     pub async fn npc_process_all(&mut self) {
         self.pets_tick();
         self.swarm_pets_tick();
+        self.pet_regen_tick();
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();
         self.sync_aggro();

@@ -182,6 +182,10 @@ pub struct PetState {
     pub feigned: bool,
     /// m_PetTargetLockID
     pub target_lock: u16,
+    /// the target the owner was last told about (OP_PetHoTT, the MyPetTarget XTarget)
+    pub hott_target: Option<u16>,
+    /// `NPC::tic_timer`: the 6 s hit point regeneration of a pet
+    pub regen: crate::timer::Timer,
 }
 
 impl PetState {
@@ -204,6 +208,8 @@ impl PetState {
             regroup: false,
             feigned: false,
             target_lock: 0,
+            hott_target: None,
+            regen: crate::timer::Timer::new(6000),
         }
     }
 
@@ -1662,19 +1668,41 @@ impl Server {
     /// a non-charmed pet), and a stopped or regrouping pet is not engaged.
     pub(crate) fn pets_tick(&mut self) {
         let clients = &self.entity.clients;
+        // NPC::SetTarget of a pet: the owner hears of its pet's new target (OP_PetHoTT) and the
+        // MyPetTarget XTarget slots follow (Mob::SetTarget)
+        let mut told: Vec<(u16, Option<u16>)> = vec![];
         for n in self.entity.npcs.values_mut() {
-            let Some(p) = n.pet.as_ref() else { continue };
+            let target = n.combat.target;
+            let Some(p) = n.pet.as_mut() else { continue };
             // (a camping owner stays until ~Client has saved the pet: client_destroy)
             // (a swarm pet outlives its owner's death: DestroyTempPets runs when the owner is destroyed)
             let gone = clients
                 .get(&p.owner)
                 .is_none_or(|c| c.combat.dead && p.pet_type != pet_type::SWARM);
+            let hold = p.stop || p.regroup || p.feigned;
+            let target = if hold { None } else { target };
+            if p.hott_target != target {
+                p.hott_target = target;
+                if p.pet_type != pet_type::SWARM {
+                    told.push((p.owner, target));
+                }
+            }
             if gone && !n.p_depop {
                 n.p_depop = true;
             }
-            if p.stop || p.regroup || p.feigned {
+            if hold {
                 n.combat.target = None;
             }
+        }
+        for (owner, target) in told {
+            let Some(c) = self.entity.clients.get_mut(&owner) else {
+                continue;
+            };
+            c.queue_connected(
+                OP_PetHoTT,
+                u32::from(target.unwrap_or(0)).to_le_bytes().to_vec(),
+            );
+            self.update_xtarget_type(owner, crate::xtargets::kind::MY_PET_TARGET, target, None);
         }
     }
 
@@ -2696,6 +2724,54 @@ mod tests {
         let n = &s.entity.npcs[&pet];
         assert!(n.p_depop && n.pet.is_none());
         assert!(s.pet_of(owner).is_none());
+    }
+
+    /// The owner hears of its pet's new target (OP_PetHoTT, once per change); a hurt pet heals on
+    /// the 6 s tick: level / 5 out of combat, nothing extra while it fights.
+    #[test]
+    fn a_pet_tells_its_owner_its_target_and_regenerates() {
+        use crate::client::{ClientState, ConnState};
+        crate::timer::set_for_test(0);
+        let (mut s, owner, other, pet) = fixture();
+        {
+            let c = s.entity.clients.get_mut(&owner).unwrap();
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+        }
+        {
+            let n = s.entity.npcs.get_mut(&pet).unwrap();
+            n.mob.level = 25;
+            n.max_hp = 100;
+            n.current_hp = 50;
+            n.combat.target = Some(other);
+        }
+        let hott = |s: &Server| {
+            s.entity.clients[&owner]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == OP_PetHoTT)
+                .count()
+        };
+        s.pets_tick();
+        s.pets_tick();
+        assert_eq!(hott(&s), 1);
+        s.entity.npcs.get_mut(&pet).unwrap().combat.target = None;
+        s.pets_tick();
+        assert_eq!(hott(&s), 2);
+        crate::timer::set_for_test(6001);
+        s.pet_regen_tick();
+        assert_eq!(s.entity.npcs[&pet].current_hp, 55);
+        // engaged: no out-of-combat bonus
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .combat
+            .hate
+            .add(other, 1, 1);
+        crate::timer::set_for_test(12002);
+        s.pet_regen_tick();
+        assert_eq!(s.entity.npcs[&pet].current_hp, 55);
     }
 
     #[test]

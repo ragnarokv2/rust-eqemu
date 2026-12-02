@@ -5050,6 +5050,41 @@ end"#,
 }
 
 #[test]
+fn types_temporary_pets_queues_a_swarm_pet_of_the_npc_type() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:TypesTemporaryPets(1234, e.other, "Wisp", 30, false, true)
+  e.self:TypesTemporaryPets(55)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::TypesTemporaryPets {
+                owner: NPC,
+                npc_type: 1234,
+                target: CLIENT,
+                name: "Wisp".into(),
+                duration: 30,
+                follow: false,
+                stick: true
+            },
+            HostAction::TypesTemporaryPets {
+                owner: NPC,
+                npc_type: 55,
+                target: 0,
+                name: String::new(),
+                duration: 0,
+                follow: true,
+                stick: false
+            },
+        ]
+    );
+}
+
+#[test]
 fn invul_special_abilities_begin_cast_shop_target_and_spawn_lookups() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

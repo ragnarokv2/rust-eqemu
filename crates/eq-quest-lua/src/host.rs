@@ -435,6 +435,17 @@ pub enum HostAction {
         spell: u32,
         cast_time: i32,
     },
+    /// `Mob:TypesTemporaryPets(type_id[, target[, name[, duration[, follow[, stick]]]]])`: one temporary
+    /// pet of the NPC type (`target` 0 = none, `name` empty = the type's own, `duration` 0 = the default)
+    TypesTemporaryPets {
+        owner: u32,
+        npc_type: u32,
+        target: u32,
+        name: String,
+        duration: u32,
+        follow: bool,
+        stick: bool,
+    },
     AddToHateList {
         npc: u32,
         target: u32,

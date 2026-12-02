@@ -422,6 +422,64 @@ impl Server {
             );
             duration += extra / 1000;
         }
+        self.spawn_swarm(
+            owner,
+            record.npcID as u32,
+            count,
+            duration,
+            targ,
+            name_override,
+            duration_override,
+            followme,
+            sticktarg,
+        )
+        .await
+    }
+
+    /// `Mob::TypesTemporaryPets(typesid, targ, ...)`: one pet of the NPC type for one second (the
+    /// quest API gives the duration), sent after `targ`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn types_temporary_pets(
+        &mut self,
+        owner: u16,
+        npc_type_id: u32,
+        targ: Option<u16>,
+        name_override: Option<Vec<u8>>,
+        duration_override: u32,
+        followme: bool,
+        sticktarg: bool,
+    ) -> Vec<u16> {
+        self.spawn_swarm(
+            owner,
+            npc_type_id,
+            1,
+            1,
+            targ,
+            name_override,
+            duration_override,
+            followme,
+            sticktarg,
+        )
+        .await
+    }
+
+    /// The copies of NPC type `npc_id` the swarm spells and the quest API make.
+    #[allow(clippy::too_many_arguments)]
+    async fn spawn_swarm(
+        &mut self,
+        owner: u16,
+        npc_id: u32,
+        count: i32,
+        duration: i32,
+        targ: Option<u16>,
+        name_override: Option<Vec<u8>>,
+        duration_override: u32,
+        followme: bool,
+        sticktarg: bool,
+    ) -> Vec<u16> {
+        if targ.is_some_and(|t| self.entity.corpses.contains_key(&t)) {
+            return vec![];
+        }
         let disable_last = self.rules.b("NPC:DisableLastNames");
         let Some(zone) = self.zone.as_mut() else {
             return vec![];
@@ -429,16 +487,13 @@ impl Server {
         let mut table = std::mem::take(&mut zone.spawns.npctable);
         let base = self
             .db
-            .load_npc_types_data(&mut table, record.npcID as u32, None, disable_last)
+            .load_npc_types_data(&mut table, npc_id, None, disable_last)
             .await;
         if let Some(z) = self.zone.as_mut() {
             z.spawns.npctable = table;
         }
         let Some(base) = base else {
-            crate::log!(
-                Error,
-                "Unknown npc type for swarm pet spell id: [{spell_id}]"
-            );
+            crate::log!(Error, "Unknown npc type for swarm pet type id: [{npc_id}]");
             if let Some(c) = self.entity.clients.get_mut(&owner) {
                 c.message(0, "Unable to find pet!");
             }
@@ -517,6 +572,39 @@ impl Server {
             n.combat.hate.add(owner, 1, 0);
         }
         made
+    }
+
+    /// The pet branch of `NPC::Process`'s 6 s tick: a hurt pet out of combat regenerates
+    /// level / 5 (and 3 more when sitting). Only pets: the
+    /// regeneration of other NPCs is not ported, and `hp_regen_rate`, the item and spell `HPRegen`
+    /// bonuses and `ooc_regen` are not read or computed.
+    pub(crate) fn pet_regen_tick(&mut self) {
+        let mut hurt = vec![];
+        for n in self.entity.npcs.values_mut() {
+            let Some(p) = n.pet.as_mut() else { continue };
+            if !p.regen.check() || n.p_depop || n.current_hp <= 0 || n.current_hp >= n.max_hp {
+                continue;
+            }
+            // (the NPC type's `hp_regen_rate` is not loaded: 0)
+            let regen = 0;
+            let sitting = if n.appearance == 1 { 3 } else { 0 };
+            let gain = if n.combat.hate.is_empty() {
+                sitting + regen + i64::from(n.mob.level) / 5
+            } else {
+                regen
+            };
+            n.current_hp = (n.current_hp + gain).clamp(0, n.max_hp);
+            hurt.push((n.id, n.current_hp, n.max_hp));
+        }
+        // SendHPUpdate: whoever targets the pet sees its health
+        for (id, hp, max) in hurt {
+            let packet = crate::combat::mob_health(id, hp, max);
+            for c in self.entity.clients.values_mut() {
+                if c.combat.target == Some(id) {
+                    c.queue(eq_rof2::ops::OP_MobHealth, packet.clone());
+                }
+            }
+        }
     }
 
     /// `NPC::DepopSwarmPets` (the swarm timer) and `EntityList::DestroyTempPets` (the owner is gone):

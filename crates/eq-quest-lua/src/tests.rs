@@ -3781,6 +3781,32 @@ end"#,
 }
 
 #[test]
+fn corpse_lookups_and_mob_list() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local l = eq.get_entity_list()
+  local n = 0
+  for c in l:GetCorpseList().entries do n = n + 1 end
+  local m = 0
+  for x in l:GetMobList().entries do m = m + 1 end
+  e.self:Say(n .. " " .. m .. " " .. tostring(l:GetCorpseByID(20):IsPlayerCorpse()) .. " "
+    .. tostring(l:GetCorpseByID(21):IsNPCCorpse()) .. " " .. tostring(l:GetCorpseByID(21):IsPlayerCorpse())
+    .. " " .. tostring(l:GetCorpseByID(7).null) .. " " .. tostring(e.self:IsPlayerCorpse()))
+end"#,
+    );
+    host.add_mob(20, EntKind::Corpse, "Bob's corpse", [0.0; 4]);
+    host.add_mob(21, EntKind::Corpse, "a rat's corpse", [0.0; 4]);
+    host.mobs.borrow_mut().get_mut(&20).unwrap().player_corpse = true;
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let mobs = host.entities(EntKind::Npc).len() + host.entities(EntKind::Client).len();
+    assert_eq!(
+        host.calls().last().unwrap(),
+        &format!("say 7 2 {mobs} true true false true false None")
+    );
+}
+
+#[test]
 fn send_spell_effect_queues_the_effect() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

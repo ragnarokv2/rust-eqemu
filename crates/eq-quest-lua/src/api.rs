@@ -428,6 +428,13 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("IsClient", |_, e, ()| Ok(e.r.kind == EntKind::Client));
     m.add_method("IsNPC", |_, e, ()| Ok(e.r.kind == EntKind::Npc));
     m.add_method("IsCorpse", |_, e, ()| Ok(e.r.kind == EntKind::Corpse));
+    // IsPlayerCorpse / IsNPCCorpse: a corpse's owner kind
+    m.add_method("IsPlayerCorpse", |_, e, ()| {
+        Ok(e.r.kind == EntKind::Corpse && info(e).is_some_and(|i| i.player_corpse))
+    });
+    m.add_method("IsNPCCorpse", |_, e, ()| {
+        Ok(e.r.kind == EntKind::Corpse && info(e).is_some_and(|i| !i.player_corpse))
+    });
     // Cast*: the same pointer as the other class; a wrong kind is a null object
     for (name, kind) in [
         ("CastToClient", EntKind::Client),
@@ -1978,6 +1985,25 @@ impl UserData for EntityList {
         });
         m.add_method("GetClientList", |lua, l, ()| {
             l.list(lua, l.host.entities(EntKind::Client))
+        });
+        // GetCorpseList / GetMobList (mob_list: NPCs and clients, by entity id here)
+        m.add_method("GetCorpseList", |lua, l, ()| {
+            l.list(lua, l.host.entities(EntKind::Corpse))
+        });
+        m.add_method("GetMobList", |lua, l, ()| {
+            let mut v = l.host.entities(EntKind::Npc);
+            v.extend(l.host.entities(EntKind::Client));
+            v.sort_by_key(|r| r.id);
+            l.list(lua, v)
+        });
+        // GetCorpseByID(id): corpse_list only
+        m.add_method("GetCorpseByID", |lua, l, id: u32| {
+            let r = l
+                .host
+                .entities(EntKind::Corpse)
+                .into_iter()
+                .find(|r| id != 0 && r.id == id);
+            mk(lua, &l.host, r.unwrap_or(null()))
         });
         m.add_method("GetRandomClient", |lua, l, args: Variadic<f32>| {
             // GetRandomClient(x, y, z, distance[, exclude])

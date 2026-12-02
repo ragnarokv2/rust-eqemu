@@ -468,6 +468,18 @@ async fn seed_database(admin: &mysql_async::Pool, src: &str, scratch: &str) {
     }
 }
 
+/// Where to stand to fight an NPC: `gap` units short of it on the line from `me` (here when already that close).
+/// Never onto the NPC: the zone does not swing at a target exactly where the attacker stands.
+fn stand_before(me: (f32, f32), npc: (f32, f32), gap: f32) -> (f32, f32) {
+    let (dx, dy) = (npc.0 - me.0, npc.1 - me.1);
+    let d = dx.hypot(dy);
+    if d <= gap {
+        return me;
+    }
+    let walk = d - gap;
+    (me.0 + dx / d * walk, me.1 + dy / d * walk)
+}
+
 /// The character to create on both stacks: the first start zone (in a fixed order) that has NPCs.
 async fn pick_spec(c: &mut mysql_async::Conn) -> (CharSpec, String) {
     let r: (u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, String) = c
@@ -628,7 +640,10 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
                 let dist =
                     bot.with_model(|m| ((nx - m.me.x).powi(2) + (ny - m.me.y).powi(2)).sqrt());
                 let walk = Duration::from_secs_f32(dist / 28.0 + 15.0);
-                if let Err(e) = bot.move_to_and_wait(nx + 2.0, ny, nz, walk).await {
+                // stand 2 units short of it on the line from here: the last step of the walk then points at the
+                // NPC (melee needs the attacker to face its target, within about 56 degrees)
+                let (sx, sy) = bot.with_model(|m| stand_before((m.me.x, m.me.y), (nx, ny), 2.0));
+                if let Err(e) = bot.move_to_and_wait(sx, sy, nz, walk).await {
                     let (bx, by, bz, dead) = bot.with_model(|m| {
                         (m.me.x, m.me.y, m.me.z, m.dead.contains_key(&m.me.id))
                     });
@@ -639,6 +654,7 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
                     all.push(last.clone());
                     continue;
                 }
+                bot.face(nx, ny);
                 bot.target_id(id);
                 tokio::time::sleep(Duration::from_millis(300)).await;
                 bot.auto_attack(true);
@@ -654,7 +670,15 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
                     if let Some((x, y, z)) = bot
                         .with_model(|m| m.spawns.get(&id).map(|s| (s.info.x, s.info.y, s.info.z)))
                     {
-                        bot.move_to(x + 1.5, y, z);
+                        let (sx, sy) = bot.with_model(|m| stand_before((m.me.x, m.me.y), (x, y), 1.5));
+                        let me = bot.with_model(|m| (m.me.x, m.me.y));
+                        if (sx - me.0).hypot(sy - me.1) > 0.1 {
+                            bot.move_to(sx, sy, z);
+                        } else {
+                            // close enough: stop and turn toward it (the melee needs the target in front)
+                            bot.stop();
+                            bot.face(x, y);
+                        }
                     }
                 }
                 bot.auto_attack(false);
@@ -1408,4 +1432,14 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
         cpp_err,
         rust_err
     );
+}
+
+#[test]
+fn stand_before_ends_short_of_the_npc_on_the_line() {
+    // from the west and from the east the bot stops 2 units short, facing it
+    assert_eq!(stand_before((0.0, 0.0), (10.0, 0.0), 2.0), (8.0, 0.0));
+    assert_eq!(stand_before((20.0, 0.0), (10.0, 0.0), 2.0), (12.0, 0.0));
+    // already close, or on top of it: it stays where it is, never onto the NPC
+    assert_eq!(stand_before((9.0, 0.0), (10.0, 0.0), 2.0), (9.0, 0.0));
+    assert_eq!(stand_before((10.0, 0.0), (10.0, 0.0), 2.0), (10.0, 0.0));
 }

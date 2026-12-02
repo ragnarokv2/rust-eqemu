@@ -146,6 +146,8 @@ enum Cmd {
     Send(EmuOp, Vec<u8>),
     Chat(u32, String, String),
     MoveTo(f32, f32, f32),
+    /// turn on the spot toward (x, y)
+    Face(f32, f32),
     Stop,
     Target(u16),
     Attack(bool),
@@ -404,6 +406,11 @@ impl Bot {
     /// Walk in a straight line to (x, y, z), sending position updates at the client's 10 Hz cadence.
     pub fn move_to(&self, x: f32, y: f32, z: f32) {
         self.cmd(Cmd::MoveTo(x, y, z));
+    }
+    /// Turn on the spot toward (x, y), as a player does before an auto attack (the zone swings only at a target
+    /// within about 56 degrees of the facing, and not at one that is exactly where we stand).
+    pub fn face(&self, x: f32, y: f32) {
+        self.cmd(Cmd::Face(x, y));
     }
     /// `move_to`, then wait until the model says we are there.
     pub async fn move_to_and_wait(&self, x: f32, y: f32, z: f32, timeout: Duration) -> Result<()> {
@@ -874,6 +881,7 @@ impl ZoneTask {
                 &wire::channel_message_out(ch, &target, &text),
             ),
             Cmd::MoveTo(x, y, z) => self.walk = Some(Walk { to: (x, y, z) }),
+            Cmd::Face(x, y) => self.face_toward(x, y),
             Cmd::Stop => self.walk = None,
             Cmd::Target(id) => {
                 send(&self.zone, ops::OP_TargetMouse, &(id as u32).to_le_bytes());
@@ -911,6 +919,30 @@ impl ZoneTask {
         self.logout_at = None;
     }
 
+    /// Send our own position with a heading toward (x, y), without moving.
+    fn face_toward(&mut self, x: f32, y: f32) {
+        if self.stage != Stage::InZone {
+            return;
+        }
+        let (id, px, py, pz) = {
+            let m = self.model.lock().unwrap();
+            (m.me.id, m.me.x, m.me.y, m.me.z)
+        };
+        let (dx, dy) = (x - px, y - py);
+        if dx.abs() + dy.abs() <= 0.01 {
+            return;
+        }
+        let h = heading_toward(dx, dy);
+        self.seq = self.seq.wrapping_add(1);
+        send(
+            &self.zone,
+            ops::OP_ClientUpdate,
+            &wire::client_update(self.seq, id, px, py, pz, h, (0.0, 0.0, 0.0)),
+        );
+        self.model.lock().unwrap().me.heading = h;
+        self.publish(Event::Position { id });
+    }
+
     fn on_tick(&mut self) {
         let now = tokio::time::Instant::now();
         if self.stage == Stage::WaitReady && self.ready_at.is_some_and(|t| now >= t) {
@@ -943,7 +975,7 @@ impl ZoneTask {
         // shortcut: heading is atan2(dx, dy) scaled to 0..512 (0 = +y); the real client's table is
         // not reproduced
         let h = if dx.abs() + dy.abs() > 0.01 {
-            ((dx.atan2(dy).to_degrees()).rem_euclid(360.0)) * 512.0 / 360.0
+            heading_toward(dx, dy)
         } else {
             heading
         };
@@ -968,4 +1000,10 @@ impl ZoneTask {
             self.publish(Event::Arrived);
         }
     }
+}
+
+/// The heading (0..512, 0 = +y, clockwise toward +x) of a step of (dx, dy).
+/// shortcut: the real client's table is not reproduced
+fn heading_toward(dx: f32, dy: f32) -> f32 {
+    (dx.atan2(dy).to_degrees().rem_euclid(360.0)) * 512.0 / 360.0
 }

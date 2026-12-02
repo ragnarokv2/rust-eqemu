@@ -152,13 +152,15 @@ pub trait ZoneHooks: Send + Sync {
     /// Client::Death after the death packet went out and before the experience loss and the
     /// corpse: `client` is the entity id of the player that died, `killer` the entity id of whatever
     /// dealt the killing blow (a pet is reported as itself; `None` when nothing is known).
+    /// Returning true means the fork took the death over: no experience loss, no buff fade, no
+    /// corpse and no respawn follow (it may kick the client; see `DbWriter::lock_character`).
     fn client_died<'a>(
         &'a self,
         z: &'a mut Server,
         client: u16,
         killer: Option<u16>,
-    ) -> Fut<'a, ()> {
-        Box::pin(async {})
+    ) -> Fut<'a, bool> {
+        Box::pin(async { false })
     }
 
     /// Z9: a servertalk message from world, before the stock HandleMessage; true = handled

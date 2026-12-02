@@ -358,6 +358,21 @@ impl InventoryProfile {
         self.get(Self::calc_slot_id2(slot, bagidx))
     }
 
+    /// The items `get` finds in the general slots and then in the general bags, in slot order:
+    /// what a walk over `GENERAL_BEGIN..=GENERAL_END` and `GENERAL_BAGS_BEGIN..=GENERAL_BAGS_END`
+    /// yields, without asking for each of the 2,000 bag slots.
+    pub fn general_items(&self) -> impl Iterator<Item = &ItemInstance> {
+        let top = move || {
+            (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+                .filter_map(move |slot| self.get_top(slot))
+        };
+        top().chain(top().filter(|bag| bag.is_class_bag()).flat_map(|bag| {
+            bag.contents
+                .range(..invbag::SLOT_COUNT as u8)
+                .map(|(_, inst)| inst)
+        }))
+    }
+
     pub fn cursor_empty(&self) -> bool {
         self.cursor.is_empty()
     }
@@ -1239,6 +1254,52 @@ mod tests {
         assert_eq!(none.possessions, 0x5F_FFFF | 0x7F80_0000 | 0x2_0000_0000);
         assert_eq!(Lookup::rof2(0, false, true), Lookup { bank: 16, ..full });
         assert_eq!(Lookup::rof2(0x400, false, true), full);
+    }
+
+    /// `general_items` against the slot walk it replaces: bags, a plain item with stray
+    /// contents, a slot the client's expansion does not have, and an index past a bag's range.
+    #[test]
+    fn general_items_is_the_walk_over_the_general_and_bag_slots() {
+        let mut s = Serials::default();
+        let bag = test_item(1, |d| {
+            d.ItemClass = 1;
+            d.BagSlots = 10;
+            d.BagSize = 4;
+        });
+        let plain = |id: u32| ItemInstance::new(test_item(id, |_| {}), 1, &mut Serials::default());
+        let walk = |p: &InventoryProfile| -> Vec<u32> {
+            (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+                .chain(invbag::GENERAL_BAGS_BEGIN..=invbag::GENERAL_BAGS_END)
+                .filter_map(|slot| p.get(slot))
+                .map(|i| i.item.ID)
+                .collect()
+        };
+        let ids =
+            |p: &InventoryProfile| -> Vec<u32> { p.general_items().map(|i| i.item.ID).collect() };
+        for expansion in [-1, 0] {
+            let mut p = InventoryProfile::new(expansion, expansion != 0, false);
+            assert_eq!(ids(&p), walk(&p));
+            // straight into the map: the slots 31 and 32 are off without the expansion
+            for slot in [23, 25, 26, 31, 32] {
+                let mut inst = if slot == 25 {
+                    plain(900)
+                } else {
+                    ItemInstance::new(bag.clone(), 0, &mut s)
+                };
+                for idx in [0u8, 3, 9, 199, 200, 255] {
+                    inst.contents
+                        .insert(idx, plain(u32::from(slot as u16) * 1000 + u32::from(idx)));
+                }
+                p.inv.insert(slot, inst);
+            }
+            p.inv.insert(24, plain(901));
+            let got = ids(&p);
+            assert_eq!(got, walk(&p), "expansion {expansion}");
+            // the plain item's contents and the index 200 and up are not slots
+            assert!(got.contains(&900) && !got.contains(&25_000));
+            assert!(got.contains(&23_199) && !got.contains(&23_200));
+            assert_eq!(got.contains(&32_000), expansion != 0);
+        }
     }
 
     #[test]

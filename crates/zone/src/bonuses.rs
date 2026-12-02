@@ -321,17 +321,11 @@ impl ItemBonuses {
     /// Client::CalcEdibleBonuses: the first food and the first drink in the general slots, then
     /// in the general bags, count like worn items.
     fn calc_edible(&mut self, cx: &Ctx, c: &Client) {
-        use crate::inventory_profile::{invbag, invslot};
         let (mut food, mut drink) = (false, false);
-        let slots = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
-            .chain(invbag::GENERAL_BAGS_BEGIN..=invbag::GENERAL_BAGS_END);
-        for slot in slots {
+        for inst in c.items.inv.general_items() {
             if food && drink {
                 break;
             }
-            let Some(inst) = c.items.inv.get(slot) else {
-                continue;
-            };
             if !inst.item.is_class_common() {
                 continue;
             }

@@ -1935,6 +1935,17 @@ buff tick's damage) and the `Mob`s that live across an await are boxed: `process
 Measured (`tick_bench_idle_zone`, release, 400 idle NPCs and 24 clients, median of 15 runs): 53.2 -> 46.5 us per pass.
 `tick_bench_future_sizes` prints the sizes.
 
+### Combat pass: the food and drink of a client, found without a walk over every bag slot (`crates/zone/src`: inventory_profile.rs, bonuses.rs) - not a port, a performance change
+
+`ItemBonuses::calc` runs for every formula `Mob` made for a client (`client_mob`: several per swing against it, one per engaged NPC per
+pass for the hate target). Its `CalcEdibleBonuses` part asked `InventoryProfile::get` for the 10 general slots and then for each of the
+2,000 general bag slots until it had a food and a drink - all of them for a client that carries neither. `InventoryProfile::general_items`
+yields the same items in the same order from the general slots and the contents of the bags in them; a test compares it with the slot
+walk (bags, a plain item with stray contents, slots the expansion does not have, indexes past a bag's range). No behaviour change.
+Profile before (callgrind, `tick_bench_fighting_zone`): 85% of the pass in `ItemBonuses::calc` and what it calls.
+Measured (same benchmark, release, 400 NPCs, 24 clients without food, 96 NPCs fighting): 2.4 ms -> 0.61 ms per pass.
+Tried and not kept: thin LTO with one codegen unit (idle pass 51 -> 36 us, fighting pass 2.5 -> 2.73 ms before this change).
+
 ### Zone instances and dynamic zones (`crates/zone`: instances.rs, instance_zone.rs, dz_db.rs, dz.rs, quest_instances.rs; `eq-quest-lua`: instance_api.rs, expedition_api.rs) - upstream 1d9cb5c
 Instances (`database_instances.cpp`): `instance_list`/`instance_list_player` create, unused id, assign (client, group, raid), verify alive and zone, ids and version
 by character, time remaining, set duration, delete; zoning (`zoning.cpp`) now verifies membership and expiry instead of refusing every instance; the instance zone has

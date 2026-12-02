@@ -93,6 +93,8 @@ pub struct MobInfo {
     pub feigned: bool,
     pub primary_faction: i32,
     pub corpse: bool,
+    /// a corpse: a player's (`Entity::IsPlayerCorpse`), else an NPC's
+    pub player_corpse: bool,
     /// item ids a client carries (worn, bags, cursor)
     pub items: Vec<u32>,
     /// NPC:GetSp2 (spawn group id), GetSpawnPointID (spawn2 id)

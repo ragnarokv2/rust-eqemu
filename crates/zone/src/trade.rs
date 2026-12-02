@@ -998,4 +998,41 @@ end"#,
         // the next Process removes it
         assert!(s.process_player_corpse(id).await);
     }
+
+    #[tokio::test]
+    async fn scripts_see_the_zone_corpses() {
+        use crate::death::Corpse;
+        use crate::player_corpse::PlayerCorpseData;
+        let (mut s, cid, nid) = setup(
+            r#"function event_say(e)
+  local l = eq.get_entity_list()
+  local out = ""
+  for c in l:GetCorpseList().entries do
+    out = out .. c:GetName() .. "=" .. tostring(c:IsPlayerCorpse()) .. ";"
+  end
+  e.other:Message(15, "corpses " .. out)
+end"#,
+        );
+        let mk = |player: bool| Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: crate::timer::Timer::new(600_000),
+            loot: crate::corpse::CorpseLoot::empty(20, 0),
+            player: player.then(|| PlayerCorpseData::for_test(42, b"Owner")),
+        };
+        let p = s.add_player_corpse(mk(true), None);
+        let pname = crate::pod::cstr(&s.entity.corpses[&p].spawn.spawn.name);
+        let pname = String::from_utf8_lossy(&pname).into_owned();
+        s.quest_event_npc(
+            crate::quest::Event::Say,
+            nid,
+            Some(eq_quest_lua::EntRef::client(u32::from(cid))),
+            "hi",
+            0,
+            &[],
+        );
+        s.quest_flush().await;
+        let t = texts(&mut s, cid);
+        assert!(t.contains(&format!("corpses {pname}=true;")), "{t}");
+    }
 }

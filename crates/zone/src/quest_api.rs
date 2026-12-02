@@ -218,6 +218,19 @@ impl Server {
         }
     }
 
+    /// A corpse as scripts see it: its name, position, and whose it is.
+    pub(crate) fn corpse_info(&self, c: &crate::death::Corpse) -> EntInfo {
+        EntInfo {
+            kind: Some(EntKind::Corpse),
+            name: String::from_utf8_lossy(&crate::pod::cstr(&c.spawn.spawn.name)).into_owned(),
+            pos: c.position,
+            corpse: true,
+            player_corpse: c.player.is_some(),
+            character_id: c.player.as_ref().map_or(0, |p| p.character_id),
+            ..Default::default()
+        }
+    }
+
     /// One entity into a snapshot.
     pub(crate) fn snap_add(&self, snap: &mut Snapshot, id: u32) {
         if id > u32::from(u16::MAX) {
@@ -228,6 +241,8 @@ impl Server {
             snap.insert(id, self.npc_info(n));
         } else if let Some(c) = self.entity.clients.get(&id16) {
             snap.insert(id, self.client_info(c));
+        } else if let Some(c) = self.entity.corpses.get(&id16) {
+            snap.insert(id, self.corpse_info(c));
         }
     }
 
@@ -281,6 +296,9 @@ impl Server {
             }
             for (&id, c) in &self.entity.clients {
                 snap.insert(u32::from(id), self.client_info(c));
+            }
+            for (&id, c) in &self.entity.corpses {
+                snap.insert(u32::from(id), self.corpse_info(c));
             }
         }
         snap

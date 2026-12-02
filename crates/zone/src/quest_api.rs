@@ -1162,7 +1162,16 @@ impl Server {
                 }
             }
             HostAction::SetAppearance { id, value } => self.quest_set_appearance(id as u16, value),
-            HostAction::CastSpell { .. } | HostAction::Faction { .. } => {
+            HostAction::Faction {
+                client,
+                faction,
+                value,
+                temp,
+            } => {
+                self.set_faction_level2(client as u16, faction, value, temp)
+                    .await;
+            }
+            HostAction::CastSpell { .. } => {
                 log!(Quests, "script call not applied by this zone yet: {a:?}");
             }
         }

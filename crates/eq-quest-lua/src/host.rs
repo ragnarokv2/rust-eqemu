@@ -466,11 +466,6 @@ pub enum HostAction {
         item_id: u32,
         quantity: u32,
     },
-    /// `NPC:MerchantOpenShop()` / `MerchantCloseShop()`
-    MerchantOpen {
-        id: u32,
-        open: bool,
-    },
     /// `Client:AddLevelBasedExp(percent, max_level, ignore_mods)`
     AddLevelBasedExp {
         client: u32,

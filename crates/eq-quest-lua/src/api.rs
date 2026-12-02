@@ -1100,14 +1100,6 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
-    for (name, open) in [("MerchantOpenShop", true), ("MerchantCloseShop", false)] {
-        m.add_method(name, move |_, e, ()| {
-            if e.r.kind == EntKind::Npc {
-                e.host.act(HostAction::MerchantOpen { id: e.r.id, open });
-            }
-            Ok(())
-        });
-    }
     m.add_method("ResumeWandering", |_, e, ()| {
         if e.r.kind == EntKind::Npc {
             e.host.act(HostAction::MobOp {

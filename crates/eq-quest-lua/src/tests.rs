@@ -2226,11 +2226,17 @@ end"#,
     ));
     assert!(matches!(
         acts[2],
-        HostAction::MerchantOpen { open: false, .. }
+        HostAction::MobOp {
+            op: MobOp::MerchantOpen(false),
+            ..
+        }
     ));
     assert!(matches!(
         acts[3],
-        HostAction::MerchantOpen { open: true, .. }
+        HostAction::MobOp {
+            op: MobOp::MerchantOpen(true),
+            ..
+        }
     ));
     assert!(matches!(
         acts[4],

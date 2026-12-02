@@ -633,4 +633,60 @@ function event_signal(e) e.self:Say("signal " .. e.signal) end"#,
         s.handle_trade_accept_click(cid, &[]).await;
         assert!(s.entity.clients[&cid].outbox.is_empty());
     }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn spawn2_gives_the_script_the_npc_it_makes() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_signal(e)
+  local a = eq.spawn2(300, 0, 0, 1, 2, 3, 0)
+  local b = eq.unique_spawn(301, 0, 0, 4, 5, 6, 0)
+  local c = eq.unique_spawn(301, 0, 0, 7, 8, 9, 0)
+  local d = eq.unique_spawn(100, 0, 0, 0, 0, 0, 0)
+  e.self:Say("ids " .. a:GetID() .. " " .. b:GetID() .. " " .. c:GetID() .. " " .. d:GetID())
+end"#,
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "testzone", 0, 0,
+        ));
+        for id in [300, 301] {
+            let t = NpcType {
+                npc_id: id,
+                name: format!("Made_{id}"),
+                max_hp: 10,
+                current_hp: 10,
+                level: 1,
+                ..Default::default()
+            };
+            s.zone
+                .as_mut()
+                .unwrap()
+                .spawns
+                .npctable
+                .insert(id, Arc::new(t));
+        }
+        s.quest_event_npc(crate::quest::Event::Signal, nid, None, "1", 0, &[]);
+        s.quest_flush().await;
+        let made = |t: u32| -> Vec<u16> {
+            s.entity
+                .npcs
+                .values()
+                .filter(|n| n.npc_type.npc_id == t)
+                .map(|n| n.id)
+                .collect()
+        };
+        let (a, b) = (made(300), made(301));
+        assert_eq!(a.len(), 1);
+        assert_eq!(b.len(), 1, "the second unique_spawn hands back the first");
+        assert!(s.entity.reserved.lock().unwrap().is_empty());
+        assert!(!s.entity.free_ids.contains(&a[0]) && !s.entity.free_ids.contains(&b[0]));
+        let want = format!("ids {} {} {} {nid}", a[0], b[0], b[0]);
+        assert!(
+            texts(&mut s, cid).contains(&want),
+            "{want}: {}",
+            texts(&mut s, cid)
+        );
+        // the next entity does not take an id that was handed out
+        let next = s.entity.get_free_id();
+        assert!(next != a[0] && next != b[0]);
+    }
 }

@@ -306,8 +306,13 @@ impl Server {
                 npc_type,
                 pos,
                 unique,
+                grid,
+                id,
             } => {
-                if unique
+                let reserved = id.map(|i| i as u16);
+                // a reserved id was already checked against the NPCs there when the script ran
+                if reserved.is_none()
+                    && unique
                     && self
                         .entity
                         .npcs
@@ -316,7 +321,16 @@ impl Server {
                 {
                     return;
                 }
-                self.quest_spawn_npc(npc_type, pos).await;
+                let Some(nid) = self.quest_spawn_npc_as(npc_type, pos, reserved).await else {
+                    // not made: the script's NPC never appears and the id is free again
+                    if let Some(r) = reserved {
+                        self.entity.release_reserved(r);
+                    }
+                    return;
+                };
+                if grid != 0 {
+                    self.quest_mob_op(nid, eq_quest_lua::MobOp::AssignWaypoints(grid));
+                }
             }
             HostAction::UpdateSpawnTimer { spawn2_id, ms } => {
                 self.quest_update_spawn_timer(spawn2_id, ms).await;
@@ -969,6 +983,16 @@ impl Server {
 
     /// QuestManager::spawn2 for an NPC type: the NPC type row, an NPC at the place, its loot.
     pub(crate) async fn quest_spawn_npc(&mut self, npc_type: u32, pos: [f32; 4]) -> Option<u16> {
+        self.quest_spawn_npc_as(npc_type, pos, None).await
+    }
+
+    /// QuestManager::spawn2's NPC (the type loaded, loot, spells), under a reserved id when given.
+    pub(crate) async fn quest_spawn_npc_as(
+        &mut self,
+        npc_type: u32,
+        pos: [f32; 4],
+        reserved: Option<u16>,
+    ) -> Option<u16> {
         let disable_last = self.rules.b("NPC:DisableLastNames");
         let z = self.zone.as_mut()?;
         let mut table = std::mem::take(&mut z.spawns.npctable);
@@ -987,6 +1011,6 @@ impl Server {
         npc.guard_point = npc.position;
         self.npc_add_loot_table(&mut npc).await;
         self.npc_add_spells(&mut npc).await;
-        Some(self.add_npc(npc))
+        Some(self.add_npc_as(npc, reserved))
     }
 }

@@ -171,11 +171,15 @@ pub enum HostAction {
         start_timer: bool,
         all: bool,
     },
-    /// `eq.spawn2(npc_type, grid, guard, x, y, z, h)` (`unique`: only when none of that type exists)
+    /// `eq.spawn2(npc_type, grid, guard, x, y, z, h)` (`unique`: only when none of that type exists).
+    /// `grid` is walked when non-zero; `id` is the entity id `QuestHost::spawn_slot` reserved (the
+    /// script already holds it), None when the host reserves none.
     Spawn {
         npc_type: u32,
         pos: [f32; 4],
         unique: bool,
+        grid: i32,
+        id: Option<u32>,
     },
     ZoneEmote {
         color: u32,
@@ -823,6 +827,15 @@ pub enum DataCall {
     },
 }
 
+/// What `QuestHost::spawn_slot` answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpawnSlot {
+    /// `unique_spawn`: this NPC of the type is there already (nothing is spawned)
+    Existing(u32),
+    /// the id the new NPC gets
+    Reserved(u32),
+}
+
 pub trait QuestHost {
     /// `EntityList:FindDoor(door_id)` (None = no such door).
     fn door_info(&self, _door_id: u32) -> Option<DoorInfo> {
@@ -856,6 +869,12 @@ pub trait QuestHost {
     fn instance_version(&self) -> u32;
     /// `zone->IsLoaded()` (player scripts are only looked up once the zone is loaded).
     fn zone_loaded(&self) -> bool;
+    /// `eq.spawn2` / `unique_spawn` while the script runs: the entity id the new NPC will have
+    /// (reserved now, the NPC is made when the actions are applied), or for `unique` an NPC of that
+    /// type that exists or is already on its way. None: no id (the script gets a null NPC).
+    fn spawn_slot(&self, _npc_type: u32, _unique: bool) -> Option<SpawnSlot> {
+        None
+    }
     /// `content_db.LoadNPCTypesData(id)->name`; `None` when the npc_types row does not exist.
     fn npc_type_name(&self, npc_type_id: u32) -> Option<String>;
     /// `npc->GetNPCTypeID()` for a spawned NPC entity (0 for anything else).

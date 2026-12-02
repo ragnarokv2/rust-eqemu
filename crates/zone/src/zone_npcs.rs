@@ -866,8 +866,19 @@ impl Server {
     }
 
     /// EntityList::AddNPC(npc, send_spawn_packet = true, dont_queue = false). Returns its id.
-    pub fn add_npc(&mut self, mut npc: Npc) -> u16 {
-        let id = self.entity.get_free_id();
+    pub fn add_npc(&mut self, npc: Npc) -> u16 {
+        self.add_npc_as(npc, None)
+    }
+
+    /// AddNPC under the entity id a script was promised (`EntityList::reserve_spawn`), or a new one.
+    pub fn add_npc_as(&mut self, mut npc: Npc, reserved: Option<u16>) -> u16 {
+        let id = match reserved {
+            Some(id) => {
+                self.entity.take_reserved(id);
+                id
+            }
+            None => self.entity.get_free_id(),
+        };
         npc.id = id;
         // NPC::NPC: RemoveNumbers then MakeNameUnique over the mob list (clients and NPCs)
         let names: Vec<Vec<u8>> = self

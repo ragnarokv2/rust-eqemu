@@ -439,6 +439,13 @@ pub enum HostAction {
         activity_id: u32,
         count: i32,
     },
+    /// `Client:AddLevelBasedExp(percent, max_level, ignore_mods)`
+    AddLevelBasedExp {
+        client: u32,
+        percent: u8,
+        max_level: u8,
+        ignore_mods: bool,
+    },
     /// `Mob:SendIllusionPacket{...}`
     Illusion {
         id: u32,

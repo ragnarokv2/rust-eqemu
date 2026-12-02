@@ -621,6 +621,20 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             }))
         },
     );
+    // AddLevelBasedExp([percent[, max_level[, ignore_mods]]]): percent defaults to 100
+    m.add_method(
+        "AddLevelBasedExp",
+        |_, e, (pct, max, ign): (Option<u8>, Option<u8>, Option<bool>)| {
+            client_only(e, "AddLevelBasedExp")?;
+            e.host.act(HostAction::AddLevelBasedExp {
+                client: e.r.id,
+                percent: pct.unwrap_or(100),
+                max_level: max.unwrap_or(0),
+                ignore_mods: ign.unwrap_or(false),
+            });
+            Ok(())
+        },
+    );
     m.add_method(
         "UpdateTaskActivity",
         |_, e, (task, activity, count): (u32, i64, i32)| {
@@ -2307,6 +2321,24 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
             });
         }
         Ok(())
+    });
+    // is_task_active(task) / is_task_activity_active(task, activity): the initiator's tasks
+    // (QuestManager::istaskactive / istaskactivityactive; false without a client initiator)
+    def!("is_task_active", |_l, inn, task: i64| {
+        let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
+        Ok(o.filter(|o| o.kind == EntKind::Client)
+            .and_then(|o| inn.host.mob_info(o.id))
+            .is_some_and(|i| i.tasks_active.iter().any(|&t| i64::from(t) == task)))
+    });
+    def!("is_task_activity_active", |_l, inn, a: (i64, i64)| {
+        let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
+        Ok(o.filter(|o| o.kind == EntKind::Client)
+            .and_then(|o| inn.host.mob_info(o.id))
+            .is_some_and(|i| {
+                i.task_activities_active
+                    .iter()
+                    .any(|&(t, x)| i64::from(t) == a.0 && i64::from(x) == a.1)
+            }))
     });
     // get_initiator(): the client that started the running script (QuestManager::GetInitiator)
     // handin(required): QuestManager::handin on the running NPC and its initiator

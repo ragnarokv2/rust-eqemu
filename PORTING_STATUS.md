@@ -1290,6 +1290,26 @@ Port of the call sites of `QuestParserCollection` (`client.cpp`, `client_packet.
 - **Tests** (`cargo test -p eq-quest-lua`, original scripts, fake zone): say with `findi`, discovery precedence file by
   file, global and encounter dispatch and return values, spawn/death tables, timers, reload, Lua errors (runtime, syntax,
   script_init) not crashing, error cap, player scripts and client methods, encounters.
+### Hot reload (`crates/zone/src/hot_reload.rs`, `quest.rs`, `crates/eq-quest-lua`) - a Rust-only improvement, not in upstream
+
+Nothing reloads unless a GM command, a world reload request or the opt-in script watcher asks; boot and every
+other path are unchanged. No new rules. Design: three classes (scripts, content snapshot, spawned-entity data).
+
+| What | How | Needs |
+|---|---|---|
+| Quest scripts (class B) | `#reload quests` (all scripts and a fresh Lua state in the running script thread; Lua timers, pending work and proximities survive), `#reload quests reset` (also drops the timers), `#reload quests hard` (the C++ way: the thread is stopped and started again, everything is lost), `... global` (every zone: zone -> world `ServerOP_ServerReloadRequest` -> all zones). `ServerOP_HotReloadQuests` is unchanged. | nothing |
+| One script file | `eq_quest_lua::QuestEngine::reload_file`: only the packages loaded from that file are loaded again, in a fresh environment; timers, other scripts and the Lua globals stay. A script that fails to load keeps its previous version; the errors come back (GM chat for the commands, the quest log for the watcher). | nothing |
+| Script watcher | config only: `server.zones.quest_watch: true` in `eqemu_config.json` (default off). The script thread polls the modification time of every script it has loaded twice a second and reloads the changed ones between events. | nothing |
+
+Limits: the watcher knows only scripts that are already loaded; a new script file, or one that shadows a lower
+priority script, needs `#reload quests`. Lua globals of a reloaded script are lost (a new environment). `#reload quests` is the soft reload; the C++ behaviour
+is `#reload quests hard`.
+
+Fixed while wiring this: world's `ServerReload::Request` type numbers (`no_zone_boot_required`, the Opcodes, Rules and
+Logs cases) were one too high for Logs and every type after it against upstream's `ServerReload::Type` (Rules was 25,
+SkillCaps' number); they now follow the enum. The zone now reads `ServerOP_ServerReloadRequest` (0x4100) for Quests,
+QuestsTimerReset and Rules; other types are still ignored.
+
 ### Tools: eq-bot (`crates/eq-bot`) - test tooling, not a port of an upstream program
 A headless RoF2 bot SDK (`Bot::connect(cfg).login(..).enter_world(..)`, events, model, actions) and the
 `eq-bot-run` scenario runner (JSON report), for testing the Rust servers and later the C++ ones. It reuses

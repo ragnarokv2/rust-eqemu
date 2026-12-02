@@ -131,6 +131,7 @@ pub fn server(
     tokio::sync::mpsc::UnboundedReceiver<(&'static str, LinkEvent)>,
 ) {
     let cfg = Config {
+        quest_watch: false,
         shared_key: "testkey".into(),
         world_ip: "127.0.0.1".into(),
         world_tcp_port: world_port,

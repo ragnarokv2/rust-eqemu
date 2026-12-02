@@ -272,6 +272,8 @@ pub(crate) struct RegEvent {
 #[derive(Default)]
 pub(crate) struct State {
     loaded: HashSet<String>,
+    /// package -> the file it was (last) loaded from, for per-file reloads
+    files: HashMap<String, PathBuf>,
     errors: VecDeque<String>,
     // None = QuestUnloaded, Some(false) = QuestFailedToLoad, Some(true) = loaded by the Lua parser.
     npc: HashMap<u32, bool>,
@@ -350,6 +352,20 @@ impl QuestEngine {
     /// Lua state; scripts load again lazily on their next event.
     pub fn reload_quests(&self, reset_timers: bool) {
         self.0.reload(reset_timers);
+    }
+
+    /// Hot reload of one script file (not part of upstream): the packages loaded from `file` are
+    /// loaded again now, in a fresh environment, keeping timers, the Lua globals and every other script.
+    /// A script that fails to load keeps its previous version. A file nothing loaded yet clears the
+    /// "no script" caches so the next event looks again. Returns the load errors (empty = fine).
+    /// Limit: a new file that shadows a lower-priority script is not noticed (use `reload_quests`).
+    pub fn reload_file(&self, file: &std::path::Path) -> Vec<String> {
+        self.0.reload_file(file)
+    }
+
+    /// The script files loaded so far (for a file watcher).
+    pub fn loaded_files(&self) -> Vec<PathBuf> {
+        self.0.st.borrow().files.values().cloned().collect()
     }
 
     /// Loads the scripts a zone would use for these NPC types (the zone's player script, the global
@@ -576,6 +592,7 @@ impl Inner {
                     .retain(|t| !matches!(t.owner, TimerOwner::Encounter(_)));
             }
             st.loaded.clear();
+            st.files.clear();
             st.errors.clear();
             st.npc.clear();
             st.player = None;
@@ -600,6 +617,65 @@ impl Inner {
             ext(&lua, &self.host);
         }
         self.run_init_scripts(&lua);
+    }
+
+    fn reload_file(&self, file: &std::path::Path) -> Vec<String> {
+        let canon =
+            |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        let want = canon(file);
+        let packages: Vec<String> = {
+            let st = self.st.borrow();
+            st.files
+                .iter()
+                .filter(|(_, f)| canon(f) == want)
+                .map(|(p, _)| p.clone())
+                .collect()
+        };
+        self.st.borrow_mut().errors.clear();
+        if packages.is_empty() {
+            let mut st = self.st.borrow_mut();
+            st.npc.retain(|_, v| *v);
+            st.spell.retain(|_, v| *v);
+            st.encounter.retain(|_, v| *v);
+            if st.global_npc == Some(false) {
+                st.global_npc = None;
+            }
+            return vec![];
+        }
+        for package in packages {
+            let lua = self.lua();
+            let old: Option<Table> = lua.named_registry_value(&package).ok();
+            let was_loaded = self.st.borrow().loaded.contains(&package);
+            self.st.borrow_mut().loaded.remove(&package);
+            let encounter = package.strip_prefix("encounter_").map(str::to_string);
+            let was_active = encounter
+                .as_ref()
+                .is_some_and(|n| self.st.borrow().encounters_loaded.contains(n));
+            if let Some(n) = &encounter {
+                let mut st = self.st.borrow_mut();
+                for list in st.registered.values_mut() {
+                    list.retain(|r| r.encounter != *n);
+                }
+                st.registered.retain(|_, l| !l.is_empty());
+                st.encounters_loaded.remove(n);
+            }
+            // the file is already known, so the host (which has no event snapshot here) is not asked
+            let file = self.st.borrow().files.get(&package).cloned();
+            if let Some(file) = file {
+                self.load_script(&file, &package);
+            }
+            if let (Some(n), true) = (&encounter, was_active) {
+                self.load_encounter(n, None);
+            }
+            if was_loaded
+                && !self.st.borrow().loaded.contains(&package)
+                && let Some(old) = old
+            {
+                let _ = lua.set_named_registry_value(&package, old);
+                self.st.borrow_mut().loaded.insert(package);
+            }
+        }
+        self.st.borrow().errors.iter().cloned().collect()
     }
 
     fn set_module_paths(&self, lua: &Lua) {
@@ -765,6 +841,10 @@ impl Inner {
         if self.st.borrow().loaded.contains(package) {
             return;
         }
+        self.st
+            .borrow_mut()
+            .files
+            .insert(package.to_string(), file.to_path_buf());
         let lua = self.lua();
         let result: mlua::Result<()> = (|| {
             let src = std::fs::read(file).map_err(mlua::Error::external)?;

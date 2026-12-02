@@ -785,13 +785,15 @@ impl World {
         r.r#type = kind;
         // no_zone_boot_required: Opcodes, Rules, ContentFlags, Logs, Commands, PerlExportSettings,
         // DataBucketsCache, Quests, QuestsTimerReset, WorldRepop, WorldWithRespawn
-        const NO_BOOT: [i32; 11] = [21, 25, 6, 14, 5, 22, 7, 23, 24, 34, 35];
+        // (ServerReload::Type: Opcodes 20, Rules 24, ContentFlags 6, Logs 13, Commands 5, PerlExportSettings 21,
+        // DataBucketsCache 7, Quests 22, QuestsTimerReset 23, WorldRepop 32, WorldWithRespawn 33)
+        const NO_BOOT: [i32; 11] = [20, 24, 6, 13, 5, 21, 7, 22, 23, 32, 33];
         r.requires_zone_booted = (!NO_BOOT.contains(&kind)) as u8;
         match kind {
-            21 => eq_log::info!(
+            20 => eq_log::info!(
                 "[zone] Opcodes reload: the RoF2 opcode table is compiled in (eq-rof2)"
             ),
-            25 => {
+            24 => {
                 let set = self.rules.active_name.clone();
                 let db = self.db.clone();
                 let mut c = db.conn().await;
@@ -802,7 +804,7 @@ impl World {
                     self.rules.b("Logging:PrintFileFunctionAndLine"),
                 );
             }
-            14 => {
+            13 => {
                 // zonelist.cpp: LoadLogDatabaseSettings() (PlayerEventLogs are not ported)
                 let db = self.db.clone();
                 if let Some(mut c) = db.conn().await

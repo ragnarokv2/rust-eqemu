@@ -134,6 +134,12 @@ enum Req {
     StopTimers(u32),
     /// load the scripts of these NPC types; the load errors come back
     Check(Vec<u32>, Sender<Vec<String>>),
+    /// Hot reload: a fresh Lua state (timers kept unless `reset_timers`); the load errors come back
+    Reload(bool, Sender<Vec<String>>),
+    /// Hot reload of one script file; the load errors come back
+    ReloadFile(PathBuf, Sender<Vec<String>>),
+    /// poll the loaded script files and reload the ones that changed
+    Watch(bool),
 }
 
 /// Zone side of the engine thread. Dropping it stops the thread.
@@ -570,8 +576,56 @@ fn engine_thread(
         host.cur.borrow_mut().clear();
         let _ = reply.send(Back::Done(Reply { ret, actions }));
     };
-    while let Ok(req) = rx.recv() {
+    let mut watch = false;
+    let mut mtimes: HashMap<PathBuf, std::time::SystemTime> = HashMap::new();
+    let mut next_poll = Instant::now();
+    loop {
+        // the poll is on a deadline, so a busy zone (a request every tick) cannot starve it
+        let req = if watch {
+            let now = Instant::now();
+            if now >= next_poll {
+                next_poll = now + Duration::from_millis(500);
+                // shortcut: only scripts already loaded are watched; a new file needs #reload quests
+                for f in engine.loaded_files() {
+                    let Ok(m) = std::fs::metadata(&f).and_then(|m| m.modified()) else {
+                        continue;
+                    };
+                    if mtimes.insert(f.clone(), m).is_some_and(|old| old != m) {
+                        let errs = engine.reload_file(&f);
+                        eq_log::info!("[quests] hot reload: {} reloaded", f.display());
+                        for e in errs {
+                            log!(Quests, "Hot reload error: {}", e.trim());
+                        }
+                    }
+                }
+            }
+            match rx.recv_timeout(next_poll.saturating_duration_since(Instant::now())) {
+                Ok(r) => r,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(_) => break,
+            }
+        } else {
+            match rx.recv() {
+                Ok(r) => r,
+                Err(_) => break,
+            }
+        };
         match req {
+            Req::Reload(reset, reply) => {
+                engine.reload_quests(reset);
+                mtimes.clear();
+                has_timers.store(engine.has_timers(), Ordering::Relaxed);
+                let _ = reply.send(engine.errors());
+            }
+            Req::ReloadFile(f, reply) => {
+                let _ = reply.send(engine.reload_file(&f));
+            }
+            Req::Watch(on) => {
+                watch = on;
+                if on {
+                    eq_log::info!("[quests] script watcher on");
+                }
+            }
             Req::Npc {
                 event,
                 npc,
@@ -647,6 +701,36 @@ fn engine_thread(
 }
 
 impl Quests {
+    fn ask_errors(&self, make: impl FnOnce(Sender<Vec<String>>) -> Req) -> Vec<String> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let sent = self
+            .tx
+            .lock()
+            .map(|t| t.send(make(tx)).is_ok())
+            .unwrap_or(false);
+        if sent {
+            rx.recv().unwrap_or_default()
+        } else {
+            vec![]
+        }
+    }
+
+    /// Hot reload in the running engine thread; the load errors come back.
+    pub fn reload(&self, reset_timers: bool) -> Vec<String> {
+        self.ask_errors(|tx| Req::Reload(reset_timers, tx))
+    }
+
+    /// Hot reload of one script file; the load errors come back.
+    pub fn reload_file(&self, file: PathBuf) -> Vec<String> {
+        self.ask_errors(|tx| Req::ReloadFile(file, tx))
+    }
+
+    pub fn set_watch(&self, on: bool) {
+        if let Ok(t) = self.tx.lock() {
+            let _ = t.send(Req::Watch(on));
+        }
+    }
+
     /// Loads the scripts of these NPC types and returns the Lua load errors so far (the boot sweep).
     pub fn check_scripts(&self, npc_type_ids: Vec<u32>) -> Vec<String> {
         let (tx, rx) = std::sync::mpsc::channel();
@@ -881,7 +965,25 @@ impl Server {
                 .map(|z| (z.short_name.clone(), z.zoneidnumber as u32))
                 .collect(),
         });
+        quests.set_watch(self.cfg.quest_watch);
         self.quests = Some(quests);
+    }
+
+    /// Hot reload (`#reload quests`): the engine thread keeps running, so quest timers and pending
+    /// work survive; the scripts and the Lua state start fresh. Returns the load errors.
+    pub fn quests_reload(&mut self) -> Vec<String> {
+        self.quests
+            .as_ref()
+            .map(|q| q.reload(false))
+            .unwrap_or_default()
+    }
+
+    /// Hot reload of one quest script file. Returns the load errors.
+    pub fn quests_reload_file(&mut self, file: PathBuf) -> Vec<String> {
+        self.quests
+            .as_ref()
+            .map(|q| q.reload_file(file))
+            .unwrap_or_default()
     }
 
     /// The zone ends (or restarts): the engine thread stops with its Lua state.
@@ -1555,6 +1657,81 @@ end"#,
         std::thread::sleep(Duration::from_millis(150));
         assert!(tick(&q).actions.is_empty());
         assert!(!q.has_timers.load(Ordering::Relaxed));
+        drop(q);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn hot_reload_swaps_scripts_and_keeps_the_timers() {
+        let (q, dir) = quests(&[(
+            "testzone/Orc_Pawn.lua",
+            "function event_spawn(e) eq.set_timer('t', 100) end
+function event_say(e) e.self:Say('old') end
+function event_timer(e) e.self:Say('tick ' .. e.timer) end",
+        )]);
+        let tick = |q: &Quests| {
+            q.call(|reply| Req::Timers {
+                snap: [npc(10, "Orc_Pawn", 42)].into_iter().collect(),
+                reply,
+            })
+        };
+        let say = |q: &Quests| {
+            npc_event(
+                q,
+                Event::Say,
+                vec![npc(10, "Orc_Pawn", 42), client(20)],
+                "x",
+            )
+        };
+        npc_event(&q, Event::Spawn, vec![npc(10, "Orc_Pawn", 42)], "");
+        assert_eq!(say(&q).actions, vec![Action::Say(10, "old".into())]);
+        let f = dir.join("testzone/Orc_Pawn.lua");
+        std::fs::write(
+            &f,
+            "function event_say(e) e.self:Say('new') end
+function event_timer(e) e.self:Say('tock ' .. e.timer) end",
+        )
+        .unwrap();
+        assert!(q.reload_file(f.clone()).is_empty());
+        assert_eq!(say(&q).actions, vec![Action::Say(10, "new".into())]);
+        // the timer set by the old script fires into the new one
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(tick(&q).actions, vec![Action::Say(10, "tock t".into())]);
+        // a whole-engine reload keeps timers too, `reset` drops them
+        std::fs::write(&f, "function event_say(e) e.self:Say('again') end").unwrap();
+        assert!(q.reload(false).is_empty());
+        assert_eq!(say(&q).actions, vec![Action::Say(10, "again".into())]);
+        assert!(q.has_timers.load(Ordering::Relaxed));
+        q.reload(true);
+        assert!(!q.has_timers.load(Ordering::Relaxed));
+        drop(q);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_watcher_reloads_a_changed_script() {
+        let (q, dir) = quests(&[(
+            "testzone/Orc_Pawn.lua",
+            "function event_say(e) e.self:Say('old') end",
+        )]);
+        let say = |q: &Quests| {
+            npc_event(
+                q,
+                Event::Say,
+                vec![npc(10, "Orc_Pawn", 42), client(20)],
+                "x",
+            )
+        };
+        assert_eq!(say(&q).actions, vec![Action::Say(10, "old".into())]);
+        q.set_watch(true);
+        std::thread::sleep(Duration::from_millis(1200)); // first poll records the mtime
+        let f = dir.join("testzone/Orc_Pawn.lua");
+        std::fs::write(&f, "function event_say(e) e.self:Say('new') end").unwrap();
+        let t = std::fs::File::options().write(true).open(&f).unwrap();
+        t.set_modified(std::time::SystemTime::now() + Duration::from_secs(5))
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(1200));
+        assert_eq!(say(&q).actions, vec![Action::Say(10, "new".into())]);
         drop(q);
         let _ = std::fs::remove_dir_all(dir);
     }

@@ -416,6 +416,11 @@ impl Server {
             crate::lfg::OP_LFP_MATCHES => self.world_lfp_matches(d),
             crate::lfg::OP_QUERY_SERV_GENERIC => self.world_query_serv_generic(d),
             OP_BUYER_MESSAGING => self.defer(Deferred::Barter(d.to_vec())),
+            // ServerOP_ServerReloadRequest: type (i32) first; world fans it out to the zones
+            OP_SERVER_RELOAD_REQUEST if d.len() >= 24 => {
+                let kind = i32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+                self.defer(Deferred::Reload(kind))
+            }
             // ServerOP_HotReloadQuests
             0x4001 => self.world_hot_reload_quests(d),
             _ => self.world_handle_client_message(op, d),
@@ -529,6 +534,8 @@ pub enum Deferred {
     },
     ZoneShutdown,
     ShutdownAll,
+    /// ServerOP_ServerReloadRequest (a `ServerReload::Type`)
+    Reload(i32),
     KickLsid(u32, &'static str),
     ZoneToZoneReply(Box<ZoneToZone_Struct>),
     /// ServerOP_SpawnCondition / ServerOP_SpawnEvent (they touch the database)
@@ -572,6 +579,11 @@ impl Server {
                         if ok && let Some(a) = auth {
                             z.add_auth(&a);
                         }
+                    }
+                }
+                Deferred::Reload(kind) => {
+                    for l in self.server_reload(kind).await {
+                        eq_log::info!("[zone] {l}");
                     }
                 }
                 Deferred::ZoneShutdown => self.zone_shutdown(false).await,

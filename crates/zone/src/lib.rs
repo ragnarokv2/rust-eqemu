@@ -66,6 +66,7 @@ pub mod guilds;
 pub mod hate_list;
 pub mod hooks;
 pub mod horse;
+pub mod hot_reload;
 mod illusion;
 pub mod innates;
 pub mod instance_zone;

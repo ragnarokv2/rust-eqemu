@@ -456,6 +456,8 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
     if exp then
       exp:AddLockout("Boss", 600)
     end
+  elseif e.message == "version" then
+    e.self:Message(15, "script v1")
   elseif e.message == "sharedtask" then
     e.self:AssignTask(9001)
   elseif e.message == "enter" then
@@ -476,6 +478,7 @@ end
     let metrics_base = free_tcp().saturating_sub(1);
     let zcfg = rust_zone::config::Config {
         metrics_port: metrics_base,
+        quest_watch: true,
         zone_port_low: zone_ports,
         dir: qdir.clone(),
         quest_dir: "quests/".into(),
@@ -1415,6 +1418,40 @@ end
         );
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(count(members).await, 1, "one member is left");
+    }
+
+    // ---- hot reload of a script: a GM bot is in the zone while player.lua is edited; the file watcher
+    // picks the edit up, then `#reload quests` does the same on request, with nobody disconnected
+    {
+        let mut cfg = Config::new(world_udp);
+        cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
+        cfg.timeout = Duration::from_secs(20);
+        let mut gm = Bot::connect(cfg).await.expect("connect");
+        gm.login("gmuser", "gmpass").await.expect("login");
+        gm.enter_world("Gmbot").await.expect("enter world");
+        let player = qdir.join("quests").join(&short).join("player.lua");
+        let script = |v: &str| {
+            format!(
+                "function event_say(e) if e.message == \"version\" then e.self:Message(15, \"script {v}\") end end"
+            )
+        };
+        eq_bot::scenario::gm_say(&gm, "version", "script v1")
+            .await
+            .expect("the script answers");
+        tokio::time::sleep(Duration::from_millis(1500)).await; // the watcher has seen the file
+        std::fs::write(&player, script("v2")).unwrap();
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        eq_bot::scenario::gm_say(&gm, "version", "script v2")
+            .await
+            .expect("the watcher reloaded the edited script");
+        std::fs::write(&player, script("v3")).unwrap();
+        eq_bot::scenario::gm_say(&gm, "#reload quests", "Quests reloaded")
+            .await
+            .expect("#reload quests");
+        eq_bot::scenario::gm_say(&gm, "version", "script v3")
+            .await
+            .expect("#reload quests loaded the new script");
+        gm.camp(Duration::from_millis(500)).await.expect("camp");
     }
 
     let _ = std::fs::remove_dir_all(&qdir);

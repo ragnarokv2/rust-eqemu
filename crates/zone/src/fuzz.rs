@@ -142,7 +142,8 @@ fn totals(s: &Server) -> (i128, BTreeMap<u32, i128>) {
         }
         coin += i128::from(p) * 1000 + i128::from(g) * 100 + i128::from(sv) * 10 + i128::from(cp);
         coin += i128::from(bp) * 1000 + i128::from(bg) * 100 + i128::from(bs) * 10 + i128::from(bc);
-        for (_, inst) in c.items.inv.top_items() {
+        // (the cursor is slot 33 and the queue behind it: counted once, from the queue)
+        for (_, inst) in c.items.inv.top_items().filter(|(slot, _)| *slot != 33) {
             count(inst, &mut items);
             for sub in inst.contents.values() {
                 count(sub, &mut items);

@@ -129,7 +129,7 @@ impl Server {
                     n.wp.distracted_from_grid = true;
                     crate::movement::stop_navigation(n);
                     if seconds < 1 {
-                        n.wp.grid = -n.wp.grid;
+                        n.wp.grid = n.wp.grid.wrapping_neg();
                     } else {
                         n.ai_walking_timer
                             .start((seconds as u32).wrapping_mul(1000));
@@ -1143,5 +1143,15 @@ mod tests {
         s.quest_mob_op(nid, MobOp::SetTexture(2));
         assert_eq!(s.entity.npcs[&nid].race, 126, "the race stays");
         assert_eq!(s.entity.npcs[&nid].texture, 2);
+    }
+
+    /// A script can set any grid number: the smallest one cannot be negated (found by the zone fuzz of the
+    /// quest engine), pausing the NPC leaves it at the same number as the C++ wraps.
+    #[test]
+    fn a_pause_on_the_smallest_grid_number_does_not_overflow() {
+        let (mut s, nid) = server_with_npc();
+        s.quest_mob_op(nid, MobOp::SetGrid(i32::MIN));
+        s.quest_mob_op(nid, MobOp::PauseWandering(0));
+        assert_eq!(s.entity.npcs[&nid].wp.grid, i32::MIN);
     }
 }

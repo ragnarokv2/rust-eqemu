@@ -45,6 +45,10 @@ pub mod faction;
 pub mod fishing;
 #[cfg(test)]
 mod fuzz;
+#[cfg(test)]
+mod fuzz_lua_zone;
+#[cfg(test)]
+mod fuzz_multi;
 pub mod gm_names;
 pub mod gm_opcodes;
 mod gm_tables;

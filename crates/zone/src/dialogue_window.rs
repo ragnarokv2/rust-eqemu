@@ -366,7 +366,7 @@ pub fn popup_packet(r: &Rendered) -> Option<Vec<u8>> {
     b[128..128 + text.len()].copy_from_slice(&text);
     b[4224..4228].copy_from_slice(&r.window_type.to_le_bytes());
     let duration = if r.expire_seconds > 0 {
-        r.expire_seconds * 1000
+        r.expire_seconds.wrapping_mul(1000) // uint32 arithmetic, as the C++
     } else {
         0xffff_ffff
     };
@@ -521,5 +521,16 @@ mod tests {
             ..Default::default()
         };
         assert!(popup_packet(&long).is_none());
+    }
+
+    /// A popup that expires after 5 million seconds does not overflow the millisecond count (found by the
+    /// zone fuzz of the quest engine: uint32 arithmetic in the C++).
+    #[test]
+    fn a_popup_with_a_huge_expiry_is_a_packet_not_a_panic() {
+        let r = Rendered {
+            expire_seconds: u32::MAX,
+            ..Default::default()
+        };
+        assert!(popup_packet(&r).is_some());
     }
 }

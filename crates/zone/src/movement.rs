@@ -1351,7 +1351,7 @@ pub fn ai_do_movement(
                 }
             }
         } else if gridno < 0 && n.wp.pause_timer_complete {
-            n.wp.grid = -n.wp.grid;
+            n.wp.grid = n.wp.grid.wrapping_neg();
             set_standing(n, appearance_changes);
             calculate_new_waypoint(n, ctx.map, rng);
         }

@@ -230,12 +230,17 @@ fn quest_scripts_calling_every_binding_with_hostile_arguments_never_panic() {
                 NPC,
                 EntRef::client(CLIENT),
                 &TradeData {
-                    items: vec![Some(ItemInfo {
-                        id: u32::MAX,
-                        charges: i32::MIN,
-                        name: String::new(),
-                        stackable: true,
-                    }), None, None, None],
+                    items: vec![
+                        Some(ItemInfo {
+                            id: u32::MAX,
+                            charges: i32::MIN,
+                            name: String::new(),
+                            stackable: true,
+                        }),
+                        None,
+                        None,
+                        None,
+                    ],
                     platinum: u32::MAX,
                     gold: u32::MAX,
                     silver: u32::MAX,
@@ -255,17 +260,16 @@ fn quest_scripts_calling_every_binding_with_hostile_arguments_never_panic() {
         }
         if std::env::var("LUA_FUZZ_TRACE").is_ok() {
             for e in q.errors() {
-                eprintln!("  script error: {}", e.chars().take(300).collect::<String>());
+                eprintln!(
+                    "  script error: {}",
+                    e.chars().take(300).collect::<String>()
+                );
             }
         }
         for c in host.calls().iter().filter(|c| c.contains("calls ")).take(1) {
             eprintln!("  {c}");
         }
-        let said = host
-            .calls()
-            .iter()
-            .filter(|c| c.contains("calls "))
-            .count();
+        let said = host.calls().iter().filter(|c| c.contains("calls ")).count();
         eprintln!(
             "lua fuzz seed {seed}: {} host calls, {said} summary line(s), {} script errors",
             host.calls().len(),

@@ -42,6 +42,8 @@ pub mod entity;
 pub mod env_emote;
 pub mod eqtime;
 pub mod faction;
+#[cfg(test)]
+mod fight_soak;
 pub mod fishing;
 #[cfg(test)]
 mod fuzz;

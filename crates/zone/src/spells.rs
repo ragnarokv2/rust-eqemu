@@ -448,7 +448,11 @@ impl Server {
     pub(crate) async fn process_client_spells(&mut self) {
         let ids: Vec<_> = self.entity.clients.keys().copied().collect();
         for id in ids {
-            let c = self.entity.clients.get_mut(&id).unwrap();
+            // a spell that finished earlier in this pass may have killed this client (a duel): its
+            // corpse has the id then
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                continue;
+            };
             if c.casting
                 .active
                 .as_mut()

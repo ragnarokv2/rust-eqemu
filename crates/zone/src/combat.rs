@@ -840,7 +840,11 @@ impl Server {
         if !self.entity.npcs.contains_key(&target) {
             return;
         }
-        let c = &self.entity.clients[&id];
+        // a proc may have killed the attacker (the target's defensive proc, a damage shield): its
+        // corpse has the id then
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
         // boxed: it lives across the swings, and this future is made for every client on every pass
         let m = Box::new(client_mob(c, &self.combat_data, &self.rules));
         if main {

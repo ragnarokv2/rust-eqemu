@@ -1028,4 +1028,39 @@ mod tests {
         s.trigger_defensive_procs(client, npc, SLOT_PRIMARY).await;
         assert_eq!(s.entity.clients[&client].combat_hp(), 435);
     }
+
+    /// A client that dies leaves its entity id to its corpse and goes on under a new one. The
+    /// NPC's defensive proc kills the attacker in the middle of the attacker's own attack tick:
+    /// the tick ends there (it looked the dead client up under the old id and the zone went down).
+    #[tokio::test]
+    async fn a_defensive_proc_that_kills_the_attacker_ends_its_attack_tick() {
+        let (mut s, client, npc) = world();
+        s.zone.as_mut().unwrap().can_combat = true;
+        // the fixture's client has no experience: a corpse at any level
+        s.rules.set("Character:DeathItemLossLevel", "0");
+        s.spells.insert_for_test(nuke(801, 400));
+        s.entity.npcs.get_mut(&npc).unwrap().innate_procs = InnateProcs {
+            melee: None,
+            ranged: None,
+            defensive: Some((801, 200)),
+        };
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.position = [1.0, 0.0, 0.0, 0.0];
+        c.set_combat_hp(20);
+        c.combat.target = Some(npc);
+        c.combat.auto_attack = true;
+        s.refresh_client_attack_timers(client);
+        let delay = s.entity.clients[&client].combat.timers.primary.duration();
+        crate::timer::set_for_test(10_000 + delay + 1);
+        s.client_melee_tick(client).await;
+        assert!(
+            !s.entity.clients.contains_key(&client),
+            "the corpse has the id now"
+        );
+        assert!(s.entity.corpses.contains_key(&client));
+        let dead: Vec<_> = s.entity.clients.values().collect();
+        assert_eq!(dead.len(), 1);
+        assert!(dead[0].combat.dead);
+        assert_eq!(s.entity.npcs[&npc].current_hp, 1000, "no swing by the dead");
+    }
 }

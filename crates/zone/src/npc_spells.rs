@@ -747,9 +747,12 @@ impl Server {
             .map(|(&id, _)| id)
             .collect();
         for id in ids {
+            // a spell that finished earlier in this pass may have killed this NPC
+            let Some(n) = self.entity.npcs.get_mut(&id) else {
+                continue;
+            };
             // a stunned NPC loses its cast
             let (done, stunned) = {
-                let n = self.entity.npcs.get_mut(&id).unwrap();
                 let stunned = n.combat.stun.active();
                 let casting = n.mob.casting.active.as_mut();
                 (
@@ -772,10 +775,14 @@ impl Server {
                 continue;
             }
             let (due, engaged, target, idle_vars) = {
-                let n = self.entity.npcs.get_mut(&id).unwrap();
+                let Some(n) = self.entity.npcs.get_mut(&id) else {
+                    continue;
+                };
                 let engaged = n.is_engaged();
                 let target = n.combat.target.or_else(|| n.combat.hate.target());
-                let ai = n.spell_ai.as_mut().unwrap();
+                let Some(ai) = n.spell_ai.as_mut() else {
+                    continue;
+                };
                 (
                     !n.mob.casting.is_casting() && ai.autocast.check(),
                     engaged,
@@ -1035,5 +1042,44 @@ mod tests {
         crate::timer::set_for_test(15000);
         s.process_npc_spells().await;
         assert!(!s.entity.npcs[&nid].casting.is_casting());
+    }
+
+    /// An NPC (a pet, a charmed mob) whose nuke kills another casting NPC: the dead one is out of
+    /// the entity list before the pass comes to it (the pass looked it up and the zone went down).
+    #[tokio::test]
+    async fn a_nuke_that_kills_a_later_npc_of_the_pass() {
+        let (mut s, client, nid) = fixture();
+        let victim = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                class_: 12,
+                level: 20,
+                max_hp: 30,
+                current_hp: 30,
+                ..Default::default()
+            }),
+            0,
+            [6.0, 5.0, 0.0, 0.0],
+            None,
+        ));
+        assert!(victim > nid, "the victim comes later in the pass");
+        give_spell(&mut s, nid, NUKE, 0, -1);
+        give_spell(&mut s, victim, NUKE, 0, -1);
+        let n = s.entity.npcs.get_mut(&nid).unwrap();
+        // a player's pet: its nukes land on NPCs
+        n.pet = Some(crate::pets::PetState::new(
+            client,
+            b"Owner".to_vec(),
+            0,
+            0,
+            0,
+        ));
+        n.combat.hate = Default::default();
+        n.combat.hate.add(victim, 10, 0);
+        n.combat.target = Some(victim);
+        s.process_npc_spells().await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        crate::timer::set_for_test(11001);
+        s.process_npc_spells().await;
+        assert!(!s.entity.npcs.contains_key(&victim), "the nuke killed it");
     }
 }

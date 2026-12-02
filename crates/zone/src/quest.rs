@@ -247,6 +247,37 @@ impl QuestHost for ThreadHost {
         self.ask(move |s| s.quest_find_ground_z(id as u16, x, y, z_offset))
             .unwrap_or(eq_map::BEST_Z_INVALID)
     }
+    fn client_ldon_stats(&self, client: u32) -> Option<eq_quest_lua::LdonStats> {
+        self.ask(move |s| {
+            s.entity.clients.get(&(client as u16)).map(|c| {
+                let p = &c.pp;
+                eq_quest_lua::LdonStats {
+                    wins: [
+                        p.ldon_wins_guk,
+                        p.ldon_wins_mir,
+                        p.ldon_wins_mmc,
+                        p.ldon_wins_ruj,
+                        p.ldon_wins_tak,
+                    ],
+                    losses: [
+                        p.ldon_losses_guk,
+                        p.ldon_losses_mir,
+                        p.ldon_losses_mmc,
+                        p.ldon_losses_ruj,
+                        p.ldon_losses_tak,
+                    ],
+                    points: [
+                        p.ldon_points_guk,
+                        p.ldon_points_mir,
+                        p.ldon_points_mmc,
+                        p.ldon_points_ruj,
+                        p.ldon_points_tak,
+                    ],
+                }
+            })
+        })
+        .flatten()
+    }
     fn check_los(&self, id: u32, to: eq_quest_lua::LosTarget) -> bool {
         self.ask(move |s| s.quest_check_los(id as u16, to))
             .unwrap_or(false)

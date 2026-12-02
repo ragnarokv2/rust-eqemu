@@ -930,4 +930,40 @@ end"#,
         let t = texts(&mut s, cid);
         assert!(t.contains("los false true false"), "{t}");
     }
+
+    #[tokio::test]
+    async fn ldon_points_and_wins_reach_the_profile() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_say(e)
+  eq.add_ldon_points(1, 10)
+  eq.add_ldon_win(2)
+  e.other:Message(15, "ldon " .. e.other:GetLDoNPointsTheme(1) .. " " .. e.other:GetLDoNWins())
+end"#,
+        );
+        {
+            let c = s.cl(cid).unwrap();
+            c.pp.ldon_points_guk = 5;
+            c.pp.ldon_points_available = 5;
+            c.pp.ldon_wins_mir = 1;
+        }
+        s.quest_event_npc(
+            crate::quest::Event::Say,
+            nid,
+            Some(eq_quest_lua::EntRef::client(u32::from(cid))),
+            "hi",
+            0,
+            &[],
+        );
+        s.quest_flush().await;
+        // the reads see the profile as it was: the changes are applied after the event
+        let t = texts(&mut s, cid);
+        assert!(t.contains("ldon 5 1"), "{t}");
+        let c = s.cl(cid).unwrap();
+        let (guk, avail, mir) = (
+            c.pp.ldon_points_guk,
+            c.pp.ldon_points_available,
+            c.pp.ldon_wins_mir,
+        );
+        assert_eq!((guk, avail, mir), (15, 15, 2));
+    }
 }

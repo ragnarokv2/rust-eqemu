@@ -1209,6 +1209,50 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             members: i.raid_members,
         })
     });
+    // GetLDoNWins / GetLDoNLosses (the five themes summed as uint32) and the *Theme(theme) getters
+    // (0 for a theme outside GUK..TAK), read live from the profile
+    fn ldon(e: &Ent) -> crate::LdonStats {
+        e.host.client_ldon_stats(e.r.id).unwrap_or_default()
+    }
+    fn theme(v: &[i32; 5], t: i64) -> i64 {
+        if (1..=5).contains(&t) {
+            i64::from(v[t as usize - 1] as u32 as i32)
+        } else {
+            0
+        }
+    }
+    fn sum(v: &[i32; 5]) -> i64 {
+        i64::from(v.iter().fold(0u32, |a, b| a.wrapping_add(*b as u32)) as i32)
+    }
+    m.add_method("GetLDoNWins", |_, e, ()| {
+        client_only(e, "GetLDoNWins")?;
+        Ok(sum(&ldon(e).wins))
+    });
+    m.add_method("GetLDoNLosses", |_, e, ()| {
+        client_only(e, "GetLDoNLosses")?;
+        Ok(sum(&ldon(e).losses))
+    });
+    m.add_method("GetLDoNWinsTheme", |_, e, t: i64| {
+        client_only(e, "GetLDoNWinsTheme")?;
+        Ok(theme(&ldon(e).wins, t))
+    });
+    m.add_method("GetLDoNLossesTheme", |_, e, t: i64| {
+        client_only(e, "GetLDoNLossesTheme")?;
+        Ok(theme(&ldon(e).losses, t))
+    });
+    m.add_method("GetLDoNPointsTheme", |_, e, t: i64| {
+        client_only(e, "GetLDoNPointsTheme")?;
+        Ok(theme(&ldon(e).points, t))
+    });
+    m.add_method("UpdateLDoNPoints", |_, e, (t, points): (u32, i32)| {
+        client_only(e, "UpdateLDoNPoints")?;
+        e.host.act(HostAction::LdonPoints {
+            client: e.r.id,
+            theme: t,
+            points,
+        });
+        Ok(())
+    });
     m.add_method("IsRaidGrouped", |_, e, ()| {
         Ok(info(e).is_some_and(|i| i.raid_id != 0))
     });
@@ -1798,6 +1842,19 @@ impl UserData for EntityList {
                 .find(|r| h.npc_type_id(r.id) == id)
         };
         // GetNPCByID(id): the NPC with that entity id (npc_list only)
+        // GetRaidByClient(client): the raid the client is in (a null raid otherwise)
+        m.add_method("GetRaidByClient", |lua, l, c: Option<AnyUserData>| {
+            let i = c
+                .and_then(|o| o.borrow::<Ent>().ok().map(|t| t.r))
+                .filter(|t| t.kind == EntKind::Client)
+                .and_then(|t| l.host.mob_info(t.id))
+                .unwrap_or_default();
+            lua.create_userdata(Raid {
+                host: l.host.clone(),
+                id: i.raid_id,
+                members: i.raid_members,
+            })
+        });
         m.add_method("GetNPCByID", |lua, l, id: u32| {
             let r = l
                 .host
@@ -2219,6 +2276,43 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         Ok(())
     });
     // get_initiator(): the client that started the running script (QuestManager::GetInitiator)
+    // add_ldon_points(theme, points) / add_ldon_win / add_ldon_loss / remove_ldon_win /
+    // remove_ldon_loss (theme): QuestManager's, on the initiator only
+    def!("add_ldon_points", |_l, inn, a: (u32, i32)| {
+        let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
+        if let Some(o) = o.filter(|o| o.kind == EntKind::Client) {
+            inn.host.act(HostAction::LdonPoints {
+                client: o.id,
+                theme: a.0,
+                points: a.1,
+            });
+        }
+        Ok(())
+    });
+    for (name, win, remove) in [
+        ("add_ldon_win", true, false),
+        ("add_ldon_loss", false, false),
+        ("remove_ldon_win", true, true),
+        ("remove_ldon_loss", false, true),
+    ] {
+        let i = inner.clone();
+        eq.set(
+            name,
+            lua.create_function(move |_, t: u32| {
+                let inn = i()?;
+                let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
+                if let Some(o) = o.filter(|o| o.kind == EntKind::Client) {
+                    inn.host.act(HostAction::LdonWinLoss {
+                        client: o.id,
+                        theme: t,
+                        win,
+                        remove,
+                    });
+                }
+                Ok(())
+            })?,
+        )?;
+    }
     def!("get_initiator", |lua, inn, _a: ()| {
         let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
         mk(lua, &inn.host, o.unwrap_or_else(null))

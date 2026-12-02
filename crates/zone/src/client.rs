@@ -194,6 +194,8 @@ pub struct Client {
     /// PlayerBlockedBuffs / PetBlockedBuffs (blocked_buffs.rs)
     pub blocked_buffs: std::collections::BTreeSet<u32>,
     pub pet_blocked_buffs: std::collections::BTreeSet<u32>,
+    /// `m_suspendedminion`: the pet SE_SuspendPet put away (written as the `pet = 1` rows)
+    pub suspended_pet: Option<crate::pets::SavedPet>,
     /// Client::p_timers (the `timers` table)
     pub ptimers: crate::ptimer::PTimers,
     /// the LDoN adventure state (adventure.rs)
@@ -388,6 +390,7 @@ impl Client {
             pet_blocked_buffs: Default::default(),
             pending_events: Vec::new(),
             evolve_exp_gain: None,
+            suspended_pet: None,
             class_mask: 0,
             mana_timer: Timer::new(2000),
             lazy_load_bank_check_timer: Timer::new(1000),

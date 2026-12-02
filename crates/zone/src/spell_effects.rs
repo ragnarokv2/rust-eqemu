@@ -366,6 +366,13 @@ impl Server {
                 self.summon_pet_effect(target, entry).await;
                 continue;
             }
+            // SE_SuspendPet (pets.rs)
+            if effect == 151 {
+                if self.entity.clients.contains_key(&target) {
+                    self.suspend_minion(target, s.base_value[i]).await;
+                }
+                continue;
+            }
             // SE_SummonHorse: a client's mount
             if effect == crate::horse::SE_SUMMON_HORSE {
                 if self.entity.clients.contains_key(&target) {

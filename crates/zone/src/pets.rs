@@ -33,6 +33,14 @@ const SE_ADD_PET_COMMAND: i32 = 267;
 const SE_FEIGNED_MINION: i32 = 281;
 const SE_PET_MAX_HP: i32 = 213;
 const SE_PET_FLURRY: i32 = 280;
+const SE_ZONE_SUSPEND_MINION: i32 = 308;
+const MAGENTA: u32 = 5;
+const BLUE: u32 = 16;
+const ONLY_SUMMONED_PETS: u32 = 3269;
+const SUSPEND_MINION_UNSUSPEND: u32 = 3267;
+const SUSPEND_MINION_SUSPEND: u32 = 3268;
+const SUSPEND_MINION_FIGHTING: u32 = 3270;
+const SUSPEND_MINION_HAS_AGGRO: u32 = 256;
 const SE_PC_PET_RAMPAGE: i32 = 464;
 /// `PetCommand::Max`
 const PET_COMMAND_MAX: i32 = 34;
@@ -1796,8 +1804,8 @@ impl Server {
         })
     }
 
-    /// ZoneDatabase::SavePetInfo for the current pet (PetInfoType::Current = 0). The suspended
-    /// minion rows are left as they are (suspended pets are not ported).
+    /// ZoneDatabase::SavePetInfo for the current pet (PetInfoType::Current = 0) and the suspended
+    /// minion (Suspended = 1).
     pub(crate) async fn save_pet_info(&mut self, owner: u16) {
         let Some(c) = self.entity.clients.get(&owner) else {
             return;
@@ -1806,78 +1814,80 @@ impl Server {
         if cid == 0 || !c.data_loaded {
             return;
         }
-        let saved = self.pet_to_save(owner);
+        let saved = [self.pet_to_save(owner), c.suspended_pet.clone()];
         let saved = std::sync::Arc::new(saved);
         self.writer
             .submit(cid, move |db| {
-                let saved = (*saved).clone();
+                let [current, suspended] = (*saved).clone();
                 async move {
                     let r: crate::db::R<()> = async {
                         let mut conn = db.conn().await?;
                         let mut tx = conn
                             .start_transaction(mysql_async::TxOpts::default())
                             .await?;
-                        let filter = format!("`char_id` = {cid} AND `pet` = 0");
-                        db.repo::<CharacterPetInfo>()
-                            .delete_where(&mut tx, &filter)
-                            .await?;
-                        db.repo::<CharacterPetBuffs>()
-                            .delete_where(&mut tx, &filter)
-                            .await?;
-                        db.repo::<CharacterPetInventory>()
-                            .delete_where(&mut tx, &filter)
-                            .await?;
-                        if let Some(p) = saved {
-                            let mut info = db.repo::<CharacterPetInfo>().new_entity();
-                            info.char_id = cid as i32;
-                            info.pet = 0;
-                            info.petname = p.name.clone();
-                            info.petpower = i32::from(p.power);
-                            info.spell_id = i32::from(p.spell_id);
-                            info.hp = p.hp as i32;
-                            info.mana = p.mana as i32;
-                            info.size = p.size;
-                            info.taunting = i8::from(p.taunting);
+                        for (which, saved) in [(0i32, current), (1, suspended)] {
+                            let filter = format!("`char_id` = {cid} AND `pet` = {which}");
                             db.repo::<CharacterPetInfo>()
-                                .insert_many(&mut tx, &[info])
+                                .delete_where(&mut tx, &filter)
                                 .await?;
-                            let buffs: Vec<_> = p
-                                .buffs
-                                .iter()
-                                .map(|&(slot, spell, level, tics, counters, imod)| {
-                                    let mut b = db.repo::<CharacterPetBuffs>().new_entity();
-                                    b.char_id = cid as i32;
-                                    b.pet = 0;
-                                    b.slot = i32::from(slot);
-                                    b.spell_id = i32::from(spell);
-                                    b.caster_level = level as i8;
-                                    b.ticsremaining = tics;
-                                    b.counters = counters;
-                                    b.instrument_mod = imod;
-                                    b
-                                })
-                                .collect();
-                            if !buffs.is_empty() {
-                                db.repo::<CharacterPetBuffs>()
-                                    .insert_many(&mut tx, &buffs)
+                            db.repo::<CharacterPetBuffs>()
+                                .delete_where(&mut tx, &filter)
+                                .await?;
+                            db.repo::<CharacterPetInventory>()
+                                .delete_where(&mut tx, &filter)
+                                .await?;
+                            if let Some(p) = saved {
+                                let mut info = db.repo::<CharacterPetInfo>().new_entity();
+                                info.char_id = cid as i32;
+                                info.pet = which;
+                                info.petname = p.name.clone();
+                                info.petpower = i32::from(p.power);
+                                info.spell_id = i32::from(p.spell_id);
+                                info.hp = p.hp as i32;
+                                info.mana = p.mana as i32;
+                                info.size = p.size;
+                                info.taunting = i8::from(p.taunting);
+                                db.repo::<CharacterPetInfo>()
+                                    .insert_many(&mut tx, &[info])
                                     .await?;
-                            }
-                            let items: Vec<_> = p
-                                .items
-                                .iter()
-                                .map(|&(slot, item)| {
-                                    let mut i = db.repo::<CharacterPetInventory>().new_entity();
-                                    i.char_id = cid as i32;
-                                    i.pet = 0;
-                                    i.slot = i32::from(slot);
-                                    i.item_id = item as i32;
-                                    i
-                                })
-                                .collect();
-                            if !items.is_empty() {
-                                db.repo::<CharacterPetInventory>()
-                                    .insert_many(&mut tx, &items)
-                                    .await?;
+                                let buffs: Vec<_> = p
+                                    .buffs
+                                    .iter()
+                                    .map(|&(slot, spell, level, tics, counters, imod)| {
+                                        let mut b = db.repo::<CharacterPetBuffs>().new_entity();
+                                        b.char_id = cid as i32;
+                                        b.pet = which;
+                                        b.slot = i32::from(slot);
+                                        b.spell_id = i32::from(spell);
+                                        b.caster_level = level as i8;
+                                        b.ticsremaining = tics;
+                                        b.counters = counters;
+                                        b.instrument_mod = imod;
+                                        b
+                                    })
+                                    .collect();
+                                if !buffs.is_empty() {
+                                    db.repo::<CharacterPetBuffs>()
+                                        .insert_many(&mut tx, &buffs)
+                                        .await?;
+                                }
+                                let items: Vec<_> = p
+                                    .items
+                                    .iter()
+                                    .map(|&(slot, item)| {
+                                        let mut i = db.repo::<CharacterPetInventory>().new_entity();
+                                        i.char_id = cid as i32;
+                                        i.pet = which;
+                                        i.slot = i32::from(slot);
+                                        i.item_id = item as i32;
+                                        i
+                                    })
+                                    .collect();
+                                if !items.is_empty() {
+                                    db.repo::<CharacterPetInventory>()
+                                        .insert_many(&mut tx, &items)
+                                        .await?;
+                                }
                             }
                         }
                         tx.commit().await
@@ -1899,6 +1909,7 @@ impl Server {
     /// Handle_Connect_OP_ZoneEntry's "Load Pet": MakePoweredPet from the saved row, then
     /// SetPetState (buffs, items), SetHP, and the taunting flag.
     pub(crate) async fn restore_pet(&mut self, owner: u16, pre: Option<Option<SavedPet>>) {
+        self.load_suspended_minion(owner).await;
         if !self.rules.b("Character:PetZoneWithOwner") {
             return;
         }
@@ -1944,6 +1955,133 @@ impl Server {
             }
         }
         self.pet_reset_buttons(owner);
+    }
+
+    /// `LoadPetInfo(Suspended)`, then the "Moved here so it's after where we load the pet data"
+    /// check: the minion is dropped unless an AA or buff has SE_ZoneSuspendMinion (308; the item
+    /// bonuses are not computed).
+    async fn load_suspended_minion(&mut self, owner: u16) {
+        let Some(cid) = self.entity.clients.get(&owner).map(|c| c.character_id) else {
+            return;
+        };
+        let saved = load_pet_row(&self.db, cid, 1).await;
+        let keep = self.aa_effect_sum(owner, SE_ZONE_SUSPEND_MINION) != 0
+            || self.buff_effect_sum(owner, SE_ZONE_SUSPEND_MINION).0 != 0;
+        if let Some(c) = self.entity.clients.get_mut(&owner) {
+            c.suspended_pet = saved.filter(|p| keep && p.spell_id != 0);
+        }
+    }
+
+    /// `Client::SuspendMinion(value)` (SE_SuspendPet): with a pet and no suspended one, the pet is put
+    /// away (value 0: name only; 1: with buffs and equipment); with no pet and a suspended one, it
+    /// comes back.
+    pub(crate) async fn suspend_minion(&mut self, owner: u16, value: i32) {
+        let Some(c) = self.entity.clients.get(&owner) else {
+            return;
+        };
+        let suspended = c.suspended_pet.is_some();
+        let Some(pet) = self.pet_of(owner) else {
+            let Some(p) = c.suspended_pet.clone() else {
+                return;
+            };
+            if u32::from(p.spell_id) >= self.spells.records {
+                if let Some(c) = self.entity.clients.get_mut(&owner) {
+                    c.message(
+                        13,
+                        &format!("Invalid suspended minion spell id ({}).", p.spell_id),
+                    );
+                    c.suspended_pet = None;
+                }
+                return;
+            }
+            let Some(spell) = self.spells.get(p.spell_id).cloned() else {
+                return;
+            };
+            let name = eq_db_repos::latin1_encode(&p.name);
+            let made = self
+                .make_powered_pet(
+                    owner,
+                    p.spell_id,
+                    &spell.teleport_zone,
+                    p.power,
+                    Some(&name),
+                    p.size,
+                )
+                .await;
+            let Some(pet) = made else {
+                if let Some(c) = self.entity.clients.get_mut(&owner) {
+                    c.message(13, "Failed to recall suspended minion.");
+                }
+                return;
+            };
+            if value >= 1 {
+                self.set_pet_state(pet, &p);
+                self.send_pet_buffs(pet);
+            }
+            self.recalculate_buffs(pet);
+            if let Some(n) = self.entity.npcs.get_mut(&pet) {
+                n.current_hp = p.hp.clamp(0, n.max_hp);
+                if let Some(st) = n.pet.as_mut() {
+                    st.taunting = p.taunting;
+                }
+            }
+            let nm = self.clean_name(pet);
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message_string_args(MAGENTA, SUSPEND_MINION_UNSUSPEND, &[&nm]);
+                c.suspended_pet = None;
+            }
+            self.pet_reset_buttons(owner);
+            return;
+        };
+        let Some(n) = self.entity.npcs.get(&pet) else {
+            return;
+        };
+        let spell_id = n.pet.as_ref().map_or(0, |p| p.spell_id);
+        let engaged = !n.combat.hate.is_empty();
+        if spell_id == 0 {
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message_string(chat_red(), ONLY_SUMMONED_PETS);
+            }
+            return;
+        }
+        let fighting = self
+            .entity
+            .npcs
+            .values()
+            .any(|o| o.combat.hate.contains(pet));
+        if suspended {
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message_string(chat_red(), sid::ONLY_ONE_PET);
+            }
+        } else if engaged {
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message_string(chat_red(), SUSPEND_MINION_FIGHTING);
+            }
+        } else if fighting {
+            // the C++ says so and goes on without suspending
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message_string(BLUE, SUSPEND_MINION_HAS_AGGRO);
+            }
+        } else {
+            let Some(mut saved) = self.pet_to_save(owner) else {
+                return;
+            };
+            if value < 1 {
+                saved.buffs.clear();
+                saved.items.clear();
+            }
+            saved.taunting = false;
+            let nm = self.clean_name(pet);
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message_string_args(MAGENTA, SUSPEND_MINION_SUSPEND, &[&nm]);
+                c.suspended_pet = Some(saved);
+            }
+            // Depop(false), SetPetID(0)
+            if let Some(n) = self.entity.npcs.get_mut(&pet) {
+                n.p_depop = true;
+                n.pet = None;
+            }
+        }
     }
 
     /// NPC::SetPetState: the saved buffs (no duplicates, valid spells, charm / rune / illusion /
@@ -2029,14 +2167,23 @@ impl Server {
     }
 }
 
+fn chat_red() -> u32 {
+    13
+}
+
 fn chat_shout() -> u32 {
     crate::worldserver::chat::SHOUT
 }
 
 /// ZoneDatabase::LoadPetInfo for the current pet.
 pub(crate) async fn load_pet_info_of(db: &crate::db::Db, cid: u32) -> Option<SavedPet> {
+    load_pet_row(db, cid, 0).await
+}
+
+/// ZoneDatabase::LoadPetInfo: the `pet` rows `which` (0 current, 1 suspended minion).
+pub(crate) async fn load_pet_row(db: &crate::db::Db, cid: u32, which: u8) -> Option<SavedPet> {
     let mut conn = db.conn().await.ok()?;
-    let filter = format!("`char_id` = {cid} AND `pet` = 0");
+    let filter = format!("`char_id` = {cid} AND `pet` = {which}");
     let info = db
         .repo::<CharacterPetInfo>()
         .get_where(&mut conn, &filter)
@@ -2449,7 +2596,7 @@ mod tests {
         s.zone = Some(crate::zone::Zone::new(
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
         ));
-        let mut put = |s: &mut Server, mob: u16, spell: u16, effect: i32, base: i32, limit: i32| {
+        let put = |s: &mut Server, mob: u16, spell: u16, effect: i32, base: i32, limit: i32| {
             let mut d = SpellData::from_row(SpellsNew::default(), spell);
             d.formula.effect_id = [254; 12];
             d.formula.effect_id[0] = effect;
@@ -2483,6 +2630,50 @@ mod tests {
         assert_eq!(s.pet_flurry_chance(owner), 0);
         put(&mut s, owner, 7003, SE_PET_FLURRY, 25, 0);
         assert_eq!(s.pet_flurry_chance(owner), 25);
+    }
+
+    /// SE_SuspendPet with a pet: only a summoned pet, only one at a time, only at peace; the pet
+    /// leaves and its state waits in the client.
+    #[tokio::test]
+    async fn suspending_a_minion_keeps_its_state_and_has_rules() {
+        let (mut s, owner, _other, pet) = fixture();
+        s.entity.npcs.get_mut(&pet).unwrap().current_hp = 7;
+        // not a summoned pet (no spell)
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .pet
+            .as_mut()
+            .unwrap()
+            .spell_id = 0;
+        s.suspend_minion(owner, 0).await;
+        assert!(s.entity.clients[&owner].suspended_pet.is_none());
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .pet
+            .as_mut()
+            .unwrap()
+            .spell_id = 5;
+        // engaged: refused
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .combat
+            .hate
+            .add(owner, 1, 1);
+        s.suspend_minion(owner, 0).await;
+        assert!(s.entity.clients[&owner].suspended_pet.is_none());
+        s.entity.npcs.get_mut(&pet).unwrap().combat.hate = Default::default();
+        s.suspend_minion(owner, 1).await;
+        let saved = s.entity.clients[&owner].suspended_pet.clone().unwrap();
+        assert_eq!((saved.spell_id, saved.hp), (5, 7));
+        let n = &s.entity.npcs[&pet];
+        assert!(n.p_depop && n.pet.is_none());
+        assert!(s.pet_of(owner).is_none());
     }
 
     #[test]

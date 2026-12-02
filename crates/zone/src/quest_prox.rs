@@ -151,6 +151,31 @@ impl Server {
         map.find_best_z(&mut eq_map::Vec3::new(x, y, z + z_offset), None)
     }
 
+    /// Mob::CheckLosFN(other) / CheckLosFN(x, y, z, size): false without a map or either mob
+    /// (SetLastLosState is not ported: nothing here reads it).
+    pub(crate) fn quest_check_los(&self, id: u16, to: eq_quest_lua::LosTarget) -> bool {
+        let Some(me) = self.entity.mob_ref(id) else {
+            return false;
+        };
+        let (pos, size) = match to {
+            eq_quest_lua::LosTarget::Mob(o) => match self.entity.mob_ref(o as u16) {
+                Some(m) => ([m.position[0], m.position[1], m.position[2]], m.size),
+                None => return false,
+            },
+            eq_quest_lua::LosTarget::Loc { pos, size } => (pos, size),
+        };
+        let Some(map) = self.zone.as_ref().and_then(|zn| zn.spawns.map.as_ref()) else {
+            return false;
+        };
+        eq_map::map::check_los_fn(
+            map,
+            eq_map::Vec3::new(me.position[0], me.position[1], me.position[2]),
+            me.size,
+            eq_map::Vec3::new(pos[0], pos[1], pos[2]),
+            size,
+        )
+    }
+
     pub(crate) fn quest_set_anim(&mut self, npc_type: u32, anim: i32) {
         // _eaMaxAppearance = 5
         if !(0..5).contains(&anim) {

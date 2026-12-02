@@ -657,6 +657,13 @@ pub enum SpawnOp {
     Enable(bool),
 }
 
+/// What `Mob:CheckLoS` / `Mob:CheckLoSToLoc` look at.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LosTarget {
+    Mob(u32),
+    Loc { pos: [f32; 3], size: f32 },
+}
+
 /// What a script changes about one door (`HostAction::DoorOp`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum DoorOp {
@@ -1006,6 +1013,11 @@ pub trait QuestHost {
     /// `Mob::FindGroundZ(x, y, z_offset)` of an entity: the best z on the zone map or BEST_Z_INVALID.
     fn find_ground_z(&self, _id: u32, _x: f32, _y: f32, _z_offset: f32) -> f32 {
         -999_999.0
+    }
+    /// `Mob::CheckLosFN`: from mob `id` to another mob (its position and size) or to a point with
+    /// a size; false without a zone map.
+    fn check_los(&self, _id: u32, _to: LosTarget) -> bool {
+        false
     }
     /// `Client::CountItem(item_id)` on the live inventory (a stack counts its charges).
     fn client_count_item(&self, _client: u32, _item_id: u32) -> u32 {

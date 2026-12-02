@@ -246,6 +246,10 @@ impl QuestHost for Fake {
             augments: vec![None, Some(item(300))],
         })
     }
+    fn check_los(&self, id: u32, to: crate::LosTarget) -> bool {
+        self.rec(format!("los {id} {to:?}"));
+        true
+    }
     fn client_take_money(&self, client: u32, copper: u64, update_client: bool) -> bool {
         // a purse of 100 copper
         if copper > 100 {
@@ -3615,6 +3619,30 @@ end"#,
     q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(host.actions().is_empty());
+}
+
+#[test]
+fn line_of_sight_asks_the_host() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.self:CheckLoS(e.other)) .. tostring(e.self:CheckLoS(nil))
+    .. tostring(e.self:CheckLoSToLoc(1, 2, 3)) .. tostring(e.self:CheckLoSToLoc(1, 2, 3, 4.5)))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let c = host.calls();
+    assert!(c.contains(&format!("los {NPC} Mob({CLIENT})")), "{c:?}");
+    assert!(c.contains(&format!(
+        "los {NPC} Loc {{ pos: [1.0, 2.0, 3.0], size: 6.0 }}"
+    )));
+    assert!(c.contains(&format!(
+        "los {NPC} Loc {{ pos: [1.0, 2.0, 3.0], size: 4.5 }}"
+    )));
+    assert!(
+        c.contains(&"say 7 truefalsetruetrue None".to_string()),
+        "{c:?}"
+    );
 }
 
 #[test]

@@ -467,6 +467,33 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(e.host.find_ground_z(e.r.id, x, y, off.unwrap_or(0.0)))
         },
     );
+    // CheckLoS(other) / CheckLoSToLoc(x, y, z[, mob_size = 6]): Mob::CheckLosFN (a null mob: false)
+    m.add_method("CheckLoS", |_, e, other: Option<AnyUserData>| {
+        let to = other
+            .and_then(|o| o.borrow::<Ent>().ok().map(|t| t.r))
+            .filter(|t| t.kind != EntKind::Null);
+        Ok(match to {
+            Some(t) if e.r.kind != EntKind::Null => {
+                e.host.check_los(e.r.id, crate::host::LosTarget::Mob(t.id))
+            }
+            _ => false,
+        })
+    });
+    m.add_method(
+        "CheckLoSToLoc",
+        |_, e, (x, y, z, size): (f64, f64, f64, Option<f64>)| {
+            if e.r.kind == EntKind::Null {
+                return Ok(false);
+            }
+            Ok(e.host.check_los(
+                e.r.id,
+                crate::host::LosTarget::Loc {
+                    pos: [x as f32, y as f32, z as f32],
+                    size: size.map_or(6.0, |s| s as f32),
+                },
+            ))
+        },
+    );
     m.add_method("GetOwner", |lua, e, ()| {
         let t = info(e).map_or(0, |i| i.owner);
         mk(

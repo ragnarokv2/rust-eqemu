@@ -2187,6 +2187,57 @@ end"#,
 }
 
 #[test]
+fn profile_getters_hate_list_group_and_corpse_lookups() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  local el = eq.get_entity_list()
+  e.self:Say(c:GetEyeColor1() .. c:GetEyeColor2() .. " " .. c:GetBeard() .. " " .. c:GetDrakkinHeritage()
+    .. c:GetDrakkinTattoo() .. c:GetDrakkinDetails() .. " " .. c:GetSpentAA() .. " " .. c:GetDeityBitmask()
+    .. " " .. c:GetRaceBitmask() .. " " .. tostring(e.self:IsRunning()) .. " " .. c:GetLastName()
+    .. " " .. tostring(e.self:IsOnHatelist(c)) .. " " .. el:GetGroupByClient(c):GroupCount()
+    .. " " .. tostring(el:GetCorpseByOwner(c):IsNPC()))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 9,
+            eyes: [1, 2],
+            beard: 3,
+            drakkin: [4, 5, 6],
+            aa_spent: 70,
+            deity_bitmask: 8,
+            race_bit: 16,
+            lastname: "Smith".into(),
+            group_id: 2,
+            group_members: vec![CLIENT],
+            ..Default::default()
+        },
+    );
+    host.mobs.borrow_mut().insert(
+        NPC,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            running: true,
+            hate_list: vec![CLIENT],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("12 3 456 70 8 16 true Smith true 1 false"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
 fn money_vitals_and_sitting_getters_read_the_snapshot() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

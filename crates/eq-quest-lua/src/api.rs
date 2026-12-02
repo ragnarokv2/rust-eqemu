@@ -414,6 +414,16 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     read!("GetMaxMana", 0i64, |i| i.max_mana);
     read!("GetMaxEndurance", 0i64, |i| i.max_end);
     read!("IsSitting", false, |i| i.appearance == 1);
+    read!("GetEyeColor1", 0i32, |i| i32::from(i.eyes[0]));
+    read!("GetEyeColor2", 0i32, |i| i32::from(i.eyes[1]));
+    read!("GetBeard", 0i32, |i| i32::from(i.beard));
+    read!("GetDrakkinHeritage", 0u32, |i| i.drakkin[0]);
+    read!("GetDrakkinTattoo", 0u32, |i| i.drakkin[1]);
+    read!("GetDrakkinDetails", 0u32, |i| i.drakkin[2]);
+    read!("GetSpentAA", 0u32, |i| i.aa_spent);
+    read!("GetDeityBitmask", 0u32, |i| i.deity_bitmask);
+    read!("GetRaceBitmask", 0u32, |i| u32::from(i.race_bit));
+    read!("IsRunning", false, |i| i.running);
     read!("GetHairColor", 0i32, |i| i32::from(i.look[0]));
     read!("GetHairStyle", 0i32, |i| i32::from(i.look[1]));
     read!("GetBeardColor", 0i32, |i| i32::from(i.look[2]));
@@ -1018,6 +1028,13 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     // shortcut: the snapshot has the current gender only (the base gender differs after ChangeGender)
     m.add_method("GetBaseGender", |_, e, ()| {
         Ok(info(e).map_or(0, |i| i.gender))
+    });
+    m.add_method("GetLastName", |_, e, ()| {
+        Ok(info(e).map(|i| i.lastname.clone()).unwrap_or_default())
+    });
+    m.add_method("IsOnHatelist", |_, e, o: Option<AnyUserData>| {
+        let t = o.and_then(|o| o.borrow::<Ent>().ok().map(|t| t.r.id));
+        Ok(t.is_some_and(|t| info(e).is_some_and(|i| i.hate_list.contains(&t))))
     });
     m.add_method("GetOwnerID", |_, e, ()| Ok(info(e).map_or(0, |i| i.owner)));
     m.add_method("SetRace", |_, e, race: u16| {
@@ -2387,6 +2404,32 @@ impl UserData for EntityList {
                 host: l.host.clone(),
                 id,
             })
+        });
+        // GetGroupByClient(client): that client's group (an empty one when it has none)
+        m.add_method("GetGroupByClient", |lua, l, c: Option<AnyUserData>| {
+            let i = c
+                .and_then(|c| c.borrow::<Ent>().ok().map(|c| c.r))
+                .and_then(|r| l.host.mob(r.id))
+                .filter(|i| i.group_id != 0);
+            lua.create_userdata(Group {
+                host: l.host.clone(),
+                id: i.as_ref().map_or(0, |i| i.group_id),
+                members: i.map_or(vec![], |i| i.group_members.clone()),
+            })
+        });
+        // GetCorpseByOwner(client): the player corpse of that character
+        m.add_method("GetCorpseByOwner", |lua, l, c: Option<AnyUserData>| {
+            let cid = c
+                .and_then(|c| c.borrow::<Ent>().ok().map(|c| c.r))
+                .and_then(|r| l.host.mob(r.id))
+                .map_or(0, |i| i.character_id);
+            let r = l.host.entities(EntKind::Corpse).into_iter().find(|r| {
+                cid != 0
+                    && l.host
+                        .mob(r.id)
+                        .is_some_and(|i| i.player_corpse && i.character_id == cid)
+            });
+            mk(lua, &l.host, r.unwrap_or(null()))
         });
         // GetGroupByID(id): the group of a client in the zone that is in it (an empty group otherwise)
         m.add_method("GetGroupByID", |lua, l, id: u32| {

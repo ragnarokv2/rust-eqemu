@@ -110,6 +110,15 @@ pub struct MobInfo {
     /// hair color, hair style, beard color and face (a client's profile, an NPC's type)
     pub look: [u8; 4],
     /// a client's carried copper, silver, gold and platinum, the carried total and all of it (in copper)
+    pub lastname: String,
+    pub eyes: [u8; 2],
+    pub beard: u8,
+    pub drakkin: [u32; 3],
+    pub running: bool,
+    /// a client's AA points spent, `Deity::GetBitmask` of its deity and `GetPlayerRaceBit` of its base race
+    pub aa_spent: u32,
+    pub deity_bitmask: u32,
+    pub race_bit: u16,
     pub coin: [u32; 4],
     pub carried_money: u64,
     pub all_money: u64,

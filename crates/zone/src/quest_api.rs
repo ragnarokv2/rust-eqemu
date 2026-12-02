@@ -70,6 +70,15 @@ impl Server {
             cur_wp: n.wp.current,
             cur_wp_id: n.wp.cur_wp,
             texture: n.texture,
+            lastname: String::from_utf8_lossy(&crate::pod::cstr_u8(&n.lastname)).into_owned(),
+            eyes: [n.npc_type.eyecolor1, n.npc_type.eyecolor2],
+            beard: n.npc_type.beard,
+            drakkin: [
+                n.npc_type.drakkin_heritage,
+                n.npc_type.drakkin_tattoo,
+                n.npc_type.drakkin_details,
+            ],
+            running: n.is_running,
             look: [
                 n.npc_type.haircolor,
                 n.npc_type.hairstyle,
@@ -154,6 +163,17 @@ impl Server {
             class_mask: c.class_mask,
             guild_id: c.guild_id,
             look: [c.pp.haircolor, c.pp.hairstyle, c.pp.beardcolor, c.pp.face],
+            lastname: String::from_utf8_lossy(&crate::pod::cstr_u8(&c.lastname)).into_owned(),
+            eyes: [c.pp.eyecolor1, c.pp.eyecolor2],
+            beard: c.pp.beard,
+            drakkin: [
+                c.pp.drakkin_heritage,
+                c.pp.drakkin_tattoo,
+                c.pp.drakkin_details,
+            ],
+            aa_spent: c.pp.aapoints_spent,
+            deity_bitmask: crate::item_data::deity_bitmask(c.pp.deity),
+            race_bit: crate::item_data::player_race_bit(c.pp.race as u16),
             coin: [
                 c.pp.copper.max(0) as u32,
                 c.pp.silver.max(0) as u32,

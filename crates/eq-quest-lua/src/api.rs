@@ -218,7 +218,16 @@ impl UserData for ItemInst {
             })
         });
         m.add_method("IsClassCommon", |_, _, ()| Ok(true));
+        // SetScale(factor): scaled item copies are not ported (event_scale_calc never fires)
+        m.add_method("SetScale", |_, _, _factor: f64| Ok(()));
     }
+}
+
+fn npc_stat(i: &MobInfo, name: &str) -> f32 {
+    i.npc_stats
+        .iter()
+        .find(|(k, _)| k == name)
+        .map_or(0.0, |(_, v)| *v)
 }
 
 fn info(e: &Ent) -> Option<MobInfo> {
@@ -628,6 +637,15 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("IsResumedFromZoneSuspend", |_, _, ()| Ok(false));
     // NPC:SetOOCRegen(amount): out-of-combat regen of a script-set amount is not ported
     m.add_method("SetOOCRegen", |_, _, _amount: Value| Ok(()));
+    // SetPseudoRoot(on): upstream only stores the flag (IsPseudoRooted); nothing reads it for movement
+    m.add_method("SetPseudoRoot", |_, _, _on: bool| Ok(()));
+    // GetMinDMG() / GetMaxDMG(): an NPC's damage range
+    m.add_method("GetMinDMG", |_, e, ()| {
+        Ok(info(e).map_or(0u32, |i| npc_stat(&i, "min_hit") as u32))
+    });
+    m.add_method("GetMaxDMG", |_, e, ()| {
+        Ok(info(e).map_or(0u32, |i| npc_stat(&i, "max_hit") as u32))
+    });
     m.add_method("IsCasting", |_, e, ()| {
         Ok(info(e).is_some_and(|i| i.casting))
     });

@@ -278,6 +278,28 @@ impl UserData for ItemInst {
     }
 }
 
+/// luabind's return_stl_iterator: `for c in list.entries do` works (the table is callable)
+pub(crate) fn iterable(lua: &Lua, entries: &mlua::Table) -> mlua::Result<()> {
+    let mt = lua.create_table()?;
+    let src = entries.clone();
+    let idx = std::cell::Cell::new(0i64);
+    mt.set(
+        "__call",
+        lua.create_function(move |_, (_this, _state, control): (Value, Value, Value)| {
+            // the control variable is the last element: nil starts again
+            let n = if matches!(control, Value::Nil) {
+                0
+            } else {
+                idx.get()
+            };
+            idx.set(n + 1);
+            src.get::<Value>(n + 1)
+        })?,
+    )?;
+    entries.set_metatable(Some(mt));
+    Ok(())
+}
+
 fn npc_stat(i: &MobInfo, name: &str) -> f32 {
     i.npc_stats
         .iter()
@@ -433,6 +455,51 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             if t == 0 { null() } else { kind_of(&e.host, t) },
         )
     });
+    // GetHateList(): { entries = {{ent = , damage = , hate = , frenzy = }, ...} }
+    m.add_method("GetHateList", |lua, e, ()| {
+        let t = lua.create_table()?;
+        let entries = lua.create_table()?;
+        for (k, (id, damage, hate)) in info(e)
+            .map_or(vec![], |i| i.hate_entries)
+            .into_iter()
+            .enumerate()
+        {
+            let h = lua.create_table()?;
+            h.set("ent", mk(lua, &e.host, kind_of(&e.host, id))?)?;
+            h.set("damage", damage)?;
+            h.set("hate", hate)?;
+            h.set("frenzy", false)?;
+            entries.set(k + 1, h)?;
+        }
+        crate::api::iterable(lua, &entries)?;
+        t.set("entries", entries)?;
+        Ok(t)
+    });
+    // SetHate(other[, hate[, damage]])
+    m.add_method(
+        "SetHate",
+        |_, e, (o, hate, damage): (AnyUserData, Option<i64>, Option<i64>)| {
+            let Some(t) = o
+                .borrow::<Ent>()
+                .ok()
+                .map(|t| t.r)
+                .filter(|t| t.kind != EntKind::Null)
+            else {
+                return Ok(());
+            };
+            if e.r.kind == EntKind::Npc {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::SetHate {
+                        target: t.id,
+                        hate: hate.unwrap_or(0),
+                        damage: damage.unwrap_or(0),
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
     m.add_method("GetHateTop", |lua, e, ()| {
         let t = info(e).and_then(|i| i.hate_list.first().copied());
         mk(lua, &e.host, t.map_or(null(), |t| kind_of(&e.host, t)))
@@ -1573,24 +1640,7 @@ impl EntityList {
         for (i, r) in refs.into_iter().enumerate() {
             entries.set(i + 1, mk(lua, &self.host, r)?)?;
         }
-        // luabind's return_stl_iterator: `for c in list.entries do` works (the table is callable)
-        let mt = lua.create_table()?;
-        let src = entries.clone();
-        let idx = std::cell::Cell::new(0i64);
-        mt.set(
-            "__call",
-            lua.create_function(move |_, (_this, _state, control): (Value, Value, Value)| {
-                // the control variable is the last element: nil starts again
-                let n = if matches!(control, Value::Nil) {
-                    0
-                } else {
-                    idx.get()
-                };
-                idx.set(n + 1);
-                src.get::<Value>(n + 1)
-            })?,
-        )?;
-        entries.set_metatable(Some(mt));
+        iterable(lua, &entries)?;
         t.set("entries", entries)?;
         Ok(t)
     }

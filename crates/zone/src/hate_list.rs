@@ -71,6 +71,20 @@ impl HateList {
         }
     }
 
+    /// `HateList::SetHateAmountOnEnt(other, hate, damage)`: only an entry that is on the list changes,
+    /// and a value of 0 leaves that field alone.
+    pub fn set_amounts(&mut self, id: u16, hate: i64, damage: i64) {
+        if let Some(e) = self.0.iter_mut().find(|e| e.id == id) {
+            if damage > 0 {
+                e.damage = damage;
+            }
+            if hate > 0 {
+                e.hate = hate;
+            }
+            e.modified = crate::timer::current_time();
+        }
+    }
+
     /// GetEntHateAmount: the hate on the entry (0 when it is not on the list)
     pub fn hate_of(&self, id: u16) -> i64 {
         self.0.iter().find(|e| e.id == id).map_or(0, |e| e.hate)

@@ -79,6 +79,8 @@ pub struct MobInfo {
     /// an NPC's loot: (item id, corpse slot) in list order, and its loot table id
     pub loot: Vec<(u32, u16)>,
     pub loottable_id: u32,
+    /// the same with (entity id, damage, hate)
+    pub hate_entries: Vec<(u32, i64, i64)>,
     /// the pet owner's entity id (0 = none)
     pub owner: u32,
     pub grid: i32,
@@ -638,6 +640,8 @@ pub enum MobOp {
     AssignWaypoints(i32),
     /// `eq.stop()`: `NPC::StopWandering`
     StopWandering,
+    /// `Mob:SetHate(other, hate, damage)`: a 0 leaves that value alone
+    SetHate { target: u32, hate: i64, damage: i64 },
     /// `Mob:SetHeading(h)`
     SetHeading(f32),
     /// `Mob:SetFlyMode(mode)`

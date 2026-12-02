@@ -207,6 +207,15 @@ impl Server {
                     self.send_appearance(id, 19, mode as u32, true);
                 }
             }
+            MobOp::SetHate {
+                target,
+                hate,
+                damage,
+            } => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.combat.hate.set_amounts(target as u16, hate, damage);
+                }
+            }
             MobOp::StopWandering => {
                 // NPC::StopWandering: off the grid, standing
                 if let Some(n) = self.entity.npcs.get_mut(&id) {

@@ -4624,3 +4624,67 @@ fn real_script_barthal_closes_and_opens_the_shop_on_signals() {
             .starts_with("say 7 Heh.. Why don't you try Freeport")
     );
 }
+
+#[test]
+fn real_script_sharvahl_prisoner_whispers_with_the_emote_speak_mode() {
+    let Some((q, host, _d)) = real_setup("sharvahl/a_prisoner.lua") else {
+        return;
+    };
+    q.event_npc(
+        Event::Say,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "hail",
+        0,
+        &[],
+    );
+    assert!(script_errors(&q).is_empty(), "{:?}", q.errors());
+    // QuestSay(client, text, {speak_mode = SpeakMode.Emote}): Journal::SpeakMode::Emote is 4
+    assert!(matches!(
+        &host.actions()[0],
+        HostAction::QuestSay {
+            npc: 7,
+            client: 3,
+            speak_mode: 4,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn real_script_wandering_spirit_pauses_and_zombie_guardian_attacks_the_signalled_mob() {
+    if let Some((q, host, _d)) = real_setup("qey2hh1/a_wandering_spirit.lua") {
+        q.event_npc(
+            Event::Say,
+            NPC,
+            Some(EntRef::client(CLIENT)),
+            "hail",
+            0,
+            &[],
+        );
+        assert!(script_errors(&q).is_empty(), "{:?}", q.errors());
+        // eq.pause(30): the NPC stops wandering for 30 s
+        assert!(host.actions().contains(&HostAction::MobOp {
+            id: 7,
+            op: MobOp::PauseWandering(30)
+        }));
+    }
+    let Some((q, host, _d)) = real_setup("erudsxing/a_zombie_guardian.lua") else {
+        return;
+    };
+    host.add_mob(8, EntKind::Npc, "Victim", [0.0; 4]);
+    q.event_npc(Event::Signal, NPC, None, "8", 0, &[]);
+    assert!(script_errors(&q).is_empty(), "{:?}", q.errors());
+    let a = host.actions();
+    assert!(
+        a.contains(&HostAction::MobOp {
+            id: 7,
+            op: MobOp::ProcessSpecialAbilities(String::new())
+        }),
+        "{a:?}"
+    );
+    assert!(
+        a.contains(&HostAction::Attack { npc: 7, target: 8 }),
+        "{a:?}"
+    );
+}

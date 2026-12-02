@@ -204,6 +204,69 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
             Ok(t)
         })?,
     )?;
+    // attack_npc(entity_id): the running NPC takes that mob on its hate list (QuestManager::attacknpc)
+    let m = me.clone();
+    eq.set(
+        "attack_npc",
+        lua.create_function(move |_, entity_id: u32| {
+            let Some(i) = m.upgrade() else { return Ok(()) };
+            let Some(owner) =
+                i.st.borrow()
+                    .running
+                    .last()
+                    .and_then(|r| r.owner)
+                    .filter(|o| o.kind == EntKind::Npc)
+            else {
+                return Ok(());
+            };
+            let target = i
+                .host
+                .mob_info(entity_id)
+                .filter(|t| matches!(t.kind, Some(EntKind::Npc | EntKind::Client)));
+            match target {
+                Some(t) if entity_id != owner.id => {
+                    let _ = t;
+                    i.host.act(HostAction::Attack {
+                        npc: owner.id,
+                        target: entity_id,
+                    });
+                }
+                Some(t) => i.host.mob_say(
+                    owner.id,
+                    &format!("I am unable to attack {}.", t.name),
+                    None,
+                ),
+                None => i.host.mob_say(
+                    owner.id,
+                    &format!("I am unable to locate NPC entity {entity_id}"),
+                    None,
+                ),
+            }
+            Ok(())
+        })?,
+    )?;
+    // pause(seconds): the running NPC stops wandering for that long (QuestManager::pause)
+    let m = me.clone();
+    eq.set(
+        "pause",
+        lua.create_function(move |_, duration: i32| {
+            let Some(i) = m.upgrade() else { return Ok(()) };
+            let Some(owner) =
+                i.st.borrow()
+                    .running
+                    .last()
+                    .and_then(|r| r.owner)
+                    .filter(|o| o.kind == EntKind::Npc)
+            else {
+                return Ok(());
+            };
+            i.host.act(HostAction::MobOp {
+                id: owner.id,
+                op: crate::host::MobOp::PauseWandering(duration),
+            });
+            Ok(())
+        })?,
+    )?;
     // attack_npc_type(npc_type_id): the running NPC takes the first NPC of that type on its hate list
     let m = me;
     eq.set(

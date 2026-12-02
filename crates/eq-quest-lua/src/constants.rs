@@ -4,6 +4,19 @@
 
 /// (table name, [(name, value)])
 pub(crate) const TABLES: &[(&str, &[(&str, i64)])] = &[
+    // lua_register_journal_speakmode / lua_register_journal_mode (zone/common.h Journal)
+    (
+        "SpeakMode",
+        &[
+            ("Raw", 0),
+            ("Say", 1),
+            ("Shout", 2),
+            ("EmoteAlt", 3),
+            ("Emote", 4),
+            ("Group", 5),
+        ],
+    ),
+    ("JournalMode", &[("None", 0), ("Log1", 1), ("Log2", 2)]),
     (
         "SpecialAbility",
         &[

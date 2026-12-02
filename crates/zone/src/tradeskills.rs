@@ -1296,22 +1296,47 @@ impl Server {
         }
         let mut items = [0u32; 10];
         let mut counts = [0u8; 10];
+        // how many of each component the bags hold (up to the count): has_item counts across stacks
+        let mut from_inv = [0u8; 10];
+        let mut shorts: Vec<(usize, u32, u32)> = vec![];
         let (mut count, mut needcount) = (0u8, 0u8);
         let mut missing: Vec<u32> = vec![];
         for (n, row) in rows.iter().enumerate() {
             let item = num(cell(row, 0)) as u32;
             let numc = num(cell(row, 1)) as u8;
             needcount = needcount.wrapping_add(numc);
-            let have = self.cl(id).is_some_and(|c| {
-                c.items.inv.has_item(item, numc, INV_WHERE_PERSONAL) != INVALID_INDEX
-            });
-            if have {
-                count = count.wrapping_add(numc);
+            let have = (1..=numc)
+                .rev()
+                .find(|k| {
+                    self.cl(id).is_some_and(|c| {
+                        c.items.inv.has_item(item, *k, INV_WHERE_PERSONAL) != INVALID_INDEX
+                    })
+                })
+                .unwrap_or(0);
+            from_inv[n] = have;
+            if have < numc {
+                shorts.push((n, item, u32::from(numc - have)));
             } else {
-                missing.push(item);
+                count = count.wrapping_add(numc);
             }
             items[n] = item;
             counts[n] = numc;
+        }
+        // what a fork can supply from elsewhere for the shortfall (stock: nothing)
+        let mut supplied: Vec<(u32, u32)> = vec![];
+        if !shorts.is_empty() {
+            let asked: Vec<(u32, u32)> = shorts.iter().map(|(_, i, k)| (*i, *k)).collect();
+            let hooks = self.hooks.clone();
+            let got = hooks.tradeskill_supply(self, id, &asked).await;
+            for (j, (n, item, short_by)) in shorts.iter().enumerate() {
+                let g = got.get(j).copied().unwrap_or(0).min(*short_by);
+                if g == *short_by {
+                    count = count.wrapping_add(counts[*n]);
+                    supplied.push((*item, g));
+                } else {
+                    missing.push(*item);
+                }
+            }
         }
         if count != needcount {
             queue(self, fail);
@@ -1332,12 +1357,21 @@ impl Server {
             queue(self, fail);
             return;
         }
+        // what the fork supplies goes first, all or nothing, before anything leaves the bags
+        if !supplied.is_empty() {
+            let hooks = self.hooks.clone();
+            if !hooks.tradeskill_take_supply(self, id, &supplied).await {
+                queue(self, fail);
+                return;
+            }
+        }
         // remove the components from the inventory, one at a time (they can be in several stacks)
         for r in 0..rows.len() {
             if items[r] == 0 || counts[r] == 0 {
                 continue;
             }
-            for _ in 0..counts[r] {
+            // only the part the bags hold; the rest came from the fork's supply
+            for _ in 0..from_inv[r].min(counts[r]) {
                 let slot = self.cl(id).map_or(INVALID_INDEX, |c| {
                     c.items.inv.has_item(items[r], 1, INV_WHERE_PERSONAL)
                 });

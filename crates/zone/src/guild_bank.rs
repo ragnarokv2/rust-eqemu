@@ -10,6 +10,7 @@
 //! honours the item's own permission, slots and areas are bounds checked (the C++ `operator[]` on a map creates
 //! rows), a split must leave both halves positive, a merge persists the merged row, and the database is written
 //! before memory and the client change (a failed write refuses the action; an item leaves its source first).
+use crate::transfer_check::Transfer;
 use std::collections::HashMap;
 
 use eq_db_repos::tables::guild_bank::GuildBank;
@@ -378,6 +379,17 @@ impl Server {
                 chat_color::RED,
                 "You must be in a Guild to use the Guild Bank.",
             );
+            if action == ACT_DEPOSIT {
+                self.bank_deposit_ack(id, true, action);
+            } else {
+                self.bank_ack(id);
+            }
+            return;
+        }
+        if self
+            .transfer_blocked(id, Transfer::GuildBank, None, true)
+            .await
+        {
             if action == ACT_DEPOSIT {
                 self.bank_deposit_ack(id, true, action);
             } else {

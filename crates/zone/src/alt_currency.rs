@@ -8,6 +8,7 @@
 //! Not ported: `EVENT_ALT_CURRENCY_*` quest events, the merchant buy and sell player event logs, the trader
 //! and buyer mode ending of a reclaim.
 
+use crate::transfer_check::Transfer;
 use eq_db_repos::tables::{
     alternate_currency::AlternateCurrency, character_alt_currency::CharacterAltCurrency,
 };
@@ -285,6 +286,12 @@ impl Server {
         let Some((_, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
             return;
         };
+        if self
+            .transfer_blocked(id, Transfer::AltCurrency(currency), None, true)
+            .await
+        {
+            return;
+        }
         if self.currency_item_id(currency).await == 0 {
             return;
         }
@@ -326,6 +333,12 @@ impl Server {
         let Some((_, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
             return;
         };
+        if self
+            .transfer_blocked(id, Transfer::AltCurrency(currency), None, true)
+            .await
+        {
+            return;
+        }
         let item_id = u32_at(d, 4);
         let entry = self
             .alt_merchant_entries(id, merchant, faction)
@@ -421,6 +434,12 @@ impl Server {
             return;
         }
         let (currency, count, flag) = (u32_at(d, 0), u32_at(d, 8), u32_at(d, 12));
+        if self
+            .transfer_blocked(id, Transfer::AltCurrency(currency), None, true)
+            .await
+        {
+            return;
+        }
         let item_id = self.currency_item_id(currency).await;
         if item_id == 0 {
             return;
@@ -523,6 +542,12 @@ impl Server {
         let Some((_, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
             return;
         };
+        if self
+            .transfer_blocked(id, Transfer::AltCurrency(currency), None, true)
+            .await
+        {
+            return;
+        }
         let slot = u32_at(d, 4) as i16;
         let mut charges = u32_at(d, 8);
         let Some((item, stackable, held)) = self

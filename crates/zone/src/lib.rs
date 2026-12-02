@@ -168,6 +168,7 @@ pub mod spell_crit;
 pub mod titles;
 pub mod trade;
 pub mod trader;
+pub mod transfer_check;
 pub mod tribute;
 pub mod writer;
 #[rustfmt::skip]

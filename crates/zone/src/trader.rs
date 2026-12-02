@@ -13,6 +13,7 @@
 //! logs, `Bazaar:UseAlternateBazaarSearch` (the shard trader ids), the bazaar search itself
 //! (bazaar.rs).
 
+use crate::transfer_check::Transfer;
 use eq_db_repos::tables::character_parcels::CharacterParcels;
 use eq_db_repos::tables::trader::Trader;
 use eq_rof2::ops::*;
@@ -1309,6 +1310,13 @@ impl Server {
             }
             act::TRADER_ON => {
                 // IsBuyer(): the buyer mode is not ported, nobody is one
+                if self
+                    .transfer_blocked(id, Transfer::PlayerMarket, None, true)
+                    .await
+                {
+                    self.trader_end_trader(id).await;
+                    return;
+                }
                 self.trader_start_trader(id, d).await;
             }
             act::PRICE_UPDATE | act::ITEM_MOVE => {
@@ -1346,7 +1354,15 @@ impl Server {
                     log!(Trading, "OP_TraderShop: no client with the trader id");
                     return;
                 }
-                let approval = self.with_customer(trader, id);
+                let trader_char = self.entity.clients.get(&trader).map(|c| c.character_id);
+                let blocked = self
+                    .transfer_blocked(id, Transfer::PlayerMarket, trader_char, true)
+                    .await;
+                let approval = if blocked {
+                    0
+                } else {
+                    self.with_customer(trader, id)
+                };
                 let mut out: TraderClick_Struct = pod::zeroed();
                 out.Code = act::CLICK_TRADER;
                 out.TraderID = inb.TraderID;
@@ -1419,6 +1435,18 @@ impl Server {
                             "The bazaar parcel delivey system is not enabled on this server.  Please visit the vendor directly in the Bazaar.",
                         );
                     }
+                    tb.method = BAZAAR_BY_PARCEL;
+                    tb.sub_action = PURCHASE_FAILED;
+                    self.trade_request_failed(id, &tb);
+                    return;
+                }
+                let seller = String::from_utf8_lossy(&pod::cstr(&tb.seller_name)).into_owned();
+                let seller_id = self.character_id_by_name(&seller).await;
+                if self
+                    .transfer_blocked(id, Transfer::PlayerMarket, Some(seller_id), true)
+                    .await
+                {
+                    self.send_parcel_icon_status(id);
                     tb.method = BAZAAR_BY_PARCEL;
                     tb.sub_action = PURCHASE_FAILED;
                     self.trade_request_failed(id, &tb);

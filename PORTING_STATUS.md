@@ -1104,7 +1104,7 @@ Ported from upstream EQEmu 1d9cb5c, RoF2 only.
 
 Instant AA (`ActivateAlternateAdvancementAbility`'s bard path): a bard who is casting and activates an AA whose spell has a 0 cast time gets `DoCastingChecksOnCaster` then `SpellFinished(.., CastingSlot::AltAbility, mana, .., timer, duration, false, rank)` at once (`Server::instant_aa_cast`): no begin-cast packet, the current cast goes on, and the AA's charge and timer are spent when it lands; a failure says nothing and resets nothing (upstream just returns). The fork hook `ZoneHooks::aa_instant_cast(z, client, rank_spell) -> bool` (stock false) takes that path for any AA. Limits: `DoCastingChecksOnCaster` checks only the stun (this port does not track mez, fear, silence, divine aura, caster requirements or the combat flags yet), and the `SpellFinished` part is the port's shared one (target, mana, recast and recovery timers, landing) without its zone and target checks (`DoCastingChecksZoneRestrictions` / `DoCastingChecksOnTarget` are not ported anywhere). In 1d9cb5c this path does not call `DoCastingChecksOnTarget` or `TryTriggerOnCastFocusEffect` itself.
 
-Not ported: `SetAAPoints`/`AddAAPoints`/`RemoveAAPoints` and the other quest APIs (so `EVENT_AA_LOSS` never fires), player event logs and QS AA rate rows, new-title notification, group/raid leadership AA, `SoundForAAEarned`, the entity-wide reload on `ServerOP_ReloadAAData`, Titanium-era filtering; from the activation: the start of a bard song, `BreakInvisibleSpells` (invisibility buffs), the weapon stance of the toggle AAs, the `aaDireCharm`/`aaManaBurn` special cases of the spell effects, the focus recast reduction of ordinary spells. Fixed (memory safety): `SendAlternateAdvancementPoints` wrote one entry per purchased ability past the 240-entry `OP_RespondAA` array and `LoadAlternateAdvancement` filled `aa_array` slots past its end; both stop at 240. A rank chain that loops no longer hangs the zone. Kept: `SaveAA` writes nothing when no rank is owned (a reset still deletes the rows), `AutoGrantAAPoints` always resends the tables, and `Client::ResetAA` leaves a charged ability's row to the delete.
+Not ported: `SetAAPoints`/`AddAAPoints`/`RemoveAAPoints` and the other quest APIs (so `EVENT_AA_LOSS` never fires), player event logs and QS AA rate rows, new-title notification, `SoundForAAEarned`, the entity-wide reload on `ServerOP_ReloadAAData`, Titanium-era filtering; from the activation: the start of a bard song, `BreakInvisibleSpells` (invisibility buffs), the weapon stance of the toggle AAs, the `aaDireCharm`/`aaManaBurn` special cases of the spell effects, the focus recast reduction of ordinary spells. Fixed (memory safety): `SendAlternateAdvancementPoints` wrote one entry per purchased ability past the 240-entry `OP_RespondAA` array and `LoadAlternateAdvancement` filled `aa_array` slots past its end; both stop at 240. A rank chain that loops no longer hangs the zone. Kept: `SaveAA` writes nothing when no rank is owned (a reset still deletes the rows), `AutoGrantAAPoints` always resends the tables, and `Client::ResetAA` leaves a charged ability's row to the delete.
 
 Tests: unit tests (aa_tests.rs, ptimer.rs) cover the chain linking, every purchase rule, expansion/race/deity/status limits, the packet layouts, the 240-entry bound, the purchase state changes and the saved/loaded rows; the fake-client test (itest_aa.rs, `zz_<pid>_` scratch tables, loopback) zones in a character with an AA row and checks the PlayerProfile entry, the AA table, `OP_RespondAA` and `OP_AAExpUpdate`, a refused purchase (missing prerequisite), two purchases and their saved rows, and the points saved on logout; it also seeds two stored AA timers (one running, one expired: only the running one reaches the client, both rows stay), activates a hotkey AA (the timer entry, the refusal while it runs, the stored timer after the save), spends the two charges of an expendable one (the row is deleted with the last) and toggles a passive on and off.
 
@@ -1412,7 +1412,7 @@ Player groups ported from upstream `zone/groups.cpp`, `zone/client_packet.cpp`, 
 - Servertalk / cross-zone: `ServerGroupIDReply_Struct`, `ServerGroupLeave_Struct`, `ServerGroupJoin_Struct`, `ServerForceGroupUpdate_Struct`, `ServerDisbandGroup_Struct`, `ServerGroupInvite_Struct`, `ServerGroupFollow_Struct`, `ServerGroupFollowAck_Struct`, `ServerGroupChannelMessage_Struct`, relayed through world servertalk to keep in-zone and out-of-zone group state synchronized.
 - Group chat: `/gsay` (`CHAN_GROUP`) delivered to all local group members and broadcast across zones via world servertalk.
 - Group combat and XP: group HP updates (`send_group_hp_update`) dispatched on client HP changes; group XP split on NPC kill (`Group::SplitExp`) calculated using con, group size, and level proportion, awarding split XP to group members in the same zone.
-- Not ported: leadership AA abilities / group mentor bonuses, group dynamic zones.
+- Leadership AAs (group): see "Zone leadership AAs" below. Not ported: group dynamic zones.
 - Tests: `itest_groups.rs` integration test verifying two clients in a zone doing invite, accept, database persistence verification (`group_id`/`group_leaders`), `/gsay` delivery to both clients, NPC kill with split XP awarded and saved, and disband with database cleanup.
 
 ### zone small opcodes (`crates/zone/src/ops_ad.rs`) - upstream 1d9cb5c, unit-tested
@@ -1914,8 +1914,29 @@ every member in the zone, the three marked NPCs), `ClearAllNPCMarks` (`OP_ClearN
 (the tank, assist and puller carry their target to the group on every target change), and the roles and the marker persisted in `group_leaders` (`maintank`, `assist`,
 `puller`, `marknpc`; a leader change updates the row instead of replacing it). A group with fewer than three members loses the marker and the marks; a member that
 leaves loses the role it held; a mob that leaves the zone is unmarked and is nobody's target (`Group::UnMarkNPC`, called from `detach_entity`; `assert_scrubbed` checks it).
-Kept C++ quirk: clearing the marks updates the GroupMarkTarget3 slots (the type is picked from the number just sent, 0). Not ported: group mentor, the leadership AA
-checks around marking, the pre-SoD message variants (RoF2 only), `IsTargeted` counters, `Group::SendLeadershipAAUpdate`.
+Kept C++ quirk: clearing the marks updates the GroupMarkTarget3 slots (the type is picked from the number just sent, 0). Not ported: the pre-SoD message variants (RoF2 only), `IsTargeted` counters. Upstream does not check the leadership AA ranks when a group
+marks an NPC or delegates (the client does), so nothing is checked here either; the group mentor and `SendLeadershipAAUpdate` are in "Zone leadership AAs".
+
+### Zone leadership AAs (`crates/zone`: leadership.rs, leadership_tests.rs) - upstream 1d9cb5c, unit-tested, DB-tested, eq-bot scenario
+
+Ported: the 32 leadership AA indexes and `LeadershipAACosts`; `Handle_OP_PurchaseLeadershipAA` (group abilities cost group points, raid abilities raid points, the rank cap and
+the "trained no further" / "not enough points" texts, `OP_UpdateLeadershipAA` back, `SaveCharacterLeadershipAbilities` writing a row per owned rank; the ranks are loaded with the
+character as before); leadership exp (`CalculateLeadershipExp`: with `OP_LeadershipExpToggle` on, a group leader of 3+, a raid leader of 18+ (raid exp only) or a raid group leader of 3+ gives
+20% of a DarkBlue/White/Yellow/Red kill up and earns `1000 / Character:KillsPerGroupLeadershipAA` group exp or `2000 / KillsPerRaidLeadershipAA` raid exp, the banked point caps by level,
+`SetLeadershipEXP`/`AddLeadershipEXP`, `OP_LeadershipExpUpdate`, the messages, and `#set aa_exp group|raid`); the group mentor (`OP_GroupMentor` for groups and raid groups, `group_leaders` /
+`raid_leaders` `mentoree` and `mentor_percent`, the share of the leader's leadership exp that goes to the mentoree); the leader's ranks sent to the group (`Group::UpdateGroupAAs`,
+`SendLeadershipAAUpdate` as `OP_GroupUpdate` action 10, the ranks in `OP_GroupUpdate`, stored in `group_leaders.leadershipaa` the way `UpdateLeadershipAA` writes them with `'0'` added,
+read back at zone-in) and to the raid (`raidSetLeaderAbilities`, the raid ranks in the make-leader packet, the group ranks in the raid group update, `raid_leaders.leadershipaa` raw); the
+effects: group and raid health, mana, health regeneration and offense (ATK) enhancement (`GroupLeadershipAA*`; groups of 3+, raids of 18+, they add in a raid), Inspect Buffs
+(`OP_DoGroupLeadershipAbility` 6 sends `OP_InspectBuffs`, rank 2 adds the time left), NPC Health (the group's assist target and marked NPCs show their health to members that do not target
+them), Health of Target's Target (`OP_MobHealth` also goes to a client whose target's target is the mob), the mark NPC and delegate abilities (no server check, like upstream).
+Fixed vs C++: a group or raid leader in another zone no longer wipes the stored ranks (upstream's `UpdateGroupAAs` zeroes them and saves the zeros). Differences: the ranks reach members at
+the changes that matter (a purchase, a join or leave, a leader change, a zone-in, a raid command) by comparing what each member was last told, not at upstream's every call site;
+`Group::UpdateGroupAAs` only saves when the ranks changed; the group's bonuses are recalculated at those changes (upstream's `CalcMaxHP` runs on its own timer).
+Not ported: Find Path to PC (`OP_FindPersonRequest` is not ported, it needs the map), Spell Awareness (no server behavior upstream), the NPC buff window on targeting (`SendBuffsToClient`,
+`QueueClientsByTarget` buff sends, so the Inspect Buffs target-window part of the rank does nothing; only the ability's `OP_InspectBuffs` is sent), `Client::ResetLeadershipAA` (`#reset
+leadership`), bot and mercenary bonuses, the mentoree pointer being cleared when it leaves (the name is looked up at use). Kept C++ quirks: a leader's exp is `exp -= mentor_exp` in floats
+truncated, the mentoree's points are not checked against its own banked cap after a rollover.
 
 ### Zone raids (`crates/zone`: raids.rs) - upstream 1d9cb5c, unit-tested, eq-bot multi-bot scenario
 `OP_RaidInvite` (`Handle_OP_RaidCommand`): invite (an ungrouped player or a group leader), accept (a new raid with the inviter and their group, or the
@@ -1935,7 +1956,7 @@ target change and on delegation, `OP_XTargetRequest` fills one slot), `OP_SetGro
 a leaving member's roles and raid slots removed (`RemoveRaidDelegates`, `SendRemoveAllRaidXTargets`). A mob that leaves the zone is unmarked here at once (the C++ keeps the stale id until the
 next update; the id could be reused). Tested in `raid_roles.rs` and the eq-bot multi-bot scenario (four bots, two groups in a raid: `/rs`, a main assist and its target in an XTarget slot, a raid mark,
 the hater in the XTargets, the kill's XP split over the raid).
-Not ported: raid leadership AAs and group AAs, raid notes (`OP_RaidUpdate` set-note), the raid-wide money split, group mentor, bots, `ServerOP_RaidGroupAdd/
+Not ported: raid notes (`OP_RaidUpdate` set-note), the raid-wide money split, bots, `ServerOP_RaidGroupAdd/
 Remove` senders (the handlers exist), raid-wide spell targets (group spells in a raid, `CastGroupSpell`, heal/balance), raid "engaged" checks for
 lockouts. The cross-zone messages are covered by reading the shared database; a two-zone eq-bot scenario is not part of the test suite.
 
@@ -2235,8 +2256,7 @@ for a level-zero mob, avoiding an out-of-bounds access.
 - Spells: focus math (`CalcFocusEffect`, `CalcAAFocus`, `GetFocusEffect`), `GetActSpellDamage`, `GetActDoTDamage`,
   `GetActSpellHealing`, `GetActReflectedSpellDamage`, the `GetShared*` crit chances, `GetInstrumentMod`,
   `CheckFizzle`, `CheckStackConflict`, `IsBeneficialSpell` and the rest of spdat.cpp, buff tics.
-- Experience: `AddEXP`/`SetEXP` (level-ups, AA points), `CalculateLeadershipExp` (vectors run with leadership exp
-  off), and `AddLevelBasedExp`.
+- Experience: `AddEXP`/`SetEXP` (level-ups, AA points), `CalculateLeadershipExp` (see "Zone leadership AAs"), and `AddLevelBasedExp`.
 - Faction: `SetFactionLevel`/`SetFactionLevel2` (the hit list), `GetReverseFactionCon`, merchant reject messages.
 - Stats: regen (`LevelRegen`, `CalcHPRegen`, `CalcManaRegen`, `CalcEnduranceRegen` and their caps), resists
   (`CalcMR`..`CalcCorrup`), `CalcATK`, `CalcItemATKCap`, `CalcCurrentWeight`, NPC/bot/merc stats, and bonuses.cpp

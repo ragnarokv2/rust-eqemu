@@ -101,7 +101,7 @@ impl Server {
             .any(|n| n.eq_ignore_ascii_case(name))
     }
 
-    async fn raid_db_exec(&self, sql: String) {
+    pub(crate) async fn raid_db_exec(&self, sql: String) {
         if let Ok(mut c) = self.db.conn().await {
             if let Err(e) = c.query_drop(sql).await {
                 log!(Error, "raid role update failed: [{e}]");

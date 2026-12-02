@@ -532,6 +532,10 @@ impl Bot {
             wire::group_follow(inviter_name, &my_name),
         );
     }
+    /// Buy one rank of a leadership ability (OP_PurchaseLeadershipAA).
+    pub fn purchase_leadership_aa(&self, ability: u32) {
+        self.send_raw(ops::OP_PurchaseLeadershipAA, ability.to_le_bytes().to_vec());
+    }
     /// Disband from group (OP_GroupDisband).
     pub fn group_disband(&self) {
         let my_name = self.with_model(|m| m.me.name.clone());

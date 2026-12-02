@@ -368,13 +368,29 @@ impl Server {
         name.truncate(63);
         let name = String::from_utf8_lossy(&name).to_string();
         let percent = { gm.percent };
-        let Some(gid) = self.group_id_of_client(id) else {
-            return;
-        };
         let (name, percent) = if name.is_empty() {
             (String::new(), 0)
         } else {
             (name, percent)
+        };
+        if let Some(rid) = self.raid_of_client(id) {
+            let cname = self.name_of(id);
+            let gid = self.raids.raids[&rid].group_of(&cname);
+            if gid >= crate::raids::MAX_RAID_GROUPS {
+                return;
+            }
+            self.raids.raids.get_mut(&rid).unwrap().group_mentor[gid as usize] =
+                (name.clone(), percent);
+            self.raid_db_exec(format!(
+                "UPDATE {} SET mentoree = '{}', mentor_percent = {percent} WHERE gid = {gid} AND rid = {rid} LIMIT 1",
+                self.db.t("raid_leaders"),
+                eq_db_repos::escape(&name)
+            ))
+            .await;
+            return;
+        }
+        let Some(gid) = self.group_id_of_client(id) else {
+            return;
         };
         if let Some(g) = self.groups.get_group_mut(gid) {
             g.mentor_name = name.clone();
@@ -392,22 +408,46 @@ impl Server {
             return None;
         }
         let name = String::from_utf8_lossy(&c.name).to_string();
-        let g = self.groups.get_group_by_client_name(&name)?;
-        if !(g.is_leader(&name) && g.count() > 2) {
+        // the mentoree, when there is one here with room for the points
+        let mentor_of = |who: &str, percent: i32| {
+            (percent != 0)
+                .then(|| self.entity.by_name(who.as_bytes()))
+                .flatten()
+                .filter(|m| {
+                    self.entity.clients.get(m).is_some_and(|m| {
+                        m.pp.group_leadership_points < max_banked_group_points(m.level)
+                    })
+                })
+                .map(|m| (m, percent))
+        };
+        if let Some(g) = self.groups.get_group_by_client_name(&name)
+            && g.is_leader(&name)
+            && g.count() > 2
+        {
+            return Some(LeadExpCtx {
+                kind: LeadKind::Group,
+                mentor: mentor_of(&g.mentor_name, g.mentor_percent),
+            });
+        }
+        let r = self.raids.by_member(&name)?;
+        // raid leaders can only gain raid exp
+        if r.leader.eq_ignore_ascii_case(&name) {
+            return (r.count() > 17).then_some(LeadExpCtx {
+                kind: LeadKind::RaidLeader,
+                mentor: None,
+            });
+        }
+        let gid = r.group_of(&name);
+        if gid >= crate::raids::MAX_RAID_GROUPS
+            || !r.member(&name).is_some_and(|m| m.is_group_leader)
+            || r.group_count(gid) <= 2
+        {
             return None;
         }
-        let mentor = (g.mentor_percent != 0)
-            .then(|| self.entity.by_name(g.mentor_name.as_bytes()))
-            .flatten()
-            .filter(|m| {
-                self.entity.clients.get(m).is_some_and(|m| {
-                    m.pp.group_leadership_points < max_banked_group_points(m.level)
-                })
-            })
-            .map(|m| (m, g.mentor_percent));
+        let (who, percent) = &r.group_mentor[gid as usize];
         Some(LeadExpCtx {
-            kind: LeadKind::Group,
-            mentor,
+            kind: LeadKind::RaidGroup,
+            mentor: mentor_of(who, *percent),
         })
     }
 
@@ -424,7 +464,9 @@ impl Server {
 
     /// After a purchase: the leader's group (or raid) learns the new ranks.
     pub(crate) async fn leadership_ranks_changed(&mut self, id: u16, _raid: bool) {
-        if let Some(gid) = self.group_id_of_client(id) {
+        if self.raid_of_client(id).is_some() {
+            self.raid_sync_leadership().await;
+        } else if let Some(gid) = self.group_id_of_client(id) {
             self.group_aas_changed(gid).await;
         }
     }
@@ -435,11 +477,13 @@ impl Server {
         let Some(g) = self.groups.get_group(gid) else {
             return false;
         };
+        // a leader in another zone keeps the ranks that were loaded (upstream wipes and saves them)
+        let Some(l) = self.entity.by_name(g.leader_name.as_bytes()) else {
+            return false;
+        };
         let mut ranks = [0u32; 16];
-        if let Some(l) = self.entity.by_name(g.leader_name.as_bytes()) {
-            let all = self.entity.clients[&l].pp.leader_abilities.ranks;
-            ranks.copy_from_slice(&all[..16]);
-        }
+        let all = self.entity.clients[&l].pp.leader_abilities.ranks;
+        ranks.copy_from_slice(&all[..16]);
         let g = self.groups.get_group_mut(gid).unwrap();
         let changed = g.leader_aas != ranks;
         g.leader_aas = ranks;
@@ -487,6 +531,26 @@ impl Server {
     /// The bonuses (`GroupLeadershipAA*Enhancement` and friends) one client has from its group.
     fn lead_bonus_of(&self, id: u16) -> LeadBonus {
         let name = self.name_of(id);
+        if let Some(r) = self.raids.by_member(&name) {
+            // the raid group's ranks (three in the group), then the raid's (18 in the raid): they add
+            let gid = r.group_of(&name);
+            let g = if gid < crate::raids::MAX_RAID_GROUPS && r.group_count(gid) >= 3 {
+                r.group_aa[gid as usize]
+            } else {
+                [0; 16]
+            };
+            let a = if r.count() >= 18 { r.raid_aa } else { [0; 16] };
+            return LeadBonus {
+                hp: hp_mana_bonus(g[GROUP_AA_HEALTH_ENHANCEMENT])
+                    + hp_mana_bonus(a[RAID_AA_HEALTH_ENHANCEMENT - 16]),
+                mana: hp_mana_bonus(g[GROUP_AA_MANA_ENHANCEMENT])
+                    + hp_mana_bonus(a[RAID_AA_MANA_ENHANCEMENT - 16]),
+                regen: regen_bonus(g[GROUP_AA_HEALTH_REGENERATION])
+                    + regen_bonus(a[RAID_AA_HEALTH_REGENERATION - 16]),
+                offense: offense_bonus(g[GROUP_AA_OFFENSE_ENHANCEMENT])
+                    + offense_bonus(a[RAID_AA_OFFENSE_ENHANCEMENT - 16]),
+            };
+        }
         let Some(g) = self.groups.get_group_by_client_name(&name) else {
             return LeadBonus::default();
         };
@@ -520,6 +584,14 @@ impl Server {
     /// The rank of a leadership ability the client's group or raid has (0 below three members).
     pub(crate) fn group_leadership_rank(&self, id: u16, aa: usize) -> u32 {
         let name = self.name_of(id);
+        if let Some(r) = self.raids.by_member(&name) {
+            let gid = r.group_of(&name);
+            return if gid < crate::raids::MAX_RAID_GROUPS && r.group_count(gid) >= 3 {
+                r.group_aa[gid as usize][aa]
+            } else {
+                0
+            };
+        }
         self.groups
             .get_group_by_client_name(&name)
             .filter(|g| g.count() >= 3)
@@ -582,7 +654,7 @@ impl Server {
                 {
                     -1
                 } else {
-                    b.row.ticsremaining as i32
+                    b.row.ticsremaining
                 };
             }
             n += 1;
@@ -600,4 +672,173 @@ pub struct LeadBonus {
     pub mana: i32,
     pub regen: i32,
     pub offense: i32,
+}
+
+/// `raidSetLeaderAbilities` (common/raid.h)
+pub const RAID_SET_LEADER_ABILITIES: u32 = 14;
+
+impl Server {
+    /// `Raid::LoadLeadership` (a raid new to this zone): the leader ranks and the mentors from `raid_leaders`
+    /// (`leadershipaa` is stored raw here, unlike the group's `group_leaders`).
+    pub(crate) async fn raid_load_leadership(&mut self, rid: u32) {
+        use mysql_async::prelude::Queryable;
+        let sql = format!(
+            "SELECT gid, mentoree, mentor_percent, leadershipaa FROM {} WHERE rid = {rid}",
+            self.db.t("raid_leaders")
+        );
+        let Ok(mut c) = self.db.conn().await else {
+            return;
+        };
+        let Ok(rows) = c.query::<(i64, String, i32, Vec<u8>), _>(sql).await else {
+            return;
+        };
+        let Some(r) = self.raids.raids.get_mut(&rid) else {
+            return;
+        };
+        let ranks = |blob: &[u8]| {
+            let mut out = [0u32; 16];
+            if blob.len() == 64 {
+                for (i, o) in out.iter_mut().enumerate() {
+                    *o = u32::from_le_bytes(blob[i * 4..i * 4 + 4].try_into().unwrap());
+                }
+            }
+            out
+        };
+        for (gid, mentoree, percent, blob) in rows {
+            if gid == i64::from(crate::raids::RAID_GROUPLESS) {
+                r.raid_aa = ranks(&blob);
+            } else if (0..12).contains(&gid) {
+                r.group_aa[gid as usize] = ranks(&blob);
+                r.group_mentor[gid as usize] = (mentoree, percent);
+            }
+        }
+    }
+
+    /// `Raid::SaveGroupLeaderAA` / `SaveRaidLeaderAA`
+    async fn raid_save_aas(&self, rid: u32, gid: u32, ranks: [u32; 16]) {
+        use mysql_async::prelude::Queryable;
+        let Ok(mut c) = self.db.conn().await else {
+            return;
+        };
+        let blob: Vec<u8> = ranks.iter().flat_map(|r| r.to_le_bytes()).collect();
+        let sql = format!(
+            "UPDATE {} SET leadershipaa = ? WHERE gid = {gid} AND rid = {rid} LIMIT 1",
+            self.db.t("raid_leaders")
+        );
+        if let Err(e) = c.exec_drop(sql, (blob,)).await {
+            crate::log!(Error, "Unable to store LeadershipAA: [{e}]");
+        }
+    }
+
+    /// `Raid::UpdateGroupAAs` and `UpdateRaidAAs` for the leaders in this zone (a leader in another zone
+    /// keeps the ranks that were loaded: upstream wipes and saves them). Returns the changed rows.
+    fn raid_update_aas(&mut self, rid: u32) -> Vec<(u32, [u32; 16])> {
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return vec![];
+        };
+        let ranks_of = |name: &str| {
+            self.entity
+                .by_name(name.as_bytes())
+                .map(|id| self.entity.clients[&id].pp.leader_abilities.ranks)
+        };
+        let mut new_group: Vec<(u32, [u32; 16])> = vec![];
+        for gid in 0..crate::raids::MAX_RAID_GROUPS {
+            if let Some(all) = r.group_leader(gid).and_then(|m| ranks_of(&m.name)) {
+                let mut g = [0u32; 16];
+                g.copy_from_slice(&all[..16]);
+                new_group.push((gid, g));
+            }
+        }
+        let new_raid = ranks_of(&r.leader).map(|all| {
+            let mut g = [0u32; 16];
+            g.copy_from_slice(&all[16..]);
+            g
+        });
+        let r = self.raids.raids.get_mut(&rid).unwrap();
+        let mut changed = vec![];
+        for (gid, g) in new_group {
+            if r.group_aa[gid as usize] != g {
+                r.group_aa[gid as usize] = g;
+                changed.push((gid, g));
+            }
+        }
+        if let Some(g) = new_raid.filter(|g| *g != r.raid_aa) {
+            r.raid_aa = g;
+            changed.push((crate::raids::RAID_GROUPLESS, g));
+        }
+        changed
+    }
+
+    /// `Raid::SendGroupLeadershipAA`: the member's group ranks (when it has a group) and the raid's.
+    fn raid_send_leadership_aa(&mut self, rid: u32, id: u16) {
+        let name = self.name_of(id);
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return;
+        };
+        let gid = r.group_of(&name);
+        let (group, raid) = (
+            if gid < crate::raids::MAX_RAID_GROUPS {
+                r.group_aa[gid as usize]
+            } else {
+                [0; 16]
+            },
+            r.raid_aa,
+        );
+        let mut p: eq_rof2::structs::emu::RaidLeadershipUpdate_Struct = pod::zeroed();
+        p.action = RAID_SET_LEADER_ABILITIES;
+        pod::strcpy(&mut p.leader_name, name.as_bytes());
+        pod::strcpy(&mut p.player_name, name.as_bytes());
+        if gid != crate::raids::RAID_GROUPLESS {
+            p.group = eq_rof2::structs::emu::GroupLeadershipAA_Struct { ranks: group };
+        }
+        p.raid = eq_rof2::structs::emu::RaidLeadershipAA_Struct { ranks: raid };
+        if let Some(c) = self.cl(id) {
+            c.lead_sent = Some((gid, group, raid));
+            c.queue(OP_RaidUpdate, pod::to_vec(&p));
+        }
+    }
+
+    /// The leaders' ranks and what each raid member in this zone was last told: whoever is behind (a
+    /// new member, a moved member, a changed rank) is sent `raidSetLeaderAbilities`; the bonuses follow.
+    /// Upstream sends at each of these events; the comparison finds the same ones.
+    pub(crate) async fn raid_sync_leadership(&mut self) {
+        let rids: Vec<u32> = self.raids.raids.keys().copied().collect();
+        let mut in_raid = std::collections::HashSet::new();
+        for rid in rids {
+            for (gid, ranks) in self.raid_update_aas(rid) {
+                self.raid_save_aas(rid, gid, ranks).await;
+                // the group's ranks reach its members with the group update (GroupUpdate)
+                if gid < crate::raids::MAX_RAID_GROUPS {
+                    self.raid_group_update(rid, gid, false);
+                }
+            }
+            let members: Vec<(u16, u32)> = self.raids.raids[&rid]
+                .members
+                .iter()
+                .filter_map(|m| Some((self.entity.by_name(m.name.as_bytes())?, m.group)))
+                .collect();
+            for (id, gid) in members {
+                in_raid.insert(id);
+                let r = &self.raids.raids[&rid];
+                let want = (
+                    gid,
+                    if gid < crate::raids::MAX_RAID_GROUPS {
+                        r.group_aa[gid as usize]
+                    } else {
+                        [0; 16]
+                    },
+                    r.raid_aa,
+                );
+                if self.entity.clients[&id].lead_sent != Some(want) {
+                    self.raid_send_leadership_aa(rid, id);
+                }
+            }
+        }
+        for (id, c) in self.entity.clients.iter_mut() {
+            if !in_raid.contains(id) {
+                c.lead_sent = None;
+            }
+        }
+        self.refresh_lead_bonuses();
+    }
 }

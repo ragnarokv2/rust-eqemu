@@ -372,3 +372,210 @@ async fn inspect_buffs_needs_the_ability_and_three_members() {
     s.handle_do_group_leadership_ability(lead, &d).await;
     assert_eq!(sent(&s, lead, OP_InspectBuffs).len(), 1);
 }
+
+/// The fixture's three players as a raid: Lead leads the raid and the (leaderless) raid group 0 is Bee's.
+/// `pad` more members from nowhere make the raid bigger.
+fn raid_fixture(pad: usize) -> (Server, [u16; 3]) {
+    let (mut s, ids, _) = fixture();
+    s.groups.groups.clear();
+    let mut r = crate::raids::Raid::new(7, "Lead");
+    let m = |name: &str, group: u32, gl: bool, rl: bool| crate::raids::RaidMember {
+        name: name.into(),
+        group,
+        level: 20,
+        is_group_leader: gl,
+        is_raid_leader: rl,
+        ..Default::default()
+    };
+    r.members
+        .push(m("Lead", crate::raids::RAID_GROUPLESS, false, true));
+    r.members.push(m("Bee", 0, true, false));
+    r.members.push(m("Cee", 0, false, false));
+    r.members.push(m("Dee", 0, false, false));
+    for i in 0..pad {
+        r.members.push(m(
+            &format!("Far{i}"),
+            crate::raids::RAID_GROUPLESS,
+            false,
+            false,
+        ));
+    }
+    s.raids.raids.insert(7, r);
+    (s, ids)
+}
+
+fn raid_aa_packets(s: &Server, id: u16) -> Vec<Vec<u8>> {
+    sent(s, id, OP_RaidUpdate)
+        .into_iter()
+        .filter(|p| u32::from_le_bytes(p[..4].try_into().unwrap()) == RAID_SET_LEADER_ABILITIES)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_raid_group_leaders_ranks_reach_the_raid_group() {
+    let (mut s, [lead, bee, cee]) = raid_fixture(0);
+    s.raid_sync_leadership().await;
+    // everybody in the zone was told once (an empty state)
+    assert_eq!(raid_aa_packets(&s, cee).len(), 1);
+    s.raid_sync_leadership().await;
+    assert_eq!(
+        raid_aa_packets(&s, cee).len(),
+        1,
+        "nothing changed, nothing sent"
+    );
+    // Bee buys health enhancement rank 1 for 4 group points
+    s.cl(bee).unwrap().pp.group_leadership_points = 4;
+    s.handle_purchase_leadership_aa(bee, &11u32.to_le_bytes())
+        .await;
+    assert_eq!(s.raids.raids[&7].group_aa[0][11], 1);
+    let p = raid_aa_packets(&s, cee);
+    assert_eq!(p.len(), 2);
+    // action, two names, then the group ranks (132) and the raid ranks (196)
+    assert_eq!(
+        u32::from_le_bytes(p[1][132 + 11 * 4..][..4].try_into().unwrap()),
+        1
+    );
+    assert_eq!(&p[1][4..7], b"Cee");
+    // the raid leader is in no group: its packet has no group ranks, and is not resent
+    assert_eq!(raid_aa_packets(&s, lead).len(), 1);
+    // four in the raid group: the bonus is there for its members, not for the leader
+    assert_eq!(s.entity.clients[&cee].lead_bonus.hp, 30);
+    assert_eq!(s.entity.clients[&lead].lead_bonus.hp, 0);
+    // buffs of the group members can be inspected with the ability
+    s.raids.raids.get_mut(&7).unwrap().group_aa[0][GROUP_AA_INSPECT_BUFFS] = 1;
+    s.cl(cee).unwrap().combat.target = Some(bee);
+    let mut d = [0u8; 8];
+    d[..4].copy_from_slice(&6u32.to_le_bytes());
+    s.handle_do_group_leadership_ability(cee, &d).await;
+    assert_eq!(sent(&s, cee, OP_InspectBuffs).len(), 1);
+}
+
+#[tokio::test]
+async fn the_raid_leaders_ranks_need_eighteen() {
+    let (mut s, [lead, _, cee]) = raid_fixture(0);
+    s.cl(lead).unwrap().pp.raid_leadership_points = 6;
+    s.handle_purchase_leadership_aa(lead, &26u32.to_le_bytes())
+        .await; // raid health enhancement
+    assert_eq!(s.raids.raids[&7].raid_aa[10], 1);
+    assert_eq!(s.entity.clients[&cee].lead_bonus.hp, 0, "four in the raid");
+    // 14 more members make 18
+    let r = s.raids.raids.get_mut(&7).unwrap();
+    for i in 0..14 {
+        r.members.push(crate::raids::RaidMember {
+            name: format!("Far{i}"),
+            group: crate::raids::RAID_GROUPLESS,
+            ..Default::default()
+        });
+    }
+    s.raid_sync_leadership().await;
+    assert_eq!(s.entity.clients[&cee].lead_bonus.hp, 30);
+    // the raid ranks came to the member with the raid packet
+    let last = raid_aa_packets(&s, cee).pop().unwrap();
+    assert_eq!(
+        u32::from_le_bytes(last[196 + 10 * 4..][..4].try_into().unwrap()),
+        1
+    );
+}
+
+#[tokio::test]
+async fn raid_leaders_and_raid_group_leaders_earn_leadership_exp() {
+    let (mut s, [lead, bee, cee]) = raid_fixture(14);
+    for id in [lead, bee] {
+        s.cl(id).unwrap().pp.leadAAActive = 1;
+    }
+    // the raid group 0 has Bee as mentoree of nobody yet; Cee is the mentoree at 50%
+    let mut d = vec![0u8; 68];
+    d[..4].copy_from_slice(&50i32.to_le_bytes());
+    d[4..7].copy_from_slice(b"Cee");
+    s.handle_group_mentor(bee, &d).await;
+    assert_eq!(s.raids.raids[&7].group_mentor[0], ("Cee".to_string(), 50));
+    s.split_raid_exp(7, &orc(), 6000).await;
+    // the raid leader gets raid exp only: 2000 per point / 250 kills
+    assert_eq!(
+        ({ s.entity.clients[&lead].pp.raid_leadership_exp }, {
+            s.entity.clients[&lead].pp.group_leadership_exp
+        }),
+        (8, 0)
+    );
+    // the group leader gets group exp, half of it to the mentoree
+    assert_eq!({ s.entity.clients[&bee].pp.group_leadership_exp }, 2);
+    assert_eq!({ s.entity.clients[&cee].pp.group_leadership_exp }, 2);
+    // a raid under eighteen: the leader earns nothing
+    let (mut s, [lead, ..]) = raid_fixture(0);
+    s.cl(lead).unwrap().pp.leadAAActive = 1;
+    s.split_raid_exp(7, &orc(), 6000).await;
+    assert_eq!({ s.entity.clients[&lead].pp.raid_leadership_exp }, 0);
+}
+
+/// The ranks and the group blob reach the database and read back (scratch `zz_` tables).
+#[tokio::test]
+async fn the_ranks_are_saved_and_read_back() {
+    use crate::itest::{Scratch, with_scratch_at};
+    use eq_db_repos::tables::character_leadership_abilities::CharacterLeadershipAbilities;
+    use eq_db_repos::tables::group_leaders::GroupLeaders;
+
+    with_scratch_at(
+        Scratch("zz_"),
+        &[
+            ("character_leadership_abilities", ""),
+            ("group_leaders", ""),
+        ],
+        |db| async move {
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            let mut ids = vec![];
+            let mut g = Group::new(1, "Lead".into());
+            for (i, n) in ["Lead", "Bee", "Cee"].iter().enumerate() {
+                let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+                c.client_state = ClientState::Connected;
+                c.conn_state = ConnState::ClientConnectFinished;
+                c.name = n.as_bytes().to_vec();
+                c.character_id = 900_000 + i as u32;
+                ids.push(s.entity.add_client(c));
+                g.add_member(n.to_string(), 900_000 + i as u32, false);
+            }
+            s.groups.groups.insert(1, g);
+            let mut conn = db.conn().await.unwrap();
+            db.repo::<GroupLeaders>()
+                .replace_one(
+                    &mut conn,
+                    &GroupLeaders {
+                        gid: 1,
+                        leadername: "Lead".into(),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            drop(conn);
+            let lead = ids[0];
+            s.cl(lead).unwrap().pp.group_leadership_points = 6;
+            s.handle_purchase_leadership_aa(lead, &0u32.to_le_bytes())
+                .await;
+            s.handle_purchase_leadership_aa(lead, &0u32.to_le_bytes())
+                .await;
+            s.handle_purchase_leadership_aa(lead, &1u32.to_le_bytes())
+                .await;
+            let mut conn = db.conn().await.unwrap();
+            let rows = db
+                .repo::<CharacterLeadershipAbilities>()
+                .get_where(&mut conn, "id = 900000 ORDER BY slot")
+                .await
+                .unwrap();
+            let got: Vec<(u16, u16)> = rows.iter().map(|r| (r.slot, r.rank_)).collect();
+            assert_eq!(got, vec![(0, 2), (1, 1)]);
+            // the group's row holds the ranks with '0' added to every byte; the group reads them back
+            let row = db
+                .repo::<GroupLeaders>()
+                .get_where(&mut conn, "gid = 1")
+                .await
+                .unwrap()
+                .remove(0);
+            assert_eq!(row.leadershipaa.len(), 64);
+            assert_eq!(row.leadershipaa[0], b'0' + 2);
+            let r = decode_group_aas(&row.leadershipaa);
+            assert_eq!((r[0], r[1], r[2]), (2, 1, 0));
+            assert_eq!(s.groups.get_group(1).unwrap().leader_aas, r);
+        },
+    )
+    .await;
+}

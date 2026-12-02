@@ -58,6 +58,10 @@ pub struct Model {
     pub marks: Vec<(u32, u32)>,
     /// the last OP_SetGroupTarget: (target id, number)
     pub group_target: Option<(u32, u32)>,
+    /// the group leader's leadership AA ranks of the last OP_GroupLeadershipAAUpdate
+    pub leader_aas: [u32; 16],
+    /// OP_UpdateLeadershipAA the server sent: (ability, new rank, points left)
+    pub leadership_bought: Vec<(u32, u32, u32)>,
     /// OP_GroupRoles the server sent: (name, role number, toggle)
     pub roles: Vec<(String, u32, u8)>,
     pub zone_short: String,
@@ -296,6 +300,22 @@ impl Model {
                 }
             }
             ops::OP_RaidClearNPCMarks => self.marks.clear(),
+            ops::OP_GroupLeadershipAAUpdate => {
+                if d.len() >= 68 {
+                    for (i, r) in self.leader_aas.iter_mut().enumerate() {
+                        *r = u32::from_le_bytes(d[4 + i * 4..8 + i * 4].try_into().unwrap());
+                    }
+                }
+            }
+            ops::OP_UpdateLeadershipAA => {
+                let w = |i: usize| {
+                    d.get(i * 4..i * 4 + 4)
+                        .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+                };
+                if let (Some(a), Some(b), Some(c)) = (w(0), w(1), w(2)) {
+                    self.leadership_bought.push((a, b, c));
+                }
+            }
             ops::OP_SetGroupTarget => {
                 self.group_target = wire::mark_npc_in(d).map(|(t, n, _)| (t, n));
             }

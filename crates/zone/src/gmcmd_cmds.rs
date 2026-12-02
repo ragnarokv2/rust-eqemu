@@ -885,9 +885,23 @@ impl Server {
                 }
                 ""
             }
-            // leadership experience is not ported
-            "group" => "Group ",
-            _ => "Raid ",
+            "group" | "raid" => {
+                // SetLeadershipEXP(amount, GetRaidEXP()) / SetLeadershipEXP(GetGroupEXP(), amount)
+                if let Some(c) = self.entity.clients.get_mut(&t) {
+                    let (g, r) = (
+                        u64::from(c.pp.group_leadership_exp),
+                        u64::from(c.pp.raid_leadership_exp),
+                    );
+                    let (g, r) = if kind == "group" {
+                        (u64::from(amount), r)
+                    } else {
+                        (g, u64::from(amount))
+                    };
+                    crate::leadership::set_leadership_exp(c, g, r);
+                }
+                if kind == "group" { "Group " } else { "Raid " }
+            }
+            _ => unreachable!(),
         };
         let d = self.target_desc(id, Tgt::Client(t), true);
         self.gm_msg(

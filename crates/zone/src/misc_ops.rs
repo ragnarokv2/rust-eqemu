@@ -1,8 +1,8 @@
 //! Client opcodes of the audit C list that are small: `OP_GroupMakeLeader` (/makeleader),
 //! `OP_ItemName`, `OP_LeadershipExpToggle` and the opcodes upstream ignores (client_packet.cpp) - upstream
-//! 1d9cb5c. Not ported: `OP_GroupMentor` (the group's mentor needs the exp split), `OP_HideCorpse` and
+//! 1d9cb5c. Not ported: `OP_HideCorpse` and
 //! `OP_ConsiderCorpse` (corpse visibility and the corpse consider), `OP_RemoveTrap` and `OP_UpdateAura`
-//! (auras and traps), `OP_PurchaseLeadershipAA`, `OP_FindPersonRequest` (needs the map), `OP_TaskHistoryRequest`.
+//! (auras and traps), `OP_FindPersonRequest` (needs the map), `OP_TaskHistoryRequest`.
 
 use crate::Server;
 use crate::inventory::chat_color;

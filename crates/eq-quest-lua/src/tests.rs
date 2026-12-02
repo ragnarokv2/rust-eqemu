@@ -2187,6 +2187,45 @@ end"#,
 }
 
 #[test]
+fn texture_follow_id_and_expedition_lockout_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:ChangeTexture(3)
+  e.self:Say(e.self:GetTexture() .. " " .. e.self:GetHelmTexture() .. " " .. e.self:GetFollowID()
+    .. " " .. tostring(e.other:HasExpeditionLockout("Exp", "Boss")))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        NPC,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            texture: 2,
+            helmtexture: 5,
+            follow_id: 77,
+            ..Default::default()
+        },
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls().join("|").contains("2 5 77 false"));
+    assert!(matches!(
+        host.actions()[0],
+        HostAction::MobOp {
+            op: MobOp::ChangeTexture(3),
+            ..
+        }
+    ));
+}
+
+#[test]
 fn npc_stat_and_resist_getters_read_the_type_values() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

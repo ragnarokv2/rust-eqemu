@@ -90,6 +90,10 @@ pub struct MobInfo {
     pub cur_wp: [f32; 4],
     pub cur_wp_id: i32,
     pub cur_wp_pause: i32,
+    /// an NPC's texture, helm texture and the entity it follows
+    pub texture: u8,
+    pub helmtexture: u8,
+    pub follow_id: u32,
     pub account_id: u32,
     pub character_id: u32,
     pub gm: bool,
@@ -826,6 +830,8 @@ pub enum MobOp {
     SetGrid(i32),
     /// `NPC:PauseWandering(seconds)` (below 1: until resumed)
     PauseWandering(i32),
+    /// `Mob:ChangeTexture(texture)`: the field only
+    ChangeTexture(u8),
     /// `Mob:SetCurrentWP(wp)`
     SetCurrentWP(i32),
     /// `NPC:ResumeWandering()`
@@ -1045,6 +1051,12 @@ pub enum DataCall {
     LearnRecipe { char_id: u32, recipe_id: u32 },
     /// `Client:GetAlternateCurrencyValue(currency)`: the saved balance as text
     AltCurrencyValue { char_id: u32, currency_id: u32 },
+    /// `Client:HasExpeditionLockout(expedition, event)`: "1" or "0"
+    HasDzLockout {
+        char_id: u32,
+        expedition: String,
+        event: String,
+    },
     /// `Client:HasItemOnCorpse(item_id)`: "1" when one of the character's corpses holds the item
     /// or has it in an augment slot
     ItemOnCorpse { char_id: u32, item_id: u32 },

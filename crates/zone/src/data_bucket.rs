@@ -546,6 +546,23 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 .unwrap_or(0);
             Some(if n > 0 { "1" } else { "0" }.to_string())
         }
+        DataCall::HasDzLockout {
+            char_id,
+            expedition,
+            event,
+        } => Some(
+            if db
+                .dz_character_lockouts(char_id)
+                .await
+                .iter()
+                .any(|l| l.expedition == expedition && l.event == event)
+            {
+                "1"
+            } else {
+                "0"
+            }
+            .to_string(),
+        ),
         DataCall::AltCurrencyValue {
             char_id,
             currency_id,
@@ -910,6 +927,33 @@ mod db_tests {
             };
             assert_eq!(get(4).await.as_deref(), Some("25"));
             assert_eq!(get(5).await.as_deref(), Some("0"));
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn expedition_lockout_check_reads_the_unexpired_character_rows() {
+        crate::itest::with_scratch(&[("character_expedition_lockouts", "")], |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (character_id, expire_time, duration, from_expedition_uuid, expedition_name, event_name) \
+                 VALUES (7, DATE_ADD(NOW(), INTERVAL 1 HOUR), 3600, 'u', 'Exp', 'Boss'), \
+                 (7, DATE_SUB(NOW(), INTERVAL 1 HOUR), 3600, 'u', 'Exp', 'Old')",
+                db.t("character_expedition_lockouts")
+            ))
+            .await;
+            let has = |event: &str| {
+                run(
+                    &db,
+                    DataCall::HasDzLockout {
+                        char_id: 7,
+                        expedition: "Exp".into(),
+                        event: event.into(),
+                    },
+                )
+            };
+            assert_eq!(has("Boss").await.as_deref(), Some("1"));
+            assert_eq!(has("Old").await.as_deref(), Some("0"), "expired");
+            assert_eq!(has("Nope").await.as_deref(), Some("0"));
         })
         .await;
     }

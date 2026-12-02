@@ -402,6 +402,9 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(info(e).map_or(0, |i| npc_stat(&i, key) as i32))
         });
     }
+    read!("GetTexture", 0i32, |i| i32::from(i.texture));
+    read!("GetHelmTexture", 0i32, |i| i32::from(i.helmtexture));
+    read!("GetFollowID", 0u32, |i| i.follow_id);
     read!("GetWaypointX", 0.0f32, |i| i.cur_wp[0]);
     read!("GetWaypointY", 0.0f32, |i| i.cur_wp[1]);
     read!("GetWaypointZ", 0.0f32, |i| i.cur_wp[2]);
@@ -1135,6 +1138,28 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    m.add_method("ChangeTexture", |_, e, texture: u8| {
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ChangeTexture(texture),
+        });
+        Ok(())
+    });
+    m.add_method(
+        "HasExpeditionLockout",
+        |_, e, (expedition, event): (String, String)| {
+            client_only(e, "HasExpeditionLockout")?;
+            let cid = info(e).map_or(0, |i| i.character_id);
+            Ok(e.host
+                .data_call(DataCall::HasDzLockout {
+                    char_id: cid,
+                    expedition,
+                    event,
+                })
+                .as_deref()
+                == Some("1"))
+        },
+    );
     m.add_method("SetCurrentWP", |_, e, wp: i32| {
         if e.r.kind == EntKind::Npc {
             e.host.act(HostAction::MobOp {

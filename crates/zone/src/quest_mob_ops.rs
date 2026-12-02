@@ -136,6 +136,11 @@ impl Server {
                     }
                 }
             }
+            MobOp::ChangeTexture(texture) => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.texture = texture;
+                }
+            }
             MobOp::SetCurrentWP(wp) => {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.wp.cur_wp = wp;

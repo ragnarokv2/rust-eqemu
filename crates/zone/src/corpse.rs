@@ -273,6 +273,13 @@ impl Server {
             loot_req_error(self, id, NOT_AT_THIS_TIME);
             return;
         }
+        if let Some(m) = self.hooks.clone().can_loot_corpse(self, id, corpse) {
+            if let Some(c) = self.cl(id) {
+                c.message(crate::inventory::chat_color::RED, m);
+            }
+            loot_req_error(self, id, NOT_AT_THIS_TIME);
+            return;
+        }
         self.make_loot_request_packets(id, corpse, d).await;
     }
 

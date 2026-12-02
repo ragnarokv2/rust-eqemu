@@ -397,10 +397,10 @@ impl Server {
                 spawn.spawn.curHp = 0;
                 pod::strn0cpy(&mut spawn.spawn.name, &corpse_name(&n, b'`'));
                 // the killer (a client) gets the loot; trivial items are dropped for a non-GM
-                let killer = [source_owner, winner]
+                let killer_id = [source_owner, winner]
                     .into_iter()
                     .find(|id| self.entity.clients.contains_key(id));
-                let killer = killer.and_then(|id| self.entity.clients.get(&id));
+                let killer = killer_id.and_then(|id| self.entity.clients.get(&id));
                 if let Some(k) = killer.filter(|k| !k.get_gm()) {
                     crate::loot::check_trivial_min_max_level_drop(&mut n, u16::from(k.level));
                 }
@@ -424,6 +424,10 @@ impl Server {
                         player: None,
                     },
                 );
+                self.hooks
+                    .clone()
+                    .npc_corpse_created(self, target, killer_id)
+                    .await;
                 self.entity
                     .queue_clients(None, false, OP_MobRename, &rename_packet(&n));
                 self.quest_npc_death_complete(&n, Some(source), hit, Some(target));

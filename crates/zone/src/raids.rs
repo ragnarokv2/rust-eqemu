@@ -876,6 +876,12 @@ impl Server {
                 let Some(inv) = self.entity.by_name(player.as_bytes()) else {
                     return;
                 };
+                if let Some(m) = self.hooks.clone().can_group_with(self, id, inv) {
+                    if let Some(c) = self.cl(id) {
+                        c.message(chat::RED, m);
+                    }
+                    return;
+                }
                 if self.raid_id_of(&player).is_some() {
                     if let Some(c) = self.cl(id) {
                         c.message(chat::RED, &format!("{player} is already in a raid."));

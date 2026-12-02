@@ -564,6 +564,14 @@ impl Server {
             return;
         }
         if let Some(invitee_id) = self.entity.by_name(invitee_name.as_bytes()) {
+            if let Some(m) = self.hooks.clone().can_group_with(self, id, invitee_id) {
+                for who in [id, invitee_id] {
+                    if let Some(c) = self.cl(who) {
+                        c.message(chat::RED, m);
+                    }
+                }
+                return;
+            }
             if self
                 .groups
                 .get_group_by_client_name(&invitee_name)
@@ -1405,5 +1413,23 @@ mod invite_tests {
         s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Third", b"Host"))
             .await;
         assert!(s.entity.clients[&third].pending_group_invite.is_some());
+    }
+
+    /// ZoneHooks::can_group_with refuses the invite: no pending invite on the invitee.
+    #[tokio::test]
+    async fn a_hook_can_refuse_a_group_invite() {
+        struct No;
+        impl crate::hooks::ZoneHooks for No {
+            fn can_group_with(&self, _: &Server, _: u16, _: u16) -> Option<&'static str> {
+                Some("no")
+            }
+        }
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        s.hooks = std::sync::Arc::new(No);
+        let host = add(&mut s, b"Host");
+        let guest = add(&mut s, b"Guest");
+        s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Guest", b"Host"))
+            .await;
+        assert!(s.entity.clients[&guest].pending_group_invite.is_none());
     }
 }

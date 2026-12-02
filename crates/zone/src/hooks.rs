@@ -108,6 +108,29 @@ pub trait ZoneHooks: Send + Sync {
         false
     }
 
+    /// A group or raid invite from `client` to `other` (client entity ids): `Some(message)` refuses
+    /// it (the message goes out in red to the inviter, and to the invitee of a group invite).
+    fn can_group_with(&self, z: &Server, client: u16, other: u16) -> Option<&'static str> {
+        None
+    }
+
+    /// OP_LootRequest for a corpse the client may otherwise open: `Some(message)` refuses it (red
+    /// message, then the loot request error packet).
+    fn can_loot_corpse(&self, z: &Server, client: u16, corpse: u16) -> Option<&'static str> {
+        None
+    }
+
+    /// NPC::Death after the corpse and its loot list exist: `killer` is the client entity id that
+    /// got the kill (None for a non-client kill). A fork may change the loot list here.
+    fn npc_corpse_created<'a>(
+        &'a self,
+        z: &'a mut Server,
+        corpse: u16,
+        killer: Option<u16>,
+    ) -> Fut<'a, ()> {
+        Box::pin(async {})
+    }
+
     /// Z9: a servertalk message from world, before the stock HandleMessage; true = handled
     fn world_message(&self, z: &mut Server, op: u16, d: &[u8]) -> bool {
         false

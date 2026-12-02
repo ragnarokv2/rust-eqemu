@@ -402,13 +402,6 @@ pub enum HostAction {
     SendSound {
         client: u32,
     },
-    /// `NPC:AddItem(item_id, charges, equip, aug1 ...)`: into its loot (and worn)
-    NpcAddItem {
-        npc: u32,
-        item_id: u32,
-        charges: u16,
-        equip: bool,
-    },
     /// `Mob:Signal(signal)` of a client (an NPC's is `SignalNpc`)
     SignalClient {
         client: u32,

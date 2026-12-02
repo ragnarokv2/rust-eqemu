@@ -463,27 +463,6 @@ impl Server {
                     SpawnOp::ForceDespawn => self.spawn2_force_despawn(idx).await,
                 }
             }
-            HostAction::NpcAddItem {
-                npc,
-                item_id,
-                charges,
-                equip,
-            } => {
-                // NPC::AddItem: a loot drop entry of one item (equipped when asked)
-                self.load_items(vec![item_id]).await;
-                let Some(item) = self.get_item(item_id) else {
-                    return;
-                };
-                let e = eq_db_repos::tables::lootdrop_entries::LootdropEntries {
-                    item_id: item_id as i32,
-                    item_charges: charges,
-                    equip_item: u8::from(equip),
-                    ..Default::default()
-                };
-                if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
-                    crate::loot::add_loot_drop(n, &item, &e);
-                }
-            }
             HostAction::SendSound { client } => {
                 // Client::SendSound: the fixed 68 bytes of the C++ (memset truncates its values)
                 let mut x = vec![0u8; 68];

@@ -838,6 +838,13 @@ end
         ))
         .await
         .unwrap();
+        // the GM flag counts only with GM status on the account (zone-in clears it otherwise): without it the
+        // unskilled bard misses notes at random, and a GM never fizzles
+        c.query_drop(format!(
+            "UPDATE {prefix}account SET status = 255 WHERE id = (SELECT account_id FROM {prefix}character_data WHERE name = 'Songbot')"
+        ))
+        .await
+        .unwrap();
         let cid: u32 = c
             .query_first(format!(
                 "SELECT id FROM {prefix}character_data WHERE name = 'Songbot'"

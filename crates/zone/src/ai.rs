@@ -29,6 +29,7 @@ pub const ASSIST_CHECK_MS: u32 = 3000;
 /// `SpecialAbility::` ids this module reads
 pub mod spec {
     pub const FLEEING_IMMUNITY: usize = 21;
+    pub const NO_BUFF_HEAL_FRIENDS: usize = 30;
     pub const LEASH: usize = 32;
     pub const TETHER: usize = 33;
     pub const ALWAYS_FLEE: usize = 36;

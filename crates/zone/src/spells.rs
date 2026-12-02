@@ -44,7 +44,7 @@ pub(crate) struct Cast {
     slot: u32,
     origin: [f32; 4],
     attacks: u8,
-    mana: u32,
+    pub(crate) mana: u32,
     pub(crate) timer: Timer,
     pub(crate) ai_index: usize,
     pub(crate) resist_adjust: i32,
@@ -752,6 +752,26 @@ impl Server {
     }
 
     pub(crate) fn interrupt_active_spell(&mut self, id: u16) {
+        // Mob::InterruptSpell of an NPC: AI_Event_SpellCastFinished(false) and the message to those near
+        if let Some(n) = self.entity.npcs.get(&id)
+            && n.mob.casting.is_casting()
+        {
+            let mut packet = u32::from(id).to_le_bytes().to_vec();
+            packet.extend(INTERRUPTED.to_le_bytes());
+            packet.truncate(4);
+            packet.extend(12478u32.to_le_bytes());
+            packet.extend_from_slice(&n.name);
+            packet.push(0);
+            self.npc_cast_finished(id, false);
+            self.entity.queue_close_clients(
+                id,
+                true,
+                self.rules.i("Range:SongMessages") as f32,
+                OP_InterruptCast,
+                &packet,
+            );
+            return;
+        }
         if let Some(cast) = self
             .entity
             .clients

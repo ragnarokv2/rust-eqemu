@@ -17,6 +17,8 @@ pub struct NpcType {
     pub npc_id: u32,
     /// npc_types.npc_spells_id: the spell list (npc_spells.rs)
     pub npc_spells_id: u32,
+    /// npc_types.npc_spells_effects_id (npc_spells.rs)
+    pub npc_spells_effects_id: u32,
     pub name: String,
     pub lastname: String,
     pub current_hp: i64,
@@ -100,6 +102,7 @@ impl NpcType {
         let mut t = NpcType {
             npc_id: n.id as u32,
             npc_spells_id: n.npc_spells_id,
+            npc_spells_effects_id: n.npc_spells_effects_id,
             name: strn0(&n.name, 50),
             level: n.level,
             race: n.race,

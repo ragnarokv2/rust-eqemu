@@ -227,6 +227,10 @@ pub struct NpcCombatData {
     pub agility: i32,
     pub dexterity: i32,
     pub intelligence: i32,
+    pub wisdom: i32,
+    /// npc_types.mana / mana_regen_rate
+    pub mana: i64,
+    pub mana_regen: i64,
     pub accuracy: i32,
     pub avoidance: i32,
     pub resists: [i32; 7],
@@ -255,6 +259,9 @@ impl From<&NpcTypes> for NpcCombatData {
             agility: n.AGI as i32,
             dexterity: n.DEX as i32,
             intelligence: n._INT as i32,
+            wisdom: n.WIS as i32,
+            mana: n.mana,
+            mana_regen: n.mana_regen_rate,
             accuracy: n.Accuracy,
             avoidance: n.Avoidance as i32,
             resists: [

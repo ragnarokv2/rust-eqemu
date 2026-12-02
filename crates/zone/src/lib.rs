@@ -359,6 +359,8 @@ pub struct Server {
     /// fork hooks (vanilla by default)
     pub hooks: std::sync::Arc<dyn hooks::ZoneHooks>,
     pub npc_hooks: std::sync::Arc<dyn npc_hooks::NpcHooks>,
+    /// `m_dont_heal_me_before` and friends, by target id (npc_spells.rs)
+    pub ai_gates: HashMap<u16, npc_spells::AiGates>,
     /// the Lua quest engine of the booted zone (quest.rs)
     pub quests: Option<quest::Quests>,
     /// script item summons waiting for the next async pass
@@ -471,6 +473,7 @@ impl Server {
             horse_types: Default::default(),
             hooks: std::sync::Arc::new(hooks::Vanilla),
             npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),
+            ai_gates: HashMap::new(),
             quests: None,
             quest_pending: vec![],
             handin_items: HashMap::new(),

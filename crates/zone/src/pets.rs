@@ -1133,6 +1133,8 @@ impl Server {
             npc.size = in_size;
         }
         let pet_type_now = npc.pet.as_ref().map_or(0, |p| p.pet_type);
+        // NPC::AI_Start: the pet's `npc_spells_id` list (a caster pet), its mana
+        self.npc_add_spells(&mut npc).await;
         let id = self.add_npc(npc);
         self.flush_spawn_now();
         // We need to handle PetType 5 (the owner's target is the only thing the pet fights)

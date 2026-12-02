@@ -927,7 +927,11 @@ impl Server {
             ));
         }
         let upd = npc_position_update(&npc);
+        let has_effects = !npc.spell_effects.is_empty();
         self.entity.npcs.insert(id, npc);
+        if has_effects {
+            self.recalculate_buffs(id);
+        }
         // EVENT_SPAWN (after the NPC is in the list, so the script can Say and set timers)
         self.roll_ldon_trap(id);
         self.quest_event_npc(crate::quest::Event::Spawn, id, None, "", 0, &[]);

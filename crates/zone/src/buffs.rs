@@ -363,6 +363,16 @@ impl Server {
     }
 
     pub(crate) fn send_buffs_to_own_client(&mut self, id: u16) {
+        // AddBuff / BuffFadeBySlot: a client's pet shows its buffs in the owner's pet buff window
+        if self
+            .entity
+            .npcs
+            .get(&id)
+            .and_then(|n| n.pet.as_ref())
+            .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
+        {
+            self.send_pet_buffs(id);
+        }
         if self.entity.clients.contains_key(&id) {
             self.send_buffs_packet(id);
         }

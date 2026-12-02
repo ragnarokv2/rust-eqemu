@@ -17,6 +17,7 @@ use eq_db_repos::tables::npc_spells::NpcSpells;
 use eq_db_repos::tables::npc_spells_entries::NpcSpellsEntries;
 
 use crate::Server;
+use crate::ai::spec;
 use crate::npc::Npc;
 use crate::spell_data::SpellData;
 use crate::timer::{self, Timer};
@@ -39,6 +40,8 @@ pub const DEBUFF: u32 = 1 << 14;
 /// SPELL_TYPES_INNATE: the "spam" spells (priority 0)
 pub const INNATE: u32 = NUKE | LIFETAP | DOT | DISPEL | MEZ | SLOW | DEBUFF | CHARM | ROOT;
 /// the detrimental types an engaged NPC picks from
+/// MobAISpellRange: max range of buffs
+const MOB_AI_SPELL_RANGE: f32 = 100.0;
 const OFFENSIVE: u32 = NUKE | LIFETAP | DOT | DISPEL | MEZ | SLOW | DEBUFF | CHARM | ROOT;
 const PURSUE: u32 = ROOT | NUKE | LIFETAP | SNARE | DOT | DISPEL | MEZ | SLOW | DEBUFF;
 
@@ -81,38 +84,18 @@ pub struct NpcAi {
     pub vars: AiVars,
     /// AIautocastspell_timer
     pub autocast: Timer,
-    /// m_dont_heal_me_before and friends, by target (they are the target's in C++; kept on the caster
-    /// here, per target id)
-    pub dont_buff_before: u32,
-    pub dont_dot: Vec<(u16, u32)>,
-    pub dont_root: Vec<(u16, u32)>,
-    pub dont_snare: Vec<(u16, u32)>,
-    pub dont_heal: Vec<(u16, u32)>,
+    /// NPC::Process tic_timer for the mana regen
+    pub mana_tic: Timer,
 }
 
-impl NpcAi {
-    /// An entity left the zone: a cast aimed at it fails, its gates go.
-    pub(crate) fn detach_target(&mut self, id: u16) {
-        for l in [
-            &mut self.dont_dot,
-            &mut self.dont_root,
-            &mut self.dont_snare,
-            &mut self.dont_heal,
-        ] {
-            l.retain(|(i, _)| *i != id);
-        }
-    }
-}
-
-fn gate(list: &[(u16, u32)], id: u16, now: u32) -> bool {
-    list.iter()
-        .find(|(i, _)| *i == id)
-        .is_none_or(|(_, t)| *t < now)
-}
-
-fn set_gate(list: &mut Vec<(u16, u32)>, id: u16, until: u32) {
-    list.retain(|(i, _)| *i != id);
-    list.push((id, until));
+/// `Mob::m_dont_*_me_before`: the target's own gates (shared by every caster)
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AiGates {
+    pub heal: u32,
+    pub buff: u32,
+    pub dot: u32,
+    pub root: u32,
+    pub snare: u32,
 }
 
 /// DBnpcspells_Struct (one list)
@@ -152,6 +135,8 @@ impl Server {
 
     /// NPC::AI_AddNPCSpells for a freshly spawned NPC (the list, its parent list, the casting variables).
     pub(crate) async fn npc_add_spells(&mut self, n: &mut Npc) {
+        self.npc_init_mana(n);
+        self.npc_add_spell_effects(n).await;
         let id = n.npc_type.npc_spells_id;
         let Some(list) = self.load_npc_spell_list(id).await else {
             return;
@@ -315,12 +300,99 @@ impl Server {
             spells,
             vars,
             autocast,
-            dont_buff_before: timer::current_time().wrapping_add(400),
-            dont_dot: vec![],
-            dont_root: vec![],
-            dont_snare: vec![],
-            dont_heal: vec![],
+            mana_tic: Timer::new(6000),
         }));
+    }
+
+    /// NPC::AI_AddNPCSpellsEffects: the effect rows of the NPC's `npc_spells_effects_id` list and its parent
+    /// list (parent rows the child list also has are skipped), filtered by level.
+    async fn npc_add_spell_effects(&mut self, n: &mut Npc) {
+        use eq_db_repos::tables::npc_spells_effects::NpcSpellsEffects;
+        use eq_db_repos::tables::npc_spells_effects_entries::NpcSpellsEffectsEntries;
+        let id = n.npc_type.npc_spells_effects_id;
+        n.spell_effects.clear();
+        if id == 0 {
+            return;
+        }
+        let Ok(mut c) = self.db.conn().await else {
+            return;
+        };
+        let header = self
+            .db
+            .repo::<NpcSpellsEffects>()
+            .get_where(&mut c, &format!("id = {id}"))
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .next();
+        let Some(header) = header else { return };
+        let mut load = async |list: u32| {
+            if list == 0 {
+                return vec![];
+            }
+            self.db
+                .repo::<NpcSpellsEffectsEntries>()
+                .get_where(
+                    &mut c,
+                    &format!("npc_spells_effects_id = {list} ORDER BY minlevel"),
+                )
+                .await
+                .unwrap_or_default()
+        };
+        let own = load(id).await;
+        let parent = load(header.parent_list).await;
+        let level = i32::from(n.level);
+        let ok = |e: &NpcSpellsEffectsEntries| {
+            (i32::from(e.minlevel)..=i32::from(e.maxlevel)).contains(&level)
+                && e.spell_effect_id > 0
+        };
+        let row = |e: &NpcSpellsEffectsEntries| {
+            (e.spell_effect_id as u16, e.se_base, e.se_limit, e.se_max)
+        };
+        for e in parent.iter().filter(|e| ok(e)) {
+            let r = row(e);
+            if !own.iter().any(|o| row(o) == r) {
+                n.spell_effects.push(r);
+            }
+        }
+        n.spell_effects
+            .extend(own.iter().filter(|e| ok(e)).map(row));
+    }
+
+    /// NPC::CalcMaxMana (no spell or item mana bonuses): the type's `mana`, or (stat / 2 + 1) * level for a
+    /// caster class; zero for the other classes. The NPC spawns with full mana.
+    pub(crate) fn npc_init_mana(&self, n: &mut Npc) {
+        let t = &n.npc_type.combat;
+        let level = i64::from(n.level);
+        let max = match n.class_ {
+            5 | 8 | 11..=14 | 24 | 27 | 30..=33 if t.mana == 0 => {
+                (i64::from(t.intelligence) / 2 + 1) * level
+            }
+            2..=4 | 6 | 10 | 15 | 21..=23 | 25 | 29 | 34 if t.mana == 0 => {
+                (i64::from(t.wisdom) / 2 + 1) * level
+            }
+            5 | 8 | 11..=14 | 24 | 27 | 30..=33 | 2..=4 | 6 | 10 | 15 | 21..=23 | 25 | 29 | 34 => {
+                t.mana
+            }
+            _ => 0,
+        }
+        .max(0);
+        n.mob.max_mana = max;
+        n.mob.mana = max;
+    }
+
+    /// NPC::Process `tic_timer` mana regen: `mana_regen` plus 2 (`NPC:UseMeditateBasedManaRegen`) or the
+    /// sitting bonus (not tracked: 0). Not ported: the meditate skill term of the rule.
+    fn npc_mana_regen(&mut self, id: u16) {
+        let meditate = self.rules.b("NPC:UseMeditateBasedManaRegen");
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if n.mob.mana < n.mob.max_mana {
+            let bonus = if meditate { 2 } else { 0 };
+            n.mob.mana =
+                (n.mob.mana + n.npc_type.combat.mana_regen + bonus).clamp(0, n.mob.max_mana);
+        }
     }
 
     /// The spell lists `NpcHooks::extra_spell_lists` asks for, added to the NPC's own (stock: none).
@@ -402,11 +474,7 @@ impl Server {
                 spells: vec![],
                 autocast: Timer::new(vars.fail_recast.max(1)),
                 vars,
-                dont_buff_before: timer::current_time().wrapping_add(400),
-                dont_dot: vec![],
-                dont_root: vec![],
-                dont_snare: vec![],
-                dont_heal: vec![],
+                mana_tic: Timer::new(6000),
             }));
         }
         if let Some(ai) = n.spell_ai.as_mut() {
@@ -500,13 +568,32 @@ impl Server {
         };
         let busy = n.spell_ai.is_none() || n.casting.is_casting() || n.combat.stun.active();
         let (my_pos, level) = (n.position, n.level);
-        if busy {
+        // IsNoCast: a pet told "spell hold" (see pets.rs `PetState::nocast`)
+        let no_cast = n.pet.as_ref().is_some_and(|p| p.nocast);
+        if busy || no_cast {
             return false;
         }
-        if !innates && chance < 100 && self.random_percent() >= chance as i32 {
+        // a rooted NPC out of reach of its target casts whatever it can
+        let cast_only_option = self.is_rooted(id)
+            && self
+                .combat_body(id)
+                .zip(self.combat_body(tar))
+                .is_some_and(|(a, b)| !self.melee_range(a, b, false));
+        if !cast_only_option && !innates && chance < 100 && self.random_percent() >= chance as i32 {
             return false;
         }
         let hp_ratio = self.npc_hp_ratio(id);
+        let (mana, max_mana) = self
+            .entity
+            .npcs
+            .get(&id)
+            .map_or((0, 0), |n| (n.mob.mana, n.mob.max_mana));
+        // GetManaRatio
+        let mana_ratio = if max_mana > 0 {
+            mana * 100 / max_mana
+        } else {
+            100
+        };
         let tpos = self
             .entity
             .npcs
@@ -545,65 +632,78 @@ impl Server {
                 -2 => 0,
                 m => m,
             };
-            let _ = mana_cost; // NPCs do not run out of mana here
+            let mana_cost = i64::from(mana_cost);
             let hate_list_target = matches!(f.target_type, 14 | 44);
             let ae_self = matches!(f.target_type, 4 | 40 | 25);
-            let in_range = hate_list_target
+            // an escape spell ignores the distance (`dist2 = 0`)
+            let dist2 = if types & ESCAPE != 0 { 0.0 } else { dist2 };
+            let in_range = (hate_list_target
                 || (ae_self && dist2 <= entry.aoe_range * entry.aoe_range)
-                || dist2 <= entry.range * entry.range;
+                || dist2 <= entry.range * entry.range)
+                && (mana_cost <= mana || mana == max_mana);
             let delay = self.zone.as_mut().map_or(0, |z| z.spawns.random.int(0, 4)) as u32 * 500;
             if !in_range || s.time_cancast.wrapping_add(delay) > now {
                 continue;
             }
-            let own_target = f.target_type == 5 || tar == id;
+            let g = |s: &Self, who: u16| s.ai_gates.get(&who).copied().unwrap_or_default();
+            // `tar->IsPet() && tar->GetOwner()->IsOfClientBot()`: nobody heals or buffs a player's pet
+            let clients_pet = self
+                .entity
+                .npcs
+                .get(&tar)
+                .and_then(|n| n.pet.as_ref())
+                .is_some_and(|p| self.entity.clients.contains_key(&p.owner));
+            let target_ok = f.target_type == 5 || tar == id;
             let chosen = match s.kind {
                 HEAL => {
-                    let ok = own_target
-                        && self.entity.npcs[&id]
-                            .spell_ai
-                            .as_ref()
-                            .is_some_and(|a| gate(&a.dont_heal, tar, now));
+                    let ok = target_ok && g(self, tar).heal < now && !clients_pet;
                     let ratio = self.npc_hp_ratio(tar);
                     let max = if s.max_hp != 0 {
                         s.max_hp
                     } else {
                         self.rules.i("Spells:AI_HealHPPct")
                     };
-                    (ok && (s.min_hp..=max).contains(&ratio)).then_some(tar)
+                    let hurt = (s.min_hp..=max).contains(&ratio)
+                        || (self.entity.clients.contains_key(&tar) && ratio <= 99);
+                    (ok && hurt).then_some(tar)
                 }
                 ROOT => {
                     let t = self.hate_random(id);
                     t.filter(|&t| {
                         !self.is_rooted(t)
                             && (innates || self.roll(50))
-                            && self.entity.npcs[&id]
-                                .spell_ai
-                                .as_ref()
-                                .is_some_and(|a| gate(&a.dont_root, t, now))
+                            && g(self, t).root < now
                             && self.can_buff_stack(t, &entry, level, true)
                     })
                 }
-                BUFF => (own_target
-                    && self.entity.npcs[&id]
-                        .spell_ai
-                        .as_ref()
-                        .is_some_and(|a| a.dont_buff_before < now)
-                    && self.can_buff_stack(tar, &entry, level, true))
-                .then_some(tar),
+                BUFF => (target_ok
+                    && g(self, tar).buff < now
+                    && self.can_buff_stack(tar, &entry, level, true)
+                    && !(clients_pet && tar != id))
+                    .then_some(tar),
                 IN_COMBAT_BUFF => ((innates || self.roll(50))
                     && self.can_buff_stack(tar, &entry, level, true))
                 .then_some(tar),
                 ESCAPE => {
-                    (s.min_hp != 0 || hp_ratio <= self.rules.i("NPC:NPCGatePercent")).then_some(tar)
+                    let spawn = self.entity.npcs[&id].spawn_point;
+                    let near_bind = !self.rules.b("NPC:NPCGateNearBind")
+                        && ((my_pos[0] - spawn[0]).powi(2) + (my_pos[1] - spawn[1]).powi(2)).sqrt()
+                            < self.rules.i("NPC:NPCGateDistanceBind") as f32;
+                    ((s.min_hp != 0 || hp_ratio <= self.rules.i("NPC:NPCGatePercent"))
+                        && !near_bind)
+                        .then_some(tar)
                 }
                 SLOW | DEBUFF => {
                     let t = self.hate_random(id);
                     t.filter(|&t| {
-                        (innates || self.roll(70)) && self.can_buff_stack(t, &entry, level, true)
+                        mana_ratio >= 10
+                            && (innates || self.roll(70))
+                            && self.can_buff_stack(t, &entry, level, true)
                     })
                 }
-                NUKE => (innates
-                    || (self.roll(70) && self.can_buff_stack(tar, &entry, level, false)))
+                NUKE => (mana_ratio >= 10
+                    && (innates
+                        || (self.roll(70) && self.can_buff_stack(tar, &entry, level, false))))
                 .then_some(tar),
                 DISPEL => (innates || self.roll(15)).then_some(tar),
                 MEZ | CHARM => {
@@ -617,25 +717,21 @@ impl Server {
                         None
                     }
                 }
-                PET => (self.entity.npcs[&id].pet.is_none() && (innates || self.roll(25)))
-                    .then_some(tar),
+                PET => (self.entity.npcs[&id].pet.is_none()
+                    && self.pet_of(id).is_none()
+                    && (innates || self.roll(25)))
+                .then_some(tar),
                 LIFETAP => (hp_ratio <= 95
                     && (innates || self.roll(50))
                     && self.can_buff_stack(tar, &entry, level, true))
                 .then_some(tar),
                 SNARE => (!self.is_rooted(tar)
                     && (innates || self.roll(50))
-                    && self.entity.npcs[&id]
-                        .spell_ai
-                        .as_ref()
-                        .is_some_and(|a| gate(&a.dont_snare, tar, now))
+                    && g(self, tar).snare < now
                     && self.can_buff_stack(tar, &entry, level, true))
                 .then_some(tar),
                 DOT => ((innates || self.roll(60))
-                    && self.entity.npcs[&id]
-                        .spell_ai
-                        .as_ref()
-                        .is_some_and(|a| gate(&a.dont_dot, tar, now))
+                    && g(self, tar).dot < now
                     && self.can_buff_stack(tar, &entry, level, true))
                 .then_some(tar),
                 _ => None,
@@ -644,7 +740,7 @@ impl Server {
                 continue;
             };
             // detrimental casts need to see the target (CheckLosFN)
-            if f.detrimental && t != id {
+            if (f.detrimental || s.kind == BUFF) && t != id {
                 let a = self.combat_body(id);
                 let b = self.combat_body(t);
                 if let (Some(a), Some(b)) = (a, b)
@@ -653,25 +749,75 @@ impl Server {
                     return false;
                 }
             }
-            self.npc_begin_cast(id, i, t);
+            self.npc_begin_cast(id, i, t, mana_cost);
             // the gates the C++ passes as oDontDoAgainBefore: the cast time plus a little
             let until = now.wrapping_add(f.cast_time + f.recovery_time + 1000);
-            if let Some(ai) = self
-                .entity
-                .npcs
-                .get_mut(&id)
-                .and_then(|n| n.spell_ai.as_mut())
-            {
-                match s.kind {
-                    HEAL => set_gate(&mut ai.dont_heal, t, until),
-                    BUFF => ai.dont_buff_before = until,
-                    DOT => set_gate(&mut ai.dont_dot, t, until),
-                    ROOT => set_gate(&mut ai.dont_root, t, until),
-                    SNARE => set_gate(&mut ai.dont_snare, t, until),
-                    _ => {}
-                }
+            let gates = self.ai_gates.entry(t).or_default();
+            match s.kind {
+                HEAL => gates.heal = until,
+                BUFF => gates.buff = until,
+                DOT => gates.dot = until,
+                ROOT => gates.root = until,
+                SNARE => gates.snare = until,
+                _ => {}
             }
             return true;
+        }
+        false
+    }
+
+    /// NPC::AICheckCloseBeneficialSpells: heal (and buff) the NPCs close to `caster` that it counts as
+    /// friends. `types` holds only beneficial spell types.
+    fn npc_close_beneficial(&mut self, caster: u16, chance: u32, range: f32, types: u32) -> bool {
+        let Some(n) = self.entity.npcs.get(&caster) else {
+            return false;
+        };
+        if n.spell_ai.is_none() || n.ai.ability(spec::NO_BUFF_HEAL_FRIENDS) != 0 {
+            return false;
+        }
+        if chance < 100
+            && self.zone.as_mut().map_or(0, |z| z.spawns.random.int(0, 99)) >= chance as i32
+        {
+            return false;
+        }
+        // an NPC without a primary faction is indifferent to everybody
+        if self.primary_faction_of(caster) == 0 {
+            return false;
+        }
+        let Some(me) = self.combat_body(caster) else {
+            return false;
+        };
+        let mut close: Vec<u16> = self
+            .entity
+            .npcs
+            .values()
+            .filter(|m| m.id != caster && !m.p_depop && m.current_hp > 0)
+            .filter(|m| {
+                let d = (m.position[0] - me.pos[0]).powi(2)
+                    + (m.position[1] - me.pos[1]).powi(2)
+                    + (m.position[2] - me.pos[2]).powi(2);
+                d.sqrt() <= range
+            })
+            .map(|m| m.id)
+            .collect();
+        close.sort_unstable();
+        for mob in close {
+            let Some(body) = self.combat_body(mob) else {
+                continue;
+            };
+            if !self.melee_los(body, me) {
+                continue;
+            }
+            if self.reverse_faction_con(mob, caster) >= eq_formulas::faction::value::KINDLY {
+                continue;
+            }
+            let mut types = types;
+            if types & BUFF != 0 && !self.rules.b("NPC:BuffFriends") {
+                types = HEAL;
+            }
+            if self.npc_ai_cast(caster, mob, 100, types, false) {
+                return true;
+            }
         }
         false
     }
@@ -701,7 +847,7 @@ impl Server {
     }
 
     /// NPC::AIDoSpellCast: the cast starts (OP_BeginCast) and finishes after the cast time.
-    fn npc_begin_cast(&mut self, id: u16, index: usize, target: u16) {
+    fn npc_begin_cast(&mut self, id: u16, index: usize, target: u16, mana_cost: i64) {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
@@ -715,13 +861,21 @@ impl Server {
         let cast_ms = entry.formula.cast_time;
         // the autocast timer waits for the cast to end
         ai.autocast.disable();
-        n.mob.casting.active = Some(crate::spells::Cast::npc(
+        let mut cast = crate::spells::Cast::npc(
             entry.clone(),
             target,
             cast_ms.max(1),
             index,
             s.resist_adjust,
-        ));
+        );
+        // CastSpell: an NPC at full mana casts for free when it cannot afford the spell; never more than it has
+        let (mana, max) = (n.mob.mana, n.mob.max_mana);
+        cast.mana = (if mana_cost > mana && mana == max {
+            0
+        } else {
+            mana_cost.clamp(0, mana)
+        }) as u32;
+        n.mob.casting.active = Some(cast);
         let begin = eq_rof2::structs::emu::BeginCast_Struct {
             caster_id: id,
             spell_id: entry.id,
@@ -812,6 +966,15 @@ impl Server {
             .map(|(&id, _)| id)
             .collect();
         for id in ids {
+            if self
+                .entity
+                .npcs
+                .get_mut(&id)
+                .and_then(|n| n.spell_ai.as_mut())
+                .is_some_and(|ai| ai.mana_tic.check())
+            {
+                self.npc_mana_regen(id);
+            }
             // a stunned NPC loses its cast
             let (done, stunned) = {
                 let n = self.entity.npcs.get_mut(&id).unwrap();
@@ -838,7 +1001,15 @@ impl Server {
             }
             let (due, engaged, target, idle_vars) = {
                 let n = self.entity.npcs.get_mut(&id).unwrap();
-                let engaged = n.is_engaged();
+                // IsPetStop: the pet does nothing; IsPetRegroup: not engaged, it idles
+                let (stopped, regroup) = n
+                    .pet
+                    .as_ref()
+                    .map_or((false, false), |p| (p.stop, p.regroup));
+                if stopped {
+                    continue;
+                }
+                let engaged = n.is_engaged() && !regroup;
                 let target = n.combat.target.or_else(|| n.combat.hate.target());
                 // a script's cast on an NPC without a spell list ends above; nothing else to do
                 let Some(ai) = n.spell_ai.as_mut() else {
@@ -864,13 +1035,11 @@ impl Server {
                 }
             };
             if let (true, Some(t)) = (engaged, target) {
+                // within combat range the NPC is engaged, farther away it pursues
                 let close = self
                     .combat_body(id)
                     .zip(self.combat_body(t))
-                    .is_some_and(|(a, b)| {
-                        let d2 = (a.pos[0] - b.pos[0]).powi(2) + (a.pos[1] - b.pos[1]).powi(2);
-                        d2 <= 35.0 * 35.0
-                    });
+                    .is_some_and(|(a, b)| self.melee_range(a, b, false));
                 if close {
                     // AI_EngagedCastCheck
                     let v = &idle_vars;
@@ -882,6 +1051,12 @@ impl Server {
                             v.engaged_beneficial_self_chance,
                             HEAL | ESCAPE | IN_COMBAT_BUFF,
                             false,
+                        )
+                        || self.npc_close_beneficial(
+                            id,
+                            v.engaged_beneficial_other_chance,
+                            MOB_AI_SPELL_RANGE,
+                            HEAL,
                         )
                         || self.npc_ai_cast(id, t, v.engaged_detrimental_chance, OFFENSIVE, false);
                     if !casted {
@@ -899,15 +1074,24 @@ impl Server {
             } else {
                 // AI_IdleCastCheck
                 let v = &idle_vars;
-                if !self.npc_ai_cast(id, id, v.idle_beneficial_chance, HEAL | BUFF | PET, false) {
+                if !self.npc_ai_cast(id, id, v.idle_beneficial_chance, HEAL | BUFF | PET, false)
+                    && !self.npc_close_beneficial(id, 33, MOB_AI_SPELL_RANGE, HEAL | BUFF)
+                {
                     recast(self, v.idle_no_sp_recast_min, v.idle_no_sp_recast_max);
                 }
+            }
+            // a casting NPC (not a bard) stands still
+            if let Some(n) = self.entity.npcs.get_mut(&id)
+                && n.mob.casting.is_casting()
+                && n.class_ != 8
+            {
+                crate::movement::stop_navigation(n);
             }
         }
     }
 
     /// NPC::AI_Event_SpellCastFinished: the recast delay of the spell and the autocast timer.
-    fn npc_cast_finished(&mut self, id: u16, ok: bool) {
+    pub(crate) fn npc_cast_finished(&mut self, id: u16, ok: bool) {
         let now = timer::current_time();
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
@@ -954,6 +1138,13 @@ impl Server {
         for t in self.spell_target_list(id, target, &spell) {
             self.land_spell_with(id, t, &mob, &spell, Some(adjust))
                 .await;
+        }
+        // SpellFinished: the mana is used up (a script's cast uses the item slot: free)
+        if let Some(n) = self.entity.npcs.get_mut(&id)
+            && let Some(c) = n.mob.casting.active.as_ref()
+            && c.ai_index != usize::MAX
+        {
+            n.mob.mana = (n.mob.mana - i64::from(c.mana)).max(0);
         }
         self.npc_cast_finished(id, true);
     }
@@ -1046,11 +1237,7 @@ mod tests {
                 ..Default::default()
             },
             autocast: timer,
-            dont_buff_before: 0,
-            dont_dot: vec![],
-            dont_root: vec![],
-            dont_snare: vec![],
-            dont_heal: vec![],
+            mana_tic: Timer::new(6000),
         }));
     }
 
@@ -1177,5 +1364,329 @@ mod tests {
         s.quest_mob_op(nid, eq_quest_lua::MobOp::SetInvul(false));
         s.apply_spell_damage(client, nid, 100, 900, false).await;
         assert!(s.entity.npcs[&nid].current_hp < hp);
+    }
+
+    fn heal_spell(id: u16) -> SpellData {
+        let mut s = nuke(id);
+        s.formula.base_value[0] = 300;
+        s.formula.detrimental = false;
+        s.formula.target_type = 5;
+        s.formula.mana = 40;
+        s
+    }
+
+    fn caster_type(class: u8, mana: i64) -> NpcType {
+        NpcType {
+            class_: class,
+            level: 20,
+            max_hp: 1000,
+            current_hp: 1000,
+            combat: crate::combat_data::NpcCombatData {
+                faction: 5,
+                mana,
+                mana_regen: 30,
+                intelligence: 100,
+                wisdom: 60,
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    /// a healer cleric (a 40 mana heal) and a hurt ally of its faction, both without a target
+    async fn healer_fixture() -> (Server, u16, u16) {
+        let (mut s, _client, _) = fixture();
+        s.combat_data.npc_factions.insert(5, 77);
+        let mut healer = Npc::new(Arc::new(caster_type(2, 100)), 0, [0.0; 4], None);
+        s.npc_init_mana(&mut healer);
+        let hid = s.add_npc(healer);
+        let mut ally = Npc::new(Arc::new(caster_type(1, 0)), 0, [10.0, 0.0, 0.0, 0.0], None);
+        ally.current_hp = 100;
+        let aid = s.add_npc(ally);
+        give_spell(&mut s, hid, HEAL, 1, 0);
+        s.spells.insert_for_test(heal_spell(900));
+        (s, hid, aid)
+    }
+
+    #[test]
+    fn npc_max_mana_is_the_type_mana_or_the_stat_formula_for_casters_only() {
+        let (s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mana = |class: u8, mana: i64| {
+            let mut n = Npc::new(Arc::new(caster_type(class, mana)), 0, [0.0; 4], None);
+            s.npc_init_mana(&mut n);
+            (n.mob.mana, n.mob.max_mana)
+        };
+        // wizard (INT 100): (100 / 2 + 1) * 20; cleric (WIS 60): (60 / 2 + 1) * 20
+        assert_eq!(mana(12, 0), (1020, 1020));
+        assert_eq!(mana(2, 0), (620, 620));
+        // the type's own mana for a caster class, nothing for a warrior
+        assert_eq!(mana(12, 250), (250, 250));
+        assert_eq!(mana(1, 250), (0, 0));
+    }
+
+    #[tokio::test]
+    async fn a_cast_costs_mana_and_an_npc_without_enough_does_not_cast() {
+        let (mut s, client, nid) = fixture();
+        give_spell(&mut s, nid, NUKE, 0, 0);
+        {
+            let n = s.entity.npcs.get_mut(&nid).unwrap();
+            n.mob.max_mana = 100;
+            n.mob.mana = 30;
+            n.spell_ai.as_mut().unwrap().spells[0].mana_cost = 50;
+        }
+        s.process_npc_spells().await;
+        assert!(!s.entity.npcs[&nid].casting.is_casting(), "30 mana < 50");
+        let n = s.entity.npcs.get_mut(&nid).unwrap();
+        n.mob.mana = 100;
+        n.spell_ai.as_mut().unwrap().autocast.trigger();
+        s.process_npc_spells().await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        assert_eq!(s.entity.npcs[&nid].mob.mana, 100, "paid when it lands");
+        crate::timer::set_for_test(11001);
+        s.process_npc_spells().await;
+        assert!(s.entity.clients[&client].combat_hp() < 500);
+        assert_eq!(s.entity.npcs[&nid].mob.mana, 50);
+    }
+
+    #[tokio::test]
+    async fn an_npc_at_full_mana_casts_what_it_cannot_afford_for_free_and_low_mana_stops_nukes() {
+        let (mut s, _client, nid) = fixture();
+        give_spell(&mut s, nid, NUKE, 0, 0);
+        {
+            let n = s.entity.npcs.get_mut(&nid).unwrap();
+            n.mob.max_mana = 10;
+            n.mob.mana = 10;
+            n.spell_ai.as_mut().unwrap().spells[0].mana_cost = 50;
+        }
+        s.process_npc_spells().await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        crate::timer::set_for_test(11001);
+        s.process_npc_spells().await;
+        assert_eq!(s.entity.npcs[&nid].mob.mana, 10, "a free cast");
+        // under 10 percent mana no nuke is cast, whatever it costs
+        let n = s.entity.npcs.get_mut(&nid).unwrap();
+        n.mob.max_mana = 100;
+        n.mob.mana = 9;
+        let ai = n.spell_ai.as_mut().unwrap();
+        ai.spells[0].mana_cost = 0;
+        ai.spells[0].time_cancast = 0;
+        ai.autocast.trigger();
+        s.process_npc_spells().await;
+        assert!(!s.entity.npcs[&nid].casting.is_casting());
+    }
+
+    #[tokio::test]
+    async fn mana_regenerates_on_the_tic_up_to_the_maximum() {
+        let (mut s, _client, nid) = fixture();
+        let n = s.entity.npcs.get_mut(&nid).unwrap();
+        n.mob.max_mana = 100;
+        n.mob.mana = 50;
+        n.npc_type = Arc::new(caster_type(12, 100));
+        s.npc_mana_regen(nid);
+        assert_eq!(s.entity.npcs[&nid].mob.mana, 80);
+        s.npc_mana_regen(nid);
+        s.npc_mana_regen(nid);
+        assert_eq!(s.entity.npcs[&nid].mob.mana, 100, "capped at the maximum");
+    }
+
+    #[tokio::test]
+    async fn a_healer_npc_heals_a_hurt_ally_until_it_is_out_of_mana() {
+        let (mut s, healer, ally) = healer_fixture().await;
+        assert_eq!(s.entity.npcs[&healer].mob.max_mana, 100);
+        let mut now = 10000;
+        macro_rules! heal {
+            () => {{
+                now += 3000;
+                crate::timer::set_for_test(now);
+                let started = s.npc_close_beneficial(healer, 100, MOB_AI_SPELL_RANGE, HEAL);
+                if started {
+                    s.npc_finish_cast(healer).await;
+                }
+                started
+            }};
+        }
+        assert!(heal!());
+        // the heal's amount varies a little (healing modifiers), at least the base 300
+        let after_one = s.entity.npcs[&ally].current_hp;
+        assert!(after_one >= 400, "{after_one}");
+        assert_eq!(s.entity.npcs[&healer].mob.mana, 60);
+        assert!(heal!());
+        let after_two = s.entity.npcs[&ally].current_hp;
+        assert!(
+            after_two >= after_one + 300 && after_two < 1000,
+            "{after_two}"
+        );
+        // hurt again, but only 20 mana left and the heal costs 40
+        s.entity.npcs.get_mut(&ally).unwrap().current_hp = 100;
+        assert!(!heal!());
+        assert_eq!(s.entity.npcs[&ally].current_hp, 100);
+        // the regen tic brings it back
+        s.npc_mana_regen(healer);
+        assert!(heal!());
+        assert!(s.entity.npcs[&ally].current_hp >= 400);
+        // a healed ally is left alone
+        s.entity.npcs.get_mut(&ally).unwrap().current_hp = 1000;
+        s.entity.npcs.get_mut(&healer).unwrap().mob.mana = 100;
+        assert!(!heal!());
+    }
+
+    #[tokio::test]
+    async fn the_ally_heal_gates_range_faction_ability_gate_and_a_players_pet() {
+        let (mut s, healer, ally) = healer_fixture().await;
+        let cast = |s: &mut Server| s.npc_close_beneficial(healer, 100, MOB_AI_SPELL_RANGE, HEAL);
+        // too far away
+        s.entity.npcs.get_mut(&ally).unwrap().position = [500.0, 0.0, 0.0, 0.0];
+        assert!(!cast(&mut s));
+        s.entity.npcs.get_mut(&ally).unwrap().position = [10.0, 0.0, 0.0, 0.0];
+        // a different faction is not a friend
+        let mut other = caster_type(1, 0);
+        other.combat.faction = 6;
+        s.entity.npcs.get_mut(&ally).unwrap().npc_type = Arc::new(other);
+        assert!(!cast(&mut s));
+        s.entity.npcs.get_mut(&ally).unwrap().npc_type = Arc::new(caster_type(1, 0));
+        // "does not heal or buff allies"
+        s.entity.npcs.get_mut(&healer).unwrap().ai.special[spec::NO_BUFF_HEAL_FRIENDS] = 1;
+        assert!(!cast(&mut s));
+        s.entity.npcs.get_mut(&healer).unwrap().ai.special[spec::NO_BUFF_HEAL_FRIENDS] = 0;
+        // a gate on the target (another healer just healed it)
+        s.ai_gates.entry(ally).or_default().heal = u32::MAX;
+        assert!(!cast(&mut s));
+        s.ai_gates.clear();
+        // a player's pet is not healed
+        let client = *s.entity.clients.keys().next().unwrap();
+        s.entity.npcs.get_mut(&ally).unwrap().pet =
+            Some(crate::pets::PetState::new(client, vec![], 0, 0, 0));
+        assert!(!cast(&mut s));
+        s.entity.npcs.get_mut(&ally).unwrap().pet = None;
+        assert!(cast(&mut s));
+    }
+
+    /// a caster pet of the client, fighting `foe` (the fixture's hostile NPC)
+    fn pet_fixture() -> (Server, u16, u16, u16) {
+        let (mut s, client, foe) = fixture();
+        let mut pet = Npc::new(
+            Arc::new(caster_type(12, 100)),
+            0,
+            [3.0, 3.0, 0.0, 0.0],
+            None,
+        );
+        pet.pet = Some(crate::pets::PetState::new(client, vec![], 0, 0, 0));
+        pet.combat.hate.add(foe, 10, 0);
+        pet.combat.target = Some(foe);
+        s.npc_init_mana(&mut pet);
+        let pid = s.add_npc(pet);
+        give_spell(&mut s, pid, NUKE, 0, -1);
+        (s, client, pid, foe)
+    }
+
+    #[tokio::test]
+    async fn a_caster_pet_nukes_its_owners_target_and_pays_mana() {
+        let (mut s, _client, pet, foe) = pet_fixture();
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .spell_ai
+            .as_mut()
+            .unwrap()
+            .spells[0]
+            .mana_cost = 30;
+        s.process_npc_spells().await;
+        assert!(s.entity.npcs[&pet].casting.is_casting());
+        crate::timer::set_for_test(11001);
+        s.process_npc_spells().await;
+        assert!(
+            s.entity.npcs[&foe].current_hp < 1000,
+            "the nuke landed on the target"
+        );
+        assert_eq!(s.entity.npcs[&pet].mob.mana, 70);
+    }
+
+    #[tokio::test]
+    async fn a_pet_on_spell_hold_or_stopped_does_not_cast_and_a_regrouping_pet_idles() {
+        let (mut s, _client, pet, _foe) = pet_fixture();
+        s.entity
+            .npcs
+            .get_mut(&pet)
+            .unwrap()
+            .pet
+            .as_mut()
+            .unwrap()
+            .nocast = true;
+        s.process_npc_spells().await;
+        assert!(!s.entity.npcs[&pet].casting.is_casting(), "nocast");
+        let p = s.entity.npcs.get_mut(&pet).unwrap();
+        p.pet.as_mut().unwrap().nocast = false;
+        p.pet.as_mut().unwrap().stop = true;
+        p.spell_ai.as_mut().unwrap().autocast.trigger();
+        s.process_npc_spells().await;
+        assert!(!s.entity.npcs[&pet].casting.is_casting(), "pet stop");
+        let p = s.entity.npcs.get_mut(&pet).unwrap();
+        p.pet.as_mut().unwrap().stop = false;
+        p.pet.as_mut().unwrap().regroup = true;
+        p.spell_ai.as_mut().unwrap().autocast.trigger();
+        s.process_npc_spells().await;
+        assert!(
+            !s.entity.npcs[&pet].casting.is_casting(),
+            "regrouping: idle, a nuke is not an idle spell"
+        );
+        let p = s.entity.npcs.get_mut(&pet).unwrap();
+        p.pet.as_mut().unwrap().regroup = false;
+        p.spell_ai.as_mut().unwrap().autocast.trigger();
+        s.process_npc_spells().await;
+        assert!(s.entity.npcs[&pet].casting.is_casting());
+    }
+
+    #[tokio::test]
+    async fn a_buff_on_a_clients_pet_sends_the_owner_the_pet_buff_window() {
+        let (mut s, client, pet, _foe) = pet_fixture();
+        let mut spell = heal_spell(901);
+        spell.formula.buff_duration_formula = 1;
+        spell.formula.buff_duration = 10;
+        spell.formula.effect_id[0] = 1; // SE_ArmorClass
+        s.spells.insert_for_test(spell.clone());
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        let m = s.spell_mob(client).unwrap();
+        s.land_spell(client, pet, &m, &spell).await;
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_PetBuffWindow),
+            "the pet buff window follows a buff landing on the pet"
+        );
+    }
+
+    #[tokio::test]
+    async fn spell_effects_of_the_npc_list_count_as_buff_bonuses() {
+        let (mut s, _client, nid) = fixture();
+        s.entity.npcs.get_mut(&nid).unwrap().spell_effects = vec![(1, 40, 0, 0), (4, 25, 0, 0)];
+        s.recalculate_buffs(nid);
+        let b = &s.entity.npcs[&nid].mob.buffs.stats;
+        assert_eq!((b.ac, b.str), (40, 25));
+    }
+
+    #[tokio::test]
+    async fn a_stun_or_an_interrupting_spell_breaks_an_npc_cast() {
+        let (mut s, client, nid) = fixture();
+        give_spell(&mut s, nid, NUKE, 0, -1);
+        s.process_npc_spells().await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.interrupt_active_spell(nid);
+        assert!(!s.entity.npcs[&nid].casting.is_casting());
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_InterruptCast)
+        );
+        // the autocast timer restarts at the failed-cast delay
+        let ai = s.entity.npcs[&nid].spell_ai.as_ref().unwrap();
+        assert!(ai.autocast.enabled());
     }
 }

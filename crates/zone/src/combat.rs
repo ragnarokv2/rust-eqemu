@@ -1405,11 +1405,9 @@ impl Server {
                 corpse.loot.being_looted_by = None;
             }
         }
+        self.ai_gates.remove(&id);
         for n in self.entity.npcs.values_mut() {
             n.mob.detach_entity(id);
-            if let Some(ai) = n.spell_ai.as_mut() {
-                ai.detach_target(id);
-            }
             // pets: the owner is gone (SetPet(0) depops a normal pet), the target lock is void
             if let Some(p) = n.pet.as_mut() {
                 if p.owner == id {

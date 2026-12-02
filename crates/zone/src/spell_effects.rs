@@ -23,6 +23,7 @@ use crate::spell_data::SpellData;
 
 const ROOT: i32 = 99;
 const STUN: i32 = 21;
+const INTERRUPT_CASTING: i32 = 193;
 const HEAL_OVER_TIME: i32 = 100;
 
 fn add_bonus(bonus: &mut StatBonuses, effect: i32, amount: i64) {
@@ -93,6 +94,24 @@ impl Server {
                         _ => add_bonus(&mut bonus, effect, amount),
                     }
                 }
+            }
+        }
+        // NPC::ApplyAISpellEffects: the `npc_spells_effects` rows count as buff effects with their base value
+        for &(effect, base, _, _) in self
+            .entity
+            .npcs
+            .get(&id)
+            .map_or(&[][..], |n| n.spell_effects.as_slice())
+        {
+            match i32::from(effect) {
+                ROOT => rooted = true,
+                3 => {
+                    slow = slow.min(base);
+                    fast = fast.max(base);
+                }
+                15 => mana_regen = mana_regen.saturating_add(i64::from(base)),
+                e @ (1..=10 | 69 | 97) => add_bonus(&mut bonus, e, i64::from(base)),
+                _ => {}
             }
         }
         let Some(buffs) = self.buffs_mut(id) else {
@@ -335,6 +354,22 @@ impl Server {
             if effect == crate::horse::SE_SUMMON_HORSE {
                 if self.entity.clients.contains_key(&target) {
                     self.summon_horse(target, entry.id).await;
+                }
+                continue;
+            }
+            // SE_InterruptCasting: a direct spell may break the target's cast
+            if effect == INTERRUPT_CASTING {
+                let casting = self
+                    .entity
+                    .mob_ref(target)
+                    .is_some_and(|m| m.casting.is_casting());
+                if !timed
+                    && casting
+                    && !entry.uninterruptible
+                    && FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut())
+                        .roll(s.base_value[i])
+                {
+                    self.interrupt_active_spell(target);
                 }
                 continue;
             }

@@ -2114,6 +2114,35 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         });
         Ok(())
     });
+    // get_spawn_condition(zone, instance, condition): 0 when it does not exist
+    def!("get_spawn_condition", |_l, inn, a: (String, u32, u16)| {
+        Ok(inn
+            .host
+            .data_call(DataCall::SpawnConditionGet {
+                zone: a.0,
+                instance: a.1,
+                condition: a.2,
+            })
+            .and_then(|v| v.parse::<i32>().ok())
+            .unwrap_or(0))
+    });
+    // toggle_spawn_event(event_id, enable[, strict[, reset_base]])
+    def!("toggle_spawn_event", |_l,
+                                inn,
+                                a: (
+        u32,
+        bool,
+        Option<bool>,
+        Option<bool>
+    )| {
+        inn.host.act(HostAction::ToggleSpawnEvent {
+            event_id: a.0,
+            enabled: a.1,
+            strict: a.2.unwrap_or(false),
+            reset_base: a.3.unwrap_or(false),
+        });
+        Ok(())
+    });
     def!("spawn_condition", |_l, inn, a: (String, u32, u16, i16)| {
         inn.host.act(HostAction::SpawnCondition {
             zone: a.0,

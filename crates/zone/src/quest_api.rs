@@ -361,6 +361,15 @@ impl Server {
             HostAction::UpdateSpawnTimer { spawn2_id, ms } => {
                 self.quest_update_spawn_timer(spawn2_id, ms).await;
             }
+            HostAction::ToggleSpawnEvent {
+                event_id,
+                enabled,
+                strict,
+                reset_base,
+            } => {
+                self.toggle_spawn_event(event_id, enabled, strict, reset_base)
+                    .await;
+            }
             HostAction::SpawnCondition {
                 zone,
                 instance,

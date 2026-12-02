@@ -475,6 +475,13 @@ pub enum HostAction {
         spawn2_id: u32,
         ms: u32,
     },
+    /// `eq.toggle_spawn_event(event_id, enable, strict, reset_base)`
+    ToggleSpawnEvent {
+        event_id: u32,
+        enabled: bool,
+        strict: bool,
+        reset_base: bool,
+    },
     /// `eq.spawn_condition(zone, instance, condition, value)`
     SpawnCondition {
         zone: String,
@@ -850,6 +857,12 @@ pub enum DataCall {
         phrase: String,
         silent: bool,
         link_name: String,
+    },
+    /// `eq.get_spawn_condition(zone, instance, condition)`: the value as a decimal string
+    SpawnConditionGet {
+        zone: String,
+        instance: u32,
+        condition: u16,
     },
     /// `Client:KeyRingCheck(item_id)`: "1" when the character's key ring has it
     KeyRingCheck { char_id: u32, item_id: u32 },

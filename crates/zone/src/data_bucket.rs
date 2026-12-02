@@ -373,6 +373,34 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 Some((cell(r, 0)?, cell(r, 1).unwrap_or_default()))
             })))
         }
+        DataCall::SpawnConditionGet {
+            zone,
+            instance,
+            condition,
+        } => {
+            // the saved value of the zone's condition, else the condition's own default
+            let z = esc(&zone);
+            let v = db
+                .raw(&format!(
+                    "SELECT `value` FROM {} WHERE `zone` = '{z}' AND instance_id = {instance} AND id = {condition}",
+                    db.t("spawn_condition_values")
+                ))
+                .await;
+            let v = match v.first().and_then(|r| r.first()).cloned().flatten() {
+                Some(b) => Some(b),
+                None => db
+                    .raw(&format!(
+                        "SELECT `value` FROM {} WHERE `zone` = '{z}' AND id = {condition}",
+                        db.t("spawn_conditions")
+                    ))
+                    .await
+                    .first()
+                    .and_then(|r| r.first())
+                    .cloned()
+                    .flatten(),
+            };
+            Some(String::from_utf8_lossy(&v.unwrap_or_else(|| b"0".to_vec())).into_owned())
+        }
         DataCall::InstanceCharacters { instance } => {
             let ids = db.get_characters_in_instance(instance as u16).await;
             Some(ids.iter().map(u32::to_string).collect::<Vec<_>>().join(","))
@@ -715,6 +743,40 @@ mod db_tests {
                 Some("0")
             );
         })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn spawn_condition_get_reads_the_saved_value_else_the_default() {
+        crate::itest::with_scratch(
+            &[("spawn_condition_values", ""), ("spawn_conditions", "")],
+            |db| async move {
+                db.raw(&format!(
+                    "INSERT INTO {} (zone, id, value) VALUES ('tz', 3, 4)",
+                    db.t("spawn_conditions")
+                ))
+                .await;
+                db.raw(&format!(
+                    "INSERT INTO {} (zone, instance_id, id, value) VALUES ('tz', 0, 3, 1)",
+                    db.t("spawn_condition_values")
+                ))
+                .await;
+                let get = |zone: &str, instance: u32, condition: u16| {
+                    run(
+                        &db,
+                        DataCall::SpawnConditionGet {
+                            zone: zone.into(),
+                            instance,
+                            condition,
+                        },
+                    )
+                };
+                assert_eq!(get("tz", 0, 3).await.as_deref(), Some("1"));
+                // no saved value for the instance: the condition's default
+                assert_eq!(get("tz", 7, 3).await.as_deref(), Some("4"));
+                assert_eq!(get("tz", 0, 9).await.as_deref(), Some("0"));
+            },
+        )
         .await;
     }
 }

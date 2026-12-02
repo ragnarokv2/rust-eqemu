@@ -314,6 +314,10 @@ impl QuestHost for ThreadHost {
         })
         .unwrap_or(false)
     }
+    fn client_mod_faction_level(&self, client: u32, faction: i32) -> i32 {
+        self.ask(move |s| s.lua_mod_faction_level(client as u16, faction))
+            .unwrap_or(0)
+    }
     fn client_faction_level(&self, client: u32, args: eq_quest_lua::FactionArgs) -> i32 {
         self.ask(move |s| s.lua_faction_level(client as u16, args))
             .unwrap_or(5)

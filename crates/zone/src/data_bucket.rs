@@ -546,6 +546,33 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 .unwrap_or(0);
             Some(if n > 0 { "1" } else { "0" }.to_string())
         }
+        DataCall::LearnRecipe { char_id, recipe_id } => {
+            // Client::LearnRecipe: a known recipe or one that does not exist does nothing
+            let known = !db
+                .raw(&format!(
+                    "SELECT 1 FROM {} WHERE char_id = {char_id} AND recipe_id = {recipe_id} LIMIT 1",
+                    db.t("char_recipe_list")
+                ))
+                .await
+                .is_empty();
+            let name = db
+                .raw(&format!(
+                    "SELECT name FROM {} WHERE id = {recipe_id}",
+                    db.t("tradeskill_recipe")
+                ))
+                .await
+                .first()
+                .and_then(|r| cell(r, 0));
+            if known || name.is_none() {
+                return None;
+            }
+            db.raw(&format!(
+                "REPLACE INTO {} (recipe_id, char_id, madecount) VALUES ({recipe_id}, {char_id}, 0)",
+                db.t("char_recipe_list")
+            ))
+            .await;
+            name
+        }
         DataCall::KeyRingAdd { char_id, item_id } => {
             // Client::KeyRingAdd: not twice, not item 0
             let have = Box::pin(run(db, DataCall::KeyRingCheck { char_id, item_id })).await;
@@ -848,6 +875,40 @@ mod db_tests {
                 Some("0")
             );
         })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn recipes_are_learned_once() {
+        crate::itest::with_scratch(
+            &[("char_recipe_list", ""), ("tradeskill_recipe", "")],
+            |db| async move {
+                db.raw(&format!(
+                    "INSERT INTO {} (id, name) VALUES (900001, 'Test Brew')",
+                    db.t("tradeskill_recipe")
+                ))
+                .await;
+                let learn = |recipe_id| {
+                    run(
+                        &db,
+                        DataCall::LearnRecipe {
+                            char_id: 7,
+                            recipe_id,
+                        },
+                    )
+                };
+                assert_eq!(learn(900001).await.as_deref(), Some("Test Brew"));
+                assert_eq!(learn(900001).await, None, "not twice");
+                assert_eq!(learn(900002).await, None, "unknown recipe");
+                let rows = db
+                    .raw(&format!(
+                        "SELECT COUNT(*) FROM {}",
+                        db.t("char_recipe_list")
+                    ))
+                    .await;
+                assert_eq!(cell(&rows[0], 0).as_deref(), Some("1"));
+            },
+        )
         .await;
     }
 

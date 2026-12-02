@@ -846,7 +846,7 @@ impl Server {
     }
 
     /// NPC::AI_Event_SpellCastFinished: the recast delay of the spell and the autocast timer.
-    fn npc_cast_finished(&mut self, id: u16, ok: bool) {
+    pub(crate) fn npc_cast_finished(&mut self, id: u16, ok: bool) {
         let now = timer::current_time();
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;

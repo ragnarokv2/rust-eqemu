@@ -220,6 +220,14 @@ impl Server {
         if hit.damage_done > 0 && source != 0 {
             self.break_mez(target, source);
         }
+        // CommonDamage: a lifetap gives its caster the damage it did
+        if let Some((spell, _)) = spell
+            && hit.damage_done > 0
+            && source != 0
+            && source != target
+        {
+            self.lifetap_heal(source, target, spell, hit.damage_done);
+        }
         // Client::Damage: a hit that lands on a client can raise Defense
         if hit.damage_done > 0 && spell.is_none() && self.entity.clients.contains_key(&target) {
             self.check_increase_skill(target, eq_formulas::mob::skill::DEFENSE, Some(source), -15);

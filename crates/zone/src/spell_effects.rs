@@ -24,6 +24,7 @@ use crate::spell_data::SpellData;
 const ROOT: i32 = 99;
 const STUN: i32 = 21;
 const HEAL_OVER_TIME: i32 = 100;
+const SUMMON_PC: i32 = 82;
 const MANA_REGEN_V2: i32 = 417;
 /// SpecialAbility::SlowImmunity
 const SLOW_IMMUNITY: usize = 12;
@@ -314,8 +315,10 @@ impl Server {
         } else {
             true
         };
+        // what the spell earns in hate, landed or resisted (spell_aggro.rs)
         if s.detrimental && hated && self.entity.npcs.contains_key(&target) {
-            self.spell_hate(caster, target, i64::from(entry.extra_hate.max(0)) + 1, 0);
+            let aggro = self.check_aggro_amount(caster, m, target, entry, false);
+            self.spell_aggro(caster, target, aggro);
         }
         // IsImmuneToSpell: an NPC that cannot be charmed, or is over the spell's level
         if charm && self.charm_immune(caster, target, entry) {
@@ -337,6 +340,10 @@ impl Server {
                 c.message(13, "Your target resisted the spell.");
             }
             return;
+        }
+        // a beneficial spell (not a summon) earns hate from those who hate the one it lands on
+        if !s.detrimental && !s.effect_id.contains(&SUMMON_PC) {
+            self.spell_heal_aggro(caster, m, target, entry);
         }
         let r = &self.rules.formula;
         let duration = self
@@ -369,6 +376,7 @@ impl Server {
                     caston_x: x as i32,
                     caston_y: y as i32,
                     caston_z: z as i32,
+                    counters: crate::spell_instant::calculate_counters(entry),
                     ..Default::default()
                 },
                 caster,
@@ -513,7 +521,18 @@ impl Server {
                 self.travel_effect(caster, target, entry, i, value).await;
                 continue;
             }
+            // the effects that act once, as the spell lands (spell_instant.rs)
+            if crate::spell_instant::is_instant_effect(effect) {
+                let value = self.instant_effect_value(&defender, m, entry, i, imod);
+                self.instant_effect(caster, target, entry, i, value, timed)
+                    .await;
+                continue;
+            }
+            // a mana tap acts as a buff too
+            let mana_tap =
+                effect == se::CURRENT_MANA && crate::spell_instant::is_mana_tap_spell(entry);
             if !matches!(effect, se::CURRENT_HP_ONCE | 358 | STUN)
+                && !mana_tap
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
                 continue;
@@ -548,7 +567,9 @@ impl Server {
                     self.spell_hit_points(caster, target, hp, entry.id, false)
                         .await;
                 }
-                se::CURRENT_MANA | 358 => self.change_spell_mana(target, amount),
+                se::CURRENT_MANA | 358 => {
+                    self.spell_mana_effect(caster, target, &defender, entry, amount);
+                }
                 STUN => self.spell_stun(target, amount, s.max_value[i], s.detrimental),
                 _ => {}
             }
@@ -597,13 +618,24 @@ impl Server {
     ) {
         if amount < 0 {
             let damage = amount.saturating_neg();
-            self.spell_hate(caster, target, damage, damage);
+            // CommonDamage: the damage counts on the hate list, with no hate of its own (that is
+            // SpellOnTarget's and the tick's); a feigned player's does not
+            if !self.is_feigned(caster) {
+                self.spell_hate(caster, target, 0, damage);
+            }
             self.apply_spell_damage(caster, target, damage, spell, tick)
                 .await;
             if !tick {
                 self.break_root_from_damage(caster, target, spell);
             }
         } else if amount > 0 {
+            self.heal_damage(target, amount);
+        }
+    }
+
+    /// `Mob::HealDamage`: hit points up to the most the mob can have, and the packets that show it.
+    pub(crate) fn heal_damage(&mut self, target: u16, amount: i64) {
+        if amount > 0 {
             let Some(m) = self.spell_mob(target) else {
                 return;
             };
@@ -702,7 +734,7 @@ impl Server {
         }
     }
 
-    fn change_spell_mana(&mut self, id: u16, delta: i64) {
+    pub(crate) fn change_spell_mana(&mut self, id: u16, delta: i64) {
         let Some(mob) = self.spell_mob(id).filter(|m| m.is_client) else {
             return;
         };
@@ -857,7 +889,14 @@ impl Server {
                             break;
                         }
                     }
-                    if !matches!(effect, se::CURRENT_HP | HEAL_OVER_TIME) {
+                    // DoBuffTic: a lasting interrupt is rolled again on each tick
+                    if effect == crate::spell_instant::SE_INTERRUPT_CASTING {
+                        self.interrupt_casting_effect(id, entry.formula.base_value[i], true);
+                    }
+                    if !matches!(
+                        effect,
+                        se::CURRENT_HP | HEAL_OVER_TIME | crate::spell_instant::SE_HATE
+                    ) {
                         continue;
                     }
                     let amount = self.rules.f().calc_spell_effect_value(
@@ -875,6 +914,23 @@ impl Server {
                         },
                         &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
                     );
+                    // DoBuffTic: the hate of a lasting hate spell, more or less of it
+                    if effect == crate::spell_instant::SE_HATE {
+                        if caster.is_some() {
+                            self.hate_effect(buff.caster, id, amount);
+                        }
+                        continue;
+                    }
+                    // DoBuffTic: a tick of damage earns its base amount in hate (not while its
+                    // caster feigns)
+                    if effect == se::CURRENT_HP
+                        && amount < 0
+                        && caster.is_some()
+                        && entry.formula.detrimental
+                        && !self.is_feigned(buff.caster)
+                    {
+                        self.spell_hate(buff.caster, id, amount.saturating_neg(), 0);
+                    }
                     // GetActDoTDamage / GetActSpellHealing for the tick
                     let amount = if amount < 0 {
                         self.act_dot_damage(buff.caster, &entry, amount)

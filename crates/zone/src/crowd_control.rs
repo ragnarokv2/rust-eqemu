@@ -791,7 +791,8 @@ mod tests {
             },
             [5.0, 5.0, 0.0, 0.0],
         );
-        let mut lull = spell(LULL, &[(SE_CHANGE_FRENZY_RAD, 10, 0)]);
+        // Lull: the frenzy radius and the reaction radius (which is what earns the hate)
+        let mut lull = spell(LULL, &[(SE_CHANGE_FRENZY_RAD, 10, 0), (SE_HARMONY, 10, 0)]);
         lull.formula.resist_type = 1;
         cast(&mut s, caster, target, &lull).await;
         assert!(!has_buff(&s, target, LULL));

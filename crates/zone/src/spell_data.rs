@@ -45,6 +45,10 @@ pub struct SpellData {
     pub suspendable: bool,
     pub persist_death: bool,
     pub extra_hate: i32,
+    /// HateAdded: when not 0, the hate of the spell in place of what its effects earn (may be negative)
+    pub hate_added: i32,
+    /// field198 (`no_detrimental_spell_aggro`): a detrimental spell that earns no hate
+    pub no_detrimental_aggro: bool,
     /// aemaxtargets: the most targets an area spell hits (0 = no limit)
     pub ae_max_targets: i32,
     pub min_range: f32,
@@ -163,6 +167,8 @@ impl SpellData {
             suspendable: r.suspendable != 0,
             persist_death: r.persistdeath != 0,
             extra_hate: r.bonushate,
+            hate_added: r.HateAdded,
+            no_detrimental_aggro: r.field198 != 0,
             ae_max_targets: r.aemaxtargets,
             min_range: r.min_range as f32,
             npc_no_los: r.npc_no_los != 0,

@@ -18,7 +18,11 @@ impl Server {
         if d.len() != 456 {
             return;
         }
-        let name: Vec<u8> = d[68..132].iter().take_while(|c| **c != 0).copied().collect();
+        let name: Vec<u8> = d[68..132]
+            .iter()
+            .take_while(|c| **c != 0)
+            .copied()
+            .collect();
         // the same change as the group window's make-leader (OP_GroupUpdate action 8)
         let mut p = vec![0u8; 4 + 64];
         p[0..4].copy_from_slice(&crate::groups::GROUP_ACT_MAKE_LEADER.to_le_bytes());
@@ -36,7 +40,12 @@ impl Server {
             return;
         };
         let mut p = vec![0u8; 72];
-        let n: Vec<u8> = item.Name.iter().take_while(|c| **c != 0).map(|c| *c as u8).collect();
+        let n: Vec<u8> = item
+            .Name
+            .iter()
+            .take_while(|c| **c != 0)
+            .map(|c| *c as u8)
+            .collect();
         p[8..8 + n.len().min(63)].copy_from_slice(&n[..n.len().min(63)]);
         if let Some(c) = self.cl(id) {
             c.queue(eq_rof2::ops::OP_ItemName, p);
@@ -76,7 +85,11 @@ impl Server {
             c.pp.leadAAActive = u32::from(on);
             c.message_string(
                 chat_color::YELLOW,
-                if on { LEADERSHIP_EXP_ON } else { LEADERSHIP_EXP_OFF },
+                if on {
+                    LEADERSHIP_EXP_ON
+                } else {
+                    LEADERSHIP_EXP_OFF
+                },
             );
         }
         self.client_save(id, 0).await;
@@ -114,7 +127,8 @@ mod tests {
                 .unwrap()
                 .outbox
                 .iter()
-                .filter(|(op, _)| *op == eq_rof2::ops::OP_FormattedMessage || *op == eq_rof2::ops::OP_SimpleMessage)
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_FormattedMessage
+                    || *op == eq_rof2::ops::OP_SimpleMessage)
                 .count(),
             2
         );

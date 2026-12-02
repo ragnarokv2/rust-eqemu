@@ -2628,6 +2628,8 @@ end"#,
             },
         ]
     );
+}
+
 #[test]
 fn admin_feigned_set_race_set_texture_and_npc_wandering_calls() {
     let (q, host, _d) = setup(
@@ -2670,5 +2672,9 @@ end"#,
             MobOp::StopWandering
         ]
     );
-    assert!(host.calls().iter().any(|s| s.contains("80,true,0")), "{:?}", host.calls());
+    assert!(
+        host.calls().iter().any(|s| s.contains("80,true,0")),
+        "{:?}",
+        host.calls()
+    );
 }

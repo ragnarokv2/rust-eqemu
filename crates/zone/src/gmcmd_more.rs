@@ -2009,7 +2009,9 @@ mod tests {
         let link = crate::inventory::item_link(s.get_item(500).as_deref());
         assert_eq!(
             run(&mut s, a, "#nukeitem").await,
-            ["Usage: #nukeitem [Item ID] - Removes the specified Item ID from you or your player target's inventory"]
+            [
+                "Usage: #nukeitem [Item ID] - Removes the specified Item ID from you or your player target's inventory"
+            ]
         );
         assert_eq!(
             run(&mut s, a, "#nukeitem 500").await,
@@ -2018,14 +2020,19 @@ mod tests {
         assert_eq!(s.count_item(a, 500), 0);
         assert_eq!(
             run(&mut s, a, "#nukeitem 500").await,
-            [format!("Could not find any {link} (500) to delete from yourself.")]
+            [format!(
+                "Could not find any {link} (500) to delete from yourself."
+            )]
         );
         assert_eq!(
             run(&mut s, a, "#camerashake 100").await,
             ["Usage: #camerashake [Duration (Milliseconds)] [Intensity (1-10)]"]
         );
         let out = run(&mut s, a, "#camerashake 2000 5").await;
-        assert!(out[0].starts_with("Sending camera shake to world with a duration of"), "{out:?}");
+        assert!(
+            out[0].starts_with("Sending camera shake to world with a duration of"),
+            "{out:?}"
+        );
     }
 
     #[tokio::test]

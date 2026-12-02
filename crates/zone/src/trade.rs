@@ -844,4 +844,34 @@ end"#,
             n.mv.commands
         );
     }
+
+    #[tokio::test]
+    async fn quest_popups_carry_id_buttons_and_duration() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_say(e)
+  eq.popup("Title", "Text", 9, 1, 5)
+end"#,
+        );
+        s.quest_event_npc(
+            crate::quest::Event::Say,
+            nid,
+            Some(eq_quest_lua::EntRef::client(u32::from(cid))),
+            "hi",
+            0,
+            &[],
+        );
+        s.quest_flush().await;
+        let c = s.cl(cid).unwrap();
+        let p = c
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage)
+            .map(|(_, b)| b.clone())
+            .expect("popup");
+        let u = |o: usize| u32::from_le_bytes(p[o..o + 4].try_into().unwrap());
+        assert_eq!(&p[..6], b"Title\0");
+        assert_eq!(&p[128..133], b"Text\0");
+        // Buttons, Duration (ms), PopupID, NegativeID
+        assert_eq!((u(4224), u(4228), u(4232), u(4236)), (1, 5000, 9, 0));
+    }
 }

@@ -3576,6 +3576,47 @@ end"#,
 }
 
 #[test]
+fn popup_goes_to_the_initiator_and_clear_item_list_clears_loot() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.popup("T", "body")
+  eq.popup("T2", "b2", 7, 1, 30)
+  e.self:ClearItemList()
+  e.other:ClearItemList()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::PopupToClient {
+                client: CLIENT,
+                title: "T".into(),
+                text: "body".into(),
+                popup_id: 0,
+                buttons: 0,
+                duration: 0
+            },
+            HostAction::PopupToClient {
+                client: CLIENT,
+                title: "T2".into(),
+                text: "b2".into(),
+                popup_id: 7,
+                buttons: 1,
+                duration: 30
+            },
+            HostAction::NpcClearLoot { npc: NPC },
+        ]
+    );
+    // no initiator: nothing is sent
+    let (q, host, _d) = setup(r#"function event_spawn(e) eq.popup("T", "x") end"#);
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().is_empty());
+}
+
+#[test]
 fn send_spell_effect_queues_the_effect() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

@@ -569,6 +569,16 @@ pub enum HostAction {
         button_names: Option<(String, String)>,
         sound_controls: u32,
     },
+    /// `eq.popup(title, text[, popup_id[, buttons[, duration]]])`: Client::SendPopupToClient to
+    /// the initiator ("Yes"/"No" buttons, no negative id)
+    PopupToClient {
+        client: u32,
+        title: String,
+        text: String,
+        popup_id: u32,
+        buttons: u32,
+        duration: u32,
+    },
     /// Something a [`crate::LuaExtension`] asks of the zone: the zone gives it to its
     /// `ZoneHooks::quest_custom_action` (`name` picks the action, `id` is the entity it works on).
     Custom {

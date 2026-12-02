@@ -753,6 +753,16 @@ impl Server {
                     c.queue(eq_rof2::ops::OP_OnLevelMessage, p);
                 }
             }
+            HostAction::PopupToClient {
+                client,
+                title,
+                text,
+                popup_id,
+                buttons,
+                duration,
+            } => {
+                self.send_popup_to_client(client as u16, &title, &text, popup_id, buttons, duration)
+            }
             HostAction::Custom { name, id, args } => {
                 let hooks = self.hooks.clone();
                 hooks.quest_custom_action(self, &name, id, &args).await;

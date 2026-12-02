@@ -1623,7 +1623,7 @@ fn expedition_objects_read_the_host_and_queue_changes() {
   exp:SetLocked(true)
   exp:RemoveAllMembers()
   local again = eq.get_expedition_by_char_id(555)
-  e.self:Say(tostring(again:GetID()) .. " " .. tostring(eq.get_expedition_by_char_id(1) == nil))
+  e.self:Say(tostring(again:GetID()) .. " " .. tostring(not eq.get_expedition_by_char_id(1).valid))
   e.other:MovePCDynamicZone("testzone")
 end"#,
     );
@@ -3273,4 +3273,23 @@ end"#,
     q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(host.calls()[0].contains("false"), "{:?}", host.calls());
+}
+
+#[test]
+fn special_ability_table_and_list_entries_iterate() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local n = 0
+  for c in eq.get_entity_list():GetClientList().entries do n = n + 1 end
+  e.self:Say(SpecialAbility.immune_melee .. "," .. n)
+  e.self:SetRace(5)
+  e.self:SetInvul(true)
+  e.self:GotoBind()
+  e.self:SetTimer("t", 2)
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls()[0].contains("19,1"), "{:?}", host.calls());
 }

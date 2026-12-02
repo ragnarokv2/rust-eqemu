@@ -488,6 +488,25 @@ async fn sweep_all_zones() {
     with_scratch_at(Scratch("zz_rustzone_sweep_"), &present, move |db| async move {
         let sink = Arc::new(Mutex::new(Vec::<String>::new()));
         eq_log::instance().capture_console(Some(sink.clone()));
+        // SWEEP_TRACE=1 prints the captured log as it arrives (to find where a zone hangs)
+        if std::env::var("SWEEP_TRACE").is_ok() {
+            let s2 = sink.clone();
+            std::thread::spawn(move || {
+                let mut n = 0;
+                loop {
+                    std::thread::sleep(Duration::from_millis(500));
+                    if let Ok(v) = s2.try_lock() {
+                        if v.len() < n {
+                            n = 0;
+                        }
+                        for l in v.iter().skip(n) {
+                            eprintln!("T {}", l.lines().next().unwrap_or(""));
+                        }
+                        n = v.len();
+                    }
+                }
+            });
+        }
         // the zone list comes from the scratch copy, as the zone itself reads it
         let (mut probe, _rx) = server(0, db.clone(), vec![]);
         assert!(probe.startup().await, "startup");

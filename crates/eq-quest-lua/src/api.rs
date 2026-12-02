@@ -1424,8 +1424,21 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         client_only(e, "Ding")?;
         Ok(())
     });
-    m.add_method("GotoBind", |_, e, ()| {
-        client_only(e, "GotoBind")?;
+    // Mob::GoToBind is empty for everything but a client
+    m.add_method("GotoBind", |_, _, _: Variadic<Value>| Ok(()));
+    // SetInvul(on): the NPC has no script invulnerability flag in the zone
+    m.add_method("SetInvul", |_, _, _on: bool| Ok(()));
+    // SetRace(race): shown at once as an illusion of that race
+    m.add_method("SetRace", |_, e, race: u16| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::Illusion {
+                id: e.r.id,
+                args: crate::host::IllusionArgs {
+                    race: Some(race),
+                    ..Default::default()
+                },
+            });
+        }
         Ok(())
     });
 }
@@ -1475,6 +1488,24 @@ impl EntityList {
         for (i, r) in refs.into_iter().enumerate() {
             entries.set(i + 1, mk(lua, &self.host, r)?)?;
         }
+        // luabind's return_stl_iterator: `for c in list.entries do` works (the table is callable)
+        let mt = lua.create_table()?;
+        let src = entries.clone();
+        let idx = std::cell::Cell::new(0i64);
+        mt.set(
+            "__call",
+            lua.create_function(move |_, (_this, _state, control): (Value, Value, Value)| {
+                // the control variable is the last element: nil starts again
+                let n = if matches!(control, Value::Nil) {
+                    0
+                } else {
+                    idx.get()
+                };
+                idx.set(n + 1);
+                src.get::<Value>(n + 1)
+            })?,
+        )?;
+        entries.set_metatable(Some(mt));
         t.set("entries", entries)?;
         Ok(t)
     }

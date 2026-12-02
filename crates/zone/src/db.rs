@@ -44,6 +44,13 @@ pub fn ok<T: Default>(r: R<T>, what: &str) -> T {
 }
 
 impl Db {
+    /// The connection options of the configured database.
+    pub fn connect_opts(c: &DbCfg) -> mysql_async::Opts {
+        eq_db_repos::conn::opts(&c.host, c.port, &c.user, &c.pass, &c.name)
+            .wait_timeout(None)
+            .into()
+    }
+
     pub fn connect(c: &DbCfg) -> Db {
         let opts =
             eq_db_repos::conn::opts(&c.host, c.port, &c.user, &c.pass, &c.name).wait_timeout(None);

@@ -390,3 +390,109 @@ async fn the_running_aa_timers_go_to_the_client_and_a_reset_ends_them() {
     assert!(c.ptimers.range(AA_START, crate::ptimer::AA_END).is_empty());
     assert_eq!(c.ptimers.remaining(55, now), 600, "other timers stay");
 }
+
+/// Client::ActivateAlternateAdvancementAbility's instant path: a bard casting a 0 cast time AA while
+/// casting runs SpellFinished at once (the current cast goes on); anyone else casting is refused;
+/// the `aa_instant_cast` hook takes that path for any AA (no cast bar for a 3 s spell).
+#[tokio::test]
+async fn bard_instant_aa_while_casting_and_the_instant_cast_hook() {
+    use crate::Server;
+    use crate::client::{ClientState, ConnState};
+    use crate::spell_data::SpellData;
+    use eq_db_repos::tables::spells_new::SpellsNew;
+    use std::sync::Arc;
+
+    struct AllInstant;
+    impl crate::hooks::ZoneHooks for AllInstant {
+        fn aa_instant_cast(&self, _z: &Server, _client: u16, _rank_spell: u16) -> bool {
+            true
+        }
+    }
+
+    crate::timer::set_for_test(0);
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    // two self heals of 5: 4100 with a 3 s cast, 4101 instant
+    for (id, cast_time) in [(4100u16, 3000u32), (4101, 0)] {
+        let mut sp = SpellData::from_row(SpellsNew::default(), id);
+        sp.formula.effect_id = [254; 12];
+        sp.formula.effect_id[0] = eq_formulas::spells::se::CURRENT_HP;
+        sp.formula.formula[0] = 100;
+        sp.formula.base_value[0] = 5;
+        sp.formula.target_type = 6;
+        sp.formula.cast_time = cast_time;
+        sp.formula.resist_type = 0;
+        s.spells.insert_for_test(sp);
+    }
+    let ab = |id: u32, first: i32| AaAbility {
+        id,
+        first_rank_id: first,
+        ..Default::default()
+    };
+    let rk = |id: u32, spell: i32, spell_type: i32| AaRanks {
+        spell,
+        spell_type,
+        recast_time: 60,
+        ..rank(id, 1, 1, -1)
+    };
+    s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
+        vec![ab(50, 500), ab(60, 600)],
+        vec![rk(500, 4100, 5), rk(600, 4101, 6)],
+        vec![],
+        vec![],
+    ));
+    let client = |s: &mut Server, class: u8| {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = class;
+        c.level = 10;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.current_hp = 20;
+        c.max_hp = 100;
+        c.aa.ranks.insert(50, (1, 0));
+        c.aa.ranks.insert(60, (1, 0));
+        s.entity.add_client(c)
+    };
+    let began = |s: &Server, id: u16| {
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .any(|(op, _)| *op == OP_BeginCast)
+    };
+    let timer_runs = |s: &Server, id: u16, spell_type: u32| {
+        s.entity.clients[&id].ptimers.remaining(
+            crate::ptimer::AA_START + spell_type,
+            crate::unix_now() as u32,
+        ) > 0
+    };
+
+    // stock: the 3 s AA starts a cast; a second AA while casting is refused, unless a bard's instant
+    for (class, instant) in [(2u8, false), (crate::bard::BARD, true)] {
+        let id = client(&mut s, class);
+        s.activate_aa(id, 500, 0).await;
+        assert!(began(&s, id) && s.entity.clients[&id].casting.is_casting());
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.activate_aa(id, 600, 0).await;
+        let c = &s.entity.clients[&id];
+        assert_eq!(c.current_hp, if instant { 25 } else { 20 }, "class {class}");
+        assert!(c.casting.is_casting(), "the first cast goes on");
+        assert!(!began(&s, id), "no begin-cast packet for the instant AA");
+        assert_eq!(timer_runs(&s, id, 6), instant);
+    }
+
+    // the hook: the 3 s AA lands at once, no cast bar
+    s.hooks = Arc::new(AllInstant);
+    let id = client(&mut s, 2);
+    s.activate_aa(id, 500, 0).await;
+    let c = &s.entity.clients[&id];
+    assert_eq!(c.current_hp, 25);
+    assert!(!c.casting.is_casting());
+    assert!(!began(&s, id));
+    assert!(timer_runs(&s, id, 5));
+}

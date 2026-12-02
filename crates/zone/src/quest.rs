@@ -86,6 +86,13 @@ struct Reply {
     actions: Vec<Action>,
 }
 
+/// What the engine thread sends back while an event runs: a question for the zone (read the live
+/// zone; the zone thread answers it while it waits), then the event's result.
+enum Back {
+    Ask(Box<dyn FnOnce(&Server) + Send>),
+    Done(Reply),
+}
+
 enum Req {
     Npc {
         event: Event,
@@ -96,7 +103,7 @@ enum Req {
         extra: Vec<EntRef>,
         trade: Option<TradeData>,
         snap: Snapshot,
-        reply: Sender<Reply>,
+        reply: Sender<Back>,
     },
     Player {
         event: Event,
@@ -105,11 +112,22 @@ enum Req {
         item: Option<ItemInfo>,
         other: Option<EntRef>,
         snap: Snapshot,
-        reply: Sender<Reply>,
+        reply: Sender<Back>,
     },
     Timers {
         snap: Snapshot,
-        reply: Sender<Reply>,
+        reply: Sender<Back>,
+    },
+    /// QuestParserCollection::SpellHasQuestSub (no snapshot needed)
+    SpellHasSub(u32, Event, Sender<bool>),
+    /// QuestParserCollection::EventSpell
+    Spell {
+        event: Event,
+        target: EntRef,
+        spell_id: u32,
+        data: String,
+        snap: Snapshot,
+        reply: Sender<Back>,
     },
     StopTimers(u32),
     /// load the scripts of these NPC types; the load errors come back
@@ -144,11 +162,25 @@ struct ThreadHost {
     entity_vars: RefCell<HashMap<(u32, String), String>>,
     pub(crate) doors: Arc<Mutex<HashMap<u32, eq_quest_lua::DoorInfo>>>,
     clock: Arc<std::sync::atomic::AtomicU32>,
+    /// where the running event's questions to the zone go (None outside an event)
+    back: RefCell<Option<Sender<Back>>>,
 }
 
 impl ThreadHost {
     fn get<T>(&self, id: u32, f: impl FnOnce(&EntInfo) -> T, default: T) -> T {
         self.cur.borrow().get(&id).map_or(default, f)
+    }
+
+    /// Reads the live zone from the script thread: the zone thread runs `f` while it waits for the
+    /// event (None outside an event, or when the caller has no server to ask, as in unit tests).
+    fn ask<T: Send + 'static>(&self, f: impl FnOnce(&Server) -> T + Send + 'static) -> Option<T> {
+        let back = self.back.borrow().clone()?;
+        let (tx, rx) = channel();
+        back.send(Back::Ask(Box::new(move |s| {
+            let _ = tx.send(f(s));
+        })))
+        .ok()?;
+        rx.recv().ok()
     }
 }
 
@@ -323,6 +355,36 @@ impl QuestHost for ThreadHost {
     fn instance_call(&self, call: eq_quest_lua::InstanceCall) -> u32 {
         self.instances.call(call)
     }
+    fn client_inv_has_item(&self, id: u32, item_id: u32, quantity: u8, wh: u8) -> i32 {
+        // a client that left meanwhile is a null Lua_Inventory: 0
+        self.ask(move |s| {
+            s.entity.clients.get(&(id as u16)).map_or(0, |c| {
+                i32::from(c.items.inv.has_item(item_id, quantity, wh))
+            })
+        })
+        .unwrap_or(0)
+    }
+    fn client_bind(&self, id: u32, index: u32) -> Option<(u32, [f32; 4])> {
+        // fixed vs C++: an index past the 5 binds reads nothing (upstream reads past m_pp.binds)
+        self.ask(move |s| {
+            let c = s.entity.clients.get(&(id as u16))?;
+            let b = { c.pp.binds }.get(index as usize).copied()?;
+            Some((b.zone_id, [b.x, b.y, b.z, b.heading]))
+        })
+        .flatten()
+    }
+    fn zone_safe_coords(&self, zone_id: u32, version: i32) -> [f32; 4] {
+        self.ask(move |s| s.store.safe_coordinates(&s.rules, zone_id, version))
+            .unwrap_or_default()
+    }
+    fn zone_id_by_name(&self, name: &str) -> u32 {
+        let name = name.to_string();
+        self.ask(move |s| s.store.zone_id(&name)).unwrap_or(0)
+    }
+    fn zone_long_name_by_id(&self, zone_id: u32) -> Option<String> {
+        self.ask(move |s| s.store.zone_long_name(zone_id).map(str::to_string))
+            .flatten()
+    }
     fn expedition_call(&self, call: eq_quest_lua::ExpCall) -> eq_quest_lua::ExpReply {
         let (reply, actions) = self.instances.expedition(call);
         for a in actions {
@@ -339,13 +401,15 @@ fn engine_thread(
     has_timers: Arc<AtomicBool>,
 ) {
     let engine = QuestEngine::new(host.clone(), paths);
-    let run = |snap: Snapshot, f: &dyn Fn(&QuestEngine) -> i32, reply: Sender<Reply>| {
+    let run = |snap: Snapshot, f: &dyn Fn(&QuestEngine) -> i32, reply: Sender<Back>| {
         *host.cur.borrow_mut() = snap;
+        *host.back.borrow_mut() = Some(reply.clone());
         let ret = f(&engine);
+        *host.back.borrow_mut() = None;
         has_timers.store(engine.has_timers(), Ordering::Relaxed);
         let actions = std::mem::take(&mut *host.actions.borrow_mut());
         host.cur.borrow_mut().clear();
-        let _ = reply.send(Reply { ret, actions });
+        let _ = reply.send(Back::Done(Reply { ret, actions }));
     };
     while let Ok(req) = rx.recv() {
         match req {
@@ -388,6 +452,21 @@ fn engine_thread(
                     e.process_timers();
                     0
                 },
+                reply,
+            ),
+            Req::SpellHasSub(spell_id, event, reply) => {
+                let _ = reply.send(engine.spell_has_sub(spell_id, event));
+            }
+            Req::Spell {
+                event,
+                target,
+                spell_id,
+                data,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| e.event_spell(event, Some(target), spell_id, &data),
                 reply,
             ),
             Req::Check(ids, reply) => {
@@ -453,6 +532,7 @@ impl Quests {
                     entity_vars: RefCell::new(HashMap::new()),
                     doors: thread_doors,
                     clock: thread_clock,
+                    back: RefCell::new(None),
                 });
                 engine_thread(
                     rx,
@@ -484,7 +564,14 @@ impl Quests {
         *self.instance_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(cfg);
     }
 
-    fn call(&self, make: impl FnOnce(Sender<Reply>) -> Req) -> Reply {
+    #[cfg(test)]
+    fn call(&self, make: impl FnOnce(Sender<Back>) -> Req) -> Reply {
+        self.call_on(None, make)
+    }
+
+    /// Sends one event and waits for its result, answering the script thread's questions about the
+    /// zone (`ThreadHost::ask`) from `srv` meanwhile (without one they get no answer).
+    fn call_on(&self, srv: Option<&Server>, make: impl FnOnce(Sender<Back>) -> Req) -> Reply {
         let none = Reply {
             ret: 0,
             actions: vec![],
@@ -494,18 +581,42 @@ impl Quests {
         }
         let (rtx, rrx) = channel();
         let sent = self.tx.lock().map(|t| t.send(make(rtx)).is_ok());
-        match sent {
-            Ok(true) => rrx.recv().unwrap_or_else(|_| {
-                // the thread panicked while running a script: no more quests this zone
-                log!(
-                    Error,
-                    "Quests: the script thread died; quests are off until the zone restarts"
-                );
-                self.dead.store(true, Ordering::Relaxed);
-                none
-            }),
-            _ => none,
+        if !matches!(sent, Ok(true)) {
+            return none;
         }
+        loop {
+            match rrx.recv() {
+                Ok(Back::Done(r)) => return r,
+                Ok(Back::Ask(f)) => {
+                    if let Some(s) = srv {
+                        f(s);
+                    }
+                }
+                Err(_) => {
+                    // the thread panicked while running a script: no more quests this zone
+                    log!(
+                        Error,
+                        "Quests: the script thread died; quests are off until the zone restarts"
+                    );
+                    self.dead.store(true, Ordering::Relaxed);
+                    return none;
+                }
+            }
+        }
+    }
+
+    /// `SpellHasQuestSub` (loads the spell's script on first use).
+    fn spell_has_sub(&self, spell_id: u32, event: Event) -> bool {
+        if self.dead.load(Ordering::Relaxed) {
+            return false;
+        }
+        let (tx, rx) = channel();
+        let sent = self
+            .tx
+            .lock()
+            .map(|t| t.send(Req::SpellHasSub(spell_id, event, tx)).is_ok())
+            .unwrap_or(false);
+        sent && rx.recv().unwrap_or(false)
     }
 }
 
@@ -593,7 +704,7 @@ impl Server {
             self.snap_add(&mut snap, e.id);
         }
         let (data, extra_v) = (data.to_string(), extra.to_vec());
-        let r = q.call(|reply| Req::Npc {
+        let r = q.call_on(Some(&*self), |reply| Req::Npc {
             event,
             npc: npc as u32,
             init,
@@ -614,7 +725,7 @@ impl Server {
             return 0;
         };
         let snap = self.snap_for(true);
-        let r = q.call(|reply| Req::Npc {
+        let r = q.call_on(Some(&*self), |reply| Req::Npc {
             event: Event::Trade,
             npc: npc as u32,
             init: Some(EntRef::client(from as u32)),
@@ -661,12 +772,50 @@ impl Server {
         };
         let snap = self.snap_for(true);
         let data = data.to_string();
-        let r = q.call(|reply| Req::Player {
+        let r = q.call_on(Some(&*self), |reply| Req::Player {
             event,
             client: client as u32,
             data,
             item,
             other,
+            snap,
+            reply,
+        });
+        self.quest_apply(r.actions);
+        r.ret
+    }
+
+    /// `parse->SpellHasQuestSub(spell_id, event)`.
+    pub(crate) fn quest_spell_has_sub(&self, spell_id: u16, event: Event) -> bool {
+        self.quests
+            .as_ref()
+            .is_some_and(|q| q.spell_has_sub(u32::from(spell_id), event))
+    }
+
+    /// `parse->EventSpell(event, mob, client, spell_id, data, 0)`: `target` is the mob the event is
+    /// about (the client of the client events, the NPC of the NPC ones).
+    pub(crate) fn quest_event_spell(
+        &mut self,
+        event: Event,
+        target: u16,
+        spell_id: u16,
+        data: &str,
+    ) -> i32 {
+        let Some(q) = self.quests.as_ref() else {
+            return 0;
+        };
+        let target = if self.entity.clients.contains_key(&target) {
+            EntRef::client(u32::from(target))
+        } else {
+            EntRef::npc(u32::from(target))
+        };
+        let snap = self.snap_for(true);
+        let data = data.to_string();
+        let r = q.call_on(Some(&*self), |reply| Req::Spell {
+            event,
+            target,
+            spell_id: u32::from(spell_id),
+            data,
             snap,
             reply,
         });
@@ -683,7 +832,7 @@ impl Server {
         {
             let snap = self.snap_for(true);
             if let Some(q) = self.quests.as_ref() {
-                let r = q.call(|reply| Req::Timers { snap, reply });
+                let r = q.call_on(Some(&*self), |reply| Req::Timers { snap, reply });
                 self.quest_apply(r.actions);
             }
         }

@@ -142,7 +142,8 @@ guide, rule table setup, testing workflow, and a worked example.
   `client_tick`, `client_dropped`, `camp_delay_ms`, `zone_version`, `leave_group_on_disconnect`, `shutdown` and
   `world_message`, plus `class_mask` (the classes a character can use AA ranks of, stock `1 << class`) and
   `send_extra_aa` (whether AA ranks past the emu profile's array go into the RoF2 profile's extra entries;
-  stock sends zeros). `NpcHooks` (`src/npc_hooks.rs`) the spawn data (instance version, each
+  stock sends zeros), and `aa_instant_cast` (true casts an AA at once, like a bard's instant AA; stock false).
+  `NpcHooks` (`src/npc_hooks.rs`) the spawn data (instance version, each
   spawn2 row, after the zone populates), and `rules` is the zone rule table. A fork calls
   `rust_zone::run(args, cfg_path, hooks)`; `Hooks::vanilla()` is the default. Item loading and swapping has a
   separate `ItemHooks` (`src/item_data.rs`) registered once with `item_data::register_hooks`.

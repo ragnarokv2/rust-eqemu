@@ -774,6 +774,11 @@ fn event_ids_match_upstream_enum() {
         (30, "event_popup_response"),
         (31, "event_environmental_damage"),
         (102, "event_inspect"),
+        (39, "event_spell_effect"),
+        (40, "event_spell_effect"),
+        (41, "event_spell_buff_tic"),
+        (42, "event_spell_buff_tic"),
+        (43, "event_spell_fade"),
     ];
     let ids: Vec<(i32, &str)> = Event::ALL.iter().map(|e| (e.id(), e.lua_name())).collect();
     assert_eq!(ids, want);
@@ -2449,4 +2454,178 @@ end"#,
         }
     );
     assert_eq!(a.len(), 11);
+}
+
+// ---- spell scripts (QuestParserCollection::SpellHasQuestSub / EventSpell, handle_spell_event) -------
+
+#[test]
+fn spell_scripts_discovery_fields_returns_and_encounters() {
+    let d = Dir::new();
+    // the zone's spells dir wins over global; default.lua answers for any other spell
+    d.put(
+        "testzone/spells/2000.lua",
+        r#"function event_spell_effect(e)
+  e.target:Message(1, table.concat({tostring(e.self.valid), e.self:ID(), e.spell_id, e.caster_id,
+    e.tics_remaining, e.caster_level, e.buff_slot, e.spell:ID(), tostring(e.target:IsClient())}, " "))
+  return 1
+end
+function event_spell_fade(e) e.target:Message(2, "fade " .. e.buff_slot) end"#,
+    );
+    d.put(
+        "global/spells/2000.lua",
+        "function event_spell_effect(e) e.target:Message(9, 'global') end",
+    );
+    d.put(
+        "global/spells/default.lua",
+        "function event_spell_buff_tic(e) e.target:Message(3, 'tic ' .. e.spell_id .. ' ' .. tostring(e.self.valid)) end",
+    );
+    d.put(
+        "global/encounters/watch.lua",
+        r#"function event_encounter_load(e)
+  eq.register_spell_event(Event.spell_effect, -1, function(ev) ev.target:Message(4, "enc " .. ev.spell_id) return 6 end)
+end"#,
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    assert_eq!(
+        (
+            Event::SpellEffectNpc.lua_event(),
+            Event::SpellEffectClient.lua_event()
+        ),
+        (Event::SpellEffectClient, Event::SpellEffectClient)
+    );
+    assert!(q.spell_has_sub(2000, Event::SpellEffectClient));
+    assert!(q.spell_has_sub(2000, Event::SpellEffectNpc));
+    assert!(!q.spell_has_sub(2000, Event::SpellEffectBuffTicClient));
+    assert!(
+        q.spell_has_sub(77, Event::SpellEffectBuffTicNpc),
+        "default.lua"
+    );
+    assert!(!q.spell_has_sub(77, Event::SpellFade));
+    let r = q.event_spell(
+        Event::SpellEffectClient,
+        Some(EntRef::client(CLIENT)),
+        2000,
+        "9 12 45 3",
+    );
+    assert_eq!(r, 1);
+    assert_eq!(
+        host.calls(),
+        vec!["message 3 1 true 2000 2000 9 12 45 3 2000 true"]
+    );
+    host.calls.borrow_mut().clear();
+    // an NPC target, a non-buff landing (slot -2), a missing caster
+    q.event_spell(
+        Event::SpellEffectNpc,
+        Some(EntRef::npc(NPC)),
+        2000,
+        "0 0 0 -2",
+    );
+    q.event_spell(Event::SpellFade, Some(EntRef::npc(NPC)), 2000, "9 0 45 4");
+    q.event_spell(
+        Event::SpellEffectBuffTicClient,
+        Some(EntRef::client(CLIENT)),
+        77,
+        "9 3 45 1",
+    );
+    assert_eq!(
+        host.calls(),
+        vec![
+            "message 7 1 true 2000 2000 0 0 0 -2 2000 false",
+            "message 7 2 fade 4",
+            "message 3 3 tic 77 false",
+        ]
+    );
+    host.calls.borrow_mut().clear();
+    // an encounter handler for spell -1 runs first; the script's non-zero return still wins
+    q.load_encounter("watch", None);
+    assert!(q.spell_has_sub(55, Event::SpellEffectClient));
+    assert!(
+        !q.spell_has_sub(55, Event::SpellEffectNpc),
+        "HasEncounterSub compares the raw event id"
+    );
+    assert_eq!(
+        q.event_spell(
+            Event::SpellEffectClient,
+            Some(EntRef::client(CLIENT)),
+            55,
+            ""
+        ),
+        6
+    );
+    assert_eq!(
+        q.event_spell(
+            Event::SpellEffectClient,
+            Some(EntRef::client(CLIENT)),
+            2000,
+            ""
+        ),
+        1
+    );
+    assert_eq!(
+        host.calls(),
+        vec![
+            "message 3 4 enc 55",
+            "message 3 4 enc 2000",
+            "message 3 1 true 2000 2000 0 0 0 0 2000 true",
+        ]
+    );
+}
+
+#[test]
+fn inventory_binds_popup_marquee_zone_store_and_null_group() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  local g = c:GetGroup()
+  e.self:Say(table.concat({tostring(g.valid), tostring(g.null), g:GroupCount(), tostring(c.valid),
+    tostring(e.other:GetTarget().valid), c:GetInventory():HasItem(17899, 1, 2),
+    c:GetInventory():HasItem(5), c:GetBindX(), c:GetBindZoneID(), c:GetBindHeading(1),
+    eq.get_zone_id_by_name("bazaar"), eq.get_zone_long_name_by_id(151),
+    eq.get_zone_safe_x(151), eq.get_zone_safe_heading(151, 2)}, ","))
+  c:Popup("T", "body", 58240, 2, 30)
+  c:SendMarqueeMessage(13, "hi")
+  c:Marquee(1, 2, 3, 4, 5, "m")
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert_eq!(
+        host.calls(),
+        vec!["say 7 false,true,0,true,false,-1,-1,0,0,0,0,UNKNOWN,0,0 None"]
+    );
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::Popup {
+                client: CLIENT,
+                title: "T".into(),
+                text: "body".into(),
+                popup_id: 58240,
+                negative_id: 2,
+                buttons: 30,
+                duration: 0,
+                button_names: None,
+                sound_controls: 0,
+            },
+            HostAction::Marquee {
+                client: CLIENT,
+                typ: 13,
+                priority: 510,
+                fade_in: 0,
+                fade_out: 3000,
+                duration: 3000,
+                text: "hi".into(),
+            },
+            HostAction::Marquee {
+                client: CLIENT,
+                typ: 1,
+                priority: 2,
+                fade_in: 3,
+                fade_out: 4,
+                duration: 5,
+                text: "m".into(),
+            },
+        ]
+    );
 }

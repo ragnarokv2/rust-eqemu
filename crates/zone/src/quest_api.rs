@@ -673,6 +673,54 @@ impl Server {
                 ty,
                 msg,
             } => self.quest_message_close(sender as u16, skip_sender, dist, ty, &msg),
+            HostAction::Popup {
+                client,
+                title,
+                text,
+                popup_id,
+                negative_id,
+                buttons,
+                duration,
+                button_names,
+                sound_controls,
+            } => {
+                // Client::SendFullPopup (no button names: "Yes" / "No")
+                let (button_one, button_two) =
+                    button_names.unwrap_or_else(|| ("Yes".into(), "No".into()));
+                let r = crate::dialogue_window::Rendered {
+                    title,
+                    text,
+                    popup_id,
+                    negative_id,
+                    window_type: buttons,
+                    expire_seconds: duration,
+                    button_one,
+                    button_two,
+                    ..Default::default()
+                };
+                if let Some(mut p) = crate::dialogue_window::popup_packet(&r)
+                    && let Some(c) = self.entity.clients.get_mut(&(client as u16))
+                {
+                    p[4240..4244].copy_from_slice(&sound_controls.to_le_bytes());
+                    c.queue(eq_rof2::ops::OP_OnLevelMessage, p);
+                }
+            }
+            HostAction::Marquee {
+                client,
+                typ,
+                priority,
+                fade_in,
+                fade_out,
+                duration,
+                text,
+            } => {
+                if let Some(p) =
+                    crate::czww::marquee_packet(typ, priority, fade_in, fade_out, duration, &text)
+                    && let Some(c) = self.entity.clients.get_mut(&(client as u16))
+                {
+                    c.queue(eq_rof2::ops::OP_Marquee, p);
+                }
+            }
             HostAction::DoAnim { id, anim, speed } => {
                 self.do_anim_speed(id as u16, anim as u8, speed as u8);
             }

@@ -839,8 +839,7 @@ const STAND_TO_CAST: u32 = 12441;
 impl Server {
     /// Client::ActivateAlternateAdvancementAbility: an AA's spell cast from a hotkey, with its
     /// re-use timer and expendable charge, or the toggle of a passive.
-    /// shortcut: Mob::BreakInvisibleSpells (invisibility buffs) and the bard's instant AA while
-    /// casting are not ported.
+    /// shortcut: Mob::BreakInvisibleSpells (invisibility buffs) is not ported.
     pub async fn activate_aa(&mut self, id: u16, rank_id: i32, mut target_id: u16) {
         let Some((data, rules, required)) = self.aa_parts(id) else {
             return;
@@ -930,9 +929,22 @@ impl Server {
         if toggle {
             self.toggle_passive_aa(id, &data, rank, ability.id).await;
         } else {
-            let _ = self
-                .begin_aa_cast(id, entry, target_id, rank_id, (timer_type, timer_duration))
-                .await;
+            // a bard casts a 0 cast time AA while casting (SpellFinished at once); the hook may make
+            // any AA take that path
+            let c = &self.entity.clients[&id];
+            let bard_instant = c.class_ == crate::bard::BARD
+                && c.casting.is_casting()
+                && entry.formula.cast_time == 0;
+            let timer = (timer_type, timer_duration);
+            if bard_instant || self.hooks.aa_instant_cast(self, id, spell_id) {
+                let _ = self
+                    .instant_aa_cast(id, entry, target_id, rank_id, timer)
+                    .await;
+            } else {
+                let _ = self
+                    .begin_aa_cast(id, entry, target_id, rank_id, timer)
+                    .await;
+            }
         }
     }
 

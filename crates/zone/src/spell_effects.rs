@@ -204,6 +204,8 @@ impl Server {
             duration
         };
         let timed = duration != 0;
+        // Mob::SpellEffect's buffslot: -2 for a spell that is not a buff
+        let mut buff_slot: i32 = -2;
         if timed {
             let [x, y, z, _] = self.combat_body(target).map_or([0.0; 4], |body| body.pos);
             let name = self
@@ -227,9 +229,10 @@ impl Server {
                 caster,
             };
             self.init_buff_runes(&mut buff, entry, &defender);
-            if !self.add_spell_buff(target, entry, buff) {
+            let Some(slot) = self.add_spell_buff(target, entry, buff) else {
                 return;
-            }
+            };
+            buff_slot = slot as i32;
         }
 
         let from = self.combat_body(caster);
@@ -259,6 +262,35 @@ impl Server {
             }
         }
 
+        // Mob::SpellEffect: EVENT_SPELL_EFFECT_CLIENT / _NPC; a non-zero return from the script
+        // recalculates the bonuses and skips the spell's own effects
+        let event = if self.entity.clients.contains_key(&target) {
+            Some(crate::quest::Event::SpellEffectClient)
+        } else if self.entity.npcs.contains_key(&target) {
+            Some(crate::quest::Event::SpellEffectNpc)
+        } else {
+            None
+        };
+        if let Some(event) = event
+            && self.quest_spell_has_sub(entry.id, event)
+        {
+            let caster_alive = self.entity.mob_ref(caster).is_some();
+            let tics = usize::try_from(buff_slot)
+                .ok()
+                .and_then(|slot| self.entity.mob_ref(target)?.buffs.slots.get(slot)?.clone())
+                .map_or(0, |b| b.row.ticsremaining);
+            let data = format!(
+                "{} {} {} {}",
+                if caster_alive { caster } else { 0 },
+                tics,
+                if caster_alive { m.level } else { 0 },
+                buff_slot
+            );
+            if self.quest_event_spell(event, target, entry.id, &data) != 0 {
+                self.recalculate_buffs(target);
+                return;
+            }
+        }
         for (i, &effect) in s.effect_id.iter().enumerate() {
             // SE_FeignDeath (not Lifeburn, spell 2755): the spell's own chance
             if effect == 74 && entry.id != 2755 {
@@ -545,7 +577,25 @@ impl Server {
                     break;
                 };
                 let caster = self.spell_mob(buff.caster);
-                for (i, &effect) in entry.formula.effect_id.iter().enumerate() {
+                // Mob::DoBuffTic: EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT / _NPC; a non-zero return skips
+                // this tic's effects (the buff still counts down)
+                let event = if self.entity.clients.contains_key(&id) {
+                    crate::quest::Event::SpellEffectBuffTicClient
+                } else {
+                    crate::quest::Event::SpellEffectBuffTicNpc
+                };
+                let skip = self.quest_spell_has_sub(entry.id, event) && {
+                    let data = format!(
+                        "{} {} {} {}",
+                        caster.as_ref().map_or(0, |_| buff.caster),
+                        buff.row.ticsremaining,
+                        caster.as_ref().map_or(0, |c| c.level),
+                        slot
+                    );
+                    self.quest_event_spell(event, id, entry.id, &data) != 0
+                };
+                let effects: &[i32] = if skip { &[] } else { &entry.formula.effect_id };
+                for (i, &effect) in effects.iter().enumerate() {
                     if effect == ROOT {
                         let mut rng =
                             FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
@@ -871,5 +921,83 @@ mod tests {
         stun.formula.max_value[0] = 10;
         s.land_spell(caster, npc, &mob, &stun).await;
         assert!(s.entity.npcs.get_mut(&npc).unwrap().combat.stun.active());
+    }
+
+    /// Mob::SpellEffect raises EVENT_SPELL_EFFECT_CLIENT for a global spell script
+    /// (`global/spells/<id>.lua`, upstream GetQIBySpellQuest): the script reads the live zone (the
+    /// inventory, the zone store) and moves the client; its non-zero return skips the spell's own
+    /// effects (the heal), as upstream. EVENT_SPELL_FADE runs when the buff of a script fades.
+    #[tokio::test]
+    async fn a_global_spell_script_runs_on_landing_and_moves_the_client() {
+        let (mut s, caster, _) = zone_fixture();
+        let heal = spell(4000, se::CURRENT_HP, 5, 0, false);
+        let buff = spell(4001, 69, 10, 2, false);
+        s.spells.insert_for_test(heal.clone());
+        s.spells.insert_for_test(buff.clone());
+        let dir = std::env::temp_dir().join(format!("zz_spell_scripts_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global/spells")).unwrap();
+        std::fs::write(
+            dir.join("global/spells/4000.lua"),
+            r#"function event_spell_effect(e)
+  local client = e.target:CastToClient()
+  if client:GetInventory():HasItem(17899, 1, 2) > 1 then return end
+  local zone = eq.get_zone_id_by_name("qeynos2")
+  client:Message(15, e.spell_id .. " " .. e.caster_id .. " " .. e.buff_slot .. " " .. eq.get_zone_long_name_by_id(zone))
+  client:MovePC(zone, eq.get_zone_safe_x(zone), eq.get_zone_safe_y(zone), eq.get_zone_safe_z(zone), client:GetBindHeading())
+  return 1
+end"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("global/spells/4001.lua"),
+            "function event_spell_fade(e) e.target:Message(15, 'faded ' .. e.buff_slot) return 1 end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+        ));
+        let mob = s.spell_mob(caster).unwrap();
+        let hp = s.entity.clients[&caster].current_hp;
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.land_spell(caster, caster, &mob, &heal).await;
+        s.quest_flush().await;
+        let c = &s.entity.clients[&caster];
+        assert_eq!(c.current_hp, hp, "the script's return skips the heal");
+        let (_, p) = c
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == OP_RequestClientZoneChange)
+            .expect("MovePC");
+        // RequestClientZoneChange_Struct: zone id, instance, y, x, z, heading (the zone's safe spot)
+        assert_eq!(u16::from_le_bytes([p[0], p[1]]), 2);
+        let f = |o: usize| f32::from_le_bytes(p[o..o + 4].try_into().unwrap());
+        assert_eq!((f(4), f(8), f(12), f(16)), (678.0, 114.0, 4.0, 0.0));
+        assert_eq!(c.zonesummon_id, 2);
+        let text = format!("4000 {caster} -2 North Qeynos");
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(_, b)| b.windows(text.len()).any(|w| w == text.as_bytes())),
+            "e.spell_id, e.caster_id, e.buff_slot and the zone store reach the script"
+        );
+        // a fade the script stops (non-zero return) leaves the buff in its slot
+        s.land_spell(caster, caster, &mob, &buff).await;
+        let slot = s.entity.clients[&caster]
+            .buffs
+            .slots
+            .iter()
+            .position(|b| b.as_ref().is_some_and(|b| b.row.spell_id == 4001))
+            .unwrap();
+        s.fade_spell_buff(caster, slot);
+        assert!(s.entity.clients[&caster].buffs.slots[slot].is_some());
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

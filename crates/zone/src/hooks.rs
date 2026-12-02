@@ -101,6 +101,13 @@ pub trait ZoneHooks: Send + Sync {
         Box::pin(async {})
     }
 
+    /// Client::ActivateAlternateAdvancementAbility: true casts this AA's spell (`rank_spell`) at once
+    /// like a bard's instant AA (DoCastingChecksOnCaster + SpellFinished: no cast bar, cast time 0,
+    /// even while casting); stock only does that for a bard's 0 cast time AA while casting
+    fn aa_instant_cast(&self, z: &Server, client: u16, rank_spell: u16) -> bool {
+        false
+    }
+
     /// Z9: a servertalk message from world, before the stock HandleMessage; true = handled
     fn world_message(&self, z: &mut Server, op: u16, d: &[u8]) -> bool {
         false

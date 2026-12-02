@@ -28,7 +28,7 @@ pub(crate) struct Spell {
 /// luabind classes are global tables that scripts and Lua modules extend (`function Client:Foo()`):
 /// every bound class gets one, and a method missing on the userdata falls back to the tables of its
 /// class chain (Client -> Mob -> Entity), like luabind's class inheritance.
-pub(crate) const CLASSES: [&str; 16] = [
+pub(crate) const CLASSES: [&str; 17] = [
     "Entity",
     "Mob",
     "Client",
@@ -45,6 +45,7 @@ pub(crate) const CLASSES: [&str; 16] = [
     "Database",
     "Zone",
     "Spawn",
+    "Inventory",
 ];
 
 pub(crate) fn class_lookup(lua: &Lua, chain: &[&str], key: Value) -> mlua::Result<Value> {
@@ -90,6 +91,11 @@ impl Ent {
 }
 
 impl UserData for Ent {
+    // Lua_Ptr's `null` / `valid` properties
+    fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("valid", |_, e| Ok(e.live()));
+        f.add_field_method_get("null", |_, e| Ok(!e.live()));
+    }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_meta_method(MetaMethod::Index, |lua, e, key: Value| {
             let chain: &[&str] = match e.r.kind {
@@ -240,7 +246,7 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
             g.set(c, lua.create_table()?)?;
         }
         let ev = lua.create_table()?;
-        for e in Event::ALL {
+        for e in Event::ALL.into_iter().filter(|e| e.lua_event() == *e) {
             ev.set(e.table_name(), e.id())?;
         }
         g.set("Event", ev)?;
@@ -341,46 +347,49 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
 
         // register_npc_event([name,] evt, npc_id, func) / register_player_event([name,] evt, func):
         // the name-less forms use the encounter that is currently running (quest_manager.GetEncounter()).
-        let i = inner.clone();
-        eq.set(
-            "register_npc_event",
-            lua.create_function(move |_, args: Variadic<Value>| {
-                let inn = i("register_npc_event")?;
-                let (name, evt, npc, func) = match &args[..] {
-                    [Value::String(n), e, p, Value::Function(f)] => {
-                        (n.to_str()?.to_string(), num(e), num(p), f.clone())
-                    }
-                    [e, p, Value::Function(f)] => {
-                        (inn.running_encounter(), num(e), num(p), f.clone())
-                    }
-                    _ => {
-                        return Err(mlua::Error::runtime(
-                            "register_npc_event: no matching overload",
-                        ));
-                    }
-                };
-                inn.register_event(&format!("npc_{npc}"), &name, evt, func);
-                Ok(())
-            })?,
-        )?;
-        let i = inner.clone();
-        eq.set(
-            "unregister_npc_event",
-            lua.create_function(move |_, args: Variadic<Value>| {
-                let inn = i("unregister_npc_event")?;
-                let (name, evt, npc) = match &args[..] {
-                    [Value::String(n), e, p] => (n.to_str()?.to_string(), num(e), num(p)),
-                    [e, p] => (inn.running_encounter(), num(e), num(p)),
-                    _ => {
-                        return Err(mlua::Error::runtime(
-                            "unregister_npc_event: no matching overload",
-                        ));
-                    }
-                };
-                inn.unregister_event(&format!("npc_{npc}"), &name, evt);
-                Ok(())
-            })?,
-        )?;
+        // register_spell_event / unregister_spell_event have the npc forms' shape (`spell_<id>`)
+        for kind in ["npc", "spell"] {
+            let i = inner.clone();
+            eq.set(
+                format!("register_{kind}_event"),
+                lua.create_function(move |_, args: Variadic<Value>| {
+                    let inn = i(&format!("register_{kind}_event"))?;
+                    let (name, evt, npc, func) = match &args[..] {
+                        [Value::String(n), e, p, Value::Function(f)] => {
+                            (n.to_str()?.to_string(), num(e), num(p), f.clone())
+                        }
+                        [e, p, Value::Function(f)] => {
+                            (inn.running_encounter(), num(e), num(p), f.clone())
+                        }
+                        _ => {
+                            return Err(mlua::Error::runtime(format!(
+                                "register_{kind}_event: no matching overload"
+                            )));
+                        }
+                    };
+                    inn.register_event(&format!("{kind}_{npc}"), &name, evt, func);
+                    Ok(())
+                })?,
+            )?;
+            let i = inner.clone();
+            eq.set(
+                format!("unregister_{kind}_event"),
+                lua.create_function(move |_, args: Variadic<Value>| {
+                    let inn = i(&format!("unregister_{kind}_event"))?;
+                    let (name, evt, npc) = match &args[..] {
+                        [Value::String(n), e, p] => (n.to_str()?.to_string(), num(e), num(p)),
+                        [e, p] => (inn.running_encounter(), num(e), num(p)),
+                        _ => {
+                            return Err(mlua::Error::runtime(format!(
+                                "unregister_{kind}_event: no matching overload"
+                            )));
+                        }
+                    };
+                    inn.unregister_event(&format!("{kind}_{npc}"), &name, evt);
+                    Ok(())
+                })?,
+            )?;
+        }
         let i = inner.clone();
         eq.set(
             "register_player_event",

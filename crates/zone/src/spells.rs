@@ -461,7 +461,7 @@ impl Server {
     }
 
     async fn finish_client_spell(&mut self, id: u16, cast: Cast) {
-        let ok = self.finish_client_spell_inner(id, &cast).await;
+        let ok = self.finish_client_spell_inner(id, &cast, true).await;
         if cast.aa_rank != 0 {
             if ok {
                 self.aa_cast_finished(id, cast.aa_rank, cast.recast).await;
@@ -471,7 +471,9 @@ impl Server {
         }
     }
 
-    async fn finish_client_spell_inner(&mut self, id: u16, cast: &Cast) -> bool {
+    /// CastedSpellFinished + SpellFinished; `casted` false is SpellFinished alone (an instant AA):
+    /// no interruption, mana or reagent checks and no interrupt packet when the target fails.
+    async fn finish_client_spell_inner(&mut self, id: u16, cast: &Cast, casted: bool) -> bool {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return false;
         };
@@ -479,15 +481,16 @@ impl Server {
         if c.combat.dead || !c.in_zone() || c.zoning {
             return false;
         }
-        let interrupted = c.combat.stun.active()
-            || c.mana < i64::from(cast.mana)
-            || (!entry.uninterruptible
-                && c.class_ != crate::bard::BARD
-                && interrupt_chance(cast.origin, c.position, c.pp.skills[18], cast.attacks)
-                    .is_some_and(|chance| {
-                        self.zone.as_mut().unwrap().spawns.random.real(0.0, 100.0)
-                            > f64::from(chance)
-                    }));
+        let interrupted = casted
+            && (c.combat.stun.active()
+                || c.mana < i64::from(cast.mana)
+                || (!entry.uninterruptible
+                    && c.class_ != crate::bard::BARD
+                    && interrupt_chance(cast.origin, c.position, c.pp.skills[18], cast.attacks)
+                        .is_some_and(|chance| {
+                            self.zone.as_mut().unwrap().spawns.random.real(0.0, 100.0)
+                                > f64::from(chance)
+                        })));
         if interrupted {
             self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
             return false;
@@ -499,7 +502,9 @@ impl Server {
             .target
             .and_then(|target| self.cast_center(id, target, entry, &mob))
         else {
-            self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+            if casted {
+                self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+            }
             return false;
         };
         let ae = !matches!(
@@ -508,7 +513,9 @@ impl Server {
         );
         let targets = self.spell_target_list(id, center, entry);
         if targets.is_empty() && !ae {
-            self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+            if casted {
+                self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+            }
             return false;
         }
         let c = &self.entity.clients[&id];
@@ -519,6 +526,7 @@ impl Server {
             .into_iter()
             .zip(entry.component_counts)
             .zip(entry.no_expend)
+            .filter(|_| casted)
         {
             if item <= 0 || count <= 0 {
                 continue;
@@ -596,9 +604,50 @@ impl Server {
         true
     }
 
+    /// The instant AA of Client::ActivateAlternateAdvancementAbility (a bard's 0 cast time AA while
+    /// casting, or any AA the `aa_instant_cast` hook names): DoCastingChecksOnCaster, then
+    /// SpellFinished(.., CastingSlot::AltAbility, mana, .., timer, duration, false, rank) at once:
+    /// no begin-cast packet and the current cast goes on. A failure says nothing and resets nothing.
+    /// shortcut: DoCastingChecksOnCaster checks only the stun (mez, fear, silence, divine aura,
+    /// caster requirements and the in/out of combat flags are not tracked by this port yet).
+    pub(crate) async fn instant_aa_cast(
+        &mut self,
+        id: u16,
+        entry: Arc<SpellData>,
+        target: u16,
+        rank: i32,
+        timer: (u32, u32),
+    ) -> bool {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return false;
+        };
+        if c.combat.stun.active() && !entry.cast_not_standing {
+            return false;
+        }
+        let cast = Cast {
+            mana: entry.formula.mana.max(0) as u32,
+            spell: entry,
+            target: Some(target),
+            slot: 0xFF,
+            origin: c.position,
+            attacks: 0,
+            timer: Timer::new(0),
+            ai_index: 0,
+            resist_adjust: 0,
+            item_slot: -1,
+            aa_rank: rank,
+            recast: Some(timer),
+        };
+        if !self.finish_client_spell_inner(id, &cast, false).await {
+            return false;
+        }
+        self.aa_cast_finished(id, rank, cast.recast).await;
+        true
+    }
+
     /// Mob::CastSpell(spell, target, CastingSlot::AltAbility, -1, -1, 0, -1, timer, duration, nullptr,
     /// rank): an AA's spell. No gem, no fizzle; the persistent timer starts when it lands.
-    /// shortcut: a bard's instant AA while casting, and the song start, are not ported.
+    /// shortcut: the song start is not ported.
     pub(crate) async fn begin_aa_cast(
         &mut self,
         id: u16,

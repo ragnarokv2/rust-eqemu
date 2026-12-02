@@ -72,6 +72,11 @@ pub(crate) struct Group {
 }
 
 impl UserData for Group {
+    // Lua_Ptr's `null` / `valid`: GetGroup of an ungrouped client is a null group, not nil
+    fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("valid", |_, g| Ok(g.id != 0));
+        f.add_field_method_get("null", |_, g| Ok(g.id == 0));
+    }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
             crate::bindings::class_lookup(lua, &["Group"], key)
@@ -97,6 +102,42 @@ impl UserData for Group {
                 .unwrap_or(0);
             Ok(id != 0 && g.members.contains(&id))
         });
+    }
+}
+
+/// `Lua_Inventory` of a client (`Client:GetInventory()`): HasItem reads the live inventory
+pub(crate) struct Inventory {
+    host: Rc<dyn QuestHost>,
+    /// 0 = a null inventory (its calls answer 0, Lua_Safe_Call_Int)
+    client: u32,
+}
+
+impl UserData for Inventory {
+    fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("valid", |_, i| Ok(i.client != 0));
+        f.add_field_method_get("null", |_, i| Ok(i.client == 0));
+    }
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
+            crate::bindings::class_lookup(lua, &["Inventory"], key)
+        });
+        // HasItem(item_id[, quantity[, where]]): InventoryProfile::HasItem defaults quantity 0, where 0xFF;
+        // the int arguments are cast to uint8 as in the C++ call
+        m.add_method(
+            "HasItem",
+            |_, i, (item, quantity, wh): (i64, Option<i64>, Option<i64>)| {
+                Ok(if i.client == 0 {
+                    0
+                } else {
+                    i.host.client_inv_has_item(
+                        i.client,
+                        item as u32,
+                        quantity.unwrap_or(0) as u8,
+                        wh.unwrap_or(0xFF) as u8,
+                    )
+                })
+            },
+        );
     }
 }
 
@@ -818,9 +859,95 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 id: i.group_id,
                 members: i.group_members,
             })?)),
-            None => Ok(Value::Nil),
+            None => Ok(Value::UserData(lua.create_userdata(Group {
+                host: e.host.clone(),
+                id: 0,
+                members: vec![],
+            })?)),
         }
     });
+    m.add_method("GetInventory", |lua, e, ()| {
+        client_only(e, "GetInventory")?;
+        lua.create_userdata(Inventory {
+            host: e.host.clone(),
+            client: e.r.id,
+        })
+    });
+    // GetBindX/Y/Z/Heading/ZoneID([index]): m_pp.binds[index] (index 0 by default)
+    for (name, field) in [
+        ("GetBindX", 0usize),
+        ("GetBindY", 1),
+        ("GetBindZ", 2),
+        ("GetBindHeading", 3),
+    ] {
+        m.add_method(name, move |_, e, index: Option<u32>| {
+            client_only(e, name)?;
+            Ok(e.host
+                .client_bind(e.r.id, index.unwrap_or(0))
+                .map_or(0.0, |b| b.1[field]))
+        });
+    }
+    m.add_method("GetBindZoneID", |_, e, index: Option<u32>| {
+        client_only(e, "GetBindZoneID")?;
+        Ok(e.host
+            .client_bind(e.r.id, index.unwrap_or(0))
+            .map_or(0, |b| b.0))
+    });
+    // Popup(title, text[, popup_id[, negative_id[, buttons[, duration[, button0, button1[, sound]]]]]])
+    m.add_method("Popup", |_, e, a: Variadic<Value>| {
+        client_only(e, "Popup")?;
+        let text = |i: usize| match a.get(i) {
+            Some(Value::String(s)) => Some(s.to_string_lossy()),
+            Some(Value::Integer(n)) => Some(n.to_string()),
+            Some(Value::Number(n)) => Some(n.to_string()),
+            _ => None,
+        };
+        let n = |i: usize| a.get(i).map_or(0, |v| num(v) as u32);
+        let (Some(title), Some(body)) = (text(0), text(1)) else {
+            return Err(mlua::Error::runtime("Popup: no matching overload"));
+        };
+        e.host.act(HostAction::Popup {
+            client: e.r.id,
+            title,
+            text: body,
+            popup_id: n(2),
+            negative_id: n(3),
+            buttons: n(4),
+            duration: n(5),
+            button_names: text(6).zip(text(7)),
+            sound_controls: n(8),
+        });
+        Ok(())
+    });
+    // SendMarqueeMessage / Marquee: (type, message[, duration]) or (type, priority, fade_in,
+    // fade_out, duration, message); the short form is priority 510, fade in 0, fade out 3000,
+    // duration 3000 by default
+    for name in ["SendMarqueeMessage", "Marquee"] {
+        m.add_method(name, move |_, e, a: Variadic<Value>| {
+            client_only(e, name)?;
+            let n = |i: usize| a.get(i).map_or(0, |v| num(v) as u32);
+            let s = |i: usize| match a.get(i) {
+                Some(Value::String(s)) => s.to_string_lossy(),
+                Some(v) => num(v).to_string(),
+                None => String::new(),
+            };
+            let (priority, fade_in, fade_out, duration, text) = if a.len() >= 6 {
+                (n(1), n(2), n(3), n(4), s(5))
+            } else {
+                (510, 0, 3000, if a.len() >= 3 { n(2) } else { 3000 }, s(1))
+            };
+            e.host.act(HostAction::Marquee {
+                client: e.r.id,
+                typ: n(0),
+                priority,
+                fade_in,
+                fade_out,
+                duration,
+                text,
+            });
+            Ok(())
+        });
+    }
     // QuestSay(client, text[, {speak_mode, journal_mode, language, message_type}])
     m.add_method(
         "QuestSay",
@@ -1688,6 +1815,29 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         .host
         .zone_short_name()));
     def!("get_zone_id", |_l, inn, _a: ()| Ok(inn.host.zone_ids().0));
+    def!("get_zone_id_by_name", |_l, inn, a: String| Ok(inn
+        .host
+        .zone_id_by_name(&a)));
+    // ZoneLongName(zone_id, true): "UNKNOWN" for a zone id the store does not have
+    def!("get_zone_long_name_by_id", |_l, inn, a: u32| Ok(inn
+        .host
+        .zone_long_name_by_id(a)
+        .unwrap_or_else(|| "UNKNOWN".to_string())));
+    // get_zone_safe_x/y/z/heading(zone_id[, version])
+    for (name, field) in [
+        ("get_zone_safe_x", 0usize),
+        ("get_zone_safe_y", 1),
+        ("get_zone_safe_z", 2),
+        ("get_zone_safe_heading", 3),
+    ] {
+        let i = inner.clone();
+        eq.set(
+            name,
+            lua.create_function(move |_, (zone_id, version): (u32, Option<i32>)| {
+                Ok(i()?.host.zone_safe_coords(zone_id, version.unwrap_or(0))[field])
+            })?,
+        )?;
+    }
     def!("get_zone_instance_id", |_l, inn, _a: ()| Ok(inn
         .host
         .zone_ids()

@@ -82,10 +82,15 @@ pub enum Event {
     PopupResponse = 30,
     EnvironmentalDamage = 31,
     Inspect = 102,
+    SpellEffectClient = 39,
+    SpellEffectNpc = 40,
+    SpellEffectBuffTicClient = 41,
+    SpellEffectBuffTicNpc = 42,
+    SpellFade = 43,
 }
 
 impl Event {
-    pub const ALL: [Event; 41] = [
+    pub const ALL: [Event; 46] = [
         Event::Say,
         Event::Trade,
         Event::Death,
@@ -127,6 +132,11 @@ impl Event {
         Event::PopupResponse,
         Event::EnvironmentalDamage,
         Event::Inspect,
+        Event::SpellEffectClient,
+        Event::SpellEffectNpc,
+        Event::SpellEffectBuffTicClient,
+        Event::SpellEffectBuffTicNpc,
+        Event::SpellFade,
     ];
 
     pub fn id(self) -> i32 {
@@ -180,6 +190,21 @@ impl Event {
             Event::PopupResponse => "event_popup_response",
             Event::EnvironmentalDamage => "event_environmental_damage",
             Event::Inspect => "event_inspect",
+            Event::SpellEffectClient | Event::SpellEffectNpc => "event_spell_effect",
+            Event::SpellEffectBuffTicClient | Event::SpellEffectBuffTicNpc => {
+                "event_spell_buff_tic"
+            }
+            Event::SpellFade => "event_spell_fade",
+        }
+    }
+
+    /// `LuaParser::ConvertLuaEvent` for the spell events: the NPC variants run the client one's
+    /// handler (the `Event` table only names the client ids).
+    pub fn lua_event(self) -> Event {
+        match self {
+            Event::SpellEffectNpc => Event::SpellEffectClient,
+            Event::SpellEffectBuffTicNpc => Event::SpellEffectBuffTicClient,
+            e => e,
         }
     }
 
@@ -236,6 +261,8 @@ pub(crate) struct State {
     global_player: Option<bool>,
     global_npc: Option<bool>,
     encounter: HashMap<String, bool>,
+    /// `_spell_quest_status`
+    spell: HashMap<u32, bool>,
     pub running: Vec<Running>,
     pub timers: Vec<QTimer>,
     /// QuestManager::PTimerList: (owner, name, remaining ms)
@@ -396,6 +423,31 @@ impl QuestEngine {
         self.0.unload_encounter(name, info);
     }
 
+    /// `QuestParserCollection::SpellHasQuestSub`: an encounter registered the event (raw id, as
+    /// upstream's `HasEncounterSub` compares it) for this spell or spell -1, or the spell's script
+    /// (loaded here on first use) has the event's Lua function.
+    pub fn spell_has_sub(&self, spell_id: u32, event: Event) -> bool {
+        let pkg = format!("spell_{spell_id}");
+        if self.0.has_encounter_sub(&pkg, event) || self.0.has_encounter_sub("spell_-1", event) {
+            return true;
+        }
+        self.0.ensure_spell(spell_id) && self.0.has_function(event.lua_event().lua_name(), &pkg)
+    }
+
+    /// `QuestParserCollection::EventSpell`: the encounter-registered handlers, then the spell's
+    /// script; the script's non-zero return wins. `target` is the mob the spell landed on (`e.target`;
+    /// a client is also the running quest's owner and initiator), `data` the export string
+    /// "caster_id tics_remaining caster_level buff_slot".
+    pub fn event_spell(
+        &self,
+        event: Event,
+        target: Option<EntRef>,
+        spell_id: u32,
+        data: &str,
+    ) -> i32 {
+        self.0.event_spell(event, target, spell_id, data)
+    }
+
     /// `QuestManager::Process` for the timer list: fires every due timer (reads `QuestHost::now_ms`).
     pub fn process_timers(&self) {
         self.0.process_timers();
@@ -476,6 +528,7 @@ impl Inner {
             st.global_player = None;
             st.global_npc = None;
             st.encounter.clear();
+            st.spell.clear();
             st.encounters_loaded.clear();
             st.registered.clear();
             st.running.clear();
@@ -625,6 +678,28 @@ impl Inner {
         None
     }
 
+    /// `GetQIBySpellQuest`: `<zone>/v<ver>/spells/<id>`, `<zone>/spells/<id>`, `global/spells/<id>`,
+    /// `<zone>/spells/default`, `global/spells/default`, per quest dir.
+    fn find_spell_script(&self, spell_id: u32) -> Option<PathBuf> {
+        let zone = self.host.zone_short_name();
+        let ver = self.host.instance_version();
+        for dir in self.dirs() {
+            let g = format!("{dir}/global/spells");
+            let zp = format!("{dir}/{zone}/spells");
+            let c = [
+                format!("{dir}/{zone}/v{ver}/spells/{spell_id}"),
+                format!("{zp}/{spell_id}"),
+                format!("{g}/{spell_id}"),
+                format!("{zp}/default"),
+                format!("{g}/default"),
+            ];
+            if let Some(p) = first_existing(&c) {
+                return Some(p);
+            }
+        }
+        None
+    }
+
     // ---- loading (LuaParser::LoadScript, QuestParserCollection status caches) ------------------------
 
     /// Each script runs in its own environment table (`__index = _G`), kept in the Lua registry under
@@ -686,6 +761,30 @@ impl Inner {
                 false
             }
         }
+    }
+
+    /// `_spell_quest_status`: found scripts load as `spell_<id>`; a missing one is cached as failed.
+    fn ensure_spell(&self, spell_id: u32) -> bool {
+        let cached = self.st.borrow().spell.get(&spell_id).copied();
+        if let Some(loaded) = cached {
+            return loaded;
+        }
+        let file = self.find_spell_script(spell_id);
+        self.st.borrow_mut().spell.insert(spell_id, file.is_some());
+        if let Some(file) = &file {
+            self.load_script(file, &format!("spell_{spell_id}"));
+        }
+        file.is_some()
+    }
+
+    /// `LuaParser::HasEncounterSub`: the raw event id (not converted, so an NPC spell event does not
+    /// match a registration of `Event.spell_effect`, as upstream).
+    fn has_encounter_sub(&self, package: &str, event: Event) -> bool {
+        self.st
+            .borrow()
+            .registered
+            .get(package)
+            .is_some_and(|l| l.iter().any(|r| r.event == event.id()))
     }
 
     fn ensure_global_npc(&self) -> bool {
@@ -1135,6 +1234,63 @@ impl Inner {
             }
         }
         ret
+    }
+
+    // ---- spells (LuaParser::EventSpell / _EventSpell / DispatchEventSpell) ------------------------------
+
+    fn event_spell(&self, event: Event, target: Option<EntRef>, spell_id: u32, data: &str) -> i32 {
+        let lua_event = event.lua_event();
+        let loaded = self.ensure_spell(spell_id);
+        let mut ret = 0;
+        for key in [format!("spell_{spell_id}"), "spell_-1".to_string()] {
+            for r in self.registered_for(&key, lua_event) {
+                let i = self.run_spell(r.func, target, spell_id, data);
+                if i != 0 {
+                    ret = i;
+                }
+            }
+        }
+        if loaded
+            && let Some(f) =
+                self.package_function(lua_event.lua_name(), &format!("spell_{spell_id}"))
+        {
+            let i = self.run_spell(f, target, spell_id, data);
+            if i != 0 {
+                ret = i;
+            }
+        }
+        ret
+    }
+
+    /// `_EventSpell` with `handle_spell_event`: `self` is the spell, `target`, `spell_id`, the four
+    /// export fields and `spell`.
+    fn run_spell(&self, func: Function, target: Option<EntRef>, spell_id: u32, data: &str) -> i32 {
+        let client = target.filter(|t| t.kind == EntKind::Client);
+        let running = Running {
+            owner: client,
+            initiator: client,
+            encounter: String::new(),
+        };
+        let spell = || bindings::Spell {
+            id: spell_id,
+            valid: self.host.is_valid_spell(spell_id),
+        };
+        self.run(func, running, |lua, t| {
+            t.set("self", lua.create_userdata(spell())?)?;
+            t.set("target", self.ent(lua, target.unwrap_or(null_ref()))?)?;
+            t.set("spell_id", spell_id)?;
+            // Seperator + Strings::ToUnsignedInt / ToInt: a missing or bad field is 0
+            let f: Vec<i64> = data
+                .split_whitespace()
+                .map(|s| s.parse().unwrap_or(0))
+                .collect();
+            let n = |i: usize| f.get(i).copied().unwrap_or(0);
+            t.set("caster_id", n(0) as u32)?;
+            t.set("tics_remaining", n(1) as i32)?;
+            t.set("caster_level", n(2) as u32)?;
+            t.set("buff_slot", n(3) as i32)?;
+            t.set("spell", lua.create_userdata(spell())?)
+        })
     }
 
     // ---- encounters ------------------------------------------------------------------------------------

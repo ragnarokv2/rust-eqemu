@@ -463,6 +463,29 @@ pub enum HostAction {
         faction: i32,
         value: i32,
     },
+    /// `Client:Popup(title, text, popup_id, negative_id, buttons, duration[, button0, button1[, sound]])`
+    /// (Client::SendFullPopup; the button names are "Yes"/"No" unless both are given)
+    Popup {
+        client: u32,
+        title: String,
+        text: String,
+        popup_id: u32,
+        negative_id: u32,
+        buttons: u32,
+        duration: u32,
+        button_names: Option<(String, String)>,
+        sound_controls: u32,
+    },
+    /// `Client:SendMarqueeMessage` / `Marquee` (Client::SendMarqueeMessage)
+    Marquee {
+        client: u32,
+        typ: u32,
+        priority: u32,
+        fade_in: u32,
+        fade_out: u32,
+        duration: u32,
+        text: String,
+    },
 }
 
 /// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.
@@ -842,6 +865,27 @@ pub trait QuestHost {
     /// `Client:HasItem(item_id)`: the client carries that item (worn, bags, cursor).
     fn client_has_item(&self, _id: u32, _item_id: u32) -> bool {
         false
+    }
+    /// `Lua_Inventory::HasItem(item_id, quantity, where)` of a client: the slot found or -1
+    /// (EQ::InventoryProfile::HasItem on the live inventory).
+    fn client_inv_has_item(&self, _id: u32, _item_id: u32, _quantity: u8, _where: u8) -> i32 {
+        -1
+    }
+    /// A client's bind point `index` (`m_pp.binds[index]`): (zone id, x, y, z, heading).
+    fn client_bind(&self, _id: u32, _index: u32) -> Option<(u32, [f32; 4])> {
+        None
+    }
+    /// `ZoneStore::GetZoneSafeCoordinates(zone_id, version)`.
+    fn zone_safe_coords(&self, _zone_id: u32, _version: i32) -> [f32; 4] {
+        [0.0; 4]
+    }
+    /// `ZoneID(short_name)` (0 = unknown).
+    fn zone_id_by_name(&self, _name: &str) -> u32 {
+        0
+    }
+    /// `ZoneLongName(zone_id)` (None = unknown).
+    fn zone_long_name_by_id(&self, _zone_id: u32) -> Option<String> {
+        None
     }
     /// A zone side effect a script asked for.
     fn act(&self, _action: HostAction) {}

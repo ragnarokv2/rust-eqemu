@@ -251,10 +251,14 @@ impl Server {
         self.entity.mob_mut(id).map(|m| &mut m.buffs)
     }
 
-    pub(crate) fn add_spell_buff(&mut self, id: u16, spell: &SpellData, buff: Buff) -> bool {
-        let Some(mob) = self.spell_mob(id) else {
-            return false;
-        };
+    /// The buff slot the spell landed in (None: no room, or a stacking failure).
+    pub(crate) fn add_spell_buff(
+        &mut self,
+        id: u16,
+        spell: &SpellData,
+        buff: Buff,
+    ) -> Option<usize> {
+        let mob = self.spell_mob(id)?;
         let npc = mob.is_npc;
         let (start, end) = if npc {
             (
@@ -267,15 +271,11 @@ impl Server {
             let current = 15 + usize::from(mob.level > 70) + usize::from(mob.level > 74);
             (0, current)
         };
-        let Some(buffs) = self.entity.mob_mut(id).map(|m| &mut m.buffs) else {
-            return false;
-        };
+        let buffs = self.entity.mob_mut(id).map(|m| &mut m.buffs)?;
         if buffs.slots.len() < end {
             buffs.slots.resize_with(end, || None);
         }
-        let Some(zone) = self.zone.as_mut() else {
-            return false;
-        };
+        let zone = self.zone.as_mut()?;
         let mut rng = crate::combat::FormulaRandom(zone.spawns.random.as_mut());
         let mut replace = Vec::new();
         for (i, old) in buffs.slots.iter().enumerate() {
@@ -292,7 +292,7 @@ impl Server {
                 &mut rng,
             ) {
                 Stack::Coexist => {}
-                Stack::Reject => return false,
+                Stack::Reject => return None,
                 Stack::Replace => replace.push(i),
             }
         }
@@ -301,7 +301,7 @@ impl Server {
             .copied()
             .find(|i| (start..end).contains(i))
             .or_else(|| (start..end).find(|&i| buffs.slots[i].is_none()));
-        let Some(slot) = slot else { return false };
+        let slot = slot?;
         for i in replace {
             self.fade_spell_buff(id, i);
         }
@@ -315,10 +315,30 @@ impl Server {
         // Mob::SpellEffect (UF and later): the whole buff list goes to the client, which is what
         // puts the icon in the buff or song window (OP_Buff only updates a known buff)
         self.send_buffs_to_own_client(id);
-        true
+        Some(slot)
     }
 
     pub(crate) fn fade_spell_buff(&mut self, id: u16, slot: usize) {
+        // Mob::BuffFadeBySlot: EVENT_SPELL_FADE right after the client's fade packet; a non-zero
+        // return ends the fade there, so the buff stays in its slot (kept from the C++)
+        let mut packet_sent = false;
+        if let Some(buff) = self
+            .entity
+            .mob_ref(id)
+            .and_then(|m| m.buffs.slots.get(slot).cloned().flatten())
+            && self.quest_spell_has_sub(buff.row.spell_id, crate::quest::Event::SpellFade)
+        {
+            self.queue_buff_packet(id, slot, &buff, true);
+            packet_sent = true;
+            let data = format!(
+                "{} {} {} {slot}",
+                buff.caster, buff.row.ticsremaining, buff.row.caster_level
+            );
+            let event = crate::quest::Event::SpellFade;
+            if self.quest_event_spell(event, id, buff.row.spell_id, &data) != 0 {
+                return;
+            }
+        }
         let Some(buffs) = self.buffs_mut(id) else {
             return;
         };
@@ -326,7 +346,9 @@ impl Server {
             return;
         };
         buffs.dirty = true;
-        self.queue_buff_packet(id, slot, &buff, true);
+        if !packet_sent {
+            self.queue_buff_packet(id, slot, &buff, true);
+        }
         self.recalculate_buffs(id);
         // BuffFadeBySlot -> SE_SummonHorse: the rider dismounts
         if self

@@ -351,7 +351,7 @@ impl Server {
     }
 
     /// Client::SendParcelDeliveryToWorld: ServerOP_ParcelDelivery (Parcel_Struct)
-    fn send_parcel_delivery_to_world(&mut self, slot: u32, to: &str) {
+    pub fn send_parcel_delivery_to_world(&mut self, slot: u32, to: &str) {
         let mut p: Parcel_Struct = eq_rof2::pod::zeroed();
         p.item_slot = slot;
         crate::pod::strn0cpy(&mut p.send_to, &eq_db_repos::latin1_encode(to));

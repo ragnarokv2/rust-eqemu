@@ -1324,7 +1324,7 @@ impl Inner {
         let mut ret = 0;
         for key in [format!("spell_{spell_id}"), "spell_-1".to_string()] {
             for r in self.registered_for(&key, lua_event) {
-                let i = self.run_spell(r.func, target, spell_id, data);
+                let i = self.run_spell(&key, lua_event, r.func, target, spell_id, data);
                 if i != 0 {
                     ret = i;
                 }
@@ -1334,7 +1334,14 @@ impl Inner {
             && let Some(f) =
                 self.package_function(lua_event.lua_name(), &format!("spell_{spell_id}"))
         {
-            let i = self.run_spell(f, target, spell_id, data);
+            let i = self.run_spell(
+                &format!("spell_{spell_id}"),
+                lua_event,
+                f,
+                target,
+                spell_id,
+                data,
+            );
             if i != 0 {
                 ret = i;
             }
@@ -1344,7 +1351,15 @@ impl Inner {
 
     /// `_EventSpell` with `handle_spell_event`: `self` is the spell, `target`, `spell_id`, the four
     /// export fields and `spell`.
-    fn run_spell(&self, func: Function, target: Option<EntRef>, spell_id: u32, data: &str) -> i32 {
+    fn run_spell(
+        &self,
+        script: &str,
+        event: Event,
+        func: Function,
+        target: Option<EntRef>,
+        spell_id: u32,
+        data: &str,
+    ) -> i32 {
         let client = target.filter(|t| t.kind == EntKind::Client);
         let running = Running {
             owner: client,
@@ -1355,7 +1370,7 @@ impl Inner {
             id: spell_id,
             valid: self.host.is_valid_spell(spell_id),
         };
-        self.run(func, running, |lua, t| {
+        self.run((script, event), func, running, |lua, t| {
             t.set("self", lua.create_userdata(spell())?)?;
             t.set("target", self.ent(lua, target.unwrap_or(null_ref()))?)?;
             t.set("spell_id", spell_id)?;

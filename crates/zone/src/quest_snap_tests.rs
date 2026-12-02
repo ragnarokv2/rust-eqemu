@@ -359,6 +359,15 @@ async fn tick_bench_fighting_zone() {
     // zone.npc_max_aggro_dist: past it an NPC forgets its target
     s.zone.as_mut().unwrap().newzone_data.npc_aggro_max_dist = 600;
     let clients: Vec<u16> = s.entity.clients.keys().copied().collect();
+    // skill_caps as a live server has it: a row per class, level and skill
+    for class in 1..=16u8 {
+        for level in 1..=100u8 {
+            for skill in 0..=eq_formulas::mob::HIGHEST_SKILL as u8 {
+                let cap = u16::from(level) * 5;
+                s.combat_data.caps.insert((class, level, skill), cap);
+            }
+        }
+    }
     // an empty zone puts its NPCs to sleep and then shuts down
     s.numclients = clients.len() as _;
     // a stream per client, or the first pass takes each client for linkdead: the packets are

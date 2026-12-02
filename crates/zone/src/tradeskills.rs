@@ -286,7 +286,12 @@ pub fn can_increase_tradeskill(
 
 /// Client::MaxSkill / SkillCaps::GetSkillCap: the cap at `level`, the level clamped to the highest
 /// level the class has an entry for.
-pub fn max_skill(caps: &HashMap<(u8, u8, u8), u16>, class: u8, skill_id: usize, level: u8) -> u16 {
+pub fn max_skill<S: std::hash::BuildHasher>(
+    caps: &HashMap<(u8, u8, u8), u16, S>,
+    class: u8,
+    skill_id: usize,
+    level: u8,
+) -> u16 {
     if !(1..=16).contains(&class) || skill_id > skill::HIGHEST_SKILL + 1 {
         return 0;
     }

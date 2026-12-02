@@ -1580,19 +1580,6 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("GotoBind", |_, _, _: Variadic<Value>| Ok(()));
     // SetInvul(on): the NPC has no script invulnerability flag in the zone
     m.add_method("SetInvul", |_, _, _on: bool| Ok(()));
-    // SetRace(race): shown at once as an illusion of that race
-    m.add_method("SetRace", |_, e, race: u16| {
-        if e.r.kind != EntKind::Null {
-            e.host.act(HostAction::Illusion {
-                id: e.r.id,
-                args: crate::host::IllusionArgs {
-                    race: Some(race),
-                    ..Default::default()
-                },
-            });
-        }
-        Ok(())
-    });
 }
 
 /// GetClassIDName(class_id) for the player classes (level 1 titles).

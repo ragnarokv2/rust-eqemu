@@ -323,6 +323,100 @@ impl Server {
         }));
     }
 
+    /// The spell lists `NpcHooks::extra_spell_lists` asks for, added to the NPC's own (stock: none).
+    pub(crate) async fn npc_add_extra_spells(&mut self, n: &mut Npc) {
+        let extra = self.npc_hooks.extra_spell_lists(&n.npc_type);
+        if extra.is_empty() {
+            return;
+        }
+        let level = i32::from(n.level);
+        let mut added: Vec<AiSpell> = vec![];
+        for x in extra {
+            let Some(list) = self.load_npc_spell_list(x.list_id).await else {
+                continue;
+            };
+            let parent = self.load_npc_spell_list(list.header.parent_list).await;
+            let entries = parent
+                .iter()
+                .flat_map(|p| p.entries.iter())
+                .chain(list.entries.iter())
+                .filter(|e| {
+                    e.spellid != 0
+                        && (i32::from(e.minlevel)..=i32::from(e.maxlevel)).contains(&level)
+                });
+            let chosen: Vec<&NpcSpellsEntries> = match x.best_of_type {
+                None => entries.collect(),
+                Some((mask, _)) => {
+                    let mut best: Option<&NpcSpellsEntries> = None;
+                    for e in entries.filter(|e| e.r#type & mask != 0) {
+                        if best.is_none_or(|b| e.minlevel > b.minlevel) {
+                            best = Some(e);
+                        }
+                    }
+                    best.into_iter().collect()
+                }
+            };
+            for e in chosen {
+                let known = |s: &AiSpell| s.spell_id == e.spellid;
+                let have = n
+                    .spell_ai
+                    .as_ref()
+                    .is_some_and(|a| a.spells.iter().any(known))
+                    || added.iter().any(known);
+                if have || self.spells.get(e.spellid).is_none() {
+                    continue;
+                }
+                added.push(AiSpell {
+                    spell_id: e.spellid,
+                    kind: e.r#type,
+                    mana_cost: i32::from(e.manacost),
+                    recast_delay: e.recast_delay,
+                    priority: x.best_of_type.map_or(e.priority, |(_, p)| p),
+                    resist_adjust: e.resist_adjust,
+                    min_hp: i32::from(e.min_hp),
+                    max_hp: i32::from(e.max_hp),
+                    time_cancast: 0,
+                });
+            }
+        }
+        if added.is_empty() {
+            return;
+        }
+        if n.spell_ai.is_none() {
+            let rule = |name: &str| self.rules.i(name).max(0) as u32;
+            let vars = AiVars {
+                fail_recast: rule("Spells:AI_SpellCastFinishedFailRecast"),
+                engaged_no_sp_recast_min: rule("Spells:AI_EngagedNoSpellMinRecast"),
+                engaged_no_sp_recast_max: rule("Spells:AI_EngagedNoSpellMaxRecast"),
+                engaged_beneficial_self_chance: rule("Spells:AI_EngagedBeneficialSelfChance"),
+                engaged_beneficial_other_chance: rule("Spells:AI_EngagedBeneficialOtherChance"),
+                engaged_detrimental_chance: rule("Spells:AI_EngagedDetrimentalChance"),
+                pursue_no_sp_recast_min: rule("Spells:AI_PursueNoSpellMinRecast"),
+                pursue_no_sp_recast_max: rule("Spells:AI_PursueNoSpellMaxRecast"),
+                pursue_detrimental_chance: rule("Spells:AI_PursueDetrimentalChance"),
+                idle_no_sp_recast_min: rule("Spells:AI_IdleNoSpellMinRecast"),
+                idle_no_sp_recast_max: rule("Spells:AI_IdleNoSpellMaxRecast"),
+                idle_beneficial_chance: rule("Spells:AI_IdleBeneficialChance"),
+            };
+            n.spell_ai = Some(Box::new(NpcAi {
+                spells: vec![],
+                autocast: Timer::new(vars.fail_recast.max(1)),
+                vars,
+                dont_buff_before: timer::current_time().wrapping_add(400),
+                dont_dot: vec![],
+                dont_root: vec![],
+                dont_snare: vec![],
+                dont_heal: vec![],
+            }));
+        }
+        if let Some(ai) = n.spell_ai.as_mut() {
+            ai.spells.extend(added);
+            ai.spells.sort_by_key(|s| std::cmp::Reverse(s.priority));
+            // the autocast timer fires at once, as when the list is first built
+            ai.autocast.trigger();
+        }
+    }
+
     fn npc_hp_ratio(&self, id: u16) -> i32 {
         if let Some(n) = self.entity.npcs.get(&id) {
             if n.max_hp > 0 {

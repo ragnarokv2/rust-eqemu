@@ -8,9 +8,20 @@ use std::pin::Pin;
 use eq_db_repos::tables::spawn2::Spawn2 as Spawn2Row;
 
 use crate::Server;
+use crate::npc_types::NpcType;
 use crate::rules::Rules;
 
 pub type HookFuture<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+
+/// More spells for an NPC (`NpcHooks::extra_spell_lists`): the entries of an `npc_spells` list, for the
+/// NPC's level, are added to its own spell list (a spell it has already is skipped).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExtraSpellList {
+    pub list_id: u32,
+    /// `Some((spell type mask, priority))`: only the entry of that type with the highest minimum level
+    /// the NPC's level allows is added, with that priority; `None`: every entry for its level
+    pub best_of_type: Option<(u32, i16)>,
+}
 
 pub trait NpcHooks: Send + Sync {
     /// The instance version the zone's spawn data is read with (spawn2, spawn groups, the bulk
@@ -24,6 +35,24 @@ pub trait NpcHooks: Send + Sync {
     fn spawn2_row(&self, _rules: &Rules, _version: u16, _row: &mut Spawn2Row, _enabled: &mut bool) {
     }
 
+    /// Start of PopulateZoneSpawnList, before any NPC spawns (the place for a fork to read what it needs
+    /// from the database once per zone). Vanilla: nothing.
+    fn before_populate<'a>(&'a self, _s: &'a mut Server) -> HookFuture<'a> {
+        Box::pin(async {})
+    }
+
+    /// A spawn2 NPC is about to be created from `t`: `Some(type)` makes this one NPC from that type
+    /// instead (a stat change for this spawn only; the cached type stays). Sync, no database.
+    /// Vanilla: `None`.
+    fn npc_type(&self, _rules: &Rules, _t: &NpcType) -> Option<NpcType> {
+        None
+    }
+
+    /// Spell lists added to an NPC's own (see [`ExtraSpellList`]). Vanilla: none.
+    fn extra_spell_lists(&self, _t: &NpcType) -> Vec<ExtraSpellList> {
+        vec![]
+    }
+
     /// After PopulateZoneSpawnList's normal spawn point load. Vanilla: nothing.
     fn after_populate<'a>(&'a self, _s: &'a mut Server) -> HookFuture<'a> {
         Box::pin(async {})
@@ -34,3 +63,16 @@ pub trait NpcHooks: Send + Sync {
 pub struct Vanilla;
 
 impl NpcHooks for Vanilla {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vanilla_changes_nothing() {
+        let t = NpcType::from_row(&Default::default(), false);
+        let rules = crate::rules::Rules::default();
+        assert!(Vanilla.npc_type(&rules, &t).is_none());
+        assert!(Vanilla.extra_spell_lists(&t).is_empty());
+    }
+}

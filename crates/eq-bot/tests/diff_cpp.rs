@@ -579,6 +579,15 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
                         Duration::from_millis(1500),
                     )
                     .await;
+                let (bx, by, bz) = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));
+                eprintln!(
+                    "diff_cpp doors: door {} (open type {}) at ({:.1}, {:.1}): {}; the bot is at ({bx:.1}, {by:.1}, {bz:.1})",
+                    d.id,
+                    d.open_type,
+                    d.x,
+                    d.y,
+                    if moved.is_ok() { "moved" } else { "no move seen" }
+                );
                 if moved.is_ok() {
                     return Ok(());
                 }
@@ -592,6 +601,8 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
         let r = async {
             let mut tried: Vec<u16> = vec![];
             let mut last = String::from("no NPC of level <= 3");
+            // every failed try, so the first one (a fight lost, an NPC that fled) is not hidden by the later ones
+            let mut all: Vec<String> = vec![];
             for _ in 0..4 {
                 let Some((id, nx, ny, nz)) = bot.with_model(|m| {
                     let me = m.me.clone();
@@ -618,7 +629,14 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
                     bot.with_model(|m| ((nx - m.me.x).powi(2) + (ny - m.me.y).powi(2)).sqrt());
                 let walk = Duration::from_secs_f32(dist / 28.0 + 15.0);
                 if let Err(e) = bot.move_to_and_wait(nx + 2.0, ny, nz, walk).await {
-                    last = format!("walk to the NPC: {e}");
+                    let (bx, by, bz, dead) = bot.with_model(|m| {
+                        (m.me.x, m.me.y, m.me.z, m.dead.contains_key(&m.me.id))
+                    });
+                    last = format!(
+                        "walk to the NPC {id} at ({nx:.1}, {ny:.1}, {nz:.1}), {dist:.0} units away, try {}: the bot ended at ({bx:.1}, {by:.1}, {bz:.1}) (dead: {dead}): {e}",
+                        tried.len()
+                    );
+                    all.push(last.clone());
                     continue;
                 }
                 bot.target_id(id);
@@ -642,10 +660,14 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
                 bot.auto_attack(false);
                 match dead {
                     Ok(()) => return Ok::<(), String>(()),
-                    Err(e) => last = format!("the NPC did not die: {e}"),
+                    Err(e) => {
+                        let dead = bot.with_model(|m| m.dead.contains_key(&m.me.id));
+                        last = format!("the NPC {id} did not die, the bot is dead: {dead}: {e}");
+                        all.push(last.clone());
+                    }
                 }
             }
-            Err(last)
+            Err(if all.is_empty() { last } else { all.join(" | ") })
         }
         .await;
         steps.push(("combat", r.err()));

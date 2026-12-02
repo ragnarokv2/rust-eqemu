@@ -10150,3 +10150,39 @@ fn special_attack_damage_takes_the_cpp_defaults() {
         }]
     );
 }
+
+/// The lists of the entity list are tables that can be called (`for c in list.entries do`). The
+/// function behind the call kept a handle to its own table, which kept table, function and handle
+/// alive for good; mlua has about 8000 handles on LuaJIT, and with all of them gone every call that
+/// needs one stops the thread of the scripts.
+#[test]
+fn the_lists_of_the_entity_list_are_collected() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local n = 0
+  for round = 1, 12000 do
+    for c in eq.get_entity_list():GetClientList().entries do n = n + 1 end
+    for m in e.self:GetHateList().entries do n = n + 1 end
+    if round % 500 == 0 then collectgarbage("collect") end
+  end
+  e.self:Say(tostring(n >= 12000))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert_eq!(q.errors(), Vec::<String>::new());
+    assert_eq!(host.calls(), vec!["say 7 true None"]);
+}
+
+/// A number that is too long for 64 bits is the longest time there is, and no overflow.
+#[test]
+fn seconds_of_a_number_that_does_not_fit() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(eq.seconds("99999999999999999999999") > 1e18) .. " " ..
+    tostring(eq.seconds("18446744073709551615d5h") > 1e18) .. " " .. eq.seconds("1d1h1m1s"))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert_eq!(q.errors(), Vec::<String>::new());
+    assert_eq!(host.calls(), vec!["say 7 true true 90061 None"]);
+}

@@ -281,20 +281,23 @@ impl UserData for ItemInst {
 /// luabind's return_stl_iterator: `for c in list.entries do` works (the table is callable)
 pub(crate) fn iterable(lua: &Lua, entries: &mlua::Table) -> mlua::Result<()> {
     let mt = lua.create_table()?;
-    let src = entries.clone();
     let idx = std::cell::Cell::new(0i64);
     mt.set(
         "__call",
-        lua.create_function(move |_, (_this, _state, control): (Value, Value, Value)| {
-            // the control variable is the last element: nil starts again
-            let n = if matches!(control, Value::Nil) {
-                0
-            } else {
-                idx.get()
-            };
-            idx.set(n + 1);
-            src.get::<Value>(n + 1)
-        })?,
+        // the table is the first argument: a handle to it kept in here would be a root that keeps
+        // the table, this function and the handle alive for good, and the handles run out
+        lua.create_function(
+            move |_, (this, _state, control): (mlua::Table, Value, Value)| {
+                // the control variable is the last element: nil starts again
+                let n = if matches!(control, Value::Nil) {
+                    0
+                } else {
+                    idx.get()
+                };
+                idx.set(n + 1);
+                this.get::<Value>(n + 1)
+            },
+        )?,
     )?;
     entries.set_metatable(Some(mt));
     Ok(())
@@ -2124,15 +2127,19 @@ fn seconds(s: &str) -> u64 {
     let mut n = 0u64;
     for c in s.chars() {
         match c {
-            '0'..='9' => n = n * 10 + u64::from(c as u8 - b'0'),
-            'd' => (total, n) = (total + n * 86400, 0),
-            'h' => (total, n) = (total + n * 3600, 0),
-            'm' => (total, n) = (total + n * 60, 0),
-            's' => (total, n) = (total + n, 0),
+            '0'..='9' => {
+                n = n
+                    .saturating_mul(10)
+                    .saturating_add(u64::from(c as u8 - b'0'))
+            }
+            'd' => (total, n) = (total.saturating_add(n.saturating_mul(86400)), 0),
+            'h' => (total, n) = (total.saturating_add(n.saturating_mul(3600)), 0),
+            'm' => (total, n) = (total.saturating_add(n.saturating_mul(60)), 0),
+            's' => (total, n) = (total.saturating_add(n), 0),
             _ => {}
         }
     }
-    total + n
+    total.saturating_add(n)
 }
 
 /// The `eq.*` functions of lua_general.cpp this slice binds.

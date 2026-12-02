@@ -129,7 +129,7 @@ impl Server {
                     n.wp.distracted_from_grid = true;
                     crate::movement::stop_navigation(n);
                     if seconds < 1 {
-                        n.wp.grid = -n.wp.grid;
+                        n.wp.grid = n.wp.grid.wrapping_neg();
                     } else {
                         n.ai_walking_timer
                             .start((seconds as u32).wrapping_mul(1000));

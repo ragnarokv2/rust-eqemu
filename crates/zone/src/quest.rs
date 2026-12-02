@@ -538,7 +538,7 @@ impl QuestHost for ThreadHost {
                 }) if *c == client => Some(*copper),
                 _ => None,
             })
-            .sum();
+            .fold(0, u64::saturating_add);
         let Some(have) = self
             .ask(move |s| {
                 s.entity

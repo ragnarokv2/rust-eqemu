@@ -287,7 +287,7 @@ impl Server {
             let c = &self.entity.clients[&id];
             let n = &self.entity.npcs[&chest];
             (
-                crate::combat_data::abilities(&n.npc_type.special_abilities).0[OPEN_IMMUNITY] != 0,
+                crate::combat_data::ability(&n.npc_type.special_abilities, OPEN_IMMUNITY).0 != 0,
                 dist2_no_z(&c.position, &n.position)
                     > self.rules.i("Adventure:LDoNTrapDistanceUse") as f32,
             )

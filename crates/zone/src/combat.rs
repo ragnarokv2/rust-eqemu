@@ -15,7 +15,7 @@ use eq_rof2::{
 
 use crate::Server;
 use crate::client::Client;
-use crate::combat_data::{CombatData, abilities};
+use crate::combat_data::{CombatData, abilities_into};
 use crate::hate_list::HateList;
 use crate::item_instance::ItemInstance;
 use crate::npc::Npc;
@@ -426,7 +426,6 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
 
 pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     let t = &n.npc_type.combat;
-    let (special, special_param) = abilities(&n.npc_type.special_abilities);
     let mut m = Mob {
         is_npc: true,
         ai_controlled: true,
@@ -447,8 +446,6 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         corrup: t.resists[5],
         phr: t.resists[6],
         heroic_strikethrough: t.heroic_strikethrough,
-        special,
-        special_param,
         extra_haste: t.attack_speed as i32,
         hp_ratio: n.current_hp as f32 * 100.0 / n.max_hp.max(1) as f32,
         merchant_type: n.npc_type.merchanttype,
@@ -459,6 +456,11 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         primary_faction: db.primary_faction(t.faction),
         ..mob_base(&n.mob)
     };
+    abilities_into(
+        &n.npc_type.special_abilities,
+        &mut m.special,
+        &mut m.special_param,
+    );
     for (i, v) in m.skill.iter_mut().take(HIGHEST_SKILL + 1).enumerate() {
         *v = db.cap(n.class_, n.level, i);
     }

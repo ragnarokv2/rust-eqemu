@@ -1806,11 +1806,10 @@ impl Server {
             return;
         }
         // what `npc_mob` puts in `special`, without the rest of the `Mob` (this runs every pass)
-        let (special, special_param) = crate::combat_data::abilities(&n.npc_type.special_abilities);
-        if special[spec::ENRAGE] == 0 {
+        let (enrage, p) = crate::combat_data::ability(&n.npc_type.special_abilities, spec::ENRAGE);
+        if enrage == 0 {
             return;
         }
-        let p = special_param[spec::ENRAGE];
         let ratio = if p[0] > 0 {
             p[0]
         } else {
@@ -2410,7 +2409,10 @@ impl Server {
         if n.combat.hate.is_empty() {
             return;
         }
-        let (special, special_param) = crate::combat_data::abilities(&n.npc_type.special_abilities);
+        let (tether, tether_param) =
+            crate::combat_data::ability(&n.npc_type.special_abilities, spec::TETHER);
+        let (leash, leash_param) =
+            crate::combat_data::ability(&n.npc_type.special_abilities, spec::LEASH);
         let max_dist = self
             .zone
             .as_ref()
@@ -2461,11 +2463,11 @@ impl Server {
             let r = if p > 0 { p as f32 } else { aggro_range };
             r * r
         };
-        if special[spec::TETHER] != 0 {
-            if dist2 > range(special_param[spec::TETHER][0]) {
+        if tether != 0 {
+            if dist2 > range(tether_param[0]) {
                 self.gm_move_mob(id, spawn);
             }
-        } else if special[spec::LEASH] != 0 && dist2 > range(special_param[spec::LEASH][0]) {
+        } else if leash != 0 && dist2 > range(leash_param[0]) {
             // GMMove to the spawn point, RestoreHealth, BuffFadeAll, WipeHateList
             self.gm_move_mob(id, spawn);
             let slots = self.buffs_mut(id).map_or(0, |b| b.slots.len());

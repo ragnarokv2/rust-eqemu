@@ -232,6 +232,21 @@ impl QuestHost for ThreadHost {
         })
         .flatten()
     }
+    fn class_name_level(&self, class: u8, level: u8) -> String {
+        crate::names::class_name_level(class, level).to_string()
+    }
+    fn item_link(&self, item_id: u32) -> String {
+        self.ask(move |s| {
+            s.get_item(item_id)
+                .map(|i| crate::inventory::item_link(Some(&i)))
+        })
+        .flatten()
+        .unwrap_or_default()
+    }
+    fn find_ground_z(&self, id: u32, x: f32, y: f32, z_offset: f32) -> f32 {
+        self.ask(move |s| s.quest_find_ground_z(id as u16, x, y, z_offset))
+            .unwrap_or(eq_map::BEST_Z_INVALID)
+    }
     fn client_count_item(&self, client: u32, item_id: u32) -> u32 {
         self.ask(move |s| s.count_item(client as u16, item_id))
             .unwrap_or(0)

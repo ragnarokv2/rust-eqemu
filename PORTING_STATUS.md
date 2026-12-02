@@ -2395,3 +2395,4 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
 - Lua: `eq.get_initiator`, `eq.check_title` / `eq.enable_title` (the initiator's `player_titlesets`), `Client:NotifyNewTitlesAvailable`.
 
 - Extension points (default = stock behaviour): `ZoneHooks::transfer_check` (called from ground drop and pickup, the alt currency merchant handlers, parcel send/retrieve, trader on / trader shop click / bazaar-by-parcel buy, barter, guild bank and guild tribute donations), `corpse_loot_check` (OP_LootRequest, async), `tradeskill_supply` / `tradeskill_take_supply` (Object::HandleAutoCombine can take missing components from somewhere else, all or nothing); `CorpseLoot::kill_looters` remembers who had loot rights before the corpse unlocked.
+- Lua: `eq.get_class_name(class[, level])` (GetClassIDName titles by level), `eq.item_link(id | ItemInst)` (no charges/augments in the link), `Mob:FindGroundZ(x, y[, z_offset])`.

@@ -794,3 +794,376 @@ pub fn class_name(class: u8) -> &'static str {
         _ => "Unknown",
     }
 }
+
+/// GetClassIDName(class, level): the title by level for the player classes
+pub fn class_name_level(class: u8, level: u8) -> &'static str {
+    match class {
+        1 => {
+            if level >= 75 {
+                return "Imperator";
+            }
+            if level >= 70 {
+                return "Vanquisher";
+            }
+            if level >= 65 {
+                return "Overlord";
+            }
+            if level >= 60 {
+                return "Warlord";
+            }
+            if level >= 55 {
+                return "Myrmidon";
+            }
+            if level >= 51 {
+                return "Champion";
+            }
+            "Warrior"
+        }
+        2 => {
+            if level >= 75 {
+                return "Exemplar";
+            }
+            if level >= 70 {
+                return "Prelate";
+            }
+            if level >= 65 {
+                return "Archon";
+            }
+            if level >= 60 {
+                return "High Priest";
+            }
+            if level >= 55 {
+                return "Templar";
+            }
+            if level >= 51 {
+                return "Vicar";
+            }
+            "Cleric"
+        }
+        3 => {
+            if level >= 75 {
+                return "Holy Defender";
+            }
+            if level >= 70 {
+                return "Lord";
+            }
+            if level >= 65 {
+                return "Lord Protector";
+            }
+            if level >= 60 {
+                return "Crusader";
+            }
+            if level >= 55 {
+                return "Knight";
+            }
+            if level >= 51 {
+                return "Cavalier";
+            }
+            "Paladin"
+        }
+        4 => {
+            if level >= 75 {
+                return "Huntmaster";
+            }
+            if level >= 70 {
+                return "Plainswalker";
+            }
+            if level >= 65 {
+                return "Forest Stalker";
+            }
+            if level >= 60 {
+                return "Warder";
+            }
+            if level >= 55 {
+                return "Outrider";
+            }
+            if level >= 51 {
+                return "Pathfinder";
+            }
+            "Ranger"
+        }
+        5 => {
+            if level >= 75 {
+                return "Bloodreaver";
+            }
+            if level >= 70 {
+                return "Scourge Knight";
+            }
+            if level >= 65 {
+                return "Dread Lord";
+            }
+            if level >= 60 {
+                return "Grave Lord";
+            }
+            if level >= 55 {
+                return "Revenant";
+            }
+            if level >= 51 {
+                return "Reaver";
+            }
+            "Shadowknight"
+        }
+        6 => {
+            if level >= 75 {
+                return "Storm Caller";
+            }
+            if level >= 70 {
+                return "Natureguard";
+            }
+            if level >= 65 {
+                return "Storm Warden";
+            }
+            if level >= 60 {
+                return "Hierophant";
+            }
+            if level >= 55 {
+                return "Preserver";
+            }
+            if level >= 51 {
+                return "Wanderer";
+            }
+            "Druid"
+        }
+        7 => {
+            if level >= 75 {
+                return "Ashenhand";
+            }
+            if level >= 70 {
+                return "Stone Fist";
+            }
+            if level >= 65 {
+                return "Transcendent";
+            }
+            if level >= 60 {
+                return "Grandmaster";
+            }
+            if level >= 55 {
+                return "Master";
+            }
+            if level >= 51 {
+                return "Disciple";
+            }
+            "Monk"
+        }
+        8 => {
+            if level >= 75 {
+                return "Lyricist";
+            }
+            if level >= 70 {
+                return "Performer";
+            }
+            if level >= 65 {
+                return "Maestro";
+            }
+            if level >= 60 {
+                return "Virtuoso";
+            }
+            if level >= 55 {
+                return "Troubadour";
+            }
+            if level >= 51 {
+                return "Minstrel";
+            }
+            "Bard"
+        }
+        9 => {
+            if level >= 75 {
+                return "Shadowblade";
+            }
+            if level >= 70 {
+                return "Nemesis";
+            }
+            if level >= 65 {
+                return "Deceiver";
+            }
+            if level >= 60 {
+                return "Assassin";
+            }
+            if level >= 55 {
+                return "Blackguard";
+            }
+            if level >= 51 {
+                return "Rake";
+            }
+            "Rogue"
+        }
+        10 => {
+            if level >= 75 {
+                return "Spiritwatcher";
+            }
+            if level >= 70 {
+                return "Soothsayer";
+            }
+            if level >= 65 {
+                return "Prophet";
+            }
+            if level >= 60 {
+                return "Oracle";
+            }
+            if level >= 55 {
+                return "Luminary";
+            }
+            if level >= 51 {
+                return "Mystic";
+            }
+            "Shaman"
+        }
+        11 => {
+            if level >= 75 {
+                return "Deathcaller";
+            }
+            if level >= 70 {
+                return "Wraith";
+            }
+            if level >= 65 {
+                return "Arch Lich";
+            }
+            if level >= 60 {
+                return "Warlock";
+            }
+            if level >= 55 {
+                return "Defiler";
+            }
+            if level >= 51 {
+                return "Heretic";
+            }
+            "Necromancer"
+        }
+        12 => {
+            if level >= 75 {
+                return "Pyromancer";
+            }
+            if level >= 70 {
+                return "Grand Arcanist";
+            }
+            if level >= 65 {
+                return "Arcanist";
+            }
+            if level >= 60 {
+                return "Sorcerer";
+            }
+            if level >= 55 {
+                return "Evoker";
+            }
+            if level >= 51 {
+                return "Channeler";
+            }
+            "Wizard"
+        }
+        13 => {
+            if level >= 75 {
+                return "Grand Summoner";
+            }
+            if level >= 70 {
+                return "Arch Magus";
+            }
+            if level >= 65 {
+                return "Arch Convoker";
+            }
+            if level >= 60 {
+                return "Arch Mage";
+            }
+            if level >= 55 {
+                return "Conjurer";
+            }
+            if level >= 51 {
+                return "Elementalist";
+            }
+            "Magician"
+        }
+        14 => {
+            if level >= 75 {
+                return "Entrancer";
+            }
+            if level >= 70 {
+                return "Bedazzler";
+            }
+            if level >= 65 {
+                return "Coercer";
+            }
+            if level >= 60 {
+                return "Phantasmist";
+            }
+            if level >= 55 {
+                return "Beguiler";
+            }
+            if level >= 51 {
+                return "Illusionist";
+            }
+            "Enchanter"
+        }
+        15 => {
+            if level >= 75 {
+                return "Frostblood";
+            }
+            if level >= 70 {
+                return "Wildblood";
+            }
+            if level >= 65 {
+                return "Feral Lord";
+            }
+            if level >= 60 {
+                return "Savage Lord";
+            }
+            if level >= 55 {
+                return "Animist";
+            }
+            if level >= 51 {
+                return "Primalist";
+            }
+            "Beastlord"
+        }
+        16 => {
+            if level >= 75 {
+                return "Juggernaut";
+            }
+            if level >= 70 {
+                return "Ravager";
+            }
+            if level >= 65 {
+                return "Fury";
+            }
+            if level >= 60 {
+                return "Rager";
+            }
+            if level >= 55 {
+                return "Vehement";
+            }
+            if level >= 51 {
+                return "Brawler";
+            }
+            "Berserker"
+        }
+        40 => "Banker",
+        20 => "Warrior Guildmaster",
+        21 => "Cleric Guildmaster",
+        22 => "Paladin Guildmaster",
+        23 => "Ranger Guildmaster",
+        24 => "Shadowknight Guildmaster",
+        25 => "Druid Guildmaster",
+        26 => "Monk Guildmaster",
+        27 => "Bard Guildmaster",
+        28 => "Rogue Guildmaster",
+        29 => "Shaman Guildmaster",
+        30 => "Necromancer Guildmaster",
+        31 => "Wizard Guildmaster",
+        32 => "Magician Guildmaster",
+        33 => "Enchanter Guildmaster",
+        34 => "Beastlord Guildmaster",
+        35 => "Berserker Guildmaster",
+        41 => "Merchant",
+        59 => "Discord Merchant",
+        60 => "Adventure Recruiter",
+        61 => "Adventure Merchant",
+        62 => "LDoN Treasure",
+        63 => "Tribute Master",
+        64 => "Guild Tribute Master",
+        66 => "Guild Banker",
+        67 => "Radiant Crystal Merchant",
+        68 => "Ebon Crystal Merchant",
+        69 => "Fellowship Master",
+        70 => "Alternate Currency Merchant",
+        71 => "Mercenary Liaison",
+        _ => "Unknown",
+    }
+}

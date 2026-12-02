@@ -975,6 +975,18 @@ pub trait QuestHost {
     fn client_item_at(&self, _client: u32, _slot: i16, _bag: Option<u8>) -> Option<SlotItem> {
         None
     }
+    /// `GetClassIDName(class, level)` (the title by level).
+    fn class_name_level(&self, class: u8, _level: u8) -> String {
+        self.class_name(class)
+    }
+    /// `quest::varlink(item_id, ...)`: the item's chat link ("" for an unknown item).
+    fn item_link(&self, _item_id: u32) -> String {
+        String::new()
+    }
+    /// `Mob::FindGroundZ(x, y, z_offset)` of an entity: the best z on the zone map or BEST_Z_INVALID.
+    fn find_ground_z(&self, _id: u32, _x: f32, _y: f32, _z_offset: f32) -> f32 {
+        -999_999.0
+    }
     /// `Client::CountItem(item_id)` on the live inventory (a stack counts its charges).
     fn client_count_item(&self, _client: u32, _item_id: u32) -> u32 {
         0

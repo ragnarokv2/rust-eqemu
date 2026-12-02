@@ -461,6 +461,12 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(e.host.default_race_size(race, gender))
         },
     );
+    m.add_method(
+        "FindGroundZ",
+        |_, e, (x, y, off): (f32, f32, Option<f32>)| {
+            Ok(e.host.find_ground_z(e.r.id, x, y, off.unwrap_or(0.0)))
+        },
+    );
     m.add_method("GetOwner", |lua, e, ()| {
         let t = info(e).map_or(0, |i| i.owner);
         mk(
@@ -2140,6 +2146,25 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         Ok(())
     });
     // get_owner(): the mob the running script belongs to (QuestManager::GetOwner)
+    // get_class_name(class[, level]) = GetClassIDName
+    def!("get_class_name", |_l, inn, a: (u8, Option<u8>)| {
+        Ok(inn.host.class_name_level(a.0, a.1.unwrap_or(0)))
+    });
+    // item_link(item_id | ItemInst[, charges, aug1..aug5]): the chat link of the item
+    // shortcut: charges and augments are not put into the link
+    def!("item_link", |_l, inn, a: Variadic<Value>| {
+        let id = match a.first() {
+            Some(Value::Integer(i)) => *i as u32,
+            Some(Value::Number(n)) => *n as u32,
+            Some(Value::UserData(u)) => u
+                .borrow::<ItemInst>()
+                .ok()
+                .and_then(|i| i.info.as_ref().map(|i| i.id))
+                .unwrap_or(0),
+            _ => 0,
+        };
+        Ok(inn.host.item_link(id))
+    });
     def!("get_owner", |lua, inn, _a: ()| {
         let o = inn.st.borrow().running.last().and_then(|r| r.owner);
         mk(lua, &inn.host, o.unwrap_or_else(null))

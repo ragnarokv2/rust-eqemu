@@ -3664,3 +3664,16 @@ end"#,
         ]
     );
 }
+
+#[test]
+fn get_class_name_item_link_and_find_ground_z_reach_the_host() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(eq.get_class_name(1, 70) .. "|" .. eq.item_link(5) .. "|" .. e.self:FindGroundZ(1, 2))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the Fake host has no zone: the class name is empty, the link empty, the z invalid
+    assert_eq!(host.calls(), vec!["say 7 ||-999999 None"]);
+}

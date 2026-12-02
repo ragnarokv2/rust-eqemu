@@ -173,8 +173,8 @@ impl UserData for Door {
         read!("GetIncline", 0u32, |i| i.incline);
         read!("GetInvertState", 0u32, |i| i.invert_state);
         read!("GetDisableTimer", false, |i| i.disable_timer);
-        m.add_method("SetLockPick", |_, d, v: u32| {
-            d.act(DoorOp::SetLockPick(v));
+        m.add_method("SetLockPick", |_, d, v: i64| {
+            d.act(DoorOp::SetLockPick(v as u32));
             Ok(())
         });
         m.add_method("SetKeyItem", |_, d, v: u32| {

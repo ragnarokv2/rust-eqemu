@@ -906,6 +906,7 @@ impl Server {
             }
         }
         npc.name = name;
+        self.roll_npc_sight(&mut npc);
         // OnSpawn emotes: not ported
         npc.spawned = true;
         if !self.entity.clients.is_empty() {

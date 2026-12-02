@@ -274,6 +274,8 @@ impl Server {
         let Ok(mut spell_id) = u16::try_from(request.spell_id) else {
             return;
         };
+        // Handle_OP_CastSpell: who casts is seen
+        self.break_invisible_spells(id);
         // the Ability slot casts Lay on Hands and Harm Touch (no gem, their own 4300 s timers)
         let ability = request.slot == ABILITY_SLOT;
         if ability {

@@ -28,6 +28,9 @@ pub const FACTION_BEST: u32 = 471;
 pub const FACTION_BETTER: u32 = 472;
 /// `Chat::Yellow`
 const YELLOW: u32 = 15;
+const NPC_QUEST_SAY: u32 = 10;
+/// "You suspect that this being can see you."
+const SUSPECT_SEES_YOU: u32 = 5746;
 /// `Class::LDoNTreasure`
 const LDON_TREASURE: u8 = 62;
 
@@ -66,9 +69,13 @@ pub(crate) fn client_faction_con(
     can_combat: bool,
     owner: Option<u32>,
 ) -> i32 {
-    let me = client_faction_mob(c, faction_id, false);
+    let mut me = client_faction_mob(c, faction_id, false);
+    // an NPC has no opinion of a client it cannot see
+    me.invisible = crate::invisibility::invisible_to(&c.into(), &npc.into());
+    me.invisible_undead = c.buffs.invisible_undead != 0;
     let target = Mob {
         is_npc: true,
+        see_invis_undead: npc.see_invis_undead != 0,
         merchant_type: npc.npc_type.merchanttype,
         check_aggro: npc.combat.hate.contains(c.id),
         ..Mob::default()
@@ -591,8 +598,21 @@ impl Server {
             value::THREATENINGLY => value::DUBIOUSLY,
             f => f,
         } as u32;
+        // an unseen client is told when what it considers sees it all the same
+        let hiding = crate::invisibility::Hiding::from(c);
+        let sight = match npc {
+            Some(n) => crate::invisibility::Sight::from(n),
+            None => match self.entity.clients.get(&target) {
+                Some(t) => crate::invisibility::Sight::from(t),
+                None => return,
+            },
+        };
+        let seen = hiding.any() && !crate::invisibility::invisible_to(&hiding, &sight);
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.queue(OP_Consider, pod::to_vec(&out));
+            if seen {
+                c.message_string(NPC_QUEST_SAY, SUSPECT_SEES_YOU);
+            }
         }
     }
 }

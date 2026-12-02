@@ -63,6 +63,9 @@ impl Server {
         let mut rooted = false;
         let (mut mezzed, mut feared) = (false, false);
         let (mut aggro_range, mut assist_range) = (None::<f32>, None::<f32>);
+        // invisible, to the undead, to animals; see invisible
+        let mut invis = [0u8; 4];
+        let was_invisible = buffs.invisible;
         let mut slow = 0i32;
         let mut fast = 0i32;
         if let Some(z) = self.zone.as_mut() {
@@ -78,10 +81,13 @@ impl Server {
                         SE_FEAR => feared = true,
                         _ => {}
                     }
+                    use crate::invisibility as inv;
                     if !matches!(
                         effect,
                         1..=10 | 15 | 69 | 97 | ROOT | SE_CHANGE_FRENZY_RAD | SE_HARMONY
-                    ) {
+                    ) && !inv::is_invisibility_effect(effect)
+                        && effect != inv::SE_SEE_INVIS
+                    {
                         continue;
                     }
                     let amount = crate::buffs::value(
@@ -92,8 +98,19 @@ impl Server {
                         buff,
                         &mut rng,
                     );
+                    let level = amount.clamp(0, inv::MAX_INVISIBILITY_LEVEL) as u8;
                     match effect {
                         ROOT => rooted = true,
+                        inv::SE_INVISIBILITY | inv::SE_INVISIBILITY2 => {
+                            invis[0] = invis[0].max(level);
+                        }
+                        inv::SE_INVIS_VS_UNDEAD | inv::SE_INVIS_VS_UNDEAD2 => {
+                            invis[1] = invis[1].max(level);
+                        }
+                        inv::SE_INVIS_VS_ANIMALS | inv::SE_IMPROVED_INVIS_ANIMALS => {
+                            invis[2] = invis[2].max(level);
+                        }
+                        inv::SE_SEE_INVIS => invis[3] = invis[3].max(level),
                         // a lull or harmony: the shortest reach wins; not on a target over its level
                         SE_CHANGE_FRENZY_RAD | SE_HARMONY => {
                             let max = entry.formula.max_value[i];
@@ -129,6 +146,12 @@ impl Server {
         buffs.feared = feared;
         buffs.aggro_range = aggro_range;
         buffs.assist_range = assist_range;
+        [
+            buffs.invisible,
+            buffs.invisible_undead,
+            buffs.invisible_animals,
+            buffs.see_invis,
+        ] = invis;
         buffs.speed = if slow < 0 { slow } else { fast };
         if rooted && let Some(n) = self.entity.npcs.get_mut(&id) {
             crate::movement::stop_navigation(n);
@@ -136,6 +159,7 @@ impl Server {
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.mob.buffs.fill_profile(&mut c.pp);
         }
+        self.invisibility_recalculated(id, was_invisible);
     }
 
     /// `Mob::SpellOnTarget`: `spell` lands on exactly `target` (no target list, no mana, no cast
@@ -219,6 +243,13 @@ impl Server {
             crate::charm::is_charm_spell(entry) && self.entity.clients.contains_key(&caster);
         if charm && !self.pass_charm_target_restriction(caster, target, false) {
             return;
+        }
+        if self.already_invisible(caster, target, entry) {
+            return;
+        }
+        // "Any detrimental spell cast on you will drop invisible"
+        if s.detrimental {
+            self.break_invisible_spells(target);
         }
         // a client's lull on a target over its level
         let harmony = crate::crowd_control::is_harmony_spell(entry);
@@ -769,6 +800,7 @@ impl Server {
                             break;
                         }
                     }
+                    self.invisibility_tick(id, &buff, &entry, effect, caster.as_deref(), &target);
                     // DoBuffTic: a frightened mob may shake the fear off
                     if effect == crate::crowd_control::SE_FEAR
                         && !self.fear_holds(&target, caster.as_deref(), &entry)

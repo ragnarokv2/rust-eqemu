@@ -55,6 +55,7 @@ impl Server {
         if n.bodytype == 11 || n.is_engaged() {
             return;
         }
+        self.common_break_invisible(id);
         let Some(c) = self.cl(id) else { return };
         c.trade = TradeState {
             with: Some(to),

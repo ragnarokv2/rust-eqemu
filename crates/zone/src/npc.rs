@@ -239,6 +239,12 @@ pub struct Npc {
     pub p_depop: bool,
     pub spawned: bool,
     pub spawned_in_water: bool,
+    /// `innate_see_invis`, `see_invis_undead`, `see_hide`, `see_improved_hide`: rolled from the
+    /// NPC type when it is added to the zone
+    pub see_invis: u8,
+    pub see_invis_undead: u8,
+    pub see_hide: bool,
+    pub see_improved_hide: bool,
     pub moved: bool,
     pub turning: bool,
     pub is_running: bool,
@@ -425,6 +431,10 @@ impl Npc {
             p_depop: false,
             spawned: false,
             spawned_in_water: false,
+            see_invis: 0,
+            see_invis_undead: 0,
+            see_hide: false,
+            see_improved_hide: false,
             moved: false,
             turning: false,
             is_running: false,
@@ -591,7 +601,7 @@ impl Npc {
         s.npc_tint_id = self.npc_type.m_npc_tint_id;
         s.light = self.light;
         s.showhelm = (self.helmtexture != 0xFF) as u8;
-        s.invis = 0;
+        s.invis = u8::from(self.buffs.invisible != 0);
         s.NPC = 1;
         s.IsMercenary = 0;
         s.targetable_with_hotkey = if self.no_target_hotkey { 0 } else { 1 };

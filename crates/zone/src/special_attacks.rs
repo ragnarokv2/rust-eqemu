@@ -1574,6 +1574,7 @@ impl Server {
             return false;
         }
         self.start_ranged_timer(id, bow.delay);
+        self.common_break_invisible_from_combat(id);
         Box::pin(self.do_archery_attack_damage(id, target, &bow, &used)).await;
         // Endless Quiver (ConsumeProjectile) is not tracked: 0
         if self.rules.b("Combat:ArcheryConsumesAmmo") {
@@ -1687,6 +1688,7 @@ impl Server {
             return;
         }
         self.start_ranged_timer(id, item.delay);
+        self.common_break_invisible_from_combat(id);
         let (Some(mut a), Some(d)) = (self.fighter(id), self.fighter(target)) else {
             return;
         };

@@ -420,6 +420,8 @@ impl Server {
             i.lootslot = loot_slot as u16;
             loot_slot += 1;
         }
+        // "we should be 'all good' so lets break invis now"
+        self.common_break_invisible(id);
         if let Some(c) = self.cl(id) {
             for (t, m) in messages {
                 c.message(t, &m);

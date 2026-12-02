@@ -56,6 +56,12 @@ pub struct NpcType {
     pub maxlevel: u8,
     pub unique_spawn_by_name: bool,
     pub underwater: bool,
+    /// `see_invis`, `see_invis_undead`, `see_hide`, `see_improved_hide`: a level, or a chance of one
+    /// (invisibility.rs `see_invisible_level`)
+    pub see_invis: u16,
+    pub see_invis_undead: u16,
+    pub see_hide: u16,
+    pub see_improved_hide: u16,
     pub no_target_hotkey: bool,
     pub armtexture: u8,
     pub bracertexture: u8,
@@ -164,6 +170,10 @@ impl NpcType {
         t.maxlevel = n.maxlevel as u8;
         t.unique_spawn_by_name = n.unique_spawn_by_name != 0;
         t.underwater = n.underwater != 0;
+        t.see_invis = n.see_invis.max(0) as u16;
+        t.see_invis_undead = n.see_invis_undead.max(0) as u16;
+        t.see_hide = n.see_hide.max(0) as u16;
+        t.see_improved_hide = n.see_improved_hide.max(0) as u16;
         t.no_target_hotkey = n.no_target_hotkey != 0;
         t.light = (n.light & 0x0F) as u8;
         t.armtexture = n.armtexture as u8;

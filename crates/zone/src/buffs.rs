@@ -31,6 +31,12 @@ pub struct Buffs {
     /// `spellbonuses.AggroRange` / `AssistRange`: the smallest reach a lull or harmony leaves
     pub(crate) aggro_range: Option<f32>,
     pub(crate) assist_range: Option<f32>,
+    /// `spellbonuses.invisibility`, `invisibility_verse_undead`, `invisibility_verse_animal` and
+    /// `SeeInvis`: the highest level a buff gives (invisibility.rs)
+    pub(crate) invisible: u8,
+    pub(crate) invisible_undead: u8,
+    pub(crate) invisible_animals: u8,
+    pub(crate) see_invis: u8,
     pub(crate) speed: i32,
     pub(crate) tick: Timer,
     loaded: bool,
@@ -48,6 +54,10 @@ impl Default for Buffs {
             feared: false,
             aggro_range: None,
             assist_range: None,
+            invisible: 0,
+            invisible_undead: 0,
+            invisible_animals: 0,
+            see_invis: 0,
             speed: 0,
             tick: Timer::new(6000),
             loaded: false,
@@ -388,6 +398,24 @@ impl Server {
     pub(crate) fn send_buffs_to_own_client(&mut self, id: u16) {
         if self.entity.clients.contains_key(&id) {
             self.send_buffs_packet(id);
+        }
+    }
+
+    /// Mob::BuffModifyDurationBySpellID: every buff of `spell` on `id` has `tics` left; its client
+    /// is told (SendBuffDurationPacket).
+    pub(crate) fn set_buff_duration(&mut self, id: u16, spell: u16, tics: i32) {
+        let Some(buffs) = self.buffs_mut(id) else {
+            return;
+        };
+        let mut changed = Vec::new();
+        for (slot, b) in buffs.slots.iter_mut().enumerate() {
+            if let Some(b) = b.as_mut().filter(|b| b.row.spell_id == spell) {
+                b.row.ticsremaining = tics;
+                changed.push((slot, b.clone()));
+            }
+        }
+        for (slot, buff) in changed {
+            self.queue_buff_packet(id, slot, &buff, false);
         }
     }
 

@@ -205,7 +205,7 @@ impl EqRandom for FormulaRandom<'_> {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Body {
     pub pos: [f32; 4],
     pub size: f32,
@@ -1025,6 +1025,8 @@ impl Server {
 
     pub(crate) async fn melee_swing(&mut self, mut source: u16, mut target: u16, mut hand: i32) {
         let first = (source, target, hand);
+        // Client::Attack and NPC::Attack: who attacks is seen
+        self.common_break_invisible_from_combat(source);
         let mut pending = Vec::new();
         // Resolve ripostes before applying their suspended swings. Classic chains must stay bounded.
         for depth in 0..16 {
@@ -1526,7 +1528,8 @@ impl Server {
                 });
                 let w = crate::aggro::WillAggro {
                     victim_client: true,
-                    victim_blocked: !c.connected(),
+                    victim_blocked: !c.connected()
+                        || crate::invisibility::invisible_to(&c.into(), &(&*n).into()),
                     npc_owned: n.pet.is_some(),
                     victim_pet_exempt: false,
                     victim_npc_immune: false,

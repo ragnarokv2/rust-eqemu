@@ -472,12 +472,7 @@ impl Server {
 
     /// Takes `quantity` of `item_id` out of the barterable slots; what was there before is returned so that it
     /// can be put back. Nothing is taken when there is not enough.
-    async fn barter_take(
-        &mut self,
-        id: u16,
-        item_id: u32,
-        quantity: u32,
-    ) -> Option<Removed> {
+    async fn barter_take(&mut self, id: u16, item_id: u32, quantity: u32) -> Option<Removed> {
         if self.barter_count(id, item_id) < u64::from(quantity) {
             return None;
         }
@@ -528,7 +523,8 @@ impl Server {
                 .get(&id)
                 .is_some_and(|c| c.items.inv.get(slot).is_none());
             if empty && self.barter_slot_usable(id, slot) {
-                self.put_item_in_inventory(id, slot, inst.clone(), true).await;
+                self.put_item_in_inventory(id, slot, inst.clone(), true)
+                    .await;
                 if self
                     .entity
                     .clients
@@ -542,10 +538,13 @@ impl Server {
                 continue;
             }
             let free = self.entity.clients.get(&id).map_or(INVALID_INDEX, |c| {
-                c.items.inv.find_free_slot(false, false, inst.item.Size, false)
+                c.items
+                    .inv
+                    .find_free_slot(false, false, inst.item.Size, false)
             });
             if free != INVALID_INDEX {
-                self.put_item_in_inventory(id, free, inst.clone(), true).await;
+                self.put_item_in_inventory(id, free, inst.clone(), true)
+                    .await;
             }
             if free == INVALID_INDEX
                 || self
@@ -554,7 +553,11 @@ impl Server {
                     .get(&id)
                     .is_none_or(|c| c.items.inv.get(free).is_none())
             {
-                let n = if inst.is_stackable() { inst.charges.max(0) as u32 } else { 1 };
+                let n = if inst.is_stackable() {
+                    inst.charges.max(0) as u32
+                } else {
+                    1
+                };
                 unplaced.push((inst.item.ID, n));
             }
         }
@@ -572,7 +575,8 @@ impl Server {
         (invslot::GENERAL_BEGIN..=invslot::GENERAL_END).any(|g| {
             let base = crate::inventory_profile::InventoryProfile::calc_slot_id2(g, 0);
             c.items.inv.get(g).is_some_and(|b| {
-                b.is_class_bag() && (base..base.wrapping_add(b.item.BagSlots as i16)).contains(&slot)
+                b.is_class_bag()
+                    && (base..base.wrapping_add(b.item.BagSlots as i16)).contains(&slot)
             })
         })
     }
@@ -595,9 +599,15 @@ impl Server {
     /// Undoes whatever a failed sale wrote: every slot that differs from the snapshot is put back as it was
     /// (merges into stacks, new items, removed ones), not guessed by item id.
     async fn barter_rollback(&mut self, id: u16, snap: Snap) {
-        let key = |i: &Option<ItemInstance>| i.as_ref().map(|i| (i.item.ID, i.charges, i.serial_number));
+        let key =
+            |i: &Option<ItemInstance>| i.as_ref().map(|i| (i.item.ID, i.charges, i.serial_number));
         for (slot, before) in snap {
-            let now = self.entity.clients.get(&id).and_then(|c| c.items.inv.get(slot)).cloned();
+            let now = self
+                .entity
+                .clients
+                .get(&id)
+                .and_then(|c| c.items.inv.get(slot))
+                .cloned();
             if key(&now) == key(&before) {
                 continue;
             }
@@ -629,7 +639,10 @@ impl Server {
             match inv.get(slot) {
                 None => free.push(u8::MAX),
                 // a quiver does not take a general item: not counted (the placement skips it too)
-                Some(b) if b.is_class_bag() && b.item.BagType != crate::item_data::item::BAG_TYPE_QUIVER => {
+                Some(b)
+                    if b.is_class_bag()
+                        && b.item.BagType != crate::item_data::item::BAG_TYPE_QUIVER =>
+                {
                     let base = crate::inventory_profile::InventoryProfile::calc_slot_id2(slot, 0);
                     for j in 0..b.item.BagSlots {
                         if inv.get(base.wrapping_add(j as i16)).is_none() {
@@ -1808,7 +1821,9 @@ impl Server {
             if !ok_ {
                 break;
             }
-            ok_ = self.barter_give(seller, t.item_id, t.quantity * quantity).await;
+            ok_ = self
+                .barter_give(seller, t.item_id, t.quantity * quantity)
+                .await;
         }
         if !ok_ {
             crate::log!(
@@ -2180,7 +2195,8 @@ impl Server {
             Some((_, true)) => {}
         }
         if !self.barter_give(buyer, item_id, quantity).await {
-            self.barter_record(&ckey, &format!("failed:{SUB_FAILURE}")).await;
+            self.barter_record(&ckey, &format!("failed:{SUB_FAILURE}"))
+                .await;
             return Err(Refused::NoRoomBuyer);
         }
         if let Some(c) = self.cl(buyer) {
@@ -2236,7 +2252,8 @@ impl Server {
         self.send_barter_result(buyer, act::BUYER_COMPLETE, SUB_SUCCESS, SUB_SUCCESS, &done);
         self.client_save(buyer, 0).await;
         // the items and the coin moved and are saved: now the seller's zone may settle
-        self.barter_record(&ckey, &format!("commit:{}", line.cost)).await;
+        self.barter_record(&ckey, &format!("commit:{}", line.cost))
+            .await;
         Ok(line.cost)
     }
 
@@ -2354,7 +2371,8 @@ impl Server {
             .is_some_and(|c| c.character_id == esc.seller_cid);
         if there {
             for (item, n) in self.barter_restore(esc.seller, esc.removed).await {
-                self.barter_parcel(esc.seller_cid, item, n, "Barter returned").await;
+                self.barter_parcel(esc.seller_cid, item, n, "Barter returned")
+                    .await;
             }
             let sell = SellItem {
                 action: act::SELLER_COMPLETE,
@@ -2431,7 +2449,11 @@ impl Server {
                             self.remote_sale_complete(&reply).await;
                         }
                         o => {
-                            let why = if let Outcome::Failed(r) = o { r } else { SUB_FAILURE };
+                            let why = if let Outcome::Failed(r) = o {
+                                r
+                            } else {
+                                SUB_FAILURE
+                            };
                             reply[0..4].copy_from_slice(&act::FAILED.to_le_bytes());
                             reply[96..100].copy_from_slice(&why.to_le_bytes());
                             self.remote_sale_failed(&reply).await;
@@ -2459,7 +2481,10 @@ impl Server {
     /// What is owed to a character who is not here, by parcel. A parcel that cannot be written stays owed
     /// (in memory, retried by `barter_expire_escrow`) instead of vanishing.
     async fn barter_parcel(&mut self, char_id: u32, item_id: u32, quantity: u32, note: &str) {
-        if !self.barter_parcel_try(char_id, item_id, quantity, note).await {
+        if !self
+            .barter_parcel_try(char_id, item_id, quantity, note)
+            .await
+        {
             crate::log!(
                 Error,
                 "barter: could not parcel item {item_id} x{quantity} for character {char_id} ({note}), kept owed"
@@ -2469,7 +2494,13 @@ impl Server {
         }
     }
 
-    async fn barter_parcel_try(&mut self, char_id: u32, item_id: u32, quantity: u32, note: &str) -> bool {
+    async fn barter_parcel_try(
+        &mut self,
+        char_id: u32,
+        item_id: u32,
+        quantity: u32,
+        note: &str,
+    ) -> bool {
         let slot = self.find_next_free_parcel_slot(char_id).await;
         if slot < 0 {
             return false;
@@ -2504,7 +2535,8 @@ impl Server {
         }
         for (cid, item, n, note, at) in std::mem::take(&mut self.barter_owed) {
             if at > t || !self.barter_parcel_try(cid, item, n, &note).await {
-                self.barter_owed.push((cid, item, n, note, if at > t { at } else { t + 30 }));
+                self.barter_owed
+                    .push((cid, item, n, note, if at > t { at } else { t + 30 }));
             }
         }
     }
@@ -3438,7 +3470,10 @@ mod tests {
         a.barter_expire_escrow().await;
         // the seller's zone reads the record itself: committed, at the price of the buyer's line
         assert_eq!(held(&mut a, seller, ORE), 1, "not given back");
-        assert!(deliver(&mut arx, &mut b).await.is_empty(), "no question to anybody");
+        assert!(
+            deliver(&mut arx, &mut b).await.is_empty(),
+            "no question to anybody"
+        );
         assert!(a.barter_escrow.is_empty());
         assert_eq!(money(&mut a, seller), ms + 300);
         assert_eq!(money(&mut b, buyer), mb - 300);
@@ -3814,7 +3849,11 @@ mod tests {
     /// B6: the purse check covers every denomination.
     #[test]
     fn money_fits_in_every_denomination() {
-        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &crate::rules::Rules::default());
+        let mut c = Client::new(
+            "127.0.0.1:0".parse().unwrap(),
+            0,
+            &crate::rules::Rules::default(),
+        );
         c.pp.platinum = i32::MAX;
         assert!(c.money_fits(999), "the lower denominations take it");
         c.pp.gold = i32::MAX;
@@ -3854,7 +3893,11 @@ mod tests {
         q[0..4].copy_from_slice(&act::QUERY.to_le_bytes());
         c.world_buyer_messaging(&q).await;
         let answers = deliver(&mut crx, &mut a).await;
-        assert_eq!(answers, vec![act::BUYER_COMPLETE], "committed, not cancelled");
+        assert_eq!(
+            answers,
+            vec![act::BUYER_COMPLETE],
+            "committed, not cancelled"
+        );
         assert_eq!(money(&mut a, seller), ms + 300);
         assert_eq!(held(&mut a, seller, ORE), 1);
         // a restarted buyer zone (no memory of it) does not commit the request again
@@ -3878,7 +3921,10 @@ mod tests {
             .await;
         deliver(&mut arx, &mut b).await;
         deliver(&mut brx, &mut a).await;
-        assert_eq!((held(&mut a, seller, ORE), held(&mut b, buyer, ORE)), (4, 0));
+        assert_eq!(
+            (held(&mut a, seller, ORE), held(&mut b, buyer, ORE)),
+            (4, 0)
+        );
     }
 
     /// B3: undoing a failed sale puts every written slot back as it was: a merge into a stack, a new item in
@@ -3897,7 +3943,10 @@ mod tests {
         let c = s.cl(seller).unwrap();
         assert_eq!(c.items.inv.get(23).unwrap().charges, 2);
         assert_eq!(c.items.inv.get(24).unwrap().charges, 3);
-        assert!((25..=30).all(|sl| c.items.inv.get(sl).is_none()), "no stray stack left");
+        assert!(
+            (25..=30).all(|sl| c.items.inv.get(sl).is_none()),
+            "no stray stack left"
+        );
     }
 
     /// B9: giving an escrow back does not overwrite what the seller put in the slot meanwhile, nor the
@@ -3913,7 +3962,11 @@ mod tests {
         give(&mut s, seller, 24, GEM, 1);
         let unplaced = s.barter_restore(seller, removed).await;
         assert!(unplaced.is_empty());
-        assert_eq!(held(&mut s, seller, ORE), 9, "6 left + 3 returned, none lost, none overwritten");
+        assert_eq!(
+            held(&mut s, seller, ORE),
+            9,
+            "6 left + 3 returned, none lost, none overwritten"
+        );
         assert_eq!(held(&mut s, seller, GEM), 1, "the new item is still there");
     }
 
@@ -3982,7 +4035,14 @@ mod tests {
         let unplaced = s.barter_restore(seller, removed).await;
         assert!(unplaced.is_empty());
         assert_eq!(held(&mut s, seller, ORE), 1, "in a free slot");
-        assert!(s.cl(seller).unwrap().items.inv.get(invbag::GENERAL_BAGS_BEGIN + 3).is_none());
+        assert!(
+            s.cl(seller)
+                .unwrap()
+                .items
+                .inv
+                .get(invbag::GENERAL_BAGS_BEGIN + 3)
+                .is_none()
+        );
     }
 
     /// B3 (second look): a delivery that finds no room writes nothing, the cursor included.

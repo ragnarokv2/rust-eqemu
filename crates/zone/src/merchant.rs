@@ -526,7 +526,12 @@ impl Client {
     /// How `copper` would be added to the purse: the platinum, gold, silver and copper to add (what a
     /// denomination cannot take overflows into the smaller ones) and the copper value that fits nowhere.
     fn money_plan(&self, copper: u64) -> ([u64; 4], u64) {
-        let have = [self.pp.platinum, self.pp.gold, self.pp.silver, self.pp.copper];
+        let have = [
+            self.pp.platinum,
+            self.pp.gold,
+            self.pp.silver,
+            self.pp.copper,
+        ];
         let value = [1000u64, 100, 10, 1];
         let (mut left, mut give) = (copper, [0u64; 4]);
         for i in 0..4 {

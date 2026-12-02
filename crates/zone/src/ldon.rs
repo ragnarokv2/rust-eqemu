@@ -516,11 +516,16 @@ impl Server {
                         taken[i] += more;
                         need -= more;
                     }
-                    c.pp.ldon_points_guk = (i64::from(c.pp.ldon_points_guk.max(0)) - taken[0]) as i32;
-                    c.pp.ldon_points_mir = (i64::from(c.pp.ldon_points_mir.max(0)) - taken[1]) as i32;
-                    c.pp.ldon_points_mmc = (i64::from(c.pp.ldon_points_mmc.max(0)) - taken[2]) as i32;
-                    c.pp.ldon_points_ruj = (i64::from(c.pp.ldon_points_ruj.max(0)) - taken[3]) as i32;
-                    c.pp.ldon_points_tak = (i64::from(c.pp.ldon_points_tak.max(0)) - taken[4]) as i32;
+                    c.pp.ldon_points_guk =
+                        (i64::from(c.pp.ldon_points_guk.max(0)) - taken[0]) as i32;
+                    c.pp.ldon_points_mir =
+                        (i64::from(c.pp.ldon_points_mir.max(0)) - taken[1]) as i32;
+                    c.pp.ldon_points_mmc =
+                        (i64::from(c.pp.ldon_points_mmc.max(0)) - taken[2]) as i32;
+                    c.pp.ldon_points_ruj =
+                        (i64::from(c.pp.ldon_points_ruj.max(0)) - taken[3]) as i32;
+                    c.pp.ldon_points_tak =
+                        (i64::from(c.pp.ldon_points_tak.max(0)) - taken[4]) as i32;
                 } else {
                     c.pp.ldon_points_guk = add_points(c.pp.ldon_points_guk, guk);
                     c.pp.ldon_points_mir = add_points(c.pp.ldon_points_mir, mir);
@@ -1008,7 +1013,10 @@ mod tests {
         // the biggest loss takes what is there and no more
         assert!(s.update_ldon_points(id, theme::UNUSED, -i32::MAX));
         assert!(all(&mut s).iter().all(|v| *v >= 0), "{:?}", all(&mut s));
-        assert!(!s.update_ldon_points(id, theme::GUK, -i32::MAX), "not enough in the theme now");
+        assert!(
+            !s.update_ldon_points(id, theme::GUK, -i32::MAX),
+            "not enough in the theme now"
+        );
         // set: a number past i32::MAX is the limit, the total saturates
         s.set_ldon_points(id, theme::MIR, u32::MAX);
         s.set_ldon_points(id, theme::MMC, u32::MAX);
@@ -1054,7 +1062,14 @@ mod tests {
         assert!(s.update_ldon_points(id, theme::UNUSED, -25));
         let p = s.cl(id).unwrap().pp.clone();
         assert_eq!(
-            [p.ldon_points_guk, p.ldon_points_mir, p.ldon_points_mmc, p.ldon_points_ruj, p.ldon_points_tak, p.ldon_points_available],
+            [
+                p.ldon_points_guk,
+                p.ldon_points_mir,
+                p.ldon_points_mmc,
+                p.ldon_points_ruj,
+                p.ldon_points_tak,
+                p.ldon_points_available
+            ],
             [0, 0, 0, 0, 0, 5],
             "25 of the 25 held in themes, the balance keeps the other 5"
         );

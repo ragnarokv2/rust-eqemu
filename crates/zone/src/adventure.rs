@@ -678,8 +678,12 @@ impl Server {
         // the whole price must fit the currency before the item goes: a purse at its limit would take the
         // item and credit nothing
         let room = self.cl(id).map_or(0, |c| match class_ {
-            CLASS_ADVENTURE_MERCHANT => i64::from(i32::MAX) - i64::from(c.pp.ldon_points_available.max(0)),
-            CLASS_NORRATHS_KEEPERS_MERCHANT => i64::from(u32::MAX) - i64::from(c.pp.currentRadCrystals),
+            CLASS_ADVENTURE_MERCHANT => {
+                i64::from(i32::MAX) - i64::from(c.pp.ldon_points_available.max(0))
+            }
+            CLASS_NORRATHS_KEEPERS_MERCHANT => {
+                i64::from(u32::MAX) - i64::from(c.pp.currentRadCrystals)
+            }
             CLASS_DARK_REIGN_MERCHANT => i64::from(u32::MAX) - i64::from(c.pp.currentEbonCrystals),
             _ => 0,
         });
@@ -1722,17 +1726,30 @@ mod tests {
                 .collect()
         };
         // a worn slot and a bank slot
-        for slot in [invslot::slotPrimary, crate::inventory_profile::invslot::BANK_BEGIN, 2000, -1] {
+        for slot in [
+            invslot::slotPrimary,
+            crate::inventory_profile::invslot::BANK_BEGIN,
+            2000,
+            -1,
+        ] {
             let inst = ItemInstance::new(s.get_item(SOLD).unwrap(), 1, &mut s.items.serials);
             s.cl(a).unwrap().items.inv.put_item(slot, inst);
             s.handle_adventure_merchant_sell(a, &sell(slot)).await;
-            assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, 0, "slot {slot}");
+            assert_eq!(
+                { s.cl(a).unwrap().pp.ldon_points_available },
+                0,
+                "slot {slot}"
+            );
             s.cl(a).unwrap().items.inv.pop_item(slot);
         }
         let inst = ItemInstance::new(s.get_item(SOLD).unwrap(), 1, &mut s.items.serials);
         s.cl(a).unwrap().items.inv.put_item(23, inst);
         s.handle_adventure_merchant_sell(a, &sell(23)).await;
-        assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, 50, "a loose item sells");
+        assert_eq!(
+            { s.cl(a).unwrap().pp.ldon_points_available },
+            50,
+            "a loose item sells"
+        );
     }
 
     /// L2: a stack bought for one price and its MaxCharges charges sells back at that price for that many
@@ -1753,11 +1770,19 @@ mod tests {
         let npc = giver(&mut s, CLASS_ADVENTURE_MERCHANT, 0, 70);
         s.load_items(vec![WARE]).await;
         s.set_ldon_points(a, crate::ldon::theme::MIR, 100);
-        s.handle_adventure_merchant_purchase(a, &buy(npc, WARE, 1)).await;
+        s.handle_adventure_merchant_purchase(a, &buy(npc, WARE, 1))
+            .await;
         let after_buy = { s.cl(a).unwrap().pp.ldon_points_available };
         assert_eq!(after_buy, 60);
         let slot = (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
-            .find(|sl| s.cl(a).unwrap().items.inv.get(*sl).is_some_and(|i| i.item.ID == WARE))
+            .find(|sl| {
+                s.cl(a)
+                    .unwrap()
+                    .items
+                    .inv
+                    .get(*sl)
+                    .is_some_and(|i| i.item.ID == WARE)
+            })
             .expect("the stack is in a general slot");
         let held = s.cl(a).unwrap().items.inv.get(slot).unwrap().charges;
         assert_eq!(held, 10);
@@ -1767,7 +1792,10 @@ mod tests {
             .collect();
         s.handle_adventure_merchant_sell(a, &sell).await;
         let back = { s.cl(a).unwrap().pp.ldon_points_available };
-        assert!(back <= 100, "sold back for no more than the purchase cost: {back}");
+        assert!(
+            back <= 100,
+            "sold back for no more than the purchase cost: {back}"
+        );
     }
 
     /// LD2: a purse that cannot take the whole price does not get the item: it stays, nothing is credited.
@@ -1785,7 +1813,10 @@ mod tests {
         s.cl(a).unwrap().items.inv.put_item(23, inst);
         s.cl(a).unwrap().pp.ldon_points_available = i32::MAX - 10;
         s.handle_adventure_merchant_sell(a, &sell(23)).await;
-        assert!(s.cl(a).unwrap().items.inv.get(23).is_some(), "the item stays");
+        assert!(
+            s.cl(a).unwrap().items.inv.get(23).is_some(),
+            "the item stays"
+        );
         assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, i32::MAX - 10);
     }
 }

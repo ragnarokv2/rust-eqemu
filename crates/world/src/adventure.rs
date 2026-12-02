@@ -1667,16 +1667,30 @@ mod tests {
         let mut w = world();
         add_player(&mut w, "Leader", 10, 30);
         w.cles[0].instance = 41;
-        running(&mut w, 41, &["Leader"], 3, AdvStatus::WaitingForPrimaryEndTime);
+        running(
+            &mut w,
+            41,
+            &["Leader"],
+            3,
+            AdvStatus::WaitingForPrimaryEndTime,
+        );
         w.adv_finished(0, WinStatus::Win).await;
         assert_eq!(w.adventures.finished.len(), 1, "no zone to tell: queued");
         let mut p = vec![0u8; 64];
         put_name(&mut p, 0, b"Leader", 64);
         w.adventure_message(ops::AdventureDataRequest, &p).await;
-        assert_eq!(w.adventures.finished.len(), 1, "still no zone: still queued");
+        assert_eq!(
+            w.adventures.finished.len(),
+            1,
+            "still no zone: still queued"
+        );
         let mut rx = add_zone(&mut w, 1, 10, 41);
         w.adventure_message(ops::AdventureDataRequest, &p).await;
-        assert!(drain(&mut rx).iter().any(|(o, _)| *o == ops::AdventureFinish));
+        assert!(
+            drain(&mut rx)
+                .iter()
+                .any(|(o, _)| *o == ops::AdventureFinish)
+        );
         assert!(w.adventures.finished.is_empty());
     }
 
@@ -1688,7 +1702,13 @@ mod tests {
         drop(rx);
         add_player(&mut w, "Leader", 10, 30);
         w.cles[0].instance = 41;
-        running(&mut w, 41, &["Leader"], 3, AdvStatus::WaitingForPrimaryEndTime);
+        running(
+            &mut w,
+            41,
+            &["Leader"],
+            3,
+            AdvStatus::WaitingForPrimaryEndTime,
+        );
         w.adv_finished(0, WinStatus::Win).await;
         assert_eq!(w.adventures.finished.len(), 1, "queued, the send failed");
     }

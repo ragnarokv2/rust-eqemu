@@ -324,7 +324,9 @@ impl Db {
         pp.ldon_points_mmc = i32::try_from(e.ldon_points_mmc).unwrap_or(i32::MAX).max(0);
         pp.ldon_points_ruj = i32::try_from(e.ldon_points_ruj).unwrap_or(i32::MAX).max(0);
         pp.ldon_points_tak = i32::try_from(e.ldon_points_tak).unwrap_or(i32::MAX).max(0);
-        pp.ldon_points_available = i32::try_from(e.ldon_points_available).unwrap_or(i32::MAX).max(0);
+        pp.ldon_points_available = i32::try_from(e.ldon_points_available)
+            .unwrap_or(i32::MAX)
+            .max(0);
         pp.tribute_time_remaining = e.tribute_time_remaining;
         pp.showhelm = e.show_helm;
         pp.career_tribute_points = e.career_tribute_points;

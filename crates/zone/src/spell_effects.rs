@@ -136,6 +136,32 @@ impl Server {
         self.land_spell_with(caster, target, m, entry, None).await;
     }
 
+    /// CalcSpellEffectValue for effect `i` of a spell as it lands.
+    fn instant_effect_value(
+        &mut self,
+        defender: &Mob,
+        m: &Mob,
+        entry: &SpellData,
+        i: usize,
+        imod: u32,
+    ) -> i64 {
+        self.rules.f().calc_spell_effect_value(
+            defender,
+            &self.rules.formula,
+            entry.id,
+            &entry.formula,
+            i as i32,
+            EffectArgs {
+                caster_level: i32::from(m.level),
+                instrument_mod: imod,
+                caster: Some(m),
+                buff_caster: None,
+                ticsremaining: 0,
+            },
+            &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+        )
+    }
+
     /// SpellOnTarget with the resist adjustment an NPC spell list entry carries.
     pub(crate) async fn land_spell_with(
         &mut self,
@@ -358,26 +384,18 @@ impl Server {
                 }
                 continue;
             }
+            // the effects that move the target (spell_travel.rs)
+            if crate::spell_travel::is_travel_effect(effect) {
+                let value = self.instant_effect_value(&defender, m, entry, i, imod);
+                self.travel_effect(caster, target, entry, i, value).await;
+                continue;
+            }
             if !matches!(effect, se::CURRENT_HP_ONCE | 358 | STUN)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
                 continue;
             }
-            let amount = self.rules.f().calc_spell_effect_value(
-                &defender,
-                &self.rules.formula,
-                entry.id,
-                s,
-                i as i32,
-                EffectArgs {
-                    caster_level: i32::from(m.level),
-                    instrument_mod: imod,
-                    caster: Some(m),
-                    buff_caster: None,
-                    ticsremaining: 0,
-                },
-                &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
-            );
+            let amount = self.instant_effect_value(&defender, m, entry, i, imod);
             match effect {
                 se::CURRENT_HP | se::CURRENT_HP_ONCE => {
                     // Lay on Hands with the Improved Lay on Hands AA heals the whole of the target

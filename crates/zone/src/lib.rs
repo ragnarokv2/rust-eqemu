@@ -137,6 +137,7 @@ pub mod spell_data;
 pub mod spell_effects;
 pub mod spell_mods;
 pub mod spell_targets;
+pub mod spell_travel;
 pub mod spells;
 mod upstream_opcodes;
 #[rustfmt::skip]

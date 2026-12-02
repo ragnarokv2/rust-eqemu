@@ -7,6 +7,16 @@
 use crate::Server;
 use crate::inventory::chat_color;
 
+/// string ids of the corpse consider (string_ids.h) and `Chat::NPCQuestSay`
+const CORPSE_TOO_OLD: u32 = 231;
+const CORPSE_REZ_TIME_HOUR: u32 = 491;
+const CORPSE_REZ_TIME_MINUTE: u32 = 492;
+const CORPSE_DECAY_TIME_DAY: u32 = 493;
+const CORPSE_DECAY_TIME_HOUR: u32 = 494;
+const CORPSE_DECAY_TIME_MINUTE: u32 = 495;
+const CORPSE_DECAY_NOW: u32 = 1227;
+const NPC_QUEST_SAY: u32 = 10;
+
 /// `LEADERSHIP_EXP_ON`, `LEADERSHIP_EXP_OFF`
 const LEADERSHIP_EXP_ON: u32 = 8653;
 const LEADERSHIP_EXP_OFF: u32 = 8654;
@@ -72,6 +82,90 @@ impl Server {
         if name.eq_ignore_ascii_case(&local) || global {
             self.quests_stop();
             self.quests_start();
+        }
+    }
+
+    /// Handle_OP_ConsiderCorpse: Consider_Struct {playerid, targetid, ...}: how long an NPC corpse has to decay,
+    /// and for a player corpse how long it can be resurrected and how long it has to decay.
+    /// (EVENT_CONSIDER_CORPSE is not raised.)
+    pub(crate) fn handle_consider_corpse(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 28 {
+            return;
+        }
+        let target = u32::from_le_bytes([d[4], d[5], d[6], d[7]]) as u16;
+        let Some(cp) = self.entity.corpses.get(&target) else {
+            return;
+        };
+        let decay = cp.decay.remaining();
+        // (rez time, rezzed) of a player corpse
+        let player = cp.player.as_ref().map(|p| {
+            let rez = if p.rez_timer.enabled() {
+                p.rez_timer.remaining()
+            } else {
+                0
+            };
+            (rez, p.rezzed)
+        });
+        let n = |v: u32| v.to_string().into_bytes();
+        let Some(c) = self.cl(id) else { return };
+        let white = chat_color::WHITE;
+        let split = |ms: u32| {
+            (
+                ms / 1000 % 60,
+                ms / 60_000 % 60,
+                ms / 3_600_000 % 24,
+                ms / 86_400_000,
+            )
+        };
+        match player {
+            None => {
+                if decay != 0 {
+                    let (s, m, _, _) = split(decay);
+                    c.message_string_args(NPC_QUEST_SAY, CORPSE_DECAY_TIME_MINUTE, &[&n(m), &n(s)]);
+                } else {
+                    c.message_string(NPC_QUEST_SAY, CORPSE_DECAY_NOW);
+                }
+            }
+            Some((rez, rezzed)) => {
+                if !rezzed {
+                    if rez > 0 {
+                        let (s, m, h, _) = split(rez);
+                        if h != 0 {
+                            c.message_string_args(
+                                white,
+                                CORPSE_REZ_TIME_HOUR,
+                                &[&n(h), &n(m), &n(s)],
+                            );
+                        } else {
+                            c.message_string_args(white, CORPSE_REZ_TIME_MINUTE, &[&n(m), &n(s)]);
+                        }
+                    } else {
+                        c.message_string(white, CORPSE_TOO_OLD);
+                    }
+                } else {
+                    c.message(white, "This corpse has already accepted a resurrection.");
+                }
+                if decay != 0 {
+                    let (s, m, h, dd) = split(decay);
+                    if dd != 0 {
+                        c.message_string_args(
+                            white,
+                            CORPSE_DECAY_TIME_DAY,
+                            &[&n(dd), &n(h), &n(m), &n(s)],
+                        );
+                    } else if h != 0 {
+                        c.message_string_args(
+                            white,
+                            CORPSE_DECAY_TIME_HOUR,
+                            &[&n(h), &n(m), &n(s)],
+                        );
+                    } else {
+                        c.message_string_args(white, CORPSE_DECAY_TIME_MINUTE, &[&n(m), &n(s)]);
+                    }
+                } else {
+                    c.message_string(white, CORPSE_DECAY_NOW);
+                }
+            }
         }
     }
 
@@ -151,5 +245,49 @@ mod tests {
         s.handle_item_name(id, &[0u8; 72]);
         s.handle_item_name(id, &[0u8; 3]);
         assert!(s.cl(id).unwrap().outbox.is_empty());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn considering_a_corpse_says_its_decay_and_nothing_for_other_targets() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let id = client(&mut s);
+        let mut d = vec![0u8; 28];
+        d[4..8].copy_from_slice(&999u32.to_le_bytes());
+        // not a corpse, and a wrong size: nothing
+        s.handle_consider_corpse(id, &d);
+        s.handle_consider_corpse(id, &d[..10]);
+        assert!(s.cl(id).unwrap().outbox.is_empty());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_npc_corpse_says_when_it_decays() {
+        use crate::death::Corpse;
+        use crate::timer::Timer;
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let id = client(&mut s);
+        let corpse = |decay_ms: u32| Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: Timer::new(decay_ms),
+            loot: crate::corpse::CorpseLoot::empty(10, 1000),
+            player: None,
+        };
+        s.entity.corpses.insert(500, corpse(125_000));
+        s.entity.corpses.insert(501, corpse(1));
+        let mut d = vec![0u8; 28];
+        d[4..8].copy_from_slice(&500u32.to_le_bytes());
+        s.handle_consider_corpse(id, &d);
+        let said: Vec<_> = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .map(|(op, p)| (*op, p.clone()))
+            .collect();
+        assert_eq!(said.len(), 1);
+        assert_eq!(said[0].0, eq_rof2::ops::OP_FormattedMessage);
+        // string 495 with "2" and "5" (125 s = 2 minutes 5 seconds, a moment less)
+        assert_eq!(&said[0].1[4..8], &495u32.to_le_bytes());
+        assert!(said[0].1.windows(2).any(|w| w == b"2 "));
     }
 }

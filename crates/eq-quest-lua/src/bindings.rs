@@ -161,7 +161,7 @@ impl UserData for Ent {
             e.host.client_add_exp(e.r.id, exp);
             Ok(())
         });
-        m.add_method("SummonItem", |_, e, args: Variadic<i64>| {
+        m.add_method("SummonItem", |lua, e, args: Variadic<i64>| {
             e.client_only("SummonItem")?;
             // SummonItem(item_id[, charges[, aug1 .. aug5]]); charges is an int16 upstream (default -1)
             let arg = |i: usize| args.get(i).copied();
@@ -177,9 +177,12 @@ impl UserData for Ent {
                     augments,
                 },
             );
+            // Client::SummonItem records the item as returned to the player outside the hand-in
+            crate::handin::note_summoned(lua, e.r.id, item_id);
             Ok(())
         });
         crate::api::add_ent_methods(m);
+        crate::handin::add_ent_methods(m);
         crate::data_api::add_ent_methods(m);
         m.add_method("AssignTask", |_, e, args: Variadic<Value>| {
             e.client_only("AssignTask")?;

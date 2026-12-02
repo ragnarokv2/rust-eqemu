@@ -133,10 +133,11 @@ pub struct ItemInfo {
     pub stackable: bool,
 }
 
-/// What was handed to an NPC (`e.trade`): up to 4 items and the coin.
+/// What was handed to an NPC (`e.trade`): the NPC trade slots 0-3 in order (`None` = an empty
+/// slot, which the script sees as a null `ItemInst`, as the C++ passes its 4 slot pointers) and the coin.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TradeData {
-    pub items: Vec<ItemInfo>,
+    pub items: Vec<Option<ItemInfo>>,
     pub platinum: u32,
     pub gold: u32,
     pub silver: u32,
@@ -262,6 +263,19 @@ pub enum HostAction {
     },
     GiveCash {
         client: u32,
+        copper: u32,
+        silver: u32,
+        gold: u32,
+        platinum: u32,
+    },
+    /// `NPC::ReturnHandinItems`: give back what the hand-in did not use. `items` are trade slots
+    /// (0-3) of the trade being handled, each with the charges to set when the item is stackable
+    /// (`None` = leave them); they go on the cursor (`PushItemOnCursor(*item, true)`), the coin
+    /// through `AddMoneyToPP(c, s, g, p, true)`.
+    ReturnHandin {
+        npc: u32,
+        client: u32,
+        items: Vec<(u8, Option<i32>)>,
         copper: u32,
         silver: u32,
         gold: u32,

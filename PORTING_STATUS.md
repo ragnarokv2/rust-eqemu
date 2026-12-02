@@ -1561,11 +1561,21 @@ depop, depop_all, depop_with_timer, signal (first NPC of the type), ChooseRandom
 IsMobSpawnedByNpcTypeID, GetNPCByNPCTypeID, GetClientByID/Name, GetNPCList, GetClientList, GetRandomClient), say_link and silent_say_link (plain
 `[text]`), set_global/get_qglobals/delete_global (in memory, for the life of the zone: no database, no expiry), zone_emote and world_emote (this zone),
 set_next_hp_event, set_next_inc_hp_event, get_zone_short_name/id/instance_id/instance_version/long_name, get_rule, debug, seconds, commify, split,
-stop_all_timers, has_timer, attack, move_to (teleport), is_npc_spawned. `ItemInst`: GetID, GetCharges, GetName, IsStackable, GetItem.
+stop_all_timers, has_timer, attack, move_to (teleport), is_npc_spawned. `ItemInst`: GetID, GetCharges, GetName, IsStackable, GetItem, `valid`, `null`.
 **NPC give window** (trade.rs): OP_TradeRequest to an NPC (not fighting, body type not 11) is acked; items put in trade slots 3000-3003 and same-type coin from
-the inventory (OP_MoveCoin) wait; OP_TradeAcceptClick pops them, sends OP_FinishTrade and raises EVENT_TRADE; OP_CancelTrade returns items and coin. What the
-script does not give back is gone (upstream behaviour). Not ported: player to player trades, pets taking items, `eq.handin`/CheckHandin/ReturnHandinItems,
-task hand-ins, `Items:AlwaysReturnHandins`, coin conversion between types.
+the inventory (OP_MoveCoin) wait; OP_TradeAcceptClick pops them, sends OP_FinishTrade and raises EVENT_TRADE; OP_CancelTrade returns items and coin.
+`e.trade` has item1-item4 by trade slot (an empty slot is a null `ItemInst`, `.valid` false) and the filled ones again as item5+, as upstream.
+**Hand-ins** (eq-quest-lua handin.rs, zone trade.rs; upstream npc.cpp CheckHandin / ReturnHandinItems, trading.cpp FinishTrade): the NPC's hand-in bucket
+starts with the trade, `NPC:CheckHandin(client, handin, required, items)` takes what a quest requires (items by id and count, stacks by charges; coin must
+match exactly), `NPC:ReturnHandinItems(client)` gives back the rest onto the cursor and the coin into the purse with "I have no need for this <name>, you
+can have it back.", and FinishTrade returns whatever no script returned when `Items:AlwaysReturnHandins` is on (default; also for an NPC with no
+EVENT_TRADE and with no quest engine). An item summoned (`SummonItem`) or coin given (`GiveCash`, `QuestReward`) during the event counts as returned by
+the script, as upstream, and suppresses that half of the return. The popped item instances wait in `Server::handin_items` until the flush.
+Deviations: a required item id is not checked against the item table (upstream drops unknown ids; here the hand-in fails); items QuestReward gives are not
+recorded as returned (upstream only records SummonItem's fallback); the external-return record is taken when the script calls, not when the item lands.
+Kept C++ bugs: a hand-in whose items match but whose coin does not keeps the item counts used (later checks see them as taken); ReturnHandinItems
+called twice gives the coin back twice. Not ported: `eq.handin`/`quest::handin` and multiquest items, guildmaster discipline tomes, the NPC_HANDIN player
+event, player to player trades, pets taking items, task hand-ins, coin conversion between types.
 **Not bound** (top of the usage list): data buckets (`GetBucket/SetBucket/get_data/set_data`, 600+ call sites: they need the database from a synchronous
 script call), proximities (`set_proximity`), task calls, `ModifyNPCStat`, `SetSpecialAbility`, `ModSkillDmgTaken`, `CastedSpellFinished`, `FindDoor`,
 `MovePCInstance`, timer pause/resume, `eq.get_zone`, `get_initiator`, `get_owner`, `spawn_condition`, Perl.
@@ -1901,7 +1911,7 @@ Cross-zone sales, known limits (second Codex round; upstream has none of this ma
 
 ### Zone review fixes (fix/review-1)
 Fixed after the independent zone review, each with a test that sends the hostile input: `OP_RezzAnswer` answers only the server-side pending rez (spell, place and corpse from the offer, the rez-complete is built by the server and finds the corpse by database id); `OP_AcceptNewTask` only for an offered task, from that NPC, within 60 units, with the level, one-time and duplicate-quest checks; `OP_GuildCreate` follows `Guild:PlayerCreationAllowed/RequiredStatus/Level/Time/Limit` and the letters-only name rule; a ground spawn gives one item per respawn and `OP_ClickObject` needs the client within `Range:MaxDistanceToClickDoors`; `OP_GroupFollow` needs an open invite (and a leaderless invite is refused); guild invite/promote/remove only act downwards from the actor's rank (`may_set_rank`); a removed client's id leaves `Object::user` and the queued script actions; `OP_ClickDoor` scripts and teleport doors need the client in range and a handling script ends the click; coin and items of an open NPC trade return on disconnect, zone change and death; a panicking write-behind job is caught and logged (shard and `flush` survive); players cannot attack a player's pet; the corpse rows are written after the owner's queued character saves (`flush`); loot slot 0xFFFF and non-Merchant-class NPCs are refused.
-Left open (low): hand-in items nobody claims are still lost and a hand-in works from any distance (`trade.rs`, as upstream); a lore duplicate in the bank is not swapped for the ground spawn's item; guild delete still lets a GM-admin delete a guild they belong to and does not check the guild bank; the write-behind queue is unbounded and in memory only (a crash drops queued saves; cross-character changes are not ordered against each other); the tradeskill container a client names is not checked against the one it opened; a subcommand status row replaces its parent's check (as upstream); NPC AI slice 2 was not compared line by line.
+Left open (low): a hand-in works from any distance (`trade.rs`, as upstream); a lore duplicate in the bank is not swapped for the ground spawn's item; guild delete still lets a GM-admin delete a guild they belong to and does not check the guild bank; the write-behind queue is unbounded and in memory only (a crash drops queued saves; cross-character changes are not ordered against each other); the tradeskill container a client names is not checked against the one it opened; a subcommand status row replaces its parent's check (as upstream); NPC AI slice 2 was not compared line by line.
 
 **Round 2 (fix/zone-loop2).** Deviation from the C++ (synchronous saves), and why: a handler that awaits MySQL stalls every client
 (each commit is an fsync, 30-60 ms under load). **Crash window:** a crash or kill of the zone process loses the jobs still queued

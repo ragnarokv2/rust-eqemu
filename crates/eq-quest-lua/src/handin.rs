@@ -1,0 +1,611 @@
+//! NPC hand-ins: `NPC::CheckHandin`, `NPC::ReturnHandinItems` and `NPC::ResetHandin`
+//! (zone/npc.cpp), their Lua bindings (zone/lua_npc.cpp `LuaCheckHandin`, `ReturnHandinItems`) and
+//! the calls `Client::FinishTrade` (zone/trading.cpp) makes around EVENT_TRADE. Ported from EQEmu
+//! master 57a09d4 (2026-12-01).
+//!
+//! The bucket of what was handed in lives in the Lua state's app data, keyed by the NPC's entity id
+//! (C++ keeps it on the NPC). Before EVENT_TRADE the trade starts the bucket from the trade slots
+//! and the coin; `CheckHandin` takes what a requirement needs out of it; after the event whatever is
+//! left goes back to the player (`Items:AlwaysReturnHandins`) unless the script already did that
+//! through `ReturnHandinItems`, and the bucket is reset.
+//!
+//! Not ported: multi-quest NPCs (`MultiQuestEnable` is not bound, so `m_multiquest_enabled` is
+//! always false), guildmasters training discipline tomes, the NPC_HANDIN player event log, and
+//! the `database.GetItem` check on required item ids (see `apply`).
+
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
+
+use mlua::{AnyUserData, Lua, Table, UserDataMethods, Value};
+
+use crate::api::ItemInst;
+use crate::bindings::Ent;
+use crate::host::{EntKind, HostAction, ItemInfo, QuestHost, TradeData};
+
+/// `NPC::HandinMoney`
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Money {
+    pub platinum: u32,
+    pub gold: u32,
+    pub silver: u32,
+    pub copper: u32,
+}
+
+impl Money {
+    fn any(&self) -> bool {
+        self.platinum > 0 || self.gold > 0 || self.silver > 0 || self.copper > 0
+    }
+}
+
+/// The item instance of a hand-in entry (`HandinEntry::item`, a clone in C++). `uid` stands for
+/// the clone's pointer, which the C++ compares to find an entry again.
+#[derive(Clone, Debug, PartialEq)]
+struct Inst {
+    uid: u64,
+    /// the NPC trade slot (0-3) it came from; None for an instance that is not in this trade
+    slot: Option<u8>,
+    charges: i32,
+    stackable: bool,
+}
+
+/// `NPC::HandinEntry`
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Entry {
+    item_id: String,
+    count: u32,
+    item: Option<Inst>,
+    is_multiquest_item: bool,
+}
+
+/// `NPC::Handin`
+#[derive(Clone, Debug, Default)]
+struct Handin {
+    original_items: Vec<Entry>,
+    items: Vec<Entry>,
+    original_money: Money,
+    money: Money,
+}
+
+/// An NPC's `m_hand_in`, `m_handin_started` and `m_has_processed_handin_return`.
+#[derive(Debug, Default)]
+struct NpcHandin {
+    hand_in: Handin,
+    started: bool,
+    processed_return: bool,
+}
+
+/// `Client::m_external_handin_items_returned` and `m_external_handin_money_returned`: what quest
+/// calls already gave the player during this trade (so `ReturnHandinItems` does not give it twice).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct External {
+    pub items: Vec<u32>,
+    pub money: Money,
+}
+
+/// Every NPC's bucket and every client's external returns.
+#[derive(Debug, Default)]
+pub(crate) struct Handins {
+    npcs: HashMap<u32, NpcHandin>,
+    pub external: HashMap<u32, External>,
+    next_uid: u64,
+}
+
+/// Runs `f` on the hand-in state kept in the Lua state's app data.
+pub(crate) fn with<T>(lua: &Lua, f: impl FnOnce(&mut Handins) -> T) -> T {
+    if lua.app_data_ref::<Handins>().is_none() {
+        lua.set_app_data(Handins::default());
+    }
+    match lua.app_data_mut::<Handins>() {
+        Some(mut h) => f(&mut h),
+        None => f(&mut Handins::default()),
+    }
+}
+
+/// `Strings::IsNumber`: every character a digit, except that when the first one is `-`, every `-`
+/// passes (upstream quirk). An empty key never gets here (the Lua binding drops it).
+fn is_number(s: &str) -> bool {
+    let first = s.chars().next();
+    s.chars()
+        .all(|c| (c == '-' && first == Some('-')) || c.is_ascii_digit())
+}
+
+/// One dataset of CheckHandin: item keys only count for the required set; the money keys set the
+/// money. Upstream also drops a required item id that `database.GetItem` does not know; the zone's
+/// item source loads rows on demand and cannot answer that from the script thread, so every
+/// required id is kept (an unknown id fails the hand-in instead of being ignored).
+fn apply(data: &BTreeMap<String, u32>, cur: &mut Handin, required: bool) {
+    for (key, &value) in data {
+        if is_number(key) {
+            if required {
+                cur.items.push(Entry {
+                    item_id: key.clone(),
+                    count: value,
+                    ..Default::default()
+                });
+            }
+            continue;
+        }
+        match key.as_str() {
+            "platinum" => cur.money.platinum = value,
+            "gold" => cur.money.gold = value,
+            "silver" => cur.money.silver = value,
+            "copper" => cur.money.copper = value,
+            _ => {}
+        }
+    }
+}
+
+impl Handins {
+    /// `NPC::CheckHandin(c, handin, required, items)` (no multi-quest, no guildmaster tomes)
+    fn check(
+        &mut self,
+        npc: u32,
+        handin: &BTreeMap<String, u32>,
+        required: &BTreeMap<String, u32>,
+        items: &[(ItemInfo, Option<u8>)],
+    ) -> bool {
+        let mut next_uid = self.next_uid;
+        let st = self.npcs.entry(npc).or_default();
+        let mut h = Handin::default();
+        let mut r = Handin::default();
+
+        // a started hand-in keeps using the bucket set up by the first call
+        if st.started {
+            h = st.hand_in.clone();
+        } else {
+            apply(handin, &mut h, false);
+        }
+        apply(required, &mut r, true);
+
+        // pull hand-in items from the item instances
+        if !st.started {
+            for (i, slot) in items {
+                next_uid += 1;
+                let count = if i.stackable {
+                    u32::from(i.charges as i16 as u16)
+                } else {
+                    1
+                };
+                h.items.push(Entry {
+                    item_id: i.id.to_string(),
+                    count: count.max(1),
+                    item: Some(Inst {
+                        uid: next_uid,
+                        slot: *slot,
+                        charges: i.charges,
+                        stackable: i.stackable,
+                    }),
+                    is_multiquest_item: false,
+                });
+            }
+        }
+        self.next_uid = next_uid;
+
+        let money_met = h.money == r.money;
+
+        // entries used up by the requirement (by instance)
+        let mut items_to_remove: Vec<u64> = vec![];
+        let h_items_empty = h.items.is_empty();
+        let handin_items = if st.started {
+            &mut st.hand_in.items
+        } else {
+            &mut h.items
+        };
+
+        let mut items_met = true;
+        if !handin_items.is_empty() && !r.items.is_empty() {
+            let before = handin_items.clone();
+            for r_item in &r.items {
+                let mut remaining = r_item.count;
+                let mut i = 0;
+                while i < handin_items.len() && remaining > 0 {
+                    let h_item = &mut handin_items[i];
+                    if h_item.item_id == r_item.item_id {
+                        let used = remaining.min(h_item.count);
+                        h_item.count -= used;
+                        remaining -= used;
+                        if h_item.count == 0
+                            && let Some(inst) = &h_item.item
+                        {
+                            items_to_remove.push(inst.uid);
+                        }
+                    }
+                    i += 1;
+                }
+                if remaining > 0 {
+                    items_met = false;
+                    break;
+                }
+            }
+            // a requirement that cannot be met leaves the bucket as it was
+            if !items_met {
+                *handin_items = before;
+                items_to_remove.clear();
+            }
+        } else if h_items_empty && r.items.is_empty() {
+            // no items required, money only
+            items_met = true;
+        } else {
+            items_met = false;
+        }
+
+        let requirement_met = money_met && items_met;
+
+        // the first call sets the bucket
+        if !st.started {
+            st.started = true;
+            st.hand_in = h.clone();
+            st.hand_in.original_items = st.hand_in.items.clone();
+            st.hand_in.original_money = st.hand_in.money;
+        }
+
+        if requirement_met {
+            st.hand_in.items.retain(|i| {
+                !i.item
+                    .as_ref()
+                    .is_some_and(|inst| items_to_remove.contains(&inst.uid))
+            });
+            if h.money.any() {
+                let m = &mut st.hand_in.money;
+                m.platinum = m.platinum.wrapping_sub(h.money.platinum);
+                m.gold = m.gold.wrapping_sub(h.money.gold);
+                m.silver = m.silver.wrapping_sub(h.money.silver);
+                m.copper = m.copper.wrapping_sub(h.money.copper);
+            }
+        }
+        requirement_met
+    }
+
+    /// `NPC::ReturnHandinItems(c)`: what is left in the bucket goes back, except items or coin a
+    /// quest call already gave the player during this trade; the NPC says so when anything went back.
+    fn return_items(&mut self, host: &Rc<dyn QuestHost>, npc: u32, client: u32) {
+        let ext = self.external.get(&client).cloned().unwrap_or_default();
+        let st = self.npcs.entry(npc).or_default();
+
+        // scripts that returned items their own way (an item of the bucket summoned again)
+        let returned_items_already = st
+            .hand_in
+            .items
+            .iter()
+            .any(|h| ext.items.iter().any(|id| id.to_string() == h.item_id));
+
+        let mut returned_handin = false;
+        let mut items = vec![];
+        st.hand_in.items.retain(|i| {
+            let Some(inst) = &i.item else { return true };
+            if i.is_multiquest_item || returned_items_already {
+                return true;
+            }
+            // a stackable item goes back with the count left in the bucket
+            let charges = (inst.stackable && inst.charges as i16 as i32 as u32 != i.count)
+                .then_some(i.count as i16 as i32);
+            match inst.slot {
+                Some(slot) => items.push((slot, charges)),
+                None => host.log_quest_error(
+                    "ReturnHandinItems: an item that did not come from this trade cannot be returned",
+                ),
+            }
+            returned_handin = true;
+            false
+        });
+
+        let money_returned_externally = ext.money.any();
+        let mut money = Money::default();
+        if st.hand_in.money.any() && !money_returned_externally {
+            money = st.hand_in.money;
+            returned_handin = true;
+        }
+
+        st.processed_return = returned_handin;
+
+        if !items.is_empty() || money.any() {
+            host.act(HostAction::ReturnHandin {
+                npc,
+                client,
+                items,
+                copper: money.copper,
+                silver: money.silver,
+                gold: money.gold,
+                platinum: money.platinum,
+            });
+        }
+        if returned_handin {
+            let name = crate::api::clean_name(&host.mob_name(client));
+            host.mob_say(
+                npc,
+                &format!("I have no need for this {name}, you can have it back."),
+                None,
+            );
+        }
+    }
+}
+
+/// What FinishTrade puts in the first CheckHandin: the coin (the item counts of the map are
+/// ignored by CheckHandin) and the instances in the trade slots.
+/// The items of a CheckHandin call with the trade slot each came from.
+type SlotItems = Vec<(ItemInfo, Option<u8>)>;
+
+fn trade_args(trade: &TradeData) -> (BTreeMap<String, u32>, SlotItems) {
+    let mut handin = BTreeMap::new();
+    handin.insert("copper".to_string(), trade.copper);
+    handin.insert("silver".to_string(), trade.silver);
+    handin.insert("gold".to_string(), trade.gold);
+    handin.insert("platinum".to_string(), trade.platinum);
+    let items = trade
+        .items
+        .iter()
+        .enumerate()
+        .filter_map(|(i, it)| it.clone().map(|it| (it, Some(i as u8))))
+        .collect();
+    (handin, items)
+}
+
+/// FinishTrade before EVENT_TRADE: `handin_npc->CheckHandin(this, handin, {}, items)` starts the
+/// bucket the script's hand-in checks use.
+pub(crate) fn begin(lua: &Lua, npc: u32, trade: &TradeData) {
+    let (handin, items) = trade_args(trade);
+    with(lua, |h| h.check(npc, &handin, &BTreeMap::new(), &items));
+}
+
+/// FinishTrade after EVENT_TRADE: when the script did not give anything back itself, start the
+/// bucket if no script did (an NPC without EVENT_TRADE) and, with `Items:AlwaysReturnHandins`,
+/// return what is left; then `ResetHandin`.
+pub(crate) fn end(lua: &Lua, host: &Rc<dyn QuestHost>, npc: u32, client: u32, trade: &TradeData) {
+    let always_return = host
+        .rule("Items:AlwaysReturnHandins")
+        .is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "false" | "0"));
+    with(lua, |h| {
+        let (processed, started) = h
+            .npcs
+            .get(&npc)
+            .map_or((false, false), |s| (s.processed_return, s.started));
+        if !processed {
+            if !started {
+                let (handin, items) = trade_args(trade);
+                h.check(npc, &handin, &BTreeMap::new(), &items);
+            }
+            if always_return {
+                h.return_items(host, npc, client);
+            }
+        }
+        // NPC::ResetHandin (not a multi-quest NPC: the bucket goes)
+        h.npcs.remove(&npc);
+    });
+}
+
+/// `m_external_handin_items_returned.emplace_back(id)` (Client::SummonItem).
+pub(crate) fn note_summoned(lua: &Lua, client: u32, item_id: u32) {
+    with(lua, |h| {
+        h.external.entry(client).or_default().items.push(item_id);
+    });
+}
+
+/// `m_external_handin_money_returned = {...}` (Client::AddMoneyToPP, through givecash /
+/// CashReward and QuestReward, which only call it for a non-zero amount).
+pub(crate) fn note_money(
+    lua: &Lua,
+    client: u32,
+    copper: u32,
+    silver: u32,
+    gold: u32,
+    platinum: u32,
+) {
+    with(lua, |h| {
+        h.external.entry(client).or_default().money = Money {
+            platinum,
+            gold,
+            silver,
+            copper,
+        };
+    });
+}
+
+/// A key of a CheckHandin table: a string, or a number as `fmt::format("{}", (int)key)`.
+fn handin_key(k: &Value) -> Option<String> {
+    match k {
+        Value::String(s) => Some(s.to_string_lossy()),
+        Value::Integer(i) => Some((*i as i32).to_string()),
+        Value::Number(n) => Some((*n as i32).to_string()),
+        _ => None,
+    }
+}
+
+/// `luabind::object_cast<uint32>`: a number, anything else is a cast error.
+fn handin_value(v: &Value) -> mlua::Result<u32> {
+    match v {
+        Value::Integer(i) => Ok(*i as u32),
+        Value::Number(n) => Ok(*n as i64 as u32),
+        _ => Err(mlua::Error::runtime("unable to make cast")),
+    }
+}
+
+fn handin_map(
+    host: &Rc<dyn QuestHost>,
+    t: &Table,
+    what: &str,
+) -> mlua::Result<BTreeMap<String, u32>> {
+    let mut out = BTreeMap::new();
+    for pair in t.pairs::<Value, Value>() {
+        let (k, v) = pair?;
+        match handin_key(&k) {
+            Some(key) if !key.is_empty() => {
+                out.insert(key, handin_value(&v)?);
+            }
+            Some(_) => {}
+            None => host.log_quest_error(&format!(
+                "{what} key type [{}] not supported",
+                k.type_name()
+            )),
+        }
+    }
+    Ok(out)
+}
+
+fn client_id(c: &AnyUserData) -> mlua::Result<u32> {
+    c.borrow::<Ent>()
+        .map(|e| e.r.id)
+        .map_err(|_| mlua::Error::runtime("No matching overload found"))
+}
+
+/// `NPC:CheckHandin` and `NPC:ReturnHandinItems` (Lua_NPC).
+pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
+    // CheckHandin(client, handin, required, items) -> bool
+    m.add_method(
+        "CheckHandin",
+        |lua, e, (c, handin, required, items): (AnyUserData, Value, Value, Value)| {
+            match e.r.kind {
+                EntKind::Npc => {}
+                // Lua_Safe_Call_Bool on a null NPC
+                EntKind::Null => return Ok(false),
+                _ => {
+                    return Err(mlua::Error::runtime(
+                        "attempt to call method 'CheckHandin' (a nil value)",
+                    ));
+                }
+            }
+            client_id(&c)?;
+            let (Value::Table(ht), Value::Table(rt), Value::Table(it)) = (handin, required, items)
+            else {
+                return Ok(false);
+            };
+            let handin = handin_map(&e.host, &ht, "Handin")?;
+            let required = handin_map(&e.host, &rt, "Required")?;
+            let mut list = vec![];
+            for pair in it.pairs::<Value, Value>() {
+                let (_, v) = pair?;
+                let Value::UserData(ud) = v else {
+                    return Err(mlua::Error::runtime("unable to make cast"));
+                };
+                let inst = ud
+                    .borrow::<ItemInst>()
+                    .map_err(|_| mlua::Error::runtime("unable to make cast"))?;
+                if let Some(info) = &inst.info {
+                    list.push((info.clone(), inst.trade_slot));
+                }
+            }
+            Ok(with(lua, |h| h.check(e.r.id, &handin, &required, &list)))
+        },
+    );
+    m.add_method("ReturnHandinItems", |lua, e, c: AnyUserData| {
+        match e.r.kind {
+            EntKind::Npc => {}
+            EntKind::Null => return Ok(()),
+            _ => {
+                return Err(mlua::Error::runtime(
+                    "attempt to call method 'ReturnHandinItems' (a nil value)",
+                ));
+            }
+        }
+        let client = client_id(&c)?;
+        with(lua, |h| h.return_items(&e.host, e.r.id, client));
+        Ok(())
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: u32, charges: i32, stackable: bool, slot: u8) -> (ItemInfo, Option<u8>) {
+        (
+            ItemInfo {
+                id,
+                charges,
+                name: format!("item {id}"),
+                stackable,
+            },
+            Some(slot),
+        )
+    }
+
+    fn map(kv: &[(&str, u32)]) -> BTreeMap<String, u32> {
+        kv.iter().map(|(k, v)| (k.to_string(), *v)).collect()
+    }
+
+    fn started(h: &mut Handins, items: &[(ItemInfo, Option<u8>)], money: &[(&str, u32)]) {
+        // FinishTrade's first call: the coin and the trade slots, nothing required
+        h.check(1, &map(money), &BTreeMap::new(), items);
+        assert!(h.npcs[&1].started);
+    }
+
+    #[test]
+    fn is_number_is_the_upstream_digit_check() {
+        assert!(is_number("13073"));
+        assert!(is_number("-1"));
+        // upstream: when the first char is '-', every '-' passes
+        assert!(is_number("-1-2"));
+        assert!(!is_number("1-2"));
+        assert!(!is_number("platinum"));
+        assert!(!is_number("1.5"));
+    }
+
+    #[test]
+    fn a_requirement_takes_its_items_and_leaves_the_rest() {
+        let mut h = Handins::default();
+        started(
+            &mut h,
+            &[item(100, 1, false, 0), item(200, 1, false, 1)],
+            &[],
+        );
+        assert!(h.check(1, &BTreeMap::new(), &map(&[("100", 1)]), &[]));
+        let st = &h.npcs[&1];
+        assert_eq!(st.hand_in.items.len(), 1);
+        assert_eq!(st.hand_in.items[0].item_id, "200");
+        // a second requirement for the same item fails and changes nothing
+        assert!(!h.check(1, &BTreeMap::new(), &map(&[("100", 1)]), &[]));
+        assert_eq!(h.npcs[&1].hand_in.items.len(), 1);
+    }
+
+    #[test]
+    fn two_of_one_item_across_slots_and_a_stack() {
+        let mut h = Handins::default();
+        started(
+            &mut h,
+            &[item(100, 1, false, 0), item(100, 1, false, 2)],
+            &[],
+        );
+        assert!(h.check(1, &BTreeMap::new(), &map(&[("100", 2)]), &[]));
+        assert!(h.npcs[&1].hand_in.items.is_empty());
+
+        // a stack of 5 pays for 3 and keeps 2 in the bucket
+        let mut h = Handins::default();
+        started(&mut h, &[item(300, 5, true, 0)], &[]);
+        assert!(h.check(1, &BTreeMap::new(), &map(&[("300", 3)]), &[]));
+        assert_eq!(h.npcs[&1].hand_in.items[0].count, 2);
+    }
+
+    #[test]
+    fn money_must_match_exactly() {
+        // the coin in the bucket must equal the coin required: extra coin fails the hand-in
+        let mut h = Handins::default();
+        started(&mut h, &[item(100, 1, false, 0)], &[("platinum", 5)]);
+        assert!(!h.check(1, &BTreeMap::new(), &map(&[("100", 1)]), &[]));
+        // (that failed check left item 100 used, see the next test: start a fresh bucket)
+        let mut h = Handins::default();
+        started(&mut h, &[item(100, 1, false, 0)], &[("platinum", 5)]);
+        assert!(h.check(
+            1,
+            &BTreeMap::new(),
+            &map(&[("100", 1), ("platinum", 5)]),
+            &[]
+        ));
+        let st = &h.npcs[&1];
+        assert!(st.hand_in.items.is_empty());
+        assert_eq!(st.hand_in.money, Money::default());
+
+        // money only
+        let mut h = Handins::default();
+        started(&mut h, &[], &[("gold", 3)]);
+        assert!(h.check(1, &BTreeMap::new(), &map(&[("gold", 3)]), &[]));
+    }
+
+    #[test]
+    fn items_met_but_money_not_leaves_the_counts_used_upstream_bug() {
+        // upstream decrements the counts while checking items and only restores them when the
+        // items fail; a hand-in that fails on the coin keeps the decremented counts (kept C++ bug)
+        let mut h = Handins::default();
+        started(&mut h, &[item(300, 5, true, 0)], &[("platinum", 1)]);
+        assert!(!h.check(1, &BTreeMap::new(), &map(&[("300", 3)]), &[]));
+        assert_eq!(h.npcs[&1].hand_in.items[0].count, 2);
+    }
+}

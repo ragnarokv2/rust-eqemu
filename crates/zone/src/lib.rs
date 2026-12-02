@@ -341,6 +341,9 @@ pub struct Server {
     pub quests: Option<quest::Quests>,
     /// script item summons waiting for the next async pass
     pub quest_pending: Vec<quest::Action>,
+    /// FinishTrade's popped trade slot items, by client, kept until the hand-in's
+    /// `HostAction::ReturnHandin` gives back what the NPC did not use (the rest is gone)
+    pub handin_items: HashMap<u16, Vec<(u8, item_instance::ItemInstance)>>,
     /// NPC proximities of quest scripts
     pub quest_prox: quest_prox::QuestProx,
     /// write-behind queue of the database saves
@@ -423,6 +426,7 @@ impl Server {
             npc_hooks: std::sync::Arc::new(npc_hooks::Vanilla),
             quests: None,
             quest_pending: vec![],
+            handin_items: HashMap::new(),
             quest_prox: Default::default(),
             tradeskills: tradeskills::State::default(),
             interserver_timer: timer::Timer::new(10_000),

@@ -142,19 +142,48 @@ impl UserData for Inventory {
 }
 
 /// `Lua_ItemInst`
-pub(crate) struct ItemInst(pub ItemInfo);
+/// `Lua_ItemInst`: `None` is a null instance (an empty trade slot). `trade_slot` is the NPC trade
+/// slot (0-3) the instance came from, so a hand-in can give that very item back.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ItemInst {
+    pub info: Option<ItemInfo>,
+    pub trade_slot: Option<u8>,
+}
+
+impl ItemInst {
+    pub(crate) fn new(info: ItemInfo) -> ItemInst {
+        ItemInst {
+            info: Some(info),
+            trade_slot: None,
+        }
+    }
+}
 
 impl UserData for ItemInst {
+    fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("valid", |_, i| Ok(i.info.is_some()));
+        f.add_field_method_get("null", |_, i| Ok(i.info.is_none()));
+    }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
             crate::bindings::class_lookup(lua, &["ItemInst"], key)
         });
-        m.add_method("GetID", |_, i, ()| Ok(i.0.id));
-        m.add_method("GetCharges", |_, i, ()| Ok(i.0.charges));
-        m.add_method("GetName", |_, i, ()| Ok(i.0.name.clone()));
-        m.add_method("IsStackable", |_, i, ()| Ok(i.0.stackable));
+        // Lua_Safe_Call_*: a null instance answers the type's default
+        m.add_method("GetID", |_, i, ()| Ok(i.info.as_ref().map_or(0, |x| x.id)));
+        m.add_method("GetCharges", |_, i, ()| {
+            Ok(i.info.as_ref().map_or(0, |x| x.charges))
+        });
+        m.add_method("GetName", |_, i, ()| {
+            Ok(i.info.as_ref().map_or(String::new(), |x| x.name.clone()))
+        });
+        m.add_method("IsStackable", |_, i, ()| {
+            Ok(i.info.as_ref().is_some_and(|x| x.stackable))
+        });
         m.add_method("GetItem", |lua, i, ()| {
-            lua.create_userdata(ItemInst(i.0.clone()))
+            lua.create_userdata(ItemInst {
+                info: i.info.clone(),
+                trade_slot: None,
+            })
         });
         m.add_method("IsClassCommon", |_, _, ()| Ok(true));
     }
@@ -1216,8 +1245,12 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
-    m.add_method("GiveCash", |_, e, (c, s, g, p): (u32, u32, u32, u32)| {
+    m.add_method("GiveCash", |lua, e, (c, s, g, p): (u32, u32, u32, u32)| {
         client_only(e, "GiveCash")?;
+        // givecash -> CashReward -> AddMoneyToPP, only for a non-zero amount
+        if c | s | g | p != 0 {
+            crate::handin::note_money(lua, e.r.id, c, s, g, p);
+        }
         e.host.act(HostAction::GiveCash {
             client: e.r.id,
             copper: c,
@@ -1229,7 +1262,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     });
     // QuestReward(npc, copper, silver, gold, platinum, item_id, exp, faction): the call shape of the
     // converted quests (also QuestReward(npc, {table}) in newer scripts)
-    m.add_method("QuestReward", |_, e, args: Variadic<Value>| {
+    m.add_method("QuestReward", |lua, e, args: Variadic<Value>| {
         client_only(e, "QuestReward")?;
         let n = |i: usize| match args.get(i) {
             Some(Value::Integer(v)) => *v as u32,
@@ -1251,6 +1284,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             (n(1), n(2), n(3), n(4), n(5), n(6))
         };
         if copper | silver | gold | platinum != 0 {
+            crate::handin::note_money(lua, e.r.id, copper, silver, gold, platinum);
             e.host.act(HostAction::GiveCash {
                 client: e.r.id,
                 copper,
@@ -1319,7 +1353,7 @@ fn class_name(class: u8) -> &'static str {
     }
 }
 
-fn clean_name(name: &str) -> String {
+pub(crate) fn clean_name(name: &str) -> String {
     name.chars()
         .filter_map(|c| match c {
             '_' => Some(' '),

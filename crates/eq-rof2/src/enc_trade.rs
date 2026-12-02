@@ -39,6 +39,10 @@ pub(super) fn barter(_: &Context, op: EmuOp, d: &[u8], o: &mut Out) -> Result<()
         ec::Barter_BuyerSearchResults => {
             let (_, count, results) =
                 cereal::buyer_item_search_results(&mut cereal::In::new(payload(d)))?;
+            // the count the packet names must be the entries it holds (it sizes the output)
+            if count as usize != results.len() {
+                return Err(Error::Malformed("buyer search results: count"));
+            }
             let mut w = W::fixed(
                 count as usize
                     * crate::consts::rof2::size::BuyerItemSearchResultEntry_Struct as usize

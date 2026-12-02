@@ -265,7 +265,10 @@ impl Server {
         c.adventure.leaderboard_until = deadline(4000);
         let mut p = vec![0u8; 65];
         put(&mut p, 0, &c.name, 64);
-        p[64] = (1 + le(d, 4) * 2 + le(d, 0)) as u8;
+        // uint32 arithmetic of the C++: it wraps, only the low byte is sent
+        p[64] = (1u32
+            .wrapping_add(le(d, 4).wrapping_mul(2))
+            .wrapping_add(le(d, 0))) as u8;
         self.adv_world_send(OP_ADVENTURE_LEADERBOARD, &p);
     }
 
@@ -1818,5 +1821,18 @@ mod tests {
             "the item stays"
         );
         assert_eq!({ s.cl(a).unwrap().pp.ldon_points_available }, i32::MAX - 10);
+    }
+
+    /// A leaderboard request with the largest numbers wraps like the C++'s uint32 arithmetic instead of
+    /// overflowing (found by the opcode fuzz).
+    #[tokio::test]
+    async fn a_leaderboard_request_with_huge_numbers_does_not_overflow() {
+        let (mut s, _rx, a, _) = world();
+        s.handle_adventure_leaderboard_request(a, &[0xFF; 12]);
+        s.cl(a).unwrap().adventure.leaderboard_until = 0;
+        let mut d = [0u8; 12];
+        d[..4].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+        d[4..8].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+        s.handle_adventure_leaderboard_request(a, &d);
     }
 }

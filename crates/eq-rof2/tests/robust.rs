@@ -200,3 +200,88 @@ fn opcode_map_matches_conf() {
     .unwrap();
     assert_eq!(p[0].data, vec![1, 2, 3]);
 }
+
+const EXTREME: [u32; 20] = [
+    0,
+    1,
+    2,
+    0xFF,
+    0x100,
+    0x7FFF,
+    0x8000,
+    0xFFFF,
+    0x1_0000,
+    0x7FFF_FFFF,
+    0x8000_0000,
+    0xFFFF_FFFE,
+    0xFFFF_FFFF,
+    23,
+    33,
+    251,
+    2000,
+    9999,
+    1_000_000,
+    0x0FFF_FFFF,
+];
+
+/// Every recorded packet with some of its 32 bit words (at any 2 byte offset: counts, slots, lengths, ids)
+/// replaced by values that break arithmetic, an allocation size or an index: a decoder returns an error or
+/// a value; an encoder too, and neither may panic, hang or allocate what the packet merely claims.
+#[test]
+fn extreme_field_values_never_panic_the_decoders_or_the_encoders() {
+    let mut r = Rng(0x0005_eed0_fea7);
+    let ctx = Context {
+        now: 0,
+        items: None,
+        ..Default::default()
+    };
+    for kind in ["D", "E"] {
+        for (op, d) in vector_inputs(kind) {
+            if std::env::var("ROBUST_TRACE").is_ok() {
+                eprintln!("{kind} {op:?} len {}", d.len());
+            }
+            for _ in 0..30 {
+                let mut m = d.clone();
+                let mut at = 0;
+                while at + 4 <= m.len() {
+                    if r.next().is_multiple_of(5) {
+                        let v = EXTREME[(r.next() % EXTREME.len() as u64) as usize];
+                        m[at..at + 4].copy_from_slice(&v.to_le_bytes());
+                    }
+                    at += if r.next().is_multiple_of(4) { 2 } else { 4 };
+                }
+                match r.next() % 6 {
+                    0 => m.truncate((r.next() % (m.len() as u64 + 1)) as usize),
+                    1 => {
+                        let n = (r.next() % 64) as usize;
+                        m.extend(r.bytes(n));
+                    }
+                    _ => {}
+                }
+                if kind == "D" {
+                    let _ = decode_emu(op, &m);
+                } else {
+                    let _ = encode(&ctx, op, &m);
+                }
+            }
+        }
+    }
+}
+
+/// A count in a server packet that names more entries than the packet holds is an error, never an
+/// allocation of that many entries (found by the extreme value fuzz: 100 GB).
+#[test]
+fn a_count_larger_than_the_packet_is_an_error_not_an_allocation() {
+    let ctx = Context::default();
+    // OP_AltCurrency populate: opcode 8, count u32::MAX, no entries
+    let mut d = 8u32.to_le_bytes().to_vec();
+    d.extend(u32::MAX.to_le_bytes());
+    assert!(encode(&ctx, ops::OP_AltCurrency, &d).is_err());
+    // OP_Barter buyer search results (sub action 16): a count of u32::MAX with one entry
+    let mut d = 16u32.to_le_bytes().to_vec(); // action
+    d.extend(16u32.to_le_bytes());
+    d.extend(u32::MAX.to_le_bytes()); // count
+    d.extend(1u64.to_le_bytes()); // one entry (cereal size)
+    d.extend([0u8; 76]);
+    assert!(encode(&ctx, ops::OP_Barter, &d).is_err());
+}

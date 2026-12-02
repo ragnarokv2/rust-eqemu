@@ -3293,3 +3293,25 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(host.calls()[0].contains("19,1"), "{:?}", host.calls());
 }
+
+#[test]
+fn min_max_dmg_pseudo_root_and_item_scale() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:SetPseudoRoot(true)
+  e.self:Say(e.self:GetMinDMG() .. "-" .. e.self:GetMaxDMG())
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        NPC,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            name: "Guard".into(),
+            npc_stats: vec![("min_hit".into(), 5.0), ("max_hit".into(), 40.0)],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls()[0].contains("5-40"), "{:?}", host.calls());
+}

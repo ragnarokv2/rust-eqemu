@@ -4082,3 +4082,43 @@ fn reload_file_swaps_one_script_and_keeps_the_rest() {
     q.reload_file(&d.0.join("testzone/Bystander.lua"));
     assert_eq!(q.event_npc(Event::Say, 8, None, "", 0, &[]), 4);
 }
+
+#[test]
+fn a_hundred_reloads_do_not_grow_the_lua_state_and_a_broken_script_is_an_error_not_a_crash() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        "function event_spawn(e) eq.set_timer('t', 1000) end function event_timer(e) e.self:Emote('t') end",
+    );
+    let (q, h) = engine(&d);
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    q.reload_quests(false);
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    let file = d.0.join("testzone/Guard-Bob.lua");
+    let base = q.0.lua().used_memory();
+    for i in 0..100 {
+        if i % 2 == 0 {
+            q.reload_quests(false);
+        } else {
+            q.reload_file(&file);
+        }
+        q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    }
+    assert!(
+        q.0.lua().used_memory() < base * 2,
+        "{} -> {}",
+        base,
+        q.0.lua().used_memory()
+    );
+    // set_timer with the same name replaces it: the timer is not duplicated by reloads
+    assert_eq!(q.mob_timers(NPC), vec!["t"]);
+    h.now.set(1000);
+    h.calls.borrow_mut().clear();
+    q.process_timers();
+    assert_eq!(h.calls().len(), 1);
+    // a script that does not parse: the soft reload leaves the NPC without a script and reports it
+    d.put("testzone/Guard-Bob.lua", "function event_spawn(e) ((");
+    q.reload_quests(false);
+    assert_eq!(q.event_npc(Event::Spawn, NPC, None, "", 0, &[]), 0);
+    assert_eq!(q.errors().len(), 1);
+}

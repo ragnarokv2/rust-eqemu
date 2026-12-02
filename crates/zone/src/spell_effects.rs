@@ -617,6 +617,8 @@ impl Server {
                 .collect();
             for (slot, buff) in slots {
                 let Some(entry) = self.spells.get(buff.row.spell_id).cloned() else {
+                    // the spell is gone (a hot reload of `spells_new`): the buff ends here
+                    self.fade_spell_buff(id, slot);
                     continue;
                 };
                 let Some(target) = self.spell_mob(id) else {
@@ -783,6 +785,24 @@ mod tests {
             None,
         ));
         (s, caster, npc)
+    }
+
+    /// Hot reload of `spells_new`: a buff whose spell id is gone ends at the next buff tic.
+    #[tokio::test]
+    async fn a_buff_of_a_spell_removed_by_a_reload_fades() {
+        let (mut s, caster, npc) = zone_fixture();
+        let dot = spell(100, se::CURRENT_HP, -7, 5, true);
+        s.spells.insert_for_test(dot.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &dot).await;
+        assert!(s.entity.npcs[&npc].buffs.slots[0].is_some());
+        // the reload brings a spell set without id 100
+        let mut fresh = crate::zonedb::Spells::default();
+        fresh.insert_for_test(spell(101, se::CURRENT_HP, -1, 1, true));
+        s.spells = fresh;
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        assert!(s.entity.npcs[&npc].buffs.slots[0].is_none());
     }
 
     #[tokio::test]

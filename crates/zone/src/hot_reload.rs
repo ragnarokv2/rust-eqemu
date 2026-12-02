@@ -99,7 +99,9 @@ impl Server {
             kind::NPC_TYPES => self.reload_npc_types().await,
             kind::RULES => {
                 let ok = self.load_rules("default", true).await;
-                self.content_changed();
+                if ok {
+                    self.content_changed();
+                }
                 vec![format!(
                     "Rules reloaded{} (content generation {})",
                     if ok { "" } else { " with errors, see the log" },
@@ -113,6 +115,9 @@ impl Server {
     /// Class C: the zone's `npc_types` rows are read again. A changed type is used from the next spawn
     /// on; NPCs that are standing keep the data they spawned with (depop them or `#repop`).
     async fn reload_npc_types(&mut self) -> Vec<String> {
+        if self.zone.is_none() {
+            return vec![];
+        }
         let (short, _) = self.here();
         let version = self.content_version();
         let disable_last = self.rules.b("NPC:DisableLastNames");

@@ -1420,12 +1420,15 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
-    m.add_method("ClearLootItems", |_, e, ()| {
-        if e.r.kind == EntKind::Npc {
-            e.host.act(HostAction::NpcClearLoot { npc: e.r.id });
-        }
-        Ok(())
-    });
+    // ClearLootItems, and ClearItemList, its upstream Lua name
+    for name in ["ClearLootItems", "ClearItemList"] {
+        m.add_method(name, |_, e, ()| {
+            if e.r.kind == EntKind::Npc {
+                e.host.act(HostAction::NpcClearLoot { npc: e.r.id });
+            }
+            Ok(())
+        });
+    }
     m.add_method(
         "AddLootCash",
         |_, e, (copper, silver, gold, platinum): (u32, u32, u32, u32)| {
@@ -2116,6 +2119,31 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         }
         let k = (inn.host.now_ms() as usize ^ a.len().wrapping_mul(2654435761)) % a.len();
         Ok(a[k].clone())
+    });
+    // popup(title, text[, popup_id[, buttons[, duration]]]): QuestManager::popup, to the initiator
+    // only (nothing without one)
+    def!("popup", |_l,
+                   inn,
+                   a: (
+        String,
+        String,
+        Option<u32>,
+        Option<u32>,
+        Option<u32>
+    )| {
+        let (title, text, popup_id, buttons, duration) = a;
+        let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
+        if let Some(o) = o.filter(|o| o.kind == EntKind::Client) {
+            inn.host.act(HostAction::PopupToClient {
+                client: o.id,
+                title,
+                text,
+                popup_id: popup_id.unwrap_or(0),
+                buttons: buttons.unwrap_or(0),
+                duration: duration.unwrap_or(0),
+            });
+        }
+        Ok(())
     });
     // get_initiator(): the client that started the running script (QuestManager::GetInitiator)
     def!("get_initiator", |lua, inn, _a: ()| {

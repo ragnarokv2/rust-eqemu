@@ -686,13 +686,34 @@ impl Server {
     /// Client::SendPopupToClient(title, text): OP_OnLevelMessage with the Yes and No buttons named
     /// and no timeout. A title or text that does not fit is dropped, as upstream does.
     pub(crate) fn send_popup(&mut self, id: u16, title: &str, text: &str) {
+        self.send_popup_to_client(id, title, text, 0, 0, 0);
+    }
+
+    /// Client::SendPopupToClient(title, text, popup_id, buttons, duration): a duration in seconds
+    /// (0: no timeout), NegativeID 0.
+    pub(crate) fn send_popup_to_client(
+        &mut self,
+        id: u16,
+        title: &str,
+        text: &str,
+        popup_id: u32,
+        buttons: u32,
+        duration: u32,
+    ) {
         if title.len() > 127 || text.len() > 4095 {
             return;
         }
         let mut p: eq_rof2::structs::emu::OnLevelMessage_Struct = eq_rof2::pod::zeroed();
         crate::pod::strcpy(&mut p.Title, title.as_bytes());
         crate::pod::strcpy(&mut p.Text, text.as_bytes());
-        p.Duration = 0xFFFF_FFFF;
+        p.Buttons = buttons;
+        // uint32 Duration * 1000 wraps as in the C++
+        p.Duration = if duration > 0 {
+            duration.wrapping_mul(1000)
+        } else {
+            0xFFFF_FFFF
+        };
+        p.PopupID = popup_id;
         crate::pod::strcpy(&mut p.ButtonName0, b"Yes");
         crate::pod::strcpy(&mut p.ButtonName1, b"No");
         if let Some(c) = self.entity.clients.get_mut(&id) {

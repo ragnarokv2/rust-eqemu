@@ -132,10 +132,14 @@ pub struct BuyerState {
     pub welcome: String,
     /// when the buy lines last changed (`buyer.transaction_date`)
     pub transaction_date: i64,
+    /// the milliseconds into that second (a search and an edit in the same second are told apart)
+    pub transaction_sub: u32,
     /// the entity id of the seller browsing this buyer's lines (0 = none)
     pub customer: u16,
     /// `SetBarterTime`: when this client last searched or opened a buyer
     pub barter_time: i64,
+    /// the milliseconds into that second
+    pub barter_sub: u32,
 }
 
 /// What `barter_take` took: the slot, the instance before and how many of it were taken.
@@ -218,6 +222,32 @@ fn cstr(d: &[u8]) -> Vec<u8> {
 fn put_name(buf: &mut [u8], at: usize, name: &[u8], max: usize) {
     let n = name.len().min(max - 1);
     buf[at..at + n].copy_from_slice(&name[..n]);
+}
+
+/// (seconds, milliseconds into the second) of one clock reading
+fn stamp() -> (i64, u32) {
+    let d = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    (d.as_secs() as i64, d.subsec_millis())
+}
+
+impl BuyerState {
+    /// the lines changed now
+    fn touch(&mut self) {
+        (self.transaction_date, self.transaction_sub) = stamp();
+    }
+
+    /// this seller searched now
+    fn touch_search(&mut self) {
+        (self.barter_time, self.barter_sub) = stamp();
+    }
+
+    /// The lines changed at or after a search made at (`time`, `sub`)?
+    fn stale_for(&self, time: i64, sub: u32) -> bool {
+        self.transaction_date > time
+            || (self.transaction_date == time && self.transaction_sub >= sub)
+    }
 }
 
 fn now() -> i64 {
@@ -953,7 +983,7 @@ impl Server {
                 c.buyer.active = true;
                 c.buyer.lines.clear();
                 c.buyer.customer = 0;
-                c.buyer.transaction_date = now();
+                c.buyer.touch();
             }
             self.buyer_db_replace(id, cid, &clean, &welcome).await;
             self.barter_send(id, OP_Barter, act::BUYER_MODE_ON, &[]);
@@ -1392,7 +1422,7 @@ impl Server {
         let cid = self.entity.clients[&id].character_id;
         if let Some(c) = self.cl(id) {
             c.buyer.lines = lines.clone();
-            c.buyer.transaction_date = now();
+            c.buyer.touch();
         }
         self.buyer_db_date(cid).await;
         for l in &lines {
@@ -1426,7 +1456,7 @@ impl Server {
                 let line = o.wire(true, false);
                 if let Some(c) = self.cl(id) {
                     c.buyer.lines.retain(|l| l.slot != r.slot);
-                    c.buyer.transaction_date = now();
+                    c.buyer.touch();
                 }
                 self.buyer_db_delete_line(cid, r.slot).await;
                 self.buyer_db_date(cid).await;
@@ -1462,7 +1492,7 @@ impl Server {
         let create = old.is_none();
         if let Some(c) = self.cl(id) {
             c.buyer.lines = merged;
-            c.buyer.transaction_date = now();
+            c.buyer.touch();
         }
         self.buyer_db_line(cid, &proposed, create).await;
         self.buyer_db_date(cid).await;
@@ -1511,7 +1541,7 @@ impl Server {
         let cid = c.character_id;
         if let Some(c) = self.cl(id) {
             c.buyer.lines.retain(|l| l.slot != slot);
-            c.buyer.transaction_date = now();
+            c.buyer.touch();
         }
         self.buyer_db_delete_line(cid, slot).await;
     }
@@ -1526,7 +1556,7 @@ impl Server {
         let search = String::from_utf8_lossy(&cstr(&d[4..68])).to_string();
         let (transaction, buyer_id, scope) = (le(d, 68), le(d, 76), d[80]);
         if let Some(c) = self.cl(id) {
-            c.buyer.barter_time = now();
+            c.buyer.touch_search();
         }
         let zone = self
             .zone
@@ -1584,7 +1614,7 @@ impl Server {
             return;
         }
         if let Some(c) = self.cl(id) {
-            c.buyer.barter_time = now();
+            c.buyer.touch_search();
         }
         if let Some(b) = self.cl(buyer) {
             b.buyer.customer = id;
@@ -1751,7 +1781,7 @@ impl Server {
         if quantity == 0 || quantity > line.quantity {
             return Err(Refused::BadQuantity);
         }
-        if b.buyer.transaction_date >= s.buyer.barter_time {
+        if b.buyer.stale_for(s.buyer.barter_time, s.buyer.barter_sub) {
             return Err(Refused::DataOutOfDate);
         }
         let total = u64::from(line.cost) * u64::from(quantity);
@@ -1862,7 +1892,7 @@ impl Server {
             } else {
                 b.buyer.lines[sale.line].quantity = left;
             }
-            b.buyer.transaction_date = now();
+            b.buyer.touch();
         }
         if left == 0 {
             self.buyer_db_delete_line(cid, line.slot).await;
@@ -1947,7 +1977,9 @@ impl Server {
         }
         .await;
         let barter_time = c.buyer.barter_time;
-        if ok(r, "GetTransactionDate") >= barter_time {
+        let barter_sub = c.buyer.barter_sub;
+        // (the database keeps whole seconds: only a later second is certain here, the buyer zone decides the rest)
+        if ok(r, "GetTransactionDate") > barter_time {
             self.barter_refusal(id, Refused::DataOutOfDate, sell);
             return;
         }
@@ -1981,6 +2013,8 @@ impl Server {
         p[4..8].copy_from_slice(&instance.to_le_bytes());
         p[8..12].copy_from_slice(&zone.to_le_bytes());
         p[96..100].copy_from_slice(&(barter_time.max(0) as u32).to_le_bytes());
+        // the milliseconds of the search second ride in the cost field, which a request does not use
+        p[92..96].copy_from_slice(&barter_sub.to_le_bytes());
         put_name(
             &mut p,
             172,
@@ -2161,7 +2195,7 @@ impl Server {
             return Err(Refused::BadQuantity);
         }
         // the seller searched before the buyer last changed the lines
-        if b.buyer.transaction_date >= barter_time {
+        if b.buyer.stale_for(barter_time, le(d, 92)) {
             return Err(Refused::DataOutOfDate);
         }
         let total = u64::from(line.cost) * u64::from(quantity);
@@ -2212,7 +2246,7 @@ impl Server {
             } else {
                 c.buyer.lines[line_at].quantity = left;
             }
-            c.buyer.transaction_date = now();
+            c.buyer.touch();
         }
         if left == 0 {
             self.buyer_db_delete_line(cid, slot).await;
@@ -4056,5 +4090,34 @@ mod tests {
         let before = s.cl(seller).unwrap().items.inv.cursor.len();
         assert!(!s.barter_give(seller, ORE, 1).await);
         assert_eq!(s.cl(seller).unwrap().items.inv.cursor.len(), before);
+    }
+
+    /// B5 (the coverage run): a search a moment after the line was listed, in the same second, is fresh;
+    /// only an edit at or after the search is stale.
+    #[tokio::test]
+    async fn a_search_later_in_the_same_second_is_fresh() {
+        let (mut a, mut arx, seller, mut b, mut brx, buyer) = two_zones();
+        stocked(&mut b, buyer, 0, 5, 100, &[]).await;
+        give(&mut a, seller, 23, ORE, 4);
+        a.load_items(vec![ORE]).await;
+        let t = now();
+        {
+            let c = a.cl(seller).unwrap();
+            c.buyer.barter_time = t;
+            c.buyer.barter_sub = 600;
+        }
+        {
+            let c = b.cl(buyer).unwrap();
+            c.buyer.transaction_date = t;
+            c.buyer.transaction_sub = 100;
+        }
+        a.handle_barter(seller, &sell_packet(buyer, 1, 3, ORE, 3, OUTSIDE_BAZAAR, 1))
+            .await;
+        deliver(&mut arx, &mut b).await;
+        deliver(&mut brx, &mut a).await;
+        assert_eq!(
+            (held(&mut a, seller, ORE), held(&mut b, buyer, ORE)),
+            (1, 3)
+        );
     }
 }

@@ -320,6 +320,10 @@ pub enum HostAction {
         char_id: u32,
         pos: [f32; 4],
     },
+    /// `Corpse:Delete()`: Corpse::Delete (a player corpse's rows go) and the corpse depops
+    CorpseDelete {
+        corpse: u32,
+    },
     /// `Client:SetSkill(skill_id, value)`: `Client::SetSkill` (value cast to uint16)
     SetSkill {
         client: u32,

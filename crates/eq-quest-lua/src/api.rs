@@ -428,6 +428,13 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("IsClient", |_, e, ()| Ok(e.r.kind == EntKind::Client));
     m.add_method("IsNPC", |_, e, ()| Ok(e.r.kind == EntKind::Npc));
     m.add_method("IsCorpse", |_, e, ()| Ok(e.r.kind == EntKind::Corpse));
+    // Corpse:Delete(): Corpse::Delete
+    m.add_method("Delete", |_, e, ()| {
+        if e.r.kind == EntKind::Corpse {
+            e.host.act(HostAction::CorpseDelete { corpse: e.r.id });
+        }
+        Ok(())
+    });
     // IsPlayerCorpse / IsNPCCorpse: a corpse's owner kind
     m.add_method("IsPlayerCorpse", |_, e, ()| {
         Ok(e.r.kind == EntKind::Corpse && info(e).is_some_and(|i| i.player_corpse))

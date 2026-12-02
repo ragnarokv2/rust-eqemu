@@ -696,6 +696,7 @@ impl Server {
             self.phase("phase: npc_process_all", t);
             let t = self.timed().then(Instant::now);
             Box::pin(self.process_spell_ticks()).await;
+            Box::pin(self.process_npc_tick_events()).await;
             self.door_object_process();
             Box::pin(self.process_corpses()).await;
             self.barter_expire_escrow().await;

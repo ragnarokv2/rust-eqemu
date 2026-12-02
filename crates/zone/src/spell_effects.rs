@@ -558,6 +558,36 @@ impl Server {
         }
     }
 
+    /// NPC::Process: on the 6 s `tic_timer`, EVENT_TICK for an NPC whose scripts handle it.
+    pub(crate) async fn process_npc_tick_events(&mut self) {
+        let Some(q) = self.quests.as_ref() else {
+            return;
+        };
+        let due: Vec<(u16, u32)> = self
+            .entity
+            .npcs
+            .values_mut()
+            .filter(|n| !n.p_depop)
+            .filter_map(|n| n.quest_tic.check().then_some((n.id, n.npc_type.npc_id)))
+            .collect();
+        let ids: Vec<u16> = due
+            .into_iter()
+            .filter(|&(id, t)| {
+                q.npc_has_tick(t, || {
+                    let mut snap = crate::quest::Snapshot::new();
+                    self.snap_add(&mut snap, u32::from(id));
+                    snap
+                })
+            })
+            .map(|(id, _)| id)
+            .collect();
+        for id in ids {
+            if self.entity.npcs.contains_key(&id) {
+                self.quest_event_npc(crate::quest::Event::Tick, id, None, "", 0, &[]);
+            }
+        }
+    }
+
     pub(crate) async fn process_spell_ticks(&mut self) {
         let ids: Vec<_> = self
             .entity

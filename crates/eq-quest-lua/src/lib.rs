@@ -89,10 +89,12 @@ pub enum Event {
     SpellEffectBuffTicClient = 41,
     SpellEffectBuffTicNpc = 42,
     SpellFade = 43,
+    /// EVENT_TICK: an NPC's 6 second tic (NPC::Process `tic_timer`)
+    Tick = 80,
 }
 
 impl Event {
-    pub const ALL: [Event; 46] = [
+    pub const ALL: [Event; 47] = [
         Event::Say,
         Event::Trade,
         Event::Death,
@@ -134,6 +136,7 @@ impl Event {
         Event::PopupResponse,
         Event::EnvironmentalDamage,
         Event::Inspect,
+        Event::Tick,
         Event::SpellEffectClient,
         Event::SpellEffectNpc,
         Event::SpellEffectBuffTicClient,
@@ -192,6 +195,7 @@ impl Event {
             Event::PopupResponse => "event_popup_response",
             Event::EnvironmentalDamage => "event_environmental_damage",
             Event::Inspect => "event_inspect",
+            Event::Tick => "event_tick",
             Event::SpellEffectClient | Event::SpellEffectNpc => "event_spell_effect",
             Event::SpellEffectBuffTicClient | Event::SpellEffectBuffTicNpc => {
                 "event_spell_buff_tic"

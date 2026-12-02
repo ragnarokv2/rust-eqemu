@@ -923,6 +923,10 @@ impl Server {
             } => {
                 self.move_pc(client as u16, zone_id, instance_id, pos);
             }
+            HostAction::CorpseDelete { corpse } => {
+                // Corpse::Delete: the rows of a player corpse go (and its db id), then the depop
+                self.delete_player_corpse(corpse as u16).await;
+            }
             HostAction::DepopBuriedCorpse { char_id, corpse_id } => {
                 self.quest_depop_buried_corpse(char_id, corpse_id).await;
             }

@@ -212,6 +212,7 @@ impl Server {
         for t in self.spell_target_list(caster, center, entry) {
             self.land_spell(caster, t, &mob, entry).await;
         }
+        self.apply_health_transfer_damage(caster, entry).await;
     }
 
     /// Mob::CastSpell(spell_id, target, CastingSlot::Item, cast_time): the client's cast starts and
@@ -636,6 +637,11 @@ impl Server {
         }
         for target in targets {
             self.land_spell(id, target, &mob, entry).await;
+        }
+        // Lifeburn and its kind: the caster pays when the cast is done (and may die of it)
+        self.apply_health_transfer_damage(id, entry).await;
+        if !self.entity.clients.contains_key(&id) {
+            return true;
         }
         self.send_spell_mana(id, entry.id, cast.slot as i32, false);
         // Set Recast Timer on item clicks, including augments

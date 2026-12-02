@@ -597,6 +597,11 @@ impl Server {
                 self.state_effect(caster, target, entry, i, value).await;
                 continue;
             }
+            // hit points, mana and endurance moved between pools (spell_pools.rs)
+            if crate::spell_pools::is_pool_effect(effect) {
+                self.pool_effect(caster, target, entry, i).await;
+                continue;
+            }
             // the effects that act once, as the spell lands (spell_instant.rs)
             if crate::spell_instant::is_instant_effect(effect) {
                 let value = self.instant_effect_value(&defender, m, entry, i, imod);

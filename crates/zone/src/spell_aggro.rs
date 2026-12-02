@@ -6,14 +6,18 @@
 //! fixed amounts for the debuffs. `HateAdded` replaces that sum and `bonushate` is added to it. A
 //! beneficial spell earns its caster hate from the NPCs that hate the one it landed on.
 //!
-//! Not ported: the hate focus (`focusSpellHateMod`, effect 130), and nothing in the port tells a
-//! proc's spell from a cast one yet, so `is_proc` is always false where a spell lands.
+//! The hate focus (`focusSpellHateMod`, effect 130) of the caster's items, buffs and AA ranks joins
+//! `Aggro:SpellAggroMod`.
+//!
+//! Not ported: nothing in the port tells a proc's spell from a cast one yet, so `is_proc` is always
+//! false where a spell lands.
 
 use eq_formulas::Mob;
 
 use crate::Server;
 use crate::combat::FormulaRandom;
 use crate::spell_data::SpellData;
+use crate::spell_mods::FocusKind;
 
 /// The `Aggro:` rules the two amounts read.
 #[derive(Clone, Copy, Debug)]
@@ -245,7 +249,13 @@ impl Server {
             is_proc,
         };
         let values = self.aggro_values(m, spell);
-        aggro_amount(spell, &values, &a, &self.aggro_rules())
+        let mut rules = self.aggro_rules();
+        // GetFocusEffect(focusSpellHateMod) joins Aggro:SpellAggroMod where that modifier counts
+        let with = |spell_mod| aggro_amount(spell, &values, &a, &AggroRules { spell_mod, ..rules });
+        if with(0) != with(100) {
+            rules.spell_mod += self.focus_effect(caster, FocusKind::Hate, spell);
+        }
+        aggro_amount(spell, &values, &a, &rules)
     }
 
     /// `Mob::CheckHealAggroAmount` of the caster `m` for the one the spell lands on.
@@ -267,7 +277,13 @@ impl Server {
             heal_possible: (max - hp).max(0),
         };
         let values = self.aggro_values(m, spell);
-        heal_aggro_amount(spell, &values, &a, &self.aggro_rules())
+        let mut rules = self.aggro_rules();
+        let with =
+            |spell_mod| heal_aggro_amount(spell, &values, &a, &AggroRules { spell_mod, ..rules });
+        if with(0) != with(100) {
+            rules.spell_mod += self.focus_effect(caster, FocusKind::Hate, spell);
+        }
+        heal_aggro_amount(spell, &values, &a, &rules)
     }
 
     /// `SpellOnTarget`: hate above 0 is added; anything else moves the hate the target has for the

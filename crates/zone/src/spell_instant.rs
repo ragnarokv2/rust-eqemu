@@ -3,8 +3,8 @@
 //! counters), the hate effects, the cast interrupt and the spell taunt. The lifetap heal of
 //! `Mob::CommonDamage` and the mana tap live here as well.
 //!
-//! Not ported: `CastOnCurer` / `CastOnCure` (effects 386 and 387), `TryTriggerOnCastRequirement`,
-//! the packets a nearby player sees when an NPC's cast is interrupted this way.
+//! Not ported: `TryTriggerOnCastRequirement`, the packets a nearby player sees when an NPC's cast
+//! is interrupted this way.
 
 use eq_formulas::{Mob, mob::class};
 
@@ -22,6 +22,9 @@ const SE_CURRENT_ENDURANCE_ONCE: i32 = 198;
 const SE_TAUNT: i32 = 199;
 pub(crate) const SE_INTERRUPT_CASTING: i32 = 343;
 const SE_CORRUPTION_COUNTER: i32 = 369;
+/// CastOnCurer and CastOnCure: a spell of the cured buff lands on who cured it, or on the cured
+const SE_CAST_ON_CURER: i32 = 386;
+const SE_CAST_ON_CURE: i32 = 387;
 const SE_ADD_HATE_PCT: i32 = 455;
 
 /// ST_Tap
@@ -139,7 +142,25 @@ impl Server {
             | SE_CURSE_COUNTER
             | SE_CORRUPTION_COUNTER) => {
                 if value < 0 {
-                    self.cure_counters(caster, target, kind, value.saturating_neg());
+                    let cured = self.cure_counters(caster, target, kind, value.saturating_neg());
+                    // Mob::CastOnCurer and Mob::CastOnCure of each buff that was cured
+                    for buff in cured {
+                        let f = &buff.formula;
+                        for (&effect, &spell) in f.effect_id.iter().zip(&f.base_value) {
+                            let who = match effect {
+                                SE_CAST_ON_CURER => caster,
+                                SE_CAST_ON_CURE => target,
+                                _ => continue,
+                            };
+                            let Some(entry) = u16::try_from(spell)
+                                .ok()
+                                .and_then(|s| self.spells.get(s).cloned())
+                            else {
+                                continue;
+                            };
+                            Box::pin(self.spell_finished(who, who, &entry)).await;
+                        }
+                    }
                 }
             }
             SE_HATE => {
@@ -208,10 +229,18 @@ impl Server {
 
     /// A cure: `cure` counters of `kind` are taken from the target's buffs in slot order. A buff
     /// with no more counters than the cure has left fades (and the caster is told), a larger one
-    /// keeps what remains of its counters and ends the cure.
-    fn cure_counters(&mut self, caster: u16, target: u16, kind: i32, mut cure: i64) {
+    /// keeps what remains of its counters and ends the cure. Gives the spells of the buffs a caster
+    /// cured.
+    fn cure_counters(
+        &mut self,
+        caster: u16,
+        target: u16,
+        kind: i32,
+        mut cure: i64,
+    ) -> Vec<std::sync::Arc<SpellData>> {
+        let mut cured = vec![];
         let Some(buffs) = self.entity.mob_ref(target).map(|m| &m.buffs) else {
-            return;
+            return cured;
         };
         let slots: Vec<(usize, u16)> = buffs
             .slots
@@ -227,7 +256,7 @@ impl Server {
                 continue;
             }
             let Some(buffs) = self.buffs_mut(target) else {
-                return;
+                return cured;
             };
             let Some(b) = buffs.slots.get_mut(slot).and_then(Option::as_mut) else {
                 continue;
@@ -242,6 +271,10 @@ impl Server {
                         &format!("You have cured your target of {}!", spell.name),
                     );
                 }
+                // "if (caster)": a cure whose caster is gone casts nothing
+                if self.entity.mob_ref(caster).is_some() {
+                    cured.push(spell.clone());
+                }
                 self.fade_spell_buff(target, slot);
             } else {
                 b.row.counters = (counters - cure) as u32;
@@ -249,6 +282,7 @@ impl Server {
                 break;
             }
         }
+        cured
     }
 
     /// SE_CurrentMana and SE_CurrentManaOnce where they land. A bard gets no mana from an effect,
@@ -630,6 +664,70 @@ mod tests {
         // a cure of the wrong kind does nothing
         land(&mut s, caster, target, spell(4063, &[(116, -30)], 0, false)).await;
         assert_eq!(counters(&s, 4061), Some(3));
+    }
+
+    #[tokio::test]
+    async fn a_cured_buff_casts_on_the_curer_and_on_the_cured() {
+        let (mut s, caster, target) = fixture();
+        let has = |s: &Server, id: u16, spell: u16| {
+            s.entity
+                .mob_ref(id)
+                .unwrap()
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == spell)
+        };
+        s.spells.insert_for_test(spell(4070, &[(1, 5)], 10, false));
+        s.spells.insert_for_test(spell(4071, &[(1, 7)], 10, false));
+        // a disease whose cure casts 4070 on the curer and 4071 on the cured
+        let disease = spell(4072, &[(35, 6), (386, 4070), (387, 4071)], 20, true);
+        land(&mut s, caster, target, disease).await;
+        // a cure that leaves counters casts nothing
+        land(&mut s, caster, target, spell(4073, &[(35, -4)], 0, false)).await;
+        assert!(!has(&s, caster, 4070) && !has(&s, target, 4071));
+        land(&mut s, caster, target, spell(4073, &[(35, -4)], 0, false)).await;
+        assert!(!has(&s, target, 4072));
+        assert!(has(&s, caster, 4070) && !has(&s, caster, 4071));
+        assert!(has(&s, target, 4071) && !has(&s, target, 4070));
+    }
+
+    #[tokio::test]
+    async fn the_hate_focus_joins_the_spell_aggro_modifier() {
+        let (mut s, caster, target) = fixture();
+        let nuke = spell(4080, &[(0, -200)], 0, true);
+        let mob = s.spell_mob(caster).unwrap();
+        assert_eq!(
+            s.check_aggro_amount(caster, &mob, target, &nuke, false),
+            200
+        );
+        // a buff that cuts the hate of the caster's spells by 40 percent
+        land(
+            &mut s,
+            caster,
+            caster,
+            spell(4081, &[(130, -40)], 10, false),
+        )
+        .await;
+        assert_eq!(
+            s.check_aggro_amount(caster, &mob, target, &nuke, false),
+            120
+        );
+        // the modifier counts for the first hate only
+        s.spell_hate(caster, target, 10, 0);
+        assert_eq!(
+            s.check_aggro_amount(caster, &mob, target, &nuke, false),
+            200
+        );
+        // a heal's hate takes it as well
+        let heal = spell(4082, &[(0, 300)], 0, false);
+        s.entity.npcs.get_mut(&target).unwrap().current_hp = 1000;
+        let with = s.check_heal_aggro_amount(caster, &mob, target, &heal);
+        s.fade_buffs_with_effect(caster, 130);
+        let without = s.check_heal_aggro_amount(caster, &mob, target, &heal);
+        assert!(without > 0);
+        assert_eq!(with, without * 60 / 100);
     }
 
     #[tokio::test]

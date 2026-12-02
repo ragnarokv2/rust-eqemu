@@ -43,11 +43,15 @@ const DIVINE_INTERVENTION: u32 = 1029;
 const SPELL_REFLECT: u32 = 9082;
 const CHAT_SPELLS: u32 = 264;
 
-/// Whether the worn effects keep `effect` for this module (worn_effects.rs).
+/// HealRate: read where a heal lands (spell_crit.rs)
+const SE_HEAL_RATE: i32 = 120;
+
+/// Whether the worn effects keep `effect` to be read when it is needed (worn_effects.rs): the
+/// effects of this module, and the heal rate.
 pub(crate) fn is_save_effect(effect: i32) -> bool {
     matches!(
         effect,
-        SE_REFLECT | SE_DIVINE_SAVE | SE_UNFAILING_DIVINITY | SE_SPELL_ON_DEATH
+        SE_HEAL_RATE | SE_REFLECT | SE_DIVINE_SAVE | SE_UNFAILING_DIVINITY | SE_SPELL_ON_DEATH
     )
 }
 
@@ -171,6 +175,14 @@ impl Server {
         })
     }
 
+    /// The sum of the effect `effect` over the spells of a client's worn items (`itembonuses.*`).
+    pub(crate) fn worn_effect_sum(&self, id: u16, effect: i32) -> i64 {
+        self.worn_save_effects(id, effect)
+            .iter()
+            .map(|e| i64::from(e.value))
+            .sum()
+    }
+
     /// The reflect bonuses of `id`: of its buffs, AA ranks and worn items.
     fn reflect_bonuses(&mut self, id: u16) -> [[i32; 3]; 3] {
         let spell = reflect_of(&self.buff_save_effects(id, SE_REFLECT));
@@ -236,11 +248,7 @@ impl Server {
     /// The Unfailing Divinity of the caster of a Death Pact or Divine Intervention (`ExtraDIChance`
     /// of the buff): AA ranks, worn items and buffs.
     pub(crate) fn unfailing_divinity(&mut self, caster: u16) -> i32 {
-        let worn: i64 = self
-            .worn_save_effects(caster, SE_UNFAILING_DIVINITY)
-            .iter()
-            .map(|e| i64::from(e.value))
-            .sum();
+        let worn = self.worn_effect_sum(caster, SE_UNFAILING_DIVINITY);
         (self.bonus_sum(caster, SE_UNFAILING_DIVINITY) + worn)
             .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
     }

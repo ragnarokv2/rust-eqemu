@@ -299,7 +299,9 @@ impl Server {
                 value += self.extra_spell_amt(spell, heal_amt, base);
             }
             // the target's SE_HealRate, after the focus and before the critical
-            value += value * self.bonus_sum(target, HEAL_RATE) / 100;
+            let heal_rate =
+                self.bonus_sum(target, HEAL_RATE) + self.worn_effect_sum(target, HEAL_RATE);
+            value += value * heal_rate / 100;
             value *= modifier;
         } else {
             if self.rules.b("Spells:HOTsScaleWithHealAmt")

@@ -47,6 +47,7 @@ const ABSORB_MAGIC: i32 = 78;
 
 const IMPROVED_DAMAGE: i32 = 124;
 const IMPROVED_HEAL: i32 = 125;
+const SPELL_HATE_MOD: i32 = 130;
 const INCREASE_SPELL_HASTE: i32 = 127;
 const INCREASE_SPELL_DURATION: i32 = 128;
 const INCREASE_RANGE: i32 = 129;
@@ -92,6 +93,8 @@ pub enum FocusKind {
     Duration,
     Range,
     ManaCost,
+    /// `focusSpellHateMod`
+    Hate,
 }
 
 impl FocusKind {
@@ -103,6 +106,7 @@ impl FocusKind {
             FocusKind::Duration => &[INCREASE_SPELL_DURATION],
             FocusKind::Range => &[INCREASE_RANGE],
             FocusKind::ManaCost => &[REDUCE_MANA_COST],
+            FocusKind::Hate => &[SPELL_HATE_MOD],
         }
     }
 
@@ -110,7 +114,7 @@ impl FocusKind {
     fn random_effectiveness(self) -> bool {
         matches!(
             self,
-            FocusKind::Damage | FocusKind::Heal | FocusKind::ManaCost
+            FocusKind::Damage | FocusKind::Heal | FocusKind::ManaCost | FocusKind::Hate
         )
     }
 
@@ -125,6 +129,8 @@ impl FocusKind {
             FocusKind::Range => 1231,
             FocusKind::Heal if used => 1232,
             FocusKind::Heal => 1233,
+            // GLOWS_BLUE ("GLOWS_RED for increasing hate")
+            FocusKind::Hate => 9074,
         }
     }
 }
@@ -358,7 +364,16 @@ impl Server {
                 continue;
             }
             match kind {
-                FocusKind::Damage | FocusKind::Heal | FocusKind::ManaCost if !aa => {
+                // CalcAAFocus: the largest bonus, or the largest cut once one is found
+                FocusKind::Hate if aa => {
+                    if value == 0 || (value > 0 && e.base > value) || (value < 0 && e.base < value)
+                    {
+                        value = e.base;
+                    }
+                }
+                FocusKind::Damage | FocusKind::Heal | FocusKind::ManaCost | FocusKind::Hate
+                    if !aa =>
+                {
                     // Spells:UseClassicSpellFocus (default off) rolls 1..base instead
                     value = if self.rules.b("Spells:UseClassicSpellFocus") {
                         if best_focus {

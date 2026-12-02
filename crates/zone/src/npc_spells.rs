@@ -895,6 +895,7 @@ impl Server {
             self.land_spell_with(id, t, &mob, &spell, Some(adjust))
                 .await;
         }
+        self.apply_health_transfer_damage(id, &spell).await;
         self.npc_cast_finished(id, true);
     }
 }

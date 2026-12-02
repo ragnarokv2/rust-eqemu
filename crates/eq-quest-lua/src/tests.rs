@@ -2201,6 +2201,38 @@ end"#,
 }
 
 #[test]
+fn deity_name_can_have_skill_and_raid_group_number() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local r = e.other:GetRaid()
+  e.self:Say(e.other:GetDeityName() .. " " .. tostring(e.other:CanHaveSkill(4)) .. tostring(e.other:CanHaveSkill(5))
+    .. " " .. r:GetGroupNumber(0) .. " " .. r:GetGroupNumber(1) .. " " .. r:GetGroupNumber(99) .. " "
+    .. e.self:GetDeityName())
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            deity: 211,
+            raid_id: 3,
+            raid_members: vec![("Pc".into(), CLIENT, 2), ("Bob".into(), 0, u32::MAX)],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("Rallos Zek truefalse 2 -1 -1 UNKNOWN DEITY"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
 fn hate_closest_client_and_spell_name_functions() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

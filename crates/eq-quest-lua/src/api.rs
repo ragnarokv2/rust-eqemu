@@ -108,6 +108,14 @@ impl UserData for Raid {
             )
         });
         // GetGroup(client | name): the raid group number, 0xFFFFFFFF when none
+        // GetGroupNumber(member_index): the raid group of that member, -1 when none or out of range
+        m.add_method("GetGroupNumber", |_, r, i: i64| {
+            Ok(usize::try_from(i)
+                .ok()
+                .filter(|&i| i < 72)
+                .and_then(|i| r.members.get(i))
+                .map_or(-1, |m| if m.2 == u32::MAX { -1 } else { m.2 as i64 }))
+        });
         m.add_method("GetGroup", |_, r, who: Value| {
             let name = match who {
                 Value::String(s) => s.to_str()?.to_string(),
@@ -1527,6 +1535,33 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    m.add_method("CanHaveSkill", |_, e, skill: u32| {
+        client_only(e, "CanHaveSkill")?;
+        Ok(e.host.client_can_have_skill(e.r.id, skill))
+    });
+    // GetDeityName: Deity::GetName of the mob's deity
+    m.add_method("GetDeityName", |_, e, ()| {
+        Ok(match info(e).map_or(0, |i| i.deity) {
+            140 | 396 => "Agnostic",
+            201 => "Bertoxxulous",
+            202 => "Brell Serilis",
+            203 => "Cazic-Thule",
+            204 => "Erollisi Marr",
+            205 => "Bristlebane",
+            206 => "Innoruuk",
+            207 => "Karana",
+            208 => "Mithaniel Marr",
+            209 => "Prexus",
+            210 => "Quellious",
+            211 => "Rallos Zek",
+            212 => "Rodcet Nife",
+            213 => "Solusek Ro",
+            214 => "The Tribunal",
+            215 => "Tunare",
+            216 => "Veeshan",
+            _ => "UNKNOWN DEITY",
+        })
+    });
     m.add_method("MaxSkill", |_, e, skill: u32| {
         client_only(e, "MaxSkill")?;
         Ok(e.host.client_max_skill(e.r.id, skill))

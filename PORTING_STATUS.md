@@ -2551,3 +2551,4 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
 - Lua (W4c batch 13): `Mob:StopTimer/PauseTimer/ResumeTimer/IsPausedTimer` (the mob's own timers), `Group:GetLowestLevel` (255 for none, as the C++).
 - Lua (W4c batch 14): `Client:MemmedCount/GetMemmedSpells/HasSpellScribed/FindSpellBookSlotBySpellID/GetNextAvailableSpellBookSlot/HasDisciplineLearned` (reads of the saved profile; shortcut: IsValidSpell is "not 0 and below 65536", the spell table is not consulted), `Client:AddExpeditionLockout` (the character row and the timers).
 - Lua (W4c batch 15): `Mob:GetHateClosestClient` (the nearest client on the hate list), `eq.get_spell_name`, `eq.is_beneficial_spell` (`SpellData::is_beneficial`; the other `is_*_spell` classifiers are not ported).
+- Lua (W4c batch 16): `Client:CanHaveSkill`, `Mob:GetDeityName`, `Raid:GetGroupNumber(member_index)`.

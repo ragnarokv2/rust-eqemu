@@ -1045,3 +1045,57 @@ fn group3_kill_an_npc_and_see_its_loot() {
         bot.end_loot(u32::from(npc));
     });
 }
+
+/// A GM summons a rat that carries a ration from 60 units away, kills it a moment later with #damage
+/// and loots it where it lies (live test 5: "You are too far away to loot that corpse").
+#[test]
+fn group3_a_summoned_npcs_corpse_can_be_looted() {
+    let mut tweaks = looter_tables();
+    // the looter spawns far from the start point
+    tweaks.push("UPDATE {p}spawn2 SET x = x + 58 WHERE id = 1900030".into());
+    run_with(tweaks, |st| async move {
+        let name = "Zumbot";
+        let mut bot = st.new_character("zumbot", name).await;
+        {
+            let mut c = st.conn().await;
+            let p = st.prefix.clone();
+            c.query_drop(format!("UPDATE {p}account SET status = 255 WHERE id = (SELECT account_id FROM {p}character_data WHERE name = '{name}')"))
+                .await
+                .unwrap();
+            c.query_drop(format!("UPDATE {p}character_data SET gm = 1 WHERE name = '{name}'")).await.unwrap();
+        }
+        st.enter(&mut bot, name).await;
+        bot.wait_until(|m| m.spawns.values().any(|s| s.info.name.contains("Looter")), Duration::from_secs(15))
+            .await
+            .expect("the looter spawns");
+        let npc = npc_id(&bot, "Looter").unwrap();
+        let far = bot.with_model(|m| {
+            let s = m.spawns.values().find(|s| s.info.id == u32::from(npc)).unwrap();
+            ((s.info.x - m.me.x).powi(2) + (s.info.y - m.me.y).powi(2)).sqrt()
+        });
+        assert!(far > 30.0, "the looter starts far away: {far}");
+        bot.target_id(npc);
+        bot.wait_until(|m| m.target == Some(npc), Duration::from_secs(5)).await.expect("target");
+        bot.say("#summon");
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        let near = bot.with_model(|m| {
+            let s = m.spawns.values().find(|s| s.info.id == u32::from(npc)).unwrap();
+            ((s.info.x - m.me.x).powi(2) + (s.info.y - m.me.y).powi(2)).sqrt()
+        });
+        assert!(near < 10.0, "the looter was summoned to the GM: {near}");
+        let mut ev = bot.events();
+        bot.say("#damage 99999");
+        ev.wait_for(|e| matches!(e, eq_bot::Event::Death { spawn_id } if *spawn_id == u32::from(npc)), Duration::from_secs(10))
+            .await
+            .expect("the looter dies");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let items0 = bot.op_count(ops::OP_ItemPacket);
+        bot.loot_request(u32::from(npc));
+        assert!(
+            bot.wait_op(ops::OP_ItemPacket, items0, Duration::from_secs(5)).await,
+            "the summoned NPC's corpse offers its item (loot responses {:?})",
+            bot.with_model(|m| m.loot_responses.clone())
+        );
+        bot.end_loot(u32::from(npc));
+    });
+}

@@ -820,6 +820,8 @@ impl Server {
                 let id = id as u16;
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.position = pos;
+                    // Mob::GMMove (save_guard_spot defaults to true): the NPC stays there
+                    n.save_guard_spot(pos);
                     let p = crate::zone_npcs::npc_position_update(n);
                     self.entity
                         .queue_clients(None, false, OP_ClientUpdate, pod::bytes(&p));

@@ -676,6 +676,14 @@ impl Npc {
         ns
     }
 
+    /// NPC::SaveGuardSpot(position): a heading of 0 is stored as 0.0001 (0 means "no guard spot")
+    pub fn save_guard_spot(&mut self, mut p: [f32; 4]) {
+        if p[3] == 0.0 {
+            p[3] = 0.0001;
+        }
+        self.guard_point = p;
+    }
+
     /// Mob::CreateSpawnPacket(app, ForWho): FillSpawnStruct then the class last name.
     pub fn create_spawn_packet(&self, rules: &crate::rules::Rules) -> NewSpawn_Struct {
         let mut ns = self.fill_spawn_struct(None, rules.b("Character:AllowCrossClassTrainers"));

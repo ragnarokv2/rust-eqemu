@@ -127,6 +127,8 @@ impl Server {
             return;
         };
         n.position = to;
+        // Mob::GMMove saves the guard spot: the NPC stays where it was put and does not walk home
+        n.save_guard_spot(to);
         let p = crate::zone_npcs::npc_position_update(n);
         self.entity
             .queue_clients(None, false, OP_ClientUpdate, crate::pod::bytes(&p));

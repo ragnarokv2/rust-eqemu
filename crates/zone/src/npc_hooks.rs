@@ -9,6 +9,7 @@ use eq_db_repos::tables::spawn2::Spawn2 as Spawn2Row;
 
 use crate::Server;
 use crate::npc_types::NpcType;
+use crate::random::ZoneRandom;
 use crate::rules::Rules;
 
 pub type HookFuture<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
@@ -46,6 +47,26 @@ pub trait NpcHooks: Send + Sync {
     /// Vanilla: `None`.
     fn npc_type(&self, _rules: &Rules, _t: &NpcType) -> Option<NpcType> {
         None
+    }
+
+    /// An item an NPC is about to carry as a drop (AddLootDrop): `Some(id)` makes it that item instead,
+    /// when that item exists (`exists` tells). `rng` is the zone's generator. Sync, no database.
+    /// Vanilla: `None`.
+    fn loot_item(
+        &self,
+        _rules: &Rules,
+        _t: &NpcType,
+        _item_id: u32,
+        _rng: &mut dyn ZoneRandom,
+        _exists: &dyn Fn(u32) -> bool,
+    ) -> Option<u32> {
+        None
+    }
+
+    /// The item ids `loot_item` may answer for `item_id`: they are loaded before the loot is rolled.
+    /// Vanilla: none.
+    fn loot_item_candidates(&self, _rules: &Rules, _item_id: u32) -> Vec<u32> {
+        vec![]
     }
 
     /// Spell lists added to an NPC's own (see [`ExtraSpellList`]). Vanilla: none.

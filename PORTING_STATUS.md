@@ -2398,3 +2398,5 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
 - Lua: `eq.get_class_name(class[, level])` (GetClassIDName titles by level), `eq.item_link(id | ItemInst)` (no charges/augments in the link), `Mob:FindGroundZ(x, y[, z_offset])`.
 
 - `NpcHooks` for forks (defaults = stock): `before_populate` (start of PopulateZoneSpawnList), `npc_type` (a spawn2 NPC is created from a replacement NpcType, e.g. scaled stats), `extra_spell_lists` (npc_spells lists whose entries for the NPC level are added to its own list, optionally only the best entry of a spell type).
+
+- `NpcHooks::loot_item` / `loot_item_candidates` (defaults = stock): a drop may become another known item when an NPC is given its loot (the candidates are loaded before the roll).

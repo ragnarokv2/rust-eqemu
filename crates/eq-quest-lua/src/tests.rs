@@ -2353,7 +2353,7 @@ end"#,
     );
     use HostAction as A;
     let a = host.actions();
-    let n = u32::from(NPC);
+    let n = NPC;
     assert_eq!(
         a[0],
         A::NpcAddItem {

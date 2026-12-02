@@ -1018,6 +1018,11 @@ impl Server {
                     );
                 }
             }
+            HostAction::NotifyNewTitles { client } => {
+                if let Some(c) = self.cl(client as u16) {
+                    c.queue(eq_rof2::ops::OP_NewTitlesAvailable, vec![]);
+                }
+            }
             HostAction::SetAppearance { id, value } => self.quest_set_appearance(id as u16, value),
             HostAction::CastSpell { .. } | HostAction::Faction { .. } => {
                 log!(Quests, "script call not applied by this zone yet: {a:?}");

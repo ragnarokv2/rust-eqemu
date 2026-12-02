@@ -405,6 +405,31 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             let ids = db.get_characters_in_instance(instance as u16).await;
             Some(ids.iter().map(u32::to_string).collect::<Vec<_>>().join(","))
         }
+        DataCall::TitleCheck { char_id, title_set } => {
+            let n = db
+                .raw(&format!(
+                    "SELECT COUNT(*) FROM {} WHERE char_id = {char_id} AND title_set = {title_set}",
+                    db.t("player_titlesets")
+                ))
+                .await
+                .first()
+                .and_then(|r| cell(r, 0))
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0);
+            Some(if n > 0 { "1" } else { "0" }.to_string())
+        }
+        DataCall::TitleEnable { char_id, title_set } => {
+            // Client::EnableTitle: not twice
+            let have = Box::pin(run(db, DataCall::TitleCheck { char_id, title_set })).await;
+            if have.as_deref() != Some("1") {
+                db.raw(&format!(
+                    "INSERT INTO {} (char_id, title_set) VALUES ({char_id}, {title_set})",
+                    db.t("player_titlesets")
+                ))
+                .await;
+            }
+            None
+        }
         DataCall::KeyRingCheck { char_id, item_id } => {
             let n = db
                 .raw(&format!(
@@ -701,6 +726,41 @@ mod db_tests {
                 assert_eq!(getg("q", 0, 55, 2).await, None);
             },
         )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn title_sets_are_given_once_and_checked() {
+        crate::itest::with_scratch(&[("player_titlesets", "")], |db| async move {
+            let chk = || {
+                run(
+                    &db,
+                    DataCall::TitleCheck {
+                        char_id: 55,
+                        title_set: 9,
+                    },
+                )
+            };
+            assert_eq!(chk().await.as_deref(), Some("0"));
+            for _ in 0..2 {
+                run(
+                    &db,
+                    DataCall::TitleEnable {
+                        char_id: 55,
+                        title_set: 9,
+                    },
+                )
+                .await;
+            }
+            assert_eq!(chk().await.as_deref(), Some("1"));
+            let n = db
+                .raw(&format!(
+                    "SELECT COUNT(*) FROM {}",
+                    db.t("player_titlesets")
+                ))
+                .await;
+            assert_eq!(cell(&n[0], 0).as_deref(), Some("1"));
+        })
         .await;
     }
 

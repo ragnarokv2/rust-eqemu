@@ -1047,6 +1047,11 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    m.add_method("NotifyNewTitlesAvailable", |_, e, ()| {
+        client_only(e, "NotifyNewTitlesAvailable")?;
+        e.host.act(HostAction::NotifyNewTitles { client: e.r.id });
+        Ok(())
+    });
     m.add_method("KeyRingCheck", |_, e, item: u32| {
         client_only(e, "KeyRingCheck")?;
         let cid = info(e).map_or(0, |i| i.character_id);
@@ -1989,6 +1994,34 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         }
         let k = (inn.host.now_ms() as usize ^ a.len().wrapping_mul(2654435761)) % a.len();
         Ok(a[k].clone())
+    });
+    // get_initiator(): the client that started the running script (QuestManager::GetInitiator)
+    def!("get_initiator", |lua, inn, _a: ()| {
+        let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
+        mk(lua, &inn.host, o.unwrap_or_else(null))
+    });
+    // check_title(set) / enable_title(set): the initiator's title sets (QuestManager::checktitle)
+    def!("check_title", |_l, inn, set: i32| {
+        let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
+        Ok(o.and_then(|o| inn.host.mob_info(o.id)).is_some_and(|i| {
+            inn.host
+                .data_call(DataCall::TitleCheck {
+                    char_id: i.character_id,
+                    title_set: set,
+                })
+                .as_deref()
+                == Some("1")
+        }))
+    });
+    def!("enable_title", |_l, inn, set: i32| {
+        let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
+        if let Some(i) = o.and_then(|o| inn.host.mob_info(o.id)) {
+            inn.host.data_call(DataCall::TitleEnable {
+                char_id: i.character_id,
+                title_set: set,
+            });
+        }
+        Ok(())
     });
     // get_owner(): the mob the running script belongs to (QuestManager::GetOwner)
     def!("get_owner", |lua, inn, _a: ()| {

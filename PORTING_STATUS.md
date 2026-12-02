@@ -2390,3 +2390,4 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
 
 - Client::SendToGuildHall as `Server::send_to_guild_hall(client)` (guild hall instance kept in bucket `guild-hall-instance-<guild>`, expiry `Instances:GuildHallExpirationDays`, arrival (-1,-1,3.34) in zone 345); upstream does not check that the client is in a guild.
 - Lua: `Mob:SendSpellEffect` (OP_SpellEffect to the client, zone wide or close by; `perm_effect` / nimbus not kept).
+- Lua: `eq.get_initiator`, `eq.check_title` / `eq.enable_title` (the initiator's `player_titlesets`), `Client:NotifyNewTitlesAvailable`.

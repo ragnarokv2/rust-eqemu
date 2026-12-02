@@ -3528,3 +3528,20 @@ end"#,
         "{a:?}"
     );
 }
+
+#[test]
+fn get_initiator_and_new_titles_notice() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.get_initiator():NotifyNewTitlesAvailable()
+  e.self:Say(eq.get_initiator():GetName())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(matches!(
+        host.actions()[0],
+        HostAction::NotifyNewTitles { client: CLIENT }
+    ));
+    assert_eq!(host.calls(), vec!["say 7 mob3 None"]);
+}

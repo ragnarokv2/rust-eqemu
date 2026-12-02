@@ -1176,7 +1176,10 @@ impl Server {
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
             return;
         };
-        let act = &task.activities[activity_id];
+        // the index may be anybody's (a world message, a script)
+        let Some(act) = task.activities.get(activity_id) else {
+            return;
+        };
 
         // a shared task update goes to world first, which tells every member
         if task.type_ == TaskType::Shared
@@ -1203,8 +1206,10 @@ impl Server {
             };
             let slot = ti.slot;
             let type_ = task.type_;
-            let ca = &mut ti.activity[activity_id];
-            ca.done_count = (ca.done_count + count).min(act.goal_count);
+            let Some(ca) = ti.activity.get_mut(activity_id) else {
+                return;
+            };
+            ca.done_count = ca.done_count.saturating_add(count).min(act.goal_count);
             ca.updated = true;
             ti.updated = true;
             let done = ca.done_count;

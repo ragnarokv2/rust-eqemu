@@ -2429,6 +2429,11 @@ impl Server {
             let rank = gu.rank;
             let func_id = gu.function_id;
             let val = gu.value as u8;
+            // a rank has a bit only when it is one of the eight, and only a function there is has
+            // a row
+            if !(1..=8).contains(&rank) || func_id > crate::guilds::GUILD_MAX_FUNCTIONS {
+                return;
+            }
             let mut perm_val = 0u8;
             if let Some(g) = self.guilds.guilds.get_mut(&gid)
                 && (func_id as usize) < g.permissions.len()

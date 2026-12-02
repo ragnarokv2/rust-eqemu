@@ -180,8 +180,9 @@ impl Server {
         if admin >= status {
             // Client::GMKill: OP_GMKill to the client, which then kills itself
             let mut p = vec![0u8; 129];
-            let n = target.len().min(63);
-            p[..n].copy_from_slice(&eq_db_repos::latin1_encode(&target)[..n]);
+            let wire = eq_db_repos::latin1_encode(&target);
+            let n = wire.len().min(63);
+            p[..n].copy_from_slice(&wire[..n]);
             if let Some(c) = self.cl(id) {
                 c.queue(OP_GMKill, p);
             }
@@ -281,8 +282,10 @@ impl Server {
             return;
         };
         let mut out = vec![0u8; 76];
+        // the length in bytes of the wire, not of the text (a letter over 0x7f is two bytes there)
+        let from = eq_db_repos::latin1_encode(&from);
         let n = from.len().min(63);
-        out[..n].copy_from_slice(&eq_db_repos::latin1_encode(&from)[..n]);
+        out[..n].copy_from_slice(&from[..n]);
         out[64..68].copy_from_slice(&typ.to_le_bytes());
         out[68..72].copy_from_slice(&voice.to_le_bytes());
         out[72..76].copy_from_slice(&num.to_le_bytes());
@@ -481,5 +484,30 @@ mod tests {
                 .any(|(op, _)| *op == eq_rof2::ops::OP_RequestClientZoneChange),
             "the zone change request"
         );
+    }
+
+    /// A sender's name with a letter over 0x7f is longer as text than on the wire: the copy goes by
+    /// the wire's length (it was cut by the text's, past the end).
+    #[test]
+    fn a_voice_macro_from_a_name_that_is_no_ascii() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeytoqrg", 0, 0,
+        ));
+        let id = client(&mut s, "Target", 0);
+        let mut b = vec![0u8; 140];
+        b[..4].copy_from_slice(&[0xe9, b'r', 0xe8, b'c']);
+        put(&mut b, 64, "Target");
+        // VoiceMacroTell
+        b[128] = 1;
+        s.world_voice_macro(&b);
+        let out = &s.entity.clients[&id].outbox;
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].0, OP_VoiceMacroOut);
+        assert_eq!(&out[0].1[..5], &[0xe9, b'r', 0xe8, b'c', 0]);
     }
 }

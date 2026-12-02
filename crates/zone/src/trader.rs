@@ -1886,7 +1886,9 @@ impl Server {
                 && r.item_sn as i32 == sn
                 && r.item_cost > 0
                 && quantity > 0
-                && quantity as i32 <= r.item_charges.max(1)
+                // as it is: a count over i32 is no negative one that is under everything
+                && i64::from(quantity) <= i64::from(r.item_charges.max(1))
+                && quantity <= i16::MAX as u32
         });
         let (Some(trader), Some(row)) = (trader, ok_row) else {
             log!(

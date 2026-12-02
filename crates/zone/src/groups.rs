@@ -243,7 +243,7 @@ impl GroupManager {
             world.send(OP_GROUP_ID_REQ, &[]);
         }
         let id = self.cur_groupid;
-        self.cur_groupid += 1;
+        self.cur_groupid = self.cur_groupid.wrapping_add(1);
         id
     }
 
@@ -1245,8 +1245,11 @@ impl Server {
                         }
                         new_id
                     };
-                    if let Some(group) = self.groups.get_group_mut(gid) {
-                        group.add_member(invitee_name.clone(), gf.character_id, false);
+                    // a full group (two invitations out, both accepted) takes nobody
+                    if let Some(group) = self.groups.get_group_mut(gid)
+                        && !group.add_member(invitee_name.clone(), gf.character_id, false)
+                    {
+                        return;
                     }
                     self.q_add_member(gid, &invitee_name, gf.character_id).await;
 
@@ -1431,5 +1434,43 @@ mod invite_tests {
         s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Guest", b"Host"))
             .await;
         assert!(s.entity.clients[&guest].pending_group_invite.is_none());
+    }
+
+    /// Two invitations to players in other zones, one free place: the second to accept is not told
+    /// to world as a member the group does not have.
+    #[tokio::test]
+    async fn a_follow_from_another_zone_into_a_full_group() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let host = add(&mut s, b"Host");
+        let mut g = Group::new(9, "Host".into());
+        for (i, name) in ["Host", "B", "C", "D", "E"].into_iter().enumerate() {
+            assert!(g.add_member(name.into(), 1 + i as u32, false));
+        }
+        s.groups.groups.insert(9, g);
+        let follow = |name: &[u8], character_id| {
+            let mut gf: ServerGroupFollow_Struct = pod::zeroed();
+            gf.character_id = character_id;
+            strcpy(&mut gf.gf.name1, b"Host");
+            strcpy(&mut gf.gf.name2, name);
+            pod::bytes(&gf).to_vec()
+        };
+        let ops = |rx: &mut tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>| -> Vec<u16> {
+            std::iter::from_fn(|| rx.try_recv().ok())
+                .map(|f| u16::from_le_bytes([f[9], f[10]]))
+                .collect()
+        };
+        s.world_handle_group_message(OP_SERVER_GROUP_FOLLOW, &follow(b"Sixth", 6))
+            .await;
+        assert_eq!(s.groups.groups[&9].members.len(), 6);
+        assert!(ops(&mut rx).contains(&OP_GROUP_JOIN));
+        s.entity.clients.get_mut(&host).unwrap().outbox.clear();
+        s.world_handle_group_message(OP_SERVER_GROUP_FOLLOW, &follow(b"Seventh", 7))
+            .await;
+        assert_eq!(s.groups.groups[&9].members.len(), 6);
+        assert!(!s.groups.groups[&9].has_member("Seventh"));
+        assert_eq!(ops(&mut rx), Vec::<u16>::new(), "world hears of nobody");
+        assert!(s.entity.clients[&host].outbox.is_empty());
     }
 }

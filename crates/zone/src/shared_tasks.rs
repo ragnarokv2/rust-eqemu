@@ -549,8 +549,9 @@ fn parse_members(b: &[u8]) -> Option<Vec<(String, bool)>> {
         at += 4;
         let len = u64::from_le_bytes(b.get(at..at + 8)?.try_into().ok()?) as usize;
         at += 8;
-        let name = String::from_utf8_lossy(b.get(at..at + len)?).to_string();
-        at += len;
+        let end = at.checked_add(len)?;
+        let name = String::from_utf8_lossy(b.get(at..end)?).to_string();
+        at = end;
         let leader = *b.get(at)? != 0;
         at += 1;
         out.push((name, leader));
@@ -846,5 +847,25 @@ mod tests {
         let before = s.cl(id).unwrap().outbox.len();
         s.world_cz_message(0x4509, &q);
         assert!(s.cl(id).unwrap().outbox.len() > before);
+    }
+
+    /// World's update names an activity the task does not have (the client's own list has room for
+    /// twenty): nothing happens.
+    #[tokio::test]
+    async fn an_update_of_an_activity_the_task_does_not_have() {
+        let (mut s, id, _rx) = world();
+        s.cl(id).unwrap().requesting_shared_task = true;
+        s.accept_task_at(id, 7, 0, false, Some(5)).await;
+        s.cl(id).unwrap().requesting_shared_task = false;
+        let mut u = vec![0u8; 20];
+        for activity in [1, 5, 19, 20, u32::MAX] {
+            for (at, v) in [(0, 21), (4, 7), (8, activity), (12, 1)] {
+                put(&mut u, at, v);
+            }
+            s.world_shared_task_message(OP_SHARED_TASK_UPDATE, &u).await;
+            assert!(!s.entity.clients[&id].shared_task_update);
+        }
+        let st = &s.entity.clients[&id].tasks.active_shared_task;
+        assert_eq!((st.task_id, st.was_rewarded), (7, false));
     }
 }

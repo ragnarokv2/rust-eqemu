@@ -1004,7 +1004,7 @@ impl Server {
         if kind == ADVENTURE_COLLECT {
             let (count, total) = (le(&d, 2) as i32, le(&d, 6) as i32);
             let modifier = self.rules.i("Adventure:LDoNLootCountModifier").max(1);
-            let mut left = ((total - count) * 25 / modifier).max(0);
+            let mut left = (total.saturating_sub(count).saturating_mul(25) / modifier).max(0);
             // AddLootToNPCS: not pets, chests or the untargetable, spread one at a time
             let mut ids: Vec<u16> = self
                 .entity

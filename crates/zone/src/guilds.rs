@@ -1498,6 +1498,10 @@ impl crate::Server {
                 let rank = s.rank;
                 let func_id = s.function_id;
                 let func_val = s.function_value;
+                // a rank has a bit only when it is one of the eight
+                if !(1..=8).contains(&rank) {
+                    return;
+                }
                 if let Some(g) = self.guilds.guilds.get_mut(&gid) {
                     if (func_id as usize) < g.permissions.len() {
                         if func_val != 0 {
@@ -1814,5 +1818,34 @@ mod tests {
         s.world_handle_guild_message(crate::servertalk::OP_GUILD_RANK_UPDATE, pod::bytes(&u))
             .await;
         assert_eq!(s.entity.clients[&id].guildrank, GUILD_LEADER);
+    }
+
+    /// A rank that is none of the eight has no bit: the update of a foreign zone changes nothing (it
+    /// set the bit of another rank, or stopped a debug build on the shift).
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_permission_update_of_no_rank_changes_nothing() {
+        let (mut s, _rx) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.guilds.guilds.insert(5, Default::default());
+        let mut u: ServerGuildPermissionUpdate_Struct = zeroed();
+        u.guild_id = 5;
+        u.function_id = 3;
+        u.function_value = 1;
+        s.guilds.guilds.get_mut(&5).unwrap().permissions[3] = 0;
+        for rank in [0, 9, 4000, u32::MAX] {
+            u.rank = rank;
+            s.world_handle_guild_message(
+                crate::servertalk::OP_GUILD_PERMISSION_UPDATE,
+                pod::bytes(&u),
+            )
+            .await;
+            assert_eq!(s.guilds.guilds[&5].permissions[3], 0, "rank {rank}");
+        }
+        u.rank = 8;
+        s.world_handle_guild_message(
+            crate::servertalk::OP_GUILD_PERMISSION_UPDATE,
+            pod::bytes(&u),
+        )
+        .await;
+        assert_eq!(s.guilds.guilds[&5].permissions[3], 1);
     }
 }

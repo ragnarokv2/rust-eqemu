@@ -258,6 +258,13 @@ impl Server {
                 .ok()
                 .and_then(|s| self.spells.get(s).cloned());
             let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
+            // the silenced, and those under Divine Aura (spell_states.rs)
+            if let Some(e) = &entry
+                && self.cast_refused_by_state(id, e)
+            {
+                self.send_spell_bar_enable(id, spell_id);
+                return;
+            }
             let c = self.entity.clients.get_mut(&id).unwrap();
             // IsStunned and the invalid spell; a cast already under way (a bard's song swap
             // is not ported)

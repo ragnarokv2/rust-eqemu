@@ -28,6 +28,11 @@ pub struct Buffs {
     pub(crate) mezzed: bool,
     /// a buff frightens (`spellbonuses.IsFeared`)
     pub(crate) feared: bool,
+    /// `spellbonuses.DivineAura`, `IsSilenced`, `IsAmnesiad` and `IsBlind` (spell_states.rs)
+    pub(crate) divine_aura: bool,
+    pub(crate) silenced: bool,
+    pub(crate) amnesia: bool,
+    pub(crate) blind: bool,
     /// `spellbonuses.AggroRange` / `AssistRange`: the smallest reach a lull or harmony leaves
     pub(crate) aggro_range: Option<f32>,
     pub(crate) assist_range: Option<f32>,
@@ -52,6 +57,10 @@ impl Default for Buffs {
             rooted: false,
             mezzed: false,
             feared: false,
+            divine_aura: false,
+            silenced: false,
+            amnesia: false,
+            blind: false,
             aggro_range: None,
             assist_range: None,
             invisible: 0,
@@ -390,6 +399,8 @@ impl Server {
         // BuffFadeBySlot -> SE_Mez and SE_Fear: unfrozen, no longer running
         if let Some(s) = self.spells.get(buff.row.spell_id).cloned() {
             self.crowd_control_faded(id, &s);
+            // BuffFadeBySlot -> SE_Levitate
+            self.state_effects_faded(id, &s);
         }
         // Mob::BuffFadeBySlot ends with MakeBuffsPacket(false) for the client itself
         self.send_buffs_to_own_client(id);

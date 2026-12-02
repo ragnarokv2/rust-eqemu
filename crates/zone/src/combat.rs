@@ -820,6 +820,10 @@ impl Server {
         if !main && !off {
             return;
         }
+        // Client::Attack: not while invulnerable
+        if self.attack_refused_by_divine_aura(id) {
+            return;
+        }
         let Some(n) = self
             .entity
             .npcs
@@ -967,7 +971,8 @@ impl Server {
                 b.size,
             );
         let reach = in_range(a, b, self.rules.r("Combat:HitBoxMod"), los);
-        if n.held() {
+        // NPC::Attack: not under Divine Aura either
+        if n.held() || n.buffs.divine_aura {
             return;
         }
         let m = npc_mob(n, &self.combat_data, &self.rules);
@@ -1228,7 +1233,7 @@ impl Server {
                     (
                         client_mob(c, &self.combat_data, &self.rules),
                         Body::from(c),
-                        c.gminvul,
+                        c.gminvul || c.buffs.divine_aura,
                     )
                 })
                 // an NPC against another NPC: a pet and what fights it
@@ -1237,7 +1242,7 @@ impl Server {
                         (
                             npc_mob(t, &self.combat_data, &self.rules),
                             Body::from(t),
-                            false,
+                            t.buffs.divine_aura,
                         )
                     })
                 })
@@ -1629,6 +1634,10 @@ impl Server {
                     .filter(|c| c.connected() && !c.zoning && !c.combat.dead)?;
                 if !r.b("Aggro:SmartAggroList") {
                     return Some(hate);
+                }
+                // one it cannot hurt or that cannot act is the target only when nobody else is
+                if c.buffs.divine_aura || c.buffs.mezzed || c.buffs.feared {
+                    return Some(0);
                 }
                 let mut bonus = 0;
                 if c.combat.sitting {

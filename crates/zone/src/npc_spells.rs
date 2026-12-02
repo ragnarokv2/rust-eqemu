@@ -498,7 +498,12 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return false;
         };
-        let busy = n.spell_ai.is_none() || n.casting.is_casting() || n.held();
+        // Mob::CastSpell: nor the silenced, nor under Divine Aura
+        let busy = n.spell_ai.is_none()
+            || n.casting.is_casting()
+            || n.held()
+            || n.buffs.silenced
+            || n.buffs.divine_aura;
         let (my_pos, level) = (n.position, n.level);
         if busy {
             return false;

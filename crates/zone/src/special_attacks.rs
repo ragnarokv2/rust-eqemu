@@ -727,7 +727,7 @@ impl Server {
         let Some(d) = self.fighter(target) else {
             return 0;
         };
-        let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        let gm = self.is_invulnerable(target);
         let view = slot.and_then(|s| self.entity.clients.get(&id).and_then(|c| item_view(c, s)));
         // armor worn in a slot counts as an armor item: 1 damage, as long as it is not blocked
         // by the magic check
@@ -761,7 +761,7 @@ impl Server {
         if base == 0 {
             base = self.base_skill_damage_of(source, s);
         }
-        let gm_invul = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        let gm_invul = self.is_invulnerable(target);
         let mut invul = base_damage == DMG_INVULNERABLE;
         if gm_invul
             || d.special[spec::MELEE_IMMUNITY] != 0
@@ -871,7 +871,11 @@ impl Server {
             return;
         };
         // spellend_timer, fear, stun, mez, divine aura, dead
-        if (c.casting.is_casting() && c.class_ != class::BARD) || c.held() || c.combat.dead {
+        if (c.casting.is_casting() && c.class_ != class::BARD)
+            || c.held()
+            || c.buffs.divine_aura
+            || c.combat.dead
+        {
             return;
         }
         let timer_two = m_skill == sk::TIGER_CLAW;
@@ -932,7 +936,7 @@ impl Server {
                 let blocked = {
                     let c = &self.entity.clients[&id];
                     let (sec, sho) = (item_view(c, invslot::slotSecondary), item_view(c, 6));
-                    let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+                    let gm = self.is_invulnerable(target);
                     self.weapon_damage_against(id, &t, sec.as_ref(), gm) <= 0
                         && self.weapon_damage_against(id, &t, sho.as_ref(), gm) <= 0
                 };
@@ -970,7 +974,7 @@ impl Server {
                 let c = &self.entity.clients[&id];
                 let p = item_view(c, invslot::slotPrimary);
                 let t = self.fighter(target).unwrap_or_default();
-                let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+                let gm = self.is_invulnerable(target);
                 p.is_some() && self.weapon_damage_against(id, &t, p.as_ref(), gm) <= 0
             };
             if primary_blocked {
@@ -1516,7 +1520,9 @@ impl Server {
             c.message_string(CHAT_YELLOW, RANGED_TOO_CLOSE);
             return false;
         }
-        !(c.casting.is_casting() || c.combat.sitting || c.held() || c.combat.dead)
+        // "(DivineAura() && !GetGM())"
+        let aura = c.buffs.divine_aura && c.pp.gm == 0;
+        !(c.casting.is_casting() || c.combat.sitting || c.held() || aura || c.combat.dead)
     }
 
     /// `SetAttackTimer` for the range weapon: the shot delay.
@@ -1596,7 +1602,7 @@ impl Server {
         let (Some(a), Some(d)) = (self.fighter(source), self.fighter(target)) else {
             return;
         };
-        let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        let gm = self.is_invulnerable(target);
         if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
             return;
         }
@@ -1692,7 +1698,7 @@ impl Server {
         let (Some(mut a), Some(d)) = (self.fighter(id), self.fighter(target)) else {
             return;
         };
-        let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        let gm = self.is_invulnerable(target);
         if !(d.special[spec::MELEE_IMMUNITY] != 0 || gm) {
             let w = self.weapon_damage_against(id, &d, Some(&used), gm);
             // DoThrowingAttackDmg: no damage at all means an invulnerable hit and no hate
@@ -1758,7 +1764,7 @@ impl Server {
             let (Some(mut am), Some(d)) = (self.fighter(id), self.fighter(target)) else {
                 return;
             };
-            let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+            let gm = self.is_invulnerable(target);
             if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
                 return;
             }

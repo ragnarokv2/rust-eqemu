@@ -153,6 +153,14 @@ impl Server {
         let Some(to) = self.combat_body(target) else {
             return;
         };
+        // CommonDamage: Divine Aura takes no damage, but for Cazic Touch and the spells that can
+        // be cast sitting
+        if hit.damage_done > 0
+            && self.has_divine_aura(target)
+            && !self.damage_ignores_invulnerability(spell.map(|s| s.0))
+        {
+            return;
+        }
         // NPC::Damage on an LDoN chest: a locked one takes nothing, a trapped one goes off
         if self.entity.npcs.contains_key(&target) && self.ldon_chest_is_hit(target, source).await {
             return;

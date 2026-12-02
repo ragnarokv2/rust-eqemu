@@ -315,6 +315,27 @@ impl Server {
         {
             return;
         }
+        // the silenced, and those under Divine Aura (spell_states.rs)
+        if self.cast_refused_by_state(id, &entry) {
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            return;
+        }
+        // "Levitation restriction"
+        if entry
+            .formula
+            .effect_id
+            .contains(&crate::spell_states::SE_LEVITATE)
+            && !self.zone.as_ref().is_some_and(|z| z.can_levitate)
+        {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(
+                    13,
+                    "You have entered an area where levitation effects do not function.",
+                );
+            }
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            return;
+        }
         let level = mob
             .class
             .checked_sub(1)
@@ -660,6 +681,12 @@ impl Server {
         if c.held() && !entry.cast_not_standing {
             return false;
         }
+        if self.cast_refused_by_state(id, &entry) {
+            return false;
+        }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return false;
+        };
         let cast = Cast {
             mana: entry.formula.mana.max(0) as u32,
             spell: entry,
@@ -706,6 +733,9 @@ impl Server {
             || recovering
             || (c.held() && !entry.cast_not_standing)
         {
+            return false;
+        }
+        if self.cast_refused_by_state(id, &entry) {
             return false;
         }
         let f = &entry.formula;

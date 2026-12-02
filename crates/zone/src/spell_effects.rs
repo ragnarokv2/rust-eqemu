@@ -41,6 +41,8 @@ impl Server {
         let mut mana_regen = 0i64;
         let mut rooted = false;
         let (mut mezzed, mut feared) = (false, false);
+        // divine aura, silenced, amnesia, blind
+        let mut states = [false; 4];
         let (mut aggro_range, mut assist_range) = (None::<f32>, None::<f32>);
         // invisible, to the undead, to animals; see invisible
         let mut invis = [0u8; 4];
@@ -63,9 +65,14 @@ impl Server {
                 };
                 for (i, &effect) in entry.formula.effect_id.iter().enumerate() {
                     use crate::crowd_control::{SE_CHANGE_FRENZY_RAD, SE_FEAR, SE_HARMONY, SE_MEZ};
+                    use crate::spell_states as st;
                     match effect {
                         SE_MEZ => mezzed = true,
                         SE_FEAR => feared = true,
+                        st::SE_DIVINE_AURA => states[0] = true,
+                        st::SE_SILENCE => states[1] = true,
+                        st::SE_AMNESIA => states[2] = true,
+                        st::SE_BLIND => states[3] = true,
                         _ => {}
                     }
                     use crate::invisibility as inv;
@@ -155,6 +162,12 @@ impl Server {
         buffs.rooted = rooted;
         buffs.mezzed = mezzed;
         buffs.feared = feared;
+        [
+            buffs.divine_aura,
+            buffs.silenced,
+            buffs.amnesia,
+            buffs.blind,
+        ] = states;
         buffs.aggro_range = aggro_range;
         buffs.assist_range = assist_range;
         [
@@ -247,6 +260,10 @@ impl Server {
         let s = &entry.formula;
         let imod = self.instrument_mod(caster, entry);
         if s.detrimental && self.entity.clients.get(&target).is_some_and(|c| c.gminvul) {
+            return;
+        }
+        // nothing lands on one under Divine Aura (spell_states.rs)
+        if self.spell_blocked_by_divine_aura(caster, target, entry) {
             return;
         }
         // a client's charm: who has a pet charms nobody, and nobody's pet is charmed (checked when the
@@ -519,6 +536,12 @@ impl Server {
             if crate::spell_travel::is_travel_effect(effect) {
                 let value = self.instant_effect_value(&defender, m, entry, i, imod);
                 self.travel_effect(caster, target, entry, i, value).await;
+                continue;
+            }
+            // blind's cure, levitation, shadow step and the summons (spell_states.rs)
+            if crate::spell_states::is_state_effect(effect) {
+                let value = self.instant_effect_value(&defender, m, entry, i, imod);
+                self.state_effect(caster, target, entry, i, value).await;
                 continue;
             }
             // the effects that act once, as the spell lands (spell_instant.rs)

@@ -1,0 +1,45 @@
+name: Release linux-arm64
+# After CI passes on main, build the server programs for Linux arm64 and publish them as a GitHub
+# release (tag build-<short sha>). A server pulls the latest one with its own update script.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release-linux-arm64
+  cancel-in-progress: true
+env:
+  KEEP: 5 # releases kept; older ones and their tags are deleted
+jobs:
+  release:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: Swatinem/rust-cache@v2
+      # same package set as the Dockerfile; the vendored LuaJIT (mlua) builds with the runner's cc and make
+      - run: cargo build --release --locked -p rust-world -p rust-zone -p rust-login -p rust-queryserv -p rust-ucs -p eqemu-tools
+      - name: Package
+        run: |
+          sha=$(git rev-parse --short=7 HEAD)
+          echo "TAG=build-$sha" >> "$GITHUB_ENV"
+          mkdir dist
+          tar -C target/release -czf dist/rust-eqemu-linux-arm64.tar.gz \
+            rust-world rust-zone rust-login rust-queryserv rust-ucs shared_memory
+          (cd dist && sha256sum rust-eqemu-linux-arm64.tar.gz > rust-eqemu-linux-arm64.tar.gz.sha256)
+      - name: Publish and prune
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 && exit 0 # this commit is already released
+          gh release create "$TAG" dist/* --target "$(git rev-parse HEAD)" --latest \
+            --title "$TAG" --notes "Linux arm64 build of $(git log -1 --format='%h %s')"
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("build-"))] | sort_by(.createdAt) | reverse | .[(env.KEEP|tonumber):] | .[].tagName' |
+            while read -r old; do gh release delete "$old" --cleanup-tag --yes; done

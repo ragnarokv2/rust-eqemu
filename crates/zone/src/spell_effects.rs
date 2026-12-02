@@ -489,6 +489,11 @@ impl Server {
                 }
                 _ => {}
             }
+            if crate::dispels::is_dispel_effect(effect) {
+                let value = self.instant_effect_value(&defender, m, entry, i, imod);
+                self.dispel_effect(caster, target, m, entry, i, value);
+                continue;
+            }
             // the effects that move the target (spell_travel.rs)
             if crate::spell_travel::is_travel_effect(effect) {
                 let value = self.instant_effect_value(&defender, m, entry, i, imod);

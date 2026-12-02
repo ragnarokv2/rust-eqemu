@@ -36,6 +36,8 @@ pub struct SpellData {
     pub sneak: bool,
     /// `no_block`: a blocked-buff list cannot hold it
     pub no_block: bool,
+    /// `dispel_flag` (the `nodispell` column): only a buff with 0 can be dispelled
+    pub dispel_flag: i32,
     /// `SpellAffectIndex`
     pub affect_index: i32,
     pub short_buff: bool,
@@ -154,6 +156,7 @@ impl SpellData {
             cast_not_standing: r.cast_not_standing != 0,
             sneak: r.sneaking != 0,
             no_block: r.no_block != 0,
+            dispel_flag: r.nodispell,
             affect_index: r.SpellAffectIndex,
             short_buff: r.short_buff_box > 0,
             dot_exempt: r.dot_stacking_exempt != 0,

@@ -37,6 +37,7 @@ pub mod death;
 mod default_gender;
 pub mod dialogue_tables;
 pub mod dialogue_window;
+pub mod dispels;
 pub mod doors;
 pub mod dz;
 pub mod dz_db;

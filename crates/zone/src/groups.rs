@@ -1085,6 +1085,10 @@ impl Server {
         };
 
         let mut saved_ids = vec![];
+        let bonus: Vec<(u16, u32)> = in_zone_ids
+            .iter()
+            .map(|&i| (i, self.hooks.exp_bonus_percent(self, i)))
+            .collect();
         for cid in in_zone_ids {
             let Some(c) = self
                 .entity
@@ -1110,6 +1114,7 @@ impl Server {
                     &z,
                     award,
                     consider as u8,
+                    bonus.iter().find(|b| b.0 == cid).map_or(0, |b| b.1),
                 ) {
                     saved_ids.push(cid);
                 }

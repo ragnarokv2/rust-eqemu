@@ -1377,6 +1377,10 @@ impl Server {
             hotzone: zone.is_hotzone,
             ..eq_formulas::exp::ExpZone::default()
         };
+        let bonus: Vec<(u16, u32)> = ids
+            .iter()
+            .map(|&i| (i, self.hooks.exp_bonus_percent(self, i)))
+            .collect();
         let mut saved = vec![];
         for cid in ids {
             let Some(c) = self
@@ -1400,6 +1404,7 @@ impl Server {
                     &z,
                     cap.min(share),
                     consider as u8,
+                    bonus.iter().find(|b| b.0 == cid).map_or(0, |b| b.1),
                 ) {
                     saved.push(cid);
                 }

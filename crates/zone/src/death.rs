@@ -461,6 +461,7 @@ impl Server {
     }
 
     async fn award_kill_exp(&mut self, id: u16, n: &Npc) {
+        let bonus_pct = self.hooks.exp_bonus_percent(self, id);
         let Some(c) = self
             .entity
             .clients
@@ -497,7 +498,7 @@ impl Server {
             ..ExpZone::default()
         };
         let old_level = c.level;
-        if apply_kill_exp(c, &self.combat_data, &self.rules, &z, &npc) {
+        if apply_kill_exp(c, &self.combat_data, &self.rules, &z, &npc, bonus_pct) {
             let new_level = c.level;
             if new_level != old_level {
                 self.send_appearance(id, 22, u32::from(new_level), false); // AppearanceType::WhoLevel
@@ -717,6 +718,7 @@ fn apply_kill_exp(
     rules: &crate::rules::Rules,
     z: &ExpZone,
     npc: &eq_formulas::Mob,
+    bonus_pct: u32,
 ) -> bool {
     let m = client_mob(c, data, rules);
     let consider = rules.f().level_con(&rules.formula, m.level, npc.level);
@@ -724,7 +726,7 @@ fn apply_kill_exp(
         return false;
     }
     let raw = rules.f().experience_for_kill(Some(npc));
-    apply_exp(c, data, rules, z, raw, consider as u8)
+    apply_exp(c, data, rules, z, raw, consider as u8, bonus_pct)
 }
 
 /// The body of Client::AddEXP (ExpSource::Kill and ExpSource::Quest both come here): `raw` is
@@ -736,6 +738,7 @@ pub(crate) fn apply_exp(
     z: &ExpZone,
     raw: u64,
     consider: u8,
+    bonus_pct: u32,
 ) -> bool {
     let r = &rules.formula;
     let mut m = client_mob(c, data, rules);
@@ -747,7 +750,11 @@ pub(crate) fn apply_exp(
     if required == 0 || rules.f().exp_for_level(&m, r, u16::from(m.level)) == u32::MAX {
         return false;
     }
-    let (xp, aa) = rules.f().calculate_exp(&m, r, z, raw, consider, false);
+    let (mut xp, aa) = rules.f().calculate_exp(&m, r, z, raw, consider, false);
+    // the extra experience a hook asks for is a share of this kill's gain (SetEXP's bonus)
+    if bonus_pct > 0 && xp > u64::from(c.pp.exp) {
+        xp += ((xp - u64::from(c.pp.exp)) as f64 * (f64::from(bonus_pct) / 100.0)) as u64;
+    }
     let mut aa = if rules.b("AA:NormalizedAAEnabled") {
         rules
             .f()
@@ -769,6 +776,9 @@ pub(crate) fn apply_exp(
     let per_kill = rules.i("AA:MaxAAEXPPerKill");
     if per_kill >= 0 {
         aa = aa.min(per_kill as u64);
+    }
+    if bonus_pct > 0 {
+        aa += (aa as f64 * (f64::from(bonus_pct) / 100.0)) as u64;
     }
     let mut aa = aa.saturating_add(u64::from(c.pp.expAA));
     let point_cap = rules.i("AA:UnusedAAPointCap");
@@ -1109,7 +1119,8 @@ mod tests {
             &s.combat_data,
             &s.rules,
             &ExpZone::default(),
-            &npc
+            &npc,
+            0
         ));
         assert!(c.pp.exp >= threshold);
         // SetLevel applies: the level, the profile and the points follow (5 per level)
@@ -1119,6 +1130,39 @@ mod tests {
         // the bar is re-based on the new level
         let packet = c.outbox.iter().find(|(op, _)| *op == OP_ExpUpdate).unwrap();
         assert!(u32::from_le_bytes(packet.1[..4].try_into().unwrap()) < 330);
+    }
+
+    #[test]
+    fn kill_exp_bonus_percent_adds_a_share_of_the_gain() {
+        use crate::client::Client;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("Character:ExperiencePercentCapPerKill", "-1");
+        let npc = eq_formulas::Mob {
+            is_npc: true,
+            level: 1,
+            ..Default::default()
+        };
+        let mut gains = vec![];
+        for pct in [0, 100] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.level = 1;
+            c.class_ = 1;
+            c.race = 1;
+            c.pp.race = 1;
+            c.pp.level = 1;
+            c.pp.level2 = 1;
+            let z = ExpZone::default();
+            assert!(apply_kill_exp(
+                &mut c,
+                &s.combat_data,
+                &s.rules,
+                &z,
+                &npc,
+                pct
+            ));
+            gains.push(c.pp.exp);
+        }
+        assert!(gains[0] > 0 && gains[1] > gains[0], "{gains:?}");
     }
 
     #[test]
@@ -1147,7 +1191,8 @@ mod tests {
             &s.combat_data,
             &s.rules,
             &ExpZone::default(),
-            &npc
+            &npc,
+            0
         ));
         let (points, xp) = (c.pp.aapoints, c.pp.expAA);
         assert_eq!((points, xp), (1, 5));
@@ -1175,7 +1220,8 @@ mod tests {
             &s.combat_data,
             &s.rules,
             &ExpZone::default(),
-            &npc
+            &npc,
+            0
         ));
         let (points, xp, percent) = (c.pp.aapoints, c.pp.expAA, c.epp.perAA);
         assert_eq!((points, xp, percent), (1, 0, 0));

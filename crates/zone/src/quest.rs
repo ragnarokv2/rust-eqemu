@@ -1431,7 +1431,7 @@ impl Server {
             return;
         };
         let before = c.pp.exp;
-        if crate::death::apply_exp(c, &self.combat_data, &self.rules, &z, exp as u64, 0xFF) {
+        if crate::death::apply_exp(c, &self.combat_data, &self.rules, &z, exp as u64, 0xFF, 0) {
             if c.pp.exp > before {
                 c.message_string(334, 138); // Chat::Experience, GAIN_XP
             }

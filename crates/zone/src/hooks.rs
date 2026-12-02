@@ -109,6 +109,12 @@ pub trait ZoneHooks: Send + Sync {
         false
     }
 
+    /// Percent of extra experience (and AA experience) a kill pays this client on top of the
+    /// stock amount, as Client::SetEXP adds a bonus once the gain is known; stock pays none
+    fn exp_bonus_percent(&self, z: &Server, client: u16) -> u32 {
+        0
+    }
+
     /// Client::ActivateAlternateAdvancementAbility, after the client is known to own the AA and
     /// before its cooldown: true means the fork handled the activation itself (the stock cast does
     /// not run). `timer_type` is the rank's `spell_type` (the AA timer is `AA_START + timer_type`),

@@ -788,6 +788,31 @@ impl Server {
                 .await;
             }
             HostAction::MobOp { id, op } => match op {
+                eq_quest_lua::MobOp::AddDzLockout {
+                    expedition,
+                    event,
+                    seconds,
+                    uuid,
+                } => {
+                    // Client::AddDzLockout(.., update_db): the character row, then the timers
+                    let Some(cid) = self
+                        .entity
+                        .clients
+                        .get(&(id as u16))
+                        .map(|c| c.character_id)
+                    else {
+                        return;
+                    };
+                    let l = crate::dz_db::DzLockout {
+                        expedition,
+                        event,
+                        expire_time: crate::instances::unix_now() as i64 + i64::from(seconds),
+                        duration: seconds,
+                        uuid,
+                    };
+                    self.db.dz_add_character_lockout(&[cid], &l).await;
+                    self.dz_send_lockout_timers(id as u16).await;
+                }
                 eq_quest_lua::MobOp::Kill => {
                     let hit = eq_formulas::combat::DamageHitInfo::default();
                     self.npc_death(id as u16, id as u16, &hit, None).await;

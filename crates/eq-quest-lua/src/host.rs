@@ -186,6 +186,14 @@ pub struct SlotItem {
     pub augments: Vec<Option<ItemInfo>>,
 }
 
+/// A client's spell book (720 slots), the spell gems (12) and the disciplines (100), as saved
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClientSpells {
+    pub book: Vec<u32>,
+    pub mem: Vec<u32>,
+    pub disciplines: Vec<u32>,
+}
+
 /// `Client:GetFactionLevel(char_id, npc_id, race, class, deity, faction, npc)`'s arguments
 /// (`npc_id` is unused upstream); `npc` is the NPC's entity id, None for a null NPC.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -865,6 +873,13 @@ pub enum MobOp {
     PlayMp3(String),
     /// `Client:SendColoredText(color, message)`
     ColoredText { color: u32, msg: String },
+    /// `Client:AddExpeditionLockout(expedition, event, seconds[, uuid])`
+    AddDzLockout {
+        expedition: String,
+        event: String,
+        seconds: u32,
+        uuid: String,
+    },
     /// `Client:Disconnect()`
     Disconnect,
     /// `Mob:SetCurrentWP(wp)`
@@ -1234,6 +1249,10 @@ pub trait QuestHost {
     /// `Client::GetModCharacterFactionLevel(faction_id)`
     fn client_mod_faction_level(&self, _client: u32, _faction: i32) -> i32 {
         0
+    }
+    /// The spell book, gems and disciplines of a client (`MemmedCount`, `HasSpellScribed`, ...).
+    fn client_spells(&self, _client: u32) -> ClientSpells {
+        ClientSpells::default()
     }
     /// `Client::MaxSkill(skill)` at the level the client is at (0 = it cannot have the skill)
     fn client_max_skill(&self, _client: u32, _skill: u32) -> u32 {

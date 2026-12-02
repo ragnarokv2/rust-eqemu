@@ -277,6 +277,20 @@ impl QuestHost for Fake {
         // the class can learn every skill but 5
         skill != 5
     }
+    fn client_spells(&self, _client: u32) -> crate::ClientSpells {
+        let mut book = vec![0; 720];
+        book[0] = 200;
+        book[1] = 201;
+        book[3] = 202;
+        let mut mem = vec![0xFFFF_FFFF; 12];
+        mem[0] = 200;
+        mem[2] = 202;
+        crate::ClientSpells {
+            book,
+            mem,
+            disciplines: vec![5000, 0],
+        }
+    }
     fn client_mod_faction_level(&self, _client: u32, faction: i32) -> i32 {
         faction.wrapping_mul(2)
     }
@@ -2184,6 +2198,45 @@ end"#,
         "{calls}"
     );
     assert_eq!(calls.matches("learned the recipe").count(), 1, "{calls}");
+}
+
+#[test]
+fn spell_book_gems_disciplines_and_lockouts_of_the_client() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:AddExpeditionLockout("E", "B", 60)
+  local m = c:GetMemmedSpells()
+  e.self:Say(c:MemmedCount() .. " " .. #m .. " " .. m[2] .. " " .. c:FindSpellBookSlotBySpellID(202) .. " "
+    .. c:FindSpellBookSlotBySpellID(9) .. " " .. tostring(c:HasSpellScribed(201)) .. " "
+    .. c:GetNextAvailableSpellBookSlot() .. " " .. c:GetNextAvailableSpellBookSlot(4) .. " "
+    .. tostring(c:HasDisciplineLearned(5000)) .. tostring(c:HasDisciplineLearned(0)))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("2 2 202 3 -1 true 2 4 truefalse"),
+        "{:?}",
+        host.calls()
+    );
+    assert!(matches!(
+        host.actions()[0],
+        HostAction::MobOp {
+            op: MobOp::AddDzLockout { seconds: 60, .. },
+            ..
+        }
+    ));
 }
 
 #[test]

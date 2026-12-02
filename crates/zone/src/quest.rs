@@ -376,6 +376,20 @@ impl QuestHost for ThreadHost {
         self.ask(move |s| s.lua_client_stat(client as u16, stat))
             .unwrap_or(0)
     }
+    fn client_spells(&self, client: u32) -> eq_quest_lua::ClientSpells {
+        self.ask(move |s| {
+            s.entity.clients.get(&(client as u16)).map(|c| {
+                let (book, mem, disc) = (c.pp.spell_book, c.pp.mem_spells, c.pp.disciplines.values);
+                eq_quest_lua::ClientSpells {
+                    book: book.to_vec(),
+                    mem: mem.to_vec(),
+                    disciplines: disc.to_vec(),
+                }
+            })
+        })
+        .flatten()
+        .unwrap_or_default()
+    }
     fn client_max_skill(&self, client: u32, skill: u32) -> u32 {
         self.ask(move |s| s.skill_caps_of(client as u16, skill as usize).1)
             .unwrap_or(0)

@@ -22,9 +22,9 @@ mod host;
 mod instance_api;
 
 pub use host::{
-    BucketScope, DataCall, DoorInfo, DoorOp, DzInfo, DzOpKind, EntKind, EntRef, ExpCall, ExpReply,
-    FactionArgs, HostAction, IllusionArgs, InstanceCall, ItemInfo, LdonStats, LosTarget, MobInfo,
-    MobOp, QuestHost, SlotItem, SpawnOp, SpawnSlot, SummonItem, TradeData,
+    BucketScope, ClientSpells, DataCall, DoorInfo, DoorOp, DzInfo, DzOpKind, EntKind, EntRef,
+    ExpCall, ExpReply, FactionArgs, HostAction, IllusionArgs, InstanceCall, ItemInfo, LdonStats,
+    LosTarget, MobInfo, MobOp, QuestHost, SlotItem, SpawnOp, SpawnSlot, SummonItem, TradeData,
 };
 
 pub use mlua;

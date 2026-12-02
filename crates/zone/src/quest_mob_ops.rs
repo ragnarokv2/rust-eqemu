@@ -375,7 +375,8 @@ impl Server {
                 }
             }
             // the async ones are run by `apply_action` before this
-            MobOp::Kill
+            MobOp::AddDzLockout { .. }
+            | MobOp::Kill
             | MobOp::ClientSave
             | MobOp::NukeItem { .. }
             | MobOp::AltCurrencyAdd { .. }

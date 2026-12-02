@@ -1430,6 +1430,77 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             .as_deref()
             == Some("1"))
     });
+    // The spell book and the gems (IsValidSpell: shortcut, not 0, not 0xFFFFFFFF and below 65536)
+    m.add_method("MemmedCount", |_, e, ()| {
+        client_only(e, "MemmedCount")?;
+        Ok(e.host
+            .client_spells(e.r.id)
+            .mem
+            .iter()
+            .filter(|&&s| valid_spell(s))
+            .count())
+    });
+    m.add_method("GetMemmedSpells", |lua, e, ()| {
+        client_only(e, "GetMemmedSpells")?;
+        let t = lua.create_table()?;
+        for s in e
+            .host
+            .client_spells(e.r.id)
+            .mem
+            .into_iter()
+            .filter(|&s| valid_spell(s))
+        {
+            t.push(s)?;
+        }
+        Ok(t)
+    });
+    m.add_method("FindSpellBookSlotBySpellID", |_, e, spell: u32| {
+        client_only(e, "FindSpellBookSlotBySpellID")?;
+        Ok(e.host
+            .client_spells(e.r.id)
+            .book
+            .iter()
+            .position(|&s| s == spell)
+            .map_or(-1, |p| p as i32))
+    });
+    m.add_method("HasSpellScribed", |_, e, spell: u32| {
+        client_only(e, "HasSpellScribed")?;
+        Ok(e.host.client_spells(e.r.id).book.contains(&spell))
+    });
+    m.add_method(
+        "GetNextAvailableSpellBookSlot",
+        |_, e, start: Option<usize>| {
+            client_only(e, "GetNextAvailableSpellBookSlot")?;
+            Ok(e.host
+                .client_spells(e.r.id)
+                .book
+                .iter()
+                .enumerate()
+                .skip(start.unwrap_or(0))
+                .find(|(_, s)| !valid_spell(**s))
+                .map_or(-1, |(i, _)| i as i32))
+        },
+    );
+    m.add_method("HasDisciplineLearned", |_, e, spell: u32| {
+        client_only(e, "HasDisciplineLearned")?;
+        Ok(spell != 0 && e.host.client_spells(e.r.id).disciplines.contains(&spell))
+    });
+    m.add_method(
+        "AddExpeditionLockout",
+        |_, e, (expedition, event, seconds, uuid): (String, String, u32, Option<String>)| {
+            client_only(e, "AddExpeditionLockout")?;
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::AddDzLockout {
+                    expedition,
+                    event,
+                    seconds,
+                    uuid: uuid.unwrap_or_default(),
+                },
+            });
+            Ok(())
+        },
+    );
     m.add_method("MaxSkill", |_, e, skill: u32| {
         client_only(e, "MaxSkill")?;
         Ok(e.host.client_max_skill(e.r.id, skill))
@@ -3576,4 +3647,9 @@ fn lua_text(v: &Value) -> String {
         Value::Number(n) => n.to_string(),
         _ => String::new(),
     }
+}
+
+/// `IsValidSpell`, without the spell table: not 0, not 0xFFFFFFFF, below 65536
+fn valid_spell(id: u32) -> bool {
+    id != 0 && id < 0x1_0000
 }

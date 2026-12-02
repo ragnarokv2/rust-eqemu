@@ -588,6 +588,10 @@ impl Server {
             crate::player_corpse::killed_by::NONE
         };
         self.interrupt_active_spell(target);
+        self.hooks
+            .clone()
+            .client_died(self, target, Some(source))
+            .await;
         // experience loss, buffs and the corpse: not for a GM
         let mut exp_loss = 0;
         let mut leave_corpse = false;
@@ -967,6 +971,44 @@ mod tests {
         assert_eq!(s.entity.npcs[&2].combat.hate.target(), None);
         let ops: Vec<_> = c.outbox.iter().map(|&(op, _)| op).collect();
         assert!(ops.ends_with(&[OP_BecomeCorpse, OP_Death, OP_ZonePlayerToBind]));
+    }
+
+    #[tokio::test]
+    async fn client_died_hook_sees_the_player_and_the_killer() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::itest::{dead_db, server, test_zone_row};
+        use crate::npc_types::NpcType;
+        use std::sync::{Arc, Mutex};
+
+        struct Seen(Mutex<Vec<(u16, Option<u16>)>>);
+        impl crate::hooks::ZoneHooks for Seen {
+            fn client_died<'a>(
+                &'a self,
+                _z: &'a mut Server,
+                client: u16,
+                killer: Option<u16>,
+            ) -> crate::hooks::Fut<'a, ()> {
+                self.0.lock().unwrap().push((client, killer));
+                Box::pin(async {})
+            }
+        }
+        let seen = Arc::new(Seen(Mutex::new(vec![])));
+        let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+        s.hooks = seen.clone();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.current_hp = 1;
+        let client = s.entity.add_client(c);
+        let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+        npc.id = 2;
+        s.entity.npcs.insert(2, npc);
+        let hit = DamageHitInfo {
+            damage_done: 600,
+            ..Default::default()
+        };
+        s.apply_melee_damage(2, client, &hit).await;
+        assert_eq!(*seen.0.lock().unwrap(), vec![(client, Some(2))]);
     }
 
     #[tokio::test]

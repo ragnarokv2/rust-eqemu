@@ -358,7 +358,7 @@ impl Server {
             OP_Bug => Box::pin(self.handle_bug(id, d)).await,
             OP_PDeletePetition => Box::pin(self.handle_pdelete_petition(id, d)).await,
             OP_AutoFire => self.handle_auto_fire(id, d),
-            OP_DisarmTraps => self.handle_disarm_traps(id),
+            OP_DisarmTraps => Box::pin(self.handle_disarm_traps(id)).await,
             OP_ManaChange => self.handle_mana_change(id, d),
             OP_ControlBoat => self.handle_control_boat(id, d),
             OP_SetStartCity => Box::pin(self.handle_set_start_city(id, d)).await,

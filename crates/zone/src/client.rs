@@ -141,6 +141,8 @@ pub struct Client {
     pub become_npc: Option<i32>,
     /// when each kind of environmental damage was last counted (env_emote.rs)
     pub env_damage_at: [u32; 4],
+    /// Client::trapid: the trap that last tripped on this client
+    pub trapid: u32,
     /// the inspect message (ops_b.rs), loaded when first needed
     pub inspect_message: Vec<u8>,
     pub inspect_loaded: bool,
@@ -339,6 +341,7 @@ impl Client {
             parcel: Default::default(),
             become_npc: None,
             env_damage_at: [0; 4],
+            trapid: 0,
             inspect_message: vec![],
             inspect_loaded: false,
             guild_show: true,

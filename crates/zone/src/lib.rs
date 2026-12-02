@@ -184,6 +184,7 @@ pub mod titles;
 pub mod trade;
 pub mod trader;
 pub mod transfer_check;
+pub mod traps;
 pub mod tribute;
 pub mod writer;
 #[rustfmt::skip]
@@ -332,6 +333,8 @@ pub struct Server {
     pub merchants: merchant::Merchants,
     /// Zone::ldon_trap_list / ldon_trap_entry_list
     pub ldon_traps: ldon::LdonTraps,
+    /// EntityList::trap_list
+    pub traps: traps::TrapList,
     /// Zone::adv_data (ServerZoneAdventureDataReply_Struct), adventure_entry_list_flavor, did_adventure_actions
     pub adv_data: Option<Vec<u8>>,
     pub adv_flavor: std::collections::HashMap<u32, String>,
@@ -456,6 +459,7 @@ impl Server {
             npcs: zone_npcs::NpcList::default(),
             merchants: merchant::Merchants::default(),
             ldon_traps: ldon::LdonTraps::default(),
+            traps: traps::TrapList::default(),
             adv_data: None,
             adv_flavor: Default::default(),
             did_adventure_actions: false,
@@ -723,6 +727,7 @@ impl Server {
             Box::pin(self.process_spell_ticks()).await;
             Box::pin(self.process_npc_tick_events()).await;
             self.door_object_process();
+            self.trap_process().await;
             Box::pin(self.process_corpses()).await;
             self.barter_expire_escrow().await;
             self.phase("phase: spell ticks, doors, corpses", t);

@@ -3,7 +3,7 @@
 //! `Handle_OP_SetStartCity`; client_process.cpp: the auto fire part of `Client::Process`;
 //! client.cpp: `SetStartZone`).
 //!
-//! Not ported: traps (`FindNearbyTrap`: a disarm finds none, as a sense traps does), the double
+//! Not ported: the double
 //! ranged attack of auto fire (`CheckDoubleRangedAttack`, the shot itself has no such bonus yet),
 //! the possible-hack player event of a control boat against a non-boat, the instance id a start
 //! city keeps for a persistent instance, and `GetSkillReuseTime` bonuses (the plain 9 seconds).
@@ -18,10 +18,8 @@ use crate::log;
 /// Chat::Red, Chat::Yellow, Chat::Skills, Chat::TooFarAway
 const CHAT_RED: u32 = 13;
 const CHAT_YELLOW: u32 = 15;
-const CHAT_SKILLS: u32 = 270;
 const CHAT_TOO_FAR_AWAY: u32 = 303;
 const TRY_ATTACKING_SOMEONE: u32 = 12696;
-const LDON_SENSE_TRAP2: u32 = 367;
 const IN_USE: u32 = 1406;
 const SONG_ENDS_OTHER: u32 = 12688;
 const SKILL_DISARM_TRAPS: usize = 37;
@@ -186,8 +184,8 @@ impl Server {
         water.in_liquid(&v(a.pos)) == water.in_liquid(&v(b.pos))
     }
 
-    /// `Handle_OP_DisarmTraps`: no trap exists here, so the skill only runs its timer.
-    pub(crate) fn handle_disarm_traps(&mut self, id: u16) {
+    /// `Handle_OP_DisarmTraps`
+    pub(crate) async fn handle_disarm_traps(&mut self, id: u16) {
         let now = crate::unix_now() as u32;
         let Some(c) = self.cl(id) else { return };
         if c.pp.skills[SKILL_DISARM_TRAPS] == 0 {
@@ -200,8 +198,7 @@ impl Server {
         let reuse = DISARM_TRAPS_REUSE_TIME.max(1);
         c.ptimers
             .start(PTIMER_DISARM_TRAPS, (reuse - 1) as u32, now);
-        // FindNearbyTrap finds none: "You have not detected any traps."
-        c.message_string(CHAT_SKILLS, LDON_SENSE_TRAP2);
+        self.disarm_nearest_trap(id).await;
     }
 
     /// `Handle_OP_ManaChange`: the client sends it empty to stop its songs; anything with a body
@@ -486,16 +483,16 @@ mod tests {
         assert!(!s.cl(a).unwrap().combat.auto_fire);
     }
 
-    #[test]
-    fn disarm_traps_needs_the_skill_and_obeys_its_timer() {
+    #[tokio::test]
+    async fn disarm_traps_needs_the_skill_and_obeys_its_timer() {
         let (mut s, a) = fixture();
-        s.handle_disarm_traps(a);
+        s.handle_disarm_traps(a).await;
         assert!(s.cl(a).unwrap().outbox.is_empty());
         s.cl(a).unwrap().pp.skills[SKILL_DISARM_TRAPS] = 1;
-        s.handle_disarm_traps(a);
+        s.handle_disarm_traps(a).await;
         let n = s.cl(a).unwrap().outbox.len();
         assert_eq!(n, 1);
-        s.handle_disarm_traps(a);
+        s.handle_disarm_traps(a).await;
         assert_eq!(s.cl(a).unwrap().outbox.len(), 2, "the recovery message");
     }
 

@@ -324,6 +324,7 @@ impl Server {
         self.load_ground_spawns().await;
         self.load_zone_objects().await;
         self.load_zone_doors().await;
+        self.load_traps().await;
         self.load_character_corpses().await;
         if self.rules.b("TaskSystem:EnableTaskSystem") {
             let _ = self.tasks.load_tasks(&self.db).await;

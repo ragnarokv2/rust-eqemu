@@ -2,7 +2,7 @@
 //! SenseTraps, SafeFallSuccess, SafePoint, UnderWorld, RandomReq, Track, TrackTarget,
 //! TrackUnknown, Begging; client_process.cpp: DoTracking; entity.cpp: MakeTrackPacket).
 //!
-//! Not ported: traps (`Trap`, `FindNearbyTrap`: a trap sense finds nothing), the quest event
+//! Not ported: the quest event
 //! `EVENT_USE_SKILL`, the exempt flags of the movement cheat manager, `GetSkillReuseTime`
 //! bonuses (the reuse is the plain 9 seconds of sense traps), `Mob::Attack` of a begging
 //! target (it is put on the beggar's hate list: it attacks on its next turn).
@@ -180,7 +180,7 @@ impl Server {
         }
     }
 
-    /// Client::Handle_OP_SenseTraps (no trap exists here)
+    /// Client::Handle_OP_SenseTraps
     pub(crate) fn handle_sense_traps(&mut self, id: u16) {
         if !self.has_skill(id, SKILL_SENSE_TRAPS) {
             return;
@@ -195,6 +195,9 @@ impl Server {
         let reuse = (SENSE_TRAPS_REUSE_TIME).max(1);
         c.ptimers.start(PTIMER_SENSE_TRAPS, (reuse - 1) as u32, now);
         self.check_increase_skill(id, SKILL_SENSE_TRAPS, None, 0);
+        if self.sense_traps_found(id) {
+            return;
+        }
         if let Some(c) = self.cl(id) {
             c.message(CHAT_SKILLS, "You did not find any traps nearby.");
         }

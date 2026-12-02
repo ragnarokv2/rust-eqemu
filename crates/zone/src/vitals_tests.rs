@@ -214,6 +214,20 @@ fn item_bonuses_respect_level_requirements_and_recommended_levels() {
     assert_eq!(b.stat_cap_mod[1], 5);
 }
 
+#[test]
+fn bonus_items_count_only_while_their_slot_is_empty() {
+    let (mut c, s) = client(10, 1);
+    c.bonus_items.push((
+        14,
+        item(|d| {
+            d.HP = 40;
+        }),
+    ));
+    assert_eq!(ItemBonuses::calc(&c, &s.rules).hp, 40);
+    c.items.inv.put_item(14, item(|d| d.HP = 1));
+    assert_eq!(ItemBonuses::calc(&c, &s.rules).hp, 1);
+}
+
 /// A fork's formulas: overrides of the vitals, the regen, the item bonuses and the skill cap; the
 /// rest is upstream's.
 struct Fork;

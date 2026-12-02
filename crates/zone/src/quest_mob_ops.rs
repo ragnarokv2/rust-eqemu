@@ -891,7 +891,7 @@ mod tests {
             (68, 0x22, 2, 0x24, 5, 0xFF, 0xFF)
         );
         let info = s.npc_info(&s.entity.npcs[&nid]);
-        assert!(info.npc_stats.iter().any(|(k, _)| k == "ac"));
+        assert!(info.npc_stats.iter().any(|(k, _)| *k == "ac"));
         assert!(!info.casting);
     }
 

@@ -1,4 +1,6 @@
-//! Timing of the quest event path in a populated zone (not a correctness test: run by hand).
+//! The entities a quest event is sent with: only the ones it names; the script thread fetches the
+//! rest of the zone when a script looks further. Tests of that, and a timing of the event path in
+//! a populated zone (ignored, run by hand):
 //! `cargo test --release -p rust-zone quest_bench -- --ignored --nocapture`
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -17,9 +19,15 @@ const CLIENTS: u16 = 24;
 
 /// A zone with `NPCS` NPCs (the first has a script) and `CLIENTS` clients.
 fn populated(script: &str) -> (Server, u16, u16) {
+    populated_with(script, NPCS, CLIENTS)
+}
+
+/// A zone with `npcs` NPCs (entity ids from 1000; the first, type 100 "Bench_Tester", has the
+/// script, the others are type 101) and `clients` clients "Bench0".. (the first one's id is returned).
+fn populated_with(script: &str, npcs: u16, clients: u16) -> (Server, u16, u16) {
     let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
     let mut first = 0;
-    for i in 0..CLIENTS {
+    for i in 0..clients {
         let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         c.client_state = ClientState::Connected;
         c.conn_state = ConnState::ClientConnectFinished;
@@ -46,8 +54,12 @@ fn populated(script: &str) -> (Server, u16, u16) {
         level: 5,
         ..Default::default()
     });
-    for i in 0..NPCS {
-        let t = if i == 0 { scripted.clone() } else { plain.clone() };
+    for i in 0..npcs {
+        let t = if i == 0 {
+            scripted.clone()
+        } else {
+            plain.clone()
+        };
         let mut npc = Npc::new(t, 0, [f32::from(i), 0.0, 0.0, 0.0], None);
         npc.id = 1000 + i;
         s.entity.npcs.insert(npc.id, npc);
@@ -111,9 +123,9 @@ function event_timer(e) end"#,
     s.quest_event_npc(Event::Say, nid, init, "hail", 0, &[]);
     s.quest_event_npc(Event::Say, nid, init, "count", 0, &[]);
     s.quest_flush().await;
-    let said = said(&mut s, cid);
-    assert!(said.contains("Hello, Bench0."), "{said}");
-    assert!(said.contains(&format!("npcs {NPCS}")), "{said}");
+    let text = said(&mut s, cid);
+    assert!(text.contains("Hello, Bench0."), "{text}");
+    assert!(text.contains(&format!("npcs {NPCS}")), "{text}");
     per_call("say to a scripted NPC (self and other only)", 2000, || {
         s.quest_event_npc(Event::Say, nid, init, "hail", 0, &[]);
     });
@@ -141,4 +153,90 @@ function event_timer(e) end"#,
     for c in s.entity.clients.values_mut() {
         c.outbox.clear();
     }
+}
+
+/// An event goes out with the entities it names; a script that looks at another mob, or at the
+/// entity lists, still sees the whole zone, read while the zone waits for the event.
+#[tokio::test(flavor = "current_thread")]
+async fn a_script_sees_the_mobs_its_event_did_not_name() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_say(e)
+  local list = eq.get_entity_list()
+  local other = list:GetMob(tonumber(e.message))
+  local npcs, clients = 0, 0
+  for _ in list:GetNPCList().entries do npcs = npcs + 1 end
+  for _ in list:GetClientList().entries do clients = clients + 1 end
+  e.other:Message(15, e.self:GetName() .. " sees " .. other:GetName() .. " hp " .. other:GetHP()
+    .. " of " .. npcs .. " npcs and " .. clients .. " clients")
+end
+function event_spawn(e)
+  local n = 0
+  for _ in eq.get_entity_list():GetNPCList().entries do n = n + 1 end
+  for c in eq.get_entity_list():GetClientList().entries do c:Message(15, "spawn saw " .. n) end
+end"#,
+        5,
+        3,
+    );
+    s.entity.npcs.get_mut(&1003).unwrap().current_hp = 77;
+    let init = Some(EntRef::client(u32::from(cid)));
+    s.quest_event_npc(Event::Say, nid, init, "1003", 0, &[]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(
+        text.contains("Bench_Tester sees a_bench_rat hp 77 of 5 npcs and 3 clients"),
+        "{text}"
+    );
+    // the same from a spawn event (it used to be sent with the spawned NPC alone)
+    assert!(s.snap_begin().is_empty());
+    s.quest_event_npc(Event::Spawn, nid, None, "", 0, &[]);
+    // a mob that left the zone's lists is still the event's own NPC, as it was sent
+    let ty = s.entity.npcs.get(&nid).unwrap().npc_type.clone();
+    let mut gone = Npc::new(ty, 0, [0.0; 4], None);
+    gone.id = 1999;
+    gone.current_hp = 5;
+    s.quest_event_npc_with(Event::Say, 1999, Some(&gone), init, "1999", 0, &[]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert!(text.contains("spawn saw 5"), "{text}");
+    assert!(
+        text.contains("Bench_Tester sees Bench_Tester hp 5 of 6 npcs and 3 clients"),
+        "{text}"
+    );
+}
+
+/// QuestManager::Process: the zone asks the script thread only once a timer is due.
+#[tokio::test(flavor = "current_thread")]
+async fn the_timer_pass_waits_for_a_due_timer() {
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_say(e) eq.set_timer("soon", 60) end
+function event_timer(e)
+  eq.stop_timer(e.timer)
+  for c in eq.get_entity_list():GetClientList().entries do
+    c:Message(15, "timer " .. e.timer .. " on " .. e.self:GetName())
+  end
+end"#,
+        2,
+        1,
+    );
+    assert!(!s.quests.as_ref().unwrap().timer_due());
+    s.quest_event_npc(
+        Event::Say,
+        nid,
+        Some(EntRef::client(u32::from(cid))),
+        "x",
+        0,
+        &[],
+    );
+    assert!(s.quests.as_ref().unwrap().has_timers());
+    assert!(!s.quests.as_ref().unwrap().timer_due());
+    s.quest_process().await;
+    assert_eq!(said(&mut s, cid), "");
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    assert!(s.quests.as_ref().unwrap().timer_due());
+    s.quest_process().await;
+    let text = said(&mut s, cid);
+    assert!(text.contains("timer soon on Bench_Tester"), "{text}");
+    // the script stopped it: nothing is due anymore
+    assert!(!s.quests.as_ref().unwrap().has_timers());
+    assert!(!s.quests.as_ref().unwrap().timer_due());
 }

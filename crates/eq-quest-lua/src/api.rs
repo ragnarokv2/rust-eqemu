@@ -106,8 +106,8 @@ impl UserData for Raid {
                 Value::UserData(u) => u
                     .borrow::<Ent>()
                     .ok()
-                    .and_then(|e| e.host.mob_info(e.r.id))
-                    .map(|i| i.name)
+                    .and_then(|e| e.host.mob(e.r.id))
+                    .map(|i| i.name.clone())
                     .unwrap_or_default(),
                 _ => String::new(),
             };
@@ -303,15 +303,15 @@ pub(crate) fn iterable(lua: &Lua, entries: &mlua::Table) -> mlua::Result<()> {
 fn npc_stat(i: &MobInfo, name: &str) -> f32 {
     i.npc_stats
         .iter()
-        .find(|(k, _)| k == name)
+        .find(|(k, _)| *k == name)
         .map_or(0.0, |(_, v)| *v)
 }
 
-fn info(e: &Ent) -> Option<MobInfo> {
+fn info(e: &Ent) -> Option<Rc<MobInfo>> {
     if e.r.kind == EntKind::Null {
         None
     } else {
-        e.host.mob_info(e.r.id)
+        e.host.mob(e.r.id)
     }
 }
 
@@ -331,7 +331,7 @@ pub(crate) fn null() -> EntRef {
 
 /// An entity id as the right kind of script object
 fn kind_of(host: &Rc<dyn QuestHost>, id: u32) -> EntRef {
-    match host.mob_info(id).and_then(|i| i.kind) {
+    match host.mob(id).and_then(|i| i.kind) {
         Some(EntKind::Client) => EntRef::client(id),
         Some(EntKind::Corpse) => EntRef::corpse(id),
         Some(EntKind::Npc) => EntRef::npc(id),
@@ -521,7 +521,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         let t = lua.create_table()?;
         let entries = lua.create_table()?;
         for (k, (id, damage, hate)) in info(e)
-            .map_or(vec![], |i| i.hate_entries)
+            .map_or(vec![], |i| i.hate_entries.clone())
             .into_iter()
             .enumerate()
         {
@@ -566,7 +566,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         mk(lua, &e.host, t.map_or(null(), |t| kind_of(&e.host, t)))
     });
     m.add_method("GetHateRandom", |lua, e, ()| {
-        let l = info(e).map_or(vec![], |i| i.hate_list);
+        let l = info(e).map_or(vec![], |i| i.hate_list.clone());
         let t = if l.is_empty() {
             None
         } else {
@@ -1273,7 +1273,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         lua.create_userdata(Raid {
             host: e.host.clone(),
             id: i.raid_id,
-            members: i.raid_members,
+            members: i.raid_members.clone(),
         })
     });
     // GetLDoNWins / GetLDoNLosses (the five themes summed as uint32) and the *Theme(theme) getters
@@ -1330,7 +1330,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Some(i) => Ok(Value::UserData(lua.create_userdata(Group {
                 host: e.host.clone(),
                 id: i.group_id,
-                members: i.group_members,
+                members: i.group_members.clone(),
             })?)),
             None => Ok(Value::UserData(lua.create_userdata(Group {
                 host: e.host.clone(),
@@ -1914,12 +1914,12 @@ impl UserData for EntityList {
             let i = c
                 .and_then(|o| o.borrow::<Ent>().ok().map(|t| t.r))
                 .filter(|t| t.kind == EntKind::Client)
-                .and_then(|t| l.host.mob_info(t.id))
+                .and_then(|t| l.host.mob(t.id))
                 .unwrap_or_default();
             lua.create_userdata(Raid {
                 host: l.host.clone(),
                 id: i.raid_id,
-                members: i.raid_members,
+                members: i.raid_members.clone(),
             })
         });
         m.add_method("GetNPCByID", |lua, l, id: u32| {
@@ -1938,7 +1938,7 @@ impl UserData for EntityList {
                 Value::String(name) => {
                     let name = name.to_string_lossy();
                     let named = |r: &EntRef| {
-                        h.mob_info(r.id)
+                        h.mob(r.id)
                             .is_some_and(|i| i.name.eq_ignore_ascii_case(&name))
                     };
                     let mobs = h
@@ -2021,7 +2021,7 @@ impl UserData for EntityList {
                 .host
                 .entities(EntKind::Client)
                 .into_iter()
-                .find(|r| l.host.mob_info(r.id).is_some_and(|i| i.character_id == cid));
+                .find(|r| l.host.mob(r.id).is_some_and(|i| i.character_id == cid));
             mk(lua, &l.host, r.unwrap_or(null()))
         });
         m.add_method("GetClientByID", |lua, l, id: u32| {
@@ -2035,7 +2035,7 @@ impl UserData for EntityList {
         m.add_method("GetClientByName", |lua, l, name: String| {
             let r = l.host.entities(EntKind::Client).into_iter().find(|r| {
                 l.host
-                    .mob_info(r.id)
+                    .mob(r.id)
                     .is_some_and(|i| i.name.eq_ignore_ascii_case(&name))
             });
             mk(lua, &l.host, r.unwrap_or(null()))
@@ -2070,7 +2070,7 @@ impl UserData for EntityList {
             let c = l.host.entities(EntKind::Client);
             let near: Vec<EntRef> = c
                 .into_iter()
-                .filter(|r| match (args.len() >= 4, l.host.mob_info(r.id)) {
+                .filter(|r| match (args.len() >= 4, l.host.mob(r.id)) {
                     (true, Some(i)) => dist(i.pos, args[0], args[1], Some(args[2])) <= args[3],
                     (true, None) => false,
                     (false, _) => true,
@@ -2366,13 +2366,13 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     def!("is_task_active", |_l, inn, task: i64| {
         let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
         Ok(o.filter(|o| o.kind == EntKind::Client)
-            .and_then(|o| inn.host.mob_info(o.id))
+            .and_then(|o| inn.host.mob(o.id))
             .is_some_and(|i| i.tasks_active.iter().any(|&t| i64::from(t) == task)))
     });
     def!("is_task_activity_active", |_l, inn, a: (i64, i64)| {
         let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
         Ok(o.filter(|o| o.kind == EntKind::Client)
-            .and_then(|o| inn.host.mob_info(o.id))
+            .and_then(|o| inn.host.mob(o.id))
             .is_some_and(|i| {
                 i.task_activities_active
                     .iter()
@@ -2505,7 +2505,7 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     // check_title(set) / enable_title(set): the initiator's title sets (QuestManager::checktitle)
     def!("check_title", |_l, inn, set: i32| {
         let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
-        Ok(o.and_then(|o| inn.host.mob_info(o.id)).is_some_and(|i| {
+        Ok(o.and_then(|o| inn.host.mob(o.id)).is_some_and(|i| {
             inn.host
                 .data_call(DataCall::TitleCheck {
                     char_id: i.character_id,
@@ -2517,7 +2517,7 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     });
     def!("enable_title", |_l, inn, set: i32| {
         let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
-        if let Some(i) = o.and_then(|o| inn.host.mob_info(o.id)) {
+        if let Some(i) = o.and_then(|o| inn.host.mob(o.id)) {
             inn.host.data_call(DataCall::TitleEnable {
                 char_id: i.character_id,
                 title_set: set,
@@ -2614,7 +2614,7 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         for v in a.iter() {
             let Value::UserData(u) = v else { continue };
             let Ok(e) = u.borrow::<Ent>() else { continue };
-            let info = inn.host.mob_info(e.r.id);
+            let info = inn.host.mob(e.r.id);
             match e.r.kind {
                 EntKind::Npc => npc_id = info.map_or(0, |i| i.npc_type_id),
                 EntKind::Client => char_id = info.map_or(0, |i| i.character_id as i32),
@@ -2705,11 +2705,11 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     def!(
         "update_task_activity",
         |_l, inn, a: (u32, u32, u32, i32)| {
-            let target = inn.host.entities(EntKind::Client).into_iter().find(|r| {
-                inn.host
-                    .mob_info(r.id)
-                    .is_some_and(|i| i.character_id == a.0)
-            });
+            let target = inn
+                .host
+                .entities(EntKind::Client)
+                .into_iter()
+                .find(|r| inn.host.mob(r.id).is_some_and(|i| i.character_id == a.0));
             if let Some(c) = target {
                 inn.host.act(HostAction::TaskActivity {
                     client: c.id,
@@ -2941,7 +2941,7 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         let owner = inn.st.borrow().running.last().and_then(|r| r.owner);
         let target = inn.host.entities(EntKind::Client).into_iter().find(|r| {
             inn.host
-                .mob_info(r.id)
+                .mob(r.id)
                 .is_some_and(|i| i.name.eq_ignore_ascii_case(&a))
         });
         if let (Some(o), Some(t)) = (owner, target) {
@@ -2997,10 +2997,10 @@ fn qg_ids(inn: &crate::Inner) -> (u32, i32, u32) {
         .last()
         .map_or((None, None), |r| (r.owner, r.initiator));
     let npc_id = owner
-        .and_then(|o| inn.host.mob_info(o.id))
+        .and_then(|o| inn.host.mob(o.id))
         .map_or(0, |i| i.npc_type_id);
     let char_id = match initiator.filter(|i| i.kind == EntKind::Client) {
-        Some(i) => inn.host.mob_info(i.id).map_or(0, |m| m.character_id as i32),
+        Some(i) => inn.host.mob(i.id).map_or(0, |m| m.character_id as i32),
         None => -(npc_id as i32),
     };
     (npc_id, char_id, inn.host.zone_ids().0)

@@ -166,7 +166,7 @@ fn initiator(inn: &Inner) -> Option<crate::host::EntRef> {
 
 fn create(lua: &Lua, host: &Rc<dyn QuestHost>, client: u32, a: &[Value]) -> mlua::Result<Value> {
     // (zone name or id, version, duration, expedition name, min players, max players)
-    let info = host.mob_info(client);
+    let info = host.mob(client);
     let id = host
         .expedition_call(ExpCall::Create {
             requester: client,
@@ -193,7 +193,7 @@ pub(crate) fn add_client_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         create(lua, &e.host, e.r.id, &a)
     });
     m.add_method("GetExpedition", |lua, e, _: ()| {
-        let cid = e.host.mob_info(e.r.id).map_or(0, |m| m.character_id);
+        let cid = e.host.mob(e.r.id).map_or(0, |m| m.character_id);
         let id = e.host.expedition_call(ExpCall::ByCharacter(cid)).id;
         object(lua, &e.host, id)
     });

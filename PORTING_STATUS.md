@@ -1904,6 +1904,26 @@ pass on a 1 MB stack in a debug build (tests `*_flow_fits_a_1mb_stack`). Not don
 machine was shared); the last measured 50-bot x 3 min release run (50 bots, shared machine): tick wall p95 51 ms, max 1.3 s, 0 findings,
 `zone_entry` waits 9 (max 920 ms) before the `saves_unflushed` change. The zone-in itself (about 15 database reads) still runs inline.
 
+### Quest events: the entities a script reads, on demand (`crates/zone/src/quest.rs`, `quest_api.rs`; `eq-quest-lua` host.rs / api.rs) - not a port, a performance change
+
+Every quest event used to be sent to the script thread with a copy of every NPC, client and corpse of the zone (about 30 allocations per
+NPC, freed on the other thread), and while any quest timer was set the zone built that copy on every pass of its loop to ask whether a
+timer was due. Now an event carries only the entities it names (the NPC, the initiator, the extra pointers; a player event its client;
+a spell event its target; the timer pass none). The first time a script looks further (an entity list call, another mob's id) the script
+thread asks the zone thread for the rest (`ThreadHost::fill` -> `Server::snap_all`), once per event; the zone does not change while it
+waits for the event, so a script reads what it read before. An NPC type's script name is asked for directly. The script API reads an
+entity through `QuestHost::mob` (an `Rc<MobInfo>`; the default wraps `mob_info`, so another host needs no change): a call such as
+`e.self:GetName()` no longer copies the whole record. `MobInfo::npc_stats` has `&'static str` keys. The zone runs the timer pass only when
+the engine's next timer is due (`QuestEngine::next_timer_ms`, the engine's own `next <= now` test on the same clock).
+One behaviour change: an `event_spawn` script now sees the other mobs of the zone (it was sent the spawned NPC alone, a shortcut for the
+burst of spawn events at zone boot; upstream scripts see the entity list there).
+Measured (`cargo test --release -p rust-zone quest_bench -- --ignored --nocapture`, 400 NPCs and 24 clients, 4 cores, us per call, before
+-> after): an event on a scripted NPC that reads `e.self` and `e.other` 989 -> 40; an event on an NPC without a script 1218 -> 35; a player
+event without a script 1060 -> 36; the timer pass with one timer that is not due 1651 -> 0.1; an event whose script walks the NPC list
+1977 -> 1113 (the whole zone is still copied once for it). Tests: `quest_snap_tests.rs` (a script reads a mob its event did not name and
+the entity lists, from a say and from a spawn event; an NPC that already left the lists stays as sent; the timer pass waits for a due
+timer and stops when the script stops it).
+
 ### Zone instances and dynamic zones (`crates/zone`: instances.rs, instance_zone.rs, dz_db.rs, dz.rs, quest_instances.rs; `eq-quest-lua`: instance_api.rs, expedition_api.rs) - upstream 1d9cb5c
 Instances (`database_instances.cpp`): `instance_list`/`instance_list_player` create, unused id, assign (client, group, raid), verify alive and zone, ids and version
 by character, time remaining, set duration, delete; zoning (`zoning.cpp`) now verifies membership and expiry instead of refusing every instance; the instance zone has

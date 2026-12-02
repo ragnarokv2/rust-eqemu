@@ -82,8 +82,6 @@ pub mod item_use;
 #[cfg(test)]
 mod itest;
 #[cfg(test)]
-mod quest_bench;
-#[cfg(test)]
 mod itest_client;
 #[cfg(test)]
 mod itest_groups;
@@ -126,6 +124,8 @@ pub mod ops_b;
 mod oracle_tests;
 pub mod petitions;
 pub mod player_corpse;
+#[cfg(test)]
+mod quest_snap_tests;
 pub mod raid_roles;
 pub mod respawn;
 pub mod special_attacks;

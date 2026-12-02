@@ -4,16 +4,17 @@
 //! `eq-quest-lua`'s engine is single threaded and not `Send` (a LuaJIT state behind `Rc`), but the
 //! zone `Server` runs on a multi-threaded runtime. The engine therefore lives on its own thread
 //! (one per booted zone) and the zone talks to it by value: each event is sent with a snapshot of
-//! the entities it can touch, the thread runs the scripts and answers with the event's return
+//! the entities it names (the rest of the zone is handed over, once, when a script looks further:
+//! `ThreadHost::fill`), the thread runs the scripts and answers with the event's return
 //! value and the list of things the script did to the zone (`Action`), which the zone then
 //! applies. Scripts never see the live entity list, so a script cannot invalidate a borrow, and a
 //! Lua error (or a panic) cannot take the zone down.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -149,6 +150,11 @@ pub struct Quests {
     instance_slot: crate::quest_instances::InstanceSlot,
     tx: Mutex<Sender<Req>>,
     has_timers: Arc<AtomicBool>,
+    /// when the next quest timer is due, in ms on the script thread's clock (`start`), as the
+    /// engine last reported it; u64::MAX without timers
+    next_timer: Arc<AtomicU64>,
+    /// the script thread's clock (`QuestHost::now_ms` counts from it)
+    start: Instant,
     /// the zone's doors by `GetDoorID`, refreshed with every snapshot (`Lua_Door` reads them)
     pub(crate) doors: Arc<Mutex<HashMap<u32, eq_quest_lua::DoorInfo>>>,
     /// the zone's EQ clock (hour << 8 | minute), refreshed with every snapshot
@@ -166,7 +172,12 @@ struct ThreadHost {
     version: u32,
     start: Instant,
     valid_spells: RefCell<Vec<bool>>,
-    cur: RefCell<Snapshot>,
+    /// the entities of the running event read so far: the ones the event names, sent with it,
+    /// and, once a script looks further, the whole zone (`fill`). Behind `Rc`, so a script
+    /// call on an entity shares the record instead of copying it.
+    cur: RefCell<HashMap<u32, Rc<EntInfo>>>,
+    /// `cur` holds every entity of the zone (or there is no zone thread to ask for the rest)
+    complete: Cell<bool>,
     actions: RefCell<Vec<Action>>,
     rules: RefCell<HashMap<String, String>>,
     zone_ids: (u32, u32, String),
@@ -182,7 +193,50 @@ struct ThreadHost {
 
 impl ThreadHost {
     fn get<T>(&self, id: u32, f: impl FnOnce(&EntInfo) -> T, default: T) -> T {
-        self.cur.borrow().get(&id).map_or(default, f)
+        self.ent(id).map_or(default, |e| f(&e))
+    }
+
+    /// One entity as the running event sees it. An entity the event was not sent with makes the
+    /// zone thread hand over the rest of the zone once (`fill`); the zone does not change while
+    /// it waits for the event, so that is the snapshot the event would have been sent with.
+    fn ent(&self, id: u32) -> Option<Rc<EntInfo>> {
+        if let Some(e) = self.cur.borrow().get(&id) {
+            return Some(e.clone());
+        }
+        if self.fill() {
+            self.cur.borrow().get(&id).cloned()
+        } else {
+            None
+        }
+    }
+
+    /// Every entity of the zone into `cur`, once per event; true when that fetched something.
+    /// An entity the event came with stays as sent (an NPC that already left the zone's lists).
+    fn fill(&self) -> bool {
+        if self.complete.replace(true) {
+            return false;
+        }
+        let Some(all) = self.ask(|s| s.snap_all()) else {
+            return false;
+        };
+        let mut cur = self.cur.borrow_mut();
+        for (id, e) in all {
+            cur.entry(id).or_insert_with(|| Rc::new(e));
+        }
+        true
+    }
+
+    /// The event's entities replace the last event's; `complete` when nothing is to be fetched.
+    fn begin(&self, snap: Snapshot, complete: bool) {
+        let mut cur = self.cur.borrow_mut();
+        cur.clear();
+        cur.extend(snap.into_iter().map(|(id, e)| (id, Rc::new(e))));
+        self.complete.set(complete);
+    }
+
+    fn end(&self) {
+        self.cur.borrow_mut().clear();
+        self.complete.set(true);
     }
 
     /// Reads the live zone from the script thread: the zone thread runs `f` while it waits for the
@@ -323,11 +377,24 @@ impl QuestHost for ThreadHost {
             .unwrap_or(5)
     }
     fn npc_type_name(&self, npc_type_id: u32) -> Option<String> {
-        self.cur
+        let known = self
+            .cur
             .borrow()
             .values()
             .find(|e| e.kind == Some(EntKind::Npc) && e.npc_type_id == npc_type_id)
-            .map(|e| e.type_name.clone())
+            .map(|e| e.type_name.clone());
+        if known.is_some() || self.complete.get() {
+            return known;
+        }
+        // not among the event's entities: the zone thread looks (no need for the whole zone)
+        self.ask(move |s| {
+            s.entity
+                .npcs
+                .values()
+                .find(|n| n.npc_type.npc_id == npc_type_id)
+                .map(|n| n.npc_type.name.clone())
+        })
+        .flatten()
     }
     fn npc_type_id(&self, entity_id: u32) -> u32 {
         self.get(
@@ -391,9 +458,13 @@ impl QuestHost for ThreadHost {
             .push(Action::Summon(id, item.clone()));
     }
     fn mob_info(&self, id: u32) -> Option<MobInfo> {
-        self.cur.borrow().get(&id).cloned()
+        self.ent(id).map(|e| (*e).clone())
+    }
+    fn mob(&self, id: u32) -> Option<Rc<MobInfo>> {
+        self.ent(id)
     }
     fn entities(&self, kind: EntKind) -> Vec<EntRef> {
+        self.fill();
         let mut v: Vec<EntRef> = self
             .cur
             .borrow()
@@ -570,17 +641,26 @@ fn engine_thread(
     host: Rc<ThreadHost>,
     paths: QuestPaths,
     has_timers: Arc<AtomicBool>,
+    next_timer: Arc<AtomicU64>,
     ext: Option<eq_quest_lua::LuaExtension>,
 ) {
     let engine = QuestEngine::with_extension(host.clone(), paths, ext);
+    // what the zone thread reads to skip the timer pass while nothing is due
+    let note_timers = |engine: &QuestEngine| {
+        has_timers.store(engine.has_timers(), Ordering::Relaxed);
+        next_timer.store(
+            engine.next_timer_ms().unwrap_or(u64::MAX),
+            Ordering::Relaxed,
+        );
+    };
     let run = |snap: Snapshot, f: &dyn Fn(&QuestEngine) -> i32, reply: Sender<Back>| {
-        *host.cur.borrow_mut() = snap;
         *host.back.borrow_mut() = Some(reply.clone());
+        host.begin(snap, false);
         let ret = f(&engine);
         *host.back.borrow_mut() = None;
-        has_timers.store(engine.has_timers(), Ordering::Relaxed);
+        note_timers(&engine);
         let actions = std::mem::take(&mut *host.actions.borrow_mut());
-        host.cur.borrow_mut().clear();
+        host.end();
         let _ = reply.send(Back::Done(Reply { ret, actions }));
     };
     let mut watch = false;
@@ -621,7 +701,7 @@ fn engine_thread(
             Req::Reload(reset, reply) => {
                 engine.reload_quests(reset);
                 mtimes.clear();
-                has_timers.store(engine.has_timers(), Ordering::Relaxed);
+                note_timers(&engine);
                 let _ = reply.send(engine.errors());
             }
             Req::ReloadFile(f, reply) => {
@@ -682,9 +762,9 @@ fn engine_thread(
                 let _ = reply.send(engine.spell_has_sub(spell_id, event));
             }
             Req::NpcHasSub(npc_type_id, event, snap, reply) => {
-                *host.cur.borrow_mut() = snap;
+                host.begin(snap, true);
                 let b = engine.has_quest_sub(npc_type_id, event);
-                host.cur.borrow_mut().clear();
+                host.end();
                 let _ = reply.send(b);
             }
             Req::Spell {
@@ -705,7 +785,7 @@ fn engine_thread(
             Req::StopTimers(id) => {
                 host.entity_vars.borrow_mut().retain(|(e, _), _| *e != id);
                 engine.stop_mob_timers(id);
-                has_timers.store(engine.has_timers(), Ordering::Relaxed);
+                note_timers(&engine);
             }
         }
     }
@@ -716,6 +796,13 @@ impl Quests {
     #[cfg(test)]
     pub(crate) fn has_timers(&self) -> bool {
         self.has_timers.load(Ordering::Relaxed)
+    }
+
+    /// A quest timer is due (QuestManager::Process has something to fire): the engine's own
+    /// test, `next <= now`, on the same clock.
+    pub(crate) fn timer_due(&self) -> bool {
+        self.has_timers.load(Ordering::Relaxed)
+            && self.start.elapsed().as_millis() as u64 >= self.next_timer.load(Ordering::Relaxed)
     }
 
     fn ask_errors(&self, make: impl FnOnce(Sender<Vec<String>>) -> Req) -> Vec<String> {
@@ -816,6 +903,9 @@ impl Quests {
         let thread_clock = clock.clone();
         let has_timers = Arc::new(AtomicBool::new(false));
         let ht = has_timers.clone();
+        let next_timer = Arc::new(AtomicU64::new(u64::MAX));
+        let nt = next_timer.clone();
+        let start = Instant::now();
         let zone = zone.to_string();
         let spawned = std::thread::Builder::new()
             .name("quests".into())
@@ -823,9 +913,10 @@ impl Quests {
                 let host = Rc::new(ThreadHost {
                     zone,
                     version,
-                    start: Instant::now(),
+                    start,
                     valid_spells: RefCell::new(valid_spells),
                     cur: RefCell::new(HashMap::new()),
+                    complete: Cell::new(true),
                     actions: RefCell::new(vec![]),
                     rules: RefCell::new(rules),
                     zone_ids,
@@ -844,6 +935,7 @@ impl Quests {
                         lua_module_dirs,
                     },
                     ht,
+                    nt,
                     ext,
                 );
             });
@@ -851,6 +943,8 @@ impl Quests {
             instance_slot,
             tx: Mutex::new(tx),
             has_timers,
+            next_timer,
+            start,
             doors,
             clock,
             dead: AtomicBool::new(false),
@@ -1045,7 +1139,7 @@ impl Server {
         let Some(q) = self.quests.as_ref() else {
             return 0;
         };
-        let mut snap = self.snap_for(event != Event::Spawn);
+        let mut snap = self.snap_begin();
         if let Some(n) = known {
             snap.insert(npc as u32, self.npc_info(n));
         } else {
@@ -1078,7 +1172,9 @@ impl Server {
         let Some(q) = self.quests.as_ref() else {
             return 0;
         };
-        let snap = self.snap_for(true);
+        let mut snap = self.snap_begin();
+        self.snap_add(&mut snap, u32::from(npc));
+        self.snap_add(&mut snap, u32::from(from));
         let r = q.call_on(Some(&*self), |reply| Req::Npc {
             event: Event::Trade,
             npc: npc as u32,
@@ -1124,7 +1220,11 @@ impl Server {
         let Some(q) = self.quests.as_ref() else {
             return 0;
         };
-        let snap = self.snap_for(true);
+        let mut snap = self.snap_begin();
+        self.snap_add(&mut snap, u32::from(client));
+        if let Some(o) = other {
+            self.snap_add(&mut snap, o.id);
+        }
         let data = data.to_string();
         let r = q.call_on(Some(&*self), |reply| Req::Player {
             event,
@@ -1163,7 +1263,8 @@ impl Server {
         } else {
             EntRef::npc(u32::from(target))
         };
-        let snap = self.snap_for(true);
+        let mut snap = self.snap_begin();
+        self.snap_add(&mut snap, target.id);
         let data = data.to_string();
         let r = q.call_on(Some(&*self), |reply| Req::Spell {
             event,
@@ -1200,12 +1301,9 @@ impl Server {
                 }
             }
         }
-        if self
-            .quests
-            .as_ref()
-            .is_some_and(|q| q.has_timers.load(Ordering::Relaxed))
-        {
-            let snap = self.snap_for(true);
+        if self.quests.as_ref().is_some_and(|q| q.timer_due()) {
+            // the timers that fire name their own mobs: the script thread asks for them
+            let snap = self.snap_begin();
             if let Some(q) = self.quests.as_ref() {
                 let r = q.call_on(Some(&*self), |reply| Req::Timers { snap, reply });
                 self.quest_apply(r.actions);

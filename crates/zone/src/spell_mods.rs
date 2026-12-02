@@ -92,6 +92,10 @@ pub enum FocusKind {
     Duration,
     Range,
     ManaCost,
+    /// `focusPetPower` (SE_PetPowerIncrease)
+    PetPower,
+    /// `focusSwarmPetDuration` (SE_SwarmPetDuration, milliseconds)
+    SwarmPetDuration,
 }
 
 impl FocusKind {
@@ -103,6 +107,8 @@ impl FocusKind {
             FocusKind::Duration => &[INCREASE_SPELL_DURATION],
             FocusKind::Range => &[INCREASE_RANGE],
             FocusKind::ManaCost => &[REDUCE_MANA_COST],
+            FocusKind::PetPower => &[167],
+            FocusKind::SwarmPetDuration => &[398],
         }
     }
 
@@ -125,6 +131,8 @@ impl FocusKind {
             FocusKind::Range => 1231,
             FocusKind::Heal if used => 1232,
             FocusKind::Heal => 1233,
+            // BEGINS_TO_GLOW, the default of the switch
+            FocusKind::PetPower | FocusKind::SwarmPetDuration => 422,
         }
     }
 }

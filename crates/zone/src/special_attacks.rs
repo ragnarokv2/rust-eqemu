@@ -2237,6 +2237,21 @@ impl Server {
                 specialed = true;
             }
         }
+        // a client's pet: the owner's SE_PetFlurry chance, then the pet's SE_PC_Pet_Rampage chance
+        // (mob_ai.cpp `IsPet() || IsTempPet()`)
+        if let Some(owner) = self.pet_bonus_owner(id) {
+            let chance = self.pet_flurry_chance(owner);
+            if chance != 0 && self.roll(chance) {
+                let ctx = extra_options(&[0; 9], true, Special::None);
+                Box::pin(self.npc_flurry(id, target, ctx, [0; 9])).await;
+            }
+            let (chance, dmg_mod) = self.pc_pet_rampage(id);
+            if chance != 0 && self.roll(chance) {
+                let mut p = [0; 9];
+                p[2] = dmg_mod;
+                Box::pin(self.npc_rampage(id, p)).await;
+            }
+        }
         if m.special[spec::RAMPAGE] != 0 && !specialed {
             let p = m.special_param[spec::RAMPAGE];
             let chance = if p[0] > 0 { p[0] } else { 20 };

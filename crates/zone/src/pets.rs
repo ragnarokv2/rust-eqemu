@@ -27,9 +27,13 @@ use crate::buffs::Buff;
 use crate::movement::{self, Ctx, Mode};
 use crate::npc::{EA_STANDING, Npc, remove_numbers};
 use crate::random::ZoneRandom;
+use crate::spell_mods::FocusKind;
 
 const SE_ADD_PET_COMMAND: i32 = 267;
 const SE_FEIGNED_MINION: i32 = 281;
+const SE_PET_MAX_HP: i32 = 213;
+const SE_PET_FLURRY: i32 = 280;
+const SE_PC_PET_RAMPAGE: i32 = 464;
 /// `PetCommand::Max`
 const PET_COMMAND_MAX: i32 = 34;
 
@@ -732,6 +736,39 @@ impl Server {
             .map(|(&id, _)| id)
     }
 
+    /// `(IsPet() || IsTempPet()) && IsPetOwnerOfClientBot()`: the owning client of a pet.
+    pub(crate) fn pet_bonus_owner(&self, id: u16) -> Option<u16> {
+        let owner = self.entity.npcs.get(&id)?.pet.as_ref()?.owner;
+        self.entity.clients.contains_key(&owner).then_some(owner)
+    }
+
+    /// `owner->aabonuses.PetFlurry + spellbonuses.PetFlurry` (the item bonuses are not computed).
+    pub(crate) fn pet_flurry_chance(&mut self, owner: u16) -> i32 {
+        (self.aa_effect_sum(owner, SE_PET_FLURRY) + self.buff_effect_sum(owner, SE_PET_FLURRY).0)
+            as i32
+    }
+
+    /// The pet's own `spellbonuses.PC_Pet_Rampage`: the summed chance (base values) and the highest
+    /// damage modifier (limit values) of the buffs on it (SPA 464).
+    pub(crate) fn pc_pet_rampage(&self, pet: u16) -> (i32, i32) {
+        let (mut chance, mut dmg_mod) = (0, 0);
+        let Some(m) = self.entity.mob_ref(pet) else {
+            return (0, 0);
+        };
+        for b in m.buffs.slots.iter().flatten() {
+            let Some(sd) = self.spells.get(b.row.spell_id) else {
+                continue;
+            };
+            for (i, &e) in sd.formula.effect_id.iter().enumerate() {
+                if e == SE_PC_PET_RAMPAGE {
+                    chance += sd.formula.base_value[i];
+                    dmg_mod = dmg_mod.max(sd.limit_value[i]);
+                }
+            }
+        }
+        (chance, dmg_mod)
+    }
+
     /// Mob::GetUltimateOwner for the damage and kill credit: a pet's owning client, else `id`.
     pub(crate) fn ultimate_owner(&self, id: u16) -> u16 {
         self.entity
@@ -916,8 +953,15 @@ impl Server {
             return None;
         }
         let owner_name = self.entity.clients.get(&owner)?.name.clone();
-        // focus pet power (focusPetPower) is not ported: -1 reads as no power
-        let act_power: i16 = if petpower > 0 { petpower } else { 0 };
+        // petpower -1: the pet power of the owner's foci (focusPetPower)
+        let act_power: i16 = if petpower == -1 {
+            match self.spells.get(spell_id).cloned() {
+                Some(sd) => self.focus_effect(owner, FocusKind::PetPower, &sd) as i16,
+                None => 0,
+            }
+        } else {
+            petpower.max(0)
+        };
         let Some(mut record) = self.powered_pet_entry(pettype, act_power).await else {
             if let Some(c) = self.entity.clients.get_mut(&owner) {
                 c.message(13, &format!("Unable to find data for pet {pettype}"));
@@ -973,7 +1017,13 @@ impl Server {
             }
             record.petpower = i32::from(act_power);
         }
-        // (Live AA - Elemental Durability: PetMaxHP bonuses are not ported)
+        // Live AA - Elemental Durability (the item bonuses of PetMaxHP are not computed)
+        let max_hp_pct =
+            self.aa_effect_sum(owner, SE_PET_MAX_HP) + self.buff_effect_sum(owner, SE_PET_MAX_HP).0;
+        if max_hp_pct != 0 {
+            t.max_hp += t.max_hp * max_hp_pct / 100;
+            t.current_hp = t.max_hp;
+        }
 
         // Pet naming, the vanity name first
         let mut name = petname.map(<[u8]>::to_vec);
@@ -2386,6 +2436,53 @@ mod tests {
         cmds.sort();
         // base 0 on the ghold row adds nothing; Feigned Minion adds Feign
         assert_eq!((cmds, chance), (vec![cmd::HOLD, cmd::FEIGN], 60));
+    }
+
+    /// SE_PC_Pet_Rampage on the pet's buffs: chance summed, damage modifier the highest; SE_PetFlurry
+    /// on the owner's buffs; a pet of a client is the bonus owner, a pet-less NPC is not.
+    #[test]
+    fn pet_rampage_and_flurry_bonuses_come_from_buffs() {
+        use crate::buffs::Buff;
+        use crate::spell_data::SpellData;
+        use eq_db_repos::tables::{character_buffs::CharacterBuffs, spells_new::SpellsNew};
+        let (mut s, owner, other, pet) = fixture();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut put = |s: &mut Server, mob: u16, spell: u16, effect: i32, base: i32, limit: i32| {
+            let mut d = SpellData::from_row(SpellsNew::default(), spell);
+            d.formula.effect_id = [254; 12];
+            d.formula.effect_id[0] = effect;
+            d.formula.base_value[0] = base;
+            d.limit_value[0] = limit;
+            d.formula.formula[0] = 100;
+            s.spells.insert_for_test(d);
+            let b = s.buffs_mut(mob).unwrap();
+            let slot = b
+                .slots
+                .iter()
+                .position(Option::is_none)
+                .unwrap_or(b.slots.len());
+            b.slots.resize_with(slot + 1, || None);
+            b.slots[slot] = Some(Buff {
+                row: CharacterBuffs {
+                    spell_id: spell,
+                    caster_level: 30,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster: 0,
+            });
+        };
+        assert_eq!(s.pet_bonus_owner(pet), Some(owner));
+        assert_eq!(s.pet_bonus_owner(other), None);
+        assert_eq!(s.pc_pet_rampage(pet), (0, 0));
+        put(&mut s, pet, 7001, SE_PC_PET_RAMPAGE, 20, 150);
+        put(&mut s, pet, 7002, SE_PC_PET_RAMPAGE, 10, 200);
+        assert_eq!(s.pc_pet_rampage(pet), (30, 200));
+        assert_eq!(s.pet_flurry_chance(owner), 0);
+        put(&mut s, owner, 7003, SE_PET_FLURRY, 25, 0);
+        assert_eq!(s.pet_flurry_chance(owner), 25);
     }
 
     #[test]

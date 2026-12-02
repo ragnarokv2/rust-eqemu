@@ -291,6 +291,13 @@ impl QuestHost for Fake {
             crate::DataCall::BucketGet { key, .. } => Some(format!("got {key}")),
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
             crate::DataCall::ItemName { item_id } => Some(format!("item{item_id}")),
+            // character 9 has 3 corpses, 2 of them buried; character 4 has one (id 55) to bury
+            crate::DataCall::CorpseCount { char_id: 9, buried } => {
+                Some(if buried { "2" } else { "3" }.into())
+            }
+            crate::DataCall::BuryFirstCorpse { char_id } => {
+                Some(if char_id == 4 { "55" } else { "0" }.into())
+            }
             crate::DataCall::SpawnConditionGet { condition, .. } => {
                 Some(format!("{}", condition + 1))
             }
@@ -3701,6 +3708,39 @@ end"#,
             wl(2, false, false),
             wl(3, true, true),
             wl(4, false, true),
+        ]
+    );
+}
+
+#[test]
+fn buried_corpses_count_bury_and_summon() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(eq.get_player_corpse_count(9) .. " " .. eq.get_player_buried_corpse_count(9) .. " "
+    .. eq.get_player_buried_corpse_count(0) .. " " .. tostring(eq.bury_player_corpse(4)) .. " "
+    .. tostring(eq.bury_player_corpse(5)) .. " " .. tostring(eq.bury_player_corpse(0)) .. " "
+    .. select('#', eq.summon_buried_player_corpse(9, 1, 2, 3, 4)))
+  eq.summon_buried_player_corpse(0, 1, 2, 3, 4)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let c = host.calls();
+    assert!(
+        c.contains(&"say 7 3 2 0 true false false 0 None".to_string()),
+        "{c:?}"
+    );
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::DepopBuriedCorpse {
+                char_id: 4,
+                corpse_id: 55
+            },
+            HostAction::SummonBuriedCorpse {
+                char_id: 9,
+                pos: [1.0, 2.0, 3.0, 4.0]
+            },
         ]
     );
 }

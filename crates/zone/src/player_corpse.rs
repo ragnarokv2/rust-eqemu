@@ -647,6 +647,109 @@ impl Server {
         ) > 0
     }
 
+    /// QuestManager::buryplayercorpse after the row was buried: the corpse in this zone is saved and
+    /// depopped (Save, DepopPlayerCorpse); otherwise the character's client in this zone sends
+    /// ServerOP_DepopPlayerCorpse (Client::DepopPlayerCorpse). Upstream calls that on a null client
+    /// when the character is not in the zone either; here nothing is sent then.
+    pub(crate) async fn quest_depop_buried_corpse(&mut self, char_id: u32, corpse_id: u32) {
+        let here = self
+            .entity
+            .corpses
+            .iter()
+            .find(|(_, c)| c.player.as_ref().is_some_and(|p| p.db_id == corpse_id))
+            .map(|(&id, _)| id);
+        if let Some(id) = here {
+            self.save_player_corpse(id).await;
+            if let Some(c) = self.entity.corpses.get_mut(&id) {
+                c.loot.depop = true;
+            }
+            return;
+        }
+        if !self
+            .entity
+            .clients
+            .values()
+            .any(|c| c.character_id == char_id)
+        {
+            return;
+        }
+        let (zone_id, instance_id) = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+        // ServerDepopPlayerCorpse_Struct: DBID, ZoneID, InstanceID (12 bytes with padding)
+        let mut b = corpse_id.to_le_bytes().to_vec();
+        b.extend(zone_id.to_le_bytes());
+        b.extend((instance_id as u16).to_le_bytes());
+        b.extend([0u8; 2]);
+        self.world.send(OP_DEPOP_PLAYER_CORPSE, &b);
+    }
+
+    /// ZoneDatabase::SummonBuriedCharacterCorpses: the character's oldest buried corpse comes to
+    /// the position with a fresh `Character:CorpseDecayTime` decay, is spawned, and its row is
+    /// unburied into this zone.
+    pub(crate) async fn quest_summon_buried_corpse(&mut self, char_id: u32, pos: [f32; 4]) {
+        let Some((zone_id, instance_id)) = self.zone.as_ref().map(|z| (z.zone_id, z.instance_id))
+        else {
+            return;
+        };
+        let db = self.db.clone();
+        let Ok(mut conn) = db.conn().await else {
+            return;
+        };
+        let rows = crate::db::ok(
+            db.repo::<CharacterCorpses>()
+                .get_where(
+                    &mut conn,
+                    &format!(
+                        "`charid` = {char_id} AND `is_buried` = 1 ORDER BY `time_of_death` LIMIT 1"
+                    ),
+                )
+                .await,
+            "SummonBuriedCharacterCorpses",
+        );
+        drop(conn);
+        for mut cc in rows {
+            (cc.x, cc.y, cc.z, cc.heading) = (pos[0], pos[1], pos[2], pos[3]);
+            let Some(mut corpse) = self.corpse_from_row(&cc).await else {
+                continue;
+            };
+            corpse.decay = Timer::new(self.rules.i("Character:CorpseDecayTime").max(1) as u32);
+            let id = self.add_player_corpse(corpse, None);
+            if let Some(c) = self.entity.corpses.get(&id) {
+                let spawn = c.spawn;
+                self.entity
+                    .queue_clients(None, false, OP_NewSpawn, pod::bytes(&spawn));
+            }
+            let Ok(mut conn) = db.conn().await else {
+                return;
+            };
+            let unburied = crate::db::ok(
+                db.repo::<CharacterCorpses>()
+                    .unbury_corpse(
+                        &mut conn,
+                        cc.id,
+                        zone_id as i16,
+                        instance_id as u16,
+                        pos[0],
+                        pos[1],
+                        pos[2],
+                        pos[3],
+                        None,
+                    )
+                    .await,
+                "UnburyCharacterCorpse",
+            );
+            if unburied == 0 {
+                log!(
+                    Error,
+                    "Unable to unbury a summoned player corpse_id [{}] for character_id [{char_id}]",
+                    cc.id
+                );
+            }
+        }
+    }
+
     /// ZoneDatabase::DeleteItemOffCharacterCorpse
     pub(crate) async fn delete_item_off_corpse(
         &mut self,

@@ -2276,6 +2276,63 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         Ok(())
     });
     // get_initiator(): the client that started the running script (QuestManager::GetInitiator)
+    // get_player_corpse_count / get_player_buried_corpse_count(char_id): 0 for char id 0
+    for (name, buried) in [
+        ("get_player_corpse_count", false),
+        ("get_player_buried_corpse_count", true),
+    ] {
+        let i = inner.clone();
+        eq.set(
+            name,
+            lua.create_function(move |_, char_id: u32| {
+                let inn = i()?;
+                if char_id == 0 {
+                    return Ok(0i64);
+                }
+                Ok(inn
+                    .host
+                    .data_call(DataCall::CorpseCount { char_id, buried })
+                    .and_then(|v| v.parse::<i64>().ok())
+                    .unwrap_or(0))
+            })?,
+        )?;
+    }
+    // bury_player_corpse(char_id): QuestManager::buryplayercorpse, true when a corpse was buried
+    def!("bury_player_corpse", |_l, inn, char_id: u32| {
+        if char_id == 0 {
+            return Ok(false);
+        }
+        let corpse_id = inn
+            .host
+            .data_call(DataCall::BuryFirstCorpse { char_id })
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(0);
+        if corpse_id == 0 {
+            return Ok(false);
+        }
+        inn.host
+            .act(HostAction::DepopBuriedCorpse { char_id, corpse_id });
+        Ok(true)
+    });
+    // summon_buried_player_corpse(char_id, x, y, z, h): returns nothing (the Lua wrapper drops
+    // QuestManager's result)
+    def!("summon_buried_player_corpse", |_l,
+                                         inn,
+                                         a: (
+        u32,
+        f32,
+        f32,
+        f32,
+        f32
+    )| {
+        if a.0 != 0 {
+            inn.host.act(HostAction::SummonBuriedCorpse {
+                char_id: a.0,
+                pos: [a.1, a.2, a.3, a.4],
+            });
+        }
+        Ok(())
+    });
     // add_ldon_points(theme, points) / add_ldon_win / add_ldon_loss / remove_ldon_win /
     // remove_ldon_loss (theme): QuestManager's, on the initiator only
     def!("add_ldon_points", |_l, inn, a: (u32, i32)| {

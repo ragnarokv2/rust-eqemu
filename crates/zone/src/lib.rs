@@ -241,6 +241,8 @@ mod itest_loot;
 #[cfg(test)]
 mod itest_npc_ai;
 #[cfg(test)]
+mod itest_pet_kinds;
+#[cfg(test)]
 mod itest_pets;
 #[cfg(test)]
 mod itest_player_corpse;

@@ -370,6 +370,20 @@ impl Server {
                 self.summon_pet_effect(target, entry).await;
                 continue;
             }
+            // SE_TemporaryPets: swarms and wards of the caster (pet_kinds.rs)
+            if effect == 152 {
+                if self.entity.mob_ref(caster).is_some() {
+                    // this makes the necro epic 1.5/2.0 proc work properly
+                    let name = (!matches!(entry.id, 6882 | 6884)).then(|| {
+                        let mut n = self.clean_name(caster);
+                        n.extend_from_slice(b"`s_pet");
+                        n
+                    });
+                    self.temporary_pets(caster, entry.id, Some(target), name, 0, true, false)
+                        .await;
+                }
+                continue;
+            }
             // SE_Charm (pet_kinds.rs)
             if effect == crate::pet_kinds::SE_CHARM {
                 self.charm_effect(target, caster, entry, buff_slot, resist);

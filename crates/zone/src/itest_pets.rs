@@ -13,9 +13,9 @@ use crate::serve;
 use crate::servertalk::*;
 use crate::structs::emu::{ServerConnectInfo, ServerZoneIncomingClient_Struct};
 
-const ZONE_ID: u32 = 2;
-const PET_SPELL: u16 = 911;
-const PET_TYPE: &str = "zz_pet_test";
+pub(crate) const ZONE_ID: u32 = 2;
+pub(crate) const PET_SPELL: u16 = 911;
+pub(crate) const PET_TYPE: &str = "zz_pet_test";
 
 #[tokio::test]
 async fn pet_spell_commands_fight_save_and_restore() {
@@ -41,7 +41,7 @@ async fn pet_spell_commands_fight_save_and_restore() {
     .await;
 }
 
-fn table_list<'a>(
+pub(crate) fn table_list<'a>(
     id_filter: &'a str,
     char_filter: &'a str,
     acct_filter: &'a str,
@@ -90,7 +90,7 @@ fn table_list<'a>(
     tables
 }
 
-async fn seed(db: &Db, id: u32, target: (u32, u32)) {
+pub(crate) async fn seed(db: &Db, id: u32, target: (u32, u32)) {
     let mut conn = db.conn().await.unwrap();
     let zone = db.t("zone");
     let ch = db.t("character_data");
@@ -141,7 +141,7 @@ async fn seed(db: &Db, id: u32, target: (u32, u32)) {
     )).await.unwrap();
 }
 
-fn cast(client: &mut FakeClient, slot: u32, spell: u16, target: u32) {
+pub(crate) fn cast(client: &mut FakeClient, slot: u32, spell: u16, target: u32) {
     let mut packet: eq_rof2::structs::rof2::CastSpell_Struct = eq_rof2::pod::zeroed();
     packet.slot = slot;
     packet.spell_id = u32::from(spell);
@@ -150,19 +150,19 @@ fn cast(client: &mut FakeClient, slot: u32, spell: u16, target: u32) {
 }
 
 /// RoF2 PetCommand_Struct { command, target, unknown }
-fn pet_command(client: &mut FakeClient, command: u32, target: u32) {
+pub(crate) fn pet_command(client: &mut FakeClient, command: u32, target: u32) {
     let mut b = command.to_le_bytes().to_vec();
     b.extend(target.to_le_bytes());
     b.extend(0u32.to_le_bytes());
     client.send(ops::OP_PetCommands, &b);
 }
 
-fn spawn_id(packet: &[u8]) -> u32 {
+pub(crate) fn spawn_id(packet: &[u8]) -> u32 {
     let offset = packet.iter().position(|&b| b == 0).unwrap() + 1;
     u32::from_le_bytes(packet[offset..offset + 4].try_into().unwrap())
 }
 
-async fn admit(world: &mut FakeWorld, id: u32, name: &str, account: u32) {
+pub(crate) async fn admit(world: &mut FakeWorld, id: u32, name: &str, account: u32) {
     let mut incoming: ServerZoneIncomingClient_Struct = pod::zeroed();
     incoming.zoneid = ZONE_ID;
     incoming.accid = account;
@@ -175,7 +175,7 @@ async fn admit(world: &mut FakeWorld, id: u32, name: &str, account: u32) {
 }
 
 /// Zone in; returns the client, its spawn id and every OP_ZoneEntry body (spawns) seen.
-async fn zone_in(port: u16, name: &str) -> (FakeClient, u32, Vec<Vec<u8>>) {
+pub(crate) async fn zone_in(port: u16, name: &str) -> (FakeClient, u32, Vec<Vec<u8>>) {
     let mut client = FakeClient::connect(port).await;
     client.zone_entry(name.as_bytes());
     client.wait_for(ops::OP_PlayerProfile).await;
@@ -199,12 +199,12 @@ async fn zone_in(port: u16, name: &str) -> (FakeClient, u32, Vec<Vec<u8>>) {
     (client, spawn_id(&mine), spawns)
 }
 
-fn contains(hay: &[u8], needle: &[u8]) -> bool {
+pub(crate) fn contains(hay: &[u8], needle: &[u8]) -> bool {
     hay.windows(needle.len()).any(|w| w == needle)
 }
 
 /// Boot the zone against a fake world and admit the character.
-async fn boot(
+pub(crate) async fn boot(
     db: &Db,
     id: u32,
     name: &str,

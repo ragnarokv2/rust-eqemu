@@ -105,6 +105,8 @@ pub mod pet_type {
     pub const CHARMED: u8 = 3;
     pub const FOLLOW: u8 = 4;
     pub const TARGET_LOCK: u8 = 5;
+    /// not a C++ `PetType`: the pet link of a client's swarm pet (the C++ has only the swarm owner)
+    pub const SWARM: u8 = 6;
 }
 
 /// The eqstr ids the pet code uses (zone/string_ids.h).
@@ -740,7 +742,12 @@ impl Server {
         self.entity
             .npcs
             .iter()
-            .find(|(_, n)| !n.p_depop && n.pet.as_ref().is_some_and(|p| p.owner == owner))
+            .find(|(_, n)| {
+                !n.p_depop
+                    && n.pet
+                        .as_ref()
+                        .is_some_and(|p| p.owner == owner && p.pet_type != pet_type::SWARM)
+            })
             .map(|(&id, _)| id)
     }
 
@@ -888,7 +895,7 @@ impl Server {
     }
 
     /// The pets-table row for `pet_type`: ZoneDatabase::GetPoweredPetEntry.
-    async fn powered_pet_entry(&self, pet_type: &str, power: i16) -> Option<Pets> {
+    pub(crate) async fn powered_pet_entry(&self, pet_type: &str, power: i16) -> Option<Pets> {
         let mut conn = self.db.conn().await.ok()?;
         crate::db::ok(
             self.db
@@ -1241,7 +1248,7 @@ impl Server {
     }
 
     /// AddNPC(npc, true, dont_queue = true): the spawn packet goes out now, not after 50 ms.
-    fn flush_spawn_now(&mut self) {
+    pub(crate) fn flush_spawn_now(&mut self) {
         if self.npcs.ts_first_spawn.is_some() {
             self.npcs.ts_first_spawn = Some(crate::timer::current_time().wrapping_sub(100));
             self.check_spawn_queue();
@@ -1658,7 +1665,10 @@ impl Server {
         for n in self.entity.npcs.values_mut() {
             let Some(p) = n.pet.as_ref() else { continue };
             // (a camping owner stays until ~Client has saved the pet: client_destroy)
-            let gone = clients.get(&p.owner).is_none_or(|c| c.combat.dead);
+            // (a swarm pet outlives its owner's death: DestroyTempPets runs when the owner is destroyed)
+            let gone = clients
+                .get(&p.owner)
+                .is_none_or(|c| c.combat.dead && p.pet_type != pet_type::SWARM);
             if gone && !n.p_depop {
                 n.p_depop = true;
             }

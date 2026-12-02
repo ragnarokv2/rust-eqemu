@@ -4,6 +4,10 @@
 //! `Mob::TemporaryPets` (aa.cpp), `NPC::DepopSwarmPets`, `EntityList::DestroyTempPets`.
 
 use crate::Server;
+use std::sync::Arc;
+
+use crate::movement;
+use crate::npc::Npc;
 use crate::pets::{PetState, pet_type};
 use crate::spell_data::SpellData;
 use crate::timer::Timer;
@@ -330,5 +334,258 @@ impl Server {
     /// `NPC::GetSwarmOwner`: the mob a temporary pet belongs to.
     pub(crate) fn swarm_owner(&self, id: u16) -> Option<u16> {
         self.entity.npcs.get(&id)?.swarm.as_ref().map(|s| s.owner)
+    }
+}
+
+/// `swarmPetLocations`: the offsets of the pets around their owner
+const SWARM_PET_LOCATIONS: [[f32; 2]; 12] = [
+    [5.0, 5.0],
+    [-5.0, 5.0],
+    [5.0, -5.0],
+    [-5.0, -5.0],
+    [10.0, 10.0],
+    [-10.0, 10.0],
+    [10.0, -10.0],
+    [-10.0, -10.0],
+    [8.0, 8.0],
+    [-8.0, 8.0],
+    [8.0, -8.0],
+    [-8.0, -8.0],
+];
+/// `MAX_SWARM_PETS`
+const MAX_SWARM_PETS: i32 = 12;
+const SE_TEMPORARY_PETS: i32 = 152;
+
+impl Server {
+    /// `Mob::TemporaryPets(spell_id, targ, name_override, duration_override, followme, sticktarg)`:
+    /// the swarm of `spell_id` around `owner`, sent after `targ`. Returns the pets' entity ids.
+    ///
+    /// Differences from the C++: the copy count is capped by the 12 offsets (the C++ indexes
+    /// `swarmPetLocations[count]`, one past the end for a count of 12: Fixed vs C++, memory safety); a
+    /// client's swarm pet carries a `PetState` of type `SWARM` so the pet code (owner credit, no
+    /// aggro on players, allies of the owner) applies, while `Server::pet_of` skips it; an NPC
+    /// owner's swarm is a plain NPC with the swarm link. `Spells:SwarmPetTargetLock` and the
+    /// untargetable flags are not ported.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn temporary_pets(
+        &mut self,
+        owner: u16,
+        spell_id: u16,
+        targ: Option<u16>,
+        name_override: Option<Vec<u8>>,
+        duration_override: u32,
+        followme: bool,
+        sticktarg: bool,
+    ) -> Vec<u16> {
+        // do nothing if it's a corpse
+        if targ.is_some_and(|t| self.entity.corpses.contains_key(&t)) {
+            return vec![];
+        }
+        let Some(spell) = self.spells.get(spell_id).cloned() else {
+            return vec![];
+        };
+        let owner_client = self.entity.clients.contains_key(&owner);
+        // yep, even these need pet power!
+        let act_power = if owner_client {
+            self.focus_effect(owner, crate::spell_mods::FocusKind::PetPower, &spell)
+        } else {
+            0
+        };
+        let Some(record) = self
+            .powered_pet_entry(&spell.teleport_zone, act_power as i16)
+            .await
+        else {
+            crate::log!(
+                Error,
+                "Unknown swarm pet spell id: {spell_id}, check pets table"
+            );
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message(
+                    13,
+                    &format!("Unable to find data for pet {}", spell.teleport_zone),
+                );
+            }
+            return vec![];
+        };
+        let (mut count, mut duration) = (1, 1);
+        for (i, &e) in spell.formula.effect_id.iter().enumerate() {
+            if e == SE_TEMPORARY_PETS {
+                count = spell.formula.base_value[i];
+                duration = spell.formula.max_value[i];
+            }
+        }
+        if owner_client {
+            let extra = self.focus_effect(
+                owner,
+                crate::spell_mods::FocusKind::SwarmPetDuration,
+                &spell,
+            );
+            duration += extra / 1000;
+        }
+        let disable_last = self.rules.b("NPC:DisableLastNames");
+        let Some(zone) = self.zone.as_mut() else {
+            return vec![];
+        };
+        let mut table = std::mem::take(&mut zone.spawns.npctable);
+        let base = self
+            .db
+            .load_npc_types_data(&mut table, record.npcID as u32, None, disable_last)
+            .await;
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.npctable = table;
+        }
+        let Some(base) = base else {
+            crate::log!(
+                Error,
+                "Unknown npc type for swarm pet spell id: [{spell_id}]"
+            );
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message(0, "Unable to find pet!");
+            }
+            return vec![];
+        };
+        let mut t = (*base).clone();
+        if let Some(n) = name_override {
+            t.name = eq_db_repos::latin1_decode(&n);
+        }
+        let Some(from) = self.combat_body(owner).map(|b| b.pos) else {
+            return vec![];
+        };
+        let owner_name = self.entity.clients.get(&owner).map(|c| c.name.clone());
+        let secs = if duration_override > 0 {
+            duration_override
+        } else {
+            duration.max(0) as u32
+        };
+        let mut made = vec![];
+        let mut summon_count = count.min(MAX_SWARM_PETS);
+        while summon_count > 0 {
+            let [dx, dy] = SWARM_PET_LOCATIONS[(summon_count - 1) as usize];
+            let pos = [from[0] + dx, from[1] + dy, from[2], from[3]];
+            let mut npc = Npc::new(Arc::new(t.clone()), 0, pos, None);
+            if let Some(zone) = self.zone.as_ref() {
+                let sp = &zone.spawns;
+                movement::send_to(
+                    sp.map.as_ref(),
+                    sp.water.as_ref(),
+                    &self.rules,
+                    &mut npc,
+                    eq_map::Vec3::new(pos[0], pos[1], pos[2]),
+                );
+            }
+            npc.guard_point = npc.position;
+            if npc.guard_point[3] == 0.0 {
+                npc.guard_point[3] = 0.0001;
+            }
+            npc.swarm = Some(SwarmInfo {
+                owner,
+                duration: Timer::new(secs.saturating_mul(1000)),
+                target: 0,
+            });
+            if let Some(name) = &owner_name {
+                let mut p = PetState::new(owner, name.clone(), pet_type::SWARM, 0, 0);
+                if !followme {
+                    p.set_order(crate::pets::PetOrder::Guard);
+                }
+                npc.pet = Some(p);
+                if self.rules.b("Pets:ClientPetsUseOwnerNameInLastName") {
+                    let mut last = name.clone();
+                    last.extend_from_slice(b"'s Pet");
+                    if last.len() < 32 {
+                        npc.lastname = last;
+                    }
+                }
+            }
+            // give the pets somebody to "love"
+            if let Some(t) = targ.filter(|&t| t != owner) {
+                let rampage = npc.rampage_ability();
+                npc.combat.add_hate(t, 1000, 1000, rampage);
+                if (self.rules.b("Spells:SwarmPetTargetLock") || sticktarg)
+                    && let Some(s) = npc.swarm.as_mut()
+                {
+                    s.target = t;
+                }
+            }
+            made.push(self.add_npc(npc));
+            summon_count -= 1;
+        }
+        self.flush_spawn_now();
+        // the target of these swarm pets will take offense to being cast on...
+        if let Some(t) = targ.filter(|&t| t != owner)
+            && let Some(n) = self.entity.npcs.get_mut(&t)
+        {
+            n.combat.hate.add(owner, 1, 0);
+        }
+        made
+    }
+
+    /// `NPC::DepopSwarmPets` (the swarm timer) and `EntityList::DestroyTempPets` (the owner is gone):
+    /// swarm pets whose time is up, or whose owner left the zone, depop.
+    pub(crate) fn swarm_pets_tick(&mut self) {
+        let alive: Vec<u16> = self
+            .entity
+            .clients
+            .keys()
+            .copied()
+            .chain(
+                self.entity
+                    .npcs
+                    .iter()
+                    .filter(|(_, n)| !n.p_depop)
+                    .map(|(&i, _)| i),
+            )
+            .collect();
+        for n in self.entity.npcs.values_mut() {
+            let Some(s) = n.swarm.as_mut() else { continue };
+            if !n.p_depop && (s.duration.check() || !alive.contains(&s.owner)) {
+                n.p_depop = true;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::npc_types::NpcType;
+
+    fn swarm_pet(s: &mut Server, owner: u16, secs: u32) -> u16 {
+        let mut n = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+        n.pet = Some(PetState::new(
+            owner,
+            b"Owner".to_vec(),
+            pet_type::SWARM,
+            0,
+            0,
+        ));
+        n.swarm = Some(SwarmInfo {
+            owner,
+            duration: Timer::new(secs * 1000),
+            target: 0,
+        });
+        s.add_npc(n)
+    }
+
+    /// A swarm pet is not its owner's `GetPet()`, it ends with its timer, and it goes with its owner.
+    #[test]
+    fn swarm_pets_expire_and_leave_with_their_owner() {
+        use crate::client::Client;
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let owner = s
+            .entity
+            .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+        let short = swarm_pet(&mut s, owner, 3);
+        let long = swarm_pet(&mut s, owner, 60);
+        assert!(s.pet_of(owner).is_none(), "a swarm pet is not the pet");
+        s.swarm_pets_tick();
+        assert!(!s.entity.npcs[&short].p_depop && !s.entity.npcs[&long].p_depop);
+        crate::timer::set_for_test(3001);
+        s.swarm_pets_tick();
+        assert!(s.entity.npcs[&short].p_depop && !s.entity.npcs[&long].p_depop);
+        // the owner leaves: DestroyTempPets
+        s.remove_entity(owner, None);
+        s.swarm_pets_tick();
+        assert!(s.entity.npcs[&long].p_depop);
     }
 }

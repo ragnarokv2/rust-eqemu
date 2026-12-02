@@ -405,6 +405,15 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     read!("GetTexture", 0i32, |i| i32::from(i.texture));
     read!("GetHelmTexture", 0i32, |i| i32::from(i.helmtexture));
     read!("GetFollowID", 0u32, |i| i.follow_id);
+    read!("GetCopper", 0u32, |i| i.coin[0]);
+    read!("GetSilver", 0u32, |i| i.coin[1]);
+    read!("GetGold", 0u32, |i| i.coin[2]);
+    read!("GetPlatinum", 0u32, |i| i.coin[3]);
+    read!("GetCarriedMoney", 0u64, |i| i.carried_money);
+    read!("GetAllMoney", 0u64, |i| i.all_money);
+    read!("GetMaxMana", 0i64, |i| i.max_mana);
+    read!("GetMaxEndurance", 0i64, |i| i.max_end);
+    read!("IsSitting", false, |i| i.appearance == 1);
     read!("GetHairColor", 0i32, |i| i32::from(i.look[0]));
     read!("GetHairStyle", 0i32, |i| i32::from(i.look[1]));
     read!("GetBeardColor", 0i32, |i| i32::from(i.look[2]));

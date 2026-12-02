@@ -2544,3 +2544,4 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
 - Lua (W4c batch 6): `Mob:GetSTR/STA/DEX/AGI/INT/WIS/CHA` (a client: pp base + item bonuses, shortcut: no spell bonuses; an NPC: the type values, STA/WIS/CHA are not kept: 0), `GetMR/FR/CR/PR/DR` (an NPC: the type values; shortcut: a client gets 0).
 - Lua (W4c batch 7): `Mob:GetTexture` / `GetHelmTexture` (an NPC; a client reads 0), `ChangeTexture` (the field only), `NPC:GetFollowID`, `Client:HasExpeditionLockout(expedition, event)` (the unexpired character rows).
 - Lua (W4c batch 8): `Mob:Kill` (an NPC: `NPC::Death` with itself as the killer; shortcut: a client is not killed), `EntityList:GetGroupByID` (the group of a client in the zone), `Mob:GetHairColor/HairStyle/BeardColor/LuclinFace`.
+- Lua (W4c batch 9): `Client:GetCopper/Silver/Gold/Platinum` (carried), `GetCarriedMoney`, `GetAllMoney` (carried + bank + cursor + shared), `Mob:GetMaxMana/GetMaxEndurance`, `IsSitting`.

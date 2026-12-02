@@ -154,6 +154,29 @@ impl Server {
             class_mask: c.class_mask,
             guild_id: c.guild_id,
             look: [c.pp.haircolor, c.pp.hairstyle, c.pp.beardcolor, c.pp.face],
+            coin: [
+                c.pp.copper.max(0) as u32,
+                c.pp.silver.max(0) as u32,
+                c.pp.gold.max(0) as u32,
+                c.pp.platinum.max(0) as u32,
+            ],
+            carried_money: c.get_carried_money(),
+            all_money: {
+                // Client::GetAllMoney: carried, bank, cursor and the shared bank
+                let v = |x: i32| u64::from(x.max(0) as u32);
+                c.get_carried_money()
+                    + v(c.pp.copper_bank)
+                    + v(c.pp.silver_bank) * 10
+                    + v(c.pp.gold_bank) * 100
+                    + v(c.pp.platinum_bank) * 1000
+                    + v(c.pp.copper_cursor)
+                    + v(c.pp.silver_cursor) * 10
+                    + v(c.pp.gold_cursor) * 100
+                    + v(c.pp.platinum_cursor) * 1000
+                    + v(c.pp.platinum_shared) * 1000
+            },
+            max_mana: c.max_mana,
+            max_end: c.max_end,
             items,
             tasks_active: c
                 .tasks

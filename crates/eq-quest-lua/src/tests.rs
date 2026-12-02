@@ -2187,6 +2187,39 @@ end"#,
 }
 
 #[test]
+fn money_vitals_and_sitting_getters_read_the_snapshot() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  e.self:Say(c:GetCopper() .. " " .. c:GetSilver() .. " " .. c:GetGold() .. " " .. c:GetPlatinum() .. " "
+    .. c:GetCarriedMoney() .. " " .. c:GetAllMoney() .. " " .. c:GetMaxMana() .. " " .. c:GetMaxEndurance()
+    .. " " .. tostring(c:IsSitting()))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            coin: [1, 2, 3, 4],
+            carried_money: 4321,
+            all_money: 9999,
+            max_mana: 500,
+            max_end: 300,
+            appearance: 1,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("1 2 3 4 4321 9999 500 300 true")
+    );
+}
+
+#[test]
 fn kill_group_by_id_and_look_getters() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

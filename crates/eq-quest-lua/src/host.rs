@@ -109,6 +109,12 @@ pub struct MobInfo {
     pub class_mask: u32,
     /// hair color, hair style, beard color and face (a client's profile, an NPC's type)
     pub look: [u8; 4],
+    /// a client's carried copper, silver, gold and platinum, the carried total and all of it (in copper)
+    pub coin: [u32; 4],
+    pub carried_money: u64,
+    pub all_money: u64,
+    pub max_mana: i64,
+    pub max_end: i64,
     /// a client's guild (0 = none)
     pub guild_id: u32,
     pub primary_faction: i32,

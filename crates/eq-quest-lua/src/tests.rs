@@ -122,7 +122,7 @@ impl QuestHost for Fake {
         self.now.get()
     }
     fn is_valid_spell(&self, id: u32) -> bool {
-        id == 2000
+        id == 2000 || id == 2049
     }
     fn mob_name(&self, id: u32) -> String {
         format!("mob{id}")
@@ -4417,12 +4417,164 @@ end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
-    assert!(host.calls()[0].contains("truetruefalse"), "{:?}", host.calls());
+    assert!(
+        host.calls()[0].contains("truetruefalse"),
+        "{:?}",
+        host.calls()
+    );
     assert_eq!(
         host.actions(),
         vec![
-            HostAction::CastSpell { caster: NPC, target: CLIENT, spell: 2000, cast_time: -1 },
-            HostAction::CastSpell { caster: NPC, target: CLIENT, spell: 2000, cast_time: 500 },
+            HostAction::CastSpell {
+                caster: NPC,
+                target: CLIENT,
+                spell: 2000,
+                cast_time: -1
+            },
+            HostAction::CastSpell {
+                caster: NPC,
+                target: CLIENT,
+                spell: 2000,
+                cast_time: 500
+            },
         ]
+    );
+}
+
+#[test]
+fn invul_special_abilities_begin_cast_shop_target_and_spawn_lookups() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:SetInvul(true)
+  e.self:ClearSpecialAbilities()
+  e.self:SendBeginCast(2000, 1500)
+  e.self:MerchantCloseShop()
+  e.self:MerchantOpenShop()
+  e.self:SetTarget(e.other)
+  local list = eq.get_entity_list()
+  local found = list:GetNPCBySpawnID(77)
+  local none = list:GetNPCBySpawnID(78)
+  e.self:Say(tostring(e.self:GetInvul()) .. found:GetID() .. tostring(none.valid) .. tostring(list:GetSpawnByID(77):NPCPointerValid()) .. tostring(list:GetSpawnByID(78):NPCPointerValid()))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        NPC,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            name: "Guard".into(),
+            invul: true,
+            spawn_point_id: 77,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].contains("true7falsetruefalse"),
+        "{:?}",
+        host.calls()
+    );
+    let a = host.actions();
+    assert_eq!(
+        a[0],
+        HostAction::MobOp {
+            id: NPC,
+            op: MobOp::SetInvul(true)
+        }
+    );
+    assert_eq!(
+        a[1],
+        HostAction::MobOp {
+            id: NPC,
+            op: MobOp::ProcessSpecialAbilities(String::new())
+        }
+    );
+    assert_eq!(
+        a[2],
+        HostAction::BeginCast {
+            id: NPC,
+            spell: 2000,
+            cast_time: 1500
+        }
+    );
+    assert_eq!(
+        a[3],
+        HostAction::MobOp {
+            id: NPC,
+            op: MobOp::MerchantOpen(false)
+        }
+    );
+    assert_eq!(
+        a[4],
+        HostAction::MobOp {
+            id: NPC,
+            op: MobOp::MerchantOpen(true)
+        }
+    );
+    assert_eq!(
+        a[5],
+        HostAction::MobOp {
+            id: NPC,
+            op: MobOp::SetTarget(CLIENT)
+        }
+    );
+}
+
+#[test]
+fn real_script_soulbinder_novalu_casts_bind_affinity_on_the_client() {
+    let Some((q, host, _d)) = real_setup("qeynos/Soulbinder_Novalu.lua") else {
+        return;
+    };
+    q.event_npc(
+        Event::Say,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "bind my soul",
+        0,
+        &[],
+    );
+    assert!(script_errors(&q).is_empty(), "{:?}", q.errors());
+    assert!(host.calls()[0].starts_with("say 7 Binding your soul."));
+    // CastSpell(2049, client id, slot 0, cast time 1)
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::CastSpell {
+            caster: 7,
+            target: 3,
+            spell: 2049,
+            cast_time: 1
+        }]
+    );
+}
+
+#[test]
+fn real_script_barthal_closes_and_opens_the_shop_on_signals() {
+    let Some((q, host, _d)) = real_setup("qeynos/Barthal.lua") else {
+        return;
+    };
+    q.event_npc(Event::Signal, NPC, None, "1", 0, &[]);
+    q.event_npc(Event::Signal, NPC, None, "2", 0, &[]);
+    q.event_npc(Event::Signal, NPC, None, "3", 0, &[]);
+    assert!(script_errors(&q).is_empty(), "{:?}", q.errors());
+    let a = host.actions();
+    assert!(
+        a.contains(&HostAction::MobOp {
+            id: 7,
+            op: MobOp::MerchantOpen(false)
+        }),
+        "{a:?}"
+    );
+    assert!(
+        a.contains(&HostAction::MobOp {
+            id: 7,
+            op: MobOp::MerchantOpen(true)
+        }),
+        "{a:?}"
+    );
+    assert!(
+        host.calls()
+            .last()
+            .unwrap()
+            .starts_with("say 7 Heh.. Why don't you try Freeport")
     );
 }

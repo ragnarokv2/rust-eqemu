@@ -279,6 +279,24 @@ impl Server {
                     n.combat.hate.set_amounts(target as u16, hate, damage);
                 }
             }
+            MobOp::SetInvul(on) => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.invulnerable = on;
+                }
+            }
+            MobOp::MerchantOpen(open) => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.merchant_open = open;
+                }
+            }
+            MobOp::SetTarget(target) => {
+                let t = u16::try_from(target).ok().filter(|&t| t != 0);
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.combat.target = t;
+                } else if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.combat.target = t;
+                }
+            }
             MobOp::StopWandering => {
                 // NPC::StopWandering: off the grid, standing
                 if let Some(n) = self.entity.npcs.get_mut(&id) {

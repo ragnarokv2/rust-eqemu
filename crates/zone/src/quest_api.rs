@@ -56,6 +56,7 @@ impl Server {
                 .collect(),
             grid: n.wp.grid,
             spawn_group_id: n.spawn_group_id,
+            invul: n.invulnerable,
             casting: n.casting.is_casting(),
             appearance: n.appearance,
             npc_stats: {
@@ -1200,6 +1201,24 @@ impl Server {
             } => {
                 self.set_faction_level2(client as u16, faction, value, temp)
                     .await;
+            }
+            HostAction::BeginCast {
+                id,
+                spell,
+                cast_time,
+            } => {
+                let begin = eq_rof2::structs::emu::BeginCast_Struct {
+                    caster_id: id as u16,
+                    spell_id: spell as u16,
+                    cast_time,
+                };
+                self.entity.queue_close_clients(
+                    id as u16,
+                    false,
+                    self.rules.i("Range:BeginCast") as f32,
+                    eq_rof2::ops::OP_BeginCast,
+                    eq_rof2::pod::bytes(&begin),
+                );
             }
             HostAction::CastSpell {
                 caster,

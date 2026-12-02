@@ -153,6 +153,15 @@ impl Server {
         let Some(to) = self.combat_body(target) else {
             return;
         };
+        // Mob::GetInvul: an invulnerable NPC takes nothing (a script's SetInvul)
+        if self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.invulnerable)
+        {
+            return;
+        }
         // NPC::Damage on an LDoN chest: a locked one takes nothing, a trapped one goes off
         if self.entity.npcs.contains_key(&target) && self.ldon_chest_is_hit(target, source).await {
             return;

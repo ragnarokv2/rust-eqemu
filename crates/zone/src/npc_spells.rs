@@ -1141,7 +1141,10 @@ mod tests {
         assert_eq!(s.entity.clients[&client].combat_hp(), 500);
         crate::timer::set_for_test(11001);
         s.process_npc_spells().await;
-        assert!(s.entity.clients[&client].combat_hp() < 500, "the nuke landed");
+        assert!(
+            s.entity.clients[&client].combat_hp() < 500,
+            "the nuke landed"
+        );
         assert!(!s.entity.npcs[&nid].casting.is_casting());
         // an instant cast lands at once
         let hp = s.entity.clients[&client].combat_hp();
@@ -1162,5 +1165,17 @@ mod tests {
         })
         .await;
         assert!(!s.entity.npcs[&nid].casting.is_casting());
+    }
+
+    #[tokio::test]
+    async fn an_invulnerable_npc_takes_no_damage_until_a_script_clears_it() {
+        let (mut s, client, nid) = fixture();
+        s.quest_mob_op(nid, eq_quest_lua::MobOp::SetInvul(true));
+        let hp = s.entity.npcs[&nid].current_hp;
+        s.apply_spell_damage(client, nid, 100, 900, false).await;
+        assert_eq!(s.entity.npcs[&nid].current_hp, hp);
+        s.quest_mob_op(nid, eq_quest_lua::MobOp::SetInvul(false));
+        s.apply_spell_damage(client, nid, 100, 900, false).await;
+        assert!(s.entity.npcs[&nid].current_hp < hp);
     }
 }

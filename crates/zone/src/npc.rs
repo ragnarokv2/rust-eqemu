@@ -219,6 +219,10 @@ pub struct Npc {
     pub use_model: u16,
     pub findable: bool,
     pub targetable: bool,
+    /// `Mob::invulnerable` (a script's `SetInvul`): the NPC takes no damage
+    pub invulnerable: bool,
+    /// `NPC::merchant_open` (`MerchantOpenShop` / `MerchantCloseShop`): the merchant classes start open
+    pub merchant_open: bool,
     pub no_target_hotkey: bool,
     pub destructible: bool,
     pub flymode: i8,
@@ -399,6 +403,8 @@ impl Npc {
             use_model: t.use_model,
             findable: t.findable,
             targetable: !t.untargetable,
+            invulnerable: false,
+            merchant_open: matches!(t.class_, 41 | 59 | 61 | 67 | 68 | 70),
             no_target_hotkey: t.no_target_hotkey,
             destructible: false,
             flymode,

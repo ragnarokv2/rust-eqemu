@@ -106,6 +106,8 @@ pub struct MobInfo {
     /// NPC:GetSp2 (spawn group id), GetSpawnPointID (spawn2 id)
     pub spawn_group_id: u32,
     pub spawn_point_id: u32,
+    /// the mob is invulnerable (`Mob:GetInvul`)
+    pub invul: bool,
     /// NPC:GetGuardPoint*
     pub guard_point: [f32; 4],
     /// a client's task ids in its slots, the (task, activity) pairs that are active, and the
@@ -370,6 +372,12 @@ pub enum HostAction {
         silver: u32,
         gold: u32,
         platinum: u32,
+    },
+    /// `Mob:SendBeginCast(spell_id, cast_time)`: OP_BeginCast to the close clients
+    BeginCast {
+        id: u32,
+        spell: u32,
+        cast_time: u32,
     },
     /// `Mob:CastSpell(spell_id, target_id[, slot[, cast_time]])`: a cast of the spell (-1 = its own time)
     CastSpell {
@@ -775,6 +783,12 @@ pub enum MobOp {
     AssignWaypoints(i32),
     /// `eq.stop()`: `NPC::StopWandering`
     StopWandering,
+    /// `Mob:SetInvul(on)`
+    SetInvul(bool),
+    /// `NPC:MerchantOpenShop()` / `MerchantCloseShop()`
+    MerchantOpen(bool),
+    /// `Mob:SetTarget(mob)` (0 clears it)
+    SetTarget(u32),
     /// `Mob:SetHate(other, hate, damage)`: a 0 leaves that value alone
     SetHate { target: u32, hate: i64, damage: i64 },
     /// `Mob:SetHeading(h)`

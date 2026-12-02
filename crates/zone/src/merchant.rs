@@ -883,6 +883,19 @@ impl Server {
             action = MERCHANT_CLOSE;
         }
 
+        // a closed shop (NPC::MerchantCloseShop): the merchant says so and the window closes
+        let open = self
+            .entity
+            .npcs
+            .get(&(u16::try_from(mc.npc_id).unwrap_or(u16::MAX)))
+            .is_none_or(|n| n.merchant_open);
+        if !open {
+            // MERCHANT_CLOSED_ONE..THREE
+            let sid = 1199 + self.zone.as_mut().map_or(0, |z| z.spawns.random.int(0, 2)) as u32;
+            self.pet_say_close(u16::try_from(mc.npc_id).unwrap_or(u16::MAX), sid, &[]);
+            action = MERCHANT_CLOSE;
+        }
+
         let buy_cost_mod = if !self.rules.b("Merchant:UseClassicPriceMod") {
             self.rules.r("Merchant:BuyCostMod")
         } else {

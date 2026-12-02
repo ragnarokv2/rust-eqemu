@@ -38,6 +38,14 @@ impl UserData for Spawn {
             crate::bindings::class_lookup(lua, &["Spawn"], key)
         });
         m.add_method("GetID", |_, s, ()| Ok(s.id));
+        // NPCPointerValid(): the spawn point has an NPC out
+        m.add_method("NPCPointerValid", |_, s, ()| {
+            Ok(s.host.entities(EntKind::Npc).into_iter().any(|r| {
+                s.host
+                    .mob_info(r.id)
+                    .is_some_and(|i| i.spawn_point_id == s.id)
+            }))
+        });
         // Repop() / Repop(delay)
         m.add_method("Repop", |_, s, delay: Option<u32>| {
             s.host.act(HostAction::SpawnOp {
@@ -1899,8 +1907,65 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     });
     // Mob::GoToBind is empty for everything but a client
     m.add_method("GotoBind", |_, _, _: Variadic<Value>| Ok(()));
-    // SetInvul(on): the NPC has no script invulnerability flag in the zone
-    m.add_method("SetInvul", |_, _, _on: bool| Ok(()));
+    // SetInvul(on) / GetInvul(): an invulnerable NPC takes no damage
+    m.add_method("SetInvul", |_, e, on: bool| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetInvul(on),
+            });
+        }
+        Ok(())
+    });
+    read!("GetInvul", false, |i| i.invul);
+    // ClearSpecialAbilities(): Mob::ProcessSpecialAbilities("") starts from nothing
+    m.add_method("ClearSpecialAbilities", |_, e, ()| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::ProcessSpecialAbilities(String::new()),
+            });
+        }
+        Ok(())
+    });
+    // SendBeginCast(spell_id, cast_time)
+    m.add_method("SendBeginCast", |_, e, (spell, cast_time): (u32, u32)| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::BeginCast {
+                id: e.r.id,
+                spell,
+                cast_time,
+            });
+        }
+        Ok(())
+    });
+    // MerchantOpenShop() / MerchantCloseShop()
+    for (name, open) in [("MerchantOpenShop", true), ("MerchantCloseShop", false)] {
+        m.add_method(name, move |_, e, ()| {
+            if e.r.kind == EntKind::Npc {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::MerchantOpen(open),
+                });
+            }
+            Ok(())
+        });
+    }
+    // SetTarget(mob)
+    m.add_method("SetTarget", |_, e, t: Option<AnyUserData>| {
+        if e.r.kind == EntKind::Null {
+            return Ok(());
+        }
+        let target = t
+            .and_then(|t| t.borrow::<Ent>().ok().map(|t| t.r))
+            .filter(|t| t.kind != EntKind::Null)
+            .map_or(0, |t| t.id);
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SetTarget(target),
+        });
+        Ok(())
+    });
 }
 
 /// GetClassIDName(class_id) for the player classes (level 1 titles).
@@ -2066,6 +2131,15 @@ impl UserData for EntityList {
                 crate::data_api::door_object(lua, &l.host, id)
             });
         }
+        // GetNPCBySpawnID(spawn2_id): the NPC the spawn point has out (a null NPC without one)
+        m.add_method("GetNPCBySpawnID", |lua, l, spawn_id: u32| {
+            let found = l.host.entities(EntKind::Npc).into_iter().find(|r| {
+                l.host
+                    .mob_info(r.id)
+                    .is_some_and(|i| i.spawn_point_id == spawn_id)
+            });
+            mk(lua, &l.host, found.unwrap_or_else(null))
+        });
         m.add_method("GetSpawnByID", |lua, l, id: u32| {
             lua.create_userdata(Spawn {
                 host: l.host.clone(),

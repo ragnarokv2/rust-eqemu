@@ -400,7 +400,9 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     m.intoxication = pp.intoxication as i32;
     m.current_mana = c.mana;
     m.current_endurance = c.endurance;
-    m.atk = m.itembonuses.atk;
+    m.atk = m.itembonuses.atk + c.lead_bonus.offense;
+    m.group_lead_hp = c.lead_bonus.hp;
+    m.group_lead_mana = c.lead_bonus.mana;
     m.two_hander = weapon(c, SLOT_PRIMARY).is_some_and(|i| matches!(i.item.ItemType, 1 | 4 | 35));
     m.two_hand_blunt = weapon(c, SLOT_PRIMARY).is_some_and(|i| i.item.ItemType == 4);
     if let Some(i) = weapon(c, SLOT_SECONDARY).filter(|i| i.item.ItemType == 8) {

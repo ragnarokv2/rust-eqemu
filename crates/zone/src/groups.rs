@@ -298,6 +298,9 @@ pub fn send_group_update_packet(client: &mut crate::client::Client, group: &Grou
             idx += 1;
         }
     }
+    gu.leader_aas = GroupLeadershipAA_Struct {
+        ranks: group.leader_aas,
+    };
     client.queue(OP_GroupUpdate, to_vec(&gu));
 }
 
@@ -683,6 +686,7 @@ impl Server {
             self.send_hp_mana_end_packets_to(id, gid);
             // Group::AddMember: the marks, the roles
             self.group_member_joined(gid, id);
+            self.group_aas_changed(gid).await;
             // Inform world about the join
             let (zid, inst) = self
                 .zone
@@ -789,6 +793,7 @@ impl Server {
                         }
                     }
                 }
+                self.group_aas_changed(gid).await;
             }
         }
     }
@@ -819,6 +824,7 @@ impl Server {
             self.world.send(OP_DISBAND_GROUP, pod::bytes(&sd));
             self.q_clear_group(gid).await;
         }
+        self.refresh_lead_bonuses();
     }
 
     pub async fn remove_group_member(&mut self, gid: u32, member_name: &str) {
@@ -888,7 +894,10 @@ impl Server {
 
         if should_disband {
             self.disband_group(gid, true).await;
+        } else {
+            self.group_aas_changed(gid).await;
         }
+        self.refresh_lead_bonuses();
     }
 
     pub async fn client_leave_group(&mut self, id: u16) {
@@ -962,6 +971,12 @@ impl Server {
                 send_group_update_packet(c, &group);
             }
             self.send_hp_mana_end_packets_to(id, gid);
+            // a leader zoning in tells the group in this zone (it may have bought one out of zone)
+            if group.is_leader(&name) {
+                self.group_aas_changed(gid).await;
+            } else {
+                self.refresh_lead_bonuses();
+            }
         }
     }
 
@@ -1183,6 +1198,7 @@ impl Server {
                         }
                     }
                 }
+                self.refresh_lead_bonuses();
             }
             OP_GROUP_JOIN => {
                 let Some(gj) = pod::read::<ServerGroupJoin_Struct>(d) else {
@@ -1203,6 +1219,7 @@ impl Server {
                         }
                     }
                 }
+                self.refresh_lead_bonuses();
             }
             OP_FORCE_GROUP_UPDATE => {
                 let Some(fgu) = pod::read::<ServerForceGroupUpdate_Struct>(d) else {
@@ -1350,6 +1367,22 @@ impl Server {
         self.writer
             .submit(GROUP_KEY, move |db| async move {
                 db_clear_group(&db, gid).await
+            })
+            .await;
+    }
+
+    /// `Group::SaveGroupLeaderAA` (`UpdateLeadershipAA`: the row must be there, the bytes get `'0'` added)
+    pub(crate) async fn q_save_group_aa(&self, gid: u32, ranks: [u32; 16]) {
+        self.writer
+            .submit(GROUP_KEY, move |db| async move {
+                let Ok(mut conn) = db.conn().await else {
+                    return;
+                };
+                let mut blob: Vec<u8> = ranks.iter().flat_map(|r| r.to_le_bytes()).collect();
+                let _ = db
+                    .repo::<GroupLeaders>()
+                    .update_leadership_aa(&mut conn, &mut blob, gid)
+                    .await;
             })
             .await;
     }

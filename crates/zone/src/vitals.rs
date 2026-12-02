@@ -266,6 +266,7 @@ impl Client {
             }
             base *= 2;
         }
+        base += i64::from(self.lead_bonus.regen);
         // IsStarved(): hunger/thirst, not ported (never starved); AreaHPRegen is 1.0
         base = (base as f32 * 100.0 * 1.0 * 0.01 + 0.5) as i64;
         if !in_combat && self.vitals.ooc_regen && self.is_sitting() {

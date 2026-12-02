@@ -422,6 +422,182 @@ impl Server {
         }
     }
 
-    /// After a purchase: the leader's group or raid learns the new ranks (slice by slice, see groups.rs).
-    pub(crate) async fn leadership_ranks_changed(&mut self, _id: u16, _raid: bool) {}
+    /// After a purchase: the leader's group (or raid) learns the new ranks.
+    pub(crate) async fn leadership_ranks_changed(&mut self, id: u16, _raid: bool) {
+        if let Some(gid) = self.group_id_of_client(id) {
+            self.group_aas_changed(gid).await;
+        }
+    }
+
+    /// `Group::UpdateGroupAAs`: the leader's group ranks (nothing when the leader is not in this zone,
+    /// like upstream's null leader), kept in the `group_leaders` row. Returns whether they changed.
+    pub(crate) async fn update_group_aas(&mut self, gid: u32) -> bool {
+        let Some(g) = self.groups.get_group(gid) else {
+            return false;
+        };
+        let mut ranks = [0u32; 16];
+        if let Some(l) = self.entity.by_name(g.leader_name.as_bytes()) {
+            let all = self.entity.clients[&l].pp.leader_abilities.ranks;
+            ranks.copy_from_slice(&all[..16]);
+        }
+        let g = self.groups.get_group_mut(gid).unwrap();
+        let changed = g.leader_aas != ranks;
+        g.leader_aas = ranks;
+        // upstream saves every time; the row only differs when the ranks do
+        if changed {
+            self.q_save_group_aa(gid, ranks).await;
+        }
+        changed
+    }
+
+    /// `Group::SendLeadershipAAUpdate`: every member in this zone gets the leader's ranks.
+    pub(crate) fn send_leadership_aa_update(&mut self, gid: u32) {
+        let Some(g) = self.groups.get_group(gid) else {
+            return;
+        };
+        let marker = self
+            .entity
+            .by_name(g.roles.marker.as_bytes())
+            .filter(|_| !g.roles.marker.is_empty())
+            .map_or(0, u32::from);
+        let (ranks, members) = (g.leader_aas, g.members.clone());
+        for m in members {
+            let Some(id) = self.entity.by_name(m.name.as_bytes()) else {
+                continue;
+            };
+            let mut gj: eq_rof2::structs::emu::GroupJoin_Struct = pod::zeroed();
+            gj.action = crate::groups::GROUP_ACT_AA_UPDATE;
+            gj.leader_aas = eq_rof2::structs::emu::GroupLeadershipAA_Struct { ranks };
+            gj.NPCMarkerID = marker;
+            pod::strcpy(&mut gj.yourname, m.name.as_bytes());
+            pod::strcpy(&mut gj.membername, m.name.as_bytes());
+            if let Some(c) = self.cl(id) {
+                c.queue(OP_GroupUpdate, pod::to_vec(&gj));
+            }
+        }
+    }
+
+    /// The leader's ranks of a group changed or the group did: update, tell the members, redo the bonuses.
+    pub(crate) async fn group_aas_changed(&mut self, gid: u32) {
+        self.update_group_aas(gid).await;
+        self.send_leadership_aa_update(gid);
+        self.refresh_lead_bonuses();
+    }
+
+    /// The bonuses (`GroupLeadershipAA*Enhancement` and friends) one client has from its group.
+    fn lead_bonus_of(&self, id: u16) -> LeadBonus {
+        let name = self.name_of(id);
+        let Some(g) = self.groups.get_group_by_client_name(&name) else {
+            return LeadBonus::default();
+        };
+        if g.count() < 3 {
+            return LeadBonus::default();
+        }
+        let r = g.leader_aas;
+        LeadBonus {
+            hp: hp_mana_bonus(r[GROUP_AA_HEALTH_ENHANCEMENT]),
+            mana: hp_mana_bonus(r[GROUP_AA_MANA_ENHANCEMENT]),
+            regen: regen_bonus(r[GROUP_AA_HEALTH_REGENERATION]),
+            offense: offense_bonus(r[GROUP_AA_OFFENSE_ENHANCEMENT]),
+        }
+    }
+
+    /// Recompute every client's leadership bonuses; a change recalculates the client's maximums.
+    pub(crate) fn refresh_lead_bonuses(&mut self) {
+        let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+        for id in ids {
+            let b = self.lead_bonus_of(id);
+            let (data, rules) = (&self.combat_data, &self.rules);
+            if let Some(c) = self.entity.clients.get_mut(&id)
+                && c.lead_bonus != b
+            {
+                c.lead_bonus = b;
+                c.calc_bonuses(data, rules);
+            }
+        }
+    }
+
+    /// The rank of a leadership ability the client's group or raid has (0 below three members).
+    pub(crate) fn group_leadership_rank(&self, id: u16, aa: usize) -> u32 {
+        let name = self.name_of(id);
+        self.groups
+            .get_group_by_client_name(&name)
+            .filter(|g| g.count() >= 3)
+            .map_or(0, |g| g.leader_aas[aa])
+    }
+
+    /// `Group::QueueHPPacketsForNPCHealthAA`: a group whose leader has the NPC Health AA sees the health of
+    /// its main assist's target and of its marked NPCs, whoever is targeted.
+    pub(crate) fn queue_npc_health_aa(&mut self, mob: u16, packet: &[u8]) {
+        let members: Vec<Vec<u8>> = self
+            .groups
+            .groups
+            .values()
+            .filter(|g| g.leader_aas[GROUP_AA_NPC_HEALTH] > 0)
+            .filter(|g| g.roles.assist_target == mob || g.roles.marked.contains(&mob))
+            .flat_map(|g| g.members.iter().map(|m| m.name.as_bytes().to_vec()))
+            .collect();
+        for name in members {
+            if let Some(id) = self.entity.by_name(&name)
+                && let Some(c) = self.cl(id)
+                && c.combat.target != Some(mob)
+            {
+                c.queue_connected(OP_MobHealth, packet.to_vec());
+            }
+        }
+    }
+
+    /// The `OP_DoGroupLeadershipAbility` inspect buffs ability: the target player's buffs, to the
+    /// caller (`Client::InspectBuffs`; rank 2 adds the time left).
+    pub(crate) fn inspect_buffs(&mut self, id: u16) {
+        let Some(target) = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.combat.target)
+            .filter(|t| self.entity.clients.contains_key(t))
+        else {
+            return;
+        };
+        let rank = self.group_leadership_rank(id, GROUP_AA_INSPECT_BUFFS);
+        if rank == 0 {
+            return;
+        }
+        let Some(m) = self.entity.mob_ref(target) else {
+            return;
+        };
+        let mut ib: eq_rof2::structs::emu::InspectBuffs_Struct = eq_rof2::pod::zeroed();
+        let mut n = 0;
+        for b in m.buffs.slots.iter().flatten() {
+            if !self.spells.is_valid(u32::from(b.row.spell_id)) || n >= 42 {
+                continue;
+            }
+            ib.spell_id[n] = u32::from(b.row.spell_id);
+            if rank > 1 {
+                // permanent buffs show as 0xFFFFFFFF
+                ib.tics_remaining[n] = if self
+                    .spells
+                    .get(b.row.spell_id)
+                    .is_some_and(|s| s.formula.buff_duration_formula == 50)
+                {
+                    -1
+                } else {
+                    b.row.ticsremaining as i32
+                };
+            }
+            n += 1;
+        }
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_InspectBuffs, eq_rof2::pod::bytes(&ib).to_vec());
+        }
+    }
+}
+
+/// The bonuses of the group or raid leadership AAs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LeadBonus {
+    pub hp: i32,
+    pub mana: i32,
+    pub regen: i32,
+    pub offense: i32,
 }

@@ -239,3 +239,136 @@ async fn buying_a_leadership_ability() {
     assert_eq!({ s.entity.clients[&lead].pp.leader_abilities.ranks[1] }, 1);
     assert_eq!({ s.entity.clients[&lead].pp.group_leadership_points }, 7);
 }
+
+fn set_rank(s: &mut Server, id: u16, aa: usize, rank: u32) {
+    let c = s.cl(id).unwrap();
+    let mut r = c.pp.leader_abilities.ranks;
+    r[aa] = rank;
+    c.pp.leader_abilities.ranks = r;
+}
+
+#[tokio::test]
+async fn the_leaders_ranks_reach_every_member() {
+    let (mut s, [lead, bee, cee], _) = fixture();
+    let buy = 9u32.to_le_bytes(); // offense enhancement: 4 points for rank 1
+    s.cl(lead).unwrap().pp.group_leadership_points = 4;
+    s.handle_purchase_leadership_aa(lead, &buy).await;
+    assert_eq!(s.groups.get_group(1).unwrap().leader_aas[9], 1);
+    for id in [lead, bee, cee] {
+        let p: Vec<_> = sent(&s, id, OP_GroupUpdate)
+            .into_iter()
+            .filter(|p| u32::from_le_bytes(p[..4].try_into().unwrap()) == 10)
+            .collect();
+        assert_eq!(p.len(), 1, "one AA update each");
+        // GroupJoin_Struct: action, yourname, membername, then the 16 ranks at 132
+        assert_eq!(
+            u32::from_le_bytes(p[0][132 + 9 * 4..][..4].try_into().unwrap()),
+            1
+        );
+        assert_eq!(
+            &p[0][4..4 + 3],
+            s.entity.clients[&id].name.get(..3).unwrap()
+        );
+    }
+    // a member who zones in gets them with the group packet
+    let g = s.groups.get_group(1).unwrap().clone();
+    crate::groups::send_group_update_packet(s.cl(bee).unwrap(), &g);
+    let up = sent(&s, bee, OP_GroupUpdate);
+    let last = up.last().unwrap();
+    assert_eq!(
+        u32::from_le_bytes(last[452 + 9 * 4..][..4].try_into().unwrap()),
+        1
+    );
+}
+
+#[tokio::test]
+async fn the_bonuses_need_three_in_the_group_and_follow_the_ranks() {
+    let (mut s, [lead, bee, _], _) = fixture();
+    let max = |s: &Server, id: u16| s.entity.clients[&id].max_hp;
+    for id in [lead, bee] {
+        let (d, r) = (&s.combat_data, &s.rules);
+        s.entity.clients.get_mut(&id).unwrap().calc_bonuses(d, r);
+    }
+    let before = max(&s, bee);
+    set_rank(&mut s, lead, GROUP_AA_HEALTH_ENHANCEMENT, 2);
+    set_rank(&mut s, lead, GROUP_AA_HEALTH_REGENERATION, 3);
+    set_rank(&mut s, lead, GROUP_AA_OFFENSE_ENHANCEMENT, 5);
+    set_rank(&mut s, lead, GROUP_AA_MANA_ENHANCEMENT, 1);
+    s.group_aas_changed(1).await;
+    let b = s.entity.clients[&bee].lead_bonus;
+    assert_eq!((b.hp, b.mana, b.regen, b.offense), (60, 30, 8, 40));
+    assert_eq!(max(&s, bee), before + 60);
+    // regeneration is a plain add to the base
+    let (data, rules) = (&s.combat_data, &s.rules);
+    let with = s.entity.clients[&bee].calc_hp_regen(data, rules, true);
+    s.cl(bee).unwrap().lead_bonus.regen = 0;
+    let without = s.entity.clients[&bee].calc_hp_regen(&s.combat_data, &s.rules, true);
+    assert_eq!(with - without, 8);
+    s.cl(bee).unwrap().lead_bonus.regen = 8;
+    // the leader's ATK
+    let m = crate::combat::client_mob(&s.entity.clients[&bee], &s.combat_data, &s.rules);
+    assert_eq!(m.atk, m.itembonuses.atk + 40);
+    // two in the group: nothing
+    s.remove_group_member(1, "Cee").await;
+    s.refresh_lead_bonuses();
+    assert_eq!(s.entity.clients[&bee].lead_bonus, LeadBonus::default());
+    assert_eq!(max(&s, bee), before);
+}
+
+#[tokio::test]
+async fn the_npc_health_and_hott_packets() {
+    let (mut s, [lead, bee, cee], npc) = fixture();
+    let pkt = [1u8, 2, 3, 4, 5, 6];
+    let mobhealth = |s: &Server, id| sent(s, id, OP_MobHealth).len();
+    // the group's assist target, no AA: only the targeters hear
+    s.groups.get_group_mut(1).unwrap().roles.assist_target = npc;
+    s.cl(cee).unwrap().combat.target = Some(npc);
+    s.queue_mob_health(npc, &pkt);
+    assert_eq!(
+        [mobhealth(&s, lead), mobhealth(&s, bee), mobhealth(&s, cee)],
+        [0, 0, 1]
+    );
+    // with the AA the others hear it too (and the targeter once)
+    s.groups.get_group_mut(1).unwrap().leader_aas[GROUP_AA_NPC_HEALTH] = 1;
+    s.queue_mob_health(npc, &pkt);
+    assert_eq!(
+        [mobhealth(&s, lead), mobhealth(&s, bee), mobhealth(&s, cee)],
+        [1, 1, 2]
+    );
+    // a mob that is neither the assist target nor marked stays quiet
+    s.groups.get_group_mut(1).unwrap().roles.assist_target = 0;
+    s.queue_mob_health(npc, &pkt);
+    assert_eq!([mobhealth(&s, lead), mobhealth(&s, bee)], [1, 1]);
+    // marked: the same
+    s.groups.get_group_mut(1).unwrap().roles.marked[0] = npc;
+    s.queue_mob_health(npc, &pkt);
+    assert_eq!(mobhealth(&s, lead), 2);
+    // HoTT: lead targets the NPC, the NPC targets Bee: lead hears about Bee
+    s.cl(lead).unwrap().combat.target = Some(npc);
+    s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(bee);
+    let n = mobhealth(&s, lead);
+    s.queue_mob_health(bee, &pkt);
+    assert_eq!(mobhealth(&s, lead), n + 1);
+}
+
+#[tokio::test]
+async fn inspect_buffs_needs_the_ability_and_three_members() {
+    let (mut s, [lead, bee, _], _) = fixture();
+    let mut d = [0u8; 8];
+    d[..4].copy_from_slice(&6u32.to_le_bytes());
+    s.cl(lead).unwrap().combat.target = Some(bee);
+    s.handle_do_group_leadership_ability(lead, &d).await;
+    assert!(
+        sent(&s, lead, OP_InspectBuffs).is_empty(),
+        "no rank, no packet"
+    );
+    s.groups.get_group_mut(1).unwrap().leader_aas[GROUP_AA_INSPECT_BUFFS] = 1;
+    s.handle_do_group_leadership_ability(lead, &d).await;
+    let p = sent(&s, lead, OP_InspectBuffs);
+    assert_eq!(p.len(), 1);
+    assert_eq!(p[0].len(), 336);
+    // a target that is not a player: nothing
+    s.cl(lead).unwrap().combat.target = None;
+    s.handle_do_group_leadership_ability(lead, &d).await;
+    assert_eq!(sent(&s, lead, OP_InspectBuffs).len(), 1);
+}

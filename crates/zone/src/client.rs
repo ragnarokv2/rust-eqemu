@@ -254,6 +254,8 @@ pub struct Client {
     pub pending_group_invite: Option<String>,
     /// what `Client::CalculateLeadershipExp` needs from the group or raid (set by the exp split, taken by `apply_exp`)
     pub lead_exp: Option<crate::leadership::LeadExpCtx>,
+    /// the group and raid leadership AA bonuses (hp, mana, hp regen, offense) of the group or raid
+    pub lead_bonus: crate::leadership::LeadBonus,
     /// the mentoree's share of the leadership exp that `apply_exp` left for the server to hand over
     pub lead_mentor_out: Option<(u16, u64)>,
     pub pending_rezz_loc: (u32, u32, [f32; 3]),
@@ -431,6 +433,7 @@ impl Client {
             pending_rezz_loc: (0, 0, [0.0; 3]),
             pending_group_invite: None,
             lead_exp: None,
+            lead_bonus: Default::default(),
             lead_mentor_out: None,
             consent_throttle_timer: Timer::new(2000),
             xt: Default::default(),

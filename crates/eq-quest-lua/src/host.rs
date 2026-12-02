@@ -1254,6 +1254,14 @@ pub trait QuestHost {
     fn client_spells(&self, _client: u32) -> ClientSpells {
         ClientSpells::default()
     }
+    /// `GetSpellName(spell_id)`; None for a spell that does not exist
+    fn spell_name(&self, _spell_id: u32) -> Option<String> {
+        None
+    }
+    /// `IsBeneficialSpell(spell_id)` (false for a spell that does not exist)
+    fn spell_is_beneficial(&self, _spell_id: u32) -> bool {
+        false
+    }
     /// `Client::MaxSkill(skill)` at the level the client is at (0 = it cannot have the skill)
     fn client_max_skill(&self, _client: u32, _skill: u32) -> u32 {
         0

@@ -2201,6 +2201,45 @@ end"#,
 }
 
 #[test]
+fn hate_closest_client_and_spell_name_functions() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.self:GetHateClosestClient()
+  e.self:Say(c:GetName() .. " " .. eq.get_spell_name(5) .. " " .. tostring(eq.is_beneficial_spell(5)))
+end"#,
+    );
+    for (id, x) in [(CLIENT, 50.0), (CLIENT + 1, 10.0)] {
+        host.mobs.borrow_mut().insert(
+            id,
+            MobInfo {
+                kind: Some(EntKind::Client),
+                name: format!("Pc{id}"),
+                pos: [x, 0.0, 0.0, 0.0],
+                ..Default::default()
+            },
+        );
+    }
+    host.mobs.borrow_mut().insert(
+        NPC,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            hate_list: vec![CLIENT, CLIENT + 1],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().join("|").contains(&format!(
+            "mob{} INVALID SPELL ID IN GETSPELLNAME false",
+            CLIENT + 1
+        )),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
 fn spell_book_gems_disciplines_and_lockouts_of_the_client() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

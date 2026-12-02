@@ -390,6 +390,18 @@ impl QuestHost for ThreadHost {
         .flatten()
         .unwrap_or_default()
     }
+    fn spell_name(&self, spell_id: u32) -> Option<String> {
+        let id = u16::try_from(spell_id).ok()?;
+        self.ask(move |s| s.spells.get(id).map(|e| e.name.clone()))
+            .flatten()
+    }
+    fn spell_is_beneficial(&self, spell_id: u32) -> bool {
+        let Ok(id) = u16::try_from(spell_id) else {
+            return false;
+        };
+        self.ask(move |s| s.spells.get(id).is_some_and(|e| e.is_beneficial()))
+            .unwrap_or(false)
+    }
     fn client_max_skill(&self, client: u32, skill: u32) -> u32 {
         self.ask(move |s| s.skill_caps_of(client as u16, skill as usize).1)
             .unwrap_or(0)

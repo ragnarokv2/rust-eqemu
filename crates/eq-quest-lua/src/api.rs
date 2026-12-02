@@ -659,6 +659,32 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         let t = info(e).and_then(|i| i.hate_list.first().copied());
         mk(lua, &e.host, t.map_or(null(), |t| kind_of(&e.host, t)))
     });
+    // GetHateClosestClient(): the client on the hate list that is nearest to this mob
+    m.add_method("GetHateClosestClient", |lua, e, ()| {
+        let Some(me) = info(e) else {
+            return mk(lua, &e.host, null());
+        };
+        let best = me
+            .hate_list
+            .iter()
+            .filter_map(|&t| {
+                let i = e.host.mob(t)?;
+                (i.kind == Some(EntKind::Client)).then(|| {
+                    let d: f32 = (0..3).map(|k| (i.pos[k] - me.pos[k]).powi(2)).sum();
+                    (t, d)
+                })
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(t, _)| t);
+        mk(
+            lua,
+            &e.host,
+            best.map_or(null(), |t| EntRef {
+                kind: EntKind::Client,
+                id: t,
+            }),
+        )
+    });
     m.add_method("GetHateRandom", |lua, e, ()| {
         let l = info(e).map_or(vec![], |i| i.hate_list.clone());
         let t = if l.is_empty() {
@@ -3479,6 +3505,15 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     def!("get_zone_weather", |_l, inn, _a: ()| Ok(inn
         .host
         .zone_weather()));
+    def!("get_spell_name", |_l, inn, a: u32| {
+        Ok(inn
+            .host
+            .spell_name(a)
+            .unwrap_or_else(|| "INVALID SPELL ID IN GETSPELLNAME".to_string()))
+    });
+    def!("is_beneficial_spell", |_l, inn, a: u32| Ok(inn
+        .host
+        .spell_is_beneficial(a)));
     def!("get_race_name", |_l, inn, a: u16| Ok(inn.host.race_name(a)));
     def!("clock", |_l, _inn, _a: ()| {
         // seconds since the epoch with milliseconds (gettimeofday)

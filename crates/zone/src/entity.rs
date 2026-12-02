@@ -23,6 +23,10 @@ pub struct EntityList {
     pub doors: BTreeMap<u16, crate::doors::Door>,
     pub objects: BTreeMap<u16, crate::doors::Object>,
     pub free_ids: VecDeque<u16>,
+    /// ids promised to NPCs a script spawned (`eq.spawn2` hands the script the NPC before it is
+    /// made): (id, npc type). `get_free_id` skips them; reserved from the script thread's questions
+    /// (`&Server`), hence the lock.
+    pub reserved: std::sync::Mutex<Vec<(u16, u32)>>,
 }
 
 impl Default for EntityList {
@@ -35,6 +39,7 @@ impl Default for EntityList {
             doors: BTreeMap::new(),
             objects: BTreeMap::new(),
             free_ids: (1..=1500).collect(),
+            reserved: Default::default(),
         }
     }
 }
@@ -43,9 +48,24 @@ impl EntityList {
     /// GetFreeID: the pool, else the first unused id above 1500. Clients, NPCs, corpses, doors and
     /// objects all draw from this one allocator.
     pub fn get_free_id(&mut self) -> u16 {
-        if let Some(id) = self.free_ids.pop_front() {
+        let reserved = self.reserved_ids();
+        if let Some(pos) = self.free_ids.iter().position(|id| !reserved.contains(id))
+            && let Some(id) = self.free_ids.remove(pos)
+        {
             return id;
         }
+        self.unused_id_above_pool(&reserved)
+    }
+
+    fn reserved_ids(&self) -> Vec<u16> {
+        self.reserved
+            .lock()
+            .map(|r| r.iter().map(|(id, _)| *id).collect())
+            .unwrap_or_default()
+    }
+
+    /// GetFreeID's search past the pool: the first id above 1500 nothing uses (or has reserved)
+    fn unused_id_above_pool(&self, reserved: &[u16]) -> u16 {
         let mut id: u16 = 1500;
         loop {
             id = id.wrapping_add(1);
@@ -54,9 +74,50 @@ impl EntityList {
                 && !self.corpses.contains_key(&id)
                 && !self.doors.contains_key(&id)
                 && !self.objects.contains_key(&id)
+                && !reserved.contains(&id)
             {
                 return id;
             }
+        }
+    }
+
+    /// `eq.spawn2` / `unique_spawn` while the script runs: for `unique`, an NPC of the type that is
+    /// there (GetMobByNpcTypeID) or already promised to a script; otherwise the id GetFreeID would
+    /// give, kept for the NPC until `take_reserved` / `release_reserved`.
+    pub fn reserve_spawn(&self, npc_type: u32, unique: bool) -> Option<eq_quest_lua::SpawnSlot> {
+        use eq_quest_lua::SpawnSlot;
+        let mut r = self.reserved.lock().ok()?;
+        if unique {
+            if let Some(n) = self.npcs.values().find(|n| n.npc_type.npc_id == npc_type) {
+                return Some(SpawnSlot::Existing(u32::from(n.id)));
+            }
+            if let Some((id, _)) = r.iter().find(|(_, t)| *t == npc_type) {
+                return Some(SpawnSlot::Existing(u32::from(*id)));
+            }
+        }
+        let taken: Vec<u16> = r.iter().map(|(id, _)| *id).collect();
+        let id = self
+            .free_ids
+            .iter()
+            .copied()
+            .find(|id| !taken.contains(id))
+            .unwrap_or_else(|| self.unused_id_above_pool(&taken));
+        r.push((id, npc_type));
+        Some(SpawnSlot::Reserved(u32::from(id)))
+    }
+
+    /// The reserved id goes to its NPC now.
+    pub fn take_reserved(&mut self, id: u16) {
+        self.release_reserved(id);
+        if let Some(pos) = self.free_ids.iter().position(|f| *f == id) {
+            self.free_ids.remove(pos);
+        }
+    }
+
+    /// The NPC was not made (unknown type): the id is free again.
+    pub fn release_reserved(&self, id: u16) {
+        if let Ok(mut r) = self.reserved.lock() {
+            r.retain(|(r, _)| *r != id);
         }
     }
 

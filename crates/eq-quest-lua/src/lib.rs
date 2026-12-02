@@ -24,7 +24,7 @@ mod instance_api;
 pub use host::{
     BucketScope, DataCall, DoorInfo, DoorOp, DzInfo, DzOpKind, EntKind, EntRef, ExpCall, ExpReply,
     HostAction, IllusionArgs, InstanceCall, ItemInfo, MobInfo, MobOp, QuestHost, SpawnOp,
-    SummonItem, TradeData,
+    SpawnSlot, SummonItem, TradeData,
 };
 
 pub use mlua;

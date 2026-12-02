@@ -48,6 +48,8 @@ struct Fake {
     rules: RefCell<std::collections::HashMap<String, String>>,
     /// quest_globals rows: (name, value, npcid, charid, zoneid)
     qglobals: RefCell<Vec<QgRow>>,
+    /// `spawn_slot`: the next id to reserve (0 = the host reserves none)
+    next_spawn: Cell<u32>,
 }
 
 impl Fake {
@@ -77,6 +79,17 @@ impl Fake {
 }
 
 impl QuestHost for Fake {
+    fn spawn_slot(&self, npc_type: u32, unique: bool) -> Option<crate::SpawnSlot> {
+        // NPC type 200 is mob 8 here
+        if unique && npc_type == 200 {
+            return Some(crate::SpawnSlot::Existing(8));
+        }
+        let id = self.next_spawn.get();
+        (id != 0).then(|| {
+            self.next_spawn.set(id + 1);
+            crate::SpawnSlot::Reserved(id)
+        })
+    }
     fn rule(&self, name: &str) -> Option<String> {
         self.rules.borrow().get(name).cloned()
     }
@@ -1215,12 +1228,16 @@ end"#,
             A::Spawn {
                 npc_type: 8,
                 pos: [1.0, 2.0, 3.0, 4.0],
-                unique: false
+                unique: false,
+                grid: 0,
+                id: None
             },
             A::Spawn {
                 npc_type: 8,
                 pos: [5.0, 6.0, 7.0, 8.0],
-                unique: true
+                unique: true,
+                grid: 0,
+                id: None
             },
             A::DepopType {
                 npc_type: 8,
@@ -3084,4 +3101,46 @@ end"#,
         "{rows:?}"
     );
     assert!(!rows.iter().any(|r| r.0 == "a"), "{rows:?}");
+}
+
+#[test]
+fn spawn2_hands_back_the_reserved_npc_and_walks_the_grid() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local a = eq.spawn2(8, 12, 0, 1, 2, 3, 4)
+  local b = eq.unique_spawn(9, -3, 0, 5, 6, 7, 8)
+  local c = eq.unique_spawn(200, 4, 0, 0, 0, 0, 0)
+  e.self:Say(a:GetID() .. " " .. tostring(a:IsNPC()) .. " " .. b:GetID() .. " " .. c:GetName())
+  a:Say("new")
+end"#,
+    );
+    host.next_spawn.set(900);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::Spawn {
+                npc_type: 8,
+                pos: [1.0, 2.0, 3.0, 4.0],
+                unique: false,
+                grid: 12,
+                id: Some(900)
+            },
+            // unique_spawn walks only a positive grid
+            HostAction::Spawn {
+                npc_type: 9,
+                pos: [5.0, 6.0, 7.0, 8.0],
+                unique: true,
+                grid: 0,
+                id: Some(901)
+            },
+        ]
+    );
+    // the NPC of type 200 that is there is handed back, nothing is spawned; what the script tells
+    // the new NPC goes to its id
+    assert_eq!(
+        host.calls(),
+        vec!["say 7 900 true 901 mob8 None", "say 900 new None"]
+    );
 }

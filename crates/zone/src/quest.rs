@@ -194,6 +194,10 @@ impl QuestHost for ThreadHost {
     fn zone_loaded(&self) -> bool {
         true
     }
+    fn spawn_slot(&self, npc_type: u32, unique: bool) -> Option<eq_quest_lua::SpawnSlot> {
+        self.ask(move |s| s.entity.reserve_spawn(npc_type, unique))
+            .flatten()
+    }
     fn npc_type_name(&self, npc_type_id: u32) -> Option<String> {
         self.cur
             .borrow()

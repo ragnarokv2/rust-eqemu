@@ -1533,8 +1533,11 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
             )?;
         }};
     }
-    // spawn2(npc_type, grid, guard, x, y, z, h) / unique_spawn(...): the NPC is made after the event
-    // returns, so the script gets a null object back
+    // spawn2(npc_type, grid, guard, x, y, z, h) / unique_spawn(...) (QuestManager::spawn2 /
+    // unique_spawn): `guard` is unused upstream too (the guard point is the spawn position); the
+    // grid is walked when non-zero (spawn2) / positive (unique_spawn). The NPC is made after the
+    // event returns under the entity id the host reserves now, so the script gets that NPC back;
+    // unique_spawn hands back the NPC of the type that is already there.
     for (name, unique) in [("spawn2", false), ("unique_spawn", true)] {
         let i = inner.clone();
         eq.set(
@@ -1542,12 +1545,24 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
             lua.create_function(move |lua, a: Variadic<Value>| {
                 let inn = i()?;
                 let n = |k: usize| a.get(k).map_or(0.0, num);
+                let npc_type = n(0) as u32;
+                let grid = n(1) as i32;
+                let slot = inn.host.spawn_slot(npc_type, unique);
+                if let Some(crate::host::SpawnSlot::Existing(id)) = slot {
+                    return mk(lua, &inn.host, EntRef::npc(id));
+                }
+                let id = match slot {
+                    Some(crate::host::SpawnSlot::Reserved(id)) => Some(id),
+                    _ => None,
+                };
                 inn.host.act(HostAction::Spawn {
-                    npc_type: n(0) as u32,
+                    npc_type,
                     pos: [n(3) as f32, n(4) as f32, n(5) as f32, n(6) as f32],
                     unique,
+                    grid: if unique && grid < 0 { 0 } else { grid },
+                    id,
                 });
-                mk(lua, &inn.host, null())
+                mk(lua, &inn.host, id.map_or_else(null, EntRef::npc))
             })?,
         )?;
     }

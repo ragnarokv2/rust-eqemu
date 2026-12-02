@@ -394,6 +394,7 @@ upstream `ruletypes.h` (`tools/gen_rules.py`).
   no buckets).
 
 ### zone core (`crates/zone`, `rust-zone`) - live-tested 2026-11-29 and 2026-11-30
+- Fixed vs C++ (2026-12-02): `SaveCharacterData` no longer writes the zone-in copy of `mailkey` back. World writes a fresh key at every enter-world; the save of the previous (kicked or linkdead) session overwrote it and UCS closed the new session ("Chat Key does not match", seen on a live relog). Test: `itest_mailkey`.
 - Live-tested 2026-11-29: a RoF2 client went from a C++ zone into rust-zone (static qeynos2) through rust-world, walked, chatted (say, the UCS channel joins) and camped; character_data saved zone 2 and the camp position, and the currency row was unchanged. With rust-login, rust-world, rust-ucs, rust-queryserv and C++ zones alongside.
 Ported from **vanilla upstream EQEmu** (github.com/EQEmu/EQEmu main 1d9cb5c, 2026-11-17), with no fork
 behaviour: a fork plugs in through `ZoneHooks`, `NpcHooks`, `ItemHooks` and a rule table (below). The

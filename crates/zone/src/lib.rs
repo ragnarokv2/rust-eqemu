@@ -88,6 +88,8 @@ mod itest_groups;
 #[cfg(test)]
 mod itest_items;
 #[cfg(test)]
+mod itest_mailkey;
+#[cfg(test)]
 mod itest_merchants;
 #[cfg(test)]
 mod itest_npcs;

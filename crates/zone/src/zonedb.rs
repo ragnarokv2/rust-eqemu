@@ -576,7 +576,7 @@ impl Db {
         pp: &PlayerProfile_Struct,
         epp: &ExtendedProfile_Struct,
         exp_enabled: bool,
-        mail_key_full: &str,
+        _mail_key_full: &str,
         illusion_block: bool,
     ) -> bool {
         // If this is ever zero - the client hasn't fully loaded and potentially crashed during zone
@@ -686,7 +686,9 @@ impl Db {
             e.e_percent_to_aa = epp.perAA;
             e.e_expended_aa_spent = epp.expended_aa;
             e.e_last_invsnapshot = epp.last_invsnapshot_time;
-            e.mailkey = mail_key_full.to_string();
+            // Fixed vs C++: the row's current mailkey is kept. World writes a fresh key at every
+            // enter-world; the save of the previous (lingering or kicked) session wrote the key it
+            // loaded at zone-in back over it, and UCS refused the new session's chat connection.
             e.illusion_block = illusion_block as u8;
             Ok(repo.replace_one(&mut c, &e).await? != 0)
         }

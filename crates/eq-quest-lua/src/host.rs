@@ -960,6 +960,10 @@ pub trait QuestHost {
     fn default_race_size(&self, _race: i32, _gender: i32) -> f32 {
         6.0
     }
+    /// `Client::CanHaveSkill`: the client's class has a cap above 0 for the skill.
+    fn client_can_have_skill(&self, _client: u32, _skill: u32) -> bool {
+        false
+    }
     /// `Client::GetFactionLevel` with these arguments (FACTION_VALUE; 5 = indifferently).
     fn client_faction_level(&self, _client: u32, _args: FactionArgs) -> i32 {
         5

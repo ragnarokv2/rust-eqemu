@@ -239,6 +239,18 @@ impl QuestHost for ThreadHost {
     fn default_race_size(&self, race: i32, gender: i32) -> f32 {
         crate::npc::race_gender_default_height(race, gender)
     }
+    fn client_can_have_skill(&self, client: u32, skill: u32) -> bool {
+        // SkillCaps::GetSkillCap(class, skill, Character:MaxLevel) > 0 (the berserker piercing
+        // swap is for clients older than RoF2 only)
+        self.ask(move |s| {
+            s.entity.clients.get(&(client as u16)).is_some_and(|c| {
+                let level = s.rules.i("Character:MaxLevel").clamp(0, 255) as u8;
+                crate::tradeskills::max_skill(&s.combat_data.caps, c.class_, skill as usize, level)
+                    > 0
+            })
+        })
+        .unwrap_or(false)
+    }
     fn client_faction_level(&self, client: u32, args: eq_quest_lua::FactionArgs) -> i32 {
         self.ask(move |s| s.lua_faction_level(client as u16, args))
             .unwrap_or(5)

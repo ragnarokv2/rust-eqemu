@@ -763,4 +763,35 @@ function event_signal(e) e.self:Say("signal " .. e.signal .. " from " .. e.self:
         assert!(t.contains("signal 3 from 501"), "{t}");
         assert!(s.signal_timers.is_empty());
     }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn has_skill_needs_the_skill_and_a_cap_for_the_class() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_say(e)
+  e.other:Message(15, "skills " .. tostring(e.other:HasSkill(0)) .. tostring(e.other:HasSkill(1))
+    .. tostring(e.other:HasSkill(2)))
+end"#,
+        );
+        s.cl(cid).unwrap().class_ = 1;
+        let class = 1;
+        let max = s.rules.i("Character:MaxLevel").clamp(1, 255) as u8;
+        // skill 0 capped at a lower level (the level is clamped to the last entry), skill 1 not
+        s.combat_data.caps.insert((class, 1.min(max), 0), 5);
+        {
+            let c = s.cl(cid).unwrap();
+            c.pp.skills[0] = 3;
+            c.pp.skills[1] = 3;
+        }
+        s.quest_event_npc(
+            crate::quest::Event::Say,
+            nid,
+            Some(eq_quest_lua::EntRef::client(u32::from(cid))),
+            "hi",
+            0,
+            &[],
+        );
+        s.quest_flush().await;
+        let t = texts(&mut s, cid);
+        assert!(t.contains("skills truefalsefalse"), "{t}");
+    }
 }

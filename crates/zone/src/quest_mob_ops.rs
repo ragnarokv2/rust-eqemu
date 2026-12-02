@@ -295,6 +295,22 @@ impl Server {
                     n.invulnerable = on;
                 }
             }
+            MobOp::SetBaseRace(race) => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.pp.race = u32::from(race);
+                }
+            }
+            MobOp::SetDeity(deity) => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.pp.deity = deity;
+                    c.mob.deity = deity;
+                }
+            }
+            // the async ones are run by `apply_action` before this
+            MobOp::ClientSave
+            | MobOp::NukeItem { .. }
+            | MobOp::AltCurrencyAdd { .. }
+            | MobOp::AltCurrencySet { .. } => {}
             MobOp::MerchantOpen(open) => {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.merchant_open = open;

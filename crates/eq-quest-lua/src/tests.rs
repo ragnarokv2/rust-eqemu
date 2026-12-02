@@ -2255,6 +2255,66 @@ end"#,
 }
 
 #[test]
+fn client_save_nuke_item_alt_currency_and_class_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:Save(1)
+  c:NukeItem(19720)
+  c:NukeItem(5, 2)
+  c:AddAlternateCurrencyValue(4, 10)
+  c:SetAlternateCurrencyValue(4, 3)
+  c:SetBaseRace(1)
+  c:SetDeity(396)
+  e.self:Say(tostring(c:RemoveAlternateCurrencyValue(4, 1)) .. " " .. c:GetAlternateCurrencyValue(4)
+    .. " " .. tostring(c:HasClassID(3)) .. tostring(c:HasClassID(4)))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            class: 3,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // no saved balance (the fake host answers nothing): a removal is refused
+    assert!(host.calls().join("|").contains("false 0 truefalse"));
+    let ops: Vec<MobOp> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp { op, .. } => Some(op),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        ops,
+        vec![
+            MobOp::ClientSave,
+            MobOp::NukeItem {
+                item_id: 19720,
+                wh: 0xFF
+            },
+            MobOp::NukeItem { item_id: 5, wh: 2 },
+            MobOp::AltCurrencyAdd {
+                currency: 4,
+                amount: 10
+            },
+            MobOp::AltCurrencySet {
+                currency: 4,
+                value: 3
+            },
+            MobOp::SetBaseRace(1),
+            MobOp::SetDeity(396),
+        ]
+    );
+}
+
+#[test]
 fn race_gender_and_spell_fade_calls_queue_ops_and_owner_id_reads_the_snapshot() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

@@ -1247,6 +1247,116 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             .as_deref()
             == Some("1"))
     });
+    m.add_method("Save", |_, e, _commit: Option<i32>| {
+        client_only(e, "Save")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ClientSave,
+        });
+        Ok(())
+    });
+    // NukeItem(item_id[, where]): where is a bit set (worn 1, personal 2, bank 4, ..., cursor 32), 0xFF = all
+    m.add_method("NukeItem", |_, e, (item_id, wh): (u32, Option<u8>)| {
+        client_only(e, "NukeItem")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::NukeItem {
+                item_id,
+                wh: wh.unwrap_or(0xFF),
+            },
+        });
+        Ok(())
+    });
+    m.add_method("GetAlternateCurrencyValue", |_, e, currency: u32| {
+        client_only(e, "GetAlternateCurrencyValue")?;
+        let cid = info(e).map_or(0, |i| i.character_id);
+        Ok(e.host
+            .data_call(DataCall::AltCurrencyValue {
+                char_id: cid,
+                currency_id: currency,
+            })
+            .and_then(|s| s.parse::<u32>().ok())
+            .unwrap_or(0))
+    });
+    m.add_method(
+        "AddAlternateCurrencyValue",
+        |_, e, (c, amount): (u32, i64)| {
+            client_only(e, "AddAlternateCurrencyValue")?;
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::AltCurrencyAdd {
+                    currency: c,
+                    amount,
+                },
+            });
+            Ok(())
+        },
+    );
+    m.add_method(
+        "SetAlternateCurrencyValue",
+        |_, e, (c, value): (u32, u32)| {
+            client_only(e, "SetAlternateCurrencyValue")?;
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::AltCurrencySet { currency: c, value },
+            });
+            Ok(())
+        },
+    );
+    // RemoveAlternateCurrencyValue(currency, amount): true when the balance covered it
+    m.add_method(
+        "RemoveAlternateCurrencyValue",
+        |_, e, (c, amount): (u32, u32)| {
+            client_only(e, "RemoveAlternateCurrencyValue")?;
+            let cid = info(e).map_or(0, |i| i.character_id);
+            let have = e
+                .host
+                .data_call(DataCall::AltCurrencyValue {
+                    char_id: cid,
+                    currency_id: c,
+                })
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(0);
+            if have < amount {
+                return Ok(false);
+            }
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::AltCurrencyAdd {
+                    currency: c,
+                    amount: -i64::from(amount),
+                },
+            });
+            Ok(true)
+        },
+    );
+    m.add_method("SetBaseRace", |_, e, race: u16| {
+        client_only(e, "SetBaseRace")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SetBaseRace(race),
+        });
+        Ok(())
+    });
+    m.add_method("SetDeity", |_, e, deity: u32| {
+        client_only(e, "SetDeity")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SetDeity(deity),
+        });
+        Ok(())
+    });
+    // HasClassID(class): the class, or a class of the fork's class mask
+    m.add_method("HasClassID", |_, e, class: u32| {
+        client_only(e, "HasClassID")?;
+        Ok(info(e).is_some_and(|i| {
+            if i.class_mask == 0 {
+                u32::from(i.class) == class
+            } else {
+                class < 32 && i.class_mask & (1u32 << class) != 0
+            }
+        }))
+    });
     m.add_method("LearnRecipe", |_, e, recipe: u32| {
         client_only(e, "LearnRecipe")?;
         let cid = info(e).map_or(0, |i| i.character_id);

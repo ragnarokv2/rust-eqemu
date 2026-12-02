@@ -546,6 +546,19 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 .unwrap_or(0);
             Some(if n > 0 { "1" } else { "0" }.to_string())
         }
+        DataCall::AltCurrencyValue {
+            char_id,
+            currency_id,
+        } => Some(
+            db.raw(&format!(
+                "SELECT amount FROM {} WHERE char_id = {char_id} AND currency_id = {currency_id}",
+                db.t("character_alt_currency")
+            ))
+            .await
+            .first()
+            .and_then(|r| cell(r, 0))
+            .unwrap_or_else(|| "0".into()),
+        ),
         DataCall::LearnRecipe { char_id, recipe_id } => {
             // Client::LearnRecipe: a known recipe or one that does not exist does nothing
             let known = !db
@@ -874,6 +887,29 @@ mod db_tests {
                 .as_deref(),
                 Some("0")
             );
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn alt_currency_value_reads_the_saved_balance_else_zero() {
+        crate::itest::with_scratch(&[("character_alt_currency", "")], |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (char_id, currency_id, amount) VALUES (7, 4, 25)",
+                db.t("character_alt_currency")
+            ))
+            .await;
+            let get = |currency_id| {
+                run(
+                    &db,
+                    DataCall::AltCurrencyValue {
+                        char_id: 7,
+                        currency_id,
+                    },
+                )
+            };
+            assert_eq!(get(4).await.as_deref(), Some("25"));
+            assert_eq!(get(5).await.as_deref(), Some("0"));
         })
         .await;
     }

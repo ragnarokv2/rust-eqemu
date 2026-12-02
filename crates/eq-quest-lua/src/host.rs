@@ -97,6 +97,8 @@ pub struct MobInfo {
     pub pvp: bool,
     /// a client's personal faction values (`Client::GetCharacterFactionLevel`)
     pub char_factions: Vec<(i32, i32)>,
+    /// a client's class mask of a multi-class fork (`ZoneHooks::class_mask`; 0 = the one class)
+    pub class_mask: u32,
     pub primary_faction: i32,
     pub corpse: bool,
     /// a corpse: a player's (`Entity::IsPlayerCorpse`), else an NPC's
@@ -782,6 +784,18 @@ pub enum MobOp {
     SetInvul(bool),
     /// `NPC:MerchantOpenShop()` / `MerchantCloseShop()`
     MerchantOpen(bool),
+    /// `Client:Save([commit])`
+    ClientSave,
+    /// `Client:NukeItem(item_id[, where])`
+    NukeItem { item_id: u32, wh: u8 },
+    /// `Client:AddAlternateCurrencyValue` (add) / `RemoveAlternateCurrencyValue` (a negative amount)
+    AltCurrencyAdd { currency: u32, amount: i64 },
+    /// `Client:SetAlternateCurrencyValue`
+    AltCurrencySet { currency: u32, value: u32 },
+    /// `Client:SetBaseRace(race)`: the character's saved race only
+    SetBaseRace(u16),
+    /// `Client:SetDeity(deity)`
+    SetDeity(u32),
     /// `Mob:SetTarget(mob)` (0 clears it)
     SetTarget(u32),
     /// `Mob:SetHate(other, hate, damage)`: a 0 leaves that value alone
@@ -1013,6 +1027,8 @@ pub enum DataCall {
     /// `Client:LearnRecipe(recipe_id)`: the recipe's name when it was learned now (None = unknown
     /// recipe or known already)
     LearnRecipe { char_id: u32, recipe_id: u32 },
+    /// `Client:GetAlternateCurrencyValue(currency)`: the saved balance as text
+    AltCurrencyValue { char_id: u32, currency_id: u32 },
     /// `Client:HasItemOnCorpse(item_id)`: "1" when one of the character's corpses holds the item
     /// or has it in an augment slot
     ItemOnCorpse { char_id: u32, item_id: u32 },

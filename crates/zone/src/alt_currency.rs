@@ -176,7 +176,7 @@ impl Server {
     }
 
     /// `Client::SetAlternateCurrencyValue`
-    async fn set_alt_currency(&mut self, id: u16, currency_id: u32, value: u32) {
+    pub(crate) async fn set_alt_currency(&mut self, id: u16, currency_id: u32, value: u32) {
         let cur = self.alt_currency_value(id, currency_id).await;
         if cur == value
             || !self

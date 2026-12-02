@@ -127,6 +127,7 @@ impl Server {
             feigned: c.combat.feigned,
             pvp: c.pp.pvp != 0,
             char_factions: c.combat.factions.iter().map(|(k, v)| (*k, *v)).collect(),
+            class_mask: c.class_mask,
             items,
             tasks_active: c
                 .tasks
@@ -717,7 +718,21 @@ impl Server {
                 )
                 .await;
             }
-            HostAction::MobOp { id, op } => self.quest_mob_op(id as u16, op),
+            HostAction::MobOp { id, op } => match op {
+                eq_quest_lua::MobOp::ClientSave => {
+                    self.client_save(id as u16, 1).await;
+                }
+                eq_quest_lua::MobOp::NukeItem { item_id, wh } => {
+                    self.nuke_item(id as u16, item_id, wh).await;
+                }
+                eq_quest_lua::MobOp::AltCurrencyAdd { currency, amount } => {
+                    self.add_alt_currency(id as u16, currency, amount).await;
+                }
+                eq_quest_lua::MobOp::AltCurrencySet { currency, value } => {
+                    self.set_alt_currency(id as u16, currency, value).await;
+                }
+                op => self.quest_mob_op(id as u16, op),
+            },
             HostAction::DoorOp { door_id, op } => self.quest_door_op(door_id, op),
             HostAction::MerchantSetItem {
                 npc_type_id,

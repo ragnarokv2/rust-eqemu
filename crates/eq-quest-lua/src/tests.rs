@@ -3437,3 +3437,27 @@ end"#,
         ]
     );
 }
+
+#[test]
+fn get_owner_default_race_size_and_count_item() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"function event_say(e)
+  eq.get_owner():Say("owner " .. e.self:GetDefaultRaceSize(1, 0) .. " " .. e.other:CountItem(5))
+end"#,
+    );
+    let host = Rc::new(Fake::default());
+    host.add_mob(7, EntKind::Npc, "Guard_Bob00", [0.0; 4]);
+    host.add_mob(3, EntKind::Client, "Tester", [0.0; 4]);
+    let q = QuestEngine::new(
+        host.clone(),
+        QuestPaths {
+            quest_dirs: vec![d.0.clone()],
+            lua_module_dirs: vec![],
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(host.calls(), vec!["say 7 owner 6 0 None"]);
+}

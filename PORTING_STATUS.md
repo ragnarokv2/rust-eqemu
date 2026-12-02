@@ -1556,7 +1556,7 @@ raised), slay (an NPC killed a player), signal (`eq.signal`, `NPC:SignalNPC`), h
 **Methods** (`Ent` userdata, snapshot reads, queued writes): GetX/Y/Z/Heading, GetCleanName, ID, GetMaxHP, GetHPRatio, GetRace/Class/Gender/BodyType/
 Size, GetTarget, GetOwner, GetHateTop/GetHateRandom (rotates with the clock, no RNG), CountHateList, WipeHateList, AddToHateList, CalculateDistance,
 IsClient/IsNPC/IsCorpse/IsPet/IsEngaged, CastToClient/NPC/Mob, GetGrid, GetSpawnPoint*, Depop, SetHP, SetLevel, GMMove/MoveTo (teleports), SignalNPC;
-CastSpell, SetAppearance and Faction are logged, not applied; Client: HasItem, GetGM, CharacterID, AccountID, MovePC, GiveCash, QuestReward (numbers or
+CastSpell and Faction are logged, not applied; Client: HasItem, GetGM, CharacterID, AccountID, MovePC, GiveCash, QuestReward (numbers or
 table); Ding and GotoBind do nothing. **`eq.*`**: spawn2 and unique_spawn (npc type, place and grid, walked when non-zero / positive for unique_spawn; `guard` is unused upstream too. The NPC is made after the event under an entity id reserved when the script calls (`EntityList::reserve_spawn`, which `get_free_id` skips), so the script gets that NPC back and what it tells it applies once it exists; unique_spawn hands back the NPC of the type that is there or already promised. Deviations: reads on the new NPC before the event ends see an empty mob, and an unknown npc type still hands the script an id (upstream: nil); the zone-suspend skip is not ported),
 depop, depop_all, depop_with_timer, signal (first NPC of the type), ChooseRandom (clock based), get_entity_list (GetMobByNpcTypeID,
 IsMobSpawnedByNpcTypeID, GetNPCByNPCTypeID, GetClientByID/Name, GetNPCList, GetClientList, GetRandomClient), say_link and silent_say_link
@@ -2383,3 +2383,5 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
 - Tests: unit tests for the format, buckets, label escaping and the localhost-only server; zone tests for the
   tick phases, gauges, opcode and Lua series, `#perf`, and that nothing listens with metrics off; the eq-bot
   full-flow scenario scrapes the zone pages with a bot logged in.
+
+- Lua: `Mob:SetAppearance` (NPC appearance / a client sitting flag + the animation packet, values 0..4), `Mob:GetDefaultRaceSize([race[, gender]])`, `Client:CountItem` (live inventory, stack counts charges), `eq.get_owner()`.

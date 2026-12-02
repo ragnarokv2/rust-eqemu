@@ -931,6 +931,14 @@ pub trait QuestHost {
     fn client_item_at(&self, _client: u32, _slot: i16, _bag: Option<u8>) -> Option<SlotItem> {
         None
     }
+    /// `Client::CountItem(item_id)` on the live inventory (a stack counts its charges).
+    fn client_count_item(&self, _client: u32, _item_id: u32) -> u32 {
+        0
+    }
+    /// `Mob::GetDefaultRaceSize(race, gender)` (GetRaceGenderDefaultHeight).
+    fn default_race_size(&self, _race: i32, _gender: i32) -> f32 {
+        6.0
+    }
     /// `Client::GetFactionLevel` with these arguments (FACTION_VALUE; 5 = indifferently).
     fn client_faction_level(&self, _client: u32, _args: FactionArgs) -> i32 {
         5

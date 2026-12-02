@@ -232,6 +232,13 @@ impl QuestHost for ThreadHost {
         })
         .flatten()
     }
+    fn client_count_item(&self, client: u32, item_id: u32) -> u32 {
+        self.ask(move |s| s.count_item(client as u16, item_id))
+            .unwrap_or(0)
+    }
+    fn default_race_size(&self, race: i32, gender: i32) -> f32 {
+        crate::npc::race_gender_default_height(race, gender)
+    }
     fn client_faction_level(&self, client: u32, args: eq_quest_lua::FactionArgs) -> i32 {
         self.ask(move |s| s.lua_faction_level(client as u16, args))
             .unwrap_or(5)

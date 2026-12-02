@@ -447,6 +447,20 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             if t == 0 { null() } else { kind_of(&e.host, t) },
         )
     });
+    // GetDefaultRaceSize([race[, gender]]): the mob's own race / gender when not given
+    m.add_method(
+        "GetDefaultRaceSize",
+        |_, e, (race, gender): (Option<i32>, Option<i32>)| {
+            let i = info(e);
+            let race = race
+                .filter(|r| *r > 0)
+                .unwrap_or(i.as_ref().map_or(0, |i| i32::from(i.race)));
+            let gender = gender
+                .filter(|g| *g >= 0)
+                .unwrap_or(i.as_ref().map_or(0, |i| i32::from(i.gender)));
+            Ok(e.host.default_race_size(race, gender))
+        },
+    );
     m.add_method("GetOwner", |lua, e, ()| {
         let t = info(e).map_or(0, |i| i.owner);
         mk(
@@ -520,6 +534,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("HasItem", |_, e, id: u32| {
         client_only(e, "HasItem")?;
         Ok(e.host.client_has_item(e.r.id, id))
+    });
+    m.add_method("CountItem", |_, e, id: u32| {
+        client_only(e, "CountItem")?;
+        Ok(e.host.client_count_item(e.r.id, id))
     });
     m.add_method("Admin", |_, e, ()| {
         client_only(e, "Admin")?;
@@ -1934,6 +1952,11 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         }
         let k = (inn.host.now_ms() as usize ^ a.len().wrapping_mul(2654435761)) % a.len();
         Ok(a[k].clone())
+    });
+    // get_owner(): the mob the running script belongs to (QuestManager::GetOwner)
+    def!("get_owner", |lua, inn, _a: ()| {
+        let o = inn.st.borrow().running.last().and_then(|r| r.owner);
+        mk(lua, &inn.host, o.unwrap_or_else(null))
     });
     def!("get_entity_list", |lua, inn, _a: ()| {
         lua.create_userdata(EntityList {

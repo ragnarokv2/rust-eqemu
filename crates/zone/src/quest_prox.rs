@@ -134,6 +134,23 @@ impl Server {
     }
 
     /// QuestManager::setanim: Mob::SetAppearance of the first NPC of that type
+    /// Mob::FindGroundZ: the map's best z under (x, y) at the mob's z + the offset
+    pub(crate) fn quest_find_ground_z(&self, id: u16, x: f32, y: f32, z_offset: f32) -> f32 {
+        let Some(z) = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| c.position[2])
+            .or_else(|| self.entity.npcs.get(&id).map(|n| n.position[2]))
+        else {
+            return eq_map::BEST_Z_INVALID;
+        };
+        let Some(map) = self.zone.as_ref().and_then(|zn| zn.spawns.map.as_ref()) else {
+            return eq_map::BEST_Z_INVALID;
+        };
+        map.find_best_z(&mut eq_map::Vec3::new(x, y, z + z_offset), None)
+    }
+
     pub(crate) fn quest_set_anim(&mut self, npc_type: u32, anim: i32) {
         // _eaMaxAppearance = 5
         if !(0..5).contains(&anim) {

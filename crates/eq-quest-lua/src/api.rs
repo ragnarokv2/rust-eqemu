@@ -329,6 +329,14 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         client_only(e, "HasItem")?;
         Ok(e.host.client_has_item(e.r.id, id))
     });
+    m.add_method("Admin", |_, e, ()| {
+        client_only(e, "Admin")?;
+        Ok(info(e).map_or(0, |i| i.admin))
+    });
+    m.add_method("GetFeigned", |_, e, ()| {
+        client_only(e, "GetFeigned")?;
+        Ok(info(e).is_some_and(|i| i.feigned))
+    });
     m.add_method("GetGM", |_, e, ()| {
         client_only(e, "GetGM")?;
         Ok(info(e).is_some_and(|i| i.gm))
@@ -561,6 +569,41 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             e.host.act(HostAction::MobOp {
                 id: e.r.id,
                 op: MobOp::ProcessSpecialAbilities(s),
+            });
+        }
+        Ok(())
+    });
+    m.add_method("SetRace", |_, e, race: u16| {
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SetRace(race),
+        });
+        Ok(())
+    });
+    m.add_method("SetTexture", |_, e, texture: u8| {
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SetTexture(texture),
+        });
+        Ok(())
+    });
+    m.add_method("GetHateListCount", |_, e, ()| {
+        Ok(info(e).map_or(0, |i| i.hate_list.len() as u32))
+    });
+    m.add_method("AssignWaypoints", |_, e, grid: i32| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::AssignWaypoints(grid),
+            });
+        }
+        Ok(())
+    });
+    m.add_method("StopWandering", |_, e, ()| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::StopWandering,
             });
         }
         Ok(())

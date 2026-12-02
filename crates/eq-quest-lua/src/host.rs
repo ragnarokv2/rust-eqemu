@@ -85,6 +85,10 @@ pub struct MobInfo {
     pub account_id: u32,
     pub character_id: u32,
     pub gm: bool,
+    /// a client's account status (`Client::Admin`)
+    pub admin: i32,
+    /// a client is feigning death
+    pub feigned: bool,
     pub primary_faction: i32,
     pub corpse: bool,
     /// item ids a client carries (worn, bags, cursor)
@@ -606,6 +610,10 @@ pub enum MobOp {
     SetBodyType { bodytype: u8, overwrite_orig: bool },
     /// `Mob:ChangeSize(size[, unrestricted])`
     ChangeSize { size: f32, unrestricted: bool },
+    /// `Mob:SetRace(race_id)`: `SendIllusionPacket` with only the race
+    SetRace(u16),
+    /// `Mob:SetTexture(texture)`: `SendIllusionPacket` with the race it has and the texture
+    SetTexture(u8),
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

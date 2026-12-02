@@ -116,6 +116,8 @@ impl Server {
             account_id: c.account_id,
             character_id: c.character_id,
             gm: c.pp.gm != 0,
+            admin: i32::from(c.admin),
+            feigned: c.combat.feigned,
             items,
             tasks_active: c
                 .tasks

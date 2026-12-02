@@ -227,6 +227,33 @@ impl Server {
                     c.bodytype = bodytype;
                 }
             }
+            MobOp::SetRace(race) => {
+                self.send_illusion(
+                    id,
+                    &crate::illusion::Appearance {
+                        race_id: race,
+                        ..Default::default()
+                    },
+                );
+            }
+            MobOp::SetTexture(texture) => {
+                let race = self
+                    .entity
+                    .npcs
+                    .get(&id)
+                    .map(|n| n.race)
+                    .or_else(|| self.entity.clients.get(&id).map(|c| c.race));
+                if let Some(race) = race {
+                    self.send_illusion(
+                        id,
+                        &crate::illusion::Appearance {
+                            race_id: race,
+                            texture,
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
             MobOp::ChangeSize { size, unrestricted } => {
                 let pet = self.entity.npcs.get(&id).is_some_and(|n| n.pet.is_some());
                 let client = self.entity.clients.contains_key(&id);
@@ -972,5 +999,27 @@ mod tests {
         assert!(s.entity.npcs[&nid].loot_coin.is_empty());
         s.quest_do(A::NpcClearLoot { npc }).await;
         assert!(s.entity.npcs[&nid].loot_items.is_empty());
+    }
+
+    #[test]
+    fn a_script_changes_race_and_texture() {
+        let (mut s, nid) = server_with_npc();
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        s.quest_mob_op(nid, MobOp::SetRace(126));
+        assert_eq!(s.entity.npcs[&nid].race, 126);
+        assert!(
+            s.entity.clients[&cid]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_Illusion),
+            "the illusion goes to the clients"
+        );
+        s.quest_mob_op(nid, MobOp::SetTexture(2));
+        assert_eq!(s.entity.npcs[&nid].race, 126, "the race stays");
+        assert_eq!(s.entity.npcs[&nid].texture, 2);
     }
 }

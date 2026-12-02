@@ -2628,4 +2628,47 @@ end"#,
             },
         ]
     );
+#[test]
+fn admin_feigned_set_race_set_texture_and_npc_wandering_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(e.other:Admin() .. "," .. tostring(e.other:GetFeigned()) .. "," .. e.self:GetHateListCount())
+  e.self:SetRace(126)
+  e.self:SetTexture(1)
+  e.self:AssignWaypoints(12)
+  e.self:StopWandering()
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            admin: 80,
+            feigned: true,
+            ..Default::default()
+        },
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    use HostAction as A;
+    let a = host.actions();
+    let ops: Vec<_> = a
+        .iter()
+        .filter_map(|x| match x {
+            A::MobOp { op, .. } => Some(op.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        ops,
+        vec![
+            MobOp::SetRace(126),
+            MobOp::SetTexture(1),
+            MobOp::AssignWaypoints(12),
+            MobOp::StopWandering
+        ]
+    );
+    assert!(host.calls().iter().any(|s| s.contains("80,true,0")), "{:?}", host.calls());
 }

@@ -386,6 +386,33 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 .unwrap_or(0);
             Some(if n > 0 { "1" } else { "0" }.to_string())
         }
+        DataCall::ItemOnCorpse { char_id, item_id } => {
+            // Client::HasItemOnCorpse: any of the character's corpses, the item or one of its augments
+            let corpses = db
+                .raw(&format!(
+                    "SELECT id FROM {} WHERE charid = {char_id}",
+                    db.t("character_corpses")
+                ))
+                .await;
+            let ids: Vec<String> = corpses.iter().filter_map(|r| cell(r, 0)).collect();
+            if ids.is_empty() {
+                return Some("0".to_string());
+            }
+            let n = db
+                .raw(&format!(
+                    "SELECT COUNT(*) FROM {} WHERE corpse_id IN ({}) AND (item_id = {item_id} \
+                     OR aug_1 = {item_id} OR aug_2 = {item_id} OR aug_3 = {item_id} \
+                     OR aug_4 = {item_id} OR aug_5 = {item_id} OR aug_6 = {item_id})",
+                    db.t("character_corpse_items"),
+                    ids.join(", ")
+                ))
+                .await
+                .first()
+                .and_then(|r| cell(r, 0))
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0);
+            Some(if n > 0 { "1" } else { "0" }.to_string())
+        }
         DataCall::KeyRingAdd { char_id, item_id } => {
             // Client::KeyRingAdd: not twice, not item 0
             let have = Box::pin(run(db, DataCall::KeyRingCheck { char_id, item_id })).await;

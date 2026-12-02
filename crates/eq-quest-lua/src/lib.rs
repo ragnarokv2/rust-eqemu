@@ -23,8 +23,8 @@ mod instance_api;
 
 pub use host::{
     BucketScope, DataCall, DoorInfo, DoorOp, DzInfo, DzOpKind, EntKind, EntRef, ExpCall, ExpReply,
-    HostAction, IllusionArgs, InstanceCall, ItemInfo, MobInfo, MobOp, QuestHost, SpawnOp,
-    SpawnSlot, SummonItem, TradeData,
+    FactionArgs, HostAction, IllusionArgs, InstanceCall, ItemInfo, MobInfo, MobOp, QuestHost,
+    SlotItem, SpawnOp, SpawnSlot, SummonItem, TradeData,
 };
 
 pub use mlua;
@@ -984,6 +984,7 @@ impl Inner {
                     let slot = |i: usize, it: &Option<ItemInfo>| api::ItemInst {
                         info: it.clone(),
                         trade_slot: Some(i as u8),
+                        ..Default::default()
                     };
                     let mut n = 0;
                     for (i, it) in tr.items.iter().enumerate() {

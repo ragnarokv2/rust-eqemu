@@ -133,6 +133,26 @@ pub struct ItemInfo {
     pub stackable: bool,
 }
 
+/// An item in a client's inventory (`Inventory:GetItem`) and the augments in its sockets (by
+/// socket index, `None` where empty; empty for an item that is not a common item).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SlotItem {
+    pub item: ItemInfo,
+    pub augments: Vec<Option<ItemInfo>>,
+}
+
+/// `Client:GetFactionLevel(char_id, npc_id, race, class, deity, faction, npc)`'s arguments
+/// (`npc_id` is unused upstream); `npc` is the NPC's entity id, None for a null NPC.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FactionArgs {
+    pub char_id: u32,
+    pub race: u32,
+    pub class: u32,
+    pub deity: u32,
+    pub faction: i32,
+    pub npc: Option<u32>,
+}
+
 /// What was handed to an NPC (`e.trade`): the NPC trade slots 0-3 in order (`None` = an empty
 /// slot, which the script sees as a null `ItemInst`, as the C++ passes its 4 slot pointers) and the coin.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -806,6 +826,9 @@ pub enum DataCall {
         zone_id: u32,
         duration: String,
     },
+    /// `Client:HasItemOnCorpse(item_id)`: "1" when one of the character's corpses holds the item
+    /// or has it in an augment slot
+    ItemOnCorpse { char_id: u32, item_id: u32 },
     /// `Client:KeyRingCheck(item_id)`: "1" when the character's key ring has it
     KeyRingCheck { char_id: u32, item_id: u32 },
     /// `Client:KeyRingAdd(item_id)`: "1" when it was added
@@ -869,6 +892,14 @@ pub trait QuestHost {
     fn instance_version(&self) -> u32;
     /// `zone->IsLoaded()` (player scripts are only looked up once the zone is loaded).
     fn zone_loaded(&self) -> bool;
+    /// `Inventory:GetItem(slot[, bag_index])` of a client (the live inventory); None: no item.
+    fn client_item_at(&self, _client: u32, _slot: i16, _bag: Option<u8>) -> Option<SlotItem> {
+        None
+    }
+    /// `Client::GetFactionLevel` with these arguments (FACTION_VALUE; 5 = indifferently).
+    fn client_faction_level(&self, _client: u32, _args: FactionArgs) -> i32 {
+        5
+    }
     /// `eq.spawn2` / `unique_spawn` while the script runs: the entity id the new NPC will have
     /// (reserved now, the NPC is made when the actions are applied), or for `unique` an NPC of that
     /// type that exists or is already on its way. None: no id (the script gets a null NPC).

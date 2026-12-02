@@ -689,4 +689,39 @@ end"#,
         let next = s.entity.get_free_id();
         assert!(next != a[0] && next != b[0]);
     }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn inventory_augments_and_faction_are_read_live() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_say(e)
+  local c = e.other
+  local it = c:GetInventory():GetItem(13)
+  c:Message(15, "inv " .. it:GetID() .. " " .. it:GetAugment(1):GetID() .. " "
+    .. tostring(it:GetAugment(0).valid) .. " " .. tostring(c:GetInventory():GetItem(14).valid)
+    .. " fac " .. c:GetFactionLevel(c:CharacterID(), 0, 1, 1, 1, 5000, e.self) .. " "
+    .. c:GetFactionLevel(1, 0, 1, 1, 1, 5000, nil))
+end"#,
+        );
+        let mut sword = item(1234);
+        sword.contents.insert(1, item(555));
+        s.cl(cid).unwrap().items.inv.put_item(13, sword);
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "testzone", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        // the NPC is the client's pet: amiable to its owner whatever the faction
+        s.entity.npcs.get_mut(&nid).unwrap().pet =
+            Some(crate::pets::PetState::new(cid, Vec::new(), 0, 0, 0));
+        s.quest_event_npc(
+            crate::quest::Event::Say,
+            nid,
+            Some(eq_quest_lua::EntRef::client(u32::from(cid))),
+            "hi",
+            0,
+            &[],
+        );
+        s.quest_flush().await;
+        // no faction data and no NPC: indifferent
+        let want = "inv 1234 555 false false fac 4 5";
+        assert!(texts(&mut s, cid).contains(want), "{}", texts(&mut s, cid));
+    }
 }

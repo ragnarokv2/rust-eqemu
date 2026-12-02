@@ -112,7 +112,18 @@ async fn real_scripts_with_hostile_arguments_leave_the_zone_working() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(3);
-    std::panic::set_hook(Box::new(|info| {
+    // only this test's thread and the quest engine's thread are looked at; every other panic (other tests run
+    // in the same process) goes to the hook that was there
+    let mine = std::thread::current().name().map(str::to_string);
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let t = std::thread::current();
+        let relevant =
+            t.name() == Some("quests") || (mine.is_some() && t.name() == mine.as_deref());
+        if !relevant {
+            prev(info);
+            return;
+        }
         let loc = info
             .location()
             .map_or(String::new(), |l| format!("{}:{}", l.file(), l.line()));
@@ -127,6 +138,7 @@ async fn real_scripts_with_hostile_arguments_leave_the_zone_working() {
             p.push(format!("{loc}: {msg}"));
         }
     }));
+    crate::fuzz::quiet_console();
     let dir = std::env::temp_dir().join(format!("zz_zonefuzz_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     for seed in 1..=seeds {
@@ -214,9 +226,9 @@ async fn real_scripts_with_hostile_arguments_leave_the_zone_working() {
             for c in s.entity.clients.values_mut() {
                 c.outbox.clear();
             }
+            crate::fuzz::drop_console_lines();
         }
     }
-    let _ = std::panic::take_hook();
     let mut p = PANICS.lock().map(|p| p.clone()).unwrap_or_default();
     p.sort();
     p.dedup();

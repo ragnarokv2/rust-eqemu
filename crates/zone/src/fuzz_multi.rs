@@ -223,6 +223,7 @@ fn name64(n: &str) -> Vec<u8> {
 }
 
 async fn one_seed(seed: u64, iters: usize) {
+    crate::fuzz::quiet_console();
     let mut r = Rng(seed.wrapping_mul(0x2545_f491_4f6c_dd1d) | 1);
     crate::timer::set_for_test(10_000);
     let (mut s, _) = crate::itest::server(
@@ -461,6 +462,9 @@ async fn one_seed(seed: u64, iters: usize) {
             c.outbox.clear();
         }
         while wrx.try_recv().is_ok() {}
+        if i % 64 == 0 {
+            crate::fuzz::drop_console_lines();
+        }
         let coins: Vec<i128> = alive
             .iter()
             .map(|id| totals_of(&s.entity.clients[id]).0)

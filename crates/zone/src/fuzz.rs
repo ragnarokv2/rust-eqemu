@@ -161,6 +161,22 @@ fn totals(s: &Server) -> (i128, BTreeMap<u32, i128>) {
 
 static HEARTBEAT: AtomicU64 = AtomicU64::new(0);
 
+/// the zone logs an error for every malformed packet: the fuzz tests send millions, and printing them through
+/// the test harness's captured stdout (at the same time in several tests) can abort the process on Windows, so
+/// the console lines are collected here and thrown away
+static QUIET: std::sync::LazyLock<std::sync::Arc<std::sync::Mutex<Vec<String>>>> =
+    std::sync::LazyLock::new(Default::default);
+
+pub(crate) fn quiet_console() {
+    eq_log::instance().capture_console(Some(QUIET.clone()));
+}
+
+pub(crate) fn drop_console_lines() {
+    if let Ok(mut q) = QUIET.lock() {
+        q.clear();
+    }
+}
+
 thread_local! {
     static LAST: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     /// where the last panic happened and its message
@@ -200,7 +216,6 @@ fn install_watchdog() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let prev = std::panic::take_hook();
-        let _ = prev;
         std::panic::set_hook(Box::new(move |info| {
             let loc = info
                 .location()
@@ -212,6 +227,7 @@ fn install_watchdog() {
                 .or_else(|| info.payload().downcast_ref::<String>().cloned())
                 .unwrap_or_default();
             WHERE.with(|w| *w.borrow_mut() = format!("{loc}: {msg}"));
+            prev(info);
         }));
         std::thread::spawn(|| {
             let mut last = HEARTBEAT.load(Ordering::Relaxed);
@@ -278,6 +294,7 @@ async fn one_seed(
     found: &mut BTreeMap<String, (u32, String)>,
 ) {
     install_watchdog();
+    quiet_console();
     // with a database behind the zone, rows legitimately create items and coin
     let has_db = db.pool.is_some();
     // the watchdog only watches while a seed runs: the rest of a long test run is not a hang
@@ -492,6 +509,9 @@ async fn one_seed(
             c.outbox.clear();
         }
         while wrx.try_recv().is_ok() {}
+        if i % 64 == 0 {
+            drop_console_lines();
+        }
         if rich {
             continue;
         }
@@ -592,6 +612,7 @@ async fn one_world_seed(
     found: &mut BTreeMap<String, (u32, String)>,
 ) {
     install_watchdog();
+    quiet_console();
     struct Idle;
     impl Drop for Idle {
         fn drop(&mut self) {

@@ -1939,10 +1939,12 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         });
         Ok(())
     });
-    def!("signal", |_l, inn, a: (u32, i32, Option<u32>)| {
+    // signal(npc_type, signal[, wait]): QuestManager::signalwith (a wait of 0 or less is 0)
+    def!("signal", |_l, inn, a: (u32, i32, Option<i32>)| {
         inn.host.act(HostAction::SignalNpcType {
             npc_type: a.0,
             signal: a.1,
+            wait_ms: a.2.unwrap_or(0).max(0) as u32,
         });
         Ok(())
     });

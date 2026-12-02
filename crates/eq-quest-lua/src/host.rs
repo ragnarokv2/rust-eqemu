@@ -176,10 +176,12 @@ pub struct TradeData {
 pub enum HostAction {
     /// `eq.cross_zone_*` / `eq.world_wide_*`: sent to world as one ServerOP_CZ* / WW* packet
     CrossZone(crate::cz_api::CzMsg),
-    /// `eq.signal(npc_type_id, signal)`: EVENT_SIGNAL for every NPC of that type
+    /// `eq.signal(npc_type_id, signal[, wait_ms])`: EVENT_SIGNAL for every NPC of that type once
+    /// the wait is over (QuestManager::signalwith's STimerList; no wait = the next pass)
     SignalNpcType {
         npc_type: u32,
         signal: i32,
+        wait_ms: u32,
     },
     /// `Mob:Signal(signal)` / `NPC:SignalNPC`: EVENT_SIGNAL for one NPC
     SignalNpc {

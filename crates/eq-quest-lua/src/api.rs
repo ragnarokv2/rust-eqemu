@@ -1940,19 +1940,19 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
             host: inn.host.clone(),
         })
     });
-    // say_link(text[, silent[, link_name]]): saylinks are plain "[text]" here
+    // say_link(text[, silent[, link_name]]) = Saylink::Create(text, silent, link_name), and
+    // silent_say_link(text[, link_name]) = Saylink::Silent: an empty link name is the text. The link
+    // itself comes from the zone (the `saylink` row and the client's link body); with no zone to
+    // ask the script gets the link name alone.
     def!(
         "say_link",
-        |_l, _inn, a: (String, Option<bool>, Option<String>)| {
-            Ok(match (a.1.unwrap_or(false), a.2) {
-                (_, Some(name)) => format!("[{name}]"),
-                _ => format!("[{}]", a.0),
-            })
+        |_l, inn, a: (String, Option<bool>, Option<String>)| {
+            Ok(say_link(&inn, a.0, a.1.unwrap_or(false), a.2))
         }
     );
     def!(
         "silent_say_link",
-        |_l, _inn, a: (String, Option<String>)| Ok(format!("[{}]", a.1.unwrap_or(a.0)))
+        |_l, inn, a: (String, Option<String>)| Ok(say_link(&inn, a.0, true, a.1))
     );
     // quest globals (questmgr.cpp setglobal / delglobal, lua_general.cpp get_qglobals): the
     // `quest_globals` table through the host. The ids come from the running quest: its owner's npc
@@ -2328,6 +2328,20 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         Ok(())
     });
     Ok(())
+}
+
+/// `EQ::SayLinkEngine::GenerateQuestSaylink` through the zone (`Saylink::Create` / `Silent`).
+fn say_link(inn: &crate::Inner, phrase: String, silent: bool, link_name: Option<String>) -> String {
+    let link_name = link_name
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| phrase.clone());
+    inn.host
+        .data_call(DataCall::Saylink {
+            phrase,
+            silent,
+            link_name: link_name.clone(),
+        })
+        .unwrap_or(link_name)
 }
 
 /// QuestManager::setglobal / delglobal ids: (owner's npc type, initiator's character or minus the

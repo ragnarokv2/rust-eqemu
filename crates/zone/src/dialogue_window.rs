@@ -5,7 +5,7 @@
 //! byte positions. Kept from the C++: a color tag that is not in the table stays in the text and
 //! stops the tag pass at the first one (the pass looks at the first `{..}` only), and the
 //! wintype/popupid/secondresponseid values end at the next space.
-//! Different from the C++: saylinks are plain `[text]` here (like `eq.say_link`), and a `]`
+//! Different from the C++: saylinks in the markdown stay plain `[text]` here, and a `]`
 //! before a `[` (which makes the C++ loop forever) ends the bracket search.
 //! The response to the popup (OP_PopupResponse) is not ported, so the buttons only close it.
 

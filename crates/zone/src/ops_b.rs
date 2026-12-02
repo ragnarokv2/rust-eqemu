@@ -21,8 +21,7 @@ use crate::inventory::{chat_color, packet_type};
 use crate::inventory_profile::invslot;
 use crate::item_instance::ItemInstance;
 
-/// `SAYLINK_ITEM_ID`
-const SAYLINK_ITEM_ID: u32 = 0xFFFFF;
+use crate::inventory::SAYLINK_ITEM_ID;
 /// `POPUPID_DIAWIND_ONE`, `POPUPID_DIAWIND_TWO`, the engine popups
 const POPUPID_DIAWIND_ONE: u32 = 99999;
 const POPUPID_DIAWIND_TWO: u32 = 100000;

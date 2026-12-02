@@ -390,6 +390,37 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 .unwrap_or(0);
             Some(if n > 0 { "1" } else { "0" }.to_string())
         }
+        DataCall::Saylink {
+            phrase,
+            silent,
+            link_name,
+        } => {
+            // GetOrSaveSaylink: the phrase's row, inserted when there is none (id 0 when that fails)
+            let find = || async {
+                db.raw(&format!(
+                    "SELECT id FROM {} WHERE phrase = '{}' LIMIT 1",
+                    db.t("saylink"),
+                    esc(&phrase)
+                ))
+                .await
+                .first()
+                .and_then(|r| cell(r, 0))
+                .and_then(|v| v.parse::<u32>().ok())
+            };
+            let id = match find().await {
+                Some(id) => id,
+                None => {
+                    db.raw(&format!(
+                        "INSERT INTO {} (phrase) VALUES ('{}')",
+                        db.t("saylink"),
+                        esc(&phrase)
+                    ))
+                    .await;
+                    find().await.unwrap_or(0)
+                }
+            };
+            Some(crate::inventory::quest_saylink(id, silent, &link_name))
+        }
         DataCall::ItemOnCorpse { char_id, item_id } => {
             // Client::HasItemOnCorpse: any of the character's corpses, the item or one of its augments
             let corpses = db

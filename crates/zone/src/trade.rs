@@ -874,4 +874,60 @@ end"#,
         // Buttons, Duration (ms), PopupID, NegativeID
         assert_eq!((u(4224), u(4228), u(4232), u(4236)), (1, 5000, 9, 0));
     }
+
+    #[tokio::test]
+    async fn line_of_sight_uses_the_zone_map() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_say(e)
+  e.other:Message(15, "los " .. tostring(e.self:CheckLoS(e.other)) .. " "
+    .. tostring(e.self:CheckLoSToLoc(-10, 0, 0)) .. " " .. tostring(e.self:CheckLoSToLoc(10, 0, 0, 2)))
+end"#,
+        );
+        let say = |s: &mut Server| {
+            s.quest_event_npc(
+                crate::quest::Event::Say,
+                nid,
+                Some(eq_quest_lua::EntRef::client(u32::from(cid))),
+                "hi",
+                0,
+                &[],
+            )
+        };
+        s.cl(cid).unwrap().position = [10.0, 0.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&nid).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+        if s.zone.is_none() {
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+        }
+        // no map: nothing is seen (LOS_DEFAULT_CAN_SEE is not defined)
+        s.zone.as_mut().unwrap().spawns.map = None;
+        say(&mut s);
+        s.quest_flush().await;
+        assert!(texts(&mut s, cid).contains("los false false false"));
+        s.cl(cid).unwrap().outbox.clear();
+        // a v1 map with one wall at x = 5 (two triangles across y and z)
+        let mut b = 0x0100_0000u32.to_le_bytes().to_vec();
+        b.extend(2u32.to_le_bytes());
+        b.extend(0u16.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        for tri in [
+            [
+                [5.0f32, -50.0, -50.0],
+                [5.0, 50.0, -50.0],
+                [5.0, 50.0, 50.0],
+            ],
+            [[5.0, -50.0, -50.0], [5.0, 50.0, 50.0], [5.0, -50.0, 50.0]],
+        ] {
+            for v in tri.iter().flatten() {
+                b.extend(v.to_le_bytes());
+            }
+            b.extend([0u8; 16]);
+        }
+        s.zone.as_mut().unwrap().spawns.map = Some(eq_map::map::Map::from_bytes(&b).unwrap());
+        say(&mut s);
+        s.quest_flush().await;
+        let t = texts(&mut s, cid);
+        assert!(t.contains("los false true false"), "{t}");
+    }
 }

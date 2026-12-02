@@ -247,6 +247,10 @@ impl QuestHost for ThreadHost {
         self.ask(move |s| s.quest_find_ground_z(id as u16, x, y, z_offset))
             .unwrap_or(eq_map::BEST_Z_INVALID)
     }
+    fn check_los(&self, id: u32, to: eq_quest_lua::LosTarget) -> bool {
+        self.ask(move |s| s.quest_check_los(id as u16, to))
+            .unwrap_or(false)
+    }
     fn client_count_item(&self, client: u32, item_id: u32) -> u32 {
         self.ask(move |s| s.count_item(client as u16, item_id))
             .unwrap_or(0)

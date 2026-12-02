@@ -43,6 +43,12 @@ Both stacks complete the scenario, including the combat step (the bot walks to t
 auto-attacks and the NPC dies on both) and the inventory step (the first item to the cursor and back, `OP_MoveItem`).
 Packets of the fight are counted per opcode (`combat_packets` in the report), not compared byte for byte.
 
+Known oracle flake (2026-12-02): in about one run in eight the vanilla C++ side fails its fight step: the first NPC never dies and
+the bot then stays at one spot (every walk after that times out), with the Rust side fine. The cause is not found (it is not NPC damage, hit
+points, spells or the chase time). Such a run prints `WARNING diff_cpp: the C++ oracle failed ...`, still asserts the Rust side (steps,
+experience, no scenario error) and skips the rest of the comparison. The failure text names every try (NPC, its position, the distance,
+where the bot ended).
+
 Login and world: identical after the masks. Spawns (`OP_ZoneEntry`, now compared by spawn point and NPC, not by
 order): 168 identical, 4 spawn points where the spawn group picked another NPC (RNG), 1 spawn point only the C++ has (a
 spawn chance below 100). Unexplained: the player's own spawn and one NPC level roll (the level is random between the

@@ -1365,6 +1365,7 @@ A headless RoF2 bot SDK (`Bot::connect(cfg).login(..).enter_world(..)`, events, 
   After the triage: login, world, profile and inventory packets identical; spawns 168 identical / 4 RNG picks; remaining diffs are
   features not ported yet (max HP/mana/endurance, equipment materials, doors and objects, findable NPCs, zone-in extras), listed in DIFF.md.
   Triage fixed three rust-zone profile bugs (InnateSkills, tributes, expansions: `innates.rs`).
+  Known flake: about one run in eight the C++ oracle fails its fight step on its own (the bot stops moving, cause open); that run checks the Rust side alone and warns (DIFF.md).
 - Not live-tested against a real client.
 
 ### zone tradeskills (`crates/zone`: tradeskills.rs) - upstream 1d9cb5c, integration-tested with a fake client, not live-tested

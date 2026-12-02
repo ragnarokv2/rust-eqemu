@@ -263,6 +263,9 @@ impl QuestHost for Fake {
             }
             crate::DataCall::BucketGet { key, .. } => Some(format!("got {key}")),
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
+            crate::DataCall::SpawnConditionGet { condition, .. } => {
+                Some(format!("{}", condition + 1))
+            }
             crate::DataCall::GlobalGet { name, .. } if name == "known" => Some("7".into()),
             // the table, as the zone's SQL does it (no expiry here)
             crate::DataCall::GlobalSet {
@@ -3400,5 +3403,37 @@ end"#,
     assert_eq!(
         host.calls().last().unwrap(),
         "say 7 [<a|false|a>] <b|true|b> <c|false|C> <d|false|d> <e|true|e> <f|true|F> None"
+    );
+}
+
+#[test]
+fn get_spawn_condition_and_toggle_spawn_event() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(eq.get_spawn_condition("cauldron", 0, 1) .. "")
+  eq.toggle_spawn_event(5, true)
+  eq.toggle_spawn_event(6, false, true, true)
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls()[0].contains("2"), "{:?}", host.calls());
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::ToggleSpawnEvent {
+                event_id: 5,
+                enabled: true,
+                strict: false,
+                reset_base: false
+            },
+            HostAction::ToggleSpawnEvent {
+                event_id: 6,
+                enabled: false,
+                strict: true,
+                reset_base: true
+            }
+        ]
     );
 }

@@ -1488,6 +1488,70 @@ impl Server {
         self.apply_cond_effects(fx).await;
     }
 
+    /// SpawnConditionManager::ToggleEvent: an event of this zone changes in memory, one of another
+    /// zone in the database (and that zone is told through world).
+    pub async fn toggle_spawn_event(
+        &mut self,
+        event_id: u32,
+        enabled: bool,
+        strict: bool,
+        reset_base: bool,
+    ) {
+        let now = unix_now();
+        let Some(z) = self.zone.as_mut() else { return };
+        let eq_now = z.zone_time.get_current_eq_time_of_day(now);
+        let c = &mut z.spawns.conditions;
+        if let Some(e) = c.spawn_events.iter_mut().find(|e| e.id == event_id) {
+            if e.enabled != enabled || reset_base || e.strict != strict {
+                e.enabled = enabled;
+                e.strict = strict;
+                if reset_base && let Some(mut t) = eq_now {
+                    crate::eqtime::add_minutes(e.period, &mut t);
+                    e.next = t;
+                }
+                let ev = *e;
+                c.find_nearest_event();
+                self.apply_cond_effects(vec![CondEffect::SaveEvent(ev)])
+                    .await;
+            }
+            return;
+        }
+        // another zone's event: the row changes and that zone is told
+        let db = self.db.clone();
+        let mut row = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<SpawnEvents>().find_one(&mut c, event_id).await
+            }
+            .await,
+            "LoadSpawnEvent",
+        );
+        if row.id == 0 || (row.enabled != 0) == enabled && !reset_base {
+            return;
+        }
+        row.enabled = enabled as i8;
+        if reset_base && let Some(mut t) = eq_now {
+            crate::eqtime::add_minutes(row.period, &mut t);
+            row.next_minute = t.minute;
+            row.next_hour = t.hour;
+            row.next_day = t.day;
+            row.next_month = t.month;
+            row.next_year = t.year;
+        }
+        let zone_short = row.zone.clone();
+        ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<SpawnEvents>().update_one(&mut c, &row).await
+            }
+            .await,
+            "UpdateSpawnEvent",
+        );
+        let mut b = self.store.zone_id(&zone_short).to_le_bytes().to_vec();
+        b.extend(event_id.to_le_bytes());
+        self.world.send(crate::servertalk::OP_SPAWN_EVENT, &b);
+    }
+
     /// worldserver.cpp ServerOP_SpawnEvent: SpawnConditionManager::ReloadEvent.
     pub async fn world_spawn_event(&mut self, d: &[u8]) {
         if d.len() != 8 || self.zone.is_none() {

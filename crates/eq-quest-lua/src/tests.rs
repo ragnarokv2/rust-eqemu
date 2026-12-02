@@ -3445,7 +3445,7 @@ fn get_owner_default_race_size_and_count_item() {
     d.put(
         "testzone/Guard-Bob.lua",
         r#"function event_say(e)
-  eq.get_owner():Say("owner " .. e.self:GetDefaultRaceSize(1, 0) .. " " .. e.other:CountItem(5))
+  eq.get_owner():Say("owner " .. e.self:GetDefaultRaceSize(1, 0) .. " " .. e.other:CountItem(5) .. " " .. e.other:GetGMStatus())
 end"#,
     );
     let host = Rc::new(Fake::default());
@@ -3460,7 +3460,7 @@ end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
-    assert_eq!(host.calls(), vec!["say 7 owner 6 0 None"]);
+    assert_eq!(host.calls(), vec!["say 7 owner 6 0 0 None"]);
 }
 
 #[test]

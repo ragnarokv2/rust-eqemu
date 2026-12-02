@@ -539,6 +539,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         client_only(e, "CountItem")?;
         Ok(e.host.client_count_item(e.r.id, id))
     });
+    m.add_method("GetGMStatus", |_, e, ()| {
+        client_only(e, "GetGMStatus")?;
+        Ok(info(e).map_or(0, |i| i.admin))
+    });
     m.add_method("Admin", |_, e, ()| {
         client_only(e, "Admin")?;
         Ok(info(e).map_or(0, |i| i.admin))

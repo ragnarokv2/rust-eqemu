@@ -2386,4 +2386,4 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
   tick phases, gauges, opcode and Lua series, `#perf`, and that nothing listens with metrics off; the eq-bot
   full-flow scenario scrapes the zone pages with a bot logged in.
 
-- Lua: `Mob:SetAppearance` (NPC appearance / a client sitting flag + the animation packet, values 0..4), `Mob:GetDefaultRaceSize([race[, gender]])`, `Client:CountItem` (live inventory, stack counts charges), `eq.get_owner()`.
+- Lua: `Mob:SetAppearance` (NPC appearance / a client sitting flag + the animation packet, values 0..4), `Mob:GetDefaultRaceSize([race[, gender]])`, `Client:CountItem` (live inventory, stack counts charges), `eq.get_owner()`, `Client:GetGMStatus` (= Admin).

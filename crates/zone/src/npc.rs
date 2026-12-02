@@ -275,6 +275,18 @@ pub struct Npc {
 }
 
 impl Npc {
+    /// Mob::GetAggroRange: the NPC's own, or what a lull leaves of it.
+    pub fn aggro_range(&self) -> f32 {
+        self.buffs
+            .aggro_range
+            .unwrap_or(self.npc_type.aggroradius as f32)
+    }
+
+    /// Mob::IsFeared: frightened by a spell, or fleeing at low health.
+    pub fn is_feared(&self) -> bool {
+        self.buffs.feared || self.ai.flee_mode
+    }
+
     /// Mob::SetSpecialAbility keeps the type's `special_abilities` in step with the AI state
     /// (the combat code reads the column)
     pub fn sync_special_abilities(&mut self) {

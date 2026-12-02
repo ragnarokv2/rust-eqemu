@@ -308,7 +308,7 @@ impl Server {
             || c.combat_hp() < 0
             || c.casting.is_casting()
             || recovering
-            || c.combat.stun.active()
+            || c.held()
             || c.casting.recast.contains_key(&spell_id)
         {
             return;
@@ -516,7 +516,7 @@ impl Server {
             return false;
         }
         let interrupted = casted
-            && (c.combat.stun.active()
+            && (c.held()
                 || c.mana < i64::from(cast.mana)
                 || (!entry.uninterruptible
                     && c.class_ != crate::bard::BARD
@@ -655,7 +655,7 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return false;
         };
-        if c.combat.stun.active() && !entry.cast_not_standing {
+        if c.held() && !entry.cast_not_standing {
             return false;
         }
         let cast = Cast {
@@ -702,7 +702,7 @@ impl Server {
             || c.combat_hp() < 0
             || c.casting.is_casting()
             || recovering
-            || (c.combat.stun.active() && !entry.cast_not_standing)
+            || (c.held() && !entry.cast_not_standing)
         {
             return false;
         }

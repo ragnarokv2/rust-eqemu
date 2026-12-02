@@ -1389,6 +1389,14 @@ impl Server {
         self.npc_appearance_packet(pet, a, false);
     }
 
+    /// CANNOT_WAKE to the pet's owner: the pet leaves a mesmerised target alone.
+    pub(crate) fn pet_cannot_wake(&mut self, pet: u16, owner: u16, target: u16) {
+        let (pet_name, target_name) = (self.clean_name(pet), self.clean_name(target));
+        if let Some(c) = self.entity.clients.get_mut(&owner) {
+            c.message_string_args(NPC_QUEST_SAY, sid::CANNOT_WAKE, &[&pet_name, &target_name]);
+        }
+    }
+
     /// PET_ATTACK and PET_QATTACK
     async fn pet_attack_command(&mut self, owner: u16, pet: u16, command: u32, target_id: u16) {
         // PET_QATTACK attacks the owner's own target
@@ -1427,6 +1435,10 @@ impl Server {
             });
         if !legal {
             self.pet_say_to(pet, owner, NPC_QUEST_SAY, sid::NOT_LEGAL_TARGET, &[]);
+            return;
+        }
+        if self.is_mezzed(target) {
+            self.pet_cannot_wake(pet, owner, target);
             return;
         }
         let ptype = self

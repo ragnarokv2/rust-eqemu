@@ -94,11 +94,6 @@ impl AiState {
         }
     }
 
-    /// `Mob::IsFeared` (spell fear is not ported): fleeing at low HP counts
-    pub fn is_feared(&self) -> bool {
-        self.flee_mode
-    }
-
     pub fn ability(&self, id: usize) -> i32 {
         self.special.get(id).copied().unwrap_or(0)
     }
@@ -804,7 +799,7 @@ impl Server {
         if !n.ai.flee_mode {
             return;
         }
-        if n.ai.ability(spec::FLEEING_IMMUNITY) != 0 {
+        if n.ai.ability(spec::FLEEING_IMMUNITY) != 0 && !n.buffs.feared {
             if let Some(n) = self.entity.npcs.get_mut(&id) {
                 n.ai.currently_fleeing = false;
             }
@@ -832,11 +827,13 @@ impl Server {
         if dying {
             return;
         }
-        // StopFleeing (no spell fear or blindness here)
+        // StopFleeing: a spell's fear keeps it running (blindness is not ported)
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.ai.flee_mode = false;
-            n.ai.currently_fleeing = false;
-            movement::stop_navigation(n);
+            if !n.buffs.feared {
+                n.ai.currently_fleeing = false;
+                movement::stop_navigation(n);
+            }
         }
     }
 

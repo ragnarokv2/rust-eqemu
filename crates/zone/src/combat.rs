@@ -800,7 +800,7 @@ impl Server {
                 && !c.casting.is_casting()
                 && !c.combat.dead
                 && c.combat_hp() >= 0
-                && !c.combat.stun.active()
+                && !c.held()
         }) else {
             return;
         };
@@ -922,6 +922,8 @@ impl Server {
         } else {
             return;
         };
+        let target_mezzed = self.entity.mob_ref(target).is_some_and(|m| m.buffs.mezzed);
+        let fear_pathing = self.rules.b("Combat:EnableFearPathing");
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
@@ -930,6 +932,17 @@ impl Server {
             .as_ref()
             .is_some_and(|p| p.stop || p.regroup || p.feigned)
         {
+            return;
+        }
+        // AI_Process: a pet does not wake a mesmerised target, it lets it be
+        if target_mezzed && let Some(owner) = n.pet.as_ref().map(|p| p.owner) {
+            n.combat.hate.remove(target);
+            n.combat.target = n.combat.hate.target();
+            self.pet_cannot_wake(id, owner, target);
+            return;
+        }
+        // AI_Process: an NPC that runs in fear does not swing (a rooted one fights where it stands)
+        if fear_pathing && n.ai.currently_fleeing && !n.buffs.rooted {
             return;
         }
         let a: Body = (&*n).into();
@@ -943,7 +956,7 @@ impl Server {
                 b.size,
             );
         let reach = in_range(a, b, self.rules.r("Combat:HitBoxMod"), los);
-        if n.combat.stun.active() {
+        if n.held() {
             return;
         }
         let m = npc_mob(n, &self.combat_data, &self.rules);
@@ -1483,7 +1496,7 @@ impl Server {
             .filter(|n| n.spawned && !n.p_depop && n.current_hp > 0)
         {
             let a: Body = (&*n).into();
-            let radius = n.npc_type.aggroradius as f32;
+            let radius = n.aggro_range();
             // a pet never aggros on a client by itself
             let scan_clients: &[u16] = if n.pet.is_some() {
                 &[]

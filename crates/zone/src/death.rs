@@ -216,6 +216,10 @@ impl Server {
         } else {
             0
         };
+        // CommonDamage: damage wakes a mesmerised mob
+        if hit.damage_done > 0 && source != 0 {
+            self.break_mez(target, source);
+        }
         // Client::Damage: a hit that lands on a client can raise Defense
         if hit.damage_done > 0 && spell.is_none() && self.entity.clients.contains_key(&target) {
             self.check_increase_skill(target, eq_formulas::mob::skill::DEFENSE, Some(source), -15);

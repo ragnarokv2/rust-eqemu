@@ -498,7 +498,7 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return false;
         };
-        let busy = n.spell_ai.is_none() || n.casting.is_casting() || n.combat.stun.active();
+        let busy = n.spell_ai.is_none() || n.casting.is_casting() || n.held();
         let (my_pos, level) = (n.position, n.level);
         if busy {
             return false;
@@ -753,7 +753,7 @@ impl Server {
             };
             // a stunned NPC loses its cast
             let (done, stunned) = {
-                let stunned = n.combat.stun.active();
+                let stunned = n.held();
                 let casting = n.mob.casting.active.as_mut();
                 (
                     casting.as_ref().is_some()

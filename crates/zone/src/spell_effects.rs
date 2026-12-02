@@ -61,6 +61,8 @@ impl Server {
         let mut bonus = StatBonuses::default();
         let mut mana_regen = 0i64;
         let mut rooted = false;
+        let (mut mezzed, mut feared) = (false, false);
+        let (mut aggro_range, mut assist_range) = (None::<f32>, None::<f32>);
         let mut slow = 0i32;
         let mut fast = 0i32;
         if let Some(z) = self.zone.as_mut() {
@@ -70,7 +72,16 @@ impl Server {
                     continue;
                 };
                 for (i, &effect) in entry.formula.effect_id.iter().enumerate() {
-                    if !matches!(effect, 1..=10 | 15 | 69 | 97 | ROOT) {
+                    use crate::crowd_control::{SE_CHANGE_FRENZY_RAD, SE_FEAR, SE_HARMONY, SE_MEZ};
+                    match effect {
+                        SE_MEZ => mezzed = true,
+                        SE_FEAR => feared = true,
+                        _ => {}
+                    }
+                    if !matches!(
+                        effect,
+                        1..=10 | 15 | 69 | 97 | ROOT | SE_CHANGE_FRENZY_RAD | SE_HARMONY
+                    ) {
                         continue;
                     }
                     let amount = crate::buffs::value(
@@ -83,6 +94,19 @@ impl Server {
                     );
                     match effect {
                         ROOT => rooted = true,
+                        // a lull or harmony: the shortest reach wins; not on a target over its level
+                        SE_CHANGE_FRENZY_RAD | SE_HARMONY => {
+                            let max = entry.formula.max_value[i];
+                            if max == 0 || i32::from(mob.level) <= max {
+                                let range = if effect == SE_HARMONY {
+                                    &mut assist_range
+                                } else {
+                                    &mut aggro_range
+                                };
+                                let amount = amount as f32;
+                                *range = Some(range.map_or(amount, |r| r.min(amount)));
+                            }
+                        }
                         3 => {
                             let speed =
                                 amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
@@ -101,6 +125,10 @@ impl Server {
         buffs.stats = bonus;
         buffs.mana_regen = mana_regen;
         buffs.rooted = rooted;
+        buffs.mezzed = mezzed;
+        buffs.feared = feared;
+        buffs.aggro_range = aggro_range;
+        buffs.assist_range = assist_range;
         buffs.speed = if slow < 0 { slow } else { fast };
         if rooted && let Some(n) = self.entity.npcs.get_mut(&id) {
             crate::movement::stop_navigation(n);
@@ -185,9 +213,16 @@ impl Server {
         }
         // a client's charm: who has a pet charms nobody, and nobody's pet is charmed (checked when the
         // cast began; either may have changed since)
+        // "CanMemoryBlurFromMez": whether the target was mesmerised before this spell
+        let was_mezzed = self.is_mezzed(target);
         let charm =
             crate::charm::is_charm_spell(entry) && self.entity.clients.contains_key(&caster);
         if charm && !self.pass_charm_target_restriction(caster, target, false) {
+            return;
+        }
+        // a client's lull on a target over its level
+        let harmony = crate::crowd_control::is_harmony_spell(entry);
+        if !self.harmony_level_check(caster, target, entry) {
             return;
         }
         let r = &self.rules.formula;
@@ -218,8 +253,10 @@ impl Server {
                     is_root: s.effect_id.contains(&ROOT),
                     use_resist_override: resist_adjust.is_some(),
                     resist_override: resist_adjust.unwrap_or(0),
-                    // SpellOnTarget: a charm's first check is the one charisma counts in
-                    charisma_check: crate::charm::is_charm_spell(entry),
+                    // SpellOnTarget: charisma counts in the check of a charm, a mez and a fear
+                    charisma_check: crate::charm::is_charm_spell(entry)
+                        || crate::crowd_control::is_mez_spell(entry)
+                        || crate::crowd_control::is_fear_spell(entry),
                     ..Default::default()
                 },
                 &mut rng,
@@ -227,11 +264,20 @@ impl Server {
         } else {
             100.0
         };
-        if s.detrimental && self.entity.npcs.contains_key(&target) {
+        // a lull earns no hate unless it is resisted and a second (charisma) check fails as well
+        let hated = if harmony {
+            resist <= 0.0 && !self.lull_charisma_check(&defender, m, entry)
+        } else {
+            true
+        };
+        if s.detrimental && hated && self.entity.npcs.contains_key(&target) {
             self.spell_hate(caster, target, i64::from(entry.extra_hate.max(0)) + 1, 0);
         }
         // IsImmuneToSpell: an NPC that cannot be charmed, or is over the spell's level
         if charm && self.charm_immune(caster, target, entry) {
+            return;
+        }
+        if self.crowd_control_immune(caster, target, entry) {
             return;
         }
         // SpellOnTarget: a feedbackable spell is answered by the target's spell damage shield
@@ -394,6 +440,23 @@ impl Server {
                 self.summon_item_effect(caster, target, entry, i, &mut summoned)
                     .await;
                 continue;
+            }
+            // SE_Mez, SE_Fear and SE_WipeHateList (crowd_control.rs)
+            match effect {
+                crate::crowd_control::SE_MEZ => {
+                    self.mesmerize(target);
+                    continue;
+                }
+                crate::crowd_control::SE_FEAR => {
+                    self.fear_effect(target, usize::try_from(buff_slot).ok());
+                    continue;
+                }
+                crate::crowd_control::SE_WIPE_HATE_LIST => {
+                    let value = self.instant_effect_value(&defender, m, entry, i, imod);
+                    self.wipe_hate_effect(m, target, entry, value, was_mezzed);
+                    continue;
+                }
+                _ => {}
             }
             // the effects that move the target (spell_travel.rs)
             if crate::spell_travel::is_travel_effect(effect) {
@@ -705,6 +768,21 @@ impl Server {
                             self.charm_break(id);
                             break;
                         }
+                    }
+                    // DoBuffTic: a frightened mob may shake the fear off
+                    if effect == crate::crowd_control::SE_FEAR
+                        && !self.fear_holds(&target, caster.as_deref(), &entry)
+                    {
+                        self.fade_spell_buff(id, slot);
+                        break;
+                    }
+                    // DoBuffTic: a lasting memory blur is tried again (not the blur of a mez)
+                    if effect == crate::crowd_control::SE_WIPE_HATE_LIST
+                        && !crate::crowd_control::is_mez_spell(&entry)
+                        && let Some(caster) = caster.as_deref()
+                    {
+                        let value = i64::from(entry.formula.base_value[i]);
+                        self.wipe_hate_effect(caster, id, &entry, value, false);
                     }
                     if effect == ROOT {
                         let mut rng =

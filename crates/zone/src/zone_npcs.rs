@@ -1064,7 +1064,7 @@ impl Server {
                 let Some(n) = self.entity.npcs.get_mut(&id) else {
                     continue;
                 };
-                if !n.p_depop && n.combat.stun.active() {
+                if !n.p_depop && n.held() {
                     if n.moving {
                         movement::stop_navigation(n);
                     }

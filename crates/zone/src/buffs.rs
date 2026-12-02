@@ -24,6 +24,13 @@ pub struct Buffs {
     pub(crate) stats: StatBonuses,
     pub(crate) mana_regen: i64,
     pub(crate) rooted: bool,
+    /// a buff mesmerises (`Mob::IsMezzed`)
+    pub(crate) mezzed: bool,
+    /// a buff frightens (`spellbonuses.IsFeared`)
+    pub(crate) feared: bool,
+    /// `spellbonuses.AggroRange` / `AssistRange`: the smallest reach a lull or harmony leaves
+    pub(crate) aggro_range: Option<f32>,
+    pub(crate) assist_range: Option<f32>,
     pub(crate) speed: i32,
     pub(crate) tick: Timer,
     loaded: bool,
@@ -37,6 +44,10 @@ impl Default for Buffs {
             stats: StatBonuses::default(),
             mana_regen: 0,
             rooted: false,
+            mezzed: false,
+            feared: false,
+            aggro_range: None,
+            assist_range: None,
             speed: 0,
             tick: Timer::new(6000),
             loaded: false,
@@ -365,6 +376,10 @@ impl Server {
             .is_some_and(|s| crate::charm::is_charm_spell(s))
         {
             self.charm_faded(id);
+        }
+        // BuffFadeBySlot -> SE_Mez and SE_Fear: unfrozen, no longer running
+        if let Some(s) = self.spells.get(buff.row.spell_id).cloned() {
+            self.crowd_control_faded(id, &s);
         }
         // Mob::BuffFadeBySlot ends with MakeBuffsPacket(false) for the client itself
         self.send_buffs_to_own_client(id);

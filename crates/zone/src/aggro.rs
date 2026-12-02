@@ -302,7 +302,11 @@ impl Server {
                 continue;
             };
             let [dx, dy, dz] = std::array::from_fn(|i| sender_pos[i] - mob.position[i]);
-            let assist_range = mob.npc_type.assistradius as f32;
+            // GetAssistRange: a harmony's reach while it lasts
+            let assist_range = mob
+                .buffs
+                .assist_range
+                .unwrap_or(mob.npc_type.assistradius as f32);
             if dx * dx + dy * dy + dz * dz > assist_range * assist_range {
                 continue;
             }
@@ -444,7 +448,7 @@ impl Server {
             victim_is_owner: n.pet.as_ref().is_some_and(|p| p.owner == victim),
             axis: std::array::from_fn(|i| (b.pos[i] - a.pos[i]).abs()),
             dist2: dist_squared(a, b),
-            aggro_range: n.npc_type.aggroradius as f32,
+            aggro_range: n.aggro_range(),
             engaged: !n.combat.hate.is_empty(),
             proximity_aggro: n.ai.special[PROXIMITY_AGGRO] != 0,
             undead: n.bodytype == UNDEAD,

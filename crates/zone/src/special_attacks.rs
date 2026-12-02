@@ -871,10 +871,7 @@ impl Server {
             return;
         };
         // spellend_timer, fear, stun, mez, divine aura, dead
-        if (c.casting.is_casting() && c.class_ != class::BARD)
-            || c.combat.stun.active()
-            || c.combat.dead
-        {
+        if (c.casting.is_casting() && c.class_ != class::BARD) || c.held() || c.combat.dead {
             return;
         }
         let timer_two = m_skill == sk::TIGER_CLAW;
@@ -1519,7 +1516,7 @@ impl Server {
             c.message_string(CHAT_YELLOW, RANGED_TOO_CLOSE);
             return false;
         }
-        !(c.casting.is_casting() || c.combat.sitting || c.combat.stun.active() || c.combat.dead)
+        !(c.casting.is_casting() || c.combat.sitting || c.held() || c.combat.dead)
     }
 
     /// `SetAttackTimer` for the range weapon: the shot delay.

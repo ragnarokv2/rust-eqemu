@@ -43,6 +43,11 @@ pub struct MobState {
 }
 
 impl MobState {
+    /// Stunned or mesmerised (`IsStunned() || IsMezzed()`): no swing, no cast, no step.
+    pub fn held(&mut self) -> bool {
+        self.combat.stun.active() || self.buffs.mezzed
+    }
+
     /// An entity left the zone: a cast, song, buff, hate entry, rampage slot or target that named it goes
     /// (the part of `clear_combat_target` every mob shares).
     pub fn detach_entity(&mut self, id: u16) {

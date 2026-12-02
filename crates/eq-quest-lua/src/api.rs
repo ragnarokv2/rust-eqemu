@@ -943,6 +943,32 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    m.add_method("ChangeRace", |_, e, race: u16| {
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ChangeRace(race),
+        });
+        Ok(())
+    });
+    m.add_method("ChangeGender", |_, e, gender: u8| {
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ChangeGender(gender),
+        });
+        Ok(())
+    });
+    m.add_method("BuffFadeBySpellID", |_, e, spell: u32| {
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::BuffFadeBySpell(spell),
+        });
+        Ok(())
+    });
+    // shortcut: the snapshot has the current gender only (the base gender differs after ChangeGender)
+    m.add_method("GetBaseGender", |_, e, ()| {
+        Ok(info(e).map_or(0, |i| i.gender))
+    });
+    m.add_method("GetOwnerID", |_, e, ()| Ok(info(e).map_or(0, |i| i.owner)));
     m.add_method("SetRace", |_, e, race: u16| {
         e.host.act(HostAction::MobOp {
             id: e.r.id,

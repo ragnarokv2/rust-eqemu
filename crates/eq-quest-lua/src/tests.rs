@@ -2249,6 +2249,46 @@ end"#,
 }
 
 #[test]
+fn race_gender_and_spell_fade_calls_queue_ops_and_owner_id_reads_the_snapshot() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:ChangeRace(126)
+  e.self:ChangeGender(1)
+  e.self:BuffFadeBySpellID(200)
+  e.self:Say(e.self:GetOwnerID() .. " " .. e.self:GetBaseGender())
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        NPC,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            owner: 77,
+            gender: 2,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls().join("|").contains("77 2"));
+    let ops: Vec<MobOp> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp { op, .. } => Some(op),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        ops,
+        vec![
+            MobOp::ChangeRace(126),
+            MobOp::ChangeGender(1),
+            MobOp::BuffFadeBySpell(200)
+        ]
+    );
+}
+
+#[test]
 fn cross_zone_and_world_wide_functions_queue_one_packet_each() {
     use crate::cz_api::{CzMsg, CzWhat, CzWho};
     let (q, host, _d) = setup(

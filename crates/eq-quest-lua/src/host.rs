@@ -809,6 +809,12 @@ pub enum MobOp {
     NavigateTo { x: f32, y: f32, z: f32 },
     /// `Mob:BuffFadeAll()`
     BuffFadeAll,
+    /// `Mob:BuffFadeBySpellID(spell_id)`
+    BuffFadeBySpell(u32),
+    /// `Mob:ChangeRace(race)`: the field only, no illusion packet
+    ChangeRace(u16),
+    /// `Mob:ChangeGender(gender)`: the field only, no packet
+    ChangeGender(u8),
     /// `NPC:AI_SetRoambox(distance, max_x, min_x, max_y, min_y[, delay, min_delay])`
     SetRoambox {
         distance: f32,

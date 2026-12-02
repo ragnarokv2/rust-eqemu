@@ -168,6 +168,17 @@ impl Server {
                 }
                 self.deliver_updates(updates);
             }
+            MobOp::BuffFadeBySpell(spell) => self.buff_fade_by_spell_id(id, spell),
+            MobOp::ChangeRace(race) => {
+                if let Some(m) = self.mob_mut(id) {
+                    m.race = race;
+                }
+            }
+            MobOp::ChangeGender(gender) => {
+                if let Some(m) = self.mob_mut(id) {
+                    m.gender = gender;
+                }
+            }
             MobOp::BuffFadeAll => {
                 let slots: Vec<usize> = self
                     .entity
@@ -860,6 +871,15 @@ mod tests {
         );
         // no buffs: fading all is a no-op that does not panic
         s.quest_mob_op(nid, MobOp::BuffFadeAll);
+        s.quest_mob_op(nid, MobOp::BuffFadeBySpell(200));
+        s.quest_mob_op(nid, MobOp::ChangeRace(126));
+        s.quest_mob_op(nid, MobOp::ChangeGender(1));
+        let n = &s.entity.npcs[&nid];
+        assert_eq!((n.race, n.gender), (126, 1));
+        // NPC:ResumeWandering: a quest-paused grid comes back, a plain pause timer is triggered
+        s.quest_mob_op(nid, MobOp::SetGrid(-12));
+        s.quest_mob_op(nid, MobOp::ResumeWandering);
+        assert_eq!(s.entity.npcs[&nid].wp.grid, 12);
     }
 
     #[test]

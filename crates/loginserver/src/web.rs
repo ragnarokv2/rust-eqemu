@@ -19,6 +19,9 @@ pub struct Api {
     pub opts: Opts,
     pub tokens: HashMap<String, ApiToken>,
     pub sod_port: u16,
+    /// where the login clients' sockets listen, as the health check reaches it: general.bind_address,
+    /// or the loopback address when that is every interface
+    pub probe_ip: std::net::IpAddr,
     pub server_list: mpsc::UnboundedSender<oneshot::Sender<Value>>,
 }
 
@@ -212,7 +215,7 @@ async fn validate_external(State(api): S, h: HeaderMap, b: String) -> Response {
 }
 
 async fn healthcheck(State(api): S) -> Response {
-    let status = health_check_user_login(api.sod_port).await;
+    let status = health_check_user_login(api.probe_ip, api.sod_port).await;
     let mut v = json!({"status": status});
     if status == 0 {
         v["message"] = json!("Process unresponsive, exiting...");
@@ -229,12 +232,29 @@ async fn healthcheck(State(api): S) -> Response {
     r
 }
 
+/// The address the health check logs in at: the one the client sockets are bound to
+/// (general.bind_address), the loopback address when they listen on every interface. The check
+/// went to 127.0.0.1 whatever the bind address: bound to one interface, nothing answered there and
+/// the probe ended the process as unresponsive.
+pub fn probe_ip(bind_address: &str) -> std::net::IpAddr {
+    match bind_address.parse::<std::net::IpAddr>() {
+        Ok(ip) if !ip.is_unspecified() => ip,
+        Ok(ip) if ip.is_ipv6() => std::net::Ipv6Addr::LOCALHOST.into(),
+        _ => std::net::Ipv4Addr::LOCALHOST.into(),
+    }
+}
+
 /// AccountManagement::HealthCheckUserLogin: log in as "healthcheckuser" over UDP and return the error string id.
-pub async fn health_check_user_login(port: u16) -> u32 {
-    let Ok(sock) = tokio::net::UdpSocket::bind("127.0.0.1:0").await else {
+pub async fn health_check_user_login(ip: std::net::IpAddr, port: u16) -> u32 {
+    let local: std::net::IpAddr = if ip.is_ipv6() {
+        std::net::Ipv6Addr::UNSPECIFIED.into()
+    } else {
+        std::net::Ipv4Addr::UNSPECIFIED.into()
+    };
+    let Ok(sock) = tokio::net::UdpSocket::bind((local, 0)).await else {
         return 0;
     };
-    if sock.connect(("127.0.0.1", port)).await.is_err() {
+    if sock.connect((ip, port)).await.is_err() {
         return 0;
     }
     let start = Instant::now();
@@ -343,6 +363,7 @@ mod tests {
             opts,
             tokens,
             sod_port: 1,
+            probe_ip: std::net::Ipv4Addr::LOCALHOST.into(),
             server_list: tx,
         })
     }
@@ -432,5 +453,14 @@ mod tests {
             );
         })
         .await;
+    }
+    #[test]
+    fn the_health_check_goes_where_the_clients_are_served() {
+        let ip = |s: &str| probe_ip(s).to_string();
+        assert_eq!(ip("0.0.0.0"), "127.0.0.1");
+        assert_eq!(ip("127.0.0.1"), "127.0.0.1");
+        assert_eq!(ip("192.0.2.7"), "192.0.2.7");
+        assert_eq!(ip("::"), "::1");
+        assert_eq!(ip("not an address"), "127.0.0.1");
     }
 }

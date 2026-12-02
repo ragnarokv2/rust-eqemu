@@ -894,6 +894,7 @@ async fn main() {
             opts: opts.clone(),
             tokens,
             sod_port: cfg.int("client_configuration", "sod_port", 5999) as u16,
+            probe_ip: web::probe_ip(&bind_addr),
             server_list: sl_tx,
         });
         match tokio::net::TcpListener::bind((bind_addr.as_str(), web_port)).await {

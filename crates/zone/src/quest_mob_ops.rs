@@ -317,7 +317,8 @@ impl Server {
                 }
             }
             // the async ones are run by `apply_action` before this
-            MobOp::ClientSave
+            MobOp::Kill
+            | MobOp::ClientSave
             | MobOp::NukeItem { .. }
             | MobOp::AltCurrencyAdd { .. }
             | MobOp::AltCurrencySet { .. } => {}

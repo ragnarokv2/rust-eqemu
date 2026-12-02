@@ -2187,6 +2187,40 @@ end"#,
 }
 
 #[test]
+fn kill_group_by_id_and_look_getters() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local g = eq.get_entity_list():GetGroupByID(5)
+  local none = eq.get_entity_list():GetGroupByID(6)
+  e.self:Kill()
+  e.self:Say(g:GetID() .. " " .. g:GroupCount() .. " " .. none:GetID() .. " " .. e.other:GetHairColor() .. " "
+    .. e.other:GetHairStyle() .. " " .. e.other:GetBeardColor() .. " " .. e.other:GetLuclinFace())
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            group_id: 5,
+            group_members: vec![CLIENT],
+            look: [1, 2, 3, 4],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls().join("|").contains("5 1 0 1 2 3 4"));
+    assert!(matches!(
+        host.actions()[0],
+        HostAction::MobOp {
+            op: MobOp::Kill,
+            ..
+        }
+    ));
+}
+
+#[test]
 fn texture_follow_id_and_expedition_lockout_calls() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

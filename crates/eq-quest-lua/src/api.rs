@@ -405,6 +405,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     read!("GetTexture", 0i32, |i| i32::from(i.texture));
     read!("GetHelmTexture", 0i32, |i| i32::from(i.helmtexture));
     read!("GetFollowID", 0u32, |i| i.follow_id);
+    read!("GetHairColor", 0i32, |i| i32::from(i.look[0]));
+    read!("GetHairStyle", 0i32, |i| i32::from(i.look[1]));
+    read!("GetBeardColor", 0i32, |i| i32::from(i.look[2]));
+    read!("GetLuclinFace", 0i32, |i| i32::from(i.look[3]));
     read!("GetWaypointX", 0.0f32, |i| i.cur_wp[0]);
     read!("GetWaypointY", 0.0f32, |i| i.cur_wp[1]);
     read!("GetWaypointZ", 0.0f32, |i| i.cur_wp[2]);
@@ -1134,6 +1138,16 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             e.host.act(HostAction::MobOp {
                 id: e.r.id,
                 op: MobOp::SetGrid(grid),
+            });
+        }
+        Ok(())
+    });
+    // shortcut: only an NPC dies (a client's death is not driven from a script)
+    m.add_method("Kill", |_, e, ()| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::Kill,
             });
         }
         Ok(())
@@ -2363,6 +2377,20 @@ impl UserData for EntityList {
             lua.create_userdata(Spawn {
                 host: l.host.clone(),
                 id,
+            })
+        });
+        // GetGroupByID(id): the group of a client in the zone that is in it (an empty group otherwise)
+        m.add_method("GetGroupByID", |lua, l, id: u32| {
+            let found = l
+                .host
+                .entities(EntKind::Client)
+                .into_iter()
+                .filter_map(|r| l.host.mob(r.id))
+                .find(|i| id != 0 && i.group_id == id);
+            lua.create_userdata(Group {
+                host: l.host.clone(),
+                id: found.as_ref().map_or(0, |i| i.group_id),
+                members: found.map_or(vec![], |i| i.group_members.clone()),
             })
         });
         m.add_method("GetClientByCharID", |lua, l, cid: u32| {

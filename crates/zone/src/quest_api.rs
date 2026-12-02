@@ -70,6 +70,12 @@ impl Server {
             cur_wp: n.wp.current,
             cur_wp_id: n.wp.cur_wp,
             texture: n.texture,
+            look: [
+                n.npc_type.haircolor,
+                n.npc_type.hairstyle,
+                n.npc_type.beardcolor,
+                n.npc_type.luclinface,
+            ],
             helmtexture: n.helmtexture,
             follow_id: u32::from(n.follow_id),
             cur_wp_pause: n.wp.cur_wp_pause,
@@ -147,6 +153,7 @@ impl Server {
             char_factions: c.combat.factions.iter().map(|(k, v)| (*k, *v)).collect(),
             class_mask: c.class_mask,
             guild_id: c.guild_id,
+            look: [c.pp.haircolor, c.pp.hairstyle, c.pp.beardcolor, c.pp.face],
             items,
             tasks_active: c
                 .tasks
@@ -738,6 +745,10 @@ impl Server {
                 .await;
             }
             HostAction::MobOp { id, op } => match op {
+                eq_quest_lua::MobOp::Kill => {
+                    let hit = eq_formulas::combat::DamageHitInfo::default();
+                    self.npc_death(id as u16, id as u16, &hit, None).await;
+                }
                 eq_quest_lua::MobOp::ClientSave => {
                     self.client_save(id as u16, 1).await;
                 }

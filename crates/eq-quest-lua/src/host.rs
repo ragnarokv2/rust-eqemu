@@ -107,6 +107,8 @@ pub struct MobInfo {
     pub char_factions: Vec<(i32, i32)>,
     /// a client's class mask of a multi-class fork (`ZoneHooks::class_mask`; 0 = the one class)
     pub class_mask: u32,
+    /// hair color, hair style, beard color and face (a client's profile, an NPC's type)
+    pub look: [u8; 4],
     /// a client's guild (0 = none)
     pub guild_id: u32,
     pub primary_faction: i32,
@@ -830,6 +832,8 @@ pub enum MobOp {
     SetGrid(i32),
     /// `NPC:PauseWandering(seconds)` (below 1: until resumed)
     PauseWandering(i32),
+    /// `Mob:Kill()`: `Death(this, 0, SPELL_UNKNOWN, HandtoHand)` of an NPC
+    Kill,
     /// `Mob:ChangeTexture(texture)`: the field only
     ChangeTexture(u8),
     /// `Mob:SetCurrentWP(wp)`

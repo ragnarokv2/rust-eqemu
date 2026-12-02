@@ -17,6 +17,7 @@ pub mod cz_api;
 mod data_api;
 mod eq_misc;
 mod expedition_api;
+mod handin;
 mod host;
 mod instance_api;
 
@@ -373,17 +374,44 @@ impl QuestEngine {
         })
     }
 
-    /// EVENT_TRADE: what a client handed to an NPC (`e.trade`).
+    /// EVENT_TRADE: what a client handed to an NPC (`e.trade`), with the hand-in bookkeeping of
+    /// Client::FinishTrade around it: the hand-in bucket is started before the event (so
+    /// `NPC:CheckHandin` sees what was handed), and after it whatever no hand-in used goes back
+    /// (`Items:AlwaysReturnHandins`, also for an NPC with no EVENT_TRADE), then the bucket is reset.
     pub fn event_npc_trade(&self, npc: u32, from: EntRef, trade: &TradeData) -> i32 {
-        self.0.event_npc_all(&NpcArgs {
-            event: Event::Trade,
-            npc,
-            init: Some(from),
-            data: "",
-            extra_data: 0,
-            extra_pointers: &[],
-            trade: Some(trade),
-        })
+        let inn = &self.0;
+        // m_external_handin_money_returned = {}; m_external_handin_items_returned = {};
+        handin::with(&inn.lua.borrow(), |h| {
+            h.external.remove(&from.id);
+        });
+        let type_id = inn.host.npc_type_id(npc);
+        let mut ret = 0;
+        if self.has_quest_sub(type_id, Event::Trade) {
+            handin::begin(&inn.lua.borrow(), npc, trade);
+            ret = inn.event_npc_all(&NpcArgs {
+                event: Event::Trade,
+                npc,
+                init: Some(from),
+                data: "",
+                extra_data: 0,
+                extra_pointers: &[],
+                trade: Some(trade),
+            });
+        }
+        handin::end(&inn.lua.borrow(), &inn.host, npc, from.id, trade);
+        ret
+    }
+
+    /// `QuestParserCollection::HasQuestSub`: the NPC's script, `global_npc`, or an encounter
+    /// registered for the NPC type (or for every NPC) has a handler for the event.
+    pub fn has_quest_sub(&self, npc_type_id: u32, event: Event) -> bool {
+        let inn = &self.0;
+        self.has_npc_sub(npc_type_id, event)
+            || (inn.ensure_global_npc() && inn.has_function(event.lua_name(), "global_npc"))
+            || !inn
+                .registered_for(&format!("npc_{npc_type_id}"), event)
+                .is_empty()
+            || !inn.registered_for("npc_-1", event).is_empty()
     }
 
     /// `EventPlayer` with the extra pointers of the player events (loot: item and corpse, click door: the door).
@@ -926,11 +954,22 @@ impl Inner {
                 t.set("other", self.ent(lua, other)?)?;
                 if let Some(tr) = a.trade {
                     let trade = lua.create_table()?;
+                    // FinishTrade's item_list: the 4 trade slots in order (null where empty), then
+                    // every non-null one again (item5 on), as the C++ builds it
+                    let slot = |i: usize, it: &Option<ItemInfo>| api::ItemInst {
+                        info: it.clone(),
+                        trade_slot: Some(i as u8),
+                    };
+                    let mut n = 0;
                     for (i, it) in tr.items.iter().enumerate() {
-                        trade.set(
-                            format!("item{}", i + 1),
-                            lua.create_userdata(api::ItemInst(it.clone()))?,
-                        )?;
+                        n += 1;
+                        trade.set(format!("item{n}"), lua.create_userdata(slot(i, it))?)?;
+                    }
+                    for (i, it) in tr.items.iter().enumerate() {
+                        if it.is_some() {
+                            n += 1;
+                            trade.set(format!("item{n}"), lua.create_userdata(slot(i, it))?)?;
+                        }
                     }
                     trade.set("platinum", tr.platinum)?;
                     trade.set("gold", tr.gold)?;
@@ -1133,7 +1172,7 @@ impl Inner {
             }
             Event::Loot => {
                 if let Some(it) = self.player_extra.borrow().0.clone() {
-                    t.set("item", lua.create_userdata(api::ItemInst(it))?)?;
+                    t.set("item", lua.create_userdata(api::ItemInst::new(it))?)?;
                 }
                 if let Some(c) = self.player_extra.borrow().1 {
                     t.set("corpse", self.ent(lua, c)?)?;

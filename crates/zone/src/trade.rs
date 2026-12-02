@@ -1,13 +1,15 @@
 //! Giving items and coin to an NPC (zone/trading.cpp, the NPC half of Client::Handle_OP_TradeRequest,
 //! Handle_OP_TradeAcceptClick, Handle_OP_CancelTrade, Client::OPMoveCoin and Client::FinishTrade):
 //! the trade window, the items the client put in trade slots 3000-3003 and the coin, and the
-//! EVENT_TRADE the quest script gets. Whatever the script does not give back is gone, as upstream
-//! (items are popped from the trade slots first).
+//! EVENT_TRADE the quest script gets. The items are popped from the trade slots and kept in
+//! `Server::handin_items` while the quest engine runs the hand-in (eq-quest-lua `handin.rs`:
+//! CheckHandin / ReturnHandinItems and the catch-all return of `Items:AlwaysReturnHandins`); what
+//! the hand-in gives back goes onto the cursor, the rest is gone.
 //!
-//! Not ported: trades between two players, bot trades, pets taking items, the hand-in helpers
-//! (`eq.handin`, CheckHandin / ReturnHandinItems), task hand-ins (`UpdateTasksOnDeliver`),
-//! `Items:AlwaysReturnHandins`, the trade logs, and `OP_MoveCoin` between different coin types
-//! (only the same type from the inventory to the trade window, and back out on cancel).
+//! Not ported: trades between two players, bot trades, pets taking items, `eq.handin` /
+//! multiquest, task hand-ins (`UpdateTasksOnDeliver`), the trade logs and the NPC_HANDIN player
+//! event, and `OP_MoveCoin` between different coin types (only the same type from the inventory
+//! to the trade window, and back out on cancel).
 
 use eq_rof2::ops::{OP_CancelTrade, OP_FinishTrade, OP_TradeRequestAck};
 
@@ -16,7 +18,7 @@ use crate::inventory::Save;
 use crate::inventory_profile::invslot;
 use crate::item_data::ItemDataExt;
 use crate::log;
-use crate::quest::{ItemInfo, TradeData};
+use crate::quest::{HostAction, ItemInfo, TradeData};
 
 /// invslot::TRADE_NPC_END
 const TRADE_NPC_END: i16 = 3003;
@@ -135,18 +137,24 @@ impl Server {
         let coin = c.trade.coin;
         c.trade = TradeState::default();
         c.queue(OP_FinishTrade, vec![]);
-        // take ownership of all trade slot items
+        // take ownership of all trade slot items; the instances wait in `handin_items` for the
+        // hand-in to give back what the NPC does not use
         let mut items = vec![];
+        let mut insts = vec![];
         for slot in invslot::TRADE_BEGIN..=TRADE_NPC_END {
             let Some(c) = self.cl(id) else { return };
+            let n = (slot - invslot::TRADE_BEGIN) as u8;
             if let Some(inst) = c.items.inv.pop_item(slot) {
-                items.push(ItemInfo {
+                items.push(Some(ItemInfo {
                     id: inst.id(),
                     charges: i32::from(inst.charges),
                     name: inst.item.name(),
                     stackable: inst.item.Stackable != 0,
-                });
+                }));
+                insts.push((n, inst));
                 self.inv_save(id, Save::Clear(slot)).await;
+            } else {
+                items.push(None);
             }
         }
         if !self.entity.npcs.contains_key(&npc) {
@@ -159,10 +167,77 @@ impl Server {
             gold: coin[2],
             platinum: coin[3],
         };
-        // CheckAggro: an NPC in combat does not take the hand-in either (it never got here), and
-        // whatever the script leaves is gone
-        self.quest_event_trade(npc, id, trade);
+        // CheckAggro: an NPC in combat does not take the hand-in either (it never got here)
+        self.handin_items.insert(id, insts);
+        if self.quests.is_some() {
+            // EVENT_TRADE, then the catch-all ReturnHandinItems (both in the quest engine)
+            self.quest_event_trade(npc, id, trade);
+        } else if self.rules.b("Items:AlwaysReturnHandins") {
+            // no quest engine: nothing has EVENT_TRADE, so the whole hand-in goes back
+            self.trade_return_all(npc, id, &trade);
+        }
         self.quest_flush().await;
+        // what the hand-in kept is gone
+        self.handin_items.remove(&id);
+    }
+
+    /// ReturnHandinItems for a hand-in no script saw: every item and the coin, and the NPC says so.
+    fn trade_return_all(&mut self, npc: u16, id: u16, trade: &TradeData) {
+        let items: Vec<(u8, Option<i32>)> = trade
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| i.is_some())
+            .map(|(n, _)| (n as u8, None))
+            .collect();
+        let any_coin = trade.copper > 0 || trade.silver > 0 || trade.gold > 0 || trade.platinum > 0;
+        if items.is_empty() && !any_coin {
+            return;
+        }
+        self.quest_pending
+            .push(crate::quest::Action::Do(HostAction::ReturnHandin {
+                npc: u32::from(npc),
+                client: u32::from(id),
+                items,
+                copper: trade.copper,
+                silver: trade.silver,
+                gold: trade.gold,
+                platinum: trade.platinum,
+            }));
+        let name = self.mob_clean_name(id);
+        self.mob_message_close(
+            npc,
+            200.0,
+            10,
+            1032,
+            &format!("I have no need for this {name}, you can have it back."),
+        );
+    }
+
+    /// `HostAction::ReturnHandin`: the kept trade slot items onto the cursor (a stackable one
+    /// with the count the hand-in left, `charges`) and the coin into the purse.
+    pub(crate) async fn handin_return(
+        &mut self,
+        client: u16,
+        items: Vec<(u8, Option<i32>)>,
+        coin: crate::loot::Coin,
+    ) {
+        for (slot, charges) in items {
+            let Some(kept) = self.handin_items.get_mut(&client) else {
+                break;
+            };
+            let Some(pos) = kept.iter().position(|(s, _)| *s == slot) else {
+                continue;
+            };
+            let (_, mut inst) = kept.remove(pos);
+            if let Some(ch) = charges {
+                inst.charges = ch as i16;
+            }
+            self.push_item_on_cursor(client, inst, true).await;
+        }
+        if coin.copper > 0 || coin.silver > 0 || coin.gold > 0 || coin.platinum > 0 {
+            self.add_money_to_pp(client, coin).await;
+        }
     }
 
     /// Handle_OP_CancelTrade (NPC): CancelTrade_Struct {fromid, action} back to the client, and the
@@ -335,7 +410,7 @@ mod tests {
     async fn handing_items_and_coin_to_an_npc_raises_event_trade() {
         let (mut s, cid, nid) = setup(
             r#"function event_trade(e)
-  e.other:Message(15, "got " .. e.trade.item1:GetID() .. " plat " .. e.trade.platinum .. " " .. tostring(e.trade.item2 == nil))
+  e.other:Message(15, "got " .. e.trade.item1:GetID() .. " plat " .. e.trade.platinum .. " " .. tostring(e.trade.item2.null))
 end"#,
         );
         // OP_TradeRequest: the NPC acks
@@ -375,6 +450,69 @@ end"#,
             "{}",
             texts(&mut s, cid)
         );
+        // the script used none of it: FinishTrade's ReturnHandinItems gives it all back
+        // (Items:AlwaysReturnHandins), the item onto the cursor and the coin into the purse
+        let c = &s.entity.clients[&cid];
+        assert_eq!(c.items.inv.cursor_item().map(|i| i.id()), Some(1234));
+        assert_eq!({ c.pp.platinum }, 10);
+        assert!(s.handin_items.is_empty());
+        assert!(
+            texts(&mut s, cid).contains("I have no need for this Giver, you can have it back."),
+            "{}",
+            texts(&mut s, cid)
+        );
+    }
+
+    async fn hand(s: &mut Server, cid: u16, nid: u16, slots: &[(i16, u32)]) {
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        for &(slot, id) in slots {
+            s.cl(cid).unwrap().items.inv.put_item(slot, item(id));
+        }
+        s.handle_trade_accept_click(cid, &[]).await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn check_handin_keeps_the_wanted_item_and_returns_the_other() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_trade(e)
+  local items = {}
+  for x = 1, 4 do
+    local inst = e.trade["item" .. x]
+    if inst.valid then items[x] = inst end
+  end
+  if e.self:CheckHandin(e.other, {}, {[1234] = 1}, items) then
+    e.self:Say("thank you")
+  end
+  e.self:ReturnHandinItems(e.other)
+end"#,
+        );
+        hand(&mut s, cid, nid, &[(3000, 999), (3002, 1234)]).await;
+        let c = &s.entity.clients[&cid];
+        let cursor: Vec<u32> = c.items.inv.cursor.iter().map(|i| i.id()).collect();
+        assert_eq!(cursor, vec![999], "1234 was taken, 999 came back");
+        assert!(s.handin_items.is_empty());
+        let t = texts(&mut s, cid);
+        assert!(t.contains("thank you"), "{t}");
+        assert!(t.contains("I have no need for this Giver"), "{t}");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn without_a_quest_engine_the_npc_gives_it_all_back() {
+        let (mut s, cid, nid) = setup("");
+        s.quests = None;
+        hand(&mut s, cid, nid, &[(3001, 777)]).await;
+        let c = &s.entity.clients[&cid];
+        assert_eq!(c.items.inv.cursor_item().map(|i| i.id()), Some(777));
+        assert!(c.items.inv.get(3001).is_none());
+
+        // the rule off: what is handed in is gone
+        let (mut s, cid, nid) = setup("");
+        s.quests = None;
+        s.rules.set("Items:AlwaysReturnHandins", "false");
+        hand(&mut s, cid, nid, &[(3001, 777)]).await;
+        assert!(s.entity.clients[&cid].items.inv.cursor_item().is_none());
     }
 
     #[tokio::test(flavor = "current_thread")]

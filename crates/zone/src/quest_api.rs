@@ -859,6 +859,27 @@ impl Server {
                 )
                 .await;
             }
+            HostAction::ReturnHandin {
+                client,
+                items,
+                copper,
+                silver,
+                gold,
+                platinum,
+                ..
+            } => {
+                self.handin_return(
+                    client as u16,
+                    items,
+                    Coin {
+                        copper,
+                        silver,
+                        gold,
+                        platinum,
+                    },
+                )
+                .await;
+            }
             HostAction::AddToHateList { npc, target, hate } => {
                 if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     n.combat.hate.add(target as u16, hate.max(1), 0);

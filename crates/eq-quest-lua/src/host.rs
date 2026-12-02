@@ -371,10 +371,12 @@ pub enum HostAction {
         gold: u32,
         platinum: u32,
     },
+    /// `Mob:CastSpell(spell_id, target_id[, slot[, cast_time]])`: a cast of the spell (-1 = its own time)
     CastSpell {
         caster: u32,
         target: u32,
         spell: u32,
+        cast_time: i32,
     },
     AddToHateList {
         npc: u32,

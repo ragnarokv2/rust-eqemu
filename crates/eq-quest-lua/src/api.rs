@@ -1688,16 +1688,22 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
-    m.add_method("CastSpell", |_, e, (spell, target): (u32, Option<u32>)| {
-        if e.r.kind != EntKind::Null {
+    // CastSpell(spell_id, target_id[, slot[, cast_time[, mana_cost ...]]]): true when the cast started
+    m.add_method(
+        "CastSpell",
+        |_, e, (spell, target, _slot, cast_time): (u32, Option<u32>, Option<i32>, Option<i32>)| {
+            if e.r.kind == EntKind::Null || !e.host.is_valid_spell(spell) {
+                return Ok(false);
+            }
             e.host.act(HostAction::CastSpell {
                 caster: e.r.id,
-                target: target.unwrap_or(e.r.id),
+                target: target.unwrap_or(0),
                 spell,
+                cast_time: cast_time.unwrap_or(-1),
             });
-        }
-        Ok(())
-    });
+            Ok(true)
+        },
+    );
     m.add_method(
         "SetAppearance",
         |_, e, (value, _save): (u32, Option<bool>)| {

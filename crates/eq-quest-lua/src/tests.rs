@@ -4407,3 +4407,22 @@ fn real_script_guard_signal_and_donally_timers() {
     );
     assert!(script_errors(&q).is_empty(), "{:?}", q.errors());
 }
+
+#[test]
+fn cast_spell_queues_the_cast_with_the_target_and_cast_time() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.self:CastSpell(2000, e.other:GetID())) .. tostring(e.self:CastSpell(2000, e.other:GetID(), 0, 500)) .. tostring(e.self:CastSpell(1, e.other:GetID())))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls()[0].contains("truetruefalse"), "{:?}", host.calls());
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::CastSpell { caster: NPC, target: CLIENT, spell: 2000, cast_time: -1 },
+            HostAction::CastSpell { caster: NPC, target: CLIENT, spell: 2000, cast_time: 500 },
+        ]
+    );
+}

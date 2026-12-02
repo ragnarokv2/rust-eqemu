@@ -1201,8 +1201,14 @@ impl Server {
                 self.set_faction_level2(client as u16, faction, value, temp)
                     .await;
             }
-            HostAction::CastSpell { .. } => {
-                log!(Quests, "script call not applied by this zone yet: {a:?}");
+            HostAction::CastSpell {
+                caster,
+                target,
+                spell,
+                cast_time,
+            } => {
+                self.quest_cast_spell(caster as u16, target as u16, spell, cast_time)
+                    .await;
             }
         }
     }

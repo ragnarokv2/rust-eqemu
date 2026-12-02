@@ -736,6 +736,67 @@ impl Server {
         );
     }
 
+    /// `Mob::CastSpell(spell_id, target_id, slot, cast_time)` from a script (the Lua default slot is
+    /// `CastingSlot::Item`: no gem, mana or components). A client's cast runs the item-click path; an
+    /// NPC's starts with OP_BeginCast and lands through `npc_finish_cast` after the cast time (-1 =
+    /// the spell's own), or at once for 0. Already casting, an unknown spell or no valid target: no cast.
+    pub(crate) async fn quest_cast_spell(
+        &mut self,
+        caster: u16,
+        target: u16,
+        spell: u32,
+        cast_time: i32,
+    ) {
+        let Some(entry) = u16::try_from(spell)
+            .ok()
+            .and_then(|s| self.spells.get(s).cloned())
+        else {
+            return;
+        };
+        let Some(target) = self.spell_aim(caster, target, &entry) else {
+            return;
+        };
+        let ms = if cast_time < 0 {
+            entry.formula.cast_time
+        } else {
+            cast_time as u32
+        };
+        if self.entity.clients.contains_key(&caster) {
+            self.cast_spell_from_item_slot(caster, target, &entry, -1, ms)
+                .await;
+            return;
+        }
+        let Some(n) = self.entity.npcs.get_mut(&caster) else {
+            return;
+        };
+        if n.mob.casting.is_casting() || n.current_hp <= 0 || n.p_depop {
+            return;
+        }
+        if ms == 0 {
+            self.spell_finished(caster, target, &entry).await;
+            return;
+        }
+        n.mob.casting.active = Some(crate::spells::Cast::npc(
+            entry.clone(),
+            target,
+            ms,
+            usize::MAX,
+            0,
+        ));
+        let begin = eq_rof2::structs::emu::BeginCast_Struct {
+            caster_id: caster,
+            spell_id: entry.id,
+            cast_time: ms,
+        };
+        self.entity.queue_close_clients(
+            caster,
+            false,
+            self.rules.i("Range:BeginCast") as f32,
+            eq_rof2::ops::OP_BeginCast,
+            eq_rof2::pod::bytes(&begin),
+        );
+    }
+
     /// The NPC AI's spell pass, once per loop: finish casts that are due, then the engaged / pursue /
     /// idle cast checks of NPCs whose autocast timer fired.
     pub(crate) async fn process_npc_spells(&mut self) {
@@ -743,7 +804,11 @@ impl Server {
             .entity
             .npcs
             .iter()
-            .filter(|(_, n)| n.spell_ai.is_some() && n.current_hp > 0 && !n.p_depop)
+            .filter(|(_, n)| {
+                (n.spell_ai.is_some() || n.mob.casting.is_casting())
+                    && n.current_hp > 0
+                    && !n.p_depop
+            })
             .map(|(&id, _)| id)
             .collect();
         for id in ids {
@@ -775,7 +840,10 @@ impl Server {
                 let n = self.entity.npcs.get_mut(&id).unwrap();
                 let engaged = n.is_engaged();
                 let target = n.combat.target.or_else(|| n.combat.hate.target());
-                let ai = n.spell_ai.as_mut().unwrap();
+                // a script's cast on an NPC without a spell list ends above; nothing else to do
+                let Some(ai) = n.spell_ai.as_mut() else {
+                    continue;
+                };
                 (
                     !n.mob.casting.is_casting() && ai.autocast.check(),
                     engaged,
@@ -844,7 +912,11 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        let (Some(ai), Some(cast)) = (n.spell_ai.as_mut(), n.mob.casting.active.take()) else {
+        let Some(cast) = n.mob.casting.active.take() else {
+            return;
+        };
+        // a cast a script started on an NPC with no spell list has no recast to keep
+        let Some(ai) = n.spell_ai.as_mut() else {
             return;
         };
         if ok {
@@ -1034,6 +1106,61 @@ mod tests {
         // nobody on the hate list now: an idle pass only looks for heals, buffs and pets
         crate::timer::set_for_test(15000);
         s.process_npc_spells().await;
+        assert!(!s.entity.npcs[&nid].casting.is_casting());
+    }
+
+    #[tokio::test]
+    async fn a_script_cast_runs_the_cast_time_on_an_npc_without_a_spell_list() {
+        let (mut s, client, nid) = fixture();
+        s.spells.insert_for_test(nuke(900));
+        assert!(s.entity.npcs[&nid].spell_ai.is_none());
+        // Mob:CastSpell(900, client) with the spell's own cast time (1 s)
+        s.quest_do(eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: u32::from(client),
+            spell: 900,
+            cast_time: -1,
+        })
+        .await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_BeginCast)
+        );
+        assert_eq!(s.entity.clients[&client].combat_hp(), 500);
+        // a second cast while casting does nothing
+        s.quest_do(eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: u32::from(client),
+            spell: 900,
+            cast_time: 0,
+        })
+        .await;
+        assert_eq!(s.entity.clients[&client].combat_hp(), 500);
+        crate::timer::set_for_test(11001);
+        s.process_npc_spells().await;
+        assert!(s.entity.clients[&client].combat_hp() < 500, "the nuke landed");
+        assert!(!s.entity.npcs[&nid].casting.is_casting());
+        // an instant cast lands at once
+        let hp = s.entity.clients[&client].combat_hp();
+        s.quest_do(eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: u32::from(client),
+            spell: 900,
+            cast_time: 0,
+        })
+        .await;
+        assert!(s.entity.clients[&client].combat_hp() < hp);
+        // an unknown spell does nothing
+        s.quest_do(eq_quest_lua::HostAction::CastSpell {
+            caster: u32::from(nid),
+            target: u32::from(client),
+            spell: 4,
+            cast_time: -1,
+        })
+        .await;
         assert!(!s.entity.npcs[&nid].casting.is_casting());
     }
 }

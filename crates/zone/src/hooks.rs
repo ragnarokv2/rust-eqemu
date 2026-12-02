@@ -22,6 +22,10 @@ pub type Fut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 #[allow(unused_variables)]
 pub trait ZoneHooks: Send + Sync {
+    /// A player to player trade completed (`Client::PlayerTradeEventLog`: what both sides gave).
+    /// Stock: nothing, the player event and QueryServ rows are not ported.
+    fn player_trade(&self, z: &Server, trade: &crate::trade_pc::PlayerTradeLog) {}
+
     /// Z1: a packet of a connected client, before the stock dispatch; true = handled
     fn client_packet<'a>(
         &'a self,

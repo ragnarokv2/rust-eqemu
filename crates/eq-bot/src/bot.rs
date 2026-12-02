@@ -541,6 +541,37 @@ impl Bot {
     pub fn group_say(&self, text: &str) {
         self.cmd(Cmd::Chat(2, String::new(), text.into()));
     }
+    /// Ask a player to trade (OP_TradeRequest to their spawn id).
+    pub fn trade_request(&self, to: u32) {
+        let me = u32::from(self.with_model(|m| m.me.id));
+        self.send_raw(ops::OP_TradeRequest, wire::trade_pair(to, me));
+    }
+    /// Agree to a trade a player asked for (OP_TradeRequestAck).
+    pub fn trade_request_ack(&self, to: u32) {
+        let me = u32::from(self.with_model(|m| m.me.id));
+        self.send_raw(ops::OP_TradeRequestAck, wire::trade_pair(to, me));
+    }
+    /// Click Accept in the trade window (OP_TradeAcceptClick).
+    pub fn trade_accept(&self, with: u32) {
+        let me = u32::from(self.with_model(|m| m.me.id));
+        self.send_raw(ops::OP_TradeAcceptClick, wire::trade_pair(with, me));
+    }
+    /// Cancel the trade (OP_CancelTrade).
+    pub fn trade_cancel(&self, with: u32) {
+        let me = u32::from(self.with_model(|m| m.me.id));
+        self.send_raw(ops::OP_CancelTrade, wire::trade_pair(me, with));
+    }
+    /// Move an item between two server slots (OP_MoveItem); trade slots are 3000-3007, the cursor 33.
+    pub fn move_item_slot(&self, from: u32, to: u32, count: u32) {
+        self.send_raw(ops::OP_MoveItem, wire::move_item_slot(from, to, count));
+    }
+    /// Move coin (OP_MoveCoin): slot 1 is the purse, 3 the trade window; type 0 copper .. 3 platinum.
+    pub fn move_coin(&self, from: i32, to: i32, coin_type: i32, amount: i32) {
+        self.send_raw(
+            ops::OP_MoveCoin,
+            wire::move_coin(from, to, coin_type, amount),
+        );
+    }
     /// How many packets with this opcode have arrived so far.
     pub fn op_count(&self, op: EmuOp) -> u64 {
         self.with_model(|m| m.op_counts.get(&op.0).copied().unwrap_or(0))

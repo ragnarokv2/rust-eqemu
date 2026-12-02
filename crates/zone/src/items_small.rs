@@ -44,16 +44,9 @@ impl Server {
         }
     }
 
-    /// `Handle_OP_TradeRequestAck`: TradeRequest_Struct {to_mob_id, from_mob_id} (8 bytes) goes on to the
-    /// asker, if that is a client.
-    pub(crate) fn handle_trade_request_ack(&mut self, d: &[u8]) {
-        if d.len() != 8 {
-            return;
-        }
-        let to = u32_at(d, 0);
-        if let Some(c) = u16::try_from(to).ok().and_then(|t| self.cl(t)) {
-            c.queue(OP_TradeRequestAck, d.to_vec());
-        }
+    /// `Handle_OP_TradeRequestAck`: the other player agrees to trade; the trade starts (trade_pc.rs).
+    pub(crate) fn handle_trade_request_ack(&mut self, id: u16, d: &[u8]) {
+        self.trade_request_ack(id, d);
     }
 
     /// `Handle_OP_ItemPreviewRequest`: ItemPreview_Struct {itemid, ...} (80 bytes); the item as it would be
@@ -471,11 +464,15 @@ mod tests {
         s.handle_trade_busy(&busy);
         assert_eq!(count(&mut s, v[0], OP_TradeBusy), 1);
         assert_eq!(count(&mut s, v[1], OP_TradeBusy), 0);
-        s.handle_trade_request_ack(&le(&[u32::from(v[1]), u32::from(v[0])]));
+        // an ack nobody asked for goes nowhere; after the request it opens the trade
+        s.handle_trade_request_ack(v[0], &le(&[u32::from(v[1]), u32::from(v[0])]));
+        assert_eq!(count(&mut s, v[1], OP_TradeRequestAck), 0);
+        s.cl(v[1]).unwrap().trade.requested = Some(v[0]);
+        s.handle_trade_request_ack(v[0], &le(&[u32::from(v[1]), u32::from(v[0])]));
         assert_eq!(count(&mut s, v[1], OP_TradeRequestAck), 1);
         // nobody there, a wrong size
         s.handle_trade_busy(&le(&[999, 1, 0]));
-        s.handle_trade_request_ack(&le(&[1, 2, 3]));
+        s.handle_trade_request_ack(v[0], &le(&[1, 2, 3]));
     }
 
     /// An item preview is the item serialized; an unknown item or a wrong size gives nothing.

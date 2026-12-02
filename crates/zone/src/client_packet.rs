@@ -272,7 +272,7 @@ impl Server {
             OP_Surname => Box::pin(self.handle_surname(id, d)).await,
             OP_Split => Box::pin(self.handle_split(id, d)).await,
             OP_TradeBusy => self.handle_trade_busy(d),
-            OP_TradeRequestAck => self.handle_trade_request_ack(d),
+            OP_TradeRequestAck => self.handle_trade_request_ack(id, d),
             OP_OpenContainer => {}
             OP_ItemPreviewRequest => self.handle_item_preview_request(id, d),
             OP_KeyRing => Box::pin(self.handle_key_ring(id)).await,

@@ -1,0 +1,525 @@
+//! Tests of trade_pc.rs: two or four fake players in one zone, no database.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use eq_rof2::ops::{OP_CancelTrade, OP_FinishTrade, OP_ItemPacket, OP_TradeBusy, OP_TradeCoins};
+
+use crate::Server;
+use crate::client::{Client, ClientState, ConnState};
+use crate::inventory::MoveItem;
+use crate::inventory_profile::invslot;
+use crate::item_data::ItemData;
+use crate::item_instance::{ItemInstance, Serials};
+use crate::itest;
+use crate::trade::TradeState;
+
+const SWORD: u32 = 1001;
+const GEM: u32 = 1002; // stackable, 20 per stack
+const BAG: u32 = 1003;
+const NODROP: u32 = 1004;
+const LORE: u32 = 1005;
+
+fn data(id: u32) -> Arc<ItemData> {
+    let mut d: ItemData = eq_rof2::pod::zeroed();
+    d.ID = id;
+    d.NoDrop = 255;
+    d.Size = 1;
+    match id {
+        GEM => {
+            d.Stackable = 1;
+            d.StackSize = 20;
+        }
+        BAG => {
+            d.ItemClass = 1;
+            d.BagSlots = 8;
+            d.BagSize = 4;
+            d.Size = 4;
+        }
+        NODROP => d.NoDrop = 0,
+        LORE => {
+            d.LoreFlag = 1;
+            d.LoreGroup = -1;
+        }
+        _ => {}
+    }
+    Arc::new(d)
+}
+
+fn inst(id: u32, charges: i16) -> ItemInstance {
+    ItemInstance::new(data(id), charges, &mut Serials::default())
+}
+
+fn world(n: usize) -> (Server, Vec<u16>) {
+    let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+    let mut ids = vec![];
+    for i in 0..n {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = format!("Trader{i}").into_bytes();
+        c.character_id = 100 + i as u32;
+        c.level = 5;
+        c.items.loaded = true;
+        ids.push(s.entity.add_client(c));
+    }
+    (s, ids)
+}
+
+fn pair(a: u16, b: u16) -> Vec<u8> {
+    let mut v = u32::from(a).to_le_bytes().to_vec();
+    v.extend(u32::from(b).to_le_bytes());
+    v
+}
+
+/// OP_TradeRequest from `a` to `b` and `b`'s OP_TradeRequestAck.
+async fn begin(s: &mut Server, a: u16, b: u16) {
+    s.handle_trade_request(a, &pair(b, a)).await;
+    s.handle_trade_request_ack(b, &pair(a, b));
+}
+
+fn put(s: &mut Server, id: u16, slot: i16, i: ItemInstance) {
+    s.cl(id).unwrap().items.inv.put_item(slot, i);
+}
+
+fn mv(from: i32, to: i32, n: u32) -> MoveItem {
+    MoveItem {
+        from_slot: from as u32,
+        to_slot: to as u32,
+        number_in_stack: n,
+    }
+}
+
+/// The client drags `from` onto the cursor, then into `to`.
+async fn offer(s: &mut Server, id: u16, from: i16, to: i16) -> bool {
+    let cursor = i32::from(invslot::slotCursor);
+    if i32::from(from) != cursor && !s.swap_item(id, &mut mv(from.into(), cursor, 0)).await {
+        return false;
+    }
+    s.swap_item(id, &mut mv(cursor, to.into(), 0)).await
+}
+
+/// OP_MoveCoin from the purse to the trade window.
+async fn coin(s: &mut Server, id: u16, kind: i32, amount: i32) {
+    let mut d = vec![];
+    for v in [1, 3, kind, kind, amount] {
+        d.extend(v.to_le_bytes());
+    }
+    s.handle_move_coin(id, &d).await;
+}
+
+fn count(s: &mut Server, id: u16, op: eq_rof2::EmuOp) -> usize {
+    s.cl(id)
+        .unwrap()
+        .outbox
+        .iter()
+        .filter(|(o, _)| *o == op)
+        .count()
+}
+
+fn add_inst(m: &mut BTreeMap<u32, i64>, i: &ItemInstance) {
+    *m.entry(i.id()).or_default() += if i.is_stackable() {
+        i64::from(i.charges)
+    } else {
+        1
+    };
+    for c in i.contents.values() {
+        add_inst(m, c);
+    }
+}
+
+/// Everything the clients own: coin (purse and window) in copper and items (every slot, bags, cursor,
+/// trade slots).
+fn totals(s: &Server, ids: &[u16]) -> (i64, BTreeMap<u32, i64>) {
+    let mut coin = 0i64;
+    let mut items = BTreeMap::new();
+    for id in ids {
+        let c = &s.entity.clients[id];
+        let t = c.trade.coin;
+        coin += i64::from(c.pp.copper) + i64::from(t[0]);
+        coin += 10 * (i64::from(c.pp.silver) + i64::from(t[1]));
+        coin += 100 * (i64::from(c.pp.gold) + i64::from(t[2]));
+        coin += 1000 * (i64::from(c.pp.platinum) + i64::from(t[3]));
+        for (_, i) in c.items.inv.top_items() {
+            add_inst(&mut items, i);
+        }
+    }
+    (coin, items)
+}
+
+fn slot_item(s: &mut Server, id: u16, slot: i16) -> Option<(u32, i16)> {
+    s.cl(id)
+        .unwrap()
+        .items
+        .inv
+        .get(slot)
+        .map(|i| (i.id(), i.charges))
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_trade_swaps_items_and_coin_and_shows_the_partner() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(SWORD, 0));
+    put(&mut s, b, 23, inst(GEM, 5));
+    s.cl(a).unwrap().pp.platinum = 10;
+    s.cl(b).unwrap().pp.gold = 7;
+    let before = totals(&s, &v);
+    begin(&mut s, a, b).await;
+    assert_eq!(s.pc_partner(a), Some(b));
+    assert!(offer(&mut s, a, 23, 3000).await);
+    assert!(offer(&mut s, b, 23, 3000).await);
+    // each side was shown the other's item
+    assert!(count(&mut s, b, OP_ItemPacket) >= 1);
+    coin(&mut s, a, 3, 4).await;
+    coin(&mut s, b, 2, 3).await;
+    assert_eq!(count(&mut s, b, OP_TradeCoins), 1);
+    assert_eq!({ s.cl(a).unwrap().pp.platinum }, 6);
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    assert_eq!(count(&mut s, a, OP_FinishTrade), 0);
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    assert_eq!(count(&mut s, a, OP_FinishTrade), 1);
+    assert_eq!(count(&mut s, b, OP_FinishTrade), 1);
+    // the sword is B's, the gems A's; the window is empty and the trade is over
+    assert_eq!(slot_item(&mut s, b, 23), Some((SWORD, 0)));
+    assert_eq!(slot_item(&mut s, a, 23), Some((GEM, 5)));
+    assert_eq!(slot_item(&mut s, a, 3000), None);
+    assert_eq!(slot_item(&mut s, b, 3000), None);
+    assert_eq!({ s.cl(a).unwrap().pp.gold }, 3);
+    assert_eq!({ s.cl(b).unwrap().pp.platinum }, 4);
+    assert_eq!(s.pc_partner(a), None);
+    assert_eq!(totals(&s, &v), before);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_add_resets_an_accept() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(SWORD, 0));
+    put(&mut s, a, 24, inst(SWORD, 0));
+    begin(&mut s, a, b).await;
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    assert!(offer(&mut s, a, 24, 3000).await);
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    assert_eq!(s.pc_partner(a), Some(b), "A's accept was reset by the add");
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    assert_eq!(s.pc_partner(a), None);
+    assert_eq!(slot_item(&mut s, b, 23), Some((SWORD, 0)));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn cancel_returns_both_sides_at_once() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(SWORD, 0));
+    put(&mut s, b, 23, inst(BAG, 0));
+    s.cl(b)
+        .unwrap()
+        .items
+        .inv
+        .get_mut(23)
+        .unwrap()
+        .contents
+        .insert(0, inst(GEM, 3));
+    s.cl(a).unwrap().pp.platinum = 9;
+    let before = totals(&s, &v);
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    assert!(offer(&mut s, b, 23, 3001).await);
+    coin(&mut s, a, 3, 5).await;
+    s.handle_cancel_trade(a, &pair(b, 0)).await;
+    assert_eq!(count(&mut s, b, OP_CancelTrade), 1);
+    assert_eq!(s.pc_partner(a), None);
+    assert_eq!(s.cl(b).unwrap().trade.with, None);
+    assert_eq!({ s.cl(a).unwrap().pp.platinum }, 9);
+    assert_eq!(slot_item(&mut s, a, 23), Some((SWORD, 0)));
+    assert_eq!(slot_item(&mut s, b, 23), Some((BAG, 0)));
+    assert_eq!(totals(&s, &v), before);
+    // B's late cancel finds no trade
+    s.handle_cancel_trade(b, &pair(a, 0)).await;
+    assert_eq!(totals(&s, &v), before);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn disconnect_zone_and_death_return_both_sides() {
+    for case in 0..3 {
+        let (mut s, v) = world(2);
+        let (a, b) = (v[0], v[1]);
+        put(&mut s, a, 23, inst(GEM, 8));
+        put(&mut s, b, 23, inst(SWORD, 0));
+        s.cl(b).unwrap().pp.copper = 77;
+        let before = totals(&s, &v);
+        begin(&mut s, a, b).await;
+        assert!(offer(&mut s, a, 23, 3002).await);
+        assert!(offer(&mut s, b, 23, 3000).await);
+        coin(&mut s, b, 0, 70).await;
+        s.handle_trade_accept_click(a, &[0; 8]).await;
+        match case {
+            0 => s.on_disconnect(a, true).await,
+            1 => s.handle_zone_change(b, &[]).await,
+            _ => s.trade_cancel_for(a, false).await,
+        }
+        assert_eq!(s.cl(a).unwrap().trade, TradeState::default());
+        assert_eq!(s.cl(b).unwrap().trade, TradeState::default());
+        assert_eq!(totals(&s, &v), before, "case {case}");
+        assert_eq!(count(&mut s, b, OP_FinishTrade), 0);
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_lore_conflict_cancels_and_returns() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(LORE, 0));
+    put(&mut s, b, 23, inst(LORE, 0));
+    put(&mut s, b, 24, inst(SWORD, 0));
+    let before = totals(&s, &v);
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    assert!(offer(&mut s, b, 24, 3000).await);
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    assert_eq!(totals(&s, &v), before);
+    assert_eq!(slot_item(&mut s, a, 23), Some((LORE, 0)));
+    assert_eq!(slot_item(&mut s, b, 24), Some((SWORD, 0)));
+    assert_eq!(s.pc_partner(a), None);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_no_drop_item_cannot_enter_and_a_forced_one_is_returned() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 25, inst(NODROP, 0));
+    begin(&mut s, a, b).await;
+    // the move itself is the "No Drop hack": the client is kicked and the item destroyed
+    assert!(!offer(&mut s, a, 25, 3000).await);
+    assert!(
+        s.cl(a).unwrap().items.inv.get(25).is_none()
+            || s.cl(a).unwrap().items.inv.get(33).is_some()
+    );
+
+    // forced into the window anyway: the completion cancels
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    let before = totals(&s, &v);
+    begin(&mut s, a, b).await;
+    put(&mut s, a, 3000, inst(NODROP, 0));
+    let before_forced = totals(&s, &v);
+    assert_ne!(before, before_forced);
+    s.cl(a).unwrap().trade.seen = s.trade_offer(a);
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    assert_eq!(totals(&s, &v), before_forced);
+    assert_eq!(slot_item(&mut s, a, 23), Some((NODROP, 0)));
+    assert_eq!(slot_item(&mut s, b, 23), None);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_item_changed_after_it_was_shown_cancels_the_trade() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(SWORD, 0));
+    put(&mut s, b, 23, inst(SWORD, 0));
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    assert!(offer(&mut s, b, 23, 3000).await);
+    // A's item is swapped for another behind the partner's back (a script, a hacked client)
+    let it = s.cl(a).unwrap().items.inv.pop_item(3000).unwrap();
+    s.cl(a).unwrap().items.inv.put_item(3001, it);
+    let before = totals(&s, &v);
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    assert_eq!(s.pc_partner(a), None);
+    assert_eq!(totals(&s, &v), before);
+    assert_eq!(slot_item(&mut s, a, 23), Some((SWORD, 0)));
+    assert_eq!(slot_item(&mut s, b, 23), Some((SWORD, 0)));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn moves_out_of_the_window_and_deletes_are_refused() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(SWORD, 0));
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    assert!(!offer(&mut s, a, 3000, 24).await);
+    let d = MoveItem {
+        from_slot: 3000,
+        to_slot: 0xFFFF_FFFF,
+        number_in_stack: 0xFFFF_FFFF,
+    }
+    .bytes();
+    s.handle_delete_item(a, &d).await;
+    assert_eq!(slot_item(&mut s, a, 3000), Some((SWORD, 0)));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn stacks_merge_and_a_full_inventory_returns_items_to_the_giver() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(GEM, 15));
+    put(&mut s, a, 24, inst(GEM, 12));
+    put(&mut s, b, 23, inst(GEM, 10));
+    let before = totals(&s, &v);
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    assert!(offer(&mut s, a, 24, 3001).await);
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    assert_eq!(totals(&s, &v), before);
+    // B's 10 filled to 20 first; 15 + 12 + 10 = 37 = 20 + 17
+    assert_eq!(slot_item(&mut s, b, 23), Some((GEM, 20)));
+    assert_eq!(slot_item(&mut s, a, 3000), None);
+
+    // B has no room: the items go back to A
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    for slot in 23..=32 {
+        put(&mut s, b, slot, inst(SWORD, 0));
+    }
+    put(&mut s, a, 23, inst(SWORD, 0));
+    let before = totals(&s, &v);
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    assert_eq!(totals(&s, &v), before);
+    assert_eq!(s.pc_partner(a), None);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_partial_stack_move_keeps_what_did_not_fit() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    put(&mut s, a, 23, inst(GEM, 12));
+    put(&mut s, a, 24, inst(GEM, 20));
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    let before = totals(&s, &v);
+    // the cursor stack of 20 moves 15 onto the 12 in the slot: 8 fit, 12 stay on the cursor
+    assert!(s.swap_item(a, &mut mv(24, 33, 0)).await);
+    s.swap_item(a, &mut mv(33, 3000, 15)).await;
+    assert_eq!(totals(&s, &v), before);
+    assert_eq!(slot_item(&mut s, a, 3000), Some((GEM, 20)));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_coin_overflow_cancels_instead_of_losing_the_coin() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    s.cl(a).unwrap().pp.platinum = 100;
+    s.cl(b).unwrap().pp.platinum = i32::MAX - 10;
+    let before = totals(&s, &v);
+    begin(&mut s, a, b).await;
+    coin(&mut s, a, 3, 50).await;
+    s.handle_trade_accept_click(a, &[0; 8]).await;
+    s.handle_trade_accept_click(b, &[0; 8]).await;
+    assert_eq!(totals(&s, &v), before);
+    assert_eq!({ s.cl(a).unwrap().pp.platinum }, 100);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn only_the_asked_player_opens_a_trade_and_a_busy_player_is_busy() {
+    let (mut s, v) = world(3);
+    let (a, b, c) = (v[0], v[1], v[2]);
+    // C acks a request nobody made
+    s.handle_trade_request_ack(c, &pair(a, c));
+    assert_eq!(s.cl(a).unwrap().trade.with, None);
+    // A asks B; C cannot answer for B
+    s.handle_trade_request(a, &pair(b, a)).await;
+    s.handle_trade_request_ack(c, &pair(a, c));
+    assert_eq!(s.cl(a).unwrap().trade.with, None);
+    s.handle_trade_request_ack(b, &pair(a, b));
+    assert_eq!(s.pc_partner(a), Some(b));
+    // C asks A, A (busy) cannot start a second trade
+    s.handle_trade_request(c, &pair(a, c)).await;
+    s.handle_trade_request_ack(a, &pair(c, a));
+    assert_eq!(s.cl(c).unwrap().trade.with, None);
+    assert_eq!(s.pc_partner(a), Some(b));
+    assert_eq!(count(&mut s, c, OP_TradeBusy), 1);
+    // a trade with oneself
+    s.handle_trade_request(c, &pair(c, c)).await;
+    assert_eq!(s.cl(c).unwrap().trade.requested, None);
+}
+
+/// Random trade operations between four players: no coin or item is ever created or lost.
+#[tokio::test(flavor = "current_thread")]
+async fn fuzz_conserves_coin_and_items() {
+    let mut finished = 0;
+    for seed in 1..=8u64 {
+        let (mut s, v) = world(4);
+        for (n, id) in v.iter().enumerate() {
+            let c = s.cl(*id).unwrap();
+            c.pp.platinum = 50 + n as i32;
+            c.pp.copper = 33;
+            c.pp.silver = 0;
+            c.pp.gold = 3;
+            put(&mut s, *id, 23, inst(SWORD, 0));
+            put(&mut s, *id, 24, inst(GEM, 12));
+            put(&mut s, *id, 25, inst(BAG, 0));
+            s.cl(*id)
+                .unwrap()
+                .items
+                .inv
+                .get_mut(25)
+                .unwrap()
+                .contents
+                .insert(1, inst(GEM, 4));
+        }
+        // a lore item for one player only
+        put(&mut s, v[0], 26, inst(LORE, 0));
+        let before = totals(&s, &v);
+        let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut rnd = move |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x % n
+        };
+        for step in 0..1500 {
+            let a = v[rnd(4) as usize];
+            let b = v[rnd(4) as usize];
+            let op = rnd(11);
+            match op {
+                0 => s.handle_trade_request(a, &pair(b, a)).await,
+                1 | 2 => s.handle_trade_request_ack(b, &pair(a, b)),
+                3..=5 => {
+                    let from = [23, 24, 25, 26, 27, 28, 29][rnd(7) as usize];
+                    let to = 3000 + rnd(8) as i16;
+                    let _ = offer(&mut s, a, from, to).await;
+                }
+                6 => coin(&mut s, a, rnd(4) as i32, rnd(40) as i32 - 3).await,
+                7 | 8 => s.handle_trade_accept_click(a, &[0; 8]).await,
+                9 => s.handle_cancel_trade(a, &pair(b, 0)).await,
+                _ => match rnd(4) {
+                    0 => s.trade_cancel_for(a, false).await,
+                    1 => s.handle_zone_change(a, &[]).await,
+                    // the cursor item goes back into a general slot
+                    2 => {
+                        let to = 27 + rnd(5) as i32;
+                        let _ = s.swap_item(a, &mut mv(33, to, 0)).await;
+                    }
+                    _ => {
+                        let from = 3000 + rnd(8) as i32;
+                        let _ = s.swap_item(a, &mut mv(from, 29, 0)).await;
+                    }
+                },
+            }
+            // a zone change marks the client as zoning: undo it so the run goes on
+            for id in &v {
+                s.cl(*id).unwrap().zoning = false;
+            }
+            assert_eq!(totals(&s, &v), before, "seed {seed} step {step}");
+        }
+        finished += v
+            .iter()
+            .map(|id| count(&mut s, *id, OP_FinishTrade))
+            .sum::<usize>();
+        // end every trade: still the same
+        for id in &v {
+            s.trade_cancel_for(*id, false).await;
+        }
+        assert_eq!(totals(&s, &v), before);
+    }
+    assert!(finished > 20, "only {finished} trades completed");
+}

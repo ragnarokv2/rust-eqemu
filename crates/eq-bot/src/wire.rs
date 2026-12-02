@@ -820,6 +820,33 @@ pub fn group_invite_names(d: &[u8]) -> (String, String) {
     }
 }
 
+/// TradeRequest_Struct / CancelTrade_Struct: two entity ids.
+pub fn trade_pair(a: u32, b: u32) -> Vec<u8> {
+    let mut v = a.to_le_bytes().to_vec();
+    v.extend(b.to_le_bytes());
+    v
+}
+
+/// MoveItem_Struct (RoF2 slot structs).
+pub fn move_item_slot(from: u32, to: u32, count: u32) -> Vec<u8> {
+    use eq_rof2::slots::server_to_rof2_slot;
+    let m = eq_rof2::structs::rof2::MoveItem_Struct {
+        from_slot: server_to_rof2_slot(from),
+        to_slot: server_to_rof2_slot(to),
+        number_in_stack: count,
+    };
+    eq_rof2::pod::bytes(&m).to_vec()
+}
+
+/// MoveCoin_Struct {from_slot, to_slot, cointype1, cointype2, amount}.
+pub fn move_coin(from: i32, to: i32, coin_type: i32, amount: i32) -> Vec<u8> {
+    let mut v = vec![];
+    for x in [from, to, coin_type, coin_type, amount] {
+        v.extend(x.to_le_bytes());
+    }
+    v
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

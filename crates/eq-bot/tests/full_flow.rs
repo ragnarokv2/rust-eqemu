@@ -1420,6 +1420,227 @@ end
         assert_eq!(count(members).await, 1, "one member is left");
     }
 
+    // ---- a player trade: two bots swap an item and coin (OP_TradeRequest and its ack, items from the
+    // cursor into the trade slots, OP_MoveCoin, OP_TradeAcceptClick on both sides); then a second
+    // trade is cancelled with coin in the window. Items and coin are counted in the database
+    {
+        let mut cfg = Config::new(world_udp);
+        cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
+        cfg.timeout = Duration::from_secs(20);
+        let names = ["Tradbota", "Tradbotb"];
+        let items: Vec<u32> = c
+            .query(
+                "SELECT id FROM items WHERE nodrop = 1 AND loregroup = 0 AND norent = 1 AND stackable = 0 AND itemclass = 0 AND size <= 3 AND attuneable = 0 ORDER BY id LIMIT 2",
+            )
+            .await
+            .unwrap();
+        assert_eq!(items.len(), 2, "two plain tradeable items in the database");
+        // the zone reads the scratch item table: it gets these two
+        c.query_drop(format!(
+            "INSERT IGNORE INTO {prefix}items SELECT * FROM items WHERE id IN ({}, {})",
+            items[0], items[1]
+        ))
+        .await
+        .unwrap();
+        let mut cids = vec![];
+        for (i, n) in names.iter().enumerate() {
+            let mut maker = Bot::connect(cfg.clone()).await.expect("connect");
+            maker
+                .login(&format!("tradeuser{i}"), "tradepass")
+                .await
+                .expect("login");
+            maker
+                .create_character(&CharSpec {
+                    name: (*n).into(),
+                    race: { combo.Race },
+                    class: { combo.Class },
+                    deity: { combo.Deity },
+                    start_zone: zid,
+                    gender: 0,
+                    stats: [b[0], b[1], b[2], b[3], b[4], b[5], b[6]],
+                })
+                .await
+                .expect("create a trader");
+            drop(maker);
+            let cid: u32 = c
+                .query_first(format!(
+                    "SELECT id FROM {prefix}character_data WHERE name = '{n}'"
+                ))
+                .await
+                .unwrap()
+                .unwrap();
+            // the first bot has item 0 and 10 platinum, the second item 1 and 5 gold
+            let (plat, gold) = if i == 0 { (10, 0) } else { (0, 5) };
+            for stmt in [
+                format!("DELETE FROM {prefix}inventory WHERE character_id = {cid}"),
+                format!(
+                    "INSERT INTO {prefix}inventory (character_id, slot_id, item_id, charges, custom_data, guid) VALUES ({cid}, 23, {}, 1, '', 0)",
+                    items[i]
+                ),
+                format!("DELETE FROM {prefix}character_currency WHERE id = {cid}"),
+                format!(
+                    "INSERT INTO {prefix}character_currency (id, platinum, gold, silver, copper, platinum_bank, gold_bank, silver_bank, copper_bank, platinum_cursor, gold_cursor, silver_cursor, copper_cursor) VALUES ({cid}, {plat}, {gold}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+                ),
+            ] {
+                c.query_drop(stmt).await.unwrap();
+            }
+            cids.push(cid);
+        }
+        let mut bots = vec![];
+        for (i, n) in names.iter().enumerate() {
+            let mut bot = Bot::connect(cfg.clone()).await.expect("connect");
+            bot.login(&format!("tradeuser{i}"), "tradepass")
+                .await
+                .expect("login");
+            bot.enter_world(n).await.expect("enter world");
+            bots.push(bot);
+        }
+        let ids: Vec<u32> = bots
+            .iter()
+            .map(|b| u32::from(b.with_model(|m| m.me.id)))
+            .collect();
+        for (i, bot) in bots.iter().enumerate() {
+            let other = ids[1 - i] as u16;
+            bot.wait_until(|m| m.spawns.contains_key(&other), Duration::from_secs(10))
+                .await
+                .expect("the other trader is in sight");
+        }
+        let rows = |cid: u32| {
+            let q = format!(
+                "SELECT slot_id, item_id FROM {prefix}inventory WHERE character_id = {cid} ORDER BY slot_id"
+            );
+            let pool = pool.clone();
+            async move {
+                let mut conn = pool.get_conn().await.unwrap();
+                conn.query::<(i32, u32), _>(q).await.unwrap()
+            }
+        };
+        let purse = |cid: u32| {
+            let q =
+                format!("SELECT platinum, gold FROM {prefix}character_currency WHERE id = {cid}");
+            let pool = pool.clone();
+            async move {
+                let mut conn = pool.get_conn().await.unwrap();
+                conn.query_first::<(u32, u32), _>(q).await.unwrap().unwrap()
+            }
+        };
+        // the zone saves behind the packets: wait for the rows
+        macro_rules! until_db {
+            ($what:expr, $cond:expr) => {{
+                let t0 = std::time::Instant::now();
+                while !$cond {
+                    assert!(t0.elapsed() < Duration::from_secs(10), "timeout: {}", $what);
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            }};
+        }
+
+        // the first asks, the second agrees
+        let o0 = bots[1].op_count(ops::OP_TradeRequest);
+        bots[0].trade_request(ids[1]);
+        assert!(
+            bots[1]
+                .wait_op(ops::OP_TradeRequest, o0, Duration::from_secs(5))
+                .await,
+            "the second is asked to trade"
+        );
+        let o0 = bots[0].op_count(ops::OP_TradeRequestAck);
+        bots[1].trade_request_ack(ids[0]);
+        assert!(
+            bots[0]
+                .wait_op(ops::OP_TradeRequestAck, o0, Duration::from_secs(5))
+                .await,
+            "the first is told the second agreed"
+        );
+        // the first: the item and 4 platinum; the second: the item and 3 gold
+        let (c0, c1) = (
+            bots[1].op_count(ops::OP_TradeCoins),
+            bots[0].op_count(ops::OP_TradeCoins),
+        );
+        bots[0].move_item_slot(23, 33, 0);
+        bots[0].move_item_slot(33, 3000, 0);
+        bots[0].move_coin(1, 3, 3, 4);
+        bots[1].move_item_slot(23, 33, 0);
+        bots[1].move_item_slot(33, 3000, 0);
+        bots[1].move_coin(1, 3, 2, 3);
+        assert!(
+            bots[1]
+                .wait_op(ops::OP_TradeCoins, c0, Duration::from_secs(5))
+                .await
+                && bots[0]
+                    .wait_op(ops::OP_TradeCoins, c1, Duration::from_secs(5))
+                    .await,
+            "each side is told of the other's coin"
+        );
+        // the second sees the first's accept; nothing moves until it accepts too
+        let f0 = bots[0].op_count(ops::OP_FinishTrade);
+        let f1 = bots[1].op_count(ops::OP_FinishTrade);
+        let a0 = bots[1].op_count(ops::OP_TradeAcceptClick);
+        bots[0].trade_accept(ids[1]);
+        assert!(
+            bots[1]
+                .wait_op(ops::OP_TradeAcceptClick, a0, Duration::from_secs(5))
+                .await,
+            "the second is shown the first's accept"
+        );
+        assert_eq!(bots[1].op_count(ops::OP_FinishTrade), f1, "not done yet");
+        bots[1].trade_accept(ids[0]);
+        assert!(
+            bots[0]
+                .wait_op(ops::OP_FinishTrade, f0, Duration::from_secs(5))
+                .await
+                && bots[1]
+                    .wait_op(ops::OP_FinishTrade, f1, Duration::from_secs(5))
+                    .await,
+            "both are told the trade is finished"
+        );
+        until_db!(
+            "items swapped",
+            rows(cids[0]).await == vec![(23, items[1])]
+                && rows(cids[1]).await == vec![(23, items[0])]
+        );
+        until_db!(
+            "coin swapped",
+            purse(cids[0]).await == (6, 3) && purse(cids[1]).await == (4, 2)
+        );
+
+        // a second trade: the second asks, the first agrees, the second puts 2 platinum in and the
+        // first cancels: the platinum is back
+        let o0 = bots[0].op_count(ops::OP_TradeRequest);
+        bots[1].trade_request(ids[0]);
+        assert!(
+            bots[0]
+                .wait_op(ops::OP_TradeRequest, o0, Duration::from_secs(5))
+                .await
+        );
+        let o0 = bots[1].op_count(ops::OP_TradeRequestAck);
+        bots[0].trade_request_ack(ids[1]);
+        assert!(
+            bots[1]
+                .wait_op(ops::OP_TradeRequestAck, o0, Duration::from_secs(5))
+                .await
+        );
+        bots[1].move_coin(1, 3, 3, 2);
+        until_db!("coin in the window", purse(cids[1]).await == (2, 2));
+        let k0 = bots[1].op_count(ops::OP_CancelTrade);
+        bots[0].trade_cancel(ids[1]);
+        assert!(
+            bots[1]
+                .wait_op(ops::OP_CancelTrade, k0, Duration::from_secs(5))
+                .await,
+            "the second is told the trade is cancelled"
+        );
+        until_db!(
+            "coin back",
+            purse(cids[1]).await == (4, 2) && purse(cids[0]).await == (6, 3)
+        );
+        assert_eq!(rows(cids[0]).await, vec![(23, items[1])]);
+        assert_eq!(rows(cids[1]).await, vec![(23, items[0])]);
+        for bot in &bots {
+            bot.camp(Duration::from_millis(500)).await.expect("camp");
+        }
+    }
+
     // ---- hot reload of a script: a GM bot is in the zone while player.lua is edited; the file watcher
     // picks the edit up, then `#reload quests` does the same on request, with nobody disconnected
     {

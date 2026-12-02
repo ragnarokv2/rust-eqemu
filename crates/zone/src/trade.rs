@@ -6,7 +6,9 @@
 //! CheckHandin / ReturnHandinItems and the catch-all return of `Items:AlwaysReturnHandins`); what
 //! the hand-in gives back goes onto the cursor, the rest is gone.
 //!
-//! Not ported: trades between two players, bot trades, pets taking items, `eq.handin` /
+//! Trades between two players are in `trade_pc.rs`; this file keeps the `TradeState` both use.
+//!
+//! Not ported: bot trades, pets taking items, `eq.handin` /
 //! multiquest, task hand-ins (`UpdateTasksOnDeliver`), the trade logs and the NPC_HANDIN player
 //! event, and `OP_MoveCoin` between different coin types (only the same type from the inventory
 //! to the trade window, and back out on cancel).
@@ -23,11 +25,29 @@ use crate::quest::{HostAction, ItemInfo, TradeData};
 /// invslot::TRADE_NPC_END
 const TRADE_NPC_END: i16 = 3003;
 
-/// Client::trade (the Trade class, NPC part)
+/// Trade::state (TradeNone, Trading, TradeAccepted, TradeCompleting)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TradePhase {
+    #[default]
+    None,
+    Trading,
+    Accepted,
+    Completing,
+}
+
+/// Client::trade (the Trade class)
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TradeState {
-    /// entity id of the NPC we are giving to
+    /// entity id of the NPC or the player we are trading with
     pub with: Option<u16>,
+    /// player trades: whether each side has clicked accept
+    pub phase: TradePhase,
+    /// player trades: the player we sent OP_TradeRequest to (only that player's OP_TradeRequestAck
+    /// opens a trade; the C++ trusts any ack)
+    pub requested: Option<u16>,
+    /// player trades: the trade slot contents as of the last change the partner was shown
+    /// (`trade_pc::offer`); the trade only completes if they are still the same
+    pub seen: Vec<(i16, u32, i16)>,
     /// coin put in the window: copper, silver, gold, platinum
     pub coin: [u32; 4],
     /// the NPC went away: items still in the trade slots go back to the inventory (quest_flush)
@@ -48,6 +68,10 @@ impl Server {
         }
         let to = u32::from_le_bytes([d[0], d[1], d[2], d[3]]) as u16;
         let from = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
+        if self.entity.clients.contains_key(&to) {
+            self.trade_request_client(id, to, d);
+            return;
+        }
         let Some(n) = self.entity.npcs.get(&to) else {
             return;
         };
@@ -55,11 +79,15 @@ impl Server {
         if n.bodytype == 11 || n.is_engaged() {
             return;
         }
+        // Trade::Start resets the coin; a trade still open gives its coin and items back first
+        if self.cl(id).is_some_and(|c| c.trade.with.is_some()) {
+            self.trade_cancel_for(id, true).await;
+        }
         let Some(c) = self.cl(id) else { return };
         c.trade = TradeState {
             with: Some(to),
-            coin: [0; 4],
-            return_items: false,
+            phase: TradePhase::Trading,
+            ..Default::default()
         };
         let mut b = u32::from(to).to_le_bytes().to_vec();
         b.extend(from.to_le_bytes());
@@ -89,35 +117,30 @@ impl Server {
         if c.trade.with.is_none() || amount <= 0 || t1 != t2 || t1 > 3 {
             return;
         }
-        let amount = amount as u32;
-        // coin types: 0 copper, 1 silver, 2 gold, 3 platinum
-        let have = |c: &crate::client::Client| match t1 {
+        // coin types: 0 copper, 1 silver, 2 gold, 3 platinum. Only inventory -> trade window moves
+        // coin; the C++ has no source bucket for a move out of the window ("can't move coin from trade")
+        if (from, to) != (1, 3) {
+            return;
+        }
+        let have = match t1 {
             0 => c.pp.copper,
             1 => c.pp.silver,
             2 => c.pp.gold,
             _ => c.pp.platinum,
         };
-        match (from, to) {
-            (1, 3) if have(c) >= amount as i32 => {
-                match t1 {
-                    0 => c.pp.copper -= amount as i32,
-                    1 => c.pp.silver -= amount as i32,
-                    2 => c.pp.gold -= amount as i32,
-                    _ => c.pp.platinum -= amount as i32,
-                }
-                c.trade.coin[t1] += amount;
-            }
-            (3, 1) if c.trade.coin[t1] >= amount => {
-                c.trade.coin[t1] -= amount;
-                match t1 {
-                    0 => c.pp.copper += amount as i32,
-                    1 => c.pp.silver += amount as i32,
-                    2 => c.pp.gold += amount as i32,
-                    _ => c.pp.platinum += amount as i32,
-                }
-            }
-            _ => {}
+        // "don't allow them to go into negatives": at most what they have
+        let mut amount = have.min(amount).max(0) as u32;
+        // the coin in the window: an overflow of the window's counter would lose it, so it stays
+        amount = amount.min(u32::MAX - c.trade.coin[t1]);
+        let left = have - amount as i32;
+        match t1 {
+            0 => c.pp.copper = left,
+            1 => c.pp.silver = left,
+            2 => c.pp.gold = left,
+            _ => c.pp.platinum = left,
         }
+        c.trade.coin[t1] += amount;
+        self.trade_coin_added(id, t1, amount);
         // OPMoveCoin ends with SaveCurrency()
         self.save_coin(id).await;
     }
@@ -131,9 +154,14 @@ impl Server {
     }
 
     /// Handle_OP_TradeAcceptClick for an NPC: OP_FinishTrade, then FinishTrade(npc).
-    pub async fn handle_trade_accept_click(&mut self, id: u16, _d: &[u8]) {
+    pub async fn handle_trade_accept_click(&mut self, id: u16, d: &[u8]) {
         let Some(c) = self.cl(id) else { return };
         let Some(npc) = c.trade.with else { return };
+        if self.entity.clients.contains_key(&npc) {
+            self.trade_accept_clients(id, npc, d).await;
+            return;
+        }
+        let Some(c) = self.cl(id) else { return };
         let coin = c.trade.coin;
         c.trade = TradeState::default();
         c.queue(OP_FinishTrade, vec![]);
@@ -240,9 +268,18 @@ impl Server {
         }
     }
 
-    /// Handle_OP_CancelTrade (NPC): CancelTrade_Struct {fromid, action} back to the client, and the
+    /// Handle_OP_CancelTrade: CancelTrade_Struct {fromid, action} back to the client, and the
     /// items and coin return to the inventory.
-    pub async fn handle_cancel_trade(&mut self, id: u16, _d: &[u8]) {
+    pub async fn handle_cancel_trade(&mut self, id: u16, d: &[u8]) {
+        let with = self.cl(id).and_then(|c| c.trade.with);
+        if with.is_some_and(|w| self.entity.clients.contains_key(&w)) && d.len() != 8 {
+            log!(
+                Error,
+                "Wrong size: OP_CancelTrade, size=[{}], expected [8]",
+                d.len()
+            );
+            return;
+        }
         self.trade_cancel_for(id, true).await;
         if self.rules.b("Parcel:EnableParcelMerchants") {
             self.do_parcel_cancel(id).await;
@@ -257,6 +294,11 @@ impl Server {
     pub(crate) async fn trade_cancel_for(&mut self, id: u16, notify: bool) {
         let Some(c) = self.cl(id) else { return };
         let Some(npc) = c.trade.with else { return };
+        if self.entity.clients.contains_key(&npc) {
+            self.trade_cancel_clients(id, npc).await;
+            return;
+        }
+        let Some(c) = self.cl(id) else { return };
         let coin = c.trade.coin;
         c.trade = TradeState::default();
         c.pp.copper = c.pp.copper.saturating_add(coin[0] as i32);
@@ -309,7 +351,7 @@ impl Server {
     }
 
     async fn trade_return_items(&mut self, id: u16) {
-        for slot in invslot::TRADE_BEGIN..=TRADE_NPC_END {
+        for slot in invslot::TRADE_BEGIN..=invslot::TRADE_END {
             let Some(c) = self.cl(id) else { return };
             let Some(inst) = c.items.inv.pop_item(slot) else {
                 continue;

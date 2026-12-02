@@ -107,6 +107,8 @@ mod itest_quests;
 #[cfg(test)]
 mod itest_sweep;
 #[cfg(test)]
+mod itest_trade;
+#[cfg(test)]
 mod itest_trader;
 #[cfg(test)]
 mod itest_tradeskills;
@@ -182,6 +184,9 @@ pub mod spell_client_ops;
 pub mod spell_crit;
 pub mod titles;
 pub mod trade;
+pub mod trade_pc;
+#[cfg(test)]
+mod trade_pc_tests;
 pub mod trader;
 pub mod transfer_check;
 pub mod traps;

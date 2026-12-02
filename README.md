@@ -43,13 +43,13 @@ the search window) and parcels; doors, objects and ground spawns; tradeskills; t
 (with world); instances, dynamic zones and expeditions; LDoN chests and adventures (with world);
 cross-zone and world-wide quest packets; GM commands (the dispatcher, the `#set`, `#show` and `#find`
 families, item, money, spawn, waypoint and NPC editing commands), the GM client opcodes and petitions; the
-NPC give window; and a Lua quest engine with the Lua API the common scripts use (about 99% of the calls
+NPC give window and player to player trades; and a Lua quest engine with the Lua API the common scripts use (about 99% of the calls
 in a large server quest set, weighted by use). Saves go through a write-behind queue and the zone loop runs
 on its own thread.
 
 ### What is not ported yet
 
-- **Zone:** player to player trades, barter (buyers), LFG and LFP, a short list of client opcodes (the gap
+- **Zone:** barter (buyers), LFG and LFP, a short list of client opcodes (the gap
   audit lists them in PORTING_STATUS.md), the spell and focus effect types the PORTING_STATUS spell sections
   list as not ported, a few GM commands (the command table is complete; a command that is not ported says
   so), guild halls, zone sharding.

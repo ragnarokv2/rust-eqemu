@@ -1,0 +1,735 @@
+//! Trades between two players (zone/trading.cpp `Trade::Start`, `Trade::AddEntity`,
+//! `Trade::SendItemData`, `Client::FinishTrade` (the client half), `Client::CheckTradeLoreConflict`,
+//! `Client::CheckTradeNonDroppable`; client_packet.cpp `Handle_OP_TradeRequest`,
+//! `Handle_OP_TradeRequestAck`, `Handle_OP_TradeAcceptClick`, `Handle_OP_CancelTrade`;
+//! client_process.cpp `OPMoveCoin`'s trade part and the disconnect cleanup).
+//!
+//! The flow: A sends OP_TradeRequest, B answers OP_TradeRequestAck (both sides get a `TradeState`
+//! with each other), each side moves items from the cursor into trade slots 3000-3007 (the partner
+//! is shown them with `ItemPacketTradeView`) and coin from the purse into the window (OP_MoveCoin,
+//! the partner gets OP_TradeCoins). Anything added resets both accepts. When both have clicked
+//! accept the trade completes: the lore / no-drop checks, then each side's trade slots go to the
+//! other (bags first, stacks into partial stacks, the rest into free slots; what does not fit goes
+//! back to the giver's cursor) and the coin changes sides; both get OP_FinishTrade. A cancel, a
+//! disconnect, a zone change or a death returns everything to both sides.
+//!
+//! Fixed vs C++ (money and item integrity):
+//! - the server is single threaded, so a completion is one step: both sides' coin and items move
+//!   before anything else runs. The completion refuses (and gives everything back) when it would
+//!   overflow a purse (the C++ `AddMoneyToPP` drops the coin), or when the trade slots no longer
+//!   hold what the partner was shown (an item moved, deleted or changed after the last add).
+//! - a cancel returns BOTH sides at once (the C++ returns only the canceller's side and waits for
+//!   the partner's client to send its own cancel; a hacked client never would).
+//! - `Trade::AddEntity` of a partial stack onto a trade slot stack that overflows the stack size
+//!   deletes the wrong amount from the cursor when the moved count is less than the cursor stack;
+//!   the cursor keeps what did not fit.
+//! - an OP_TradeRequestAck only opens a trade when that player asked, neither is already in a trade
+//!   (a second `Start` zeroes the coin of the first), and the moves out of the trade slots and
+//!   bags while trading with a player are refused.
+//! - the partner is sent the contents of a bag put in the window (the C++ reads them from the slots
+//!   the bag is not in yet, so it never sends any).
+//!
+//! Kept C++ behavior: no distance check between the two players (the client enforces it), the
+//! trade coin lives only in memory (a zone crash while a window is open loses it, as in the C++),
+//! `inst->TransferOwnership` (evolving items) is not ported.
+//!
+//! Not ported: the QueryServ / player event rows of `PlayerTradeEventLog` (the hook
+//! `ZoneHooks::player_trade` is called instead), bot trades.
+
+use eq_rof2::ops::{
+    OP_CancelTrade, OP_FinishTrade, OP_TradeAcceptClick, OP_TradeBusy, OP_TradeCoins,
+    OP_TradeRequest, OP_TradeRequestAck,
+};
+
+use crate::Server;
+use crate::inventory::{chat_color, item_link, packet_type};
+use crate::inventory_profile::{INVALID_INDEX, InventoryProfile, invbag, invslot};
+use crate::item_data::ItemDataExt;
+use crate::item_instance::ItemInstance;
+use crate::log;
+use crate::loot::Coin;
+use crate::trade::{TradePhase, TradeState};
+
+/// string ids: TRADE_CANCEL_LORE, TRADE_HAS_BEEN_CANCELLED
+const TRADE_CANCEL_LORE: u32 = 104;
+const TRADE_HAS_BEEN_CANCELLED: u32 = 1449;
+/// TradeCoin_Struct's unknown5
+const TRADE_COIN_UNKNOWN5: u16 = 0x4fd2;
+
+/// One item the trade log hook is told about.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TradeLogItem {
+    pub slot: i16,
+    pub item_id: u32,
+    pub charges: i16,
+    pub in_bag: bool,
+}
+
+/// What one player gave in a completed trade.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TradeLogSide {
+    pub client: u16,
+    pub character_id: u32,
+    /// copper, silver, gold, platinum
+    pub coin: [u32; 4],
+    pub items: Vec<TradeLogItem>,
+}
+
+/// `Client::PlayerTradeEventLog`'s two sides.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerTradeLog {
+    pub a: TradeLogSide,
+    pub b: TradeLogSide,
+}
+
+fn coin_of(c: [u32; 4]) -> Coin {
+    Coin {
+        copper: c[0],
+        silver: c[1],
+        gold: c[2],
+        platinum: c[3],
+    }
+}
+
+fn put_u32(v: u32) -> [u8; 4] {
+    v.to_le_bytes()
+}
+
+impl Server {
+    /// The other player of `id`'s trade, when it is a client that trades back with `id`.
+    pub(crate) fn pc_partner(&self, id: u16) -> Option<u16> {
+        let w = self.entity.clients.get(&id)?.trade.with?;
+        let o = self.entity.clients.get(&w)?;
+        (o.trade.with == Some(id) && o.become_npc.is_none()).then_some(w)
+    }
+
+    /// The trade slot contents (bags with what is in them): what the partner has been shown.
+    pub(crate) fn trade_offer(&self, id: u16) -> Vec<(i16, u32, i16)> {
+        let mut v = vec![];
+        let Some(c) = self.entity.clients.get(&id) else {
+            return v;
+        };
+        for slot in invslot::TRADE_BEGIN..=invslot::TRADE_END {
+            let Some(i) = c.items.inv.get(slot) else {
+                continue;
+            };
+            v.push((slot, i.id(), i.charges));
+            for (idx, b) in &i.contents {
+                v.push((
+                    InventoryProfile::calc_slot_id2(slot, *idx),
+                    b.id(),
+                    b.charges,
+                ));
+            }
+        }
+        v
+    }
+
+    fn trade_both_phase(&mut self, id: u16, phase: TradePhase) {
+        let w = self.cl(id).and_then(|c| c.trade.with);
+        for i in [Some(id), w].into_iter().flatten() {
+            if let Some(c) = self.cl(i) {
+                c.trade.phase = phase;
+            }
+        }
+    }
+
+    /// Handle_OP_TradeRequest to a player: the request goes on to them. The trade starts with their
+    /// OP_TradeRequestAck.
+    pub(crate) fn trade_request_client(&mut self, id: u16, to: u16, d: &[u8]) {
+        let ok = to != id
+            && self
+                .entity
+                .clients
+                .get(&to)
+                .is_some_and(|t| !t.combat.dead && !t.zoning)
+            && self
+                .entity
+                .clients
+                .get(&id)
+                .is_some_and(|c| !c.combat.dead && c.trade.with.is_none());
+        if !ok {
+            return;
+        }
+        self.common_break_invisible(id);
+        if let Some(c) = self.cl(id) {
+            c.trade.requested = Some(to);
+        }
+        // the sender of the request is who sent it, not what the packet says
+        let mut b = d.to_vec();
+        b[4..8].copy_from_slice(&put_u32(u32::from(id)));
+        if let Some(t) = self.cl(to) {
+            t.queue(OP_TradeRequest, b);
+        }
+    }
+
+    /// Handle_OP_TradeRequestAck: TradeRequest_Struct {to_mob_id, from_mob_id}; the player who asked
+    /// is told, and the trade (`Trade::Start` on both sides) begins.
+    pub(crate) fn trade_request_ack(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 8 {
+            return;
+        }
+        let Some(to) = u16::try_from(u32::from_le_bytes([d[0], d[1], d[2], d[3]])).ok() else {
+            return;
+        };
+        let asked = self
+            .entity
+            .clients
+            .get(&to)
+            .is_some_and(|r| r.trade.requested == Some(id));
+        if !asked || to == id {
+            return;
+        }
+        let busy = [id, to].iter().any(|i| {
+            self.entity
+                .clients
+                .get(i)
+                .is_none_or(|c| c.trade.with.is_some())
+        });
+        if busy {
+            let mut b = put_u32(u32::from(to)).to_vec();
+            b.extend(put_u32(u32::from(id)));
+            b.extend([1, 0xEF, 0xFF, 0xFF]);
+            if let Some(t) = self.cl(to) {
+                t.trade.requested = None;
+                t.queue(OP_TradeBusy, b);
+            }
+            return;
+        }
+        for (a, b) in [(id, to), (to, id)] {
+            if let Some(c) = self.cl(a) {
+                c.trade = TradeState {
+                    with: Some(b),
+                    phase: TradePhase::Trading,
+                    ..Default::default()
+                };
+            }
+        }
+        let mut b = put_u32(u32::from(to)).to_vec();
+        b.extend(put_u32(u32::from(id)));
+        if let Some(t) = self.cl(to) {
+            t.queue(OP_TradeRequestAck, b);
+        }
+    }
+
+    /// The end of OPMoveCoin for a move into the trade window: the partner is told.
+    pub(crate) fn trade_coin_added(&mut self, id: u16, coin_type: usize, amount: u32) {
+        let Some(c) = self.cl(id) else { return };
+        let Some(w) = c.trade.with else { return };
+        let (name, total) = (String::from_utf8_lossy(&c.name).into_owned(), c.trade.coin);
+        if !self.entity.clients.contains_key(&w) {
+            return;
+        }
+        // "If one party accepted the trade then some coin was added, their state needs to be reset"
+        self.trade_both_phase(id, TradePhase::Trading);
+        let Some(r) = self.cl(w) else { return };
+        r.message(
+            chat_color::YELLOW,
+            &format!("{name} adds some coins to the trade."),
+        );
+        r.message(
+            chat_color::YELLOW,
+            &format!(
+                "The total trade is: {} PP, {} GP, {} SP, {} CP",
+                total[3], total[2], total[1], total[0]
+            ),
+        );
+        let mut b = put_u32(u32::from(w)).to_vec();
+        b.push(coin_type as u8);
+        b.extend(TRADE_COIN_UNKNOWN5.to_le_bytes());
+        b.push(0);
+        b.extend(put_u32(amount));
+        r.queue(OP_TradeCoins, b);
+    }
+
+    /// `Trade::AddEntity`: the cursor item (or `stack` of it onto the stack already in the slot) goes
+    /// into trade slot `slot`, and the partner is shown it. Called from SwapItem step 4.
+    pub(crate) async fn trade_add_entity(&mut self, id: u16, slot: i16, stack: u32) {
+        // "If one party accepted the trade then an item was added, their state needs to be reset"
+        self.trade_both_phase(id, TradePhase::Trading);
+        let Some(c) = self.cl(id) else { return };
+        let Some(inst) = c.items.inv.get(invslot::slotCursor).cloned() else {
+            c.message(
+                chat_color::RED,
+                "Error: Could not find item on your cursor!",
+            );
+            return;
+        };
+        let inst2 = c.items.inv.get(slot).cloned();
+        let shown = if stack > 0 {
+            let Some(inst2) = inst2.filter(|i2| {
+                inst.is_stackable() && i2.id() == inst.id() && stack <= inst.charges.max(0) as u32
+            }) else {
+                c.kick("Error stacking item in trade");
+                return;
+            };
+            let room = (inst2.item.StackSize as i32 - inst2.charges as i32).max(0);
+            let moved = (stack as i32).min(room);
+            let left = inst.charges as i32 - moved;
+            if let Some(t) = c.items.inv.get_mut(slot) {
+                t.charges = (inst2.charges as i32 + moved) as i16;
+            }
+            log!(
+                Trading,
+                "[{}] added partial item [{}] stack (qty: [{stack}]) to trade slot [{slot}]",
+                String::from_utf8_lossy(&c.name),
+                inst.item.name()
+            );
+            if left > 0 {
+                if let Some(cur) = c.items.inv.get_mut(invslot::slotCursor) {
+                    cur.charges = left as i16;
+                }
+                self.inv_save(id, crate::inventory::Save::Cursor).await;
+            } else {
+                self.delete_item_in_inventory(id, invslot::slotCursor, 0, false, true)
+                    .await;
+            }
+            self.inv_save(id, crate::inventory::Save::Slot(slot)).await;
+            self.cl(id).and_then(|c| c.items.inv.get(slot).cloned())
+        } else {
+            if inst2.as_ref().is_some_and(|i| i.id() != 0) {
+                c.kick("Attempting to add null item to trade");
+                return;
+            }
+            log!(
+                Trading,
+                "[{}] added item [{}] to trade slot [{slot}]",
+                String::from_utf8_lossy(&c.name),
+                inst.item.name()
+            );
+            self.put_item_in_inventory(id, slot, inst.clone(), false)
+                .await;
+            self.delete_item_in_inventory(id, invslot::slotCursor, 0, false, true)
+                .await;
+            Some(inst)
+        };
+        if let Some(i) = shown {
+            self.trade_send_item_data(id, &i, slot);
+        }
+        let offer = self.trade_offer(id);
+        if let Some(c) = self.cl(id) {
+            c.trade.seen = offer;
+        }
+    }
+
+    /// `Trade::SendItemData`: the partner (a player) is shown the item, and what is in it if it is a bag.
+    fn trade_send_item_data(&mut self, id: u16, inst: &ItemInstance, dest: i16) {
+        let Some(w) = self.cl(id).and_then(|c| c.trade.with) else {
+            return;
+        };
+        if !self.entity.clients.contains_key(&w) {
+            return;
+        }
+        self.send_item_packet(
+            w,
+            dest - invslot::TRADE_BEGIN,
+            inst,
+            packet_type::TRADE_VIEW,
+        );
+        if inst.item.ItemClass == 1 {
+            for i in invbag::SLOT_BEGIN..=invbag::SLOT_END {
+                let bag_slot = InventoryProfile::calc_slot_id2(dest, i as u8);
+                if let Some(b) = inst.get(i as u8) {
+                    self.send_item_packet(
+                        w,
+                        bag_slot - invslot::TRADE_BEGIN,
+                        b,
+                        packet_type::TRADE_VIEW,
+                    );
+                }
+            }
+        }
+    }
+
+    /// `Handle_OP_TradeAcceptClick` between two players.
+    pub(crate) async fn trade_accept_clients(&mut self, id: u16, other: u16, d: &[u8]) {
+        if let Some(c) = self.cl(id) {
+            c.trade.phase = TradePhase::Accepted;
+        }
+        if let Some(o) = self.cl(other) {
+            o.queue(OP_TradeAcceptClick, d.to_vec());
+        }
+        if self.cl(other).map(|o| o.trade.phase) != Some(TradePhase::Accepted) {
+            return;
+        }
+        self.trade_both_phase(id, TradePhase::Completing);
+        let lore =
+            self.check_trade_lore_conflict(id, other) | self.check_trade_lore_conflict(other, id);
+        let hack_a = !lore && self.check_trade_non_droppable(id);
+        let hack_b = !lore && !hack_a && self.check_trade_non_droppable(other);
+        let changed = self.trade_offer(id)
+            != self
+                .cl(id)
+                .map(|c| c.trade.seen.clone())
+                .unwrap_or_default()
+            || self.trade_offer(other)
+                != self
+                    .cl(other)
+                    .map(|c| c.trade.seen.clone())
+                    .unwrap_or_default();
+        // a side whose inventory was never read cannot save what it gets: the trade is not made
+        let unloaded = [id, other]
+            .iter()
+            .any(|i| self.entity.clients.get(i).is_none_or(|c| !c.items.loaded));
+        let overflow = self.trade_coin_overflows(id, other) || unloaded;
+        if lore || hack_a || hack_b || changed || overflow {
+            let string = if lore {
+                TRADE_CANCEL_LORE
+            } else {
+                TRADE_HAS_BEEN_CANCELLED
+            };
+            for i in [id, other] {
+                if let Some(c) = self.cl(i) {
+                    c.message_string(chat_color::RED, string);
+                }
+            }
+            self.trade_return_both(id, other).await;
+            let culprit = if hack_a {
+                Some(id)
+            } else if hack_b {
+                Some(other)
+            } else {
+                None
+            };
+            if let Some(c) = culprit.and_then(|i| self.cl(i)) {
+                c.message(
+                    chat_color::YELLOW,
+                    "Hacking activity detected in trade transaction.",
+                );
+            }
+            if changed {
+                log!(
+                    Error,
+                    "Trade between [{}] and [{}] cancelled: the trade slots changed after they were shown",
+                    self.name_of(id),
+                    self.name_of(other)
+                );
+            }
+        } else {
+            let log = self.player_trade_log(other, id);
+            self.hooks.player_trade(self, &log);
+            let (mine, theirs) = (self.trade_coin(id), self.trade_coin(other));
+            // FinishTrade(other); other->FinishTrade(this)
+            self.finish_trade(id, other, theirs).await;
+            self.finish_trade(other, id, mine).await;
+            self.trade_reset_both(id, other);
+        }
+        // All done
+        for i in [other, id] {
+            if let Some(c) = self.cl(i) {
+                c.queue(OP_FinishTrade, vec![]);
+            }
+        }
+    }
+
+    fn trade_coin(&self, id: u16) -> [u32; 4] {
+        self.entity
+            .clients
+            .get(&id)
+            .map_or([0; 4], |c| c.trade.coin)
+    }
+
+    fn trade_reset_both(&mut self, a: u16, b: u16) {
+        for i in [a, b] {
+            if let Some(c) = self.cl(i) {
+                c.trade = TradeState::default();
+            }
+        }
+    }
+
+    /// Whether either purse could not take the coin it is about to receive (`AddMoneyToPP` would
+    /// drop it).
+    fn trade_coin_overflows(&self, a: u16, b: u16) -> bool {
+        let sum = |x: u16, y: u16| {
+            let (Some(cx), Some(cy)) = (self.entity.clients.get(&x), self.entity.clients.get(&y))
+            else {
+                return false;
+            };
+            let have = [cx.pp.copper, cx.pp.silver, cx.pp.gold, cx.pp.platinum];
+            (0..4).any(|n| i64::from(have[n]) + i64::from(cy.trade.coin[n]) > i64::from(i32::MAX))
+        };
+        sum(a, b) || sum(b, a)
+    }
+
+    /// The trade of `a` and `b` ends with each side getting its own back: `FinishTrade(this)` on both.
+    async fn trade_return_both(&mut self, a: u16, b: u16) {
+        let (ca, cb) = (self.trade_coin(a), self.trade_coin(b));
+        self.finish_trade(a, a, ca).await;
+        self.finish_trade(b, b, cb).await;
+        self.trade_reset_both(a, b);
+    }
+
+    /// `Client::CheckTradeLoreConflict(other)`: `giver` puts a lore item in the window that `other`
+    /// already carries.
+    fn check_trade_lore_conflict(&mut self, giver: u16, other: u16) -> bool {
+        let Some(c) = self.entity.clients.get(&giver) else {
+            return true;
+        };
+        let Some(o) = self.entity.clients.get(&other) else {
+            return true;
+        };
+        let mut ids = vec![];
+        let mut check = |inst: &ItemInstance| {
+            if crate::inventory::check_lore_conflict(&o.items.inv, &inst.item) {
+                ids.push(inst.item.ID);
+            }
+        };
+        for slot in invslot::TRADE_BEGIN..=invslot::TRADE_END {
+            if let Some(i) = c.items.inv.get(slot) {
+                check(i);
+            }
+        }
+        for slot in invbag::TRADE_BAGS_BEGIN..=invbag::TRADE_BAGS_END {
+            if let Some(i) = c.items.inv.get(slot) {
+                check(i);
+            }
+        }
+        let other_name = String::from_utf8_lossy(&o.name).into_owned();
+        let found = !ids.is_empty();
+        if found && self.rules.b("Character:PlayerTradingLoreFeedback") {
+            for item_id in ids {
+                let link = item_link(self.get_item(item_id).as_deref());
+                if let Some(c) = self.cl(giver) {
+                    c.message(
+                        chat_color::RED,
+                        &format!("{other_name} already has a lore {link} in their inventory."),
+                    );
+                }
+            }
+        }
+        found
+    }
+
+    /// `Client::CheckTradeNonDroppable`
+    fn check_trade_non_droppable(&self, id: u16) -> bool {
+        let fv = self.rules.i("World:FVNoDropFlag");
+        self.entity.clients.get(&id).is_some_and(|c| {
+            (invslot::TRADE_BEGIN..=invslot::TRADE_END)
+                .filter_map(|s| c.items.inv.get(s))
+                .any(|i| !i.is_droppable(true, fv))
+        })
+    }
+
+    fn player_trade_log(&self, a: u16, b: u16) -> PlayerTradeLog {
+        let side = |id: u16| {
+            let c = self.entity.clients.get(&id);
+            let mut items = vec![];
+            if let Some(c) = c {
+                for slot in invslot::TRADE_BEGIN..=invslot::TRADE_END {
+                    let Some(i) = c.items.inv.get(slot) else {
+                        continue;
+                    };
+                    items.push(TradeLogItem {
+                        slot,
+                        item_id: i.id(),
+                        charges: i.charges,
+                        in_bag: false,
+                    });
+                    for (idx, bi) in &i.contents {
+                        items.push(TradeLogItem {
+                            slot: i16::from(*idx),
+                            item_id: bi.id(),
+                            charges: bi.charges,
+                            in_bag: true,
+                        });
+                    }
+                }
+            }
+            TradeLogSide {
+                client: id,
+                character_id: c.map_or(0, |c| c.character_id),
+                coin: c.map_or([0; 4], |c| c.trade.coin),
+                items,
+            }
+        };
+        PlayerTradeLog {
+            a: side(a),
+            b: side(b),
+        }
+    }
+
+    /// `FinishTrade(tradingWith)` for a player: `giver` receives `coin_in` (what `with` put in the
+    /// window) and its trade slots go to `with`. `with == giver` is the cancel: everything goes back.
+    /// The caller resets the trade.
+    async fn finish_trade(&mut self, giver: u16, with: u16, coin_in: [u32; 4]) {
+        self.add_money_to_pp(giver, coin_of(coin_in)).await;
+        let same = giver == with;
+        let allow = same || self.can_trade_fv_no_drop_item(giver);
+        let range = invslot::TRADE_BEGIN..=invslot::TRADE_END;
+        // step 1: bags
+        for slot in range.clone() {
+            let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
+                continue;
+            };
+            if inst.is_class_bag() {
+                self.trade_give(giver, with, slot, inst, allow).await;
+            }
+        }
+        // step 2a: stackables into the partial stacks of the receiver
+        for slot in range.clone() {
+            for _ in 0..64 {
+                let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
+                    break;
+                };
+                if !inst.is_stackable() {
+                    break;
+                }
+                let part_slot = self.cl(with).map_or(INVALID_INDEX, |c| {
+                    c.items
+                        .inv
+                        .find_free_slot_for_trade_item(&inst, invslot::GENERAL_BEGIN, 0)
+                });
+                if part_slot == invslot::slotCursor || part_slot == INVALID_INDEX {
+                    break;
+                }
+                let Some(mut part) = self
+                    .cl(with)
+                    .and_then(|c| c.items.inv.get(part_slot).cloned())
+                else {
+                    break;
+                };
+                if part.id() != inst.id() {
+                    log!(
+                        Trading,
+                        "[CLIENT] Client::ResetTrade() - an incompatible location reference was returned by Inventory::FindFreeSlotForTradeItem()"
+                    );
+                    break;
+                }
+                let (old, size) = (inst.charges as i32, part.item.StackSize as i32);
+                let total = part.charges as i32 + old;
+                let (new_part, left) = if total > size {
+                    (size, total - size)
+                } else {
+                    (total, 0)
+                };
+                part.charges = new_part as i16;
+                if let Some(g) = self.cl(giver).and_then(|c| c.items.inv.get_mut(slot)) {
+                    g.charges = left as i16;
+                }
+                if !self
+                    .put_item_in_inventory(with, part_slot, part, true)
+                    .await
+                {
+                    if let Some(g) = self.cl(giver).and_then(|c| c.items.inv.get_mut(slot)) {
+                        g.charges = old as i16;
+                    }
+                    break;
+                }
+                if left == 0 {
+                    self.delete_item_in_inventory(giver, slot, 0, false, true)
+                        .await;
+                    break;
+                }
+            }
+        }
+        // step 2b: merge partial stacks inside the window, so step 3 does not overwrite one
+        for slot in range.clone().rev() {
+            let Some(c) = self.cl(giver) else { return };
+            let Some(inst) = c.items.inv.get(slot).cloned() else {
+                continue;
+            };
+            if !inst.is_stackable() {
+                continue;
+            }
+            let mut left = inst.charges as i32;
+            for bias in invslot::TRADE_BEGIN..slot {
+                let Some(b) = c.items.inv.get_mut(bias) else {
+                    continue;
+                };
+                let size = b.item.StackSize as i32;
+                if b.id() != inst.id() || b.charges as i32 >= size {
+                    continue;
+                }
+                let total = b.charges as i32 + left;
+                let (nb, nl) = if total > size {
+                    (size, total - size)
+                } else {
+                    (total, 0)
+                };
+                b.charges = nb as i16;
+                left = nl;
+                if left == 0 {
+                    break;
+                }
+            }
+            if left == 0 {
+                self.delete_item_in_inventory(giver, slot, 0, false, true)
+                    .await;
+            } else if let Some(g) = c.items.inv.get_mut(slot) {
+                g.charges = left as i16;
+            }
+        }
+        // step 3: everything else
+        for slot in range {
+            let Some(inst) = self.cl(giver).and_then(|c| c.items.inv.get(slot).cloned()) else {
+                continue;
+            };
+            self.trade_give(giver, with, slot, inst, allow).await;
+        }
+    }
+
+    /// One item of step 1 / step 3 of `FinishTrade`: into the receiver's free slot, or back onto the
+    /// giver's cursor when it cannot go (no drop, no room); then out of the trade slot. The
+    /// receiver's copy is saved before the giver's slot is cleared, so a crash in between duplicates
+    /// the item at worst (the trade slot comes back into the inventory at the next login).
+    async fn trade_give(
+        &mut self,
+        giver: u16,
+        with: u16,
+        slot: i16,
+        inst: ItemInstance,
+        allow_no_drop: bool,
+    ) {
+        let free = if inst.item.NoDrop != 0 || allow_no_drop {
+            self.cl(with).map_or(INVALID_INDEX, |c| {
+                c.items
+                    .inv
+                    .find_free_slot_for_trade_item(&inst, invslot::GENERAL_BEGIN, 0)
+            })
+        } else {
+            INVALID_INDEX
+        };
+        let placed = free != INVALID_INDEX
+            && self
+                .put_item_in_inventory(with, free, inst.clone(), true)
+                .await;
+        if !placed {
+            // the save failed after the item was put in memory: undo, so it is not in two places
+            if free != INVALID_INDEX
+                && free != invslot::slotCursor
+                && let Some(c) = self.cl(with)
+            {
+                c.items.inv.pop_item(free);
+            }
+            log!(Trading, "Item [{}] returned to the giver", inst.item.name());
+            self.push_item_on_cursor(giver, inst, true).await;
+        }
+        self.delete_item_in_inventory(giver, slot, 0, false, true)
+            .await;
+    }
+
+    /// `Handle_OP_CancelTrade` (and the cleanup of a disconnect, zone change or death) for a player
+    /// trade: both sides get their coin and items back and the partner is told.
+    pub(crate) async fn trade_cancel_clients(&mut self, id: u16, partner: u16) {
+        let both = self
+            .entity
+            .clients
+            .get(&partner)
+            .is_some_and(|p| p.trade.with == Some(id));
+        if both {
+            self.trade_return_both(id, partner).await;
+            let mut b = put_u32(u32::from(partner)).to_vec();
+            b.extend(put_u32(0));
+            if let Some(p) = self.cl(partner) {
+                p.queue(OP_CancelTrade, b);
+            }
+        } else {
+            // the partner no longer trades with us: only our side is left
+            let c = self.trade_coin(id);
+            self.finish_trade(id, id, c).await;
+            if let Some(c) = self.cl(id) {
+                c.trade = TradeState::default();
+            }
+        }
+    }
+}

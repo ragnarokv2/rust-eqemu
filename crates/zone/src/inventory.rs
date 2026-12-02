@@ -37,6 +37,7 @@ pub mod packet_type {
     pub const VIEW_LINK: i32 = 0x00;
     pub const MERCHANT: i32 = 0x64;
     pub const LOOT: i32 = 0x66;
+    pub const TRADE_VIEW: i32 = 0x65;
     pub const TRADE: i32 = 0x67;
     pub const LIMBO: i32 = 0x6A;
     pub const TRIBUTE_ITEM: i32 = 0x6C;
@@ -1206,6 +1207,13 @@ impl Server {
             return;
         };
         let slot = m.from_slot as i16;
+        // an item in the window of a trade with a player stays until the trade ends
+        if self.pc_partner(id).is_some()
+            && ((invslot::TRADE_BEGIN..=invslot::TRADE_END).contains(&slot)
+                || (invbag::TRADE_BAGS_BEGIN..=invbag::TRADE_BAGS_END).contains(&slot))
+        {
+            return;
+        }
         let alcohol = self
             .cl(id)
             .and_then(|cl| cl.items.inv.get(slot))
@@ -1462,6 +1470,23 @@ impl Server {
             }
             return false;
         }
+        // trading with a player: only the cursor goes into a trade slot; the partner was shown what is
+        // in the window, so nothing moves out of it or around in it (Fixed vs C++, trade_pc.rs)
+        if self.pc_partner(id).is_some() {
+            let area = |s: i16| {
+                (invslot::TRADE_BEGIN..=invslot::TRADE_END).contains(&s)
+                    || (invbag::TRADE_BAGS_BEGIN..=invbag::TRADE_BAGS_END).contains(&s)
+            };
+            let to_slot = (invslot::TRADE_BEGIN..=invslot::TRADE_END).contains(&dst)
+                && src == invslot::slotCursor;
+            if area(src) || (area(dst) && !to_slot) {
+                log!(
+                    Inventory,
+                    "Refused a move of [{src}] to [{dst}] while trading with a player"
+                );
+                return false;
+            }
+        }
         // shared bank transactions are checked against the database
         let shared = |s: i16| {
             (invslot::SHARED_BANK_BEGIN..=invslot::SHARED_BANK_END).contains(&s)
@@ -1494,10 +1519,12 @@ impl Server {
                 }
             }
         }
-        // No Drop hacks: no-drop into a client trade (trades are not ported) or the shared bank
+        // No Drop hacks: no-drop into a client trade or the shared bank
         let fv_trade = self.can_trade_fv_no_drop_item(id);
+        let to_player_trade = (invslot::TRADE_BEGIN..=invslot::TRADE_END).contains(&dst)
+            && self.pc_partner(id).is_some();
         let Some(cl) = self.cl(id) else { return false };
-        if shared(dst) && cl.items.inv.check_no_drop(src, true) && !fv_trade {
+        if (shared(dst) || to_player_trade) && cl.items.inv.check_no_drop(src, true) && !fv_trade {
             log!(
                 Error,
                 "WorldKick() of Player [{}](id:[{}], acct:[{}]) due to 'NoDrop Hack' detection >> SlotID:[{src}]",
@@ -1525,20 +1552,26 @@ impl Server {
                 }
                 return false;
             }
-            // trade->With(): trades are not ported, so there is no partner: the item goes back
-            let (iid, ch) = src_inst.as_ref().map_or((0, 0), |i| (i.id(), i.charges));
-            self.summon_item(
-                id,
-                iid,
-                ch,
-                [0; 6],
-                false,
-                invslot::slotCursor as u16,
-                (0, 0, 0),
-            )
-            .await;
-            self.delete_item_in_inventory(id, invslot::slotCursor, 0, false, true)
-                .await;
+            let has_partner = self.cl(id).and_then(|c| c.trade.with).is_some_and(|w| {
+                self.entity.clients.contains_key(&w) || self.entity.npcs.contains_key(&w)
+            });
+            if has_partner {
+                // Fill Trade list with items from cursor
+                let Some(cl) = self.cl(id) else { return false };
+                if cl.items.inv.get(invslot::slotCursor).is_none() {
+                    cl.message(chat_color::RED, "Error: Cursor item not located on server!");
+                    return false;
+                }
+                self.trade_add_entity(id, dst, mi.number_in_stack).await;
+                if dstitemid == 0 {
+                    self.send_cursor_buffer(id).await;
+                }
+                return true;
+            }
+            // no trade partner: the item stays on the cursor, and the client is told. (The C++ summons
+            // a new item of the same id and deletes the cursor one, which loses a bag's contents and
+            // an item's augments: Fixed vs C++.)
+            self.send_cursor_buffer(id).await;
             return true;
         }
         let mut all_to_stack = false;

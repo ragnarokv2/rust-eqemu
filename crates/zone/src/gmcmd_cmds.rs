@@ -911,7 +911,7 @@ impl Server {
         } else {
             sep.a(1).to_lowercase()
         };
-        let global = sep.a(2) == "global";
+        let global = sep.a(2) == "global" || sep.a(3) == "global";
         let how = |g: bool| if g { "globally" } else { "locally" };
         match what.as_str() {
             "rules" => {
@@ -922,7 +922,11 @@ impl Server {
                         how(global)
                     ),
                 );
-                self.load_rules("default", true).await;
+                if global {
+                    self.send_reload(crate::hot_reload::kind::RULES, true);
+                } else {
+                    self.load_rules("default", true).await;
+                }
             }
             "quest" | "quests" => {
                 self.gm_msg(
@@ -932,12 +936,28 @@ impl Server {
                         how(global)
                     ),
                 );
-                self.quests_stop();
-                self.quests_start();
+                use crate::hot_reload::kind;
+                let reset = sep.a(2) == "reset" || sep.a(3) == "reset";
+                let k = if reset {
+                    kind::QUESTS_TIMER_RESET
+                } else {
+                    kind::QUESTS
+                };
+                if sep.a(2) == "hard" {
+                    // the C++ way: the script thread and its Lua state are rebuilt, timers are lost
+                    self.quests_stop();
+                    self.quests_start();
+                } else if global {
+                    self.send_reload(k, true);
+                } else {
+                    for l in self.server_reload(k).await {
+                        self.gm_msg(id, &l);
+                    }
+                }
             }
             _ => {
                 for l in [
-                    "Usage: #reload [rules|quests]",
+                    "Usage: #reload [rules|quests [hard|reset]] [global]",
                     "Other reload types are not ported.",
                 ] {
                     self.gm_msg(id, l);

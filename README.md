@@ -168,6 +168,15 @@ scrape_configs:
 The code is `crates/eq-metrics` (atomics and fixed buckets; the page uses axum, already a dependency of the
 loginserver). `SOAK_METRICS=1` runs the eq-bot soak with the zones' metrics on.
 
+## Hot reload
+
+Not in the C++. Nothing reloads unless asked. For a GM or a modder: `#reload quests` loads the quest scripts again in the
+running zone (Lua timers survive, nobody is disconnected), `#reload quests reset` also drops the timers,
+`#reload quests hard` is the C++ behaviour (script thread rebuilt), and `global` after any of them asks world to do it in
+every zone. Setting `server.zones.quest_watch` to `true` in `eqemu_config.json` makes a zone reload a quest script
+as soon as its file changes. What reloads and what still needs a restart: see "Hot reload" in
+[PORTING_STATUS.md](PORTING_STATUS.md).
+
 ## Extension model for forks
 
 The public crates are vanilla upstream EQEmu 1d9cb5c and contain no fork behaviour. A fork keeps its own

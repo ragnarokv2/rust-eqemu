@@ -200,7 +200,7 @@ async fn run_one(name: &str, c: &mut Ctx) -> Result<String, BotError> {
 }
 
 /// Say a command and wait for the server text that contains `expect`; returns that text.
-async fn gm_say(b: &Bot, cmd: &str, expect: &str) -> Result<String, BotError> {
+pub async fn gm_say(b: &Bot, cmd: &str, expect: &str) -> Result<String, BotError> {
     let mut ev = b.events();
     b.say(cmd);
     let want = expect.to_lowercase();

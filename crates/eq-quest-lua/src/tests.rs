@@ -3957,3 +3957,38 @@ end"#,
     assert_eq!(a[1], HostAction::DepopZone { start_timer: true });
     assert_eq!(a[2], HostAction::RepopZone { forced: false });
 }
+
+#[test]
+fn reload_file_swaps_one_script_and_keeps_the_rest() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        "n = (n or 0) + 1 function event_spawn(e) e.self:Emote('v1 ' .. n) end function event_timer(e) e.self:Emote('t ' .. n) end",
+    );
+    let (q, h) = engine(&d);
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    d.put(
+        "testzone/Guard-Bob.lua",
+        "function event_spawn(e) e.self:Emote('v2') end",
+    );
+    assert!(
+        q.reload_file(&d.0.join("testzone/Guard-Bob.lua"))
+            .is_empty()
+    );
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    assert_eq!(h.calls(), vec!["emote 7 v1 1", "emote 7 v2"]);
+    // a broken edit keeps the running version and reports the error
+    d.put("testzone/Guard-Bob.lua", "this is not lua");
+    let errs = q.reload_file(&d.0.join("testzone/Guard-Bob.lua"));
+    assert_eq!(errs.len(), 1);
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    assert_eq!(h.calls().last().unwrap(), "emote 7 v2");
+    // an NPC that had no script picks up a new file
+    assert_eq!(q.event_npc(Event::Say, 8, None, "", 0, &[]), 0);
+    d.put(
+        "testzone/Bystander.lua",
+        "function event_say(e) return 4 end",
+    );
+    q.reload_file(&d.0.join("testzone/Bystander.lua"));
+    assert_eq!(q.event_npc(Event::Say, 8, None, "", 0, &[]), 4);
+}

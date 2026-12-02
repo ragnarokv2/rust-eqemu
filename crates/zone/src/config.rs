@@ -47,6 +47,8 @@ pub struct Config {
     /// server.metrics.port (Rust-only, 0 or absent = metrics off) and server.zones.ports.low
     pub metrics_port: u16,
     pub zone_port_low: u16,
+    /// server.zones.quest_watch (Rust-only, default off): reload a quest script when its file changes
+    pub quest_watch: bool,
 }
 
 /// jsoncpp `get(k, default).asString()`: numbers and bools are accepted as text too.
@@ -119,6 +121,7 @@ impl Config {
             bind_address: g(&s["zones"], "bind_address", "0.0.0.0"),
             metrics_port: port(&s["metrics"], "port", "0"),
             zone_port_low: port(&s["zones"]["ports"], "low", "7000"),
+            quest_watch: g(&s["zones"], "quest_watch", "false") == "true",
         }
     }
 

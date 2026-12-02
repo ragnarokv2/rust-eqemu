@@ -3,7 +3,7 @@
 //! `OP_MoveMultipleItems` (inventory ctrl-click) - upstream 1d9cb5c.
 //!
 //! shortcut: an invalid `OP_MoveMultipleItems` is dropped (the C++ puts the client link dead); the key ring is
-//! read from the `keyring` table when asked, no key is added to it by door clicks yet.
+//! read from the `keyring` table when asked, door clicks add to it (`Doors::HandleClick`).
 
 use eq_db_repos::tables::keyring::Keyring;
 use eq_rof2::ops::*;
@@ -71,6 +71,42 @@ impl Server {
         let Some(c) = self.cl(id) else { return };
         let b = c.items.serialize(&inst, -1);
         c.queue(OP_ItemPreviewRequest, b);
+    }
+
+    /// `Client::KeyRingCheck`
+    pub(crate) async fn key_ring_check(&self, id: u16, item_id: u32) -> bool {
+        let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return false;
+        };
+        let call = eq_quest_lua::DataCall::KeyRingCheck {
+            char_id: cid,
+            item_id,
+        };
+        crate::data_bucket::run(&self.db, call).await.as_deref() == Some("1")
+    }
+
+    /// `Client::KeyRingAdd`: not twice, not item 0; the player is told
+    pub(crate) async fn key_ring_add(&mut self, id: u16, item_id: u32) -> bool {
+        let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return false;
+        };
+        let call = eq_quest_lua::DataCall::KeyRingAdd {
+            char_id: cid,
+            item_id,
+        };
+        if crate::data_bucket::run(&self.db, call).await.as_deref() != Some("1") {
+            return false;
+        }
+        let text = if self.rules.b("World:UseItemLinksForKeyRing") {
+            let link = crate::inventory::item_link(self.get_item(item_id).as_deref());
+            format!("Added {link} to keyring.")
+        } else {
+            "Added to keyring.".to_string()
+        };
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.message(LIGHT_BLUE, &text);
+        }
+        true
     }
 
     /// `Handle_OP_KeyRing`: the keys on the ring as chat lines

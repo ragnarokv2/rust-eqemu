@@ -1047,18 +1047,29 @@ impl Server {
 
     /// doors.cpp: an adventure door asks world to take the player in (needs the entry item when the rule
     /// names one)
-    pub(crate) fn adventure_door_click(&mut self, id: u16, door_db_id: u32) {
+    pub(crate) async fn adventure_door_click(&mut self, id: u16, door_db_id: u32) {
         let item = self.rules.i("Adventure:ItemIDToEnablePorts") as u32;
         let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+        // the entry item is on the key ring, or in the bags (and then goes on the ring)
+        let mut add_to_ring = false;
+        if item != 0 && !self.key_ring_check(id, item).await {
+            let has = self.entity.clients.get(&id).is_some_and(|c| {
+                c.items.inv.has_item(item, 0, 0xFF) != crate::inventory_profile::INVALID_INDEX
+            });
+            if !has {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.message_string(chat_color::RED, DUNGEON_SEALED);
+                }
+                return;
+            }
+            add_to_ring = true;
+        }
+        if add_to_ring {
+            self.key_ring_add(id, item).await;
+        }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        if item != 0
-            && c.items.inv.has_item(item, 0, 0xFF) == crate::inventory_profile::INVALID_INDEX
-        {
-            c.message_string(chat_color::RED, DUNGEON_SEALED);
-            return;
-        }
         if pending(c.adventure.door_until) {
             return;
         }
@@ -1364,15 +1375,15 @@ mod tests {
     }
 
     /// The adventure door asks world once, and needs the entry item when the rule names one.
-    #[test]
-    fn the_adventure_door_asks_world() {
+    #[tokio::test]
+    async fn the_adventure_door_asks_world() {
         let (mut s, mut rx, a, _) = world();
         s.rules.set("Adventure:ItemIDToEnablePorts", "41000");
-        s.adventure_door_click(a, 33);
+        s.adventure_door_click(a, 33).await;
         assert!(sent(&mut rx).is_empty(), "sealed without the item");
         s.rules.set("Adventure:ItemIDToEnablePorts", "0");
-        s.adventure_door_click(a, 33);
-        s.adventure_door_click(a, 33);
+        s.adventure_door_click(a, 33).await;
+        s.adventure_door_click(a, 33).await;
         let got = sent(&mut rx);
         assert_eq!(got.len(), 1);
         assert_eq!((got[0].0, le(&got[0].1, 64)), (OP_ADVENTURE_CLICK_DOOR, 33));

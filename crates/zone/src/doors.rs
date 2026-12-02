@@ -840,7 +840,7 @@ impl Server {
 
         // LDoN doors: world takes the player into the adventure (dynamic zone switches are not ported)
         if row.is_ldon_door != 0 {
-            self.adventure_door_click(sender, row.id as u32);
+            self.adventure_door_click(sender, row.id as u32).await;
             return;
         }
         if row.dz_switch_id != 0 {
@@ -855,9 +855,15 @@ impl Server {
         } else {
             c.items.inv.has_item(required_key, 1, 0xFF) != -1
         };
-        let player_key = if player_has_key { required_key } else { 0 };
+        let mut player_key = if player_has_key { required_key } else { 0 };
         let pick_skill = c.pp.skills[35] as i32; // SkillPickLock
 
+        // KeyRingCheck is asked only when nothing is held to open the door with
+        let on_ring = !player_has_key
+            && cursor_id.is_none()
+            && self.key_ring_check(sender, required_key).await;
+        let no_key_ring = row.nokeyring != 0;
+        let mut got_it = false;
         let mut action: Option<u8> = None;
         let toggled = |is_open: bool, open_type: u8| {
             if !is_open || open_type == 58 {
@@ -922,8 +928,7 @@ impl Server {
                     action = Some(toggled(is_open, open_type));
                 } else if player_key != 0 {
                     if required_key != 0 && required_key == player_key {
-                        // the key ring is not ported: nothing is added to it
-                        c.message(LIGHT_BLUE, "You got it open!");
+                        got_it = true;
                         action = Some(toggled(is_open, open_type));
                     }
                 } else if cursor_id.is_some() {
@@ -948,11 +953,22 @@ impl Server {
                         c.message_string(LIGHT_BLUE, DOORS_CANT_PICK);
                         return;
                     }
+                } else if on_ring && required_key != 0 {
+                    player_key = required_key;
+                    c.message(LIGHT_BLUE, "You got it open!");
+                    action = Some(toggled(is_open, open_type));
                 } else {
-                    // the key ring would be searched here
                     c.message_string(LIGHT_BLUE, DOORS_LOCKED);
                     return;
                 }
+            }
+        }
+        if got_it {
+            if !no_key_ring {
+                self.key_ring_add(sender, player_key).await;
+            }
+            if let Some(c) = self.entity.clients.get_mut(&sender) {
+                c.message(LIGHT_BLUE, "You got it open!");
             }
         }
         // a locked door the player could not open stops above; `action` is None only when a wrong
@@ -1035,6 +1051,9 @@ impl Server {
             if same_dest && required_key == 0 {
                 self.move_pc(sender, cur_zone, cur_instance, dest);
             } else if (!is_open || open_type == 58) && has_key_required {
+                if !no_key_ring {
+                    self.key_ring_add(sender, player_key).await;
+                }
                 if zone_id == cur_zone {
                     self.move_pc(sender, cur_zone, cur_instance, dest);
                 } else {
@@ -1565,6 +1584,39 @@ mod tests {
         s.entity.clients.get_mut(&id).unwrap().pp.gm = 1;
         s.handle_click_door(id, &click(7)).await;
         assert_eq!(sent(&mut s, id, OP_MoveDoor), vec![vec![7, OPEN_DOOR]]);
+    }
+
+    /// A key on the key ring opens the locked door; with it, a clicked door never adds a key that
+    /// is not held, and a `nokeyring` door's key stays off the ring.
+    #[tokio::test]
+    async fn a_key_on_the_key_ring_opens_a_locked_door() {
+        crate::itest::with_scratch(&[("keyring", "")], |db| async move {
+            crate::timer::set_for_test(0);
+            let (mut s, _) =
+                crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+            s.zone = Some(crate::zone::Zone::new(
+                &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+            ));
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = crate::client::ClientState::Connected;
+            c.conn_state = crate::client::ConnState::ClientConnectFinished;
+            c.character_id = 4242;
+            let id = s.entity.add_client(c);
+            s.add_door(Door::new(row(|r| r.keyitem = 1234)));
+            s.handle_click_door(id, &click(7)).await;
+            assert!(sent(&mut s, id, OP_MoveDoor).is_empty(), "no key yet");
+            assert!(!s.key_ring_check(id, 1234).await);
+            assert!(s.key_ring_add(id, 1234).await);
+            assert!(!s.key_ring_add(id, 1234).await, "not twice");
+            assert!(!s.key_ring_add(id, 0).await, "not item 0");
+            s.handle_click_door(id, &click(7)).await;
+            assert_eq!(sent(&mut s, id, OP_MoveDoor), vec![vec![7, OPEN_DOOR]]);
+            let rows = db
+                .raw(&format!("SELECT item_id FROM {}", db.t("keyring")))
+                .await;
+            assert_eq!(rows.len(), 1);
+        })
+        .await;
     }
 
     /// F-DOOR-1: a teleport door does nothing for a client that is not next to it.

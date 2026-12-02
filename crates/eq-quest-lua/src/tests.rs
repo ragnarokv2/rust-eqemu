@@ -3489,3 +3489,42 @@ end"#,
         ]
     );
 }
+
+#[test]
+fn send_spell_effect_queues_the_effect() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:SendSpellEffect(5, 6, 7, true, 8)
+  e.self:SendSpellEffect(9, 1, 2, false, 3, false, e.other)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let a = host.actions();
+    assert!(
+        matches!(
+            a[0],
+            HostAction::SendSpellEffect {
+                id: 7,
+                effect: 5,
+                duration: 6,
+                finish_delay: 7,
+                zone_wide: true,
+                unk020: 8,
+                client: 0
+            }
+        ),
+        "{a:?}"
+    );
+    assert!(
+        matches!(
+            a[1],
+            HostAction::SendSpellEffect {
+                effect: 9,
+                client: CLIENT,
+                ..
+            }
+        ),
+        "{a:?}"
+    );
+}

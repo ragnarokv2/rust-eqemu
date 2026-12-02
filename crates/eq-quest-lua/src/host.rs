@@ -334,6 +334,17 @@ pub enum HostAction {
         id: u32,
         value: u32,
     },
+    /// `Mob:SendSpellEffect(effect, duration, finish_delay, zone_wide, unk020[, perm[, client]])`;
+    /// `client` is 0 for everyone (zone wide or close by)
+    SendSpellEffect {
+        id: u32,
+        effect: u32,
+        duration: u32,
+        finish_delay: u32,
+        zone_wide: bool,
+        unk020: u32,
+        client: u32,
+    },
     /// `eq.set_proximity(min_x, max_x, min_y, max_y[, min_z, max_z[, enable_say]])` for the running NPC
     SetProximity {
         npc: u32,

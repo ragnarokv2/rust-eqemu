@@ -256,7 +256,13 @@ impl Server {
             .entity
             .clients
             .get(&caster)
-            .map(|c| if c.has_class(CLASS_CLERIC) { CLASS_CLERIC } else { c.class_ })
+            .map(|c| {
+                if c.has_class(CLASS_CLERIC) {
+                    CLASS_CLERIC
+                } else {
+                    c.class_
+                }
+            })
             .or_else(|| self.entity.npcs.get(&caster).map(|n| n.class_));
         if class == Some(CLASS_CLERIC) {
             value += base * i64::from(self.rules.i("Spells:ClericInnateHealFocus")) / 100;

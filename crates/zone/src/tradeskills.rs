@@ -322,7 +322,9 @@ pub fn skill_gate(
             }
         }
         skill::TINKERING if race != RACE_GNOME => Some("Only gnomes can tinker.".into()),
-        skill::MAKE_POISON if !has_class(CLASS_ROGUE) => Some("Only rogues can mix poisons.".into()),
+        skill::MAKE_POISON if !has_class(CLASS_ROGUE) => {
+            Some("Only rogues can mix poisons.".into())
+        }
         _ => None,
     }
 }
@@ -1140,7 +1142,12 @@ impl Server {
             self.ts_reply(id);
             return;
         }
-        if let Some(m) = skill_gate(spec.tradeskill as usize, &|k| c.has_class(k), c.race, c.level) {
+        if let Some(m) = skill_gate(
+            spec.tradeskill as usize,
+            &|k| c.has_class(k),
+            c.race,
+            c.level,
+        ) {
             c.message(RED, &m);
             self.ts_reply(id);
             return;
@@ -1254,7 +1261,12 @@ impl Server {
             queue(self, fail);
             return;
         }
-        if let Some(m) = skill_gate(spec.tradeskill as usize, &|k| c.has_class(k), c.race, c.level) {
+        if let Some(m) = skill_gate(
+            spec.tradeskill as usize,
+            &|k| c.has_class(k),
+            c.race,
+            c.level,
+        ) {
             // the C++ answers these with an empty OP_TradeSkillCombine, not the auto-combine reply
             c.message(RED, &m);
             self.ts_reply(id);
@@ -1824,7 +1836,7 @@ mod tests {
             skill_gate(skill::MAKE_POISON, &|c| c == 1, 1, 1).unwrap(),
             "Only rogues can mix poisons."
         );
-        assert!(skill_gate(skill::BAKING, &|c| c == 1, 1, 1).is_none());
+        assert!(skill_gate(skill::BAKING, &|c| c == 1, 1, 1).is_none());
         // a class mask (a fork's multiclass character) counts: a Warrior-Shaman may do alchemy
         assert!(skill_gate(skill::ALCHEMY, &|c| c == 1 || c == 10, 1, 25).is_none());
     }

@@ -1214,7 +1214,9 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&t) else {
             return;
         };
-        let max = self.combat_data.client_cap(c.class_, c.class_mask, c.level, skill as usize);
+        let max = self
+            .combat_data
+            .client_cap(c.class_, c.class_mask, c.level, skill as usize);
         let value = value.min(max);
         c.pp.skills[skill as usize] = value as _;
         // OP_SkillUpdate {skill_id u32, value u32}

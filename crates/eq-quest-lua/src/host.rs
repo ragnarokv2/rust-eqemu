@@ -336,6 +336,10 @@ pub enum HostAction {
     },
     /// `Mob:SendSpellEffect(effect, duration, finish_delay, zone_wide, unk020[, perm[, client]])`;
     /// `client` is 0 for everyone (zone wide or close by)
+    /// `Client:NotifyNewTitlesAvailable()`
+    NotifyNewTitles {
+        client: u32,
+    },
     SendSpellEffect {
         id: u32,
         effect: u32,
@@ -877,6 +881,10 @@ pub enum DataCall {
         instance: u32,
         condition: u16,
     },
+    /// `eq.check_title(title_set)` of a character: "1" when it has that title set
+    TitleCheck { char_id: u32, title_set: i32 },
+    /// `eq.enable_title(title_set)`: the title set is given (not twice)
+    TitleEnable { char_id: u32, title_set: i32 },
     /// `Client:KeyRingCheck(item_id)`: "1" when the character's key ring has it
     KeyRingCheck { char_id: u32, item_id: u32 },
     /// `Client:KeyRingAdd(item_id)`: "1" when it was added

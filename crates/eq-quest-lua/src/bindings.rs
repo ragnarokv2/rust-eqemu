@@ -297,6 +297,23 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
                 },
             )?,
         )?;
+        // Mob:SetTimer(name, seconds) / SetTimerMS(name, ms): a timer of that mob
+        for (name, mult) in [("SetTimer", 1000.0f64), ("SetTimerMS", 1.0)] {
+            let i = inner.clone();
+            if let Value::Table(t) = g.get::<Value>("Mob")? {
+                t.set(
+                    name,
+                    lua.create_function(move |_, (this, timer, n): (AnyUserData, String, f64)| {
+                        i("SetTimer")?.set_timer(
+                            &timer,
+                            (n * mult) as u32,
+                            timer_owner(Some(this)),
+                        );
+                        Ok(())
+                    })?,
+                )?;
+            }
+        }
         let i = inner.clone();
         eq.set(
             "stop_timer",

@@ -40,9 +40,7 @@ fn string(v: Option<&Value>) -> String {
 
 /// null object (nil) or the expedition object
 fn object(lua: &Lua, host: &Rc<dyn QuestHost>, id: u32) -> mlua::Result<Value> {
-    if id == 0 {
-        return Ok(Value::Nil);
-    }
+    // a missing expedition is an object with `valid` false (a null Lua_Expedition), not nil
     Ok(Value::UserData(lua.create_userdata(Expedition {
         host: host.clone(),
         id,
@@ -62,6 +60,9 @@ impl Expedition {
 }
 
 impl UserData for Expedition {
+    fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("valid", |_, e| Ok(e.id != 0));
+    }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_method("GetID", |_, e, _: ()| Ok(e.id));
         m.add_method("GetDynamicZoneID", |_, e, _: ()| Ok(e.id));

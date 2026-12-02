@@ -378,7 +378,15 @@ where
         .await
         .unwrap();
     }
-    let res = tokio::spawn(body(Db::with_prefix(pool.clone(), prefix))).await;
+    // with the options too: the quest thread's data calls open a pool of their own (a connection
+    // made on one runtime hangs when another one drives it)
+    let mut db = Db::with_prefix(pool.clone(), prefix);
+    if let Ok(dir) = std::env::var("EQEMU_SERVER_DIR")
+        && let Ok(cfg) = Config::load(std::path::Path::new(&dir))
+    {
+        db = db.with_opts(Db::connect_opts(&cfg.db));
+    }
+    let res = tokio::spawn(body(db)).await;
     for (t, _) in tables {
         let z = format!("{prefix}{t}");
         assert!(z.starts_with(prefix));

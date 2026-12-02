@@ -44,6 +44,8 @@ impl Server {
             "command_forage" => self.forage_item(id, true).await,
             "command_nukeitem" => self.cmd_nukeitem(id, sep).await,
             "command_camerashake" => self.cmd_camerashake(id, sep),
+            "command_appearance" => self.cmd_appearance(id, sep),
+            "command_sendzonespawns" => self.send_zone_spawns_bulk(id),
             "command_npcsay" | "command_npcshout" | "command_npcemote" => {
                 self.cmd_npc_speech(id, sep, func);
             }
@@ -299,6 +301,35 @@ impl Server {
             format!("Could not find any {link} ({item_id}) to delete from {d}.")
         };
         self.gm_msg(id, &msg);
+    }
+
+    /// command_appearance: `Mob::SendAppearancePacket(type, value)` for the target (or the caller)
+    fn cmd_appearance(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) || !sep.is_number(2) {
+            self.gm_msg(id, "Usage: #appearance [Type] [Value]");
+            self.gm_msg(id, "Note: Types are as follows:");
+            for (n, name) in APPEARANCE_TYPES {
+                self.gm_msg(id, &format!("Appearance Type {n} | {name}"));
+            }
+            return;
+        }
+        let t = self.any_target(id);
+        let typ = to_int(&sep.a(1)).max(0) as u32;
+        let value = to_int(&sep.a(2)).max(0) as u32;
+        self.send_appearance(t.id(), typ as u16, value, true);
+        let d = if t == Tgt::Client(id) {
+            "Yourself".to_string()
+        } else {
+            self.target_desc(id, t, false)
+        };
+        let name = APPEARANCE_TYPES
+            .iter()
+            .find(|(n, _)| *n == typ)
+            .map_or("", |(_, s)| *s);
+        self.gm_msg(
+            id,
+            &format!("Appearance Sent to {d} | Type: {name} ({typ}) Value: {value}"),
+        );
     }
 
     /// command_camerashake: ServerCameraShake_Struct {duration, intensity} to the world, which sends it to
@@ -1792,6 +1823,52 @@ impl Server {
     }
 }
 
+/// `EQ::constants::GetAppearanceTypeMap`: the appearance types #appearance lists
+const APPEARANCE_TYPES: [(u32, &str); 42] = [
+    (0, "Die"),
+    (1, "Who Level"),
+    (2, "Max Health"),
+    (3, "Invisibility"),
+    (4, "PVP"),
+    (5, "Light"),
+    (14, "Animation"),
+    (15, "Sneak"),
+    (16, "Spawn ID"),
+    (17, "Health"),
+    (18, "Linkdead"),
+    (19, "Fly Mode"),
+    (20, "GM"),
+    (21, "Anonymous"),
+    (22, "Guild ID"),
+    (23, "Guild Rank"),
+    (24, "AFK"),
+    (25, "Pet"),
+    (27, "Summoned"),
+    (28, "Split"),
+    (29, "Size"),
+    (30, "Set Type"),
+    (31, "NPCName"),
+    (32, "AARank"),
+    (33, "Cancel Sneak Hide"),
+    (35, "Area Health Regeneration"),
+    (36, "Area Mana Regeneration"),
+    (37, "Area Endurance Regeneration"),
+    (38, "Freeze Beneficial Buffs"),
+    (39, "NPC Tint Index"),
+    (40, "Group Auto Consent"),
+    (41, "Raid Auto Consent"),
+    (42, "Guild Auto Consent"),
+    (43, "Show Helm"),
+    (44, "Damage State"),
+    (45, "EQ Players"),
+    (46, "Find Bits"),
+    (48, "Texture Type"),
+    (49, "Face Pick"),
+    (51, "Anti Cheat"),
+    (52, "Guild Show"),
+    (53, "Offline Mode"),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2032,6 +2109,29 @@ mod tests {
             run(&mut s, a, "#takeplatinum").await,
             ["Usage: #takeplatinum [Platinum]"]
         );
+    }
+
+    #[tokio::test]
+    async fn appearance_lists_its_types_and_sends_one() {
+        let (mut s, a, _) = gm();
+        let usage = run(&mut s, a, "#appearance").await;
+        assert_eq!(usage[0], "Usage: #appearance [Type] [Value]");
+        assert_eq!(usage.len(), 2 + 42);
+        assert_eq!(usage[2], "Appearance Type 0 | Die");
+        let out = run(&mut s, a, "#appearance 15 1").await;
+        assert_eq!(
+            out,
+            ["Appearance Sent to Yourself | Type: Sneak (15) Value: 1"]
+        );
+        let out = run(&mut s, a, "#appearance 99 7").await;
+        assert_eq!(out, ["Appearance Sent to Yourself | Type:  (99) Value: 7"]);
+        assert_eq!(
+            run(&mut s, a, "#appearance 15").await[0],
+            "Usage: #appearance [Type] [Value]"
+        );
+        // #sendzonespawns runs the bulk spawn send (nothing is spawned in this fixture to send)
+        s.entity.clients.get_mut(&a).unwrap().outbox.clear();
+        assert!(run(&mut s, a, "#sendzonespawns").await.is_empty());
     }
 
     #[tokio::test]

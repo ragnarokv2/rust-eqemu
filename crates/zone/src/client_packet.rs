@@ -311,6 +311,7 @@ impl Server {
             OP_LFGCommand => self.handle_lfg_command(id, d).await,
             OP_GroupMakeLeader => Box::pin(self.handle_group_make_leader(id, d)).await,
             OP_ItemName => self.handle_item_name(id, d),
+            OP_ConsiderCorpse => self.handle_consider_corpse(id, d),
             OP_LeadershipExpToggle => self.handle_leadership_exp_toggle(id, d).await,
             OP_LFGGetMatchesRequest => self.handle_lfg_get_matches_request(id, d),
             OP_LFPCommand => self.handle_lfp_command(id, d).await,
@@ -1145,7 +1146,7 @@ impl Server {
 
     /// EntityList::SendZoneSpawnsBulk: every spawned mob (clients and NPCs, in entity id order),
     /// up to 100 per OP_ZoneSpawns; far ones (and illusion-race clients) as OP_NewSpawn later.
-    fn send_zone_spawns_bulk(&mut self, id: u16) {
+    pub(crate) fn send_zone_spawns_bulk(&mut self, id: u16) {
         let Some(me) = self.entity.clients.get(&id) else {
             return;
         };

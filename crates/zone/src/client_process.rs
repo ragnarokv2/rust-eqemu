@@ -322,7 +322,7 @@ impl Server {
             }
         });
         if let Some((name, gid)) = guild_info {
-            self.guilds.update_member_online(&self.db, cid, false).await;
+            self.queue_member_online(cid, false).await;
             crate::guilds::GuildManager::send_member_update_to_world(
                 &self.world,
                 &name,

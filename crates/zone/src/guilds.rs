@@ -974,6 +974,25 @@ impl GuildManager {
         .await;
     }
 
+    /// `update_member_online` through the write queue (the zone loop does not wait for it).
+    /// Tests run it inline.
+    pub async fn queue_member_online_with(
+        writer: &crate::writer::DbWriter,
+        char_id: u32,
+        online: bool,
+    ) {
+        writer
+            .submit(char_id, move |db| async move {
+                let status = i32::from(online);
+                db.raw(&format!(
+                    "UPDATE {} SET `online` = {status} WHERE `char_id` = {char_id}",
+                    db.t("guild_members")
+                ))
+                .await;
+            })
+            .await;
+    }
+
     /// Gets guild member info for a character by ID.
     pub async fn get_char_info(db: &Db, char_id: u32) -> Option<CharGuildInfo> {
         let rows = db

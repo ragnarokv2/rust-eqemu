@@ -1300,7 +1300,9 @@ impl Server {
         let cid = self.cl(id).map_or(0, |c| c.character_id);
         // account kill counters: not ported (only written back when they change)
         self.client_update_who(id, 0);
+        let t = self.loop_stats.is_some().then(std::time::Instant::now);
         let flags = self.db.zone_flags(cid).await;
+        self.phase("cc: zone flags", t);
         let tellsoff_msg;
         {
             let Some(c) = self.cl(id) else { return };
@@ -1312,7 +1314,9 @@ impl Server {
             tellsoff_msg = c.get_gm()
                 && (c.gm_hide_me || c.gmspeed || c.gminvul || c.flymode != 0 || c.tellsoff);
         }
+        let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.entering_messages(id).await;
+        self.phase("cc: entering messages", t);
         // EVENT_ENTER_ZONE (the zone-wide script variant is not ported)
         self.quest_event_player(crate::quest::Event::EnterZone, id, "");
         self.quest_flush().await;
@@ -1340,12 +1344,18 @@ impl Server {
                 c.message(chat::RED, &m);
             }
         }
+        let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.client_connect_group(id).await;
+        self.phase("cc: group", t);
+        let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.client_connect_raid(id).await;
+        self.phase("cc: raid", t);
         self.send_instance_expiry_notice(id).await;
         self.dz_client_connect(id).await;
         self.send_pet_buff_window_to(id);
+        let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.send_guild_zone_in_packets(id).await;
+        self.phase("cc: guild", t);
         // raids, buffs, zone appearances, nimbus/illusion effects, wear change: not ported
         if let Some(c) = self.cl(id) {
             c.conn_state = ConnState::ClientConnectFinished;
@@ -1359,17 +1369,23 @@ impl Server {
         }
         let ingame = self.cl(id).is_some_and(|c| c.ingame);
         if ingame {
-            let (_, _, first) = self.db.update_login_times(cid).await;
-            if first {
-                // TraderRepository::DeleteWhere(char_id) on the first login
-                let _ = self
-                    .db
-                    .raw(&format!(
-                        "DELETE FROM `{}` WHERE `char_id` = '{cid}'",
-                        self.db.t("trader")
-                    ))
-                    .await;
-            }
+            let t = self.loop_stats.is_some().then(std::time::Instant::now);
+            // UpdateLoginTimes, and the trader rows of a first login: queued with the character's saves
+            self.writer
+                .submit(cid, move |db| async move {
+                    let (_, _, first) = db.update_login_times(cid).await;
+                    if first {
+                        // TraderRepository::DeleteWhere(char_id) on the first login
+                        let _ = db
+                            .raw(&format!(
+                                "DELETE FROM `{}` WHERE `char_id` = '{cid}'",
+                                db.t("trader")
+                            ))
+                            .await;
+                    }
+                })
+                .await;
+            self.phase("cc: login times", t);
         }
         if let Some(c) = self.cl(id) {
             // client_data_loaded: Save() writes from now on
@@ -1384,9 +1400,12 @@ impl Server {
         }
         // Handle_Connect_OP_ClientReady: RoF2 sees what is in the mailbox
         if self.rules.b("Parcel:EnableParcelMerchants") {
+            let t = self.loop_stats.is_some().then(std::time::Instant::now);
             self.send_parcel_status(id).await;
+            self.phase("cc: parcels", t);
         }
         if self.rules.b("TaskSystem:EnableTaskSystem") {
+            let t = self.loop_stats.is_some().then(std::time::Instant::now);
             let mut cts = crate::tasks::ClientTaskState::new();
             if self
                 .tasks
@@ -1397,7 +1416,10 @@ impl Server {
             {
                 c.tasks = cts;
             }
+            self.phase("cc: tasks", t);
+            let t = self.loop_stats.is_some().then(std::time::Instant::now);
             self.load_shared_task_state(id).await;
+            self.phase("cc: shared task", t);
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 self.tasks.send_active_tasks_to_client(c);
                 self.tasks.send_completed_tasks_to_client(c);
@@ -1406,7 +1428,9 @@ impl Server {
         // MakeBuffsPacket(false): the whole buff list
         self.send_buffs_packet(id);
         // LoadCharacterDisciplines
+        let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.load_character_disciplines(id).await;
+        self.phase("cc: disciplines", t);
         // alternate currency, guilds, dynamic zones, adventures, bazaar: not ported
         // worldserver.RequestTellQueue(GetName())
         let mut rq = [0i8; 64];
@@ -1503,9 +1527,7 @@ impl Server {
 
         if in_guild {
             // Update DB member online
-            self.guilds
-                .update_member_online(&self.db, char_id, true)
-                .await;
+            self.queue_member_online(char_id, true).await;
 
             // Notify world server that this guild member is in this zone
             let zid = self.zone.as_ref().map_or(0, |z| z.zone_id as u16);
@@ -1526,11 +1548,28 @@ impl Server {
             // Send OP_GuildMemberList
             let name_str = String::from_utf8_lossy(&c_name).to_string();
             // no flush: a member list a few ms behind the other characters' saves is what the C++ can show too
-            if let Some(buf) =
-                crate::guilds::GuildManager::make_guild_members(&self.db, guild_id, &name_str).await
-                && let Some(c) = self.cl(id)
-            {
-                c.queue(OP_GuildMemberList, buf);
+            if self.writer.is_sync() || self.db.pool.is_none() {
+                if let Some(buf) =
+                    crate::guilds::GuildManager::make_guild_members(&self.db, guild_id, &name_str)
+                        .await
+                    && let Some(c) = self.cl(id)
+                {
+                    c.queue(OP_GuildMemberList, buf);
+                }
+            } else {
+                // the list is read for the whole guild: on a task, the client gets it when it is built
+                let (db, writer, events) =
+                    (self.db.clone(), self.writer.clone(), self.events.clone());
+                tokio::spawn(async move {
+                    // the online flag queued above is in the table first
+                    writer.flush_at(char_id, "guild members").await;
+                    if let Some(buf) =
+                        crate::guilds::GuildManager::make_guild_members(&db, guild_id, &name_str)
+                            .await
+                    {
+                        crate::late_packet(&events, id, char_id, OP_GuildMemberList, buf);
+                    }
+                });
             }
 
             // Request online guild members from world

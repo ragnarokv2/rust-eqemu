@@ -525,8 +525,33 @@ impl Server {
         }
     }
 
+    /// A packet built off the loop, for a client that may be gone by now (`late_packet`).
+    fn late_packet_event(&mut self, d: &[u8]) {
+        if d.len() < 8 {
+            return;
+        }
+        let id = u16::from_le_bytes([d[0], d[1]]);
+        let cid = u32::from_le_bytes([d[2], d[3], d[4], d[5]]);
+        let op = eq_rof2::EmuOp(u16::from_le_bytes([d[6], d[7]]));
+        if let Some(c) = self.cl(id)
+            && c.character_id == cid
+        {
+            c.queue(op, d[8..].to_vec());
+        }
+    }
+
+    /// Guild::queue_member_online
+    pub(crate) async fn queue_member_online(&mut self, char_id: u32, online: bool) {
+        guilds::GuildManager::queue_member_online_with(&self.writer, char_id, online).await;
+    }
+
     pub fn on_link_event(&mut self, name: &str, e: LinkEvent) {
         match name {
+            "late_packet" => {
+                if let LinkEvent::Message(_, d) = e {
+                    self.late_packet_event(&d);
+                }
+            }
             "world" => {
                 self.world.on_event(&e);
                 match e {
@@ -1023,6 +1048,22 @@ pub async fn serve(
     s.writer.flush_all().await;
     log!(Info, "Proper zone shutdown complete.");
     0
+}
+
+/// Sends a packet that a task built to the loop: it is queued for the client `id` when that
+/// client is still the character `cid`.
+pub fn late_packet(
+    events: &tokio::sync::mpsc::UnboundedSender<(&'static str, LinkEvent)>,
+    id: u16,
+    cid: u32,
+    op: eq_rof2::EmuOp,
+    data: Vec<u8>,
+) {
+    let mut b = id.to_le_bytes().to_vec();
+    b.extend(cid.to_le_bytes());
+    b.extend(op.0.to_le_bytes());
+    b.extend(data);
+    let _ = events.send(("late_packet", LinkEvent::Message(0, b)));
 }
 
 #[cfg(test)]

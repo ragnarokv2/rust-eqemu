@@ -985,9 +985,8 @@ impl Server {
                 );
             }
             HostAction::CrossZone(m) => self.send_cz_ww(&m),
-            HostAction::CastSpell { .. }
-            | HostAction::SetAppearance { .. }
-            | HostAction::Faction { .. } => {
+            HostAction::SetAppearance { id, value } => self.quest_set_appearance(id as u16, value),
+            HostAction::CastSpell { .. } | HostAction::Faction { .. } => {
                 log!(Quests, "script call not applied by this zone yet: {a:?}");
             }
         }

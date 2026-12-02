@@ -118,7 +118,7 @@ impl Server {
     }
 
     /// Client::CountItem: every instance, a stack counted by its charges
-    fn count_item(&self, t: u16, item_id: u32) -> u32 {
+    pub(crate) fn count_item(&self, t: u16, item_id: u32) -> u32 {
         let Some(c) = self.entity.clients.get(&t) else {
             return 0;
         };

@@ -114,6 +114,25 @@ impl Server {
         self.quest_prox.npc_vars.retain(|(n, _), _| *n != id);
     }
 
+    /// Mob:SetAppearance(eaX): the animation to everyone, the client included. A client's sitting
+    /// flag follows (standing/sitting only); other values are just shown.
+    pub(crate) fn quest_set_appearance(&mut self, id: u16, value: u32) {
+        // _eaMaxAppearance = 5
+        if value >= 5 {
+            return;
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.appearance = value as u8;
+        } else if let Some(c) = self.cl(id) {
+            if value <= 1 {
+                c.combat.sitting = value == 1;
+            }
+        } else {
+            return;
+        }
+        self.send_appearance(id, 14, crate::npc::appearance_value(value as u8), true);
+    }
+
     /// QuestManager::setanim: Mob::SetAppearance of the first NPC of that type
     pub(crate) fn quest_set_anim(&mut self, npc_type: u32, anim: i32) {
         // _eaMaxAppearance = 5
@@ -182,6 +201,12 @@ mod tests {
             s.quest_prox.npc_vars[&(id, "modify_stat_ac".to_string())],
             "9"
         );
+        s.quest_do(HostAction::SetAppearance {
+            id: u32::from(id),
+            value: 3,
+        })
+        .await;
+        assert_eq!(s.entity.npcs[&id].appearance, 3);
         s.quest_set_anim(77, 1);
         assert_eq!(s.entity.npcs[&id].appearance, 1);
         s.quest_set_anim(77, 9); // out of range: ignored

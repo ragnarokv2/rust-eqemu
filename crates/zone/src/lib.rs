@@ -99,6 +99,7 @@ mod itest_trader;
 mod itest_tradeskills;
 pub mod ldon;
 pub mod lfg;
+pub mod misc_ops;
 pub mod live_opcodes;
 pub mod loop_stats;
 pub mod loot;

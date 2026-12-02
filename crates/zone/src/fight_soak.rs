@@ -5,7 +5,8 @@
 //! NPC is out of the entity list at once, in the middle of whatever pass or attack round killed it.
 //! Code that goes on with the old id has to find nobody there; this run is for the places that do not
 //! (two were found with it in mind: the attack tick after a defensive proc, the NPC spell pass after
-//! a pet's nuke). Nothing may panic. `SOAK_TICKS` (default 1500) and `SOAK_SEEDS` (default 2) size it.
+//! a pet's nuke). Clients also charm NPCs, so charms break, run out and end with a death in the middle
+//! of it all. Nothing may panic. `SOAK_TICKS` (default 1500) and `SOAK_SEEDS` (default 2) size it.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -25,6 +26,7 @@ const NPCS: u16 = 200;
 /// NPCs on each client at a time
 const PER: usize = 4;
 const NUKE_ID: u16 = 900;
+const CHARM_ID: u16 = 901;
 
 struct Rng(u64);
 impl Rng {
@@ -51,6 +53,21 @@ fn nuke() -> SpellData {
     n.formula.recast_time = 1000;
     n.range = 300.0;
     n
+}
+
+/// A charm of three tics that the NPC may throw off at each of them.
+fn charm() -> SpellData {
+    let mut c = SpellData::from_row(SpellsNew::default(), CHARM_ID);
+    c.formula.effect_id = [254; 12];
+    c.formula.effect_id[0] = crate::charm::SE_CHARM;
+    c.formula.formula[0] = 100;
+    c.formula.base_value[0] = 1;
+    c.formula.target_type = 5;
+    c.formula.detrimental = true;
+    c.formula.resist_type = 1;
+    c.formula.buff_duration_formula = 3;
+    c.formula.buff_duration = 3;
+    c
 }
 
 fn spell_ai() -> Box<NpcAi> {
@@ -94,7 +111,7 @@ fn client_id(s: &Server, name: &[u8]) -> Option<u16> {
         .map(|c| c.id)
 }
 
-async fn one_seed(seed: u64, ticks: u32) -> (u32, u32) {
+async fn one_seed(seed: u64, ticks: u32) -> (u32, u32, u32) {
     let mut r = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     crate::timer::set_for_test(10_000);
     let (mut s, _) = itest::server(0, itest::dead_db(), vec![itest::test_zone_row()]);
@@ -108,6 +125,8 @@ async fn one_seed(seed: u64, ticks: u32) -> (u32, u32) {
     s.rules.set("Combat:AvgDefProcsPerMinute", "1000000");
     s.rules.set("Character:DeathItemLossLevel", "0");
     s.spells.insert_for_test(nuke());
+    s.spells.insert_for_test(charm());
+    s.rules.set("Spells:CharmBreakCheckChance", "60");
     for class in 1..=16u8 {
         for level in 1..=60u8 {
             for skill in 0..=eq_formulas::mob::HIGHEST_SKILL as u8 {
@@ -167,7 +186,7 @@ async fn one_seed(seed: u64, ticks: u32) -> (u32, u32) {
         npc.spawned = true;
         s.entity.npcs.insert(npc.id, npc);
     }
-    let (mut client_deaths, mut npc_deaths) = (0u32, 0u32);
+    let (mut client_deaths, mut npc_deaths, mut charms) = (0u32, 0u32, 0u32);
     let mut npcs_alive = s.entity.npcs.len();
     for tick in 0..ticks {
         if tick % 8 == 0 {
@@ -243,13 +262,32 @@ async fn one_seed(seed: u64, ticks: u32) -> (u32, u32) {
                     break;
                 };
                 let has_pet = s.pet_of(id).is_some();
+                let kind = r.below(8);
                 let n = s.entity.npcs.get_mut(&nid).unwrap();
                 n.spell_ai = None;
                 n.innate_procs = Default::default();
                 n.position = [home[0], 2.0 + r.below(3) as f32, 3.0, 0.0];
                 n.max_hp = 40 + r.below(160) as i64;
                 n.current_hp = n.max_hp;
-                match r.below(6) {
+                // charmed by the client: its pet until the charm breaks, runs out, or one of them dies
+                if kind >= 6 && !has_pet {
+                    n.spell_ai = (kind == 7).then(spell_ai);
+                    if let Some(mob) = s.spell_mob(id) {
+                        s.land_spell(id, nid, &mob, &charm()).await;
+                    }
+                    if s.is_charmed(nid) {
+                        charms += 1;
+                        if let Some(&foe) = on_me.first() {
+                            s.npc_add_to_hate_list(nid, foe, 1000, false);
+                        }
+                        continue;
+                    }
+                    s.npc_add_to_hate_list(nid, id, 1000, false);
+                    on_me_n += 1;
+                    continue;
+                }
+                let n = s.entity.npcs.get_mut(&nid).unwrap();
+                match kind {
                     // the client's pet, a caster: it fights the others on its owner
                     0 if !has_pet => {
                         n.pet = Some(crate::pets::PetState::new(id, name.clone(), 0, 0, 0));
@@ -307,7 +345,7 @@ async fn one_seed(seed: u64, ticks: u32) -> (u32, u32) {
             c.outbox.clear();
         }
     }
-    (client_deaths, npc_deaths)
+    (client_deaths, npc_deaths, charms)
 }
 
 #[test]
@@ -324,11 +362,16 @@ fn a_fight_to_the_death() {
         .build()
         .unwrap();
     for seed in 1..=seeds {
-        let (clients, npcs) = rt.block_on(one_seed(seed, ticks));
-        eprintln!("seed {seed}: {clients} client deaths, {npcs} NPC deaths in {ticks} passes");
+        let (clients, npcs, charms) = rt.block_on(one_seed(seed, ticks));
+        eprintln!(
+            "seed {seed}: {clients} client deaths, {npcs} NPC deaths, {charms} charms in {ticks} passes"
+        );
         // the run is only worth something when both sides died in numbers
         if ticks >= 1500 {
-            assert!(clients >= 100 && npcs >= 100, "{clients} / {npcs}");
+            assert!(
+                clients >= 100 && npcs >= 100 && charms >= 20,
+                "{clients} / {npcs} / {charms}"
+            );
         }
     }
 }

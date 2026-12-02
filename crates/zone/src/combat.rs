@@ -1409,6 +1409,8 @@ impl Server {
                 corpse.loot.being_looted_by = None;
             }
         }
+        // ~Mob: the charm on the pet of the one that goes fades (the pet stays, an NPC again)
+        self.release_charmed_pets_of(id);
         for n in self.entity.npcs.values_mut() {
             n.mob.detach_entity(id);
             if let Some(ai) = n.spell_ai.as_mut() {

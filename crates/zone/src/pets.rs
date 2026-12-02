@@ -7,8 +7,8 @@
 //!
 //! A pet is an `Npc` whose `pet` field is set: the owner link (`PetState::owner`, the C++
 //! ownerid) lives on the pet, and `Server::pet_of(owner)` is the C++ `Mob::GetPet()`.
-//! Only clients own pets here (NPC, bot and merc owners, charmed pets, swarm pets and suspended
-//! minions are not ported: see PORTING_STATUS.md).
+//! Only clients own pets here (NPC, bot and merc owners, swarm pets and suspended minions are not
+//! ported: see PORTING_STATUS.md). A charmed NPC is a pet of type `CHARMED`: charm.rs.
 
 use std::sync::Arc;
 
@@ -163,6 +163,8 @@ pub struct PetState {
     pub feigned: bool,
     /// m_PetTargetLockID
     pub target_lock: u16,
+    /// m_GuardPointSaved: a charmed NPC's own guard spot, put back when the charm fades
+    pub guard_saved: Option<[f32; 4]>,
 }
 
 impl PetState {
@@ -185,6 +187,7 @@ impl PetState {
             regroup: false,
             feigned: false,
             target_lock: 0,
+            guard_saved: None,
         }
     }
 
@@ -307,8 +310,11 @@ impl PetState {
                 }
             }
             GETLOST => {
-                e.push(Effect::Say(sid::PET_GETLOST_STRING, vec![]));
-                e.push(Effect::GetLost);
+                // "if (mypet->Charmed()) break;": a charmed pet does not go
+                if self.pet_type != pet_type::CHARMED {
+                    e.push(Effect::Say(sid::PET_GETLOST_STRING, vec![]));
+                    e.push(Effect::GetLost);
+                }
             }
             GUARDHERE => {
                 if !feared && allowed {
@@ -1554,14 +1560,16 @@ impl Server {
     }
 
     /// Each pass before the NPCs move: a pet whose owner is gone or dead depops (SetOwnerID(0) on
-    /// a non-charmed pet), and a stopped or regrouping pet is not engaged.
+    /// a non-charmed pet; a charmed one is an NPC again: charm.rs), and a stopped or regrouping pet
+    /// is not engaged.
     pub(crate) fn pets_tick(&mut self) {
+        self.charmed_pets_tick();
         let clients = &self.entity.clients;
         for n in self.entity.npcs.values_mut() {
             let Some(p) = n.pet.as_ref() else { continue };
             // (a camping owner stays until ~Client has saved the pet: client_destroy)
             let gone = clients.get(&p.owner).is_none_or(|c| c.combat.dead);
-            if gone && !n.p_depop {
+            if gone && !n.p_depop && p.pet_type != pet_type::CHARMED {
                 n.p_depop = true;
             }
             if p.stop || p.regroup || p.feigned {
@@ -1623,8 +1631,10 @@ impl Server {
         }
     }
 
-    /// The pet of a dying owner (Client::Death's SetPet(0)) or leaving owner (~Client).
+    /// The pet of a dying owner (Client::Death's SetPet(0)) or leaving owner (~Client): a summoned pet
+    /// depops, a charmed one is released.
     pub(crate) fn depop_pet_of(&mut self, owner: u16) {
+        self.release_charmed_pets_of(owner);
         if let Some(pet) = self.pet_of(owner)
             && let Some(n) = self.entity.npcs.get_mut(&pet)
         {

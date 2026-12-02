@@ -157,6 +157,13 @@ impl Server {
         if s.detrimental && self.entity.clients.get(&target).is_some_and(|c| c.gminvul) {
             return;
         }
+        // a client's charm: who has a pet charms nobody, and nobody's pet is charmed (checked when the
+        // cast began; either may have changed since)
+        let charm =
+            crate::charm::is_charm_spell(entry) && self.entity.clients.contains_key(&caster);
+        if charm && !self.pass_charm_target_restriction(caster, target, false) {
+            return;
+        }
         let r = &self.rules.formula;
         let mut rng = FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
         // a Harm Touch under the Unholy Aura discipline resists as disease
@@ -185,6 +192,8 @@ impl Server {
                     is_root: s.effect_id.contains(&ROOT),
                     use_resist_override: resist_adjust.is_some(),
                     resist_override: resist_adjust.unwrap_or(0),
+                    // SpellOnTarget: a charm's first check is the one charisma counts in
+                    charisma_check: crate::charm::is_charm_spell(entry),
                     ..Default::default()
                 },
                 &mut rng,
@@ -194,6 +203,10 @@ impl Server {
         };
         if s.detrimental && self.entity.npcs.contains_key(&target) {
             self.spell_hate(caster, target, i64::from(entry.extra_hate.max(0)) + 1, 0);
+        }
+        // IsImmuneToSpell: an NPC that cannot be charmed, or is over the spell's level
+        if charm && self.charm_immune(caster, target, entry) {
+            return;
         }
         // SpellOnTarget: a feedbackable spell is answered by the target's spell damage shield
         if entry.feedbackable && caster != target {
@@ -329,6 +342,13 @@ impl Server {
             // SE_SummonPet, SE_SummonBSTPet and SE_Familiar make the target's pet (pets.rs)
             if matches!(effect, 33 | 106 | 108) {
                 self.summon_pet_effect(target, entry).await;
+                continue;
+            }
+            // SE_Charm: the NPC is the caster's pet while the buff holds (charm.rs)
+            if effect == crate::charm::SE_CHARM {
+                if charm && let Ok(slot) = usize::try_from(buff_slot) {
+                    self.charm_effect(caster, target, entry, slot, resist, defender.cha);
+                }
                 continue;
             }
             // SE_SummonHorse: a client's mount
@@ -645,6 +665,17 @@ impl Server {
                 };
                 let effects: &[i32] = if skip { &[] } else { &entry.formula.effect_id };
                 for (i, &effect) in effects.iter().enumerate() {
+                    // DoBuffTic: the charm may break, and does when its caster is gone
+                    if effect == crate::charm::SE_CHARM && self.is_charmed(id) {
+                        let holds = match caster.as_deref() {
+                            Some(caster) => self.pass_charisma_check(&target, caster, &entry),
+                            None => false,
+                        };
+                        if !holds {
+                            self.charm_break(id);
+                            break;
+                        }
+                    }
                     if effect == ROOT {
                         let mut rng =
                             FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());

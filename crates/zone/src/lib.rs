@@ -20,6 +20,7 @@ pub mod barter;
 pub mod blocked_buffs;
 pub mod bonuses;
 pub mod buffs;
+pub mod charm;
 pub mod chat;
 pub mod client;
 pub mod client_packet;

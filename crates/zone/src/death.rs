@@ -319,6 +319,11 @@ impl Server {
         if !self.entity.npcs.contains_key(&target) {
             return;
         }
+        // a charmed NPC dies as an NPC without a corpse (charm.rs)
+        if self.is_charmed(target) {
+            self.charmed_npc_death(target, source, hit, spell).await;
+            return;
+        }
         // a pet dies without a corpse, quest events or XP (pets.rs)
         if self
             .entity

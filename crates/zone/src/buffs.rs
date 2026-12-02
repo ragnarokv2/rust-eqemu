@@ -358,6 +358,14 @@ impl Server {
         {
             self.set_horse_id(id, 0);
         }
+        // BuffFadeBySlot -> SE_Charm: the pet is an NPC again
+        if self
+            .spells
+            .get(buff.row.spell_id)
+            .is_some_and(|s| crate::charm::is_charm_spell(s))
+        {
+            self.charm_faded(id);
+        }
         // Mob::BuffFadeBySlot ends with MakeBuffsPacket(false) for the client itself
         self.send_buffs_to_own_client(id);
     }

@@ -8,8 +8,8 @@
 //! the effect values (`Action_Struct::instrument_mod`, the buff's `instrument_mod`).
 //!
 //! Not ported: spell and AA instrument bonuses (SPA 179, 260, 118 Amplification, 261, 413 focus; only the
-//! item `BardType`/`BardValue` mods), song skill increases, divine aura and fear checks of a pulse, charm
-//! songs that keep a charm, and song resists of instruments.
+//! item `BardType`/`BardValue` mods), song skill increases, divine aura and fear checks of a pulse, and
+//! song resists of instruments.
 
 use std::sync::Arc;
 
@@ -136,6 +136,14 @@ impl Server {
                 let s = self.entity.clients[&id].casting.song.as_ref().unwrap();
                 (s.spell.clone(), s.target)
             };
+            // ApplyBardPulse: a charm song lands again only once its charm is gone
+            if crate::charm::is_charm_spell(&spell)
+                && spell.formula.mana == 0
+                && self.is_charmed(target)
+                && self.pet_of(id) == Some(target)
+            {
+                continue;
+            }
             let alive = self.spell_mob(id).is_some() && self.spell_mob(target).is_some();
             // boxed (the caster's stats, the landing): the pass itself stays a small future
             let mob = self.spell_mob(id).map(Box::new);

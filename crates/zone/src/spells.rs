@@ -17,6 +17,8 @@ use crate::spell_data::SpellData;
 use crate::timer::Timer;
 
 const INTERRUPTED: u32 = 439;
+/// CANNOT_AFFECT_NPC: "That spell can not affect this target NPC."
+const CANNOT_AFFECT_NPC: u32 = 251;
 const INSUFFICIENT_MANA: u32 = 199;
 /// `CastingSlot::Ability` (Lay on Hands, Harm Touch)
 const ABILITY_SLOT: u32 = 20;
@@ -328,10 +330,27 @@ impl Server {
             return;
         }
         let requested = u16::try_from(request.target_id).ok().unwrap_or(0);
+        // DetermineSpellTargets: the wrong kind of creature for the spell
+        if let Some(aim) = self.spell_aim(id, requested, &entry)
+            && !self.spell_body_fits(&entry, aim)
+        {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(13, CANNOT_AFFECT_NPC);
+            }
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            return;
+        }
         let Some(target) = self.cast_center(id, requested, &entry, &mob) else {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         };
+        // DoCastingChecksOnTarget: "Various charm related target restrictions"
+        if crate::charm::is_charm_spell(&entry)
+            && !self.pass_charm_target_restriction(id, target, true)
+        {
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            return;
+        }
         let mana = f.mana.max(0) as u32;
         let c = &self.entity.clients[&id];
         if i64::from(mana) > c.mana {
@@ -423,6 +442,13 @@ impl Server {
         Ok(Some(pick))
     }
 
+    /// The target has the body the spell's target type asks for (anybody, for most types).
+    fn spell_body_fits(&self, spell: &SpellData, target: u16) -> bool {
+        self.entity.mob_ref(target).is_none_or(|m| {
+            crate::spell_targets::body_type_fits(spell.formula.target_type, m.bodytype)
+        })
+    }
+
     fn cast_center(
         &self,
         caster: u16,
@@ -432,6 +458,9 @@ impl Server {
     ) -> Option<u16> {
         use crate::spell_targets::{CastAction, cast_action};
         let aim = self.spell_aim(caster, requested, spell)?;
+        if !self.spell_body_fits(spell, aim) {
+            return None;
+        }
         match cast_action(spell.formula.target_type, spell.range) {
             // targeted: the target must be in range (and in sight for a detrimental spell)
             CastAction::Single | CastAction::AeTarget if aim != caster => {

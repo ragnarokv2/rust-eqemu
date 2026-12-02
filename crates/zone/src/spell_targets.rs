@@ -97,6 +97,25 @@ pub fn cast_action(target_type: i32, range: f32) -> CastAction {
     }
 }
 
+/// DetermineSpellTargets' body type cases: a spell for the undead, the summoned, animals, plants,
+/// giants or dragons takes a target of that body only (BodyType of common/bodytypes.h).
+pub(crate) fn body_type_fits(target_type: i32, body: u8) -> bool {
+    use st::*;
+    match target_type {
+        // Undead, SummonedUndead, Vampire
+        UNDEAD => matches!(body, 3 | 8 | 12),
+        // Summoned, Summoned2, Summoned3
+        SUMMONED => matches!(body, 24 | 27 | 28),
+        ANIMAL => body == 21,
+        PLANT => body == 25,
+        // Giant, RaidGiant
+        GIANT => matches!(body, 4 | 9),
+        // Dragon, VeliousDragon
+        DRAGON => matches!(body, 26 | 30),
+        _ => true,
+    }
+}
+
 fn d2(a: [f32; 4], b: [f32; 4]) -> f32 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
 }

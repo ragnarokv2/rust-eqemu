@@ -272,6 +272,14 @@ fn extreme_fill(r: &mut Rng, d: &mut [u8], me: u16, other: u16, npc: u16) {
 
 async fn one_seed(seed: u64, iters: usize, found: &mut BTreeMap<String, (u32, String)>) {
     install_watchdog();
+    // the watchdog only watches while a seed runs: the rest of a long test run is not a hang
+    struct Idle;
+    impl Drop for Idle {
+        fn drop(&mut self) {
+            HEARTBEAT.store(0, Ordering::Relaxed);
+        }
+    }
+    let _idle = Idle;
     let mut r = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     crate::timer::set_for_test(10_000);
     let (mut s, _) = crate::itest::server(

@@ -378,6 +378,7 @@ impl Server {
                 // EVENT_SAY and the NPC hail; proximity say, LDoN/emote hails and task speak-with: not ported
                 self.quest_say(id, &message, language);
                 self.quest_flush().await;
+                self.ldon_hail_on_say(id);
             }
             CHAN_UCS_RELAY => {
                 if !self.send_channel_message(id, None, chan, 0, language, lang_skill, &message)

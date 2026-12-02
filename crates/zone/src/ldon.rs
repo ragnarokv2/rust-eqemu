@@ -558,6 +558,12 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.pp.ldon_points_available = add_points(c.pp.ldon_points_available, points);
         }
+        let event = if points < 0 {
+            crate::quest::Event::LdonPointsLoss
+        } else {
+            crate::quest::Event::LdonPointsGain
+        };
+        self.quest_event_player(event, id, &format!("{theme_id} {}", points.unsigned_abs()));
         self.send_ldon_points(id);
         true
     }

@@ -26,6 +26,7 @@ use crate::servertalk::*;
 const ADVENTURE_ASSASSINATE: i32 = 1;
 const ADVENTURE_KILL: i32 = 2;
 const ADVENTURE_COLLECT: i32 = 3;
+const ADVENTURE_RESCUE: i32 = 4;
 /// `Class::` of the merchants
 const CLASS_DISCORD_MERCHANT: u8 = 59;
 const CLASS_ADVENTURE_MERCHANT: u8 = 61;
@@ -948,6 +949,149 @@ impl Server {
         }
     }
 
+    /// `Adventure_Rescue`'s data id: the NPC type to rescue
+    fn rescue_npc_type(&self) -> Option<u32> {
+        let d = self.adv_data.as_ref()?;
+        (le(d, 10) as i32 == ADVENTURE_RESCUE).then(|| le(d, 14))
+    }
+
+    /// `EntityList::CheckNPCsClose`: the NPCs (not pets, treasure chests, untargetables or specials) near the
+    /// rescue NPC
+    fn check_npcs_close(&self, center: u16) -> u32 {
+        let Some(c) = self.entity.npcs.get(&center) else {
+            return 0;
+        };
+        let range = self.rules.r("Adventure:DistanceForRescueAccept");
+        self.entity
+            .npcs
+            .values()
+            .filter(|n| {
+                n.id != center
+                    && n.pet.is_none()
+                    && n.npc_type.class_ != 62
+                    && n.bodytype != 11
+                    && n.bodytype != 67
+            })
+            .filter(|n| {
+                let d: f32 = (0..3)
+                    .map(|i| (n.position[i] - c.position[i]).powi(2))
+                    .sum();
+                d <= range
+            })
+            .count() as u32
+    }
+
+    /// `Client::CheckLDoNHail(n)`: the rescue NPC of the zone's adventure answers a hail; with enemies still
+    /// near it says so, else it becomes the client's follower (the client's old pet is let go)
+    pub(crate) fn check_ldon_hail(&mut self, id: u16, npc: u16) {
+        let Some(wanted) = self.rescue_npc_type() else {
+            return;
+        };
+        let Some(n) = self.entity.npcs.get(&npc) else {
+            return;
+        };
+        if n.pet.is_some() || n.npc_type.npc_id != wanted {
+            return;
+        }
+        if self.check_npcs_close(npc) > 0 {
+            self.mob_message_close(
+                npc,
+                200.0,
+                10,
+                1032,
+                "You're here to save me? I couldn't possibly risk leaving yet. There are far too many of                  those horrid things out there waiting to recapture me! Please get rid of some more of                  those vermin and then we can try to leave.",
+            );
+            return;
+        }
+        let Some(name) = self.entity.clients.get(&id).map(|c| c.name.clone()) else {
+            return;
+        };
+        if let Some(old) = self.pet_of(id)
+            && let Some(p) = self.entity.npcs.get_mut(&old)
+        {
+            match p.pet.as_ref().map(|s| s.pet_type) {
+                // a follow pet is let go (a charmed one should have the charm faded: not ported, it is let go)
+                Some(crate::pets::pet_type::CHARMED | crate::pets::pet_type::FOLLOW) => {
+                    p.pet = None
+                }
+                _ => p.p_depop = true,
+            }
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&npc) {
+            n.pet = Some(crate::pets::PetState::new(
+                id,
+                name,
+                crate::pets::pet_type::NORMAL,
+                0,
+                0,
+            ));
+        }
+        self.mob_message_close(
+            npc,
+            200.0,
+            10,
+            1032,
+            "Wonderful! Someone to set me free! I feared for my life for so long, never knowing when they              might choose to end my life. Now that you're here though I can rest easy. Please help me find              my way out of here as soon as you can I'll stay close behind you!",
+        );
+    }
+
+    /// The hail of Client::ChannelMessageReceived: the targeted NPC within `Range:Say` that is not fighting
+    pub(crate) fn ldon_hail_on_say(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (pos, target) = (c.position, c.combat.target.unwrap_or(0));
+        let Some(t) = self.entity.npcs.get(&target) else {
+            return;
+        };
+        let (dx, dy) = (pos[0] - t.position[0], pos[1] - t.position[1]);
+        if (dx * dx + dy * dy).sqrt() > self.rules.i("Range:Say") as f32 || t.is_engaged() {
+            return;
+        }
+        self.check_ldon_hail(id, target);
+    }
+
+    /// NPC::Process on the 6 s tic: the rescued NPC that its owner has brought to the exit completes the
+    /// adventure and goes
+    pub(crate) fn rescue_npc_tic(&mut self, npc: u16) {
+        let Some(wanted) = self.rescue_npc_type() else {
+            return;
+        };
+        let Some(d) = self.adv_data.as_ref() else {
+            return;
+        };
+        let dest = [
+            le(d, 38) as i32 as f32,
+            le(d, 42) as i32 as f32,
+            le(d, 46) as i32 as f32,
+        ];
+        let Some(n) = self.entity.npcs.get(&npc) else {
+            return;
+        };
+        if n.p_depop || n.npc_type.npc_id != wanted {
+            return;
+        }
+        let owned_by_client = n
+            .pet
+            .as_ref()
+            .is_some_and(|p| self.entity.clients.contains_key(&p.owner));
+        let dist: f32 = (0..3).map(|i| (dest[i] - n.position[i]).powi(2)).sum();
+        if !owned_by_client || dist >= self.rules.r("Adventure:DistanceForRescueComplete") {
+            return;
+        }
+        self.do_adventure_count_increase();
+        self.mob_message_close(
+            npc,
+            200.0,
+            10,
+            1032,
+            "You don't know what this means to me. Thank you so much for finding and saving me from this              wretched place. I'll find my way from here.",
+        );
+        if let Some(n) = self.entity.npcs.get_mut(&npc) {
+            n.p_depop = true;
+        }
+    }
+
     /// `Zone::DoAdventureAssassinationCountIncrease`
     fn do_adventure_assassination_count_increase(&mut self) {
         let instance = self.zone.as_ref().map_or(0, |z| z.instance_id as u16);
@@ -1413,6 +1557,43 @@ mod tests {
         assert_eq!(got.len(), 2, "two counts, then it is full");
         assert!(got.iter().all(|(o, _)| *o == OP_ADVENTURE_COUNT_UPDATE));
         assert_eq!(le(s.adv_data.as_ref().unwrap(), 2), 2);
+    }
+
+    /// A rescue adventure: the hail is refused while enemies stand near the captive, then it follows the
+    /// hailer; brought to the exit it completes the adventure and leaves.
+    #[tokio::test]
+    async fn a_rescue_npc_follows_after_the_hail_and_completes_at_the_exit() {
+        use crate::npc_types::NpcType;
+        let (mut s, mut rx, a, _) = world();
+        let mut d = zone_data(4, 0, 1, 77);
+        d[38..42].copy_from_slice(&500i32.to_le_bytes());
+        s.world_adventure(OP_ADVENTURE_ZONE_DATA, &d).await;
+        sent(&mut rx);
+        let spawn = |s: &mut Server, id: u32, at: [f32; 4]| {
+            let t = NpcType {
+                npc_id: id,
+                ..NpcType::default()
+            };
+            s.add_npc(Npc::new(Arc::new(t), 0, at, None))
+        };
+        let captive = spawn(&mut s, 77, [0.0, 0.0, 0.0, 0.0]);
+        let guard = spawn(&mut s, 5, [10.0, 0.0, 0.0, 0.0]);
+        s.check_ldon_hail(a, captive);
+        assert!(s.pet_of(a).is_none(), "a guard is close");
+        s.check_ldon_hail(a, guard);
+        assert!(s.pet_of(a).is_none(), "only the adventure's NPC type");
+        s.remove_npc(guard);
+        s.check_ldon_hail(a, captive);
+        assert_eq!(s.pet_of(a), Some(captive));
+        // far from the exit: nothing
+        s.rescue_npc_tic(captive);
+        assert_eq!(le(s.adv_data.as_ref().unwrap(), 2), 0);
+        s.entity.npcs.get_mut(&captive).unwrap().position = [499.0, 0.0, 0.0, 0.0];
+        s.rescue_npc_tic(captive);
+        assert_eq!(le(s.adv_data.as_ref().unwrap(), 2), 1);
+        assert!(s.entity.npcs[&captive].p_depop);
+        let got = sent(&mut rx);
+        assert!(got.iter().any(|(o, _)| *o == OP_ADVENTURE_COUNT_UPDATE));
     }
 
     /// An assassination counts the boss as a kill and the rest toward the boss spawn; a collect adventure

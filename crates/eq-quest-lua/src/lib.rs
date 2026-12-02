@@ -86,6 +86,9 @@ pub enum Event {
     PopupResponse = 30,
     EnvironmentalDamage = 31,
     Inspect = 102,
+    /// EVENT_LDON_POINTS_GAIN / EVENT_LDON_POINTS_LOSS: data "theme points"
+    LdonPointsGain = 129,
+    LdonPointsLoss = 130,
     SpellEffectClient = 39,
     SpellEffectNpc = 40,
     SpellEffectBuffTicClient = 41,
@@ -140,6 +143,8 @@ impl Event {
         Event::PopupResponse,
         Event::EnvironmentalDamage,
         Event::Inspect,
+        Event::LdonPointsGain,
+        Event::LdonPointsLoss,
         Event::Tick,
         Event::SpellEffectClient,
         Event::SpellEffectNpc,
@@ -201,6 +206,8 @@ impl Event {
             Event::PopupResponse => "event_popup_response",
             Event::EnvironmentalDamage => "event_environmental_damage",
             Event::Inspect => "event_inspect",
+            Event::LdonPointsGain => "event_ldon_points_gain",
+            Event::LdonPointsLoss => "event_ldon_points_loss",
             Event::Tick => "event_tick",
             Event::SpellEffectClient | Event::SpellEffectNpc => "event_spell_effect",
             Event::SpellEffectBuffTicClient | Event::SpellEffectBuffTicNpc => {
@@ -1363,6 +1370,17 @@ impl Inner {
                 t.set("env_damage", next())?;
                 t.set("env_damage_type", next())?;
                 t.set("env_final_damage", next())?;
+            }
+            Event::LdonPointsGain | Event::LdonPointsLoss => {
+                let mut parts = data.split_whitespace();
+                let mut next = || {
+                    parts
+                        .next()
+                        .and_then(|s| s.parse::<i64>().ok())
+                        .unwrap_or(0)
+                };
+                t.set("theme_id", next())?;
+                t.set("points", next())?;
             }
             Event::Inspect => {
                 if let Some(o) = self.player_extra.borrow().1 {

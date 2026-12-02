@@ -944,6 +944,8 @@ fn event_ids_match_upstream_enum() {
         (30, "event_popup_response"),
         (31, "event_environmental_damage"),
         (102, "event_inspect"),
+        (129, "event_ldon_points_gain"),
+        (130, "event_ldon_points_loss"),
         (80, "event_tick"),
         (39, "event_spell_effect"),
         (40, "event_spell_effect"),

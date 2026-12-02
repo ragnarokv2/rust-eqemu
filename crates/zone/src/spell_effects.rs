@@ -611,9 +611,6 @@ impl Server {
 
     /// NPC::Process: on the 6 s `tic_timer`, EVENT_TICK for an NPC whose scripts handle it.
     pub(crate) async fn process_npc_tick_events(&mut self) {
-        let Some(q) = self.quests.as_ref() else {
-            return;
-        };
         let due: Vec<(u16, u32)> = self
             .entity
             .npcs
@@ -621,6 +618,15 @@ impl Server {
             .filter(|n| !n.p_depop)
             .filter_map(|n| n.quest_tic.check().then_some((n.id, n.npc_type.npc_id)))
             .collect();
+        // the rescued NPC of an LDoN rescue adventure reaching its exit
+        if self.adv_data.is_some() {
+            for &(id, _) in &due {
+                self.rescue_npc_tic(id);
+            }
+        }
+        let Some(q) = self.quests.as_ref() else {
+            return;
+        };
         let ids: Vec<u16> = due
             .into_iter()
             .filter(|&(id, t)| {

@@ -35,6 +35,8 @@ pub mod shared_tasks;
 pub mod structs;
 #[rustfmt::skip]
 pub mod structs_zone;
+#[cfg(test)]
+mod fuzz;
 pub mod text;
 pub mod timer;
 pub mod who;

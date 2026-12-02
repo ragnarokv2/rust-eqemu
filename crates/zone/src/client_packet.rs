@@ -2433,10 +2433,11 @@ impl Server {
             if let Some(g) = self.guilds.guilds.get_mut(&gid)
                 && (func_id as usize) < g.permissions.len()
             {
+                let bit = crate::guilds::rank_permission_bit(rank);
                 if val != 0 {
-                    g.permissions[func_id as usize] |= 1 << (8 - rank);
+                    g.permissions[func_id as usize] |= bit;
                 } else {
-                    g.permissions[func_id as usize] &= !(1 << (8 - rank));
+                    g.permissions[func_id as usize] &= !bit;
                 }
                 perm_val = g.permissions[func_id as usize];
             }

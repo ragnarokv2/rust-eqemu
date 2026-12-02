@@ -542,6 +542,14 @@ pub struct Guild {
     pub tribute: crate::guild_tribute::GuildTribute,
 }
 
+/// C++: `1 << (8 - rank)` into a uint8 (rank 0 shifts the bit out; a rank above 8 is undefined there and
+/// changes nothing here: the shift used to overflow and panic).
+pub(crate) fn rank_permission_bit(rank: u32) -> u8 {
+    8u32.checked_sub(rank)
+        .and_then(|n| 1u32.checked_shl(n))
+        .map_or(0, |v| v as u8)
+}
+
 impl Default for Guild {
     fn default() -> Self {
         let mut rank_names: [String; 9] = Default::default();
@@ -1500,10 +1508,11 @@ impl crate::Server {
                 let func_val = s.function_value;
                 if let Some(g) = self.guilds.guilds.get_mut(&gid) {
                     if (func_id as usize) < g.permissions.len() {
+                        let bit = rank_permission_bit(rank);
                         if func_val != 0 {
-                            g.permissions[func_id as usize] |= 1 << (8 - rank);
+                            g.permissions[func_id as usize] |= bit;
                         } else {
-                            g.permissions[func_id as usize] &= !(1 << (8 - rank));
+                            g.permissions[func_id as usize] &= !bit;
                         }
                     }
                 }
@@ -1814,5 +1823,39 @@ mod tests {
         s.world_handle_guild_message(crate::servertalk::OP_GUILD_RANK_UPDATE, pod::bytes(&u))
             .await;
         assert_eq!(s.entity.clients[&id].guildrank, GUILD_LEADER);
+    }
+    /// found by the world-link fuzz: a permission update with a rank above 8 (or 0) shifted a u8 by a
+    /// negative or too large amount and panicked. Ranks 1-8 set or clear their bit, others change nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_permission_update_with_an_extreme_rank_does_not_panic() {
+        let (mut s, _rx) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.guilds.guilds.insert(
+            3,
+            Guild {
+                id: 3,
+                ..Guild::default()
+            },
+        );
+        let before = s.guilds.guilds[&3].permissions;
+        let mut u: ServerGuildPermissionUpdate_Struct = zeroed();
+        u.guild_id = 3;
+        u.function_id = 2;
+        u.function_value = 1;
+        for rank in [0u32, 9, 100, u32::MAX] {
+            u.rank = rank;
+            s.world_handle_guild_message(
+                crate::servertalk::OP_GUILD_PERMISSION_UPDATE,
+                pod::bytes(&u),
+            )
+            .await;
+        }
+        assert_eq!(s.guilds.guilds[&3].permissions, before);
+        u.rank = 8;
+        s.world_handle_guild_message(
+            crate::servertalk::OP_GUILD_PERMISSION_UPDATE,
+            pod::bytes(&u),
+        )
+        .await;
+        assert_eq!(s.guilds.guilds[&3].permissions[2], before[2] | 1);
     }
 }

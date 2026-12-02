@@ -1327,6 +1327,21 @@ Logs cases) were one too high for Logs and every type after it against upstream'
 SkillCaps' number); they now follow the enum. The zone now reads `ServerOP_ServerReloadRequest` (0x4100) for Quests,
 QuestsTimerReset and Rules; other types are still ignored.
 
+### Servertalk and database fuzz (`crates/world/src/fuzz.rs`, `crates/zone/src/fuzz.rs`, both with `fuzz/db_fuzz.rs`) - test only
+
+World: a fake zone x3, launcher, queryserv and ucs link and the loginserver link send every `ServerOP_*` (and random
+numbers) with random bytes, wire-struct-sized payloads (sizes from the struct asserts, also one byte short or long)
+and extreme values (`WFUZZ_ITERS`, `WFUZZ_SEEDS`); the zone: a fake world sends every opcode the zone matches on to
+`world_handle_message` and runs the deferred work (`the_world_link_survives_hostile_input`). With `EQEMU_SERVER_DIR`
+set, `the_database_handlers_survive_extreme_rows` and `world_handlers_survive_extreme_rows` run the same (and the
+client opcode fuzz) against scratch copies (`zz_rustzone_fuzz<pid>_*`, `zz_rustworldfuzz<pid>_*`) of the merchant,
+guild, bank, parcel, trader, task, adventure, instance, dz and shared task tables, filled with rows whose numbers sit at
+the ends of their column types. A panic, a hang (30 s watchdog) or, without a database, coin/items created is a bug.
+Found and fixed: a guild permission update with a rank above 8 (world message or client packet) overflowed a shift and
+panicked (the bit is now 0 for such ranks, as the uint8 truncation of the C++ for rank 0); a `character_enabledtasks`
+row above `i32::MAX` panicked the task load (it is skipped). World's dispatch took 300k hostile messages (offline
+database, 60k with a scratch one) without a finding.
+
 ### Tools: eq-bot (`crates/eq-bot`) - test tooling, not a port of an upstream program
 A headless RoF2 bot SDK (`Bot::connect(cfg).login(..).enter_world(..)`, events, model, actions) and the
 `eq-bot-run` scenario runner (JSON report), for testing the Rust servers and later the C++ ones. It reuses

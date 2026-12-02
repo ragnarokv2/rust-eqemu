@@ -229,8 +229,13 @@ impl TaskManager {
                 "SELECT `taskid` FROM {} WHERE `charid` = {character_id} AND `taskid` > 0 ORDER BY `taskid` ASC",
                 db.t("character_enabledtasks")
             );
-            if let Ok(rows) = conn.query::<i32, _>(sql).await {
-                enabled = rows;
+            // read wide: an out-of-range value in the column made the i32 conversion panic (found by the
+            // database fuzz); such a row is skipped
+            if let Ok(rows) = conn.query::<i64, _>(sql).await {
+                enabled = rows
+                    .into_iter()
+                    .filter_map(|v| i32::try_from(v).ok())
+                    .collect();
             }
         }
         let sql = format!(
@@ -1965,5 +1970,37 @@ mod accept_tests {
             1 << 20,
             an_offered_task_is_accepted_with_the_upstream_checks,
         );
+    }
+}
+
+#[cfg(test)]
+mod enabled_tasks_tests {
+    use super::*;
+    use mysql_async::prelude::Queryable;
+
+    /// found by the database fuzz: a `character_enabledtasks` row above i32::MAX panicked the load
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_out_of_range_enabled_task_row_is_skipped_not_a_panic() {
+        crate::itest::with_scratch(
+            &[
+                ("character_tasks", ""),
+                ("character_activities", ""),
+                ("completed_tasks", ""),
+                ("character_enabledtasks", ""),
+            ],
+            |db| async move {
+                let mut c = db.conn().await.unwrap();
+                c.query_drop(format!(
+                    "INSERT INTO {} (charid, taskid) VALUES (1, 4294967295), (1, 7)",
+                    db.t("character_enabledtasks")
+                ))
+                .await
+                .unwrap();
+                let raw = TaskManager::read_client_state_raw(&mut c, &db, 1, false).await;
+                let raw = raw.unwrap();
+                assert_eq!(raw.enabled, vec![7]);
+            },
+        )
+        .await;
     }
 }

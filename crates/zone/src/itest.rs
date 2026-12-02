@@ -302,7 +302,7 @@ impl std::fmt::Display for Scratch {
     }
 }
 pub const PREFIX: Scratch = Scratch("zz_rustzone_");
-static DB_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(crate) static DB_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// The pool for EQEMU_SERVER_DIR's database, or None (the test then skips, saying why).
 pub async fn db_pool() -> Option<mysql_async::Pool> {

@@ -270,8 +270,15 @@ fn extreme_fill(r: &mut Rng, d: &mut [u8], me: u16, other: u16, npc: u16) {
     }
 }
 
-async fn one_seed(seed: u64, iters: usize, found: &mut BTreeMap<String, (u32, String)>) {
+async fn one_seed(
+    seed: u64,
+    iters: usize,
+    db: crate::db::Db,
+    found: &mut BTreeMap<String, (u32, String)>,
+) {
     install_watchdog();
+    // with a database behind the zone, rows legitimately create items and coin
+    let has_db = db.pool.is_some();
     // the watchdog only watches while a seed runs: the rest of a long test run is not a hang
     struct Idle;
     impl Drop for Idle {
@@ -282,11 +289,7 @@ async fn one_seed(seed: u64, iters: usize, found: &mut BTreeMap<String, (u32, St
     let _idle = Idle;
     let mut r = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     crate::timer::set_for_test(10_000);
-    let (mut s, _) = crate::itest::server(
-        0,
-        crate::itest::dead_db(),
-        vec![crate::itest::test_zone_row()],
-    );
+    let (mut s, _) = crate::itest::server(0, db, vec![crate::itest::test_zone_row()]);
     let (tx, mut wrx) = tokio::sync::mpsc::unbounded_channel();
     s.world
         .on_event(&crate::servertalk::LinkEvent::Connected(tx));
@@ -320,7 +323,7 @@ async fn one_seed(seed: u64, iters: usize, found: &mut BTreeMap<String, (u32, St
     };
     // even seeds: a merchant that sells every test item and a corpse with loot and the right to take it.
     // Coin and items then legitimately move in and out, so only panics and hangs are looked for there.
-    let rich = seed.is_multiple_of(2);
+    let rich = seed.is_multiple_of(2) || has_db;
     if rich {
         let m = crate::npc_types::NpcType {
             name: "Fuzz_Merchant".into(),
@@ -530,7 +533,7 @@ fn the_client_opcodes_survive_hostile_input() {
         .unwrap();
     let mut found: BTreeMap<String, (u32, String)> = BTreeMap::new();
     for seed in 1..=seeds {
-        rt.block_on(one_seed(seed, iters, &mut found));
+        rt.block_on(one_seed(seed, iters, crate::itest::dead_db(), &mut found));
     }
     for (at, (n, desc)) in &found {
         eprintln!(
@@ -544,3 +547,182 @@ fn the_client_opcodes_survive_hostile_input() {
         found.len()
     );
 }
+
+/// every `OP_*: u16` of servertalk.rs and the numbers worldserver.rs matches on
+fn world_ops() -> Vec<u16> {
+    let mut v: Vec<u16> = include_str!("servertalk.rs")
+        .lines()
+        .chain(include_str!("worldserver.rs").lines())
+        .filter_map(|l| {
+            let t = l
+                .split("= 0x")
+                .nth(1)
+                .or_else(|| l.trim().strip_prefix("0x"))?;
+            let hex: String = t.chars().take_while(char::is_ascii_hexdigit).collect();
+            u16::from_str_radix(&hex, 16).ok()
+        })
+        .collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// the sizes of the wire structs (`size_of::<X>() == N` asserts)
+fn struct_sizes() -> Vec<usize> {
+    let mut v: Vec<usize> = include_str!("structs.rs")
+        .lines()
+        .filter_map(|l| {
+            let (_, n) = l.split_once("size_of::<")?.1.split_once(">() == ")?;
+            n.trim_end_matches([';', ')']).trim().parse().ok()
+        })
+        .collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// The zone's side of the servertalk link: a fake world sends every opcode the zone handles (and random
+/// ones) with random, struct-sized and extreme payloads, then the deferred work runs. Nothing may
+/// panic or hang.
+async fn one_world_seed(
+    seed: u64,
+    iters: usize,
+    db: crate::db::Db,
+    found: &mut BTreeMap<String, (u32, String)>,
+) {
+    install_watchdog();
+    struct Idle;
+    impl Drop for Idle {
+        fn drop(&mut self) {
+            HEARTBEAT.store(0, Ordering::Relaxed);
+        }
+    }
+    let _idle = Idle;
+    let mut r = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    crate::timer::set_for_test(10_000);
+    let (mut s, _) = crate::itest::server(0, db, vec![crate::itest::test_zone_row()]);
+    let (tx, mut wrx) = tokio::sync::mpsc::unbounded_channel();
+    s.world
+        .on_event(&crate::servertalk::LinkEvent::Connected(tx));
+    let mut src = DbItems::default();
+    for (id, name, stack, bag, nodrop) in ITEMS {
+        src.insert(item(id, name, stack, bag, nodrop));
+    }
+    s.items.source = Box::new(src);
+    let boot = |s: &mut Server| {
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.running = true;
+    };
+    boot(&mut s);
+    let me = add_client(&mut s, "Fuzzer", 1);
+    let other = add_client(&mut s, "Victim", 2);
+    let npc = s.add_npc(crate::npc::Npc::new(
+        std::sync::Arc::new(crate::npc_types::NpcType {
+            name: "Fuzz_Guard".into(),
+            ..Default::default()
+        }),
+        0,
+        [1.0, 2.0, 3.0, 4.0],
+        None,
+    ));
+    let ops = world_ops();
+    let sizes = struct_sizes();
+    let mut sent = 0u64;
+    for _ in 0..iters {
+        let op = if r.below(6) == 0 {
+            r.below(0x6000) as u16
+        } else {
+            ops[r.below(ops.len() as u64) as usize]
+        };
+        let n = match r.below(5) {
+            4 => {
+                let base = sizes[r.below(sizes.len() as u64) as usize];
+                match r.below(6) {
+                    0 => base.saturating_sub(1 + r.below(4) as usize),
+                    1 => base + 1 + r.below(8) as usize,
+                    _ => base,
+                }
+            }
+            0 => r.below(40) as usize,
+            1 => r.below(300) as usize,
+            _ => r.below(3000) as usize,
+        };
+        let mut d: Vec<u8> = if r.below(3) == 0 {
+            (0..n).map(|_| r.next() as u8).collect()
+        } else {
+            vec![0; n]
+        };
+        extreme_fill(&mut r, &mut d, me, other, npc);
+        let desc = format!(
+            "world op {op:#06x} len {} data {}",
+            d.len(),
+            d.iter()
+                .take(96)
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        );
+        HEARTBEAT.fetch_add(1, Ordering::Relaxed);
+        sent += 1;
+        let res = Catch(Box::pin(async {
+            s.world_handle_message(op, &d);
+            s.run_deferred().await;
+        }))
+        .await;
+        if res.is_err() {
+            let at = WHERE.with(|w| w.borrow().clone());
+            found.entry(at).or_insert((0, desc.clone())).0 += 1;
+        }
+        for c in s.entity.clients.values_mut() {
+            c.outbox.clear();
+        }
+        while wrx.try_recv().is_ok() {}
+        // a shutdown or zone boot request ends the zone: the next message finds a fresh one
+        if s.zone.is_none() || !s.running {
+            boot(&mut s);
+        }
+        if !s.entity.clients.contains_key(&me) {
+            let _ = add_client(&mut s, "Fuzzer", 1);
+        }
+    }
+    eprintln!("seed {seed}: {sent} world messages sent");
+}
+
+#[test]
+fn the_world_link_survives_hostile_input() {
+    let iters: usize = std::env::var("FUZZ_ITERS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3000);
+    let seeds: u64 = std::env::var("FUZZ_SEEDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8);
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let mut found: BTreeMap<String, (u32, String)> = BTreeMap::new();
+    for seed in 1..=seeds {
+        rt.block_on(one_world_seed(
+            seed,
+            iters,
+            crate::itest::dead_db(),
+            &mut found,
+        ));
+    }
+    for (at, (n, desc)) in &found {
+        eprintln!(
+            "FUZZ PANIC x{n} at {at}
+    first input: {desc}"
+        );
+    }
+    assert!(
+        found.is_empty(),
+        "{} distinct panics (see FUZZ PANIC lines)",
+        found.len()
+    );
+}
+
+mod db_fuzz;

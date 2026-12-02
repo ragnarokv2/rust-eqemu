@@ -3315,3 +3315,31 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(host.calls()[0].contains("5-40"), "{:?}", host.calls());
 }
+
+#[test]
+fn raid_object_counts_members_and_groups() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local r = e.other:GetRaid()
+  e.self:Say(tostring(r.valid) .. r:RaidCount() .. r:GroupCount(1) .. r:GetGroup("Bob") .. tostring(e.other:IsRaidGrouped()) .. tostring(r:GetMember(0):IsClient()))
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            raid_id: 4,
+            raid_members: vec![("Pc".into(), CLIENT, 1), ("Bob".into(), 0, 1)],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].contains("true221true"),
+        "{:?}",
+        host.calls()
+    );
+}

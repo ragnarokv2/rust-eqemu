@@ -107,6 +107,10 @@ pub struct MobInfo {
     /// (0 for a member that is elsewhere), so the length is the member count
     pub group_id: u32,
     pub group_members: Vec<u32>,
+    /// a client's raid: its id and the members (name, entity id in this zone or 0, raid group; the
+    /// group is 0xFFFFFFFF for a member in none)
+    pub raid_id: u32,
+    pub raid_members: Vec<(String, u32, u32)>,
     /// a client's items by inventory slot (bag contents included): (slot, item id, augment ids)
     pub slot_items: Vec<(i16, u32, [u32; 6])>,
     /// the item ids worn in the equipment slots (HasItemEquippedByID)

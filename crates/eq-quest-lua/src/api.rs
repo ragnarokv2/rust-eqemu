@@ -1484,6 +1484,37 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // SendSpellEffect(effect, duration, finish_delay, zone_wide, unk020[, perm_effect[, client]])
+    // shortcut: perm_effect (the nimbus effect) is not kept, the effect is only shown
+    m.add_method(
+        "SendSpellEffect",
+        |_,
+         e,
+         (effect, duration, finish_delay, zone_wide, unk020, _perm, client): (
+            u32,
+            u32,
+            u32,
+            bool,
+            u32,
+            Option<bool>,
+            Option<AnyUserData>,
+        )| {
+            if e.r.kind != EntKind::Null {
+                e.host.act(HostAction::SendSpellEffect {
+                    id: e.r.id,
+                    effect,
+                    duration,
+                    finish_delay,
+                    zone_wide,
+                    unk020,
+                    client: client
+                        .and_then(|c| crate::entity_ref(&c))
+                        .map_or(0, |r| r.id),
+                });
+            }
+            Ok(())
+        },
+    );
     m.add_method("SignalNPC", |_, e, signal: i32| {
         if e.r.kind == EntKind::Npc {
             e.host.act(HostAction::SignalNpc {

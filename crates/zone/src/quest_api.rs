@@ -982,6 +982,42 @@ impl Server {
                 );
             }
             HostAction::CrossZone(m) => self.send_cz_ww(&m),
+            HostAction::SendSpellEffect {
+                id,
+                effect,
+                duration,
+                finish_delay,
+                zone_wide,
+                unk020,
+                client,
+            } => {
+                // SpellEffect_Struct: effect, caster, target, duration, finish delay, unk020, 1, 1, 0
+                let mut b = Vec::with_capacity(28);
+                for v in [effect, id, id, duration, finish_delay, unk020] {
+                    b.extend(v.to_le_bytes());
+                }
+                b.extend([1, 1, 0, 0]);
+                if client != 0 {
+                    if let Some(c) = self.cl(client as u16) {
+                        c.queue_connected(eq_rof2::ops::OP_SpellEffect, b);
+                    }
+                } else if zone_wide {
+                    self.entity.queue_clients(
+                        Some(id as u16),
+                        false,
+                        eq_rof2::ops::OP_SpellEffect,
+                        &b,
+                    );
+                } else {
+                    self.entity.queue_close_clients(
+                        id as u16,
+                        false,
+                        200.0,
+                        eq_rof2::ops::OP_SpellEffect,
+                        &b,
+                    );
+                }
+            }
             HostAction::SetAppearance { id, value } => self.quest_set_appearance(id as u16, value),
             HostAction::CastSpell { .. } | HostAction::Faction { .. } => {
                 log!(Quests, "script call not applied by this zone yet: {a:?}");

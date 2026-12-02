@@ -152,7 +152,7 @@ impl Server {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     if n.wp.grid < 0 {
                         n.ai_walking_timer.disable();
-                        n.wp.grid = -n.wp.grid;
+                        n.wp.grid = n.wp.grid.saturating_neg();
                     } else if n.wp.grid != 0 && n.ai_walking_timer.enabled() {
                         n.ai_walking_timer.trigger();
                     }
@@ -906,6 +906,10 @@ mod tests {
         s.quest_mob_op(nid, MobOp::SetGrid(-12));
         s.quest_mob_op(nid, MobOp::ResumeWandering);
         assert_eq!(s.entity.npcs[&nid].wp.grid, 12);
+        // the smallest grid number cannot be negated: it saturates
+        s.quest_mob_op(nid, MobOp::SetGrid(i32::MIN));
+        s.quest_mob_op(nid, MobOp::ResumeWandering);
+        assert_eq!(s.entity.npcs[&nid].wp.grid, i32::MAX);
     }
 
     #[test]

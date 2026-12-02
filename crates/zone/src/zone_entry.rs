@@ -181,6 +181,53 @@ async fn read_inventory(db: &Db, cid: u32) -> (Result<InventoryRaw, String>, Vec
     }
 }
 
+/// The steps of a handler with the time each took; logs them when the whole took long, so a slow
+/// zone-in names its slow part (the loop stats only show the handler as one number).
+pub struct StepTimer {
+    name: &'static str,
+    t0: std::time::Instant,
+    last: std::time::Instant,
+    steps: Vec<(&'static str, u128)>,
+}
+
+impl StepTimer {
+    pub fn new(name: &'static str) -> StepTimer {
+        let now = std::time::Instant::now();
+        StepTimer {
+            name,
+            t0: now,
+            last: now,
+            steps: vec![],
+        }
+    }
+
+    /// The step that ends now.
+    pub fn step(&mut self, label: &'static str) {
+        let now = std::time::Instant::now();
+        self.steps
+            .push((label, now.duration_since(self.last).as_micros()));
+        self.last = now;
+    }
+
+    pub fn finish(self) {
+        let total = self.t0.elapsed().as_micros();
+        if total >= 10_000 {
+            let steps: Vec<String> = self
+                .steps
+                .iter()
+                .map(|(l, us)| format!("{l} {:.1} ms", *us as f64 / 1000.0))
+                .collect();
+            log!(
+                Warning,
+                "{} took {:.1} ms: {}",
+                self.name,
+                total as f64 / 1000.0,
+                steps.join(", ")
+            );
+        }
+    }
+}
+
 /// Zone-in read tasks running at once.
 pub const MAX_READS: usize = 3;
 

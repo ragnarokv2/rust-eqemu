@@ -350,6 +350,14 @@ impl Server {
             self.queue_buff_packet(id, slot, &buff, true);
         }
         self.recalculate_buffs(id);
+        // BuffFadeBySlot -> SE_Charm: the NPC is nobody's pet any more
+        if self
+            .spells
+            .get(buff.row.spell_id)
+            .is_some_and(|s| Self::is_charm_spell(s))
+        {
+            self.charm_faded(id);
+        }
         // BuffFadeBySlot -> SE_SummonHorse: the rider dismounts
         if self
             .spells

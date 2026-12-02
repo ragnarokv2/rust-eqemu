@@ -172,6 +172,10 @@ impl Server {
             return;
         }
         let s = &entry.formula;
+        // SE_Charm: the target restrictions and the charm immunities
+        if Self::is_charm_spell(entry) && !self.charm_allowed(caster, target, entry) {
+            return;
+        }
         let imod = self.instrument_mod(caster, entry);
         // SpellOnTarget's PVP check: a spell between players needs the flags or a duel
         // (resurrection and bind sight pass)
@@ -364,6 +368,11 @@ impl Server {
             // SE_SummonPet, SE_SummonBSTPet and SE_Familiar make the target's pet (pets.rs)
             if matches!(effect, 33 | 106 | 108) {
                 self.summon_pet_effect(target, entry).await;
+                continue;
+            }
+            // SE_Charm (pet_kinds.rs)
+            if effect == crate::pet_kinds::SE_CHARM {
+                self.charm_effect(target, caster, entry, buff_slot, resist);
                 continue;
             }
             // SE_SuspendPet (pets.rs)
@@ -709,6 +718,22 @@ impl Server {
                 };
                 let effects: &[i32] = if skip { &[] } else { &entry.formula.effect_id };
                 for (i, &effect) in effects.iter().enumerate() {
+                    // DoBuffTic SE_Charm: no caster or a failed charisma check breaks the charm
+                    if effect == crate::pet_kinds::SE_CHARM {
+                        let holds =
+                            caster.is_some() && self.charm_tick_passes(id, buff.caster, &entry);
+                        if !holds {
+                            self.buff_fade_charm(id);
+                            // the NPC is wiped from every hate list too (a hit-point-less charm break)
+                            if self.entity.npcs.contains_key(&id) {
+                                self.remove_from_hate_lists(id);
+                                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                                    n.combat.hate = Default::default();
+                                }
+                            }
+                            break;
+                        }
+                    }
                     if effect == ROOT {
                         let mut rng =
                             FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
@@ -850,6 +875,78 @@ mod tests {
             None,
         ));
         (s, caster, npc)
+    }
+
+    fn charm_spell(id: u16, max_level: i32) -> SpellData {
+        let mut sp = spell(id, 22, 1, 100, true);
+        sp.formula.max_value[0] = max_level;
+        // a fixed duration: no resist roll, no break check
+        sp.formula.no_resist = 1;
+        sp
+    }
+
+    /// SE_Charm: the NPC becomes the caster's charmed pet (nothing hates it, it hates nothing), a
+    /// second charm is refused (one pet), a too-high level is refused with hate, and the fade (a caster
+    /// death or a camp: `depop_pet_of`) returns the NPC to the world hating its former owner.
+    #[tokio::test]
+    async fn charm_makes_a_charmed_pet_and_the_fade_lets_it_go() {
+        use crate::pets::pet_type;
+        let (mut s, caster, npc) = zone_fixture();
+        let other = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [2.0; 4],
+            None,
+        ));
+        s.entity
+            .npcs
+            .get_mut(&other)
+            .unwrap()
+            .combat
+            .hate
+            .add(npc, 5, 5);
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .hate
+            .add(other, 5, 5);
+        // too high a level for the spell: refused, and it hates the caster
+        let low = charm_spell(300, 5);
+        s.spells.insert_for_test(low.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &low).await;
+        assert!(s.pet_of(caster).is_none());
+        assert!(s.entity.npcs[&npc].combat.hate.contains(caster));
+        // the real charm
+        let sp = charm_spell(301, 20);
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        let st = s.entity.npcs[&npc].pet.clone().unwrap();
+        assert_eq!((st.owner, st.pet_type), (caster, pet_type::CHARMED));
+        assert_eq!(s.pet_of(caster), Some(npc));
+        let n = &s.entity.npcs[&npc];
+        assert!(n.combat.hate.is_empty() && n.combat.target.is_none());
+        assert!(!s.entity.npcs[&other].combat.hate.contains(npc));
+        // one pet only: a second charm does not land
+        s.land_spell(caster, other, &sp_mob(&s, caster), &sp).await;
+        assert!(s.entity.npcs[&other].pet.is_none());
+        // the owner camps / dies: the charm fades, the NPC is nobody's pet and hates the owner
+        s.depop_pet_of(caster);
+        let n = &s.entity.npcs[&npc];
+        assert!(n.pet.is_none() && !n.p_depop);
+        assert!(n.combat.hate.contains(caster));
+        assert!(n.buffs.slots.iter().flatten().next().is_none());
+    }
+
+    fn sp_mob(s: &Server, id: u16) -> eq_formulas::mob::Mob {
+        s.spell_mob(id).unwrap()
     }
 
     /// Hot reload of `spells_new`: a buff whose spell id is gone ends at the next buff tic.

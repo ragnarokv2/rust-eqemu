@@ -1405,18 +1405,28 @@ impl Server {
                 corpse.loot.being_looted_by = None;
             }
         }
+<<<<<<< HEAD
         self.ai_gates.remove(&id);
+=======
+        let mut charmed = vec![];
+>>>>>>> bd91e70c (zone pets: charmed pets (SE_Charm landing, restrictions, duration, tick break check, fade returning the NPC to its former owner's hate))
         for n in self.entity.npcs.values_mut() {
             n.mob.detach_entity(id);
             // pets: the owner is gone (SetPet(0) depops a normal pet), the target lock is void
             if let Some(p) = n.pet.as_mut() {
-                if p.owner == id {
+                if p.owner == id && p.pet_type == crate::pets::pet_type::CHARMED {
+                    // a charmed NPC is let go (the charm fades) instead of depopping
+                    charmed.push(n.id);
+                } else if p.owner == id {
                     n.p_depop = true;
                     n.pet = None;
                 } else if p.target_lock == id {
                     p.target_lock = 0;
                 }
             }
+        }
+        for npc in charmed {
+            self.buff_fade_charm(npc);
         }
     }
 

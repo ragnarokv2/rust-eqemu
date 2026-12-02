@@ -168,6 +168,7 @@ pub mod ops_items;
 pub mod ops_misc;
 pub mod ops_skills;
 pub mod parcels;
+pub mod pet_kinds;
 pub mod pets;
 pub mod player_skills;
 pub mod pod;

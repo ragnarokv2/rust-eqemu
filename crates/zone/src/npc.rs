@@ -201,6 +201,10 @@ pub struct Npc {
     pub spawn_point: [f32; 4],
     /// m_GuardPoint
     pub guard_point: [f32; 4],
+    /// the swarm owner link of a temporary pet (pet_kinds.rs)
+    pub swarm: Option<crate::pet_kinds::SwarmInfo>,
+    /// m_GuardPointSaved (SaveGuardSpotCharm)
+    pub guard_point_charm: [f32; 4],
     pub base_runspeed: i32,
     pub base_walkspeed: i32,
     pub texture: u8,
@@ -385,6 +389,8 @@ impl Npc {
             npc_type: t.clone(),
             spawn_point: position,
             guard_point: [-1.0, -1.0, -1.0, 0.0],
+            swarm: None,
+            guard_point_charm: [-1.0, -1.0, -1.0, 0.0],
             base_runspeed,
             base_walkspeed,
             texture: t.texture,

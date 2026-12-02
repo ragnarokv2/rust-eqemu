@@ -1723,6 +1723,18 @@ impl Server {
 
     /// The pet of a dying owner (Client::Death's SetPet(0)) or leaving owner (~Client).
     pub(crate) fn depop_pet_of(&mut self, owner: u16) {
+        // a charmed NPC is let go, not depopped (Client::Death: BuffFadeByEffect(Charm))
+        if let Some(pet) = self.pet_of(owner)
+            && self
+                .entity
+                .npcs
+                .get(&pet)
+                .and_then(|n| n.pet.as_ref())
+                .is_some_and(|p| p.pet_type == pet_type::CHARMED)
+        {
+            self.buff_fade_charm(pet);
+            return;
+        }
         if let Some(pet) = self.pet_of(owner)
             && let Some(n) = self.entity.npcs.get_mut(&pet)
         {

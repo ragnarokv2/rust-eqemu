@@ -120,6 +120,8 @@ enum Req {
     },
     /// QuestParserCollection::SpellHasQuestSub (no snapshot needed)
     SpellHasSub(u32, Event, Sender<bool>),
+    /// the snapshot holds an NPC of the type (its script is found by the type's name)
+    NpcHasSub(u32, Event, Snapshot, Sender<bool>),
     /// QuestParserCollection::EventSpell
     Spell {
         event: Event,
@@ -144,6 +146,9 @@ pub struct Quests {
     /// the zone's EQ clock (hour << 8 | minute), refreshed with every snapshot
     pub(crate) clock: Arc<std::sync::atomic::AtomicU32>,
     dead: AtomicBool,
+    /// `HasQuestSub(npc_type, EVENT_TICK)` per NPC type, asked once per engine (a reload makes a
+    /// new engine)
+    tick_subs: Mutex<HashMap<u32, bool>>,
 }
 
 /// The `QuestHost` the engine thread uses: reads come from the snapshot of the event being run,
@@ -611,6 +616,12 @@ fn engine_thread(
             Req::SpellHasSub(spell_id, event, reply) => {
                 let _ = reply.send(engine.spell_has_sub(spell_id, event));
             }
+            Req::NpcHasSub(npc_type_id, event, snap, reply) => {
+                *host.cur.borrow_mut() = snap;
+                let b = engine.has_quest_sub(npc_type_id, event);
+                host.cur.borrow_mut().clear();
+                let _ = reply.send(b);
+            }
             Req::Spell {
                 event,
                 target,
@@ -735,6 +746,7 @@ impl Quests {
             doors,
             clock,
             dead: AtomicBool::new(false),
+            tick_subs: Mutex::new(HashMap::new()),
         };
         if let Err(e) = spawned {
             log!(Error, "Quests: could not start the script thread: {e}");
@@ -787,6 +799,36 @@ impl Quests {
                 }
             }
         }
+    }
+
+    /// `parse->HasQuestSub(npc_type_id, EVENT_TICK)`, remembered per NPC type.
+    pub(crate) fn npc_has_tick(&self, npc_type_id: u32, snap: impl FnOnce() -> Snapshot) -> bool {
+        if self.dead.load(Ordering::Relaxed) {
+            return false;
+        }
+        if let Some(&b) = self
+            .tick_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&npc_type_id)
+        {
+            return b;
+        }
+        let (tx, rx) = channel();
+        let sent = self
+            .tx
+            .lock()
+            .map(|t| {
+                t.send(Req::NpcHasSub(npc_type_id, Event::Tick, snap(), tx))
+                    .is_ok()
+            })
+            .unwrap_or(false);
+        let b = sent && rx.recv().unwrap_or(false);
+        self.tick_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(npc_type_id, b);
+        b
     }
 
     /// `SpellHasQuestSub` (loads the spell's script on first use).

@@ -918,6 +918,7 @@ fn event_ids_match_upstream_enum() {
         (30, "event_popup_response"),
         (31, "event_environmental_damage"),
         (102, "event_inspect"),
+        (80, "event_tick"),
         (39, "event_spell_effect"),
         (40, "event_spell_effect"),
         (41, "event_spell_buff_tic"),
@@ -3803,6 +3804,25 @@ end"#,
     assert_eq!(
         host.calls().last().unwrap(),
         &format!("say 7 2 {mobs} true true false true false None")
+    );
+}
+
+#[test]
+fn event_tick_and_corpse_delete() {
+    let (q, host, _d) = setup(
+        r#"function event_tick(e)
+  eq.get_entity_list():GetCorpseByID(20):Delete()
+  e.self:Delete()
+end"#,
+    );
+    host.add_mob(20, EntKind::Corpse, "a rat's corpse", [0.0; 4]);
+    assert_eq!(Event::from_id(80), Some(Event::Tick));
+    q.event_npc(Event::Tick, NPC, None, "", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // Delete on a mob that is not a corpse does nothing
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::CorpseDelete { corpse: 20 }]
     );
 }
 

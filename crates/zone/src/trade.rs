@@ -1035,4 +1035,47 @@ end"#,
         let t = texts(&mut s, cid);
         assert!(t.contains(&format!("corpses {pname}=true;")), "{t}");
     }
+
+    #[tokio::test]
+    async fn event_tick_runs_every_six_seconds_and_delete_removes_a_corpse() {
+        let (mut s, cid, nid) = setup(
+            r#"local n = 0
+function event_tick(e)
+  n = n + 1
+  e.self:Shout("tick " .. n)
+end"#,
+        );
+        let start = crate::timer::current_time();
+        s.entity.npcs.get_mut(&nid).unwrap().quest_tic = crate::timer::Timer::new(6000);
+        crate::timer::set_for_test(start + 5000);
+        s.process_npc_tick_events().await;
+        s.quest_flush().await;
+        assert!(!texts(&mut s, cid).contains("tick"));
+        crate::timer::set_for_test(start + 6001);
+        s.process_npc_tick_events().await;
+        s.quest_flush().await;
+        assert!(texts(&mut s, cid).contains("tick 1"));
+        s.cl(cid).unwrap().outbox.clear();
+        crate::timer::set_for_test(start + 12_002);
+        s.process_npc_tick_events().await;
+        s.quest_flush().await;
+        assert!(texts(&mut s, cid).contains("tick 2"));
+
+        // Corpse:Delete: the corpse depops (an NPC corpse here: no rows)
+        use crate::death::Corpse;
+        let corpse = Corpse {
+            position: [0.0; 4],
+            spawn: crate::pod::zeroed(),
+            decay: crate::timer::Timer::new(600_000),
+            loot: crate::corpse::CorpseLoot::empty(20, 0),
+            player: None,
+        };
+        let id = s.add_player_corpse(corpse, None);
+        s.quest_do(eq_quest_lua::HostAction::CorpseDelete {
+            corpse: u32::from(id),
+        })
+        .await;
+        s.process_corpses().await;
+        assert!(!s.entity.corpses.contains_key(&id));
+    }
 }

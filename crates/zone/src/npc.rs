@@ -242,6 +242,8 @@ pub struct Npc {
     pub moved: bool,
     pub turning: bool,
     pub is_running: bool,
+    /// NPC::Process `tic_timer` (6 s) for EVENT_TICK
+    pub quest_tic: crate::timer::Timer,
     pub roambox: Roambox,
     pub wp: Waypoints,
     pub mv: Movement,
@@ -412,6 +414,7 @@ impl Npc {
             moved: false,
             turning: false,
             is_running: false,
+            quest_tic: crate::timer::Timer::new(6000),
             // NPC::AI_Init (after the constructor's -2 defaults)
             roambox: Roambox {
                 delay: 2500,

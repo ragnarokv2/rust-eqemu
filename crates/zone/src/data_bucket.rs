@@ -474,6 +474,14 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             };
             Some(crate::inventory::quest_saylink(id, silent, &link_name))
         }
+        DataCall::ItemName { item_id } => db
+            .raw(&format!(
+                "SELECT Name FROM {} WHERE id = {item_id}",
+                db.t("items")
+            ))
+            .await
+            .first()
+            .and_then(|r| cell(r, 0)),
         DataCall::ItemOnCorpse { char_id, item_id } => {
             // Client::HasItemOnCorpse: any of the character's corpses, the item or one of its augments
             let corpses = db
@@ -837,6 +845,21 @@ mod db_tests {
                 assert_eq!(get("tz", 0, 9).await.as_deref(), Some("0"));
             },
         )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn item_name_reads_the_items_table() {
+        crate::itest::with_scratch(&[("items", "")], |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (id, Name, loregroup) VALUES (900001, 'Test Blade', 5)",
+                db.t("items")
+            ))
+            .await;
+            let name = run(&db, DataCall::ItemName { item_id: 900001 }).await;
+            assert_eq!(name.as_deref(), Some("Test Blade"));
+            assert_eq!(run(&db, DataCall::ItemName { item_id: 1 }).await, None);
+        })
         .await;
     }
 }

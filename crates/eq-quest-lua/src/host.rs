@@ -513,6 +513,14 @@ pub enum HostAction {
         spawn2_id: u32,
         ms: u32,
     },
+    /// `eq.depop_zone(start_spawn_timer)`: Zone::Depop
+    DepopZone {
+        start_timer: bool,
+    },
+    /// `eq.repop_zone([forced])`: Zone::Repop
+    RepopZone {
+        forced: bool,
+    },
     /// `eq.toggle_spawn_event(event_id, enable, strict, reset_base)`
     ToggleSpawnEvent {
         event_id: u32,
@@ -895,6 +903,8 @@ pub enum DataCall {
         zone_id: u32,
         duration: String,
     },
+    /// `eq.get_item_name(item_id)`
+    ItemName { item_id: u32 },
     /// `Client:HasItemOnCorpse(item_id)`: "1" when one of the character's corpses holds the item
     /// or has it in an augment slot
     ItemOnCorpse { char_id: u32, item_id: u32 },

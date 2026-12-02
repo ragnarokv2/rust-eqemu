@@ -99,7 +99,7 @@ pub enum Event {
 }
 
 impl Event {
-    pub const ALL: [Event; 49] = [
+    pub const ALL: [Event; 51] = [
         Event::Say,
         Event::Trade,
         Event::Death,

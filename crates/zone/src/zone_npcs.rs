@@ -432,6 +432,8 @@ impl Server {
 
     /// ZoneDatabase::PopulateZoneSpawnList
     pub async fn populate_zone_spawn_list(&mut self) {
+        let hooks = self.npc_hooks.clone();
+        hooks.before_populate(self).await;
         let (short, inst) = self.here();
         let version = self.content_version();
         let zone_version = self.zone.as_ref().map_or(0, |z| z.instance_version);
@@ -666,6 +668,10 @@ impl Server {
             }
         }
         // zone state restore (m_stored_location): not ported
+        let tmp = match self.npc_hooks.npc_type(&self.rules, &tmp) {
+            Some(t) => std::sync::Arc::new(t),
+            None => tmp,
+        };
         let Some(z) = self.zone.as_mut() else {
             return true;
         };
@@ -688,6 +694,7 @@ impl Server {
         // AddLootTable, then the global loot tables
         self.npc_add_loot_table(&mut npc).await;
         self.npc_add_spells(&mut npc).await;
+        self.npc_add_extra_spells(&mut npc).await;
         npc.spawn_group_id = gid;
         npc.guard_anim = anim;
         npc.appearance = anim;

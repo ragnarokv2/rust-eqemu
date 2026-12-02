@@ -2396,3 +2396,5 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
 
 - Extension points (default = stock behaviour): `ZoneHooks::transfer_check` (called from ground drop and pickup, the alt currency merchant handlers, parcel send/retrieve, trader on / trader shop click / bazaar-by-parcel buy, barter, guild bank and guild tribute donations), `corpse_loot_check` (OP_LootRequest, async), `tradeskill_supply` / `tradeskill_take_supply` (Object::HandleAutoCombine can take missing components from somewhere else, all or nothing); `CorpseLoot::kill_looters` remembers who had loot rights before the corpse unlocked.
 - Lua: `eq.get_class_name(class[, level])` (GetClassIDName titles by level), `eq.item_link(id | ItemInst)` (no charges/augments in the link), `Mob:FindGroundZ(x, y[, z_offset])`.
+
+- `NpcHooks` for forks (defaults = stock): `before_populate` (start of PopulateZoneSpawnList), `npc_type` (a spawn2 NPC is created from a replacement NpcType, e.g. scaled stats), `extra_spell_lists` (npc_spells lists whose entries for the NPC level are added to its own list, optionally only the best entry of a spell type).

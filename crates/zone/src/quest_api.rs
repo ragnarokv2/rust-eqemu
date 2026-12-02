@@ -707,6 +707,10 @@ impl Server {
                     c.queue(eq_rof2::ops::OP_OnLevelMessage, p);
                 }
             }
+            HostAction::Custom { name, id, args } => {
+                let hooks = self.hooks.clone();
+                hooks.quest_custom_action(self, &name, id, &args).await;
+            }
             HostAction::Marquee {
                 client,
                 typ,

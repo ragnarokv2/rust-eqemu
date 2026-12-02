@@ -246,6 +246,10 @@ impl QuestHost for Fake {
             augments: vec![None, Some(item(300))],
         })
     }
+    fn client_can_have_skill(&self, _client: u32, skill: u32) -> bool {
+        // the class can learn every skill but 5
+        skill != 5
+    }
     fn client_faction_level(&self, client: u32, args: crate::FactionArgs) -> i32 {
         self.rec(format!("faction {client} {args:?}"));
         3
@@ -3544,4 +3548,38 @@ end"#,
         HostAction::NotifyNewTitles { client: CLIENT }
     ));
     assert_eq!(host.calls(), vec!["say 7 mob3 None"]);
+}
+
+#[test]
+fn entity_lookups_initiator_and_has_skill() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local l = eq.get_entity_list()
+  e.self:Say(l:GetNPCByID(8):GetName() .. " " .. tostring(l:GetNPCByID(3).valid) .. " "
+    .. l:GetMob(3):GetName() .. " " .. l:GetMobID(8):GetName() .. " " .. l:GetMob("bystander"):GetID() .. " "
+    .. l:GetMob("Corpse_Of_Someone"):GetID() .. " " .. tostring(l:GetMob(0).valid) .. " "
+    .. eq.get_initiator():GetID() .. " "
+    .. tostring(e.other:HasSkill(4)) .. tostring(e.other:HasSkill(5)) .. tostring(e.other:HasSkill(6)))
+end
+function event_signal(e)
+  e.self:Say(tostring(eq.get_initiator().valid))
+end"#,
+    );
+    host.add_mob(40, EntKind::Corpse, "Corpse_of_someone", [0.0; 4]);
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&CLIENT).unwrap();
+        c.skills = vec![0, 0, 0, 0, 10, 10, 0];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    q.event_npc(Event::Signal, NPC, None, "1", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // skill 4 known and allowed; 5 known but not for the class; 6 not known
+    assert_eq!(
+        host.calls(),
+        vec![
+            "say 7 mob8 false mob3 mob8 8 40 false 3 truefalsefalse None",
+            "say 7 false None"
+        ]
+    );
 }

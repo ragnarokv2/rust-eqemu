@@ -1002,6 +1002,16 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 .map_or(-1, |a| i64::from(*a))
         }))
     });
+    // HasSkill(skill): Client::HasSkill = GetSkill(skill) > 0 && CanHaveSkill(skill) (a skill cap
+    // above 0 for the class at Character:MaxLevel)
+    m.add_method("HasSkill", |_, e, skill: u32| {
+        client_only(e, "HasSkill")?;
+        let have = info(e)
+            .and_then(|i| i.skills.get(skill as usize).copied())
+            .unwrap_or(0)
+            > 0;
+        Ok(have && e.host.client_can_have_skill(e.r.id, skill))
+    });
     for name in ["GetSkill", "GetRawSkill"] {
         m.add_method(name, move |_, e, skill: usize| {
             client_only(e, name)?;
@@ -1701,6 +1711,62 @@ impl UserData for EntityList {
                 .into_iter()
                 .find(|r| h.npc_type_id(r.id) == id)
         };
+        // GetNPCByID(id): the NPC with that entity id (npc_list only)
+        m.add_method("GetNPCByID", |lua, l, id: u32| {
+            let r = l
+                .host
+                .entities(EntKind::Npc)
+                .into_iter()
+                .find(|r| id != 0 && r.id == id);
+            mk(lua, &l.host, r.unwrap_or(null()))
+        });
+        // GetMob(id | name) and GetMobID(id): EntityList::GetMob, a mob (mob_list: NPCs and
+        // clients) and then a corpse; the name compared case-blind with GetName
+        let get_mob = |h: &Rc<dyn QuestHost>, key: Value| -> Option<EntRef> {
+            let kinds = [EntKind::Npc, EntKind::Client, EntKind::Corpse];
+            match key {
+                Value::String(name) => {
+                    let name = name.to_string_lossy();
+                    let named = |r: &EntRef| {
+                        h.mob_info(r.id)
+                            .is_some_and(|i| i.name.eq_ignore_ascii_case(&name))
+                    };
+                    let mobs = h
+                        .entities(EntKind::Npc)
+                        .into_iter()
+                        .chain(h.entities(EntKind::Client));
+                    let mut mobs: Vec<EntRef> = mobs.collect();
+                    mobs.sort_by_key(|r| r.id);
+                    mobs.into_iter()
+                        .find(named)
+                        .or_else(|| h.entities(EntKind::Corpse).into_iter().find(named))
+                }
+                v => {
+                    let id = match v {
+                        Value::Integer(i) => i as u32,
+                        Value::Number(n) => n as u32,
+                        _ => 0,
+                    } & 0xFFFF;
+                    if id == 0 {
+                        return None;
+                    }
+                    kinds
+                        .into_iter()
+                        .flat_map(|k| h.entities(k))
+                        .find(|r| r.id == id)
+                }
+            }
+        };
+        m.add_method("GetMob", move |lua, l, key: Value| {
+            mk(lua, &l.host, get_mob(&l.host, key).unwrap_or(null()))
+        });
+        m.add_method("GetMobID", move |lua, l, id: u32| {
+            mk(
+                lua,
+                &l.host,
+                get_mob(&l.host, Value::Integer(i64::from(id))).unwrap_or(null()),
+            )
+        });
         m.add_method("GetMobByNpcTypeID", move |lua, l, id: u32| {
             mk(lua, &l.host, by_type(&l.host, id).unwrap_or(null()))
         });

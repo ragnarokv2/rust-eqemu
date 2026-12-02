@@ -1977,6 +1977,9 @@ hasher. No behaviour change.
 The benchmark had an empty cap table (no database), where a lookup costs nothing; it fills one now.
 Measured (`tick_bench_fighting_zone`, release, cap table filled, 9 alternating runs): median 676 -> 523 us per pass; the `npc_mob` of
 the 96 NPCs' melee pass 143 -> 52 us.
+The four combat pass changes together, the code before them against the code after on this benchmark (9 alternating runs): median
+2.67 ms -> 0.45 ms per pass. What is left, by wall clock: the NPCs' melee pass about 180 us (its `npc_mob` 50, the swings 55), the
+per-NPC AI events 65, the aggro scan 45, movement after the loop 70, the clients 25.
 
 ### Zone instances and dynamic zones (`crates/zone`: instances.rs, instance_zone.rs, dz_db.rs, dz.rs, quest_instances.rs; `eq-quest-lua`: instance_api.rs, expedition_api.rs) - upstream 1d9cb5c
 Instances (`database_instances.cpp`): `instance_list`/`instance_list_player` create, unused id, assign (client, group, raid), verify alive and zone, ids and version

@@ -53,6 +53,22 @@ program, or a config one reads (eqlaunch-started zones read the same file), sets
 If you have an EQEmu server, also run the tests with `EQEMU_SERVER_DIR` set, and live-test your port
 in place of the C++ program (see the README). Say in the pull request what you tested live.
 
+### The all-zones sweep (before a release)
+
+`itest_sweep::sweep_all_zones` boots every zone of your database one after another on scratch
+copies (`zz_rustzone_sweep_*` tables; the real tables are only read) and loads every quest script of
+every NPC type that spawns, reporting boot failures, panics, timeouts and Lua load errors per zone.
+It is ignored by default (about 15 minutes in release, 3 GB of RAM, a reachable database):
+
+```
+EQEMU_SERVER_DIR=<server folder> SWEEP_OUT=sweep.md   cargo test --release -p rust-zone --lib sweep_all_zones -- --ignored --nocapture
+```
+
+`SWEEP_ONLY=zone1,zone2` runs those zones only, `SWEEP_LIMIT=n` the first n, `SWEEP_TRACE=1` prints
+the zone log as it arrives (to find where a zone hangs). A Lua error that names a function the
+script itself never defines, or one that is not in upstream's `lua_*.cpp`, is a quest script bug,
+not a missing binding.
+
 ## Shared code
 
 Reuse `eq-stream` (client UDP protocol), `eq-servertalk` (server-to-server TCP) and `eq-db-repos`

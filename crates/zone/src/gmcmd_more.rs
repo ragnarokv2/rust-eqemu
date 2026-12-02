@@ -40,6 +40,10 @@ impl Server {
             "command_emptyinventory" => self.cmd_emptyinventory(id).await,
             "command_save" => self.cmd_save(id).await,
             "command_nukebuffs" => self.cmd_nukebuffs(id, sep),
+            "command_fish" => self.go_fish(id, true, false).await,
+            "command_forage" => self.forage_item(id, true).await,
+            "command_nukeitem" => self.cmd_nukeitem(id, sep).await,
+            "command_camerashake" => self.cmd_camerashake(id, sep),
             "command_npcsay" | "command_npcshout" | "command_npcemote" => {
                 self.cmd_npc_speech(id, sep, func);
             }
@@ -271,6 +275,54 @@ impl Server {
                 }
             }
         }
+    }
+
+    /// command_nukeitem: every one of an item from the caller or the client it targets
+    async fn cmd_nukeitem(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg(
+                id,
+                "Usage: #nukeitem [Item ID] - Removes the specified Item ID from you or your player target's inventory",
+            );
+            return;
+        }
+        let target = self.client_target(id);
+        let item_id = to_int(&sep.a(1)).max(0) as u32;
+        let deleted = self.nuke_item(target, item_id, 0xFF).await;
+        self.load_items(vec![item_id]).await;
+        let link = crate::inventory::item_link(self.get_item(item_id).as_deref());
+        let d = self.target_desc(id, Tgt::Client(target), false);
+        let msg = if deleted != 0 {
+            format!("{deleted} {link} ({item_id}) deleted from {d}.")
+        } else {
+            format!("Could not find any {link} ({item_id}) to delete from {d}.")
+        };
+        self.gm_msg(id, &msg);
+    }
+
+    /// command_camerashake: ServerCameraShake_Struct {duration, intensity} to the world, which sends it to
+    /// every zone
+    fn cmd_camerashake(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) || !sep.is_number(2) {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    crate::inventory::chat_color::RED,
+                    "Usage: #camerashake [Duration (Milliseconds)] [Intensity (1-10)]",
+                );
+            }
+            return;
+        }
+        let (duration, intensity) = (to_int(&sep.a(1)), to_int(&sep.a(2)));
+        let mut p = duration.to_le_bytes().to_vec();
+        p.extend(intensity.to_le_bytes());
+        self.world.send(crate::worldops::OP_CAMERA_SHAKE, &p);
+        self.gm_msg(
+            id,
+            &format!(
+                "Sending camera shake to world with a duration of {} ({duration}) and an intensity of {intensity}.",
+                crate::worldserver::milliseconds_to_time(duration.max(0) as u32)
+            ),
+        );
     }
 
     async fn cmd_countitem(&mut self, id: u16, sep: &Sep) {
@@ -1946,6 +1998,34 @@ mod tests {
             run(&mut s, a, "#takeplatinum").await,
             ["Usage: #takeplatinum [Platinum]"]
         );
+    }
+
+    #[tokio::test]
+    async fn nukeitem_and_camerashake_check_their_arguments() {
+        let (mut s, a, _) = gm();
+        known_item(&mut s, 500);
+        put_item(&mut s, a, 23, 500, 5, true);
+        put_item(&mut s, a, 24, 500, 1, false);
+        let link = crate::inventory::item_link(s.get_item(500).as_deref());
+        assert_eq!(
+            run(&mut s, a, "#nukeitem").await,
+            ["Usage: #nukeitem [Item ID] - Removes the specified Item ID from you or your player target's inventory"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#nukeitem 500").await,
+            [format!("6 {link} (500) deleted from yourself.")]
+        );
+        assert_eq!(s.count_item(a, 500), 0);
+        assert_eq!(
+            run(&mut s, a, "#nukeitem 500").await,
+            [format!("Could not find any {link} (500) to delete from yourself.")]
+        );
+        assert_eq!(
+            run(&mut s, a, "#camerashake 100").await,
+            ["Usage: #camerashake [Duration (Milliseconds)] [Intensity (1-10)]"]
+        );
+        let out = run(&mut s, a, "#camerashake 2000 5").await;
+        assert!(out[0].starts_with("Sending camera shake to world with a duration of"), "{out:?}");
     }
 
     #[tokio::test]

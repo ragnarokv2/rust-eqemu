@@ -43,6 +43,29 @@ impl Server {
         }
     }
 
+    /// ServerOP_HotReloadQuests: HotReloadQuestsStruct {zone_short_name[200]}. The zone named (or every zone
+    /// with the rule `HotReload:QuestsAutoReloadGlobalScripts` for "all") reloads its quest scripts.
+    /// (Upstream queues the reload for the next loop; and for "all" without the rule it only offers the GMs a
+    /// link to `#reload quest`; here the GMs are not told.)
+    pub(crate) fn world_hot_reload_quests(&mut self, d: &[u8]) {
+        if d.len() < 200 {
+            return;
+        }
+        let name: String = d[..200]
+            .iter()
+            .take_while(|c| **c != 0)
+            .map(|c| *c as char)
+            .collect();
+        let Some(local) = self.zone.as_ref().map(|z| z.short_name.clone()) else {
+            return;
+        };
+        let global = name == "all" && self.rules.b("HotReload:QuestsAutoReloadGlobalScripts");
+        if name.eq_ignore_ascii_case(&local) || global {
+            self.quests_stop();
+            self.quests_start();
+        }
+    }
+
     /// Handle_OP_LeadershipExpToggle: one byte, on or off.
     pub(crate) async fn handle_leadership_exp_toggle(&mut self, id: u16, d: &[u8]) {
         if d.len() != 1 {
@@ -95,6 +118,13 @@ mod tests {
                 .count(),
             2
         );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_quest_reload_for_another_zone_or_a_bad_size_does_nothing() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        s.world_hot_reload_quests(&[0u8; 200]);
+        s.world_hot_reload_quests(&[0u8; 3]);
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -416,6 +416,8 @@ impl Server {
             crate::lfg::OP_LFP_MATCHES => self.world_lfp_matches(d),
             crate::lfg::OP_QUERY_SERV_GENERIC => self.world_query_serv_generic(d),
             OP_BUYER_MESSAGING => self.defer(Deferred::Barter(d.to_vec())),
+            // ServerOP_HotReloadQuests
+            0x4001 => self.world_hot_reload_quests(d),
             _ => self.world_handle_client_message(op, d),
         }
     }

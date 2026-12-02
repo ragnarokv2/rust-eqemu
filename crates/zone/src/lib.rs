@@ -43,6 +43,8 @@ pub mod env_emote;
 pub mod eqtime;
 pub mod faction;
 pub mod fishing;
+#[cfg(test)]
+mod fuzz;
 pub mod gm_names;
 pub mod gm_opcodes;
 mod gm_tables;

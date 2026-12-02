@@ -320,6 +320,13 @@ fn alt_currency(_: &Context, _op: EmuOp, d: &[u8], o: &mut Out) -> Result<()> {
         let p: emu::AltCurrencyPopulate_Struct = pod::read(d)?;
         let esz = pod::size::<rof2::AltCurrencyPopulateEntry_Struct>();
         let hdr = pod::size::<rof2::AltCurrencyPopulate_Struct>();
+        // the entries the count names must be in the input: nothing is allocated for a count alone
+        let need = 8usize.saturating_add(
+            pod::size::<emu::AltCurrencyPopulateEntry_Struct>().saturating_mul(p.count as usize),
+        );
+        if d.len() < need {
+            return Err(Error::Short { need, got: d.len() });
+        }
         let mut out = vec![0u8; hdr + esz * p.count as usize];
         out[0..4].copy_from_slice(&p.opcode.to_le_bytes());
         out[4..8].copy_from_slice(&p.count.to_le_bytes());

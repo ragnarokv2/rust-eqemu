@@ -2187,6 +2187,24 @@ end"#,
 }
 
 #[test]
+fn mob_timer_methods_pause_resume_and_stop_the_mobs_own_timer() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:SetTimer("t", 5)
+  e.self:PauseTimer("t")
+  local a = e.self:IsPausedTimer("t")
+  e.self:ResumeTimer("t")
+  local b = e.self:IsPausedTimer("t")
+  e.self:StopTimer("t")
+  e.self:Say(tostring(a) .. " " .. tostring(b))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls().join("|").contains("true false"));
+}
+
+#[test]
 fn zone_name_weather_race_and_clock_functions() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
@@ -2342,7 +2360,7 @@ fn kill_group_by_id_and_look_getters() {
   local none = eq.get_entity_list():GetGroupByID(6)
   e.self:Kill()
   e.self:Say(g:GetID() .. " " .. g:GroupCount() .. " " .. none:GetID() .. " " .. e.other:GetHairColor() .. " "
-    .. e.other:GetHairStyle() .. " " .. e.other:GetBeardColor() .. " " .. e.other:GetLuclinFace())
+    .. e.other:GetHairStyle() .. " " .. e.other:GetBeardColor() .. " " .. e.other:GetLuclinFace() .. " " .. g:GetLowestLevel() .. " " .. none:GetLowestLevel())
 end"#,
     );
     host.mobs.borrow_mut().insert(
@@ -2358,7 +2376,7 @@ end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
-    assert!(host.calls().join("|").contains("5 1 0 1 2 3 4"));
+    assert!(host.calls().join("|").contains("5 1 0 1 2 3 4 0 255"));
     assert!(matches!(
         host.actions()[0],
         HostAction::MobOp {

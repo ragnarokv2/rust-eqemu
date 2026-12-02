@@ -1604,8 +1604,8 @@ impl Inner {
     }
 
     /// QuestManager::pausetimer
-    pub(crate) fn pause_timer(&self, name: &str) {
-        let Some(owner) = self.current_timer_owner() else {
+    pub(crate) fn pause_timer(&self, name: &str, owner: Option<TimerOwner>) {
+        let Some(owner) = owner.or_else(|| self.current_timer_owner()) else {
             return;
         };
         let now = self.host.now_ms();
@@ -1625,8 +1625,8 @@ impl Inner {
     }
 
     /// QuestManager::resumetimer (the EVENT_TIMER_RESUME event is not raised)
-    pub(crate) fn resume_timer(&self, name: &str) {
-        let Some(owner) = self.current_timer_owner() else {
+    pub(crate) fn resume_timer(&self, name: &str, owner: Option<TimerOwner>) {
+        let Some(owner) = owner.or_else(|| self.current_timer_owner()) else {
             return;
         };
         let now = self.host.now_ms();
@@ -1658,8 +1658,8 @@ impl Inner {
         });
     }
 
-    pub(crate) fn is_paused_timer(&self, name: &str) -> bool {
-        let Some(owner) = self.current_timer_owner() else {
+    pub(crate) fn is_paused_timer(&self, name: &str, owner: Option<TimerOwner>) -> bool {
+        let Some(owner) = owner.or_else(|| self.current_timer_owner()) else {
             return false;
         };
         self.st

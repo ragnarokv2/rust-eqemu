@@ -146,6 +146,15 @@ impl UserData for Group {
         });
         m.add_method("GetID", |_, g, ()| Ok(g.id));
         m.add_method("GroupCount", |_, g, ()| Ok(g.members.len()));
+        // GetLowestLevel: the lowest level of the members in the zone (255 for none, as the C++)
+        m.add_method("GetLowestLevel", |_, g, ()| {
+            Ok(g.members
+                .iter()
+                .filter_map(|&m| g.host.mob(m))
+                .map(|i| i.level)
+                .min()
+                .unwrap_or(255))
+        });
         // GetMember(index): the member in that slot, a null object when it is not in this zone
         m.add_method("GetMember", |lua, g, i: usize| {
             let id = g.members.get(i).copied().unwrap_or(0);

@@ -318,6 +318,34 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
                 )?;
             }
         }
+        // Mob:StopTimer / PauseTimer / ResumeTimer(name), IsPausedTimer(name): the timers of that mob
+        for name in ["StopTimer", "PauseTimer", "ResumeTimer", "IsPausedTimer"] {
+            let i = inner.clone();
+            if let Value::Table(t) = g.get::<Value>("Mob")? {
+                t.set(
+                    name,
+                    lua.create_function(move |_, (this, timer): (AnyUserData, String)| {
+                        let q = i(name)?;
+                        let owner = timer_owner(Some(this));
+                        Ok(match name {
+                            "StopTimer" => {
+                                q.stop_timer(&timer, owner);
+                                false
+                            }
+                            "PauseTimer" => {
+                                q.pause_timer(&timer, owner);
+                                false
+                            }
+                            "ResumeTimer" => {
+                                q.resume_timer(&timer, owner);
+                                false
+                            }
+                            _ => q.is_paused_timer(&timer, owner),
+                        })
+                    })?,
+                )?;
+            }
+        }
         let i = inner.clone();
         eq.set(
             "stop_timer",
@@ -331,7 +359,7 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
         eq.set(
             "pause_timer",
             lua.create_function(move |_, name: String| {
-                i("pause_timer")?.pause_timer(&name);
+                i("pause_timer")?.pause_timer(&name, None);
                 Ok(())
             })?,
         )?;
@@ -339,7 +367,7 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
         eq.set(
             "resume_timer",
             lua.create_function(move |_, name: String| {
-                i("resume_timer")?.resume_timer(&name);
+                i("resume_timer")?.resume_timer(&name, None);
                 Ok(())
             })?,
         )?;
@@ -347,7 +375,7 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
         eq.set(
             "is_paused_timer",
             lua.create_function(move |_, name: String| {
-                Ok(i("is_paused_timer")?.is_paused_timer(&name))
+                Ok(i("is_paused_timer")?.is_paused_timer(&name, None))
             })?,
         )?;
 

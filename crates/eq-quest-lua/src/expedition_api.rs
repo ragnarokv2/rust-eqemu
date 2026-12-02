@@ -110,6 +110,17 @@ impl UserData for Expedition {
             });
             Ok(())
         });
+        m.add_method(
+            "AddReplayLockoutDuration",
+            |_, e, (seconds, members_only): (i32, Option<bool>)| {
+                e.op(DzOpKind::AddLockoutDuration {
+                    event: "Replay Timer".into(),
+                    seconds,
+                    members_only: members_only.unwrap_or(false),
+                });
+                Ok(())
+            },
+        );
         m.add_method("SetLocked", |_, e, v: Variadic<Value>| {
             let locked = !matches!(v.first(), Some(Value::Boolean(false)) | Some(Value::Nil));
             e.op(DzOpKind::SetLocked(locked));

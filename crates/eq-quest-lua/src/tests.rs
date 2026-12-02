@@ -2187,6 +2187,68 @@ end"#,
 }
 
 #[test]
+fn merchant_shop_wandering_and_navigation_calls_queue_actions() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.merchant_set_item(8014, 13014, 20)
+  eq.merchant_set_item(8014, 13015)
+  e.self:MerchantCloseShop()
+  e.self:MerchantOpenShop()
+  e.self:ResumeWandering()
+  e.self:NavigateTo(-782, -1319, -43)
+  e.self:Say(e.other:GetClientVersion())
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls().join("|").contains('5'));
+    let acts = host.actions();
+    assert_eq!(acts.len(), 6, "{acts:?}");
+    assert_eq!(
+        acts[0],
+        HostAction::MerchantSetItem {
+            npc_type_id: 8014,
+            item_id: 13014,
+            quantity: 20
+        }
+    );
+    assert!(matches!(
+        acts[1],
+        HostAction::MerchantSetItem { quantity: 0, .. }
+    ));
+    assert!(matches!(
+        acts[2],
+        HostAction::MerchantOpen { open: false, .. }
+    ));
+    assert!(matches!(
+        acts[3],
+        HostAction::MerchantOpen { open: true, .. }
+    ));
+    assert!(matches!(
+        acts[4],
+        HostAction::MobOp {
+            op: MobOp::ResumeWandering,
+            ..
+        }
+    ));
+    assert!(matches!(
+        acts[5],
+        HostAction::MobOp {
+            op: MobOp::NavigateTo { .. },
+            ..
+        }
+    ));
+}
+
+#[test]
 fn cross_zone_and_world_wide_functions_queue_one_packet_each() {
     use crate::cz_api::{CzMsg, CzWhat, CzWho};
     let (q, host, _d) = setup(

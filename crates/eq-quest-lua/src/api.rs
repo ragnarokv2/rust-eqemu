@@ -1066,6 +1066,32 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    for (name, open) in [("MerchantOpenShop", true), ("MerchantCloseShop", false)] {
+        m.add_method(name, move |_, e, ()| {
+            if e.r.kind == EntKind::Npc {
+                e.host.act(HostAction::MerchantOpen { id: e.r.id, open });
+            }
+            Ok(())
+        });
+    }
+    m.add_method("ResumeWandering", |_, e, ()| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::ResumeWandering,
+            });
+        }
+        Ok(())
+    });
+    m.add_method("NavigateTo", |_, e, (x, y, z): (f32, f32, f32)| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::NavigateTo { x, y, z },
+            });
+        }
+        Ok(())
+    });
     m.add_method("PauseWandering", |_, e, seconds: i32| {
         if e.r.kind == EntKind::Npc {
             e.host.act(HostAction::MobOp {
@@ -1147,6 +1173,11 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(info(e).is_some_and(|i| i.group_id != 0))
     });
     // ClientVersionBit: RoF2
+    // ClientVersion: RoF2 is 5 (EQ::versions::ClientVersion)
+    m.add_method("GetClientVersion", |_, e, ()| {
+        client_only(e, "GetClientVersion")?;
+        Ok(5u32)
+    });
     m.add_method("GetClientVersionBit", |_, e, ()| {
         client_only(e, "GetClientVersionBit")?;
         Ok(32u32)
@@ -2382,6 +2413,18 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     });
     // is_task_active(task) / is_task_activity_active(task, activity): the initiator's tasks
     // (QuestManager::istaskactive / istaskactivityactive; false without a client initiator)
+    // merchant_set_item(npc_type_id, item_id[, quantity])
+    def!(
+        "merchant_set_item",
+        |_l, inn, a: (u32, u32, Option<u32>)| {
+            inn.host.act(HostAction::MerchantSetItem {
+                npc_type_id: a.0,
+                item_id: a.1,
+                quantity: a.2.unwrap_or(0),
+            });
+            Ok(())
+        }
+    );
     def!("is_task_active", |_l, inn, task: i64| {
         let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
         Ok(o.filter(|o| o.kind == EntKind::Client)

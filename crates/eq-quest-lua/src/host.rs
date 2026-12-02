@@ -450,6 +450,17 @@ pub enum HostAction {
         client: u32,
         on: bool,
     },
+    /// `eq.merchant_set_item(npc_type_id, item_id[, quantity])`: the merchant's temporary list
+    MerchantSetItem {
+        npc_type_id: u32,
+        item_id: u32,
+        quantity: u32,
+    },
+    /// `NPC:MerchantOpenShop()` / `MerchantCloseShop()`
+    MerchantOpen {
+        id: u32,
+        open: bool,
+    },
     /// `Client:AddLevelBasedExp(percent, max_level, ignore_mods)`
     AddLevelBasedExp {
         client: u32,
@@ -776,6 +787,10 @@ pub enum MobOp {
     SetGrid(i32),
     /// `NPC:PauseWandering(seconds)` (below 1: until resumed)
     PauseWandering(i32),
+    /// `NPC:ResumeWandering()`
+    ResumeWandering,
+    /// `Mob:NavigateTo(x, y, z)`
+    NavigateTo { x: f32, y: f32, z: f32 },
     /// `Mob:BuffFadeAll()`
     BuffFadeAll,
     /// `NPC:AI_SetRoambox(distance, max_x, min_x, max_y, min_y[, delay, min_delay])`
@@ -858,6 +873,13 @@ pub enum DzOpKind {
     AddLockout {
         event: String,
         seconds: u32,
+    },
+    /// `Expedition:AddReplayLockoutDuration(seconds[, members_only])`: seconds added to the
+    /// lockout (a negative number shortens it)
+    AddLockoutDuration {
+        event: String,
+        seconds: i32,
+        members_only: bool,
     },
     SetLocked(bool),
     SetReplayOnJoin(bool),

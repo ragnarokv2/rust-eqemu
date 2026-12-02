@@ -718,6 +718,31 @@ impl Server {
             }
             HostAction::MobOp { id, op } => self.quest_mob_op(id as u16, op),
             HostAction::DoorOp { door_id, op } => self.quest_door_op(door_id, op),
+            HostAction::MerchantOpen { id, open } => {
+                if let Some(n) = self.entity.npcs.get_mut(&(id as u16)) {
+                    n.merchant_closed = !open;
+                }
+            }
+            HostAction::MerchantSetItem {
+                npc_type_id,
+                item_id,
+                quantity,
+            } => {
+                // QuestManager::MerchantSetItem: a merchant (class 41) and a real item
+                let m = self
+                    .entity
+                    .npcs
+                    .values()
+                    .find(|n| n.npc_type.npc_id == npc_type_id && n.class_ == 41)
+                    .map(|n| n.npc_type.merchanttype);
+                self.load_items(vec![item_id]).await;
+                if let Some(merchant_id) = m
+                    && self.get_item(item_id).is_some()
+                {
+                    self.save_temp_item(merchant_id, npc_type_id, item_id, quantity, false)
+                        .await;
+                }
+            }
             HostAction::SetPvp { client, on } => {
                 // Client::SetPVP(on, message = true): the flag, the message, the appearance, a save
                 let id = client as u16;

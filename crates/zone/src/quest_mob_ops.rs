@@ -136,6 +136,38 @@ impl Server {
                     }
                 }
             }
+            MobOp::ResumeWandering => {
+                // NPC::ResumeWandering: a grid paused by a quest (negative) goes on at once; a plain
+                // pause timer is triggered
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    if n.wp.grid < 0 {
+                        n.ai_walking_timer.disable();
+                        n.wp.grid = -n.wp.grid;
+                    } else if n.wp.grid != 0 && n.ai_walking_timer.enabled() {
+                        n.ai_walking_timer.trigger();
+                    }
+                }
+            }
+            MobOp::NavigateTo { x, y, z } => {
+                let Some(zone) = self.zone.as_mut() else {
+                    return;
+                };
+                let sp = &mut zone.spawns;
+                let mut updates = vec![];
+                let mut ctx = crate::movement::Ctx {
+                    map: sp.map.as_ref(),
+                    water: sp.water.as_ref(),
+                    pathing: sp.pathing.as_mut(),
+                    rules: &self.rules,
+                    frame_time: sp.frame_time,
+                    now: crate::timer::current_time(),
+                    out: &mut updates,
+                };
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    crate::movement::mob_navigate_to(&mut ctx, n, x, y, z);
+                }
+                self.deliver_updates(updates);
+            }
             MobOp::BuffFadeAll => {
                 let slots: Vec<usize> = self
                     .entity

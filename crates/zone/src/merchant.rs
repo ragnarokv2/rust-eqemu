@@ -830,6 +830,17 @@ impl Server {
             action = MERCHANT_CLOSE;
         }
 
+        // NPC:MerchantCloseShop: "I am not open for business right now."
+        if self
+            .entity
+            .npcs
+            .get(&(mc.npc_id as u16))
+            .is_some_and(|n| n.merchant_closed)
+        {
+            self.pet_say_close(mc.npc_id as u16, 1199 + rand::random::<u32>() % 3, &[]);
+            action = MERCHANT_CLOSE;
+        }
+
         // Faction check
         let primary_faction = self
             .combat_data

@@ -463,6 +463,14 @@ impl Server {
         use eq_quest_lua::DzOpKind::*;
         match op {
             AddLockout { event, seconds } => self.dz_add_lockout(dz_id, &event, seconds).await,
+            AddLockoutDuration {
+                event,
+                seconds,
+                members_only,
+            } => {
+                self.dz_add_lockout_duration(dz_id, &event, seconds, members_only)
+                    .await
+            }
             SetLocked(v) => self.dz_set_locked(dz_id, v).await,
             SetReplayOnJoin(v) => self.dz_set_replay_on_join(dz_id, v).await,
             SetCompass { zone, x, y, z } => {
@@ -718,6 +726,53 @@ impl Server {
         let ids: Vec<u32> = dz.members.iter().map(|m| m.id).collect();
         self.db.dz_add_character_lockout(&ids, &l).await;
         self.dz_announce(OP_DZ_LOCKOUT, dz_id);
+        self.dz_reload(dz_id).await;
+        for id in ids {
+            if let Some(cid) = self.dz_client_by_char(id) {
+                self.dz_send_lockout_timers(cid).await;
+            }
+        }
+    }
+
+    /// DynamicZone::AddLockoutDuration: `seconds` more on the event's lockout (a new one when there is
+    /// none), for the expedition (unless members_only) and every member
+    pub async fn dz_add_lockout_duration(
+        &mut self,
+        dz_id: u32,
+        event: &str,
+        seconds: i32,
+        members_only: bool,
+    ) {
+        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
+            return;
+        };
+        let now = unix_now() as i64;
+        let fresh = DzLockout {
+            expedition: dz.name.clone(),
+            event: event.to_string(),
+            expire_time: now + i64::from(seconds.max(0)),
+            duration: seconds.max(0) as u32,
+            uuid: dz.uuid.clone(),
+        };
+        let mult = self.rules.r("Expedition:LockoutDurationMultiplier");
+        let ids: Vec<u32> = dz.members.iter().map(|m| m.id).collect();
+        self.db
+            .dz_add_character_lockout_duration(&ids, &fresh, (seconds as f32 * mult) as i32)
+            .await;
+        if !members_only {
+            let l = match dz.lockouts.iter().find(|l| l.event == event) {
+                Some(old) => DzLockout {
+                    expire_time: old.expire_time + i64::from(seconds),
+                    duration: (i64::from(old.duration) + i64::from(seconds)).max(0) as u32,
+                    ..old.clone()
+                },
+                None => fresh,
+            };
+            self.db
+                .dz_save_lockouts(dz_id, std::slice::from_ref(&l))
+                .await;
+        }
+        self.dz_announce(OP_DZ_LOCKOUT_DURATION, dz_id);
         self.dz_reload(dz_id).await;
         for id in ids {
             if let Some(cid) = self.dz_client_by_char(id) {

@@ -170,8 +170,15 @@ async fn read_inventory(db: &Db, cid: u32) -> (Result<InventoryRaw, String>, Vec
     let r = async {
         let mut c = db.conn().await?;
         db.clear_old_recast_timestamps(&mut c, cid).await?;
-        let raw = db.read_inventory_raw(&mut c, cid).await?;
+        let mut raw = db.read_inventory_raw(&mut c, cid).await?;
         let items = crate::item_data::item_rows(db, raw.item_ids()).await?;
+        let evo: std::collections::HashMap<u32, u32> = items
+            .iter()
+            .filter(|i| i.evoitem != 0)
+            .map(|i| (i.id as u32, i.evoid as u32))
+            .collect();
+        db.ensure_evolving_rows(&mut c, &mut raw, cid, |id| evo.get(&id).copied())
+            .await?;
         Ok::<_, mysql_async::Error>((raw, items))
     }
     .await;

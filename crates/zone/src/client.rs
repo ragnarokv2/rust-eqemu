@@ -187,6 +187,8 @@ pub struct Client {
     pub hpupdate_timer: Timer,
     /// quest events a client function raised without the server at hand (`Server::flush_client_events`)
     pub(crate) pending_events: Vec<(crate::quest::Event, String)>,
+    /// the experience of the last AddEXP gain, for ProcessEvolvingItem
+    pub(crate) evolve_exp_gain: Option<u64>,
     /// PlayerBlockedBuffs / PetBlockedBuffs (blocked_buffs.rs)
     pub blocked_buffs: std::collections::BTreeSet<u32>,
     pub pet_blocked_buffs: std::collections::BTreeSet<u32>,
@@ -382,6 +384,7 @@ impl Client {
             blocked_buffs: Default::default(),
             pet_blocked_buffs: Default::default(),
             pending_events: Vec::new(),
+            evolve_exp_gain: None,
             class_mask: 0,
             mana_timer: Timer::new(2000),
             lazy_load_bank_check_timer: Timer::new(1000),

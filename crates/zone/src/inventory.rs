@@ -655,8 +655,24 @@ impl Server {
             }
             return;
         }
-        // evolving items: CharacterEvolvingItemsRepository::SoftDelete is not ported
+        let evolve_id = cl.items.inv.get(slot).map_or(0, |i| i.evolving.id);
         let is_deleted = cl.items.inv.delete_item(slot, quantity);
+        if is_deleted
+            && evolve_id != 0
+            && !(invslot::TRADE_BEGIN..=invslot::TRADE_END).contains(&slot)
+        {
+            let db = self.db.clone();
+            let r = async {
+                let mut c = db.conn().await?;
+                db.repo::<eq_db_repos::tables::character_evolving_items::CharacterEvolvingItems>()
+                    .soft_delete(&mut c, evolve_id, None)
+                    .await
+            }
+            .await;
+            if let Err(e) = r {
+                log!(Error, "Evolving item row {evolve_id} not deleted: {e}");
+            }
+        }
         if update_db {
             if slot == invslot::slotCursor {
                 self.inv_save(id, Save::Cursor).await;
@@ -693,8 +709,8 @@ impl Server {
         mut inst: ItemInstance,
         client_update: bool,
     ) -> bool {
-        // EvolvingItemsManager::DoLootChecks: only the equipped flag (no evolving rows written)
-        inst.set_evolve_equipped(false);
+        self.evolve_loot_checks(id, invslot::slotCursor, &mut inst)
+            .await;
         let Some(cl) = self.cl(id) else { return false };
         cl.items.inv.push_cursor(inst.clone());
         if client_update {
@@ -714,10 +730,7 @@ impl Server {
         if slot == invslot::slotCursor {
             return self.push_item_on_cursor(id, inst, client_update).await;
         }
-        inst.set_evolve_equipped(
-            inst.is_evolving()
-                && (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&slot),
-        );
+        self.evolve_loot_checks(id, slot, &mut inst).await;
         let Some(cl) = self.cl(id) else { return false };
         cl.items.inv.put_item(slot, inst.clone());
         if client_update {
@@ -1136,7 +1149,27 @@ impl Server {
             self.swap_item_resync(id, &mi).await;
             // InterrogateInventory (a consistency report) is not ported
         }
-        // evolving items: CharacterEvolvingItemsRepository::UpdateOne is not ported
+        // the evolving item rows follow the move (to_slot, then from_slot)
+        for slot in [mi.to_slot, mi.from_slot] {
+            let row = self
+                .cl(id)
+                .and_then(|c| c.items.inv.get(slot as i32 as i16))
+                .filter(|i| i.is_evolving())
+                .map(crate::evolving_items::row_of);
+            if let Some(row) = row {
+                let db = self.db.clone();
+                let r = async {
+                    let mut c = db.conn().await?;
+                    db.repo::<eq_db_repos::tables::character_evolving_items::CharacterEvolvingItems>()
+                        .update_one(&mut c, &row)
+                        .await
+                }
+                .await;
+                if let Err(e) = r {
+                    log!(Error, "Evolving item row {} not saved: {e}", row.id);
+                }
+            }
+        }
         self.commit_transaction(id).await;
     }
 

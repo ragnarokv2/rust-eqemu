@@ -299,9 +299,7 @@ pub fn build_inventory(
             if within(slot_id, invslot::EQUIPMENT_BEGIN, invslot::EQUIPMENT_END) {
                 inst.set_evolve_equipped(true);
             }
-            // shortcut: only existing character_evolving_items rows are read (the C++ also
-            // inserts a row for an evolving item that has none and recomputes progression
-            // from items_evolving_details); upgrade with the evolving items port.
+            // the rows of items that had none were inserted by `ensure_evolving_rows`
             if let Some(t) = evolving.iter().find(|x| x.item_id == row.item_id) {
                 inst.evolving = EvolvingDetails {
                     id: t.id,
@@ -310,9 +308,10 @@ pub fn build_inventory(
                     activated: t.activated != 0,
                     equipped: t.equipped != 0,
                     current_amount: t.current_amount as u64,
-                    progression: t.progression,
+                    progression: 0.0,
                     final_item_id: t.final_item_id,
                 };
+                crate::evolving_items::calculate_evolve_progression(&mut inst);
             }
         }
         let serial = inst.serial_number;
@@ -386,6 +385,46 @@ pub fn build_inventory(
 }
 
 impl Db {
+    /// The part of GetInventory that inserts a `character_evolving_items` row for an evolving item
+    /// that has none (one row per item id, as the C++ finds rows by item id). `evo_id` gives the
+    /// evolving lore id of an item id that is an evolving item.
+    pub async fn ensure_evolving_rows(
+        &self,
+        c: &mut Conn,
+        raw: &mut InventoryRaw,
+        char_id: u32,
+        evo_id: impl Fn(u32) -> Option<u32>,
+    ) -> R<()> {
+        for r in &raw.rows {
+            let Some(lore) = evo_id(r.item_id) else {
+                continue;
+            };
+            if raw.evolving.iter().any(|x| x.item_id == r.item_id) {
+                continue;
+            }
+            let slot = r.slot_id as i16;
+            let e = CharacterEvolvingItems {
+                character_id: char_id,
+                item_id: r.item_id,
+                equipped: u8::from(within(
+                    slot,
+                    invslot::EQUIPMENT_BEGIN,
+                    invslot::EQUIPMENT_END,
+                )),
+                final_item_id: crate::evolving_items::with_cache(|c| {
+                    crate::evolving_items::final_item_id(c, lore)
+                }),
+                ..Default::default()
+            };
+            let e = self
+                .repo::<CharacterEvolvingItems>()
+                .insert_one(c, e)
+                .await?;
+            raw.evolving.push(e);
+        }
+        Ok(())
+    }
+
     /// The read half of GetInventory + GetSharedBank. Empty `rows` mean the character has no
     /// inventory rows (the shared bank is then not read either, as in the C++).
     pub async fn read_inventory_raw(&self, c: &mut Conn, char_id: u32) -> R<InventoryRaw> {
@@ -433,6 +472,14 @@ impl Db {
     ) -> R<bool> {
         let mut raw = self.read_inventory_raw(c, char_id).await?;
         ctx.items.load(self, ctx.rules, raw.item_ids()).await?;
+        let items = &*ctx.items;
+        self.ensure_evolving_rows(c, &mut raw, char_id, |id| {
+            items
+                .get_item(id)
+                .filter(|i| i.EvolvingItem != 0)
+                .map(|i| i.EvolvingID)
+        })
+        .await?;
         let built = build_inventory(&mut raw, ctx, char_id, inv);
         if !built.queue.is_empty() {
             self.repo::<Inventory>()

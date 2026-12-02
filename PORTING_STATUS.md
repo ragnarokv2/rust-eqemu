@@ -593,7 +593,7 @@ C++ function became:
   GetTotalItemCount/IsNoneEmptyContainer`), augments (`GetAugment/GetAugmentItemID/PutAugment/
   RemoveAugment/IsAugmented/GetAugmentIDs/ContainsAugmentByID/GetAugmentEvolveUniqueID`),
   `Get/SetCustomDataString`, `IsSlotAllowed`, `IsDroppable`, `GetOrnamentHeroModel`,
-  `SetEvolveEquipped` (the flag, not its timer). `SharedDatabase::CreateBaseItem` is
+  `SetEvolveEquipped` (the flag and the evolve timer). `SharedDatabase::CreateBaseItem` is
   `ItemInstance::create_base`. Not ported:
   - `ScaleItem`, the scaled ItemData copy of charm items. Only stats differ, and the RoF2
     serialiser sends the unscaled item.
@@ -656,9 +656,8 @@ C++ function became:
   - `InterrogateInventory` and `DisenchantSummonedBags` (Inventory:TransformSummonedBags is logged).
   - alcohol: the intoxication and the skill-up of `Handle_OP_DeleteItem`. The drink is still
     consumed.
-  - the database rows of evolving items. Existing `character_evolving_items` rows are read for the
-    packet; the C++ also inserts missing rows, recomputes progression, soft-deletes on destroy and
-    updates the row after a move.
+  - the database rows of evolving items are ported (see "Evolving items" in the WP-F items section):
+    rows are inserted at zone-in, on loot and pick-up, soft deleted on destroy and updated after a move.
   - `DropItem`, `NukeItem`, bandoliers, dyes, `OP_MoveMultipleItems`, `DecreaseByID`, merchants,
     parcels, and the lazy bank load near a banker. (`MoveItemCharges`, `PutLootInInventory` and
     `AutoPutLootInInventory` are ported with NPC loot, see "NPC loot and corpses".)
@@ -2474,7 +2473,8 @@ Upstream: `client_packet.cpp` `Handle_OP_Petition*`, `zone/petitions.cpp`, `Enti
 
 **WP-E skills** (`ops_skills.rs`): `OP_AutoFire` (one byte; the flag, the ranged timer and the C++ `Client::Process` auto fire tick: bow or thrown item at the target when the timer ran out, `MobAngle` < 56, line of sight, the water match; a second shot of `CheckDoubleRangedAttack` is not ported; turning on auto attack clears it; `Character:EnableRangerAutoFire`), `OP_DisarmTraps` (skill 37, timer 13, 9 s; no trap exists so it always says "You have not detected any traps."), `OP_ManaChange` (empty = stop the song; a body is ignored as upstream), `OP_ControlBoat` (size 8, boat race 72/73 only, one steerer at a time, echo and signal 0; the possible-hack player event is a log line), `OP_SetStartCity` (the `start_zones` rows of the class/deity/race with the content filter; the list of cities when the number is not one; `SetStartZone` with the safe point; the instance id kept for a persistent instance is not ported). The text of `/setstartcity` is parsed as `strtol` over the packet up to a NUL (upstream reads past the buffer).
 
-**WP-F items and rewards** (`ops_items.rs`): `OP_ItemPreview` (the 898 byte hand made packet), `OP_VetClaimRequest` (+ `SendRewards`, `TryReward`, `LoadVeteranRewards` read on first use; a lore conflict still uses the reward up, as upstream; a ninth template row of a claim is dropped where the C++ writes past its array), `OP_KickPlayers` (expedition: leader removes all members; shared task: world), `OP_EvolveItem` UPDATE_ITEMS (toggle) and FINAL_RESULT (the item link at 100%). **Not ported: EvolveItem TRANSFER_XP and TRANSFER_WINDOW_DETAILS** (need the evolving items manager: `DetermineTransferResults`, the cereal reply), and `ProcessEvolvingItem`.
+**WP-F items and rewards** (`ops_items.rs`): `OP_ItemPreview` (the 898 byte hand made packet), `OP_VetClaimRequest` (+ `SendRewards`, `TryReward`, `LoadVeteranRewards` read on first use; a lore conflict still uses the reward up, as upstream; a ninth template row of a claim is dropped where the C++ writes past its array), `OP_KickPlayers` (expedition: leader removes all members; shared task: world), `OP_EvolveItem` UPDATE_ITEMS (toggle) and FINAL_RESULT (the item link at 100%). **Evolving items** (`evolving_items.rs`): ported: the `items_evolving_details` cache (loaded at boot; `GetFinalItemID`, `GetNextEvolveItemID`, `GetTotalEarnedXP`, `GetNextItemByXP`, `DetermineTransferResults`), `ProcessEvolvingItem` (called from every `AddEXP` gain: kills solo, group and raid, and the quest `AddEXP`; worn + activated items, the 30 s equip timer, the four types and their sub types, rows and the update packet), `DoEvolveCheckProgression` (the old item removed and soft deleted, the next level on the cursor, `EVOLVE_ITEM_EVOLVED`, the augments to parcels when `EnableParcelMerchants` and not `DestroyAugmentsOnEvolve`), `DoLootChecks` (the `character_evolving_items` row at loot, pick-up and cursor; the equipped flag and timer), the rows inserted at zone-in for items without one, soft delete on destroy, the row update after `OP_MoveItem`, `OP_EvolveItem` TRANSFER_WINDOW_DETAILS (the cereal reply the RoF2 encoder unpacks) and TRANSFER_XP. Kept C++ quirks: the `AMOUNT_OF_EXP` branch chain lets sub type 0 always take the group percentage; one row per item id on a character (two copies of one evolving item share it); the transfer's `from_current_amount` is `balance - required` (it wraps and only the final level's value reaches the item); the equip timer is per item instance and restarts when an item is put into a slot. Not ported: the `EVOLVE_ITEM` and `PARCEL_SEND` player event logs, `CheckItemDiscoverability`, the `#evolve` GM commands.
+Items that evolve into a level the cache lacks are left alone.
 
 **WP-G misc** (`ops_misc.rs`): `OP_PVPLeaderBoardRequest` / `DetailsRequest` (empty structs, 8024 and 168 bytes, as upstream with no statistics), `OP_DzChooseZoneReply`, `OP_Report` (once per zone-in; the texts are escaped before the repository as `AddReport` does), `OP_Bug` (`bug_reports` row, the staff notice at status 80; the Lua `RegisterBug` hook and the saylink are not ported), `OP_PDeletePetition` (over the `petitions` table; the queue update to the GMs belongs to the petition opcodes of `zone/gm-opcodes`).
 

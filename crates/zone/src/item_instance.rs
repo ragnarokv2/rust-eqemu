@@ -89,6 +89,8 @@ pub struct ItemInstance {
     pub recast_timestamp: u32,
     pub task_delivered_count: i32,
     pub evolving: EvolvingDetails,
+    /// the "evolve" item timer (`SetTimer("evolve", EvolvingItems:DelayUponEquipping)`)
+    pub evolve_timer: Option<crate::timer::Timer>,
     /// m_contents (bag contents, or augments of a common item)
     pub contents: BTreeMap<u8, ItemInstance>,
     pub custom_data: BTreeMap<String, String>,
@@ -115,8 +117,8 @@ impl ItemInstance {
         } else {
             0
         };
-        // shortcut: the "evolve" timer evolving items start is not kept (evolving item rewards
-        // are not ported)
+        let evolve_timer = (item.EvolvingItem != 0)
+            .then(|| crate::timer::Timer::new(crate::evolving_items::delay_upon_equipping()));
         ItemInstance {
             item,
             world_container: false,
@@ -137,6 +139,7 @@ impl ItemInstance {
             recast_timestamp: 0,
             task_delivered_count: 0,
             evolving: EvolvingDetails::default(),
+            evolve_timer,
             contents: BTreeMap::new(),
             custom_data: BTreeMap::new(),
         }
@@ -439,10 +442,18 @@ impl ItemInstance {
         }
     }
 
-    /// SetEvolveEquipped (the evolve timer is not kept)
+    /// SetEvolveEquipped: equipping (re)starts the evolve timer, unequipping disables it
     pub fn set_evolve_equipped(&mut self, v: bool) {
-        if self.is_evolving() {
-            self.evolving.equipped = v;
+        if !self.is_evolving() {
+            return;
+        }
+        self.evolving.equipped = v;
+        let delay = crate::evolving_items::delay_upon_equipping();
+        match (&mut self.evolve_timer, v) {
+            (None, true) => self.evolve_timer = Some(crate::timer::Timer::new(delay)),
+            (Some(t), true) => t.set_timer(delay),
+            (Some(t), false) => t.disable(),
+            (None, false) => {}
         }
     }
 
@@ -463,10 +474,10 @@ impl ItemInstance {
         r.recast_timestamp = self.recast_timestamp;
         r.evolve_unique_id = self.evolving.id;
         r.evolve_final_item_id = self.evolving.final_item_id;
-        // shortcut: eq-rof2 derives progress from the required amount the evolving-items cache holds
-        // (CalculateEvolveProgression); zone has no cache yet, so recover it from the stored progression.
         r.evolve_current_amount = self.evolving.current_amount;
-        if self.evolving.progression > 0.0 {
+        r.evolve_required_amount = crate::evolving_items::required_amount(self.id());
+        if r.evolve_required_amount == 0 && self.evolving.progression > 0.0 {
+            // an item the evolving-items cache does not know: recover it from the stored progression
             r.evolve_required_amount = (self.evolving.current_amount as f64 * 100.0
                 / self.evolving.progression)
                 .round() as i64;

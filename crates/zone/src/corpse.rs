@@ -748,11 +748,8 @@ impl Server {
     ) {
         let Some(cl) = self.cl(id) else { return };
         let cursor_empty = cl.items.inv.cursor_empty();
-        inst.set_evolve_equipped(
-            slot != invslot::slotCursor
-                && inst.is_evolving()
-                && (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&slot),
-        );
+        self.evolve_loot_checks(id, slot, &mut inst).await;
+        let Some(cl) = self.cl(id) else { return };
         if slot == invslot::slotCursor {
             cl.items.inv.push_cursor(inst.clone());
             self.inv_save(id, Save::Cursor).await;

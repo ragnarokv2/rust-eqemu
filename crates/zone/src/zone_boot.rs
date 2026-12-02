@@ -60,7 +60,24 @@ impl Server {
         self.combat_data = crate::combat_data::CombatData::load(&self.db).await;
         self.combat_data.formulas = self.rules.formulas.clone();
         self.guilds.load_guilds(&self.db).await;
+        self.load_evolving_items().await;
         true
+    }
+
+    /// EvolvingItemsManager::LoadEvolvingItems, and the delay rule item instances read.
+    async fn load_evolving_items(&mut self) {
+        crate::evolving_items::set_delay_upon_equipping(
+            self.rules.i("EvolvingItems:DelayUponEquipping").max(0) as u32,
+        );
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<eq_db_repos::tables::items_evolving_details::ItemsEvolvingDetails>()
+                .all(&mut c)
+                .await
+        }
+        .await;
+        crate::evolving_items::load_cache(ok(r, "LoadEvolvingItems"));
     }
 
     /// RuleManager::LoadRules: the "default" set first unless loading it, then the named set.

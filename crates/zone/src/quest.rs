@@ -1477,6 +1477,7 @@ impl Server {
             if c.pp.exp > before {
                 c.message_string(334, 138); // Chat::Experience, GAIN_XP
             }
+            self.process_evolve_exp(id, None).await;
             self.flush_client_events(id);
             self.client_save_character_data(id).await;
         }

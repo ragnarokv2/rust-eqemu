@@ -34,6 +34,7 @@ const VET_ITEM_SIZE: usize = 72;
 const VET_REWARD_SIZE: usize = 12 + 8 * VET_ITEM_SIZE;
 /// EvolvingItems::Actions
 const EVOLVE_UPDATE_ITEMS: u32 = 0;
+const EVOLVE_TRANSFER_XP: u32 = 3;
 const EVOLVE_FINAL_RESULT: u32 = 4;
 
 /// A veteran reward: its claim id and up to 8 items (the first is the reward, the rest go in it).
@@ -472,7 +473,10 @@ impl Server {
         match action {
             EVOLVE_UPDATE_ITEMS => self.evolve_toggle(id, unique, activated != 0).await,
             EVOLVE_FINAL_RESULT => self.evolve_final_result(id, unique).await,
-            // TRANSFER_XP and TRANSFER_WINDOW_DETAILS need the evolving items manager
+            crate::evolving_items::ACTION_TRANSFER_WINDOW_DETAILS => {
+                self.send_evolve_xp_window_details(id, d).await
+            }
+            EVOLVE_TRANSFER_XP => self.do_evolve_transfer_xp(id, d).await,
             _ => {}
         }
     }

@@ -68,6 +68,7 @@ impl Db {
             prefix.starts_with("zz_rustzone_")
                 || prefix.starts_with("zz_rustitems_")
                 || prefix.starts_with("zz_rusttrade_")
+                || prefix.starts_with("zz_rustevolve_")
                 || prefix == format!("zz_{}_", std::process::id())
         );
         Db {

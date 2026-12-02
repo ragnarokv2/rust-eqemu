@@ -41,6 +41,7 @@ pub mod dz_db;
 pub mod entity;
 pub mod env_emote;
 pub mod eqtime;
+pub mod evolving_items;
 pub mod faction;
 pub mod fishing;
 #[cfg(test)]
@@ -87,6 +88,8 @@ pub mod item_use;
 mod itest;
 #[cfg(test)]
 mod itest_client;
+#[cfg(test)]
+mod itest_evolving;
 #[cfg(test)]
 mod itest_groups;
 #[cfg(test)]

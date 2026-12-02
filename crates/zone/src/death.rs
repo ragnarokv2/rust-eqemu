@@ -519,6 +519,7 @@ impl Server {
                     &(new_level - old_level).to_string(),
                 );
             }
+            self.process_evolve_exp(id, Some(n)).await;
             self.flush_client_events(id);
             Box::pin(self.client_save_character_data(id)).await;
         }
@@ -750,6 +751,7 @@ pub(crate) fn apply_exp(
     bonus_pct: u32,
 ) -> bool {
     let r = &rules.formula;
+    let (exp_before, aa_before) = (c.pp.exp, (c.pp.aapoints, c.pp.expAA));
     let mut m = client_mob(c, data, rules);
     if c.epp.perAA > 100 {
         c.epp.perAA = 0;
@@ -827,6 +829,10 @@ pub(crate) fn apply_exp(
             .push((crate::quest::Event::AaGain, gained.to_string()));
     }
     finish_set_exp(c, data, rules, &m, xp);
+    // AddEXP: the gain message branch ends with ProcessEvolvingItem(exp_gained, npc)
+    if c.pp.exp > exp_before || (c.pp.aapoints, c.pp.expAA) != aa_before {
+        c.evolve_exp_gain = Some(u64::from(c.pp.exp.saturating_sub(exp_before)));
+    }
     true
 }
 

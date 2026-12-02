@@ -1411,6 +1411,7 @@ impl Server {
             }
         }
         for cid in saved {
+            self.process_evolve_exp(cid, Some(npc)).await;
             self.flush_client_events(cid);
             self.client_save_character_data(cid).await;
         }

@@ -153,7 +153,7 @@ impl Server {
     }
 
     /// `Client::AddAlternateCurrencyValue`: the new balance (a balance never goes below zero)
-    pub(crate) async fn add_alt_currency(&mut self, id: u16, currency_id: u32, amount: i64) -> u32 {
+    pub async fn add_alt_currency(&mut self, id: u16, currency_id: u32, amount: i64) -> u32 {
         if amount == 0
             || !self
                 .alt_currencies()

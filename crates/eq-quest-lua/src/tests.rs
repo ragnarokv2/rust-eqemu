@@ -2187,6 +2187,70 @@ end"#,
 }
 
 #[test]
+fn zone_name_weather_race_and_clock_functions() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(eq.get_zone_short_name_by_id(5) .. " " .. eq.get_zone_long_name_by_name("x") .. " "
+    .. eq.get_zone_weather() .. " [" .. eq.get_race_name(1) .. "] " .. tostring(eq.clock() > 1e9))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls().join("|").contains("UNKNOWN UNKNOWN 0 [] true"));
+}
+
+#[test]
+fn setters_messages_and_message_group_queue_ops() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:SetFollowID(12)
+  e.self:StopNavigation()
+  e.self:SetGender(1)
+  e.other:SetEndurance(40)
+  e.other:SetBaseGender(1)
+  e.other:PlayMP3("a.mp3")
+  e.other:SendColoredText(15, "hi")
+  e.other:Disconnect()
+  eq.get_entity_list():MessageGroup(e.other, false, 15, "group")
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let ops: Vec<MobOp> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp { op, .. } => Some(op),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        ops,
+        vec![
+            MobOp::SetFollowId(12),
+            MobOp::StopNavigation,
+            MobOp::SetGender(1),
+            MobOp::SetEndurance(40),
+            MobOp::SetBaseGender(1),
+            MobOp::PlayMp3("a.mp3".into()),
+            MobOp::ColoredText {
+                color: 15,
+                msg: "hi".into()
+            },
+            MobOp::Disconnect,
+        ]
+    );
+}
+
+#[test]
 fn profile_getters_hate_list_group_and_corpse_lookups() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

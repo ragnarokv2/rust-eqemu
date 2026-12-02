@@ -136,6 +136,64 @@ impl Server {
                     }
                 }
             }
+            MobOp::SetFollowId(f) => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.follow_id = f.min(u32::from(u16::MAX)) as u16;
+                }
+            }
+            MobOp::StopNavigation => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    crate::movement::stop_navigation(n);
+                }
+            }
+            MobOp::SetEndurance(e) => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.mob.endurance = e.clamp(0, c.mob.max_end);
+                }
+            }
+            MobOp::SetBaseGender(g) => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.pp.gender = u32::from(g);
+                }
+            }
+            MobOp::SetGender(gender) => {
+                if let Some(race) = self.mob_ref(id).map(|m| m.race) {
+                    self.send_illusion(
+                        id,
+                        &crate::illusion::Appearance {
+                            gender_id: gender,
+                            race_id: race,
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
+            MobOp::PlayMp3(file) => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    let mut b = file.into_bytes();
+                    b.push(0);
+                    c.queue(eq_rof2::ops::OP_PlayMP3, b);
+                }
+            }
+            MobOp::ColoredText { color, msg } => {
+                // arbitrary size limit, as the C++
+                if let Some(c) = self
+                    .entity
+                    .clients
+                    .get_mut(&id)
+                    .filter(|_| msg.len() <= 512)
+                {
+                    let mut b = color.to_le_bytes().to_vec();
+                    b.extend(eq_db_repos::latin1_encode(&msg));
+                    b.push(0);
+                    c.queue(eq_rof2::ops::OP_ColoredText, b);
+                }
+            }
+            MobOp::Disconnect => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.kick("Disconnect");
+                }
+            }
             MobOp::ChangeTexture(texture) => {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.texture = texture;
@@ -911,6 +969,54 @@ mod tests {
         s.quest_mob_op(nid, MobOp::SetGrid(i32::MIN));
         s.quest_mob_op(nid, MobOp::ResumeWandering);
         assert_eq!(s.entity.npcs[&nid].wp.grid, i32::MAX);
+    }
+
+    #[test]
+    fn follow_id_endurance_gender_and_client_text_ops() {
+        let (mut s, nid) = server_with_npc();
+        s.quest_mob_op(nid, MobOp::SetFollowId(70000));
+        assert_eq!(s.entity.npcs[&nid].follow_id, u16::MAX, "clamped");
+        s.quest_mob_op(nid, MobOp::SetFollowId(12));
+        assert_eq!(s.entity.npcs[&nid].follow_id, 12);
+        s.quest_mob_op(nid, MobOp::StopNavigation);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        c.mob.max_end = 100;
+        let cid = s.entity.add_client(c);
+        s.quest_mob_op(cid, MobOp::SetEndurance(40));
+        assert_eq!(s.entity.clients[&cid].mob.endurance, 40);
+        s.quest_mob_op(cid, MobOp::SetEndurance(1000));
+        assert_eq!(s.entity.clients[&cid].mob.endurance, 100, "capped");
+        s.quest_mob_op(cid, MobOp::SetBaseGender(1));
+        let gender = s.entity.clients[&cid].pp.gender;
+        assert_eq!(gender, 1);
+        let before = s.entity.clients[&cid].outbox.len();
+        s.quest_mob_op(cid, MobOp::PlayMp3("a.mp3".into()));
+        s.quest_mob_op(
+            cid,
+            MobOp::ColoredText {
+                color: 15,
+                msg: "hi".into(),
+            },
+        );
+        s.quest_mob_op(
+            cid,
+            MobOp::ColoredText {
+                color: 15,
+                msg: "x".repeat(513),
+            },
+        );
+        assert_eq!(
+            s.entity.clients[&cid].outbox.len(),
+            before + 2,
+            "the long one is dropped"
+        );
+        s.quest_mob_op(cid, MobOp::Disconnect);
+        assert_eq!(
+            s.entity.clients[&cid].client_state,
+            crate::client::ClientState::Kicked
+        );
     }
 
     #[test]

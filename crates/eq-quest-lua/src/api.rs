@@ -1178,6 +1178,71 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    m.add_method("SetFollowID", |_, e, id: u32| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetFollowId(id),
+            });
+        }
+        Ok(())
+    });
+    m.add_method("StopNavigation", |_, e, ()| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::StopNavigation,
+            });
+        }
+        Ok(())
+    });
+    m.add_method("SetGender", |_, e, gender: u8| {
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SetGender(gender),
+        });
+        Ok(())
+    });
+    m.add_method("SetEndurance", |_, e, endurance: i64| {
+        client_only(e, "SetEndurance")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SetEndurance(endurance),
+        });
+        Ok(())
+    });
+    m.add_method("SetBaseGender", |_, e, gender: u8| {
+        client_only(e, "SetBaseGender")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SetBaseGender(gender),
+        });
+        Ok(())
+    });
+    m.add_method("PlayMP3", |_, e, file: String| {
+        client_only(e, "PlayMP3")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::PlayMp3(file),
+        });
+        Ok(())
+    });
+    m.add_method("SendColoredText", |_, e, (color, msg): (u32, String)| {
+        client_only(e, "SendColoredText")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ColoredText { color, msg },
+        });
+        Ok(())
+    });
+    m.add_method("Disconnect", |_, e, ()| {
+        client_only(e, "Disconnect")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::Disconnect,
+        });
+        Ok(())
+    });
     m.add_method("ChangeTexture", |_, e, texture: u8| {
         e.host.act(HostAction::MobOp {
             id: e.r.id,
@@ -2384,6 +2449,32 @@ impl UserData for EntityList {
                 Ok(())
             },
         );
+        // MessageGroup(sender, skip_close, type, message): every other client within 100 of the sender
+        // (nobody close when skip_close) or in the sender's group (the C++ compares the group pointers:
+        // two ungrouped clients count as the same group)
+        m.add_method(
+            "MessageGroup",
+            |_, l, (sender, skip_close, ty, msg): (AnyUserData, bool, u32, String)| {
+                let Some(s) = sender.borrow::<Ent>().ok().map(|s| s.r) else {
+                    return Ok(());
+                };
+                let Some(si) = l.host.mob(s.id).filter(|_| s.kind != EntKind::Null) else {
+                    return Ok(());
+                };
+                let max = if skip_close { 0.0 } else { 100.0 };
+                for r in l.host.entities(EntKind::Client) {
+                    let Some(i) = l.host.mob(r.id) else { continue };
+                    let d = (0..3)
+                        .map(|k| (i.pos[k] - si.pos[k]).powi(2))
+                        .sum::<f32>()
+                        .sqrt();
+                    if r.id != s.id && (d <= max || i.group_id == si.group_id) {
+                        l.host.mob_message(r.id, ty, &msg);
+                    }
+                }
+                Ok(())
+            },
+        );
         // FindDoor(door_id) / GetDoorsByDoorID(door_id): the door with that GetDoorID
         for name in ["FindDoor", "GetDoorsByDoorID"] {
             m.add_method(name, |lua, l, id: u32| {
@@ -3294,6 +3385,27 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         .host
         .zone_id_by_name(&a)));
     // ZoneLongName(zone_id, true): "UNKNOWN" for a zone id the store does not have
+    def!("get_zone_short_name_by_id", |_l, inn, a: u32| Ok(inn
+        .host
+        .zone_short_name_by_id(a)
+        .unwrap_or_else(|| "UNKNOWN".to_string())));
+    def!("get_zone_long_name_by_name", |_l, inn, a: String| {
+        let id = inn.host.zone_id_by_name(&a);
+        Ok(inn
+            .host
+            .zone_long_name_by_id(id)
+            .unwrap_or_else(|| "UNKNOWN".to_string()))
+    });
+    def!("get_zone_weather", |_l, inn, _a: ()| Ok(inn
+        .host
+        .zone_weather()));
+    def!("get_race_name", |_l, inn, a: u16| Ok(inn.host.race_name(a)));
+    def!("clock", |_l, _inn, _a: ()| {
+        // seconds since the epoch with milliseconds (gettimeofday)
+        Ok(std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_millis() as f64 / 1000.0))
+    });
     def!("get_zone_long_name_by_id", |_l, inn, a: u32| Ok(inn
         .host
         .zone_long_name_by_id(a)

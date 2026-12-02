@@ -631,6 +631,14 @@ impl QuestHost for ThreadHost {
         let name = name.to_string();
         self.ask(move |s| s.store.zone_id(&name)).unwrap_or(0)
     }
+    fn zone_short_name_by_id(&self, zone_id: u32) -> Option<String> {
+        self.ask(move |s| s.store.zone_name(zone_id).map(str::to_string))
+            .flatten()
+    }
+    fn zone_weather(&self) -> i32 {
+        self.ask(|s| s.zone.as_ref().map_or(0, |z| i32::from(z.zone_weather)))
+            .unwrap_or(0)
+    }
     fn zone_long_name_by_id(&self, zone_id: u32) -> Option<String> {
         self.ask(move |s| s.store.zone_long_name(zone_id).map(str::to_string))
             .flatten()

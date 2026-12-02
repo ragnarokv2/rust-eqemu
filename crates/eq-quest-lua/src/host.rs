@@ -851,6 +851,22 @@ pub enum MobOp {
     Kill,
     /// `Mob:ChangeTexture(texture)`: the field only
     ChangeTexture(u8),
+    /// `NPC:SetFollowID(id)`: the field only
+    SetFollowId(u32),
+    /// `Mob:StopNavigation()`
+    StopNavigation,
+    /// `Client:SetEndurance(endurance)`
+    SetEndurance(i64),
+    /// `Client:SetBaseGender(gender)`: the profile only
+    SetBaseGender(u8),
+    /// `Mob:SetGender(gender)`: an illusion with the gender and the race
+    SetGender(u8),
+    /// `Client:PlayMP3(file)`
+    PlayMp3(String),
+    /// `Client:SendColoredText(color, message)`
+    ColoredText { color: u32, msg: String },
+    /// `Client:Disconnect()`
+    Disconnect,
     /// `Mob:SetCurrentWP(wp)`
     SetCurrentWP(i32),
     /// `NPC:ResumeWandering()`
@@ -1304,6 +1320,14 @@ pub trait QuestHost {
         0
     }
     /// `ZoneLongName(zone_id)` (None = unknown).
+    /// `ZoneName(zone_id, true)`: the short name of the zone id
+    fn zone_short_name_by_id(&self, _zone_id: u32) -> Option<String> {
+        None
+    }
+    /// `zone->zone_weather`: 0 none, 1 raining, 2 snowing
+    fn zone_weather(&self) -> i32 {
+        0
+    }
     fn zone_long_name_by_id(&self, _zone_id: u32) -> Option<String> {
         None
     }

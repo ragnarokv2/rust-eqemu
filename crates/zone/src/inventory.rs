@@ -139,7 +139,14 @@ impl MoveItem {
 /// augments in `w` hex digits (5 in the 56 char RoF2 body; a client with another
 /// `SAY_LINK_BODY_SIZE` widens them: 7 fields + 21 fixed characters), then the evolving nibble,
 /// group, level, ornament and hash.
-fn link_body(id: u32, lg: u32, w: usize) -> String {
+fn link_body(
+    id: u32,
+    aug: [u32; 6],
+    is_evolving: u32,
+    lg: u32,
+    ornament_icon: u32,
+    w: usize,
+) -> String {
     let mask = if w >= 8 {
         u32::MAX
     } else {
@@ -149,31 +156,51 @@ fn link_body(id: u32, lg: u32, w: usize) -> String {
         "{:1X}{:0w$X}{:0w$X}{:0w$X}{:0w$X}{:0w$X}{:0w$X}{:0w$X}{:1X}{:04X}{:02X}{:05X}{:08X}",
         0,
         id & mask,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
+        aug[0] & mask,
+        aug[1] & mask,
+        aug[2] & mask,
+        aug[3] & mask,
+        aug[4] & mask,
+        aug[5] & mask,
+        is_evolving & 0xF,
         lg & 0xFFFF,
         0,
-        0,
+        ornament_icon & 0xF_FFFF,
         0
     )
 }
 
-/// SharedDatabase::CreateItemLink: `` + the link body (56 chars for RoF2, or the width
-/// `eq_rof2::say_link_body_size()` says) + the name + ``.
-pub fn item_link(item: Option<&ItemData>) -> String {
-    let (id, lg) = item.map_or((0, 0), |i| (i.ID, i.LoreGroup as u32));
-    let w = (eq_rof2::say_link_body_size().saturating_sub(21) / 7).max(1);
-    let body = link_body(id, lg, w);
-    let text = item.map_or("null".to_string(), |i| i.name());
+fn link_width() -> usize {
+    (eq_rof2::say_link_body_size().saturating_sub(21) / 7).max(1)
+}
+
+fn link_wrap(body: String, text: String) -> String {
     if text.is_empty() {
         return "<LINKER ERROR>".into();
     }
-    format!("{body}{text}")
+    format!("{x}{body}{text}{x}", x = '')
+}
+
+/// SharedDatabase::CreateItemLink (`EQ::SayLinkEngine`, `SayLinkItemData`): 0x12 + the link body (56 chars
+/// for RoF2, or the width `eq_rof2::say_link_body_size()` says) + the name + 0x12.
+pub fn item_link(item: Option<&ItemData>) -> String {
+    let (id, lg) = item.map_or((0, 0), |i| (i.ID, i.LoreGroup as u32));
+    let body = link_body(id, [0; 6], 0, lg, 0, link_width());
+    link_wrap(body, item.map_or("null".to_string(), |i| i.name()))
+}
+
+/// `EQ::SayLinkEngine` with `SayLinkItemInst`: the link of an item instance, with its augments, the evolving
+/// flag and the ornament icon.
+pub fn item_link_inst(inst: &crate::item_instance::ItemInstance) -> String {
+    let body = link_body(
+        inst.item.ID,
+        inst.augment_ids(),
+        u32::from(inst.is_evolving()),
+        inst.item.LoreGroup as u32,
+        inst.ornament_icon,
+        link_width(),
+    );
+    link_wrap(body, inst.item.name())
 }
 
 /// Client::IsAugmentRestricted
@@ -1865,8 +1892,8 @@ mod tests {
     #[test]
     fn link_body_width_follows_the_body_size() {
         let (b5, b8) = (
-            link_body(1001, 0xFFFF_FFFF, 5),
-            link_body(1001, 0xFFFF_FFFF, 8),
+            link_body(1001, [0; 6], 0, 0xFFFF_FFFF, 0, 5),
+            link_body(1001, [0; 6], 0, 0xFFFF_FFFF, 0, 8),
         );
         assert_eq!(b5.len(), 56);
         assert_eq!(b8.len(), 77);
@@ -1900,5 +1927,85 @@ mod tests {
         assert!(is_augment_restricted(10, 2));
         assert!(!is_augment_restricted(10, 1));
         assert!(is_augment_restricted(0, 16));
+    }
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::*;
+    use crate::item_instance::ItemInstance;
+
+    fn item(id: u32, lore: i32, name: &str) -> ItemData {
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        d.LoreGroup = lore;
+        for (i, b) in name.bytes().enumerate() {
+            d.Name[i] = b as i8;
+        }
+        d
+    }
+
+    /// The links of `EQ::SayLinkEngine` for RoF2: 0x12, the 56 characters of
+    /// "%1X%05X%05X%05X%05X%05X%05X%05X%1X%04X%02X%05X%08X" (action, item, six augments, is_evolving, lore
+    /// group, evolve level, ornament icon, hash), the item name, 0x12 - written out by hand piece by piece.
+    #[test]
+    fn item_links_are_the_engines_bytes() {
+        let x12 = '';
+        // a plain item: id 13071 = 0x0330F
+        let plain = item(13071, 0, "Rat Whiskers");
+        let want = format!(
+            "{x12}{}{}{}{}{}{}{}{}Rat Whiskers{x12}",
+            "0",
+            "0330F",
+            "00000".repeat(6),
+            "0",
+            "0000",
+            "00",
+            "00000",
+            "00000000"
+        );
+        assert_eq!(item_link(Some(&plain)), want);
+        assert_eq!(want.len(), 2 + 56 + "Rat Whiskers".len());
+        // a lore item: the lore group is the evolve group field, -1 is 0xFFFF in it
+        let lore = item(5, -1, "Lore Thing");
+        let want = format!(
+            "{x12}{}{}{}{}{}{}{}{}Lore Thing{x12}",
+            "0",
+            "00005",
+            "00000".repeat(6),
+            "0",
+            "FFFF",
+            "00",
+            "00000",
+            "00000000"
+        );
+        assert_eq!(item_link(Some(&lore)), want);
+        // the largest id the field holds
+        let big = item(0xF_FFFF, 7, "Big");
+        assert_eq!(
+            item_link(Some(&big)),
+            format!(
+                "{x12}0FFFFF{}0{}00{}{}Big{x12}",
+                "00000".repeat(6),
+                "0007",
+                "00000",
+                "00000000"
+            )
+        );
+        // an instance of a plain item is the same link; no name is the engine's error text
+        let mut serials = crate::item_instance::Serials::default();
+        let inst = ItemInstance::new(std::sync::Arc::new(plain), 1, &mut serials);
+        assert_eq!(item_link_inst(&inst), item_link(Some(&plain)));
+        assert_eq!(item_link(Some(&item(1, 0, ""))), "<LINKER ERROR>");
+        // the link with a different body width (a client with a 77 char body: 8 digit fields)
+        assert_eq!(
+            link_body(5, [1, 0, 0, 0, 0, 0], 0, 0, 0, 8),
+            format!(
+                "0{}{}{}00000000000000000000",
+                "00000005",
+                "00000001",
+                "00000000".repeat(5)
+            )
+        );
     }
 }

@@ -12,7 +12,7 @@
 use eq_rof2::ops::*;
 
 use crate::Server;
-use crate::inventory::{Save, check_lore_conflict, item_link, packet_type};
+use crate::inventory::{Save, check_lore_conflict, packet_type};
 use crate::inventory_profile::{INVALID_INDEX, InventoryProfile, invslot};
 use crate::item_data::item;
 use crate::item_instance::ItemInstance;
@@ -614,7 +614,7 @@ impl Server {
                 p.changed = true;
             }
         }
-        let link: Vec<u8> = item_link(Some(&item))
+        let link: Vec<u8> = crate::inventory::item_link_inst(&inst)
             .chars()
             .map(|c| c as u32 as u8)
             .collect();

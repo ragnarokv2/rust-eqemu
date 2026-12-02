@@ -1589,6 +1589,7 @@ event, player to player trades, pets taking items, task hand-ins, coin conversio
 **Not bound** (top of the usage list): data buckets (`GetBucket/SetBucket/get_data/set_data`, 600+ call sites: they need the database from a synchronous
 script call), proximities (`set_proximity`), task calls, `ModifyNPCStat`, `SetSpecialAbility`, `ModSkillDmgTaken`, `CastedSpellFinished`, `FindDoor`,
 `MovePCInstance`, timer pause/resume, `eq.get_zone`, `get_initiator`, `get_owner`, `spawn_condition`, Perl.
+(Bound since: `eq.spawn_condition`, `eq.get_spawn_condition` (the saved `spawn_condition_values` value, else the condition's default, else 0, read from the database for the zone itself too) and `eq.toggle_spawn_event` (`SpawnConditionManager::ToggleEvent`: an event of this zone changes in memory and is saved, another zone's through its row and ServerOP_SpawnEvent).)
 Coverage of the converted quests' most used names (bound by name / share of call sites): events top 20 17/20 (99%), top 40 26/40 (98%); `eq.*` top 20 18/20
 (97%), top 40 25/40 (92%); methods top 20 17/20 (94%), top 40 32/40 (92%). Lua string helpers like `findi` are excluded: scripts define them.
 

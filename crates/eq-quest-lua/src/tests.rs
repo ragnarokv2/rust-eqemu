@@ -2099,6 +2099,8 @@ fn initiator_task_checks_and_add_level_based_exp() {
     tostring(eq.is_task_activity_active(5, 1)) .. tostring(eq.is_task_activity_active(5, 2)))
   e.other:AddLevelBasedExp(50, 10, true)
   e.other:AddLevelBasedExp()
+  e.self:Say(tostring(e.other:GetPVP()))
+  e.other:SetPVP(true)
 end"#,
     );
     host.mobs.borrow_mut().insert(
@@ -2132,6 +2134,10 @@ end"#,
                 percent: 100,
                 max_level: 0,
                 ignore_mods: false
+            },
+            HostAction::SetPvp {
+                client: 3,
+                on: true
             }
         ]
     );

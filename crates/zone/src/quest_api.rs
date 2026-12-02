@@ -124,6 +124,7 @@ impl Server {
             gm: c.pp.gm != 0,
             admin: i32::from(c.admin),
             feigned: c.combat.feigned,
+            pvp: c.pp.pvp != 0,
             items,
             tasks_active: c
                 .tasks
@@ -711,6 +712,20 @@ impl Server {
             }
             HostAction::MobOp { id, op } => self.quest_mob_op(id as u16, op),
             HostAction::DoorOp { door_id, op } => self.quest_door_op(door_id, op),
+            HostAction::SetPvp { client, on } => {
+                // Client::SetPVP(on, message = true): the flag, the message, the appearance, a save
+                let id = client as u16;
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.pp.pvp = u8::from(on);
+                    if on {
+                        c.message_string(262, 552); // Chat::Shout, PVP_ON
+                    } else {
+                        c.message(262, "You now follow the ways of Order.");
+                    }
+                    self.send_appearance(id, 4, u32::from(on), true);
+                    self.client_save_character_data(id).await;
+                }
+            }
             HostAction::AddLevelBasedExp {
                 client,
                 percent,

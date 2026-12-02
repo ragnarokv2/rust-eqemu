@@ -135,13 +135,20 @@ impl MoveItem {
     }
 }
 
-/// SharedDatabase::CreateItemLink: `\x12` + the 56-char RoF2 link body + the name + `\x12`.
-pub fn item_link(item: Option<&ItemData>) -> String {
-    let (id, lg) = item.map_or((0, 0), |i| (i.ID, i.LoreGroup));
-    let body = format!(
-        "{:1X}{:05X}{:05X}{:05X}{:05X}{:05X}{:05X}{:05X}{:1X}{:04X}{:02X}{:05X}{:08X}",
+/// The link body for item `id` with lore group `lg`: the action nibble, the item and the six
+/// augments in `w` hex digits (5 in the 56 char RoF2 body; a client with another
+/// `SAY_LINK_BODY_SIZE` widens them: 7 fields + 21 fixed characters), then the evolving nibble,
+/// group, level, ornament and hash.
+fn link_body(id: u32, lg: u32, w: usize) -> String {
+    let mask = if w >= 8 {
+        u32::MAX
+    } else {
+        (1u32 << (4 * w)) - 1
+    };
+    format!(
+        "{:1X}{:0w$X}{:0w$X}{:0w$X}{:0w$X}{:0w$X}{:0w$X}{:0w$X}{:1X}{:04X}{:02X}{:05X}{:08X}",
         0,
-        id & 0xF_FFFF,
+        id & mask,
         0,
         0,
         0,
@@ -149,16 +156,24 @@ pub fn item_link(item: Option<&ItemData>) -> String {
         0,
         0,
         0,
-        lg as u32 & 0xFFFF,
+        lg & 0xFFFF,
         0,
         0,
         0
-    );
+    )
+}
+
+/// SharedDatabase::CreateItemLink: `` + the link body (56 chars for RoF2, or the width
+/// `eq_rof2::say_link_body_size()` says) + the name + ``.
+pub fn item_link(item: Option<&ItemData>) -> String {
+    let (id, lg) = item.map_or((0, 0), |i| (i.ID, i.LoreGroup as u32));
+    let w = (eq_rof2::say_link_body_size().saturating_sub(21) / 7).max(1);
+    let body = link_body(id, lg, w);
     let text = item.map_or("null".to_string(), |i| i.name());
     if text.is_empty() {
         return "<LINKER ERROR>".into();
     }
-    format!("\x12{body}{text}\x12")
+    format!("{body}{text}")
 }
 
 /// Client::IsAugmentRestricted
@@ -1845,6 +1860,19 @@ mod tests {
         };
         assert!(!s.swap_item(id, &mut mi).await);
         assert!(s.cl(id).unwrap().items.inv.get(25).is_some());
+    }
+
+    #[test]
+    fn link_body_width_follows_the_body_size() {
+        let (b5, b8) = (
+            link_body(1001, 0xFFFF_FFFF, 5),
+            link_body(1001, 0xFFFF_FFFF, 8),
+        );
+        assert_eq!(b5.len(), 56);
+        assert_eq!(b8.len(), 77);
+        assert!(b5.starts_with("0003E9"));
+        assert!(b8.starts_with("0000003E9"));
+        assert!(b8.ends_with("FFFF000000000000000"));
     }
 
     #[test]

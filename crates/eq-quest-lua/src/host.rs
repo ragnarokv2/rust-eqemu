@@ -293,6 +293,27 @@ pub enum HostAction {
         instance_id: u32,
         pos: [f32; 4],
     },
+    /// `Client:SetSkill(skill_id, value)`: `Client::SetSkill` (value cast to uint16)
+    SetSkill {
+        client: u32,
+        skill: u32,
+        value: u16,
+    },
+    /// `Client:AddMoneyToPP(copper, silver, gold, platinum[, update_client])`
+    AddMoneyToPP {
+        client: u32,
+        copper: u32,
+        silver: u32,
+        gold: u32,
+        platinum: u32,
+        update_client: bool,
+    },
+    /// `Client:TakeMoneyFromPP(copper[, update_client])`, after the host said the purse holds it
+    TakeMoneyFromPP {
+        client: u32,
+        copper: u64,
+        update_client: bool,
+    },
     GiveCash {
         client: u32,
         copper: u32,
@@ -695,6 +716,8 @@ pub enum MobOp {
     SetRace(u16),
     /// `Mob:SetTexture(texture)`: `SendIllusionPacket` with the race it has and the texture
     SetTexture(u8),
+    /// `Mob:FaceTarget([mob])`: turn toward the mob (none: the mob's target)
+    FaceTarget(Option<u32>),
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).
@@ -959,6 +982,11 @@ pub trait QuestHost {
     /// `Mob::GetDefaultRaceSize(race, gender)` (GetRaceGenderDefaultHeight).
     fn default_race_size(&self, _race: i32, _gender: i32) -> f32 {
         6.0
+    }
+    /// `Client::TakeMoneyFromPP(copper, update_client)`: whether the purse (less what this event
+    /// already took) holds `copper`; when it does the take is queued.
+    fn client_take_money(&self, _client: u32, _copper: u64, _update_client: bool) -> bool {
+        false
     }
     /// `Client::CanHaveSkill`: the client's class has a cap above 0 for the skill.
     fn client_can_have_skill(&self, _client: u32, _skill: u32) -> bool {

@@ -387,6 +387,40 @@ impl QuestHost for ThreadHost {
     fn class_name(&self, class: u8) -> String {
         crate::names::class_name(class).to_string()
     }
+    fn client_take_money(&self, client: u32, copper: u64, update_client: bool) -> bool {
+        // what this event already took is still queued, so it is counted against the purse
+        let taken: u64 = self
+            .actions
+            .borrow()
+            .iter()
+            .filter_map(|a| match a {
+                Action::Do(HostAction::TakeMoneyFromPP {
+                    client: c, copper, ..
+                }) if *c == client => Some(*copper),
+                _ => None,
+            })
+            .sum();
+        let Some(have) = self
+            .ask(move |s| {
+                s.entity
+                    .clients
+                    .get(&(client as u16))
+                    .map(|c| c.get_carried_money())
+            })
+            .flatten()
+        else {
+            return false;
+        };
+        if (have as i64).saturating_sub(taken as i64) < copper as i64 {
+            return false;
+        }
+        self.act(HostAction::TakeMoneyFromPP {
+            client,
+            copper,
+            update_client,
+        });
+        true
+    }
     fn heading_angle(&self, from: [f32; 2], to: [f32; 2]) -> f32 {
         eq_map::position::calculate_heading_angle_between_positions(from[0], from[1], to[0], to[1])
     }

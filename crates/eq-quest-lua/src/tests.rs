@@ -246,6 +246,18 @@ impl QuestHost for Fake {
             augments: vec![None, Some(item(300))],
         })
     }
+    fn client_take_money(&self, client: u32, copper: u64, update_client: bool) -> bool {
+        // a purse of 100 copper
+        if copper > 100 {
+            return false;
+        }
+        self.act(HostAction::TakeMoneyFromPP {
+            client,
+            copper,
+            update_client,
+        });
+        true
+    }
     fn client_can_have_skill(&self, _client: u32, skill: u32) -> bool {
         // the class can learn every skill but 5
         skill != 5
@@ -3492,6 +3504,75 @@ end"#,
             },
         ]
     );
+}
+
+#[test]
+fn skills_money_and_facing_are_queued() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:SetSkill(10, 70000)
+  e.other:SetSkill(78, 1)
+  e.other:SetSkill(-1, 1)
+  e.other:AddMoneyToPP(1, 2, 3, 4)
+  e.other:AddMoneyToPP(5, 0, 0, 0, true)
+  e.self:Say(tostring(e.other:TakeMoneyFromPP(40)) .. " " .. tostring(e.other:TakeMoneyFromPP(500, true)))
+  e.self:FaceTarget(e.other)
+  e.self:FaceTarget()
+  e.self:SetSkill(1, 1)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    // SetSkill on an NPC is a client-only error, after everything else ran
+    assert_eq!(q.errors().len(), 1, "{:?}", q.errors());
+    let a = host.actions();
+    let client = CLIENT;
+    assert_eq!(
+        a[0],
+        HostAction::SetSkill {
+            client,
+            skill: 10,
+            value: 70000u32 as u16
+        }
+    );
+    assert_eq!(
+        a[1],
+        HostAction::AddMoneyToPP {
+            client,
+            copper: 1,
+            silver: 2,
+            gold: 3,
+            platinum: 4,
+            update_client: false
+        }
+    );
+    assert!(matches!(
+        a[2],
+        HostAction::AddMoneyToPP {
+            copper: 5,
+            update_client: true,
+            ..
+        }
+    ));
+    assert_eq!(
+        a[3],
+        HostAction::TakeMoneyFromPP {
+            client,
+            copper: 40,
+            update_client: false
+        }
+    );
+    assert!(host.calls().contains(&"say 7 true false None".to_string()));
+    let faces: Vec<_> = a
+        .iter()
+        .filter_map(|x| match x {
+            HostAction::MobOp {
+                op: MobOp::FaceTarget(t),
+                ..
+            } => Some(*t),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(faces, vec![Some(CLIENT), None]);
 }
 
 #[test]

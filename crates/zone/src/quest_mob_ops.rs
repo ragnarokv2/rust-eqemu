@@ -136,6 +136,11 @@ impl Server {
                     }
                 }
             }
+            MobOp::SetCurrentWP(wp) => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.wp.cur_wp = wp;
+                }
+            }
             MobOp::ResumeWandering => {
                 // NPC::ResumeWandering: a grid paused by a quest (negative) goes on at once; a plain
                 // pause timer is triggered

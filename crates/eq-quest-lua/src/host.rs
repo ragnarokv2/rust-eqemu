@@ -86,6 +86,10 @@ pub struct MobInfo {
     /// the pet owner's entity id (0 = none)
     pub owner: u32,
     pub grid: i32,
+    /// the NPC's current waypoint (x, y, z, heading), its index and its pause
+    pub cur_wp: [f32; 4],
+    pub cur_wp_id: i32,
+    pub cur_wp_pause: i32,
     pub account_id: u32,
     pub character_id: u32,
     pub gm: bool,
@@ -99,6 +103,8 @@ pub struct MobInfo {
     pub char_factions: Vec<(i32, i32)>,
     /// a client's class mask of a multi-class fork (`ZoneHooks::class_mask`; 0 = the one class)
     pub class_mask: u32,
+    /// a client's guild (0 = none)
+    pub guild_id: u32,
     pub primary_faction: i32,
     pub corpse: bool,
     /// a corpse: a player's (`Entity::IsPlayerCorpse`), else an NPC's
@@ -462,6 +468,14 @@ pub enum HostAction {
         client: u32,
         on: bool,
     },
+    /// `Client:CashReward(copper, silver, gold, platinum)`: the coin and the OP_CashReward window
+    CashReward {
+        client: u32,
+        copper: u32,
+        silver: u32,
+        gold: u32,
+        platinum: u32,
+    },
     /// `eq.merchant_set_item(npc_type_id, item_id[, quantity])`: the merchant's temporary list
     MerchantSetItem {
         npc_type_id: u32,
@@ -812,6 +826,8 @@ pub enum MobOp {
     SetGrid(i32),
     /// `NPC:PauseWandering(seconds)` (below 1: until resumed)
     PauseWandering(i32),
+    /// `Mob:SetCurrentWP(wp)`
+    SetCurrentWP(i32),
     /// `NPC:ResumeWandering()`
     ResumeWandering,
     /// `Mob:NavigateTo(x, y, z)`
@@ -1166,6 +1182,10 @@ pub trait QuestHost {
     }
     /// `Client::GetModCharacterFactionLevel(faction_id)`
     fn client_mod_faction_level(&self, _client: u32, _faction: i32) -> i32 {
+        0
+    }
+    /// `Client::MaxSkill(skill)` at the level the client is at (0 = it cannot have the skill)
+    fn client_max_skill(&self, _client: u32, _skill: u32) -> u32 {
         0
     }
     /// `Client::GetFactionLevel` with these arguments (FACTION_VALUE; 5 = indifferently).

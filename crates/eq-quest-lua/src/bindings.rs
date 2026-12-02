@@ -161,26 +161,30 @@ impl UserData for Ent {
             e.host.client_add_exp(e.r.id, exp);
             Ok(())
         });
-        m.add_method("SummonItem", |lua, e, args: Variadic<i64>| {
-            e.client_only("SummonItem")?;
-            // SummonItem(item_id[, charges[, aug1 .. aug5]]); charges is an int16 upstream (default -1)
-            let arg = |i: usize| args.get(i).copied();
-            let item_id =
-                arg(0).ok_or_else(|| mlua::Error::runtime("SummonItem: item_id expected"))? as u32;
-            let charges = arg(1).map_or(-1, |c| c as i16);
-            let augments = [2, 3, 4, 5, 6].map(|i| arg(i).map_or(0, |v| v as u32));
-            e.host.client_summon_item(
-                e.r.id,
-                &SummonItem {
-                    item_id,
-                    charges,
-                    augments,
-                },
-            );
-            // Client::SummonItem records the item as returned to the player outside the hand-in
-            crate::handin::note_summoned(lua, e.r.id, item_id);
-            Ok(())
-        });
+        // ReturnItem(item_id[, charges[, aug1 ..]]) is Client::SummonItem upstream too
+        for name in ["SummonItem", "ReturnItem"] {
+            m.add_method(name, move |lua, e, args: Variadic<i64>| {
+                e.client_only(name)?;
+                // SummonItem(item_id[, charges[, aug1 .. aug5]]); charges is an int16 upstream (default -1)
+                let arg = |i: usize| args.get(i).copied();
+                let item_id = arg(0)
+                    .ok_or_else(|| mlua::Error::runtime("SummonItem: item_id expected"))?
+                    as u32;
+                let charges = arg(1).map_or(-1, |c| c as i16);
+                let augments = [2, 3, 4, 5, 6].map(|i| arg(i).map_or(0, |v| v as u32));
+                e.host.client_summon_item(
+                    e.r.id,
+                    &SummonItem {
+                        item_id,
+                        charges,
+                        augments,
+                    },
+                );
+                // Client::SummonItem records the item as returned to the player outside the hand-in
+                crate::handin::note_summoned(lua, e.r.id, item_id);
+                Ok(())
+            });
+        }
         crate::api::add_ent_methods(m);
         crate::handin::add_ent_methods(m);
         crate::data_api::add_ent_methods(m);

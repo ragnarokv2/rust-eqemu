@@ -1538,7 +1538,7 @@ impl Server {
     }
 
     /// Client::CanHaveSkill and MaxSkill(skill) for the level the client is at.
-    fn skill_caps_of(&self, t: u16, skill: usize) -> (bool, u32) {
+    pub(crate) fn skill_caps_of(&self, t: u16, skill: usize) -> (bool, u32) {
         let Some(c) = self.entity.clients.get(&t) else {
             return (false, 0);
         };

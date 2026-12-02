@@ -2255,6 +2255,69 @@ end"#,
 }
 
 #[test]
+fn waypoint_getters_read_the_snapshot_and_set_current_wp_queues_an_op() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:SetCurrentWP(4)
+  e.self:Say(e.self:GetWaypointX() .. " " .. e.self:GetWaypointY() .. " " .. e.self:GetWaypointZ()
+    .. " " .. e.self:GetWaypointH() .. " " .. e.self:GetWaypointID() .. " " .. e.self:GetWaypointPause())
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        NPC,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            cur_wp: [1.0, 2.0, 3.0, 4.0],
+            cur_wp_id: 7,
+            cur_wp_pause: 30,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls().join("|").contains("1 2 3 4 7 30"));
+    assert!(matches!(
+        host.actions()[0],
+        HostAction::MobOp {
+            op: MobOp::SetCurrentWP(4),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn return_item_cash_reward_guild_id_and_max_skill() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:ReturnItem(1001, 3)
+  e.other:CashReward(1, 2, 3, 4)
+  e.self:Say(e.other:GuildID() .. " " .. e.other:MaxSkill(5))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            guild_id: 9,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls().join("|");
+    assert!(calls.contains("summon 3 1001 3"), "{calls}");
+    assert!(calls.contains("9 0"), "{calls}");
+    assert!(host.actions().contains(&HostAction::CashReward {
+        client: CLIENT,
+        copper: 1,
+        silver: 2,
+        gold: 3,
+        platinum: 4
+    }));
+}
+
+#[test]
 fn client_save_nuke_item_alt_currency_and_class_calls() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

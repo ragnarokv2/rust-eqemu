@@ -373,6 +373,12 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     read!("GetY", 0.0f32, |i| i.pos[1]);
     read!("GetZ", 0.0f32, |i| i.pos[2]);
     read!("GetHeading", 0.0f32, |i| i.pos[3]);
+    read!("GetWaypointX", 0.0f32, |i| i.cur_wp[0]);
+    read!("GetWaypointY", 0.0f32, |i| i.cur_wp[1]);
+    read!("GetWaypointZ", 0.0f32, |i| i.cur_wp[2]);
+    read!("GetWaypointH", 0.0f32, |i| i.cur_wp[3]);
+    read!("GetWaypointPause", 0.0f32, |i| i.cur_wp_pause as f32);
+    read!("GetWaypointID", 0i32, |i| i.cur_wp_id);
     read!("GetSpawnPointX", 0.0f32, |i| i.spawn_point[0]);
     read!("GetSpawnPointY", 0.0f32, |i| i.spawn_point[1]);
     read!("GetSpawnPointZ", 0.0f32, |i| i.spawn_point[2]);
@@ -1100,6 +1106,15 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    m.add_method("SetCurrentWP", |_, e, wp: i32| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetCurrentWP(wp),
+            });
+        }
+        Ok(())
+    });
     m.add_method("ResumeWandering", |_, e, ()| {
         if e.r.kind == EntKind::Npc {
             e.host.act(HostAction::MobOp {
@@ -1247,6 +1262,28 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             .as_deref()
             == Some("1"))
     });
+    m.add_method("MaxSkill", |_, e, skill: u32| {
+        client_only(e, "MaxSkill")?;
+        Ok(e.host.client_max_skill(e.r.id, skill))
+    });
+    m.add_method("GuildID", |_, e, ()| {
+        client_only(e, "GuildID")?;
+        Ok(info(e).map_or(0, |i| i.guild_id))
+    });
+    m.add_method(
+        "CashReward",
+        |_, e, (copper, silver, gold, platinum): (u32, u32, u32, u32)| {
+            client_only(e, "CashReward")?;
+            e.host.act(HostAction::CashReward {
+                client: e.r.id,
+                copper,
+                silver,
+                gold,
+                platinum,
+            });
+            Ok(())
+        },
+    );
     m.add_method("Save", |_, e, _commit: Option<i32>| {
         client_only(e, "Save")?;
         e.host.act(HostAction::MobOp {

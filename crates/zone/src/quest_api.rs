@@ -55,6 +55,9 @@ impl Server {
                 .map(|(i, d, h)| (u32::from(i), d, h))
                 .collect(),
             grid: n.wp.grid,
+            cur_wp: n.wp.current,
+            cur_wp_id: n.wp.cur_wp,
+            cur_wp_pause: n.wp.cur_wp_pause,
             spawn_group_id: n.spawn_group_id,
             invul: n.invulnerable,
             casting: n.casting.is_casting(),
@@ -128,6 +131,7 @@ impl Server {
             pvp: c.pp.pvp != 0,
             char_factions: c.combat.factions.iter().map(|(k, v)| (*k, *v)).collect(),
             class_mask: c.class_mask,
+            guild_id: c.guild_id,
             items,
             tasks_active: c
                 .tasks
@@ -1055,6 +1059,30 @@ impl Server {
                 };
                 self.add_money_to_pp_update(client as u16, coin, update_client)
                     .await;
+            }
+            HostAction::CashReward {
+                client,
+                copper,
+                silver,
+                gold,
+                platinum,
+            } => {
+                // Client::CashReward: the coin, then the OP_CashReward window
+                let coin = Coin {
+                    copper,
+                    silver,
+                    gold,
+                    platinum,
+                };
+                self.add_money_to_pp_update(client as u16, coin, false)
+                    .await;
+                if let Some(c) = self.cl(client as u16) {
+                    let b: Vec<u8> = [copper, silver, gold, platinum]
+                        .iter()
+                        .flat_map(|v| v.to_le_bytes())
+                        .collect();
+                    c.queue(eq_rof2::ops::OP_CashReward, b);
+                }
             }
             HostAction::TakeMoneyFromPP {
                 client,

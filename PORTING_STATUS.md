@@ -1967,6 +1967,17 @@ Measured (`tick_bench_fighting_zone`, release, 15 alternating runs): median 448 
 The benchmark's streams are replaced every 8 passes now: nobody acknowledges its packets, and the growing backlog had the allocator
 ask the kernel for memory three times a pass.
 
+### Combat pass: the skill cap table has its own hasher (`crates/zone/src`: combat_data.rs, tradeskills.rs) - not a port, a performance change
+
+`client_mob` and `npc_mob` ask `CombatData::caps` for every skill (78 lookups a `Mob`); the table has a row per class, level and skill
+(about 125,000 on a stock database) and used the standard library's hasher, which is built to resist chosen keys. `CapTable` is the same
+`HashMap` with `CapHasher`: the three key bytes side by side, one multiplication and a fold. A test checks that every key hashes apart
+and that the bits the table indexes and tags with are spread like a random hash's. `tradeskills::max_skill` takes a table with any
+hasher. No behaviour change.
+The benchmark had an empty cap table (no database), where a lookup costs nothing; it fills one now.
+Measured (`tick_bench_fighting_zone`, release, cap table filled, 9 alternating runs): median 676 -> 523 us per pass; the `npc_mob` of
+the 96 NPCs' melee pass 143 -> 52 us.
+
 ### Zone instances and dynamic zones (`crates/zone`: instances.rs, instance_zone.rs, dz_db.rs, dz.rs, quest_instances.rs; `eq-quest-lua`: instance_api.rs, expedition_api.rs) - upstream 1d9cb5c
 Instances (`database_instances.cpp`): `instance_list`/`instance_list_player` create, unused id, assign (client, group, raid), verify alive and zone, ids and version
 by character, time remaining, set duration, delete; zoning (`zoning.cpp`) now verifies membership and expiry instead of refusing every instance; the instance zone has

@@ -12,10 +12,36 @@ use eq_formulas::{faction::Faction, mob::special, stats::BaseData};
 
 use crate::db::{Db, ok};
 
+/// `skill_caps` by (class, level, skill). Every formula `Mob` asks it once per skill, so it has its
+/// own hasher: the keys are three bytes from this server's database, not input to defend against.
+pub type CapTable = HashMap<(u8, u8, u8), u16, std::hash::BuildHasherDefault<CapHasher>>;
+
+/// The hasher of [`CapTable`]: the key's bytes side by side (no two keys alike), multiplied, and
+/// the high half folded into the low bits the table indexes with.
+#[derive(Clone, Copy, Default)]
+pub struct CapHasher(u64);
+
+impl std::hash::Hasher for CapHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u8(b);
+        }
+    }
+
+    fn write_u8(&mut self, b: u8) {
+        self.0 = (self.0 << 8) | u64::from(b);
+    }
+
+    fn finish(&self) -> u64 {
+        let h = self.0.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        h ^ (h >> 32)
+    }
+}
+
 #[derive(Default)]
 pub struct CombatData {
     pub base: Vec<BaseData>,
-    pub caps: HashMap<(u8, u8, u8), u16>,
+    pub caps: CapTable,
     pub npc_factions: HashMap<i32, i32>,
     pub factions: HashMap<i32, Faction>,
     /// `faction_list.name` (`GetFactionName`)
@@ -309,6 +335,48 @@ pub fn ability(input: &str, id: usize) -> (i32, [i32; special::MAX_PARAMETERS]) 
         }
     }
     found
+}
+
+#[cfg(test)]
+mod cap_table_tests {
+    use super::*;
+    use std::hash::BuildHasher;
+
+    /// Every (class, level, skill) a table can hold hashes apart, and the bits the table uses
+    /// (the low ones for the bucket, the top seven for the tag) are spread as a random hash's
+    /// would be.
+    #[test]
+    fn the_cap_hasher_spreads_the_keys() {
+        let build = std::hash::BuildHasherDefault::<CapHasher>::default();
+        let mut hashes = Vec::new();
+        for class in 0..=16u8 {
+            for level in 0..=100u8 {
+                for skill in 0..=eq_formulas::mob::HIGHEST_SKILL as u8 {
+                    hashes.push(build.hash_one((class, level, skill)));
+                }
+            }
+        }
+        let n = hashes.len();
+        let distinct = |f: &dyn Fn(u64) -> u64| {
+            hashes
+                .iter()
+                .map(|&h| f(h))
+                .collect::<std::collections::HashSet<_>>()
+                .len()
+        };
+        assert_eq!(distinct(&|h| h), n);
+        // 2^18 buckets for these keys: a random hash fills about 0.8 n of them
+        let buckets = distinct(&|h| h & ((1 << 18) - 1));
+        assert!(buckets * 10 > n * 7, "{buckets} of {n}");
+        assert_eq!(distinct(&|h| h >> 57), 128);
+        // and the table works as a map
+        let mut caps = CapTable::default();
+        caps.insert((1, 50, 7), 100);
+        caps.insert((7, 50, 1), 200);
+        assert_eq!(caps.get(&(1, 50, 7)), Some(&100));
+        assert_eq!(caps.get(&(7, 50, 1)), Some(&200));
+        assert_eq!(caps.get(&(50, 1, 7)), None);
+    }
 }
 
 #[cfg(test)]

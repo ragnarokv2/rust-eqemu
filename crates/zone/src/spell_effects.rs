@@ -237,6 +237,10 @@ impl Server {
     ) {
         self.land_spell_reflected(caster, target, m, entry, resist_adjust, 0)
             .await;
+        // a buff whose counted hits this spell used up casts its spell (spell_triggers.rs)
+        if !self.fade_casts.is_empty() {
+            Box::pin(self.run_fade_casts()).await;
+        }
     }
 
     /// CalcSpellEffectValue for effect `i` of a spell as it lands.
@@ -516,6 +520,8 @@ impl Server {
         }
         // SummonedItem: what the spell summons, given when its effects are done
         let mut summoned = None;
+        // `spell_trigger_cast_complete`: one of the spell's shared-roll triggers has cast
+        let mut trigger_complete = false;
         for (i, &effect) in s.effect_id.iter().enumerate() {
             // SE_FeignDeath (not Lifeburn, spell 2755): the spell's own chance
             if effect == 74 && entry.id != 2755 {
@@ -595,6 +601,12 @@ impl Server {
             if crate::spell_states::is_state_effect(effect) {
                 let value = self.instant_effect_value(&defender, m, entry, i, imod);
                 self.state_effect(caster, target, entry, i, value).await;
+                continue;
+            }
+            // the spells this one casts as it lands (spell_triggers.rs)
+            if crate::spell_triggers::is_trigger_effect(effect) {
+                self.trigger_effect(caster, target, entry, i, &mut trigger_complete)
+                    .await;
                 continue;
             }
             // hit points, mana and endurance moved between pools (spell_pools.rs)
@@ -865,6 +877,10 @@ impl Server {
     }
 
     pub(crate) async fn process_spell_ticks(&mut self) {
+        // spells of buffs whose counted hits ran out outside a hit or a landing
+        if !self.fade_casts.is_empty() {
+            Box::pin(self.run_fade_casts()).await;
+        }
         let ids: Vec<_> = self
             .entity
             .clients
@@ -1041,15 +1057,17 @@ impl Server {
                 {
                     continue;
                 }
+                let mut expired = false;
                 if let Some(buffs) = self.buffs_mut(id)
                     && let Some(b) = buffs.slots.get_mut(slot).and_then(Option::as_mut)
                 {
                     b.row.ticsremaining -= 1;
-                    let expired = b.row.ticsremaining < 0;
+                    expired = b.row.ticsremaining < 0;
                     buffs.mark_dirty();
-                    if expired {
-                        self.fade_spell_buff(id, slot);
-                    }
+                }
+                if expired {
+                    // BuffFadeBySlot with its CastOnFadeEffect spells
+                    Box::pin(self.expire_spell_buff(id, slot)).await;
                 }
             }
             if let Some(c) = self.entity.clients.get_mut(&id).filter(|c| !c.combat.dead) {

@@ -206,6 +206,10 @@ impl Server {
                 ),
             );
         }
+        // a rune or a hit counter that was used up casts its spell (spell_triggers.rs)
+        if !self.fade_casts.is_empty() {
+            Box::pin(self.run_fade_casts()).await;
+        }
         let mut reduced;
         let hit = if absorbed != hit.damage_done {
             reduced = hit.clone();
@@ -464,53 +468,62 @@ impl Server {
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
             if n.npc_type.merchanttype == 0 && n.class_ != 62 {
                 Box::pin(self.award_kill_exp(winner, &n)).await;
+                Box::pin(self.try_spell_on_kill_at_award(source, winner, n.level, spell)).await;
             }
             Box::pin(self.handle_task_kill(winner, n.npc_type.npc_id)).await;
             self.adventure_npc_killed(n.npc_type.npc_id);
-            if !merchant || self.rules.b("Merchant:AllowCorpse") {
-                let mut spawn = n.create_spawn_packet(&self.rules);
-                spawn.spawn.NPC = 2;
-                spawn.spawn.max_hp = 120;
-                spawn.spawn.curHp = 0;
-                pod::strn0cpy(&mut spawn.spawn.name, &corpse_name(&n, b'`'));
-                // the killer (a client) gets the loot; trivial items are dropped for a non-GM
-                let killer_id = [source_owner, winner]
-                    .into_iter()
-                    .find(|id| self.entity.clients.contains_key(id));
-                let killer = killer_id.and_then(|id| self.entity.clients.get(&id));
-                if let Some(k) = killer.filter(|k| !k.get_gm()) {
-                    crate::loot::check_trivial_min_max_level_drop(&mut n, u16::from(k.level));
-                }
-                let times = crate::corpse::decay_times(&self.vars);
-                let (mut loot, delay) =
-                    crate::corpse::CorpseLoot::from_npc(&mut n, &self.rules, &times);
-                if let Some(k) = killer {
-                    loot.allow_player_loot(0, k.character_id);
-                    let kname = String::from_utf8_lossy(&k.name).to_string();
-                    for (slot, cid) in self.corpse_group_raid_looters(&kname) {
-                        loot.allow_player_loot(slot, cid);
-                    }
-                }
-                self.entity.corpses.insert(
-                    target,
-                    Corpse {
-                        position: n.position,
-                        spawn,
-                        decay: Timer::new(delay),
-                        loot,
-                        player: None,
-                    },
-                );
-                self.hooks
-                    .clone()
-                    .npc_corpse_created(self, target, killer_id)
-                    .await;
-                self.entity
-                    .queue_clients(None, false, OP_MobRename, &rename_packet(&n));
-                self.quest_npc_death_complete(&n, Some(source), hit, Some(target));
-                self.quest_flush().await;
-                return;
+        }
+        // the killer's kill shot spells (NPC::Death calls TrySpellOnKill again at its end, and once
+        // more for an NPC or an NPC's pet)
+        if self.entity.npcs.contains_key(&source_owner) {
+            Box::pin(self.try_spell_on_kill(source, n.level, spell)).await;
+        }
+        Box::pin(self.try_spell_on_kill(source, n.level, spell)).await;
+        if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id))
+            && (!merchant || self.rules.b("Merchant:AllowCorpse"))
+        {
+            let mut spawn = n.create_spawn_packet(&self.rules);
+            spawn.spawn.NPC = 2;
+            spawn.spawn.max_hp = 120;
+            spawn.spawn.curHp = 0;
+            pod::strn0cpy(&mut spawn.spawn.name, &corpse_name(&n, b'`'));
+            // the killer (a client) gets the loot; trivial items are dropped for a non-GM
+            let killer_id = [source_owner, winner]
+                .into_iter()
+                .find(|id| self.entity.clients.contains_key(id));
+            let killer = killer_id.and_then(|id| self.entity.clients.get(&id));
+            if let Some(k) = killer.filter(|k| !k.get_gm()) {
+                crate::loot::check_trivial_min_max_level_drop(&mut n, u16::from(k.level));
             }
+            let times = crate::corpse::decay_times(&self.vars);
+            let (mut loot, delay) =
+                crate::corpse::CorpseLoot::from_npc(&mut n, &self.rules, &times);
+            if let Some(k) = killer {
+                loot.allow_player_loot(0, k.character_id);
+                let kname = String::from_utf8_lossy(&k.name).to_string();
+                for (slot, cid) in self.corpse_group_raid_looters(&kname) {
+                    loot.allow_player_loot(slot, cid);
+                }
+            }
+            self.entity.corpses.insert(
+                target,
+                Corpse {
+                    position: n.position,
+                    spawn,
+                    decay: Timer::new(delay),
+                    loot,
+                    player: None,
+                },
+            );
+            self.hooks
+                .clone()
+                .npc_corpse_created(self, target, killer_id)
+                .await;
+            self.entity
+                .queue_clients(None, false, OP_MobRename, &rename_packet(&n));
+            self.quest_npc_death_complete(&n, Some(source), hit, Some(target));
+            self.quest_flush().await;
+            return;
         }
         self.release_entity_id(target, 1);
         self.quest_npc_death_complete(&n, Some(source), hit, None);
@@ -664,6 +677,11 @@ impl Server {
         } else {
             crate::player_corpse::killed_by::NONE
         };
+        // an NPC that kills a player casts its kill shot spells
+        if self.entity.npcs.contains_key(&source) {
+            let level = self.entity.clients[&target].level;
+            Box::pin(self.try_spell_on_kill(source, level, spell)).await;
+        }
         self.interrupt_active_spell(target);
         if self
             .hooks

@@ -51,7 +51,12 @@ const SE_HEAL_RATE: i32 = 120;
 pub(crate) fn is_save_effect(effect: i32) -> bool {
     matches!(
         effect,
-        SE_HEAL_RATE | SE_REFLECT | SE_DIVINE_SAVE | SE_UNFAILING_DIVINITY | SE_SPELL_ON_DEATH
+        SE_HEAL_RATE
+            | SE_REFLECT
+            | SE_DIVINE_SAVE
+            | SE_UNFAILING_DIVINITY
+            | SE_SPELL_ON_DEATH
+            | crate::spell_triggers::SE_PROC_ON_KILL_SHOT
     )
 }
 
@@ -114,7 +119,7 @@ fn reflect_type_allows(kind: i32, entry: &SpellData) -> bool {
 
 impl Server {
     /// The effects `effect` of the buffs of `id`, in slot order.
-    fn buff_save_effects(&mut self, id: u16, effect: i32) -> Vec<SaveEffect> {
+    pub(crate) fn buff_save_effects(&mut self, id: u16, effect: i32) -> Vec<SaveEffect> {
         if !self.has_buff_effect(id, effect) {
             return vec![];
         }
@@ -149,7 +154,7 @@ impl Server {
     }
 
     /// The effects `effect` of a client's AA ranks: base and limit values.
-    fn aa_save_effects(&self, id: u16, effect: i32) -> Vec<(i32, i32)> {
+    pub(crate) fn aa_save_effects(&self, id: u16, effect: i32) -> Vec<(i32, i32)> {
         let (Some(c), Some(z)) = (self.entity.clients.get(&id), self.zone.as_ref()) else {
             return vec![];
         };
@@ -163,7 +168,7 @@ impl Server {
     }
 
     /// The effects `effect` of the spells of a client's worn items.
-    fn worn_save_effects(&self, id: u16, effect: i32) -> Vec<SaveEffect> {
+    pub(crate) fn worn_save_effects(&self, id: u16, effect: i32) -> Vec<SaveEffect> {
         self.entity.clients.get(&id).map_or(vec![], |c| {
             c.vitals
                 .worn

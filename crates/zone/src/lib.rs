@@ -185,6 +185,7 @@ pub mod spell_instant;
 pub mod spell_pools;
 pub mod spell_saves;
 pub mod spell_states;
+pub mod spell_triggers;
 pub mod titles;
 pub mod trade;
 pub mod trader;
@@ -359,6 +360,13 @@ pub struct Server {
     pub combat_data: combat_data::CombatData,
     /// the extra attack options of the special attack running now (special_attacks.rs)
     pub(crate) attack_ctx: special_attacks::AttackCtx,
+    /// the spells of buffs that faded in the middle of a hit, to be cast on their mobs (mob, spell;
+    /// spell_triggers.rs)
+    pub(crate) fade_casts: Vec<(u16, i32)>,
+    /// a spell triggered by a spell is landing, and the ones it triggered in turn (caster, target,
+    /// spell; spell_triggers.rs)
+    pub(crate) triggering: bool,
+    pub(crate) trigger_queue: Vec<(u16, u16, i32)>,
     /// skill-ups waiting for their character_skills row: (character id, skill, value)
     pub(crate) skill_saves: Vec<(u32, usize, u16)>,
     /// the tributes tables, read when the first client asks (live_opcodes.rs)
@@ -476,6 +484,9 @@ impl Server {
             guilds: guilds::GuildManager::default(),
             combat_data: combat_data::CombatData::default(),
             attack_ctx: special_attacks::AttackCtx::default(),
+            fade_casts: vec![],
+            triggering: false,
+            trigger_queue: vec![],
             skill_saves: Vec::new(),
             tributes: None,
             horse_types: Default::default(),

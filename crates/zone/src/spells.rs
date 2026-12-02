@@ -196,6 +196,15 @@ impl Server {
             .map(|n| crate::combat::npc_mob(n, &self.combat_data, &self.rules))
     }
 
+    /// `GetCastedSpellInvSlot() > 0`: the cast a client has going is an item's click.
+    pub(crate) fn casting_from_item(&self, id: u16) -> bool {
+        self.entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.casting.active.as_ref())
+            .is_some_and(|cast| cast.item_slot >= 0)
+    }
+
     /// Mob::SpellFinished(spell_id, target) with no mana: the spell lands on whoever it touches.
     pub(crate) async fn spell_finished(
         &mut self,

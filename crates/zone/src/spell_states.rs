@@ -213,7 +213,7 @@ impl Server {
     }
 
     /// `IsInSameGroupOrRaidGroup` (groups only)
-    fn in_same_group(&self, a: u16, b: u16) -> bool {
+    pub(crate) fn in_same_group(&self, a: u16, b: u16) -> bool {
         let name = |id| {
             self.entity
                 .clients

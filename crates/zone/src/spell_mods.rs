@@ -651,7 +651,7 @@ impl Server {
                 .map_or(0, |r| i64::from(*r))
         };
         if m.pool != 0 && reduce >= rune {
-            self.fade_spell_buff(id, m.slot);
+            self.fade_depleted_buff(id, m.slot, false);
             damage - rune
         } else {
             if m.pool != 0 {
@@ -694,7 +694,7 @@ impl Server {
             }
             return 0;
         }
-        self.fade_spell_buff(id, m.slot);
+        self.fade_depleted_buff(id, m.slot, false);
         damage - rune
     }
 
@@ -710,7 +710,7 @@ impl Server {
             counted && b.row.numhits == 0
         };
         if faded {
-            self.fade_spell_buff(id, m.slot);
+            self.fade_depleted_buff(id, m.slot, true);
         }
         if m.pool != 0 && damage > m.pool {
             Some(damage - m.pool)
@@ -782,7 +782,7 @@ impl Server {
             }
         }
         for slot in fade {
-            self.fade_spell_buff(id, slot);
+            self.fade_depleted_buff(id, slot, true);
         }
     }
 
@@ -864,7 +864,7 @@ impl Server {
                         .map_or(0, |r| i64::from(*r));
                     if reduce >= rune {
                         damage -= rune;
-                        self.fade_spell_buff(target, g.slot);
+                        self.fade_depleted_buff(target, g.slot, false);
                     } else {
                         if let Some(r) = self.rune_field(target, g.slot, RuneKind::Melee) {
                             *r = (rune - reduce) as u32;
@@ -908,7 +908,7 @@ impl Server {
                         .map_or(0, |r| i64::from(*r));
                     if reduce >= rune {
                         damage -= rune;
-                        self.fade_spell_buff(target, g.slot);
+                        self.fade_depleted_buff(target, g.slot, false);
                     } else {
                         if let Some(r) = self.rune_field(target, g.slot, RuneKind::Melee) {
                             *r = (rune - reduce).max(0) as u32;

@@ -704,6 +704,8 @@ impl Server {
             inventory,
             item_rows,
             no_rent_expired,
+            guild,
+            tasks: task_raw,
         } = r;
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {
             return;
@@ -781,6 +783,36 @@ impl Server {
         hooks.character_loaded(self, id, cid, &mut pp).await;
         let (currency_loaded, binds_loaded) = tables;
         self.zone_in_no_rent.insert(id, no_rent_expired);
+        // a guild this zone has not heard of yet comes with the reads (CompleteConnect would read it)
+        if let Some((g, Some(guild))) = guild
+            && !self.guilds.guild_exists(g)
+        {
+            self.guilds.insert_guild(g, guild);
+        }
+        // LoadClientTaskState (Handle_Connect_OP_ZoneEntry): before the zone-in events can assign tasks
+        if let Some(Ok(raw)) = task_raw {
+            let mut cts = crate::tasks::ClientTaskState::new();
+            let remove = self.tasks.build_client_state(raw, &mut cts);
+            if let Some(c) = self.cl(id) {
+                c.tasks = cts;
+                self.zone_in_tasks.insert(id);
+            }
+            if !remove.is_empty() {
+                self.writer
+                    .submit(cid, move |db| {
+                        let remove = remove.clone();
+                        async move {
+                            if let Ok(mut c) = db.conn().await {
+                                crate::task_manager::TaskManager::delete_client_tasks(
+                                    &mut c, &db, cid, &remove,
+                                )
+                                .await;
+                            }
+                        }
+                    })
+                    .await;
+            }
+        }
         let safe = self.safe_point();
         let (zone_id, instance_id, pvpzone) = self
             .zone
@@ -1407,17 +1439,18 @@ impl Server {
         if self.rules.b("TaskSystem:EnableTaskSystem") {
             let t = self.loop_stats.is_some().then(std::time::Instant::now);
             let mut cts = crate::tasks::ClientTaskState::new();
-            if self
-                .tasks
-                .load_client_state(&self.db, cid, &mut cts, true)
-                .await
-                .is_ok()
+            // the state was built at zone entry (zone_entry.rs); a client that got here another way loads it now
+            if !self.zone_in_tasks.remove(&id)
+                && self
+                    .tasks
+                    .load_client_state(&self.db, cid, &mut cts, true)
+                    .await
+                    .is_ok()
                 && let Some(c) = self.entity.clients.get_mut(&id)
             {
                 c.tasks = cts;
             }
             self.phase("cc: tasks", t);
-            let t = self.loop_stats.is_some().then(std::time::Instant::now);
             self.load_shared_task_state(id).await;
             self.phase("cc: shared task", t);
             if let Some(c) = self.entity.clients.get_mut(&id) {

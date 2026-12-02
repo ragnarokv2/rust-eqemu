@@ -22,6 +22,14 @@ pub struct TaskManager {
     pub tasks: HashMap<u32, TaskInformation>,
 }
 
+/// What LoadClientState reads, before any task data is looked at.
+pub struct TaskRaw {
+    pub tasks: Vec<CharacterTasks>,
+    pub enabled: Vec<i32>,
+    pub activities: Vec<CharacterActivities>,
+    pub completed: Option<Vec<CompletedTasks>>,
+}
+
 impl TaskManager {
     pub fn new() -> Self {
         Self {
@@ -200,25 +208,76 @@ impl TaskManager {
             .await
     }
 
-    pub async fn load_client_state_conn(
-        &self,
+    /// The reads of LoadClientState (they need no task data): they can run on a task of their own.
+    pub async fn read_client_state_raw(
         conn: &mut impl Queryable,
         db: &crate::db::Db,
         character_id: u32,
-        cts: &mut ClientTaskState,
         record_completed: bool,
-    ) -> Result<(), String> {
+    ) -> Result<TaskRaw, String> {
         let ct_repo = db.repo::<CharacterTasks>();
         let ca_repo = db.repo::<CharacterActivities>();
         let comp_repo = db.repo::<CompletedTasks>();
-
-        *cts = ClientTaskState::new();
-
-        let character_tasks = ct_repo
+        let tasks = ct_repo
             .get_character_tasks(conn, character_id)
             .await
             .map_err(|e| format!("get_character_tasks: {e}"))?;
+        // character_enabledtasks (the C++ reads it at the end of LoadClientState)
+        let mut enabled = vec![];
+        {
+            let sql = format!(
+                "SELECT `taskid` FROM {} WHERE `charid` = {character_id} AND `taskid` > 0 ORDER BY `taskid` ASC",
+                db.t("character_enabledtasks")
+            );
+            if let Ok(rows) = conn.query::<i32, _>(sql).await {
+                enabled = rows;
+            }
+        }
+        let sql = format!(
+            "SELECT {} FROM {} WHERE `charid` = {character_id} ORDER BY `taskid` ASC, `activityid` ASC",
+            ca_repo.columns_raw(),
+            ca_repo.table_name()
+        );
+        let rows = eq_db_repos::repo::query_raw(conn, &sql)
+            .await
+            .map_err(|e| format!("character_activities query: {e}"))?;
+        let activities: Vec<CharacterActivities> = rows
+            .iter()
+            .map(|r| CharacterActivities::from_row(&Cells(r)))
+            .collect();
+        let mut completed = None;
+        if record_completed {
+            let sql = format!(
+                "SELECT {} FROM {} WHERE `charid` = {character_id} ORDER BY `completedtime` ASC, `taskid` ASC, `activityid` ASC",
+                comp_repo.columns_raw(),
+                comp_repo.table_name()
+            );
+            if let Ok(rows) = eq_db_repos::repo::query_raw(conn, &sql).await {
+                completed = Some(
+                    rows.iter()
+                        .map(|r| CompletedTasks::from_row(&Cells(r)))
+                        .collect::<Vec<CompletedTasks>>(),
+                );
+            }
+        }
+        Ok(TaskRaw {
+            tasks,
+            enabled,
+            activities,
+            completed,
+        })
+    }
 
+    /// The build half of LoadClientState, no database. Returns the ids of the tasks the character
+    /// has that no longer exist or sit in a slot that is taken: their rows are to be deleted.
+    pub fn build_client_state(&self, raw: TaskRaw, cts: &mut ClientTaskState) -> Vec<u32> {
+        *cts = ClientTaskState::new();
+        let TaskRaw {
+            tasks: character_tasks,
+            enabled,
+            activities: character_activities,
+            completed,
+        } = raw;
         let mut remove = Vec::new();
 
         for ct in character_tasks {
@@ -257,53 +316,7 @@ impl TaskManager {
             }
         }
 
-        // character_enabledtasks (the C++ reads it at the end of LoadClientState)
-        {
-            let sql = format!(
-                "SELECT `taskid` FROM {} WHERE `charid` = {character_id} AND `taskid` > 0 ORDER BY `taskid` ASC",
-                db.t("character_enabledtasks")
-            );
-            if let Ok(rows) = conn.query::<i32, _>(sql).await {
-                cts.enabled_tasks = rows;
-            }
-        }
-
-        if !remove.is_empty() {
-            let ids_str = remove
-                .iter()
-                .map(|id| id.to_string())
-                .collect::<Vec<_>>()
-                .join(",");
-            let ct_table = db.t("character_tasks");
-            let ca_table = db.t("character_activities");
-            let _ = query_affected(
-                conn,
-                &format!(
-                    "DELETE FROM {ct_table} WHERE charid = {character_id} AND taskid IN ({ids_str})"
-                ),
-            )
-            .await;
-            let _ = query_affected(
-                conn,
-                &format!(
-                    "DELETE FROM {ca_table} WHERE charid = {character_id} AND taskid IN ({ids_str})"
-                ),
-            )
-            .await;
-        }
-
-        let sql = format!(
-            "SELECT {} FROM {} WHERE `charid` = {character_id} ORDER BY `taskid` ASC, `activityid` ASC",
-            ca_repo.columns_raw(),
-            ca_repo.table_name()
-        );
-        let rows = eq_db_repos::repo::query_raw(conn, &sql)
-            .await
-            .map_err(|e| format!("character_activities query: {e}"))?;
-        let character_activities: Vec<CharacterActivities> = rows
-            .iter()
-            .map(|r| CharacterActivities::from_row(&Cells(r)))
-            .collect();
+        cts.enabled_tasks = enabled;
 
         for ca in character_activities {
             let task_id = ca.taskid;
@@ -332,58 +345,46 @@ impl TaskManager {
             task_info.activity[act_id].updated = false;
         }
 
-        if record_completed {
-            let sql = format!(
-                "SELECT {} FROM {} WHERE `charid` = {character_id} ORDER BY `completedtime` ASC, `taskid` ASC, `activityid` ASC",
-                comp_repo.columns_raw(),
-                comp_repo.table_name()
-            );
-            if let Ok(rows) = eq_db_repos::repo::query_raw(conn, &sql).await {
-                let comp_rows: Vec<CompletedTasks> = rows
-                    .iter()
-                    .map(|r| CompletedTasks::from_row(&Cells(r)))
-                    .collect();
+        if let Some(comp_rows) = completed {
+            let mut cur_cti: Option<CompletedTaskInformation> = None;
+            for row in comp_rows {
+                let task_id = row.taskid;
+                let completed_time = row.completedtime;
+                let activity_id = row.activityid;
 
-                let mut cur_cti: Option<CompletedTaskInformation> = None;
-                for row in comp_rows {
-                    let task_id = row.taskid;
-                    let completed_time = row.completedtime;
-                    let activity_id = row.activityid;
+                if let Some(ref mut cur) = cur_cti
+                    && (cur.task_id != task_id || cur.completed_time != completed_time)
+                {
+                    cts.completed_tasks.push(cur_cti.take().unwrap());
+                }
 
-                    if let Some(ref mut cur) = cur_cti
-                        && (cur.task_id != task_id || cur.completed_time != completed_time)
-                    {
-                        cts.completed_tasks.push(cur_cti.take().unwrap());
-                    }
+                if cur_cti.is_none() {
+                    cur_cti = Some(CompletedTaskInformation {
+                        task_id,
+                        completed_time,
+                        activity_done: [false; MAXACTIVITIESPERTASK],
+                    });
+                }
 
-                    if cur_cti.is_none() {
-                        cur_cti = Some(CompletedTaskInformation {
-                            task_id,
-                            completed_time,
-                            activity_done: [false; MAXACTIVITIESPERTASK],
-                        });
-                    }
-
-                    if let Some(ref mut cur) = cur_cti {
-                        if activity_id < 0 {
-                            if let Some(t) = self.tasks.get(&task_id) {
-                                for i in 0..t.activity_count {
-                                    if !t.activities[i].optional {
-                                        cur.activity_done[i] = true;
-                                    }
+                if let Some(ref mut cur) = cur_cti {
+                    if activity_id < 0 {
+                        if let Some(t) = self.tasks.get(&task_id) {
+                            for i in 0..t.activity_count {
+                                if !t.activities[i].optional {
+                                    cur.activity_done[i] = true;
                                 }
                             }
-                        } else if (activity_id as usize) < MAXACTIVITIESPERTASK {
-                            cur.activity_done[activity_id as usize] = true;
                         }
+                    } else if (activity_id as usize) < MAXACTIVITIESPERTASK {
+                        cur.activity_done[activity_id as usize] = true;
                     }
                 }
-
-                if let Some(cur) = cur_cti {
-                    cts.completed_tasks.push(cur);
-                }
-                cts.last_completed_task_loaded = cts.completed_tasks.len();
             }
+
+            if let Some(cur) = cur_cti {
+                cts.completed_tasks.push(cur);
+            }
+            cts.last_completed_task_loaded = cts.completed_tasks.len();
         }
 
         // Unlock active elements
@@ -402,6 +403,53 @@ impl TaskManager {
 
         cts.has_explore_task = has_explore_task_check(cts, self);
 
+        remove
+    }
+
+    /// The rows of tasks `build_client_state` refused.
+    pub async fn delete_client_tasks(
+        conn: &mut impl Queryable,
+        db: &crate::db::Db,
+        character_id: u32,
+        remove: &[u32],
+    ) {
+        if remove.is_empty() {
+            return;
+        }
+        let ids_str = remove
+            .iter()
+            .map(|id| id.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        let ct_table = db.t("character_tasks");
+        let ca_table = db.t("character_activities");
+        let _ = query_affected(
+            conn,
+            &format!(
+                "DELETE FROM {ct_table} WHERE charid = {character_id} AND taskid IN ({ids_str})"
+            ),
+        )
+        .await;
+        let _ = query_affected(
+            conn,
+            &format!(
+                "DELETE FROM {ca_table} WHERE charid = {character_id} AND taskid IN ({ids_str})"
+            ),
+        )
+        .await;
+    }
+
+    pub async fn load_client_state_conn(
+        &self,
+        conn: &mut impl Queryable,
+        db: &crate::db::Db,
+        character_id: u32,
+        cts: &mut ClientTaskState,
+        record_completed: bool,
+    ) -> Result<(), String> {
+        let raw = Self::read_client_state_raw(conn, db, character_id, record_completed).await?;
+        let remove = self.build_client_state(raw, cts);
+        Self::delete_client_tasks(conn, db, character_id, &remove).await;
         Ok(())
     }
 

@@ -358,6 +358,8 @@ impl Server {
             HostAction::UpdateSpawnTimer { spawn2_id, ms } => {
                 self.quest_update_spawn_timer(spawn2_id, ms).await;
             }
+            HostAction::DepopZone { start_timer } => self.zone_depop(start_timer).await,
+            HostAction::RepopZone { forced } => self.zone_repop(forced).await,
             HostAction::ToggleSpawnEvent {
                 event_id,
                 enabled,

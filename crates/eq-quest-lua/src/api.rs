@@ -2095,6 +2095,52 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         }
         Ok(())
     });
+    // depop_zone(start_spawn_timer) / repop_zone([is_forced])
+    def!("depop_zone", |_l, inn, start: Option<bool>| {
+        inn.host.act(HostAction::DepopZone {
+            start_timer: start.unwrap_or(false),
+        });
+        Ok(())
+    });
+    def!("repop_zone", |_l, inn, forced: Option<bool>| {
+        inn.host.act(HostAction::RepopZone {
+            forced: forced.unwrap_or(false),
+        });
+        Ok(())
+    });
+    // zone_marquee(type, message[, duration]) / (type, priority, fade_in, fade_out, duration, message)
+    def!("zone_marquee", |_l, inn, a: Variadic<Value>| {
+        let n = |i: usize| a.get(i).map_or(0, |v| num(v) as u32);
+        let s = |i: usize| match a.get(i) {
+            Some(Value::String(s)) => s.to_string_lossy(),
+            Some(v) => num(v).to_string(),
+            None => String::new(),
+        };
+        let (priority, fade_in, fade_out, duration, text) = if a.len() >= 6 {
+            (n(1), n(2), n(3), n(4), s(5))
+        } else {
+            (510, 0, 3000, if a.len() >= 3 { n(2) } else { 3000 }, s(1))
+        };
+        for c in inn.host.entities(EntKind::Client) {
+            inn.host.act(HostAction::Marquee {
+                client: c.id,
+                typ: n(0),
+                priority,
+                fade_in,
+                fade_out,
+                duration,
+                text: text.clone(),
+            });
+        }
+        Ok(())
+    });
+    // get_item_name(item_id)
+    def!("get_item_name", |_l, inn, id: u32| {
+        Ok(inn
+            .host
+            .data_call(DataCall::ItemName { item_id: id })
+            .unwrap_or_else(|| "INVALID ITEM ID IN GETITEMNAME".into()))
+    });
     def!("depop_all", |_l, inn, a: Variadic<Value>| {
         let id = a.first().map(num).unwrap_or(0.0) as u32;
         inn.host.act(HostAction::DepopType {

@@ -279,6 +279,7 @@ impl QuestHost for Fake {
             }
             crate::DataCall::BucketGet { key, .. } => Some(format!("got {key}")),
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
+            crate::DataCall::ItemName { item_id } => Some(format!("item{item_id}")),
             crate::DataCall::SpawnConditionGet { condition, .. } => {
                 Some(format!("{}", condition + 1))
             }
@@ -3717,4 +3718,33 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     // the Fake host has no zone: the class name is empty, the link empty, the z invalid
     assert_eq!(host.calls(), vec!["say 7 ||-999999 None"]);
+}
+
+#[test]
+fn zone_marquee_depop_zone_and_item_name() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.zone_marquee(MT.Yellow, "hi")
+  eq.depop_zone(true)
+  eq.repop_zone()
+  e.self:Say(eq.get_item_name(7))
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls()[0].contains("item7"), "{:?}", host.calls());
+    let a = host.actions();
+    assert!(matches!(
+        a[0],
+        HostAction::Marquee {
+            client: CLIENT,
+            priority: 510,
+            duration: 3000,
+            ..
+        }
+    ));
+    assert_eq!(a[1], HostAction::DepopZone { start_timer: true });
+    assert_eq!(a[2], HostAction::RepopZone { forced: false });
 }

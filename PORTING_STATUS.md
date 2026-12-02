@@ -1956,6 +1956,17 @@ is enraged, then reads the ability from the type's column as `npc_mob` does. `mi
 makes it once per client. No behaviour change; `npcs_turn_to_the_client_that_is_nearly_dead` covers the aggro bonus, which had no test.
 Measured (`tick_bench_fighting_zone`, release, five runs each): 0.62 ms -> 0.47 ms per pass.
 
+### Combat pass: one special ability without the two tables (`crates/zone/src`: combat_data.rs, combat.rs, special_attacks.rs, npc.rs, ldon.rs, spell_effects.rs) - not a port, a performance change
+
+`combat_data::abilities` parses an NPC type's `special_abilities` column into a table of 58 values and one of 58 x 9 parameters (2.3 KB,
+zeroed and returned by value). The code that asks about one ability every pass of an engaged NPC (ENRAGE in `start_enrage`, TETHER and
+LEASH in `npc_engaged_upkeep`, RAMPAGE when hate is added) and the two one-off checks now use `combat_data::ability(column, id)`, which
+reads the column for that id alone; `npc_mob` parses into its `Mob` in place (`abilities_into`). One parser (`ability_entries`) behind
+all three; a test compares them over repeated ids, ids out of range and fields that are not numbers. No behaviour change.
+Measured (`tick_bench_fighting_zone`, release, 15 alternating runs): median 448 -> 428 us per pass.
+The benchmark's streams are replaced every 8 passes now: nobody acknowledges its packets, and the growing backlog had the allocator
+ask the kernel for memory three times a pass.
+
 ### Zone instances and dynamic zones (`crates/zone`: instances.rs, instance_zone.rs, dz_db.rs, dz.rs, quest_instances.rs; `eq-quest-lua`: instance_api.rs, expedition_api.rs) - upstream 1d9cb5c
 Instances (`database_instances.cpp`): `instance_list`/`instance_list_player` create, unused id, assign (client, group, raid), verify alive and zone, ids and version
 by character, time remaining, set duration, delete; zoning (`zoning.cpp`) now verifies membership and expiry instead of refusing every instance; the instance zone has

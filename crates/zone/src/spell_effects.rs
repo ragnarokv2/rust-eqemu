@@ -412,8 +412,8 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&target) else {
             return;
         };
-        let (abilities, _) = crate::combat_data::abilities(&n.npc_type.special_abilities);
-        if abilities[24] != 0 || abilities[49] != 0 {
+        let has = |id| crate::combat_data::ability(&n.npc_type.special_abilities, id).0 != 0;
+        if has(24) || has(49) {
             return;
         }
         let initial = if n.combat.hate.contains(caster) {

@@ -277,6 +277,11 @@ async fn tick_bench_future_sizes() {
             println!("{:>9} bytes  {}", std::mem::size_of_val(&$e), $name);
         )*};
     }
+    println!(
+        "{:>9} bytes  eq_formulas Mob ({} of them its three StatBonuses)",
+        size_of::<eq_formulas::mob::Mob>(),
+        3 * size_of::<eq_formulas::mob::StatBonuses>()
+    );
     size! {
         "process": s.process();
         "process_client_spells": s.process_client_spells();
@@ -356,8 +361,8 @@ async fn tick_bench_fighting_zone() {
     let clients: Vec<u16> = s.entity.clients.keys().copied().collect();
     // an empty zone puts its NPCs to sleep and then shuts down
     s.numclients = clients.len() as _;
-    // a stream per client, or the first pass takes each client for linkdead; nobody acknowledges
-    // what is sent, so the packets are encoded and queued as for a live client
+    // a stream per client, or the first pass takes each client for linkdead: the packets are
+    // encoded and queued as for a live client
     let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let mut net = crate::net::Net::new(
         sock,
@@ -390,7 +395,17 @@ async fn tick_bench_fighting_zone() {
     }
     let ticks = 3000;
     let t = Instant::now();
-    for _ in 0..ticks {
+    for tick in 0..ticks {
+        // nobody acknowledges what is sent: a fresh stream now and then, or the unacknowledged
+        // packets pile up and the timing is of the allocator
+        if tick % 8 == 0 {
+            let net = s.net.as_mut().unwrap();
+            let opts = net.opts;
+            for p in net.peers.values_mut() {
+                p.conn =
+                    eq_stream::Connection::new_server(&request, 0, Instant::now(), opts).unwrap();
+            }
+        }
         // the test clock: the attack timers come due as they would over 3000 x 33 ms
         crate::timer::set_for_test(crate::timer::current_time() + 33);
         s.process().await;

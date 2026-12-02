@@ -252,6 +252,25 @@ impl From<&NpcTypes> for NpcCombatData {
     }
 }
 
+/// The entries of an NPC type's `special_abilities` column ("id,value[,param ...]^..."): the
+/// id, the value and the parameter fields that follow. An entry without an id under
+/// `special::MAX` is skipped.
+fn ability_entries(input: &str) -> impl Iterator<Item = (usize, i32, std::str::Split<'_, char>)> {
+    input.split('^').filter_map(|ability| {
+        let mut fields = ability.split(',');
+        let id = fields
+            .next()
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&id| id < special::MAX)?;
+        let value = fields
+            .next()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or_default();
+        Some((id, value, fields))
+    })
+}
+
+/// The value and the parameters of every ability of the column.
 pub fn abilities(
     input: &str,
 ) -> (
@@ -260,24 +279,77 @@ pub fn abilities(
 ) {
     let mut values = [0; special::MAX];
     let mut params = [[0; special::MAX_PARAMETERS]; special::MAX];
-    for ability in input.split('^') {
-        let mut fields = ability.split(',');
-        let Some(id) = fields
-            .next()
-            .and_then(|s| s.parse::<usize>().ok())
-            .filter(|&id| id < special::MAX)
-        else {
-            continue;
-        };
-        values[id] = fields
-            .next()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or_default();
+    abilities_into(input, &mut values, &mut params);
+    (values, params)
+}
+
+/// [`abilities`] written over two zeroed tables in place (2.3 KB that `npc_mob` would otherwise
+/// copy into its `Mob`).
+pub fn abilities_into(
+    input: &str,
+    values: &mut [i32; special::MAX],
+    params: &mut [[i32; special::MAX_PARAMETERS]; special::MAX],
+) {
+    for (id, value, fields) in ability_entries(input) {
+        values[id] = value;
         for (parameter, field) in params[id].iter_mut().zip(fields) {
             *parameter = field.parse().unwrap_or_default();
         }
     }
-    (values, params)
+}
+
+/// What [`abilities`] has for the one ability `id`, without the two tables: for the code that
+/// asks about one ability every pass.
+pub fn ability(input: &str, id: usize) -> (i32, [i32; special::MAX_PARAMETERS]) {
+    let mut found = (0, [0; special::MAX_PARAMETERS]);
+    for (_, value, fields) in ability_entries(input).filter(|&(i, ..)| i == id) {
+        found.0 = value;
+        for (parameter, field) in found.1.iter_mut().zip(fields) {
+            *parameter = field.parse().unwrap_or_default();
+        }
+    }
+    found
+}
+
+#[cfg(test)]
+mod ability_tests {
+    use super::*;
+
+    /// `ability` and `abilities_into` against `abilities`, with a repeated id (the later entry
+    /// wins, and keeps the parameters it does not list), ids out of range and fields that are not
+    /// numbers.
+    #[test]
+    fn one_ability_is_what_the_tables_have() {
+        for input in [
+            "",
+            "1,1^21,1",
+            "5,1,100,2",
+            "2,1,10,1200,5,6,7,8,9,10,11,12^57,1,3",
+            "2,1,10,20,30^2,0,7",
+            "58,1^x,1^3^4,y,z,9^^,,^7,1,",
+            "31,1,40^32,1,60^31,1",
+        ] {
+            let (values, params) = abilities(input);
+            for id in 0..special::MAX {
+                assert_eq!(
+                    ability(input, id),
+                    (values[id], params[id]),
+                    "{input:?} {id}"
+                );
+            }
+            let mut into = (
+                [0; special::MAX],
+                [[0; special::MAX_PARAMETERS]; special::MAX],
+            );
+            abilities_into(input, &mut into.0, &mut into.1);
+            assert_eq!(into, (values, params), "{input:?}");
+        }
+        assert_eq!(
+            ability("2,1,10,20,30^2,0,7", 2),
+            (0, [7, 20, 30, 0, 0, 0, 0, 0, 0])
+        );
+        assert_eq!(abilities("5,1,100,2").1[5][..2], [100, 2]);
+    }
 }
 
 #[cfg(test)]

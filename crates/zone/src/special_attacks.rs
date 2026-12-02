@@ -1799,14 +1799,18 @@ impl Server {
 
     /// `Mob::StartEnrage`
     fn start_enrage(&mut self, id: u16) {
-        let Some(m) = self.fighter(id) else { return };
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        if n.combat.enraged || m.special[spec::ENRAGE] == 0 {
+        if n.combat.enraged {
             return;
         }
-        let p = m.special_param[spec::ENRAGE];
+        // what `npc_mob` puts in `special`, without the rest of the `Mob` (this runs every pass)
+        let (special, special_param) = crate::combat_data::abilities(&n.npc_type.special_abilities);
+        if special[spec::ENRAGE] == 0 {
+            return;
+        }
+        let p = special_param[spec::ENRAGE];
         let ratio = if p[0] > 0 {
             p[0]
         } else {

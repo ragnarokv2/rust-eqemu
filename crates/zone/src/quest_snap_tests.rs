@@ -299,6 +299,47 @@ async fn tick_bench_future_sizes() {
     }
 }
 
+/// Aggro:CriticallyWoundedAggroMod: an NPC turns to the client under 20% health when the doubled
+/// hate passes the other's, and every NPC of the scan sees the same health (it is worked out once
+/// a scan).
+#[tokio::test(flavor = "current_thread")]
+async fn npcs_turn_to_the_client_that_is_nearly_dead() {
+    let (mut s, _, _) = populated_with("function event_say(e) end", 2, 2);
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().can_combat = true;
+    let clients: Vec<u16> = s.entity.clients.keys().copied().collect();
+    let (strong, weak) = (clients[0], clients[1]);
+    for c in s.entity.clients.values_mut() {
+        c.position = [0.0, 5.0, 0.0, 0.0];
+        c.calc_bonuses(&s.combat_data, &s.rules);
+        c.mob.current_hp = c.max_hp;
+    }
+    let max = s.entity.clients[&weak].max_hp;
+    assert!(max > 100, "{max}");
+    let npcs: Vec<u16> = s.entity.npcs.keys().copied().collect();
+    for &id in &npcs {
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.spawned = true;
+        n.position = [2.0, 5.0, 0.0, 0.0];
+        s.npc_add_to_hate_list(id, strong, 1000, false);
+        s.npc_add_to_hate_list(id, weak, 600, false);
+    }
+    let targets = |s: &mut Server| -> Vec<Option<u16>> {
+        s.scan_npc_aggro();
+        s.entity.npcs.values().map(|n| n.combat.target).collect()
+    };
+    // both healthy: the higher hate wins
+    assert_eq!(targets(&mut s), vec![Some(strong); 2]);
+    // 600 doubled passes 1000
+    s.entity.clients.get_mut(&weak).unwrap().mob.current_hp = max / 10;
+    assert_eq!(targets(&mut s), vec![Some(weak); 2]);
+    // at a quarter of its health it is not critically wounded
+    s.entity.clients.get_mut(&weak).unwrap().mob.current_hp = max / 4;
+    assert_eq!(targets(&mut s), vec![Some(strong); 2]);
+}
+
 /// Timing of the zone loop pass with NPCs in melee with the clients (each client fought by `PER`
 /// NPCs standing on it). `cargo test --release -p rust-zone tick_bench -- --ignored --nocapture`
 #[tokio::test(flavor = "current_thread")]

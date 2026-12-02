@@ -1946,6 +1946,16 @@ Profile before (callgrind, `tick_bench_fighting_zone`): 85% of the pass in `Item
 Measured (same benchmark, release, 400 NPCs, 24 clients without food, 96 NPCs fighting): 2.4 ms -> 0.61 ms per pass.
 Tried and not kept: thin LTO with one codegen unit (idle pass 51 -> 36 us, fighting pass 2.5 -> 2.73 ms before this change).
 
+### Combat pass: the formulas' `Mob` only where it is read (`crates/zone/src`: combat.rs, special_attacks.rs, spell_mods.rs, procs.rs) - not a port, a performance change
+
+`client_mob` and `npc_mob` make the formulas' `Mob` (about 9 KB, with every skill cap looked up). Three places made one and mostly did
+not read it. `start_enrage` (every pass of an NPC in melee reach) made the NPC's for its ENRAGE ability: it now leaves first when the NPC
+is enraged, then reads the ability from the type's column as `npc_mob` does. `mitigation_buff`, `buff_effect_max` and `buff_effect_sum`
+(several a swing) made the mob's for the value of a buff effect: they ask `has_buff_effect` first. The hate target of the aggro scan
+(every engaged NPC, every pass) made the `Mob` of each client it hates for the health ratio (Aggro:CriticallyWoundedAggroMod): a scan now
+makes it once per client. No behaviour change; `npcs_turn_to_the_client_that_is_nearly_dead` covers the aggro bonus, which had no test.
+Measured (`tick_bench_fighting_zone`, release, five runs each): 0.62 ms -> 0.47 ms per pass.
+
 ### Zone instances and dynamic zones (`crates/zone`: instances.rs, instance_zone.rs, dz_db.rs, dz.rs, quest_instances.rs; `eq-quest-lua`: instance_api.rs, expedition_api.rs) - upstream 1d9cb5c
 Instances (`database_instances.cpp`): `instance_list`/`instance_list_player` create, unused id, assign (client, group, raid), verify alive and zone, ids and version
 by character, time remaining, set duration, delete; zoning (`zoning.cpp`) now verifies membership and expiry instead of refusing every instance; the instance zone has

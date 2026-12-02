@@ -469,7 +469,9 @@ impl Server {
         Box::pin(self.try_spell_proc(id, on, hand, Some(&item))).await;
     }
 
-    fn has_buff_effect(&self, id: u16, effect: i32) -> bool {
+    /// Whether a buff on `id` has `effect`. Also asked before a buff walk that needs the formulas'
+    /// `Mob` (about 9 KB, with every skill cap): most of the time no buff has the effect.
+    pub(crate) fn has_buff_effect(&self, id: u16, effect: i32) -> bool {
         self.entity.mob_ref(id).is_some_and(|m| {
             m.buffs.slots.iter().flatten().any(|b| {
                 self.spells

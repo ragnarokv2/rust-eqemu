@@ -1466,6 +1466,8 @@ impl Server {
             } else {
                 Default::default()
             };
+        // a client's health is the same for every NPC that hates it: its `Mob` is made once a scan
+        let hp_ratios = std::cell::RefCell::new(std::collections::HashMap::<u16, f32>::new());
         for n in self
             .entity
             .npcs
@@ -1596,8 +1598,11 @@ impl Server {
                 if in_range(a, c.into(), r.r("Combat:HitBoxMod"), true) {
                     bonus += r.i("Aggro:MeleeRangeAggroMod");
                 }
-                let mob = client_mob(c, &self.combat_data, r);
-                if mob.hp_ratio < 20.0 {
+                let hp_ratio = *hp_ratios
+                    .borrow_mut()
+                    .entry(id)
+                    .or_insert_with(|| client_mob(c, &self.combat_data, r).hp_ratio);
+                if hp_ratio < 20.0 {
                     bonus += r.i("Aggro:CriticallyWoundedAggroMod");
                 }
                 Some(hate.saturating_add(hate.saturating_mul(i64::from(bonus)) / 100))

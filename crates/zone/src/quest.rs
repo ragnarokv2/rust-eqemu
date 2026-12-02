@@ -198,6 +198,43 @@ impl QuestHost for ThreadHost {
         self.ask(move |s| s.entity.reserve_spawn(npc_type, unique))
             .flatten()
     }
+    fn client_item_at(
+        &self,
+        client: u32,
+        slot: i16,
+        bag: Option<u8>,
+    ) -> Option<eq_quest_lua::SlotItem> {
+        self.ask(move |s| {
+            let c = s.entity.clients.get(&(client as u16))?;
+            // Inventory::GetItem(slot, bagidx) = GetItem(CalcSlotId(slot, bagidx))
+            let slot = match bag {
+                Some(b) => crate::inventory_profile::InventoryProfile::calc_slot_id2(slot, b),
+                None => slot,
+            };
+            let inst = c.items.inv.get(slot)?;
+            let info = |i: &crate::item_instance::ItemInstance| eq_quest_lua::ItemInfo {
+                id: i.id(),
+                charges: i32::from(i.charges),
+                name: crate::item_data::ItemDataExt::name(&*i.item).to_string(),
+                stackable: i.item.Stackable != 0,
+            };
+            // ItemInstance::GetAugment: only a common item has augments
+            let augments = if inst.is_class_common() {
+                (0..6u8).map(|i| inst.get(i).map(info)).collect()
+            } else {
+                Vec::new()
+            };
+            Some(eq_quest_lua::SlotItem {
+                item: info(inst),
+                augments,
+            })
+        })
+        .flatten()
+    }
+    fn client_faction_level(&self, client: u32, args: eq_quest_lua::FactionArgs) -> i32 {
+        self.ask(move |s| s.lua_faction_level(client as u16, args))
+            .unwrap_or(5)
+    }
     fn npc_type_name(&self, npc_type_id: u32) -> Option<String> {
         self.cur
             .borrow()

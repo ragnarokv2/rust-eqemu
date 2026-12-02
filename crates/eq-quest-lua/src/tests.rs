@@ -232,9 +232,30 @@ impl QuestHost for Fake {
             ..Default::default()
         })
     }
+    fn client_item_at(&self, client: u32, slot: i16, bag: Option<u8>) -> Option<crate::SlotItem> {
+        self.rec(format!("item_at {client} {slot} {bag:?}"));
+        let item = |id: u32| ItemInfo {
+            id,
+            charges: 1,
+            name: format!("item{id}"),
+            stackable: false,
+        };
+        // slot 13 holds item 100 with item 300 in its second socket
+        (slot == 13 && bag.is_none()).then(|| crate::SlotItem {
+            item: item(100),
+            augments: vec![None, Some(item(300))],
+        })
+    }
+    fn client_faction_level(&self, client: u32, args: crate::FactionArgs) -> i32 {
+        self.rec(format!("faction {client} {args:?}"));
+        3
+    }
     fn data_call(&self, c: crate::DataCall) -> Option<String> {
         self.data_log.borrow_mut().push(format!("{c:?}"));
         match c {
+            crate::DataCall::ItemOnCorpse { item_id, .. } => {
+                Some(if item_id == 300 { "1" } else { "0" }.into())
+            }
             crate::DataCall::BucketGet { key, .. } => Some(format!("got {key}")),
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
             crate::DataCall::GlobalGet { name, .. } if name == "known" => Some("7".into()),
@@ -3142,5 +3163,71 @@ end"#,
     assert_eq!(
         host.calls(),
         vec!["say 7 900 true 901 mob8 None", "say 900 new None"]
+    );
+}
+
+#[test]
+fn inventory_augments_faction_and_corpse_items_reach_the_host() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local inv = e.other:GetInventory()
+  local it = inv:GetItem(13)
+  local none = inv:GetItem(14)
+  local bagged = inv:GetItem(23, 2)
+  e.self:Say(it:GetID() .. " " .. tostring(none.valid) .. " " .. tostring(bagged.valid)
+    .. " " .. tostring(it:GetAugment(0).valid) .. " " .. it:GetAugment(1):GetID()
+    .. " " .. tostring(none:GetAugment(1).valid)
+    .. " " .. e.other:GetFactionLevel(555, 0, 1, 2, 3, 77, e.self)
+    .. " " .. e.other:GetFactionLevel(555, 0, 1, 2, 3, 77, nil)
+    .. " " .. tostring(e.other:HasItemOnCorpse(300)) .. " " .. tostring(e.other:HasItemOnCorpse(301)))
+end"#,
+    );
+    host.mobs
+        .borrow_mut()
+        .get_mut(&CLIENT)
+        .unwrap()
+        .character_id = 555;
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls();
+    assert!(
+        calls.contains(&"item_at 3 23 Some(2)".to_string()),
+        "{calls:?}"
+    );
+    assert!(
+        calls.contains(
+            &"faction 3 FactionArgs { char_id: 555, race: 1, class: 2, deity: 3, faction: 77, npc: Some(7) }"
+                .to_string()
+        ),
+        "{calls:?}"
+    );
+    assert!(
+        calls.iter().any(|c| c.ends_with("npc: None }")),
+        "{calls:?}"
+    );
+    assert_eq!(
+        calls.last().unwrap(),
+        "say 7 100 false false false 300 false 3 3 true false None"
+    );
+    let d = host.data_log.borrow();
+    assert!(
+        d.iter()
+            .any(|l| l == "ItemOnCorpse { char_id: 555, item_id: 300 }"),
+        "{d:?}"
+    );
+}
+
+#[test]
+fn inventory_and_faction_calls_are_client_only() {
+    let (q, _host, _d) = setup(
+        r#"function event_say(e)
+  e.self:GetFactionLevel(1, 0, 1, 1, 1, 1, nil)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(
+        q.errors().iter().any(|e| e.contains("GetFactionLevel")),
+        "{:?}",
+        q.errors()
     );
 }

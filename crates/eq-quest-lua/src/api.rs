@@ -121,6 +121,24 @@ impl UserData for Inventory {
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
             crate::bindings::class_lookup(lua, &["Inventory"], key)
         });
+        // GetItem(slot[, bag_index]): InventoryProfile::GetItem (the int arguments cast to int16 /
+        // uint8 as in the C++ call); a null instance when the slot is empty
+        m.add_method("GetItem", |lua, i, (slot, bag): (i64, Option<i64>)| {
+            let got = (i.client != 0)
+                .then(|| {
+                    i.host
+                        .client_item_at(i.client, slot as i16, bag.map(|b| b as u8))
+                })
+                .flatten();
+            lua.create_userdata(match got {
+                Some(s) => ItemInst {
+                    info: Some(s.item),
+                    augments: s.augments,
+                    ..Default::default()
+                },
+                None => ItemInst::default(),
+            })
+        });
         // HasItem(item_id[, quantity[, where]]): InventoryProfile::HasItem defaults quantity 0, where 0xFF;
         // the int arguments are cast to uint8 as in the C++ call
         m.add_method(
@@ -148,13 +166,15 @@ impl UserData for Inventory {
 pub(crate) struct ItemInst {
     pub info: Option<ItemInfo>,
     pub trade_slot: Option<u8>,
+    /// what sits in the augment sockets (`GetAugment`), known for an inventory item
+    pub augments: Vec<Option<ItemInfo>>,
 }
 
 impl ItemInst {
     pub(crate) fn new(info: ItemInfo) -> ItemInst {
         ItemInst {
             info: Some(info),
-            trade_slot: None,
+            ..Default::default()
         }
     }
 }
@@ -182,7 +202,19 @@ impl UserData for ItemInst {
         m.add_method("GetItem", |lua, i, ()| {
             lua.create_userdata(ItemInst {
                 info: i.info.clone(),
-                trade_slot: None,
+                ..Default::default()
+            })
+        });
+        // GetAugment(index): ItemInstance::GetAugment, the item in that socket of a common item
+        // (a null instance otherwise)
+        m.add_method("GetAugment", |lua, i, index: u8| {
+            let aug = i
+                .info
+                .as_ref()
+                .and(i.augments.get(usize::from(index)).cloned().flatten());
+            lua.create_userdata(ItemInst {
+                info: aug,
+                ..Default::default()
             })
         });
         m.add_method("IsClassCommon", |_, _, ()| Ok(true));
@@ -937,6 +969,52 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 members: vec![],
             })?)),
         }
+    });
+    // GetFactionLevel(char_id, npc_id, race, class, deity, faction, npc): Client::GetFactionLevel
+    // with the faction values of this client and the race / class / deity given
+    m.add_method(
+        "GetFactionLevel",
+        |_,
+         e,
+         (char_id, _npc_id, race, class, deity, faction, npc): (
+            u32,
+            u32,
+            u32,
+            u32,
+            u32,
+            i32,
+            Value,
+        )| {
+            client_only(e, "GetFactionLevel")?;
+            let npc = match npc {
+                Value::UserData(u) => u
+                    .borrow::<Ent>()
+                    .ok()
+                    .filter(|n| n.r.kind != EntKind::Null)
+                    .map(|n| n.r.id),
+                _ => None,
+            };
+            Ok(e.host.client_faction_level(
+                e.r.id,
+                crate::host::FactionArgs {
+                    char_id,
+                    race,
+                    class,
+                    deity,
+                    faction,
+                    npc,
+                },
+            ))
+        },
+    );
+    // HasItemOnCorpse(item_id): an item (or augment) on any of the character's corpses
+    m.add_method("HasItemOnCorpse", |_, e, item_id: u32| {
+        client_only(e, "HasItemOnCorpse")?;
+        let char_id = info(e).map_or(0, |i| i.character_id);
+        Ok(e.host
+            .data_call(DataCall::ItemOnCorpse { char_id, item_id })
+            .as_deref()
+            == Some("1"))
     });
     m.add_method("GetInventory", |lua, e, ()| {
         client_only(e, "GetInventory")?;

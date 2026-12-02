@@ -215,6 +215,48 @@ impl Server {
         }
     }
 
+    /// Lua `Client:GetFactionLevel(char_id, npc_id, race, class, deity, faction, npc)`: the race,
+    /// class, deity and character id are the script's, not the client's (as in C++); `npc` may be
+    /// nil. Unknown client: indifferent.
+    pub(crate) fn lua_faction_level(&self, client: u16, a: eq_quest_lua::FactionArgs) -> i32 {
+        let Some(c) = self.entity.clients.get(&client) else {
+            return value::INDIFFERENTLY;
+        };
+        let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
+        let npc = a
+            .npc
+            .and_then(|id| self.entity.npcs.get(&(id as u16)).map(|n| (id as u16, n)));
+        let me = client_faction_mob(c, a.faction, false);
+        let target = npc.map(|(id, n)| Mob {
+            check_aggro: n.combat.hate.contains(c.id),
+            merchant_type: n.npc_type.merchanttype,
+            ..self.special_con_mob(id)
+        });
+        let owner = npc
+            .and_then(|(_, n)| n.pet.as_ref())
+            .and_then(|p| self.entity.clients.get(&p.owner))
+            .map(|o| Mob {
+                is_client: true,
+                char_id: o.character_id,
+                ..Mob::default()
+            });
+        self.rules.f().faction_level(
+            &me,
+            &self.rules.formula,
+            a.char_id,
+            a.race,
+            a.class,
+            a.deity,
+            a.faction,
+            self.combat_data.factions.get(&a.faction),
+            target.as_ref().map(|t| FactionTarget {
+                npc: t,
+                owner: owner.as_ref(),
+            }),
+            can_combat,
+        )
+    }
+
     /// `of.GetReverseFactionCon(looker)`: what `looker` (the one doing the looking, an NPC)
     /// thinks of `of` (a client or an NPC).
     pub(crate) fn reverse_faction_con(&self, of: u16, looker: u16) -> i32 {

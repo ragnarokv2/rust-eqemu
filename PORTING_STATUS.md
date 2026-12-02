@@ -1561,7 +1561,14 @@ depop, depop_all, depop_with_timer, signal (first NPC of the type), ChooseRandom
 IsMobSpawnedByNpcTypeID, GetNPCByNPCTypeID, GetClientByID/Name, GetNPCList, GetClientList, GetRandomClient), say_link and silent_say_link (plain
 `[text]`), set_global/delete_global/get_qglobals and target_global (`quest_globals`: ids from the running quest's owner npc type, initiating client's character or minus the npc type, and zone, widened by the option bits; `QGVarDuration` expiry; get_qglobals merges the npc's, the character's and the zone's rows, later winning a name, as `QGlobalCache::GetQGlobals`. Shortcut: every call reads or writes the table, upstream's per-mob/zone caches and the ServerOP_QGlobalUpdate/Delete broadcasts they need are not ported, so a change made in another zone is seen at once where upstream could serve a stale cache), zone_emote and world_emote (this zone),
 set_next_hp_event, set_next_inc_hp_event, get_zone_short_name/id/instance_id/instance_version/long_name, get_rule, debug, seconds, commify, split,
-stop_all_timers, has_timer, attack, move_to (teleport), is_npc_spawned. `ItemInst`: GetID, GetCharges, GetName, IsStackable, GetItem, `valid`, `null`.
+stop_all_timers, has_timer, attack, move_to (teleport), is_npc_spawned. `ItemInst`: GetID, GetCharges, GetName, IsStackable, GetItem, GetAugment (`ItemInstance::GetAugment`: the socket's item for a common item, else null), `valid`, `null`.
+**Client inventory, faction and corpses** (eq-quest-lua api.rs, zone quest.rs / faction.rs / data_bucket.rs): `Inventory:GetItem(slot[, bag])` reads the
+live inventory on the zone thread (`CalcSlotId(slot, bag)` for the bag form) with the item's augments; `Client:GetFactionLevel(char_id, npc_id, race,
+class, deity, faction, npc)` is `Client::GetFactionLevel` with the script's char id, race, class and deity (as upstream; `npc_id` unused there too), the
+client's faction values and the NPC (may be nil; a pet of a client cons amiably to the character id given); `Client:HasItemOnCorpse(item_id)` is
+`Client::HasItemOnCorpse`'s query (the character's corpses, the item or any of `aug_1..aug_6`). Deviation: none of these answer outside an event
+(GetItem null, GetFactionLevel indifferent). Not ported: `Client:SummonFixedItem` (not in upstream C++, Perl or Lua: a Bfoothold server-fork
+extension whose semantics are unknown here; belongs in `ZoneHooks::lua_extension` once that fork's source is available).
 **NPC give window** (trade.rs): OP_TradeRequest to an NPC (not fighting, body type not 11) is acked; items put in trade slots 3000-3003 and same-type coin from
 the inventory (OP_MoveCoin) wait; OP_TradeAcceptClick pops them, sends OP_FinishTrade and raises EVENT_TRADE; OP_CancelTrade returns items and coin.
 `e.trade` has item1-item4 by trade slot (an empty slot is a null `ItemInst`, `.valid` false) and the filled ones again as item5+, as upstream.

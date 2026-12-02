@@ -893,6 +893,46 @@ impl Server {
             } => {
                 self.move_pc(client as u16, zone_id, instance_id, pos);
             }
+            HostAction::SetSkill {
+                client,
+                skill,
+                value,
+            } => {
+                self.set_skill(client as u16, skill as usize, value).await;
+            }
+            HostAction::AddMoneyToPP {
+                client,
+                copper,
+                silver,
+                gold,
+                platinum,
+                update_client,
+            } => {
+                let coin = Coin {
+                    copper,
+                    silver,
+                    gold,
+                    platinum,
+                };
+                self.add_money_to_pp_update(client as u16, coin, update_client)
+                    .await;
+            }
+            HostAction::TakeMoneyFromPP {
+                client,
+                copper,
+                update_client,
+            } => {
+                let Some(c) = self.cl(client as u16) else {
+                    return;
+                };
+                if c.take_money_from_pp(copper, update_client) {
+                    // SaveCurrency (RecalcWeight: weight is not ported)
+                    let (cid, loaded, pp) = (c.character_id, c.currency_loaded, c.pp.clone());
+                    if loaded {
+                        crate::writer::save_currency(&self.writer, cid, &pp).await;
+                    }
+                }
+            }
             HostAction::GiveCash {
                 client,
                 copper,

@@ -702,6 +702,11 @@ impl Server {
     /// Client::AddMoneyToPP(copper, silver, gold, platinum, update_client = true): each
     /// denomination only grows while it stays positive.
     pub async fn add_money_to_pp(&mut self, id: u16, coin: Coin) {
+        self.add_money_to_pp_update(id, coin, true).await;
+    }
+
+    /// Client::AddMoneyToPP(copper, silver, gold, platinum, update_client)
+    pub async fn add_money_to_pp_update(&mut self, id: u16, coin: Coin, update_client: bool) {
         let Some(c) = self.cl(id) else { return };
         fn add(have: &mut i32, add: u32) {
             let new_value = (*have as u32).wrapping_add(add) as i32;
@@ -719,11 +724,13 @@ impl Server {
         c.pp.gold = gold;
         c.pp.silver = silver;
         c.pp.copper = copper;
-        let mut b = vec![];
-        for v in [plat, gold, silver, copper] {
-            b.extend(v.to_le_bytes());
+        if update_client {
+            let mut b = vec![];
+            for v in [plat, gold, silver, copper] {
+                b.extend(v.to_le_bytes());
+            }
+            c.queue(OP_MoneyUpdate, b);
         }
-        c.queue(OP_MoneyUpdate, b);
         // RecalcWeight: weight is not ported
         let (cid, loaded) = (c.character_id, c.currency_loaded);
         let pp = c.pp.clone();

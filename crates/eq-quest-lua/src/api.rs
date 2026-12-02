@@ -768,6 +768,20 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    // FaceTarget([mob]): a null mob means the mob's own target
+    m.add_method("FaceTarget", |_, e, other: Option<AnyUserData>| {
+        if e.r.kind != EntKind::Null {
+            let to = other
+                .and_then(|o| o.borrow::<Ent>().ok().map(|t| t.r))
+                .filter(|t| t.kind != EntKind::Null)
+                .map(|t| t.id);
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::FaceTarget(to),
+            });
+        }
+        Ok(())
+    });
     m.add_method("SetFlyMode", |_, e, mode: i32| {
         if e.r.kind != EntKind::Null {
             e.host.act(HostAction::MobOp {
@@ -1563,6 +1577,42 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 pos: [x, y, z, h],
             });
             Ok(())
+        },
+    );
+    // SetSkill(skill_id, value): Client::SetSkill drops a skill above HIGHEST_SKILL (77; a negative id
+    // indexes before the array in the C++; it is dropped here)
+    m.add_method("SetSkill", |_, e, (skill, value): (i32, i32)| {
+        client_only(e, "SetSkill")?;
+        if (0..=77).contains(&skill) {
+            e.host.act(HostAction::SetSkill {
+                client: e.r.id,
+                skill: skill as u32,
+                value: value as u16,
+            });
+        }
+        Ok(())
+    });
+    m.add_method(
+        "AddMoneyToPP",
+        |_, e, (c, s, g, p, update): (u32, u32, u32, u32, Option<bool>)| {
+            client_only(e, "AddMoneyToPP")?;
+            e.host.act(HostAction::AddMoneyToPP {
+                client: e.r.id,
+                copper: c,
+                silver: s,
+                gold: g,
+                platinum: p,
+                update_client: update.unwrap_or(false),
+            });
+            Ok(())
+        },
+    );
+    m.add_method(
+        "TakeMoneyFromPP",
+        |_, e, (copper, update): (i64, Option<bool>)| {
+            client_only(e, "TakeMoneyFromPP")?;
+            Ok(e.host
+                .client_take_money(e.r.id, copper as u64, update.unwrap_or(false)))
         },
     );
     m.add_method("GiveCash", |lua, e, (c, s, g, p): (u32, u32, u32, u32)| {

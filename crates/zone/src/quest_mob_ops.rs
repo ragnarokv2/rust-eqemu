@@ -200,6 +200,37 @@ impl Server {
                     m.position[3] = h;
                 }
             }
+            MobOp::FaceTarget(to) => {
+                // Mob::FaceTarget: an NPC turns by the movement manager (a client's heading is its
+                // own, so a client turning is not ported)
+                let target = to
+                    .map(|t| t as u16)
+                    .or_else(|| self.entity.npcs.get(&id).and_then(|n| n.combat.target));
+                let Some(at) = target
+                    .and_then(|t| self.entity.mob_ref(t))
+                    .map(|m| m.position)
+                else {
+                    return;
+                };
+                if let Some(n) = self.entity.npcs.get_mut(&id)
+                    && !n.is_boat
+                {
+                    let h = eq_map::position::calculate_heading_angle_between_positions(
+                        n.position[0],
+                        n.position[1],
+                        at[0],
+                        at[1],
+                    );
+                    if n.position[3] != h {
+                        let mode = if n.is_engaged() || n.is_running {
+                            crate::movement::Mode::Running
+                        } else {
+                            crate::movement::Mode::Walking
+                        };
+                        crate::movement::rotate_to(n, h, mode);
+                    }
+                }
+            }
             MobOp::SetFlyMode(mode) => {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.flymode = mode;

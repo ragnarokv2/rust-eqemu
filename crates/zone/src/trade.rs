@@ -794,4 +794,54 @@ end"#,
         let t = texts(&mut s, cid);
         assert!(t.contains("skills truefalsefalse"), "{t}");
     }
+
+    #[tokio::test]
+    async fn skills_money_and_facing_reach_the_client_and_npc() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_say(e)
+  e.other:AddMoneyToPP(1, 0, 0, 0)
+  e.other:Message(15, "took " .. tostring(e.other:TakeMoneyFromPP(1000)) .. " "
+    .. tostring(e.other:TakeMoneyFromPP(10)))
+  e.other:SetSkill(3, 42)
+  e.self:FaceTarget(e.other)
+end"#,
+        );
+        {
+            let c = s.cl(cid).unwrap();
+            (c.pp.platinum, c.pp.gold, c.pp.silver, c.pp.copper) = (1, 0, 0, 5);
+            c.position = [10.0, 0.0, 0.0, 0.0];
+        }
+        s.entity.npcs.get_mut(&nid).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+        s.quest_event_npc(
+            crate::quest::Event::Say,
+            nid,
+            Some(eq_quest_lua::EntRef::client(u32::from(cid))),
+            "hi",
+            0,
+            &[],
+        );
+        s.quest_flush().await;
+        let t = texts(&mut s, cid);
+        // the add is applied after the event, so the second take only sees the 5 copper left
+        assert!(t.contains("took true false"), "{t}");
+        let c = s.cl(cid).unwrap();
+        assert_eq!(
+            (c.pp.platinum, c.pp.gold, c.pp.silver, c.pp.copper),
+            (0, 0, 0, 6)
+        );
+        let skills = c.pp.skills;
+        assert_eq!(skills[3], 42);
+        let n = s.entity.npcs.get(&nid).unwrap();
+        assert!(
+            matches!(
+                n.mv.commands.back(),
+                Some(crate::movement::Cmd::Rotate {
+                    mode: crate::movement::Mode::Walking,
+                    ..
+                })
+            ),
+            "{:?}",
+            n.mv.commands
+        );
+    }
 }

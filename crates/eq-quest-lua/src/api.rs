@@ -1686,26 +1686,72 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         "silent_say_link",
         |_l, _inn, a: (String, Option<String>)| Ok(format!("[{}]", a.1.unwrap_or(a.0)))
     );
-    // quest globals: kept in memory for the life of the zone (no database, no expiry)
-    def!("set_global", |_l,
-                        inn,
-                        a: (
-        String,
-        String,
-        Option<i32>,
-        Option<String>
-    )| {
-        inn.st.borrow_mut().qglobals.insert(a.0, a.1);
+    // quest globals (questmgr.cpp setglobal / delglobal, lua_general.cpp get_qglobals): the
+    // `quest_globals` table through the host. The ids come from the running quest: its owner's npc
+    // type, the initiating client's character (or minus the npc type when no client started it)
+    // and this zone; the options bits widen them to "all" (0).
+    def!("set_global", |_l, inn, a: (String, Value, i32, String)| {
+        let (name, value, options, duration) = a;
+        let (mut npc_id, mut char_id, mut zone_id) = qg_ids(&inn);
+        // options outside 0-7: upstream prints an error and keeps the defaults
+        if (0..=7).contains(&options) {
+            if options & 1 != 0 {
+                npc_id = 0;
+            }
+            if options & 2 != 0 {
+                char_id = 0;
+            }
+            if options & 4 != 0 {
+                zone_id = 0;
+            }
+        }
+        inn.host.data_call(DataCall::GlobalSet {
+            name,
+            value: lua_text(&value),
+            npc_id,
+            char_id,
+            zone_id,
+            duration,
+        });
         Ok(())
     });
-    def!("delete_global", |_l, inn, a: String| {
-        inn.st.borrow_mut().qglobals.remove(&a);
+    def!("delete_global", |_l, inn, name: String| {
+        let (npc_id, char_id, zone_id) = qg_ids(&inn);
+        inn.host.data_call(DataCall::GlobalDelete {
+            name,
+            npc_id,
+            char_id,
+            zone_id,
+        });
         Ok(())
     });
-    def!("get_qglobals", |lua, inn, _a: Variadic<Value>| {
+    // get_qglobals([npc][, client]): every unexpired global visible to that npc type / character /
+    // this zone; a name set at several levels takes the zone's, then the character's, then the npc's
+    def!("get_qglobals", |lua, inn, a: Variadic<Value>| {
+        let (mut npc_id, mut char_id) = (0u32, 0i32);
+        for v in a.iter() {
+            let Value::UserData(u) = v else { continue };
+            let Ok(e) = u.borrow::<Ent>() else { continue };
+            let info = inn.host.mob_info(e.r.id);
+            match e.r.kind {
+                EntKind::Npc => npc_id = info.map_or(0, |i| i.npc_type_id),
+                EntKind::Client => char_id = info.map_or(0, |i| i.character_id as i32),
+                _ => {}
+            }
+        }
+        let zone_id = inn.host.zone_ids().0;
         let t = lua.create_table()?;
-        for (k, v) in inn.st.borrow().qglobals.iter() {
-            t.set(k.as_str(), v.as_str())?;
+        let rows = inn
+            .host
+            .data_call(DataCall::GlobalsAll {
+                npc_id,
+                char_id,
+                zone_id,
+            })
+            .unwrap_or_default();
+        let mut parts = rows.split('\0');
+        while let (Some(k), Some(v)) = (parts.next(), parts.next()) {
+            t.set(k, v)?;
         }
         Ok(t)
     });
@@ -2014,4 +2060,33 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         Ok(())
     });
     Ok(())
+}
+
+/// QuestManager::setglobal / delglobal ids: (owner's npc type, initiator's character or minus the
+/// npc type, this zone)
+fn qg_ids(inn: &crate::Inner) -> (u32, i32, u32) {
+    let (owner, initiator) = inn
+        .st
+        .borrow()
+        .running
+        .last()
+        .map_or((None, None), |r| (r.owner, r.initiator));
+    let npc_id = owner
+        .and_then(|o| inn.host.mob_info(o.id))
+        .map_or(0, |i| i.npc_type_id);
+    let char_id = match initiator.filter(|i| i.kind == EntKind::Client) {
+        Some(i) => inn.host.mob_info(i.id).map_or(0, |m| m.character_id as i32),
+        None => -(npc_id as i32),
+    };
+    (npc_id, char_id, inn.host.zone_ids().0)
+}
+
+/// A Lua value as the `const char *` luabind hands the C++ function
+fn lua_text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.to_string_lossy().to_string(),
+        Value::Integer(n) => n.to_string(),
+        Value::Number(n) => n.to_string(),
+        _ => String::new(),
+    }
 }

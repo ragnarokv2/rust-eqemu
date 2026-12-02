@@ -795,13 +795,21 @@ pub enum DataCall {
         zone_id: u32,
         duration: String,
     },
-    /// `DelGlobal`
     /// `Client:KeyRingCheck(item_id)`: "1" when the character's key ring has it
     KeyRingCheck { char_id: u32, item_id: u32 },
     /// `Client:KeyRingAdd(item_id)`: "1" when it was added
     KeyRingAdd { char_id: u32, item_id: u32 },
+    /// `DelGlobal` / `eq.delete_global`
     GlobalDelete {
         name: String,
+        npc_id: u32,
+        char_id: i32,
+        zone_id: u32,
+    },
+    /// `eq.get_qglobals`: every unexpired global visible to the npc type / character / zone (0 =
+    /// none given), the npc's first, then the character's, then the zone's; answered as
+    /// `name\0value\0name\0value...`
+    GlobalsAll {
         npc_id: u32,
         char_id: i32,
         zone_id: u32,

@@ -70,6 +70,20 @@ fn qg_duration(fmt: &str) -> Option<i64> {
     }
 }
 
+/// `DataCall::GlobalsAll`'s answer: `name\0value\0...`
+fn globals_reply(rows: impl Iterator<Item = (String, String)>) -> String {
+    let mut out = String::new();
+    for (k, v) in rows {
+        if !out.is_empty() {
+            out.push('\0');
+        }
+        out.push_str(&k);
+        out.push('\0');
+        out.push_str(&v);
+    }
+    out
+}
+
 /// SetData of a nested key ("a.b.c"): the parent's JSON with the value set; None when the key is an
 /// object or an array already (it is not overwritten)
 pub(crate) fn nested_set(existing: &str, path: &[&str], value: &str) -> Option<String> {
@@ -338,6 +352,27 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             .await;
             None
         }
+        DataCall::GlobalsAll {
+            npc_id,
+            char_id,
+            zone_id,
+        } => {
+            // QGlobalCache::GetQGlobals: the npc's cache (npcid = npc), the character's (charid =
+            // char, npcid 0) and the zone's (npcid 0, charid 0, this zone or all), each filtered
+            // to what matches the three ids (0 = all) and is unexpired; later ones win a name
+            let rows = db
+                .raw(&format!(
+                    "SELECT name, `value` FROM {} WHERE (npcid = 0 OR npcid = {npc_id}) \
+                     AND (charid = 0 OR charid = {char_id}) AND (zoneid = 0 OR zoneid = {zone_id}) \
+                     AND (expdate IS NULL OR expdate > UNIX_TIMESTAMP()) \
+                     ORDER BY CASE WHEN npcid <> 0 THEN 0 WHEN charid <> 0 THEN 1 ELSE 2 END",
+                    db.t("quest_globals")
+                ))
+                .await;
+            Some(globals_reply(rows.iter().filter_map(|r| {
+                Some((cell(r, 0)?, cell(r, 1).unwrap_or_default()))
+            })))
+        }
         DataCall::KeyRingCheck { char_id, item_id } => {
             let n = db
                 .raw(&format!(
@@ -394,6 +429,15 @@ mod tests {
         assert_eq!(expires_unix("h2", 1000), 1000 + 7200);
         assert_eq!(expires_unix("1d", 0), 86400);
         assert_eq!(time_to_seconds("f"), 0);
+    }
+
+    #[test]
+    fn globals_reply_pairs() {
+        let r = globals_reply(
+            [("a".to_string(), "1".to_string()), ("b".into(), "".into())].into_iter(),
+        );
+        assert_eq!(r, "a\x001\x00b\x00");
+        assert_eq!(globals_reply(std::iter::empty()), "");
     }
 
     #[test]

@@ -2,8 +2,9 @@
 //! ServerOP_ZonePlayer, GMGoto, KillPlayer, Revoke, FlagUpdate, CameraShake, VoiceMacro,
 //! SpawnStatusChange, UpdateSpawn.
 //!
-//! Not ported (the feature behind them is not ported): QGlobalUpdate/Delete (quest globals),
-//! HotReloadQuests, SpawnPlayerCorpse, RefreshCensorship (profanity list), RaidNote.
+//! Not ported: QGlobalUpdate/Delete (quest globals are read from the table on every call, no cache
+//! to update), and (the feature behind them is not ported) SpawnPlayerCorpse,
+//! RefreshCensorship (profanity list), RaidNote.
 
 use eq_rof2::ops::{OP_CameraEffect, OP_GMKill, OP_VoiceMacroOut};
 

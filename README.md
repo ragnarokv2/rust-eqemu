@@ -174,7 +174,7 @@ Not in the C++. Nothing reloads unless asked. For a GM or a modder: `#reload que
 running zone (Lua timers survive, nobody is disconnected), `#reload quests reset` also drops the timers,
 `#reload quests hard` is the C++ behaviour (script thread rebuilt), and `global` after any of them asks world to do it in
 every zone. Setting `server.zones.quest_watch` to `true` in `eqemu_config.json` makes a zone reload a quest script
-as soon as its file changes. What reloads and what still needs a restart: see "Hot reload" in
+as soon as its file changes. `#reload rules|spells|items|npctypes` swap that content live (also with `global`), `#reload status` says what is running. What reloads and what still needs a restart: see "Hot reload" in
 [PORTING_STATUS.md](PORTING_STATUS.md).
 
 ## Extension model for forks

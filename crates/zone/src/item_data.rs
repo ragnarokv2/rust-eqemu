@@ -158,6 +158,14 @@ pub trait ItemSource: Send + Sync {
     }
     /// Item rows another task read (`item_rows`): the ones this source does not hold yet are kept.
     fn absorb(&mut self, _rows: &[Items], _rules: &Rules) {}
+    /// Hot reload: the ids this source holds (a source with every item has nothing to refresh).
+    fn cached_ids(&self) -> Vec<u32> {
+        vec![]
+    }
+    /// Hot reload: replaces the held items by these rows; returns the ids whose data changed.
+    fn refresh(&mut self, _rows: &[Items], _rules: &Rules) -> Vec<u32> {
+        vec![]
+    }
 }
 
 /// The `items` rows of these ids (0 and duplicates skipped), for a task that reads them off the zone loop.
@@ -209,6 +217,28 @@ impl ItemSource for DbItems {
             let it = fill_item(row, &lr);
             self.cache.insert(it.ID, Arc::new(it));
         }
+    }
+
+    fn cached_ids(&self) -> Vec<u32> {
+        self.cache.keys().copied().collect()
+    }
+
+    fn refresh(&mut self, rows: &[Items], rules: &Rules) -> Vec<u32> {
+        let lr = LoadRules::from(rules);
+        let mut changed = vec![];
+        for row in rows {
+            let it = fill_item(row, &lr);
+            let item_id = { it.ID };
+            let same = self
+                .cache
+                .get(&item_id)
+                .is_some_and(|old| eq_rof2::pod::bytes(&**old) == eq_rof2::pod::bytes(&it));
+            if !same {
+                changed.push(item_id);
+                self.cache.insert(item_id, Arc::new(it));
+            }
+        }
+        changed
     }
 
     fn load<'a>(&'a mut self, db: &'a Db, rules: &'a Rules, ids: Vec<u32>) -> Fut<'a> {

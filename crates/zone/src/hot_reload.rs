@@ -2,13 +2,29 @@
 //! the opt-in script watcher asks). What reloads and what needs a restart: PORTING_STATUS.md,
 //! "Hot reload".
 
-use crate::Server;
+use crate::{Server, log};
 
 /// `ServerReload::Type` (common/server_reload_types.h): the values this zone acts on.
 pub mod kind {
     pub const QUESTS: i32 = 22;
     pub const QUESTS_TIMER_RESET: i32 = 23;
     pub const RULES: i32 = 24;
+    /// Rust-only types (above upstream's `Max`; a C++ zone ignores them)
+    pub const SPELLS: i32 = 100;
+    pub const ITEMS: i32 = 101;
+    pub const NPC_TYPES: i32 = 102;
+}
+
+/// A content load running off the zone loop; the result is applied between two ticks.
+pub struct ReloadJob {
+    kind: i32,
+    gm: Option<u16>,
+    rx: tokio::sync::oneshot::Receiver<Loaded>,
+}
+
+enum Loaded {
+    Spells(crate::zonedb::Spells),
+    Items(Result<Vec<eq_db_repos::tables::items::Items>, String>),
 }
 
 /// `ServerReload::Request` (24 bytes) for `kind`; `zone_server_id` 0 = every zone.
@@ -32,9 +48,38 @@ impl Server {
         );
     }
 
-    /// `WorldServer::ProcessReload` for the types this port can reload live. Returns what to tell a GM.
-    pub async fn server_reload(&mut self, kind: i32) -> Vec<String> {
+    /// A new generation of content is live: the script thread and the formulas follow.
+    fn content_changed(&mut self) {
+        self.content_gen += 1;
+        self.combat_data.formulas = self.rules.formulas.clone();
+        if let Some(q) = &self.quests {
+            q.set_content(self.quest_rules(), self.spells.valid());
+        }
+    }
+
+    /// `WorldServer::ProcessReload` for the types this port can reload live. Returns what to tell a GM
+    /// now; spells and items load off the loop and answer `gm` when they are applied.
+    pub async fn server_reload(&mut self, kind: i32, gm: Option<u16>) -> Vec<String> {
         match kind {
+            kind::SPELLS | kind::ITEMS => {
+                let db = self.db.clone();
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                if kind == kind::SPELLS {
+                    tokio::spawn(async move {
+                        let _ = tx.send(Loaded::Spells(crate::zonedb::Spells::load(&db).await));
+                    });
+                } else {
+                    let ids = self.items.source.cached_ids();
+                    tokio::spawn(async move {
+                        let r = crate::item_data::item_rows(&db, ids)
+                            .await
+                            .map_err(|e| e.to_string());
+                        let _ = tx.send(Loaded::Items(r));
+                    });
+                }
+                self.reload_jobs.push(ReloadJob { kind, gm, rx });
+                vec!["Loading in the background; the swap happens between two ticks".into()]
+            }
             kind::QUESTS | kind::QUESTS_TIMER_RESET => {
                 let reset = kind == kind::QUESTS_TIMER_RESET;
                 let t = std::time::Instant::now();
@@ -51,11 +96,246 @@ impl Server {
                 out.extend(errs.into_iter().take(5));
                 out
             }
+            kind::NPC_TYPES => self.reload_npc_types().await,
             kind::RULES => {
-                self.load_rules("default", true).await;
-                vec!["Rules reloaded".into()]
+                let ok = self.load_rules("default", true).await;
+                self.content_changed();
+                vec![format!(
+                    "Rules reloaded{} (content generation {})",
+                    if ok { "" } else { " with errors, see the log" },
+                    self.content_gen
+                )]
             }
             _ => vec![],
         }
+    }
+
+    /// Class C: the zone's `npc_types` rows are read again. A changed type is used from the next spawn
+    /// on; NPCs that are standing keep the data they spawned with (depop them or `#repop`).
+    async fn reload_npc_types(&mut self) -> Vec<String> {
+        let (short, _) = self.here();
+        let version = self.content_version();
+        let disable_last = self.rules.b("NPC:DisableLastNames");
+        let mut fresh = crate::npc_types::NpcTable::new();
+        self.db
+            .load_npc_types_data(&mut fresh, 0, Some((&short, version)), disable_last)
+            .await;
+        let Some(z) = self.zone.as_mut() else {
+            return vec![];
+        };
+        if fresh.is_empty() {
+            return vec![
+                "NPC types not reloaded: the load came back empty (kept the running ones)".into(),
+            ];
+        }
+        let table = &mut z.spawns.npctable;
+        let (mut changed, mut added) = (0, 0);
+        for (id, t) in fresh {
+            match table.insert(id, t.clone()) {
+                Some(old) if *old == *t => {}
+                Some(_) => changed += 1,
+                None => added += 1,
+            }
+        }
+        if changed + added > 0 {
+            self.content_gen += 1;
+        }
+        vec![format!(
+            "NPC types reloaded: {changed} changed, {added} new; standing NPCs keep their data until they respawn"
+        )]
+    }
+
+    /// Applies the finished background loads (called once per tick). A load that failed or came back
+    /// empty keeps the running data.
+    pub fn poll_reload_jobs(&mut self) {
+        let mut i = 0;
+        while i < self.reload_jobs.len() {
+            let r = self.reload_jobs[i].rx.try_recv();
+            if matches!(r, Err(tokio::sync::oneshot::error::TryRecvError::Empty)) {
+                i += 1;
+                continue;
+            }
+            let job = self.reload_jobs.remove(i);
+            let msg = match r {
+                Ok(Loaded::Spells(new)) => self.apply_spells(new),
+                Ok(Loaded::Items(Ok(rows))) => self.apply_items(&rows),
+                Ok(Loaded::Items(Err(e))) => format!("Items not reloaded: {e}"),
+                Err(_) => "Reload was dropped".to_string(),
+            };
+            log!(Info, "[hot reload] type {}: {msg}", job.kind);
+            if let Some(gm) = job.gm {
+                self.gm_msg(gm, &msg);
+            }
+        }
+    }
+
+    fn apply_spells(&mut self, new: crate::zonedb::Spells) -> String {
+        if new.records == 0 {
+            return "Spells not reloaded: the load came back empty (kept the running spells)"
+                .into();
+        }
+        let (old, now) = (self.spells.records, new.records);
+        self.spells = new;
+        self.content_changed();
+        format!(
+            "Spells reloaded ({old} -> {now} records, content generation {})",
+            self.content_gen
+        )
+    }
+
+    fn apply_items(&mut self, rows: &[eq_db_repos::tables::items::Items]) -> String {
+        let changed = self.items.source.refresh(rows, &self.rules);
+        if changed.is_empty() {
+            return format!("Items reloaded: {} read, none changed", rows.len());
+        }
+        let mut resend: Vec<(u16, i16)> = vec![];
+        let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+        for id in ids {
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                continue;
+            };
+            let src = &*self.items.source;
+            let mut hit = false;
+            let inv = &mut c.items.inv;
+            for map in [&mut inv.worn, &mut inv.inv] {
+                for (slot, inst) in map.iter_mut() {
+                    if repoint(inst, src, &changed) {
+                        hit = true;
+                        resend.push((id, *slot));
+                    }
+                }
+            }
+            for map in [&mut inv.bank, &mut inv.shbank, &mut inv.trade] {
+                for inst in map.values_mut() {
+                    hit |= repoint(inst, src, &changed);
+                }
+            }
+            for inst in inv.cursor.iter_mut() {
+                hit |= repoint(inst, src, &changed);
+            }
+            if hit {
+                c.calc_bonuses(&self.combat_data, &self.rules);
+            }
+        }
+        for (id, slot) in &resend {
+            let inst = self.cl(*id).and_then(|c| c.items.inv.get(*slot).cloned());
+            if let Some(i) = inst {
+                self.send_item_packet(*id, *slot, &i, crate::inventory::packet_type::TRADE);
+            }
+        }
+        self.content_gen += 1;
+        format!(
+            "Items reloaded: {} changed, {} item(s) resent (content generation {})",
+            changed.len(),
+            resend.len(),
+            self.content_gen
+        )
+    }
+}
+
+/// Points an item (and what is inside it) at the reloaded data; true when it did.
+fn repoint(
+    inst: &mut crate::item_instance::ItemInstance,
+    src: &dyn crate::item_data::ItemSource,
+    changed: &[u32],
+) -> bool {
+    let mut hit = false;
+    let id = { inst.item.ID };
+    if changed.contains(&id)
+        && let Some(n) = src.get_item(id)
+    {
+        inst.item = n;
+        hit = true;
+    }
+    for c in inst.contents.values_mut() {
+        hit |= repoint(c, src, changed);
+    }
+    hit
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::item_data::{DbItems, ItemDataExt, ItemSource};
+    use crate::item_instance::ItemInstance;
+    use eq_db_repos::tables::items::Items;
+
+    fn row(id: i32, name: &str) -> Items {
+        Items {
+            id,
+            Name: name.into(),
+            ..Items::default()
+        }
+    }
+
+    #[test]
+    fn the_item_source_reports_only_rows_that_changed() {
+        let rules = crate::rules::Rules::default();
+        let mut src = DbItems::default();
+        src.absorb(&[row(5, "Rusty Sword"), row(6, "Cloak")], &rules);
+        assert_eq!(src.cached_ids().len(), 2);
+        let changed = src.refresh(&[row(5, "Rusty Sword"), row(6, "Fine Cloak")], &rules);
+        assert_eq!(changed, vec![6]);
+        assert_eq!(src.get_item(6).unwrap().name(), "Fine Cloak");
+        // a row that is not held is not added by a refresh of the cached ids' rows
+        assert!(src.refresh(&[row(5, "Rusty Sword")], &rules).is_empty());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_reloaded_item_is_repointed_and_resent_to_its_owner() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let rules = s.rules.clone();
+        s.items.source.absorb(&[row(5, "Rusty Sword")], &rules);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        let id = s.entity.add_client(c);
+        let old = s.items.source.get_item(5).unwrap();
+        let inst = ItemInstance::new(old, 0, &mut s.items.serials);
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .items
+            .inv
+            .inv
+            .insert(23, inst);
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        let msg = s.apply_items(&[row(5, "Keen Sword")]);
+        assert!(msg.contains("1 changed, 1 item(s) resent"), "{msg}");
+        let c = &s.entity.clients[&id];
+        assert_eq!(c.items.inv.inv[&23].item.name(), "Keen Sword");
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_ItemPacket)
+        );
+        assert_eq!(s.content_gen, 1);
+        // unchanged rows change nothing
+        assert!(
+            s.apply_items(&[row(5, "Keen Sword")])
+                .contains("none changed")
+        );
+        assert_eq!(s.content_gen, 1);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_empty_spell_load_keeps_the_running_spells() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let msg = s.apply_spells(crate::zonedb::Spells::default());
+        assert!(msg.contains("kept the running spells"));
+        assert_eq!(s.content_gen, 0);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_reload_request_from_world_is_queued_by_type() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        // too short: ignored
+        s.world_handle_message(crate::servertalk::OP_SERVER_RELOAD_REQUEST, &[0; 4]);
+        assert!(s.deferred.is_empty());
+        s.world_handle_message(
+            crate::servertalk::OP_SERVER_RELOAD_REQUEST,
+            &request(kind::RULES, 0),
+        );
+        assert_eq!(s.deferred.len(), 1);
     }
 }

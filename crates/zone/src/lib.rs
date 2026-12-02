@@ -292,6 +292,10 @@ pub struct Server {
     /// the EQStreamManager, opened once the zone port is known
     pub net: Option<Net>,
     pub spells: Spells,
+    /// hot reload: bumped when rules, spells or items were swapped
+    pub content_gen: u64,
+    /// hot reload: spells and items being read off the loop
+    pub reload_jobs: Vec<hot_reload::ReloadJob>,
     /// WorldServer::oocmuted
     pub ooc_muted: bool,
     /// `Zone::AlternateCurrencies` (id, item id), read on first use (alt_currency.rs)
@@ -421,6 +425,8 @@ impl Server {
             entity: EntityList::default(),
             net: None,
             spells: Spells::default(),
+            content_gen: 0,
+            reload_jobs: vec![],
             ooc_muted: false,
             alt_currency_list: None,
             vet_rewards: None,
@@ -684,6 +690,7 @@ impl Server {
             self.check_spawn_queue();
             self.phase("phase: frame time and spawn queue", t);
             let t = self.timed().then(Instant::now);
+            self.poll_reload_jobs();
             Box::pin(self.process_client_spells()).await;
             Box::pin(self.process_bard_songs()).await;
             self.process_xtargets();

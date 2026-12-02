@@ -182,6 +182,7 @@ pub mod spell_bonuses;
 pub mod spell_client_ops;
 pub mod spell_crit;
 pub mod spell_instant;
+pub mod spell_saves;
 pub mod spell_states;
 pub mod titles;
 pub mod trade;

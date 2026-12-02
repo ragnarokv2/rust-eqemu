@@ -40,6 +40,8 @@ pub(crate) struct WornEffects {
     pub hp_regen: i32,
     pub mana_regen: i32,
     pub end_regen: i32,
+    /// reflect, divine save, unfailing divinity and spell on death (spell_saves.rs)
+    pub saves: Vec<crate::spell_saves::SaveEffect>,
 }
 
 /// A formula that draws gets the low end: a worn bonus does not change from one look to the next.
@@ -79,7 +81,9 @@ impl WornEffects {
             };
             for (i, &effect) in entry.formula.effect_id.iter().enumerate() {
                 let melee = crate::melee_bonuses::is_melee_bonus_effect(effect);
+                let save = crate::spell_saves::is_save_effect(effect);
                 if !melee
+                    && !save
                     && !crate::spell_bonuses::is_bonus_effect(effect)
                     && !matches!(
                         effect,
@@ -131,6 +135,13 @@ impl WornEffects {
                         w.see_invis = w.see_invis.max(level as u8);
                     }
                     _ if melee => crate::melee_bonuses::apply(&mut w.melee, e),
+                    _ if save => w.saves.push(crate::spell_saves::SaveEffect {
+                        id: effect,
+                        slot: None,
+                        value,
+                        limit: e.limit,
+                        max: entry.formula.max_value[i],
+                    }),
                     _ => w.effects.push(e),
                 }
             }

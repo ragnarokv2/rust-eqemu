@@ -226,6 +226,19 @@ impl Server {
         self.land_spell_with(caster, target, m, entry, None).await;
     }
 
+    /// SpellOnTarget with the resist adjustment an NPC spell list entry carries.
+    pub(crate) async fn land_spell_with(
+        &mut self,
+        caster: u16,
+        target: u16,
+        m: &Mob,
+        entry: &SpellData,
+        resist_adjust: Option<i32>,
+    ) {
+        self.land_spell_reflected(caster, target, m, entry, resist_adjust, 0)
+            .await;
+    }
+
     /// CalcSpellEffectValue for effect `i` of a spell as it lands.
     fn instant_effect_value(
         &mut self,
@@ -252,14 +265,16 @@ impl Server {
         )
     }
 
-    /// SpellOnTarget with the resist adjustment an NPC spell list entry carries.
-    pub(crate) async fn land_spell_with(
+    /// SpellOnTarget's `reflect_effectiveness`: not 0 for a spell that was reflected (it is not
+    /// reflected again, and its damage is that percent of the spell's base damage).
+    async fn land_spell_reflected(
         &mut self,
         caster: u16,
         target: u16,
         m: &Mob,
         entry: &SpellData,
         resist_adjust: Option<i32>,
+        reflect: i32,
     ) {
         let Some(defender) = self.spell_mob(target) else {
             return;
@@ -296,6 +311,23 @@ impl Server {
         // a client's lull on a target over its level
         let harmony = crate::crowd_control::is_harmony_spell(entry);
         if !self.harmony_level_check(caster, target, entry) {
+            return;
+        }
+        // a reflect effect of the target turns the spell back on its caster (spell_saves.rs)
+        if reflect == 0
+            && let Some((effectiveness, resist)) = self.try_reflect(caster, target, entry)
+        {
+            if let Some(reflector) = self.spell_mob(target) {
+                Box::pin(self.land_spell_reflected(
+                    target,
+                    caster,
+                    &reflector,
+                    entry,
+                    resist_adjust.map(|a| a - resist),
+                    effectiveness,
+                ))
+                .await;
+            }
             return;
         }
         let r = &self.rules.formula;
@@ -414,6 +446,16 @@ impl Server {
                 return;
             };
             buff_slot = slot as i32;
+            // SE_DeathSave: the buff keeps its caster's Unfailing Divinity
+            if s.effect_id.contains(&crate::spell_saves::SE_DEATH_SAVE) {
+                let extra = self.unfailing_divinity(caster);
+                if let Some(b) = self
+                    .buffs_mut(target)
+                    .and_then(|b| b.slots.get_mut(slot)?.as_mut())
+                {
+                    b.row.ExtraDIChance = extra;
+                }
+            }
         }
 
         let from = self.combat_body(caster);
@@ -592,7 +634,12 @@ impl Server {
                     };
                     // GetActSpellDamage / GetActSpellHealing: focus, item amounts, criticals (a direct cast)
                     if !timed {
-                        if hp < 0 {
+                        if hp < 0 && reflect != 0 {
+                            // a reflected spell: its base damage, without the caster's focus
+                            let base =
+                                (f64::from(s.base_value[i]) * f64::from(resist) / 100.0) as i64;
+                            hp = self.act_reflected_spell_damage(caster, entry, base, reflect);
+                        } else if hp < 0 {
                             hp = self.act_spell_damage(caster, entry, hp);
                         } else if hp > 0 {
                             hp = self.act_spell_healing(caster, entry, hp, target);

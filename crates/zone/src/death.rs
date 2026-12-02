@@ -241,6 +241,49 @@ impl Server {
             self.check_increase_skill(target, eq_formulas::mob::skill::DEFENSE, Some(source), -15);
         }
         let death_spell = spell.map(|(spell, _)| spell);
+        // CommonDamage: a hit that would kill is answered by Divine Save (the mob stays at 1 hit
+        // point) or by its spells on death, cast while it still stands (spell_saves.rs)
+        let before = self.mob_hp(target);
+        let lethal = hit.damage_done > 0
+            && before.is_some_and(|(hp, _)| {
+                let after = hp.saturating_sub(hit.damage_done);
+                if self.entity.npcs.contains_key(&target) {
+                    hp > 0 && after <= 0
+                } else {
+                    after <= -11
+                }
+            });
+        let saved = lethal && Box::pin(self.death_saves(target)).await;
+        // "You should not be able to use this effect and survive": whatever a spell on death did
+        let must_die = lethal && !saved;
+        if must_die {
+            let npc = self.entity.npcs.contains_key(&target);
+            if self
+                .mob_hp(target)
+                .is_none_or(|(hp, _)| if npc { hp <= 0 } else { hp <= -11 })
+            {
+                // one of its own spells on death killed it
+                return;
+            }
+        }
+        // "GetHPRatio() < 16 && previous_hp_ratio >= 16"
+        let ratio = |(hp, max): (i64, i64)| {
+            if max == 0 {
+                0.0
+            } else {
+                hp as f32 / max as f32 * 100.0
+            }
+        };
+        let was_over_16 = before.is_some_and(|b| ratio(b) >= 16.0);
+        let mut reduced_to_nothing;
+        let hit = if saved {
+            // the mob was left at 1 hit point: the hit shows, and takes nothing more
+            reduced_to_nothing = hit.clone();
+            reduced_to_nothing.damage_done = 0;
+            &reduced_to_nothing
+        } else {
+            hit
+        };
         let mut group_hp_update = None;
         let mut targeter_health = None;
         let mut npc_hit = false;
@@ -248,7 +291,7 @@ impl Server {
         if let Some(n) = self.entity.npcs.get_mut(&target) {
             let previous = mob_health(target, n.current_hp, n.max_hp);
             n.current_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
-            if n.current_hp <= 0 {
+            if n.current_hp <= 0 || must_die {
                 Box::pin(self.npc_death(target, source, hit, death_spell)).await;
                 return;
             }
@@ -267,7 +310,7 @@ impl Server {
             let previous = c.combat_hp();
             let current = previous.saturating_sub(hit.damage_done.max(0));
             c.set_combat_hp(current);
-            if current <= -11 && hit.damage_done > 0 {
+            if (current <= -11 || must_die) && hit.damage_done > 0 {
                 let target =
                     Box::pin(self.client_melee_death(target, source, hit, death_spell)).await;
                 if self.entity.npcs.contains_key(&source) {
@@ -290,6 +333,11 @@ impl Server {
                 let max = (c.max_hp - c.vitals.item.hp) as i32;
                 group_hp_update = Some((cur, max));
             }
+        }
+        // CommonDamage: a Death Pact or Divine Intervention answers a hit that takes the hit points
+        // under 16 percent
+        if was_over_16 && !saved && self.mob_hp(target).is_some_and(|m| ratio(m) < 16.0) {
+            self.try_death_save(target);
         }
         // CommonDamage: a bash, or a warrior's kick, that did damage can stun
         if spell.is_none() && hit.damage_done > 0 && source != 0 {

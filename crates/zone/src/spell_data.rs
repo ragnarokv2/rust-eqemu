@@ -73,6 +73,8 @@ pub struct SpellData {
     pub limit_value: [i32; 12],
     /// `feedbackable`: the target's spell damage shield answers the spell
     pub feedbackable: bool,
+    /// `reflectable`: a reflect effect of the target can turn the spell back (spell_saves.rs)
+    pub reflectable: bool,
     /// `teleport_zone`: the pets-table type of a pet spell
     pub teleport_zone: String,
     /// disallow_sit (a buff that fades when riding or sitting)
@@ -195,6 +197,7 @@ impl SpellData {
                 r.effect_limit_value12,
             ],
             feedbackable: r.field160 != 0,
+            reflectable: r.reflectable != 0,
             teleport_zone: r.teleport_zone.clone(),
             disallow_sit: r.disallow_sit != 0,
             formula: Spell {

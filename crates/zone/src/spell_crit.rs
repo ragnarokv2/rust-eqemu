@@ -221,6 +221,29 @@ impl Server {
         base + base * focus / 100 - extra
     }
 
+    /// `Mob::GetActReflectedSpellDamage`: the damage (negative) of a reflected spell, from the spell's
+    /// base damage and the damage percent of the reflect effect, without the focus effects of who
+    /// reflects it; their items' spell damage counts "with no level limitation".
+    pub(crate) fn act_reflected_spell_damage(
+        &mut self,
+        caster: u16,
+        spell: &SpellData,
+        value: i64,
+        effectiveness: i32,
+    ) -> i64 {
+        let base = value;
+        let mut value = value * i64::from(effectiveness) / 100;
+        if !spell.no_heal_damage_item_mod {
+            let spell_dmg = self.entity.clients.get(&caster).map_or(0, |c| {
+                i64::from(crate::bonuses::ItemBonuses::calc(c, &self.rules).spell_dmg)
+            });
+            if spell_dmg != 0 {
+                value -= self.extra_spell_amt(spell, spell_dmg, base);
+            }
+        }
+        value
+    }
+
     /// `Mob::GetActDoTDamage`: one tick of a DoT (negative), improved and maybe critical.
     pub(crate) fn act_dot_damage(&mut self, caster: u16, spell: &SpellData, value: i64) -> i64 {
         let base = value;

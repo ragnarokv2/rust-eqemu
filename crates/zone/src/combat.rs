@@ -51,6 +51,8 @@ pub struct Combat {
     /// ranger auto fire (`auto_fire`)
     pub auto_fire: bool,
     pub dead: bool,
+    /// a hit is killing the mob: its divine save and spells on death run (spell_saves.rs)
+    pub(crate) dying: bool,
     pub death_timer: Option<Timer>,
     pub sitting: bool,
     aggro_scan: Option<Timer>,
@@ -145,6 +147,7 @@ impl Default for Combat {
             auto_attack: false,
             auto_fire: false,
             dead: false,
+            dying: false,
             death_timer: None,
             sitting: false,
             aggro_scan: None,

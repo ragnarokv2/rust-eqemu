@@ -118,7 +118,7 @@ impl Server {
     }
 
     /// `SetHP` + `SendHPUpdate`: the mob's own packet, the targeters' health and the group's.
-    fn set_mob_hp(&mut self, id: u16, hp: i64) {
+    pub(crate) fn set_mob_hp(&mut self, id: u16, hp: i64) {
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.set_combat_hp(hp);
             let health = c.send_hp_update(false);

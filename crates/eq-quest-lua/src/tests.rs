@@ -2187,6 +2187,27 @@ end"#,
 }
 
 #[test]
+fn npc_stat_and_resist_getters_read_the_type_values() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(e.self:GetDEX() .. " " .. e.self:GetINT() .. " " .. e.self:GetMR() .. " " .. e.self:GetDR()
+    .. " " .. e.self:GetCHA())
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        NPC,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            npc_stats: vec![("dex", 90.0), ("int", 70.0), ("mr", 30.0), ("dr", 12.0)],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.calls().join("|").contains("90 70 30 12 0"));
+}
+
+#[test]
 fn merchant_shop_wandering_and_navigation_calls_queue_actions() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

@@ -1167,6 +1167,10 @@ pub trait QuestHost {
     fn client_count_item(&self, _client: u32, _item_id: u32) -> u32 {
         0
     }
+    /// `Client::GetSTR` .. `GetCHA` (0 STR, 1 STA, 2 DEX, 3 AGI, 4 INT, 5 WIS, 6 CHA): the base plus the item bonuses
+    fn client_stat(&self, _client: u32, _stat: usize) -> i32 {
+        0
+    }
     /// `Mob::GetDefaultRaceSize(race, gender)` (GetRaceGenderDefaultHeight).
     fn default_race_size(&self, _race: i32, _gender: i32) -> f32 {
         6.0

@@ -373,6 +373,35 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     read!("GetY", 0.0f32, |i| i.pos[1]);
     read!("GetZ", 0.0f32, |i| i.pos[2]);
     read!("GetHeading", 0.0f32, |i| i.pos[3]);
+    // GetSTR .. GetCHA: a client's base plus item bonuses (the host), an NPC's type values (STA, WIS and CHA are not kept: 0)
+    for (name, idx, key) in [
+        ("GetSTR", 0usize, "str"),
+        ("GetSTA", 1, "sta"),
+        ("GetDEX", 2, "dex"),
+        ("GetAGI", 3, "agi"),
+        ("GetINT", 4, "int"),
+        ("GetWIS", 5, "wis"),
+        ("GetCHA", 6, "cha"),
+    ] {
+        m.add_method(name, move |_, e, ()| {
+            Ok(match e.r.kind {
+                EntKind::Client => e.host.client_stat(e.r.id, idx),
+                _ => info(e).map_or(0, |i| npc_stat(&i, key) as i32),
+            })
+        });
+    }
+    // GetMR .. GetDR: an NPC's resists (shortcut: a client's are not computed, 0)
+    for (name, key) in [
+        ("GetMR", "mr"),
+        ("GetFR", "fr"),
+        ("GetCR", "cr"),
+        ("GetPR", "pr"),
+        ("GetDR", "dr"),
+    ] {
+        m.add_method(name, move |_, e, ()| {
+            Ok(info(e).map_or(0, |i| npc_stat(&i, key) as i32))
+        });
+    }
     read!("GetWaypointX", 0.0f32, |i| i.cur_wp[0]);
     read!("GetWaypointY", 0.0f32, |i| i.cur_wp[1]);
     read!("GetWaypointZ", 0.0f32, |i| i.cur_wp[2]);

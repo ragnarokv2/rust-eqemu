@@ -332,7 +332,8 @@ impl Server {
     }
 
     /// `zone->random.Roll(chance)` for a fraction.
-    fn proc_roll(&mut self, chance: f32) -> bool {
+    /// `zone->random.Roll(chance)` for a proc (chance in 0..1)
+    pub fn proc_roll(&mut self, chance: f32) -> bool {
         self.zone
             .as_mut()
             .is_some_and(|z| z.spawns.random.real(0.0, 1.0) <= f64::from(chance))
@@ -340,7 +341,7 @@ impl Server {
 
     /// `Mob::ExecWeaponProc`: a beneficial proc spell lands on the one who procs, anything else on `on`
     /// (not on a dead client).
-    pub(crate) async fn exec_weapon_proc(&mut self, caster: u16, spell: u16, on: u16) {
+    pub async fn exec_weapon_proc(&mut self, caster: u16, spell: u16, on: u16) {
         let Some(entry) = self.spells.get(spell).cloned() else {
             return;
         };
@@ -479,7 +480,7 @@ impl Server {
     }
 
     /// `Mob::TryWeaponProc`: the weapon's own combat proc, then (one per weapon with
-    /// `Combat:OneProcPerWeapon`) its augments'.
+    /// `Combat:OneProcPerWeapon`) its augments'; when none fired, a fork's `weapon_proc` hook.
     pub(crate) async fn try_weapon_proc(
         &mut self,
         id: u16,
@@ -488,6 +489,25 @@ impl Server {
         inst: Option<&ItemInstance>,
         weapon: &Arc<ItemData>,
     ) {
+        let (fired, chance, level) = self.try_weapon_proc_own(id, on, hand, inst, weapon).await;
+        if !fired && self.entity.clients.contains_key(&id) {
+            let hooks = self.hooks.clone();
+            hooks
+                .weapon_proc(self, id, on, hand as u16, chance, level)
+                .await;
+        }
+    }
+
+    /// The weapon's and its augments' procs: whether one fired, the proc chance rolled against and
+    /// the proccer's level.
+    async fn try_weapon_proc_own(
+        &mut self,
+        id: u16,
+        on: u16,
+        hand: i32,
+        inst: Option<&ItemInstance>,
+        weapon: &Arc<ItemData>,
+    ) -> (bool, f32, i32) {
         let level = self
             .entity
             .clients
@@ -536,14 +556,18 @@ impl Server {
             }
         }
         // the augments try regardless of the weapon's proc unless one proc per weapon
+        let weapon_fired = proced;
         let one = self.rules.b("Combat:OneProcPerWeapon");
         if !one {
             proced = false;
         }
         if proced {
-            return;
+            return (true, chance, level);
         }
-        let Some(inst) = inst else { return };
+        let Some(inst) = inst else {
+            return (weapon_fired, chance, level);
+        };
+        let mut fired = false;
         for r in 0..6u8 {
             let Some(aug) = inst.augment(r) else { continue };
             let a = aug.item.clone();
@@ -558,6 +582,7 @@ impl Server {
                         too_low(self);
                     } else {
                         Box::pin(self.exec_weapon_proc(id, effect as u16, on)).await;
+                        fired = true;
                         if one {
                             break;
                         }
@@ -565,6 +590,7 @@ impl Server {
                 }
             }
         }
+        (fired || weapon_fired, chance, level)
     }
 
     /// `Mob::TrySpellProc`: the buff procs (melee, or ranged for the ranged slot), an NPC's innate one and
@@ -800,6 +826,41 @@ mod tests {
         s.try_combat_procs(client, npc, SLOT_PRIMARY, Some(weapon(800, 0, 0)))
             .await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 890);
+    }
+
+    /// The `weapon_proc` hook runs for a client's swing only when neither the weapon nor its augments
+    /// procced.
+    #[tokio::test]
+    async fn weapon_proc_hook_runs_when_nothing_procced() {
+        use std::sync::Mutex;
+        struct Seen(Mutex<Vec<(u16, u16)>>);
+        impl crate::hooks::ZoneHooks for Seen {
+            fn weapon_proc<'a>(
+                &'a self,
+                _z: &'a mut Server,
+                _client: u16,
+                _target: u16,
+                hand: u16,
+                chance: f32,
+                level: i32,
+            ) -> crate::hooks::Fut<'a, ()> {
+                assert!(chance > 0.0 && level == 30);
+                self.0.lock().unwrap().push((hand, level as u16));
+                Box::pin(async {})
+            }
+        }
+        let (mut s, client, npc) = world();
+        let seen = Arc::new(Seen(Mutex::new(vec![])));
+        s.hooks = seen.clone();
+        s.spells.insert_for_test(nuke(800, 40));
+        // the weapon procs: no hook
+        s.try_combat_procs(client, npc, SLOT_PRIMARY, Some(weapon(800, 0, 0)))
+            .await;
+        assert!(seen.0.lock().unwrap().is_empty());
+        // a weapon with no proc: the hook
+        s.try_combat_procs(client, npc, SLOT_PRIMARY, Some(weapon(0, 0, 0)))
+            .await;
+        assert_eq!(seen.0.lock().unwrap().len(), 1);
     }
 
     /// Spell procs (SE_AddMeleeProc, SE_WeaponProc) of buffs hit the target, a buff chance is 100 plus its

@@ -124,6 +124,22 @@ pub trait ZoneHooks: Send + Sync {
         Box::pin(async { false })
     }
 
+    /// Mob::TryWeaponProc for a client's swing, when neither the weapon nor its augments procced:
+    /// a fork may roll one more proc (`proc_chance` is the chance the weapon was rolled against,
+    /// `hand` the inventory slot of the attack, `level` the client's level; see
+    /// `Server::proc_roll` and `Server::exec_weapon_proc`).
+    fn weapon_proc<'a>(
+        &'a self,
+        z: &'a mut Server,
+        client: u16,
+        target: u16,
+        hand: u16,
+        proc_chance: f32,
+        level: i32,
+    ) -> Fut<'a, ()> {
+        Box::pin(async {})
+    }
+
     /// A group or raid invite from `client` to `other` (client entity ids): `Some(message)` refuses
     /// it (the message goes out in red to the inviter, and to the invitee of a group invite).
     fn can_group_with(&self, z: &Server, client: u16, other: u16) -> Option<&'static str> {

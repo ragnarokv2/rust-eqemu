@@ -2387,3 +2387,5 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
   full-flow scenario scrapes the zone pages with a bot logged in.
 
 - Lua: `Mob:SetAppearance` (NPC appearance / a client sitting flag + the animation packet, values 0..4), `Mob:GetDefaultRaceSize([race[, gender]])`, `Client:CountItem` (live inventory, stack counts charges), `eq.get_owner()`, `Client:GetGMStatus` (= Admin).
+
+- Client::SendToGuildHall as `Server::send_to_guild_hall(client)` (guild hall instance kept in bucket `guild-hall-instance-<guild>`, expiry `Instances:GuildHallExpirationDays`, arrival (-1,-1,3.34) in zone 345); upstream does not check that the client is in a guild.

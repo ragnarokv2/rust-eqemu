@@ -240,6 +240,8 @@ pub struct NpcCombatData {
     pub skill: usize,
     pub secondary_skill: usize,
     pub attack_count: i16,
+    /// npc_types.slow_mitigation: the percentage of a slow the NPC shrugs off
+    pub slow_mitigation: i32,
 }
 
 impl From<&NpcTypes> for NpcCombatData {
@@ -274,6 +276,7 @@ impl From<&NpcTypes> for NpcCombatData {
             skill: n.prim_melee_type as usize,
             secondary_skill: n.sec_melee_type as usize,
             attack_count: n.attack_count,
+            slow_mitigation: i32::from(n.slow_mitigation),
         }
     }
 }

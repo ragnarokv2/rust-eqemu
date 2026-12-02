@@ -29,6 +29,8 @@ pub struct ItemBonuses {
     pub bard: [i32; 5],
     /// MR FR CR PR DR Corrup
     pub resist: [i32; 6],
+    /// what the heroic resists add to the caps
+    pub resist_cap_mod: [i32; 6],
     pub hp_regen: i32,
     pub mana_regen: i32,
     pub end_regen: i32,
@@ -171,6 +173,7 @@ fn add_item(
     ];
     for (i, (v, hv)) in r.into_iter().enumerate() {
         b.resist[i] += bonus(v + hv);
+        b.resist_cap_mod[i] += hv;
     }
     b.hp_regen += bonus(item.Regen);
     b.mana_regen += bonus(item.ManaRegen);
@@ -424,6 +427,18 @@ impl ItemBonuses {
             avoid_melee_chance: self.avoid_melee_chance,
             strike_through: self.strike_through,
             clairvoyance: self.clairvoyance,
+            mr: self.resist[0],
+            fr: self.resist[1],
+            cr: self.resist[2],
+            pr: self.resist[3],
+            dr: self.resist[4],
+            corrup: self.resist[5],
+            mr_cap_mod: self.resist_cap_mod[0],
+            fr_cap_mod: self.resist_cap_mod[1],
+            cr_cap_mod: self.resist_cap_mod[2],
+            pr_cap_mod: self.resist_cap_mod[3],
+            dr_cap_mod: self.resist_cap_mod[4],
+            corrup_cap_mod: self.resist_cap_mod[5],
             ..StatBonuses::default()
         }
     }

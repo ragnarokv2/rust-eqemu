@@ -357,6 +357,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     let mut m = Mob {
         is_client: true,
         base_race: pp.race as u16,
+        drakkin_heritage: pp.drakkin_heritage,
         deity: c.deity,
         sitting: c.combat.sitting,
         gm: pp.gm,
@@ -418,6 +419,15 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     m.cha = rules.f().calc_cha(&m, r);
     m.int = rules.f().calc_int(&m, r);
     m.wis = rules.f().calc_wis(&m, r);
+    let resists = rules.f().client_resists(&m);
+    (m.mr, m.fr, m.cr, m.pr, m.dr, m.corrup) = (
+        resists.mr,
+        resists.fr,
+        resists.cr,
+        resists.pr,
+        resists.dr,
+        resists.corrup,
+    );
     let hp = rules.f().calc_max_hp(&m, r, &db.base).max.max(1);
     m.hp_ratio = m.current_hp as f32 * 100.0 / hp as f32;
     m.mitigation_ac = rules.f().ac_sum(&m, r, false);
@@ -438,12 +448,13 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         ac: t.ac,
         accuracy_rating: t.accuracy,
         avoidance_rating: t.avoidance,
-        mr: t.resists[0],
-        fr: t.resists[1],
-        cr: t.resists[2],
-        pr: t.resists[3],
-        dr: t.resists[4],
-        corrup: t.resists[5],
+        // Mob::GetMR and the others: the NPC's own resist and what its buffs add
+        mr: t.resists[0].saturating_add(n.buffs.stats.mr),
+        fr: t.resists[1].saturating_add(n.buffs.stats.fr),
+        cr: t.resists[2].saturating_add(n.buffs.stats.cr),
+        pr: t.resists[3].saturating_add(n.buffs.stats.pr),
+        dr: t.resists[4].saturating_add(n.buffs.stats.dr),
+        corrup: t.resists[5].saturating_add(n.buffs.stats.corrup),
         phr: t.resists[6],
         heroic_strikethrough: t.heroic_strikethrough,
         extra_haste: t.attack_speed as i32,
@@ -979,16 +990,23 @@ impl Server {
             haste,
             self.rules.i("Combat:MinHastedDelay"),
         );
-        if !n.combat.timers.primary.enabled() {
+        // NPC::SetAttackTimer: a haste or slow that came since counts from the next swing
+        if n.combat.timers.primary.enabled() {
+            n.combat.timers.primary.set_attack_delay(delay);
+        } else {
             n.combat.timers.primary.start(delay);
             n.combat.timers.primary.trigger();
         }
         let live = self.rules.b("Combat:UseLiveCombatRounds");
         let dual = m.get_skill(skill::DUAL_WIELD) > 0
             && (m.special[8] != 0 || (live && m.special[7] != 0));
-        if dual && !n.combat.timers.secondary.enabled() {
-            n.combat.timers.secondary.start(delay);
-            n.combat.timers.secondary.trigger();
+        if dual {
+            if n.combat.timers.secondary.enabled() {
+                n.combat.timers.secondary.set_attack_delay(delay);
+            } else {
+                n.combat.timers.secondary.start(delay);
+                n.combat.timers.secondary.trigger();
+            }
         }
         let primary = n.combat.timers.primary.check();
         let secondary = dual && n.combat.timers.secondary.check();

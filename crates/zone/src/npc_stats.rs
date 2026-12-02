@@ -56,6 +56,7 @@ impl Npc {
                     "cor" => c.resists[5] = i,
                     "phr" => c.resists[6] = i,
                     "attack_speed" => c.attack_speed = f,
+                    "slow_mitigation" => c.slow_mitigation = i,
                     // TODO: fix DB (upstream's own note): the value is in tenths of a second
                     "attack_delay" => c.attack_delay = (i * 100).max(0) as u32,
                     "atk" => c.atk = i,

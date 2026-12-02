@@ -729,6 +729,12 @@ pub trait Formulas {
         stats::max_resist::<Self>(m)
     }
 
+    /// `Client::CalcMR`, `CalcFR`, `CalcCR`, `CalcPR`, `CalcDR` and `CalcCorrup`: a client's resists
+    /// from its race, class, level and the item, spell and AA bonuses, under the cap.
+    fn client_resists(&self, m: &Self::M) -> stats::Resists {
+        stats::client_resists(self, m)
+    }
+
     /// `Client::GetMaxSTR`
     fn max_str(&self, m: &Self::M, r: &Self::R) -> i32 {
         stats::max_str(self, m, r)

@@ -79,6 +79,125 @@ pub(crate) fn max_resist<F: Formulas + ?Sized>(m: &F::M) -> i32 {
     500 + if level > 65 { (level - 65) * 5 } else { 0 }
 }
 
+/// The resists of a client: magic, fire, cold, poison, disease and corruption
+/// (`Client::CalcMR` / `CalcFR` / `CalcCR` / `CalcPR` / `CalcDR` / `CalcCorrup`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Resists {
+    pub mr: i32,
+    pub fr: i32,
+    pub cr: i32,
+    pub pr: i32,
+    pub dr: i32,
+    pub corrup: i32,
+}
+
+pub(crate) fn client_resists<F: Formulas + ?Sized>(f: &F, m: &F::M) -> Resists {
+    use crate::mob::class::*;
+    const HUMAN: u16 = 1;
+    const BARBARIAN: u16 = 2;
+    const ERUDITE: u16 = 3;
+    const DWARF: u16 = 8;
+    const TROLL: u16 = 9;
+    const HALFLING: u16 = 11;
+    const GNOME: u16 = 12;
+    const IKSAR: u16 = 128;
+    const VAH_SHIR: u16 = 130;
+    const FROGLOK: u16 = 330;
+    const DRAKKIN: u16 = 522;
+    let mob = m.as_ref();
+    let (race, class, level) = (mob.base_race, mob.class, i32::from(mob.level));
+    let playable =
+        (HUMAN..=GNOME).contains(&race) || matches!(race, IKSAR | VAH_SHIR | FROGLOK | DRAKKIN);
+    // a Drakkin's heritage adds ten to one resist, and heritage 5 two to each
+    let heritage = |own: u32| match mob.drakkin_heritage {
+        _ if race != DRAKKIN => 0,
+        h if h == own => 10,
+        5 => 2,
+        _ => 0,
+    };
+    // the class part: `flat`, and a point a level over `from`
+    let by_level = |flat: i32, from: i32| flat + (level - from).max(0);
+    let cap = f.max_resist(m);
+    let finish = |base: i32,
+                  bonus: fn(&crate::StatBonuses) -> i32,
+                  cap_mod: fn(&crate::StatBonuses) -> i32| {
+        (base + crate::mob::sum3(mob, bonus))
+            .max(1)
+            .min(cap + crate::mob::sum3(mob, cap_mod))
+    };
+
+    let mut mr = match race {
+        ERUDITE | DWARF | FROGLOK => 30,
+        _ if playable => 25,
+        _ => 20,
+    } + heritage(2);
+    if matches!(class, WARRIOR | BERSERKER) {
+        mr += level / 2;
+    }
+
+    let mut fr = match race {
+        TROLL => 5,
+        IKSAR => 30,
+        _ if playable => 25,
+        _ => 20,
+    } + heritage(0);
+    if class == RANGER {
+        fr += by_level(4, 49);
+    }
+    if class == MONK {
+        fr += by_level(8, 49);
+    }
+
+    let mut dr = match race {
+        ERUDITE => 10,
+        HALFLING => 20,
+        _ => 15,
+    } + heritage(1);
+    if class == MONK {
+        dr += by_level(0, 50);
+    }
+    if class == PALADIN {
+        dr += by_level(8, 49);
+    } else if matches!(class, SHADOW_KNIGHT | BEASTLORD) {
+        dr += by_level(4, 49);
+    }
+
+    let mut pr = match race {
+        DWARF | HALFLING => 20,
+        FROGLOK => 30,
+        _ => 15,
+    } + heritage(3);
+    if class == MONK {
+        pr += by_level(0, 50);
+    }
+    if class == ROGUE {
+        pr += by_level(8, 49);
+    } else if class == SHADOW_KNIGHT {
+        pr += by_level(4, 49);
+    }
+
+    let mut cr = match race {
+        BARBARIAN => 35,
+        IKSAR => 15,
+        _ => 25,
+    } + heritage(4);
+    if matches!(class, RANGER | BEASTLORD) {
+        cr += by_level(4, 49);
+    }
+
+    // GetBaseCorrup is 15 for everybody; CalcCorrup has no floor
+    let corrup = (15 + crate::mob::sum3(mob, |b| b.corrup))
+        .min(cap + crate::mob::sum3(mob, |b| b.corrup_cap_mod));
+    Resists {
+        mr: finish(mr, |b| b.mr, |b| b.mr_cap_mod),
+        fr: finish(fr, |b| b.fr, |b| b.fr_cap_mod),
+        cr: finish(cr, |b| b.cr, |b| b.cr_cap_mod),
+        pr: finish(pr, |b| b.pr, |b| b.pr_cap_mod),
+        dr: finish(dr, |b| b.dr, |b| b.dr_cap_mod),
+        corrup,
+    }
+}
+
 pub(crate) fn max_str<F: Formulas + ?Sized>(f: &F, m: &F::M, r: &F::R) -> i32 {
     let mob = m.as_ref();
     f.max_stat(m, r) + crate::mob::sum3(mob, |b| b.str_cap_mod)

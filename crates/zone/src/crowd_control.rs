@@ -44,6 +44,11 @@ const CANNOT_MEZ: u32 = 239;
 const CANNOT_MEZ_WITH_SPELL: u32 = 240;
 /// "Your target is immune to fear spells."
 const IMMUNE_FEAR: u32 = 243;
+/// "Your target is immune to changes in its attack speed."
+const IMMUNE_ATKSPEED: u32 = 242;
+/// SpecialAbility::SlowImmunity, SpellEffect::AttackSpeed
+const SLOW_IMMUNITY: usize = 12;
+const SE_ATTACK_SPEED: i32 = 11;
 /// "Your target looks unaffected."
 const SPELL_NO_EFFECT: u32 = 268;
 /// "Your target is too high of a level for your fear spell."
@@ -123,6 +128,10 @@ impl Server {
             {
                 refusal = Some((CHAT_SPELL_FAILURE, CANNOT_MEZ_WITH_SPELL));
             }
+        }
+        // "slow and haste spells": neither lands on an NPC whose attack speed cannot change
+        if refusal.is_none() && special(SLOW_IMMUNITY) && f.effect_id.contains(&SE_ATTACK_SPEED) {
+            refusal = Some((RED, IMMUNE_ATKSPEED));
         }
         if refusal.is_none()
             && let Some(i) = f.effect_id.iter().position(|&e| e == SE_FEAR)

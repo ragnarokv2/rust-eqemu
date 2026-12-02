@@ -155,6 +155,18 @@ input_struct! {
         "HPPercCap" hp_perc_cap: [i32; 2] = [0; 2],
         "ManaPercCap" mana_perc_cap: [i32; 2] = [0; 2],
         "EndPercCap" end_perc_cap: [i32; 2] = [0; 2],
+        "MR" mr: i32 = 0,
+        "FR" fr: i32 = 0,
+        "CR" cr: i32 = 0,
+        "PR" pr: i32 = 0,
+        "DR" dr: i32 = 0,
+        "Corrup" corrup: i32 = 0,
+        "MRCapMod" mr_cap_mod: i32 = 0,
+        "FRCapMod" fr_cap_mod: i32 = 0,
+        "CRCapMod" cr_cap_mod: i32 = 0,
+        "PRCapMod" pr_cap_mod: i32 = 0,
+        "DRCapMod" dr_cap_mod: i32 = 0,
+        "CorrupCapMod" corrup_cap_mod: i32 = 0,
     }
 }
 
@@ -276,6 +288,8 @@ input_struct! {
         "exp" exp: u32 = 0,
         /// `GetBaseRace()`
         "base_race" base_race: u16 = 1,
+        /// `GetDrakkinHeritage()`
+        "drakkin_heritage" drakkin_heritage: u32 = 0,
         /// `GetKillExpMod()`
         "kill_exp_mod" kill_exp_mod: i32 = 100,
         /// `NPC::MerchantType`

@@ -687,7 +687,7 @@ impl<'a> Env<'a> {
     }
 
     /// Client::CalcAABonuses / Mob::ApplyAABonuses for the effects the bonus structure has
-    /// (AC, the stats, mana pool and flat max HP).
+    /// (spell_bonuses.rs `apply_aa`).
     pub fn calc_bonuses(&self, state: &ClientAa) -> StatBonuses {
         let mut n = StatBonuses::default();
         for (&id, &(value, _)) in &state.ranks {
@@ -699,20 +699,7 @@ impl<'a> Env<'a> {
                 if e.effect_id == 0 && v == 0 && e.limit_value == 0 {
                     continue;
                 }
-                match e.effect_id {
-                    1 | 416 => n.ac = n.ac.wrapping_add(v),
-                    4 => n.str = n.str.wrapping_add(v),
-                    5 => n.dex = n.dex.wrapping_add(v),
-                    6 => n.agi = n.agi.wrapping_add(v),
-                    7 => n.sta = n.sta.wrapping_add(v),
-                    8 => n.int = n.int.wrapping_add(v),
-                    9 => n.wis = n.wis.wrapping_add(v),
-                    // IsBlankSpellEffect: CHA with no base value
-                    10 if v != 0 => n.cha = n.cha.wrapping_add(v),
-                    69 => n.flat_max_hp_change += i64::from(v),
-                    97 => n.mana += i64::from(v),
-                    _ => {}
-                }
+                crate::spell_bonuses::apply_aa(&mut n, e.effect_id, v, e.limit_value);
             }
         }
         n

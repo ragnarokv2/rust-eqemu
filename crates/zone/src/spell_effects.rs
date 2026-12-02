@@ -24,31 +24,9 @@ use crate::spell_data::SpellData;
 const ROOT: i32 = 99;
 const STUN: i32 = 21;
 const HEAL_OVER_TIME: i32 = 100;
-
-fn add_bonus(bonus: &mut StatBonuses, effect: i32, amount: i64) {
-    let value = amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-    let stat = match effect {
-        1 => &mut bonus.ac,
-        2 => &mut bonus.atk,
-        4 => &mut bonus.str,
-        5 => &mut bonus.dex,
-        6 => &mut bonus.agi,
-        7 => &mut bonus.sta,
-        8 => &mut bonus.int,
-        9 => &mut bonus.wis,
-        10 => &mut bonus.cha,
-        69 => {
-            bonus.flat_max_hp_change = bonus.flat_max_hp_change.saturating_add(amount);
-            return;
-        }
-        97 => {
-            bonus.mana = bonus.mana.saturating_add(amount);
-            return;
-        }
-        _ => return,
-    };
-    *stat = stat.saturating_add(value);
-}
+const MANA_REGEN_V2: i32 = 417;
+/// SpecialAbility::SlowImmunity
+const SLOW_IMMUNITY: usize = 12;
 
 impl Server {
     pub(crate) fn recalculate_buffs(&mut self, id: u16) {
@@ -68,6 +46,14 @@ impl Server {
         let was_invisible = buffs.invisible;
         let mut slow = 0i32;
         let mut fast = 0i32;
+        let who = crate::spell_bonuses::BonusTarget {
+            slow_mitigation: self
+                .entity
+                .npcs
+                .get(&id)
+                .map_or(0.0, |n| n.npc_type.combat.slow_mitigation as f32),
+            slow_immune: mob.special[SLOW_IMMUNITY] != 0,
+        };
         if let Some(z) = self.zone.as_mut() {
             let mut rng = FormulaRandom(z.spawns.random.as_mut());
             for buff in buffs.slots.iter().flatten() {
@@ -84,18 +70,27 @@ impl Server {
                     use crate::invisibility as inv;
                     if !matches!(
                         effect,
-                        1..=10 | 15 | 69 | 97 | ROOT | SE_CHANGE_FRENZY_RAD | SE_HARMONY
-                    ) && !inv::is_invisibility_effect(effect)
+                        3 | 15 | MANA_REGEN_V2 | ROOT | SE_CHANGE_FRENZY_RAD | SE_HARMONY
+                    ) && !crate::spell_bonuses::is_bonus_effect(effect)
+                        && !inv::is_invisibility_effect(effect)
                         && effect != inv::SE_SEE_INVIS
                     {
                         continue;
                     }
-                    let amount = crate::buffs::value(
-                        self.rules.f(),
+                    // CalcSpellEffectValue with the buff's instrument mod and no caster
+                    let amount = self.rules.f().calc_spell_effect_value(
                         &mob,
+                        &self.rules.formula,
+                        entry.id,
                         &entry.formula,
-                        i,
-                        buff,
+                        i as i32,
+                        EffectArgs {
+                            caster_level: i32::from(buff.row.caster_level),
+                            instrument_mod: buff.row.instrument_mod as u32,
+                            caster: None,
+                            buff_caster: None,
+                            ticsremaining: buff.row.ticsremaining,
+                        },
                         &mut rng,
                     );
                     let level = amount.clamp(0, inv::MAX_INVISIBILITY_LEVEL) as u8;
@@ -130,8 +125,18 @@ impl Server {
                             slow = slow.min(speed);
                             fast = fast.max(speed);
                         }
-                        15 => mana_regen = mana_regen.saturating_add(amount),
-                        _ => add_bonus(&mut bonus, effect, amount),
+                        15 | MANA_REGEN_V2 => mana_regen = mana_regen.saturating_add(amount),
+                        _ => crate::spell_bonuses::apply(
+                            &mut bonus,
+                            &who,
+                            crate::spell_bonuses::BuffEffect {
+                                id: effect,
+                                value: amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX))
+                                    as i32,
+                                base: entry.formula.base_value[i],
+                                limit: entry.limit_value[i],
+                            },
+                        ),
                     }
                 }
             }
@@ -140,7 +145,12 @@ impl Server {
             return;
         };
         buffs.stats = bonus;
-        buffs.mana_regen = mana_regen;
+        // "Bards do not get mana regen from spells."
+        buffs.mana_regen = if mob.class == eq_formulas::mob::class::BARD {
+            0
+        } else {
+            mana_regen
+        };
         buffs.rooted = rooted;
         buffs.mezzed = mezzed;
         buffs.feared = feared;
@@ -160,6 +170,9 @@ impl Server {
             c.mob.buffs.fill_profile(&mut c.pp);
         }
         self.invisibility_recalculated(id, was_invisible);
+        // Mob::CalcBonuses ends with SetAttackTimer: a client's haste counts from its next swing
+        // (an NPC's delay is worked out on every pass of its fight)
+        self.refresh_client_attack_timers(id);
     }
 
     /// `Mob::SpellOnTarget`: `spell` lands on exactly `target` (no target list, no mana, no cast

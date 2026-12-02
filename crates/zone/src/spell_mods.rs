@@ -566,6 +566,9 @@ impl Server {
     /// highest value (`percent`), the first of equals (`keep_first`: the lowest slot wins whatever the
     /// value, as the rune and negate-attacks bonuses do).
     fn mitigation_buff(&mut self, id: u16, effect: i32, keep_first: bool) -> Option<Mitigation> {
+        if !self.has_buff_effect(id, effect) {
+            return None;
+        }
         let mob = self.spell_mob(id)?;
         let z = self.zone.as_mut()?;
         let m = self.entity.mob_ref(id)?;
@@ -704,6 +707,9 @@ impl Server {
     /// The largest value of effect `effect` over the buffs of `id` with its limit value
     /// (`spellbonuses.*`: the biggest wins, as in `ApplySpellsBonuses`).
     fn buff_effect_max(&mut self, id: u16, effect: i32) -> Option<(i64, i64)> {
+        if !self.has_buff_effect(id, effect) {
+            return None;
+        }
         let mob = self.spell_mob(id)?;
         let z = self.zone.as_mut()?;
         let m = self.entity.mob_ref(id)?;
@@ -918,6 +924,9 @@ impl Server {
     /// The sum of effect `effect` over the buffs of `id` (`spellbonuses.*`) and the spell that gave the
     /// last of it.
     pub(crate) fn buff_effect_sum(&mut self, id: u16, effect: i32) -> (i64, Option<u16>) {
+        if !self.has_buff_effect(id, effect) {
+            return (0, None);
+        }
         let Some(mob) = self.spell_mob(id) else {
             return (0, None);
         };

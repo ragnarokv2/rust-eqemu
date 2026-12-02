@@ -135,6 +135,7 @@ pub mod special_attacks;
 pub mod spell_book;
 pub mod spell_data;
 pub mod spell_effects;
+pub mod spell_items;
 pub mod spell_mods;
 pub mod spell_targets;
 pub mod spell_travel;

@@ -346,6 +346,8 @@ impl Server {
                 return;
             }
         }
+        // SummonedItem: what the spell summons, given when its effects are done
+        let mut summoned = None;
         for (i, &effect) in s.effect_id.iter().enumerate() {
             // SE_FeignDeath (not Lifeburn, spell 2755): the spell's own chance
             if effect == 74 && entry.id != 2755 {
@@ -382,6 +384,15 @@ impl Server {
                 if self.entity.clients.contains_key(&target) {
                     self.summon_horse(target, entry.id).await;
                 }
+                continue;
+            }
+            // SE_SummonItem and SE_SummonItemIntoBag (spell_items.rs)
+            if matches!(
+                effect,
+                crate::spell_items::SE_SUMMON_ITEM | crate::spell_items::SE_SUMMON_ITEM_INTO_BAG
+            ) {
+                self.summon_item_effect(caster, target, entry, i, &mut summoned)
+                    .await;
                 continue;
             }
             // the effects that move the target (spell_travel.rs)
@@ -430,6 +441,7 @@ impl Server {
                 _ => {}
             }
         }
+        self.give_summoned_item(target, summoned).await;
     }
 
     pub(crate) fn spell_hate(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {

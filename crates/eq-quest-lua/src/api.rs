@@ -2276,6 +2276,16 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         Ok(())
     });
     // get_initiator(): the client that started the running script (QuestManager::GetInitiator)
+    // handin(required): QuestManager::handin on the running NPC and its initiator
+    def!("handin", |lua, inn, required: Value| {
+        let (owner, initiator) = inn
+            .st
+            .borrow()
+            .running
+            .last()
+            .map_or((None, None), |r| (r.owner, r.initiator));
+        crate::handin::eq_handin(lua, &inn.host, owner, initiator, required)
+    });
     // get_player_corpse_count / get_player_buried_corpse_count(char_id): 0 for char id 0
     for (name, buried) in [
         ("get_player_corpse_count", false),

@@ -2159,6 +2159,53 @@ mod tests {
         let _ = m;
     }
 
+    /// An NPC moved by #summon and killed right after leaves its corpse where it was put: the GM
+    /// standing there can loot it (live test 5: "You are too far away to loot that corpse").
+    #[tokio::test]
+    async fn the_corpse_of_a_summoned_npc_can_be_looted_where_it_lies() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        let (mut s, a, _b) = gm();
+        s.entity.clients.get_mut(&a).unwrap().position = [10.0, 20.0, 0.0, 0.0];
+        let t = std::sync::Arc::new(NpcType {
+            name: "a_far_bear".into(),
+            level: 5,
+            max_hp: 30,
+            current_hp: 30,
+            npc_id: 9,
+            ..Default::default()
+        });
+        let mut n = Npc::new(t, 0, [300.0, 300.0, 0.0, 0.0], None);
+        // a spawned NPC guards its spawn point
+        n.guard_point = [300.0, 300.0, 0.0, 0.0001];
+        n.loot_items.push(crate::loot::LootItem::new(1001));
+        let id = s.add_npc(n);
+        target(&mut s, a, id);
+        run(&mut s, a, "#summon").await;
+        assert_eq!(s.entity.npcs[&id].position[..2], [10.0, 20.0]);
+        // Mob::GMMove saves the guard spot: the NPC guards where it was put
+        assert_eq!(s.entity.npcs[&id].guard_point[..2], [10.0, 20.0]);
+        run(&mut s, a, "#damage 99999").await;
+        let corpse = s.entity.corpses.get(&id).expect("a corpse");
+        assert_eq!(
+            corpse.position[..2],
+            [10.0, 20.0],
+            "the corpse lies where the NPC was put"
+        );
+        s.entity.clients.get_mut(&a).unwrap().outbox.clear();
+        s.handle_loot_request(a, &u32::from(id).to_le_bytes()).await;
+        let first = s.entity.clients[&a]
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == OP_MoneyOnCorpse)
+            .map(|(_, d)| d[0]);
+        assert_eq!(
+            first,
+            Some(1),
+            "the loot window opens (response Normal), not too far: {first:?}"
+        );
+    }
+
     /// #damage and #killallnpcs credit the GM like any attacker: the NPC leaves a corpse with its loot.
     #[tokio::test]
     async fn gm_damage_kills_leave_a_corpse_with_loot() {

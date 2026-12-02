@@ -2092,6 +2092,52 @@ end"#,
 }
 
 #[test]
+fn initiator_task_checks_and_add_level_based_exp() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(eq.is_task_active(5)) .. tostring(eq.is_task_active(6)) ..
+    tostring(eq.is_task_activity_active(5, 1)) .. tostring(eq.is_task_activity_active(5, 2)))
+  e.other:AddLevelBasedExp(50, 10, true)
+  e.other:AddLevelBasedExp()
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            tasks_active: vec![5],
+            task_activities_active: vec![(5, 1)],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].contains("truefalsetruefalse"),
+        "{:?}",
+        host.calls()
+    );
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::AddLevelBasedExp {
+                client: 3,
+                percent: 50,
+                max_level: 10,
+                ignore_mods: true
+            },
+            HostAction::AddLevelBasedExp {
+                client: 3,
+                percent: 100,
+                max_level: 0,
+                ignore_mods: false
+            }
+        ]
+    );
+}
+
+#[test]
 fn cross_zone_and_world_wide_functions_queue_one_packet_each() {
     use crate::cz_api::{CzMsg, CzWhat, CzWho};
     let (q, host, _d) = setup(

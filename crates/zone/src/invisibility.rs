@@ -151,7 +151,7 @@ impl From<&Npc> for Sight {
 impl From<&Client> for Sight {
     fn from(c: &Client) -> Self {
         Self {
-            see_invis: c.buffs.see_invis,
+            see_invis: c.buffs.see_invis.max(c.vitals.worn.see_invis),
             see_invis_undead: 0,
             see_hide: false,
             see_improved_hide: false,

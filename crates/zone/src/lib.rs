@@ -209,6 +209,7 @@ pub mod vitals;
 mod vitals_tests;
 pub mod worldops;
 pub mod worldserver;
+pub mod worn_effects;
 pub mod xtargets;
 pub mod zone;
 pub mod zone_boot;

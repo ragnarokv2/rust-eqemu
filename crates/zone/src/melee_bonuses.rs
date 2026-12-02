@@ -245,11 +245,22 @@ pub(crate) struct HitMods {
 }
 
 impl Server {
-    /// A bonus over the buffs and, for a client, the AA ranks (`spellbonuses.X + aabonuses.X`).
+    /// A bonus over the buffs and, for a client, the worn items' latent spells and the AA ranks
+    /// (`spellbonuses.X + itembonuses.X + aabonuses.X`).
     pub(crate) fn melee_bonus(&self, id: u16, f: impl Fn(&MeleeBonuses) -> i32) -> i32 {
-        let spell = self.entity.mob_ref(id).map_or(0, |m| f(&m.buffs.melee));
         let aa = self.entity.clients.get(&id).map_or(0, |c| f(&c.aa.melee));
-        spell.saturating_add(aa)
+        self.melee_bonus_no_aa(id, f).saturating_add(aa)
+    }
+
+    /// The same without the AA ranks (`spellbonuses.X + itembonuses.X`).
+    pub(crate) fn melee_bonus_no_aa(&self, id: u16, f: impl Fn(&MeleeBonuses) -> i32) -> i32 {
+        let spell = self.entity.mob_ref(id).map_or(0, |m| f(&m.buffs.melee));
+        let item = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(0, |c| f(&c.vitals.worn.melee));
+        spell.saturating_add(item)
     }
 
     /// The modifiers of one hit of `source` on `target` with `skill`.
@@ -262,11 +273,9 @@ impl Server {
                     .fold(0i32, |sum, m| sum.saturating_add(m.for_skill(skill)))
             })
             .max(-100);
-        // GetMeleeMinDamageMod_SE: buffs only
+        // GetMeleeMinDamageMod_SE: buffs and items
         let min_damage = self
-            .entity
-            .mob_ref(source)
-            .map_or(0, |m| m.buffs.melee.min_damage_modifier.for_skill(skill))
+            .melee_bonus_no_aa(source, |b| b.min_damage_modifier.for_skill(skill))
             .max(-100);
         let mut shielding = 0;
         // ApplyMeleeDamageMods: a player takes less as a warrior and by the mitigation effects
@@ -283,9 +292,7 @@ impl Server {
             .mob_ref(target)
             .map_or(0, |m| m.combat.skill_dmg_taken_sum(skill));
         let taken = self
-            .entity
-            .mob_ref(target)
-            .map_or(0, |m| m.buffs.melee.skill_dmg_taken.for_skill(skill))
+            .melee_bonus_no_aa(target, |b| b.skill_dmg_taken.for_skill(skill))
             .saturating_add(script)
             .max(-100);
         HitMods {
@@ -374,26 +381,22 @@ impl Server {
         let stunbash_chance = 0;
         let class_bits = self.rules.i("Combat:FrontalStunImmunityClasses");
         let race_bits = self.rules.i("Combat:FrontalStunImmunityRaces");
-        let player_class_bit = |c: u8| {
-            if (1..=16).contains(&c) {
-                1i32 << (c - 1)
-            } else {
-                0
-            }
-        };
+        use crate::item_data::{player_class_bit, player_race_bit};
+        let class_bit = |c: u8| i32::from(player_class_bit(u16::from(c)));
+        let race_bit = |r: u16| i32::from(player_race_bit(r));
         let frontal_immune;
         let mut stun_immune = false;
         if let Some(c) = self.entity.clients.get(&target) {
             let race = c.pp.race as u16;
-            frontal_immune = class_bits & player_class_bit(c.class_) != 0
-                || race_bits & player_race_bit(race) != 0
+            frontal_immune = class_bits & class_bit(c.class_) != 0
+                || race_bits & race_bit(race) != 0
                 || race == RACE_OGGOK_CITIZEN;
         } else if let Some(n) = self.entity.npcs.get(&target) {
             let race = n.npc_type.race;
             frontal_immune = (self.rules.b("Combat:NPCsUseFrontalStunImmunityClasses")
-                && class_bits & player_class_bit(n.class_) != 0)
+                && class_bits & class_bit(n.class_) != 0)
                 || (self.rules.b("Combat:NPCsUseFrontalStunImmunityRaces")
-                    && (race_bits & player_race_bit(race) != 0 || race == RACE_OGGOK_CITIZEN));
+                    && (race_bits & race_bit(race) != 0 || race == RACE_OGGOK_CITIZEN));
             stun_immune = n.ai.special[STUN_IMMUNITY] != 0;
         } else {
             return;
@@ -459,12 +462,13 @@ impl Server {
             .entity
             .mob_ref(id)
             .map_or(0, |m| m.buffs.melee.extra_attack[which][1]);
-        let aa = self
-            .entity
-            .clients
-            .get(&id)
-            .map_or(0, |c| c.aa.melee.extra_attack[which][1]);
-        spell.max(aa).max(0)
+        let (aa, item) = self.entity.clients.get(&id).map_or((0, 0), |c| {
+            (
+                c.aa.melee.extra_attack[which][1],
+                c.vitals.worn.melee.extra_attack[which][1],
+            )
+        });
+        spell.max(aa).max(item).max(0)
     }
 
     /// The flurry of a triple attack (`Client::DoAttackRounds`): one more swing, or two, and the
@@ -524,18 +528,6 @@ pub(crate) fn hundred_hands(speed: u32, delay: u32, hhe: i32, revamp: bool) -> u
         s + (hhe as f32 / 100.0) * delay as f32
     };
     (changed as i32).max(0) as u32
-}
-
-/// `GetPlayerRaceBit`: the bit of a playable race in a race mask.
-fn player_race_bit(race: u16) -> i32 {
-    match race {
-        1..=12 => 1 << (race - 1),
-        128 => 1 << 12,
-        130 => 1 << 13,
-        330 => 1 << 14,
-        522 => 1 << 15,
-        _ => 0,
-    }
 }
 
 impl crate::combat::Combat {

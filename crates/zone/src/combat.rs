@@ -389,6 +389,10 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     let r = &rules.formula;
     // the bonuses the formulas see are what a fork's adjustments leave
     let mut item = ib.to_stat_bonuses();
+    // the latent spells of the worn items count as item bonuses
+    for e in &c.vitals.worn.effects {
+        crate::spell_bonuses::apply(&mut item, &Default::default(), *e);
+    }
     f.adjust_item_bonuses(&m, r, &mut item);
     m.itembonuses = item;
     let mut aa = std::mem::take(&mut m.aabonuses);
@@ -759,7 +763,11 @@ impl Server {
         let min = self.rules.i("Combat:MinHastedDelay").max(1) as u32;
         let fist_delay = fist(c, &self.rules).1;
         // SetAttackTimer: hundred hands (buffs) lengthens or shortens the hasted delay
-        let hhe = c.buffs.melee.hundred_hands;
+        let hhe = c
+            .buffs
+            .melee
+            .hundred_hands
+            .saturating_add(c.vitals.worn.melee.hundred_hands);
         let revamp = hhe != 0 && self.rules.b("Spells:Jun182014HundredHandsRevamp");
         let speed = |hand| {
             let delay = 100

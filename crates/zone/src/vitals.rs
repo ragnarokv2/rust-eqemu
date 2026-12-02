@@ -23,6 +23,8 @@ use crate::timer::{Timer, current_time};
 /// The state CalcBonuses and the regen ticks keep per client.
 pub struct Vitals {
     pub item: ItemBonuses,
+    /// what the latent spells of the worn items give (worn_effects.rs)
+    pub(crate) worn: crate::worn_effects::WornEffects,
     /// Mob::last_hp / last_hp_percent (SendHPUpdate), last_reported_* (CheckManaEndUpdate)
     pub last_hp: i64,
     pub last_hp_percent: i32,
@@ -45,6 +47,7 @@ impl Default for Vitals {
     fn default() -> Self {
         Vitals {
             item: ItemBonuses::default(),
+            worn: Default::default(),
             last_hp: 0,
             last_hp_percent: 0,
             last_reported_mana: 0,
@@ -195,6 +198,13 @@ impl Client {
     /// and the three maximums.
     pub fn calc_bonuses(&mut self, data: &CombatData, rules: &Rules) {
         self.vitals.item = ItemBonuses::calc(self, rules);
+        self.vitals.worn = crate::worn_effects::WornEffects::calc(
+            &self.vitals.item,
+            self.level,
+            self.class_,
+            &data.spells,
+            rules,
+        );
         self.vitals.weight = current_weight(self);
         self.calc_max_values(data, rules);
     }
@@ -226,7 +236,8 @@ impl Client {
     pub fn calc_hp_regen(&self, data: &CombatData, rules: &Rules, in_combat: bool) -> i64 {
         let v = &self.vitals;
         let level = self.level;
-        let item_regen = i64::from(v.item.hp_regen) + v.item.heroic_hp_regen;
+        let item_regen =
+            i64::from(v.item.hp_regen) + i64::from(v.worn.hp_regen) + v.item.heroic_hp_regen;
         let mut base: i64 = 0;
         let bd = rules.f().base_data_for(&data.base, level, self.class_);
         if bd.level == level {
@@ -334,7 +345,9 @@ impl Client {
                 regen += 1;
             }
         }
-        regen += i64::from(self.vitals.item.mana_regen) + self.vitals.item.heroic_mana_regen;
+        regen += i64::from(self.vitals.item.mana_regen)
+            + i64::from(self.vitals.worn.mana_regen)
+            + self.vitals.item.heroic_mana_regen;
         if level <= 70 && regen > 65 {
             regen = 65;
         }
@@ -401,7 +414,9 @@ impl Client {
         if encumbered {
             base += lvl / -15;
         }
-        base += i64::from(self.vitals.item.end_regen) + self.vitals.item.heroic_end_regen;
+        base += i64::from(self.vitals.item.end_regen)
+            + i64::from(self.vitals.worn.end_regen)
+            + self.vitals.item.heroic_end_regen;
         base = (base as f64 * 1.0 + 0.5) as i64;
         let mut aa_regen: i64 = 0;
         if !in_combat && self.vitals.ooc_regen && self.is_sitting() {

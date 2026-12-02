@@ -55,6 +55,8 @@ pub struct CombatData {
     /// the formulas that have the last word on a skill cap (`Formulas::skill_cap`); the zone sets it
     /// at boot, upstream's until then
     pub formulas: crate::rules::FormulaHandle,
+    /// the spell table (shared with `Server::spells`), for the latent effects of worn items
+    pub(crate) spells: crate::spell_data::Spells,
 }
 
 /// `MIN_PERSONAL_FACTION` / `MAX_PERSONAL_FACTION` (common/features.h)
@@ -164,6 +166,7 @@ impl CombatData {
             ignore_primary_assist,
             faction_associations: assoc.into_iter().map(|a| (a.id, a)).collect(),
             formulas: Default::default(),
+            spells: Default::default(),
         }
     }
 

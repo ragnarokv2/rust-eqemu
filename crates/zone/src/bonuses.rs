@@ -1,7 +1,8 @@
-//! zone/bonuses.cpp: Mob::CalcItemBonuses / AddItemBonuses (the item stats; the worn and focus spell
-//! effects need the spell system, which is not ported) and Mob::CalcHeroicBonuses. Only what the
-//! vitals (max HP/mana/endurance, regen) and the stats need is kept in [`ItemBonuses`]; the combat
-//! snapshot takes the same numbers through [`ItemBonuses::to_stat_bonuses`].
+//! zone/bonuses.cpp: Mob::CalcItemBonuses / AddItemBonuses (the item stats; the latent spells of the
+//! worn items are collected here and resolved in worn_effects.rs, the focus spells are read by
+//! spell_mods.rs) and Mob::CalcHeroicBonuses. Only what the vitals (max HP/mana/endurance, regen) and
+//! the stats need is kept in [`ItemBonuses`]; the combat snapshot takes the same numbers through
+//! [`ItemBonuses::to_stat_bonuses`].
 
 use eq_formulas::StatBonuses;
 
@@ -57,7 +58,13 @@ pub struct ItemBonuses {
     pub heroic_end_regen: i64,
     pub heroic_str_shield_ac: i32,
     pub heroic_agi_avoidance: i32,
+    /// the latent spells of the worn items (`Worn.Effect`, `Worn.Level`), for worn_effects.rs
+    worn: [(u16, u8); MAX_WORN_EFFECTS],
+    worn_len: u8,
 }
+
+/// A client wears 22 items; an augment with a worn effect of its own is rare.
+const MAX_WORN_EFFECTS: usize = 32;
 
 /// Mob::CalcRecommendedLevelBonus
 pub fn recommended_level_bonus(current_level: u8, recommended_level: i32, base_stat: i32) -> i32 {
@@ -260,8 +267,16 @@ fn add_item(
     if b.haste < item.Haste {
         b.haste = item.Haste;
     }
-    // worn/focus effects (ApplySpellsBonuses), bard instrument mods, skill mods and item faction
-    // bonuses: not ported here (no spell system); the faction bonus is combat's own
+    // the latent effect of a worn item: the spell is resolved by whoever has the spell table
+    if item.Worn.Effect > 0
+        && item.Worn.Type == crate::worn_effects::ITEM_EFFECT_WORN
+        && let Ok(spell) = u16::try_from(item.Worn.Effect)
+        && usize::from(b.worn_len) < MAX_WORN_EFFECTS
+    {
+        b.worn[usize::from(b.worn_len)] = (spell, item.Worn.Level);
+        b.worn_len += 1;
+    }
+    // skill mods and item faction bonuses: not ported here; the faction bonus is combat's own
     if !is_augment {
         for i in 0..6 {
             if let Some(aug) = inst.augment(i) {
@@ -272,6 +287,11 @@ fn add_item(
 }
 
 impl ItemBonuses {
+    /// The latent spells of the worn items: (spell id, the item's worn level).
+    pub(crate) fn worn(&self) -> &[(u16, u8)] {
+        &self.worn[..usize::from(self.worn_len)]
+    }
+
     /// Client::CalcItemBonuses + CalcHeroicBonuses + CalcEdibleBonuses (tribute items are not
     /// ported: tribute is not).
     pub fn calc(c: &Client, rules: &Rules) -> ItemBonuses {

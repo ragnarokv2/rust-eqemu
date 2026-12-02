@@ -181,6 +181,7 @@ impl Server {
         }
         let (old, now) = (self.spells.records, new.records);
         self.spells = new;
+        self.combat_data.spells = self.spells.clone();
         self.content_changed();
         format!(
             "Spells reloaded ({old} -> {now} records, content generation {})",

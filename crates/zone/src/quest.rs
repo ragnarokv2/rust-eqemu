@@ -712,6 +712,12 @@ fn engine_thread(
 }
 
 impl Quests {
+    /// True while any quest timer is set.
+    #[cfg(test)]
+    pub(crate) fn has_timers(&self) -> bool {
+        self.has_timers.load(Ordering::Relaxed)
+    }
+
     fn ask_errors(&self, make: impl FnOnce(Sender<Vec<String>>) -> Req) -> Vec<String> {
         let (tx, rx) = std::sync::mpsc::channel();
         let sent = self

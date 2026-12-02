@@ -222,6 +222,17 @@ impl Object {
         }
     }
 
+    /// Object::Object(id, type, icon, object, inst, fix_z): an object with no item, built from a full
+    /// `Object_Struct` (size, tilt and z stay as given; nothing is snapped to the ground). It has no
+    /// decay timer. Add it with `Server::add_object`.
+    pub fn from_struct(db_id: u32, kind: u32, icon: u32, data: Object_Struct) -> Object {
+        let mut o = Object::blank(data, kind);
+        o.db_id = db_id;
+        o.icon = icon;
+        o.decay_timer.disable();
+        o
+    }
+
     /// Object::Object(Client*, const ItemInstance*): a temporary object where the client stands
     /// (RoF2: at the client's z minus 0.625 of its size), named after the item's model. The decay
     /// timer runs (`StartDecay` follows in the caller). `zone_id` is the zone's id.
@@ -1389,6 +1400,17 @@ const _: i32 = PACKET_WORLD_CONTAINER;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn from_struct_keeps_the_struct_and_has_no_decay() {
+        let mut d: Object_Struct = zeroed();
+        d.z = 12.5;
+        d.size = 150.0;
+        let o = Object::from_struct(7, OBJECT_STATIC_LOCKED, 3, d);
+        assert_eq!((o.db_id, o.kind, o.icon), (7, OBJECT_STATIC_LOCKED, 3));
+        assert_eq!((o.data.z, o.data.size), (12.5, 150.0));
+        assert!(!o.decay_timer.enabled() && o.item.is_none());
+    }
 
     fn row(f: impl FnOnce(&mut DoorRow)) -> DoorRow {
         let mut r = DoorRow {

@@ -71,6 +71,8 @@ pub enum Event {
     TaskUpdate = 25,
     TaskComplete = 26,
     TaskFail = 27,
+    DuelWin = 60,
+    DuelLose = 61,
     EncounterLoad = 62,
     EncounterUnload = 63,
     ProximitySay = 32,
@@ -94,7 +96,7 @@ pub enum Event {
 }
 
 impl Event {
-    pub const ALL: [Event; 47] = [
+    pub const ALL: [Event; 49] = [
         Event::Say,
         Event::Trade,
         Event::Death,
@@ -123,6 +125,8 @@ impl Event {
         Event::TaskUpdate,
         Event::TaskComplete,
         Event::TaskFail,
+        Event::DuelWin,
+        Event::DuelLose,
         Event::ProximitySay,
         Event::EncounterLoad,
         Event::EncounterUnload,
@@ -173,6 +177,8 @@ impl Event {
             Event::EnterZone => "event_enter_zone",
             Event::ClickDoor => "event_click_door",
             Event::Loot => "event_loot",
+            Event::DuelWin => "event_duel_win",
+            Event::DuelLose => "event_duel_lose",
             Event::Zone => "event_zone",
             Event::LevelUp => "event_level_up",
             Event::KilledMerit => "event_killed_merit",
@@ -1294,6 +1300,11 @@ impl Inner {
                     "door",
                     lua.create_userdata(crate::data_api::Door::new(self.host.clone(), id))?,
                 )?;
+            }
+            Event::DuelWin | Event::DuelLose => {
+                if let Some(c) = self.player_extra.borrow().1 {
+                    t.set("other", self.ent(lua, c)?)?;
+                }
             }
             Event::Loot => {
                 if let Some(it) = self.player_extra.borrow().0.clone() {

@@ -929,6 +929,8 @@ fn event_ids_match_upstream_enum() {
         (25, "event_task_update"),
         (26, "event_task_complete"),
         (27, "event_task_fail"),
+        (60, "event_duel_win"),
+        (61, "event_duel_lose"),
         (32, "event_proximity_say"),
         (62, "event_encounter_load"),
         (63, "event_encounter_unload"),

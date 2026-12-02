@@ -917,7 +917,7 @@ RoF2 client and an unowned NPC, and solo kill credit.
 | `client_packet.cpp` — `Handle_OP_AutoAttack`, `Handle_OP_TargetMouse`, `Handle_OP_TargetCommand`, `Handle_OP_SpawnAppearance` | Four-byte attack toggle, target selection and command echo or rejection, and combat-relevant standing/sitting state. Target buffs, assist roles, XTargets and autofire are deferred (ranged attacks and combat abilities are in the second slice). |
 | `client_process.cpp` — `Client::Process` melee and dead-timer branches, `attack.cpp` — `Client::SetAttackTimer`, `DoAttackRounds`, `NPC::SetAttackTimer`, `DoMainHandAttackRounds`, `DoOffHandAttackRounds` | Haste-adjusted main and offhand delays, inventory weapon checks, ordinary double/triple and dual-wield rounds, equipment-triggered delay refresh, and five-second cleanup after client death. The client rechecks dual-wield eligibility each tick. The NPC currently starts its attack timers when it first reaches melee range. Spell/AA bonuses, procs, skill gains and special attack rounds are deferred. |
 | `aggro.cpp` — `CombatRange`, `CheckLosFN`, `CheckWillAggro`, `mob.cpp` — `IsFacingMob`, `client.cpp` — `ClientToNpcAggroProcess` | Size-based reach with the vertical LoS check, vanilla no-map LoS fallback, client facing, and timed NPC-to-client faction aggro using loaded faction and character standing rows. Underwater, invisibility, social assists, and NPC-to-NPC scans are deferred. |
-| `attack.cpp` — `Mob::Attack`, `NPC::Attack`, `DoAttack`, `DoDamageCaps`, `GetHandToHandDamage`, `GetHandToHandDelay`, `GetWeaponDamageBonus`, `CommonOutgoingHitSuccess`, `CommonDamage` | Ordinary fist and equipped melee attacks, base damage and swing hate, primary weapon bonus, and the existing `eq-formulas::Formulas` avoidance, hit chance, AC, mitigation, damage-table and critical routines. `OP_Animation` and `OP_Damage` use eq-rof2 structs. Animation uses the upstream 100 ms throttle and animation range. Nearby damage recipients are measured from the defender. Spell effects, elemental/bane damage, shields/runes, push, PvP, and full item/AA bonus aggregation are deferred. |
+| `attack.cpp` — `Mob::Attack`, `NPC::Attack`, `DoAttack`, `DoDamageCaps`, `GetHandToHandDamage`, `GetHandToHandDelay`, `GetWeaponDamageBonus`, `CommonOutgoingHitSuccess`, `CommonDamage` | Ordinary fist and equipped melee attacks, base damage and swing hate, primary weapon bonus, and the existing `eq-formulas::Formulas` avoidance, hit chance, AC, mitigation, damage-table and critical routines. `OP_Animation` and `OP_Damage` use eq-rof2 structs. Animation uses the upstream 100 ms throttle and animation range. Nearby damage recipients are measured from the defender. Spell effects, elemental/bane damage, shields/runes, push, and full item/AA bonus aggregation are deferred. |
 | `hate_list.cpp` — `AddEntToHateList`, `RemoveEntFromHateList`, `GetHateTop`, `GetDamageTopOnHateList`, `attack.cpp` — `AddToHateList` | ID-based entries, initial and per-swing hate, HP-capped damage credit, client-only smart hate modifiers, and stale-target cleanup. Group/raid credit (hate expiry and out-of-range pruning are in the second slice), frenzy, hate modifiers from bonuses, tunnel vision, improved taunt and special target preferences are deferred. |
 | `mob_ai.cpp` — `Mob::AI_Process` engaged branch, `npc.cpp` — `NPC::Process`, `mob.cpp` — `SendHPUpdate` | NPC selects a client from hate, stops and turns in reach, or chases through the movement manager. Retaliation reports absolute HP to the client and percentage HP to targeters. The slice sends updates after damage. The full HP timer cadence and recipient list are deferred. Flee, regeneration and spell AI are deferred (summon, leash, tether, enrage, flurry and rampage are in the second slice). |
 | `attack.cpp` — `NPC::Death`, `spawn2.cpp` — `Spawn2::DeathReset`, `corpse.cpp` — `Corpse::Corpse`, `FillSpawnStruct` | `OP_Death`, respawn record and timer, and an NPC corpse on the dead spawn's ID with the client rename workaround. The corpse appears to clients zoning in before it decays. Death releases spawn limits and clears per-client position caches through the same cleanup as despawn while retaining the corpse ID. The corpse now holds the NPC's loot and coin (see "NPC loot and corpses"); kill quests and faction changes are deferred. |
@@ -1044,7 +1044,7 @@ Not ported: quest `AddItem`/`RemoveItem`/
 player states of worn loot (`SetBowEquipped`, `SendAddPlayerState`, facestab), the NPC's own
 `InventoryProfile` and `CalcBonuses` from worn loot, wear change packets when a worn item is taken
 from a corpse or made trivial, `OP_ItemLinkText` (no RoF2 opcode), group and raid loot permission,
-group/raid coin split and "has looted" messages, PVP loot,
+group/raid coin split and "has looted" messages, PVP loot (see 'PvP' below),
 bag contents on NPC corpses, `LootCoin`, adventure/dynamic zone loot rules, and player event logs.
 `AutoPutLootInInventory`'s equip step skips `SendWearChange` and the equip quest event. The
 item link in "You have looted" has no augment ids (`CreateItemLink`).
@@ -1470,10 +1470,10 @@ Guilds ported from upstream `common/guild_base.cpp`, `zone/guild.cpp`, `zone/gui
   effect (`SE_Revive` etc.) is the spell worker's to call it from.
 - Without a world link (tests) consent, the rez offer and the owner check are applied in this zone directly; the C++
   always goes through world.
-- Not ported: PVP loot (`PlayerKillItem`), the graveyard (the zone has none), `SummonAllCharacterCorpses`, `#corpse`
+- Not ported: the graveyard (the zone has none), `SummonAllCharacterCorpses`, `#corpse`
   commands, the corpse depop packets to other zones (`ServerOP_DepopAll*` are dropped), `UpdateCharacterCorpseConsent`
   for buried corpses, Become-NPC corpses, `Zone:LevelBasedEXPMods`, `Character:UnmemSpellsOnDeath`, group/raid
-  `MemberZoned` on death, duel handling (`KilledByTypes::Killed_DUEL` is stored but nothing sets it), EVENT_DEATH on
+  `MemberZoned` on death, EVENT_DEATH on
   players, the corpse light, `AddRespawnOption` scripting, `SPELL_DIVINE_REZ` heals only by id (2738), spell
   `effectdescnum` (a rez spell is recognised by having `SE_Revive` 81, the data has no description number), the
   `RezzPlayerAccept` and `SummonToCorpse` paths, corpse appearance beyond worn materials and tints.
@@ -2041,7 +2041,7 @@ bots, a player script creates the expedition, both zone into the instance on a s
 
 ### Zone economy and items misc (`crates/zone`: titles.rs, items_small.rs, alt_currency.rs, augments.rs) - upstream 1d9cb5c, unit-tested (gap audit WP-8)
 `OP_RequestTitles`, `OP_SetTitle`, `OP_Surname` (name rules, level 20, 7 day timer, `OP_GMLastName`) and `OP_Split` (group and raid; the splitter pays first and every coin goes somewhere: remainders stay with the splitter or move down a denomination); `OP_TradeBusy`, `OP_TradeRequestAck`, `OP_OpenContainer`, `OP_ItemPreviewRequest`, `OP_KeyRing`, duels (`OP_RequestDuel`, `OP_DuelAccept`, `OP_DuelDecline`), `OP_MoveMultipleItems` (the whole move is checked first; a bad move puts back what it took, so no item is lost or doubled); the alt currency set (`OP_AltCurrency` populate and balances, `OP_AltCurrencyMerchantRequest`/`Purchase`/`Sell`/`SellSelection`/`Reclaim`; list price on purchase, sell back price on sale, reclaim moves value without making or losing any); `OP_AugmentInfo`, `OP_AugmentItem` (insert, swap, safe remove with the right or a perfected distiller, destroy; done on a copy of the item that replaces the original only when every check passed; a stack of augments puts in one piece), `OP_CrystalCreate`/`OP_CrystalReclaim` (never more than the count or one stack).
-Not ported: the augment and alt currency quest events, the merchant buy/sell player event logs, the wear change after augmenting a worn item (ornamentation), trader/buyer mode ending on reclaim, the keyring is not added to by door clicks, the titles table is read per request (no reload hook), a duel has no PvP effect yet, an invalid `OP_MoveMultipleItems` is dropped (C++ link-deads the client).
+Not ported: the augment and alt currency quest events, the merchant buy/sell player event logs, the wear change after augmenting a worn item (ornamentation), trader/buyer mode ending on reclaim, the keyring is not added to by door clicks, the titles table is read per request (no reload hook),  an invalid `OP_MoveMultipleItems` is dropped (C++ link-deads the client).
 
 ### LDoN and adventures (`crates/zone`: ldon.rs, adventure.rs; `crates/world`: adventure.rs) - upstream 1d9cb5c, unit-tested (gap audit WP-10)
 Zone: the treasure chests (the trap rolled from `npc_types.trap_template` through `ldon_trap_entries`/`ldon_trap_templates`, `OP_LDoNOpen`, `OP_LDoNPickLock`, `OP_LDoNSenseTraps`, `OP_LDoNDisarmTraps`, a chest that is hit or opened, the chest's opening animation and experience), the LDoN points (`UpdateLDoNPoints` with the even split and its carry-over, `SetLDoNPoints`, `OP_AdventurePointsUpdate`), the win/loss counters and stats rows (`UpdateLDoNWinLoss`), `ServerOP_CZLDoNUpdate` (character, group, raid, guild, expedition, name; the expedition id is the dynamic zone's id) and `ServerOP_WWLDoNUpdate`; the adventure client ops (`OP_AdventureInfoRequest`, `OP_AdventureRequest`, `OP_LDoNButton`, `OP_LeaveAdventure`, `OP_AdventureStatsRequest`, `OP_AdventureLeaderboardRequest`), the adventure merchants (`OP_AdventureMerchantRequest/Purchase/Sell` for LDoN points, Discord PVP points and the two crystal merchants), the zone's reply to every `ServerOP_Adventure*` (offer, deny, data, clear, door reply and error, leave reply and deny, count, finish, leaderboard, zone data), the adventure door (`ItemIDToEnablePorts`, one pending click), the zone-in data request, kill counts (kill, assassinate and its boss), loot counts (collect) and `DoAdventureActions` (a collect adventure's items spread over the NPCs, the assassination boss spawn).
@@ -2571,3 +2571,27 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
 - Lua (W4c batch 14): `Client:MemmedCount/GetMemmedSpells/HasSpellScribed/FindSpellBookSlotBySpellID/GetNextAvailableSpellBookSlot/HasDisciplineLearned` (reads of the saved profile; shortcut: IsValidSpell is "not 0 and below 65536", the spell table is not consulted), `Client:AddExpeditionLockout` (the character row and the timers).
 - Lua (W4c batch 15): `Mob:GetHateClosestClient` (the nearest client on the hate list), `eq.get_spell_name`, `eq.is_beneficial_spell` (`SpellData::is_beneficial`; the other `is_*_spell` classifiers are not ported).
 - Lua (W4c batch 16): `Client:CanHaveSkill`, `Mob:GetDeityName`, `Raid:GetGroupNumber(member_index)`.
+
+## PvP (`pvp.rs`, `special_attacks.rs`, `corpse.rs`, `death.rs`, `spell_effects.rs`)
+
+Ported from `aggro.cpp` `Mob::IsAttackAllowed` / `IsBeneficialAllowed`, `attack.cpp` `Client::Damage` / `Client::Death`,
+`entity.cpp` `DuelMessage`, `client.cpp` `~Client`, `corpse.cpp` `MakeLootRequestPackets` / `LootCorpseItem`:
+- `attack_allowed`: a pet counts as its owner; two players fight only when both have the PVP flag (`Client:SetPVP`) or duel each other (both `dueling`, each naming the other);
+  nobody hits their own pet; player vs NPC is as before. Beneficial spells between players need equal PVP flags or a
+  duel (`SpellOnTarget` says "SPELL_NO_HOLD"; a detrimental one says `YOU_ARE_PROTECTED` to the target). AE target
+  lists use the same rule.
+- Duel: dying ends it (the opponent's kill gives the loser a duel corpse with the short rez window and `DuelMessage`:
+  `EVENT_DUEL_WIN` / `EVENT_DUEL_LOSE` when the con is above green, `DUEL_FINISHED` to everybody else); leaving the
+  zone or camping makes the opponent the winner (`DUEL_FLED`).
+- Damage: a player's hit on a player is cut to 67% (80% archery/throwing, minimum 1; spells too); a player's pet does
+  half to a player; the 80% armor class cut and the PvP spell resist base and duration are in `eq-formulas`.
+- PvP loot: on a server with `ServerType` 1 the `PvPreward` variable (1 one item, 2 anything, 3 the `PvPitem` item)
+  gives the killing player (and their group) loot rights on the corpse; the one-item, any-item and reward-item loot
+  paths follow `LootCorpseItem`.
+- Kept C++ quirks: a duelist killed by a stranger leaves the opponent in the duel (the lookup runs after
+  `SetDuelTarget(0)`); the owner of a corpse that holds a reward item takes the reward instead of their things;
+  `GetPlayerKillItem() != -1 || != 1` is always true (no effect for non-bags).
+- Not ported: a duel ending by distance (upstream has none), PVP regions (`temp_pvp`), guard faction assist
+  (`PVPEnableGuardFactionAssist`), the PvP stats window and points (`OP_PVPStats`, `AddPVPPoints`; upstream writes no
+  kill/death counters either), the PVP leaderboard, untargetable-body, horse and special-ability immunity checks of
+  `IsAttackAllowed`, `World:PVPSettings` and `World:PVPMinLevel` (nobody is flagged on level-up or login). A pet's half damage is applied to every melee-path hit, not only `NPC::Attack`.

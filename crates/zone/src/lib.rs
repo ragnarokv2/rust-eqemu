@@ -133,6 +133,7 @@ pub mod ops_b;
 mod oracle_tests;
 pub mod petitions;
 pub mod player_corpse;
+pub mod pvp;
 #[cfg(test)]
 mod quest_snap_tests;
 pub mod raid_roles;

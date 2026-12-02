@@ -53,7 +53,7 @@ impl Coin {
 }
 
 /// `LootItem` (common/loot.h)
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct LootItem {
     pub item_id: u32,
     /// the NPC slot the item is worn in (-1 = SLOT_INVALID)

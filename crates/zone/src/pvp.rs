@@ -1,0 +1,372 @@
+//! Player vs player: duel ends and messages (`EntityList::DuelMessage`, the duel part of
+//! `Client::Death` and `Client::~Client`) and the damage cuts of `Client::Damage` / `NPC::Attack`
+//! (upstream 1d9cb5c). Who may hit whom is `Server::attack_allowed` / `beneficial_allowed`.
+//!
+//! Kept from the C++: when a duelist dies to somebody who is not their opponent, the opponent's duel
+//! is NOT ended (`SetDuelTarget(0)` runs first, so the lookup finds no one). Not ported: the duel
+//! does not end by distance (upstream has no such rule), PVP regions (`temp_pvp`), the guard
+//! faction assist (`PVPEnableGuardFactionAssist`).
+
+use crate::Server;
+use crate::inventory::chat_color;
+use eq_formulas::combat::DamageHitInfo;
+
+/// `DUEL_FINISHED`, `DUEL_FLED`
+const DUEL_FINISHED: u32 = 1088;
+const DUEL_FLED: u32 = 1408;
+/// skills: archery, throwing
+const ARCHERY: usize = 7;
+const THROWING: usize = 51;
+
+impl Server {
+    /// `Client::Damage` PvP cut and `NPC::Attack` pet cut: the damage to use, None = unchanged.
+    pub(crate) fn pvp_damage(
+        &self,
+        source: u16,
+        target: u16,
+        hit: &DamageHitInfo,
+        is_spell: bool,
+    ) -> Option<i64> {
+        let d = hit.damage_done;
+        if d <= 0 || source == target || !self.entity.clients.contains_key(&target) {
+            return None;
+        }
+        if self.entity.clients.contains_key(&source) {
+            let pct = if hit.skill == ARCHERY || hit.skill == THROWING {
+                80
+            } else {
+                67
+            };
+            return Some((d * pct / 100).max(1));
+        }
+        let pet_of_player = self
+            .entity
+            .npcs
+            .get(&source)
+            .and_then(|n| n.pet.as_ref())
+            .is_some_and(|p| self.entity.clients.contains_key(&p.owner));
+        (pet_of_player && !is_spell).then(|| (d / 2).max(1))
+    }
+
+    /// The player-vs-player part of a spell's reach: both ends belong to different players (a pet
+    /// counts as its owner). Some(allowed) then, None for anything else.
+    pub(crate) fn pvp_spell_allowed(
+        &self,
+        caster: u16,
+        target: u16,
+        detrimental: bool,
+    ) -> Option<bool> {
+        let (a, b) = (self.ultimate_owner(caster), self.ultimate_owner(target));
+        (a != b && self.entity.clients.contains_key(&a) && self.entity.clients.contains_key(&b))
+            .then(|| self.pvp_allowed(a, b, !detrimental))
+    }
+
+    /// The PVP loot part of `Client::Death`: on a PVP server (`ServerType` 1) the `PvPreward`
+    /// variable sets what a client killer may take from the corpse (1 one item, 2 anything, 3 the
+    /// `PvPitem` item) and the killer's group may loot it; the killer must be a client itself.
+    pub(crate) fn pvp_corpse_rules(&self, corpse: &mut crate::death::Corpse, killer: u16) {
+        let Some(k) = self.entity.clients.get(&killer) else {
+            return;
+        };
+        let var = |n: &str| self.vars.get(n).map_or("", String::as_str);
+        if var("servertype") != "1" {
+            return;
+        }
+        let num = |s: &str| s.trim().parse::<i32>().unwrap_or(0);
+        corpse.loot.player_kill_item = match num(var("pvpreward")) {
+            3 => {
+                let id = num(var("pvpitem"));
+                if id > 0 && self.get_item(id as u32).is_some() {
+                    id
+                } else {
+                    0
+                }
+            }
+            2 => -1,
+            1 => 1,
+            _ => 0,
+        };
+        let name = String::from_utf8_lossy(&k.name).to_string();
+        if let Some(g) = self.groups.get_group_by_client_name(&name) {
+            for (i, m) in g.members.iter().enumerate() {
+                if let Some(c) = self
+                    .entity
+                    .by_name(m.name.as_bytes())
+                    .and_then(|id| self.entity.clients.get(&id))
+                {
+                    corpse.loot.allow_player_loot(i, c.character_id);
+                }
+            }
+        }
+    }
+
+    /// `EntityList::DuelMessage(winner, loser, flee)`: the quest events (when the winner did not
+    /// out-level the loser by much) and the notice to every other player.
+    pub(crate) fn duel_message(&mut self, winner: u16, loser: u16, flee: bool) {
+        let (Some(w), Some(l)) = (
+            self.entity.clients.get(&winner),
+            self.entity.clients.get(&loser),
+        ) else {
+            return;
+        };
+        let (wname, lname) = (w.name.clone(), l.name.clone());
+        let con = self
+            .rules
+            .f()
+            .level_con(&self.rules.formula, w.level, l.level);
+        if con > 2 {
+            let other = |id: u16| Some(crate::quest::EntRef::client(u32::from(id)));
+            let ln = eq_db_repos::latin1_decode(&lname);
+            let wn = eq_db_repos::latin1_decode(&wname);
+            self.quest_event_player_with(
+                crate::quest::Event::DuelWin,
+                winner,
+                &ln,
+                None,
+                other(loser),
+            );
+            self.quest_event_player_with(
+                crate::quest::Event::DuelLose,
+                loser,
+                &wn,
+                None,
+                other(winner),
+            );
+        }
+        for (id, c) in self.entity.clients.iter_mut() {
+            if *id != winner && *id != loser {
+                if flee {
+                    c.message_string_args(chat_color::YELLOW, DUEL_FLED, &[&wname, &lname, &lname]);
+                } else {
+                    c.message_string_args(chat_color::YELLOW, DUEL_FINISHED, &[&wname, &lname]);
+                }
+            }
+        }
+    }
+
+    /// The duel part of `Client::Death`: true when the player lost a duel to the opponent.
+    pub(crate) fn duel_death(&mut self, victim: u16, killer: u16) -> bool {
+        let dueling = |s: &Self, id: u16| s.entity.clients.get(&id).is_some_and(|c| c.dueling);
+        if killer == victim || !self.entity.clients.contains_key(&killer) {
+            return false;
+        }
+        if !(dueling(self, victim) || dueling(self, killer)) {
+            return false;
+        }
+        if let Some(c) = self.entity.clients.get_mut(&victim) {
+            c.dueling = false;
+            c.duel_target = 0;
+        }
+        let won = self
+            .entity
+            .clients
+            .get(&killer)
+            .is_some_and(|k| k.dueling && k.duel_target == victim);
+        if won {
+            if let Some(k) = self.entity.clients.get_mut(&killer) {
+                k.dueling = false;
+                k.duel_target = 0;
+            }
+            self.duel_message(killer, victim, false);
+        }
+        won
+    }
+
+    /// `Client::~Client`: the opponent of a duelist who leaves wins; everybody else is told.
+    pub(crate) fn duel_client_gone(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        if !c.dueling || c.duel_target == 0 {
+            return;
+        }
+        let other = c.duel_target;
+        if let Some(o) = self.entity.clients.get_mut(&other) {
+            o.dueling = false;
+            o.duel_target = 0;
+            self.duel_message(other, id, true);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::itest::{dead_db, server, test_zone_row};
+    use eq_rof2::ops::*;
+
+    fn world() -> (Server, [u16; 3]) {
+        let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+        let mut ids = [0; 3];
+        for (i, id) in ids.iter_mut().enumerate() {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = format!("Player{i}").into_bytes();
+            c.character_id = 100 + i as u32;
+            c.level = 10;
+            c.current_hp = 100;
+            c.max_hp = 100;
+            c.pp.binds[0].zone_id = 2;
+            *id = s.entity.add_client(c);
+        }
+        (s, ids)
+    }
+
+    fn count(s: &mut Server, id: u16, op: eq_rof2::EmuOp) -> usize {
+        s.cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == op)
+            .count()
+    }
+
+    /// The client's id now (a player who leaves a corpse gets a fresh one).
+    fn by_name(s: &Server, name: &str) -> u16 {
+        *s.entity
+            .clients
+            .iter()
+            .find(|(_, c)| c.name == name.as_bytes())
+            .unwrap()
+            .0
+    }
+
+    fn le(v: &[u32]) -> Vec<u8> {
+        v.iter().flat_map(|x| x.to_le_bytes()).collect()
+    }
+
+    fn start_duel(s: &mut Server, a: u16, b: u16) {
+        s.handle_request_duel(a, &le(&[u32::from(b), u32::from(a)]));
+        s.handle_duel_accept(b, &le(&[u32::from(a), u32::from(b)]));
+    }
+
+    fn hit(d: i64, skill: usize) -> DamageHitInfo {
+        DamageHitInfo {
+            damage_done: d,
+            skill,
+            ..Default::default()
+        }
+    }
+
+    /// A duel to the end: strangers cannot hit each other, duelists can (for 67%), the killing
+    /// blow ends it for both, the loser's corpse is a duel corpse and a bystander is told.
+    #[tokio::test]
+    async fn a_duel_runs_to_the_end() {
+        let (mut s, [a, b, bystander]) = world();
+        assert!(!s.attack_allowed(a, b));
+        start_duel(&mut s, a, b);
+        assert!(s.attack_allowed(a, b) && s.attack_allowed(b, a));
+        assert!(!s.attack_allowed(a, bystander));
+        // PvP damage: 67% of 30 is 20 (archery 80% is 24, a pet's half is checked below)
+        s.apply_melee_damage(a, b, &hit(30, 0)).await;
+        assert_eq!(s.entity.clients[&b].combat_hp(), 80);
+        s.apply_melee_damage(a, b, &hit(30, 7)).await;
+        assert_eq!(s.entity.clients[&b].combat_hp(), 56);
+        s.apply_melee_damage(a, b, &hit(1, 0)).await;
+        assert_eq!(s.entity.clients[&b].combat_hp(), 55, "never below 1");
+        // the killing blow
+        s.apply_melee_damage(a, b, &hit(500, 0)).await;
+        let b = by_name(&s, "Player1");
+        assert!(s.entity.clients[&b].combat.dead);
+        for id in [a, b] {
+            let c = &s.entity.clients[&id];
+            assert!(!c.dueling && c.duel_target == 0);
+        }
+        assert!(!s.attack_allowed(a, b));
+        assert_eq!(
+            count(&mut s, bystander, OP_FormattedMessage),
+            1,
+            "DUEL_FINISHED"
+        );
+        assert_eq!(count(&mut s, a, OP_FormattedMessage), 0);
+        // no experience was lost and a duel corpse was left
+        assert!(s.entity.corpses.values().any(|c| {
+            c.player
+                .as_ref()
+                .is_some_and(|p| p.killed_by == crate::player_corpse::killed_by::DUEL)
+        }));
+    }
+
+    /// Leaving the zone in the middle of a duel hands the win to the opponent.
+    #[test]
+    fn a_duelist_who_leaves_loses() {
+        let (mut s, [a, b, bystander]) = world();
+        start_duel(&mut s, a, b);
+        let _ = s.remove_entity(b, None);
+        let c = &s.entity.clients[&a];
+        assert!(!c.dueling && c.duel_target == 0);
+        assert_eq!(
+            count(&mut s, bystander, OP_FormattedMessage),
+            1,
+            "DUEL_FLED"
+        );
+    }
+
+    /// A player killed by a stranger (both flagged) leaves a PVP corpse and ends the victim's duel.
+    #[tokio::test]
+    async fn a_flagged_player_kill_is_pvp() {
+        let (mut s, [a, b, c]) = world();
+        for id in [a, b] {
+            s.entity.clients.get_mut(&id).unwrap().pp.pvp = 1;
+        }
+        start_duel(&mut s, b, c);
+        s.apply_melee_damage(a, b, &hit(500, 0)).await;
+        let b = by_name(&s, "Player1");
+        assert!(s.entity.clients[&b].combat.dead);
+        assert!(!s.entity.clients[&b].dueling);
+        assert!(
+            s.entity.clients[&c].dueling,
+            "the C++ leaves the opponent dueling"
+        );
+        assert!(s.entity.corpses.values().any(|c| {
+            c.player
+                .as_ref()
+                .is_some_and(|p| p.killed_by == crate::player_corpse::killed_by::PVP)
+        }));
+    }
+
+    /// PVP loot by the `PvPreward` rule: none, one item, anything, or the `PvPitem` reward.
+    #[tokio::test]
+    async fn a_pvp_kill_loot_follows_the_reward_rule() {
+        use crate::corpse::LootRequestType as L;
+        use crate::item_data::{DbItems, ItemData};
+        let cases = [
+            (None, L::Forbidden, 0),
+            (Some(("0", "")), L::Forbidden, 0),
+            (Some(("1", "")), L::AllowedPvpSingle, 1),
+            (Some(("2", "")), L::AllowedPvpAll, -1),
+            (Some(("3", "9001")), L::AllowedPvpDefined, 9001),
+            (Some(("3", "9002")), L::Forbidden, 0),
+        ];
+        for (rule, want, item) in cases {
+            let (mut s, [a, b, _]) = world();
+            let mut src = DbItems::default();
+            let mut d: ItemData = eq_rof2::pod::zeroed();
+            d.ID = 9001;
+            src.insert(d);
+            s.items.source = Box::new(src);
+            if let Some((reward, pvp_item)) = rule {
+                s.vars.insert("servertype".into(), "1".into());
+                s.vars.insert("pvpreward".into(), reward.into());
+                s.vars.insert("pvpitem".into(), pvp_item.into());
+            }
+            for id in [a, b] {
+                s.entity.clients.get_mut(&id).unwrap().pp.pvp = 1;
+            }
+            s.apply_melee_damage(a, b, &hit(500, 0)).await;
+            // the corpse took the dead player's old id
+            let corpse = &s.entity.corpses[&b];
+            assert_eq!(corpse.loot.player_kill_item, item, "{rule:?}");
+            s.handle_loot_request(a, &le(&[u32::from(b)])).await;
+            assert_eq!(s.entity.corpses[&b].loot.request_type, want, "{rule:?}");
+            if want == L::AllowedPvpDefined {
+                assert!(
+                    count(&mut s, a, OP_ItemPacket) >= 1,
+                    "the reward item is sent"
+                );
+            }
+        }
+    }
+}

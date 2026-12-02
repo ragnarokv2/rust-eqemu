@@ -172,6 +172,9 @@ impl Server {
         let (Some(a), Some(b)) = (side(caster), side(cand)) else {
             return false;
         };
+        if let Some(ok) = self.pvp_spell_allowed(caster, cand, detrimental) {
+            return ok;
+        }
         if detrimental { a != b } else { a == b }
     }
 

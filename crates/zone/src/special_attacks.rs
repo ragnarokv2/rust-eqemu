@@ -434,21 +434,37 @@ impl Server {
         self.entity.npcs.get(&id).map_or(0, |n| n.current_hp)
     }
 
-    /// `IsAttackAllowed` for what the zone fights today: a living client or NPC other than the
-    /// attacker. Client against client (PvP) is not ported.
+    /// `Mob::IsAttackAllowed`: a living client or NPC other than the attacker. Pets count as their
+    /// owner; two players may fight when both carry the PVP flag or duel each other. (The zone's
+    /// `CanDoCombat`, the special abilities and PVP regions are checked elsewhere or not ported.)
     pub(crate) fn attack_allowed(&self, source: u16, target: u16) -> bool {
         if source == target || !self.fighter_alive(source) || !self.fighter_alive(target) {
             return false;
         }
+        let (our_owner, target_owner) = (self.ultimate_owner(source), self.ultimate_owner(target));
+        // can't damage own pet
+        if target_owner == source || our_owner == target {
+            return false;
+        }
         let client = |id| self.entity.clients.contains_key(&id);
-        // a player's pet (their own too) is not a target outside PvP: IsAttackAllowed
-        let pet_of_player = self
-            .entity
-            .npcs
-            .get(&target)
-            .and_then(|n| n.pet.as_ref())
-            .is_some_and(|p| client(p.owner));
-        !(client(source) && (client(target) || pet_of_player))
+        match (client(our_owner), client(target_owner)) {
+            (true, true) => self.pvp_allowed(our_owner, target_owner, false),
+            // client vs NPC, NPC vs client and NPC vs NPC
+            _ => true,
+        }
+    }
+
+    /// The client vs client branch of `IsAttackAllowed` (`beneficial` false) and `IsBeneficialAllowed`.
+    pub(crate) fn pvp_allowed(&self, a: u16, b: u16, beneficial: bool) -> bool {
+        let (Some(c1), Some(c2)) = (self.entity.clients.get(&a), self.entity.clients.get(&b))
+        else {
+            return false;
+        };
+        let (p1, p2) = (c1.pp.pvp != 0, c2.pp.pvp != 0);
+        if if beneficial { p1 == p2 } else { p1 && p2 } {
+            return true;
+        }
+        c1.dueling && c2.dueling && c1.duel_target == b && c2.duel_target == a
     }
 
     /// `EntityList::MessageCloseString(sender, skipsender, range, type, string_id, name...)`
@@ -3572,5 +3588,57 @@ mod attack_allowed_tests {
         assert!(!s.attack_allowed(b, 901), "your own pet");
         // the monster may attack the pet
         assert!(s.attack_allowed(900, 901));
+    }
+
+    fn helps(s: &Server, a: u16, b: u16) -> bool {
+        s.pvp_spell_allowed(a, b, false) != Some(false)
+    }
+
+    /// The IsAttackAllowed / IsBeneficialAllowed matrix for players: the PVP flag, a duel, pets.
+    #[test]
+    fn pvp_flags_and_duels_decide_player_fights() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let a = add_client(&mut s, b"Alpha");
+        let b = add_client(&mut s, b"Bravo");
+        add_npc(&mut s, 901, Some(b));
+        add_npc(&mut s, 902, Some(a));
+        let flag =
+            |s: &mut Server, id: u16, on: u8| s.entity.clients.get_mut(&id).unwrap().pp.pvp = on;
+        // neither flagged: no fight, no pet fight, helping is fine (flags match)
+        assert!(!s.attack_allowed(a, b) && !s.attack_allowed(b, a));
+        assert!(!s.attack_allowed(a, 901));
+        assert!(helps(&s, a, b));
+        // one flagged: still no fight, no help
+        flag(&mut s, a, 1);
+        assert!(!s.attack_allowed(a, b) && !s.attack_allowed(b, a));
+        assert!(!helps(&s, a, b) && !helps(&s, b, a));
+        // both flagged: they fight, and so do their pets, but never a player and their own pet
+        flag(&mut s, b, 1);
+        assert!(s.attack_allowed(a, b) && s.attack_allowed(b, a));
+        assert!(s.attack_allowed(a, 901) && s.attack_allowed(902, b) && s.attack_allowed(902, 901));
+        assert!(!s.attack_allowed(a, 902) && !s.attack_allowed(901, b));
+        assert!(helps(&s, a, b) && helps(&s, b, a));
+        // a corpse-bound / dead target is never allowed
+        s.entity.clients.get_mut(&b).unwrap().combat.dead = true;
+        assert!(!s.attack_allowed(a, b));
+        s.entity.clients.get_mut(&b).unwrap().combat.dead = false;
+        // a duel needs both ends to agree, each naming the other
+        flag(&mut s, a, 0);
+        flag(&mut s, b, 0);
+        let duel = |s: &mut Server, id: u16, with: u16, on: bool| {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.dueling = on;
+            c.duel_target = with;
+        };
+        duel(&mut s, a, b, true);
+        assert!(!s.attack_allowed(a, b), "only one side agreed");
+        duel(&mut s, b, 99, true);
+        assert!(!s.attack_allowed(a, b), "b duels somebody else");
+        duel(&mut s, b, a, true);
+        assert!(s.attack_allowed(a, b) && s.attack_allowed(b, a));
+        flag(&mut s, a, 1);
+        assert!(helps(&s, a, b), "dueling players may help each other");
+        duel(&mut s, a, 0, false);
+        assert!(!s.attack_allowed(a, b));
     }
 }

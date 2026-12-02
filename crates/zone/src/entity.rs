@@ -286,6 +286,7 @@ impl Server {
     pub(crate) fn detach_entity(&mut self, id: u16) -> Removed {
         // the /shield of the one that goes, on both sides
         self.shield_clear_variables(id);
+        self.duel_client_gone(id);
         self.zone_entry_forget(id);
         self.zone_in_no_rent.remove(&id);
         self.zone_in_tasks.remove(&id);

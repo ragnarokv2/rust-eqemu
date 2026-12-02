@@ -84,6 +84,10 @@ pub enum LootRequestType {
     GmAllowed,
     SelfLoot,
     AllowedPve,
+    /// a PVP killer's rights on a player corpse: everything, one item, or the one reward item
+    AllowedPvpAll,
+    AllowedPvpSingle,
+    AllowedPvpDefined,
 }
 
 /// What an NPC corpse holds and who may take it (the NPC half of `Corpse`).
@@ -99,6 +103,8 @@ pub struct CorpseLoot {
     /// m_being_looted_by_entity_id
     pub being_looted_by: Option<u16>,
     pub request_type: LootRequestType,
+    /// m_player_kill_item: 0 none, -1 anything, 1 one item, above 1 the reward item id (PVP kills)
+    pub player_kill_item: i32,
     /// m_corpse_delay_timer (CorpseUnlockTimer); when it fires everyone may loot
     delay: Timer,
     /// m_loot_cooldown_timer (10 ms)
@@ -137,6 +143,7 @@ impl CorpseLoot {
             kill_looters: [0; MAX_LOOTERS],
             being_looted_by: None,
             request_type: LootRequestType::Forbidden,
+            player_kill_item: 0,
             delay: Timer::new(unlock_ms),
             cooldown: Timer::new(10),
             depop: false,
@@ -166,6 +173,7 @@ impl CorpseLoot {
             kill_looters: [0; MAX_LOOTERS],
             being_looted_by: None,
             request_type: LootRequestType::Forbidden,
+            player_kill_item: 0,
             delay: Timer::new(rules.i("NPC:CorpseUnlockTimer").max(0) as u32),
             cooldown: Timer::new(10),
             depop: false,
@@ -366,9 +374,16 @@ impl Server {
                 ));
             }
         } else if let Some(p) = &cp.player {
-            // a player corpse: its owner (the PVP loot rules are not ported)
+            // a player corpse: its owner, or a PVP killer's group by the reward rule
             if p.character_id == cid {
                 cp.loot.request_type = LootRequestType::SelfLoot;
+            } else if cp.loot.can_player_loot(cid) {
+                cp.loot.request_type = match cp.loot.player_kill_item {
+                    -1 => LootRequestType::AllowedPvpAll,
+                    1 => LootRequestType::AllowedPvpSingle,
+                    i if i > 1 => LootRequestType::AllowedPvpDefined,
+                    _ => LootRequestType::Forbidden,
+                };
             }
         } else if cp.loot.can_player_loot(cid) {
             cp.loot.request_type = LootRequestType::AllowedPve;
@@ -402,12 +417,23 @@ impl Server {
         let mask = corpse_bitmask(possessions);
         let mut loot_slot = CORPSE_BEGIN;
         let mut sends: Vec<(i16, LootItem)> = vec![];
+        let kill_item = cp.loot.player_kill_item;
         for i in cp.loot.items.iter_mut() {
+            if kind == LootRequestType::AllowedPvpDefined {
+                break;
+            }
             i.lootslot = 0xFFFF;
             while loot_slot <= CORPSE_END && (1u64 << loot_slot) & mask == 0 {
                 loot_slot += 1;
             }
             if loot_slot > CORPSE_END {
+                continue;
+            }
+            // a PVP killer with the one-item rule sees the first item only
+            if player_corpse
+                && kind == LootRequestType::AllowedPvpSingle
+                && loot_slot != CORPSE_BEGIN
+            {
                 continue;
             }
             // a player corpse lists what the player carried; bag contents go with their bag
@@ -433,6 +459,34 @@ impl Server {
         }
         if !peek && !coin.is_empty() {
             self.add_money_to_pp(id, coin).await;
+        }
+        if kind == LootRequestType::AllowedPvpDefined {
+            // the reward item, made fresh, in the first corpse slot
+            match self.get_item(kill_item as u32) {
+                Some(item) => {
+                    let inst = ItemInstance::create_base(
+                        item.clone(),
+                        item.MaxCharges,
+                        &mut self.items.serials,
+                    );
+                    self.send_item_packet(id, CORPSE_BEGIN, &inst, packet_type::LOOT);
+                }
+                None => {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            crate::inventory::chat_color::RED,
+                            &format!("PlayerKillItem (id: {kill_item}) could not be found!"),
+                        );
+                    }
+                }
+            }
+            if let Some(c) = self.cl(id) {
+                c.queue(OP_LootRequest, app.to_vec());
+            }
+            if player_corpse {
+                self.save_player_corpse(corpse).await;
+            }
+            return;
         }
         for (slot, li) in sends {
             let Some(inst) = self.create_loot_item(&li) else {
@@ -528,6 +582,21 @@ impl Server {
             reset(self, false);
             return;
         }
+        let kill_item = cp.loot.player_kill_item;
+        let pvp_looter = cp.player.as_ref().is_some_and(|p| {
+            Some(p.character_id) != self.entity.clients.get(&id).map(|c| c.character_id)
+        });
+        // a PVP killer whose reward was taken
+        if pvp_looter && kill_item == 0 {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    crate::inventory::chat_color::RED,
+                    "Error: You cannot loot any more items from this corpse.",
+                );
+            }
+            reset(self, true);
+            return;
+        }
         let found = cp
             .loot
             .items
@@ -535,14 +604,37 @@ impl Server {
             .find(|i| i.lootslot == slot_id)
             .cloned();
         let player_db_id = cp.player.as_ref().map(|p| p.db_id);
-        let made = found.as_ref().and_then(|li| self.create_loot_item(li));
-        let (Some(li), Some(mut inst)) = (found, made) else {
+        let (found, made) = if kill_item > 1 {
+            // the reward item: made fresh, nothing leaves the corpse
+            let made = self.get_item(kill_item as u32).map(|item| {
+                let charges = item.MaxCharges;
+                ItemInstance::create_base(item, charges, &mut self.items.serials)
+            });
+            (None, made)
+        } else {
+            (
+                found.clone(),
+                found.as_ref().and_then(|li| self.create_loot_item(li)),
+            )
+        };
+        let (li, Some(mut inst)) = (
+            found.unwrap_or_else(|| LootItem {
+                lootslot: 0xFFFF,
+                ..Default::default()
+            }),
+            made,
+        ) else {
             end_loot_error(self, id);
             return;
         };
+        let reward = kill_item > 1;
         // Corpse::GetItem(lootslot, bag_item_data): a bag takes what the corpse holds in it
         let mut bag_items: Vec<LootItem> = vec![];
-        if player_db_id.is_some() && InventoryProfile::supports_containers(li.equip_slot) {
+        if !reward
+            && kill_item.abs() != 1
+            && player_db_id.is_some()
+            && InventoryProfile::supports_containers(li.equip_slot)
+        {
             let start = InventoryProfile::calc_slot_id2(li.equip_slot, 0);
             let all: Vec<LootItem> = self
                 .entity
@@ -612,7 +704,7 @@ impl Server {
         }
         // remove it from the corpse (the database first for a player corpse); the item the
         // looter just received is queued, so it is written before the corpse row goes
-        if let Some(db_id) = player_db_id {
+        if let Some(db_id) = player_db_id.filter(|_| !reward) {
             let cid = self.cl(id).map_or(0, |c| c.character_id);
             self.writer.flush(cid).await;
             self.delete_item_off_corpse(db_id, li.equip_slot, li.item_id)
@@ -623,7 +715,13 @@ impl Server {
             }
         }
         if let Some(cp) = self.entity.corpses.get_mut(&lootee) {
-            cp.loot.remove_item(li.lootslot);
+            // the reward is taken once (-1 keeps the whole corpse open)
+            if kill_item != -1 {
+                cp.loot.player_kill_item = 0;
+            }
+            if !reward {
+                cp.loot.remove_item(li.lootslot);
+            }
             for b in &bag_items {
                 if let Some(i) = cp
                     .loot

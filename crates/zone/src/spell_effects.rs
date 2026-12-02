@@ -173,6 +173,22 @@ impl Server {
         }
         let s = &entry.formula;
         let imod = self.instrument_mod(caster, entry);
+        // SpellOnTarget's PVP check: a spell between players needs the flags or a duel
+        // (resurrection and bind sight pass)
+        if caster != target
+            && !(s.detrimental && s.effect_id.contains(&81) || s.effect_id.contains(&73))
+            && self.pvp_spell_allowed(caster, target, s.detrimental) == Some(false)
+        {
+            if s.detrimental {
+                let name = self.clean_name(caster);
+                if let Some(c) = self.entity.clients.get_mut(&target) {
+                    c.message_string_args(13, 424, &[&name]); // YOU_ARE_PROTECTED
+                }
+            } else if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message_string(13, 263); // SPELL_NO_HOLD
+            }
+            return;
+        }
         if s.detrimental && self.entity.clients.get(&target).is_some_and(|c| c.gminvul) {
             return;
         }

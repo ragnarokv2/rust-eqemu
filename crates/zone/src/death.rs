@@ -153,6 +153,19 @@ impl Server {
         let Some(to) = self.combat_body(target) else {
             return;
         };
+        // Client::Damage: a player's hit on another player is cut to 67% (80% for archery and
+        // throwing); NPC::Attack: a player's pet does half to a player
+        let pvp_hit;
+        let hit = match self.pvp_damage(source, target, hit, spell.is_some()) {
+            Some(d) => {
+                pvp_hit = DamageHitInfo {
+                    damage_done: d,
+                    ..hit.clone()
+                };
+                &pvp_hit
+            }
+            None => hit,
+        };
         // Mob::GetInvul: an invulnerable NPC takes nothing (a script's SetInvul)
         if self
             .entity
@@ -591,7 +604,11 @@ impl Server {
         // who killed the player (a pet counts as its owner)
         let owner = self.ultimate_owner(source);
         let by_client = self.entity.clients.contains_key(&owner);
-        let killed_by = if by_client {
+        // a duel ends with the death; the opponent's win makes it a duel corpse
+        let dueled = self.duel_death(target, source);
+        let killed_by = if dueled {
+            crate::player_corpse::killed_by::DUEL
+        } else if by_client {
             crate::player_corpse::killed_by::PVP
         } else if self.entity.npcs.contains_key(&source) {
             crate::player_corpse::killed_by::NPC
@@ -658,10 +675,11 @@ impl Server {
             if let Some(new_id) = self.entity.rekey_client(target) {
                 id = new_id;
                 self.clear_combat_target(target);
-                if let Some(corpse) = self
+                if let Some(mut corpse) = self
                     .make_player_corpse(id, target, exp_loss, killed_by)
                     .await
                 {
+                    self.pvp_corpse_rules(&mut corpse, source);
                     self.add_player_corpse(corpse, Some(target));
                     Box::pin(self.save_player_corpse(target)).await;
                     // the become corpse packet to everybody else in the zone

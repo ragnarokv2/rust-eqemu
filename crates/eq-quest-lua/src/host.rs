@@ -605,11 +605,13 @@ pub enum HostAction {
         ty: u32,
         msg: String,
     },
-    /// `Client:Faction(faction_id, value, temp)` (faction hits are not applied by this zone yet)
+    /// `Client:Faction(faction_id, value, temp)` (the server's Lua `Client:Faction` is
+    /// `SetFactionLevel2` for the client itself): a faction hit
     Faction {
         client: u32,
         faction: i32,
         value: i32,
+        temp: u8,
     },
     /// `Client:Popup(title, text, popup_id, negative_id, buttons, duration[, button0, button1[, sound]])`
     /// (Client::SendFullPopup; the button names are "Yes"/"No" unless both are given)

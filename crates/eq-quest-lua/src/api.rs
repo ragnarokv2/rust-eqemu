@@ -388,7 +388,24 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     } else {
         0.0
     });
-    read!("CountHateList", 0usize, |i| i.hate_list.len());
+    // CountHateList([cond]): the server's Lua version counts the entries `cond(ent, hate, damage,
+    // frenzy)` accepts (all of them without one)
+    m.add_method("CountHateList", |lua, e, cond: Option<mlua::Function>| {
+        let i = info(e).unwrap_or_default();
+        let Some(cond) = cond else {
+            return Ok(i.hate_list.len());
+        };
+        let entries = i.hate_entries;
+        let mut n = 0;
+        for (id, damage, hate) in entries {
+            let ent = mk(lua, &e.host, kind_of(&e.host, id))?;
+            let v: Value = cond.call((ent, hate, damage, false))?;
+            if !matches!(v, Value::Nil | Value::Boolean(false)) {
+                n += 1;
+            }
+        }
+        Ok(n)
+    });
     read!("CountLoot", 0usize, |i| i.loot.len());
     read!("GetLoottableID", 0u32, |i| i.loottable_id);
     m.add_method("GetLootItemIDBySlot", |_, e, slot: u16| {
@@ -1827,18 +1844,21 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     });
     m.add_method(
         "Faction",
-        |_, e, (faction, value, _temp): (i32, i32, Option<i32>)| {
+        |_, e, (faction, value, temp): (i32, i32, Option<i32>)| {
             client_only(e, "Faction")?;
             e.host.act(HostAction::Faction {
                 client: e.r.id,
                 faction,
                 value,
+                temp: temp.unwrap_or(0).clamp(0, 255) as u8,
             });
             Ok(())
         },
     );
+    // Ding(): the server's Lua Client:Ding is SendSound()
     m.add_method("Ding", |_, e, ()| {
         client_only(e, "Ding")?;
+        e.host.act(HostAction::SendSound { client: e.r.id });
         Ok(())
     });
     // Mob::GoToBind is empty for everything but a client

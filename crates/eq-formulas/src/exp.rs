@@ -40,6 +40,8 @@ input_struct! {
         "exp_modifier" exp_modifier: f32 = 1.0,
         /// `GetAAEXPModifier(client)`
         "aa_exp_modifier" aa_exp_modifier: f32 = 1.0,
+        /// `IsLeadershipEXPOn()` and the con color feeds leadership exp: the kill gives 80%
+        "leadership_on" leadership_on: bool = false,
     }
 }
 
@@ -536,6 +538,10 @@ pub(crate) fn calculate_exp<F: Formulas + ?Sized>(
         add_exp = (add_exp as f32 * totalmod * zemmod) as u64;
         if rules.character_use_xp_con_scaling && conlevel != 0xFF {
             add_exp = mul_f(add_exp, f.con_level_modifier_percent(r, conlevel as u32));
+        }
+        // CalculateLeadershipExp
+        if z.leadership_on {
+            add_exp = (add_exp as f32 * 0.8f32) as u64;
         }
     }
     if rules.zone_level_based_exp_mods && z.level_exp_mod && z.exp_mod != 0.0 {

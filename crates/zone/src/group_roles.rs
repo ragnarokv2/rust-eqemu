@@ -234,7 +234,7 @@ impl Server {
         self.entity.mob_ref(id).and_then(|m| m.combat.target)
     }
 
-    async fn group_leaders_set(&self, gid: u32, column: &str, value: &str) {
+    pub(crate) async fn group_leaders_set(&self, gid: u32, column: &str, value: &str) {
         let sql = format!(
             "UPDATE {} SET {column} = '{}' WHERE gid = {gid} LIMIT 1",
             self.db.t("group_leaders"),

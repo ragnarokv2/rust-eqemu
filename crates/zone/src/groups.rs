@@ -171,6 +171,11 @@ pub struct Group {
     pub members: Vec<GroupMember>,
     /// main tank, main assist, puller, NPC marker and the marked NPCs (group_roles.rs)
     pub roles: crate::group_roles::GroupRoles,
+    /// the leader's group leadership AA ranks (`LeaderAbilities`)
+    pub leader_aas: [u32; 16],
+    /// `mentoree_name` and `mentor_percent` (OP_GroupMentor)
+    pub mentor_name: String,
+    pub mentor_percent: i32,
 }
 
 impl Group {
@@ -180,6 +185,9 @@ impl Group {
             leader_name,
             members: Vec::new(),
             roles: Default::default(),
+            leader_aas: [0; 16],
+            mentor_name: String::new(),
+            mentor_percent: 0,
         }
     }
 
@@ -933,11 +941,20 @@ impl Server {
                 group.add_member(r.name, r.character_id, r.merc_id != 0);
             }
         }
+        let (mut mentor_name, mut mentor_percent, mut leader_aas) = (String::new(), 0, [0u32; 16]);
         // Group::SetMainTank etc. from the group_leaders row (kept there so they follow the group)
         if let Some(row) = row {
+            mentor_name = row.mentoree.clone();
+            mentor_percent = row.mentor_percent;
+            leader_aas = crate::leadership::decode_group_aas(&row.leadershipaa);
             group.roles.main_tank = row.maintank;
             group.roles.main_assist = row.assist;
             group.roles.puller = row.puller;
+        }
+        if let Some(g) = self.groups.get_group_mut(gid) {
+            g.mentor_name = mentor_name;
+            g.mentor_percent = mentor_percent;
+            g.leader_aas = leader_aas;
         }
         self.group_set_marker(gid, &marker);
         if let Some(group) = self.groups.get_group(gid).cloned() {
@@ -1085,6 +1102,10 @@ impl Server {
         };
 
         let mut saved_ids = vec![];
+        let lead_ctx: HashMap<u16, crate::leadership::LeadExpCtx> = in_zone_ids
+            .iter()
+            .filter_map(|&i| self.leadership_exp_ctx(i).map(|l| (i, l)))
+            .collect();
         let bonus: Vec<(u16, u32)> = in_zone_ids
             .iter()
             .map(|&i| (i, self.hooks.exp_bonus_percent(self, i)))
@@ -1098,6 +1119,7 @@ impl Server {
             else {
                 continue;
             };
+            c.lead_exp = lead_ctx.get(&cid).copied();
             let diff = c.level as i32 - highest_level as i32;
             let mut max_diff = -(c.level as i32 * 15 / 10 - c.level as i32);
             if max_diff > -5 {
@@ -1123,6 +1145,7 @@ impl Server {
 
         for cid in saved_ids {
             self.process_evolve_exp(cid, Some(npc)).await;
+            self.pay_leadership_mentor(cid);
             self.flush_client_events(cid);
             self.client_save_character_data(cid).await;
         }

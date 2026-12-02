@@ -113,6 +113,9 @@ mod itest_trader;
 #[cfg(test)]
 mod itest_tradeskills;
 pub mod ldon;
+pub mod leadership;
+#[cfg(test)]
+mod leadership_tests;
 pub mod lfg;
 pub mod live_opcodes;
 pub mod loop_stats;

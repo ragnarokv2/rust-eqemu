@@ -313,6 +313,8 @@ impl Server {
             OP_ItemName => self.handle_item_name(id, d),
             OP_ConsiderCorpse => self.handle_consider_corpse(id, d),
             OP_LeadershipExpToggle => self.handle_leadership_exp_toggle(id, d).await,
+            OP_PurchaseLeadershipAA => self.handle_purchase_leadership_aa(id, d).await,
+            OP_GroupMentor => self.handle_group_mentor(id, d).await,
             OP_LFGGetMatchesRequest => self.handle_lfg_get_matches_request(id, d),
             OP_LFPCommand => self.handle_lfp_command(id, d).await,
             OP_LFPGetMatchesRequest => self.handle_lfp_get_matches_request(id, d),

@@ -779,7 +779,21 @@ pub(crate) fn apply_exp(
     if required == 0 || rules.f().exp_for_level(&m, r, u16::from(m.level)) == u32::MAX {
         return false;
     }
-    let (mut xp, aa) = rules.f().calculate_exp(&m, r, z, raw, consider, false);
+    // CalculateLeadershipExp: a leading group or raid member takes 20% of the kill for leadership exp
+    let lead = c.lead_exp.take().filter(|_| {
+        matches!(
+            u32::from(consider),
+            con::DARK_BLUE | con::WHITE | con::YELLOW | con::RED
+        )
+    });
+    let mut lead_zone = z.clone();
+    lead_zone.leadership_on = lead.is_some();
+    let (mut xp, aa) = rules
+        .f()
+        .calculate_exp(&m, r, &lead_zone, raw, consider, false);
+    if let Some(ctx) = lead {
+        crate::leadership::calculate_leadership_exp(c, rules, ctx);
+    }
     // the extra experience a hook asks for is a share of this kill's gain (SetEXP's bonus)
     if bonus_pct > 0 && xp > u64::from(c.pp.exp) {
         xp += ((xp - u64::from(c.pp.exp)) as f64 * (f64::from(bonus_pct) / 100.0)) as u64;

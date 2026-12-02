@@ -5,6 +5,7 @@
 //! `NPC::CheckGlobalLootTables`) is here too. Not ported (see PORTING_STATUS.md): quest AddItem/RemoveItem,
 //! loot events, NPC light and bow/arrow/weapon flags, the NPC's own inventory profile.
 
+use crate::npc_types::NpcType;
 use std::sync::Arc;
 
 use eq_db_repos::tables::global_loot::GlobalLoot;
@@ -179,6 +180,23 @@ pub struct RollCtx<'a> {
     /// WorldContentService::DoesPassContentFiltering of the loottable row
     pub passes_content: bool,
     pub item: &'a dyn Fn(u32) -> Option<Arc<ItemData>>,
+    /// `NpcHooks::loot_item`: another item for a drop (the NPC, the item id, the generator)
+    #[allow(clippy::type_complexity)]
+    pub upgrade: Option<&'a dyn Fn(&NpcType, u32, &mut dyn ZoneRandom) -> Option<u32>>,
+}
+
+/// The item a drop becomes: the hook's choice when that item is known, else the item itself
+fn dropped_item(
+    n: &Npc,
+    item: &Arc<ItemData>,
+    rng: &mut dyn ZoneRandom,
+    ctx: &RollCtx,
+) -> Arc<ItemData> {
+    ctx.upgrade
+        .and_then(|up| up(&n.npc_type, item.ID, rng))
+        .filter(|id| *id != item.ID)
+        .and_then(|id| (ctx.item)(id))
+        .unwrap_or_else(|| item.clone())
 }
 
 /// NPC::MeetsLootDropLevelRequirements
@@ -395,6 +413,7 @@ pub fn add_loot_drop_table(
                     && meets_level_requirements(n.level, e)
                     && let Some(item) = (ctx.item)(e.item_id as u32)
                 {
+                    let item = dropped_item(n, &item, rng, ctx);
                     add_loot_drop(n, &item, e);
                 }
             }
@@ -440,12 +459,14 @@ pub fn add_loot_drop_table(
                     continue;
                 }
                 if roll < e.chance {
-                    add_loot_drop(n, &item, e);
+                    let first = dropped_item(n, &item, rng, ctx);
+                    add_loot_drop(n, &first, e);
                     drops += 1;
                     for _ in 1..e.multiplier.max(1) {
                         let c_roll = rng.real(0.0, 100.0) as f32;
                         if c_roll <= e.chance {
-                            add_loot_drop(n, &item, e);
+                            let again = dropped_item(n, &item, rng, ctx);
+                            add_loot_drop(n, &again, e);
                         }
                     }
                     break;
@@ -640,6 +661,23 @@ impl Server {
 
     pub(crate) async fn roll_loot_table(&mut self, n: &mut Npc, id: u32, is_global: bool) {
         self.load_loot_table(id).await;
+        // the items a fork may swap a drop for have to be known before the roll
+        let candidates: Vec<u32> = {
+            let hooks = self.npc_hooks.clone();
+            let rules = &self.rules;
+            self.zone.as_ref().map_or(vec![], |z| {
+                let cache = &z.spawns.loot;
+                cache
+                    .table_entries(id)
+                    .iter()
+                    .flat_map(|lte| cache.drop_entries(lte.lootdrop_id))
+                    .flat_map(|e| hooks.loot_item_candidates(rules, e.item_id as u32))
+                    .collect()
+            })
+        };
+        if !candidates.is_empty() {
+            self.load_items(candidates).await;
+        }
         let Some(z) = self.zone.as_mut() else { return };
         let spawns = &mut *z.spawns;
         let passes_content = spawns.loot.table(id).is_none_or(|l| {
@@ -651,10 +689,17 @@ impl Server {
             )
         });
         let items = &self.items;
+        let hooks = self.npc_hooks.clone();
+        let rules = &self.rules;
+        let exists = |i: u32| items.source.get_item(i).is_some();
+        let upgrade = |t: &NpcType, id: u32, rng: &mut dyn ZoneRandom| {
+            hooks.loot_item(rules, t, id, rng, &exists)
+        };
         let ctx = RollCtx {
             global_multiplier: self.rules.i("Zone:GlobalLootMultiplier").max(0) as u32,
             passes_content,
             item: &|i| items.source.get_item(i),
+            upgrade: Some(&upgrade),
         };
         add_loot_table_ex(n, &spawns.loot, id, is_global, spawns.random.as_mut(), &ctx);
     }
@@ -775,6 +820,7 @@ mod tests {
         let all = items();
         let lookup = move |id: u32| all.iter().find(|i| i.ID == id).cloned();
         let ctx = RollCtx {
+            upgrade: None,
             global_multiplier: mult,
             passes_content: true,
             item: &lookup,
@@ -786,6 +832,35 @@ mod tests {
 
     fn ids(n: &Npc) -> Vec<u32> {
         n.loot_items.iter().map(|i| i.item_id).collect()
+    }
+
+    #[test]
+    fn a_hook_can_swap_a_drop_for_a_known_item() {
+        let c = cache(
+            table(0, 0, 0),
+            lte(1, 0, 0, 100.0),
+            vec![lde(1001, 100.0, 1), lde(1002, 100.0, 1)],
+        );
+        let all = items();
+        let lookup = move |id: u32| all.iter().find(|i| i.ID == id).cloned();
+        // 1001 becomes 2001 (known), 1002 becomes 9999 (unknown: stays)
+        let up = |_: &NpcType, id: u32, _: &mut dyn ZoneRandom| match id {
+            1001 => Some(2001),
+            1002 => Some(9999),
+            _ => None,
+        };
+        let ctx = RollCtx {
+            upgrade: Some(&up),
+            global_multiplier: 1,
+            passes_content: true,
+            item: &lookup,
+        };
+        let mut n = npc(10);
+        let mut rng = Scripted::new(&[0.0, 0.0, 0.0, 0.0]);
+        add_loot_table(&mut n, &c, 1, &mut rng, &ctx);
+        let mut got = ids(&n);
+        got.sort_unstable();
+        assert_eq!(got, vec![1002, 2001]);
     }
 
     fn global_row() -> GlobalLoot {
@@ -865,6 +940,7 @@ mod tests {
         let all = items();
         let lookup = move |id: u32| all.iter().find(|i| i.ID == id).cloned();
         let ctx = RollCtx {
+            upgrade: None,
             global_multiplier: 1,
             passes_content: true,
             item: &lookup,
@@ -1084,6 +1160,7 @@ mod tests {
         let all = items();
         let lookup = move |id: u32| all.iter().find(|i| i.ID == id).cloned();
         let ctx = RollCtx {
+            upgrade: None,
             global_multiplier: 1,
             passes_content: false,
             item: &lookup,

@@ -1558,7 +1558,9 @@ Size, GetTarget, GetOwner, GetHateTop/GetHateRandom (rotates with the clock, no 
 IsClient/IsNPC/IsCorpse/IsPet/IsEngaged, CastToClient/NPC/Mob, GetGrid, GetSpawnPoint*, Depop, SetHP, SetLevel, GMMove/MoveTo (teleports), SignalNPC;
 CastSpell and Faction are logged, not applied; Client: HasItem, GetGM, CharacterID, AccountID, MovePC, GiveCash, QuestReward (numbers or
 table); Ding and GotoBind do nothing. **`eq.*`**: spawn2 and unique_spawn (npc type, place and grid, walked when non-zero / positive for unique_spawn; `guard` is unused upstream too. The NPC is made after the event under an entity id reserved when the script calls (`EntityList::reserve_spawn`, which `get_free_id` skips), so the script gets that NPC back and what it tells it applies once it exists; unique_spawn hands back the NPC of the type that is there or already promised. Deviations: reads on the new NPC before the event ends see an empty mob, and an unknown npc type still hands the script an id (upstream: nil); the zone-suspend skip is not ported),
-depop, depop_all, depop_with_timer, signal (first NPC of the type), ChooseRandom (clock based), get_entity_list (GetMobByNpcTypeID,
+depop, depop_all, depop_with_timer, signal (`QuestManager::signalwith`: a signal timer, the wait in ms or none,
+checked each `QuestManager::Process` pass, which then signals every NPC of the type as `EntityList::SignalMobsByNPCID`; deviation, as for
+`NPC:SignalNPC` here: the event runs at once instead of through the NPC's `signal_q`, one per `NPC::Process`), ChooseRandom (clock based), get_entity_list (GetMobByNpcTypeID,
 IsMobSpawnedByNpcTypeID, GetNPCByNPCTypeID, GetClientByID/Name, GetNPCList, GetClientList, GetRandomClient), say_link and silent_say_link
 (`Saylink::Create` / `Silent`: the phrase's `saylink` row, inserted when missing, and the RoF2 link with item 0xFFFFF and the row id in
 augment 1, or 2 when silent; an empty link name is the phrase. Shortcut: no `g_cached_saylinks` cache, every call reads the table; with no zone

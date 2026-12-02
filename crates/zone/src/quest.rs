@@ -915,6 +915,27 @@ impl Server {
 
     /// QuestManager::Process (timers), once per zone loop pass.
     pub async fn quest_process(&mut self) {
+        // STimerList: each signal whose time has come goes to every NPC of its type
+        // (EntityList::SignalMobsByNPCID), in the order the scripts sent them
+        if !self.signal_timers.is_empty() {
+            let now = std::time::Instant::now();
+            let (due, wait): (Vec<_>, Vec<_>) =
+                self.signal_timers.drain(..).partition(|t| t.0 <= now);
+            self.signal_timers = wait;
+            for (_, npc_type, signal) in due {
+                let mut ids: Vec<u16> = self
+                    .entity
+                    .npcs
+                    .values()
+                    .filter(|n| n.npc_type.npc_id == npc_type)
+                    .map(|n| n.id)
+                    .collect();
+                ids.sort_unstable();
+                for id in ids {
+                    self.quest_event_npc(Event::Signal, id, None, &signal.to_string(), 0, &[]);
+                }
+            }
+        }
         if self
             .quests
             .as_ref()

@@ -351,6 +351,8 @@ pub struct Server {
     pub handin_items: HashMap<u16, Vec<(u8, item_instance::ItemInstance)>>,
     /// NPC proximities of quest scripts
     pub quest_prox: quest_prox::QuestProx,
+    /// QuestManager::STimerList: `eq.signal`s waiting for their time (when, npc type, signal)
+    pub signal_timers: Vec<(std::time::Instant, u32, i32)>,
     /// write-behind queue of the database saves
     pub writer: writer::DbWriter,
     /// characters whose last session was saved without waiting for the writer (a drop that was
@@ -453,6 +455,7 @@ impl Server {
             quests: None,
             quest_pending: vec![],
             handin_items: HashMap::new(),
+            signal_timers: Vec::new(),
             quest_prox: Default::default(),
             tradeskills: tradeskills::State::default(),
             interserver_timer: timer::Timer::new(10_000),

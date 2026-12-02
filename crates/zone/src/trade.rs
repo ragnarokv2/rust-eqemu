@@ -583,6 +583,9 @@ function event_signal(e) e.self:Say("signal " .. e.signal) end"#,
         s.entity.npcs.get_mut(&nid).unwrap().current_hp = 50;
         s.npc_hp_events(nid);
         s.quest_flush().await;
+        // the signal waits for the next QuestManager::Process pass
+        assert!(!texts(&mut s, cid).contains("signal 7"));
+        s.quest_process().await;
         let t = texts(&mut s, cid);
         assert!(t.contains("hp event 60") && t.contains("signal 7"), "{t}");
         assert_eq!(s.entity.npcs[&nid].next_hp_event, -1);
@@ -724,5 +727,40 @@ end"#,
         // no faction data and no NPC: indifferent
         let want = "inv 1234 555 false false fac 4 5";
         assert!(texts(&mut s, cid).contains(want), "{}", texts(&mut s, cid));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_signal_with_a_wait_reaches_every_npc_of_the_type_when_due() {
+        let (mut s, cid, nid) = setup(
+            r#"function event_say(e) eq.signal(100, 3, 60000) eq.signal(100, 4) end
+function event_signal(e) e.self:Say("signal " .. e.signal .. " from " .. e.self:GetID()) end"#,
+        );
+        // a second NPC of the same type
+        let mut twin = Npc::new(s.entity.npcs[&nid].npc_type.clone(), 0, [0.0; 4], None);
+        twin.id = 501;
+        s.entity.npcs.insert(501, twin);
+        s.quest_event_npc(
+            crate::quest::Event::Say,
+            nid,
+            Some(eq_quest_lua::EntRef::client(u32::from(cid))),
+            "hi",
+            0,
+            &[],
+        );
+        s.quest_flush().await;
+        s.quest_process().await;
+        let t = texts(&mut s, cid);
+        assert!(
+            t.contains(&format!("signal 4 from {nid}")) && t.contains("signal 4 from 501"),
+            "{t}"
+        );
+        assert!(!t.contains("signal 3"), "{t}");
+        assert_eq!(s.signal_timers.len(), 1);
+        // its time comes
+        s.signal_timers[0].0 = std::time::Instant::now();
+        s.quest_process().await;
+        let t = texts(&mut s, cid);
+        assert!(t.contains("signal 3 from 501"), "{t}");
+        assert!(s.signal_timers.is_empty());
     }
 }

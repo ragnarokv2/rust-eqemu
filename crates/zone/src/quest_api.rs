@@ -289,18 +289,15 @@ impl Server {
     /// Does what a script asked for beyond chat and items.
     pub(crate) async fn quest_do(&mut self, a: HostAction) {
         match a {
-            HostAction::SignalNpcType { npc_type, signal } => {
-                // QuestManager::signalwith: the first NPC of that type
-                let id = self
-                    .entity
-                    .npcs
-                    .values()
-                    .filter(|n| n.npc_type.npc_id == npc_type)
-                    .map(|n| n.id)
-                    .min();
-                if let Some(id) = id {
-                    self.quest_event_npc(Event::Signal, id, None, &signal.to_string(), 0, &[]);
-                }
+            HostAction::SignalNpcType {
+                npc_type,
+                signal,
+                wait_ms,
+            } => {
+                // QuestManager::signalwith: a SignalTimer, checked by QuestManager::Process
+                let at = std::time::Instant::now()
+                    + std::time::Duration::from_millis(u64::from(wait_ms));
+                self.signal_timers.push((at, npc_type, signal));
             }
             HostAction::SignalNpc { npc, signal } => {
                 self.quest_event_npc(Event::Signal, npc as u16, None, &signal.to_string(), 0, &[]);

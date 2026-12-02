@@ -1280,7 +1280,8 @@ end"#,
             },
             A::SignalNpcType {
                 npc_type: 8,
-                signal: 9
+                signal: 9,
+                wait_ms: 0
             },
             A::ZoneEmote {
                 color: 15,
@@ -3460,4 +3461,31 @@ end"#,
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert_eq!(host.calls(), vec!["say 7 owner 6 0 None"]);
+}
+
+#[test]
+fn signal_carries_its_wait() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.signal(8, 1, 2500)
+  eq.signal(8, 2, -5)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::SignalNpcType {
+                npc_type: 8,
+                signal: 1,
+                wait_ms: 2500
+            },
+            HostAction::SignalNpcType {
+                npc_type: 8,
+                signal: 2,
+                wait_ms: 0
+            },
+        ]
+    );
 }

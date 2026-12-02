@@ -878,6 +878,20 @@ impl Server {
         if value == 0 || (ability.charges > 0 && charges < 1) {
             return;
         }
+        if self
+            .hooks
+            .clone()
+            .aa_activate(
+                self,
+                id,
+                ability.id as u32,
+                rank.spell_type as u32,
+                rank.recast_time,
+            )
+            .await
+        {
+            return;
+        }
         let timer_type = rank.spell_type as u32 + crate::ptimer::AA_START;
         let now = crate::unix_now() as u32;
         // the cooldown

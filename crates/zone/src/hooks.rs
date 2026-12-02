@@ -109,6 +109,21 @@ pub trait ZoneHooks: Send + Sync {
         false
     }
 
+    /// Client::ActivateAlternateAdvancementAbility, after the client is known to own the AA and
+    /// before its cooldown: true means the fork handled the activation itself (the stock cast does
+    /// not run). `timer_type` is the rank's `spell_type` (the AA timer is `AA_START + timer_type`),
+    /// `recast` its recast time in seconds.
+    fn aa_activate<'a>(
+        &'a self,
+        z: &'a mut Server,
+        client: u16,
+        ability_id: u32,
+        timer_type: u32,
+        recast: i32,
+    ) -> Fut<'a, bool> {
+        Box::pin(async { false })
+    }
+
     /// A group or raid invite from `client` to `other` (client entity ids): `Some(message)` refuses
     /// it (the message goes out in red to the inviter, and to the invitee of a group invite).
     fn can_group_with(&self, z: &Server, client: u16, other: u16) -> Option<&'static str> {

@@ -719,7 +719,7 @@ fn nearest(a: [f32; 4], b: [f32; 4]) -> f32 {
 
 impl Server {
     /// Mob::GetPet for a client: the live pet NPC whose owner it is.
-    pub(crate) fn pet_of(&self, owner: u16) -> Option<u16> {
+    pub fn pet_of(&self, owner: u16) -> Option<u16> {
         self.entity
             .npcs
             .iter()

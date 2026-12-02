@@ -496,3 +496,77 @@ async fn bard_instant_aa_while_casting_and_the_instant_cast_hook() {
     assert!(!began(&s, id));
     assert!(timer_runs(&s, id, 5));
 }
+
+/// The `aa_activate` hook sees an AA the client owns, and returning true skips the stock cast and
+/// the recast timer.
+#[tokio::test]
+async fn aa_activate_hook_takes_the_activation_over() {
+    use crate::Server;
+    use crate::client::{ClientState, ConnState};
+    use crate::spell_data::SpellData;
+    use eq_db_repos::tables::spells_new::SpellsNew;
+    use std::sync::{Arc, Mutex};
+
+    struct Seen(Mutex<Vec<(u32, u32, i32)>>);
+    impl crate::hooks::ZoneHooks for Seen {
+        fn aa_activate<'a>(
+            &'a self,
+            _z: &'a mut Server,
+            _client: u16,
+            ability_id: u32,
+            timer_type: u32,
+            recast: i32,
+        ) -> crate::hooks::Fut<'a, bool> {
+            self.0
+                .lock()
+                .unwrap()
+                .push((ability_id, timer_type, recast));
+            Box::pin(async { true })
+        }
+    }
+
+    crate::timer::set_for_test(0);
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    let seen = Arc::new(Seen(Mutex::new(vec![])));
+    s.hooks = seen.clone();
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let mut sp = SpellData::from_row(SpellsNew::default(), 4100);
+    sp.formula.target_type = 6;
+    sp.formula.cast_time = 3000;
+    s.spells.insert_for_test(sp);
+    s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
+        vec![AaAbility {
+            id: 50,
+            first_rank_id: 500,
+            ..Default::default()
+        }],
+        vec![AaRanks {
+            spell: 4100,
+            spell_type: 5,
+            recast_time: 60,
+            ..rank(500, 1, 1, -1)
+        }],
+        vec![],
+        vec![],
+    ));
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.class_ = 2;
+    c.level = 10;
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.current_hp = 20;
+    c.max_hp = 100;
+    c.aa.ranks.insert(50, (1, 0));
+    let id = s.entity.add_client(c);
+    s.activate_aa(id, 500, 0).await;
+    assert_eq!(*seen.0.lock().unwrap(), vec![(50, 5, 60)]);
+    let c = &s.entity.clients[&id];
+    assert!(c.outbox.iter().all(|(op, _)| *op != OP_BeginCast));
+    assert_eq!(c.ptimers.remaining(crate::ptimer::AA_START + 5, 0), 0);
+}

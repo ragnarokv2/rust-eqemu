@@ -110,6 +110,22 @@ impl Server {
         }
     }
 
+    /// `Mob::SpellOnTarget`: `spell` lands on exactly `target` (no target list, no mana, no cast
+    /// time); false when the spell, caster or target is unknown.
+    pub async fn spell_on_target(&mut self, caster: u16, target: u16, spell: u16) -> bool {
+        let Some(entry) = self.spells.get(spell).cloned() else {
+            return false;
+        };
+        let Some(m) = self.spell_mob_for(caster, &entry) else {
+            return false;
+        };
+        if self.entity.mob_ref(target).is_none() {
+            return false;
+        }
+        self.land_spell(caster, target, &m, &entry).await;
+        true
+    }
+
     pub(crate) async fn land_spell(
         &mut self,
         caster: u16,

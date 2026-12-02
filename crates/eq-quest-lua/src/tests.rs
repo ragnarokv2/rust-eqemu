@@ -278,7 +278,7 @@ impl QuestHost for Fake {
         skill != 5
     }
     fn client_mod_faction_level(&self, _client: u32, faction: i32) -> i32 {
-        faction * 2
+        faction.wrapping_mul(2)
     }
     fn client_faction_level(&self, client: u32, args: crate::FactionArgs) -> i32 {
         self.rec(format!("faction {client} {args:?}"));
@@ -4688,3 +4688,4 @@ fn real_script_wandering_spirit_pauses_and_zombie_guardian_attacks_the_signalled
         "{a:?}"
     );
 }
+mod fuzz;

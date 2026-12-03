@@ -6,6 +6,9 @@ comments point at the C++ function that each piece ports. It is live-tested with
 
 ## Run it in place of loginserver.exe
 
+It can also run as a thread of `rust-server` (the whole server in one process; `run_hosted` in `src/lib.rs`):
+see [crates/server/README.md](../server/README.md). `src/main.rs` only starts the library.
+
 ```
 cd <the repository folder>
 cargo build --release -p rust-login
@@ -56,7 +59,7 @@ the writes:
 
   The loginserver uses no encode passes (`EQStreamManagerInterfaceOptions(port, false, false)`),
   so XOR and zlib passes are not implemented.
-- **Client login flow** (`login.rs` and `main.rs`, from `client.cpp`):
+- **Client login flow** (`login.rs` and `lib.rs`, from `client.cpp`):
   - SessionReady, answered with the ChatMessage handshake
   - Login: eqcrypt DES-CBC decrypt, `ls:user` split, healthcheck user, account lookup, password
     check, LoginAccepted with the encrypted PlayerLoginReply and a random 10-char key
@@ -163,7 +166,7 @@ framing tests that used to be here moved with their code to `eq-stream` and `eq-
   - fake SoD client: session, SessionReady and handshake, the server list showing that world, a
     DES login that fails with error 105
   - Titanium handshake, web healthcheck (status 105), and the OutOfSession reply
-- **`main.rs`** has a unit test for the play handoff: PlayEverquestRequest, UsertoWorldReq,
+- **`lib.rs`** has a unit test for the play handoff: PlayEverquestRequest, UsertoWorldReq,
   UsertoWorldResp, then ClientAuth and PlayEverquestResponse.
 
 ## Crates

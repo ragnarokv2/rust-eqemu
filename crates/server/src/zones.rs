@@ -38,6 +38,12 @@ pub struct HostConfig {
     pub max_zones: u32,
     /// zones that are always up: `shortname` or `shortname:port`
     pub static_zones: Vec<String>,
+    /// run the loginserver in this process; `None` (not set): when the server folder has a login.json
+    pub login: Option<bool>,
+    /// run the chat server (ucs) in this process
+    pub ucs: bool,
+    /// run QueryServ in this process
+    pub queryserv: bool,
 }
 
 impl Default for HostConfig {
@@ -46,6 +52,9 @@ impl Default for HostConfig {
             spare_zones: 2,
             max_zones: 1000,
             static_zones: Vec::new(),
+            login: None,
+            ucs: true,
+            queryserv: true,
         }
     }
 }
@@ -54,6 +63,20 @@ impl Default for HostConfig {
 fn uint(v: &serde_json::Value) -> Option<u64> {
     v.as_u64()
         .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+}
+
+/// A switch that may be written as true/false, 1/0 or the same as strings.
+fn switch(v: &serde_json::Value) -> Option<bool> {
+    match v {
+        serde_json::Value::Bool(b) => Some(*b),
+        serde_json::Value::Number(n) => n.as_f64().map(|x| x != 0.0),
+        serde_json::Value::String(s) => match s.trim().to_ascii_lowercase().as_str() {
+            "true" | "1" | "yes" | "on" => Some(true),
+            "false" | "0" | "no" | "off" => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 impl HostConfig {
@@ -72,7 +95,8 @@ impl HostConfig {
     }
 
     /// `server.host.spare_zones` (default 2), `server.host.max_zones` (default: one per port of
-    /// `server.zones.ports`, the ports world hands out) and `server.host.static_zones`.
+    /// `server.zones.ports`, the ports world hands out), `server.host.static_zones`, and the switches
+    /// `server.host.login` (default: on when there is a login.json), `ucs` and `queryserv` (default on).
     pub fn from_json(j: &serde_json::Value) -> HostConfig {
         let s = &j["server"];
         let h = &s["host"];
@@ -99,6 +123,9 @@ impl HostConfig {
             spare_zones,
             max_zones,
             static_zones,
+            login: switch(&h["login"]),
+            ucs: switch(&h["ucs"]).unwrap_or(true),
+            queryserv: switch(&h["queryserv"]).unwrap_or(true),
         }
     }
 }
@@ -485,19 +512,26 @@ mod tests {
             HostConfig {
                 spare_zones: 2,
                 max_zones: 10,
-                static_zones: vec![]
+                static_zones: vec![],
+                login: None,
+                ucs: true,
+                queryserv: true,
             }
         );
         let j = serde_json::json!({"server": {
             "zones": {"ports": {"low": 7000, "high": 7004}},
-            "host": {"spare_zones": "9", "max_zones": 50, "static_zones": ["qeynos2", " poknowledge:7001 ", ""]}}});
+            "host": {"spare_zones": "9", "max_zones": 50, "static_zones": ["qeynos2", " poknowledge:7001 ", ""],
+                "login": "false", "ucs": 0, "queryserv": true}}});
         assert_eq!(
             HostConfig::from_json(&j),
             HostConfig {
                 // never more than world has ports for
                 spare_zones: 5,
                 max_zones: 5,
-                static_zones: vec!["qeynos2".into(), "poknowledge:7001".into()]
+                static_zones: vec!["qeynos2".into(), "poknowledge:7001".into()],
+                login: Some(false),
+                ucs: false,
+                queryserv: true,
             }
         );
         // no port section: world's defaults (7000-7999)

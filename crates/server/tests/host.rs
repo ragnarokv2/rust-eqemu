@@ -173,6 +173,7 @@ async fn spares_boot_panic_shutdown() {
             spare_zones: 2,
             max_zones: 10,
             static_zones: vec![],
+            ..Default::default()
         },
     );
 
@@ -262,6 +263,7 @@ async fn a_static_zone_is_always_up() {
             spare_zones: 1,
             max_zones: 10,
             static_zones: vec!["qeynos2".into()],
+            ..Default::default()
         },
     );
     h.until("the static zone up next to one spare", |w, z| {
@@ -298,6 +300,7 @@ async fn the_ceiling_and_the_holdoff() {
             spare_zones: 3,
             max_zones: 2,
             static_zones: vec![],
+            ..Default::default()
         },
     );
     h.until("two sleeping zones", |w, z| {
@@ -324,6 +327,7 @@ async fn the_ceiling_and_the_holdoff() {
             spare_zones: 2,
             max_zones: 10,
             static_zones: vec![],
+            ..Default::default()
         },
         main,
         None,

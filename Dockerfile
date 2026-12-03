@@ -1,7 +1,7 @@
 # The Rust EQEmu server programs on Linux. Build: docker build -t rust-eqemu .
 # Run one program per container with the server folder (eqemu_config.json, maps, quests, ...) mounted at /server:
 #   docker run --rm -v /path/to/server:/server rust-eqemu rust-world
-# Programs: rust-server (world and all zones in one process: docker run ... rust-eqemu rust-server /server), rust-world, rust-zone,
+# Programs: rust-server (the whole server in one process: docker run ... rust-eqemu rust-server /server), rust-world, rust-zone,
 # rust-login, rust-queryserv, rust-ucs (rust-ucs --config /server/eqemu_config.json), eqlaunch, shared_memory.
 # The launcher starts zones from `server.launcher.exe` in eqemu_config.json: set it to /usr/local/bin/rust-zone.
 # Pin the bases by digest for a release build: docker build --build-arg RUST_IMAGE=rust:1-bookworm@sha256:... --build-arg RUNTIME_IMAGE=debian:bookworm-slim@sha256:...

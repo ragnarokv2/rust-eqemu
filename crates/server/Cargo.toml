@@ -3,7 +3,7 @@ name = "rust-server"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
-description = "world and every zone in one process (not in the C++): rust-world on one thread, each zone on a thread of its own, linked in memory"
+description = "the whole server in one process (not in the C++): world, every zone, and optionally the loginserver, ucs and queryserv, each on threads of their own"
 publish = false
 
 [lib]
@@ -17,6 +17,9 @@ path = "src/main.rs"
 [dependencies]
 rust-world = { path = "../world" }
 rust-zone = { path = "../zone" }
+rust-login = { path = "../loginserver" }
+rust-ucs = { path = "../ucs" }
+rust-queryserv = { path = "../queryserv" }
 eq-servertalk = { path = "../eq-servertalk" }
 eq-log = { path = "../eq-log" }
 tokio = { version = "1", features = ["rt", "macros", "time", "sync", "signal"] }

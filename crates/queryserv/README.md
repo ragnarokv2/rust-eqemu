@@ -46,6 +46,9 @@ The SQL is built as text, exactly as the C++ repositories build it (`Strings::Es
 
 ## Run it in place of queryserv.exe
 
+It can also run as a thread of `rust-server` (the whole server in one process; `run_hosted` in `src/lib.rs`):
+see [crates/server/README.md](../server/README.md). `src/main.rs` only starts the library.
+
 ```
 cd <the repository folder>
 cargo build --release -p rust-queryserv

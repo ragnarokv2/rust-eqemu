@@ -5,6 +5,9 @@ to Rust, a drop-in for `ucs.exe`. Live-tested with a real RoF2 client (chat logi
 
 ## Run it in place of ucs.exe
 
+It can also run as a thread of `rust-server` (the whole server in one process; `run_hosted` in `src/lib.rs`):
+see [crates/server/README.md](../server/README.md). `src/main.rs` only starts the library.
+
 Stop `ucs.exe` first (both bind UDP `server.ucs.port`, 7778 here), then:
 
 ```
@@ -25,7 +28,7 @@ variable or `default`), expires mail, loads chat channels, reserved names and th
 |---|---|
 | `src/ucs.rs` | `clientlist.cpp`, `chatchannel.cpp`, the packet writers of `database.cpp` (sans-IO core) |
 | `src/db.rs` | `database.cpp` queries, rule loading |
-| `src/main.rs` | `ucs.cpp` main loop, `Clientlist::Process`, `worldserver.cpp` dispatch, config, opcode file |
+| `src/lib.rs` | `ucs.cpp` main loop, `Clientlist::Process`, `worldserver.cpp` dispatch, config, opcode file |
 | `src/servertalk.rs` | `servertalk_client_connection.cpp` (the world link and reconnect; framing and handshake are the shared `eq-servertalk` crate) |
 | `../eq-stream` | `reliable_stream_connection.cpp` (shared with the loginserver, see below) |
 | `src/text.rs` | std::string / `Strings::` semantics over bytes, saylink conversions |

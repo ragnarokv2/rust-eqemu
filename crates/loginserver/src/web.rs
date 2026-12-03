@@ -20,6 +20,9 @@ pub struct Api {
     pub tokens: HashMap<String, ApiToken>,
     pub sod_port: u16,
     pub server_list: mpsc::UnboundedSender<oneshot::Sender<Value>>,
+    /// a thread of `rust-server`: the failed health check does not end the process (world and the
+    /// zones run in it)
+    pub hosted: bool,
 }
 
 type S = State<Arc<Api>>;
@@ -215,11 +218,16 @@ async fn healthcheck(State(api): S) -> Response {
     let status = health_check_user_login(api.sod_port).await;
     let mut v = json!({"status": status});
     if status == 0 {
-        v["message"] = json!("Process unresponsive, exiting...");
-        log!("[api] probes healthcheck unresponsive, exiting...");
+        if api.hosted {
+            v["message"] = json!("Loginserver unresponsive");
+            log!("[api] probes healthcheck unresponsive");
+        } else {
+            v["message"] = json!("Process unresponsive, exiting...");
+            log!("[api] probes healthcheck unresponsive, exiting...");
+        }
     }
     let r = send(StatusCode::OK, v);
-    if status == 0 {
+    if status == 0 && !api.hosted {
         // as C++: std::exit(0) right after answering
         tokio::spawn(async {
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -344,6 +352,7 @@ mod tests {
             tokens,
             sod_port: 1,
             server_list: tx,
+            hosted: false,
         })
     }
 

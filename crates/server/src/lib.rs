@@ -11,6 +11,7 @@
 
 pub mod link;
 pub mod saves;
+pub mod services;
 pub mod zones;
 
 use std::path::{Path, PathBuf};
@@ -22,6 +23,9 @@ pub use zones::{HostConfig, Supervisor, ZoneInfo, ZoneMain, ZoneStart};
 
 /// How long the zones get to save their clients and flush their writes at shutdown, and world after them.
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(60);
+
+/// How long one of the other server programs gets to end.
+const SERVICE_WAIT: Duration = Duration::from_secs(10);
 
 /// What a server fork plugs in: world's hooks and the zones' (every zone thread gets a clone).
 pub struct Hooks {
@@ -53,6 +57,20 @@ fn log_panics() {
         );
         default(info);
     }));
+}
+
+fn start_service(
+    services: &mut Vec<services::Service>,
+    name: &'static str,
+    main: services::ServiceMain,
+) {
+    match services::Service::start(name, main) {
+        Ok(s) => {
+            eq_log::info!("[host] Started [{name}] in this process");
+            services.push(s);
+        }
+        Err(e) => eq_log::error!("[host] Unable to start the thread of [{name}]: {e}"),
+    }
 }
 
 /// `rust_zone::run_hosted` on the calling thread, as `rust-zone`'s `main` runs `rust_zone::run`.
@@ -156,6 +174,54 @@ async fn serve(dir: PathBuf, hooks: Hooks) -> i32 {
             None
         }
     };
+    // The other programs start once world has loaded the log settings (they take the process's).
+    // World keeps trying its loginserver, and the chat server and QueryServ keep trying world, so the
+    // order among them does not matter.
+    let mut services = Vec::new();
+    let folder = if dir.is_dir() {
+        dir.clone()
+    } else {
+        dir.parent().map(Path::to_path_buf).unwrap_or_default()
+    };
+    if cfg
+        .login
+        .unwrap_or_else(|| folder.join("login.json").is_file())
+    {
+        let d = folder.to_string_lossy().into_owned();
+        start_service(
+            &mut services,
+            "login",
+            Arc::new(move || {
+                let d = d.clone();
+                Box::pin(async move { rust_login::run_hosted(&d).await })
+            }),
+        );
+    }
+    if cfg.ucs {
+        let config = folder
+            .join("eqemu_config.json")
+            .to_string_lossy()
+            .into_owned();
+        start_service(
+            &mut services,
+            "ucs",
+            Arc::new(move || {
+                let config = config.clone();
+                Box::pin(async move { rust_ucs::run_hosted(&config).await })
+            }),
+        );
+    }
+    if cfg.queryserv {
+        let d = folder.to_string_lossy().into_owned();
+        start_service(
+            &mut services,
+            "queryserv",
+            Arc::new(move || {
+                let d = d.clone();
+                Box::pin(async move { rust_queryserv::run_hosted(&d).await })
+            }),
+        );
+    }
     let links = LocalLinks::new(world_events.clone());
     let mut zones = Supervisor::new(cfg, zone_main(dir, hooks.zone), Some(links.zone_link()));
     if let Some(s) = &saves {
@@ -196,6 +262,12 @@ async fn serve(dir: PathBuf, hooks: Hooks) -> i32 {
     if world.join().is_err() {
         eq_log::error!("[host] World ended in a panic");
         return 1;
+    }
+    // last: the zones wrote their player events to QueryServ and world spoke to the loginserver
+    // while they stopped
+    for s in services.into_iter().rev() {
+        eq_log::info!("[host] Stopping [{}]", s.name);
+        s.stop(SERVICE_WAIT).await;
     }
     eq_log::info!("[host] Shutdown complete");
     if zones_ended && saves_written { 0 } else { 1 }

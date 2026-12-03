@@ -1293,9 +1293,10 @@ Port of the call sites of `QuestParserCollection` (`client.cpp`, `client_packet.
   script_init) not crashing, error cap, player scripts and client methods, encounters.
 ### One process for world and zones (`crates/server`, `rust-server`) - a Rust-only improvement, not in upstream; host-tested, not live-tested
 
-`rust-server` runs `rust-world`'s world and `rust-zone`'s zones as threads of one process; details in
-`crates/server/README.md`. `rust-world`, `rust-zone` and `eqlaunch` are unchanged and still work as separate
-processes.
+`rust-server` runs `rust-world`'s world, `rust-zone`'s zones and (by switch) the loginserver, ucs and
+queryserv as threads of one process; details in `crates/server/README.md`. The separate programs are unchanged
+and still work as processes of their own (`rust-login`, `rust-ucs` and `rust-queryserv` are a library plus a
+thin `main` now).
 
 | What | How |
 |---|---|
@@ -1304,6 +1305,9 @@ processes.
 | World link | `server/src/link.rs`: two channels carrying servertalk frames; world gets the same `TcpOpen`/`TcpMsg`/`TcpClosed` events as from a socket (connection ids from `LOCAL_CONN_BASE`), so no world or zone handler changed. The handshake and `server.world.key` check are skipped: there is no socket to guard |
 | Zones on demand | `server/src/zones.rs`: `spare_zones` sleeping zones (default 2), `max_zones` (default: the port range), `static_zones`. World picks a sleeping zone with its unchanged `zones_trigger_bootup`. A hosted zone ends its thread when its zone shuts down; it never sleeps again |
 | Shared content | `ContentCache`: startup content (rules, variables, zone table, spells, combat tables) and AA tables read once; spells, combat and AA tables are shared behind `Arc`s, the small ones copied per zone. Valid while `CHECKSUM TABLE` of their tables is unchanged (asked at most every 2 s). `PooledItems`: one `ItemData` per item for all zones, emptied by `#reload items` |
+| Save queue | `server/src/saves.rs` + `DbWriter::shared`: one write-behind queue for all zones on the host's thread, runtime and pool. Queued jobs outlive the zone that queued them (a panic), a character's jobs keep their order across zones, each zone times its own jobs. The host waits for the queue at shutdown |
+| Character hand over | `zone/src/host.rs` `Handoffs`: the departing zone holds the character from world's yes to the zone change until its last save is queued (`client_destroy`); the arriving zone's zone-entry reads wait for that (10 s at most), then `flush` on the shared queue, then read. A zone's holds are dropped with its `Server` |
+| login, ucs, queryserv | `server/src/services.rs`: each crate's `run_hosted` on its own thread and current-thread runtime, same sockets as a separate program. Switches `server.host.login` (default: `login.json` exists), `ucs`, `queryserv` (default on). Restarted after an end or a panic with a wait of 2 s doubling to 60 s |
 | Logs | `eq-log` thread scope: each zone thread has its own platform, origination info, log file and gmsay handler; world's are the process-wide ones. One `logsys_categories` set for the process |
 | Panic in a zone | caught at the thread boundary, logged (Crash), world connection closed, replacement started; start holdoff 250 ms doubling to 30 s for threads that end within 10 s |
 
@@ -1315,14 +1319,20 @@ Differences from separate processes, and limits:
   as a process reads items fresh at each start).
 - Within 2 s of another zone validating the shared content, a starting zone takes it without asking the
   database again, so an edit made in that window is seen by the next zone start instead.
-- One database pool per zone, as before; the metrics pages are per zone, as before.
-- `rust-login`, `rust-ucs` and `rust-queryserv` are not part of it. Character handoff between zones still goes
-  through the database and world, as between processes.
+- One database pool per zone for reads, as before; the metrics pages are per zone, as before, but
+  `zone_db_queue` counts the shared queue (all zones).
+- The loaded character is not moved between zones in memory: its data goes through the database, and the hand
+  over only makes the next zone wait until it is all there.
+- A hosted loginserver's failed health check does not exit (a stand-alone one does, as the C++).
+- The services run on a current-thread runtime: a password hash (argon2/scrypt) holds the loginserver's other
+  tasks for its duration, where the stand-alone program has more worker threads.
 - **Tests**: `cargo test -p rust-server` (real world offline + real zone threads: link, boot, panic, static zones,
-  ceiling, holdoff, shutdown); `crates/zone` `host::tests` and `item_data::tests` (cache and pool, database parts
-  with `EQEMU_SERVER_DIR`); `eq-log` thread scope test. Run by hand against a MariaDB with the generated schema
-  and three zone rows: world and three zone threads up, zones 2 and 3 taking zone 1's content, ordered shutdown on
-  SIGTERM. Not run with real PEQ data or a client.
+  ceiling, holdoff, shutdown; save queue after a zone panic; service restart and stop); `crates/zone`
+  `host::tests`, `item_data::tests`, `writer::tests` and `client_process::handoff_tests` (cache, pool, shared
+  queue, hand over on the real zone-change and client-removal paths; database parts with `EQEMU_SERVER_DIR`);
+  `eq-log` thread scope test. Run by hand against a MariaDB with the generated schema and three zone rows: world,
+  three zone threads, loginserver, ucs and queryserv up in one process, zones sharing content, world registered
+  with the loginserver, ordered shutdown on SIGTERM. Not run with real PEQ data or a client.
 
 ### Hot reload (`crates/zone/src/hot_reload.rs`, `quest.rs`, `crates/eq-quest-lua`) - a Rust-only improvement, not in upstream
 

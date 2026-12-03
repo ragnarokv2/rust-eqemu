@@ -103,20 +103,22 @@ impl Server {
         Some(String::from_utf8_lossy(&clean_mob_name(&n.name)).into_owned())
     }
 
-    /// Client::LoadParcels
+    /// The parcel rows changed under whoever read them before (a delivery, a prune): the rows a zone-in
+    /// prefetched are read again.
+    pub(crate) fn parcel_rows_changed(&self) {
+        self.connect_seq
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Client::LoadParcels (a zone-in uses the rows its prefetch read, when none came since)
     pub(crate) async fn load_parcels(&mut self, id: u16) {
         let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
         };
-        let db = self.db.clone();
-        let r = async {
-            let mut c = db.conn().await?;
-            db.repo::<CharacterParcels>()
-                .get_where(&mut c, &format!("char_id = '{cid}'"))
-                .await
-        }
-        .await;
-        let rows = ok(r, "CharacterParcelsRepository::GetWhere");
+        let rows = match self.fresh_connect(id).and_then(|c| c.parcels.clone()) {
+            Some(rows) => rows,
+            None => read_parcel_rows(&self.db, cid).await,
+        };
         if let Some(c) = self.cl(id) {
             c.parcel.parcels = rows.into_iter().map(|p| (p.slot_id, p)).collect();
             c.parcel.count = c.parcel.parcels.len() as i32;
@@ -1210,6 +1212,8 @@ impl Server {
             .iter()
             .find(|(_, c)| String::from_utf8_lossy(&c.name).eq_ignore_ascii_case(&name))
             .map(|(i, _)| *i);
+        // the rows a zone-in prefetched may not hold this one
+        self.parcel_rows_changed();
         if let Some(cid) = target {
             if let Some(c) = self.cl(cid) {
                 c.message_string(chat_color::YELLOW, PARCEL_DELIVERY_ARRIVED);
@@ -1228,6 +1232,7 @@ impl Server {
 
     /// ServerOP_ParcelPrune: the parcels changed under every open parcel window
     pub async fn world_parcel_prune(&mut self) {
+        self.parcel_rows_changed();
         let ids: Vec<u16> = self
             .entity
             .clients
@@ -1300,6 +1305,18 @@ impl Server {
         }
         c.parcel.coin[slot] += add as i32;
     }
+}
+
+/// The `character_parcels` rows of a character (the database's failure is logged and reads as none).
+pub(crate) async fn read_parcel_rows(db: &crate::db::Db, cid: u32) -> Vec<CharacterParcels> {
+    let r = async {
+        let mut c = db.conn().await?;
+        db.repo::<CharacterParcels>()
+            .get_where(&mut c, &format!("char_id = '{cid}'"))
+            .await
+    }
+    .await;
+    ok(r, "CharacterParcelsRepository::GetWhere")
 }
 
 /// What a parcel carries of a stack: at least one, at most what the sender holds.

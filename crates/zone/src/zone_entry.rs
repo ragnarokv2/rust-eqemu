@@ -90,6 +90,9 @@ pub struct ConnectReads {
     /// the shared task rows of the zone-in (None: the task system is off)
     pub shared_task: Option<SharedTaskRows>,
     pub dz_lockouts: Vec<crate::dz_db::DzLockout>,
+    /// the character's `character_parcels` rows (None: the parcel system is off). A parcel delivery or prune
+    /// that arrives after the read moves `connect_seq`, so the rows are read again.
+    pub parcels: Option<Vec<eq_db_repos::tables::character_parcels::CharacterParcels>>,
 }
 
 /// The raw rows `load_shared_task_state` reads: the character's task, and its activity states.
@@ -106,7 +109,7 @@ pub async fn read_connect(
     name: &str,
     in_guild: bool,
     (group_seq, seq): (u64, u64),
-    task_system: bool,
+    (task_system, parcels): (bool, bool),
 ) -> ConnectReads {
     let zone_flags = db.zone_flags(cid).await;
     let disciplines = async {
@@ -157,6 +160,11 @@ pub async fn read_connect(
         None
     };
     let dz_lockouts = db.dz_character_lockouts(cid).await;
+    let parcels = if parcels {
+        Some(crate::parcels::read_parcel_rows(db, cid).await)
+    } else {
+        None
+    };
     ConnectReads {
         zone_flags,
         disciplines,
@@ -167,6 +175,7 @@ pub async fn read_connect(
         raid_id,
         shared_task,
         dz_lockouts,
+        parcels,
     }
 }
 
@@ -411,7 +420,10 @@ impl Server {
             self.group_log.seq(),
             self.connect_seq.load(std::sync::atomic::Ordering::Relaxed),
         );
-        let task_system = job.rules.b("TaskSystem:EnableTaskSystem");
+        let task_system = (
+            job.rules.b("TaskSystem:EnableTaskSystem"),
+            job.rules.b("Parcel:EnableParcelMerchants"),
+        );
         // a character that comes from another zone of this process: that zone's last save first
         let arrival = self
             .handoffs
@@ -584,7 +596,35 @@ mod tests {
             raid_id: None,
             shared_task: None,
             dz_lockouts: vec![],
+            parcels: None,
         }
+    }
+
+    /// The prefetched parcel rows are used at the client's ready; a delivery or prune after the read makes them stale.
+    #[tokio::test]
+    async fn prefetched_parcels_are_used_unless_a_delivery_came_after() {
+        use eq_db_repos::tables::character_parcels::CharacterParcels;
+        let (mut s, id, _) = waiting_client().await;
+        let row = |slot: u32| CharacterParcels {
+            slot_id: slot,
+            item_id: 1001,
+            ..Default::default()
+        };
+        let mut c = nothing_read(&s);
+        c.parcels = Some(vec![row(1), row(2)]);
+        s.zone_in_connect.insert(id, c);
+        // the database is dead: only the prefetch can answer
+        s.load_parcels(id).await;
+        assert_eq!(s.cl(id).unwrap().parcel.count, 2);
+        // a delivery arrives after the read
+        s.parcel_rows_changed();
+        s.cl(id).unwrap().parcel.count = 7;
+        s.load_parcels(id).await;
+        assert_eq!(
+            s.cl(id).unwrap().parcel.count,
+            0,
+            "stale rows are not used: the live read (dead here) answers"
+        );
     }
 
     /// A change that names the character (a join from another zone) makes what was read stale: the connect reads

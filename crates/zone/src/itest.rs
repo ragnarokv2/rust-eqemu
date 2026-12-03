@@ -562,3 +562,69 @@ async fn spawn_events_use_the_zone_timezone() {
     })
     .await;
 }
+
+/// The content filter SQL against a scratch spawn2: with CurrentExpansion -1 (all) a row with
+/// min_expansion 3 loads, and for 0..=5 it loads iff min <= current <= max (-1 = no limit), content flags included.
+#[tokio::test]
+async fn content_filter_sql_by_expansion() {
+    with_scratch(&[("spawn2", "")], |db| async move {
+        use mysql_async::prelude::Queryable;
+        let mut c = db.conn().await.unwrap();
+        // (id, min, max, content_flags, content_flags_disabled)
+        let rows = [
+            (1, -1, -1, "", ""),
+            (2, 3, -1, "", ""),
+            (3, 0, 2, "", ""),
+            (4, 3, 4, "", ""),
+            (5, -1, -1, "on", ""),
+            (6, -1, -1, "off", ""),
+            (7, -1, -1, "", "off"),
+            (8, -1, -1, "", "on"),
+        ];
+        for (id, min, max, f, fd) in rows {
+            let (f, fd) = (if f.is_empty() { "NULL".into() } else { format!("'{f}'") }, if fd.is_empty() { "NULL".into() } else { format!("'{fd}'") });
+            c.query_drop(format!(
+                "INSERT INTO {PREFIX}spawn2 (id, zone, version, min_expansion, max_expansion, content_flags, content_flags_disabled) VALUES ({id}, 'zz', 0, {min}, {max}, {f}, {fd})"
+            ))
+            .await
+            .unwrap();
+        }
+        let mut w = crate::content::WorldContent {
+            content_flags: vec![
+            eq_db_repos::tables::content_flags::ContentFlags { flag_name: "on".into(), enabled: 1, ..Default::default() },
+            eq_db_repos::tables::content_flags::ContentFlags { flag_name: "off".into(), enabled: 0, ..Default::default() },
+            ],
+            ..Default::default()
+        };
+        for exp in [-1, 0, 1, 2, 3, 4, 5] {
+            w.current_expansion = exp;
+            let got: Vec<u32> = c
+                .query(format!("SELECT id FROM {PREFIX}spawn2 WHERE TRUE {} ORDER BY id", w.filter_criteria()))
+                .await
+                .unwrap();
+            let want: Vec<u32> = rows
+                .iter()
+                .filter(|(_, min, max, f, fd)| {
+                    // -1 (all) is 99 in the SQL, so a row with a max_expansion is hidden then
+                    // (the C++ DoesPassContentFiltering lets it through: an upstream inconsistency kept)
+                    let e = if exp == -1 { 99 } else { exp };
+                    (*min <= e || *min == -1)
+                        && (*max >= e || *max == -1)
+                        && (f.is_empty() || *f == "on")
+                        && (fd.is_empty() || *fd == "off")
+                })
+                .map(|r| r.0)
+                .collect();
+            assert_eq!(got, want, "expansion {exp}");
+            // the row with min_expansion 3 and no max
+            assert_eq!(got.contains(&2), exp == -1 || exp >= 3, "expansion {exp}");
+        }
+        w.current_expansion = -1;
+        let all: Vec<u32> = c
+            .query(format!("SELECT id FROM {PREFIX}spawn2 WHERE TRUE {} ORDER BY id", w.filter_criteria()))
+            .await
+            .unwrap();
+        assert_eq!(all, vec![1, 2, 5, 7]);
+    })
+    .await;
+}

@@ -14,6 +14,7 @@ pub mod aa;
 mod aa_tests;
 pub mod adventure;
 pub mod aggro;
+pub mod aggro_meter;
 pub mod ai;
 pub mod bard;
 pub mod barter;
@@ -759,6 +760,7 @@ impl Server {
             Box::pin(self.process_client_spells()).await;
             Box::pin(self.process_bard_songs()).await;
             self.process_xtargets();
+            self.process_aggro_meters();
             Box::pin(self.process_npc_spells()).await;
             self.phase("phase: client spells", t);
             let t = self.timed().then(Instant::now);

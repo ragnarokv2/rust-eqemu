@@ -316,6 +316,7 @@ impl Server {
             OP_ChangePetName => self.handle_change_pet_name(id, d).await,
             OP_TradeSkillRecipeInspect => self.handle_tradeskill_recipe_inspect(id, d).await,
             OP_TaskTimers => self.handle_task_timers(id).await,
+            OP_AggroMeterLockTarget => self.handle_aggro_meter_lock_target(id, d),
             OP_LeadershipExpToggle => self.handle_leadership_exp_toggle(id, d).await,
             OP_PurchaseLeadershipAA => self.handle_purchase_leadership_aa(id, d).await,
             OP_GroupMentor => self.handle_group_mentor(id, d).await,

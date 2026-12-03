@@ -89,6 +89,8 @@ pub struct Client {
     pub hide_corpse_mode: u8,
     /// m_list_task_timers_rate_limit: when OP_TaskTimers was last answered
     pub task_timers_asked: Option<std::time::Instant>,
+    /// the aggro meter (aggro_meter.rs)
+    pub aggro_meter: crate::aggro_meter::AggroMeter,
     pub gminvul: bool,
     pub flymode: u8,
     pub guild_id: u32,
@@ -326,6 +328,7 @@ impl Client {
             gm_hide_me: false,
             hide_corpse_mode: 0,
             task_timers_asked: None,
+            aggro_meter: Default::default(),
             gminvul: false,
             flymode: 0,
             guild_id: GUILD_NONE,

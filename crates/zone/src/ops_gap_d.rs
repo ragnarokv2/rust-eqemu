@@ -2,7 +2,7 @@
 //! `OP_TradeSkillRecipeInspect` and `OP_TaskTimers` (client_packet.cpp, entity.cpp `HideCorpses`,
 //! client.cpp `ChangePetName`, task_client_state.cpp `ListTaskTimers`) - upstream 1d9cb5c.
 //!
-//! Not ported: `OP_AggroMeterLockTarget` (the aggro meter), `OP_RemoveTrap` and `OP_UpdateAura` (auras).
+//! Not ported: `OP_RemoveTrap` and `OP_UpdateAura` (auras). The aggro meter is in aggro_meter.rs.
 
 use std::time::{Duration, Instant};
 

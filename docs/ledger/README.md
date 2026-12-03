@@ -12,11 +12,11 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 379 | 6 | 0 | not counted |
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 152 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
-| Quest events | `quest-events.tsv` | 150 | 6 | 144 | 112 | 32 | 0 | 138 |
+| Quest events | `quest-events.tsv` | 150 | 6 | 144 | 116 | 28 | 0 | 138 |
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3671 | 906 | 0 | 4551 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 372 | 112 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 157 | 846 | 650 | 196 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1840 | 0 | 5193 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1843 | 0 | 5190 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 0 | 299 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 5 | 27 | 1 | 26 | 0 | not counted |
@@ -89,7 +89,7 @@ Unit: an event code of `zone/event_codes.h`. Present: `crates/eq-quest-lua` maps
 
 Excluded: S1 bots: 6.
 
-Missing (32): `EVENT_ATTACK`, `EVENT_AGGRO_SAY`, `EVENT_HATE_LIST`, `EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT`, `EVENT_SPELL_EFFECT_BUFF_TIC_NPC`, `EVENT_GROUP_CHANGE`, `EVENT_ITEM_TICK`, `EVENT_DESTROY_ITEM`, `EVENT_WEAPON_PROC`, `EVENT_AUGMENT_ITEM`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_AUGMENT_REMOVE`, `EVENT_ENTER_AREA`, `EVENT_LEAVE_AREA`, `EVENT_ALT_CURRENCY_MERCHANT_BUY`, `EVENT_ALT_CURRENCY_MERCHANT_SELL`, `EVENT_MERCHANT_OPEN`, `EVENT_MERCHANT_BUY`, `EVENT_MERCHANT_SELL`, `EVENT_MERCHANT_PRESELL`, `EVENT_AUGMENT_INSERT_CLIENT`, `EVENT_AUGMENT_REMOVE_CLIENT`, `EVENT_ITEM_CLICK_CLIENT`, `EVENT_ITEM_CLICK_CAST_CLIENT`, `EVENT_DESTROY_ITEM_CLIENT`, `EVENT_LOOT_ADDED`, `EVENT_ENTITY_VARIABLE_DELETE`, `EVENT_ENTITY_VARIABLE_SET`, `EVENT_ENTITY_VARIABLE_UPDATE`, `EVENT_SPELL_BLOCKED`, `EVENT_PET_COMMAND`.
+Missing (28): `EVENT_ATTACK`, `EVENT_AGGRO_SAY`, `EVENT_HATE_LIST`, `EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT`, `EVENT_SPELL_EFFECT_BUFF_TIC_NPC`, `EVENT_GROUP_CHANGE`, `EVENT_ITEM_TICK`, `EVENT_DESTROY_ITEM`, `EVENT_WEAPON_PROC`, `EVENT_AUGMENT_ITEM`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_AUGMENT_REMOVE`, `EVENT_ENTER_AREA`, `EVENT_LEAVE_AREA`, `EVENT_ALT_CURRENCY_MERCHANT_BUY`, `EVENT_ALT_CURRENCY_MERCHANT_SELL`, `EVENT_MERCHANT_BUY`, `EVENT_MERCHANT_SELL`, `EVENT_MERCHANT_PRESELL`, `EVENT_AUGMENT_INSERT_CLIENT`, `EVENT_AUGMENT_REMOVE_CLIENT`, `EVENT_ITEM_CLICK_CLIENT`, `EVENT_ITEM_CLICK_CAST_CLIENT`, `EVENT_DESTROY_ITEM_CLIENT`, `EVENT_LOOT_ADDED`, `EVENT_SPELL_BLOCKED`, `EVENT_PET_COMMAND`.
 
 ### Lua API (`lua-api.tsv`)
 
@@ -145,6 +145,6 @@ Missing (26): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/doc_scripts`, `ut
 
 ## Counts that are not part of the check
 
-Lines of `PORTING_STATUS.md` that contain "not ported": 79; "not live-tested": 22. These are
+Lines of `PORTING_STATUS.md` that contain "not ported": 80; "not live-tested": 22. These are
 written here by `write` and are not compared by `check`, so an edit of that file does not make the
 ledger stale.

@@ -98,7 +98,7 @@ EVENT_SKILL_UP	present	crates/zone/src/special_attacks.rs		event_skill_up
 EVENT_LANGUAGE_SKILL_UP	present	crates/zone/src/gm_training.rs		event_language_skill_up
 EVENT_ALT_CURRENCY_MERCHANT_BUY	missing			event_alt_currency_merchant_buy: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_ALT_CURRENCY_MERCHANT_SELL	missing			event_alt_currency_merchant_sell: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_MERCHANT_OPEN	missing			event_merchant_open: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_MERCHANT_OPEN	present	crates/zone/src/merchant.rs		event_merchant_open
 EVENT_MERCHANT_BUY	missing			event_merchant_buy: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_MERCHANT_SELL	missing			event_merchant_sell: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_MERCHANT_PRESELL	missing			event_merchant_presell: a name in crates/eq-quest-lua, its Event variant is never passed as a value
@@ -139,9 +139,9 @@ EVENT_TIMER_PAUSE	present	crates/eq-quest-lua/src/lib.rs		event_timer_pause
 EVENT_TIMER_RESUME	present	crates/eq-quest-lua/src/lib.rs		event_timer_resume
 EVENT_TIMER_START	present	crates/eq-quest-lua/src/lib.rs		event_timer_start
 EVENT_TIMER_STOP	present	crates/eq-quest-lua/src/lib.rs		event_timer_stop
-EVENT_ENTITY_VARIABLE_DELETE	missing			event_entity_variable_delete: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_ENTITY_VARIABLE_SET	missing			event_entity_variable_set: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_ENTITY_VARIABLE_UPDATE	missing			event_entity_variable_update: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_ENTITY_VARIABLE_DELETE	present	crates/eq-quest-lua/src/data_api.rs		event_entity_variable_delete
+EVENT_ENTITY_VARIABLE_SET	present	crates/eq-quest-lua/src/data_api.rs		event_entity_variable_set
+EVENT_ENTITY_VARIABLE_UPDATE	present	crates/eq-quest-lua/src/data_api.rs		event_entity_variable_update
 EVENT_AA_LOSS	present	crates/zone/src/quest_mob_get.rs		event_aa_loss
 EVENT_SPELL_BLOCKED	missing			event_spell_blocked: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_READ_ITEM	present	crates/zone/src/item_use.rs		event_read_item

@@ -117,7 +117,10 @@ impl Server {
         if Box::pin(self.run_sub_rest25(id, func, sep)).await {
             return true;
         }
-        Box::pin(self.run_sub_rest26(id, func, sep)).await
+        if Box::pin(self.run_sub_rest26(id, func, sep)).await {
+            return true;
+        }
+        Box::pin(self.run_sub_rest27(id, func, sep)).await
     }
 
     async fn run_command_rest1(&mut self, id: u16, func: &str, sep: &Sep) -> bool {

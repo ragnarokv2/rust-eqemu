@@ -95,6 +95,11 @@ pub fn crc32_keyed(data: &[u8], key: u32) -> u32 {
 fn be16(p: &[u8], at: usize) -> u16 {
     u16::from_be_bytes([p[at], p[at + 1]])
 }
+fn be64(p: &[u8], at: usize) -> u64 {
+    p.get(at..at + 8)
+        .map_or(0, |b| u64::from_be_bytes(b.try_into().unwrap_or([0; 8])))
+}
+
 fn be32(p: &[u8], at: usize) -> u32 {
     u32::from_be_bytes([p[at], p[at + 1], p[at + 2], p[at + 3]])
 }
@@ -142,7 +147,33 @@ struct Stream {
     sent: BTreeMap<u16, Sent>,
 }
 
+/// ReliableStreamConnectionStats (what `#show network_stats` prints)
+#[derive(Clone, Debug)]
+pub struct Stats {
+    pub created: Instant,
+    pub sent_bytes: u64,
+    pub recv_bytes: u64,
+    pub bytes_before_encode: u64,
+    pub bytes_after_decode: u64,
+    pub min_ping: u64,
+    pub max_ping: u64,
+    pub last_ping: u64,
+    pub avg_ping: u64,
+    pub sent_packets: u64,
+    pub recv_packets: u64,
+    pub sync_sent_packets: u64,
+    pub sync_recv_packets: u64,
+    pub sync_remote_sent_packets: u64,
+    pub sync_remote_recv_packets: u64,
+    pub resent_packets: u64,
+    pub resent_fragments: u64,
+    pub resent_full: u64,
+    pub dropped_datarate_packets: u64,
+    pub datarate_remaining: f64,
+}
+
 pub struct Connection {
+    stats: Stats,
     opts: Opts,
     pub connect_code: u32,
     pub encode_key: u32,
@@ -167,7 +198,53 @@ pub struct Connection {
     pub incoming: VecDeque<Vec<u8>>,
 }
 
+impl Stats {
+    fn new(now: Instant) -> Self {
+        Stats {
+            created: now,
+            sent_bytes: 0,
+            recv_bytes: 0,
+            bytes_before_encode: 0,
+            bytes_after_decode: 0,
+            min_ping: u64::MAX,
+            max_ping: 0,
+            last_ping: 0,
+            avg_ping: 0,
+            sent_packets: 0,
+            recv_packets: 0,
+            sync_sent_packets: 0,
+            sync_recv_packets: 0,
+            sync_remote_sent_packets: 0,
+            sync_remote_recv_packets: 0,
+            resent_packets: 0,
+            resent_fragments: 0,
+            resent_full: 0,
+            dropped_datarate_packets: 0,
+            datarate_remaining: 0.0,
+        }
+    }
+
+    fn ping(&mut self, rt: u64) {
+        self.min_ping = self.min_ping.min(rt);
+        self.max_ping = self.max_ping.max(rt);
+        self.last_ping = rt;
+    }
+}
+
 impl Connection {
+    /// Connection::GetStats: the counters, the packet counts and the rolling ping as of now
+    pub fn stats(&self) -> Stats {
+        let mut s = self.stats.clone();
+        s.sent_packets = self.sent_packets;
+        s.recv_packets = self.recv_packets;
+        s.avg_ping = self.rolling_ping;
+        s.datarate_remaining = self.outgoing_budget;
+        if s.min_ping == u64::MAX {
+            s.min_ping = 0;
+        }
+        s
+    }
+
     /// Packets not yet done with: sent and unacknowledged, buffered for the next datagram, and
     /// received but not read by the application (for load measurements).
     pub fn backlog(&self) -> usize {
@@ -195,6 +272,7 @@ impl Connection {
             outgoing_budget: opts.outgoing_data_rate,
             acked_since_last_resend: false,
             sent_packets: 0,
+            stats: Stats::new(now),
             recv_packets: 0,
             outgoing: Vec::new(),
             incoming: VecDeque::new(),
@@ -227,6 +305,7 @@ impl Connection {
     pub fn process_packet(&mut self, p: &[u8], now: Instant) {
         self.last_recv = now;
         self.recv_packets += 1;
+        self.stats.recv_bytes += p.len() as u64;
         if p.len() < 2 {
             return;
         }
@@ -261,6 +340,9 @@ impl Connection {
     /// DaybreakConnection::ProcessDecodedPacket. `depth` counts the protocol packets this one is
     /// nested in, itself included.
     fn decoded(&mut self, p: &[u8], now: Instant, depth: u8) {
+        if depth == 0 {
+            self.stats.bytes_after_decode += p.len() as u64;
+        }
         if p.is_empty() {
             return;
         }
@@ -452,6 +534,10 @@ impl Connection {
                 if p.len() < 40 {
                     return;
                 }
+                self.stats.sync_remote_sent_packets = be64(p, 24);
+                self.stats.sync_remote_recv_packets = be64(p, 32);
+                self.stats.sync_sent_packets = self.sent_packets;
+                self.stats.sync_recv_packets = self.recv_packets;
                 let ms = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_millis() as u32)
@@ -463,7 +549,14 @@ impl Connection {
                 r.extend(self.recv_packets.to_be_bytes());
                 self.internal_send(&r, now);
             }
-            OP_SESSION_STAT_RESPONSE => {}
+            OP_SESSION_STAT_RESPONSE => {
+                if p.len() >= 40 {
+                    self.stats.sync_remote_sent_packets = be64(p, 24);
+                    self.stats.sync_remote_recv_packets = be64(p, 32);
+                    self.stats.sync_sent_packets = self.sent_packets;
+                    self.stats.sync_recv_packets = self.recv_packets;
+                }
+            }
             other => eq_log::log!(
                 General,
                 Netcode,
@@ -491,6 +584,7 @@ impl Connection {
         if self.opts.outgoing_data_rate > 0.0 {
             let budget = self.outgoing_budget - p.len() as f64 / 1024.0;
             if budget <= 0.0 {
+                self.stats.dropped_datarate_packets += 1;
                 return;
             }
             self.outgoing_budget = budget;
@@ -514,6 +608,10 @@ impl Connection {
             }
         }
         self.sent_packets += 1;
+        self.stats.sent_bytes += p.len() as u64;
+        if can_be_encoded(p) {
+            self.stats.bytes_before_encode += p.len() as u64;
+        }
         self.outgoing.push(out);
     }
 
@@ -639,14 +737,19 @@ impl Connection {
 
     fn ack(&mut self, sid: usize, seq: u16, now: Instant) {
         let mut rp = self.rolling_ping;
+        let mut rts = vec![];
         self.streams[sid].sent.retain(|&k, sp| {
             if compare_sequence(seq, k) == Order::Future {
                 return true;
             }
             let rt = now.saturating_duration_since(sp.last_sent).as_millis() as u64;
             rp = (rp * 2 + rt) / 3;
+            rts.push(rt);
             false
         });
+        for rt in rts {
+            self.stats.ping(rt);
+        }
         self.rolling_ping = rp;
         self.acked_since_last_resend = true;
     }
@@ -654,6 +757,7 @@ impl Connection {
     fn out_of_order_ack(&mut self, sid: usize, seq: u16, now: Instant) {
         if let Some(sp) = self.streams[sid].sent.remove(&seq) {
             let rt = now.saturating_duration_since(sp.last_sent).as_millis() as u64;
+            self.stats.ping(rt);
             self.rolling_ping = (self.rolling_ping * 2 + rt) / 3;
         }
         self.acked_since_last_resend = true;
@@ -757,6 +861,13 @@ impl Connection {
                     break;
                 }
                 again.push(sp.packet.clone());
+                let p = &sp.packet;
+                if p.len() >= 2 && p[0] == 0 && (OP_FRAGMENT..=OP_FRAGMENT + 3).contains(&p[1]) {
+                    self.stats.resent_fragments += 1;
+                } else {
+                    self.stats.resent_full += 1;
+                }
+                self.stats.resent_packets += 1;
                 n += 1;
                 bytes += sp.packet.len();
                 sp.last_sent = now;
@@ -987,6 +1098,21 @@ mod tests {
         // client max packet size is honored (min with ours)
         let c2 = Connection::new_server(&session_request(1, 300), 1, now, Opts::default()).unwrap();
         assert_eq!(c2.max_packet_size, 300);
+    }
+    #[test]
+    fn stats_count_bytes_packets_and_pings() {
+        let now = Instant::now();
+        let mut c = server(now);
+        c.outgoing.clear();
+        let before = c.stats();
+        let p = pkt(0, &[0x01, 0x00, 9, 9]);
+        c.process_packet(&p, now);
+        c.tick(now);
+        let s = c.stats();
+        assert_eq!(s.recv_bytes - before.recv_bytes, p.len() as u64);
+        assert_eq!(s.recv_packets - before.recv_packets, 1);
+        assert!(s.sent_bytes > before.sent_bytes, "the ack went out");
+        assert_eq!((s.min_ping, s.resent_packets), (0, 0));
     }
 
     #[test]

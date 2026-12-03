@@ -2479,6 +2479,9 @@ system that keeps entity ids and is not scrubbed here will point at whatever reu
 - world `servertalk_hub::hub_and_loginserver_link` fails often ("no message" from a fake connection after ~0.3 s); it also fails in about 3 of 8 runs alone (checked on pre-merge main babdfe8 as well), so it is a timing race in the test, not load. Rerun it. Not investigated yet.
 
 ## Upstream C++ bugs found while porting (not reported upstream)
+- zone: `DoParcelSend` trusts the packet's quantity for a money parcel (coin creation) and for a stack (item creation), and
+  sends an item the removal cannot reach (kept and sent); the evolve XP transfer accepts one item as both sides
+  (duplicate).
 - queryserv: LFGuild name/comment SQL injection.
 - queryserv: expired LFGuild entries only removed when the DELETE fails.
 - ucs: mail status changes do not check ownership.
@@ -2635,6 +2638,28 @@ purchase messages, the prune) was already ported.
 - Tests: `itest_parcels.rs` (two fake clients and a parcel merchant: a parcel to nobody, an item parcel sent, delivered,
   listed and retrieved, a coin parcel moved with `OP_MoveCoin`, sent and retrieved; the DB rows, inventories and coin are
   checked), `itest_trader.rs` (a purchase by parcel from the search window). Live-tested: not yet.
+
+### Parcel and evolve integrity (review 2026-12-03; deviations from upstream on purpose)
+
+Fixed vs C++ (holes in upstream `DoParcelSend`, `Handle_OP_EvolveItem` and `Handle_OP_CancelTrade`):
+- A money parcel carries the coin in the parcel window (taken from the purse already), not the `quantity` of the packet:
+  upstream stores the packet's quantity, so 1 copper in the window and `quantity` 2e9 paid the recipient 2e9 copper.
+  A money parcel with an empty window is refused.
+- An item parcel of a stack carries at most what the sender holds (and at least 1): upstream stores the packet's
+  quantity and removes only what exists (1 held, 1000 sent made 999). The item must also be in a slot
+  `RemoveItemBySerialNumber` searches (an item in the trade window was sent and kept). Retrieving clamps a stack to its
+  stack size.
+- The window coin counter is exact integer math and cannot overflow: the C++-style float conversion of
+  `parcel_move_coin` wrapped an `i32` when platinum moved to a copper counter (the coin was lost, a panic in a debug
+  build); `do_parcel_cancel` saturates the purse.
+- The evolve XP transfer needs two different items: the same evolving unique id twice turned one item into two new ones.
+- `Handle_OP_CancelTrade` ends with `OP_FinishWindow` and `OP_FinishWindow2` to the sender of every cancel (the canceller
+  and the partner whose client answers the forwarded cancel), as upstream; without them the RoF2 client kept a trade
+  open on its side and answered later requests with `OP_TradeBusy`. A trade state the partner no longer shares is ended by
+  the next request (the C++ has no server-side busy check).
+- Tests: `parcels.rs` `integrity_tests`, `evolving_items.rs` (`an_evolving_item_cannot_be_transferred_to_itself`),
+  `trade_pc_tests.rs` (`a_cancel_by_the_tradee_closes_both_windows_and_the_next_trade_works`,
+  `a_stale_trade_state_is_ended_by_the_next_request`).
 
 ### Bazaar money hardening (review of zone/bazaar; deviations from upstream on purpose)
 

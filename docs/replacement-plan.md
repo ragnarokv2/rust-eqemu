@@ -15,7 +15,7 @@ The statement to prove is:
 It is proved when every gate in section 5 passes. Each gate is a count that must reach zero or a list in
 which every row is closed. Nothing in this plan is decided by impression.
 
-## 2. Scope decisions that are open
+## 2. Scope decisions
 
 "100% of the C++ version" depends on what counts. All rows were decided by the server owner on 2026-12-03.
 
@@ -163,17 +163,17 @@ which becomes a scenario (section 6).
 
 1. Scope is decided (section 2). Start the defect log with the specific things you have hit in game.
 2. Get the existing bot scenarios running in CI with a database (section 7, step 1).
-2b. Build the ledger tool: it reads the upstream source tree and the Rust source and writes the ledger.
+3. Build the ledger tool: it reads the upstream source tree and the Rust source and writes the ledger.
    It replaces the hand counts in section 3, counts the three inventories marked "not counted" (Lua API
    by loading the Rust Lua state and listing what is registered; spell effects per id; server-to-server
    opcodes by number), and adds the function-level inventory. CI fails when a count gets worse.
-3. Close `missing` rows, largest inventories first.
-4. Raise evidence: one bot scenario per ledger row with a stored C++ result (section 7, steps 2 and 3),
+4. Close `missing` rows, largest inventories first.
+5. Raise evidence: one bot scenario per ledger row with a stored C++ result (section 7, steps 2 and 3),
    and oracle vectors for the calculations without them (G3).
-5. Content sweeps (G5) and the rule ledger (G6).
-6. Record real-client sessions and commit the real-client script (section 7, steps 4 and 5); the operator
+6. Content sweeps (G5) and the rule ledger (G6).
+7. Record real-client sessions and commit the real-client script (section 7, steps 4 and 5); the operator
    checklist (G10); soak (G9).
-7. Sign-off: all gates pass on one commit, recorded with that commit's hash.
+8. Sign-off: all gates pass on one commit, recorded with that commit's hash.
 
 ## 9. Limits of this draft
 

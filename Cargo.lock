@@ -390,6 +390,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "eq-db-update"
+version = "0.1.0"
+dependencies = [
+ "eq-db-repos",
+ "eq-log",
+ "mysql_async",
+ "tokio",
+]
+
+[[package]]
 name = "eq-formulas"
 version = "0.1.0"
 
@@ -1400,6 +1410,7 @@ name = "rust-world"
 version = "0.1.0"
 dependencies = [
  "eq-db-repos",
+ "eq-db-update",
  "eq-log",
  "eq-metrics",
  "eq-rof2",
@@ -1417,6 +1428,7 @@ name = "rust-zone"
 version = "0.1.0"
 dependencies = [
  "eq-db-repos",
+ "eq-db-update",
  "eq-formulas",
  "eq-log",
  "eq-map",

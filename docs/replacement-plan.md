@@ -100,7 +100,8 @@ What the generated counts changed against the hand counts this section had befor
   now). GM commands: 162 of 163, `#gearup` is missing. Sub commands: `set.cpp` has 57 entries, not
   56; 132 of 133 are present, `#set zone` is missing.
 - Database update entries: 299 (298 in the main manifest, where 2 of the 300 `ManifestEntry` blocks
-  are commented out, and 1 in the custom manifest). None is in Rust.
+  are commented out, and 1 in the custom manifest). None was in Rust then; since 2026-12-03 all 299
+  are (`crates/eq-db-update`).
 - Database tables: 40 of the 250 are bot or mercenary tables. `launcher` is the 1 missing.
 
 Not in the ledger yet:
@@ -287,7 +288,10 @@ What a green Acceptance run does not show:
    the states above `present`, and the four inventories listed under "Not in the ledger yet".
 4. Close `missing` rows, largest inventories first. Started 2026-12-03: Lua `Packet`, the 546 `Opcode`
    constants, `Client:QueuePacket` and EVENT_UNHANDLED_OPCODE (Lua API missing 1,580 to 1,007, quest
-   events 38 to 37), with a bot scenario. The current counts are in `docs/ledger/README.md`.
+   events 38 to 37), with a bot scenario. Then the automatic database updates (S7): the 299 entries,
+   the code that applies them with its backup, world's `database:updates` and zone's refusal to boot
+   while updates are pending (database updates missing 299 to 0), tested on the PEQ database in the
+   Acceptance workflow. The current counts are in `docs/ledger/README.md`.
 5. Raise evidence: one bot scenario per ledger row with a stored C++ result (section 7, steps 2 and 3),
    and oracle vectors for the calculations without them (G3).
    What upstream gives for the 236 zone client opcodes no bot sends is in the note of each row of

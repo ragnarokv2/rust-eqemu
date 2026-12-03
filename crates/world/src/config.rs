@@ -42,6 +42,8 @@ pub struct Config {
     pub db_pass: String,
     pub db_name: String,
     pub content_db_host: String,
+    /// server.auto_database_updates (anything but "true" turns the updates off)
+    pub auto_database_updates: bool,
     /// WorldConfig: UpdateStats is always true (the constructor sets it; nothing reads it from file)
     pub update_stats: bool,
     pub opcodes_dir: String,
@@ -95,6 +97,7 @@ impl Config {
             db_pass: g(&["server", "database", "password"], "eq"),
             db_name: g(&["server", "database", "db"], "eq"),
             content_db_host: g(&["server", "content_database", "host"], ""),
+            auto_database_updates: g(&["server", "auto_database_updates"], "true") == "true",
             update_stats: true,
             opcodes_dir: g(&["server", "directories", "opcodes"], "./"),
             metrics_port: to_uint(&g(&["server", "metrics", "port"], "0")) as u16,

@@ -16,9 +16,9 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3642 | 935 | 0 | 4551 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 372 | 112 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 157 | 846 | 648 | 198 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1818 | 0 | 5215 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1823 | 0 | 5210 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
-| Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 0 | 299 | 0 | not counted |
+| Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 5 | 27 | 1 | 26 | 0 | not counted |
 
 ## States
@@ -132,8 +132,6 @@ Missing (1): `launcher`.
 ### Database update entries (`db-updates.tsv`)
 
 Unit: a `ManifestEntry` of `common/database/database_update_manifest.h` or `database_update_manifest_custom.h` (the bot manifest is out with S1). Present: the entry's description is a string literal in a non-test Rust file, which is how a Rust copy of the manifest would carry it.
-
-Missing (299), by the first word of the unit: main 298, custom 1.
 
 ### Developer tools (`dev-tools.tsv`)
 

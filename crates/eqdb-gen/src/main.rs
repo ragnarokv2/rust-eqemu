@@ -8,8 +8,15 @@
 //!   eqdb-gen --from-headers <EQEmu tree> [--tables crates/eqdb-gen/tables.txt] [--out crates/eq-db-repos/src/tables]
 //!   eqdb-gen [--config eqemu_config.json] [--tables ...] [--out ...] [--extern]
 //!
+//!   eqdb-gen --update-manifest <EQEmu tree> [--out crates/eq-db-update/src/manifest.rs]
+//!
+//! `--update-manifest` writes the database update entries of `common/database/database_update_manifest.h`
+//! and `database_update_manifest_custom.h` as Rust (see `manifest.rs`).
+//!
 //! `--extern` writes modules for another crate: they use `eq_db_repos::` paths, so a crate of
 //! extra tables can implement the public `Entity` and use `Repo<T>`.
+
+mod manifest;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -498,6 +505,19 @@ async fn main() {
             std::env::var("EQEMU_SERVER_DIR").unwrap_or_else(|_| "<EQEMU_SERVER_DIR unset>".into())
         ),
     );
+    let update_manifest = arg("--update-manifest", "");
+    if !update_manifest.is_empty() {
+        let out = arg("--out", "crates/eq-db-update/src/manifest.rs");
+        match manifest::generate(std::path::Path::new(&update_manifest)) {
+            Ok(text) => std::fs::write(&out, text).unwrap_or_else(|e| panic!("{out}: {e}")),
+            Err(e) => {
+                eprintln!("eqdb-gen: {e}");
+                std::process::exit(1);
+            }
+        }
+        println!("wrote {out}");
+        return;
+    }
     let tables_file = arg("--tables", "crates/eqdb-gen/tables.txt");
     let out = arg("--out", "crates/eq-db-repos/src/tables");
     let headers = arg("--from-headers", "");

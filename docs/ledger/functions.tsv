@@ -11715,7 +11715,7 @@ world/cli/cli_database_concurrency.cpp inthand	unknown		-
 world/cli/cli_database_dump.cpp WorldserverCLI::DatabaseDump	unknown		-	
 world/cli/cli_database_get_schema.cpp WorldserverCLI::DatabaseGetSchema	unknown		-	
 world/cli/cli_database_set_account_status.cpp WorldserverCLI::DatabaseSetAccountStatus	unknown		-	
-world/cli/cli_database_updates.cpp WorldserverCLI::DatabaseUpdates	unknown		-	
+world/cli/cli_database_updates.cpp WorldserverCLI::DatabaseUpdates	present	crates/world/src/lib.rs	-	
 world/cli/cli_database_version.cpp WorldserverCLI::DatabaseVersion	unknown		-	
 world/cli/cli_etl_get_settings.cpp WorldserverCLI::EtlGetSettings	unknown		-	
 world/cli/cli_mercs_disable.cpp WorldserverCLI::MercsDisable	unknown		-	
@@ -12659,7 +12659,7 @@ common/database/database_dump_service.cpp DatabaseDumpService::SetDumpSystemTabl
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpTableLock	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpWithCompression	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpWithNoData	unknown		-	
-common/database/database_dump_service.cpp GetDumpDate	unknown		-	
+common/database/database_dump_service.cpp GetDumpDate	present	crates/eq-db-update/src/dump.rs	-	
 common/database/database_update.cpp DatabaseUpdate::CheckDbUpdates	unknown		-	
 common/database/database_update.cpp DatabaseUpdate::CheckVersionsUpToDate	unknown		-	
 common/database/database_update.cpp DatabaseUpdate::GetBinaryDatabaseVersions	unknown		-	
@@ -14219,9 +14219,9 @@ common/proc_launcher.cpp ProcLauncher::Spec::Spec	unknown		-	2 definitions
 common/proc_launcher.cpp ProcLauncher::Spec::operator=	unknown		-	
 common/proc_launcher.cpp ProcLauncher::Terminate	present	crates/tools/src/bin/eqlaunch.rs	-	
 common/proc_launcher.cpp ProcLauncher::TerminateAll	unknown		-	
-common/process.cpp Process::execute	unknown		-	
+common/process.cpp Process::execute	present	crates/eq-db-update/src/dump.rs	-	
 common/process.cpp random_string	unknown		-	
-common/process/process.cpp Process::execute	unknown		-	
+common/process/process.cpp Process::execute	present	crates/eq-db-update/src/dump.rs	-	
 common/profanity_manager.cpp EQ::ProfanityManager::AddProfanity	unknown		-	
 common/profanity_manager.cpp EQ::ProfanityManager::ContainsCensoredLanguage	unknown		-	
 common/profanity_manager.cpp EQ::ProfanityManager::DeleteProfanityList	unknown		-	
@@ -14627,7 +14627,7 @@ common/strings.cpp Strings::ToLower	present	crates/world/src/console_cmds2.rs	-
 common/strings.cpp Strings::ToUnsignedBigInt	present	crates/eq-rof2/src/decode.rs	-	
 common/strings.cpp Strings::ToUnsignedInt	present	crates/eq-db-repos/src/ext/mod.rs	-	
 common/strings.cpp Strings::ToUpper	unknown		-	
-common/strings.cpp Strings::Trim	unknown		-	
+common/strings.cpp Strings::Trim	present	crates/eq-db-update/src/lib.rs	-	
 common/strings.cpp Strings::UcFirst	present	crates/world/src/console_cmds2.rs	-	
 common/strings.cpp Strings::Wrap	unknown		-	
 common/strings.cpp Strings::ZoneTime	present	crates/eq-bot/src/scenario.rs	-	

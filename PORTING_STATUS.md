@@ -362,9 +362,30 @@ upstream `ruletypes.h` (`tools/gen_rules.py`).
 - Telnet console: ported (see the W5 section). Not ported: EQW/web interface and the HTTP API, world's DynamicZone cache (world keeps none: the database is the source of truth; its `Process` runs against the database, see "World dynamic zone process"; `ServerOP_DzCreated` and `DzGetBulkMemberStatuses` are dropped), the world's player event logs (ported, see the W5 section), the world event
   scheduler (ported, see "Server event scheduler"), WorldContentService zone routing to static global instances, Titanium/SoF..RoF clients,
   the CLI commands, `UpdateOrphanedRules` / `UpdateInjectedRules` / `RestoreRuleNotes` (they would
-  delete or rewrite rules this build does not know), auto database updates, the content database,
+  delete or rewrite rules this build does not know), the content database,
   `ZoneStateSpawns` purges, legacy (pre-servertalk) peers, log settings. The AdventureManager (LDoN)
   and SharedTaskManager are ported (see "LDoN and adventures" and "Zone and world shared tasks").
+- Automatic database updates (`common/database/database_update.cpp`, `crates/eq-db-update`): ported. With
+  `server.auto_database_updates` (default `true`) world reads `db_version` at boot, adds its
+  `bots_version` and `custom_version` columns when they are missing, and for each version above the
+  database's up to 9328 runs the entry's check and, where the check asks for it, the entry's SQL
+  (all statements of it; the empty statement after the last `;`, error 1065, is not an error), then
+  writes the new version. The 298 entries of `database_update_manifest.h` and the 1 of
+  `database_update_manifest_custom.h` are in `crates/eq-db-update/src/manifest.rs`, written by
+  `eqdb-gen --update-manifest <EQEmu tree>`. Before entries run, `DatabaseDumpService::DatabaseDump` backs
+  the database up with `mysqldump` (all tables, `backups/<db>-<date>.tar.gz` or `.zip`, credentials in
+  `login.my.cnf` for the time of the dump; a line with `mysqldump:` in the dump ends world). An entry that
+  fails ends world with exit code 1, unless the operator at a terminal answers `y` to skip it within 60 s.
+  `rust-world [server folder] database:updates [--skip-backup]` is world.exe's `database:updates`. Zone
+  (`rust-zone`, not a zone hosted by `rust-server`) ends 5 s after boot with exit code 0 while updates are
+  pending. Not ported: the bot manifest, and world turning the `Bots:Enabled` rule on when it finds bot
+  tables (bots are out of scope); the partial dumps of `database:dump` (the dump code takes their table
+  list, no command passes one yet). Tests: `crates/eq-db-update/tests/peq.rs` on a real database (the
+  Acceptance workflow, three platforms): the database is up to date and the server takes each of the 298 checks as SQL (3 name a table that later
+  entries dropped, which is the one failure allowed); a run
+  of updates in a database of its own with its backup, a failing entry, a skipped one and one that asks
+  first; entries 9325, 9327 and 9328 replayed against copies of the PEQ tables (9 tables, 335 columns and
+  their indexes equal to PEQ's afterwards).
 - Differences from upstream: char select reads every character of the account and cuts to 12 after the
   hook (upstream limits the query: same list); the mail key is written with one UPDATE (upstream:
   FindOne + UpdateOne, which also logs a missing row); items for char select and starting items are read from `items` instead of shared

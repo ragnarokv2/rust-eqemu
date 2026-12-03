@@ -1157,6 +1157,23 @@ async fn run_with(
         let logs = eq_log::resolve_log_path(&cfg.dir, &cfg.logs_dir);
         eq_log::start(eq_log::Platform::Zone, &logs, &mut c, false).await;
     }
+    // main.cpp: zone does not boot on a database that waits for updates; world applies them. (A hosted
+    // zone starts after the world of its process has booted, which is after world's own update run.)
+    if cfg.auto_database_updates
+        && hosted.is_none()
+        && let Some(pool) = db.pool.clone()
+        && eq_db_update::DatabaseUpdate::new(pool)
+            .has_pending_updates()
+            .await
+    {
+        log!(
+            Warning,
+            "Database is not up to date [world] needs to be ran to apply updates, shutting down in 5 seconds"
+        );
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        log!(Info, "Exiting due to pending database updates");
+        return 0;
+    }
     let (tx, rx) = unbounded_channel();
     let mut s = Server::new(cfg, db, tx);
     if let Some(content) = hosted.as_ref().and_then(|h| h.content.as_ref()) {

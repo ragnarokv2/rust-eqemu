@@ -20,6 +20,7 @@ eq-servertalk = { path = "../eq-servertalk" }
 eq-rof2 = { path = "../eq-rof2" }
 eq-stream = { path = "../eq-stream" }
 eq-log = { path = "../eq-log" }
+eq-db-update = { path = "../eq-db-update" }
 eq-metrics = { path = "../eq-metrics" }
 rust-queryserv = { path = "../queryserv" }
 rand = "0.9"

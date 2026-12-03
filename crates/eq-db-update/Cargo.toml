@@ -1,0 +1,15 @@
+[package]
+name = "eq-db-update"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "EQEmu common/database/database_update: the manifest of database updates and the code that applies it"
+publish = false
+
+[dependencies]
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
+eq-log = { path = "../eq-log" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+eq-db-repos = { path = "../eq-db-repos" }

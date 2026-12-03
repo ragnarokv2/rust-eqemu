@@ -98,6 +98,64 @@ fn die(msg: &str) -> ! {
     std::process::exit(1);
 }
 
+/// The `DatabaseUpdate` of this server folder: the updates run against `server.database` (content is read
+/// from the same database in this port) and the backup before them is a dump of it under `backups/`.
+fn database_update(
+    dir: &std::path::Path,
+    cfg: &config::Config,
+    pool: mysql_async::Pool,
+) -> eq_db_update::DatabaseUpdate {
+    use eq_db_update::dump::{Connection, DatabaseDumpService};
+    eq_db_update::DatabaseUpdate::new(pool).set_backup(DatabaseDumpService::new(
+        dir.to_path_buf(),
+        Connection {
+            host: cfg.db_host.clone(),
+            port: cfg.db_port,
+            username: cfg.db_user.clone(),
+            password: cfg.db_pass.clone(),
+            db: cfg.db_name.clone(),
+        },
+    ))
+}
+
+/// `world database:updates [--skip-backup]` (`WorldserverCLI::DatabaseUpdates`): "Runs database updates
+/// manually", whatever `server.auto_database_updates` says. The process's exit code.
+pub async fn database_updates(dir: std::path::PathBuf, skip_backup: bool) -> i32 {
+    eq_log::init(eq_log::Platform::World);
+    let path = dir.join("eqemu_config.json");
+    let cfg = match std::fs::read_to_string(&path)
+        .map_err(|e| e.to_string())
+        .and_then(|t| config::Config::parse(&t))
+    {
+        Ok(c) => c,
+        Err(e) => {
+            eq_log::error!(
+                "[main] Loading server configuration failed ({}): {e}",
+                path.display()
+            );
+            return 1;
+        }
+    };
+    let pool = mysql_async::Pool::new(eq_db_repos::conn::opts(
+        &cfg.db_host,
+        cfg.db_port,
+        &cfg.db_user,
+        &cfg.db_pass,
+        &cfg.db_name,
+    ));
+    if !db::Db::new(pool.clone()).ping().await {
+        eq_log::error!("[main] Cannot continue without a database connection");
+        return 1;
+    }
+    let update = database_update(&dir, &cfg, pool.clone()).set_skip_backup(skip_backup);
+    let code = match update.check_db_updates().await {
+        Ok(()) => 0,
+        Err(_) => 1,
+    };
+    let _ = pool.disconnect().await;
+    code
+}
+
 /// world.exe's main(): `dir` holds eqemu_config.json
 pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
     run_with(dir, hooks, None).await
@@ -149,7 +207,7 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
         &cfg.db_pass,
         &cfg.db_name,
     ));
-    let db = Db::new(pool);
+    let db = Db::new(pool.clone());
     if !db.ping().await {
         die("Cannot continue without a database connection");
     }
@@ -157,6 +215,19 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
     if let Some(mut c) = db.conn().await {
         let logs = eq_log::resolve_log_path(&dir, &cfg.logs_dir);
         eq_log::start(eq_log::Platform::World, &logs, &mut c, false).await;
+    }
+    // WorldBoot::DatabaseLoadRoutines (the C++ also turns the Bots:Enabled rule on when it finds bot
+    // tables; bots are out of scope here)
+    if cfg.auto_database_updates {
+        eq_log::info!("[main] Checking Database Conversions");
+        if database_update(&dir, &cfg, pool)
+            .check_db_updates()
+            .await
+            .is_err()
+        {
+            // the update code has logged why
+            std::process::exit(1);
+        }
     }
     if !cfg.content_db_host.is_empty() {
         eq_log::info!(

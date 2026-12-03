@@ -35,6 +35,8 @@ pub struct Config {
     pub ucs_host: String,
     pub ucs_port: u16,
     pub short_name: String,
+    /// server.auto_database_updates (anything but "true" turns the check off)
+    pub auto_database_updates: bool,
     pub db: DbCfg,
     /// Multi-tenancy content database; `None` = the same database (content_db.SetMySQL(database)).
     pub content_db: Option<DbCfg>,
@@ -118,6 +120,7 @@ impl Config {
             ucs_host: g(&s["ucs"], "host", "eqchat.eqemulator.net"),
             ucs_port: port(&s["ucs"], "port", "7778"),
             short_name: g(w, "shortname", ""),
+            auto_database_updates: g(s, "auto_database_updates", "true") == "true",
             db: db(&s["database"], "eq"),
             content_db: (!content.host.is_empty()).then_some(content),
             patch_dir: g(d, "patches", "./"),

@@ -87,6 +87,7 @@ impl Server {
             charges: 0,
             name: crate::item_data::ItemDataExt::name(&*item),
             stackable: item.Stackable != 0,
+            ..Default::default()
         };
         self.quest_event_player_ex(
             crate::quest::Event::DiscoverItem,

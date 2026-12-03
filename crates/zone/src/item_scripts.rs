@@ -34,11 +34,52 @@ pub(crate) fn item_script_name(inst: &ItemInstance) -> String {
 }
 
 pub(crate) fn item_info(inst: &ItemInstance) -> eq_quest_lua::ItemInfo {
+    let ev = &inst.evolving;
+    let bag = inst.item.ItemClass == 1;
     eq_quest_lua::ItemInfo {
         id: inst.id(),
         charges: i32::from(inst.charges),
         name: crate::item_data::ItemDataExt::name(&*inst.item),
         stackable: inst.item.Stackable != 0,
+        ext: Some(Box::new(eq_quest_lua::ItemExt {
+            color: inst.color,
+            attuned: inst.attuned,
+            price: inst.price,
+            serial_number: inst.serial_number,
+            task_delivered_count: inst.task_delivered_count,
+            custom_data: inst
+                .custom_data
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+            evolve_unique_id: ev.id,
+            evolve_character_id: ev.character_id,
+            evolve_item_id: ev.item_id,
+            evolve_activated: ev.activated,
+            evolve_equipped: ev.equipped,
+            evolve_amount: ev.current_amount,
+            evolve_progression: ev.progression.to_bits(),
+            evolve_final_item_id: ev.final_item_id,
+            // a bag counts itself and what it holds in its slots
+            total_item_count: if bag {
+                let slots = usize::from(inst.item.BagSlots);
+                1 + inst
+                    .contents
+                    .keys()
+                    .filter(|&&k| usize::from(k) < slots)
+                    .count() as u8
+            } else {
+                1
+            },
+            augment_evolve_ids: if inst.is_class_common() {
+                (0..6u8)
+                    .map(|n| inst.get(n).map_or(0, |a| a.evolving.id))
+                    .collect()
+            } else {
+                Vec::new()
+            },
+        })),
+        ..Default::default()
     }
 }
 

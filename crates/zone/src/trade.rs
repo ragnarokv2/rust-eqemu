@@ -20,9 +20,8 @@ use eq_rof2::ops::{
 use crate::Server;
 use crate::inventory::Save;
 use crate::inventory_profile::invslot;
-use crate::item_data::ItemDataExt;
 use crate::log;
-use crate::quest::{HostAction, ItemInfo, TradeData};
+use crate::quest::{HostAction, TradeData};
 
 /// invslot::TRADE_NPC_END
 const TRADE_NPC_END: i16 = 3003;
@@ -175,12 +174,7 @@ impl Server {
             let Some(c) = self.cl(id) else { return };
             let n = (slot - invslot::TRADE_BEGIN) as u8;
             if let Some(inst) = c.items.inv.pop_item(slot) {
-                items.push(Some(ItemInfo {
-                    id: inst.id(),
-                    charges: i32::from(inst.charges),
-                    name: inst.item.name(),
-                    stackable: inst.item.Stackable != 0,
-                }));
+                items.push(Some(crate::item_scripts::item_info(&inst)));
                 insts.push((n, inst));
                 self.inv_save(id, Save::Clear(slot)).await;
             } else {

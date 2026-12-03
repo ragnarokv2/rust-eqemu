@@ -25,6 +25,7 @@ mod host;
 mod instance_api;
 mod item_api;
 mod item_fields;
+mod item_inst_api;
 mod mob_api;
 mod object_api;
 mod saylink_inject;
@@ -34,10 +35,10 @@ mod zone_events;
 pub use host::{
     BucketScope, BuffFadeKind, ClientSpells, CorpseInfo, CorpseOp, DataCall, DoorInfo, DoorOp,
     DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, HostAction,
-    IllusionArgs, InstanceCall, ItemInfo, ItemVal, LdonStats, ListOp, LosTarget, MobInfo, MobOp,
-    MobQuery, ObjectInfo, ObjectOp, QuestHost, STATE_AMNESIAC, STATE_DIVINE_AURA, STATE_ENRAGED,
-    STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED, STATE_STUNNED, SlotItem, SpawnInfo,
-    SpawnOp, SpawnSlot, SummonItem, TradeData,
+    IllusionArgs, InstanceCall, ItemExt, ItemInfo, ItemVal, LdonStats, ListOp, LosTarget, MobInfo,
+    MobOp, MobQuery, ObjectInfo, ObjectOp, QuestHost, STATE_AMNESIAC, STATE_DIVINE_AURA,
+    STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED, STATE_STUNNED,
+    SlotItem, SpawnInfo, SpawnOp, SpawnSlot, SummonItem, TradeData,
 };
 pub use host::{
     STATE_AUTO_ATTACK, STATE_DEAD, STATE_DUELING, STATE_EXP_ENABLED, STATE_IN_GUILD,

@@ -642,6 +642,7 @@ impl UserData for ItemInst {
                 ..Default::default()
             })
         });
+        crate::item_inst_api::add_methods(m);
         m.add_method("IsClassCommon", |_, _, ()| Ok(true));
         m.add_method("GetExp", |_, i, ()| Ok(i.exp.get()));
         m.add_method("SetExp", |_, i, exp: u32| {

@@ -37,6 +37,19 @@ impl UserData for Item {
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
             crate::bindings::class_lookup(lua, &["Item"], key)
         });
+        // AugSlotType(i) / AugSlotUnk2(i) / AugSlotVisible(i): the socket's columns
+        for name in ["AugSlotType", "AugSlotUnk2", "AugSlotVisible"] {
+            m.add_method(name, move |_, i, index: u8| {
+                Ok(i.host
+                    .as_ref()
+                    .filter(|_| i.id != 0)
+                    .and_then(|h| h.item_field(i.id, &format!("{name}:{index}")))
+                    .map_or(0, |v| match v {
+                        ItemVal::Int(n) => n,
+                        _ => 0,
+                    }))
+            });
+        }
         for &name in ITEM_FIELDS {
             m.add_method(name, move |lua, i, ()| {
                 let v = i

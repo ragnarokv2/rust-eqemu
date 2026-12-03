@@ -203,6 +203,33 @@ pub struct ItemInfo {
     pub charges: i32,
     pub name: String,
     pub stackable: bool,
+    /// what only an instance has (color, attuned, custom data, the evolving details); None for an item
+    /// that is only known by its id
+    pub ext: Option<Box<ItemExt>>,
+}
+
+/// The instance data of an `ItemInfo` (`ItemInstance`)
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ItemExt {
+    pub color: u32,
+    pub attuned: bool,
+    pub price: u32,
+    pub serial_number: i32,
+    pub task_delivered_count: i32,
+    /// `GetCustomData`, in key order
+    pub custom_data: Vec<(String, String)>,
+    pub evolve_unique_id: u64,
+    pub evolve_character_id: u32,
+    pub evolve_item_id: u32,
+    pub evolve_activated: bool,
+    pub evolve_equipped: bool,
+    pub evolve_amount: u64,
+    /// the progression as `f64::to_bits`
+    pub evolve_progression: u64,
+    pub evolve_final_item_id: u32,
+    /// the number of items in a bag (the bag itself counts 1) and the unique ids of the evolving augments
+    pub total_item_count: u8,
+    pub augment_evolve_ids: Vec<u64>,
 }
 
 /// One field of an item's data (`Lua_Item` getters): numbers, flags and names.

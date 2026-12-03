@@ -295,6 +295,7 @@ impl QuestHost for Fake {
             charges: 1,
             name: format!("item{id}"),
             stackable: false,
+            ..Default::default()
         };
         // slot 13 holds item 100 with item 300 in its second socket
         (slot == 13 && bag.is_none()).then(|| crate::SlotItem {
@@ -1413,6 +1414,7 @@ fn item(id: u32, charges: i32) -> ItemInfo {
         charges,
         name: format!("Thing {id}"),
         stackable: false,
+        ..Default::default()
     }
 }
 
@@ -1825,6 +1827,7 @@ function event_signal(e) e.self:Message(1, "sig " .. e.signal) end"#,
         charges: 1,
         name: "x".into(),
         stackable: false,
+        ..Default::default()
     };
     q.event_player_with(
         Event::Loot,
@@ -6315,6 +6318,7 @@ function event_npc_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
         name: "Rock".into(),
         charges: 5,
         stackable: true,
+        ..Default::default()
     };
     let r = q.event_player_ex(Event::DropItemClient, CLIENT, "13", 13, Some(&it), None);
     assert_eq!(r, 1);
@@ -6904,5 +6908,59 @@ end"#,
             .any(|c| c.contains("3,101,101,true0,|false,-1")),
         "{:?}",
         host.calls()
+    );
+}
+
+#[test]
+fn item_inst_reads_the_instance_data_and_the_item_columns() {
+    let (q, host, _d) = setup(
+        r#"function event_trade(e)
+  local i = e.trade.item1
+  local out = {}
+  out[#out + 1] = tostring(i:GetColor()) .. tostring(i:IsAttuned()) .. tostring(i:IsInstNoDrop())
+  out[#out + 1] = i:GetCustomData("a") .. "|" .. i:GetCustomDataString()
+  out[#out + 1] = tostring(i:GetEvolveAmount()) .. "/" .. tostring(i:GetEvolveProgression()) .. "/" .. tostring(i:GetAugmentEvolveUniqueID(1))
+  out[#out + 1] = tostring(i:GetTotalItemCount()) .. tostring(i:GetSerialNumber()) .. tostring(i:GetTaskDeliveredCount())
+  out[#out + 1] = tostring(i:IsWeapon()) .. tostring(i:IsAmmo()) .. tostring(i:IsExpendable()) .. tostring(i:IsAugmentable()) .. tostring(i:IsType(0))
+  out[#out + 1] = tostring(i:IsEquipable(1, 1)) .. tostring(i:IsEvolving()) .. tostring(i:GetItemScriptID()) .. tostring(i:GetMaxEvolveLvl())
+  out[#out + 1] = tostring(i:Clone():GetID()) .. tostring(i:GetUnscaledItem().null)
+  e.self:Say(table.concat(out, ","))
+end"#,
+    );
+    let ext = ItemExt {
+        color: 7,
+        attuned: true,
+        serial_number: 12,
+        custom_data: vec![("a".into(), "1".into()), ("b".into(), "2".into())],
+        evolve_amount: 5,
+        evolve_progression: 1.5f64.to_bits(),
+        augment_evolve_ids: vec![0, 99],
+        total_item_count: 3,
+        ..Default::default()
+    };
+    let trade = TradeData {
+        items: vec![Some(ItemInfo {
+            id: 1001,
+            charges: 1,
+            name: "Thing".into(),
+            ext: Some(Box::new(ext)),
+            ..Default::default()
+        })],
+        ..Default::default()
+    };
+    q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let said = host
+        .calls()
+        .into_iter()
+        .find(|c| c.starts_with("say"))
+        .unwrap_or_default();
+    assert!(
+        said.contains("7truetrue,1|a^1^^b^2^,5/1.5/99,3120,"),
+        "{said}"
+    );
+    assert!(
+        said.ends_with("1001false None") || said.contains("1001false"),
+        "{said}"
     );
 }

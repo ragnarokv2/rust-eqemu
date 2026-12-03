@@ -306,12 +306,7 @@ impl Server {
         self.send_item_packet(id, invslot::slotCursor, &inst, packet_type::LIMBO);
         self.update_tasks_for_item(id, task, item_id).await;
         // EVENT_FISH_SUCCESS / EVENT_FORAGE_SUCCESS with the item on the cursor
-        let info = crate::quest::ItemInfo {
-            id: inst.id(),
-            charges: i32::from(inst.charges),
-            name: inst.item.name(),
-            stackable: inst.item.Stackable != 0,
-        };
+        let info = crate::item_scripts::item_info(&inst);
         let event = if task == TaskActivityType::Fish {
             Event::FishSuccess
         } else {

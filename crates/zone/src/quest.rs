@@ -332,12 +332,7 @@ impl QuestHost for ThreadHost {
                 None => slot,
             };
             let inst = c.items.inv.get(slot)?;
-            let info = |i: &crate::item_instance::ItemInstance| eq_quest_lua::ItemInfo {
-                id: i.id(),
-                charges: i32::from(i.charges),
-                name: crate::item_data::ItemDataExt::name(&*i.item).to_string(),
-                stackable: i.item.Stackable != 0,
-            };
+            let info = |i: &crate::item_instance::ItemInstance| crate::item_scripts::item_info(i);
             // ItemInstance::GetAugment: only a common item has augments
             let augments = if inst.is_class_common() {
                 (0..6u8).map(|i| inst.get(i).map(info)).collect()

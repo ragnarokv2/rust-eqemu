@@ -611,6 +611,7 @@ mod tests {
                 charges,
                 name: format!("item {id}"),
                 stackable,
+                ..Default::default()
             },
             Some(slot),
         )

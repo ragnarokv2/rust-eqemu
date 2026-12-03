@@ -14,7 +14,38 @@ fn cstr_latin1(b: &[i8]) -> String {
 /// `Lua_Item::<name>` of an item (None = not an upstream getter).
 pub(crate) fn item_field(d: &ItemData, name: &str) -> Option<ItemVal> {
     use ItemVal::*;
+    // `AugSlotType:3` and `IsEquipable:race:class`: the calls that carry an argument
+    if let Some((base, arg)) = name.split_once(':') {
+        let n = |s: &str| s.parse::<usize>().ok();
+        return match base {
+            "AugSlotType" => n(arg)
+                .and_then(|i| { d.AugSlotType }.get(i).copied())
+                .map(|v| Int(i64::from(v))),
+            "AugSlotUnk2" => n(arg)
+                .and_then(|i| { d.AugSlotUnk2 }.get(i).copied())
+                .map(|v| Int(i64::from(v))),
+            "AugSlotVisible" => n(arg)
+                .and_then(|i| { d.AugSlotVisible }.get(i).copied())
+                .map(|v| Int(i64::from(v))),
+            "IsEquipable" => {
+                let (r, c) = arg.split_once(':')?;
+                Some(Bool(
+                    { d.Slots } != 0
+                        && crate::item_data::ItemDataExt::is_equipable(
+                            d,
+                            r.parse().ok()?,
+                            c.parse().ok()?,
+                        ),
+                ))
+            }
+            _ => None,
+        };
+    }
     Some(match name {
+        "EvolvingItem" => Int(i64::from({ d.EvolvingItem })),
+        "EvolvingID" => Int(i64::from({ d.EvolvingID })),
+        "EvolvingLevel" => Int(i64::from({ d.EvolvingLevel })),
+        "EvolvingMax" => Int(i64::from({ d.EvolvingMax })),
         "AAgi" => Int(i64::from({ d.AAgi })),
         "AC" => Int(i64::from({ d.AC })),
         "ACha" => Int(i64::from({ d.ACha })),
@@ -195,6 +226,28 @@ pub(crate) fn item_field(d: &ItemData, name: &str) -> Option<ItemVal> {
 mod tests {
     use super::*;
     use crate::item_instance::test_item;
+
+    #[test]
+    fn the_calls_with_an_argument_and_the_evolving_columns() {
+        let d = test_item(78, |d| {
+            d.AugSlotType[1] = 7;
+            d.AugSlotVisible[2] = 1;
+            d.EvolvingMax = 9;
+            d.Slots = 0x7f_ffff;
+            d.Races = 0xffff;
+            d.Classes = 0xffff;
+        });
+        assert_eq!(item_field(&d, "AugSlotType:1"), Some(ItemVal::Int(7)));
+        assert_eq!(item_field(&d, "AugSlotType:6"), None);
+        assert_eq!(item_field(&d, "AugSlotVisible:2"), Some(ItemVal::Int(1)));
+        assert_eq!(item_field(&d, "EvolvingMax"), Some(ItemVal::Int(9)));
+        assert_eq!(item_field(&d, "IsEquipable:1:1"), Some(ItemVal::Bool(true)));
+        let none = test_item(79, |d| d.Slots = 0);
+        assert_eq!(
+            item_field(&none, "IsEquipable:1:1"),
+            Some(ItemVal::Bool(false))
+        );
+    }
 
     #[test]
     fn the_getters_read_the_item_data() {

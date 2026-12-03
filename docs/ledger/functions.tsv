@@ -6378,7 +6378,7 @@ zone/lua_parser_events.cpp handle_npc_cast	unknown		-
 zone/lua_parser_events.cpp handle_npc_damage	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_death	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_despawn_zone	unknown		-	
-zone/lua_parser_events.cpp handle_npc_entity_variable	unknown		-	
+zone/lua_parser_events.cpp handle_npc_entity_variable	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_event_hp	unknown		-	
 zone/lua_parser_events.cpp handle_npc_event_say	unknown		-	
 zone/lua_parser_events.cpp handle_npc_event_trade	unknown		-	
@@ -6427,7 +6427,7 @@ zone/lua_parser_events.cpp handle_player_discover_item	unknown		-
 zone/lua_parser_events.cpp handle_player_drop_item	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_duel_loss	unknown		-	
 zone/lua_parser_events.cpp handle_player_duel_win	unknown		-	
-zone/lua_parser_events.cpp handle_player_entity_variable	unknown		-	
+zone/lua_parser_events.cpp handle_player_entity_variable	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_environmental_damage	unknown		-	
 zone/lua_parser_events.cpp handle_player_equip_item	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_exp_gain	unknown		-	
@@ -6443,7 +6443,7 @@ zone/lua_parser_events.cpp handle_player_level_up	present	crates/eq-quest-lua/sr
 zone/lua_parser_events.cpp handle_player_loot	unknown		-	
 zone/lua_parser_events.cpp handle_player_memorize_scribe_spell	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_merchant	unknown		-	
-zone/lua_parser_events.cpp handle_player_merchant_open	unknown		-	
+zone/lua_parser_events.cpp handle_player_merchant_open	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_merchant_presell	unknown		-	
 zone/lua_parser_events.cpp handle_player_null	unknown		-	
 zone/lua_parser_events.cpp handle_player_packet	present	crates/eq-quest-lua/src/packet_api.rs	-	
@@ -7387,7 +7387,7 @@ zone/mob.cpp Mob::SetBottomRampageList	unknown		-
 zone/mob.cpp Mob::SetBucket	unknown		-	
 zone/mob.cpp Mob::SetCanOpenDoors	unknown		-	
 zone/mob.cpp Mob::SetDelta	unknown		-	
-zone/mob.cpp Mob::SetEntityVariable	present	crates/zone/src/quest.rs	-	
+zone/mob.cpp Mob::SetEntityVariable	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/mob.cpp Mob::SetExtraHaste	present	crates/zone/src/gmcmd_rest24.rs	-	
 zone/mob.cpp Mob::SetFaceAppearance	present	crates/zone/src/appearance_ops.rs	-	
 zone/mob.cpp Mob::SetFeigned	present	crates/zone/src/feign.rs	-	

@@ -93,6 +93,60 @@ impl UserData for Expedition {
             }
             Ok(t)
         });
+        m.add_method("GetZoneName", |_, e, ()| {
+            Ok(e.host
+                .zone_short_name_by_id(e.info().zone_id)
+                .unwrap_or_default())
+        });
+        m.add_method("GetUUID", |_, e, ()| Ok(e.info().uuid));
+        // GetLockouts: event name -> seconds left
+        m.add_method("GetLockouts", |lua, e, ()| {
+            let t = lua.create_table()?;
+            for (event, secs) in e.info().lockout_secs {
+                t.set(event, secs)?;
+            }
+            Ok(t)
+        });
+        m.add_method("RemoveLockout", |_, e, event: String| {
+            e.op(DzOpKind::RemoveLockout(event));
+            Ok(())
+        });
+        m.add_method(
+            "UpdateLockoutDuration",
+            |_, e, (event, seconds, members_only): (String, u32, Option<bool>)| {
+                e.op(DzOpKind::UpdateLockoutDuration {
+                    event,
+                    seconds,
+                    members_only: members_only.unwrap_or(false),
+                });
+                Ok(())
+            },
+        );
+        m.add_method(
+            "AddLockoutDuration",
+            |_, e, (event, seconds, members_only): (String, i32, Option<bool>)| {
+                e.op(DzOpKind::AddLockoutDuration {
+                    event,
+                    seconds,
+                    members_only: members_only.unwrap_or(false),
+                });
+                Ok(())
+            },
+        );
+        m.add_method("SetSwitchID", |_, e, id: i32| {
+            e.op(DzOpKind::SetSwitchId(id));
+            Ok(())
+        });
+        // RemoveCompass: SetCompass(0, 0, 0, 0)
+        m.add_method("RemoveCompass", |_, e, ()| {
+            e.op(DzOpKind::SetCompass {
+                zone: "0".into(),
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            });
+            Ok(())
+        });
         m.add_method("HasLockout", |_, e, event: String| {
             Ok(e.info().lockouts.contains(&event))
         });

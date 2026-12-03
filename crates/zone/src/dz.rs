@@ -534,6 +534,20 @@ impl Server {
                 )
                 .await
             }
+            RemoveLockout(event) => self.dz_remove_lockout(dz_id, &event).await,
+            UpdateLockoutDuration {
+                event,
+                seconds,
+                members_only,
+            } => {
+                self.dz_update_lockout_duration(dz_id, &event, seconds, members_only)
+                    .await
+            }
+            SetSwitchId(v) => {
+                self.db.dz_set_switch_id(dz_id, v).await;
+                self.dz_announce(OP_DZ_SET_SWITCH_ID, dz_id);
+                self.dz_reload(dz_id).await;
+            }
             RemoveAllMembers => self.dz_remove_all_members(dz_id).await,
             SetDuration(s) => self.dz_set_duration(dz_id, s).await,
         }
@@ -852,6 +866,68 @@ impl Server {
                 .await;
         }
         self.dz_announce(OP_DZ_LOCKOUT_DURATION, dz_id);
+        self.dz_reload(dz_id).await;
+        for id in ids {
+            if let Some(cid) = self.dz_client_by_char(id) {
+                self.dz_send_lockout_timers(cid).await;
+            }
+        }
+    }
+
+    /// DynamicZone::RemoveLockout: the event's lockout of the expedition and of every member
+    pub async fn dz_remove_lockout(&mut self, dz_id: u32, event: &str) {
+        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
+            return;
+        };
+        self.db.dz_remove_lockout(dz_id, event).await;
+        let ids: Vec<u32> = dz.members.iter().map(|m| m.id).collect();
+        for &id in &ids {
+            self.db
+                .dz_remove_character_lockouts(id, &dz.name, event)
+                .await;
+        }
+        self.dz_announce(OP_DZ_LOCKOUT, dz_id);
+        self.dz_reload(dz_id).await;
+        for id in ids {
+            if let Some(cid) = self.dz_client_by_char(id) {
+                self.dz_send_lockout_timers(cid).await;
+            }
+        }
+    }
+
+    /// DynamicZone::UpdateLockoutDuration: an existing lockout keeps its start and lasts `seconds` (times the
+    /// duration multiplier); nothing happens for an event without a lockout
+    pub async fn dz_update_lockout_duration(
+        &mut self,
+        dz_id: u32,
+        event: &str,
+        seconds: u32,
+        members_only: bool,
+    ) {
+        let Some(dz) = self.dzs.get(&dz_id).cloned() else {
+            return;
+        };
+        let Some(old) = dz.lockouts.iter().find(|l| l.event == event) else {
+            return;
+        };
+        let seconds =
+            (seconds as f32 * self.rules.r("Expedition:LockoutDurationMultiplier")) as u32;
+        let start = old.expire_time - i64::from(old.duration);
+        let l = DzLockout {
+            expedition: dz.name.clone(),
+            event: event.to_string(),
+            expire_time: start + i64::from(seconds),
+            duration: seconds,
+            uuid: dz.uuid.clone(),
+        };
+        if !members_only {
+            self.db
+                .dz_save_lockouts(dz_id, std::slice::from_ref(&l))
+                .await;
+        }
+        let ids: Vec<u32> = dz.members.iter().map(|m| m.id).collect();
+        self.db.dz_add_character_lockout(&ids, &l).await;
+        self.dz_announce(OP_DZ_LOCKOUT, dz_id);
         self.dz_reload(dz_id).await;
         for id in ids {
             if let Some(cid) = self.dz_client_by_char(id) {

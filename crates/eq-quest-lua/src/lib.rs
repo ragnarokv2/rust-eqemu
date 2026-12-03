@@ -23,16 +23,18 @@ mod instance_api;
 mod item_api;
 mod item_fields;
 mod mob_api;
+mod object_api;
 mod saylink_inject;
 mod stat_bonuses_api;
 mod zone_events;
 
 pub use host::{
-    BucketScope, ClientSpells, DataCall, DoorInfo, DoorOp, DzInfo, DzLocArg, DzOpKind, EntKind,
-    EntRef, ExpCall, ExpReply, FactionArgs, HostAction, IllusionArgs, InstanceCall, ItemInfo,
-    ItemVal, LdonStats, LosTarget, MobInfo, MobOp, MobQuery, QuestHost, STATE_AMNESIAC,
-    STATE_DIVINE_AURA, STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED,
-    STATE_STUNNED, SlotItem, SpawnOp, SpawnSlot, SummonItem, TradeData,
+    BucketScope, BuffFadeKind, ClientSpells, CorpseInfo, CorpseOp, DataCall, DoorInfo, DoorOp,
+    DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, HostAction,
+    IllusionArgs, InstanceCall, ItemInfo, ItemVal, LdonStats, LosTarget, MobInfo, MobOp, MobQuery,
+    ObjectInfo, ObjectOp, QuestHost, STATE_AMNESIAC, STATE_DIVINE_AURA, STATE_ENRAGED,
+    STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED, STATE_STUNNED, SlotItem, SpawnInfo,
+    SpawnOp, SpawnSlot, SummonItem, TradeData,
 };
 pub use host::{
     STATE_AUTO_ATTACK, STATE_DEAD, STATE_DUELING, STATE_EXP_ENABLED, STATE_IN_GUILD,
@@ -42,6 +44,26 @@ pub use zone_events::ZoneArgs;
 
 pub use mlua;
 use mlua::{Function, Lua, Table, Value};
+
+/// The damage events' fields (`handle_npc_damage` / `handle_player_damage`): "entity_id damage spell_id skill_id
+/// is_damage_shield is_avoidable buff_slot is_buff_tic special_attack".
+fn set_damage_args(t: &Table, data: &str) -> mlua::Result<()> {
+    let f: Vec<i64> = data
+        .split_whitespace()
+        .map(|s| s.parse().unwrap_or(0))
+        .collect();
+    let n = |i: usize| f.get(i).copied().unwrap_or(0);
+    t.set("entity_id", n(0))?;
+    t.set("damage", n(1))?;
+    t.set("spell_id", n(2))?;
+    t.set("skill_id", n(3))?;
+    t.set("is_damage_shield", n(4) != 0)?;
+    t.set("is_avoidable", n(5) != 0)?;
+    t.set("buff_slot", n(6))?;
+    t.set("is_buff_tic", n(7) != 0)?;
+    t.set("special_attack", n(8))
+}
+
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -1478,6 +1500,10 @@ impl Inner {
                     t.set("trade", trade)?;
                 }
             }
+            Event::DamageGiven | Event::DamageTaken => {
+                set_damage_args(t, a.data)?;
+                t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
+            }
             Event::Attack | Event::Aggro | Event::Slay | Event::NpcSlay => {
                 t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
             }
@@ -1669,6 +1695,64 @@ impl Inner {
                 t.set(
                     "door",
                     lua.create_userdata(crate::data_api::Door::new(self.host.clone(), id))?,
+                )?;
+            }
+            Event::DamageGiven | Event::DamageTaken => {
+                set_damage_args(t, data)?;
+                if let Some(c) = self.player_extra.borrow().1 {
+                    t.set("other", self.ent(lua, c)?)?;
+                }
+            }
+            // handle_player_click_object: the object (its drop id is the data)
+            Event::ClickObject => {
+                let id = data.trim().parse::<u32>().unwrap_or(0);
+                t.set("object", object_api::object(lua, &self.host, id)?)?;
+            }
+            Event::TargetChange => {
+                let other = self.player_extra.borrow().1.unwrap_or(null_ref());
+                t.set("other", self.ent(lua, other)?)?;
+            }
+            // handle_player_drop_item (the data is the slot) and handle_player_destroy_item
+            Event::DropItem
+            | Event::DestroyItem
+            | Event::DropItemClient
+            | Event::DestroyItemClient => {
+                let drop = matches!(event, Event::DropItem | Event::DropItemClient);
+                if drop {
+                    t.set("slot_id", data.trim().parse::<i64>().unwrap_or(0))?;
+                }
+                if let Some(it) = self.player_extra.borrow().0.clone() {
+                    t.set("quantity", if it.stackable { it.charges } else { 1 })?;
+                    t.set("item_id", it.id)?;
+                    t.set("item_name", it.name.clone())?;
+                    if drop {
+                        let spell = match self.host.item_field(it.id, "Click_Effect") {
+                            Some(ItemVal::Int(n)) => n,
+                            _ => 0,
+                        };
+                        t.set("spell_id", spell)?;
+                        t.set(
+                            "item",
+                            lua.create_userdata(item_api::Item {
+                                id: it.id,
+                                host: Some(self.host.clone()),
+                            })?,
+                        )?;
+                    } else {
+                        t.set("item", lua.create_userdata(api::ItemInst::new(it))?)?;
+                    }
+                }
+            }
+            // handle_player_use_skill: "skill_id skill_level"
+            Event::UseSkill => {
+                let mut p = data.split_whitespace();
+                t.set(
+                    "skill_id",
+                    p.next().and_then(|s| s.parse::<i64>().ok()).unwrap_or(0),
+                )?;
+                t.set(
+                    "skill_level",
+                    p.next().and_then(|s| s.parse::<i64>().ok()).unwrap_or(0),
                 )?;
             }
             Event::DuelWin | Event::DuelLose => {

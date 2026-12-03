@@ -187,6 +187,7 @@ impl Server {
     /// `Handle_OP_DisarmTraps`
     pub(crate) async fn handle_disarm_traps(&mut self, id: u16) {
         let now = crate::unix_now() as u32;
+        let reduction = self.skill_reuse_time(id, SKILL_DISARM_TRAPS);
         let Some(c) = self.cl(id) else { return };
         if c.pp.skills[SKILL_DISARM_TRAPS] == 0 {
             return;
@@ -195,7 +196,7 @@ impl Server {
             c.message(CHAT_RED, "Ability recovery time not yet met.");
             return;
         }
-        let reuse = DISARM_TRAPS_REUSE_TIME.max(1);
+        let reuse = (DISARM_TRAPS_REUSE_TIME - reduction).max(1);
         c.ptimers
             .start(PTIMER_DISARM_TRAPS, (reuse - 1) as u32, now);
         self.disarm_nearest_trap(id).await;

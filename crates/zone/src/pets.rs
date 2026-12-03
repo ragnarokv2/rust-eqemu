@@ -1872,9 +1872,10 @@ impl Server {
                 async move {
                     let r: crate::db::R<()> = async {
                         let mut conn = db.conn().await?;
-                        let mut tx = conn
-                            .start_transaction(mysql_async::TxOpts::default())
-                            .await?;
+                        // READ COMMITTED: the deletes by character do not take gap locks (see save_buff_rows)
+                        let mut opts = mysql_async::TxOpts::default();
+                        opts.with_isolation_level(mysql_async::IsolationLevel::ReadCommitted);
+                        let mut tx = conn.start_transaction(opts).await?;
                         for (which, saved) in [(0i32, current), (1, suspended)] {
                             let filter = format!("`char_id` = {cid} AND `pet` = {which}");
                             db.repo::<CharacterPetInfo>()

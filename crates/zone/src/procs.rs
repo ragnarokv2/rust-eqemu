@@ -524,9 +524,16 @@ impl Server {
             .map(|c| i32::from(c.level))
             .or_else(|| self.entity.npcs.get(&id).map(|n| i32::from(n.level)))
             .unwrap_or(0);
-        let bonus = self.entity.clients.get(&id).map_or(0.0, |c| {
-            crate::bonuses::ItemBonuses::calc(c, &self.rules).proc_chance as f32 / 10.0
-        });
+        // TryWeaponProc: ProcChanceSPA of the AAs, buffs and worn effects, plus the combat effects of the items
+        let spa = self.spell_mob(id).map_or(0, |m| {
+            m.aabonuses.proc_chance_spa
+                + m.spellbonuses.proc_chance_spa
+                + m.itembonuses.proc_chance_spa
+        }) as f32;
+        let bonus = spa
+            + self.entity.clients.get(&id).map_or(0.0, |c| {
+                crate::bonuses::ItemBonuses::calc(c, &self.rules).proc_chance as f32 / 10.0
+            });
         let mut chance = self.proc_chances(id, bonus, hand);
         if hand == SLOT_SECONDARY {
             chance /= 2.0;
@@ -611,11 +618,12 @@ impl Server {
         hand: i32,
         weapon: Option<&Arc<ItemData>>,
     ) {
-        // ProcChanceSPA (SE 200) of the buffs
-        let bonus = self
-            .entity
-            .mob_ref(id)
-            .map_or(0, |m| m.buffs.stats.proc_chance_spa) as f32;
+        // TrySpellProc: SpellProcChance (SE 250) of the buffs, worn effects and AAs
+        let bonus = self.spell_mob(id).map_or(0, |m| {
+            m.spellbonuses.spell_proc_chance
+                + m.itembonuses.spell_proc_chance
+                + m.aabonuses.spell_proc_chance
+        }) as f32;
         let mut chance = self.proc_chances(id, bonus, hand);
         if hand == SLOT_SECONDARY {
             chance /= 2.0;

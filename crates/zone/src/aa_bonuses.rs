@@ -126,11 +126,22 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
         177 => add(&mut b.double_attack_chance),
         225 => b.give_double_attack = b.give_double_attack.wrapping_add(v as u32),
         200 => add(&mut b.proc_chance_spa),
+        250 => add(&mut b.spell_proc_chance),
         173 => add(&mut b.riposte_chance),
         174 => add(&mut b.dodge_chance),
         175 => add(&mut b.parry_chance),
         188 => add(&mut b.increase_block_chance),
         279 => add(&mut b.flurry_chance),
+        260 => crate::spell_bonuses::add_singing_mod(b, limit, v),
+        118 => add(&mut b.amplification),
+        261 => add(&mut b.song_mod_cap),
+        266 => crate::spell_bonuses::best_extra_attack(&mut b.extra_attack_chance, v, limit),
+        498 => {
+            crate::spell_bonuses::best_extra_attack(&mut b.extra_attack_chance_primary, v, limit)
+        }
+        499 => {
+            crate::spell_bonuses::best_extra_attack(&mut b.extra_attack_chance_secondary, v, limit)
+        }
         171 => add(&mut b.cripp_blow_chance),
         304 => add(&mut b.offhand_riposte_fail),
         276 => add(&mut b.ambidexterity),

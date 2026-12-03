@@ -541,6 +541,18 @@ impl Server {
     ) -> Option<u16> {
         use crate::spell_targets::{CastAction, cast_action};
         let aim = self.spell_aim(caster, requested, spell)?;
+        // a revive spell aimed at a player corpse in range
+        if self.rez_target(aim, spell) {
+            let (c, p) = (
+                self.entity.clients.get(&caster)?,
+                self.entity.corpses.get(&aim)?,
+            );
+            let range = self.rules.f().act_spell_range(mob, spell.range);
+            let d = (0..3)
+                .map(|k| (c.position[k] - p.position[k]).powi(2))
+                .sum::<f32>();
+            return (d <= range * range).then_some(aim);
+        }
         match cast_action(spell.formula.target_type, spell.range) {
             // targeted: the target must be in range (and in sight for a detrimental spell)
             CastAction::Single | CastAction::AeTarget if aim != caster => {
@@ -634,7 +646,16 @@ impl Server {
             crate::spell_targets::cast_action(entry.formula.target_type, entry.range),
             crate::spell_targets::CastAction::Single
         );
-        let targets = self.spell_target_list(id, center, entry);
+        // a Mass Group Buff turns a group buff into one that hits everyone in range
+        let mgb = entry.can_mgb
+            && self.entity.clients.get(&id).is_some_and(|c| c.combat.mgb)
+            && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+                == crate::spell_targets::CastAction::Group;
+        let targets = if mgb {
+            self.mass_group_buff_targets(id, entry)
+        } else {
+            self.spell_target_list(id, center, entry)
+        };
         if targets.is_empty() && !ae {
             if casted {
                 self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
@@ -708,6 +729,12 @@ impl Server {
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             )
             .max(0) as u32;
+        // an MGB costs twice the mana (never more than there is) and is used up
+        let mgb_cost = entry.can_mgb && c.combat.mgb;
+        let cost = if mgb_cost { cost * 2 } else { cost };
+        if mgb_cost {
+            c.combat.mgb = false;
+        }
         c.mana = (c.mana - i64::from(cost)).max(0);
         if entry.formula.recovery_time != 0 {
             c.casting.recovery = Some(Timer::new(entry.formula.recovery_time));

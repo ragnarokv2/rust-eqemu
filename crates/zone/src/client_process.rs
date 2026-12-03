@@ -150,7 +150,6 @@ impl Server {
     }
 
     pub(crate) async fn queue_buff_save(&mut self, id: u16) {
-        use eq_db_repos::tables::character_buffs::CharacterBuffs;
         let Some(c) = self.cl(id) else { return };
         let cid = c.character_id;
         let Some(rows) = c.buffs.take_save_rows(cid) else {
@@ -161,20 +160,13 @@ impl Server {
             .submit(cid, move |db| {
                 let rows = rows.clone();
                 async move {
-                    let r: crate::db::R<()> = async {
-                        let mut conn = db.conn().await?;
-                        let mut tx = conn
-                            .start_transaction(mysql_async::TxOpts::default())
-                            .await?;
-                        let repo = db.repo::<CharacterBuffs>();
-                        repo.delete_where(&mut tx, &format!("character_id = {cid}"))
-                            .await?;
-                        if !rows.is_empty() {
-                            repo.replace_many(&mut tx, &rows).await?;
-                        }
-                        tx.commit().await
-                    }
-                    .await;
+                    let r = db
+                        .save_buff_rows(
+                            cid,
+                            &rows,
+                            Some(mysql_async::IsolationLevel::ReadCommitted),
+                        )
+                        .await;
                     crate::db::ok(r, "SaveBuffs");
                 }
             })
@@ -232,6 +224,16 @@ impl Server {
             return;
         }
         let (cx, cy, cz) = (ppu.x_pos, ppu.y_pos, ppu.z_pos);
+        if !std::mem::replace(&mut c.first_update_logged, true) {
+            log!(
+                Zoning,
+                "First position update of [{}]: client x [{cx}] y [{cy}] z [{cz}], server x [{}] y [{}] z [{}]",
+                String::from_utf8_lossy(&c.name),
+                c.position[0],
+                c.position[1],
+                c.position[2]
+            );
+        }
         let new_heading = eq12_to_float(ppu.heading() as i32);
         if c.buffs.rooted && [cx, cy, cz] != c.position[..3] {
             c.position[3] = new_heading;

@@ -32,6 +32,7 @@ const FEIGN_FAIL_COLOR: u32 = 10;
 impl Server {
     /// `Handle_OP_FeignDeath`.
     pub(crate) fn handle_feign_death(&mut self, id: u16) {
+        let reduction = self.skill_reuse_time(id, SKILL_FEIGN_DEATH);
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
@@ -42,8 +43,8 @@ impl Server {
             c.message(CHAT_RED, "Ability recovery time not yet met.");
             return;
         }
-        // reuse time less the bonus skill reuse (not ported), at least a second
-        let reuse = (FEIGN_DEATH_REUSE).max(1);
+        // reuse time less the bonus skill reuse (SE_ReduceSkillTimer), at least a second
+        let reuse = (FEIGN_DEATH_REUSE - reduction).max(1);
         c.combat.feign.start((reuse - 1) * 1000);
         let skill = c.pp.skills[SKILL_FEIGN_DEATH];
         let (primary, secondary) = if skill > 100 {

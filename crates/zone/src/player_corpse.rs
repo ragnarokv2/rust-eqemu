@@ -98,7 +98,12 @@ pub struct PlayerCorpseData {
 }
 
 impl PlayerCorpseData {
-    fn new(character_id: u32, account_id: u32, owner: Vec<u8>, owner_check_ms: u32) -> Self {
+    pub(crate) fn new(
+        character_id: u32,
+        account_id: u32,
+        owner: Vec<u8>,
+        owner_check_ms: u32,
+    ) -> Self {
         PlayerCorpseData {
             character_id,
             account_id,
@@ -777,7 +782,7 @@ impl Server {
     }
 
     /// Corpse::LoadCharacterCorpse: the corpse entity a `character_corpses` row describes
-    async fn corpse_from_row(&mut self, cc: &CharacterCorpses) -> Option<Corpse> {
+    pub(crate) async fn corpse_from_row(&mut self, cc: &CharacterCorpses) -> Option<Corpse> {
         if cc.id == 0 {
             return None;
         }
@@ -1715,7 +1720,7 @@ impl Server {
     }
 
     /// SetEXP(ExpSource::Resurrection, exp + restored): the experience a rez returns
-    async fn add_resurrection_exp(&mut self, id: u16, restored: i32) {
+    pub(crate) async fn add_resurrection_exp(&mut self, id: u16, restored: i32) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };

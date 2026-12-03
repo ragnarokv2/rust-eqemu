@@ -209,6 +209,9 @@ impl Server {
     pub(crate) fn spell_target_list(&self, caster: u16, aim: u16, spell: &SpellData) -> Vec<u16> {
         use st::*;
         let f = &spell.formula;
+        if self.rez_target(aim, spell) {
+            return vec![aim];
+        }
         let action = cast_action(f.target_type, spell.range);
         let (Some(cpos), Some(apos)) = (self.mob_pos(caster), self.mob_pos(aim)) else {
             return vec![];

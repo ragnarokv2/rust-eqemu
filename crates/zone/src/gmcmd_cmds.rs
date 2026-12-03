@@ -190,15 +190,24 @@ impl Server {
                     return;
                 }
                 // the commands of gmcmd_gap_a.rs and gmcmd_gap_b.rs, tried one after the other like the rest
-                if Box::pin(self.run_command_gap_a(id, func, sep)).await
-                    || Box::pin(self.run_command_gap_b(id, func, sep)).await
-                {
+                if Box::pin(self.run_command_gaps(id, func, sep)).await {
                     return;
                 }
                 let name = sep.a(0);
                 self.gm_msg(id, &format!("The command {name} is not ported yet."));
             }
         }
+    }
+
+    /// The gap handlers behind one small future: awaiting them straight from `run_command` put their large
+    /// futures on its debug stack frame (the `castspell_runs_on_a_512_kb_stack` test).
+    async fn run_command_gaps(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
+        Box::pin(self.run_command_gap_a(id, func, sep)).await
+            || Box::pin(self.run_command_gap_b(id, func, sep)).await
+    }
+
+    async fn run_sub_gaps(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
+        Box::pin(self.run_sub_gap(id, func, sep)).await
     }
 
     /// command_set / command_show / command_find: the alias rewrite, then the sub command
@@ -272,7 +281,7 @@ impl Server {
                 if Box::pin(self.run_sub_more(id, func, sep)).await {
                     return;
                 }
-                if Box::pin(self.run_sub_gap(id, func, sep)).await {
+                if Box::pin(self.run_sub_gaps(id, func, sep)).await {
                     return;
                 }
                 let name = sep.a(1);
@@ -1662,26 +1671,8 @@ impl Server {
         };
         let lines = match t {
             Tgt::Npc(i) => {
-                let Some(n) = self.entity.npcs.get(&i) else {
-                    return;
-                };
-                vec![
-                    format!(
-                        "NPC | {} | ID: {} | NPC Type ID: {}",
-                        eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&n.name)),
-                        i,
-                        n.npc_type.npc_id
-                    ),
-                    format!(
-                        "Level: {} | Class: {} | Race: {} | Gender: {} | Body Type: {}",
-                        n.level, n.class_, n.race, n.gender, n.bodytype
-                    ),
-                    format!("Health: {} / {}", commify(n.current_hp), commify(n.max_hp)),
-                    format!(
-                        "Location: {:.2}, {:.2}, {:.2} | Heading: {:.2}",
-                        n.position[0], n.position[1], n.position[2], n.position[3]
-                    ),
-                ]
+                self.npc_show_stats(id, i);
+                return;
             }
             Tgt::Client(i) => {
                 let Some(c) = self.entity.clients.get(&i) else {

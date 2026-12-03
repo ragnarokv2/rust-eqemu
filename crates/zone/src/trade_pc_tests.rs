@@ -567,18 +567,73 @@ async fn a_cancel_by_the_tradee_closes_both_windows_and_the_next_trade_works() {
         assert_eq!(count(&mut s, hawtin, OP_CancelTrade), round, "partner told");
         assert_eq!(count(&mut s, testt, OP_FinishWindow), fw1 + 1);
         assert_eq!(count(&mut s, testt, OP_FinishWindow2), fw2 + 1);
+        // the cancel reached the asker as it was sent (the asker's own id, the sender's action)
+        let (can_h, can_t) = (
+            count(&mut s, hawtin, OP_CancelTrade),
+            count(&mut s, testt, OP_CancelTrade),
+        );
         // the initiator's client answers with its own cancel: it gets its windows closed too
         let (h1, h2) = (
             count(&mut s, hawtin, OP_FinishWindow),
             count(&mut s, hawtin, OP_FinishWindow2),
         );
         s.handle_cancel_trade(hawtin, &pair(testt, 0)).await;
+        // and the canceller is told of the answer once more, as the C++ does
+        assert_eq!(count(&mut s, testt, OP_CancelTrade), can_t + 1, "the echo");
+        assert_eq!(
+            count(&mut s, hawtin, OP_CancelTrade),
+            can_h,
+            "not to the asker again"
+        );
         assert_eq!(count(&mut s, hawtin, OP_FinishWindow), h1 + 1);
         assert_eq!(count(&mut s, hawtin, OP_FinishWindow2), h2 + 1);
         assert_eq!(slot_item(&mut s, hawtin, 23), Some((SWORD, 0)));
     }
     assert_eq!(count(&mut s, hawtin, OP_TradeBusy), 0, "nobody was busy");
     assert_eq!(totals(&s, &v), before);
+}
+
+/// The action of the client's cancel goes on to the partner, whose own answer is forwarded back to the canceller
+/// with its action and only once.
+#[tokio::test(flavor = "current_thread")]
+async fn a_cancel_is_forwarded_with_its_action_and_the_answer_is_echoed_once() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    begin(&mut s, a, b).await;
+    let mut cancel = u32::from(b).to_le_bytes().to_vec();
+    cancel.extend(7u32.to_le_bytes());
+    s.handle_cancel_trade(a, &cancel).await;
+    let seen = |s: &mut Server, id: u16| -> Vec<Vec<u8>> {
+        s.cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_CancelTrade)
+            .map(|(_, d)| d.clone())
+            .collect()
+    };
+    let got = seen(&mut s, b);
+    assert_eq!(got.len(), 1);
+    assert_eq!(
+        &got[0][..4],
+        &u32::from(b).to_le_bytes(),
+        "fromid is the receiver's"
+    );
+    assert_eq!(
+        &got[0][4..],
+        &7u32.to_le_bytes(),
+        "the action as the client sent it"
+    );
+    // B answers with action 9: A is told, once
+    let mut answer = u32::from(a).to_le_bytes().to_vec();
+    answer.extend(9u32.to_le_bytes());
+    s.handle_cancel_trade(b, &answer).await;
+    let echo = seen(&mut s, a);
+    assert_eq!(echo.len(), 1);
+    assert_eq!(&echo[0][..4], &u32::from(a).to_le_bytes());
+    assert_eq!(&echo[0][4..], &9u32.to_le_bytes());
+    s.handle_cancel_trade(b, &answer).await;
+    assert_eq!(seen(&mut s, a).len(), 1, "a second cancel is not echoed");
 }
 
 /// A trade state that nothing continues (the partner no longer trades back) does not make anyone busy.

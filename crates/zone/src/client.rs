@@ -177,6 +177,11 @@ pub struct Client {
     /// `m_has_quest_compass` / `m_quest_compass` (`Client:MarkSingleCompassLoc`): x, y, z
     pub quest_compass: Option<[f32; 3]>,
     pub illusion_block: bool,
+    /// Mob::extra_haste: the GM granted haste (#set haste), added by the haste calculation
+    pub extra_haste: i32,
+    /// Client::dev_tools_enabled / display_mob_info_window (#devtools; both start true)
+    pub dev_tools_enabled: bool,
+    pub display_mob_info_window: bool,
     pub first_login: u32,
     pub ingame: bool,
     pub is_afk: bool,
@@ -192,6 +197,8 @@ pub struct Client {
     pub zone_summon_location: [f32; 4],
     pub zoning: bool,
     pub lock_save_position: bool,
+    /// the first OP_ClientUpdate after the zone-in was logged
+    pub first_update_logged: bool,
     pub instalog: bool,
     pub logout_saved: bool,
     pub client_data_loaded: bool,
@@ -258,6 +265,10 @@ pub struct Client {
     pub merchant_session_entity_id: u32,
     /// the NPC trade window (trade.rs)
     pub trade: crate::trade::TradeState,
+    /// the player whose cancel ended this client's trade, and the action it sent: when this client's own
+    /// OP_CancelTrade answers it, the answer is forwarded back (Handle_OP_CancelTrade of the C++ forwards it
+    /// because this side's trade is still open then)
+    pub trade_cancel_echo: Option<(u16, u32)>,
     /// Client::TrackingID and TrackingTimer (player_skills.rs)
     pub tracking: crate::player_skills::TrackingState,
     /// barter mode (barter.rs)
@@ -299,6 +310,7 @@ impl Client {
     pub fn new(addr: SocketAddr, ip: u32, rules: &Rules) -> Client {
         let mut c = Client {
             mob: MobState {
+                appearance_effects: [(0, 0); 20],
                 id: 0,
                 name: b"No name".to_vec(),
                 lastname: vec![],
@@ -406,6 +418,9 @@ impl Client {
             exp_enabled: true,
             quest_compass: None,
             illusion_block: false,
+            extra_haste: 0,
+            dev_tools_enabled: true,
+            display_mob_info_window: true,
             first_login: 0,
             ingame: false,
             is_afk: false,
@@ -421,6 +436,7 @@ impl Client {
             zone_summon_location: [-2.0; 4],
             zoning: false,
             lock_save_position: false,
+            first_update_logged: false,
             instalog: false,
             logout_saved: false,
             client_data_loaded: false,
@@ -468,6 +484,7 @@ impl Client {
             bulk_npc_pos_update_timer: Timer::new(60 * 1000),
             merchant_session_entity_id: 0,
             trade: Default::default(),
+            trade_cancel_echo: None,
             tracking: Default::default(),
             buyer: Default::default(),
             dragged_corpses: Vec::new(),

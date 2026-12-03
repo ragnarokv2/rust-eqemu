@@ -1,0 +1,2112 @@
+//! #show npc_type and the full NPC form of #show stats / #show npc_stats (`Mob::ShowStats` of a NPC,
+//! zone/mob.cpp, upstream 1d9cb5c; the print order and formats are the C++ ones).
+//! Not ported (the line prints the C++ default): hp/mana regen of a NPC (`Regen: 0`), the charmed stats
+//! block (skipped), heal/spell scale (1), proximity (skipped), quest globals (Disabled), the ammo model
+//! name (IT10), charisma and stamina of a NPC (0), the NPC's own pet.
+//! Kept C++ quirk: the `Spawn | Raid` line passes a third argument that fmt ignores.
+
+use std::sync::Arc;
+
+use crate::Server;
+use crate::gm_names::{BODY_TYPE_NAMES, SKILL_NAMES};
+use crate::gmcmd::{Sep, to_int};
+use crate::gmcmd_cmds::Tgt;
+use crate::npc::Npc;
+use crate::npc_types::NpcType;
+
+fn yn(b: bool) -> &'static str {
+    if b { "Yes" } else { "No" }
+}
+
+fn skill_name(s: usize) -> &'static str {
+    SKILL_NAMES
+        .iter()
+        .find(|(k, _)| usize::from(*k) == s)
+        .map_or("", |(_, n)| *n)
+}
+
+impl Server {
+    pub(crate) async fn run_sub_rest26(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
+        match func {
+            "ShowNPCType" => self.show_npc_type(id, sep).await,
+            "ShowAggro" => self.show_aggro(id, sep),
+            "ShowZonePoints" => self.show_zone_points(id).await,
+            "ShowProximity" => self.show_proximity(id).await,
+            "SetName" => self.set_name(id, sep).await,
+            "SetChecksum" => self.set_checksum(id).await,
+            "ShowZoneGlobalLoot" => self.show_zone_global_loot(id),
+            "ShowNPCGlobalLoot" => self.show_npc_global_loot(id),
+            _ => return false,
+        }
+        true
+    }
+
+    async fn show_npc_type(&mut self, id: u16, sep: &Sep) {
+        if !sep.is_number(2) {
+            self.gm_msg(id, "Usage: #show npc_type [NPC ID]");
+            return;
+        }
+        let npc_id = to_int(&sep.a(2)) as u32;
+        let disable_last = self.rules.b("NPC:DisableLastNames");
+        let Some(z) = self.zone.as_mut() else { return };
+        let mut table = std::mem::take(&mut z.spawns.npctable);
+        let t = self
+            .db
+            .load_npc_types_data(&mut table, npc_id, None, disable_last)
+            .await;
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.npctable = table;
+        }
+        let Some(t) = t else {
+            self.gm_msg(id, &format!("NPC ID {npc_id} was not found."));
+            return;
+        };
+        let pos = self.gm_position(Tgt::Client(id));
+        let npc = Npc::new(Arc::clone(&t), 0, pos, None);
+        for l in self.npc_stats_lines(&npc, 0) {
+            self.gm_msg(id, &l);
+        }
+    }
+
+    /// NPC::ShowStats for a spawned NPC
+    pub(crate) fn npc_show_stats(&mut self, id: u16, nid: u16) {
+        let Some(n) = self.entity.npcs.get(&nid) else {
+            return;
+        };
+        let lines = self.npc_stats_lines(n, nid);
+        for l in lines {
+            self.gm_msg(id, &l);
+        }
+    }
+
+    fn npc_stats_lines(&self, n: &Npc, nid: u16) -> Vec<String> {
+        let t = &n.npc_type;
+        let c = &t.combat;
+        let mut o: Vec<String> = Vec::new();
+        let name = eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&n.name));
+        let last = eq_db_repos::latin1_decode(&n.lastname);
+        if c.faction != 0 {
+            let faction = self.combat_data.primary_faction(c.faction);
+            let fname = self
+                .combat_data
+                .faction_names
+                .get(&faction)
+                .cloned()
+                .unwrap_or_default();
+            o.push(format!("Faction: {fname} ({faction})"));
+        }
+        if t.adventure_template != 0 {
+            o.push(format!("Adventure Template: {}", t.adventure_template));
+        }
+        let bt = BODY_TYPE_NAMES
+            .iter()
+            .find(|(k, _)| *k == u32::from(n.bodytype))
+            .map_or("", |(_, s)| *s);
+        let bts = if bt.is_empty() {
+            n.bodytype.to_string()
+        } else {
+            format!("{bt} ({})", n.bodytype)
+        };
+        o.push(format!("Body | Size: {:.2} Type: {bts}", n.size));
+        o.push(format!(
+            "Features | Face: {} Eye One: {} Eye Two: {}",
+            t.luclinface, t.eyecolor1, t.eyecolor2
+        ));
+        o.push(format!(
+            "Features | Hair: {} Hair Color: {}",
+            t.hairstyle, t.haircolor
+        ));
+        o.push(format!(
+            "Features | Beard: {} Beard Color: {}",
+            t.beard, t.beardcolor
+        ));
+        if n.race == 522 {
+            o.push(format!(
+                "Drakkin Features | Heritage: {} Tattoo: {} Details: {}",
+                t.drakkin_heritage, t.drakkin_tattoo, t.drakkin_details
+            ));
+        }
+        o.push(format!(
+            "Textures | Armor: {} Helmet: {}",
+            n.texture, n.helmtexture
+        ));
+        if n.armtexture != 0 || n.bracertexture != 0 || n.handtexture != 0 {
+            o.push(format!(
+                "Textures | Arms: {} Bracers: {} Hands: {}",
+                n.armtexture, n.bracertexture, n.handtexture
+            ));
+        }
+        if n.feettexture != 0 || n.legtexture != 0 {
+            o.push(format!(
+                "Textures | Legs: {} Feet: {}",
+                n.legtexture, n.feettexture
+            ));
+        }
+        if n.herosforgemodel != 0 {
+            o.push(format!("Hero's Forge: {}", n.herosforgemodel));
+        }
+        if let Some(p) = &n.pet {
+            let (oname, otype) = self.entity.clients.get(&p.owner).map_or_else(
+                || (String::new(), "Other"),
+                |c| (eq_db_repos::latin1_decode(&c.name), "Client"),
+            );
+            o.push(format!("Owner | Name: {oname} ({}) Type: {otype}", p.owner));
+        }
+        if t.merchanttype != 0 {
+            o.push(format!(
+                "Merchant | ID: {} Currency Type: {}",
+                t.merchanttype, t.alt_currency_type
+            ));
+        }
+        if n.spell_ai.is_some() || !n.spell_effects.is_empty() || t.npc_spells_id != 0 {
+            o.push(format!(
+                "Spells | ID: {} Effects ID: {}",
+                t.npc_spells_id, t.npc_spells_effects_id
+            ));
+        }
+        let pct = |a: i64, b: i64| a as f32 * 100.0 / b.max(1) as f32;
+        o.push(format!(
+            "Health: {}/{} ({:.2}%) Regen: 0",
+            n.current_hp,
+            n.max_hp,
+            pct(n.current_hp, n.max_hp)
+        ));
+        if n.max_mana > 0 {
+            o.push(format!(
+                "Mana: {}/{} ({:.2}%) Regen: {}",
+                n.mana,
+                n.max_mana,
+                pct(n.mana, n.max_mana),
+                c.mana_regen
+            ));
+        }
+        o.push(format!(
+            "Damage | Min: {} Max: {}",
+            c.min_damage, c.max_damage
+        ));
+        let m = crate::combat::npc_mob(n, &self.combat_data, &self.rules);
+        let (f, r) = (self.rules.f(), &self.rules.formula);
+        o.push(format!(
+            "Attack | Count: {} Delay: {}",
+            c.attack_count, c.attack_delay
+        ));
+        o.push(format!(
+            "Weapon Textures | Primary: {} Secondary: {} Ammo: IT10",
+            n.d_melee_texture1, n.d_melee_texture2
+        ));
+        o.push(format!(
+            "Weapon Types | Primary: {} ({}) Secondary: {} ({})",
+            skill_name(c.skill),
+            c.skill,
+            skill_name(c.secondary_skill),
+            c.secondary_skill
+        ));
+        o.push(format!("Weapon Types | Ranged: {} ({})", skill_name(7), 7));
+        o.push(format!(
+            "Combat Stats | Accuracy: {} Armor Class: {} Attack: {}",
+            c.accuracy, c.ac, c.atk
+        ));
+        o.push(format!(
+            "Combat Stats | Avoidance: {} Slow Mitigation: {}",
+            c.avoidance, c.slow_mitigation
+        ));
+        // skill 28 = hand to hand
+        o.push(format!(
+            "Combat Stats | To Hit: {} Total To Hit: {}",
+            f.compute_tohit(&m, r, 28),
+            f.total_to_hit(&m, r, 28, 0)
+        ));
+        o.push(format!(
+            "Combat Stats | Defense: {} Total Defense: {}",
+            f.compute_defense(&m, r),
+            f.total_defense(&m, r)
+        ));
+        o.push(format!(
+            "Combat Stats | Offense: {} Mitigation Armor Class: {}",
+            f.offense(&m, r, 28),
+            m.mitigation_ac
+        ));
+        o.push(format!("Combat Stats | Haste: {}", f.haste(&m, r, None)));
+        o.push(format!(
+            "Stats | Agility: {} Charisma: {} Dexterity: {} Intelligence: {}",
+            c.agility, 0, c.dexterity, c.intelligence
+        ));
+        o.push(format!(
+            "Stats | Stamina: {} Strength: {} Wisdom: {}",
+            0, c.strength, c.wisdom
+        ));
+        let rs = c.resists;
+        o.push(format!(
+            "Resists | Cold: {} Disease: {} Fire: {} Magic: {}",
+            rs[2], rs[4], rs[1], rs[0]
+        ));
+        o.push(format!(
+            "Resists | Poison: {} Corruption: {} Physical: {}",
+            rs[3], rs[5], rs[6]
+        ));
+        o.push("Scaling | Heal: 1 Spell: 1".to_string());
+        o.push(format!(
+            "Can See | Invisible: {} Invisible vs. Undead: {}",
+            yn(t.see_invis != 0),
+            yn(t.see_invis_undead != 0)
+        ));
+        o.push(format!(
+            "Can See | Hide: {} Improved Hide: {}",
+            yn(t.see_hide != 0),
+            yn(t.see_improved_hide != 0)
+        ));
+        o.push(format!(
+            "Radius | Aggro: {} Assist: {}",
+            n.aggro_range(),
+            n.assist_range()
+        ));
+        if t.emoteid != 0 {
+            o.push(format!("Emote: {}", t.emoteid));
+        }
+        o.push(format!(
+            "Speed | Run: {} Walk: {}",
+            n.base_runspeed, n.base_walkspeed
+        ));
+        o.push(format!(
+            "Position | {}, {}, {}, {}",
+            n.position[0], n.position[1], n.position[2], n.position[3]
+        ));
+        o.push(format!("Experience Modifier: {}", c.kill_exp_mod));
+        o.push("Quest Globals: Disabled".to_string());
+        if n.wp.grid != 0 || n.spawn_group_id != 0 || n.spawn2_id != 0 {
+            o.push(format!(
+                "Spawn | Group: {} Point: {} Grid: {}",
+                n.spawn_group_id, n.spawn2_id, n.wp.grid
+            ));
+        }
+        o.push(format!(
+            "Spawn | Raid: {} Rare: {}",
+            yn(t.raid_target),
+            yn(t.rare_spawn)
+        ));
+        o.push(format!(
+            "Spawn | Skip Global Loot: {} Ignore Despawn: {}",
+            yn(t.skip_global_loot),
+            yn(n.ignore_despawn)
+        ));
+        o.push(format!(
+            "Spawn | Findable: {} Trackable: {} Underwater: {}",
+            yn(n.findable),
+            yn(t.trackable),
+            yn(t.underwater)
+        ));
+        o.push(format!(
+            "Spawn | Stuck Behavior: {} Fly Mode: {}",
+            t.stuck_behavior, n.flymode
+        ));
+        o.push(format!(
+            "Spawn | Aggro NPCs: {} Always Aggro: {}",
+            yn(n.npc_aggro),
+            yn(c.always_aggro)
+        ));
+        let gender = match n.gender {
+            0 => "Male",
+            1 => "Female",
+            2 => "Neuter",
+            _ => "Unknown",
+        };
+        o.push(format!(
+            "Race: {} ({}) Class: {} ({}) Gender: {gender} ({})",
+            crate::names::race_name(n.race),
+            n.race,
+            crate::names::class_name(n.class_),
+            n.class_,
+            n.gender
+        ));
+        let ln = if last.is_empty() {
+            String::new()
+        } else {
+            format!(" ({last})")
+        };
+        o.push(format!(
+            "NPC | ID: {} Entity ID: {nid} Name: {name}{ln} Level: {}",
+            t.npc_id, n.level
+        ));
+        o
+    }
+}
+
+fn faction_value_name(v: i32) -> &'static str {
+    match v {
+        1 => "Ally",
+        2 => "Warmly",
+        3 => "Kindly",
+        4 => "Amiably",
+        5 => "Indifferently",
+        6 => "Apprehensively",
+        7 => "Dubiously",
+        8 => "Threateningly",
+        9 => "Scowls",
+        _ => "Unknown",
+    }
+}
+
+impl Server {
+    fn npc_desc(&self, nid: u16) -> String {
+        let n = self.entity.npcs.get(&nid).map_or_else(String::new, |n| {
+            eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&n.name))
+        });
+        format!("{n} ({nid})")
+    }
+
+    fn mob_desc(&self, t: u16) -> String {
+        if self.entity.npcs.contains_key(&t) {
+            return self.npc_desc(t);
+        }
+        let n = self
+            .entity
+            .clients
+            .get(&t)
+            .map_or_else(String::new, |c| eq_db_repos::latin1_decode(&c.name));
+        format!("{n} ({t})")
+    }
+
+    /// #show aggro [Distance] [-v]: EntityList::DescribeAggro (zone/aggro.cpp). Only NPCs are scanned, like the C++.
+    /// Not ported: the verbose per-faction standing line of the scanned NPC (its faction list is not kept; the
+    /// "for which I do not have an entry" line prints), the owner-is-victim line.
+    pub(crate) fn show_aggro(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 || !sep.is_number(2) {
+            self.gm_msg(
+                id,
+                "Usage: #show aggro [Distance] [-v] (-v is verbose Faction Information)",
+            );
+            return;
+        }
+        let Some(Tgt::Npc(from)) = self.gm_target(id) else {
+            self.gm_msg(id, "You must target an NPC to use this command.");
+            return;
+        };
+        let d = sep.a(2).parse::<f32>().unwrap_or(0.0);
+        let verbose = sep.a(3).eq_ignore_ascii_case("-v");
+        let mut out: Vec<String> = Vec::new();
+        out.push(format!("Describing aggro for {}.", self.npc_desc(from)));
+        let Some(n) = self.entity.npcs.get(&from) else {
+            return;
+        };
+        let engaged = n.is_engaged();
+        let will_aggro_npcs = n.npc_aggro;
+        if engaged {
+            let top = n.combat.hate.target();
+            out.push(format!(
+                "I am currently engaged with {}.",
+                top.map_or_else(|| "nothing".to_string(), |t| self.mob_desc(t))
+            ));
+        }
+        if verbose {
+            let fid = self.primary_faction_of(from);
+            let fname = if fid > 0 {
+                self.combat_data
+                    .faction_names
+                    .get(&fid)
+                    .cloned()
+                    .unwrap_or_default()
+            } else if fid == 0 {
+                "None".to_string()
+            } else {
+                format!("Special Faction {fid}")
+            };
+            out.push(format!(
+                "{} is on Faction {fname} ({fid}).",
+                self.npc_desc(from)
+            ));
+        }
+        let pos = n.position;
+        let mut ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
+        ids.sort_unstable();
+        for v in ids {
+            if v == from {
+                continue;
+            }
+            let Some(m) = self.entity.npcs.get(&v) else {
+                continue;
+            };
+            let d2 = (m.position[0] - pos[0]).powi(2)
+                + (m.position[1] - pos[1]).powi(2)
+                + (m.position[2] - pos[2]).powi(2);
+            if d2 > d * d {
+                continue;
+            }
+            if engaged {
+                let hate = self
+                    .entity
+                    .npcs
+                    .get(&from)
+                    .map_or(0, |n| n.combat.hate.hate_of(v));
+                out.push(format!(
+                    "{} is {}on my hate list{}.",
+                    self.npc_desc(v),
+                    if hate == 0 { "not " } else { "" },
+                    if hate == 0 {
+                        String::new()
+                    } else {
+                        format!(" with a hate amount of {hate}.")
+                    }
+                ));
+            } else if !will_aggro_npcs {
+                out.push(format!(
+                    "{} is an NPC and I cannot aggro NPCs.",
+                    self.npc_desc(v)
+                ));
+            } else {
+                self.npc_describe_aggro(from, v, verbose, &mut out);
+            }
+        }
+        for l in out {
+            self.gm_msg(id, &l);
+        }
+    }
+
+    /// NPC::DescribeAggro(to_who, mob, verbose) with the victim a NPC
+    fn npc_describe_aggro(&self, from: u16, v: u16, verbose: bool, out: &mut Vec<String>) {
+        let (Some(n), Some(m)) = (self.entity.npcs.get(&from), self.entity.npcs.get(&v)) else {
+            return;
+        };
+        let desc = self.npc_desc(v);
+        let range = n.aggro_range();
+        let ax = (m.position[0] - n.position[0]).abs();
+        let ay = (m.position[1] - n.position[1]).abs();
+        let az = (m.position[2] - n.position[2]).abs();
+        if ax > range || ay > range || az > range {
+            out.push(format!(
+                "{desc} is out of range. X Range: {ax} Y Range: {ay} Z Range: {az} Aggro Range: {range}"
+            ));
+            return;
+        }
+        if self.is_invisible_to(v, from) {
+            out.push(format!("{desc} is invisible to me."));
+            return;
+        }
+        let d2 = ax * ax + ay * ay + az * az;
+        let r2 = range * range;
+        if d2 > r2 {
+            out.push(format!(
+                "{desc} is out of range. Distance: {d2:.2} Aggro Range: {r2:.2}"
+            ));
+            return;
+        }
+        let con = self
+            .rules
+            .f()
+            .level_con(&self.rules.formula, m.level, n.level);
+        let gray = con == eq_formulas::exp::con::GRAY;
+        let always = n.npc_type.combat.always_aggro;
+        let red = if self.rules.b("Aggro:UseLevelAggro") {
+            i32::from(n.level) < self.rules.i("Aggro:MinAggroLevel")
+                && gray
+                && n.bodytype != 3
+                && !always
+        } else {
+            n.npc_type.combat.intelligence > self.rules.i("Aggro:IntAggroThreshold")
+                && gray
+                && !always
+        };
+        if red {
+            out.push(format!("{desc} considers Red to me."));
+            return;
+        }
+        if verbose {
+            let mf = self.primary_faction_of(v);
+            if mf == 0 {
+                out.push(format!("{desc} has no primary Faction."));
+            } else if mf < 0 {
+                out.push(format!("{desc} is on special Faction {mf}."));
+            } else {
+                let fname = self
+                    .combat_data
+                    .faction_names
+                    .get(&mf)
+                    .cloned()
+                    .unwrap_or_default();
+                out.push(format!(
+                    "{desc} is on Faction {fname} ({mf}), for which I do not have an entry."
+                ));
+            }
+        }
+        let fv = self.reverse_faction_con(v, from);
+        let mf = self.primary_faction_of(v);
+        let nf = self.primary_faction_of(from);
+        if !(fv == 8 || fv == 9 || (mf != nf && mf == -4 && n.pet.is_none())) {
+            out.push(format!(
+                "{desc} does not have low enough faction, their Faction Level is {} ({fv}).",
+                faction_value_name(fv)
+            ));
+            return;
+        }
+        if !self.npc_los_to(n, crate::combat::Body::from(m)) {
+            out.push(format!("{desc} is out of sight."));
+        }
+        out.push(format!(
+            "{desc} meets all conditions, I should be attacking them."
+        ));
+    }
+}
+
+impl Server {
+    pub(crate) async fn run_command_rest26(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
+        match func {
+            "command_randomfeatures" => self.cmd_randomfeatures(id),
+            // Object::HandleAugmentation of the open tradeskill object (the world object sealer) is not ported:
+            // with no object open the C++ does nothing either
+            "command_augmentitem" => {}
+            "command_devtools" => self.cmd_devtools(id, sep),
+            "command_profanity" => self.cmd_profanity(id, sep).await,
+            "command_lootsim" => self.cmd_lootsim(id, sep).await,
+            "command_editmassrespawn" => self.cmd_editmassrespawn(id, sep).await,
+            "command_spawneditmass" => self.cmd_spawneditmass(id, sep).await,
+            "command_npceditmass" => self.cmd_npceditmass(id, sep).await,
+            "command_appearanceeffects" => self.cmd_appearanceeffects(id, sep),
+            _ => {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn cmd_randomfeatures(&mut self, id: u16) {
+        let Some(t) = self.gm_target(id) else {
+            self.gm_msg(id, "You must have a target to use this command.");
+            return;
+        };
+        let t = t.id();
+        let desc = if t == id {
+            "You".to_string()
+        } else {
+            self.mob_desc(t)
+        };
+        if self.randomize_features(t) {
+            let m = format!(
+                "{desc} {} had {} features randomized.",
+                if t == id { "have" } else { "had" },
+                if t == id { "your" } else { "their" }
+            );
+            self.gm_msg(id, &m);
+        } else {
+            let race = self
+                .entity
+                .npcs
+                .get(&t)
+                .map(|n| n.race)
+                .or_else(|| self.entity.clients.get(&t).map(|c| c.race))
+                .unwrap_or(0);
+            let m = format!(
+                "{desc} {} not a player race, {} race is {} ({race}).",
+                if t == id { "are" } else { "is" },
+                if t == id { "your" } else { "their" },
+                crate::names::race_name(race)
+            );
+            self.gm_msg(id, &m);
+        }
+    }
+
+    /// Mob::RandomizeFeatures(send_illusion = true, set_variables = true): the per race ranges and the order of
+    /// the random draws are the C++ ones (the mob keeps the new look through the illusion packet).
+    pub(crate) fn randomize_features(&mut self, t: u16) -> bool {
+        let (race, gender) = if let Some(n) = self.entity.npcs.get(&t) {
+            (n.race, n.gender)
+        } else if let Some(c) = self.entity.clients.get(&t) {
+            (c.race, c.gender)
+        } else {
+            return false;
+        };
+        if !crate::npc::is_player_race(race) {
+            return false;
+        }
+        let Some(z) = self.zone.as_mut() else {
+            return false;
+        };
+        let rng = z.spawns.random.as_mut();
+        let mut r = |lo: i32, hi: i32| rng.int(lo, hi);
+        let max = u8::MAX;
+        let male = gender == 0;
+        let female = gender == 1;
+        let mut eye1 = r(0, 9) as u8;
+        let mut eye2 = r(0, 9) as u8;
+        let mut face = r(0, 7) as u8;
+        let (mut hc, mut bc, mut hs, mut beard) = (max, max, max, max);
+        let (mut heritage, mut tattoo, mut details) = (u32::MAX, u32::MAX, u32::MAX);
+        // the common "hair colour, then beard colour follows it, hair style, beard" shape of a male
+        match race {
+            1 | 2 | 11 | 12 | 8 => {
+                // Human, Barbarian, Halfling, Gnome, Dwarf
+                hc = r(0, if race == 12 { 24 } else { 19 }) as u8;
+                if race == 2 {
+                    face = r(0, 87) as u8;
+                }
+                if race == 8 {
+                    bc = hc;
+                }
+                if male {
+                    if race != 8 {
+                        bc = hc;
+                    }
+                    hs = r(0, 3) as u8;
+                    beard = r(0, 5) as u8;
+                } else if female {
+                    hs = r(0, 2) as u8;
+                    if race == 8 {
+                        face = r(0, 17) as u8;
+                    }
+                }
+            }
+            3 => {
+                // Erudite
+                if male {
+                    bc = r(0, 19) as u8;
+                    beard = r(0, 5) as u8;
+                    face = r(0, 57) as u8;
+                } else if female {
+                    face = r(0, 87) as u8;
+                }
+            }
+            4 => {
+                // Wood Elf
+                hc = r(0, 19) as u8;
+                if male {
+                    hs = r(0, 3) as u8;
+                } else if female {
+                    hs = r(0, 2) as u8;
+                }
+            }
+            5..=7 => {
+                // High Elf (0-14), Dark Elf (13-18), Half Elf (0-19)
+                hc = match race {
+                    5 => r(0, 14),
+                    6 => r(13, 18),
+                    _ => r(0, 19),
+                } as u8;
+                if male {
+                    hs = r(0, 3) as u8;
+                    face = r(0, 37) as u8;
+                    bc = hc;
+                } else if female {
+                    hs = r(0, 2) as u8;
+                }
+            }
+            9 => {
+                // Troll
+                eye1 = r(0, 10) as u8;
+                eye2 = r(0, 10) as u8;
+                if female {
+                    hs = r(0, 3) as u8;
+                    hc = r(0, 23) as u8;
+                }
+            }
+            10 => {
+                // Ogre
+                if female {
+                    hs = r(0, 3) as u8;
+                    hc = r(0, 23) as u8;
+                }
+            }
+            128 | 130 => face = r(0, 7) as u8,
+            330 => face = r(0, 9) as u8,
+            522 => {
+                hc = r(0, 3) as u8;
+                bc = hc;
+                eye1 = r(0, 11) as u8;
+                eye2 = r(0, 11) as u8;
+                face = r(0, 6) as u8;
+                heritage = r(0, 6) as u32;
+                tattoo = r(0, 7) as u32;
+                details = r(0, 7) as u32;
+                if male {
+                    beard = r(0, 12) as u8;
+                    hs = r(0, 8) as u8;
+                } else if female {
+                    beard = r(0, 3) as u8;
+                    hs = r(0, 7) as u8;
+                }
+            }
+            _ => {}
+        }
+        self.send_illusion(
+            t,
+            &crate::illusion::Appearance {
+                beard,
+                beard_color: bc,
+                drakkin_details: details,
+                drakkin_heritage: heritage,
+                drakkin_tattoo: tattoo,
+                eye_color_one: eye1,
+                eye_color_two: eye2,
+                face,
+                gender_id: gender,
+                hair: hs,
+                hair_color: hc,
+                race_id: race,
+                ..Default::default()
+            },
+        );
+        true
+    }
+}
+
+impl Server {
+    /// #show zone_global_loot: GlobalLootManager::ShowZoneGlobalLoot
+    pub(crate) fn show_zone_global_loot(&mut self, id: u16) {
+        let Some(z) = self.zone.as_ref() else { return };
+        let mut rows = vec![vec![
+            "ID".to_string(),
+            "Table Name".to_string(),
+            "Loottable ID".to_string(),
+        ]];
+        for e in &z.spawns.global_loot {
+            rows.push(vec![
+                e.id.to_string(),
+                e.description.clone(),
+                e.loottable_id.to_string(),
+            ]);
+        }
+        let zone_id = z.zone_id;
+        let long = self.store.zone_long_name(zone_id).unwrap_or("").to_string();
+        self.send_popup(
+            id,
+            &format!("Global Loot for {long} ({zone_id})"),
+            &Self::table(&rows),
+        );
+    }
+
+    /// #show npc_global_loot: GlobalLootManager::ShowNPCGlobalLoot
+    pub(crate) fn show_npc_global_loot(&mut self, id: u16) {
+        let Some(Tgt::Npc(t)) = self.gm_target(id) else {
+            self.gm_msg(id, "You must target an NPC to use this command.");
+            return;
+        };
+        let Some(n) = self.entity.npcs.get(&t) else {
+            return;
+        };
+        let mob = crate::loot::GlobalLootMob {
+            level: n.level,
+            raid: n.npc_type.raid_target,
+            rare: n.npc_type.rare_spawn,
+            race: n.race,
+            class: n.class_,
+            body_type: n.npc_type.bodytype,
+            hotzone: self.zone.as_ref().is_some_and(|z| z.is_hotzone),
+        };
+        let mut rows = vec![vec![
+            "ID".to_string(),
+            "Table Name".to_string(),
+            "Loottable ID".to_string(),
+        ]];
+        if let Some(z) = self.zone.as_ref() {
+            for e in z.spawns.global_loot.iter().filter(|e| e.passes(&mob)) {
+                rows.push(vec![
+                    e.id.to_string(),
+                    e.description.clone(),
+                    e.loottable_id.to_string(),
+                ]);
+            }
+        }
+        let title = format!("Global Loot for {}", self.npc_desc(t));
+        self.send_popup(id, &title, &Self::table(&rows));
+    }
+}
+
+impl Server {
+    /// NPC::SpawnNodeNPC / NPC::SpawnZonePointNodeNPC: a level 200 marker NPC that the GM commands drop on
+    /// a point (race 127 `Node` with a last name, or race 2254 for a zone point corner).
+    pub(crate) fn spawn_node_npc(
+        &mut self,
+        name: &str,
+        last_name: &str,
+        pos: [f32; 4],
+        zone_point: bool,
+    ) -> u16 {
+        let t = NpcType {
+            name: name.chars().take(59).collect(),
+            lastname: last_name.to_string(),
+            current_hp: 4_000_000,
+            max_hp: 4_000_000,
+            race: if zone_point { 2254 } else { 127 },
+            gender: if zone_point { 2 } else { 0 },
+            class_: 9,
+            level: 200,
+            texture: 1,
+            light: 1,
+            size: if zone_point { 5.0 } else { 3.0 },
+            runspeed: if zone_point { 0.0 } else { 1.25 },
+            d_melee_texture1: u32::from(!zone_point),
+            d_melee_texture2: u32::from(!zone_point),
+            merchanttype: 1,
+            bodytype: 1,
+            show_name: true,
+            findable: true,
+            special_abilities:
+                "12,1^13,1^14,1^15,1^16,1^17,1^19,1^22,1^24,1^25,1^28,1^31,1^35,1^39,1^42,1"
+                    .to_string(),
+            ..NpcType::default()
+        };
+        let mut npc = Npc::new(Arc::new(t), 0, pos, None);
+        npc.flymode = 1;
+        self.add_npc(npc)
+    }
+
+    /// #show zone_points: the virtual and client side zone points of the zone, with a marker NPC on each corner
+    /// (the "Goto" saylinks are plain text `#goto x y z`).
+    pub(crate) async fn show_zone_points(&mut self, id: u16) {
+        let ids: Vec<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| n.race == 127 || n.race == 2254)
+            .map(|(i, _)| *i)
+            .collect();
+        for i in ids {
+            self.npc_depop(i, false).await;
+        }
+        let Some(z) = self.zone.as_ref() else { return };
+        let virt = z.virtual_zone_point_list.clone();
+        let cs = z.zone_point_list.clone();
+        let mut found = 0;
+        self.gm_msg(id, "Listing zone points...");
+        self.gm_msg(id, "------------------------------------------------");
+        for p in &virt {
+            let long = self
+                .store
+                .zone_long_name(p.target_zone_id)
+                .unwrap_or("")
+                .to_string();
+            self.gm_msg(
+                id,
+                &format!(
+                    "Virtual Zone Point [#goto {:.0} {:.0} {:.0}] x [{}] y [{}] z [{}] h [{}] width [{}] height [{}] | To [{long}] ({}) x [{}] y [{}] z [{}] h [{}]",
+                    p.x, p.y, p.z, p.x, p.y, p.z, p.heading, p.width, p.height, p.target_zone_id,
+                    p.target_x, p.target_y, p.target_z, p.target_heading
+                ),
+            );
+            let name = format!("ZonePoint To [{long}]");
+            let hw = p.width as f32 / 2.0;
+            for dz in [0.0, p.height as f32] {
+                for (sx, sy) in [(1.0, 1.0), (1.0, -1.0), (-1.0, -1.0), (-1.0, 1.0)] {
+                    self.spawn_node_npc(
+                        &name,
+                        "",
+                        [p.x + sx * hw, p.y + sy * hw, p.z + dz, p.heading],
+                        true,
+                    );
+                }
+            }
+            found += 1;
+        }
+        for p in &cs {
+            let long = self
+                .store
+                .zone_long_name(u32::from(p.target_zone_id))
+                .unwrap_or("")
+                .to_string();
+            self.spawn_node_npc(
+                &format!("ZonePoint To [{long}]"),
+                "",
+                [p.x, p.y, p.z, p.heading],
+                true,
+            );
+            self.gm_msg(
+                id,
+                &format!(
+                    "Client Side Zone Point [#goto {:.0} {:.0} {:.0}] x [{}] y [{}] z [{}] h [{}] number [{}] | To [{long}] ({}) x [{}] y [{}] z [{}] h [{}]",
+                    p.x, p.y, p.z, p.x, p.y, p.z, p.heading, p.number, p.target_zone_id,
+                    p.target_x, p.target_y, p.target_z, p.target_heading
+                ),
+            );
+            found += 1;
+        }
+        if found == 0 {
+            self.gm_msg(id, "There were no zone points found.");
+        }
+        self.gm_msg(id, "------------------------------------------------");
+    }
+
+    /// #show proximity: clears the old marker NPCs; a NPC's proximity box is not ported (nothing is drawn)
+    pub(crate) async fn show_proximity(&mut self, id: u16) {
+        if !matches!(self.gm_target(id), Some(Tgt::Npc(_))) {
+            self.gm_msg(id, "You must target an NPC to use this command.");
+            return;
+        }
+        let ids: Vec<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| n.name.windows(9).any(|w| w == b"Proximity"))
+            .map(|(i, _)| *i)
+            .collect();
+        for i in ids {
+            self.npc_depop(i, false).await;
+        }
+    }
+
+    /// #set name: Client::ChangeFirstName(name, gm name). Not ported: SendRename (the world's character list keeps
+    /// the old name until the next login).
+    pub(crate) async fn set_name(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 {
+            self.gm_msg(id, "Usage: #set name [Name]");
+            return;
+        }
+        let Some(Tgt::Client(t)) = self.gm_target(id) else {
+            return;
+        };
+        let new = sep.a(2);
+        let old = self
+            .entity
+            .clients
+            .get(&t)
+            .map(|c| eq_db_repos::latin1_decode(&c.name))
+            .unwrap_or_default();
+        if self.change_first_name(id, t, &new).await {
+            self.gm_msg(id, &format!("Successfully renamed {old} to {new}"));
+        } else {
+            self.gm_msg(
+                id,
+                &format!(
+                    "Unable to rename {old}. Check that the new name '{new}' isn't already taken (Including Pet Names), or isn't invalid"
+                ),
+            );
+        }
+    }
+
+    async fn change_first_name(&mut self, gm: u16, t: u16, new: &str) -> bool {
+        // Database::CheckNameFilter(name, false): 4 to 15 letters, no letter three times in a row, none of the
+        // `name_filter` words inside
+        let b = new.as_bytes();
+        if b.len() < 4
+            || b.len() > 15
+            || !b.iter().all(u8::is_ascii_alphabetic)
+            || b.windows(3).any(|w| w[0] == w[1] && w[1] == w[2])
+        {
+            return false;
+        }
+        let esc = eq_db_repos::escape(new);
+        if self.is_name_used(new).await
+            || !self
+                .db
+                .raw(&format!(
+                    "SELECT 1 FROM `{}` WHERE `name` = '{esc}' LIMIT 1",
+                    self.db.t("character_pet_name")
+                ))
+                .await
+                .is_empty()
+            || !self
+                .db
+                .raw(&format!(
+                    "SELECT 1 FROM `{}` WHERE '{}' LIKE CONCAT('%', `name`, '%') AND `name` <> '' LIMIT 1",
+                    self.db.t("name_filter"),
+                    new.to_lowercase()
+                ))
+                .await
+                .is_empty()
+        {
+            return false;
+        }
+        let Some(c) = self.entity.clients.get(&t) else {
+            return false;
+        };
+        let (cid, aid, old) = (c.character_id, c.account_id, c.name.clone());
+        if self
+            .db
+            .raw_ok(&format!(
+                "UPDATE `{}` SET `name` = '{esc}' WHERE `id` = {cid}",
+                self.db.t("character_data")
+            ))
+            .await
+            .is_none()
+        {
+            return false;
+        }
+        if let Some(c) = self.entity.clients.get_mut(&t) {
+            c.name = new.as_bytes().to_vec();
+            crate::pod::strn0cpy(&mut c.pp.name, new.as_bytes());
+        }
+        Box::pin(self.client_save(t, 0)).await;
+        let _ = self
+            .db
+            .raw_ok(&format!(
+                "UPDATE `{}` SET `charname` = '{esc}' WHERE `id` = {aid}",
+                self.db.t("account")
+            ))
+            .await;
+        self.client_update_who(t, 0);
+        let gm_name = self
+            .entity
+            .clients
+            .get(&gm)
+            .map(|c| c.name.clone())
+            .unwrap_or_default();
+        let mut out = vec![0u8; 196];
+        for (at, v) in [(0, &old[..]), (64, &gm_name[..]), (128, new.as_bytes())] {
+            let n = v.len().min(63);
+            out[at..at + n].copy_from_slice(&v[..n]);
+        }
+        out[193..196].fill(1);
+        self.entity
+            .queue_clients(Some(t), false, eq_rof2::ops::OP_GMNameChange, &out);
+        true
+    }
+
+    /// #set checksum: copies the CRCs of the GM's account into the `variables` and reloads rules and variables
+    pub(crate) async fn set_checksum(&mut self, id: u16) {
+        let aid = self.entity.clients.get(&id).map_or(0, |c| c.account_id);
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT `crc_eqgame`, `crc_skillcaps`, `crc_basedata` FROM `{}` WHERE `id` = {aid}",
+                self.db.t("account")
+            ))
+            .await;
+        let Some(r) = rows.first() else {
+            self.gm_msg(id, "Your account was not found!");
+            return;
+        };
+        for (i, var) in ["crc_eqgame", "crc_skillcaps", "crc_basedata"]
+            .iter()
+            .enumerate()
+        {
+            let v = eq_db_repos::latin1_decode(r[i].as_deref().unwrap_or_default());
+            let _ = self
+                .db
+                .raw_ok(&format!(
+                    "REPLACE INTO `{}` (`varname`, `value`, `information`) VALUES ('{var}', '{}', '')",
+                    self.db.t("variables"),
+                    eq_db_repos::escape(&v)
+                ))
+                .await;
+        }
+        self.gm_msg(id, "Attempting to reload Rules globally.");
+        self.send_reload(crate::hot_reload::kind::RULES, true);
+        self.gm_msg(id, "Attempting to reload Variables globally.");
+        self.send_reload(30, true);
+    }
+}
+
+const EXPANSION_NAMES: [&str; 27] = [
+    "Classic",
+    "The Ruins of Kunark",
+    "The Scars of Velious",
+    "The Shadows of Luclin",
+    "The Planes of Power",
+    "The Legacy of Ykesha",
+    "Lost Dungeons of Norrath",
+    "Gates of Discord",
+    "Omens of War",
+    "Dragons of Norrath",
+    "Depths of Darkhollow",
+    "Prophecy of Ro",
+    "The Serpent's Spine",
+    "The Buried Sea",
+    "Secrets of Faydwer",
+    "Seeds of Destruction",
+    "Underfoot",
+    "House of Thule",
+    "Veil of Alaris",
+    "Rain of Fear",
+    "Call of the Forsaken",
+    "The Darkened Sea",
+    "The Broken Mirror",
+    "Empires of Kunark",
+    "Ring of Scale",
+    "The Burning Lands",
+    "Torment of Velious",
+];
+
+/// a Saylink::Silent rendered as plain text
+fn link(cmd: &str, label: &str) -> String {
+    format!("{label} ({cmd})")
+}
+
+impl Server {
+    /// #devtools [menu|window] [on|off]: the saylinks of the menu are plain text. Not ported: the
+    /// `<account>-dev-tools-disabled` data bucket (the menu flag is kept per session).
+    pub(crate) fn cmd_devtools(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 2 {
+            let toggle = crate::gmcmd::to_bool(&sep.a(2));
+            let kind = sep.a(1);
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                if kind.eq_ignore_ascii_case("menu") {
+                    c.dev_tools_enabled = toggle;
+                } else if kind.eq_ignore_ascii_case("window") {
+                    c.display_mob_info_window = toggle;
+                }
+            }
+        }
+        self.show_dev_tools_menu(id);
+    }
+
+    fn show_dev_tools_menu(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let enabled = c.dev_tools_enabled && c.get_gm() && self.rules.b("World:EnableDevTools");
+        let window = c.display_mob_info_window;
+        let toggle = |on: bool, kind: &str| {
+            if on {
+                link(&format!("#devtools {kind} disable"), "Disable")
+            } else {
+                link(&format!("#devtools {kind} enable"), "Enable")
+            }
+        };
+        let search = [
+            ("#list corpses", "Corpses"),
+            ("#list doors", "Doors"),
+            ("#finditem", "Items"),
+            ("#list npcs", "NPC"),
+            ("#list objects", "Objects"),
+            ("#list players", "Players"),
+            ("#findzone", "Zones"),
+        ]
+        .map(|(c, l)| link(c, l))
+        .join(" | ");
+        let show = [
+            ("#showzonepoints", "Zone Points"),
+            ("#showzonegloballoot", "Zone Global Loot"),
+            ("#show content_flags", "Content Flags"),
+        ]
+        .map(|(c, l)| link(c, l))
+        .join(" | ");
+        let line = "------------------------------------------------";
+        let mut out = vec![
+            line.to_string(),
+            "Developer Tools Menu".to_string(),
+            format!("Show Menu | {}", link("#dev", "#dev")),
+            format!("Toggle Menu | {}", toggle(enabled, "menu")),
+            format!("Toggle Window | {}", toggle(window, "window")),
+            format!("Search | {search}"),
+            format!("Show | {show}"),
+            format!("Reload | {}", link("#reload", "Reload Menu (#reload)")),
+            format!(
+                "Note: You can search for commands with {} [Search String]",
+                link("#help", "#help")
+            ),
+            line.to_string(),
+        ];
+        let e = self.content.current_expansion;
+        let name = if e == -1 {
+            "All Expansions"
+        } else {
+            EXPANSION_NAMES
+                .get(e as usize)
+                .copied()
+                .unwrap_or("Unknown Expansion")
+        };
+        out.push(format!("Current Expansion | {name} ({e})"));
+        if let Some(z) = self.zone.as_ref()
+            && let Some(r) =
+                self.store
+                    .zone_with_fallback(&self.rules, z.zone_id, i32::from(z.instance_version))
+        {
+            out.push(format!(
+                "Current Zone | [{}] ({}) version [{}] instance_id [{}] min/max expansion ({}/{}) content_flags [{}]",
+                r.short_name,
+                r.long_name,
+                r.version,
+                z.instance_id,
+                r.min_expansion,
+                r.max_expansion,
+                r.content_flags
+            ));
+        }
+        out.push(line.to_string());
+        for l in out {
+            self.gm_msg(id, &l);
+        }
+    }
+
+    /// #appearanceeffects [help|set|remove|view]: Mob::SendAppearanceEffect (OP_LevelAppearance), the saved
+    /// effect list of the mob (Mob::SetAppearanceEffects, ListAppearanceEffects, ClearAppearanceEffects).
+    /// Not ported: sending the saved effects to a client that zones in later (SendSavedAppearanceEffects).
+    pub(crate) fn cmd_appearanceeffects(&mut self, id: u16, sep: &Sep) {
+        let usage = [
+            "Usage: #appearanceeffects help - Display appearance effects help menu",
+            "Usage: #appearanceeffects remove - Remove all appearance effects saved to your target",
+            "Usage: #appearanceeffects set [Effect ID] [Slot ID] - Set an appearance effect saved to your target",
+            "Usage: #appearanceeffects view - Display all appearance effects saved to your target",
+        ];
+        let arg = sep.a(1);
+        if sep.argnum == 0 || arg.eq_ignore_ascii_case("help") {
+            for u in usage {
+                self.gm_msg(id, u);
+            }
+            return;
+        }
+        let t = self.gm_target(id).map_or(id, |t| t.id());
+        let desc = if t == id {
+            "yourself".to_string()
+        } else {
+            self.mob_desc(t)
+        };
+        if arg.eq_ignore_ascii_case("set") {
+            if sep.argnum != 3 || !sep.is_number(2) || !sep.is_number(3) {
+                self.gm_msg(id, usage[2]);
+                return;
+            }
+            let effect = to_int(&sep.a(2)) as u32;
+            let slot = to_int(&sep.a(3)) as u32;
+            self.send_appearance_effect(t, effect, slot);
+            self.gm_msg(
+                id,
+                &format!(
+                    "Appearance Effect ID {effect} in slot ID {slot} has been set for {desc}."
+                ),
+            );
+        } else if arg.eq_ignore_ascii_case("remove") {
+            if let (Some(cur), Some(b)) = (self.illusion_cur(t), self.entity.mob_ref(t)) {
+                let a = crate::illusion::Appearance {
+                    beard: cur.beard,
+                    beard_color: cur.beard_color,
+                    drakkin_details: cur.details,
+                    drakkin_heritage: cur.heritage,
+                    drakkin_tattoo: cur.tattoo,
+                    eye_color_one: cur.eye1,
+                    eye_color_two: cur.eye2,
+                    face: cur.face,
+                    gender_id: b.gender,
+                    hair: cur.hair,
+                    hair_color: cur.hair_color,
+                    helmet_texture: cur.helm,
+                    race_id: b.race,
+                    size: b.size,
+                    texture: cur.texture,
+                    ..Default::default()
+                };
+                self.send_illusion(t, &a);
+            }
+            if let Some(m) = self.entity.mob_mut(t) {
+                m.appearance_effects = [(0, 0); 20];
+            }
+            self.gm_msg(
+                id,
+                &format!("Appearance Effects have been removed for {desc}."),
+            );
+        } else if arg.eq_ignore_ascii_case("view") {
+            let list = self.entity.mob_ref(t).map(|m| m.appearance_effects);
+            let Some(list) = list else { return };
+            if list[0].0 == 0 {
+                let who = if t == id { "You".to_string() } else { desc };
+                let m = format!(
+                    "{who} {} no appearance effects.",
+                    if t == id { "have" } else { "has" }
+                );
+                self.gm_msg(id, &m);
+                return;
+            }
+            for (i, (eid, slot)) in list.iter().enumerate() {
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        crate::inventory::chat_color::RED,
+                        &format!("Effect {i} | ID: {eid} Slot: {slot}"),
+                    );
+                }
+            }
+        }
+    }
+
+    /// Mob::SendAppearanceEffect(effect, 0, 0, 0, 0, nullptr, slot, 0 ...): one effect in one slot, kept in the
+    /// mob's saved list and sent to everyone
+    pub(crate) fn send_appearance_effect(&mut self, t: u16, effect: u32, slot: u32) {
+        // higher slots can crash the client
+        let slot = if slot > 9 { 1 } else { slot };
+        if effect != 0
+            && let Some(m) = self.entity.mob_mut(t)
+            && let Some(e) = m.appearance_effects.iter_mut().find(|e| e.0 == 0)
+        {
+            *e = (effect as i32, slot as i32);
+        }
+        // LevelAppearance_Struct: spawn_id, then (parm, a, b) five times
+        let mut p = [0u32; 16];
+        p[0] = u32::from(t);
+        p[1] = effect;
+        p[2] = slot;
+        let bytes: Vec<u8> = p.iter().flat_map(|v| v.to_le_bytes()).collect();
+        self.entity
+            .queue_clients(Some(t), false, eq_rof2::ops::OP_LevelAppearance, &bytes);
+    }
+}
+
+/// ServerOP_RefreshCensorship
+const OP_REFRESH_CENSORSHIP: u16 = 0x200F;
+
+impl Server {
+    /// #profanity add|clear|delete|list|reload (EQ::ProfanityManager over the `profanity_list` table; the zone
+    /// keeps no list of its own, the world refreshes the censorship). Fixed vs C++: the word is escaped in the
+    /// SQL (upstream pastes it in as typed).
+    pub(crate) async fn cmd_profanity(&mut self, id: u16, sep: &Sep) {
+        let usage = [
+            "Usage: #profanity add [Word] - Adds a word to the profanity list",
+            "Usage: #profanity clear - Deletes all profanity list",
+            "Usage: #profanity delete [Word] - Deletes a word from the profanity list",
+            "Usage: #profanity list - Shows the profanity list",
+            "Usage: #profanity reload - Reloads the profanity list",
+        ];
+        let sub = sep.a(1).to_ascii_lowercase();
+        if sep.argnum == 0 || !["add", "clear", "delete", "list", "reload"].contains(&sub.as_str())
+        {
+            for u in usage {
+                self.gm_msg(id, u);
+            }
+            return;
+        }
+        let table = self.db.t("profanity_list");
+        let word = sep.a(2);
+        let lower = word.to_lowercase();
+        let ok = match sub.as_str() {
+            "add" | "delete" if sep.argnum < 2 => {
+                self.gm_msg(id, usage[if sub == "add" { 0 } else { 2 }]);
+                return;
+            }
+            "add" => {
+                let exists = !self
+                    .db
+                    .raw(&format!(
+                        "SELECT 1 FROM `{table}` WHERE LOWER(`word`) = '{}' LIMIT 1",
+                        eq_db_repos::escape(&lower)
+                    ))
+                    .await
+                    .is_empty();
+                // AddProfanity: an entry that exists is a success; words under 3 letters are refused
+                if exists {
+                    true
+                } else if lower.len() < 3 {
+                    false
+                } else {
+                    self.db
+                        .raw_ok(&format!(
+                            "REPLACE INTO `{table}` (`word`) VALUES ('{}')",
+                            eq_db_repos::escape(&word)
+                        ))
+                        .await
+                        .is_some()
+                }
+            }
+            "delete" => self
+                .db
+                .raw_ok(&format!(
+                    "DELETE FROM `{table}` WHERE LOWER(`word`) = '{}'",
+                    eq_db_repos::escape(&lower)
+                ))
+                .await
+                .is_some(),
+            "clear" => self
+                .db
+                .raw_ok(&format!("DELETE FROM `{table}`"))
+                .await
+                .is_some(),
+            "list" => {
+                let rows = self
+                    .db
+                    .raw(&format!("SELECT `word` FROM `{table}` ORDER BY `word`"))
+                    .await;
+                let words: Vec<String> = rows
+                    .iter()
+                    .map(|r| eq_db_repos::latin1_decode(r[0].as_deref().unwrap_or_default()))
+                    .collect();
+                let (title, text) = if words.is_empty() {
+                    (
+                        "Profanity List [Empty]".to_string(),
+                        "The profanity list is empty.".to_string(),
+                    )
+                } else {
+                    (
+                        format!(
+                            "Profanity List [{} Entr{}]",
+                            words.len(),
+                            if words.len() != 1 { "ies" } else { "y" }
+                        ),
+                        words
+                            .iter()
+                            .enumerate()
+                            .map(|(i, w)| format!("{}. {w}<br>", i + 1))
+                            .collect(),
+                    )
+                };
+                self.send_popup(id, &title, &text);
+                return;
+            }
+            _ => true,
+        };
+        let msg = match (sub.as_str(), ok) {
+            ("add", true) => format!("Added '{word}' to the profanity list."),
+            ("add", false) => format!("Could not add '{word}' to the profanity list."),
+            ("clear", true) => "Cleared the profanity list.".to_string(),
+            ("clear", false) => "Could not clear the profanity list.".to_string(),
+            ("delete", true) => format!("Deleted '{word}' from the profanity list."),
+            ("delete", false) => format!("Could not delete '{word}' from the profanity list."),
+            (_, true) => "Reloaded the profanity list.".to_string(),
+            (_, false) => "Could not reload the profanity list.".to_string(),
+        };
+        self.gm_msg(id, &msg);
+        if ok {
+            self.world.send(OP_REFRESH_CENSORSHIP, &[]);
+        }
+    }
+}
+
+fn cell_str(c: &Option<Vec<u8>>) -> String {
+    eq_db_repos::latin1_decode(c.as_deref().unwrap_or_default())
+}
+
+impl Server {
+    fn gm_msg_red26(&mut self, id: u16, m: &str) {
+        if let Some(c) = self.cl(id) {
+            c.message(crate::inventory::chat_color::RED, m);
+        }
+    }
+
+    fn zone_short_and_version(&self) -> Option<(String, u16)> {
+        self.zone
+            .as_ref()
+            .map(|z| (z.short_name.clone(), z.instance_version))
+    }
+
+    /// #editmassrespawn [=]npc_type_name new_respawn_seconds (apply)
+    pub(crate) async fn cmd_editmassrespawn(&mut self, id: u16, sep: &Sep) {
+        if sep.a(1).eq_ignore_ascii_case("usage") {
+            self.gm_msg(
+                id,
+                "#editmassrespawn [exact_match: =]npc_type_name new_respawn_seconds (apply)",
+            );
+            return;
+        }
+        let Some((short, version)) = self.zone_short_and_version() else {
+            return;
+        };
+        let mut search = sep.a(1);
+        let seconds = if sep.is_number(2) {
+            to_int(&sep.a(2))
+        } else {
+            0
+        };
+        let apply = sep.a(3).eq_ignore_ascii_case("apply");
+        let mut wrap = "%";
+        if search.starts_with('=') {
+            search.remove(0);
+            wrap = "";
+        }
+        let like = format!(
+            "npc_types.name LIKE '{wrap}{}{wrap}'",
+            eq_db_repos::escape(&search)
+        );
+        let from = format!(
+            "FROM `{s2}` spawn2 INNER JOIN `{se}` spawnentry ON spawn2.spawngroupID = spawnentry.spawngroupID \
+             INNER JOIN `{nt}` npc_types ON spawnentry.npcID = npc_types.id \
+             WHERE spawn2.zone LIKE '{}' AND spawn2.version = '{version}' AND {like}",
+            eq_db_repos::escape(&short),
+            s2 = self.db.t("spawn2"),
+            se = self.db.t("spawnentry"),
+            nt = self.db.t("npc_types"),
+        );
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT npc_types.id, spawn2.spawngroupID, spawn2.id, npc_types.name, spawn2.respawntime {from} \
+                 ORDER BY npc_types.id, spawn2.spawngroupID, spawn2.id"
+            ))
+            .await;
+        if rows.is_empty() {
+            self.gm_msg_yellow(id, "Found (0) NPC's that match this search...");
+            return;
+        }
+        let status = if apply { "(Applying)" } else { "(Searching)" };
+        for r in &rows {
+            self.gm_msg_yellow(
+                id,
+                &format!(
+                    "NPC (npcid:{}) (sgid:{}) (s2id:{}) [{}] Respawn: Current [{}] New [{seconds}] {status}",
+                    cell_str(&r[0]),
+                    cell_str(&r[1]),
+                    cell_str(&r[2]),
+                    cell_str(&r[3]),
+                    cell_str(&r[4])
+                ),
+            );
+        }
+        self.gm_msg_yellow(
+            id,
+            &format!("Found ({}) NPC's that match this search...", rows.len()),
+        );
+        if seconds <= 0 {
+            return;
+        }
+        if apply {
+            let ok = self
+                .db
+                .raw_ok(&format!(
+                    "UPDATE `{s2}` SET respawntime = '{seconds}' WHERE id IN (SELECT id FROM (SELECT spawn2.id {from}) t)",
+                    s2 = self.db.t("spawn2"),
+                ))
+                .await
+                .is_some();
+            if ok {
+                self.gm_msg_yellow(
+                    id,
+                    &format!("Changes applied to ({}) NPC 'Spawn2' entries", rows.len()),
+                );
+                Box::pin(self.zone_repop(false)).await;
+            } else {
+                self.gm_msg_yellow(id, "Found (0) NPC's that match this search...");
+            }
+        } else {
+            let link = format!(
+                "#editmassrespawn {}{search} {seconds} apply",
+                if wrap.is_empty() { "=" } else { "" }
+            );
+            self.gm_msg_yellow(
+                id,
+                &format!("To apply these changes, click <Apply ({link})> or type [{link}]"),
+            );
+        }
+    }
+
+    /// #spawneditmass [Search Criteria] respawn_time [Value] [apply]
+    pub(crate) async fn cmd_spawneditmass(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 3 {
+            self.gm_msg_yellow(
+                id,
+                "Usage: #spawneditmass [Search Criteria] [Edit Option] [Edit Value] [Apply]",
+            );
+            return;
+        }
+        let (search, option, value) = (sep.a(1), sep.a(2), sep.a(3));
+        let apply = sep.a(4).eq_ignore_ascii_case("apply");
+        if option != "respawn_time" {
+            self.gm_msg_yellow(
+                id,
+                "The only edit option currently implemented is \"respawn_time\", more will be added in the future.",
+            );
+            return;
+        }
+        let Some((short, version)) = self.zone_short_and_version() else {
+            return;
+        };
+        // kept C++ quirk: GROUP BY npc_types.id keeps one spawn2 row per NPC type
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT npc_types.id, npc_types.name, spawn2.respawntime, spawn2.id FROM `{nt}` npc_types \
+                 JOIN `{se}` spawnentry ON spawnentry.npcID = npc_types.id \
+                 JOIN `{s2}` spawn2 ON spawn2.spawngroupID = spawnentry.spawngroupID \
+                 WHERE spawn2.zone = '{}' AND spawn2.version = {version} GROUP BY npc_types.id",
+                eq_db_repos::escape(&short),
+                nt = self.db.t("npc_types"),
+                se = self.db.t("spawnentry"),
+                s2 = self.db.t("spawn2"),
+            ))
+            .await;
+        self.gm_msg_yellow(
+            id,
+            &format!(
+                "Spawn Edit Mass ({})",
+                if apply { "Applying" } else { "Searching" }
+            ),
+        );
+        let mut ids = vec![];
+        for r in &rows {
+            let (npc_id, name, respawn, s2) = (
+                cell_str(&r[0]),
+                cell_str(&r[1]),
+                cell_str(&r[2]),
+                cell_str(&r[3]),
+            );
+            if !name.contains(&search) {
+                continue;
+            }
+            self.gm_msg_yellow(
+                id,
+                &format!(
+                    "Spawn2 ID: {s2} NPC ID: {npc_id} Name: {name} Respawn Time: {} ({})",
+                    crate::strings::seconds_to_time(to_int(&respawn)),
+                    crate::gmcmd::commify(to_int(&respawn))
+                ),
+            );
+            ids.push(s2);
+        }
+        if ids.is_empty() {
+            self.gm_msg_yellow(
+                id,
+                &format!("No NPC Spawn2 entries were found matching '{search}' in this zone."),
+            );
+            return;
+        }
+        let plural = if ids.len() != 1 { "ies" } else { "y" };
+        self.gm_msg_yellow(
+            id,
+            &format!(
+                "Found {} NPC Spawn2 entr{plural} matching '{search}' in this zone",
+                ids.len()
+            ),
+        );
+        if !apply {
+            let link = format!("#spawneditmass {search} {option} {value} apply");
+            self.gm_msg_yellow(
+                id,
+                &format!("To apply these changes, click apply ({link}) or type \"{link}\"."),
+            );
+            return;
+        }
+        let _ = self
+            .db
+            .raw_ok(&format!(
+                "UPDATE `{}` SET respawntime = {} WHERE id IN ({})",
+                self.db.t("spawn2"),
+                to_int(&value),
+                ids.iter()
+                    .map(|i| to_int(i).to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ))
+            .await;
+        self.gm_msg_yellow(
+            id,
+            &format!(
+                "Updated {} NPC spawn{} in this zone.",
+                ids.len(),
+                if ids.len() != 1 { "s" } else { "" }
+            ),
+        );
+    }
+
+    /// #npceditmass search_column [=]search_value change_column change_value (apply)
+    pub(crate) async fn cmd_npceditmass(&mut self, id: u16, sep: &Sep) {
+        if sep.a(1).eq_ignore_ascii_case("usage") {
+            self.gm_msg(
+                id,
+                "#npceditmass search_column [exact_match: =]search_value change_column change_value (apply)",
+            );
+            return;
+        }
+        let (search_col, mut search_val, change_col, change_val) =
+            (sep.a(1), sep.a(2), sep.a(3), sep.a(4));
+        let columns: Vec<String> = self
+            .db
+            .raw(&format!(
+                "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE table_name = '{}' \
+                 AND table_schema = DATABASE() AND COLUMN_NAME != 'id'",
+                self.db.t("npc_types")
+            ))
+            .await
+            .iter()
+            .map(|r| cell_str(&r[0]))
+            .collect();
+        for (what, col) in [("search", &search_col), ("change", &change_col)] {
+            if !columns.contains(col) {
+                self.gm_msg_red26(
+                    id,
+                    &format!("You must specify a valid {what} column. [{col}] is not valid"),
+                );
+                self.gm_msg_yellow(id, &format!("Possible columns [{}]", columns.join(", ")));
+                return;
+            }
+        }
+        let Some((short, version)) = self.zone_short_and_version() else {
+            return;
+        };
+        let apply = sep.a(5).eq_ignore_ascii_case("apply");
+        let status = if apply { "(Applying)" } else { "(Searching)" };
+        let exact = search_val.starts_with('=');
+        if exact {
+            search_val.remove(0);
+        }
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT id, name, `{search_col}`, `{change_col}` FROM `{nt}` WHERE id IN (\
+                 SELECT spawnentry.npcID FROM `{se}` spawnentry JOIN `{s2}` spawn2 \
+                 ON spawn2.spawngroupID = spawnentry.spawngroupID \
+                 WHERE spawn2.zone = '{}' AND spawn2.version = {version})",
+                eq_db_repos::escape(&short),
+                nt = self.db.t("npc_types"),
+                se = self.db.t("spawnentry"),
+                s2 = self.db.t("spawn2"),
+            ))
+            .await;
+        let mut ids = vec![];
+        for r in &rows {
+            let (npc_id, name) = (cell_str(&r[0]), cell_str(&r[1]));
+            let found = cell_str(&r[2]).to_lowercase();
+            let current = cell_str(&r[3]);
+            let hit = if exact {
+                found == search_val
+            } else {
+                found.contains(&search_val)
+            };
+            if !hit {
+                continue;
+            }
+            self.gm_msg_yellow(
+                id,
+                &format!(
+                    "NPC ({npc_id}) [{name}] ({search_col}) [{found}] Current ({change_col}) [{current}] New [{change_val}] {status}"
+                ),
+            );
+            ids.push(npc_id);
+        }
+        let n = ids.len();
+        let plural = if n != 1 { "s" } else { "" };
+        let link = format!(
+            "#npceditmass {search_col} {}{search_val} {change_col} {change_val} apply",
+            if exact { "=" } else { "" }
+        );
+        if apply {
+            if ids.is_empty() {
+                self.gm_msg_red26(id, "Error: Ran into an unknown error compiling NPC IDs");
+                return;
+            }
+            let _ = self
+                .db
+                .raw_ok(&format!(
+                    "UPDATE `{}` SET `{change_col}` = '{}' WHERE id IN ({})",
+                    self.db.t("npc_types"),
+                    eq_db_repos::escape(&change_val),
+                    ids.iter()
+                        .map(|i| to_int(i).to_string())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                ))
+                .await;
+            self.gm_msg_yellow(id, &format!("Changes applied to {n} NPC{plural}."));
+            Box::pin(self.zone_repop(false)).await;
+        } else if n > 0 {
+            self.gm_msg_yellow(id, &format!("{n} NPC{plural} match your search."));
+            self.gm_msg_yellow(
+                id,
+                &format!("Would you like to apply ({link}) these changes?"),
+            );
+            self.gm_msg_yellow(id, &format!("You can also use '{link}'."));
+        } else {
+            self.gm_msg_yellow(id, "No NPCs match your search.");
+        }
+    }
+}
+
+impl Server {
+    /// #lootsim [npc_type_id] [loottable_id] [iterations] [loot_log_enabled]: rolls the loot table (and the zone's
+    /// global tables) `iterations` times (at most 1000) on a NPC of the type, then lists what dropped per lootdrop
+    /// entry. The rolled count of an item is the number of loot entries it got (`NPC::GetRolledItemCount`).
+    /// Not ported: the loot log switch (the argument is read and ignored).
+    pub(crate) async fn cmd_lootsim(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 3 || !sep.is_number(1) || !sep.is_number(2) || !sep.is_number(3) {
+            self.gm_msg(
+                id,
+                "Usage: #lootsim [npc_type_id] [loottable_id] [iterations] [loot_log_enabled=0]",
+            );
+            return;
+        }
+        let npc_id = to_int(&sep.a(1)) as u32;
+        let table_id = to_int(&sep.a(2)) as u32;
+        let iterations = (to_int(&sep.a(3)) as u32).min(1000);
+        let disable_last = self.rules.b("NPC:DisableLastNames");
+        let Some(z) = self.zone.as_mut() else { return };
+        let mut table = std::mem::take(&mut z.spawns.npctable);
+        let t = self
+            .db
+            .load_npc_types_data(&mut table, npc_id, None, disable_last)
+            .await;
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.npctable = table;
+        }
+        let Some(t) = t else {
+            self.gm_msg(id, &format!("Failed to spawn NPC ID {npc_id}."));
+            return;
+        };
+        let started = std::time::Instant::now();
+        let pos = self.gm_position(Tgt::Client(id));
+        let mut npc = Npc::new(Arc::clone(&t), 0, pos, None);
+        let mob = crate::loot::GlobalLootMob {
+            level: npc.level,
+            raid: t.raid_target,
+            rare: t.rare_spawn,
+            race: npc.race,
+            class: npc.class_,
+            body_type: t.bodytype,
+            hotzone: self.zone.as_ref().is_some_and(|z| z.is_hotzone),
+        };
+        let globals = self
+            .zone
+            .as_ref()
+            .map(|z| crate::loot::global_loot_tables(&z.spawns.global_loot, &mob))
+            .unwrap_or_default();
+        for _ in 0..iterations {
+            self.roll_loot_table(&mut npc, table_id, false).await;
+            for g in &globals {
+                self.roll_loot_table(&mut npc, *g, true).await;
+            }
+        }
+        let mut counts: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
+        for i in &npc.loot_items {
+            *counts.entry(i.item_id).or_default() += 1;
+        }
+        let name = eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&npc.name));
+        let rolled: usize = counts.values().sum();
+        let line = "------------------------------------------------";
+        self.add_npc(npc);
+        self.gm_msg(id, line);
+        self.gm_msg(
+            id,
+            &format!(
+                "# [Loot Simulator] NPC [{name}] ({npc_id}) Loot Table ID [{table_id}] Dropped Items [{rolled}] iterations [{iterations}]"
+            ),
+        );
+        self.gm_msg(id, line);
+        let mut tables = vec![(table_id, false)];
+        tables.extend(globals.iter().map(|g| (*g, true)));
+        for (n, (tid, global)) in tables.into_iter().enumerate() {
+            if global {
+                if n == 1 {
+                    self.gm_msg(id, line);
+                    self.gm_msg(id, "# [Loot Simulator] Global Loot");
+                }
+                self.gm_msg(id, line);
+                self.gm_msg(id, &format!("# Global Loot Table ID [{tid}]"));
+                self.gm_msg(id, line);
+            }
+            let Some(z) = self.zone.as_ref() else { return };
+            let cache = &z.spawns.loot;
+            if cache.table(tid).is_none() {
+                if global {
+                    self.gm_red(id, &format!("Global Loot table not found [{tid}]"));
+                    continue;
+                }
+                self.gm_red(id, "Loot table not found");
+                return;
+            }
+            let mut out: Vec<String> = vec![];
+            for e in cache.table_entries(tid) {
+                out.push(format!(
+                    "# Lootdrop ID [{}] drop_limit [{}] min_drop [{}] mult [{}] probability [{}]",
+                    e.lootdrop_id, e.droplimit, e.mindrop, e.multiplier, e.probability
+                ));
+                if cache.drop(e.lootdrop_id).is_none() {
+                    continue;
+                }
+                for f in cache.drop_entries(e.lootdrop_id) {
+                    let count = counts.get(&(f.item_id as u32)).copied().unwrap_or(0);
+                    let link =
+                        crate::inventory::item_link(self.get_item(f.item_id as u32).as_deref());
+                    out.push(format!(
+                        "-- lootdrop_id [{}] item_id [{}] chance [{}] rolled_count [{count}] ({:.2}%) name [{link}]",
+                        f.lootdrop_id,
+                        f.item_id,
+                        f.chance,
+                        count as f32 / iterations as f32 * 100.0
+                    ));
+                }
+            }
+            for l in out {
+                self.gm_msg(id, &l);
+            }
+        }
+        self.gm_msg(id, line);
+        self.gm_msg(
+            id,
+            &format!(
+                "# Global Loot Benchmark End [{iterations}] iterations took [{}](s)",
+                started.elapsed().as_secs_f64()
+            ),
+        );
+        self.gm_msg(id, line);
+    }
+
+    fn gm_red(&mut self, id: u16, m: &str) {
+        self.gm_msg_red26(id, m);
+    }
+}
+#[cfg(test)]
+mod tests {
+    use crate::gmcmd_rest::tests::{gm, run};
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    fn npc(race: u16) -> Npc {
+        Npc::new(
+            std::sync::Arc::new(NpcType {
+                npc_id: 77,
+                name: "a_bat".into(),
+                level: 5,
+                race,
+                max_hp: 100,
+                current_hp: 100,
+                ..NpcType::default()
+            }),
+            0,
+            [1.0, 2.0, 3.0, 4.0],
+            None,
+        )
+    }
+
+    #[tokio::test]
+    async fn npc_stats_print_in_the_cpp_order() {
+        let (mut s, a, _b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#show npc_stats").await,
+            ["You must target an NPC to use this command."]
+        );
+        let n = s.add_npc(npc(1));
+        s.entity.clients.get_mut(&a).unwrap().combat.target = Some(n);
+        let r = run(&mut s, a, "#show npc_stats").await;
+        assert!(r[0].starts_with("Body | Size:"), "{r:?}");
+        assert!(r.iter().any(|l| l.starts_with("Health: 100/100 (100.00%)")));
+        assert_eq!(
+            r.last().unwrap(),
+            &format!("NPC | ID: 77 Entity ID: {n} Name: a bat Level: 5")
+        );
+        assert_eq!(
+            run(&mut s, a, "#show npc_type").await,
+            ["Usage: #show npc_type [NPC ID]"]
+        );
+    }
+
+    #[tokio::test]
+    async fn aggro_and_random_features() {
+        let (mut s, a, _b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#show aggro").await,
+            ["Usage: #show aggro [Distance] [-v] (-v is verbose Faction Information)"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#show aggro 50").await,
+            ["You must target an NPC to use this command."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#randomfeatures").await,
+            ["You must have a target to use this command."]
+        );
+        let n = s.add_npc(npc(1));
+        let m = s.add_npc(npc(1));
+        s.entity.clients.get_mut(&a).unwrap().combat.target = Some(n);
+        let r = run(&mut s, a, "#show aggro 50").await;
+        assert!(r[0].starts_with("Describing aggro for a bat"), "{r:?}");
+        assert!(
+            r[1].ends_with("is an NPC and I cannot aggro NPCs."),
+            "{r:?}"
+        );
+        let r = run(&mut s, a, "#randomfeatures").await;
+        assert!(r[0].ends_with("had their features randomized."), "{r:?}");
+        let o = s.add_npc(npc(63));
+        s.entity.clients.get_mut(&a).unwrap().combat.target = Some(o);
+        let r = run(&mut s, a, "#randomfeatures").await;
+        assert!(
+            r[0].contains("is not a player race, their race is"),
+            "{r:?}"
+        );
+        let _ = m;
+    }
+
+    #[tokio::test]
+    async fn small_show_and_set_commands() {
+        let (mut s, a, b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#set name").await,
+            ["Usage: #set name [Name]"]
+        );
+        // no target: the C++ answers nothing
+        assert!(run(&mut s, a, "#set name Fluffy").await.is_empty());
+        s.entity.clients.get_mut(&a).unwrap().combat.target = Some(b);
+        let r = run(&mut s, a, "#set name abc").await;
+        assert!(r[0].starts_with("Unable to rename "), "{r:?}");
+        let r = run(&mut s, a, "#set name Aaabbb").await;
+        assert!(r[0].starts_with("Unable to rename "), "{r:?}");
+        assert_eq!(
+            run(&mut s, a, "#show proximity").await,
+            ["You must target an NPC to use this command."]
+        );
+        let r = run(&mut s, a, "#show zone_points").await;
+        assert_eq!(r[0], "Listing zone points...");
+        let n = s.spawn_node_npc("ZonePoint To [x]", "", [1.0, 2.0, 3.0, 0.0], true);
+        assert_eq!(s.entity.npcs[&n].race, 2254);
+        run(&mut s, a, "#show zone_points").await;
+        assert!(s.entity.npcs[&n].p_depop);
+    }
+
+    #[tokio::test]
+    async fn devtools_and_appearance_effects() {
+        let (mut s, a, _b) = gm();
+        let r = run(&mut s, a, "#devtools").await;
+        assert_eq!(r[1], "Developer Tools Menu");
+        assert!(
+            r.iter().any(|l| l.starts_with("Current Expansion | ")),
+            "{r:?}"
+        );
+        let r = run(&mut s, a, "#devtools window disable").await;
+        assert!(
+            r.iter()
+                .any(|l| l == "Toggle Window | Enable (#devtools window enable)")
+        );
+        assert!(!s.entity.clients[&a].display_mob_info_window);
+        assert_eq!(run(&mut s, a, "#appearanceeffects").await.len(), 4);
+        assert_eq!(
+            run(&mut s, a, "#appearanceeffects view").await,
+            ["You have no appearance effects."]
+        );
+        let r = run(&mut s, a, "#appearanceeffects set 5 2").await;
+        assert_eq!(
+            r,
+            ["Appearance Effect ID 5 in slot ID 2 has been set for yourself."]
+        );
+        assert_eq!(s.entity.clients[&a].appearance_effects[0], (5, 2));
+        let r = run(&mut s, a, "#appearanceeffects view").await;
+        assert_eq!(r[0], "Effect 0 | ID: 5 Slot: 2");
+        run(&mut s, a, "#appearanceeffects remove").await;
+        assert_eq!(s.entity.clients[&a].appearance_effects[0], (0, 0));
+    }
+
+    #[tokio::test]
+    async fn profanity_usage_and_short_words() {
+        let (mut s, a, _b) = gm();
+        assert_eq!(run(&mut s, a, "#profanity").await.len(), 5);
+        assert_eq!(run(&mut s, a, "#profanity add").await.len(), 1);
+        // the test database has no profanity_list rows to write: a two letter word is refused before SQL
+        assert_eq!(
+            run(&mut s, a, "#profanity add ab").await,
+            ["Could not add 'ab' to the profanity list."]
+        );
+    }
+
+    #[tokio::test]
+    async fn mass_edit_commands_without_matches() {
+        let (mut s, a, _b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#editmassrespawn usage").await,
+            ["#editmassrespawn [exact_match: =]npc_type_name new_respawn_seconds (apply)"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#editmassrespawn bat 600").await,
+            ["Found (0) NPC's that match this search..."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#spawneditmass bat").await,
+            ["Usage: #spawneditmass [Search Criteria] [Edit Option] [Edit Value] [Apply]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#spawneditmass bat name x").await,
+            [
+                "The only edit option currently implemented is \"respawn_time\", more will be added in the future."
+            ]
+        );
+        let r = run(&mut s, a, "#spawneditmass bat respawn_time 60").await;
+        assert_eq!(r[0], "Spawn Edit Mass (Searching)");
+        assert_eq!(
+            r[1],
+            "No NPC Spawn2 entries were found matching 'bat' in this zone."
+        );
+        let r = run(&mut s, a, "#npceditmass nosuch x level 5").await;
+        assert!(
+            r[0].starts_with("You must specify a valid search column. [nosuch] is not valid"),
+            "{r:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn lootsim_usage_and_unknown_npc() {
+        let (mut s, a, _b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#lootsim 1 2").await,
+            ["Usage: #lootsim [npc_type_id] [loottable_id] [iterations] [loot_log_enabled=0]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#lootsim 99999999 2 5").await,
+            ["Failed to spawn NPC ID 99999999."]
+        );
+    }
+}

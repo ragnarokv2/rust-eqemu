@@ -1105,7 +1105,7 @@ impl Server {
 
     /// Does a buff, worn focus item or AA rank of `id` carry any effect of `kind` (the `FocusEffects[type]`
     /// flags of the bonuses)?
-    fn has_focus_kind(&self, id: u16, kind: FocusKind) -> bool {
+    pub(crate) fn has_focus_kind(&self, id: u16, kind: FocusKind) -> bool {
         let effects = kind.effects();
         let has = |spell: u16| {
             self.spells

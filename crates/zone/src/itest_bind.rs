@@ -95,13 +95,13 @@ async fn seed(db: &Db, id: u32, cross: bool) {
     for sql in [
         format!("UPDATE {zone} SET cancombat=1, canbind=2, ruleset=0 WHERE zoneidnumber={ZONE_ID}"),
         format!(
-            "UPDATE {ch} SET level=5, class=6, race=1, gm=0, cur_hp=15, mana=100, zone_id={ZONE_ID}, x=1, y=2, z=3, heading=0 WHERE id={id}"
+            "UPDATE {ch} SET level=5, class=6, race=1, gm=0, cur_hp=15, mana=100, zone_id={ZONE_ID}, x=0, y=2, z=3, heading=0 WHERE id={id}"
         ),
         format!("DELETE FROM {bind} WHERE id={id}"),
         // slot 0 in qeynos (zone 1); the safe point of that zone is somewhere else
         if cross {
             format!(
-                "INSERT INTO {bind} (id,slot,zone_id,instance_id,x,y,z,heading) VALUES ({id},0,1,0,7.5,8.5,9.5,64)"
+                "INSERT INTO {bind} (id,slot,zone_id,instance_id,x,y,z,heading) VALUES ({id},0,1,0,0,0,9.5,64)"
             )
         } else {
             format!("DELETE FROM {bind} WHERE id={id}")
@@ -182,7 +182,7 @@ async fn zone_in(port: u16, name: &str) -> (FakeClient, u32) {
     client.wait_for(ops::OP_SpawnAppearance).await;
     client.send(ops::OP_ClientReady, &[]);
     // the zone-in puts the client where the character row says
-    assert!(spawn_is_at(&mine, [1.0, 2.0]), "spawned elsewhere");
+    assert!(spawn_is_at(&mine, [0.0, 2.0]), "spawned elsewhere");
     (client, spawn_id(&mine))
 }
 
@@ -232,7 +232,7 @@ async fn run(db: Db, id: u32, name: String, account: u32, cross: bool) {
                 if let Some(row) = row
                     && row.0 == 1
                 {
-                    assert_eq!(row, (1, 7.5, 8.5, 9.5, 64.0));
+                    assert_eq!(row, (1, 0.0, 0.0, 9.5, 64.0));
                     break;
                 }
                 client.pump(50).await;
@@ -256,7 +256,7 @@ async fn run(db: Db, id: u32, name: String, account: u32, cross: bool) {
         loop {
             let row: Option<(u32, f32, f32, f32)> = conn.query_first(&query).await.unwrap();
             if let Some(row) = row {
-                assert_eq!(row, (ZONE_ID, 1.0, 2.0, 3.0));
+                assert_eq!(row, (ZONE_ID, 0.0, 2.0, 3.0));
                 break;
             }
             client.pump(50).await;

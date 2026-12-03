@@ -88,6 +88,9 @@ mod gmcmd_rest20;
 mod gmcmd_rest21;
 mod gmcmd_rest22;
 mod gmcmd_rest23;
+mod gmcmd_rest24;
+mod gmcmd_rest25;
+mod gmcmd_rest26;
 mod gmcmd_rest3;
 mod gmcmd_rest4;
 mod gmcmd_rest5;
@@ -183,6 +186,7 @@ pub mod respawn;
 pub mod special_attacks;
 pub mod spell_bonuses;
 pub mod spell_book;
+pub mod spell_corpse;
 pub mod spell_cures;
 pub mod spell_data;
 pub mod spell_dispel;
@@ -193,8 +197,10 @@ pub mod spell_illusion;
 pub mod spell_immunity;
 pub mod spell_invis;
 pub mod spell_kill;
+pub mod spell_melee;
 pub mod spell_misc;
 pub mod spell_mods;
+pub mod spell_pets;
 pub mod spell_rest;
 pub mod spell_summon_item;
 pub mod spell_tail;
@@ -238,10 +244,12 @@ pub mod procs;
 pub mod ptimer;
 pub mod quest;
 mod quest_api;
+mod quest_corpses;
 pub mod quest_instances;
 mod quest_item_fields;
 mod quest_mob_ops;
 mod quest_mob_query;
+mod quest_objects;
 pub mod quest_prox;
 mod quest_spell_fields;
 mod quest_zone_fields;
@@ -496,6 +504,8 @@ pub struct Server {
     pub group_log: groups::GroupLog,
     /// bumped by every raid, shared task and dynamic zone change this zone hears of or makes
     pub connect_seq: std::sync::atomic::AtomicU64,
+    /// the `action` of the OP_CancelTrade being handled: the partner is sent the same one
+    pub trade_cancel_action: u32,
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
     /// main.cpp InterserverTimer (10 s) and UpdateWhoTimer (Zone:UpdateWhoTimer seconds): the
@@ -545,6 +555,7 @@ impl Server {
             zone_in_connect: HashMap::new(),
             group_log: Default::default(),
             connect_seq: Default::default(),
+            trade_cancel_action: 0,
             db,
             rules: Rules::default(),
             vars: HashMap::new(),

@@ -791,6 +791,7 @@ impl Server {
             }
             c.exp_enabled = exp;
             c.illusion_block = illusion;
+            c.extra_haste = row.extra_haste;
             // kept C++ quirk: LFP/LFG only change when already set (they start false)
             if c.lfp {
                 c.lfp = lfp_val != 0;
@@ -902,6 +903,15 @@ impl Server {
             pp.z = safe[2];
             pp.heading = safe[3];
         }
+        log!(
+            Zoning,
+            "Zone-in of [{}]: row x [{x}] y [{y}] z [{z}], profile x [{}] y [{}] z [{}] heading [{}], zone [{zone_id}] instance [{instance_id}]",
+            String::from_utf8_lossy(&pod::cstr(&pp.name)),
+            { pp.x },
+            { pp.y },
+            { pp.z },
+            { pp.heading }
+        );
         c.mob.from_pp(&pp);
         c.position = [pp.x, pp.y, pp.z, pp.heading];
         c.rewind = [pp.x, pp.y, pp.z];

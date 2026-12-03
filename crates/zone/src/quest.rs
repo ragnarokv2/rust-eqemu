@@ -211,6 +211,9 @@ pub struct Quests {
     tick_subs: Mutex<HashMap<u32, bool>>,
     /// `ZoneHasQuestSub` by event id (a reload forgets them)
     zone_subs: Mutex<HashMap<i32, bool>>,
+    /// the script directories, and per event name whether some script mentions it (see `event_mentioned`)
+    script_dirs: Vec<PathBuf>,
+    mentions: Mutex<HashMap<String, bool>>,
 }
 
 /// The `QuestHost` the engine thread uses: reads come from the snapshot of the event being run,
@@ -713,6 +716,39 @@ impl QuestHost for ThreadHost {
         let v = self.clock.load(Ordering::Relaxed);
         (((v >> 8) as u8).max(1), v as u8)
     }
+    fn inventory_calc(&self, kind: u8, a: i32, b: i32) -> i32 {
+        use crate::inventory_profile::InventoryProfile as P;
+        match kind {
+            0 => i32::from(P::calc_slot_id(a as i16)),
+            1 => i32::from(P::calc_slot_id2(a as i16, b as u8)),
+            2 => i32::from(P::calc_bag_idx(a as i16)),
+            3 => i32::from(P::calc_slot_from_material(a as u8)),
+            4 => i32::from(P::calc_material_from_slot(a as i16)),
+            _ => 0,
+        }
+    }
+    fn corpse_info(&self, id: u32) -> Option<eq_quest_lua::CorpseInfo> {
+        self.ask(move |s| s.quest_corpse_info(id)).flatten()
+    }
+    fn object_ids(&self) -> Vec<u32> {
+        self.ask(|s| s.entity.objects.keys().map(|&k| u32::from(k)).collect())
+            .unwrap_or_default()
+    }
+    fn object_info(&self, id: u32) -> Option<eq_quest_lua::ObjectInfo> {
+        self.ask(move |s| s.quest_object_info(id)).flatten()
+    }
+    fn spawn_ids(&self) -> Vec<u32> {
+        self.ask(|s| {
+            s.zone
+                .as_ref()
+                .map(|z| z.spawns.spawn2_list.iter().map(|p| p.spawn2_id).collect())
+                .unwrap_or_default()
+        })
+        .unwrap_or_default()
+    }
+    fn spawn_info(&self, id: u32) -> Option<eq_quest_lua::SpawnInfo> {
+        self.ask(move |s| s.quest_spawn_info(id)).flatten()
+    }
     fn door_ids(&self) -> Vec<u32> {
         let mut v: Vec<u32> = self
             .doors
@@ -1116,8 +1152,50 @@ impl Quests {
         }
     }
 
+    /// True when some script file under the quest or module directories mentions `name` (an event's Lua name
+    /// without `event_`: `damage_taken`): the gate of the events that fire on every hit or every target
+    /// change, where the C++ asks `HasQuestSub` and a round trip to the script thread per call is too dear.
+    /// Looked up once per name; a reload forgets it.
+    pub(crate) fn event_mentioned(&self, name: &str) -> bool {
+        if self.dead.load(Ordering::Relaxed) {
+            return false;
+        }
+        if let Some(&b) = self
+            .mentions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(name)
+        {
+            return b;
+        }
+        fn scan(dir: &std::path::Path, name: &str, depth: u32) -> bool {
+            let Ok(rd) = std::fs::read_dir(dir) else {
+                return false;
+            };
+            rd.flatten().any(|e| {
+                let p = e.path();
+                if p.is_dir() {
+                    depth < 6 && scan(&p, name, depth + 1)
+                } else {
+                    p.extension().is_some_and(|x| x == "lua")
+                        && std::fs::read_to_string(&p).is_ok_and(|s| s.contains(name))
+                }
+            })
+        }
+        let b = self.script_dirs.iter().any(|d| scan(d, name, 0));
+        self.mentions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(name.to_string(), b);
+        b
+    }
+
     /// Hot reload in the running engine thread; the load errors come back.
     pub fn reload(&self, reset_timers: bool) -> Vec<String> {
+        self.mentions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
         self.zone_subs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -1127,6 +1205,10 @@ impl Quests {
 
     /// Hot reload of one script file; the load errors come back.
     pub fn reload_file(&self, file: PathBuf) -> Vec<String> {
+        self.mentions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
         self.zone_subs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -1199,6 +1281,11 @@ impl Quests {
         ext: Option<eq_quest_lua::LuaExtension>,
         metrics: Option<Arc<crate::metrics::ZoneMetrics>>,
     ) -> Quests {
+        let script_dirs: Vec<PathBuf> = quest_dirs
+            .iter()
+            .chain(lua_module_dirs.iter())
+            .cloned()
+            .collect();
         let (tx, rx) = channel();
         let instance_slot: crate::quest_instances::InstanceSlot = Arc::new(Mutex::new(None));
         let thread_slot = instance_slot.clone();
@@ -1255,6 +1342,8 @@ impl Quests {
             dead: AtomicBool::new(false),
             tick_subs: Mutex::new(HashMap::new()),
             zone_subs: Mutex::new(HashMap::new()),
+            script_dirs: script_dirs.clone(),
+            mentions: Mutex::new(HashMap::new()),
         };
         if let Err(e) = spawned {
             log!(Error, "Quests: could not start the script thread: {e}");

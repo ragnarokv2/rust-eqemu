@@ -536,6 +536,40 @@ impl Server {
                     }
                 }
             }
+            MobOp::BuffFade(kind) => {
+                use eq_quest_lua::BuffFadeKind as K;
+                let slots: Vec<(usize, u16, u16)> = self
+                    .entity
+                    .mob_ref(id)
+                    .map(|m| {
+                        m.buffs
+                            .slots
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(i, b)| b.as_ref().map(|b| (i, b.row.spell_id, b.caster)))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for (slot, spell, caster) in slots {
+                    let Some(entry) = self.spells.get(spell) else {
+                        continue;
+                    };
+                    let beneficial = entry.is_beneficial();
+                    // IsBardSong: a class level below 255 for the bard and no discipline
+                    let song = entry.formula.classes[7] < u8::MAX
+                        && !self.rules.f().is_discipline(spell, &entry.formula);
+                    let hit = match kind {
+                        K::Slot(s) => s as usize == slot,
+                        K::Beneficial => beneficial,
+                        K::Detrimental => !beneficial,
+                        K::DetrimentalByCaster(c) => !beneficial && u32::from(caster) == c,
+                        K::Songs => song,
+                    };
+                    if hit {
+                        self.fade_spell_buff(id, slot);
+                    }
+                }
+            }
             MobOp::SetDisableMelee(on) => {
                 if let Some(m) = self.entity.mob_mut(id) {
                     m.combat.melee_disabled = on;
@@ -686,6 +720,7 @@ impl Server {
         else {
             return;
         };
+        let mut respawn = false;
         let packet = match op {
             DoorOp::SetLockPick(v) => {
                 d.row.lockpick = v as i16;
@@ -699,12 +734,56 @@ impl Server {
                 d.row.opentype = v as i16;
                 None
             }
+            DoorOp::SetPos { x, y, z } => {
+                d.row.pos_x = x.unwrap_or(d.row.pos_x);
+                d.row.pos_y = y.unwrap_or(d.row.pos_y);
+                d.row.pos_z = z.unwrap_or(d.row.pos_z);
+                respawn = true;
+                None
+            }
+            DoorOp::SetSize(v) => {
+                d.row.size = v as u16;
+                respawn = true;
+                None
+            }
+            DoorOp::SetIncline(v) => {
+                d.row.incline = v;
+                respawn = true;
+                None
+            }
+            DoorOp::SetName(v) => {
+                d.row.name = v;
+                respawn = true;
+                None
+            }
+            DoorOp::SetInvertState(v) => {
+                d.row.invert_state = v;
+                respawn = true;
+                None
+            }
+            DoorOp::SetNoKeyring(v) => {
+                d.row.nokeyring = v;
+                None
+            }
+            DoorOp::SetDisableTimer(v) => {
+                d.row.disable_timer = i8::from(v);
+                None
+            }
             DoorOp::ForceOpen { alt, .. } => Some(d.force_open(alt)),
             DoorOp::ForceClose { alt, .. } => Some(d.force_close(alt)),
         };
         if let Some(p) = packet {
             self.entity
                 .queue_clients(None, false, eq_rof2::ops::OP_MoveDoor, &p);
+        }
+        if respawn {
+            // EntityList::DespawnAllDoors, then RespawnAllDoors
+            self.entity
+                .queue_clients(None, false, eq_rof2::ops::OP_RemoveAllDoors, &[]);
+            if let Some(p) = self.make_door_spawn_packet() {
+                self.entity
+                    .queue_clients(None, false, eq_rof2::ops::OP_SpawnDoor, &p);
+            }
         }
     }
 
@@ -1082,6 +1161,69 @@ mod tests {
             })
             .collect();
         assert_eq!(sent, [(35, 2500), (36, 2500), (37, 2500), (36, 1000)]);
+    }
+
+    /// Mob:BuffFade*: by slot, the beneficial or the detrimental ones, the detrimental ones of one caster, the songs.
+    #[test]
+    fn a_script_fades_buffs_by_kind() {
+        use crate::buffs::Buff;
+        use crate::spell_data::SpellData;
+        use eq_db_repos::tables::{character_buffs::CharacterBuffs, spells_new::SpellsNew};
+        use eq_quest_lua::BuffFadeKind as K;
+        let (mut s, nid) = server_with_npc();
+        // (spell, good effect, bard song, caster)
+        let spells = [
+            (7001u16, true, false, 0u16),
+            (7002, false, false, 5),
+            (7003, false, false, 6),
+            (7004, true, true, 0),
+        ];
+        for (spell, good, song, caster) in spells {
+            let mut d = SpellData::from_row(SpellsNew::default(), spell);
+            d.formula.effect_id = [254; 12];
+            d.formula.good_effect = i8::from(good);
+            d.formula.classes = [255; 16];
+            if song {
+                d.formula.classes[7] = 10;
+            }
+            s.spells.insert_for_test(d);
+            let b = s.buffs_mut(nid).unwrap();
+            let slot = b
+                .slots
+                .iter()
+                .position(Option::is_none)
+                .unwrap_or(b.slots.len());
+            b.slots.resize_with(slot + 1, || None);
+            b.slots[slot] = Some(Buff {
+                row: CharacterBuffs {
+                    spell_id: spell,
+                    caster_level: 30,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster,
+            });
+        }
+        let left = |s: &Server| -> Vec<u16> {
+            s.entity.npcs[&nid]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .map(|b| b.row.spell_id)
+                .collect()
+        };
+        assert_eq!(left(&s), [7001, 7002, 7003, 7004]);
+        s.quest_mob_op(nid, MobOp::BuffFade(K::DetrimentalByCaster(5)));
+        assert_eq!(left(&s), [7001, 7003, 7004]);
+        s.quest_mob_op(nid, MobOp::BuffFade(K::Songs));
+        assert_eq!(left(&s), [7001, 7003]);
+        s.quest_mob_op(nid, MobOp::BuffFade(K::Slot(0)));
+        assert_eq!(left(&s), [7003]);
+        s.quest_mob_op(nid, MobOp::BuffFade(K::Beneficial));
+        assert_eq!(left(&s), [7003]);
+        s.quest_mob_op(nid, MobOp::BuffFade(K::Detrimental));
+        assert!(left(&s).is_empty());
     }
 
     #[test]

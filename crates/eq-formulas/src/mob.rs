@@ -173,6 +173,22 @@ input_struct! {
         "Vampirism" vampirism: i32 = 0,
         "ProcChanceSPA" proc_chance_spa: i32 = 0,
         "FlurryChance" flurry_chance: i32 = 0,
+        /// the instrument mods (tenths of a percent): `singingMod`, `brassMod`, `stringedMod`,
+        /// `percussionMod`, `windMod`, SE_Amplification 118 and SE_SongModCap 261
+        "singingMod" singing_mod: i32 = 0,
+        "brassMod" brass_mod: i32 = 0,
+        "stringedMod" stringed_mod: i32 = 0,
+        "percussionMod" percussion_mod: i32 = 0,
+        "windMod" wind_mod: i32 = 0,
+        "Amplification" amplification: i32 = 0,
+        "songModCap" song_mod_cap: i32 = 0,
+        /// SE_SpellProcChance 250: the chance of the buff procs (`TrySpellProc`)
+        "SpellProcChance" spell_proc_chance: i32 = 0,
+        /// `ExtraAttackChance[EXTRA_ATTACK_CHANCE, EXTRA_ATTACK_NUM_ATKS]` (SE 266, two handed primary), the
+        /// `Primary` (498, one handed primary) and `Secondary` (499) forms
+        "ExtraAttackChance" extra_attack_chance: [i32; 2] = [0; 2],
+        "ExtraAttackChancePrimary" extra_attack_chance_primary: [i32; 2] = [0; 2],
+        "ExtraAttackChanceSecondary" extra_attack_chance_secondary: [i32; 2] = [0; 2],
         "HPRegen" hp_regen: i64 = 0,
         "EnduranceRegen" endurance_regen: i64 = 0,
         "PercentMaxHPChange" percent_max_hp_change: i64 = 0,

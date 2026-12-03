@@ -19,6 +19,8 @@ pub const CLASS_LDON_TREASURE: u8 = 62;
 /// `SpecialAbility::OpenImmunity`
 const OPEN_IMMUNITY: usize = 53;
 /// `LDoNChestTypes`: 1 mechanical, 2 cursed, 3 magical (the trap kinds the skills can take apart)
+/// `ST_LDoNChest_Cursed`
+const LDON_CHEST_CURSED: i32 = 34;
 pub const LDON_TYPE_CURSED: u8 = 2;
 pub const LDON_TYPE_MAGICAL: u8 = 3;
 pub const LDON_TYPE_MECHANICAL: u8 = 1;
@@ -338,12 +340,42 @@ impl Server {
         .await;
     }
 
-    /// `Handle_OP_LDoNSenseTraps` / `HandleLDoNSenseTraps` (mechanical)
+    /// SE_AppraiseLDonChest 164, SE_DisarmLDoNTrap 165, SE_UnlockLDoNChest 166: on a chest NPC, cast by a client at a
+    /// target of type LDoNChest_Cursed (a cursed chest) or Target (a magical one) with the skill in `max_value[0]`.
+    pub(crate) async fn ldon_spell_effect(
+        &mut self,
+        caster: u16,
+        chest: u16,
+        entry: &crate::spell_data::SpellData,
+        effect: i32,
+    ) {
+        if !self.entity.npcs.contains_key(&chest) || !self.entity.clients.contains_key(&caster) {
+            return;
+        }
+        let skill = entry.formula.max_value[0];
+        let kind = match entry.formula.target_type {
+            LDON_CHEST_CURSED => LDON_TYPE_CURSED,
+            5 => LDON_TYPE_MAGICAL,
+            _ => return,
+        };
+        match effect {
+            164 => self.ldon_sense_traps(caster, chest, skill, kind),
+            165 => self.ldon_disarm(caster, chest, skill, kind).await,
+            _ => self.ldon_pick_lock(caster, chest, skill, kind).await,
+        }
+    }
+
+    /// `Handle_OP_LDoNSenseTraps` (mechanical)
     pub(crate) fn handle_ldon_sense_traps(&mut self, id: u16) {
         let Some((chest, skill)) = self.ldon_target(id, Some((SKILL_SENSE_TRAPS, "sense trap")))
         else {
             return;
         };
+        self.ldon_sense_traps(id, chest, skill, LDON_TYPE_MECHANICAL);
+    }
+
+    /// `Client::HandleLDoNSenseTraps(chest, skill, type)`: the packet handler's body and the spell's
+    pub(crate) fn ldon_sense_traps(&mut self, id: u16, chest: u16, skill: i32, kind: u8) {
         if !self.is_chest(chest) {
             return;
         }
@@ -353,7 +385,7 @@ impl Server {
             return;
         }
         if (ldon.trap_type == LDON_TYPE_CURSED || ldon.trap_type == LDON_TYPE_MAGICAL)
-            && LDON_TYPE_MECHANICAL != ldon.trap_type
+            && kind != ldon.trap_type
         {
             self.ldon_tell(id, CHAT_SKILLS, LDON_CANT_DETERMINE_TRAP, chest);
             return;
@@ -374,12 +406,18 @@ impl Server {
         }
     }
 
-    /// `Handle_OP_LDoNDisarmTraps` / `HandleLDoNDisarm` (mechanical)
+    /// `Handle_OP_LDoNDisarmTraps` (mechanical)
     pub(crate) async fn handle_ldon_disarm_traps(&mut self, id: u16) {
         let Some((chest, skill)) = self.ldon_target(id, Some((SKILL_DISARM_TRAPS, "disarm trap")))
         else {
             return;
         };
+        self.ldon_disarm(id, chest, skill, LDON_TYPE_MECHANICAL)
+            .await;
+    }
+
+    /// `Client::HandleLDoNDisarm(chest, skill, type)`
+    pub(crate) async fn ldon_disarm(&mut self, id: u16, chest: u16, skill: i32, kind: u8) {
         if !self.is_chest(chest) {
             return;
         }
@@ -388,7 +426,9 @@ impl Server {
             self.ldon_tell(id, CHAT_SKILLS, LDON_WAS_NOT_TRAPPED, chest);
             return;
         }
-        if ldon.trap_type == LDON_TYPE_CURSED || ldon.trap_type == LDON_TYPE_MAGICAL {
+        if (ldon.trap_type == LDON_TYPE_CURSED || ldon.trap_type == LDON_TYPE_MAGICAL)
+            && kind != ldon.trap_type
+        {
             self.ldon_tell(id, CHAT_SKILLS, LDON_HAVE_NOT_DISARMED, chest);
             return;
         }
@@ -414,12 +454,18 @@ impl Server {
         }
     }
 
-    /// `Handle_OP_LDoNPickLock` / `HandleLDoNPickLock` (mechanical)
+    /// `Handle_OP_LDoNPickLock` (mechanical)
     pub(crate) async fn handle_ldon_pick_lock(&mut self, id: u16) {
         let Some((chest, skill)) = self.ldon_target(id, Some((SKILL_PICK_LOCK, "pick locks")))
         else {
             return;
         };
+        self.ldon_pick_lock(id, chest, skill, LDON_TYPE_MECHANICAL)
+            .await;
+    }
+
+    /// `Client::HandleLDoNPickLock(chest, skill, type)`
+    pub(crate) async fn ldon_pick_lock(&mut self, id: u16, chest: u16, skill: i32, kind: u8) {
         if !self.is_chest(chest) {
             return;
         }
@@ -431,7 +477,9 @@ impl Server {
             self.ldon_tell(id, CHAT_SKILLS, LDON_WAS_NOT_LOCKED, chest);
             return;
         }
-        if ldon.trap_type == LDON_TYPE_CURSED || ldon.trap_type == LDON_TYPE_MAGICAL {
+        if (ldon.trap_type == LDON_TYPE_CURSED || ldon.trap_type == LDON_TYPE_MAGICAL)
+            && kind != ldon.trap_type
+        {
             let name = String::from_utf8_lossy(&self.ldon_chest_arg(chest)).to_string();
             if let Some(c) = self.cl(id) {
                 c.message(
@@ -921,6 +969,37 @@ mod tests {
         s.entity.npcs.get_mut(&npc).unwrap().position = [900.0, 0.0, 0.0, 0.0];
         s.handle_ldon_pick_lock(id).await;
         assert!(s.entity.npcs[&npc].ldon.locked);
+    }
+
+    /// The LDoN spells: a magical chest takes the Target spells (skill in max value 0), a cursed one the
+    /// ST_LDoNChest_Cursed ones; the other kind's spell does not do it.
+    #[tokio::test]
+    async fn ldon_spells_follow_the_chest_kind() {
+        use crate::spell_effects::tests::spell;
+        let (mut s, id, npc) = world();
+        let mut sense = spell(900, 164, 0, 0, false);
+        sense.formula.max_value[0] = 200;
+        sense.formula.target_type = 5;
+        let mut disarm = spell(901, 165, 0, 0, false);
+        disarm.formula.max_value[0] = 200;
+        disarm.formula.target_type = 5;
+        let mut unlock = spell(902, 166, 0, 0, false);
+        unlock.formula.max_value[0] = 200;
+        unlock.formula.target_type = 34;
+        // a magical chest: the Target spells work on it
+        chest(&mut s, npc, true, true, LDON_TYPE_MAGICAL);
+        s.ldon_spell_effect(id, npc, &sense, 164).await;
+        assert!(s.entity.npcs[&npc].ldon.detected);
+        s.ldon_spell_effect(id, npc, &disarm, 165).await;
+        assert!(!s.entity.npcs[&npc].ldon.trapped);
+        // the cursed-chest unlock spell cannot open a magical lock
+        chest(&mut s, npc, false, true, LDON_TYPE_MAGICAL);
+        s.ldon_spell_effect(id, npc, &unlock, 166).await;
+        assert!(s.entity.npcs[&npc].ldon.locked);
+        // and does open a cursed one
+        chest(&mut s, npc, false, true, LDON_TYPE_CURSED);
+        s.ldon_spell_effect(id, npc, &unlock, 166).await;
+        assert!(!s.entity.npcs[&npc].ldon.locked);
     }
 
     /// Sensing finds the trap; disarming takes it away; a cursed trap cannot be disarmed with the skill; an

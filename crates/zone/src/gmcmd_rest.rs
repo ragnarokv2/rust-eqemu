@@ -70,7 +70,10 @@ impl Server {
         if Box::pin(self.run_command_rest20(id, func, sep)).await {
             return true;
         }
-        Box::pin(self.run_command_rest21(id, func, sep)).await
+        if Box::pin(self.run_command_rest21(id, func, sep)).await {
+            return true;
+        }
+        Box::pin(self.run_command_rest26(id, func, sep)).await
     }
 
     /// The `#set`, `#show` and `#find` sub commands of the gmcmd_rest*.rs files (a flat loop, like the commands).
@@ -105,7 +108,16 @@ impl Server {
         if Box::pin(self.run_sub_rest22(id, func, sep)).await {
             return true;
         }
-        Box::pin(self.run_sub_rest23(id, func, sep)).await
+        if Box::pin(self.run_sub_rest23(id, func, sep)).await {
+            return true;
+        }
+        if Box::pin(self.run_sub_rest24(id, func, sep)).await {
+            return true;
+        }
+        if Box::pin(self.run_sub_rest25(id, func, sep)).await {
+            return true;
+        }
+        Box::pin(self.run_sub_rest26(id, func, sep)).await
     }
 
     async fn run_command_rest1(&mut self, id: u16, func: &str, sep: &Sep) -> bool {

@@ -802,6 +802,31 @@ impl Db {
         ok(r, "SaveCharacterTribute");
     }
 
+    /// Buffs::Save's rows: the character's rows replaced by `rows` in one transaction. The delete by character id
+    /// takes gap locks under REPEATABLE READ (the default), and the inserts of the next character's save wait
+    /// for them and the other way round: two saves at once deadlocked (the soak: `SaveBuffs ... Deadlock found`,
+    /// the job runs again). Under READ COMMITTED a scan locks only the rows it deletes, so the saves of different
+    /// characters never wait for each other. The rows left are the same.
+    pub async fn save_buff_rows(
+        &self,
+        cid: u32,
+        rows: &[eq_db_repos::tables::character_buffs::CharacterBuffs],
+        isolation: Option<mysql_async::IsolationLevel>,
+    ) -> R<()> {
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let mut conn = self.conn().await?;
+        let mut opts = mysql_async::TxOpts::default();
+        opts.with_isolation_level(isolation);
+        let mut tx = conn.start_transaction(opts).await?;
+        let repo = self.repo::<CharacterBuffs>();
+        repo.delete_where(&mut tx, &format!("character_id = {cid}"))
+            .await?;
+        if !rows.is_empty() {
+            repo.replace_many(&mut tx, rows).await?;
+        }
+        tx.commit().await
+    }
+
     /// CompleteConnect's first-login / last_login update of character_data.
     pub async fn update_login_times(&self, cid: u32) -> (u32, u32, bool) {
         let r: R<(u32, u32, bool)> = async {
@@ -825,5 +850,72 @@ impl Db {
         }
         .await;
         ok(r, "CompleteConnect login times")
+    }
+}
+
+#[cfg(test)]
+mod buff_save_tests {
+    use eq_db_repos::tables::character_buffs::CharacterBuffs;
+    use mysql_async::prelude::Queryable;
+
+    /// Several characters save their buffs at once, over and over: with READ COMMITTED none of the saves fails
+    /// with a deadlock, and the rows left are the last save's. (The same loop under the default isolation level
+    /// is run first and its failures are printed: they are what the soak saw.)
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn characters_saving_buffs_at_once_do_not_deadlock() {
+        crate::itest::with_scratch(&[("character_buffs", "")], |db| async move {
+            let rows = |cid: u32, n: u8| -> Vec<CharacterBuffs> {
+                (0..n)
+                    .map(|s| CharacterBuffs {
+                        character_id: cid,
+                        slot_id: s,
+                        spell_id: 100 + u16::from(s),
+                        ..Default::default()
+                    })
+                    .collect()
+            };
+            let run = |iso: Option<mysql_async::IsolationLevel>| {
+                let db = db.clone();
+                async move {
+                    let mut tasks = vec![];
+                    for cid in [900_001u32, 900_002, 900_003, 900_004] {
+                        let db = db.clone();
+                        tasks.push(tokio::spawn(async move {
+                            let mut failed = 0u32;
+                            for i in 0..200u32 {
+                                let r = rows(cid, (i % 7) as u8);
+                                if db.save_buff_rows(cid, &r, iso).await.is_err() {
+                                    failed += 1;
+                                }
+                            }
+                            failed
+                        }));
+                    }
+                    let mut failed = 0;
+                    for t in tasks {
+                        failed += t.await.unwrap();
+                    }
+                    failed
+                }
+            };
+            let default_level = run(None).await;
+            eprintln!("saves that failed under the default isolation level: {default_level} of 800");
+            let read_committed = run(Some(mysql_async::IsolationLevel::ReadCommitted)).await;
+            assert_eq!(read_committed, 0, "no deadlock under READ COMMITTED");
+            // the last save of each character (199 % 7 = 3 rows) is what is left
+            let mut c = db.conn().await.unwrap();
+            let left: Vec<(u32, u64)> = c
+                .query(format!(
+                    "SELECT character_id, COUNT(*) FROM {} GROUP BY character_id ORDER BY character_id",
+                    db.t("character_buffs")
+                ))
+                .await
+                .unwrap();
+            assert_eq!(
+                left,
+                vec![(900_001, 3), (900_002, 3), (900_003, 3), (900_004, 3)]
+            );
+        })
+        .await;
     }
 }

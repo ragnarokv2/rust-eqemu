@@ -48,6 +48,7 @@ fn bind_packet(kind: u16) -> Vec<u8> {
 impl Server {
     /// `Handle_OP_Mend`.
     pub(crate) fn handle_mend(&mut self, id: u16) {
+        let reduction = self.skill_reuse_time(id, SKILL_MEND);
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
@@ -59,7 +60,8 @@ impl Server {
             c.message(CHAT_RED, "Ability recovery time not yet met.");
             return;
         }
-        c.combat.mend.start(MEND_REUSE * 1000);
+        // no floor upstream (a negative time wraps): kept at 0 here
+        c.combat.mend.start((MEND_REUSE - reduction).max(0) * 1000);
         let max = c.max_hp;
         let current = c.combat_hp();
         let mendhp = max / 4;

@@ -289,7 +289,7 @@ impl Object {
     }
 
     /// ClickObject_Struct {drop_id, player_id}
-    fn click_packet(drop_id: u32, player_id: u32) -> Vec<u8> {
+    pub(crate) fn click_packet(drop_id: u32, player_id: u32) -> Vec<u8> {
         let mut b = drop_id.to_le_bytes().to_vec();
         b.extend(player_id.to_le_bytes());
         b
@@ -1221,11 +1221,33 @@ impl Server {
             }
             return;
         };
+        // EVENT_DROP_ITEM (the item's script) and EVENT_DROP_ITEM_CLIENT: a script that answers non-zero
+        // keeps the item off the ground (it is gone)
+        let mut handled = false;
+        if self.quest_item_has_sub(&inst, crate::quest::Event::DropItem) {
+            handled = self
+                .quest_event_item(id, &inst, crate::quest::Event::DropItem, "", slot as u32)
+                .0
+                != 0;
+        }
+        if !handled {
+            handled = self.quest_event_player_ex(
+                crate::quest::Event::DropItemClient,
+                id,
+                &slot.to_string(),
+                slot as u32,
+                Some(crate::item_scripts::item_info(&inst)),
+                None,
+            ) != 0;
+        }
         if slot == invslot::slotCursor {
             self.send_cursor_buffer(id).await;
             self.inv_save(id, crate::inventory::Save::Cursor).await;
         } else {
             self.inv_save(id, crate::inventory::Save::Clear(slot)).await;
+        }
+        if handled {
+            return;
         }
         let Some(cl) = self.entity.clients.get(&id) else {
             return;
@@ -1288,6 +1310,15 @@ impl Server {
             return;
         }
         self.object_click(id, oid, d).await;
+        // EVENT_CLICK_OBJECT (the drop id is the data, the clicker's id the extra data)
+        self.quest_event_player_ex(
+            crate::quest::Event::ClickObject,
+            id,
+            &drop_id.to_string(),
+            u32::from(id),
+            None,
+            None,
+        );
     }
 
     /// Object::HandleClick
@@ -1504,7 +1535,7 @@ impl Server {
     }
 
     /// Object::Close for the container this client is using: OP_ClearObject to the user
-    fn close_object_of(&mut self, id: u16) {
+    pub(crate) fn close_object_of(&mut self, id: u16) {
         let Some(o) = self
             .entity
             .objects

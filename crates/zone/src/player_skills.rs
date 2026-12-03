@@ -192,13 +192,13 @@ impl Server {
             return;
         }
         let now = crate::unix_now() as u32;
+        let reduction = self.skill_reuse_time(id, SKILL_SENSE_TRAPS);
         let Some(c) = self.cl(id) else { return };
         if !c.ptimers.expired(PTIMER_SENSE_TRAPS, false, now) {
             c.message(CHAT_RED, "Ability recovery time not yet met.");
             return;
         }
-        // GetSkillReuseTime: no bonus
-        let reuse = (SENSE_TRAPS_REUSE_TIME).max(1);
+        let reuse = (SENSE_TRAPS_REUSE_TIME - reduction).max(1);
         c.ptimers.start(PTIMER_SENSE_TRAPS, (reuse - 1) as u32, now);
         self.check_increase_skill(id, SKILL_SENSE_TRAPS, None, 0);
         if self.sense_traps_found(id) {

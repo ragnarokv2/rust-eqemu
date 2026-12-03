@@ -681,6 +681,16 @@ pub enum HostAction {
         gold: u32,
         platinum: u32,
     },
+    /// A corpse change by its entity id
+    CorpseOp {
+        id: u32,
+        op: CorpseOp,
+    },
+    /// An object change by its entity id
+    ObjectOp {
+        id: u32,
+        op: ObjectOp,
+    },
     /// A door change by its `GetDoorID`
     DoorOp {
         door_id: u32,
@@ -816,6 +826,18 @@ pub struct DoorInfo {
     pub open: bool,
     pub invert_state: u32,
     pub disable_timer: bool,
+    pub dz_switch_id: i32,
+    pub no_keyring: u8,
+    pub ldon: bool,
+    pub client_version_mask: u32,
+    pub door_param: i32,
+    pub guild_id: u32,
+    /// the destination: has one, is in this zone, the zone's name, the instance and x, y, z, heading
+    pub has_dest: bool,
+    pub same_dest: bool,
+    pub dest_zone: String,
+    pub dest_instance: u32,
+    pub dest: [f32; 4],
 }
 
 /// The table of `Mob:SendIllusionPacket{...}`: what is not given stays what the mob has.
@@ -841,6 +863,11 @@ pub struct IllusionArgs {
 /// What a script does to a spawn point (`Lua_Spawn`)
 #[derive(Clone, Debug, PartialEq)]
 pub enum SpawnOp {
+    /// `Spawn:SetNPCPointer(npc)`: the point's NPC is now this entity (0 clears it)
+    SetNpcPointer(u32),
+    SetVariance(u32),
+    SetRespawnTimer(u32),
+    SetCurrentNpcId(u32),
     Repop(u32),
     Depop,
     Reset,
@@ -854,6 +881,114 @@ pub struct LdonStats {
     pub wins: [i32; 5],
     pub losses: [i32; 5],
     pub points: [i32; 5],
+}
+
+/// A spawn point as `Lua_Spawn` reads it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpawnInfo {
+    pub spawn2_id: u32,
+    pub pos: [f32; 4],
+    pub respawn_time: u32,
+    pub variance: u32,
+    pub spawn_group_id: u32,
+    pub current_npc_id: u32,
+    pub condition_id: u32,
+    pub kill_count: u32,
+    pub enabled: bool,
+}
+
+/// Which buffs a `Mob:BuffFade*` call takes off.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BuffFadeKind {
+    Slot(u32),
+    Beneficial,
+    Detrimental,
+    DetrimentalByCaster(u32),
+    Songs,
+}
+
+/// A corpse as `Lua_Corpse` reads it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CorpseInfo {
+    pub char_id: u32,
+    pub db_id: u32,
+    pub owner: String,
+    /// `decay_timer` remaining and its full length (ms)
+    pub decay_ms: u32,
+    pub decay_total: u32,
+    pub rezzed: bool,
+    pub locked: bool,
+    /// the loot: (item id, equip slot, loot slot)
+    pub items: Vec<(u32, i16, u16)>,
+    pub empty: bool,
+    /// the characters allowed to loot (0 slots left out)
+    pub looters: Vec<u32>,
+}
+
+/// What a script changes about one corpse (`HostAction::CorpseOp`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum CorpseOp {
+    Lock(bool),
+    SetDecayTimer(u32),
+    ResetDecayTimer,
+    SetCash {
+        copper: u32,
+        silver: u32,
+        gold: u32,
+        platinum: u32,
+    },
+    RemoveCash,
+    /// `RemoveItemByID(item_id[, quantity])`: every entry (0), or that many
+    RemoveItemById {
+        item_id: u32,
+        quantity: u32,
+    },
+    ResetLooter,
+    /// `AddLooter` (a character into the first free slot) / `AllowMobLoot(mob, slot)`
+    AddLooter(u32),
+    AllowLooter {
+        slot: u8,
+        char_id: u32,
+    },
+}
+
+/// A ground object or tradeskill container as `Lua_Object` reads it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ObjectInfo {
+    /// the entity id
+    pub id: u32,
+    pub db_id: u32,
+    pub kind: u32,
+    pub icon: u32,
+    pub item_id: u32,
+    pub model: String,
+    pub pos: [f32; 4],
+    pub ground_spawn: bool,
+}
+
+/// What a script changes about one object (`HostAction::ObjectOp`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ObjectOp {
+    /// `SetX` / `SetY` / `SetZ` / `SetHeading` / `SetLocation`: None leaves the value; the clients see it respawn
+    Pos {
+        x: Option<f32>,
+        y: Option<f32>,
+        z: Option<f32>,
+        h: Option<f32>,
+    },
+    SetType(u32),
+    SetIcon(u32),
+    SetModel(String),
+    /// `SetItemID` (0 empties the object)
+    SetItemId(u32),
+    ClearUser,
+    /// `Close`: the user's container closes
+    Close,
+    StartDecay,
+    /// `Depop` / `Delete`: the object leaves the zone
+    Depop,
+    /// `Repop`: the clients get it again
+    Repop,
 }
 
 /// A question about the live zone that one mob's script call asks (answered as a number, a flag is 0 / 1).
@@ -884,6 +1019,18 @@ pub enum DoorOp {
     SetLockPick(u32),
     SetKeyItem(u32),
     SetOpenType(u32),
+    /// `SetX` / `SetY` / `SetZ` / `SetLocation`: every client gets the doors again
+    SetPos {
+        x: Option<f32>,
+        y: Option<f32>,
+        z: Option<f32>,
+    },
+    SetSize(u32),
+    SetIncline(i32),
+    SetName(String),
+    SetInvertState(i32),
+    SetNoKeyring(u8),
+    SetDisableTimer(bool),
     /// `Doors:ForceOpen(sender[, alt_mode])`
     ForceOpen {
         sender: u32,
@@ -906,6 +1053,9 @@ pub enum MobOp {
         spell_id: i32,
         skill: i32,
     },
+    /// `Mob:BuffFadeBySlot(slot)` and the `BuffFadeBeneficial` / `BuffFadeDetrimental` /
+    /// `BuffFadeDetrimentalByCaster(caster)` / `BuffFadeSongs` sweeps
+    BuffFade(BuffFadeKind),
     /// `Mob:HealDamage(amount[, caster])`
     HealDamage {
         amount: u64,
@@ -1135,6 +1285,9 @@ pub struct DzInfo {
     pub members: Vec<String>,
     /// the event names of its unexpired lockouts
     pub lockouts: Vec<String>,
+    /// the uuid, and the seconds each unexpired lockout has left (`Expedition:GetLockouts`)
+    pub uuid: String,
+    pub lockout_secs: Vec<(String, u32)>,
 }
 
 /// What a script asks of the dynamic zone database (answered at once: the script uses the answer).
@@ -1194,6 +1347,16 @@ pub enum DzOpKind {
     },
     SetLocked(bool),
     SetReplayOnJoin(bool),
+    /// `Expedition:RemoveLockout(event)`
+    RemoveLockout(String),
+    /// `Expedition:UpdateLockoutDuration(event, seconds[, members_only])`: the lockout of the event lasts `seconds` from its start
+    UpdateLockoutDuration {
+        event: String,
+        seconds: u32,
+        members_only: bool,
+    },
+    /// `Expedition:SetSwitchID(id)`
+    SetSwitchId(i32),
     SetCompass {
         zone: String,
         x: f32,
@@ -1512,6 +1675,29 @@ pub trait QuestHost {
     /// The answer to a `MobQuery` about the mob `id` (0 when it cannot be answered).
     fn mob_query(&self, _id: u32, _q: MobQuery) -> i64 {
         0
+    }
+    /// The spawn points of the zone (`EntityList:GetSpawnList`) and one by its spawn2 id.
+    fn spawn_ids(&self) -> Vec<u32> {
+        Vec::new()
+    }
+    fn spawn_info(&self, _spawn2_id: u32) -> Option<SpawnInfo> {
+        None
+    }
+    /// `InventoryProfile::CalcSlotId(a)` (0), `CalcSlotId(a, b)` (1), `CalcBagIdx(a)` (2), `CalcSlotFromMaterial(a)`
+    /// (3), `CalcMaterialFromSlot(a)` (4): the slot arithmetic of the inventory.
+    fn inventory_calc(&self, _kind: u8, _a: i32, _b: i32) -> i32 {
+        0
+    }
+    /// A corpse by entity id.
+    fn corpse_info(&self, _id: u32) -> Option<CorpseInfo> {
+        None
+    }
+    /// The objects of the zone by entity id (`EntityList:GetObjectList`) and one of them.
+    fn object_ids(&self) -> Vec<u32> {
+        Vec::new()
+    }
+    fn object_info(&self, _id: u32) -> Option<ObjectInfo> {
+        None
     }
     /// `IsBeneficialSpell(spell_id)` (false for a spell that does not exist)
     fn spell_is_beneficial(&self, _spell_id: u32) -> bool {

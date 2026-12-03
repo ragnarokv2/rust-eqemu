@@ -390,6 +390,7 @@ impl Npc {
         lastname.truncate(63);
         let mut n = Npc {
             mob: MobState {
+                appearance_effects: [(0, 0); 20],
                 id: 0,
                 name: remove_numbers(&name),
                 lastname,

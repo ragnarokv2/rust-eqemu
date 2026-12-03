@@ -211,9 +211,26 @@ impl Server {
         };
         let mut absorbed = self.reduce_damage(target, hit.damage_done, kind);
         if kind == crate::spell_mods::DamageKind::Melee {
-            // ReduceAllDamage, then the counted incoming hits (TryTriggerThreshHold is not ported)
+            // ReduceAllDamage, TryTriggerThreshHold, then the counted incoming hits
             absorbed = self.reduce_all_damage(target, absorbed);
+            Box::pin(self.try_trigger_threshold(
+                target,
+                absorbed,
+                crate::spell_triggers::SE_TRIGGER_MELEE_THRESHOLD,
+                source,
+            ))
+            .await;
             self.check_numhits_type(target, crate::spell_mods::NUMHIT_INCOMING_HIT_SUCCESS);
+        } else {
+            // a spell's damage goes through ReduceAllDamage and the spell threshold too
+            absorbed = self.reduce_all_damage(target, absorbed);
+            Box::pin(self.try_trigger_threshold(
+                target,
+                absorbed,
+                crate::spell_triggers::SE_TRIGGER_SPELL_THRESHOLD,
+                source,
+            ))
+            .await;
         }
         if spell.is_some()
             && absorbed != hit.damage_done
@@ -234,6 +251,20 @@ impl Server {
             reduced = hit.clone();
             reduced.damage_done = absorbed;
             &reduced
+        } else {
+            hit
+        };
+        // EVENT_DAMAGE_GIVEN / EVENT_DAMAGE_TAKEN: the final damage, a script may replace it
+        let scripted;
+        let hit = if hit.damage_done > 0
+            && let Some(d) =
+                self.quest_damage_events(source, target, hit.damage_done, spell, hit.skill)
+        {
+            scripted = DamageHitInfo {
+                damage_done: d,
+                ..hit.clone()
+            };
+            &scripted
         } else {
             hit
         };
@@ -300,6 +331,14 @@ impl Server {
                         // EVENT_SLAY: an NPC killed a player
                         self.quest_event_npc(
                             crate::quest::Event::Slay,
+                            source,
+                            Some(crate::quest::EntRef::client(u32::from(target))),
+                            "",
+                            0,
+                            &[],
+                        );
+                        self.quest_event_npc(
+                            crate::quest::Event::NpcSlay,
                             source,
                             Some(crate::quest::EntRef::client(u32::from(target))),
                             "",
@@ -401,6 +440,18 @@ impl Server {
                 n.current_hp = 0;
             }
             return;
+        }
+        // EVENT_NPC_SLAY on the NPC that killed it (a pet's owner)
+        let slayer = self.ultimate_owner(source);
+        if self.entity.npcs.contains_key(&slayer) && slayer != target {
+            self.quest_event_npc(
+                crate::quest::Event::NpcSlay,
+                slayer,
+                Some(crate::quest::EntRef::npc(u32::from(target))),
+                "",
+                0,
+                &[],
+            );
         }
         let Some(mut n) = self.take_npc(target) else {
             return;

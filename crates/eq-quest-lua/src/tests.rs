@@ -218,6 +218,8 @@ impl QuestHost for Fake {
                     instance_id: 3,
                     members: vec!["Tester".into(), "Other".into()],
                     lockouts: vec!["Boss".into()],
+                    uuid: "u-1".into(),
+                    lockout_secs: vec![("Boss".into(), 90)],
                     seconds_remaining: 120,
                     ..Default::default()
                 }),
@@ -227,6 +229,52 @@ impl QuestHost for Fake {
             }
             _ => crate::ExpReply::default(),
         }
+    }
+    fn inventory_calc(&self, kind: u8, a: i32, b: i32) -> i32 {
+        a + b + i32::from(kind)
+    }
+    fn corpse_info(&self, id: u32) -> Option<crate::CorpseInfo> {
+        (id == CLIENT).then(|| crate::CorpseInfo {
+            char_id: 55,
+            db_id: 66,
+            owner: "Bob".into(),
+            decay_ms: 1500,
+            decay_total: 3000,
+            items: vec![(5, -1, 1), (6, 13, 2), (5, -1, 3)],
+            looters: vec![9],
+            ..Default::default()
+        })
+    }
+    fn object_ids(&self) -> Vec<u32> {
+        vec![20, 21]
+    }
+    fn object_info(&self, id: u32) -> Option<crate::ObjectInfo> {
+        (id == 20 || id == 21).then(|| crate::ObjectInfo {
+            id,
+            db_id: id + 100,
+            kind: 5,
+            icon: 7,
+            item_id: if id == 20 { 1234 } else { 0 },
+            model: "IT63_ACTORDEF".into(),
+            pos: [1.0, 2.0, 3.0, 4.0],
+            ground_spawn: id == 21,
+        })
+    }
+    fn spawn_ids(&self) -> Vec<u32> {
+        vec![9, 10]
+    }
+    fn spawn_info(&self, id: u32) -> Option<crate::SpawnInfo> {
+        (id == 9).then(|| crate::SpawnInfo {
+            spawn2_id: 9,
+            respawn_time: 640,
+            variance: 30,
+            spawn_group_id: 77,
+            current_npc_id: 5,
+            condition_id: 2,
+            kill_count: 4,
+            enabled: true,
+            ..Default::default()
+        })
     }
     fn door_ids(&self) -> Vec<u32> {
         vec![12, 15]
@@ -6049,4 +6097,425 @@ end"#,
     let calls = host.calls();
     assert!(calls[1].starts_with("summon 3 100 "), "{calls:?}");
     assert_eq!(calls[2], "say 7 true None");
+}
+
+#[test]
+fn objects_spawns_doors_expeditions_and_lockout_checks() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local out = {}
+  for o in eq.get_entity_list():GetObjectList().entries do
+    table.insert(out, o:GetID() .. ":" .. o:GetDBID() .. ":" .. o:GetItemID() .. ":" .. o:GetModelName() .. ":" ..
+      o:GetX() .. ":" .. tostring(o:IsGroundSpawn()))
+  end
+  local o = eq.get_entity_list():GetObjectByID(20)
+  o:SetLocation(5, 6, 7)
+  o:SetX(9)
+  o:SetHeading(3)
+  o:SetModelName("ABC")
+  o:SetItemID(55)
+  o:SetType(2)
+  o:SetIcon(8)
+  o:StartDecay()
+  o:Close()
+  o:Depop()
+  o:SetEntityVariable("k", "v")
+  local null = eq.get_entity_list():GetObjectByID(99)
+  table.insert(out, tostring(null.valid) .. null:GetItemID() .. tostring(eq.get_entity_list():GetObjectByDBID(121).valid))
+  local sp = eq.get_entity_list():GetSpawnList().entries
+  for s in sp do
+    table.insert(out, s:GetID() .. "/" .. s:RespawnTimer() .. "/" .. s:GetVariance() .. "/" .. s:SpawnGroupID()
+      .. "/" .. s:CurrentNPCID() .. "/" .. s:GetSpawnCondition() .. "/" .. s:GetKillCount() .. "/" .. tostring(s:Enabled()))
+  end
+  local s9 = eq.get_entity_list():GetSpawnByID(9)
+  s9:SetVariance(11)
+  s9:SetRespawnTimer(12)
+  s9:SetCurrentNPCID(13)
+  s9:SetNPCPointer(e.self)
+  local d = eq.get_entity_list():FindDoor(12)
+  d:SetLocation(1, 2, 3)
+  d:SetX(4)
+  d:SetSize(100)
+  d:SetIncline(5)
+  d:SetDoorName("DOORX")
+  d:SetInvertState(1)
+  d:SetNoKeyring(1)
+  d:SetDisableTimer(true)
+  table.insert(out, d:GetDzSwitchID() .. tostring(d:HasDestinationZone()) .. d:GetDestinationZoneName()
+    .. tostring(d:IsLDoNDoor()) .. d:GetGuildID() .. d:GetDestinationX())
+  local exp = eq.create_expedition("testzone", 0, 3600, "Test Exp", 1, 6)
+  exp:RemoveLockout("Boss")
+  exp:UpdateLockoutDuration("Boss", 30, true)
+  exp:AddLockoutDuration("Boss", -5)
+  exp:SetSwitchID(4)
+  exp:RemoveCompass()
+  local lk = exp:GetLockouts()
+  table.insert(out, exp:GetUUID() .. lk.Boss .. "[" .. exp:GetZoneName() .. "]")
+  local g = e.other:GetGroup()
+  table.insert(out, tostring(g:DoesAnyMemberHaveExpeditionLockout("Exp", "Boss")))
+  e.self:Say(table.concat(out, " "))
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 55,
+            group_id: 4,
+            group_members: vec![CLIENT],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let said = host.calls().last().cloned().unwrap();
+    assert_eq!(
+        said,
+        concat!(
+            "say 7 20:120:1234:IT63_ACTORDEF:1:false 21:121:0:IT63_ACTORDEF:1:true false0true ",
+            "9/640/30/77/5/2/4/true 10/0/0/0/0/0/0/false 0falsefalse00 u-190[] false None"
+        )
+    );
+    use crate::{DoorOp, HostAction as A, ObjectOp, SpawnOp};
+    let acts = host.actions();
+    let pos = |x, y, z, h| A::ObjectOp {
+        id: 20,
+        op: ObjectOp::Pos { x, y, z, h },
+    };
+    assert_eq!(
+        acts.iter()
+            .filter(|a| matches!(a, A::ObjectOp { .. }))
+            .cloned()
+            .collect::<Vec<_>>(),
+        vec![
+            pos(Some(5.0), Some(6.0), Some(7.0), None),
+            pos(Some(9.0), None, None, None),
+            pos(None, None, None, Some(3.0)),
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::SetModel("ABC".into())
+            },
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::SetItemId(55)
+            },
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::SetType(2)
+            },
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::SetIcon(8)
+            },
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::StartDecay
+            },
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::Close
+            },
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::Depop
+            },
+        ]
+    );
+    let sp = |op| A::SpawnOp { spawn2_id: 9, op };
+    assert!(acts.contains(&sp(SpawnOp::SetVariance(11))));
+    assert!(acts.contains(&sp(SpawnOp::SetRespawnTimer(12))));
+    assert!(acts.contains(&sp(SpawnOp::SetCurrentNpcId(13))));
+    assert!(acts.contains(&sp(SpawnOp::SetNpcPointer(NPC))));
+    let door = |op| A::DoorOp { door_id: 12, op };
+    assert!(acts.contains(&door(DoorOp::SetPos {
+        x: Some(1.0),
+        y: Some(2.0),
+        z: Some(3.0)
+    })));
+    assert!(acts.contains(&door(DoorOp::SetSize(100))));
+    assert!(acts.contains(&door(DoorOp::SetName("DOORX".into()))));
+    assert!(acts.contains(&door(DoorOp::SetDisableTimer(true))));
+    use crate::DzOpKind as K;
+    let dz = |op| A::DzOp { dz_id: 9, op };
+    assert!(acts.contains(&dz(K::RemoveLockout("Boss".into()))));
+    assert!(acts.contains(&dz(K::UpdateLockoutDuration {
+        event: "Boss".into(),
+        seconds: 30,
+        members_only: true
+    })));
+    assert!(acts.contains(&dz(K::AddLockoutDuration {
+        event: "Boss".into(),
+        seconds: -5,
+        members_only: false
+    })));
+    assert!(acts.contains(&dz(K::SetSwitchId(4))));
+    assert_eq!(
+        host.evars
+            .borrow()
+            .get(&(20, "k".to_string()))
+            .map(String::as_str),
+        Some("v")
+    );
+}
+
+#[test]
+fn damage_click_object_drop_target_and_skill_events_fill_their_tables() {
+    let d = Dir::new();
+    d.put(
+        "testzone/player.lua",
+        r#"function event_damage_taken(e)
+  e.self:Message(1, e.entity_id .. " " .. e.damage .. " " .. e.spell_id .. " " .. e.skill_id .. " " .. tostring(e.is_damage_shield)
+    .. " " .. tostring(e.is_avoidable) .. " " .. e.buff_slot .. " " .. tostring(e.is_buff_tic) .. " " .. e.special_attack
+    .. " " .. e.other:GetID())
+  return 4
+end
+function event_click_object(e) e.self:Message(2, "obj " .. e.object:GetItemID() .. " " .. e.object:GetModelName()) end
+function event_drop_item_client(e)
+  e.self:Message(3, e.slot_id .. " " .. e.item_id .. " " .. e.item_name .. " " .. e.quantity .. " " .. e.spell_id .. " " .. e.item:AC())
+  return 1
+end
+function event_destroy_item_client(e) e.self:Message(4, e.item_id .. " " .. e.item_name .. " " .. e.quantity .. " " .. e.item:GetID()) end
+function event_target_change(e) e.self:Message(5, "t " .. tostring(e.other.valid)) end
+function event_use_skill(e) e.self:Message(6, e.skill_id .. " " .. e.skill_level) end"#,
+    );
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"function event_damage_given(e) e.self:Say("gave " .. e.damage .. " to " .. e.entity_id .. " " .. e.other:GetID()) end
+function event_npc_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    let r = q.event_player_ex(
+        Event::DamageTaken,
+        CLIENT,
+        "7 30 65535 8 0 1 -1 0 0",
+        0,
+        None,
+        Some(EntRef::npc(NPC)),
+    );
+    assert_eq!(r, 4);
+    q.event_player_ex(Event::ClickObject, CLIENT, "20", 3, None, None);
+    let it = ItemInfo {
+        id: 100,
+        name: "Rock".into(),
+        charges: 5,
+        stackable: true,
+    };
+    let r = q.event_player_ex(Event::DropItemClient, CLIENT, "13", 13, Some(&it), None);
+    assert_eq!(r, 1);
+    q.event_player_ex(Event::DestroyItemClient, CLIENT, "", 0, Some(&it), None);
+    q.event_player_ex(Event::TargetChange, CLIENT, "", 0, None, None);
+    q.event_player_ex(Event::UseSkill, CLIENT, "7 150", 0, None, None);
+    q.event_npc(
+        Event::DamageGiven,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "3 30 0 1 0 1 -1 0 0",
+        0,
+        &[],
+    );
+    q.event_npc(
+        Event::NpcSlay,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "",
+        0,
+        &[],
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls(),
+        vec![
+            format!("message {CLIENT} 1 7 30 65535 8 false true -1 false 0 {NPC}"),
+            format!("message {CLIENT} 2 obj 1234 IT63_ACTORDEF"),
+            format!("message {CLIENT} 3 13 100 Rock 5 0 40"),
+            format!("message {CLIENT} 4 100 Rock 5 100"),
+            format!("message {CLIENT} 5 t false"),
+            format!("message {CLIENT} 6 7 150"),
+            format!("say {NPC} gave 30 to 3 {CLIENT} None"),
+            format!("say {NPC} slew {CLIENT} None"),
+        ]
+    );
+}
+
+#[test]
+fn corpse_getters_and_changes() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  local list = {}
+  for id in c:GetLootList().entries do table.insert(list, id) end
+  e.self:Say(c:GetCharID() .. " " .. c:GetDBID() .. " " .. c:GetOwnerName() .. " " .. c:GetDecayTime() .. " " ..
+    tostring(c:IsRezzed()) .. tostring(c:IsEmpty()) .. " " .. c:CountItems() .. " " .. c:GetWornItem(13) .. " " ..
+    c:GetItemIDBySlot(2) .. " " .. c:GetFirstSlotByItemID(5) .. " " .. tostring(c:CanMobLoot(9)) .. tostring(c:CanMobLoot(8))
+    .. " " .. table.concat(list, ","))
+  c:Lock()
+  c:UnLock()
+  c:SetDecayTimer(500)
+  c:ResetDecayTimer()
+  c:SetCash(1, 2, 3, 4)
+  c:RemoveCash()
+  c:RemoveItemByID(5)
+  c:RemoveItemByID(5, 2)
+  c:ResetLooter()
+  local pc = eq.get_entity_list():GetClientByID(4)
+  c:AddLooter(pc)
+  c:AllowMobLoot(pc, 4)
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Corpse),
+            ..Default::default()
+        },
+    );
+    host.mobs.borrow_mut().insert(
+        4,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 9,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::corpse(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls()[0],
+        "say 7 55 66 Bob 1500 falsefalse 3 6 6 1 truefalse 5,6,5 None"
+    );
+    use crate::{CorpseOp as C, HostAction as A};
+    let op = |op| A::CorpseOp { id: CLIENT, op };
+    assert_eq!(
+        host.actions(),
+        vec![
+            op(C::Lock(true)),
+            op(C::Lock(false)),
+            op(C::SetDecayTimer(500)),
+            op(C::ResetDecayTimer),
+            op(C::SetCash {
+                copper: 1,
+                silver: 2,
+                gold: 3,
+                platinum: 4
+            }),
+            op(C::RemoveCash),
+            op(C::RemoveItemById {
+                item_id: 5,
+                quantity: 0
+            }),
+            op(C::RemoveItemById {
+                item_id: 5,
+                quantity: 2
+            }),
+            op(C::ResetLooter),
+            op(C::AddLooter(9)),
+            op(C::AllowLooter {
+                slot: 4,
+                char_id: 9
+            }),
+        ]
+    );
+}
+
+#[test]
+fn inventory_slot_arithmetic_and_worn_item_reads() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local inv = e.other:GetInventory()
+  local aug = inv:GetAugmentIDsBySlotID(2)
+  e.self:Say(inv:CalcSlotId(23) .. " " .. inv:CalcSlotId(23, 3) .. " " .. inv:CalcBagIdx(4000) .. " " ..
+    inv:CalcSlotFromMaterial(1) .. " " .. inv:CalcMaterialFromSlot(17) .. " " ..
+    inv:CountItemEquippedByID(900) .. tostring(inv:HasItemEquippedByID(900)) .. tostring(inv:HasItemEquippedByID(5)) .. " " ..
+    inv:CountAugmentEquippedByID(77) .. tostring(inv:HasAugmentEquippedByID(77)) .. tostring(inv:HasAugmentEquippedByID(0)) ..
+    " " .. #aug .. aug[1] .. aug[2])
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            slot_items: vec![
+                (2, 900, [77, 0, 0, 0, 0, 0]),
+                (5, 900, [77, 77, 0, 0, 0, 0]),
+                // not worn: a bag slot
+                (23, 900, [77, 0, 0, 0, 0, 0]),
+            ],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the Fake host answers the slot arithmetic with a + b + kind
+    assert_eq!(
+        host.calls()[0],
+        "say 7 23 27 4002 4 21 2truefalse 3truefalse 6770 None"
+    );
+}
+
+#[test]
+fn item_instance_item_id_type_price_and_augments() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local it = e.other:GetInventory():GetItem(13)
+  local ids = it:GetAugmentIDs()
+  e.self:Say(it:GetItemID() .. " " .. it:GetItemType() .. " " .. it:GetPrice() .. " " .. it:GetAugmentType() .. " " ..
+    tostring(it:IsAugmented()) .. tostring(it:ContainsAugmentByID(300)) .. tostring(it:ContainsAugmentByID(0)) .. " " ..
+    it:CountAugmentByID(300) .. " " .. it:GetAugmentItemID(1) .. " " .. #ids .. ids[2])
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the Fake item answers AC 40 and no other column
+    assert_eq!(
+        host.calls().last().unwrap(),
+        "say 7 100 0 0 0 truetruefalse 1 300 6300 None"
+    );
+}
+
+#[test]
+fn buff_fade_sweeps_and_buff_spell_ids() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local o = e.other
+  local ids = o:GetBuffSpellIDs()
+  o:BuffFadeBeneficial()
+  o:BuffFadeDetrimental()
+  o:BuffFadeSongs()
+  o:BuffFadeBySlot(3)
+  o:BuffFadeBySlot(-1)
+  o:BuffFadeDetrimentalByCaster(e.self)
+  e.self:Say(#ids .. ids[1] .. ids[2])
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            buffs: vec![(100, 8), (200, 8)],
+            ..Default::default()
+        },
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    use crate::{BuffFadeKind as K, HostAction as A, MobOp};
+    let op = |k| A::MobOp {
+        id: CLIENT,
+        op: MobOp::BuffFade(k),
+    };
+    assert_eq!(
+        host.actions(),
+        vec![
+            op(K::Beneficial),
+            op(K::Detrimental),
+            op(K::Songs),
+            op(K::Slot(3)),
+            op(K::DetrimentalByCaster(NPC)),
+        ]
+    );
+    assert_eq!(host.calls()[0], "say 7 2100200 None");
 }

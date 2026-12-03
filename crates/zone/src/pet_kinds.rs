@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use crate::movement;
 use crate::npc::Npc;
+use crate::npc_types::NpcType;
 use crate::pets::{PetState, pet_type};
 use crate::spell_data::SpellData;
 use crate::timer::Timer;
@@ -463,6 +464,76 @@ impl Server {
         .await
     }
 
+    /// The NPC of one swarm pet of type `t` at `pos`: sent to its place, a swarm link of `secs` seconds and,
+    /// for a client's owner, the `SWARM` pet state.
+    pub(crate) fn make_swarm_npc(
+        &mut self,
+        t: &NpcType,
+        pos: [f32; 4],
+        owner: u16,
+        secs: u32,
+        followme: bool,
+    ) -> Npc {
+        let owner_name = self.entity.clients.get(&owner).map(|c| c.name.clone());
+        let mut npc = Npc::new(Arc::new(t.clone()), 0, pos, None);
+        if let Some(zone) = self.zone.as_ref() {
+            let sp = &zone.spawns;
+            movement::send_to(
+                sp.map.as_ref(),
+                sp.water.as_ref(),
+                &self.rules,
+                &mut npc,
+                eq_map::Vec3::new(pos[0], pos[1], pos[2]),
+            );
+        }
+        npc.guard_point = npc.position;
+        if npc.guard_point[3] == 0.0 {
+            npc.guard_point[3] = 0.0001;
+        }
+        npc.swarm = Some(SwarmInfo {
+            owner,
+            duration: Timer::new(secs.saturating_mul(1000)),
+            target: 0,
+        });
+        if let Some(name) = &owner_name {
+            let mut p = PetState::new(owner, name.clone(), pet_type::SWARM, 0, 0);
+            if !followme {
+                p.set_order(crate::pets::PetOrder::Guard);
+            }
+            npc.pet = Some(p);
+            if self.rules.b("Pets:ClientPetsUseOwnerNameInLastName") {
+                let mut last = name.clone();
+                last.extend_from_slice(b"'s Pet");
+                if last.len() < 32 {
+                    npc.lastname = last;
+                }
+            }
+        }
+        npc
+    }
+
+    /// `LoadNPCTypesData` for a swarm pet type; "Unable to find pet!" to the owner when there is none.
+    pub(crate) async fn load_swarm_type(&mut self, npc_id: u32, owner: u16) -> Option<NpcType> {
+        let disable_last = self.rules.b("NPC:DisableLastNames");
+        let zone = self.zone.as_mut()?;
+        let mut table = std::mem::take(&mut zone.spawns.npctable);
+        let base = self
+            .db
+            .load_npc_types_data(&mut table, npc_id, None, disable_last)
+            .await;
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.npctable = table;
+        }
+        let Some(base) = base else {
+            crate::log!(Error, "Unknown npc type for swarm pet type id: [{npc_id}]");
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message(0, "Unable to find pet!");
+            }
+            return None;
+        };
+        Some((*base).clone())
+    }
+
     /// The copies of NPC type `npc_id` the swarm spells and the quest API make.
     #[allow(clippy::too_many_arguments)]
     async fn spawn_swarm(
@@ -480,33 +551,15 @@ impl Server {
         if targ.is_some_and(|t| self.entity.corpses.contains_key(&t)) {
             return vec![];
         }
-        let disable_last = self.rules.b("NPC:DisableLastNames");
-        let Some(zone) = self.zone.as_mut() else {
+        let Some(mut t) = self.load_swarm_type(npc_id, owner).await else {
             return vec![];
         };
-        let mut table = std::mem::take(&mut zone.spawns.npctable);
-        let base = self
-            .db
-            .load_npc_types_data(&mut table, npc_id, None, disable_last)
-            .await;
-        if let Some(z) = self.zone.as_mut() {
-            z.spawns.npctable = table;
-        }
-        let Some(base) = base else {
-            crate::log!(Error, "Unknown npc type for swarm pet type id: [{npc_id}]");
-            if let Some(c) = self.entity.clients.get_mut(&owner) {
-                c.message(0, "Unable to find pet!");
-            }
-            return vec![];
-        };
-        let mut t = (*base).clone();
         if let Some(n) = name_override {
             t.name = eq_db_repos::latin1_decode(&n);
         }
         let Some(from) = self.combat_body(owner).map(|b| b.pos) else {
             return vec![];
         };
-        let owner_name = self.entity.clients.get(&owner).map(|c| c.name.clone());
         let secs = if duration_override > 0 {
             duration_override
         } else {
@@ -517,40 +570,7 @@ impl Server {
         while summon_count > 0 {
             let [dx, dy] = SWARM_PET_LOCATIONS[(summon_count - 1) as usize];
             let pos = [from[0] + dx, from[1] + dy, from[2], from[3]];
-            let mut npc = Npc::new(Arc::new(t.clone()), 0, pos, None);
-            if let Some(zone) = self.zone.as_ref() {
-                let sp = &zone.spawns;
-                movement::send_to(
-                    sp.map.as_ref(),
-                    sp.water.as_ref(),
-                    &self.rules,
-                    &mut npc,
-                    eq_map::Vec3::new(pos[0], pos[1], pos[2]),
-                );
-            }
-            npc.guard_point = npc.position;
-            if npc.guard_point[3] == 0.0 {
-                npc.guard_point[3] = 0.0001;
-            }
-            npc.swarm = Some(SwarmInfo {
-                owner,
-                duration: Timer::new(secs.saturating_mul(1000)),
-                target: 0,
-            });
-            if let Some(name) = &owner_name {
-                let mut p = PetState::new(owner, name.clone(), pet_type::SWARM, 0, 0);
-                if !followme {
-                    p.set_order(crate::pets::PetOrder::Guard);
-                }
-                npc.pet = Some(p);
-                if self.rules.b("Pets:ClientPetsUseOwnerNameInLastName") {
-                    let mut last = name.clone();
-                    last.extend_from_slice(b"'s Pet");
-                    if last.len() < 32 {
-                        npc.lastname = last;
-                    }
-                }
-            }
+            let mut npc = self.make_swarm_npc(&t, pos, owner, secs, followme);
             // give the pets somebody to "love"
             if let Some(t) = targ.filter(|&t| t != owner) {
                 let rampage = npc.rampage_ability();

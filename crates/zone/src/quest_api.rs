@@ -404,6 +404,17 @@ impl Server {
                     open: d.open,
                     invert_state: r.invert_state as u32,
                     disable_timer: r.disable_timer == 1,
+                    dz_switch_id: r.dz_switch_id,
+                    no_keyring: r.nokeyring,
+                    ldon: r.is_ldon_door != 0,
+                    client_version_mask: r.client_version_mask,
+                    door_param: r.door_param,
+                    guild_id: r.guild as u32,
+                    has_dest: d.has_dest,
+                    same_dest: d.same_dest,
+                    dest_zone: r.dest_zone.clone(),
+                    dest_instance: r.dest_instance,
+                    dest: [r.dest_x, r.dest_y, r.dest_z, r.dest_heading],
                 });
         }
     }
@@ -619,6 +630,12 @@ impl Server {
                         sp.spawn2_list[idx].reset(sp.random.as_mut());
                     }
                     SpawnOp::Enable(on) => z.spawns.spawn2_list[idx].enabled = on,
+                    SpawnOp::SetNpcPointer(npc) => {
+                        z.spawns.spawn2_list[idx].npc = u16::try_from(npc).ok().filter(|&n| n != 0);
+                    }
+                    SpawnOp::SetVariance(v) => z.spawns.spawn2_list[idx].variance = v,
+                    SpawnOp::SetRespawnTimer(v) => z.spawns.spawn2_list[idx].respawn_time = v,
+                    SpawnOp::SetCurrentNpcId(v) => z.spawns.spawn2_list[idx].current_npc_id = v,
                     SpawnOp::ForceDespawn => self.spawn2_force_despawn(idx).await,
                 }
             }
@@ -905,6 +922,8 @@ impl Server {
                 op => self.quest_mob_op(id as u16, op),
             },
             HostAction::DoorOp { door_id, op } => self.quest_door_op(door_id, op),
+            HostAction::CorpseOp { id, op } => self.quest_corpse_op(id as u16, op),
+            HostAction::ObjectOp { id, op } => self.quest_object_op(id as u16, op).await,
             HostAction::MerchantSetItem {
                 npc_type_id,
                 item_id,

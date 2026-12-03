@@ -218,6 +218,13 @@ fn dz_info(d: &crate::dz_db::Dz) -> DzInfo {
             .filter(|l| !l.is_expired(now))
             .map(|l| l.event.clone())
             .collect(),
+        uuid: d.uuid.clone(),
+        lockout_secs: d
+            .lockouts
+            .iter()
+            .filter(|l| !l.is_expired(now))
+            .map(|l| (l.event.clone(), (l.expire_time - now).max(0) as u32))
+            .collect(),
     }
 }
 

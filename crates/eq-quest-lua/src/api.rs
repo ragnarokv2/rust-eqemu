@@ -21,7 +21,7 @@
 use crate::Inner;
 use crate::bindings::Ent;
 use crate::host::{
-    DataCall, EntKind, EntRef, HostAction, ItemInfo, MobInfo, MobOp, QuestHost, SpawnOp,
+    DataCall, EntKind, EntRef, HostAction, ItemInfo, ItemVal, MobInfo, MobOp, QuestHost, SpawnOp,
 };
 use mlua::{AnyUserData, Lua, UserData, UserDataMethods, Value, Variadic};
 use std::rc::{Rc, Weak};
@@ -38,6 +38,47 @@ impl UserData for Spawn {
             crate::bindings::class_lookup(lua, &["Spawn"], key)
         });
         m.add_method("GetID", |_, s, ()| Ok(s.id));
+        // the getters read the zone's spawn point; a point that is not there answers 0
+        macro_rules! read {
+            ($name:literal, |$i:ident| $body:expr) => {
+                m.add_method($name, |_, s, ()| {
+                    Ok(s.host
+                        .spawn_info(s.id)
+                        .map_or_else(Default::default, |$i| $body))
+                });
+            };
+        }
+        read!("Enabled", |i| i.enabled);
+        read!("GetVariance", |i| i.variance);
+        read!("RespawnTimer", |i| i.respawn_time);
+        read!("SpawnGroupID", |i| i.spawn_group_id);
+        read!("CurrentNPCID", |i| i.current_npc_id);
+        read!("GetSpawnCondition", |i| i.condition_id);
+        read!("GetKillCount", |i| i.kill_count);
+        for (name, op) in [
+            ("SetVariance", SpawnOp::SetVariance as fn(u32) -> SpawnOp),
+            ("SetRespawnTimer", SpawnOp::SetRespawnTimer),
+            ("SetCurrentNPCID", SpawnOp::SetCurrentNpcId),
+        ] {
+            m.add_method(name, move |_, s, v: u32| {
+                s.host.act(HostAction::SpawnOp {
+                    spawn2_id: s.id,
+                    op: op(v),
+                });
+                Ok(())
+            });
+        }
+        // SetNPCPointer(npc): the point's NPC is that one
+        m.add_method("SetNPCPointer", |_, s, npc: Option<AnyUserData>| {
+            let id = npc
+                .and_then(|n| n.borrow::<Ent>().ok().map(|e| e.r.id))
+                .unwrap_or(0);
+            s.host.act(HostAction::SpawnOp {
+                spawn2_id: s.id,
+                op: SpawnOp::SetNpcPointer(id),
+            });
+            Ok(())
+        });
         // NPCPointerValid(): the spawn point has an NPC out
         m.add_method("NPCPointerValid", |_, s, ()| {
             Ok(s.host.entities(EntKind::Npc).into_iter().any(|r| {
@@ -72,6 +113,27 @@ impl UserData for Spawn {
     }
 }
 
+/// `Group:/Raid:DoesAnyMemberHaveExpeditionLockout(expedition, event[, max_check_count])`: some member in the zone
+/// has the lockout (the count is deprecated upstream)
+fn any_member_has_lockout(
+    host: &Rc<dyn QuestHost>,
+    members: &[u32],
+    expedition: &str,
+    event: &str,
+) -> bool {
+    members.iter().any(|&m| {
+        host.mob(m).is_some_and(|i| {
+            host.data_call(DataCall::HasDzLockout {
+                char_id: i.character_id,
+                expedition: expedition.to_string(),
+                event: event.to_string(),
+            })
+            .as_deref()
+                == Some("1")
+        })
+    })
+}
+
 /// `Lua_Raid`: the raid the zone sent with the client (id 0 = a null raid)
 pub(crate) struct Raid {
     host: Rc<dyn QuestHost>,
@@ -89,6 +151,13 @@ impl UserData for Raid {
             crate::bindings::class_lookup(lua, &["Raid"], key)
         });
         m.add_method("GetID", |_, r, ()| Ok(r.id));
+        m.add_method(
+            "DoesAnyMemberHaveExpeditionLockout",
+            |_, r, (expedition, event, _max): (String, String, Option<i32>)| {
+                let ids: Vec<u32> = r.members.iter().map(|m| m.1).filter(|&i| i != 0).collect();
+                Ok(any_member_has_lockout(&r.host, &ids, &expedition, &event))
+            },
+        );
         m.add_method("RaidCount", |_, r, ()| Ok(r.members.len()));
         // GroupCount(group_id)
         m.add_method("GroupCount", |_, r, g: u32| {
@@ -231,6 +300,13 @@ impl UserData for Group {
             crate::bindings::class_lookup(lua, &["Group"], key)
         });
         m.add_method("GetID", |_, g, ()| Ok(g.id));
+        m.add_method(
+            "DoesAnyMemberHaveExpeditionLockout",
+            |_, g, (expedition, event, _max): (String, String, Option<i32>)| {
+                let ids: Vec<u32> = g.members.iter().copied().filter(|&i| i != 0).collect();
+                Ok(any_member_has_lockout(&g.host, &ids, &expedition, &event))
+            },
+        );
         m.add_method("GroupCount", |_, g, ()| Ok(g.members.len()));
         // GetHighestLevel: the highest level in the zone (1 for none, as the C++)
         m.add_method("GetHighestLevel", |_, g, ()| {
@@ -338,6 +414,70 @@ impl UserData for Inventory {
         });
         // GetItem(slot[, bag_index]): InventoryProfile::GetItem (the int arguments cast to int16 /
         // uint8 as in the C++ call); a null instance when the slot is empty
+        // the slot arithmetic (static functions of the C++ class) and the reads of the worn items
+        m.add_method("CalcSlotId", |_, i, (slot, bag): (i32, Option<i32>)| {
+            Ok(match bag {
+                Some(b) => i.host.inventory_calc(1, slot, b),
+                None => i.host.inventory_calc(0, slot, 0),
+            })
+        });
+        for (name, kind) in [
+            ("CalcBagIdx", 2u8),
+            ("CalcSlotFromMaterial", 3),
+            ("CalcMaterialFromSlot", 4),
+        ] {
+            m.add_method(name, move |_, i, a: i32| {
+                Ok(i.host.inventory_calc(kind, a, 0))
+            });
+        }
+        // the equipment slots are 0 ..= 22 (EQUIPMENT_BEGIN .. EQUIPMENT_END); a stack in the ammo slot counts 1
+        macro_rules! worn {
+            ($name:literal, |$items:ident, $id:ident| $body:expr) => {
+                m.add_method($name, |_, i, $id: u32| {
+                    let $items: Vec<(i16, u32, [u32; 6])> = i
+                        .host
+                        .mob(i.client)
+                        .map(|m| {
+                            m.slot_items
+                                .iter()
+                                .filter(|s| (0..=22).contains(&s.0))
+                                .copied()
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    Ok($body)
+                });
+            };
+        }
+        worn!(
+            "CountItemEquippedByID",
+            |items, id| items.iter().filter(|s| s.1 == id).count() as u32
+        );
+        worn!("HasItemEquippedByID", |items, id| items
+            .iter()
+            .any(|s| s.1 == id));
+        worn!("CountAugmentEquippedByID", |items, id| {
+            items
+                .iter()
+                .flat_map(|s| s.2)
+                .filter(|&a| a == id && id != 0)
+                .count() as u32
+        });
+        worn!("HasAugmentEquippedByID", |items, id| {
+            id != 0 && items.iter().any(|s| s.2.contains(&id))
+        });
+        // GetAugmentIDsBySlotID(slot): the six socket contents of the item there (0 for an empty one)
+        m.add_method("GetAugmentIDsBySlotID", |lua, i, slot: i16| {
+            let t = lua.create_table()?;
+            if let Some(m) = i.host.mob(i.client)
+                && let Some(s) = m.slot_items.iter().find(|s| s.0 == slot)
+            {
+                for (n, a) in s.2.iter().enumerate() {
+                    t.set(n + 1, *a)?;
+                }
+            }
+            Ok(t)
+        });
         m.add_method("GetItem", |lua, i, (slot, bag): (i64, Option<i64>)| {
             let got = (i.client != 0)
                 .then(|| {
@@ -418,6 +558,56 @@ impl UserData for ItemInst {
             Ok(i.info.as_ref().is_some_and(|x| x.stackable))
         });
         // GetItem(): the item; GetItem(slot): ItemInstance::GetItem(uint8), the item in that socket
+        m.add_method("GetItemID", |_, i, ()| {
+            Ok(i.info.as_ref().map_or(0, |x| x.id))
+        });
+        // the item's own columns, read through the host (a null instance answers 0)
+        for (name, field) in [
+            ("GetItemType", "ItemType"),
+            ("GetPrice", "Price"),
+            ("GetAugmentType", "AugType"),
+        ] {
+            m.add_method(name, move |lua, i, ()| {
+                let host = lua
+                    .app_data_ref::<Rc<dyn QuestHost>>()
+                    .map(|h| Rc::clone(&h));
+                Ok(match (i.info.as_ref(), host) {
+                    (Some(x), Some(h)) => match h.item_field(x.id, field) {
+                        Some(ItemVal::Int(n)) => n,
+                        _ => 0,
+                    },
+                    _ => 0,
+                })
+            });
+        }
+        // the sockets (known for an inventory item): GetAugmentItemID(slot), GetAugmentIDs, IsAugmented,
+        // ContainsAugmentByID, CountAugmentByID
+        m.add_method("GetAugmentItemID", |_, i, slot: usize| {
+            Ok(i.augments.get(slot).cloned().flatten().map_or(0, |a| a.id))
+        });
+        m.add_method("GetAugmentIDs", |lua, i, ()| {
+            let t = lua.create_table()?;
+            for n in 0..6 {
+                t.set(
+                    n + 1,
+                    i.augments.get(n).cloned().flatten().map_or(0, |a| a.id),
+                )?;
+            }
+            Ok(t)
+        });
+        m.add_method("IsAugmented", |_, i, ()| {
+            Ok(i.augments.iter().any(Option::is_some))
+        });
+        m.add_method("ContainsAugmentByID", |_, i, id: u32| {
+            Ok(id != 0 && i.augments.iter().flatten().any(|a| a.id == id))
+        });
+        m.add_method("CountAugmentByID", |_, i, id: u32| {
+            Ok(if id == 0 {
+                0
+            } else {
+                i.augments.iter().flatten().filter(|a| a.id == id).count()
+            })
+        });
         m.add_method("GetItem", |lua, i, slot: Option<u8>| match slot {
             // the item's data (`Lua_Item`)
             None => {
@@ -3060,6 +3250,45 @@ impl UserData for EntityList {
                     .is_some_and(|i| i.spawn_point_id == spawn_id)
             });
             mk(lua, &l.host, found.unwrap_or_else(null))
+        });
+        // GetObjectList / GetSpawnList: iterable lists; GetObjectByID (entity id), GetObjectByDBID
+        m.add_method("GetObjectList", |lua, l, ()| {
+            let t = lua.create_table()?;
+            let entries = lua.create_table()?;
+            for (i, id) in l.host.object_ids().into_iter().enumerate() {
+                entries.set(i + 1, crate::object_api::object(lua, &l.host, id)?)?;
+            }
+            iterable(lua, &entries)?;
+            t.set("entries", entries)?;
+            Ok(t)
+        });
+        m.add_method("GetSpawnList", |lua, l, ()| {
+            let t = lua.create_table()?;
+            let entries = lua.create_table()?;
+            for (i, id) in l.host.spawn_ids().into_iter().enumerate() {
+                entries.set(
+                    i + 1,
+                    lua.create_userdata(Spawn {
+                        host: l.host.clone(),
+                        id,
+                    })?,
+                )?;
+            }
+            iterable(lua, &entries)?;
+            t.set("entries", entries)?;
+            Ok(t)
+        });
+        m.add_method("GetObjectByID", |lua, l, id: u32| {
+            crate::object_api::object(lua, &l.host, id)
+        });
+        m.add_method("GetObjectByDBID", |lua, l, db_id: u32| {
+            let id = l
+                .host
+                .object_ids()
+                .into_iter()
+                .find(|&i| l.host.object_info(i).is_some_and(|o| o.db_id == db_id))
+                .unwrap_or(0);
+            crate::object_api::object(lua, &l.host, id)
         });
         m.add_method("GetSpawnByID", |lua, l, id: u32| {
             lua.create_userdata(Spawn {

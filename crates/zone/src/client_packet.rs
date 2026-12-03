@@ -1332,6 +1332,34 @@ impl Server {
         }
     }
 
+    /// Client::SendBuffNumHitPacket: OP_BuffCreate for the one buff in `slot`, with the hits it
+    /// has left.
+    pub(crate) fn send_buff_numhits(&mut self, id: u16, slot: usize) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let Some(Some(b)) = c.buffs.slots.get(slot) else {
+            return;
+        };
+        let mut e: eq_rof2::structs::emu::BuffIconEntry_Struct = eq_rof2::pod::zeroed();
+        e.buff_slot = slot as u32;
+        e.spell_id = u32::from(b.row.spell_id);
+        e.tics_remaining = b.row.ticsremaining;
+        e.num_hits = b.row.numhits;
+        strn0cpy(&mut e.caster, b.row.caster_name.as_bytes());
+        let mut h: eq_rof2::structs::emu::BuffIcon_Struct = eq_rof2::pod::zeroed();
+        h.entity_id = u32::from(id);
+        h.count = 1;
+        h.all_buffs = 0;
+        h.tic_timer = c.tic_timer.remaining() as i32;
+        h.name_lengths = b.row.caster_name.len().min(63) as i32;
+        let mut out = eq_rof2::pod::bytes(&h).to_vec();
+        out.extend_from_slice(eq_rof2::pod::bytes(&e));
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_BuffCreate, out);
+        }
+    }
+
     /// ZoneDatabase::LoadCharacterDisciplines: the learned disciplines, then OP_DisciplineUpdate
     async fn load_character_disciplines(&mut self, id: u16) {
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {

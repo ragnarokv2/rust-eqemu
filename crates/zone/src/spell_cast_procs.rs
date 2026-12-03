@@ -8,9 +8,7 @@
 //! begun on.
 //!
 //! Not ported: a sympathetic proc from an AA rank (upstream reads the proc spell where it wants
-//! the focus, so it never fires; no live AA has one), bots and mercs. The hits a focus buff counts
-//! (`CheckNumHitsRemaining(NumHit::MatchingSpells)`) are counted for these three and not for the
-//! other kinds of focus (damage, heal, haste ...).
+//! the focus, so it never fires; no live AA has one), bots and mercs.
 
 use crate::Server;
 use crate::spell_data::SpellData;

@@ -424,6 +424,7 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, msg);
             return;
         }
+        self.count_focus_hit(id, crate::spell_mods::FocusKind::Haste, &entry);
         let duration = self
             .rules
             .f()
@@ -592,6 +593,16 @@ impl Server {
             }
             return false;
         };
+        // SpellFinished asks for the range focus of a spell cast at somebody else
+        if center != id
+            && matches!(
+                crate::spell_targets::cast_action(entry.formula.target_type, entry.range),
+                crate::spell_targets::CastAction::Single
+                    | crate::spell_targets::CastAction::AeTarget
+            )
+        {
+            self.count_focus_hit(id, crate::spell_mods::FocusKind::Range, entry);
+        }
         let ae = !matches!(
             crate::spell_targets::cast_action(entry.formula.target_type, entry.range),
             crate::spell_targets::CastAction::Single
@@ -639,6 +650,9 @@ impl Server {
         for (slot, count) in reagents {
             self.delete_item_in_inventory(id, slot, count, true, true)
                 .await;
+        }
+        if cast.mana > 0 {
+            self.count_focus_hit(id, crate::spell_mods::FocusKind::ManaCost, entry);
         }
         let c = self.entity.clients.get_mut(&id).unwrap();
         let cost = self
@@ -797,6 +811,7 @@ impl Server {
             return false;
         }
         let origin = c.position;
+        self.count_focus_hit(id, crate::spell_mods::FocusKind::Haste, &entry);
         let duration = self
             .rules
             .f()

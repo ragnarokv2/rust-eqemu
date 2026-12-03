@@ -243,41 +243,12 @@ impl Server {
                 .insert((p.origin, kind as u8), crate::timer::Timer::new(p.reuse));
         }
         if p.base_spell != 0 {
-            self.check_numhits_of(
-                id,
-                p.base_spell,
-                if kind == ProcKind::Defensive {
-                    NUMHIT_DEFENSIVE_PROCS
-                } else {
-                    NUMHIT_OFFENSIVE_PROCS
-                },
-            );
-        }
-    }
-
-    /// `CheckNumHitsRemaining(type, 0, spell_id)`: the buff of `spell_id` counts one hit when its type is
-    /// `kind`, and fades at none left.
-    fn check_numhits_of(&mut self, id: u16, spell: u16, kind: i32) {
-        if self
-            .spells
-            .get(spell)
-            .is_none_or(|s| s.numhits_type != kind)
-        {
-            return;
-        }
-        let Some(b) = self.buffs_mut(id) else { return };
-        let mut fade = None;
-        for (slot, b) in b.slots.iter_mut().enumerate() {
-            let Some(b) = b else { continue };
-            if b.row.spell_id == spell && b.row.numhits > 0 {
-                b.row.numhits -= 1;
-                if b.row.numhits == 0 {
-                    fade = Some(slot);
-                }
-            }
-        }
-        if let Some(slot) = fade {
-            self.fade_spell_buff(id, slot);
+            let counted = if kind == ProcKind::Defensive {
+                NUMHIT_DEFENSIVE_PROCS
+            } else {
+                NUMHIT_OFFENSIVE_PROCS
+            };
+            self.check_numhits_spell(id, counted, p.base_spell);
         }
     }
 

@@ -29,6 +29,14 @@ const ENDURANCE_ABSORB_PCT_DAMAGE: i32 = 521;
 /// `NumHit::IncomingDamage`, `NumHit::IncomingHitSuccess`
 pub(crate) const NUMHIT_INCOMING_DAMAGE: i32 = 8;
 pub(crate) const NUMHIT_INCOMING_HIT_SUCCESS: i32 = 6;
+/// `NumHit::IncomingHitAttempts`, `OutgoingHitAttempts`: melee swings, hit or miss
+pub(crate) const NUMHIT_INCOMING_HIT_ATTEMPTS: i32 = 1;
+pub(crate) const NUMHIT_OUTGOING_HIT_ATTEMPTS: i32 = 2;
+/// `NumHit::IncomingSpells`, `OutgoingSpells`: detrimental spells, landed or resisted
+const NUMHIT_INCOMING_SPELLS: i32 = 3;
+const NUMHIT_OUTGOING_SPELLS: i32 = 4;
+/// `NumHit::OutgoingHitSuccess`: a melee hit that does damage
+pub(crate) const NUMHIT_OUTGOING_HIT_SUCCESS: i32 = 5;
 const MITIGATE_DOT: i32 = 450;
 const MELEE_THRESHOLD_GUARD: i32 = 451;
 const SPELL_THRESHOLD_GUARD: i32 = 452;
@@ -526,20 +534,23 @@ impl Server {
         })
     }
 
-    /// `CheckNumHitsRemaining(NumHit::MatchingSpells, slot)`: the buff in `slot` gave a focus and
-    /// counts a hit, if it counts hits; it fades at none left.
+    /// One counted hit of the buff in `slot` (the body of `Mob::CheckNumHitsRemaining`): a buff that
+    /// counts hits loses one, fades at none left (the spells of its fade are cast) and else shows a
+    /// client its new count (`Client::SendBuffNumHitPacket`).
     pub(crate) fn focus_buff_hit(&mut self, id: u16, slot: usize) {
-        let mut faded = false;
+        let mut left = None;
         if let Some(buffs) = self.buffs_mut(id)
             && let Some(Some(b)) = buffs.slots.get_mut(slot)
             && b.row.numhits > 0
         {
             b.row.numhits -= 1;
-            faded = b.row.numhits == 0;
+            left = Some(b.row.numhits);
             buffs.mark_dirty();
         }
-        if faded {
-            self.fade_depleted_buff(id, slot, true);
+        match left {
+            Some(0) => self.fade_depleted_buff(id, slot, true),
+            Some(_) => self.send_buff_numhits(id, slot),
+            None => {}
         }
     }
 
@@ -547,6 +558,58 @@ impl Server {
     /// augments (the item that gave it is named in a message), the caster's buffs and its AAs, added
     /// up. A bard song takes only the duration focus.
     pub(crate) fn focus_effect(&mut self, caster: u16, kind: FocusKind, spell: &SpellData) -> i32 {
+        self.focus_effect_from(caster, kind, spell, true)
+    }
+
+    /// `focus_effect` for a buff tick (`from_buff_tic`), or for a value that is only looked at: the
+    /// buff that gives the focus does not count a hit.
+    pub(crate) fn focus_effect_uncounted(
+        &mut self,
+        caster: u16,
+        kind: FocusKind,
+        spell: &SpellData,
+    ) -> i32 {
+        self.focus_effect_from(caster, kind, spell, false)
+    }
+
+    /// The buff that gives a cast of `spell` the most of `kind` counts a hit: for the focuses read
+    /// through `spell_mob_for`, at the point where upstream asks for them.
+    pub(crate) fn count_focus_hit(&mut self, caster: u16, kind: FocusKind, spell: &SpellData) {
+        if (crate::bard::is_bard_song(spell) && kind != FocusKind::Duration)
+            || !self
+                .entity
+                .clients
+                .get(&caster)
+                .is_some_and(|c| c.buffs.slots.iter().flatten().any(|b| b.row.numhits > 0))
+        {
+            return;
+        }
+        let Some(src) = self.focus_sources(caster, spell) else {
+            return;
+        };
+        let mut best: Option<(usize, i32)> = None;
+        for &(slot, id) in &src.buffs {
+            let Some(fs) = self.spells.get(id).cloned() else {
+                continue;
+            };
+            let v = self.calc_focus(kind, &spell_effs(&fs), spell, &src.who, true, false);
+            let real = best.map_or(0, |b| b.1);
+            if (v > 0 && real >= 0 && v > real) || (v < 0 && v < real) {
+                best = Some((slot, v));
+            }
+        }
+        if let Some((slot, _)) = best {
+            self.focus_buff_hit(caster, slot);
+        }
+    }
+
+    fn focus_effect_from(
+        &mut self,
+        caster: u16,
+        kind: FocusKind,
+        spell: &SpellData,
+        count: bool,
+    ) -> i32 {
         if crate::bard::is_bard_song(spell) && kind != FocusKind::Duration {
             return 0;
         }
@@ -599,8 +662,8 @@ impl Server {
         let buffs: Vec<Focus> = src.buffs.iter().map(|&(_, i)| (i, None)).collect();
         let (total_buffs, used_buff) = pick(self, &buffs);
         // CheckNumHitsRemaining(NumHit::MatchingSpells, buff_tracker): the buff that gave the focus
-        // counts a hit (the twincast only: see the module's notes)
-        if kind == FocusKind::Twincast
+        // counts a hit, but not on a buff tick
+        if count
             && let Some((id, _)) = used_buff
             && let Some(&(slot, _)) = src.buffs.iter().find(|&&(_, i)| i == id)
         {
@@ -630,12 +693,13 @@ impl Server {
     pub(crate) fn spell_mob_for(&mut self, id: u16, spell: &SpellData) -> Option<Mob> {
         let mut m = self.spell_mob(id)?;
         if m.is_client {
-            m.focus[focus::SPELL_HASTE] = i64::from(self.focus_effect(id, FocusKind::Haste, spell));
-            m.focus[focus::SPELL_DURATION] =
-                i64::from(self.focus_effect(id, FocusKind::Duration, spell));
-            m.focus[focus::RANGE] = i64::from(self.focus_effect(id, FocusKind::Range, spell));
-            m.focus[focus::MANA_COST] =
-                i64::from(self.focus_effect(id, FocusKind::ManaCost, spell));
+            // read at several points of a cast: the hits of the buffs behind them are counted
+            // where each is used (`count_focus_hit`)
+            let mut ask = |kind| i64::from(self.focus_effect_uncounted(id, kind, spell));
+            m.focus[focus::SPELL_HASTE] = ask(FocusKind::Haste);
+            m.focus[focus::SPELL_DURATION] = ask(FocusKind::Duration);
+            m.focus[focus::RANGE] = ask(FocusKind::Range);
+            m.focus[focus::MANA_COST] = ask(FocusKind::ManaCost);
         }
         Some(m)
     }
@@ -850,45 +914,43 @@ impl Server {
 
     /// `CheckNumHitsRemaining(type)`: every buff counted in `kind` loses one hit and fades at none left.
     pub(crate) fn check_numhits_type(&mut self, id: u16, kind: i32) {
-        let counted: Vec<usize> = self
-            .entity
-            .mob_ref(id)
-            .map(|m| {
-                m.buffs
-                    .slots
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, b)| {
-                        b.as_ref().is_some_and(|b| {
-                            b.row.numhits > 0
-                                && self
-                                    .spells
-                                    .get(b.row.spell_id)
-                                    .is_some_and(|s| s.numhits_type == kind)
-                        })
-                    })
-                    .map(|(slot, _)| slot)
-                    .collect()
-            })
-            .unwrap_or_default();
-        let mut fade = vec![];
-        if let Some(b) = self.buffs_mut(id) {
-            for slot in counted {
-                if let Some(Some(b)) = b.slots.get_mut(slot) {
-                    b.row.numhits -= 1;
-                    if b.row.numhits == 0 {
-                        fade.push(slot);
-                    }
-                }
-            }
+        let Some(m) = self.entity.mob_ref(id) else {
+            return;
+        };
+        // `HasNumhits`: most mobs have no such buff
+        if !m.buffs.slots.iter().flatten().any(|b| b.row.numhits > 0) {
+            return;
         }
-        for slot in fade {
-            self.fade_depleted_buff(id, slot, true);
+        let counted: Vec<usize> = m
+            .buffs
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| {
+                b.as_ref().is_some_and(|b| {
+                    b.row.numhits > 0
+                        && self
+                            .spells
+                            .get(b.row.spell_id)
+                            .is_some_and(|s| s.numhits_type == kind)
+                })
+            })
+            .map(|(slot, _)| slot)
+            .collect();
+        for slot in counted {
+            self.focus_buff_hit(id, slot);
         }
     }
 
-    /// `CheckNumHitsRemaining(type, -1, spell)`: the buff of `spell`, when it counts hits of `kind`,
-    /// loses one and fades at none left.
+    /// SpellOnTarget: a detrimental spell that landed or was resisted counts a hit on the buffs of
+    /// both sides (`IncomingSpells` on the target, `OutgoingSpells` on the caster).
+    pub(crate) fn count_spell_hits(&mut self, caster: u16, target: u16) {
+        self.check_numhits_type(target, NUMHIT_INCOMING_SPELLS);
+        self.check_numhits_type(caster, NUMHIT_OUTGOING_SPELLS);
+    }
+
+    /// `CheckNumHitsRemaining(type, -1, spell)`: the buffs of `spell`, when they count hits of
+    /// `kind`, lose one and fade at none left.
     pub(crate) fn check_numhits_spell(&mut self, id: u16, kind: i32, spell: u16) {
         if self
             .spells
@@ -897,13 +959,20 @@ impl Server {
         {
             return;
         }
-        let slot = self.entity.mob_ref(id).and_then(|m| {
-            m.buffs
-                .slots
-                .iter()
-                .position(|b| b.as_ref().is_some_and(|b| b.row.spell_id == spell))
-        });
-        if let Some(slot) = slot {
+        let slots: Vec<usize> = self
+            .entity
+            .mob_ref(id)
+            .map(|m| {
+                m.buffs
+                    .slots
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, b)| b.as_ref().is_some_and(|b| b.row.spell_id == spell))
+                    .map(|(slot, _)| slot)
+                    .collect()
+            })
+            .unwrap_or_default();
+        for slot in slots {
             self.focus_buff_hit(id, slot);
         }
     }
@@ -1989,5 +2058,167 @@ mod tests {
             s.entity.clients[&client].buffs.slots[0].is_none(),
             "two hits"
         );
+    }
+
+    fn hits_left(s: &Server, id: u16, slot: usize) -> Option<u32> {
+        s.entity
+            .mob_ref(id)?
+            .buffs
+            .slots
+            .get(slot)?
+            .as_ref()
+            .map(|b| b.row.numhits)
+    }
+
+    fn counting(id: u16, kind: i32) -> SpellData {
+        let mut c = ds_spell(id, 254, 0, 0);
+        c.numhits_type = kind;
+        c
+    }
+
+    /// Every melee swing is counted by the buffs that count attempts, on both sides; only a swing
+    /// that does damage is counted by the buffs that count hits. A client is shown what is left.
+    #[tokio::test]
+    async fn melee_swings_and_hits_are_counted_on_both_sides() {
+        let (mut s, client, npc) = world();
+        for (id, kind) in [
+            (960, NUMHIT_INCOMING_HIT_ATTEMPTS),
+            (961, NUMHIT_INCOMING_HIT_SUCCESS),
+            (962, NUMHIT_OUTGOING_HIT_ATTEMPTS),
+            (963, NUMHIT_OUTGOING_HIT_SUCCESS),
+        ] {
+            s.spells.insert_for_test(counting(id, kind));
+        }
+        buff_at(&mut s, client, 0, 960, |r| r.numhits = 3);
+        buff_at(&mut s, client, 1, 961, |r| r.numhits = 3);
+        buff_at(&mut s, npc, 0, 962, |r| r.numhits = 3);
+        buff_at(&mut s, npc, 1, 963, |r| r.numhits = 3);
+        // a miss: an attempt on both sides, a hit on neither
+        s.deliver_hit(npc, client, hit(0), None).await;
+        assert_eq!(hits_left(&s, client, 0), Some(2));
+        assert_eq!(hits_left(&s, client, 1), Some(3));
+        assert_eq!(hits_left(&s, npc, 0), Some(2));
+        assert_eq!(hits_left(&s, npc, 1), Some(3));
+        // the client is shown the new count of the one buff
+        let c = &s.entity.clients[&client];
+        let (_, packet) = c
+            .outbox
+            .iter()
+            .rev()
+            .find(|(op, _)| *op == eq_rof2::ops::OP_BuffCreate)
+            .expect("the hit count packet");
+        let head: eq_rof2::structs::emu::BuffIcon_Struct =
+            eq_rof2::pod::read_at(packet, 0).unwrap();
+        assert_eq!((head.count, head.all_buffs), (1, 0));
+        let entry: eq_rof2::structs::emu::BuffIconEntry_Struct = eq_rof2::pod::read_at(
+            packet,
+            eq_rof2::pod::size::<eq_rof2::structs::emu::BuffIcon_Struct>(),
+        )
+        .unwrap();
+        assert_eq!(
+            (entry.buff_slot, entry.spell_id, entry.num_hits),
+            (0, 960, 2)
+        );
+        // a hit: all four
+        s.deliver_hit(npc, client, hit(5), None).await;
+        assert_eq!(hits_left(&s, client, 0), Some(1));
+        assert_eq!(hits_left(&s, client, 1), Some(2));
+        assert_eq!(hits_left(&s, npc, 0), Some(1));
+        assert_eq!(hits_left(&s, npc, 1), Some(2));
+        // the last attempt fades the two buffs that count attempts
+        s.deliver_hit(npc, client, hit(-1), None).await;
+        assert_eq!(hits_left(&s, client, 0), None);
+        assert_eq!(hits_left(&s, npc, 0), None);
+        assert_eq!(hits_left(&s, client, 1), Some(2));
+        assert_eq!(hits_left(&s, npc, 1), Some(2));
+    }
+
+    /// A detrimental spell is counted by the caster's buffs that count outgoing spells and the
+    /// target's that count incoming ones, when it lands and when it is resisted; a beneficial
+    /// spell is not counted.
+    #[tokio::test]
+    async fn detrimental_spells_are_counted_landed_or_resisted() {
+        let (mut s, client, npc) = world();
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Scripted::new(&[]));
+        s.spells
+            .insert_for_test(counting(970, NUMHIT_OUTGOING_SPELLS));
+        s.spells
+            .insert_for_test(counting(971, NUMHIT_INCOMING_SPELLS));
+        buff_at(&mut s, client, 0, 970, |r| r.numhits = 3);
+        buff_at(&mut s, npc, 0, 971, |r| r.numhits = 3);
+        let mut hurt = nuke();
+        hurt.formula.effect_id[0] = 0;
+        hurt.formula.formula[0] = 100;
+        hurt.formula.base_value[0] = -10;
+        let m = s.spell_mob(client).unwrap();
+        s.land_spell(client, npc, &m, &hurt).await;
+        assert_eq!(hits_left(&s, client, 0), Some(2));
+        assert_eq!(hits_left(&s, npc, 0), Some(2));
+        // a beneficial spell
+        let mut heal = sp(11);
+        heal.formula.effect_id[0] = 0;
+        heal.formula.formula[0] = 100;
+        heal.formula.base_value[0] = 10;
+        heal.formula.good_effect = 1;
+        heal.formula.detrimental = false;
+        s.land_spell(client, npc, &m, &heal).await;
+        assert_eq!(hits_left(&s, client, 0), Some(2));
+        assert_eq!(hits_left(&s, npc, 0), Some(2));
+        // resisted: a magic spell against an NPC that resists everything
+        let mut resisted = hurt.clone();
+        resisted.id = 12;
+        resisted.formula.resist_type = 1;
+        resisted.formula.resist_difficulty = 10_000;
+        s.land_spell(client, npc, &m, &resisted).await;
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(op, b)| *op == eq_rof2::ops::OP_SpecialMesg
+                    && b.windows(8).any(|w| w == b"resisted")),
+            "the spell was resisted"
+        );
+        assert_eq!(hits_left(&s, client, 0), Some(1));
+        assert_eq!(hits_left(&s, npc, 0), Some(1));
+    }
+
+    /// A focus buff that counts hits (`MatchingSpells`) counts each cast it improves, at the point
+    /// where the focus is used, and not a buff tick.
+    #[tokio::test]
+    async fn a_focus_buff_counts_the_casts_it_improves() {
+        let (mut s, client, _npc) = world();
+        s.rules.set("Spells:BaseCritChance", "0");
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Scripted::new(&[]));
+        let mut damage = focus_of(980, IMPROVED_DAMAGE, 20, 0);
+        damage.numhits_type = 7;
+        let mut haste = focus_of(981, INCREASE_SPELL_HASTE, 10, 0);
+        haste.numhits_type = 7;
+        s.spells.insert_for_test(damage);
+        s.spells.insert_for_test(haste);
+        buff_at(&mut s, client, 0, 980, |r| r.numhits = 2);
+        buff_at(&mut s, client, 1, 981, |r| r.numhits = 2);
+        let n = nuke();
+        // a tick does not count
+        assert_eq!(s.act_dot_damage(client, &n, -100), -120);
+        assert_eq!(hits_left(&s, client, 0), Some(2));
+        // the caster's Mob is built without counting
+        let m = s.spell_mob_for(client, &n).unwrap();
+        assert_eq!(m.focus[focus::SPELL_HASTE], 10);
+        assert_eq!(hits_left(&s, client, 1), Some(2));
+        // a direct hit counts the damage focus, the start of a cast the haste focus
+        assert_eq!(s.act_spell_damage(client, &n, -100), -120);
+        assert_eq!(hits_left(&s, client, 0), Some(1));
+        s.count_focus_hit(client, FocusKind::Haste, &n);
+        assert_eq!(hits_left(&s, client, 1), Some(1));
+        // a spell the focus does not improve is not counted
+        let mut heal = sp(11);
+        heal.formula.classes = [10; 16];
+        heal.formula.classes[7] = 255;
+        assert_eq!(s.act_spell_healing(client, &heal, 100, client), 100);
+        assert_eq!(hits_left(&s, client, 0), Some(1));
+        // the last hit: the improved cast, then the buff is gone
+        assert_eq!(s.act_spell_damage(client, &n, -100), -120);
+        assert_eq!(hits_left(&s, client, 0), None);
+        assert_eq!(s.act_spell_damage(client, &n, -100), -100);
     }
 }

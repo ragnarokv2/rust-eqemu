@@ -420,6 +420,8 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&caster) {
                 c.message(13, "Your target resisted the spell.");
             }
+            // a resisted spell is counted by the buffs that count spells
+            self.count_spell_hits(caster, target);
             return;
         }
         // a beneficial spell (not a summon) earns hate from those who hate the one it lands on
@@ -432,6 +434,7 @@ impl Server {
             .f()
             .calc_buff_duration(r, entry.id, s, m, &defender, 0);
         let duration = if duration > 0 {
+            self.count_focus_hit(caster, crate::spell_mods::FocusKind::Duration, entry);
             self.rules.f().act_spell_duration(m, entry.id, s, duration)
         } else {
             duration
@@ -693,6 +696,10 @@ impl Server {
             }
         }
         self.give_summoned_item(target, summoned).await;
+        // SpellOnTarget's end: a detrimental spell that landed is counted on both sides
+        if s.detrimental {
+            self.count_spell_hits(caster, target);
+        }
     }
 
     pub(crate) fn spell_hate(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
@@ -1059,7 +1066,7 @@ impl Server {
                     let amount = if amount < 0 {
                         self.act_dot_damage(buff.caster, &entry, amount)
                     } else if amount > 0 {
-                        self.act_spell_healing(buff.caster, &entry, amount, id)
+                        self.act_spell_healing_from(buff.caster, &entry, amount, id, true)
                     } else {
                         amount
                     };

@@ -155,10 +155,19 @@ impl Server {
         };
         // CommonDamage: Divine Aura takes no damage, but for Cazic Touch and the spells that can
         // be cast sitting
-        if hit.damage_done > 0
+        let invulnerable = hit.damage_done > 0
             && self.has_divine_aura(target)
-            && !self.damage_ignores_invulnerability(spell.map(|s| s.0))
-        {
+            && !self.damage_ignores_invulnerability(spell.map(|s| s.0));
+        // every melee swing, hit or miss, is counted by the buffs of both sides
+        if spell.is_none() {
+            use crate::spell_mods::{NUMHIT_INCOMING_HIT_ATTEMPTS, NUMHIT_OUTGOING_HIT_ATTEMPTS};
+            self.check_numhits_type(target, NUMHIT_INCOMING_HIT_ATTEMPTS);
+            self.check_numhits_type(source, NUMHIT_OUTGOING_HIT_ATTEMPTS);
+        }
+        if invulnerable {
+            if !self.fade_casts.is_empty() {
+                Box::pin(self.run_fade_casts()).await;
+            }
             return;
         }
         // NPC::Damage on an LDoN chest: a locked one takes nothing, a trapped one goes off
@@ -190,7 +199,9 @@ impl Server {
         if kind == crate::spell_mods::DamageKind::Melee {
             // ReduceAllDamage, then the counted incoming hits (TryTriggerThreshHold is not ported)
             absorbed = self.reduce_all_damage(target, absorbed);
-            self.check_numhits_type(target, crate::spell_mods::NUMHIT_INCOMING_HIT_SUCCESS);
+            if hit.damage_done > 0 {
+                self.check_numhits_type(target, crate::spell_mods::NUMHIT_INCOMING_HIT_SUCCESS);
+            }
         }
         if spell.is_some()
             && absorbed != hit.damage_done

@@ -1721,11 +1721,11 @@ level gap penalty), a beneficial proc spell lands on the one who procs; a client
 Criticals (spell_crit.rs): direct damage (`GetActSpellDamage`: SE 294 / 155 and the largest limit value as ratio, the Wizard innate critical, item spell
 damage by cast time), DoT ticks (`GetActDoTDamage`: SE 273 / 375, double), heals and HoTs (`GetActSpellHealing`: SE 274 / 319, Cleric innate focus, item
 heal amount, SE 120 heal rate), with "You deliver a critical blast!" / "You perform an exceptional heal!" and the bystanders' lines.
-Not ported: spell / AA focus effects other than the six kinds above (hate, reagent, twincast, `focusFc*` flat and percent focuses), `numhits`, focus limit
+Not ported: spell / AA focus effects other than the six kinds above (reagent, `focusFc*` flat and percent focuses; hate, twincast and the hit counters came later), focus limit
 timers, the `damageshieldtypes` table, off-hand DS mitigation, `ProcChanceSPA`,
 twinproc, skill damage amounts (`Spells:AllowExtraDmgSkill`), vulnerability, Frenzied Devastation, harm touch criticals, the critical decay effects, the
 crit message filters, item worn spell effects (`itembonuses.SpellDamageShield`, `CriticalSpellChance` from items). NegateAttacks counts its hits on the
-buff row (`numhits`); the offensive and defensive proc numhits are counted in the combat slice 3 (the other numhits types are not). Entity ids: none of this holds an entity id (procs are read from buffs when tried), so
+buff row (`numhits`); the offensive and defensive proc numhits are counted in the combat slice 3 (the other kinds came later: "The hit counters of buffs"). Entity ids: none of this holds an entity id (procs are read from buffs when tried), so
 nothing is added to the removal scrub / `assert_scrubbed`.
 
 ### Zone tribute and guild tribute (`crates/zone`: tribute.rs, guild_tribute.rs; world side in `crates/world/src/guilds.rs`) - upstream 1d9cb5c, unit-tested
@@ -1772,7 +1772,7 @@ Not ported: the poison proc is only remembered (`procs.rs` of the spell effects 
 
 Review fixes: a disarm needs the Disarm skill; `ReduceAllDamage` (mana and endurance absorb) and the incoming hit and incoming damage hit counters (`NumHit` 6 and 8) run for melee hits; a NegateAttacks buff without a hit count never fades; Frenzied Devastation counts for the spell critical chance; an NPC Cleric gets the innate heal focus. Damage shield mitigation from items (amount, percent, off-hand) and the item spell critical chance need the item worn effects, which are not ported; the damage shield type is the guess from the resist type because this schema has no `damageshieldtype` column (the same result as upstream with that column empty). `TryTriggerThreshHold` after a melee hit is not ported.
 
-Not ported: twinproc, `ProcChanceSPA`, the NPC ranged attack's innate proc (the ranged list proc fires from a client's or NPC's ranged slot only through `try_spell_proc`), the other `numhits` types, the aura scrub.
+Not ported: twinproc, `ProcChanceSPA`, the NPC ranged attack's innate proc (the ranged list proc fires from a client's or NPC's ranged slot only through `try_spell_proc`), the aura scrub (the other `numhits` kinds came later: "The hit counters of buffs").
 
 ### Zone NPC AI, slice 2 (`crates/zone`: ai.rs, aggro.rs, faction.rs; tests in those files and itest_npc_ai.rs) - upstream 1d9cb5c, unit- and fake-client tested, not live-tested
 
@@ -2146,7 +2146,7 @@ Before this Divine Aura, Silence, Amnesia, Blind, Levitate, Shadow Step, Call of
 - FcTwincast 399: a client's focus (the best item, the best buff and the best AA rank, added up) is the chance that the spell is cast again ("You twincast ..."); an NPC rolls each of its twincast buffs. Never for a spell with TwinCastBlocker 39. The buff that gave the focus counts a hit.
 - TriggerOnCast 339: each focus of the worn items, the buffs (which count a hit) and the AA ranks that allows the spell rolls its base and casts its limit's spell on the caster's target, or on the caster when there is none and the spell needs none; not for a cast of the focus or of the proc itself, not for a bard song.
 - `Server::focus_sources` gives the worn focus spells, the buffs and the AA ranks of a caster to `focus_effect` and to these three.
-- Not ported: a sympathetic proc from an AA rank (upstream reads the proc spell where it wants the focus, so it never fires), bots and mercs. The hits of a focus buff (`CheckNumHitsRemaining(NumHit::MatchingSpells)`) are counted for these three kinds only: a damage, heal, haste, duration, range, mana or hate focus buff that counts hits still does not lose them.
+- Not ported: a sympathetic proc from an AA rank (upstream reads the proc spell where it wants the focus, so it never fires), bots and mercs. (The hits of the other focus buffs came later: see "The hit counters of buffs".)
 
 ### Spell restrictions and the requirement triggers (`crates/zone/src/cast_restriction.rs`, tables in `cast_restriction/data.rs`; hooks in spells.rs, npc_spells.rs, spell_effects.rs, death.rs) - upstream 57a09d4, unit-tested, not live-tested
 
@@ -2157,6 +2157,18 @@ Before this Divine Aura, Silence, Amnesia, Blind, Levitate, Shadow Step, Call of
 - TriggerOnReqTarget 442 / TriggerOnReqCaster 443 (`TryTriggerOnCastRequirement`): a buff with one fades and casts the base's spell on its mob once the mob meets the limit's restriction. Looked at when the mob takes damage, when a spell that takes mana or endurance has landed on it (and on the caster of a mana burn or mana tap), and when a client's own cast has spent its mana.
 - Deviation: the buff fades before its spell is cast (upstream casts first, so a spell that hurts its own mob would set the same buff off again).
 - Not ported: the look at the requirement triggers when a pet joins the hate list, after a fizzle, after the mana a melee hit takes with ManaAbsorbPercentDamage (the look at the end of the same hit covers it) and after a discipline's endurance upkeep; an NPC's shield for IS_OFF_HAND_EQUIPPED (only its dual wield skill is read); a swarm pet counts as a pet on the hate list only when it is a pet here; the discipline wording of the caster's line (no caller casts a discipline through these checks).
+
+### The hit counters of buffs (`Mob::CheckNumHitsRemaining`; `crates/zone/src/spell_mods.rs`, hooks in death.rs, combat.rs, spell_effects.rs, spells.rs, spell_crit.rs, procs.rs, client_packet.rs) - upstream 57a09d4, unit-tested, not live-tested
+
+- A buff of a spell with `numhits` counts down hits of the kind in its `numhitstype`; at none left it fades and casts the spells of its fade (CastOnNumHitFade 406, then the first fade effect), and until then a client is shown the new count (`Client::SendBuffNumHitPacket`, OP_BuffCreate for the one buff). All eleven kinds are counted now:
+  - 1 IncomingHitAttempts / 2 OutgoingHitAttempts: every melee swing that reaches `CommonDamage`, hit or miss, on the defender and on the attacker (also a swing that Divine Aura takes).
+  - 5 OutgoingHitSuccess: on the attacker, for a swing that does damage after mitigation (`CommonOutgoingHitSuccess`). 6 IncomingHitSuccess: on the defender, for melee damage above 0.
+  - 3 IncomingSpells / 4 OutgoingSpells: a detrimental spell that landed or was resisted, on its target and on its caster.
+  - 7 MatchingSpells: the buff that gave a focus, each time the focus is used and not on a buff tick: damage and heal as the spell lands on each target, hate when the spell's aggro is worked out, cast time when a cast begins, range and mana cost when it ends, duration for each buff it lands (and the twincast, trigger-on-cast and sympathetic buffs as before).
+  - 8 IncomingDamage, 9 ReflectSpell, 10 and 11 the procs: as before; all of them now go through one function, so a proc buff's fade casts its fade spells too.
+- Fix: a missed swing no longer counts as an incoming hit success.
+- Deviation: the buff behind a cast time, range, mana cost or duration focus is picked again at the point of use, as the largest value without a roll (upstream counts the buff it picked while it worked out the value; with `Spells:LiveLikeFocusEffects` off that can be another buff of the same kind).
+- Not ported: an NPC's focus from buffs (`NPC::GetFocusEffect`) and with it the hits of an NPC's focus buffs (twincast and trigger on cast excepted), the count shown to a bot's owner.
 
 ### Bug hunt: GM commands, a fight to the death, review of world messages and scripts
 Each fix has a test that fails without it, except where noted.

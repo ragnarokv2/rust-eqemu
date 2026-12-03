@@ -1141,6 +1141,10 @@ impl Server {
         hit: DamageHitInfo,
         hate: Option<i64>,
     ) {
+        // CommonOutgoingHitSuccess ends with the attacker's count of the hits that do damage
+        if hit.damage_done > 0 {
+            self.check_numhits_type(source, crate::spell_mods::NUMHIT_OUTGOING_HIT_SUCCESS);
+        }
         {
             let mut first_hate = false;
             // AddToHateList: the hate modifier of one who is on the list already

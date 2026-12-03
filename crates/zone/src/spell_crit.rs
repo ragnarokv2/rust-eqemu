@@ -247,7 +247,8 @@ impl Server {
     /// `Mob::GetActDoTDamage`: one tick of a DoT (negative), improved and maybe critical.
     pub(crate) fn act_dot_damage(&mut self, caster: u16, spell: &SpellData, value: i64) -> i64 {
         let base = value;
-        let focus = i64::from(self.focus_effect(caster, FocusKind::Damage, spell));
+        // a tick: the focus buff counts no hit
+        let focus = i64::from(self.focus_effect_uncounted(caster, FocusKind::Damage, spell));
         let chance = self.bonus_sum(caster, CRITICAL_DOT_CHANCE);
         if spell.formula.detrimental && chance > 0 && self.roll_percent(chance) {
             let ratio = 200 + self.bonus_sum(caster, DOT_CRIT_DMG_INCREASE);
@@ -256,13 +257,26 @@ impl Server {
         base + base * focus / 100
     }
 
-    /// `Mob::GetActSpellHealing`: the heal (positive) of a direct heal or one tick of a HoT.
+    /// `Mob::GetActSpellHealing`: the heal (positive) of a direct heal.
     pub(crate) fn act_spell_healing(
         &mut self,
         caster: u16,
         spell: &SpellData,
         value: i64,
         target: u16,
+    ) -> i64 {
+        self.act_spell_healing_from(caster, spell, value, target, false)
+    }
+
+    /// `Mob::GetActSpellHealing`: a direct heal, or one tick of a HoT (`tick`: the focus buff
+    /// counts no hit).
+    pub(crate) fn act_spell_healing_from(
+        &mut self,
+        caster: u16,
+        spell: &SpellData,
+        value: i64,
+        target: u16,
+        tick: bool,
     ) -> i64 {
         let base = value;
         let instant = spell.formula.buff_duration < 1;
@@ -290,7 +304,12 @@ impl Server {
         if class == Some(CLASS_CLERIC) {
             value += base * i64::from(self.rules.i("Spells:ClericInnateHealFocus")) / 100;
         }
-        value += base * i64::from(self.focus_effect(caster, FocusKind::Heal, spell)) / 100;
+        let focus = if tick {
+            self.focus_effect_uncounted(caster, FocusKind::Heal, spell)
+        } else {
+            self.focus_effect(caster, FocusKind::Heal, spell)
+        };
+        value += base * i64::from(focus) / 100;
         let heal_amt = self.entity.clients.get(&caster).map_or(0, |c| {
             i64::from(crate::bonuses::ItemBonuses::calc(c, &self.rules).heal_amt)
         });

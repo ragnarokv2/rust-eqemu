@@ -1797,7 +1797,7 @@ impl Server {
 }
 
 /// Strings::ZoneTime(hour, minute)
-fn zone_time_string(hour: u8, minute: u8) -> String {
+pub(crate) fn zone_time_string(hour: u8, minute: u8) -> String {
     let (h, am) = match hour {
         0 | 24 => (12, "AM"),
         1..=11 => (hour, "AM"),

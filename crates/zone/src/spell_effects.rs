@@ -51,8 +51,11 @@ impl Server {
         let mut mana_regen = 0i64;
         let mut rooted = false;
         let mut flags = [false; 6];
-        let mut slow = 0i32;
-        let mut fast = 0i32;
+        // spellbonuses.movementspeed: SE 3 of every buff adds up (a slow of -35 and a +48 run buff leave +13);
+        // with Spells:SnareOverridesSpeedBonuses a negative SE 272 (CastingLevel2) replaces what the buffs
+        // before it added
+        let mut speed = 0i32;
+        let snare_overrides = self.rules.b("Spells:SnareOverridesSpeedBonuses");
         if let Some(z) = self.zone.as_mut() {
             let mut rng = FormulaRandom(z.spawns.random.as_mut());
             for (slot, buff) in buffs
@@ -77,7 +80,7 @@ impl Server {
                     }
                 }
                 for (i, &effect) in entry.formula.effect_id.iter().enumerate() {
-                    if !matches!(effect, ROOT | 3 | 15 | 417)
+                    if !matches!(effect, ROOT | 3 | 15 | 417 | 272)
                         && !crate::spell_bonuses::handles(effect)
                     {
                         continue;
@@ -93,10 +96,14 @@ impl Server {
                     match effect {
                         ROOT => rooted = true,
                         3 => {
-                            let speed =
-                                amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-                            slow = slow.min(speed);
-                            fast = fast.max(speed);
+                            speed = speed.wrapping_add(
+                                amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+                            );
+                        }
+                        272 => {
+                            if snare_overrides && amount < 0 {
+                                speed = amount.max(i64::from(i32::MIN)) as i32;
+                            }
                         }
                         15 | 417 => mana_regen = mana_regen.saturating_add(amount),
                         _ => crate::spell_bonuses::apply_spell_bonus(
@@ -127,10 +134,7 @@ impl Server {
         {
             match i32::from(effect) {
                 ROOT => rooted = true,
-                3 => {
-                    slow = slow.min(base);
-                    fast = fast.max(base);
-                }
+                3 => speed = speed.wrapping_add(base),
                 15 | 417 => mana_regen = mana_regen.saturating_add(i64::from(base)),
                 e if crate::spell_bonuses::handles(e) => crate::spell_bonuses::apply_spell_bonus(
                     &mut bonus,
@@ -173,10 +177,7 @@ impl Server {
                 crate::spell_bonuses::negate_spell_bonus(&mut bonus, spa);
                 match spa {
                     15 | 417 => mana_regen = 0,
-                    3 => {
-                        slow = 0;
-                        fast = 0;
-                    }
+                    3 => speed = 0,
                     20 => flags[5] = false,
                     23 => flags[4] = false,
                     40 => flags[3] = false,
@@ -198,7 +199,7 @@ impl Server {
             buffs.feared,
             buffs.blind,
         ] = flags;
-        buffs.speed = if slow < 0 { slow } else { fast };
+        buffs.speed = speed;
         if rooted && let Some(n) = self.entity.npcs.get_mut(&id) {
             crate::movement::stop_navigation(n);
         }
@@ -1859,6 +1860,26 @@ pub(crate) mod tests {
                 .iter()
                 .any(Option::is_some)
         );
+    }
+
+    /// SE 3 of every buff adds up (`spellbonuses.movementspeed +=`): +48 and -35 leave +13, and with
+    /// `Spells:SnareOverridesSpeedBonuses` a negative SE 272 replaces what the buffs before it added.
+    #[tokio::test]
+    async fn movement_speed_buffs_add_up() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        for (i, (id, se, v)) in [(110u16, 3, 48), (111, 3, -35)].into_iter().enumerate() {
+            let sp = spell(id, se, v, 100, i == 1);
+            s.spells.insert_for_test(sp.clone());
+            s.land_spell(caster, npc, &mob, &sp).await;
+        }
+        assert_eq!(s.entity.npcs[&npc].buffs.speed, 13);
+        s.rules.set("Spells:SnareOverridesSpeedBonuses", "true");
+        let sp = spell(112, 272, -20, 100, true);
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &mob, &sp).await;
+        // the override comes last: it replaces +13
+        assert_eq!(s.entity.npcs[&npc].buffs.speed, -20);
     }
 
     #[tokio::test]

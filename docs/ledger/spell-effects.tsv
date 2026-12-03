@@ -228,7 +228,7 @@ unit	state	rust	eq-bot	note
 225 GiveDoubleAttack	present	crates/zone/src/aa_bonuses.rs	-	match arm
 226 TwoHandBash	missing		-	zone/bonuses.cpp
 227 ReduceSkillTimer	present	crates/zone/src/spell_melee.rs	-	comparison
-228 ReduceFallDamage	missing		-	zone/bonuses.cpp
+228 ReduceFallDamage	present	crates/zone/src/env_emote.rs	-	argument
 229 PersistantCasting	missing		-	zone/bonuses.cpp
 230 ExtendedShielding	missing		-	zone/bonuses.cpp
 231 StunBashChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -245,10 +245,10 @@ unit	state	rust	eq-bot	note
 242 IncreaseChanceMemwipe	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 243 CharmBreakChance	present	crates/zone/src/pet_kinds.rs	-	argument
 244 RootBreakChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
-245 TrapCircumvention	missing		-	zone/bonuses.cpp
+245 TrapCircumvention	present	crates/zone/src/traps.rs	-	argument
 246 SetBreathLevel	missing		-	zone/bonuses.cpp
-247 RaiseSkillCap	missing		-	zone/bonuses.cpp
-248 SecondaryForte	missing		-	zone/bonuses.cpp
+247 RaiseSkillCap	present	crates/zone/src/gm_training.rs	-	argument
+248 SecondaryForte	present	crates/zone/src/gm_training.rs	-	argument
 249 SecondaryDmgInc	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 250 SpellProcChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
 251 ConsumeProjectile	present	crates/zone/src/special_attacks.rs	-	argument
@@ -265,14 +265,14 @@ unit	state	rust	eq-bot	note
 262 RaiseStatCap	present	crates/zone/src/aa_bonuses.rs	-	match arm
 263 TradeSkillMastery	present	crates/zone/src/tradeskills.rs	-	argument
 264 HastenedAASkill	present	crates/zone/src/aa.rs	-	comparison
-265 MasteryofPast	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+265 MasteryofPast	present	crates/zone/src/spells.rs	-	argument
 266 ExtraAttackChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
 267 AddPetCommand	present	crates/zone/src/pets.rs	-	match arm
 268 ReduceTradeskillFail	present	crates/zone/src/tradeskills.rs	-	argument
 269 MaxBindWound	present	crates/zone/src/mend.rs	-	argument
 270 BardSongRange	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 271 BaseMovementSpeed	present	crates/zone/src/aa_bonuses.rs	-	match arm
-272 CastingLevel2	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+272 CastingLevel2	present	crates/zone/src/spell_effects.rs	-	match arm
 273 CriticalDoTChance	present	crates/zone/src/spell_crit.rs	-	argument
 274 CriticalHealChance	present	crates/zone/src/spell_crit.rs	-	argument
 275 CriticalMend	present	crates/zone/src/mend.rs	-	argument

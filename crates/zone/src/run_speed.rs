@@ -1,7 +1,7 @@
 //! `Mob::_GetRunSpeed` (mob.cpp) for a client: the speed the server believes the
 //! player moves at (warp detection), with SE_BaseMovementSpeed (271), SE_IncreaseRunSpeedCap (290),
 //! the AA and item movement speed and the `Character:BaseRunSpeedCap` rule.
-//! Kept apart from C++: buff movement speed is the zone's single slow/fast value, a mount's speed is its NPC's `base_runspeed`, and
+//! Kept apart from C++: a mount's speed is its NPC's `base_runspeed`, and
 //! `_GetWalkSpeed` (only the movement engine and `SendStatsWindow` read it for a client, neither is ported) is not ported.
 
 use eq_formulas::mob::Mob;

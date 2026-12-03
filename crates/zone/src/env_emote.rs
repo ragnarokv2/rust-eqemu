@@ -91,7 +91,13 @@ impl Server {
             if in_water {
                 return;
             }
-            // ReduceFallDamage bonuses are not ported
+            // ReduceFallDamage (SE 228): `damage -= damage * mod / 100` on unsigned math
+            let m = self.bonus_sum_limit(id, 228, None) as u32;
+            let d = damage as u32;
+            damage = i64::from(d.wrapping_sub(d.wrapping_mul(m) / 100) as i32);
+            if damage < 0 {
+                damage = 31337;
+            }
         }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
@@ -248,6 +254,22 @@ mod tests {
                 .iter()
                 .any(|(o, _)| *o == OP_HPUpdate)
         );
+    }
+
+    /// ReduceFallDamage (SE 228) takes that percent off a fall.
+    #[tokio::test]
+    async fn reduce_fall_damage_applies_to_falls_only() {
+        let (mut s, a, _, _) = world();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(930, 228, 40, 100, false));
+        crate::bonus_consumers::tests::put(&mut s, a, 0, 930);
+        s.handle_env_damage(a, &env(100, FALLING)).await;
+        assert_eq!(hp(&mut s, a), 940);
+        s.handle_env_damage(a, &env(100, LAVA)).await;
+        assert_eq!(hp(&mut s, a), 840);
     }
 
     /// A report of the same kind inside 250 ms is not counted again; another kind is.

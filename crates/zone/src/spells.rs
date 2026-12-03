@@ -132,11 +132,16 @@ fn passes_fizzle(
     entry: &SpellData,
     rules: &crate::rules::Rules,
     rng: &mut impl EqRandom,
+    no_fizzle_level: u8,
 ) -> bool {
     if mob.gm != 0 {
         return true;
     }
     let spell = &entry.formula;
+    // Mastery of the Past: spells of a lower class level never fizzle
+    if i32::from(spell.classes[usize::from(mob.class - 1)]) < i32::from(no_fizzle_level) {
+        return true;
+    }
     let level = i32::from(spell.classes[usize::from(mob.class - 1)]);
     let skill = usize::try_from(spell.skill)
         .ok()
@@ -488,13 +493,14 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
+        let no_fizzle = self.bonus_max(id, 265) as u8;
         let c = &self.entity.clients[&id];
         let origin = c.position;
         let Some(zone) = self.zone.as_mut() else {
             return;
         };
         let mut rng = FormulaRandom(zone.spawns.random.as_mut());
-        if !passes_fizzle(&mob, &entry, &self.rules, &mut rng) {
+        if !passes_fizzle(&mob, &entry, &self.rules, &mut rng, no_fizzle) {
             let c = self.entity.clients.get_mut(&id).unwrap();
             c.mana = (c.mana - i64::from(f.mana.max(0) / 4)).max(0);
             let msg = if crate::bard::is_bard_song(&entry) {
@@ -1027,6 +1033,34 @@ mod tests {
     fn the_interrupt_roll_reads_the_channeling_skill() {
         assert_eq!(eq_formulas::mob::skill::CHANNELING, 13);
         assert_eq!(eq_formulas::mob::skill::DEFENSE, 15);
+    }
+
+    /// Mastery of the Past (SE 265): a spell of a lower class level than the bonus never fizzles.
+    #[test]
+    fn mastery_of_the_past_stops_fizzles() {
+        use crate::random::Scripted;
+        let rules = crate::rules::Rules::default();
+        let mob = Mob {
+            class: 6,
+            level: 1,
+            ..Default::default()
+        };
+        let mut entry = SpellData::from_row(Default::default(), 1);
+        entry.formula.classes = [60; 16];
+        entry.difficulty = 255;
+        // a roll of 0 fizzles (the chance is at least 1 %); the mastery level 61 beats the spell's level 60
+        let roll = |lvl| {
+            passes_fizzle(
+                &mob,
+                &entry,
+                &rules,
+                &mut FormulaRandom(&mut Scripted::new(&[0.0, 0.0])),
+                lvl,
+            )
+        };
+        assert!(!roll(0));
+        assert!(!roll(60));
+        assert!(roll(61));
     }
 
     #[test]

@@ -14,8 +14,8 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 116 | 28 | 0 | 138 |
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3688 | 889 | 0 | 4549 |
-| Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 372 | 112 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 157 | 846 | 653 | 193 | 0 | not counted |
+| Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 378 | 106 | 0 | not counted |
+| Rules | `rules.tsv` | 1003 | 157 | 846 | 654 | 192 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1866 | 0 | 5167 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
@@ -105,7 +105,7 @@ Unit: an id of `namespace SpellEffect` in `common/spdat.h`. Excluded: no file of
 
 Excluded: no upstream code names it: 43.
 
-Missing: 112 rows, listed in the file.
+Missing: 106 rows, listed in the file.
 
 ### Rules (`rules.tsv`)
 
@@ -113,7 +113,7 @@ Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a
 
 Excluded: S1 bots: 142; S2 mercenaries: 15.
 
-Missing (193), by the first word of the unit: Spells 50, Character 43, QueryServ 19, Combat 17, NPC 7, TaskSystem 7, Map 6, Aggro 5, Zone 5, Skills 4, DynamicZone 3, HotReload 3, Pets 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, AA 1, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, Range 1, World 1.
+Missing (192), by the first word of the unit: Spells 49, Character 43, QueryServ 19, Combat 17, NPC 7, TaskSystem 7, Map 6, Aggro 5, Zone 5, Skills 4, DynamicZone 3, HotReload 3, Pets 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, AA 1, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, Range 1, World 1.
 
 ### Upstream functions (`functions.tsv`)
 
@@ -143,6 +143,6 @@ Missing (17): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/doc_scripts`, `ut
 
 ## Counts that are not part of the check
 
-Lines of `PORTING_STATUS.md` that contain "not ported": 75; "not live-tested": 21. These are
+Lines of `PORTING_STATUS.md` that contain "not ported": 76; "not live-tested": 21. These are
 written here by `write` and are not compared by `check`, so an edit of that file does not make the
 ledger stale.

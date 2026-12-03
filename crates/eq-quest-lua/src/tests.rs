@@ -7723,6 +7723,68 @@ end"#,
 }
 
 #[test]
+fn w4e_entity_variable_events_are_raised_before_the_change() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:SetEntityVariable("k", "1")
+  e.self:SetEntityVariable("k", "2")
+  e.self:DeleteEntityVariable("k")
+  e.self:DeleteEntityVariable("k")
+  e.self:SetEntityVariable("", "x")
+end
+function event_entity_variable_set(e)
+  e.self:Emote("set " .. e.variable_name .. "=" .. e.variable_value .. " now " .. e.self:GetEntityVariable("k"))
+end
+function event_entity_variable_update(e)
+  e.self:Emote("upd " .. e.variable_name .. " " .. e.old_value .. ">" .. e.new_value .. " now " .. e.self:GetEntityVariable("k"))
+end
+function event_entity_variable_delete(e)
+  e.self:Emote("del " .. e.variable_name .. "=" .. e.variable_value .. " now " .. e.self:GetEntityVariable("k"))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls(),
+        vec![
+            "emote 7 set k=1 now ",
+            "emote 7 upd k 1>2 now 1",
+            "emote 7 del k=2 now 2",
+        ]
+    );
+}
+
+#[test]
+fn w4e_player_events_merchant_open_use_skill_and_aa_loss_get_their_arguments() {
+    let d = Dir::new();
+    d.put("testzone/Guard-Bob.lua", "function event_say(e) end");
+    d.put(
+        "testzone/player.lua",
+        r#"function event_merchant_open(e) e.self:Message(1, "open " .. e.other:GetName()) end
+function event_use_skill(e) e.self:Message(2, "skill " .. e.skill_id .. " " .. e.skill_level) end
+function event_aa_loss(e) e.self:Message(3, "loss " .. e.aa_lost) end"#,
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(7, EntKind::Npc, "Guard_Bob00", [0.0; 4]);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    q.event_player_ex(
+        Event::MerchantOpen,
+        CLIENT,
+        "",
+        0,
+        None,
+        Some(EntRef::npc(NPC)),
+    );
+    q.event_player(Event::UseSkill, CLIENT, "8 120", 0);
+    q.event_player(Event::AaLoss, CLIENT, "5", 0);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls();
+    assert!(calls.iter().any(|c| c.contains("open mob7")), "{calls:?}");
+    assert!(calls.iter().any(|c| c.contains("skill 8 120")), "{calls:?}");
+    assert!(calls.iter().any(|c| c.contains("loss 5")), "{calls:?}");
+}
+
+#[test]
 fn w4e_group_and_raid_actions_emit_group_ops() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

@@ -993,9 +993,9 @@ zone/client.cpp Client::Escape	unknown		-
 zone/client.cpp Client::ExpeditionSay	unknown		-	
 zone/client.cpp Client::FastQueuePacket	unknown		-	
 zone/client.cpp Client::FillSpawnStruct	present	crates/zone/src/client.rs	-	
-zone/client.cpp Client::FilteredMessage	unknown		-	
-zone/client.cpp Client::FilteredMessageCheck	unknown		-	
-zone/client.cpp Client::FilteredMessageString	unknown		-	2 definitions
+zone/client.cpp Client::FilteredMessage	present	crates/zone/src/filtered_msgs.rs	-	
+zone/client.cpp Client::FilteredMessageCheck	present	crates/zone/src/filtered_msgs.rs	-	
+zone/client.cpp Client::FilteredMessageString	present	crates/zone/src/filtered_msgs.rs	-	2 definitions
 zone/client.cpp Client::Fling	unknown		-	
 zone/client.cpp Client::FriendsWho	present	crates/zone/src/ops_ad.rs	-	
 zone/client.cpp Client::GMHideMe	present	crates/zone/src/chat.rs	-	
@@ -2856,8 +2856,8 @@ zone/entity.cpp EntityList::EncounterProcess	unknown		-
 zone/entity.cpp EntityList::EntityList	unknown		-	
 zone/entity.cpp EntityList::ExpeditionWarning	present	crates/zone/src/instance_zone.rs	-	
 zone/entity.cpp EntityList::Fighting	unknown		-	
-zone/entity.cpp EntityList::FilteredMessageClose	unknown		-	
-zone/entity.cpp EntityList::FilteredMessageCloseString	unknown		-	
+zone/entity.cpp EntityList::FilteredMessageClose	present	crates/zone/src/filtered_msgs.rs	-	
+zone/entity.cpp EntityList::FilteredMessageCloseString	present	crates/zone/src/filtered_msgs.rs	-	
 zone/entity.cpp EntityList::FilteredMessageString	unknown		-	
 zone/entity.cpp EntityList::FindCorpseDragger	unknown		-	
 zone/entity.cpp EntityList::FindDoor	unknown		-	
@@ -2965,7 +2965,7 @@ zone/entity.cpp EntityList::QueueClientsByXTarget	present	crates/zone/src/xtarge
 zone/entity.cpp EntityList::QueueClientsGuild	unknown		-	
 zone/entity.cpp EntityList::QueueClientsGuildBankItemUpdate	unknown		-	
 zone/entity.cpp EntityList::QueueClientsStatus	unknown		-	
-zone/entity.cpp EntityList::QueueCloseClients	unknown		-	
+zone/entity.cpp EntityList::QueueCloseClients	present	crates/zone/src/filtered_msgs.rs	-	
 zone/entity.cpp EntityList::QueueToGroupsForNPCHealthAA	unknown		-	
 zone/entity.cpp EntityList::RaidProcess	unknown		-	
 zone/entity.cpp EntityList::RefreshAutoXTargets	unknown		-	
@@ -6378,7 +6378,7 @@ zone/lua_parser_events.cpp handle_npc_cast	unknown		-
 zone/lua_parser_events.cpp handle_npc_damage	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_death	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_despawn_zone	unknown		-	
-zone/lua_parser_events.cpp handle_npc_entity_variable	unknown		-	
+zone/lua_parser_events.cpp handle_npc_entity_variable	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_event_hp	unknown		-	
 zone/lua_parser_events.cpp handle_npc_event_say	unknown		-	
 zone/lua_parser_events.cpp handle_npc_event_trade	unknown		-	
@@ -6427,7 +6427,7 @@ zone/lua_parser_events.cpp handle_player_discover_item	unknown		-
 zone/lua_parser_events.cpp handle_player_drop_item	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_duel_loss	unknown		-	
 zone/lua_parser_events.cpp handle_player_duel_win	unknown		-	
-zone/lua_parser_events.cpp handle_player_entity_variable	unknown		-	
+zone/lua_parser_events.cpp handle_player_entity_variable	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_environmental_damage	unknown		-	
 zone/lua_parser_events.cpp handle_player_equip_item	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_exp_gain	unknown		-	
@@ -6443,7 +6443,7 @@ zone/lua_parser_events.cpp handle_player_level_up	present	crates/eq-quest-lua/sr
 zone/lua_parser_events.cpp handle_player_loot	unknown		-	
 zone/lua_parser_events.cpp handle_player_memorize_scribe_spell	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_merchant	unknown		-	
-zone/lua_parser_events.cpp handle_player_merchant_open	unknown		-	
+zone/lua_parser_events.cpp handle_player_merchant_open	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_merchant_presell	unknown		-	
 zone/lua_parser_events.cpp handle_player_null	unknown		-	
 zone/lua_parser_events.cpp handle_player_packet	present	crates/eq-quest-lua/src/packet_api.rs	-	
@@ -7387,7 +7387,7 @@ zone/mob.cpp Mob::SetBottomRampageList	unknown		-
 zone/mob.cpp Mob::SetBucket	unknown		-	
 zone/mob.cpp Mob::SetCanOpenDoors	unknown		-	
 zone/mob.cpp Mob::SetDelta	unknown		-	
-zone/mob.cpp Mob::SetEntityVariable	present	crates/zone/src/quest.rs	-	
+zone/mob.cpp Mob::SetEntityVariable	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/mob.cpp Mob::SetExtraHaste	present	crates/zone/src/gmcmd_rest24.rs	-	
 zone/mob.cpp Mob::SetFaceAppearance	present	crates/zone/src/appearance_ops.rs	-	
 zone/mob.cpp Mob::SetFeigned	present	crates/zone/src/feign.rs	-	
@@ -7477,7 +7477,7 @@ zone/mob_ai.cpp NPC::AI_PursueCastCheck	unknown		-
 zone/mob_ai.cpp NPC::AI_SetupNextWaypoint	present	crates/zone/src/movement.rs	-	
 zone/mob_ai.cpp NPC::AI_Start	present	crates/zone/src/movement.rs	-	
 zone/mob_ai.cpp NPC::AI_Stop	unknown		-	
-zone/mob_ai.cpp NPC::AddSpellEffectToNPCList	unknown		-	
+zone/mob_ai.cpp NPC::AddSpellEffectToNPCList	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob_ai.cpp NPC::AddSpellToNPCList	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob_ai.cpp NPC::ApplyAISpellEffects	present	crates/zone/src/spell_effects.rs	-	
 zone/mob_ai.cpp NPC::CheckSignal	unknown		-	

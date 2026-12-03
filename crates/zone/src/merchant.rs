@@ -918,6 +918,20 @@ impl Server {
             if tabs_to_display == TAB_SELL_BUY_PARCEL {
                 self.send_bulk_parcels(id).await;
             }
+            // EVENT_MERCHANT_OPEN: the merchant is `e.other`
+            if self
+                .quests
+                .as_ref()
+                .is_some_and(|q| q.event_mentioned("merchant_open"))
+            {
+                self.quest_event_player_with(
+                    crate::quest::Event::MerchantOpen,
+                    id,
+                    "",
+                    None,
+                    Some(eq_quest_lua::EntRef::npc(mc.npc_id)),
+                );
+            }
         }
     }
 

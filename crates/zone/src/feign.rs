@@ -111,6 +111,31 @@ impl Server {
                 continue;
             }
             let level = n.level;
+            // EVENT_FEIGN_DEATH: a script of the player or of the NPC that answers non-zero keeps the aggro
+            if self.entity.clients.contains_key(&id)
+                && self
+                    .quests
+                    .as_ref()
+                    .is_some_and(|q| q.event_mentioned("feign_death"))
+                && (self.quest_event_player_ex(
+                    crate::quest::Event::FeignDeath,
+                    id,
+                    "",
+                    0,
+                    None,
+                    Some(eq_quest_lua::EntRef::npc(u32::from(nid))),
+                ) != 0
+                    || self.quest_event_npc(
+                        crate::quest::Event::FeignDeath,
+                        nid,
+                        Some(eq_quest_lua::EntRef::client(u32::from(id))),
+                        "",
+                        0,
+                        &[],
+                    ) != 0)
+            {
+                continue;
+            }
             let remember = level >= 35 && self.roll_percent(60);
             let Some(n) = self.entity.npcs.get_mut(&nid) else {
                 continue;

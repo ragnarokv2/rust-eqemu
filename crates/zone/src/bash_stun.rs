@@ -13,8 +13,6 @@ const SKILL_BASH: usize = 10;
 const SKILL_KICK: usize = 30;
 const CLASS_WARRIOR: u8 = 1;
 const RACE_OGGOK: u16 = 489;
-/// `Range:StunMessages`
-const STUN_MESSAGE_RANGE: f32 = 200.0;
 
 impl Server {
     /// The `can_stun` / `stunbash_chance` part: `Some(bonus)` when the skill can stun the defender.
@@ -97,7 +95,6 @@ impl Server {
                     self.stun_mob(target, self.rules.i("Combat:StunDuration"));
                     if self.rules.b("Combat:ClientStunMessage")
                         && self.entity.clients.contains_key(&source)
-                        && let Some(body) = self.combat_body(target)
                     {
                         let (t, s) = (self.clean_name(target), self.clean_name(source));
                         let text = format!(
@@ -105,20 +102,21 @@ impl Server {
                             String::from_utf8_lossy(&t),
                             String::from_utf8_lossy(&s)
                         );
-                        for c in self.entity.clients.values_mut() {
-                            if c.id != target
-                                && crate::combat::dist_squared((&*c).into(), body)
-                                    <= STUN_MESSAGE_RANGE * STUN_MESSAGE_RANGE
-                            {
-                                c.message(CHAT_STUN, &text);
-                            }
-                        }
+                        let range = self.rules.i("Range:StunMessages") as f32;
+                        self.filtered_message_close(
+                            target,
+                            true,
+                            range,
+                            CHAT_STUN,
+                            crate::filtered_msgs::F_STUNS,
+                            &text,
+                        );
                     }
-                } else if let Some(c) = self.entity.clients.get_mut(&target) {
-                    c.message_string(CHAT_STUN, SHAKE_OFF_STUN);
+                } else {
+                    self.stun_filtered(target, SHAKE_OFF_STUN);
                 }
-            } else if let Some(c) = self.entity.clients.get_mut(&target) {
-                c.message_string(CHAT_STUN, AVOID_STUNNING_BLOW);
+            } else {
+                self.stun_filtered(target, AVOID_STUNNING_BLOW);
             }
         } else {
             // the main stun failed: an extra roll to interrupt the cast (the spells 859..=1023 are excluded)
@@ -155,16 +153,24 @@ impl Server {
             + d.itembonuses.more.stun_resist
             + d.aabonuses.more.stun_resist;
         if self.roll(frontal) {
-            if let Some(c) = self.entity.clients.get_mut(&target) {
-                c.message_string(CHAT_STUN, AVOID_STUNNING_BLOW);
-            }
+            self.stun_filtered(target, AVOID_STUNNING_BLOW);
         } else if self.roll(resist) {
-            if let Some(c) = self.entity.clients.get_mut(&target) {
-                c.message_string(CHAT_STUN, SHAKE_OFF_STUN);
-            }
+            self.stun_filtered(target, SHAKE_OFF_STUN);
         } else {
             self.stun_mob(target, 3000);
         }
+    }
+
+    /// `FilteredMessageString(this, Chat::Stun, FilterStuns, id)` for a client
+    fn stun_filtered(&mut self, target: u16, string_id: u32) {
+        self.filtered_message_string(
+            target,
+            Some(target),
+            CHAT_STUN,
+            crate::filtered_msgs::F_STUNS,
+            string_id,
+            &[],
+        );
     }
 
     /// `Mob::Stun(duration)`: a shorter stun does not replace a longer one.

@@ -93,6 +93,25 @@ impl Server {
             return;
         }
         let target = u32::from_le_bytes([d[4], d[5], d[6], d[7]]) as u16;
+        if !self.entity.corpses.contains_key(&target) {
+            return;
+        }
+        // EVENT_CONSIDER_CORPSE: a script that answers non-zero ends the consider
+        if self
+            .quests
+            .as_ref()
+            .is_some_and(|q| q.event_mentioned("consider_corpse"))
+            && self.quest_event_player_ex(
+                crate::quest::Event::ConsiderCorpse,
+                id,
+                &target.to_string(),
+                0,
+                None,
+                Some(eq_quest_lua::EntRef::corpse(u32::from(target))),
+            ) != 0
+        {
+            return;
+        }
         let Some(cp) = self.entity.corpses.get(&target) else {
             return;
         };

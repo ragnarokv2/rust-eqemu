@@ -1046,6 +1046,7 @@ impl Inner {
         *self.lua.borrow_mut() = lua.clone();
         // userdata made without a host of their own (`ItemInst:GetItem()`) find it here
         lua.set_app_data(self.host.clone());
+        lua.set_app_data(self.me.clone());
         if let Err(e) = lua.load("math.randomseed(os.time())").exec() {
             self.add_error(e.to_string());
         }
@@ -1499,6 +1500,14 @@ impl Inner {
                 t.set("language", a.extra_data)?;
             }
             Event::Death | Event::DeathComplete => self.fill_death_args(lua, t, a)?,
+            // handle_npc_entity_variable / handle_player_entity_variable: "namevalue" for a set or a delete,
+            // "nameoldnew" for an update
+            Event::EntityVariableSet
+            | Event::EntityVariableDelete
+            | Event::EntityVariableUpdate => {
+                let p: Vec<&str> = a.data.split(' ').collect();
+                set_entity_variable_args(t, &p)?;
+            }
             Event::Timer => t.set("timer", a.data)?,
             // handle_npc_timer_pause_resume_start: "name duration"
             Event::TimerStart | Event::TimerPause | Event::TimerResume => {
@@ -1743,6 +1752,14 @@ impl Inner {
                 t.set("message", data)?;
                 t.set("language", 0)?;
             }
+            // handle_npc_entity_variable / handle_player_entity_variable: "namevalue" for a set or a delete,
+            // "nameoldnew" for an update
+            Event::EntityVariableSet
+            | Event::EntityVariableDelete
+            | Event::EntityVariableUpdate => {
+                let p: Vec<&str> = data.split(' ').collect();
+                set_entity_variable_args(t, &p)?;
+            }
             Event::Timer => t.set("timer", data)?,
             Event::TimerStart | Event::TimerPause | Event::TimerResume => {
                 let mut parts = data.split_whitespace();
@@ -1762,6 +1779,12 @@ impl Inner {
                     "door",
                     lua.create_userdata(crate::data_api::Door::new(self.host.clone(), id))?,
                 )?;
+            }
+            // handle_player_merchant_open: the merchant
+            Event::MerchantOpen => {
+                if let Some(m) = self.player_extra.borrow().1 {
+                    t.set("other", self.ent(lua, m)?)?;
+                }
             }
             Event::DamageGiven | Event::DamageTaken => {
                 set_damage_args(t, data)?;
@@ -2510,6 +2533,44 @@ impl Inner {
         }
     }
 
+    /// EVENT_ENTITY_VARIABLE_SET / UPDATE / DELETE of a mob's own script (`Mob::SetEntityVariable` and
+    /// `DeleteEntityVariable` raise them before the change is made)
+    pub(crate) fn entity_variable_event(&self, who: EntRef, event: Event, parts: &[&str]) {
+        thread_local! {
+            static DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+        }
+        // shortcut: a handler that sets its own variable more than 8 deep is not run (the C++ has no limit)
+        if DEPTH.with(|d| d.get()) >= 8 {
+            return;
+        }
+        struct Leave;
+        impl Drop for Leave {
+            fn drop(&mut self) {
+                DEPTH.with(|d| d.set(d.get() - 1));
+            }
+        }
+        DEPTH.with(|d| d.set(d.get() + 1));
+        let _leave = Leave;
+        let data = parts.join(" ");
+        match who.kind {
+            EntKind::Npc => {
+                self.event_npc_all(&NpcArgs {
+                    event,
+                    npc: who.id,
+                    init: None,
+                    data: &data,
+                    extra_data: 0,
+                    extra_pointers: &[],
+                    trade: None,
+                });
+            }
+            EntKind::Client => {
+                self.event_player_all(event, who.id, &data);
+            }
+            _ => {}
+        }
+    }
+
     /// `Zone::SetTimer(name, ms)`: nothing happens when the zone already has that timer
     pub(crate) fn zone_set_timer(&self, name: &str, ms: u32) {
         if self.timer_of(name, TimerOwner::Zone).is_some() {
@@ -2721,6 +2782,23 @@ impl Inner {
             .find(|r| *r != 0)
             .unwrap_or(0)
     }
+}
+
+/// The fields of an entity variable event: two parts are name and value, three are name, old and new value
+fn set_entity_variable_args(t: &mlua::Table, p: &[&str]) -> mlua::Result<()> {
+    match p {
+        [name, value] => {
+            t.set("variable_name", *name)?;
+            t.set("variable_value", *value)?;
+        }
+        [name, old, new] => {
+            t.set("variable_name", *name)?;
+            t.set("old_value", *old)?;
+            t.set("new_value", *new)?;
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 #[cfg(test)]

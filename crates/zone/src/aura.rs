@@ -112,7 +112,7 @@ impl Server {
     }
 
     /// `IsBuffSpell`
-    fn is_buff_spell(&self, spell: u16) -> bool {
+    pub(crate) fn is_buff_spell(&self, spell: u16) -> bool {
         self.spells
             .get(spell)
             .is_some_and(|s| s.formula.buff_duration != 0 || s.formula.buff_duration_formula != 0)

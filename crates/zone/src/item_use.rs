@@ -59,7 +59,7 @@ impl Server {
     }
 
     /// Client::SendSpellBarEnable
-    fn send_spell_bar_enable(&mut self, id: u16, spell_id: i32) {
+    pub(crate) fn send_spell_bar_enable(&mut self, id: u16, spell_id: i32) {
         self.send_spell_mana(id, u16::try_from(spell_id).unwrap_or(0), -1, false);
     }
 

@@ -615,9 +615,25 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     // ---- entity variables: kept for the life of the mob ----
     m.add_method(
         "SetEntityVariable",
-        |_, e, (name, value): (String, Value)| {
-            if e.r.kind != EntKind::Null {
-                e.host.set_entity_var(e.r.id, &name, &text(value));
+        |lua, e, (name, value): (String, Value)| {
+            if e.r.kind != EntKind::Null && !name.is_empty() {
+                let value = text(value);
+                let q = lua.app_data_ref::<Weak<Inner>>().and_then(|w| w.upgrade());
+                if let Some(q) = q {
+                    match e.host.entity_var(e.r.id, &name) {
+                        None => q.entity_variable_event(
+                            e.r,
+                            crate::Event::EntityVariableSet,
+                            &[&name, &value],
+                        ),
+                        Some(old) => q.entity_variable_event(
+                            e.r,
+                            crate::Event::EntityVariableUpdate,
+                            &[&name, &old, &value],
+                        ),
+                    }
+                }
+                e.host.set_entity_var(e.r.id, &name, &value);
             }
             Ok(())
         },
@@ -628,7 +644,12 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("EntityVariableExists", |_, e, name: String| {
         Ok(e.host.entity_var(e.r.id, &name).is_some())
     });
-    m.add_method("DeleteEntityVariable", |_, e, name: String| {
+    m.add_method("DeleteEntityVariable", |lua, e, name: String| {
+        if let Some(old) = e.host.entity_var(e.r.id, &name)
+            && let Some(q) = lua.app_data_ref::<Weak<Inner>>().and_then(|w| w.upgrade())
+        {
+            q.entity_variable_event(e.r, crate::Event::EntityVariableDelete, &[&name, &old]);
+        }
         Ok(e.host.delete_entity_var(e.r.id, &name))
     });
 }

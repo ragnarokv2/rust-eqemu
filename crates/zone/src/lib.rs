@@ -51,6 +51,7 @@ pub mod env_emote;
 pub mod eqtime;
 pub mod evolving_items;
 pub mod faction;
+pub mod filtered_msgs;
 pub mod fishing;
 pub mod food;
 pub mod forced_movement;

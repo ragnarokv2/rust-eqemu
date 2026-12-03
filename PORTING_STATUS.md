@@ -478,7 +478,7 @@ emu structs (`src/structs.rs`) are generated from a layoutdump of the upstream h
   currency, task state, DZ and adventures, the bazaar, parcels, XTargets, GM commands, quest
   events, tells and group, guild and raid speech, `ZoneWho` (/who in the zone). Still not ported
   (no packet sent): bot settings, ServerAuthStats stats (`SendBulkStatsUpdate` does not exist in upstream 1d9cb5c), disciplines (as a
-  system), Emote filters, language skill-ups. Ported since: drunk garbling and the profanity filter (see "Profanity, garbling and raid notes").
+  system), language skill-ups. Ported since: the message filters (see "Client message filters"), drunk garbling and the profanity filter (see "Profanity, garbling and raid notes").
 - **zone/client_process.cpp**: `Process` (SendAllPackets, idle position broadcast, linkdead and camp
   timers, autosave in the tic, the ServerAuthStats warnings, kicked/disconnected/error, linkdead on a
   dead stream, packet loop, logout/zoning teardown), `OnDisconnect` (SetIngame(0), OP_LogoutReply).
@@ -3085,4 +3085,19 @@ region row is tested with the caster's position; the message text of a matching 
   `SendRaidNotes` with the raid join): saved in `raid_members.note` (63 characters), announced to every zone, sent to the whole raid as
   `raidSetNote`. `ServerOP_SpawnPlayerCorpse` loads the `character_corpses` row and puts the corpse in the zone; `#corpse moveallgraveyard` and the instance
   shutdown send it for each moved corpse (`SendWorldSpawnPlayerCorpseInZone`).
+
+## Client message filters (`crates/zone/src/filtered_msgs.rs`, `Client::FilteredMessage*`, `Mob::CommonDamage`, `Mob::HealDamage`)
+
+`Client::FilteredMessageCheck` (hide, mine only, group only), `FilteredMessageString`, `EntityList::FilteredMessageCloseString` and the
+`QueuePacket` filter (a hidden type drops the packet) are ported with the `eqFilterType` indices the client sets with `OP_SetServerFilter`.
+Used by: the `OP_Damage` of every hit (`CommonDamage`: the attacker, a pet's owner, the target and the clients near under "my misses",
+"pet hits/misses", "others hit/miss", spell damage; the target is always told; spell hits reach `Range:SpellMessages`, melee
+`Range:DamageMessages`), "X hit Y for N points of non-melee damage" (client casters, spell damage filter), the damage over time lines
+(`YOUR_HIT_DOT`, `YOU_TAKE_DOT`, `OTHER_HIT_DOT`, DOT filter), the lines of `HealDamage` (heal over time under its filter, plain heals under the spell
+damage filter, only for a heal above `Spells:HealAmountMessageFilterThreshold`; a heal without caster tells a client "You have been healed
+for N points of damage."), the stun lines (stuns filter; the bash stun text now uses `Range:StunMessages`, it was a fixed 200) and the spell
+crit blast line seen by others (spell crit filter). Kept C++ behavior: a group-only filter refuses only a client without a group (or raid with a
+client sender); the damage packet filters look only at "hidden". Not ported: damage shield lines and packets (`FromDamageShield`), the strike
+through, crippling blow and finishing blow lines, the Tiger Claw skill special case (a spell hit carries no skill here), bot and merc forms.
+Zone state saving (`zone_save_state.cpp`, `zone_state_spawns`) and the data bucket cache are not ported (see the WP-10 list in the UAT results).
 

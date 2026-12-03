@@ -159,12 +159,29 @@ impl Server {
         let Some(from) = self.combat_body(caster) else {
             return;
         };
-        for c in self.entity.clients.values_mut() {
-            if c.id == caster {
-                c.message_string_args(SPELL_CRIT, you, &[shown.as_bytes()]);
-            } else if crate::combat::dist_squared((&*c).into(), from) <= 100.0 * 100.0 {
-                c.message_string_args(SPELL_CRIT, other, &[&name, shown.as_bytes()]);
+        if let Some(c) = self.entity.clients.get_mut(&caster) {
+            c.message_string_args(SPELL_CRIT, you, &[shown.as_bytes()]);
+        }
+        if heal {
+            for c in self.entity.clients.values_mut() {
+                if c.id != caster
+                    && crate::combat::dist_squared((&*c).into(), from) <= 100.0 * 100.0
+                {
+                    c.message_string_args(SPELL_CRIT, other, &[&name, shown.as_bytes()]);
+                }
             }
+        } else {
+            // FilteredMessageCloseString(this, true, 100, SpellCrit, FilterSpellCrits, OTHER_CRIT_BLAST)
+            self.filtered_message_close_string(
+                caster,
+                true,
+                100.0,
+                SPELL_CRIT,
+                crate::filtered_msgs::F_SPELL_CRITS,
+                other,
+                None,
+                &[&name, shown.as_bytes()],
+            );
         }
     }
 

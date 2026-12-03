@@ -1742,9 +1742,13 @@ impl Server {
             hit_pitch: 0.0,
             special: u32::from(self.attack_ctx.packet_special()),
         };
-        if let Some(defender) = self.combat_body(target) {
-            self.queue_melee_near(defender, source, target, OP_Damage, pod::bytes(&packet));
-        }
+        self.send_damage_packet(
+            Some(source),
+            target,
+            pod::bytes(&packet),
+            hit.damage_done,
+            None,
+        );
     }
 
     pub(crate) fn clear_combat_target(&mut self, id: u16) {

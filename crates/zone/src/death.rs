@@ -416,7 +416,16 @@ impl Server {
                     hit_pitch: 0.0,
                     special: 0,
                 };
-                self.queue_melee_near(to, source, target, OP_Damage, eq_rof2::pod::bytes(&packet));
+                self.send_damage_packet(
+                    Some(source),
+                    target,
+                    eq_rof2::pod::bytes(&packet),
+                    hit.damage_done,
+                    Some(spell),
+                );
+            }
+            if dot {
+                self.dot_damage_messages(source, target, hit.damage_done, spell);
             }
         } else {
             self.send_melee_damage(source, target, hit, from);

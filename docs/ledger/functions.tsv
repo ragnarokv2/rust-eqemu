@@ -993,9 +993,9 @@ zone/client.cpp Client::Escape	unknown		-
 zone/client.cpp Client::ExpeditionSay	unknown		-	
 zone/client.cpp Client::FastQueuePacket	unknown		-	
 zone/client.cpp Client::FillSpawnStruct	present	crates/zone/src/client.rs	-	
-zone/client.cpp Client::FilteredMessage	unknown		-	
-zone/client.cpp Client::FilteredMessageCheck	unknown		-	
-zone/client.cpp Client::FilteredMessageString	unknown		-	2 definitions
+zone/client.cpp Client::FilteredMessage	present	crates/zone/src/filtered_msgs.rs	-	
+zone/client.cpp Client::FilteredMessageCheck	present	crates/zone/src/filtered_msgs.rs	-	
+zone/client.cpp Client::FilteredMessageString	present	crates/zone/src/filtered_msgs.rs	-	2 definitions
 zone/client.cpp Client::Fling	unknown		-	
 zone/client.cpp Client::FriendsWho	present	crates/zone/src/ops_ad.rs	-	
 zone/client.cpp Client::GMHideMe	present	crates/zone/src/chat.rs	-	
@@ -2856,8 +2856,8 @@ zone/entity.cpp EntityList::EncounterProcess	unknown		-
 zone/entity.cpp EntityList::EntityList	unknown		-	
 zone/entity.cpp EntityList::ExpeditionWarning	present	crates/zone/src/instance_zone.rs	-	
 zone/entity.cpp EntityList::Fighting	unknown		-	
-zone/entity.cpp EntityList::FilteredMessageClose	unknown		-	
-zone/entity.cpp EntityList::FilteredMessageCloseString	unknown		-	
+zone/entity.cpp EntityList::FilteredMessageClose	present	crates/zone/src/filtered_msgs.rs	-	
+zone/entity.cpp EntityList::FilteredMessageCloseString	present	crates/zone/src/filtered_msgs.rs	-	
 zone/entity.cpp EntityList::FilteredMessageString	unknown		-	
 zone/entity.cpp EntityList::FindCorpseDragger	unknown		-	
 zone/entity.cpp EntityList::FindDoor	unknown		-	
@@ -2965,7 +2965,7 @@ zone/entity.cpp EntityList::QueueClientsByXTarget	present	crates/zone/src/xtarge
 zone/entity.cpp EntityList::QueueClientsGuild	unknown		-	
 zone/entity.cpp EntityList::QueueClientsGuildBankItemUpdate	unknown		-	
 zone/entity.cpp EntityList::QueueClientsStatus	unknown		-	
-zone/entity.cpp EntityList::QueueCloseClients	unknown		-	
+zone/entity.cpp EntityList::QueueCloseClients	present	crates/zone/src/filtered_msgs.rs	-	
 zone/entity.cpp EntityList::QueueToGroupsForNPCHealthAA	unknown		-	
 zone/entity.cpp EntityList::RaidProcess	unknown		-	
 zone/entity.cpp EntityList::RefreshAutoXTargets	unknown		-	

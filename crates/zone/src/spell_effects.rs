@@ -1128,6 +1128,12 @@ impl Server {
             } else {
                 self.entity.npcs[&target].max_hp
             };
+            // Mob::HealDamage: the points really healed, for the heal lines
+            let acthealed = self
+                .mob_ref(target)
+                .map_or(0, |m| amount.min((max - m.current_hp).max(0)));
+            let caster_mob = self.entity.mob_ref(caster).map(|_| caster);
+            self.heal_damage_messages(target, caster_mob, spell, acthealed);
             if let Some(m) = self.entity.mob_mut(target) {
                 let hp = m
                     .current_hp

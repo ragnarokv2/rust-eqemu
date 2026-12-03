@@ -20,10 +20,10 @@ use crate::worldserver::chat;
 use crate::{Server, log};
 
 /// eqFilterMode
-const HIDE: u8 = 0;
-const SHOW: u8 = 1;
-const SHOW_GROUP_ONLY: u8 = 2;
-const SHOW_SELF_ONLY: u8 = 3;
+pub(crate) const HIDE: u8 = 0;
+pub(crate) const SHOW: u8 = 1;
+pub(crate) const SHOW_GROUP_ONLY: u8 = 2;
+pub(crate) const SHOW_SELF_ONLY: u8 = 3;
 /// `_FilterCount`
 pub const FILTER_COUNT: usize = 29;
 const TGB_ON: u32 = 293;

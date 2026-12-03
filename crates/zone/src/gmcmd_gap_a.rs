@@ -31,7 +31,7 @@ impl Server {
     // ---- pets ---------------------------------------------------------------------------
 
     /// The owner of an NPC that `Mob::IsPet` holds for (a swarm pet has no owner id upstream).
-    fn pet_owner_of(&self, npc: u16) -> Option<u16> {
+    pub(crate) fn pet_owner_of(&self, npc: u16) -> Option<u16> {
         self.entity
             .npcs
             .get(&npc)

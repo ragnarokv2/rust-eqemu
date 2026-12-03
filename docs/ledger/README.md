@@ -15,8 +15,8 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 107 | 37 | 0 | 138 |
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3671 | 906 | 0 | 4551 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 372 | 112 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 157 | 846 | 648 | 198 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1834 | 0 | 5199 | not counted |
+| Rules | `rules.tsv` | 1003 | 157 | 846 | 650 | 196 | 0 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1840 | 0 | 5193 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 0 | 299 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 5 | 27 | 1 | 26 | 0 | not counted |
@@ -113,7 +113,7 @@ Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a
 
 Excluded: S1 bots: 142; S2 mercenaries: 15.
 
-Missing (198), by the first word of the unit: Spells 51, Character 43, QueryServ 19, Combat 17, Zone 8, NPC 7, TaskSystem 7, Map 6, Aggro 5, Skills 4, DynamicZone 3, HotReload 3, Pets 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Range 2, AA 1, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, World 1.
+Missing (196), by the first word of the unit: Spells 50, Character 43, QueryServ 19, Combat 17, Zone 8, NPC 7, TaskSystem 7, Map 6, Aggro 5, Skills 4, DynamicZone 3, HotReload 3, Pets 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, AA 1, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, Range 1, World 1.
 
 ### Upstream functions (`functions.tsv`)
 
@@ -145,6 +145,6 @@ Missing (26): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/doc_scripts`, `ut
 
 ## Counts that are not part of the check
 
-Lines of `PORTING_STATUS.md` that contain "not ported": 78; "not live-tested": 22. These are
+Lines of `PORTING_STATUS.md` that contain "not ported": 79; "not live-tested": 22. These are
 written here by `write` and are not compared by `check`, so an edit of that file does not make the
 ledger stale.

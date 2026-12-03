@@ -467,7 +467,7 @@ Spells:HarmTouchCritRatio	present	crates/zone/src/spell_crit.rs	-	int
 Spells:UseClassicHarmTouchDamage	missing		-	bool
 Spells:UseClassicSpellFocus	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:ManaTapsOnAnyClass	missing		-	bool
-Spells:HealAmountMessageFilterThreshold	missing		-	int
+Spells:HealAmountMessageFilterThreshold	present	crates/zone/src/filtered_msgs.rs	-	int
 Spells:SnareOverridesSpeedBonuses	missing		-	bool
 Spells:TargetedAOEMaxTargets	missing		-	int
 Spells:PointBlankAOEMaxTargets	missing		-	int
@@ -672,7 +672,7 @@ Range:SpellParticles	missing		-	int
 Range:DamageMessages	present	crates/zone/src/combat.rs	-	int
 Range:SpellMessages	present	crates/zone/src/bind_effects.rs	-	int
 Range:SongMessages	present	crates/zone/src/ops_skills.rs	-	int
-Range:StunMessages	missing		-	int
+Range:StunMessages	present	crates/zone/src/bash_stun.rs	-	int
 Range:ClientPositionUpdates	present	crates/zone/src/client_process.rs	-	int
 Range:CriticalDamage	present	crates/eq-formulas/src/rules.rs	-	int
 Range:MobCloseScanDistance	present	crates/zone/src/inventory.rs	-	int

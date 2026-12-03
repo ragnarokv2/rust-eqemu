@@ -652,6 +652,11 @@ impl Server {
                 }
                 continue;
             }
+            // SE_AddHatePct: the caster's hate on an NPC target
+            if effect == crate::spell_rest::SE_ADD_HATE_PCT {
+                self.add_hate_pct(caster, target, s.base_value[i]);
+                continue;
+            }
             // SE_InterruptCasting: a direct spell may break the target's cast
             if effect == INTERRUPT_CASTING {
                 let casting = self
@@ -730,6 +735,8 @@ impl Server {
                     | 298
                     | crate::spell_rest::SE_SPIN_TARGET
                     | crate::spell_rest::SE_SET_BODY_TYPE
+                    | crate::spell_rest::SE_PERCENTAL_HEAL
+                    | crate::spell_rest::SE_COMPLETE_HEAL
             ) && !(effect == 192 && !timed)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
@@ -787,6 +794,9 @@ impl Server {
                             hp = self.act_spell_healing(caster, entry, hp, target);
                         }
                     }
+                    if hp < 0 && self.entity.mob_ref(caster).is_some() {
+                        Box::pin(self.resource_tap(caster, -hp, entry)).await;
+                    }
                     Box::pin(self.spell_hit_points(caster, target, hp, entry.id, false)).await;
                 }
                 se::CURRENT_MANA | 358 => self.change_spell_mana(target, amount),
@@ -817,6 +827,9 @@ impl Server {
                 }
                 crate::spell_rest::SE_SET_BODY_TYPE => {
                     self.set_body_type(target, s.base_value[i] as u8, false);
+                }
+                crate::spell_rest::SE_PERCENTAL_HEAL | crate::spell_rest::SE_COMPLETE_HEAL => {
+                    Box::pin(self.percental_heal_effect(caster, target, entry, i, amount)).await;
                 }
                 _ => {}
             }
@@ -979,7 +992,7 @@ impl Server {
         }
     }
 
-    fn change_spell_mana(&mut self, id: u16, delta: i64) {
+    pub(crate) fn change_spell_mana(&mut self, id: u16, delta: i64) {
         let Some(mob) = self.spell_mob(id).filter(|m| m.is_client) else {
             return;
         };
@@ -1161,6 +1174,32 @@ impl Server {
                         }
                         continue;
                     }
+                    // DoBuffTic SE_DistanceRemoval: the buff fades when its target has moved too far from where
+                    // it was hit
+                    if effect == 441 {
+                        let far = self.combat_body(id).is_some_and(|b| {
+                            let d = |p: f32, at: i32| (p as i32 - at).pow(2);
+                            d(b.pos[0], buff.row.caston_x)
+                                + d(b.pos[1], buff.row.caston_y)
+                                + d(b.pos[2], buff.row.caston_z)
+                                > entry.formula.base_value[i].pow(2)
+                        });
+                        if far
+                            && self
+                                .entity
+                                .mob_ref(id)
+                                .is_some_and(|m| m.buffs.stats.distance_removal)
+                            && !self.try_fade_effect(id, slot)
+                        {
+                            self.fade_spell_buff(id, slot);
+                        }
+                        continue;
+                    }
+                    // DoBuffTic SE_AddHateOverTimePct
+                    if effect == crate::spell_rest::SE_ADD_HATE_OVER_TIME_PCT {
+                        self.add_hate_pct(buff.caster, id, entry.formula.base_value[i]);
+                        continue;
+                    }
                     if !matches!(effect, se::CURRENT_HP | HEAL_OVER_TIME | 192) {
                         continue;
                     }
@@ -1192,6 +1231,9 @@ impl Server {
                     } else {
                         amount
                     };
+                    if effect == se::CURRENT_HP && amount < 0 && caster.is_some() {
+                        Box::pin(self.resource_tap(buff.caster, -amount, &entry)).await;
+                    }
                     if (effect == se::CURRENT_HP && (amount > 0 || caster.is_some()))
                         || (effect == HEAL_OVER_TIME && amount > 0)
                     {

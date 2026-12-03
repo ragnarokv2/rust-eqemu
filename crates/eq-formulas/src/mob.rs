@@ -197,6 +197,9 @@ input_struct! {
         "SeeInvis" see_invis: i32 = 0,
         "NegateIfCombat" negate_if_combat: bool = false,
         "NegateEffects" negate_effects: bool = false,
+        "DistanceRemoval" distance_removal: bool = false,
+        /// `SpellEffect::PercentXPIncrease`: the best one counts
+        "XPRateMod" xp_rate_mod: i32 = 0,
         /// `MAX_SKILL_PROCS` (4) spell ids of `SkillProcAttempt` (`SkillProc`) and `SkillProcSuccess`
         "SkillProc" skill_proc: [u32; 4] = [0; 4],
         "SkillProcSuccess" skill_proc_success: [u32; 4] = [0; 4],

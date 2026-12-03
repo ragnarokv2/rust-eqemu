@@ -430,6 +430,8 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         };
     }
     let r = &rules.formula;
+    // Client::CalcBonuses: XPRate = 100 + spellbonuses.XPRateMod
+    m.xp_rate = 100 + m.spellbonuses.xp_rate_mod;
     // Client::CalcResists: the racial bases, the class and level additions and every bonus
     {
         use eq_formulas::stats::ResistKind as K;

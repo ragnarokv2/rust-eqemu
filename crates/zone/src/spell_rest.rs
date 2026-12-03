@@ -28,6 +28,11 @@ const PACIFY_IMMUNITY: usize = 31;
 const STUN_IMMUNITY: usize = 15;
 
 pub(crate) const SE_SPIN_TARGET: i32 = 64;
+pub(crate) const SE_PERCENTAL_HEAL: i32 = 147;
+pub(crate) const SE_COMPLETE_HEAL: i32 = 101;
+pub(crate) const SE_ADD_HATE_PCT: i32 = 455;
+pub(crate) const SE_ADD_HATE_OVER_TIME_PCT: i32 = 456;
+const SE_RESOURCE_TAP: i32 = 457;
 pub(crate) const SE_SET_BODY_TYPE: i32 = 367;
 pub(crate) const SE_CAST_ON_NUM_HIT_FADE: i32 = 406;
 
@@ -301,6 +306,109 @@ impl Server {
             && let Some(orig) = self.entity.mob_ref(id).map(|m| m.orig_bodytype)
         {
             self.set_body_type(id, orig, false);
+        }
+    }
+
+    /// SE_PercentalHeal (a percent of the target's maximum hit points, damage when negative, at most the
+    /// max value) and SE_CompleteHeal (7500 times the effect value): the caster's healing or damage focus
+    /// and criticals apply.
+    pub(crate) async fn percental_heal_effect(
+        &mut self,
+        caster: u16,
+        target: u16,
+        spell: &SpellData,
+        i: usize,
+        amount: i64,
+    ) {
+        let caster_exists = self.entity.mob_ref(caster).is_some();
+        let max = i64::from(spell.formula.max_value[i]);
+        let val = if spell.formula.effect_id[i] == SE_COMPLETE_HEAL {
+            let val = 7500 * amount;
+            if caster_exists {
+                self.act_spell_healing(caster, spell, val, target)
+            } else {
+                val
+            }
+        } else {
+            let Some((_, max_hp)) = self.mob_hp(target) else {
+                return;
+            };
+            let mut val = max_hp * i64::from(spell.formula.base_value[i]) / 100;
+            if val < 0 {
+                if max != 0 && -val > max {
+                    val = -max;
+                }
+                if caster_exists {
+                    val = self.act_spell_damage(caster, spell, val, target);
+                }
+            } else {
+                if max != 0 && val > max {
+                    val = max;
+                }
+                if caster_exists {
+                    val = self.act_spell_healing(caster, spell, val, target);
+                }
+            }
+            val
+        };
+        if val != 0 {
+            self.spell_hit_points(caster, target, val, spell.id, false)
+                .await;
+        }
+    }
+
+    /// `Mob::SetMana(GetMana() + delta)` of a client or an NPC.
+    fn mana_effect(&mut self, id: u16, delta: i64) {
+        if self.entity.clients.contains_key(&id) {
+            self.change_spell_mana(id, delta);
+        } else if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.mana = n
+                .mana
+                .saturating_add(delta)
+                .clamp(0, n.max_mana.max(n.mana));
+        }
+    }
+
+    /// SE_AddHatePct and the tic of SE_AddHateOverTimePct: the caster's hate on the NPC changes by the
+    /// percent of the spell's base value (at least 1).
+    pub(crate) fn add_hate_pct(&mut self, caster: u16, target: u16, percent: i32) {
+        let Some(n) = self.entity.npcs.get_mut(&target) else {
+            return;
+        };
+        let hate = (n.combat.hate.hate_of(caster) * (100 + i64::from(percent)) / 100).max(1);
+        n.combat.hate.set_amounts(caster, hate, 0);
+    }
+
+    /// `Mob::ResourceTap(damage, spell)` for the caster of a damage spell: a tenth of a percent of the damage
+    /// (base value per 1000, at most the max value) goes back as hit points (or hurts at a negative base),
+    /// mana or, for a client, endurance (the limit value picks which).
+    pub(crate) async fn resource_tap(&mut self, caster: u16, damage: i64, spell: &SpellData) {
+        let mut damage = damage;
+        for i in 0..spell.formula.effect_id.len() {
+            if spell.formula.effect_id[i] != SE_RESOURCE_TAP {
+                continue;
+            }
+            damage = damage * i64::from(spell.formula.base_value[i]) / 1000;
+            if damage == 0 {
+                continue;
+            }
+            let max = i64::from(spell.formula.max_value[i]);
+            if max != 0 && damage > max {
+                damage = max;
+            }
+            match spell.limit_value[i] {
+                0 if damage > 0 => {
+                    self.spell_hit_points(caster, caster, damage, 0, false)
+                        .await
+                }
+                0 => {
+                    self.apply_spell_damage(caster, caster, -damage, 0, false)
+                        .await
+                }
+                1 => self.mana_effect(caster, damage),
+                2 => self.endurance_effect(caster, damage),
+                _ => {}
+            }
         }
     }
 
@@ -580,5 +688,99 @@ mod tests {
             .pop_item(13);
         s.refresh_worn_fx(caster);
         assert_eq!(s.spell_mob(caster).unwrap().itembonuses.str, 0);
+    }
+
+    /// SE_ResourceTap: a part per thousand of the damage comes back as hit points (or mana with limit 1),
+    /// at most the max value.
+    #[tokio::test]
+    async fn resource_tap_gives_back_a_share_of_the_damage() {
+        let (mut s, _caster, npc) = zone_fixture();
+        let mut tap = spell(430, 457, 500, 0, false);
+        tap.formula.max_value[0] = 40;
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 10;
+        s.resource_tap(npc, 100, &tap).await;
+        // 50 percent of 100, cut to the max of 40
+        assert_eq!(s.entity.npcs[&npc].current_hp, 50);
+        tap.limit_value[0] = 1;
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.max_mana = 100;
+            n.mana = 0;
+        }
+        s.resource_tap(npc, 20, &tap).await;
+        assert_eq!(s.entity.npcs[&npc].mana, 10);
+    }
+
+    /// SE_AddHatePct: the caster's hate on the NPC changes by the percent (at least 1).
+    #[tokio::test]
+    async fn add_hate_pct_scales_the_hate_of_the_caster() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .hate
+            .add(caster, 200, 0);
+        let up = spell(431, 455, 50, 0, true);
+        s.land_spell(caster, npc, &mob, &up).await;
+        assert_eq!(s.entity.npcs[&npc].combat.hate.hate_of(caster), 300);
+        let down = spell(432, 455, -100, 0, true);
+        s.land_spell(caster, npc, &mob, &down).await;
+        assert_eq!(s.entity.npcs[&npc].combat.hate.hate_of(caster), 1);
+    }
+
+    /// SE_DistanceRemoval: a buff fades on a tic once its target is further than the base value from where it
+    /// was hit.
+    #[tokio::test]
+    async fn distance_removal_fades_the_buff_when_the_target_walks_off() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let buff = spell(433, 441, 10, 100, true);
+        s.spells.insert_for_test(buff.clone());
+        s.land_spell(caster, npc, &mob, &buff).await;
+        assert!(s.entity.npcs[&npc].buffs.stats.distance_removal);
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        assert!(s.entity.npcs[&npc].buffs.slots[0].is_some());
+        s.entity.npcs.get_mut(&npc).unwrap().position[0] += 50.0;
+        crate::timer::set_for_test(12002);
+        s.process_spell_ticks().await;
+        assert!(s.entity.npcs[&npc].buffs.slots[0].is_none());
+    }
+
+    /// SE_PercentalHeal heals a percent of the maximum (cut by the max value) or hurts, SE_CompleteHeal heals all.
+    #[tokio::test]
+    async fn percental_and_complete_heals() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 10;
+        let mut pct = spell(440, 147, 50, 0, false);
+        pct.formula.max_value[0] = 30;
+        s.land_spell(caster, npc, &mob, &pct).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 40);
+        let mut bite = spell(442, 147, -20, 0, true);
+        bite.formula.target_type = 5;
+        s.land_spell(caster, npc, &mob, &bite).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 20);
+        let complete = spell(441, 101, 1, 0, false);
+        s.land_spell(caster, npc, &mob, &complete).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 100);
+    }
+
+    /// SE_PercentXPIncrease raises the exp rate of the formulas (100 plus the best buff).
+    #[tokio::test]
+    async fn percent_xp_increase_sets_the_xp_rate() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        assert_eq!(mob.xp_rate, 100);
+        let a = spell(450, 337, 25, 100, false);
+        let b = spell(451, 337, 50, 100, false);
+        for sp in [&a, &b] {
+            s.spells.insert_for_test(sp.clone());
+            s.land_spell(caster, caster, &mob, sp).await;
+        }
+        assert_eq!(s.spell_mob(caster).unwrap().xp_rate, 150);
     }
 }

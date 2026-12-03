@@ -897,6 +897,16 @@ pub struct SpawnInfo {
     pub enabled: bool,
 }
 
+/// Which buffs a `Mob:BuffFade*` call takes off.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BuffFadeKind {
+    Slot(u32),
+    Beneficial,
+    Detrimental,
+    DetrimentalByCaster(u32),
+    Songs,
+}
+
 /// A corpse as `Lua_Corpse` reads it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CorpseInfo {
@@ -1043,6 +1053,9 @@ pub enum MobOp {
         spell_id: i32,
         skill: i32,
     },
+    /// `Mob:BuffFadeBySlot(slot)` and the `BuffFadeBeneficial` / `BuffFadeDetrimental` /
+    /// `BuffFadeDetrimentalByCaster(caster)` / `BuffFadeSongs` sweeps
+    BuffFade(BuffFadeKind),
     /// `Mob:HealDamage(amount[, caster])`
     HealDamage {
         amount: u64,

@@ -21,7 +21,7 @@
 use crate::Inner;
 use crate::bindings::Ent;
 use crate::host::{
-    DataCall, EntKind, EntRef, HostAction, ItemInfo, MobInfo, MobOp, QuestHost, SpawnOp,
+    DataCall, EntKind, EntRef, HostAction, ItemInfo, ItemVal, MobInfo, MobOp, QuestHost, SpawnOp,
 };
 use mlua::{AnyUserData, Lua, UserData, UserDataMethods, Value, Variadic};
 use std::rc::{Rc, Weak};
@@ -558,6 +558,56 @@ impl UserData for ItemInst {
             Ok(i.info.as_ref().is_some_and(|x| x.stackable))
         });
         // GetItem(): the item; GetItem(slot): ItemInstance::GetItem(uint8), the item in that socket
+        m.add_method("GetItemID", |_, i, ()| {
+            Ok(i.info.as_ref().map_or(0, |x| x.id))
+        });
+        // the item's own columns, read through the host (a null instance answers 0)
+        for (name, field) in [
+            ("GetItemType", "ItemType"),
+            ("GetPrice", "Price"),
+            ("GetAugmentType", "AugType"),
+        ] {
+            m.add_method(name, move |lua, i, ()| {
+                let host = lua
+                    .app_data_ref::<Rc<dyn QuestHost>>()
+                    .map(|h| Rc::clone(&h));
+                Ok(match (i.info.as_ref(), host) {
+                    (Some(x), Some(h)) => match h.item_field(x.id, field) {
+                        Some(ItemVal::Int(n)) => n,
+                        _ => 0,
+                    },
+                    _ => 0,
+                })
+            });
+        }
+        // the sockets (known for an inventory item): GetAugmentItemID(slot), GetAugmentIDs, IsAugmented,
+        // ContainsAugmentByID, CountAugmentByID
+        m.add_method("GetAugmentItemID", |_, i, slot: usize| {
+            Ok(i.augments.get(slot).cloned().flatten().map_or(0, |a| a.id))
+        });
+        m.add_method("GetAugmentIDs", |lua, i, ()| {
+            let t = lua.create_table()?;
+            for n in 0..6 {
+                t.set(
+                    n + 1,
+                    i.augments.get(n).cloned().flatten().map_or(0, |a| a.id),
+                )?;
+            }
+            Ok(t)
+        });
+        m.add_method("IsAugmented", |_, i, ()| {
+            Ok(i.augments.iter().any(Option::is_some))
+        });
+        m.add_method("ContainsAugmentByID", |_, i, id: u32| {
+            Ok(id != 0 && i.augments.iter().flatten().any(|a| a.id == id))
+        });
+        m.add_method("CountAugmentByID", |_, i, id: u32| {
+            Ok(if id == 0 {
+                0
+            } else {
+                i.augments.iter().flatten().filter(|a| a.id == id).count()
+            })
+        });
         m.add_method("GetItem", |lua, i, slot: Option<u8>| match slot {
             // the item's data (`Lua_Item`)
             None => {

@@ -6,7 +6,8 @@ use mlua::{AnyUserData, UserDataMethods};
 use crate::api::{info, kind_of, mk, null};
 use crate::bindings::Ent;
 use crate::host::{
-    CorpseOp, EntKind, EntRef, HostAction, ItemVal, MobOp, MobQuery, STATE_MELEE_DISABLED,
+    BuffFadeKind, CorpseOp, EntKind, EntRef, HostAction, ItemVal, MobOp, MobQuery,
+    STATE_MELEE_DISABLED,
 };
 use crate::item_fields::ITEM_FIELDS;
 
@@ -445,6 +446,45 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             }
             _ => Ok(false),
         }
+    });
+    for (name, kind) in [
+        ("BuffFadeBeneficial", BuffFadeKind::Beneficial),
+        ("BuffFadeDetrimental", BuffFadeKind::Detrimental),
+        ("BuffFadeSongs", BuffFadeKind::Songs),
+    ] {
+        m.add_method(name, move |_, e, ()| {
+            op(e, MobOp::BuffFade(kind));
+            Ok(())
+        });
+    }
+    m.add_method("BuffFadeBySlot", move |_, e, slot: i64| {
+        if let Ok(slot) = u32::try_from(slot) {
+            op(e, MobOp::BuffFade(BuffFadeKind::Slot(slot)));
+        }
+        Ok(())
+    });
+    m.add_method(
+        "BuffFadeDetrimentalByCaster",
+        move |_, e, caster: Option<AnyUserData>| {
+            let c = target(caster);
+            if c.kind != EntKind::Null {
+                op(e, MobOp::BuffFade(BuffFadeKind::DetrimentalByCaster(c.id)));
+            }
+            Ok(())
+        },
+    );
+    // GetBuffSpellIDs: the spell of every buff, in slot order
+    m.add_method("GetBuffSpellIDs", |lua, e, ()| {
+        let t = lua.create_table()?;
+        for (n, (spell, _)) in info(e)
+            .map(|i| i.buffs.clone())
+            .unwrap_or_default()
+            .into_iter()
+            .enumerate()
+        {
+            t.set(n + 1, spell)?;
+        }
+        Ok(t)
     });
     m.add_method("SetDisableMelee", move |_, e, on: bool| {
         op(e, MobOp::SetDisableMelee(on));

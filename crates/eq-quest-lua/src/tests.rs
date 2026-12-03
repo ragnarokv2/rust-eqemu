@@ -6455,3 +6455,67 @@ end"#,
         "say 7 23 27 4002 4 21 2truefalse 3truefalse 6770 None"
     );
 }
+
+#[test]
+fn item_instance_item_id_type_price_and_augments() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local it = e.other:GetInventory():GetItem(13)
+  local ids = it:GetAugmentIDs()
+  e.self:Say(it:GetItemID() .. " " .. it:GetItemType() .. " " .. it:GetPrice() .. " " .. it:GetAugmentType() .. " " ..
+    tostring(it:IsAugmented()) .. tostring(it:ContainsAugmentByID(300)) .. tostring(it:ContainsAugmentByID(0)) .. " " ..
+    it:CountAugmentByID(300) .. " " .. it:GetAugmentItemID(1) .. " " .. #ids .. ids[2])
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the Fake item answers AC 40 and no other column
+    assert_eq!(
+        host.calls().last().unwrap(),
+        "say 7 100 0 0 0 truetruefalse 1 300 6300 None"
+    );
+}
+
+#[test]
+fn buff_fade_sweeps_and_buff_spell_ids() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local o = e.other
+  local ids = o:GetBuffSpellIDs()
+  o:BuffFadeBeneficial()
+  o:BuffFadeDetrimental()
+  o:BuffFadeSongs()
+  o:BuffFadeBySlot(3)
+  o:BuffFadeBySlot(-1)
+  o:BuffFadeDetrimentalByCaster(e.self)
+  e.self:Say(#ids .. ids[1] .. ids[2])
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            buffs: vec![(100, 8), (200, 8)],
+            ..Default::default()
+        },
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    use crate::{BuffFadeKind as K, HostAction as A, MobOp};
+    let op = |k| A::MobOp {
+        id: CLIENT,
+        op: MobOp::BuffFade(k),
+    };
+    assert_eq!(
+        host.actions(),
+        vec![
+            op(K::Beneficial),
+            op(K::Detrimental),
+            op(K::Songs),
+            op(K::Slot(3)),
+            op(K::DetrimentalByCaster(NPC)),
+        ]
+    );
+    assert_eq!(host.calls()[0], "say 7 2100200 None");
+}

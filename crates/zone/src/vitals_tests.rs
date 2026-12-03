@@ -386,8 +386,5 @@ fn item_extra_damage_heroic_resists_and_shielding_reach_the_stat_bonuses() {
     // ItemExtraDmgCap (150) holds the sum of both items
     assert_eq!(b.skill_damage_amount[30], 150);
     assert_eq!((b.mr_cap_mod, b.more.heroic_mr), (7, 7));
-    assert_eq!(
-        (b.more.melee_mitigation, b.more.damage_shield),
-        (4, 9)
-    );
+    assert_eq!((b.more.melee_mitigation, b.more.damage_shield), (4, 9));
 }

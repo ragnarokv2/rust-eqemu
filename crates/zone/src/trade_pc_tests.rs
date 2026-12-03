@@ -602,3 +602,59 @@ async fn a_stale_trade_state_is_ended_by_the_next_request() {
     assert_eq!(count(&mut s, c, OP_TradeBusy), 0);
     assert_eq!(totals(&s, &v), before);
 }
+
+/// The soak's pairs trade their tradeskill ovens (a bag with a product in it): complete, cancelled by the
+/// asker, cancelled by the tradee; every side ends with one oven, with its content, back in slot 23.
+#[tokio::test(flavor = "current_thread")]
+async fn bags_with_content_swap_and_return_to_the_first_slot() {
+    let (mut s, v) = world(2);
+    let (a, b) = (v[0], v[1]);
+    for who in [a, b] {
+        put(&mut s, who, 23, inst(BAG, 0));
+        s.cl(who)
+            .unwrap()
+            .items
+            .inv
+            .get_mut(23)
+            .unwrap()
+            .contents
+            .insert(0, inst(GEM, 3));
+    }
+    let before = totals(&s, &v);
+    for round in 0..6 {
+        begin(&mut s, a, b).await;
+        assert!(offer(&mut s, a, 23, 3000).await, "round {round}");
+        assert!(offer(&mut s, b, 23, 3000).await, "round {round}");
+        match round % 3 {
+            0 => {
+                s.handle_trade_accept_click(b, &[0; 8]).await;
+                s.handle_trade_accept_click(a, &[0; 8]).await;
+            }
+            1 => {
+                s.handle_cancel_trade(a, &pair(b, 0)).await;
+                s.handle_cancel_trade(b, &pair(a, 0)).await;
+            }
+            _ => {
+                s.handle_cancel_trade(b, &pair(a, 0)).await;
+                s.handle_cancel_trade(a, &pair(b, 0)).await;
+            }
+        }
+        for who in [a, b] {
+            assert_eq!(slot_item(&mut s, who, 23), Some((BAG, 0)), "round {round}");
+            assert_eq!(slot_item(&mut s, who, 3000), None, "round {round}");
+            assert_eq!(
+                s.cl(who).unwrap().items.inv.get(23).unwrap().contents.len(),
+                1,
+                "the content went with the bag"
+            );
+            for slot in 24..=32 {
+                assert_eq!(
+                    slot_item(&mut s, who, slot),
+                    None,
+                    "round {round} slot {slot}"
+                );
+            }
+        }
+        assert_eq!(totals(&s, &v), before);
+    }
+}

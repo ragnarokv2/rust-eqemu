@@ -3,7 +3,7 @@
 //! counters), the hate effects, the cast interrupt and the spell taunt. The lifetap heal of
 //! `Mob::CommonDamage` and the mana tap live here as well.
 //!
-//! Not ported: `TryTriggerOnCastRequirement`, the packets a nearby player sees when an NPC's cast
+//! Not ported: the packets a nearby player sees when an NPC's cast
 //! is interrupted this way.
 
 use eq_formulas::{Mob, mob::class};

@@ -22,6 +22,10 @@ pub struct SpellData {
     /// spellgroup / rank (scribing keeps only the top rank of a group)
     pub spell_group: i32,
     pub rank: i32,
+    /// `cast_restriction` and `caster_requirement_id`: the restriction (cast_restriction.rs) the
+    /// target and the caster have to meet
+    pub cast_restriction: i32,
+    pub caster_requirement: i32,
     pub formula: Spell,
     pub range: f32,
     pub aoe_range: f32,
@@ -142,6 +146,8 @@ impl SpellData {
             name: r.name.clone(),
             spell_group: r.spellgroup,
             rank: r.rank_,
+            cast_restriction: r.CastRestriction,
+            caster_requirement: r.field220,
             range: r.range_ as f32,
             aoe_range: r.aoerange as f32,
             difficulty: r.basediff,

@@ -13,8 +13,8 @@
 //! A fade found in the middle of a hit (a rune, a hit counter) is queued in `Server::fade_casts`
 //! and cast when the hit's damage has been worked out, or with the next buff pass.
 //!
-//! Not ported: `TryTriggerOnCastRequirement` (TriggerOnReqTarget 442, TriggerOnReqCaster 443; it
-//! needs `PassCastRestriction`). What a finished cast triggers is in spell_cast_procs.rs.
+//! What a finished cast triggers is in spell_cast_procs.rs; the buffs that wait for a restriction
+//! (TriggerOnReqTarget 442, TriggerOnReqCaster 443) are in cast_restriction.rs.
 
 use std::sync::Arc;
 

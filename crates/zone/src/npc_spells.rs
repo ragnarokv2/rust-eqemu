@@ -544,6 +544,12 @@ impl Server {
             if types & s.kind == 0 {
                 continue;
             }
+            // DoCastingChecksOnCaster: the NPC does not meet the spell's requirement
+            if entry.caster_requirement != 0
+                && !self.pass_cast_restriction(id, entry.caster_requirement)
+            {
+                continue;
+            }
             let f = &entry.formula;
             let mana_cost = match s.mana_cost {
                 -1 => f.mana,

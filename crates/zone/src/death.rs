@@ -343,6 +343,10 @@ impl Server {
         if was_over_16 && !saved && self.mob_hp(target).is_some_and(|m| ratio(m) < 16.0) {
             self.try_death_save(target);
         }
+        // CommonDamage: the buffs that wait for the mob to meet a restriction (cast_restriction.rs)
+        if hit.damage_done > 0 {
+            Box::pin(self.try_trigger_on_cast_requirement(target)).await;
+        }
         // CommonDamage: a bash, or a warrior's kick, that did damage can stun
         if spell.is_none() && hit.damage_done > 0 && source != 0 {
             self.bash_stun(source, target, hit.skill);

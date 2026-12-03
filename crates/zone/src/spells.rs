@@ -346,6 +346,14 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
+        // DoCastingChecksOnCaster: "specific conditions on caster to be met before casting"
+        if entry.caster_requirement != 0
+            && !self.pass_cast_restriction(id, entry.caster_requirement)
+        {
+            self.send_cast_restriction_message(id, entry.caster_requirement, false);
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            return;
+        }
         let level = mob
             .class
             .checked_sub(1)
@@ -381,6 +389,16 @@ impl Server {
         if crate::charm::is_charm_spell(&entry)
             && !self.pass_charm_target_restriction(id, target, true)
         {
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            return;
+        }
+        // DoCastingChecksOnTarget: "specific conditions on target to be met before casting" (not
+        // for the spells around the caster, on a ring or in a beam, which are checked as they land)
+        if entry.cast_restriction != 0
+            && !matches!(entry.formula.target_type, 2 | 4 | 44 | 45)
+            && !self.pass_cast_restriction(target, entry.cast_restriction)
+        {
+            self.send_cast_restriction_message(id, entry.cast_restriction, true);
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
@@ -649,6 +667,11 @@ impl Server {
         }
         // Lifeburn and its kind: the caster pays when the cast is done (and may die of it)
         self.apply_health_transfer_damage(id, entry).await;
+        if !self.entity.clients.contains_key(&id) {
+            return true;
+        }
+        // SpellFinished: the mana is spent
+        Box::pin(self.try_trigger_on_cast_requirement(id)).await;
         if !self.entity.clients.contains_key(&id) {
             return true;
         }

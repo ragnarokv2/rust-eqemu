@@ -237,6 +237,15 @@ impl Server {
     ) {
         self.land_spell_reflected(caster, target, m, entry, resist_adjust, 0)
             .await;
+        // TryTriggerOnCastRequirement after the effects that take mana or endurance (15, 189, 198,
+        // 401, 402 from the target; 350 and a mana tap's 15 from the caster)
+        let has = |effects: &[i32]| entry.formula.effect_id.iter().any(|e| effects.contains(e));
+        if has(&[15, 189, 198, 401, 402]) {
+            Box::pin(self.try_trigger_on_cast_requirement(target)).await;
+        }
+        if has(&[15, 350]) && caster != target {
+            Box::pin(self.try_trigger_on_cast_requirement(caster)).await;
+        }
         // a buff whose counted hits this spell used up casts its spell (spell_triggers.rs)
         if !self.fade_casts.is_empty() {
             Box::pin(self.run_fade_casts()).await;
@@ -303,6 +312,14 @@ impl Server {
         let charm =
             crate::charm::is_charm_spell(entry) && self.entity.clients.contains_key(&caster);
         if charm && !self.pass_charm_target_restriction(caster, target, false) {
+            return;
+        }
+        // DoCastingChecksOnTarget: the target does not meet the spell's restriction
+        // (cast_restriction.rs)
+        if entry.cast_restriction != 0
+            && !self.pass_cast_restriction(target, entry.cast_restriction)
+        {
+            self.send_cast_restriction_message(caster, entry.cast_restriction, true);
             return;
         }
         if self.already_invisible(caster, target, entry) {
@@ -632,6 +649,9 @@ impl Server {
             }
             let amount = self.instant_effect_value(&defender, m, entry, i, imod);
             match effect {
+                // "no messages are given on live if this fails"
+                se::CURRENT_HP | se::CURRENT_HP_ONCE
+                    if !self.pass_cast_restriction(target, entry.limit_value[i]) => {}
                 se::CURRENT_HP | se::CURRENT_HP_ONCE => {
                     // Lay on Hands with the Improved Lay on Hands AA heals the whole of the target
                     let amount = if entry.id == crate::spells::SPELL_LAY_ON_HANDS
@@ -995,6 +1015,12 @@ impl Server {
                         effect,
                         se::CURRENT_HP | HEAL_OVER_TIME | crate::spell_instant::SE_HATE
                     ) {
+                        continue;
+                    }
+                    // DoBuffTic: a tick the mob does not meet the limit's restriction for
+                    if effect == se::CURRENT_HP
+                        && !self.pass_cast_restriction(id, entry.limit_value[i])
+                    {
                         continue;
                     }
                     let amount = self.rules.f().calc_spell_effect_value(

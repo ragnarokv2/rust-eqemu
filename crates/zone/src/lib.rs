@@ -151,6 +151,7 @@ pub mod appearance_ops;
 pub mod augments;
 pub mod bandolier;
 pub mod bazaar;
+pub mod cast_restriction;
 mod data_bucket;
 pub mod disarm;
 pub mod feign;

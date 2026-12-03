@@ -322,6 +322,7 @@ impl Server {
             OP_Death => Box::pin(self.handle_death(id, d)).await,
             OP_VoiceMacroIn => self.handle_voice_macro_in(id, d),
             OP_TaskHistoryRequest => self.handle_task_history_request(id, d),
+            OP_FindPersonRequest => self.handle_find_person_request(id, d),
             OP_LeadershipExpToggle => self.handle_leadership_exp_toggle(id, d).await,
             OP_PurchaseLeadershipAA => self.handle_purchase_leadership_aa(id, d).await,
             OP_GroupMentor => self.handle_group_mentor(id, d).await,

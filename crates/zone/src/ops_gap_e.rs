@@ -3,11 +3,16 @@
 //! `WorldServer::SendVoiceMacro`; the answer of the world is in worldops.rs) and
 //! `OP_TaskHistoryRequest` (`ClientTaskState::SendTaskHistory`).
 //!
-//! Not ported: `OP_FindPersonRequest` (`Client::SendPath`, the /find path) and the mercenary opcodes.
+//! `OP_FindPersonRequest` is `Client::SendPath` with pathing.cpp `CullPoints` and
+//! `Client::SendPathPacket` (built at once; upstream culls the points on a worker task).
+//!
+//! Not ported: the mercenary opcodes.
 
 use eq_formulas::combat::DamageHitInfo;
 use eq_formulas::mob::HIGHEST_SKILL;
-use eq_rof2::ops::{OP_Damage, OP_TaskHistoryReply};
+use eq_map::Vec3;
+use eq_map::pathfinder::PATHING_NOT_DISABLED;
+use eq_rof2::ops::{OP_Damage, OP_FindPersonReply, OP_TaskHistoryReply};
 
 use crate::Server;
 
@@ -22,6 +27,52 @@ const VOICE_MACRO_RAID: u32 = 3;
 const DAMAGE_TYPE_FALLING: u8 = 0xFC;
 /// the completed tasks the client was sent (the newest ones)
 const COMPLETED_TASKS_SENT: usize = 50;
+
+/// `HEAD_POSITION`: the part of its size a mob sees from
+const HEAD_POSITION: f32 = 0.9;
+/// the points the client takes in one path
+const MAX_PATH_POINTS: usize = 36;
+/// AccountStatus::Steward
+const STATUS_STEWARD: i16 = 10;
+/// Chat::System
+const CHAT_SYSTEM: u32 = 335;
+
+/// CullPoints: while the path has 36 points or more, a point is dropped when the one before it sees
+/// the one after it.
+pub(crate) fn cull_points(points: &mut Vec<[f32; 3]>, los: impl Fn([f32; 3], [f32; 3]) -> bool) {
+    let mut i = 0;
+    while i < points.len() {
+        loop {
+            if i + 2 >= points.len() || points.len() < MAX_PATH_POINTS {
+                return;
+            }
+            if los(points[i], points[i + 2]) {
+                points.remove(i + 1);
+            } else {
+                break;
+            }
+        }
+        i += 1;
+    }
+}
+
+/// The `FindPersonResult_Struct` of a path: the destination, the points, and the destination again.
+/// A `FindPerson_Point` is y, x, z.
+pub(crate) fn path_packet(points: &[[f32; 3]]) -> Vec<u8> {
+    let Some(last) = points.last() else {
+        return vec![];
+    };
+    let mut p = Vec::with_capacity((points.len() + 2) * 12);
+    for [x, y, z] in std::iter::once(last)
+        .chain(points)
+        .chain(std::iter::once(last))
+    {
+        p.extend(y.to_le_bytes());
+        p.extend(x.to_le_bytes());
+        p.extend(z.to_le_bytes());
+    }
+    p
+}
 
 /// GetPlayerRaceValue: the index of a player race (1 to 16), 0 for any other race
 pub(crate) fn player_race_value(race: u16) -> u32 {
@@ -166,6 +217,137 @@ impl Server {
         {
             c.message(0, "Error: World server disconnected");
         }
+    }
+
+    /// Handle_OP_FindPersonRequest: `FindPersonRequest_Struct` (the spawn id, the client's position)
+    pub(crate) fn handle_find_person_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() != 16 {
+            crate::log!(
+                Error,
+                "Error in FindPersonRequest_Struct. Expected size of: 16, but got: {}",
+                d.len()
+            );
+            return;
+        }
+        let target = u16::try_from(u32_at(d, 0)).ok();
+        self.send_path(id, target);
+    }
+
+    /// Client::SendPath: the path to a mob for /find. An empty reply when there is no such mob, or
+    /// no whole path to it.
+    pub(crate) fn send_path(&mut self, id: u16, target: Option<u16>) {
+        let Some(me) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (from, my_size) = (me.position, me.size);
+        // entity_list.GetMob
+        let found = target.and_then(|t| {
+            if let Some(c) = self.entity.clients.get(&t) {
+                Some((
+                    c.position,
+                    c.size,
+                    Some((c.bazaar.trader || c.buyer.active, c.name.clone())),
+                ))
+            } else {
+                self.entity.npcs.get(&t).map(|n| (n.position, n.size, None))
+            }
+        });
+        let Some((to, size, client)) = found else {
+            if let Some(c) = self.cl(id) {
+                c.queue(OP_FindPersonReply, vec![]);
+            }
+            return;
+        };
+        let find = self.rules.b("Pathing:Find");
+        if !find
+            && self.rules.b("Bazaar:EnableWarpToTrader")
+            && let Some((true, name)) = &client
+        {
+            let Some((zone_id, instance_id)) =
+                self.zone.as_ref().map(|z| (z.zone_id, z.instance_id))
+            else {
+                return;
+            };
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    crate::inventory::chat_color::YELLOW,
+                    &format!("Moving you to Trader {}.", eq_db_repos::latin1_decode(name)),
+                );
+            }
+            self.move_pc(id, zone_id, instance_id, [to[0], to[1], to[2], 0.0]);
+            return;
+        }
+        let here = [from[0], from[1], from[2]];
+        let there = [to[0], to[1], to[2]];
+        let mut points = vec![];
+        if !find {
+            points.extend([here, there]);
+        } else {
+            let head =
+                |z: f32, size: f32| z + (if size < 6.0 { 6.0 } else { size }) * HEAD_POSITION;
+            let start = Vec3::new(here[0], here[1], head(here[2], my_size));
+            let end = Vec3::new(there[0], there[1], head(there[2], size));
+            let (mut partial, mut stuck) = (false, false);
+            let route = match self.zone.as_mut() {
+                Some(z) => z.spawns.pathing.find_route(
+                    &start,
+                    &end,
+                    &mut partial,
+                    &mut stuck,
+                    PATHING_NOT_DISABLED,
+                ),
+                None => vec![],
+            };
+            let Some(last) = route.last().filter(|_| !partial) else {
+                if let Some(c) = self.cl(id) {
+                    c.queue(OP_FindPersonReply, vec![]);
+                }
+                return;
+            };
+            // the order of live: the end of the route, where the client is, then the route
+            points.push([last.pos.x, last.pos.y, last.pos.z]);
+            points.push(here);
+            let mut leads_to_teleporter = false;
+            for n in &route {
+                if n.teleport {
+                    leads_to_teleporter = true;
+                    break;
+                }
+                points.push([n.pos.x, n.pos.y, n.pos.z]);
+            }
+            if !leads_to_teleporter {
+                points.push(there);
+            }
+        }
+        self.send_path_packet(id, points);
+    }
+
+    /// Client::SendPathPacket: the culled points, when they are between 2 and 36.
+    pub(crate) fn send_path_packet(&mut self, id: u16, mut points: Vec<[f32; 3]>) {
+        if let Some(map) = self.zone.as_ref().and_then(|z| z.spawns.map.as_ref()) {
+            cull_points(&mut points, |a, b| {
+                map.check_los(Vec3::new(a[0], a[1], a[2]), Vec3::new(b[0], b[1], b[2]))
+            });
+        }
+        let Some(c) = self.cl(id) else { return };
+        let gm = c.admin > STATUS_STEWARD;
+        let n = points.len();
+        if !(2..=MAX_PATH_POINTS).contains(&n) {
+            if gm {
+                let m = if n < 2 {
+                    "Too few points".to_string()
+                } else {
+                    format!("Too many points {n}")
+                };
+                c.message(CHAT_SYSTEM, &m);
+            }
+            c.queue(OP_FindPersonReply, vec![]);
+            return;
+        }
+        if gm {
+            c.message(CHAT_SYSTEM, &format!("Total points {n}"));
+        }
+        c.queue(OP_FindPersonReply, path_packet(&points));
     }
 
     /// Handle_OP_TaskHistoryRequest and ClientTaskState::SendTaskHistory: the activities that were
@@ -374,6 +556,69 @@ mod tests {
         d[64..68].copy_from_slice(&VOICE_MACRO_TELL.to_le_bytes());
         s.handle_voice_macro_in(me, &d);
         assert!(s.cl(me).unwrap().outbox.is_empty());
+    }
+
+    #[test]
+    fn points_are_culled_only_from_a_path_of_36_or_more() {
+        let line = |n: usize| (0..n).map(|i| [i as f32, 0.0, 0.0]).collect::<Vec<_>>();
+        let mut short = line(35);
+        cull_points(&mut short, |_, _| true);
+        assert_eq!(short.len(), 35);
+        // everything sees everything: points go until 35 are left
+        let mut long = line(40);
+        cull_points(&mut long, |_, _| true);
+        assert_eq!(long.len(), 35);
+        assert_eq!(long[0], [0.0, 0.0, 0.0]);
+        assert_eq!(long[34], [39.0, 0.0, 0.0]);
+        // nothing sees anything: nothing goes
+        let mut blind = line(40);
+        cull_points(&mut blind, |_, _| false);
+        assert_eq!(blind.len(), 40);
+        // the packet: the last point, the points, the last point again; a point is y, x, z
+        let p = path_packet(&[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]);
+        assert_eq!(p.len(), 48);
+        let f = |i: usize| f32::from_le_bytes(p[i * 4..i * 4 + 4].try_into().unwrap());
+        assert_eq!([f(0), f(1), f(2)], [5.0, 4.0, 6.0]);
+        assert_eq!([f(3), f(4), f(5)], [2.0, 1.0, 3.0]);
+        assert_eq!([f(9), f(10), f(11)], [5.0, 4.0, 6.0]);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn find_sends_the_path_or_an_empty_reply_and_warps_to_a_trader() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let me = client(&mut s, "Me");
+        let other = client(&mut s, "Other");
+        s.cl(me).unwrap().position = [1.0, 2.0, 3.0, 0.0];
+        s.cl(other).unwrap().position = [10.0, 20.0, 30.0, 0.0];
+        // nobody with that id: an empty reply
+        let mut d = 999u32.to_le_bytes().to_vec();
+        d.extend([0u8; 12]);
+        s.handle_find_person_request(me, &d);
+        assert_eq!(got(&mut s, me, OP_FindPersonReply), [Vec::<u8>::new()]);
+        // without a navmesh the route is the straight line: its end, where we are, both ends of
+        // the route and the target
+        d[..4].copy_from_slice(&u32::from(other).to_le_bytes());
+        s.handle_find_person_request(me, &d);
+        let l = got(&mut s, me, OP_FindPersonReply);
+        assert_eq!(l.len(), 1);
+        assert_eq!(l[0].len(), (5 + 2) * 12);
+        let f = |i: usize| f32::from_le_bytes(l[0][i * 4..i * 4 + 4].try_into().unwrap());
+        // the destination field is the last point: the target (y, x, z)
+        assert_eq!([f(0), f(1), f(2)], [20.0, 10.0, 30.0]);
+        // the second point of the path is the client's position
+        assert_eq!([f(6), f(7), f(8)], [2.0, 1.0, 3.0]);
+        // a wrong size is dropped
+        s.handle_find_person_request(me, &d[..12]);
+        assert!(got(&mut s, me, OP_FindPersonReply).is_empty());
+
+        // with Pathing:Find off the path is the two ends
+        s.rules.set("Pathing:Find", "false");
+        s.handle_find_person_request(me, &d);
+        let l = got(&mut s, me, OP_FindPersonReply);
+        assert_eq!(l[0].len(), (2 + 2) * 12);
     }
 
     #[tokio::test(flavor = "current_thread")]

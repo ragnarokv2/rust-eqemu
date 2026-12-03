@@ -45,6 +45,20 @@ impl Server {
             SE_ADD_FACTION => self.add_faction_effect(caster, target, amount),
             SE_BIND_SIGHT => self.bind_sight_effect(caster, target),
             SE_MASS_GROUP_BUFF => self.mass_group_buff_effect(target),
+            crate::spell_last::SE_SUMMON_PC => {
+                if caster != 0 {
+                    self.summon_pc_effect(caster, target);
+                }
+            }
+            crate::spell_last::SE_STOP_RAIN => self.stop_rain_effect(),
+            crate::spell_last::SE_FLESH_TO_BONE => {
+                Box::pin(self.flesh_to_bone_effect(target)).await;
+            }
+            crate::spell_last::SE_GROUP_FEAR_IMMUNITY => {
+                if self.entity.clients.contains_key(&caster) {
+                    self.group_fear_immunity_effect(caster, entry.formula.base_value[i]);
+                }
+            }
             pe::SE_WAKE_THE_DEAD | pe::SE_ARMY_OF_THE_DEAD => {
                 let army = effect == pe::SE_ARMY_OF_THE_DEAD;
                 Box::pin(self.wake_the_dead_effect(caster, entry, i, army)).await;

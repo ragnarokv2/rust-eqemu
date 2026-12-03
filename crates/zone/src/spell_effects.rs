@@ -844,6 +844,10 @@ impl Server {
                     | 166
                     | crate::spell_melee::SE_BIND_SIGHT
                     | crate::spell_melee::SE_MASS_GROUP_BUFF
+                    | crate::spell_last::SE_SUMMON_PC
+                    | crate::spell_last::SE_STOP_RAIN
+                    | crate::spell_last::SE_FLESH_TO_BONE
+                    | crate::spell_last::SE_GROUP_FEAR_IMMUNITY
                     | crate::spell_pets::SE_WAKE_THE_DEAD
                     | crate::spell_pets::SE_DOPPELGANGER
                     | crate::spell_pets::SE_ARMY_OF_THE_DEAD
@@ -969,6 +973,10 @@ impl Server {
                 | crate::spell_melee::SE_ADD_FACTION
                 | crate::spell_melee::SE_BIND_SIGHT
                 | crate::spell_melee::SE_MASS_GROUP_BUFF
+                | crate::spell_last::SE_SUMMON_PC
+                | crate::spell_last::SE_STOP_RAIN
+                | crate::spell_last::SE_FLESH_TO_BONE
+                | crate::spell_last::SE_GROUP_FEAR_IMMUNITY
                 | crate::spell_pets::SE_WAKE_THE_DEAD
                 | crate::spell_pets::SE_DOPPELGANGER
                 | crate::spell_pets::SE_ARMY_OF_THE_DEAD
@@ -1380,9 +1388,16 @@ impl Server {
                         }
                         continue;
                     }
+                    // DoBuffTic SE_LocateCorpse: a client faces its closest corpse each tic, and (the case has no
+                    // break upstream) goes on into the distance removal check below
+                    if effect == crate::spell_corpse::SE_LOCATE_CORPSE
+                        && self.entity.clients.contains_key(&id)
+                    {
+                        self.locate_corpse(id);
+                    }
                     // DoBuffTic SE_DistanceRemoval: the buff fades when its target has moved too far from where
                     // it was hit
-                    if effect == 441 {
+                    if effect == 441 || effect == crate::spell_corpse::SE_LOCATE_CORPSE {
                         let far = self.combat_body(id).is_some_and(|b| {
                             let d = |p: f32, at: i32| (p as i32 - at).pow(2);
                             d(b.pos[0], buff.row.caston_x)

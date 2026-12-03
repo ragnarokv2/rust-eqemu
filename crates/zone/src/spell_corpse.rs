@@ -3,8 +3,8 @@
 //! SE_LocateCorpse 77 (`Client::LocateCorpse`), plus `Client::SummonAllCorpses` / `SummonAndRezzAllCorpses`.
 //! Kept C++ quirks: SummonCorpse checks that the target is a member of the target's own group (always true), so
 //! it summons the corpse of any client the caster has targeted; a non-client target is "target player not found"
-//! (upstream casts it blindly). Not ported: the raid forms of the group checks (a raider acts as ungrouped);
-//! LocateCorpse sends the client its target command but does not make the corpse the server-side target.
+//! (upstream casts it blindly). The raid forms of the group checks are ported (the caster's raid group).
+//! Not ported: LocateCorpse sends the client its target command but does not make the corpse the server-side target.
 
 use crate::Server;
 use crate::pod;
@@ -117,12 +117,31 @@ impl Server {
             }
             return;
         };
-        // a grouped target is a member of its own group; an ungrouped one must be the caster's own
+        // a grouped target is a member of its own group; an ungrouped one must be in the caster's raid group
+        // (the caster in a raid group below 11) or be the caster's own
         let grouped = self
             .groups
             .get_group_by_client_name(&String::from_utf8_lossy(&self.entity.clients[&tc].name))
             .is_some();
-        if !grouped && tc != target {
+        let refused = !grouped && {
+            let name = |id: u16| {
+                self.entity
+                    .clients
+                    .get(&id)
+                    .map(|c| eq_db_repos::latin1_decode(&c.name))
+            };
+            match (name(caster), name(tc)) {
+                (Some(cn), Some(tn)) => match self.raids.by_member(&cn) {
+                    Some(raid) => {
+                        let gid = raid.group_of(&cn);
+                        gid < 11 && raid.group_of(&tn) != gid
+                    }
+                    None => tc != target,
+                },
+                _ => tc != target,
+            }
+        };
+        if refused {
             if let Some(c) = self.entity.clients.get_mut(&target) {
                 c.message(RED, "Your target must be a group member for this spell.");
             }
@@ -299,7 +318,25 @@ impl Server {
                     .is_none_or(|n| !members.iter().any(|m| m.eq_ignore_ascii_case(n)))
                     && caster != target
             }
-            None => caster != target,
+            // the caster in a raid group (1 to 11) must have the target in it
+            None => {
+                let name = |id: u16| {
+                    self.entity
+                        .clients
+                        .get(&id)
+                        .map(|c| eq_db_repos::latin1_decode(&c.name))
+                };
+                match (caster_name.as_deref(), name(target)) {
+                    (Some(cn), Some(tn)) => match self.raids.by_member(cn) {
+                        Some(raid) => {
+                            let gid = raid.group_of(cn);
+                            gid > 0 && gid < 12 && raid.group_of(&tn) != gid
+                        }
+                        None => caster != target,
+                    },
+                    _ => caster != target,
+                }
+            }
         };
         if not_group {
             if let Some(c) = self.entity.clients.get_mut(&caster) {
@@ -541,5 +578,27 @@ mod tests {
         s.entity.clients.get_mut(&caster).unwrap().combat.target = None;
         s.sense_effect(caster, SE_SENSE_ANIMALS);
         assert_eq!(s.entity.clients[&caster].combat.target, None);
+    }
+
+    /// A client's rez spell cast at a corpse (`spell_finished`): the aim is the corpse, the landing reaches
+    /// `Corpse::CastRezz`, which (without a database here) tells the caster the corpse cannot be rezzed.
+    #[tokio::test]
+    async fn a_rez_spell_cast_at_a_corpse_reaches_cast_rezz() {
+        let (mut s, caster, _) = zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().position = [1.0, 1.0, 0.0, 0.0];
+        let corpse = corpse_of(&mut s, 7, [3.0, 3.0, 0.0, 0.0]);
+        let mut rez = spell(913, SE_REVIVE, 90, 0, false);
+        rez.formula.target_type = 15;
+        rez.range = 100.0;
+        s.spell_finished(caster, corpse, &std::sync::Arc::new(rez))
+            .await;
+        let said = s.entity.clients[&caster]
+            .outbox
+            .iter()
+            .any(|(_, b)| b.windows(4).any(|w| w == 1379u32.to_le_bytes()));
+        assert!(
+            said,
+            "REZZ_ALREADY_PENDING: the corpse row is not there to rez"
+        );
     }
 }

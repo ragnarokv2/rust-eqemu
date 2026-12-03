@@ -1,6 +1,5 @@
 //! `Mob::IsImmuneToSpell` (spells.cpp) for mesmerize, slow, fear, snare, lifetap and sacrifice. Charm is
-//! checked by `charm_allowed` (pet_kinds.rs). Not ported: the Lua `IsImmuneToSpell` hook and the
-//! `aaTimerWarcry` fear immunity.
+//! checked by `charm_allowed` (pet_kinds.rs). Not ported: the Lua `IsImmuneToSpell` hook.
 
 use crate::Server;
 use crate::combat_data::ability;
@@ -123,6 +122,16 @@ impl Server {
             }
             if f.max_value[i] != 0 && level > f.max_value[i] {
                 self.immune_attempt(caster, target, spell, (SHOUT, FEAR_TOO_HIGH), true);
+                return true;
+            }
+            // the Warcry timer (SE_GroupFearImmunity)
+            if let Some(c) = self.entity.clients.get_mut(&target)
+                && c.combat.warcry.active()
+            {
+                c.message(RED, "Your are immune to fear.");
+                if let Some(c) = self.entity.clients.get_mut(&caster) {
+                    c.message_string(RED, IMMUNE_FEAR);
+                }
                 return true;
             }
         }

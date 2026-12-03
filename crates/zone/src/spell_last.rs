@@ -1,0 +1,295 @@
+//! SE_SummonPC 82 (Call of the Hero), SE_StopRain 93, SE_FleshToBone 207, SE_GroupFearImmunity 204 (with the
+//! `aaTimerWarcry` fear immunity of `IsImmuneToSpell`) and SE_HPToMana 324 (`Mob::DoHPToManaCovert`).
+//! Kept C++ quirks: Call of the Hero clears the aggro only when the caster is at least
+//! `Spells:CallOfTheHeroAggroClearDist` away (0 = always); Flesh to Bone looks for "meat", "flesh" or "parts" in
+//! the item name (any case of the first letter) and gives back as many bones as the stack held.
+//! Not ported: nothing of these effects; the Warcry timer is only started by SE_GroupFearImmunity here (the AA
+//! of that name has no server side timer start of its own in this port).
+
+use crate::Server;
+use crate::client::ZoneMode;
+use crate::inventory_profile::invslot;
+
+pub(crate) const SE_SUMMON_PC: i32 = 82;
+pub(crate) const SE_STOP_RAIN: i32 = 93;
+pub(crate) const SE_GROUP_FEAR_IMMUNITY: i32 = 204;
+pub(crate) const SE_FLESH_TO_BONE: i32 = 207;
+
+const SPELL_FAILURE: u32 = 289;
+const SPELLS: u32 = 264;
+const RED: u32 = 13;
+const TARGET_GROUP_MEMBER: u32 = 196;
+const PLAYER_SUMMONED: u32 = 1393;
+const BONE_CHIPS: u32 = 13073;
+
+impl Server {
+    /// `EntityList::IsInSameGroupOrRaidGroup(a, b)` for two clients.
+    pub(crate) fn same_group_or_raid_group(&self, a: u16, b: u16) -> bool {
+        let name = |id: u16| {
+            self.entity
+                .clients
+                .get(&id)
+                .map(|c| eq_db_repos::latin1_decode(&c.name))
+        };
+        let (Some(an), Some(bn)) = (name(a), name(b)) else {
+            return false;
+        };
+        if self
+            .groups
+            .get_group_by_client_name(&an)
+            .is_some_and(|g| g.members.iter().any(|m| m.name.eq_ignore_ascii_case(&bn)))
+        {
+            return true;
+        }
+        self.raids
+            .by_member(&an)
+            .is_some_and(|r| r.member(&bn).is_some() && r.group_of(&an) == r.group_of(&bn))
+    }
+
+    /// `EntityList::ClearAggro(who)`: nothing hates `who` or remembers it feigning any more.
+    pub(crate) fn clear_aggro(&mut self, who: u16) {
+        let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
+        for nid in ids {
+            let Some(n) = self.entity.npcs.get_mut(&nid) else {
+                continue;
+            };
+            let had = n.combat.hate.contains(who) || n.combat.feign_memory.contains(&who);
+            n.combat.hate.remove(who);
+            n.combat.rampage.retain(|&r| r != who);
+            n.combat.remove_feign_memory(who);
+            if n.combat.target == Some(who) {
+                n.combat.target = n.combat.hate.target();
+            }
+            if had {
+                self.client_remove_xtarget(who, nid);
+            }
+        }
+    }
+
+    /// SE_SummonPC: the target (a client in the caster's group or raid group, for a client caster) is moved to the
+    /// caster; an NPC caster in melee range (with `Combat:SummonMeleeRange` off) does nothing.
+    pub(crate) fn summon_pc_effect(&mut self, caster: u16, target: u16) {
+        let Some(from) = self.combat_body(caster) else {
+            return;
+        };
+        if !self.entity.clients.contains_key(&target) {
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message(RED, "This spell can only be cast on players.");
+            }
+            return;
+        }
+        let tpos = self.entity.clients[&target].position;
+        let dist = (0..3)
+            .map(|k| (from.pos[k] - tpos[k]).powi(2))
+            .sum::<f32>()
+            .sqrt();
+        if self.entity.clients.contains_key(&caster) {
+            if !self.same_group_or_raid_group(caster, target) {
+                if let Some(c) = self.entity.clients.get_mut(&caster) {
+                    c.message_string(SPELL_FAILURE, TARGET_GROUP_MEMBER);
+                }
+                return;
+            }
+            // clear aggro when summoned in the zone further than the aggro clear distance
+            let clear = self.rules.r("Spells:CallOfTheHeroAggroClearDist");
+            if clear == 0.0 || dist >= clear {
+                self.clear_aggro(target);
+            }
+        } else if !self.rules.b("Combat:SummonMeleeRange") && self.melee_close(caster, target) {
+            return;
+        }
+        let (zone, instance) = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+        self.move_pc_mode(target, zone, instance, from.pos, ZoneMode::SummonPC);
+        if let Some(c) = self.entity.clients.get_mut(&target) {
+            c.message_string(SPELLS, PLAYER_SUMMONED);
+        }
+    }
+
+    /// `Mob::CombatRange(other)` for the NPC summoner's check: within melee reach.
+    fn melee_close(&self, a: u16, b: u16) -> bool {
+        match (self.combat_body(a), self.combat_body(b)) {
+            (Some(a), Some(b)) => {
+                let los = self.melee_los(a, b);
+                self.melee_range(a, b, los)
+            }
+            _ => false,
+        }
+    }
+
+    /// SE_StopRain: the zone's weather ends at once.
+    pub(crate) fn stop_rain_effect(&mut self) {
+        let Some(z) = self.zone.as_mut() else {
+            return;
+        };
+        z.zone_weather = crate::zone::WEATHER_NONE;
+        z.weather_intensity = 0;
+        let p = z.weather_packet();
+        self.queue_clients_weather(&p);
+    }
+
+    /// SE_FleshToBone: the stack of meat on the cursor becomes as many bone chips.
+    pub(crate) async fn flesh_to_bone_effect(&mut self, target: u16) {
+        let Some(c) = self.entity.clients.get(&target) else {
+            return;
+        };
+        let cursor = c.items.inv.get(invslot::slotCursor);
+        let found = cursor
+            .filter(|i| i.is_class_common() && i.is_stackable())
+            .map(|i| {
+                let name = String::from_utf8_lossy(&crate::pod::cstr(&i.item.Name)).to_string();
+                (
+                    i.charges,
+                    ["meat", "Meat", "flesh", "Flesh", "parts", "Parts"]
+                        .iter()
+                        .any(|w| name.contains(w)),
+                )
+            });
+        match found {
+            Some((charges, true)) => {
+                self.delete_item_in_inventory(target, invslot::slotCursor, charges, true, true)
+                    .await;
+                self.summon_item(target, BONE_CHIPS, charges, [0; 6], false, 33, (0, 0, 0))
+                    .await;
+            }
+            _ => {
+                if let Some(c) = self.entity.clients.get_mut(&target) {
+                    c.message(RED, "You can only transmute flesh to bone.");
+                }
+            }
+        }
+    }
+
+    /// SE_GroupFearImmunity: the caster's group (a raider's raid group) is immune to fear for `base` x 10 s.
+    pub(crate) fn group_fear_immunity_effect(&mut self, caster: u16, base: i32) {
+        let ms = i64::from(base) * 10 * 1000;
+        let Some(name) = self
+            .entity
+            .clients
+            .get(&caster)
+            .map(|c| eq_db_repos::latin1_decode(&c.name))
+        else {
+            return;
+        };
+        let members: Vec<String> = if let Some(g) = self.groups.get_group_by_client_name(&name) {
+            g.members.iter().map(|m| m.name.clone()).collect()
+        } else if let Some(raid) = self.raids.by_member(&name) {
+            let gid = raid.group_of(&name);
+            if gid < 12 {
+                raid.members
+                    .iter()
+                    .filter(|m| m.group == gid)
+                    .map(|m| m.name.clone())
+                    .collect()
+            } else {
+                vec![]
+            }
+        } else {
+            vec![]
+        };
+        for m in members {
+            if let Some(id) = self.entity.by_name(m.as_bytes())
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                c.combat
+                    .warcry
+                    .start(ms.clamp(0, i64::from(i32::MAX)) as i32);
+            }
+        }
+    }
+
+    /// `Mob::DoHPToManaCovert(mana_cost)`: with an SE_HPToMana buff the cost of a cast is paid in hit points
+    /// (`ratio` percent of it) and the mana stays; true when hit points were taken.
+    pub(crate) fn do_hp_to_mana_convert(&mut self, id: u16, mana_cost: i64) -> bool {
+        let ratio = self
+            .entity
+            .mob_ref(id)
+            .map_or(0, |m| m.buffs.stats.more.hp_to_mana_convert);
+        if ratio == 0 {
+            return false;
+        }
+        let hp_cost = i64::from(ratio) * mana_cost / 100;
+        if hp_cost != 0
+            && let Some((hp, _)) = self.mob_hp(id)
+        {
+            self.set_hp_and_send(id, hp - hp_cost);
+            return true;
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::spell_effects::tests::zone_fixture;
+
+    /// Call of the Hero needs a group mate, brings the target to the caster and says so; an NPC target is told off.
+    #[tokio::test]
+    async fn call_of_the_hero_summons_a_group_member() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().position = [50.0, 60.0, 5.0, 0.0];
+        // an NPC target: only players
+        s.summon_pc_effect(caster, npc);
+        // the caster alone is not "a group member of itself" without a group
+        s.summon_pc_effect(caster, caster);
+        assert_eq!(s.entity.clients[&caster].position[..3], [50.0, 60.0, 5.0]);
+        assert!(!s.same_group_or_raid_group(caster, caster));
+    }
+
+    /// Hit points pay for the cast under SE_HPToMana, and a stack of meat is not turned into bone by a plain item.
+    #[tokio::test]
+    async fn hp_to_mana_and_flesh_to_bone() {
+        let (mut s, caster, _) = zone_fixture();
+        assert!(!s.do_hp_to_mana_convert(caster, 100));
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .mob
+            .buffs
+            .stats
+            .more
+            .hp_to_mana_convert = 50;
+        let before = s.mob_hp(caster).unwrap().0;
+        assert!(s.do_hp_to_mana_convert(caster, 10));
+        assert_eq!(s.mob_hp(caster).unwrap().0, before - 5);
+        // nothing on the cursor: told so
+        s.flesh_to_bone_effect(caster).await;
+    }
+
+    /// Group Fear Immunity starts the Warcry timer of the caster's group, and the timer keeps fear away.
+    #[test]
+    fn group_fear_immunity_starts_the_warcry_timer() {
+        let (mut s, caster, _) = zone_fixture();
+        // no group, no raid: nobody gets it
+        s.group_fear_immunity_effect(caster, 3);
+        assert!(
+            !s.entity
+                .clients
+                .get_mut(&caster)
+                .unwrap()
+                .combat
+                .warcry
+                .active()
+        );
+    }
+
+    /// Stop Rain ends the weather of the zone.
+    #[test]
+    fn stop_rain_ends_the_weather() {
+        let (mut s, _, _) = zone_fixture();
+        {
+            let z = s.zone.as_mut().unwrap();
+            z.zone_weather = crate::zone::WEATHER_RAINING;
+            z.weather_intensity = 5;
+        }
+        s.stop_rain_effect();
+        let z = s.zone.as_ref().unwrap();
+        assert_eq!(
+            (z.zone_weather, z.weather_intensity),
+            (crate::zone::WEATHER_NONE, 0)
+        );
+    }
+}

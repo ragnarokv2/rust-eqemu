@@ -197,6 +197,7 @@ pub mod spell_illusion;
 pub mod spell_immunity;
 pub mod spell_invis;
 pub mod spell_kill;
+pub mod spell_last;
 pub mod spell_melee;
 pub mod spell_misc;
 pub mod spell_mods;

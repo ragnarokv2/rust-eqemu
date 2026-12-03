@@ -261,7 +261,7 @@ async fn bucket_expiry(db: &Db, scope: &BucketScope, key: &str, remaining: bool)
     };
     match (found, remaining) {
         (Some(r), false) => r.expires.to_string(),
-        (Some(r), true) => (i64::from(r.expires) - i64::from(now())).to_string(),
+        (Some(r), true) => (r.expires - now()).to_string(),
         (None, false) => String::new(),
         (None, true) => "0".to_string(),
     }

@@ -7501,6 +7501,70 @@ end"#,
 }
 
 #[test]
+fn w4e_item_inst_setters_write_back_to_the_inventory_slot() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local inv = e.other:GetInventory()
+  local it = inv:GetItem(13)
+  it:SetCharges(5)
+  it:SetColor(255)
+  it:SetAttuned(true)
+  it:SetCustomData("a", 3)
+  it:SetCustomData("b", "x")
+  it:DeleteCustomData("b")
+  it:SetPrice(40)
+  e.self:Say(it:GetCharges() .. " " .. it:GetColor() .. " " .. tostring(it:IsAttuned()) .. " "
+    .. it:GetCustomData("a") .. "|" .. it:GetCustomData("b") .. "|")
+  inv:GetItem(14):SetCharges(9)
+  inv:DeleteItem(13, 2)
+  local c = it:Clone()
+  c:SetCharges(1)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .contains(&"say 7 5 255 true 3|| None".to_string()),
+        "{:?}",
+        host.calls()
+    );
+    let sets: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|x| match x {
+            HostAction::ItemSet {
+                slot,
+                bag,
+                key,
+                num,
+                text,
+                ..
+            } => Some((slot, bag, key, num, text)),
+            _ => None,
+        })
+        .collect();
+    let e = String::new;
+    assert_eq!(
+        sets,
+        vec![
+            (13, -1, "SetCharges", 5, e()),
+            (13, -1, "SetColor", 255, e()),
+            (13, -1, "SetAttuned", 1, e()),
+            (13, -1, "SetCustomData", 0, "a^3".to_string()),
+            (13, -1, "SetCustomData", 0, "b^x".to_string()),
+            (13, -1, "DeleteCustomData", 0, "b".to_string()),
+            (13, -1, "SetPrice", 40, e()),
+        ]
+    );
+    assert!(host.actions().contains(&HostAction::InvDelete {
+        client: CLIENT,
+        slot: 13,
+        quantity: 2
+    }));
+}
+
+#[test]
 fn w4e_group_and_raid_actions_emit_group_ops() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

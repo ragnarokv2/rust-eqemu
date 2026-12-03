@@ -284,6 +284,22 @@ pub struct TradeData {
 /// event returns.
 #[derive(Clone, Debug, PartialEq)]
 pub enum HostAction {
+    /// `ItemInst:Set*` of an instance that came from `Inventory:GetItem(slot[, bag])`: the change goes back to
+    /// that slot of the client's inventory (`bag` -1: none). `key` names the call, `num` and `text` hold its value.
+    ItemSet {
+        client: u32,
+        slot: i32,
+        bag: i32,
+        key: &'static str,
+        num: i64,
+        text: String,
+    },
+    /// `Inventory:DeleteItem(slot[, quantity])` of a client
+    InvDelete {
+        client: u32,
+        slot: i32,
+        quantity: i32,
+    },
     /// `eq.cross_zone_*` / `eq.world_wide_*`: sent to world as one ServerOP_CZ* / WW* packet
     CrossZone(crate::cz_api::CzMsg),
     /// `eq.signal(npc_type_id, signal[, wait_ms])`: EVENT_SIGNAL for every NPC of that type once

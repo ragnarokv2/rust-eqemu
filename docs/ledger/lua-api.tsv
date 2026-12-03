@@ -1088,7 +1088,7 @@ Inventory:CanItemFitInContainer	missing			method
 Inventory:CheckNoDrop	missing			method
 Inventory:CountAugmentEquippedByID	present	crates/eq-quest-lua		method
 Inventory:CountItemEquippedByID	present	crates/eq-quest-lua		method
-Inventory:DeleteItem	missing			method, 2 overloads
+Inventory:DeleteItem	present	crates/eq-quest-lua		method, 2 overloads
 Inventory:FindFreeSlot	missing			method, 3 overloads
 Inventory:GetAugmentIDsBySlotID	present	crates/eq-quest-lua		method
 Inventory:GetItem	present	crates/eq-quest-lua		method, 2 overloads
@@ -1287,13 +1287,13 @@ Item:Worn_Level2	present	crates/eq-quest-lua		method
 Item:Worn_Type	present	crates/eq-quest-lua		method
 Item:null	present	crates/eq-quest-lua		method
 Item:valid	present	crates/eq-quest-lua		method
-ItemInst:AddEvolveAmount	missing			method
+ItemInst:AddEvolveAmount	present	crates/eq-quest-lua		method
 ItemInst:AddExp	present	crates/eq-quest-lua		method
 ItemInst:ClearTimers	missing			method
 ItemInst:Clone	present	crates/eq-quest-lua		method
 ItemInst:ContainsAugmentByID	present	crates/eq-quest-lua		method
 ItemInst:CountAugmentByID	present	crates/eq-quest-lua		method
-ItemInst:DeleteCustomData	missing			method
+ItemInst:DeleteCustomData	present	crates/eq-quest-lua		method
 ItemInst:GetAugment	present	crates/eq-quest-lua		method
 ItemInst:GetAugmentEvolveUniqueID	present	crates/eq-quest-lua		method
 ItemInst:GetAugmentIDs	present	crates/eq-quest-lua		method
@@ -1340,15 +1340,15 @@ ItemInst:IsType	present	crates/eq-quest-lua		method
 ItemInst:IsWeapon	present	crates/eq-quest-lua		method
 ItemInst:ItemSay	missing			method, 2 overloads
 ItemInst:RemoveTaskDeliveredItems	missing			method
-ItemInst:SetAttuned	missing			method
-ItemInst:SetCharges	missing			method
-ItemInst:SetColor	missing			method
-ItemInst:SetCustomData	missing			method, 4 overloads
-ItemInst:SetEvolveAmount	missing			method
-ItemInst:SetEvolveProgression	missing			method
+ItemInst:SetAttuned	present	crates/eq-quest-lua		method
+ItemInst:SetCharges	present	crates/eq-quest-lua		method
+ItemInst:SetColor	present	crates/eq-quest-lua		method
+ItemInst:SetCustomData	present	crates/eq-quest-lua		method, 4 overloads
+ItemInst:SetEvolveAmount	present	crates/eq-quest-lua		method
+ItemInst:SetEvolveProgression	present	crates/eq-quest-lua		method
 ItemInst:SetExp	present	crates/eq-quest-lua		method
-ItemInst:SetInstNoDrop	missing			method
-ItemInst:SetPrice	missing			method
+ItemInst:SetInstNoDrop	present	crates/eq-quest-lua		method
+ItemInst:SetPrice	present	crates/eq-quest-lua		method
 ItemInst:SetScale	present	crates/eq-quest-lua		method
 ItemInst:SetScaling	missing			method
 ItemInst:SetTimer	missing			method

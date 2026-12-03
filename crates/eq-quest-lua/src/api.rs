@@ -492,11 +492,27 @@ impl UserData for Inventory {
                 Some(s) => ItemInst {
                     info: Some(s.item),
                     augments: s.augments,
+                    origin: Some((i.client, slot as i16, bag.map(|b| b as u8))),
                     ..Default::default()
                 },
                 None => ItemInst::default(),
             })
         });
+        // DeleteItem(slot[, quantity]): the item (or `quantity` of its stack) leaves the slot, the client is told
+        m.add_method(
+            "DeleteItem",
+            |_, i, (slot, quantity): (i32, Option<i32>)| {
+                if i.client == 0 {
+                    return Ok(false);
+                }
+                i.host.act(HostAction::InvDelete {
+                    client: i.client,
+                    slot,
+                    quantity: quantity.unwrap_or(0),
+                });
+                Ok(true)
+            },
+        );
         // HasItem(item_id[, quantity[, where]]): InventoryProfile::HasItem defaults quantity 0, where 0xFF;
         // the int arguments are cast to uint8 as in the C++ call
         m.add_method(
@@ -524,6 +540,8 @@ impl UserData for Inventory {
 pub(crate) struct ItemInst {
     pub info: Option<ItemInfo>,
     pub trade_slot: Option<u8>,
+    /// the inventory slot the instance came from (`Inventory:GetItem`): client, slot, bag index. The setters write there.
+    pub origin: Option<(u32, i16, Option<u8>)>,
     /// what sits in the augment sockets (`GetAugment`), known for an inventory item
     pub augments: Vec<Option<ItemInfo>>,
     /// `ItemInstance::m_exp`: the scale factor of a scaling item (10000 is full stats), shared with
@@ -646,6 +664,7 @@ impl UserData for ItemInst {
             })
         });
         crate::item_inst_api::add_methods(m);
+        crate::item_inst_api::add_setters(m);
         m.add_method("IsClassCommon", |_, _, ()| Ok(true));
         m.add_method("GetExp", |_, i, ()| Ok(i.exp.get()));
         m.add_method("SetExp", |_, i, exp: u32| {

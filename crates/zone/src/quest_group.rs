@@ -1,6 +1,9 @@
 //! `Group:` / `Raid:` calls of a script that act (`SplitExp`, `SetLeader`, `CastGroupSpell`).
 
 use crate::Server;
+use crate::inventory::Save;
+use crate::inventory::packet_type;
+use crate::inventory_profile::InventoryProfile;
 
 impl Server {
     /// `Group::SplitExp(ExpSource::Quest, exp, other)` / `Raid::SplitExp`: `other` is an NPC (the
@@ -117,8 +120,99 @@ impl Server {
     }
 }
 
+impl Server {
+    /// `ItemInst:Set*` of an instance that came from `Inventory:GetItem(slot[, bag])`: the change is made in that
+    /// slot, the client gets the item again and the slot is saved. (The C++ changes the pointer into the
+    /// inventory and sends nothing; the update is the difference.)
+    pub(crate) async fn quest_item_set(
+        &mut self,
+        client: u16,
+        slot: i32,
+        bag: i32,
+        key: &str,
+        num: i64,
+        text: &str,
+    ) {
+        let slot = if bag >= 0 {
+            InventoryProfile::calc_slot_id2(slot as i16, bag as u8)
+        } else {
+            slot as i16
+        };
+        let Some(inst) = self.cl(client).and_then(|c| c.items.inv.get_mut(slot)) else {
+            return;
+        };
+        match key {
+            "SetCharges" => inst.charges = num as i16,
+            "SetColor" => inst.color = num as u32,
+            "SetAttuned" => inst.attuned = num != 0,
+            "SetPrice" => inst.price = num as u32,
+            "SetCustomData" => {
+                if let Some((k, v)) = text.split_once('^') {
+                    inst.custom_data.insert(k.to_string(), v.to_string());
+                }
+            }
+            "DeleteCustomData" => {
+                inst.custom_data.remove(text);
+            }
+            "SetEvolveAmount" => inst.evolving.current_amount = num as u64,
+            "AddEvolveAmount" => {
+                inst.evolving.current_amount =
+                    inst.evolving.current_amount.wrapping_add(num as u64);
+            }
+            "SetEvolveProgression" => inst.evolving.progression = f64::from_bits(num as u64),
+            _ => return,
+        }
+        let inst = inst.clone();
+        self.send_item_packet(client, slot, &inst, packet_type::TRADE);
+        self.inv_save(client, Save::Slot(slot)).await;
+    }
+
+    /// `Inventory:DeleteItem(slot[, quantity])`: `DeleteItemInInventory` with the client told and the row saved
+    pub(crate) async fn quest_inv_delete(&mut self, client: u16, slot: i32, quantity: i32) {
+        self.delete_item_in_inventory(client, slot as i16, quantity as i16, true, true)
+            .await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn item_set_writes_the_slot_and_delete_removes_it() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.name = b"Aaa".to_vec();
+        let id = s.entity.add_client(c);
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 7001;
+        let inst = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        s.cl(id).unwrap().items.inv.put_item(23, inst);
+        s.quest_item_set(id, 23, -1, "SetCharges", 7, "").await;
+        s.quest_item_set(id, 23, -1, "SetColor", 0x112233, "").await;
+        s.quest_item_set(id, 23, -1, "SetAttuned", 1, "").await;
+        s.quest_item_set(id, 23, -1, "SetCustomData", 0, "k^v")
+            .await;
+        s.quest_item_set(id, 23, -1, "SetCustomData", 0, "gone^1")
+            .await;
+        s.quest_item_set(id, 23, -1, "DeleteCustomData", 0, "gone")
+            .await;
+        let i = s.cl(id).unwrap().items.inv.get(23).unwrap().clone();
+        assert_eq!((i.charges, i.color, i.attuned), (7, 0x112233, true));
+        assert_eq!(i.custom_data.get("k").map(String::as_str), Some("v"));
+        assert!(!i.custom_data.contains_key("gone"));
+        // an empty slot changes nothing
+        s.quest_item_set(id, 24, -1, "SetCharges", 3, "").await;
+        s.quest_inv_delete(id, 23, 0).await;
+        assert!(s.cl(id).unwrap().items.inv.get(23).is_none());
+    }
+
     #[test]
     fn set_leader_changes_the_leader_to_a_member_only() {
         let (mut s, _) = crate::itest::server(

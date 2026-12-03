@@ -1422,6 +1422,24 @@ impl Server {
                     }
                 }
             }
+            HostAction::ItemSet {
+                client,
+                slot,
+                bag,
+                key,
+                num,
+                text,
+            } => {
+                self.quest_item_set(client as u16, slot, bag, key, num, &text)
+                    .await;
+            }
+            HostAction::InvDelete {
+                client,
+                slot,
+                quantity,
+            } => {
+                self.quest_inv_delete(client as u16, slot, quantity).await;
+            }
             HostAction::GroupOp(op) => match op {
                 eq_quest_lua::GroupOp::Disband(gid) => self.disband_group(gid, true).await,
                 eq_quest_lua::GroupOp::Message { sender, msg } => {

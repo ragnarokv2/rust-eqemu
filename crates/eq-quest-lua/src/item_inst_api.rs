@@ -1,14 +1,15 @@
 //! The instance reads of `Lua_ItemInst` that come from `ItemInfo::ext` (color, attuned, custom data, the
 //! evolving details) and from the item's columns (the type checks). Not bound: the calls that change an
-//! instance (`SetCharges`, `SetColor`, `SetAttuned`, `SetCustomData`, `SetPrice`, the evolve setters): a
-//! script's item is a copy of what the zone holds, and the zone does not take it back.
+//! instance (`SetCharges`, `SetColor`, `SetAttuned`, `SetCustomData`, `SetPrice`, the evolve setters) change
+//! the script's copy and, for an instance that came from `Inventory:GetItem`, go back to that slot
+//! (`HostAction::ItemSet`); an instance without an owner (a hand-in item, a clone) only changes the copy.
 
 use std::rc::Rc;
 
 use mlua::UserDataMethods;
 
 use crate::api::ItemInst;
-use crate::host::{ItemExt, ItemVal, QuestHost};
+use crate::host::{HostAction, ItemExt, ItemInfo, ItemVal, QuestHost};
 
 fn host(lua: &mlua::Lua) -> Option<Rc<dyn QuestHost>> {
     lua.app_data_ref::<Rc<dyn QuestHost>>()
@@ -139,6 +140,7 @@ pub(crate) fn add_methods<M: UserDataMethods<ItemInst>>(m: &mut M) {
         lua.create_userdata(ItemInst {
             info: i.info.clone(),
             trade_slot: None,
+            origin: None,
             augments: i.augments.clone(),
             exp: Rc::new(std::cell::Cell::new(i.exp.get())),
         })
@@ -149,5 +151,129 @@ pub(crate) fn add_methods<M: UserDataMethods<ItemInst>>(m: &mut M) {
             id: i.info.as_ref().map_or(0, |x| x.id),
             host: host(lua),
         })
+    });
+}
+
+/// The change of one instance setter: the copy changes at once and the slot it came from is told.
+fn set(
+    lua: &mlua::Lua,
+    i: &mut ItemInst,
+    key: &'static str,
+    num: i64,
+    text: String,
+    f: impl FnOnce(&mut ItemInfo),
+) {
+    let Some(info) = i.info.as_mut() else { return };
+    f(info);
+    if let (Some((client, slot, bag)), Some(h)) = (i.origin, host(lua)) {
+        h.act(HostAction::ItemSet {
+            client,
+            slot: i32::from(slot),
+            bag: bag.map_or(-1, i32::from),
+            key,
+            num,
+            text,
+        });
+    }
+}
+
+fn ext_mut(info: &mut ItemInfo) -> &mut ItemExt {
+    info.ext.get_or_insert_with(Default::default)
+}
+
+/// `SetCustomData(id, value)`: the value as the C++ stream writes it. shortcut: a float prints with Rust's
+/// shortest form, not `%g` with six digits.
+fn custom_text(v: &mlua::Value) -> String {
+    match v {
+        mlua::Value::Integer(n) => n.to_string(),
+        mlua::Value::Number(n) if n.fract() == 0.0 && n.abs() < 1e15 => format!("{}", *n as i64),
+        mlua::Value::Number(n) => format!("{}", *n as f32),
+        mlua::Value::Boolean(b) => u8::from(*b).to_string(),
+        mlua::Value::String(s) => s.to_string_lossy().to_string(),
+        _ => String::new(),
+    }
+}
+
+pub(crate) fn add_setters<M: UserDataMethods<ItemInst>>(m: &mut M) {
+    m.add_method_mut("SetCharges", |lua, i, n: i32| {
+        // `SetCharges(int16)`
+        let c = n as i16;
+        set(lua, i, "SetCharges", i64::from(c), String::new(), |x| {
+            x.charges = i32::from(c);
+        });
+        Ok(())
+    });
+    m.add_method_mut("SetColor", |lua, i, c: u32| {
+        set(lua, i, "SetColor", i64::from(c), String::new(), |x| {
+            ext_mut(x).color = c;
+        });
+        Ok(())
+    });
+    // SetInstNoDrop is SetAttuned in the C++ binding
+    for name in ["SetAttuned", "SetInstNoDrop"] {
+        m.add_method_mut(name, |lua, i, f: bool| {
+            set(lua, i, "SetAttuned", i64::from(f), String::new(), |x| {
+                ext_mut(x).attuned = f;
+            });
+            Ok(())
+        });
+    }
+    m.add_method_mut("SetPrice", |lua, i, p: u32| {
+        set(lua, i, "SetPrice", i64::from(p), String::new(), |x| {
+            ext_mut(x).price = p;
+        });
+        Ok(())
+    });
+    m.add_method_mut("SetCustomData", |lua, i, (k, v): (String, mlua::Value)| {
+        let text = custom_text(&v);
+        let (kk, tt) = (k.clone(), text.clone());
+        set(
+            lua,
+            i,
+            "SetCustomData",
+            0,
+            format!("{k}^{text}"),
+            move |x| {
+                let e = ext_mut(x);
+                e.custom_data.retain(|(a, _)| *a != kk);
+                e.custom_data.push((kk, tt));
+                e.custom_data.sort();
+            },
+        );
+        Ok(())
+    });
+    m.add_method_mut("DeleteCustomData", |lua, i, k: String| {
+        let kk = k.clone();
+        set(lua, i, "DeleteCustomData", 0, k, move |x| {
+            ext_mut(x).custom_data.retain(|(a, _)| *a != kk);
+        });
+        Ok(())
+    });
+    m.add_method_mut("SetEvolveAmount", |lua, i, n: u64| {
+        set(lua, i, "SetEvolveAmount", n as i64, String::new(), |x| {
+            ext_mut(x).evolve_amount = n;
+        });
+        Ok(())
+    });
+    m.add_method_mut("AddEvolveAmount", |lua, i, n: u64| {
+        set(lua, i, "AddEvolveAmount", n as i64, String::new(), |x| {
+            let e = ext_mut(x);
+            e.evolve_amount = e.evolve_amount.wrapping_add(n);
+        });
+        Ok(())
+    });
+    m.add_method_mut("SetEvolveProgression", |lua, i, p: f32| {
+        let bits = f64::from(p).to_bits();
+        set(
+            lua,
+            i,
+            "SetEvolveProgression",
+            bits as i64,
+            String::new(),
+            |x| {
+                ext_mut(x).evolve_progression = bits;
+            },
+        );
+        Ok(())
     });
 }

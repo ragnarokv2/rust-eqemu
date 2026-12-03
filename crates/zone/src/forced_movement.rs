@@ -68,7 +68,12 @@ mod tests {
 
     #[test]
     fn a_pushed_npc_moves_by_the_delta_once_the_timer_fires() {
-        let mut n = Npc::new(Arc::new(NpcType::default()), 0, [10.0, 20.0, 0.0, 0.0], None);
+        let mut n = Npc::new(
+            Arc::new(NpcType::default()),
+            0,
+            [10.0, 20.0, 0.0, 0.0],
+            None,
+        );
         n.id = 5;
         n.forced_movement = 6;
         n.forced_delta = [3.0, 4.0, 0.0];

@@ -1510,13 +1510,20 @@ impl Server {
 
     /// The `a->force` of `Mob::CommonDamage` (`Combat:MeleePush`): the hit's push by skill, and for an NPC the
     /// push itself (`ForcedMovement` 3, once per 500 ms). A client moves itself by the force in the packet.
-    pub(crate) fn melee_push(&mut self, source: u16, target: u16, hit: &DamageHitInfo, heading: f32) -> f32 {
+    pub(crate) fn melee_push(
+        &mut self,
+        source: u16,
+        target: u16,
+        hit: &DamageHitInfo,
+        heading: f32,
+    ) -> f32 {
         let target_client = self.entity.clients.contains_key(&target);
         let rooted = self.entity.mob_ref(target).is_some_and(|m| m.buffs.rooted);
         if !self.rules.b("Combat:MeleePush")
             || hit.damage_done <= 0
             || rooted
-            || !(target_client || self.roll_percent(i64::from(self.rules.i("Combat:MeleePushChance"))))
+            || !(target_client
+                || self.roll_percent(i64::from(self.rules.i("Combat:MeleePushChance"))))
         {
             return 0.0;
         }

@@ -288,6 +288,12 @@ impl Server {
                 if Box::pin(self.try_divine_save(target)).await {
                     current = 1;
                 } else {
+                    // Mob::TrySpellOnDeath, then the killing NPC's TrySpellOnKill
+                    Box::pin(self.try_spell_on_death(target)).await;
+                    if self.entity.npcs.contains_key(&source) {
+                        let level = self.entity.clients[&target].level;
+                        Box::pin(self.try_spell_on_kill(source, level, death_spell)).await;
+                    }
                     let target =
                         Box::pin(self.client_melee_death(target, source, hit, death_spell)).await;
                     if self.entity.npcs.contains_key(&source) {
@@ -374,6 +380,11 @@ impl Server {
         if !self.entity.npcs.contains_key(&target) {
             return;
         }
+        // Mob::TrySpellOnDeath, and the killer's TrySpellOnKill (Mob::Death's last step)
+        Box::pin(self.try_spell_on_death(target)).await;
+        if let Some(level) = self.entity.npcs.get(&target).map(|n| n.level) {
+            Box::pin(self.try_spell_on_kill(source, level, spell)).await;
+        }
         // a pet dies without a corpse, quest events or XP (pets.rs)
         if self
             .entity
@@ -445,6 +456,19 @@ impl Server {
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
             if n.npc_type.merchanttype == 0 && n.class_ != 62 {
                 Box::pin(self.award_kill_exp(winner, &n)).await;
+                // the solo XP path's own TrySpellOnKill
+                let wname = self
+                    .entity
+                    .clients
+                    .get(&winner)
+                    .map(|c| String::from_utf8_lossy(&c.name).to_string())
+                    .unwrap_or_default();
+                if self.ultimate_owner(source) == winner
+                    && self.groups.get_group_by_client_name(&wname).is_none()
+                    && self.raids.by_member(&wname).is_none()
+                {
+                    Box::pin(self.try_spell_on_kill(source, n.level, spell)).await;
+                }
             }
             Box::pin(self.handle_task_kill(winner, n.npc_type.npc_id)).await;
             self.adventure_npc_killed(n.npc_type.npc_id);

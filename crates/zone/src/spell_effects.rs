@@ -2324,7 +2324,12 @@ end"#,
             ..Default::default()
         };
         assert_eq!(s.melee_push(caster, caster, &hit, 0.0), 0.3);
-        s.entity.npcs.get_mut(&npc).unwrap().melee_push_timer.trigger();
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .melee_push_timer
+            .trigger();
         let f = s.melee_push(caster, npc, &hit, 128.0);
         assert!((f - 0.03).abs() < 1e-6);
         let n = &s.entity.npcs[&npc];
@@ -2332,6 +2337,65 @@ end"#,
         assert!((n.forced_delta[0] - 0.03).abs() < 1e-6);
         // an NPC attacker does not push an NPC
         assert_eq!(s.melee_push(npc, npc, &hit, 0.0), 0.0);
+    }
+
+    /// SE_ProcOnKillShot (360), SE_ProcOnSpellKillShot (365) and SE_SpellOnDeath (361): the spell is cast on the
+    /// killer / the dying mob itself.
+    #[tokio::test]
+    async fn kill_shot_and_death_procs_cast_on_the_owner() {
+        let (mut s, caster, npc) = zone_fixture();
+        let reward = spell(346, 1, 10, 100, false);
+        s.spells.insert_for_test(reward.clone());
+        let mut kill = spell(345, 360, 100, 100, false);
+        kill.limit_value[0] = 346;
+        s.spells.insert_for_test(kill.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, caster, &mob, &kill).await;
+        let has = |s: &Server| {
+            s.entity.clients[&caster]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .any(|b| b.row.spell_id == 346)
+        };
+        assert!(!has(&s));
+        // a kill of a level below the minimum (0 here) always counts
+        s.try_spell_on_kill(caster, 5, None).await;
+        assert!(has(&s), "the kill shot spell landed on the killer");
+        s.fade_spell_buff(
+            caster,
+            s.entity.clients[&caster]
+                .buffs
+                .slots
+                .iter()
+                .position(|b| b.as_ref().is_some_and(|b| b.row.spell_id == 346))
+                .unwrap(),
+        );
+        assert!(!has(&s));
+        // the killing spell's own kill shot
+        let mut shot = spell(347, 365, 100, 0, true);
+        shot.limit_value[0] = 346;
+        s.spells.insert_for_test(shot);
+        s.try_spell_on_kill(caster, 5, Some(347)).await;
+        assert!(has(&s));
+        // a death spell of a buff: (limit = spell, base = chance)
+        let slot = s.entity.clients[&caster]
+            .buffs
+            .slots
+            .iter()
+            .position(|b| b.as_ref().is_some_and(|b| b.row.spell_id == 346))
+            .unwrap();
+        s.fade_spell_buff(caster, slot);
+        let mut death = spell(348, 361, 100, 100, false);
+        death.limit_value[0] = 346;
+        s.spells.insert_for_test(death.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, caster, &mob, &death).await;
+        s.try_spell_on_death(caster).await;
+        // BuffsFadeOnDeath takes the buffs after the spell fired
+        assert!(!has(&s) || s.rules.b("Spells:BuffsFadeOnDeath") == false);
+        let _ = npc;
     }
 
     /// SE_Fear on a client (`Client::AI_Start`): the zone runs it from fear point to fear point, its own

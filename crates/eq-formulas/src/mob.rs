@@ -207,6 +207,10 @@ input_struct! {
         /// `[DEATH_SAVE_TYPE, DEATH_SAVE_BUFFSLOT, DEATH_SAVE_MIN_LEVEL_FOR_HEAL, DEATH_SAVE_HEAL_AMT]`
         "DeathSave" death_save: [i32; 4] = [0; 4],
         "DelayDeath" delay_death: i32 = 0,
+        /// `SpellOnKill[MAX_SPELL_TRIGGER * 3]`: (spell, chance, minimum level of the kill) of SE_ProcOnKillShot (360)
+        "SpellOnKill" spell_on_kill: [i32; 36] = [0; 36],
+        /// `SpellOnDeath[MAX_SPELL_TRIGGER * 2]`: (spell, chance) of SE_SpellOnDeath (361)
+        "SpellOnDeath" spell_on_death: [i32; 24] = [0; 24],
         /// `[BUFFSTACKER_EXISTS, BUFFSTACKER_VALUE]` of SE_AStacker .. SE_DStacker (446 - 449)
         "AStacker" a_stacker: [i32; 2] = [0; 2],
         "BStacker" b_stacker: [i32; 2] = [0; 2],

@@ -92,6 +92,20 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
                 b.reflect[1] = limit;
             }
         }
+        // ProcOnKillShot: the minimum level (-1: the owner's level - 15, "non-trivial", taken by the user)
+        360 => {
+            if let Some(i) = (0..36).step_by(3).find(|&i| {
+                b.spell_on_kill[i] == 0
+                    || (b.spell_on_kill[i] == limit && b.spell_on_kill[i + 1] < v)
+            }) {
+                b.spell_on_kill[i..i + 3].copy_from_slice(&[limit, v, -1]);
+            }
+        }
+        361 => {
+            if let Some(i) = (0..24).step_by(2).find(|&i| b.spell_on_death[i] == 0) {
+                b.spell_on_death[i..i + 2].copy_from_slice(&[v, limit]);
+            }
+        }
         // DivineSave: the best chance with its trigger spell
         232 => {
             if b.divine_save_chance[0] < v {

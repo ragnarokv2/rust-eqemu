@@ -59,6 +59,8 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 337
             | 352
             | 232
+            | 360
+            | 361
             | 150
             | 328
             | 446
@@ -408,6 +410,18 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         441 => b.distance_removal = true,
         337 => b.xp_rate_mod = b.xp_rate_mod.max(v),
         353 => b.aura_slots = b.aura_slots.max(v),
+        // Base2 = spell to fire, base1 = chance, max = minimum level of the kill
+        360 => {
+            if let Some(e) = (0..36).step_by(3).find(|&e| b.spell_on_kill[e] == 0) {
+                b.spell_on_kill[e..e + 3].copy_from_slice(&[limit, v, fx.max]);
+            }
+        }
+        // kept: a buff stores (limit, base); the AA and item forms store (base, limit)
+        361 => {
+            if let Some(e) = (0..24).step_by(2).find(|&e| b.spell_on_death[e] == 0) {
+                b.spell_on_death[e..e + 2].copy_from_slice(&[limit, v]);
+            }
+        }
         232 => {
             if b.divine_save_chance[0] < v {
                 b.divine_save_chance = [v, limit];

@@ -1051,7 +1051,7 @@ Filter.SpellCrits	present	crates/eq-quest-lua		constant
 Filter.SpellDamage	present	crates/eq-quest-lua		constant
 Filter.Strikethrough	present	crates/eq-quest-lua		constant
 Filter.Stuns	present	crates/eq-quest-lua		constant
-Group:CastGroupSpell	missing			method
+Group:CastGroupSpell	present	crates/eq-quest-lua		method
 Group:DisbandGroup	present	crates/eq-quest-lua		method
 Group:DoesAnyMemberHaveExpeditionLockout	present	crates/eq-quest-lua		method, 2 overloads
 Group:GetAverageLevel	present	crates/eq-quest-lua		method
@@ -1067,8 +1067,8 @@ Group:GroupCount	present	crates/eq-quest-lua		method
 Group:GroupMessage	present	crates/eq-quest-lua		method, 2 overloads
 Group:IsGroupMember	present	crates/eq-quest-lua		method, 2 overloads
 Group:IsLeader	present	crates/eq-quest-lua		method, 2 overloads
-Group:SetLeader	missing			method
-Group:SplitExp	missing			method
+Group:SetLeader	present	crates/eq-quest-lua		method
+Group:SplitExp	present	crates/eq-quest-lua		method
 Group:SplitMoney	present	crates/eq-quest-lua		method, 2 overloads
 Group:TeleportGroup	present	crates/eq-quest-lua		method
 Group.null (property)	present	crates/eq-quest-lua		property
@@ -1088,7 +1088,7 @@ Inventory:CanItemFitInContainer	missing			method
 Inventory:CheckNoDrop	missing			method
 Inventory:CountAugmentEquippedByID	present	crates/eq-quest-lua		method
 Inventory:CountItemEquippedByID	present	crates/eq-quest-lua		method
-Inventory:DeleteItem	missing			method, 2 overloads
+Inventory:DeleteItem	present	crates/eq-quest-lua		method, 2 overloads
 Inventory:FindFreeSlot	missing			method, 3 overloads
 Inventory:GetAugmentIDsBySlotID	present	crates/eq-quest-lua		method
 Inventory:GetItem	present	crates/eq-quest-lua		method, 2 overloads
@@ -1287,13 +1287,13 @@ Item:Worn_Level2	present	crates/eq-quest-lua		method
 Item:Worn_Type	present	crates/eq-quest-lua		method
 Item:null	present	crates/eq-quest-lua		method
 Item:valid	present	crates/eq-quest-lua		method
-ItemInst:AddEvolveAmount	missing			method
+ItemInst:AddEvolveAmount	present	crates/eq-quest-lua		method
 ItemInst:AddExp	present	crates/eq-quest-lua		method
 ItemInst:ClearTimers	missing			method
 ItemInst:Clone	present	crates/eq-quest-lua		method
 ItemInst:ContainsAugmentByID	present	crates/eq-quest-lua		method
 ItemInst:CountAugmentByID	present	crates/eq-quest-lua		method
-ItemInst:DeleteCustomData	missing			method
+ItemInst:DeleteCustomData	present	crates/eq-quest-lua		method
 ItemInst:GetAugment	present	crates/eq-quest-lua		method
 ItemInst:GetAugmentEvolveUniqueID	present	crates/eq-quest-lua		method
 ItemInst:GetAugmentIDs	present	crates/eq-quest-lua		method
@@ -1340,15 +1340,15 @@ ItemInst:IsType	present	crates/eq-quest-lua		method
 ItemInst:IsWeapon	present	crates/eq-quest-lua		method
 ItemInst:ItemSay	missing			method, 2 overloads
 ItemInst:RemoveTaskDeliveredItems	missing			method
-ItemInst:SetAttuned	missing			method
-ItemInst:SetCharges	missing			method
-ItemInst:SetColor	missing			method
-ItemInst:SetCustomData	missing			method, 4 overloads
-ItemInst:SetEvolveAmount	missing			method
-ItemInst:SetEvolveProgression	missing			method
+ItemInst:SetAttuned	present	crates/eq-quest-lua		method
+ItemInst:SetCharges	present	crates/eq-quest-lua		method
+ItemInst:SetColor	present	crates/eq-quest-lua		method
+ItemInst:SetCustomData	present	crates/eq-quest-lua		method, 4 overloads
+ItemInst:SetEvolveAmount	present	crates/eq-quest-lua		method
+ItemInst:SetEvolveProgression	present	crates/eq-quest-lua		method
 ItemInst:SetExp	present	crates/eq-quest-lua		method
-ItemInst:SetInstNoDrop	missing			method
-ItemInst:SetPrice	missing			method
+ItemInst:SetInstNoDrop	present	crates/eq-quest-lua		method
+ItemInst:SetPrice	present	crates/eq-quest-lua		method
 ItemInst:SetScale	present	crates/eq-quest-lua		method
 ItemInst:SetScaling	missing			method
 ItemInst:SetTimer	missing			method
@@ -2733,7 +2733,7 @@ Packet:WriteString	present	crates/eq-quest-lua	tests/common/mod.rs	method, 2 ove
 Packet.null (property)	present	crates/eq-quest-lua		property
 Packet.valid (property)	present	crates/eq-quest-lua		property
 Raid:BalanceHP	missing			method
-Raid:CastGroupSpell	missing			method
+Raid:CastGroupSpell	present	crates/eq-quest-lua		method
 Raid:DoesAnyMemberHaveExpeditionLockout	present	crates/eq-quest-lua		method, 2 overloads
 Raid:GetClientByIndex	present	crates/eq-quest-lua		method
 Raid:GetGroup	present	crates/eq-quest-lua		method, 2 overloads
@@ -2750,8 +2750,8 @@ Raid:IsGroupLeader	present	crates/eq-quest-lua		method, 2 overloads
 Raid:IsLeader	present	crates/eq-quest-lua		method, 2 overloads
 Raid:IsRaidMember	present	crates/eq-quest-lua		method, 2 overloads
 Raid:RaidCount	present	crates/eq-quest-lua		method
-Raid:SplitExp	missing			method
-Raid:SplitMoney	missing			method, 2 overloads
+Raid:SplitExp	present	crates/eq-quest-lua		method
+Raid:SplitMoney	present	crates/eq-quest-lua		method, 2 overloads
 Raid:TeleportGroup	present	crates/eq-quest-lua		method
 Raid:TeleportRaid	present	crates/eq-quest-lua		method
 Raid.null (property)	present	crates/eq-quest-lua		property

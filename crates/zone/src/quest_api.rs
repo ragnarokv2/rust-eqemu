@@ -1422,6 +1422,24 @@ impl Server {
                     }
                 }
             }
+            HostAction::ItemSet {
+                client,
+                slot,
+                bag,
+                key,
+                num,
+                text,
+            } => {
+                self.quest_item_set(client as u16, slot, bag, key, num, &text)
+                    .await;
+            }
+            HostAction::InvDelete {
+                client,
+                slot,
+                quantity,
+            } => {
+                self.quest_inv_delete(client as u16, slot, quantity).await;
+            }
             HostAction::GroupOp(op) => match op {
                 eq_quest_lua::GroupOp::Disband(gid) => self.disband_group(gid, true).await,
                 eq_quest_lua::GroupOp::Message { sender, msg } => {
@@ -1429,6 +1447,25 @@ impl Server {
                 }
                 eq_quest_lua::GroupOp::SplitMoney { splitter, coin } => {
                     self.quest_group_split_money(splitter as u16, coin).await;
+                }
+                eq_quest_lua::GroupOp::RaidSplitMoney { rid, group, coin } => {
+                    self.quest_raid_split_money(rid, group, coin).await;
+                }
+                eq_quest_lua::GroupOp::SplitExp { raid, id, exp, mob } => {
+                    self.quest_split_exp(raid, id, exp, mob as u16).await;
+                }
+                eq_quest_lua::GroupOp::SetLeader { gid, mob } => {
+                    self.quest_group_set_leader(gid, mob as u16);
+                }
+                eq_quest_lua::GroupOp::CastGroupSpell {
+                    raid,
+                    id,
+                    caster,
+                    spell,
+                    group,
+                } => {
+                    self.quest_cast_group_spell(raid, id, caster as u16, spell, group)
+                        .await;
                 }
             },
             HostAction::MultiQuestItems { npc, items } => {

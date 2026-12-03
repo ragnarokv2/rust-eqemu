@@ -7501,6 +7501,144 @@ end"#,
 }
 
 #[test]
+fn w4e_item_inst_setters_write_back_to_the_inventory_slot() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local inv = e.other:GetInventory()
+  local it = inv:GetItem(13)
+  it:SetCharges(5)
+  it:SetColor(255)
+  it:SetAttuned(true)
+  it:SetCustomData("a", 3)
+  it:SetCustomData("b", "x")
+  it:DeleteCustomData("b")
+  it:SetPrice(40)
+  e.self:Say(it:GetCharges() .. " " .. it:GetColor() .. " " .. tostring(it:IsAttuned()) .. " "
+    .. it:GetCustomData("a") .. "|" .. it:GetCustomData("b") .. "|")
+  inv:GetItem(14):SetCharges(9)
+  inv:DeleteItem(13, 2)
+  local c = it:Clone()
+  c:SetCharges(1)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .contains(&"say 7 5 255 true 3|| None".to_string()),
+        "{:?}",
+        host.calls()
+    );
+    let sets: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|x| match x {
+            HostAction::ItemSet {
+                slot,
+                bag,
+                key,
+                num,
+                text,
+                ..
+            } => Some((slot, bag, key, num, text)),
+            _ => None,
+        })
+        .collect();
+    let e = String::new;
+    assert_eq!(
+        sets,
+        vec![
+            (13, -1, "SetCharges", 5, e()),
+            (13, -1, "SetColor", 255, e()),
+            (13, -1, "SetAttuned", 1, e()),
+            (13, -1, "SetCustomData", 0, "a^3".to_string()),
+            (13, -1, "SetCustomData", 0, "b^x".to_string()),
+            (13, -1, "DeleteCustomData", 0, "b".to_string()),
+            (13, -1, "SetPrice", 40, e()),
+        ]
+    );
+    assert!(host.actions().contains(&HostAction::InvDelete {
+        client: CLIENT,
+        slot: 13,
+        quantity: 2
+    }));
+}
+
+#[test]
+fn w4e_group_and_raid_actions_emit_group_ops() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local g = e.other:GetGroup()
+  g:SplitExp(500, e.self)
+  g:SetLeader(e.other)
+  g:CastGroupSpell(e.other, 200)
+  g:SplitExp(1, nil)
+  local r = e.other:GetRaid()
+  r:SplitExp(700, e.self)
+  r:CastGroupSpell(e.other, 201, 2)
+  r:SplitMoney(2, 1, 2, 3, 4)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.group_id = 5;
+        c.group_members = vec![3, 8];
+        c.raid_id = 9;
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let ops: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|x| match x {
+            HostAction::GroupOp(o) => Some(o),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        ops,
+        vec![
+            GroupOp::SplitExp {
+                raid: false,
+                id: 5,
+                exp: 500,
+                mob: NPC
+            },
+            GroupOp::SetLeader {
+                gid: 5,
+                mob: CLIENT
+            },
+            GroupOp::CastGroupSpell {
+                raid: false,
+                id: 5,
+                caster: CLIENT,
+                spell: 200,
+                group: 0
+            },
+            GroupOp::SplitExp {
+                raid: true,
+                id: 9,
+                exp: 700,
+                mob: NPC
+            },
+            GroupOp::CastGroupSpell {
+                raid: true,
+                id: 9,
+                caster: CLIENT,
+                spell: 201,
+                group: 2
+            },
+            GroupOp::RaidSplitMoney {
+                rid: 9,
+                group: 2,
+                coin: [1, 2, 3, 4]
+            },
+        ]
+    );
+}
+
+#[test]
 fn w4d_database_class_runs_statements_through_the_host() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

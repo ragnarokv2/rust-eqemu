@@ -292,6 +292,22 @@ mod tests {
         assert_eq!(shutdown(Some(&h)).await, 0);
     }
 
+    /// What tells a zone that its read may hold the empty default of a failed query (it is not shared
+    /// then): the thread's count of failed queries moves, also for a reader that only finds no connection.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_failed_query_is_counted_on_its_thread() {
+        let db = crate::db::Db::none();
+        let before = crate::db::query_fails();
+        assert!(db.conn().await.is_err());
+        let after_conn = crate::db::query_fails();
+        assert!(after_conn > before);
+        assert!(db.raw_ok("SELECT 1").await.is_none());
+        assert!(crate::db::query_fails() > after_conn);
+        // another thread (another zone) has its own count
+        let other = std::thread::spawn(crate::db::query_fails).join().unwrap();
+        assert_eq!(other, 0);
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn without_a_database_nothing_is_shared() {
         let cache = ContentCache::new();

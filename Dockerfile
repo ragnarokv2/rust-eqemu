@@ -1,7 +1,8 @@
 # The Rust EQEmu server programs on Linux. Build: docker build -t rust-eqemu .
 # Run one program per container with the server folder (eqemu_config.json, maps, quests, ...) mounted at /server:
 #   docker run --rm -v /path/to/server:/server rust-eqemu rust-world
-# Programs: rust-world, rust-zone, rust-login, rust-queryserv, rust-ucs (rust-ucs --config /server/eqemu_config.json), eqlaunch, shared_memory.
+# Programs: rust-server (world and all zones in one process: docker run ... rust-eqemu rust-server /server), rust-world, rust-zone,
+# rust-login, rust-queryserv, rust-ucs (rust-ucs --config /server/eqemu_config.json), eqlaunch, shared_memory.
 # The launcher starts zones from `server.launcher.exe` in eqemu_config.json: set it to /usr/local/bin/rust-zone.
 # Pin the bases by digest for a release build: docker build --build-arg RUST_IMAGE=rust:1-bookworm@sha256:... --build-arg RUNTIME_IMAGE=debian:bookworm-slim@sha256:...
 ARG RUST_IMAGE=rust:1-bookworm
@@ -12,14 +13,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 WORKDIR /src
 COPY . .
 RUN cargo build --release --locked \
-    -p rust-world -p rust-zone -p rust-login -p rust-queryserv -p rust-ucs -p eqemu-tools
+    -p rust-server -p rust-world -p rust-zone -p rust-login -p rust-queryserv -p rust-ucs -p eqemu-tools
 
 FROM ${RUNTIME_IMAGE}
 # tini is PID 1: the kernel delivers no signal to a PID 1 without a handler, and it reaps the zone processes
 # eqlaunch starts; the servers catch SIGTERM themselves (flush and save, as upstream's CatchSignal)
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tini && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --no-create-home eqemu
-COPY --from=build /src/target/release/rust-world /src/target/release/rust-zone /src/target/release/rust-login \
+COPY --from=build /src/target/release/rust-server /src/target/release/rust-world /src/target/release/rust-zone /src/target/release/rust-login \
      /src/target/release/rust-queryserv /src/target/release/rust-ucs /src/target/release/eqlaunch \
      /src/target/release/shared_memory /usr/local/bin/
 WORKDIR /server

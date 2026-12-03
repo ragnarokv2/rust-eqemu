@@ -76,8 +76,17 @@ impl Server {
                 true
             }
             Err(slot) => {
+                let fails = crate::db::query_fails();
                 if !self.startup_read().await {
                     return false;
+                }
+                if crate::db::query_fails() != fails {
+                    // some of it may be the empty default of a failed query: the next zone reads again
+                    log!(
+                        Warning,
+                        "Queries failed while the content was read; not sharing it with other zones"
+                    );
+                    return true;
                 }
                 slot.put(StartupContent {
                     rules: self.rules.clone(),
@@ -389,7 +398,15 @@ impl Server {
                 .await
             {
                 Ok(aa) => aa,
-                Err(slot) => slot.put(crate::aa::AaData::load(&self.db).await),
+                Err(slot) => {
+                    let fails = crate::db::query_fails();
+                    let aa = crate::aa::AaData::load(&self.db).await;
+                    if crate::db::query_fails() == fails {
+                        slot.put(aa)
+                    } else {
+                        std::sync::Arc::new(aa)
+                    }
+                }
             },
         };
         if let Some(z) = self.zone.as_mut() {

@@ -41,7 +41,7 @@ bindings grew to about 99% of the calls of a large server quest set (weighted by
 | Discord webhooks + player event formatter | 1,374 lines | Not ported (queryserv, ucs). |
 | `utils/` (map tools, scripts, combat sim) | 28k lines | Not planned. |
 | Spire / web admin integration | - | Not checked. |
-| Linux / macOS | - | Not built or tested: developed on Windows x64; `eqlaunch` and `shared_memory` use Windows APIs (process launch, named mutexes, mapped files). CI runs on Windows only. |
+| Linux / macOS | - | Linux: the workspace builds and CI runs fmt, clippy and the tests on `ubuntu-latest` next to Windows; `rust-server` (below) was developed and run on Linux x64. On that machine one zone test, `oracle_tests::movement_manager_matches_the_cpp`, fails by the last digits of one float (the oracle values were recorded on Windows); it fails the same without `rust-server`'s changes. No Linux run with a real client or a real PEQ database yet. macOS: not built or tested. |
 
 ## Ported: limits and differences
 
@@ -1291,6 +1291,39 @@ Port of the call sites of `QuestParserCollection` (`client.cpp`, `client_packet.
 - **Tests** (`cargo test -p eq-quest-lua`, original scripts, fake zone): say with `findi`, discovery precedence file by
   file, global and encounter dispatch and return values, spawn/death tables, timers, reload, Lua errors (runtime, syntax,
   script_init) not crashing, error cap, player scripts and client methods, encounters.
+### One process for world and zones (`crates/server`, `rust-server`) - a Rust-only improvement, not in upstream; host-tested, not live-tested
+
+`rust-server` runs `rust-world`'s world and `rust-zone`'s zones as threads of one process; details in
+`crates/server/README.md`. `rust-world`, `rust-zone` and `eqlaunch` are unchanged and still work as separate
+processes.
+
+| What | How |
+|---|---|
+| World | `rust_world::run_hosted` on its own thread; hands the host the sender of its event loop |
+| Zone | `rust_zone::run_hosted`: one `Server` per thread with its own runtime, tick, database pool and UDP port. `zone/src/host.rs` holds what the host gives it (shutdown, world link, status, content cache) |
+| World link | `server/src/link.rs`: two channels carrying servertalk frames; world gets the same `TcpOpen`/`TcpMsg`/`TcpClosed` events as from a socket (connection ids from `LOCAL_CONN_BASE`), so no world or zone handler changed. The handshake and `server.world.key` check are skipped: there is no socket to guard |
+| Zones on demand | `server/src/zones.rs`: `spare_zones` sleeping zones (default 2), `max_zones` (default: the port range), `static_zones`. World picks a sleeping zone with its unchanged `zones_trigger_bootup`. A hosted zone ends its thread when its zone shuts down; it never sleeps again |
+| Shared content | `ContentCache`: startup content (rules, variables, zone table, spells, combat tables) and AA tables read once; spells, combat and AA tables are shared behind `Arc`s, the small ones copied per zone. Valid while `CHECKSUM TABLE` of their tables is unchanged (asked at most every 2 s). `PooledItems`: one `ItemData` per item for all zones, emptied by `#reload items` |
+| Logs | `eq-log` thread scope: each zone thread has its own platform, origination info, log file and gmsay handler; world's are the process-wide ones. One `logsys_categories` set for the process |
+| Panic in a zone | caught at the thread boundary, logged (Crash), world connection closed, replacement started; start holdoff 250 ms doubling to 30 s for threads that end within 10 s |
+
+Differences from separate processes, and limits:
+- A fault that is not a Rust panic (LuaJIT crash, stack overflow, out of memory) ends every zone.
+- A zone loop that makes no pass for 10 s is logged, not killed; a Lua script that never returns blocks its zone
+  until the server restarts (no script interrupt yet).
+- A pooled item stays as read until `#reload items` (the C++ shared memory file behaves the same; `rust-zone`
+  as a process reads items fresh at each start).
+- Within 2 s of another zone validating the shared content, a starting zone takes it without asking the
+  database again, so an edit made in that window is seen by the next zone start instead.
+- One database pool per zone, as before; the metrics pages are per zone, as before.
+- `rust-login`, `rust-ucs` and `rust-queryserv` are not part of it. Character handoff between zones still goes
+  through the database and world, as between processes.
+- **Tests**: `cargo test -p rust-server` (real world offline + real zone threads: link, boot, panic, static zones,
+  ceiling, holdoff, shutdown); `crates/zone` `host::tests` and `item_data::tests` (cache and pool, database parts
+  with `EQEMU_SERVER_DIR`); `eq-log` thread scope test. Run by hand against a MariaDB with the generated schema
+  and three zone rows: world and three zone threads up, zones 2 and 3 taking zone 1's content, ordered shutdown on
+  SIGTERM. Not run with real PEQ data or a client.
+
 ### Hot reload (`crates/zone/src/hot_reload.rs`, `quest.rs`, `crates/eq-quest-lua`) - a Rust-only improvement, not in upstream
 
 Nothing reloads unless a GM command, a world reload request or the opt-in script watcher asks; boot and every

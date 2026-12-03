@@ -29,9 +29,22 @@ tokio::task_local! {
     pub static WRITE_FAILS: std::cell::Cell<u32>;
 }
 
-/// A query of a write-behind job failed.
+thread_local! {
+    /// Failed queries on this thread so far (a zone is one thread).
+    static QUERY_FAILS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// A query failed: counted for the write-behind job that ran it (writer.rs retries a job that fails) and
+/// for this thread.
 pub fn note_fail() {
     let _ = WRITE_FAILS.try_with(|c| c.set(c.get() + 1));
+    QUERY_FAILS.with(|c| c.set(c.get() + 1));
+}
+
+/// How many queries have failed on this thread: a count that moved across a read says the result may be
+/// the empty default of a failed query and not what the tables hold.
+pub fn query_fails() -> u64 {
+    QUERY_FAILS.with(|c| c.get())
 }
 
 /// The Ok value, or (logged) the default the C++ gets from a failed query.
@@ -133,9 +146,16 @@ impl Db {
                 if ms >= 50 {
                     crate::log!(Warning, "database connection took {ms} ms to get");
                 }
+                if c.is_err() {
+                    // some readers take no connection as nothing to read, without a word
+                    QUERY_FAILS.with(|c| c.set(c.get() + 1));
+                }
                 c
             }
-            None => Err(mysql_async::DriverError::PoolDisconnected.into()),
+            None => {
+                QUERY_FAILS.with(|c| c.set(c.get() + 1));
+                Err(mysql_async::DriverError::PoolDisconnected.into())
+            }
         }
     }
 

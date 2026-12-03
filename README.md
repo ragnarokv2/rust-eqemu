@@ -4,6 +4,9 @@ A port of the [EQEmu](https://github.com/EQEmu/EQEmu) server to Rust, one progra
 Rust binary is a drop-in for one C++ exe: same ports, same database, same config files, so it can run
 next to the C++ world and zone servers that are not ported yet.
 
+Rust only, no C++ needed: `rust-server` runs world and every zone in one process (see
+["One process for world and zones"](#one-process-for-world-and-zones-rust-server) below).
+
 What is ported, what is not, and every known limit and difference from the C++ is in
 [PORTING_STATUS.md](PORTING_STATUS.md). Start there before picking something to work on.
 
@@ -20,6 +23,7 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `common/patches/rof2.cpp` | `crates/eq-rof2` | Ported (113 encoders, 70 decoders); matches the C++ on 3,646 recorded vectors; live-tested (every real-client session goes through it) |
 | `world.exe` | `crates/world` (`rust-world`) | Ported: servertalk hub, loginserver link, RoF2 character select/create/delete/enter world, guilds, who, shared tasks and the LDoN adventure manager; live-tested 2026-11-29 (RoF2 client logged in through rust-login + rust-world, created and deleted a character, entered a C++ zone and rust-zone). Telnet console not ported |
 | `zone.exe` | `crates/zone` (`rust-zone`) | A large part of the zone is ported; see "What the zone does" below and the zone sections of PORTING_STATUS.md. Live-tested with a real RoF2 client on 2026-11-29 (core, NPCs, inventory, character delete) and 2026-11-30 (combat, loot, merchant selling, the AA window, GM commands, a Lua quest hail, zoning, camp and relog persistence); the failures found (merchant buying, spell scribing, `#castspell`, guild promotion and others from later rounds) are fixed. A boot sweep starts every zone of the test database (490 of 490). The rest is tested with the eq-bot fake client and C++ oracles only |
+| (no upstream program) | `crates/server` (`rust-server`) | World and every zone in one process: zone threads started on demand, linked to world in memory, sharing their content. Tested with real world and zone code on local ports and run against a MariaDB with an empty schema; not tested with a real client yet. See its README |
 | zone geometry (`map.cpp`, `water_map*`, `pathfinder_*`, `position.cpp`) | `crates/eq-map` | Ported from upstream 1d9cb5c; bit-identical to a C++ oracle on 33 zones (~101k vectors) |
 | zone game formulas (combat, spells, experience, faction, stats) | `crates/eq-formulas` | Partly ported (117 trait methods); exact on 19,012 C++ oracle cases; the zone computes through it |
 | `common/eqemu_logsys` | `crates/eq-log` | Ported: categories, levels per console/file/gmsay/discord, `logs/` files, reload; used by every program. Discord delivery is not ported |
@@ -69,7 +73,8 @@ Shared libraries: `crates/eq-stream` (the EQ reliable-UDP client protocol), `cra
 
 Needs Rust stable (`rust-toolchain.toml` pins it; install with [rustup](https://rustup.rs)). The code
 is developed and tested on Windows x64 with the MSVC toolchain; `eqlaunch` and `shared_memory` use Windows
-APIs.
+APIs. It builds on Linux too (CI runs both; a C compiler and make for the vendored LuaJIT), and
+`rust-server` was developed and run there.
 
 The Lua quest engine (`crates/eq-quest-lua`, used by the zone) builds a vendored LuaJIT with MSVC's
 `msvcbuild.bat`, so the Visual Studio C++ build tools must be installed, and the build must run in a shell
@@ -124,6 +129,28 @@ Stop the C++ program first: the Rust one binds the same ports. Run from the serv
 | `shared_memory.exe` | `shared_memory.exe [items] [spells] [-hotfix=<name>] [--shared-dir=<path>]` |
 
 The binaries are in `target/release/`. Each crate's README has the details.
+
+## One process for world and zones (`rust-server`)
+
+Not in the C++: `rust-server [server folder]` is `rust-world`, the launcher and all the zones in one
+program. Run it in place of `rust-world`, `eqlaunch` and the `rust-zone` processes; the loginserver, ucs
+and queryserv stay separate and connect to it as before. Same config file, same ports.
+
+- Each zone runs on its own thread with its own tick, so zones do not slow each other down. World boots
+  a zone in a sleeping thread; the host keeps `spare_zones` of them ready and starts more as they are used,
+  up to `max_zones`. An empty zone that shuts down frees its thread.
+- Zones talk to world over in-memory channels instead of TCP.
+- The spells, rules, zone table, combat and AA tables are read from the database once, not once per zone,
+  and the large ones (spells, combat, AA) are one copy in memory; items are pooled. A zone that starts
+  after a database edit reads the changed tables again.
+- A Rust panic in one zone ends that zone only: the host logs it and starts a replacement. A crash that
+  is not a panic (inside LuaJIT, out of memory) takes every zone down, which is the price of one process.
+
+```json
+{ "server": { "host": { "spare_zones": 2, "max_zones": 40, "static_zones": ["poknowledge"] } } }
+```
+
+All three keys are optional. Details, limits and what is tested: [crates/server/README.md](crates/server/README.md).
 
 ## Metrics
 

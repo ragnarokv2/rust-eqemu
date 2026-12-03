@@ -337,9 +337,25 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         "the pet came back with its owner"
     );
     // and it still takes commands: /pet get lost sends it away and clears the saved row
+    // (a relog still lists the previous session's pet for a moment, deleted right after the zone-in: the live one is
+    // the newest)
+    let pet_id = spawns
+        .iter()
+        .rev()
+        .find(|s| s.starts_with(pet_name.as_bytes()))
+        .map(|s| spawn_id(s))
+        .unwrap();
     pet_command(&mut client, 29, 0);
     let (_, line) = client.wait_for(ops::OP_FormattedMessage).await;
     assert!(!line.is_empty());
+    // and the pet is really gone for the client (soak finding "pet stayed after /pet get lost": the bot waits for
+    // this packet), not only said goodbye to
+    loop {
+        let (_, del) = client.wait_for(ops::OP_DeleteSpawn).await;
+        if u32::from_le_bytes(del[0..4].try_into().unwrap()) == pet_id {
+            break;
+        }
+    }
     client.send(ops::OP_Logout, &[]);
     client.wait_for(ops::OP_CancelTrade).await;
     let mut conn = db.conn().await.unwrap();

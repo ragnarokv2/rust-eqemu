@@ -1886,6 +1886,80 @@ mod tests {
         assert!((1166..=1171).contains(&sid), "{sid}");
     }
 
+    /// The merchant's answer to an OP_ShopRequest of `id`: the command of the OP_ShopRequest it got back.
+    fn shop_answer(s: &mut Server, id: u16) -> Option<u32> {
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        let ans: Vec<_> = c
+            .outbox
+            .drain(..)
+            .filter(|(op, _)| *op == OP_ShopRequest)
+            .collect();
+        let (_, b) = ans.last()?;
+        pod::read::<MerchantClick_Struct>(b).map(|m| m.command)
+    }
+
+    /// Soak finding "merchant never opened in 14 tries": the zone keeps nothing per customer on a merchant. Two
+    /// customers can have the window open at once, and one that leaves (camps, drops) with it open leaves the
+    /// merchant as it was: the next customer gets the window. Only the merchant's own state refuses
+    /// (a target it hates: busy; the closed flag; the faction), as upstream does.
+    #[tokio::test]
+    async fn a_customer_who_leaves_with_the_window_open_does_not_block_the_next() {
+        let (mut s, a, npc) = reject_fixture(&[]);
+        // a merchant list id, so the whole path runs (the list itself is empty)
+        std::sync::Arc::make_mut(&mut s.entity.npcs.get_mut(&npc).unwrap().npc_type).merchanttype =
+            7;
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.race = 1;
+        c.pp.race = 1;
+        c.class_ = 1;
+        let b = s.entity.add_client(c);
+        let click = |npc: u16| {
+            let mut m: MerchantClick_Struct = pod::zeroed();
+            m.npc_id = u32::from(npc);
+            pod::to_vec(&m)
+        };
+        s.handle_shop_request(a, &click(npc)).await;
+        assert_eq!(
+            shop_answer(&mut s, a),
+            Some(MERCHANT_OPEN),
+            "the first customer"
+        );
+        // a second customer at the same time
+        s.handle_shop_request(b, &click(npc)).await;
+        assert_eq!(
+            shop_answer(&mut s, b),
+            Some(MERCHANT_OPEN),
+            "two customers at once"
+        );
+        // the first leaves with the window open (the client is destroyed), and one more comes
+        s.client_destroy(a).await;
+        s.handle_shop_end(b, &[]).await;
+        s.handle_shop_request(b, &click(npc)).await;
+        assert_eq!(
+            shop_answer(&mut s, b),
+            Some(MERCHANT_OPEN),
+            "after a customer left"
+        );
+        // a merchant that hates somebody is busy: that is the merchant's own state, and it clears with the target
+        let hated = b;
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .hate
+            .add(hated, 100, 0);
+        s.handle_shop_request(b, &click(npc)).await;
+        assert_eq!(shop_answer(&mut s, b), Some(MERCHANT_CLOSE), "busy");
+        s.client_destroy(b).await;
+        assert!(
+            s.entity.npcs[&npc].combat.hate.target().is_none(),
+            "the hate entry of a client that left is gone: the merchant is not busy for ever"
+        );
+    }
+
     #[test]
     fn test_calc_new_price_mod_cases() {
         let rules = Rules::default();

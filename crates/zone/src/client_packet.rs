@@ -1662,11 +1662,17 @@ impl Server {
                 }
             } else {
                 // the list is read for the whole guild: on a task, the client gets it when it is built
-                let (db, writer, events) =
-                    (self.db.clone(), self.writer.clone(), self.events.clone());
+                let (db, events) = (self.db.clone(), self.events.clone());
                 tokio::spawn(async move {
-                    // the online flag queued above is in the table first
-                    writer.flush_at(char_id, "guild members").await;
+                    // This character's own online flag goes into the table here, not by waiting for the write
+                    // queued above: that one sits behind the saves of the other characters of its shard (the soak
+                    // waited 0.3 s on average, more than a second at worst, for it). It writes the same value later.
+                    let _ = db
+                        .raw(&format!(
+                            "UPDATE {} SET `online` = 1 WHERE `char_id` = {char_id}",
+                            db.t("guild_members")
+                        ))
+                        .await;
                     if let Some(buf) =
                         crate::guilds::GuildManager::make_guild_members(&db, guild_id, &name_str)
                             .await

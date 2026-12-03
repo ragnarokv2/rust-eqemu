@@ -1038,14 +1038,35 @@ impl BotWorker {
         bot.target_id(npc_id);
         bot.auto_attack(true);
         self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
-        let died = bot
-            .wait_until(
-                // a spawn that is gone was killed (and its corpse removed) by another bot
-                |m| m.dead.contains_key(&npc_id) || !m.spawns.contains_key(&npc_id),
-                Duration::from_secs(20),
-            )
-            .await
-            .is_ok();
+        // Skeletons wander, and a swing needs the target in front and in range: every two seconds the bot walks to
+        // it again when it moved off, and turns to it when it did not (Bot::face), instead of waiting 20 s for a
+        // fight it can no longer win.
+        let mut died = false;
+        for _ in 0..10 {
+            died = bot
+                .wait_until(
+                    // a spawn that is gone was killed (and its corpse removed) by another bot
+                    |m| m.dead.contains_key(&npc_id) || !m.spawns.contains_key(&npc_id),
+                    Duration::from_secs(2),
+                )
+                .await
+                .is_ok();
+            if died {
+                break;
+            }
+            let at = bot.with_model(|m| {
+                m.spawns
+                    .get(&npc_id)
+                    .map(|s| (s.info.x, s.info.y, m.me.x, m.me.y))
+            });
+            if let Some((x, y, mx, my)) = at {
+                if (x - mx).hypot(y - my) > 5.0 {
+                    self.walk_next_to(bot, npc_id).await;
+                } else {
+                    bot.face(x, y);
+                }
+            }
+        }
         bot.auto_attack(false);
         self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
         if !died {
@@ -1214,10 +1235,24 @@ impl BotWorker {
         for _ in 0..8 {
             bot.cast_spell(SOAK_BUFF_SPELL_ID, me, 2);
             self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-            if bot
-                .wait_op(ops::OP_Buff, buff0, Duration::from_millis(900))
+            // the answer to this cast (the buff, or the interrupt of a fizzle), not a fixed 900 ms: on a loaded
+            // zone the buff lands later, and a second cast then cancelled the first one in flight
+            let interrupts = bot.op_count(ops::OP_InterruptCast);
+            let answered = bot
+                .wait_until(
+                    |m| {
+                        m.op_counts.get(&ops::OP_Buff.0).copied().unwrap_or(0) > buff0
+                            || m.op_counts
+                                .get(&ops::OP_InterruptCast.0)
+                                .copied()
+                                .unwrap_or(0)
+                                > interrupts
+                    },
+                    Duration::from_secs(6),
+                )
                 .await
-            {
+                .is_ok();
+            if answered && bot.op_count(ops::OP_Buff) > buff0 {
                 landed = true;
                 break;
             }
@@ -1377,8 +1412,10 @@ impl BotWorker {
             let n0 = bot.with_model(|m| m.messages.len());
             bot.pet_command(29, 0); // PET_GETLOST
             self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+            // (the model also lists the previous session's pet after a relog until its delete arrives; a zone stall
+            // of several seconds delays that, so the wait is long)
             if bot
-                .wait_until(|m| !has_pet(m), Duration::from_secs(8))
+                .wait_until(|m| !has_pet(m), Duration::from_secs(20))
                 .await
                 .is_err()
             {
@@ -1403,10 +1440,24 @@ impl BotWorker {
         for _ in 0..8 {
             bot.cast_spell(SOAK_PET_SPELL_ID, me, 1);
             self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+            // the pet, or the interrupt of a fizzle: not a fixed 900 ms (a cast that lands after it was
+            // cancelled by the next one made a second summon)
+            let interrupts = bot.op_count(ops::OP_InterruptCast);
             if bot
-                .wait_until(has_pet, Duration::from_millis(900))
+                .wait_until(
+                    |m| {
+                        has_pet(m)
+                            || m.op_counts
+                                .get(&ops::OP_InterruptCast.0)
+                                .copied()
+                                .unwrap_or(0)
+                                > interrupts
+                    },
+                    Duration::from_secs(6),
+                )
                 .await
                 .is_ok()
+                && bot.with_model(has_pet)
             {
                 self.out("pets_summoned");
                 return Ok(());

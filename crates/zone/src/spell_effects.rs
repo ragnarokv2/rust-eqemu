@@ -500,6 +500,47 @@ impl Server {
                 }
                 continue;
             }
+
+            // the bind and teleport effects (bind_effects.rs)
+            {
+                use crate::bind_effects::*;
+                match effect {
+                    SE_BIND_AFFINITY => {
+                        self.bind_affinity_effect(target, caster, entry, i).await;
+                        continue;
+                    }
+                    SE_GATE => {
+                        let value = self.rules.f().calc_spell_effect_value(
+                            &defender,
+                            &self.rules.formula,
+                            entry.id,
+                            s,
+                            i as i32,
+                            EffectArgs {
+                                caster_level: i32::from(m.level),
+                                instrument_mod: imod,
+                                caster: Some(m),
+                                buff_caster: None,
+                                ticsremaining: 0,
+                            },
+                            &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+                        );
+                        self.gate_effect(target, caster, entry, i, value as i32);
+                        continue;
+                    }
+                    SE_TELEPORT | SE_TELEPORT2 | SE_SUCCOR | SE_GATE_CASTERS_BINDPOINT => {
+                        self.teleport_effect(target, caster, entry, i, effect).await;
+                        continue;
+                    }
+                    SE_GATE_TO_HOME_CITY => {
+                        if self.entity.clients.contains_key(&target) {
+                            self.go_to_bind_number(target, 4);
+                        }
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
             if !matches!(
                 effect,
                 se::CURRENT_HP_ONCE | 358 | STUN | 35 | 36 | 116 | 369 | 27 | 154 | 209 | 291 | 63

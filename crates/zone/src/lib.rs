@@ -17,6 +17,7 @@ pub mod aggro;
 pub mod ai;
 pub mod bard;
 pub mod barter;
+pub mod bind_effects;
 pub mod blocked_buffs;
 pub mod bonuses;
 pub mod buffs;
@@ -239,6 +240,8 @@ pub mod zoning;
 
 #[cfg(test)]
 mod itest_aa;
+#[cfg(test)]
+mod itest_bind;
 #[cfg(test)]
 mod itest_combat;
 #[cfg(test)]

@@ -2732,3 +2732,28 @@ Ported from `aggro.cpp` `Mob::IsAttackAllowed` / `IsBeneficialAllowed`, `attack.
   (`OP_PVPStats`, `AddPVPPoints`; upstream writes no kill/death counters either), the PVP leaderboard, untargetable-body,
   horse and special-ability immunity checks of `IsAttackAllowed`, `World:PVPSettings`. A pet's half damage is applied
   to every melee-path hit, not only `NPC::Attack`. The guard assist of a spell runs once per cast on the main target.
+
+## Bind and teleport spell effects (`bind_effects.rs`)
+
+Upstream: `spell_effects.cpp` SE_BindAffinity (25), SE_Gate (26), SE_Teleport (83), SE_Succor (88), SE_Teleport2 (145),
+SE_GateCastersBindpoint (309), SE_GateToHomeCity (322); `zoning.cpp` `Client::SetBindPoint`, `Mob::Gate`, `NPC::Gate`,
+`Client::GoToBind`; `zone.cpp` `Zone::IsSpecialBindLocation`. Before this the spell landed and none of these did anything
+(soulbinders did not bind: `eq.self_cast(2049)`).
+
+- Bind Affinity: a GM or `Character:BindAnywhere` binds anywhere (the GM gets the message); else the zone must allow binds,
+  and outside a city only a self-cast, or another caster's inside the special boxes, binds (`CANNOT_BIND` otherwise). The
+  target gets OP_Action + OP_Damage (type 231, a client caster too), `SetBindPoint(base value - 1)` (an index outside 0-3 is 0;
+  the target's own position, the persistent instance only), `character_bind` saved, then `Save()`. Only the bind slot of the
+  effect is set (upstream's 2nd/3rd recall TODO is the same).
+- Gate: not with a Translocational Anchor (SE_AntiGate) buff, the base-value roll, `GATE_FAIL` to the caster; the limit value - 1
+  picks the bind (0: GateToBindPoint, the others MovePC to that bind). An NPC says `GATES` nearby, goes to its spawn point and
+  heals to `NPC:NPCHealOnGateAmount` percent when `NPC:NPCHealOnGate` is on and it is at or below it.
+- Teleport/Teleport2/Succor: spell y, x, z, heading in the zone named by `teleport_zone` ("same" = here); Succor rolls
+  `Spells:SuccorFailChance` (`SUCCOR_FAIL`), moves with EvacToSafeCoords, `Spells:EvacClearCharmPet` and
+  `Spells:EvacClearAggroInSameZone`. An NPC hit by a teleport to another zone is depopped unless a client owns it
+  (upstream's missing braces make a client-owned pet's case an early `break` as well); an NPC in the zone is moved (GMMove).
+- GateCastersBindpoint: the caster's bind (base value - 1) for the target; GateToHomeCity: bind 4.
+- Not ported: Mob::Gate's NPC-owned-pet handling beyond the above; SE_Translocate is in "Translocate and Sacrifice".
+- Tests: unit tests (bind in a city, outside, refused, GM, BindAnywhere, special boxes, gate to bind 0 and 1, teleport, succor
+  fail, caster bind, home city) and `itest_bind` (a client casts Bind Affinity: the `character_bind` row changes; casts a gate:
+  OP_RequestClientZoneChange).

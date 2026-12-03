@@ -399,6 +399,10 @@ impl Server {
         if hit.damage_done > 0 {
             Box::pin(self.try_trigger_on_cast_requirement(target)).await;
         }
+        // Mob::CommonDamage: a bash (or a warrior's kick) that did damage may stun
+        if hit.damage_done > 0 && spell.is_none() && matches!(hit.skill, 10 | 30) {
+            self.common_damage_bash_stun(source, target, hit.skill);
+        }
         if let Some((spell, tick)) = spell {
             if !tick {
                 let packet = eq_rof2::structs::emu::CombatDamage_Struct {

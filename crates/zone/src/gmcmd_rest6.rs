@@ -398,13 +398,19 @@ impl Server {
             }
             return;
         }
+        if sub == "show" {
+            if let Some(Tgt::Npc(n)) = target {
+                self.query_loot_npc(id, n);
+            } else if let Some(t) = self.entity.clients.get(&id).and_then(|c| c.combat.target) {
+                self.query_loot_corpse(id, t);
+            }
+            return;
+        }
         let Some(Tgt::Npc(n)) = target else {
             if sub == "add" {
                 self.gm_msg(id, USAGE[0]);
-            } else if sub != "show" {
-                self.gm_msg(id, "You must target an NPC to use this command.");
             } else {
-                self.gm_msg(id, "The sub command #npcloot show is not ported yet.");
+                self.gm_msg(id, "You must target an NPC to use this command.");
             }
             return;
         };

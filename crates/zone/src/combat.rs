@@ -134,6 +134,10 @@ impl TimerState {
         self.0.is_some()
     }
 
+    pub(crate) fn remaining(&self) -> u32 {
+        self.0.as_ref().map_or(0, Timer::remaining)
+    }
+
     /// `active` without the side effect of dropping a lapsed timer (a read of a snapshot)
     pub(crate) fn is_active(&self) -> bool {
         self.0.as_ref().is_some_and(|t| t.remaining() > 0)
@@ -713,9 +717,11 @@ pub(crate) fn resolve_chance(
     f.apply_damage_table(a, r, &mut hit, rng);
     // CommonOutgoingHitSuccess: SPA 186 minimum, SPA 220 / 418 flat damage, SPA 185 / 459 / 482
     let skill = hit.skill;
+    let extra_mincap = f.outgoing_archery_backstab(a, r, d, &mut hit, rng);
     let min_mod = hit.base_damage * i64::from(f.melee_min_damage_mod_se(a, skill)) / 100;
     hit.min_damage += i64::from(f.skill_dmg_amt(a, skill));
     f.apply_melee_damage_mods(a, d, skill, &mut hit.damage_done);
+    let min_mod = min_mod.max(extra_mincap);
     if min_mod != 0 && hit.damage_done < min_mod {
         hit.damage_done = min_mod;
     }
@@ -1383,7 +1389,7 @@ impl Server {
                         .map(|c| (client_mob(c, &self.combat_data, &self.rules), Body::from(c)))
                 })
         };
-        let (mut a, d, from, to, mut base, min, hate, s, magical) =
+        let (mut a, d, from, to, mut base, min, mut hate, s, magical) =
             if let (Some(c), Some((d, to))) = (client(source), defender(target)) {
                 if c.combat_hp() < 0 {
                     return None;
@@ -1510,6 +1516,14 @@ impl Server {
             // ExtraAttackOptions (flurry, rampage): damage_percent, then damage_flat
             base =
                 (base as f32 * self.attack_ctx.damage_percent) as i64 + self.attack_ctx.damage_flat;
+        }
+        // ShieldEquipDmgMod (SPA 349): more base damage and hate for a primary hand hit with a shield on
+        let shield_inc = a.spellbonuses.more.shield_equip_dmg_mod
+            + a.itembonuses.more.shield_equip_dmg_mod
+            + a.aabonuses.more.shield_equip_dmg_mod;
+        if base > 0 && shield_inc > 0 && a.shield && hand == SLOT_PRIMARY {
+            base = base * i64::from(100 + shield_inc) / 100;
+            hate = hate * i64::from(100 + shield_inc) / 100;
         }
         a.behind = behind(from, to);
         let hit = DamageHitInfo {
@@ -1914,6 +1928,14 @@ impl Server {
                     .clients
                     .get(&id)
                     .filter(|c| c.connected() && !c.zoning && !c.combat.dead)?;
+                // HateList::GetMobWithMostHateOnList: sanctuary (1), then divine aura, mezzed or feared (0),
+                // lose to any ordinary entry
+                if c.buffs.stats.more.sanctuary {
+                    return Some(1);
+                }
+                if c.buffs.divine_aura || c.buffs.mezzed || c.buffs.feared {
+                    return Some(0);
+                }
                 if !r.b("Aggro:SmartAggroList") {
                     return Some(hate);
                 }

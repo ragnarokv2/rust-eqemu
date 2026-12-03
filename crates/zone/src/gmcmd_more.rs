@@ -703,7 +703,7 @@ impl Server {
             "ShowAAPoints" => self.show_aa_points(id),
             "ShowDistance" => self.show_distance(id),
             "ShowHateList" => self.show_hate_list(id),
-            "ShowInventory" => self.show_inventory(id, sep),
+            "ShowInventory" => self.show_inventory_cmd(id, sep),
             "ShowBuffs" => self.show_buffs(id),
             "ShowSkills" => self.show_skills(id),
             "FindSkill" => self.find_by_name(id, sep, Find::Skill),
@@ -859,7 +859,7 @@ impl Server {
         }
     }
 
-    fn show_inventory_usage(&mut self, id: u16) {
+    pub(crate) fn show_inventory_usage(&mut self, id: u16) {
         for (k, v) in [
             ("equip", "Equipment"),
             ("gen", "General"),
@@ -879,122 +879,6 @@ impl Server {
                 id,
                 &format!("Usage: #show inventory {k} - Shows items in {v} slots"),
             );
-        }
-    }
-
-    /// #show inventory (peekinv): the items, their bag contents and augments of the scope. Not
-    /// ported: the limbo, tribute and world scopes.
-    fn show_inventory(&mut self, id: u16, sep: &Sep) {
-        use crate::inventory_profile::{invbag, invslot};
-        if sep.argnum < 2 {
-            self.show_inventory_usage(id);
-            return;
-        }
-        // (begin, end, has bags)
-        type Range = (i16, i16, bool);
-        let equip: Range = (invslot::EQUIPMENT_BEGIN, invslot::EQUIPMENT_END, false);
-        let gen_: Range = (invslot::GENERAL_BEGIN, invslot::GENERAL_END, true);
-        let cursor: Range = (invslot::slotCursor, invslot::slotCursor, true);
-        let bank: Range = (invslot::BANK_BEGIN, invslot::BANK_END, true);
-        let shbank: Range = (invslot::SHARED_BANK_BEGIN, invslot::SHARED_BANK_END, true);
-        let trade: Range = (invslot::TRADE_BEGIN, invslot::TRADE_END, true);
-        let scopes: Vec<Range> = match sep.a(2).to_lowercase().as_str() {
-            "all" => vec![equip, gen_, cursor, bank, shbank, trade],
-            "allbank" => vec![bank, shbank],
-            "bank" => vec![bank],
-            "cursor" => vec![cursor],
-            "equip" => vec![equip],
-            "gen" => vec![gen_],
-            "poss" => vec![equip, gen_, cursor],
-            "shbank" => vec![shbank],
-            "trade" => vec![trade],
-            "limbo" | "curlimbo" | "trib" | "world" => {
-                self.gm_msg(id, "That inventory scope is not ported.");
-                return;
-            }
-            _ => {
-                self.show_inventory_usage(id);
-                return;
-            }
-        };
-        let t = self.client_target(id);
-        let d = self.target_desc(id, Tgt::Client(t), false);
-        self.gm_msg(id, &format!("Displaying inventory of {d}."));
-        let mut lines = vec![];
-        let stack = |i: &crate::item_instance::ItemInstance| {
-            if i.is_stackable() && i.charges > 0 {
-                format!(" (Stack of {})", i.charges)
-            } else {
-                String::new()
-            }
-        };
-        if let Some(c) = self.entity.clients.get(&t) {
-            for (begin, end, bags) in scopes {
-                for main in begin..=end {
-                    let Some(inst) = c.items.inv.get(main) else {
-                        continue;
-                    };
-                    lines.push(format!(
-                        "Slot {main} | {} ({}/{}){}",
-                        crate::inventory::item_link(Some(&inst.item)),
-                        inst.id(),
-                        inst.serial_number,
-                        stack(inst)
-                    ));
-                    for a in 0..6u8 {
-                        if let Some(aug) = inst.augment(a).filter(|_| inst.is_class_common()) {
-                            lines.push(format!(
-                                "Slot {main} (Augment Slot {a}) | {} ({}){}",
-                                crate::inventory::item_link(Some(&aug.item)),
-                                aug.id(),
-                                stack(aug)
-                            ));
-                        }
-                    }
-                    if !bags || !inst.is_class_bag() {
-                        continue;
-                    }
-                    for sub_i in invbag::SLOT_BEGIN..=invbag::SLOT_END {
-                        let Some(sub) = inst.contents.get(&(sub_i as u8)) else {
-                            continue;
-                        };
-                        let slot = crate::inventory_profile::InventoryProfile::calc_slot_id2(
-                            main,
-                            sub_i as u8,
-                        );
-                        lines.push(format!(
-                            "Slot {slot} Bag Slot {main}/{sub_i} | {} ({}/{}){}",
-                            crate::inventory::item_link(Some(&sub.item)),
-                            sub.id(),
-                            sub.serial_number,
-                            stack(sub)
-                        ));
-                        for a in 0..6u8 {
-                            if let Some(aug) = sub.augment(a).filter(|_| sub.is_class_common()) {
-                                lines.push(format!(
-                                    "Slot {slot} Bag Slot {sub_i} (Augment Slot {a}) | {} ({}){}",
-                                    crate::inventory::item_link(Some(&aug.item)),
-                                    aug.id(),
-                                    stack(sub)
-                                ));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if lines.is_empty() {
-            let you = self.target_desc(id, Tgt::Client(t), true);
-            self.gm_msg(
-                id,
-                &format!(
-                    "{you} {} no items in that scope.",
-                    if t == id { "have" } else { "has" }
-                ),
-            );
-        }
-        for l in lines {
-            self.gm_msg(id, &l);
         }
     }
 
@@ -2461,7 +2345,15 @@ mod tests {
         );
         assert_eq!(
             run(&mut s, a, "#show inventory limbo").await,
-            ["That inventory scope is not ported."]
+            ["Displaying inventory of yourself.", "No items found."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#show inventory world").await,
+            [
+                "Displaying inventory of yourself.",
+                "No world Tradeskill object selected.",
+                "No items found."
+            ]
         );
         put_item(&mut s, a, 23, 700, 3, true);
         put_item(&mut s, a, 4, 701, 1, false);
@@ -2479,10 +2371,7 @@ mod tests {
         let out = run(&mut s, a, "#show inventory cursor").await;
         assert_eq!(
             out,
-            [
-                "Displaying inventory of yourself.",
-                "You have no items in that scope."
-            ]
+            ["Displaying inventory of yourself.", "No items found."]
         );
     }
 

@@ -34,12 +34,13 @@ impl Server {
             return;
         }
         if sub == "leadership" {
-            self.gm_msg(id, "The sub command #resetaa leadership is not ported yet.");
-            return;
+            self.reset_leadership_aa(t).await;
+        } else {
+            self.reset_aa(t).await;
         }
-        self.reset_aa(t).await;
         let d = self.target_desc(id, Tgt::Client(t), false);
-        self.gm_msg(id, &format!("Successfully reset all AAs for {d}."));
+        let kind = if sub == "aa" { "" } else { " Leadership" };
+        self.gm_msg(id, &format!("Successfully reset all{kind} AAs for {d}."));
     }
 
     pub(crate) async fn run_sub_rest19(&mut self, id: u16, func: &str, sep: &Sep) -> bool {

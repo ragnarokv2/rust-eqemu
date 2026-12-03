@@ -209,6 +209,42 @@ pub trait Formulas {
         combat::apply_melee_damage_mods::<Self>(self, a, d, skill, damage)
     }
 
+    /// `Mob::TryHeadShot`: the damage of a headshot, 0 for none.
+    fn try_head_shot(
+        &self,
+        m: &Self::M,
+        r: &Self::R,
+        defender: &Self::M,
+        s: usize,
+        rng: &mut dyn EqRandom,
+    ) -> i64 {
+        combat::try_head_shot::<Self>(m, r, defender, s, rng)
+    }
+
+    /// `Mob::TryAssassinate`: the damage of an assassinate, 0 for none.
+    fn try_assassinate(
+        &self,
+        m: &Self::M,
+        r: &Self::R,
+        defender: &Self::M,
+        s: usize,
+        rng: &mut dyn EqRandom,
+    ) -> i64 {
+        combat::try_assassinate::<Self>(m, r, defender, s, rng)
+    }
+
+    /// The archery and backstab parts of `Mob::CommonOutgoingHitSuccess`; returns `extra_mincap`.
+    fn outgoing_archery_backstab(
+        &self,
+        m: &Self::M,
+        r: &Self::R,
+        defender: &Self::M,
+        hit: &mut DamageHitInfo,
+        rng: &mut dyn EqRandom,
+    ) -> i64 {
+        combat::outgoing_archery_backstab::<Self>(self, m, r, defender, hit, rng)
+    }
+
     /// `Mob::GetCrippBlowChance`
     fn cripp_blow_chance(&self, m: &Self::M) -> i16 {
         combat::cripp_blow_chance::<Self>(m)

@@ -194,6 +194,35 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
                 b.slay_undead = [v, limit];
             }
         }
+        // HeadShot / Assassinate: base = chance, limit = damage; their levels: base = max level, limit = chance bonus
+        217 => {
+            if (b.more.head_shot[1] as i64) < i64::from(limit) {
+                b.more.head_shot = [v as u32, limit as u32];
+            }
+        }
+        439 => {
+            if (b.more.assassinate[1] as i64) < i64::from(limit) {
+                b.more.assassinate = [v as u32, limit as u32];
+            }
+        }
+        346 => {
+            if i32::from(b.more.hs_level[0]) < v {
+                b.more.hs_level = [v as u8, limit as u8];
+            }
+        }
+        345 => {
+            if i32::from(b.more.assassinate_level[0]) < v {
+                b.more.assassinate_level = [v as u8, limit as u8];
+            }
+        }
+        301 => {
+            b.more.archery_damage_modifier = b.more.archery_damage_modifier.wrapping_add(v as u32)
+        }
+        349 => b.more.shield_equip_dmg_mod = b.more.shield_equip_dmg_mod.wrapping_add(v),
+        253 => b.more.frontal_backstab_min_dmg = true,
+        195 => b.more.stun_resist = b.more.stun_resist.wrapping_add(v),
+        231 => b.more.stun_bash_chance = b.more.stun_bash_chance.wrapping_add(v as i8),
+        293 => b.more.frontal_stun_resist = b.more.frontal_stun_resist.wrapping_add(v as u8),
         278 => {
             if b.finishing_blow[1] < limit {
                 b.finishing_blow = [v, limit];
@@ -220,6 +249,31 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_finishing_aa_effects_fold_into_the_bonuses() {
+        let mut b = StatBonuses::default();
+        for (e, v, l) in [
+            (217, 5, 1000),
+            (346, 55, 20),
+            (439, 7, 32000),
+            (345, 60, 10),
+            (301, 10, 0),
+            (349, 20, 0),
+            (253, 1, 0),
+        ] {
+            apply_aa_bonus(&mut b, e, v, l);
+        }
+        assert_eq!(b.more.head_shot, [5, 1000]);
+        assert_eq!(b.more.hs_level, [55, 20]);
+        assert_eq!(b.more.assassinate, [7, 32000]);
+        assert_eq!(b.more.assassinate_level, [60, 10]);
+        assert_eq!(
+            (b.more.archery_damage_modifier, b.more.shield_equip_dmg_mod),
+            (10, 20)
+        );
+        assert!(b.more.frontal_backstab_min_dmg);
+    }
 
     #[test]
     fn aa_effects_fold_into_the_bonuses() {

@@ -139,7 +139,7 @@ impl Server {
         match func {
             "command_help" => self.command_help(id, sep),
             "command_zone" => self.cmd_zone(id, sep),
-            "command_goto" => self.cmd_goto(id, sep),
+            "command_goto" => Box::pin(self.cmd_goto(id, sep)).await,
             "command_summon" => Box::pin(self.cmd_summon(id, sep)).await,
             "command_kill" => Box::pin(self.cmd_kill(id, sep)).await,
             "command_damage" => Box::pin(self.cmd_damage(id, sep)).await,
@@ -273,10 +273,7 @@ impl Server {
             "ShowStats" => self.show_stats(id, false),
             "ShowNPCStats" => self.show_stats(id, true),
             "ShowWho" => Box::pin(self.show_who(id, sep)).await,
-            "ShowZoneStatus" => self.gm_msg(
-                id,
-                "#show zone_status needs the world server's zone list, which is not ported.",
-            ),
+            "ShowZoneStatus" => self.show_zone_status(id),
             _ => {
                 if Box::pin(self.run_sub_more(id, func, sep)).await {
                     return;
@@ -428,7 +425,7 @@ impl Server {
         self.zone_pc(id, zone_id, 0, [n(2), n(3), n(4), heading], 0, mode);
     }
 
-    fn cmd_goto(&mut self, id: u16, sep: &Sep) {
+    async fn cmd_goto(&mut self, id: u16, sep: &Sep) {
         let args = sep.argnum;
         let player = args > 0 && !sep.is_number(1);
         let position = sep.is_number(1) && sep.is_number(2) && sep.is_number(3);
@@ -457,6 +454,8 @@ impl Server {
                 let p = self.gm_position(Tgt::Client(t));
                 self.zone_pc(id, zone, inst, p, 0, ZoneMode::ZoneSolicited);
                 self.gm_msg(id, &format!("Going to player {name} in the same zone."));
+            } else if self.client_goto_player(id, &name).await {
+                self.gm_msg(id, &format!("Going to player {name} in a different zone."));
             } else {
                 self.gm_msg(id, &format!("Player {name} could not be found."));
             }
@@ -521,10 +520,7 @@ impl Server {
             match self.client_by_name_ci(&name) {
                 Some(s) => t = Some(Tgt::Client(s)),
                 None => {
-                    self.gm_msg(
-                        id,
-                        "Summoning a character in another zone goes through the world server and is not ported.",
-                    );
+                    self.summon_offline_player(id, &name);
                     return;
                 }
             }
@@ -941,6 +937,10 @@ impl Server {
         let arg0 = sep.a(0);
         let what = if arg0.contains("#rq") {
             "quest".to_string()
+        } else if arg0.contains("#rl") {
+            "logs".to_string()
+        } else if arg0.contains("#opcode") {
+            "opcodes".to_string()
         } else {
             sep.a(1).to_lowercase()
         };
@@ -1022,11 +1022,9 @@ impl Server {
                 }
             }
             _ => {
-                for l in [
-                    "Usage: #reload [rules|spells|items|npctypes|quests [hard|reset]] [global], #reload status",
-                    "Other reload types are not ported.",
-                ] {
-                    self.gm_msg(id, l);
+                // the types of ServerReload (gmcmd_rest32.rs); an unknown one lists them
+                if !Box::pin(self.reload_by_slug(id, sep)).await {
+                    self.send_reload_command_messages(id);
                 }
             }
         }

@@ -109,7 +109,7 @@ impl Server {
     }
 
     /// EntityList::GetMob(name): a client, an NPC or a corpse by name
-    fn mob_by_name(&self, name: &[u8]) -> Option<u16> {
+    pub(crate) fn mob_by_name(&self, name: &[u8]) -> Option<u16> {
         if let Some(i) = self.entity.by_name(name) {
             return Some(i);
         }

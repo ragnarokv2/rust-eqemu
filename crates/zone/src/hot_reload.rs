@@ -121,7 +121,7 @@ impl Server {
                     self.content_gen
                 )]
             }
-            _ => vec![],
+            _ => Box::pin(self.reload_type_rest(kind)).await,
         }
     }
 

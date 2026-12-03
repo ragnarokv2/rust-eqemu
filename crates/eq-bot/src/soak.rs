@@ -1287,8 +1287,7 @@ impl BotWorker {
         self.walk_next_to(bot, mid as u16).await;
         bot.target_id(mid as u16);
         self.open_merchant(bot, mid).await?;
-        let potions = |m: &crate::model::Model| m.inv.values().filter(|&&i| i == POTION_ID).count();
-        let before = bot.with_model(potions);
+        let items0 = bot.op_count(ops::OP_ItemPacket);
         let buy0 = bot.op_count(ops::OP_ShopPlayerBuy);
         bot.buy_item(mid, 1);
         if !bot
@@ -1300,10 +1299,9 @@ impl BotWorker {
         }
         self.out("items_bought");
         // it lands in the first free slot, which the bot reads from the item packet of the purchase
-        if bot
-            .wait_until(|m| potions(m) > before, Duration::from_secs(3))
+        if !bot
+            .wait_op(ops::OP_ItemPacket, items0, Duration::from_secs(3))
             .await
-            .is_err()
         {
             bot.close_shop();
             return Err("buy: the potion never showed in the inventory".into());
@@ -1447,9 +1445,9 @@ impl BotWorker {
         self.open_merchant(bot, mid).await?;
         for (n, (merchant_slot, bag_sub)) in [(2u32, 0i16), (3, 1)].into_iter().enumerate() {
             let ingredient = INGREDIENT_IDS[n];
-            let have =
-                |m: &crate::model::Model| m.inv.values().filter(|&&i| i == ingredient).count();
-            let before = bot.with_model(have);
+            // a stackable ingredient merges into the stack the bot already holds: what shows a purchase is the
+            // item packet that comes with it, not one more slot
+            let items0 = bot.op_count(ops::OP_ItemPacket);
             let buy0 = bot.op_count(ops::OP_ShopPlayerBuy);
             bot.buy_item(mid, merchant_slot);
             if !bot
@@ -1460,10 +1458,9 @@ impl BotWorker {
                 return Err(format!("ingredient {merchant_slot} not sold"));
             }
             // it lands in the first free slot and goes into the oven
-            if bot
-                .wait_until(|m| have(m) > before, Duration::from_secs(3))
+            if !bot
+                .wait_op(ops::OP_ItemPacket, items0, Duration::from_secs(3))
                 .await
-                .is_err()
             {
                 bot.close_shop();
                 return Err(format!(

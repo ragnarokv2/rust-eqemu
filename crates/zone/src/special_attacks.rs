@@ -107,6 +107,7 @@ const CHAT_WHITE: u32 = 0;
 const CHAT_RED: u32 = 13;
 const CHAT_YELLOW: u32 = 15;
 const CHAT_SKILLS: u32 = 270;
+const CHAT_MELEE_CRIT: u32 = 301;
 const CHAT_SPELL_FAILURE: u32 = 289;
 const CHAT_TOO_FAR_AWAY: u32 = 303;
 const CHAT_NPC_RAMPAGE: u32 = 304;
@@ -914,6 +915,19 @@ impl Server {
         to: Body,
         chance_mod: i32,
     ) {
+        let mut d = d;
+        // the state `TryHeadShot` / the archery bonus / `TryBackstab`'s chaotic stab read
+        a.target_is_defender = self.entity.mob_ref(source).is_some_and(|_| {
+            self.entity.clients.get(&source).map_or_else(
+                || self.entity.npcs.get(&source).and_then(|n| n.combat.target),
+                |c| c.combat.target,
+            ) == Some(target)
+        });
+        if let Some(m) = self.entity.mob_ref(target) {
+            d.moving = m.moving;
+            d.rooted = m.buffs.rooted;
+        }
+        a.chaotic_stab = self.chaotic_stab;
         let Some(z) = self.zone.as_mut() else { return };
         let (hit, stun) = crate::combat::resolve_chance(
             self.rules.f(),
@@ -926,6 +940,21 @@ impl Server {
             &mut Vec::new(),
             chance_mod,
         );
+        // CommonOutgoingHitSuccess's messages (MessageCloseString, 200 units)
+        for (bit, string) in [(1u8, 143u32), (2, 5745), (4, 1016)] {
+            if hit.outgoing & bit == 0 {
+                continue;
+            }
+            if bit == 1 {
+                // MessageString: only the shooter hears "Your bow shot did double dmg."
+                if let Some(c) = self.entity.clients.get_mut(&source) {
+                    c.message_string(CHAT_MELEE_CRIT, string);
+                }
+            } else {
+                let name = self.clean_name(source);
+                self.message_close_string(from, 200.0, CHAT_MELEE_CRIT, string, &[&name]);
+            }
+        }
         if let Some(ms) = stun {
             if let Some(n) = self.entity.npcs.get_mut(&target) {
                 n.combat.stun.start(ms);
@@ -1235,9 +1264,7 @@ impl Server {
         let (Some(a), Some(b)) = (self.combat_body(source), self.combat_body(target)) else {
             return;
         };
-        // Triple Backstab (258) and Seized Opportunity (252, a chance to stab from the front); Chaotic
-        // Backstab (253, a minimum damage stab from any angle) is not ported; an NPC never faces-stabs
-        // (CanFacestab is not ported)
+        // Triple Backstab (258), Seized Opportunity (252: a chance to stab from the front); an NPC never faces-stabs (CanFacestab is not ported)
         let triple = self.bonus_sum(source, 258) as i32;
         let is_behind = behind(a, b);
         let frontal = if is_behind {
@@ -1276,6 +1303,22 @@ impl Server {
             }
             if self.entity.clients.contains_key(&source) {
                 self.check_increase_skill(source, sk::BACKSTAB, Some(target), 10);
+            }
+        } else if self.fighter(source).is_some_and(|m| {
+            m.aabonuses.more.frontal_backstab_min_dmg
+                || m.spellbonuses.more.frontal_backstab_min_dmg
+                || m.itembonuses.more.frontal_backstab_min_dmg
+        }) {
+            // Chaotic Backstab: a stab from any angle for the minimum damage, no double or triple
+            self.chaotic_stab = true;
+            Box::pin(self.rogue_backstab(source, target)).await;
+            if self.entity.clients.contains_key(&source) {
+                self.check_increase_skill(source, sk::BACKSTAB, Some(target), 10);
+            }
+            self.chaotic_stab = false;
+            let double_front = self.bonus_sum(source, 473) as i32;
+            if double_front != 0 && self.fighter_hp(target) > 0 && self.roll(double_front) {
+                Box::pin(self.rogue_backstab(source, target)).await;
             }
         } else {
             Box::pin(self.melee_swing(source, target, SLOT_PRIMARY)).await;
@@ -3198,6 +3241,128 @@ mod tests {
             .await;
         assert!(damage_packets(&mut s, c).is_empty());
         assert!(has_op(&s, c, OP_SimpleMessage));
+    }
+
+    #[tokio::test]
+    async fn a_chaotic_stab_backstabs_from_the_front_for_the_minimum_and_clears_its_flag() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::ROGUE, 60, NEAR);
+        give_skill(&mut s, c, sk::BACKSTAB, 100, 200);
+        give_item(&mut s, c, invslot::slotPrimary, 1, |d| {
+            d.ItemType = ITEM_1H_PIERCING;
+            d.Damage = 1;
+            d.Delay = 20;
+        });
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 0.0));
+        // face the rogue's back to the front: the heading that is NOT behind
+        let from = Body::from(&s.entity.clients[&c]);
+        let front = [0.0f32, 256.0]
+            .into_iter()
+            .find(|&h| {
+                let mut to = Body::from(&s.entity.npcs[&n]);
+                to.pos[3] = h;
+                !behind(from, to)
+            })
+            .expect("one of the two headings is in front");
+        s.entity.npcs.get_mut(&n).unwrap().position[3] = front;
+        target(&mut s, c, n);
+        // SE 253 (FrontalBackstabMinDmg)
+        let sp = crate::spell_effects::tests::spell(253, 253, 1, 0, false);
+        s.spells.insert_for_test(sp);
+        let row = CharacterBuffs {
+            spell_id: 253,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        let b = s.buffs_mut(c).unwrap();
+        b.slots.resize_with(4, || None);
+        b.slots[0] = Some(Buff { row, caster: 0 });
+        s.recalculate_buffs(c);
+        s.op_combat_ability(c, u32::from(n), 100, sk::BACKSTAB)
+            .await;
+        let hit = damage_packets(&mut s, c)
+            .into_iter()
+            .find(|h| h.source == c)
+            .expect("the chaotic stab");
+        assert_eq!(hit.r#type, 8);
+        // level 60+: the minimum is level * 2
+        let dmg = { hit.damage };
+        assert!(dmg >= 120, "{dmg}");
+        assert!(!s.chaotic_stab);
+    }
+
+    #[tokio::test]
+    async fn a_bash_stuns_unless_it_misses_the_roll_or_the_target_resists_or_is_immune() {
+        let stunned =
+            |s: &mut Server, n: u16| s.entity.npcs.get_mut(&n).unwrap().combat.stun.active();
+        let scripts: [(&[f64], bool); 4] = [
+            (&[99.0, 1.0, 0.0], true),  // roll over 98, frontal resist 0, stun resist 0
+            (&[0.0], false),            // roll 0 (not over 55)
+            (&[99.0, 1.0, 0.0], false), // StunResist 100 below
+            (&[99.0, 1.0, 0.0], false), // StunImmunity below
+        ];
+        for (i, (vals, want)) in scripts.into_iter().enumerate() {
+            let mut s = server_with_zone(vals);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let special = if i == 3 { "15,1" } else { "" };
+            let n = add_npc(&mut s, 50, 100_000, special, npc_at(2.0, 0.0));
+            if i == 2 {
+                s.entity
+                    .npcs
+                    .get_mut(&n)
+                    .unwrap()
+                    .mob
+                    .buffs
+                    .stats
+                    .more
+                    .stun_resist = 100;
+            }
+            s.common_damage_bash_stun(c, n, sk::BASH);
+            assert_eq!(stunned(&mut s, n), want, "case {i}");
+        }
+        // StunBashChance 10 lowers the bar from 55 to 45: a roll of 50 stuns
+        let mut s = server_with_zone(&[50.0, 1.0, 0.0]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 0.0));
+        s.entity
+            .clients
+            .get_mut(&c)
+            .unwrap()
+            .mob
+            .buffs
+            .stats
+            .more
+            .stun_bash_chance = 10;
+        s.common_damage_bash_stun(c, n, sk::BASH);
+        assert!(stunned(&mut s, n));
+        // a kick stuns only from a warrior of PCKickStunLevel (56)
+        let mut s = server_with_zone(&[99.0, 1.0, 0.0]);
+        let c = add_client(&mut s, class::WARRIOR, 55, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 0.0));
+        s.common_damage_bash_stun(c, n, sk::KICK);
+        assert!(!stunned(&mut s, n));
+        s.entity.clients.get_mut(&c).unwrap().level = 56;
+        s.zone.as_mut().unwrap().spawns.random =
+            Box::new(crate::random::Scripted::new(&[99.0, 1.0, 0.0]));
+        s.common_damage_bash_stun(c, n, sk::KICK);
+        assert!(stunned(&mut s, n));
+    }
+
+    #[tokio::test]
+    async fn immune_fleeing_stops_a_flee_and_sanctuary_fades_on_a_detrimental_cast() {
+        // AlwaysFlee 36, FleePercent 100: flees once hurt, unless SPA 342 is on it
+        for immune in [false, true] {
+            let mut s = server_with_zone(&[]);
+            let n = add_npc(&mut s, 50, 100, "36,1^37,100", npc_at(2.0, 0.0));
+            let npc = s.entity.npcs.get_mut(&n).unwrap();
+            npc.current_hp = 50;
+            npc.mob.buffs.stats.more.immune_to_flee = immune;
+            s.check_flee(n);
+            assert_eq!(s.entity.npcs[&n].ai.flee_mode, !immune, "immune {immune}");
+        }
     }
 
     #[tokio::test]

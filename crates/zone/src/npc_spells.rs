@@ -137,7 +137,13 @@ impl Server {
     pub(crate) async fn npc_add_spells(&mut self, n: &mut Npc) {
         self.npc_init_mana(n);
         self.npc_add_spell_effects(n).await;
+        self.npc_load_spell_list(n).await;
+    }
+
+    /// NPC::AI_AddNPCSpells(npc_spells_id): the list and its parent become the NPC's casting list
+    pub(crate) async fn npc_load_spell_list(&mut self, n: &mut Npc) {
         let id = n.npc_type.npc_spells_id;
+        n.spell_ai = None;
         let Some(list) = self.load_npc_spell_list(id).await else {
             return;
         };

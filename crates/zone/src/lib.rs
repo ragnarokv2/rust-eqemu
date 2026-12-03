@@ -18,6 +18,7 @@ pub mod aggro;
 pub mod ai;
 pub mod bard;
 pub mod barter;
+pub mod bash_stun;
 pub mod bind_effects;
 pub mod blocked_buffs;
 pub mod bonus_consumers;
@@ -97,6 +98,10 @@ mod gmcmd_rest27;
 mod gmcmd_rest28;
 mod gmcmd_rest29;
 mod gmcmd_rest3;
+mod gmcmd_rest30;
+mod gmcmd_rest31;
+mod gmcmd_rest32;
+mod gmcmd_rest33;
 mod gmcmd_rest4;
 mod gmcmd_rest5;
 mod gmcmd_rest6;
@@ -467,6 +472,8 @@ pub struct Server {
     /// shared by the zones of a process that share their content; a zone that changes it gets its own
     /// copy (`Arc::make_mut`)
     pub combat_data: std::sync::Arc<combat_data::CombatData>,
+    /// `m_specialattacks == ChaoticStab` while a chaotic backstab is being delivered
+    pub chaotic_stab: bool,
     /// the extra attack options of the special attack running now (special_attacks.rs)
     pub(crate) attack_ctx: special_attacks::AttackCtx,
     /// skill-ups waiting for their character_skills row: (character id, skill, value)
@@ -630,6 +637,7 @@ impl Server {
             dzs: Default::default(),
             guilds: guilds::GuildManager::default(),
             combat_data: Default::default(),
+            chaotic_stab: false,
             attack_ctx: special_attacks::AttackCtx::default(),
             skill_saves: Vec::new(),
             tributes: None,

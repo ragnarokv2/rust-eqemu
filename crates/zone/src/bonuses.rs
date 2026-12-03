@@ -436,6 +436,10 @@ impl ItemBonuses {
             avoid_melee_chance: self.avoid_melee_chance,
             strike_through: self.strike_through,
             clairvoyance: self.clairvoyance,
+            more: Box::new(eq_formulas::mob::StatBonusesMore {
+                stun_resist: self.stun_resist,
+                ..Default::default()
+            }),
             ..StatBonuses::default()
         }
     }

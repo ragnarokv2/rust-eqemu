@@ -1,0 +1,341 @@
+//! #reload (zone/gm_commands/reload.cpp and `WorldServer::ProcessReload`, upstream 1d9cb5c) for every
+//! `ServerReload::Type`: the type table (names and slugs), the usage list of `Client::SendReloadCommandMessages`
+//! and what each type reloads in this zone. The types the gmcmd_cmds.rs handler knows (rules, quests, logs and
+//! the Rust-only spells, items and npctypes) are unchanged.
+//!
+//! Not ported: the "<type> reloaded for <zone>." emote to the GMs (`Zone::SendReloadMessage`), the client
+//! removal packets of objects and traps, `SendAlternateAdvancementStats`. Types with no cache in this port
+//! (alternate currencies, blocked spells, level EXP mods, loot, NPC emotes, titles, veteran rewards, DZ
+//! templates, data buckets) are read from the database when used, so there is nothing to reload; `commands`
+//! and `opcodes` are compiled in and `perl_event_export_settings` has no Perl to feed.
+
+use crate::Server;
+use crate::gmcmd::Sep;
+
+/// `ServerReload::Type` 1..=35 with `ServerReload::Name`
+pub const RELOAD_TYPES: [(i32, &str); 35] = [
+    (1, "AA Data"),
+    (2, "Alternate Currencies"),
+    (3, "Base Data"),
+    (4, "Blocked Spells"),
+    (5, "Commands"),
+    (6, "Content Flags"),
+    (7, "Data Buckets Cache"),
+    (8, "Doors"),
+    (9, "DZ Templates"),
+    (10, "Factions"),
+    (11, "Ground Spawns"),
+    (12, "Level EXP Mods"),
+    (13, "Logs"),
+    (14, "Loot"),
+    (15, "Maps"),
+    (16, "Merchants"),
+    (17, "NPC Emotes"),
+    (18, "NPC Spells"),
+    (19, "Objects"),
+    (20, "Opcodes"),
+    (21, "Perl Event Export Settings"),
+    (22, "Quest"),
+    (23, "Quests With Timer (Resets timer events)"),
+    (24, "Rules"),
+    (25, "Skill Caps"),
+    (26, "Static Zone Data"),
+    (27, "Tasks"),
+    (28, "Titles"),
+    (29, "Traps"),
+    (30, "Variables"),
+    (31, "Veteran Rewards"),
+    (32, "World Repop"),
+    (33, "World Repop Timers (Clear Respawn Timers)"),
+    (34, "Zone Data"),
+    (35, "Zone Points"),
+];
+
+/// `ServerReload::GetNameClean`: the name before the parenthesis, trimmed
+fn name_clean(name: &str) -> &str {
+    name.split('(').next().unwrap_or(name).trim()
+}
+
+/// `Strings::Slugify(name, "_")`: lower case, runs of other characters become one `_`
+pub(crate) fn slug(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.is_empty() && !out.ends_with('_') {
+            out.push('_');
+        }
+    }
+    out.trim_end_matches('_').to_string()
+}
+
+impl Server {
+    /// `Client::SendReloadCommandMessages` (the Silent saylinks are plain text)
+    pub(crate) fn send_reload_command_messages(&mut self, id: u16) {
+        let line = "------------------------------------------------";
+        self.gm_msg(id, line);
+        for (_, name) in RELOAD_TYPES {
+            let s = slug(name_clean(name));
+            self.gm_msg(
+                id,
+                &format!(
+                    "Usage: [Local (#reload {s})] [Global (#reload {s} global)] #reload {s} - Reloads {name}"
+                ),
+            );
+        }
+        self.gm_msg(id, line);
+    }
+
+    /// The upstream path of `command_reload`: the argument is a type slug. False = no such type.
+    pub(crate) async fn reload_by_slug(&mut self, id: u16, sep: &Sep) -> bool {
+        let want = sep.a(1).to_lowercase();
+        let Some((kind, name)) = RELOAD_TYPES
+            .iter()
+            .find(|(_, n)| slug(name_clean(n)) == want)
+            .copied()
+        else {
+            return false;
+        };
+        let global = sep.a(2) == "global";
+        let mut full = String::from("#reload");
+        for i in 1..=sep.argnum {
+            full.push(' ');
+            full.push_str(&sep.a(i));
+        }
+        self.gm_msg(
+            id,
+            &format!(
+                "Attempting to reload [{name}] {} from command [{full}]",
+                if global { "globally" } else { "locally" }
+            ),
+        );
+        if global {
+            self.send_reload(kind, true);
+        } else {
+            for l in self.server_reload(kind, Some(id)).await {
+                self.gm_msg(id, &l);
+            }
+        }
+        true
+    }
+
+    /// `ProcessReload` for the types of this file; what to tell the GM
+    pub(crate) async fn reload_type_rest(&mut self, kind: i32) -> Vec<String> {
+        if self.zone.is_none() {
+            return vec![];
+        }
+        let done = |what: &str| vec![format!("{what} reloaded")];
+        match kind {
+            1 => {
+                let aa = std::sync::Arc::new(crate::aa::AaData::load(&self.db).await);
+                if let Some(z) = self.zone.as_mut() {
+                    z.aa = aa;
+                }
+                done("AA Data")
+            }
+            6 => {
+                self.content.reload_content_flags(&self.db).await;
+                done("Content Flags")
+            }
+            3 | 10 | 25 => {
+                // base data, skill caps and the faction tables are one `CombatData`
+                if self.db.conn().await.is_err() {
+                    return vec!["Not reloaded: no database connection".into()];
+                }
+                let mut d = crate::combat_data::CombatData::load(&self.db).await;
+                d.formulas = self.rules.formulas.clone();
+                self.combat_data = std::sync::Arc::new(d);
+                self.content_gen += 1;
+                done("Base data, skill caps and factions")
+            }
+            8 | 11 | 19 | 26 => {
+                Box::pin(self.reload_static_data()).await;
+                done("Static zone data")
+            }
+            15 => {
+                self.reload_maps();
+                done("Maps")
+            }
+            16 => {
+                self.load_merchants().await;
+                done("Merchants")
+            }
+            18 => {
+                let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
+                for id in ids {
+                    if let Some(mut n) = self.entity.npcs.remove(&id) {
+                        self.npc_load_spell_list(&mut n).await;
+                        self.entity.npcs.insert(id, n);
+                    }
+                }
+                done("NPC spells")
+            }
+            27 => {
+                if !self.rules.b("TaskSystem:EnableTaskSystem") {
+                    return vec![];
+                }
+                self.reload_all_tasks().await;
+                done("Tasks")
+            }
+            29 => {
+                self.load_traps().await;
+                done("Traps")
+            }
+            30 => {
+                self.vars = self.db.load_variables().await;
+                done("Variables")
+            }
+            32 | 33 => {
+                let mut out = self.quests_reload();
+                self.zone_repop(kind == 33).await;
+                out.push("Zone repopped".into());
+                out
+            }
+            34 => {
+                let (short, file, version) = {
+                    let z = self.zone.as_ref().unwrap();
+                    (
+                        z.short_name.clone(),
+                        z.file_name.clone(),
+                        z.instance_version,
+                    )
+                };
+                if let Some(mut z) = self.zone.take() {
+                    if !z.load_zone_cfg(&self.store, &self.rules, &short, version) {
+                        z.load_zone_cfg(&self.store, &self.rules, &file, version);
+                    }
+                    self.zone = Some(z);
+                }
+                done("Zone data")
+            }
+            35 => {
+                let (short, version) = {
+                    let z = self.zone.as_ref().unwrap();
+                    (z.short_name.clone(), u32::from(z.instance_version))
+                };
+                let points = self.load_static_zone_points(&short, version).await;
+                if let Some(z) = self.zone.as_mut() {
+                    z.virtual_zone_point_list = points
+                        .iter()
+                        .filter(|p| p.is_virtual != 0)
+                        .cloned()
+                        .collect();
+                    z.zone_point_list = crate::zone_boot::static_zone_point_list(&points);
+                }
+                done("Zone points")
+            }
+            // nothing cached, compiled in or without a counterpart here (see the file header)
+            _ => vec!["Nothing to reload for this type in this port".into()],
+        }
+    }
+
+    /// `Zone::ReloadMaps`
+    fn reload_maps(&mut self) {
+        let Some(z) = self.zone.as_mut() else { return };
+        let Some(name) = z.map_name.clone() else {
+            return;
+        };
+        let limits = eq_map::ZoneLimits {
+            underworld: z.newzone_data.underworld,
+            max_z: z.newzone_data.max_z,
+            find_best_z_height_adjust: self.rules.i("Map:FindBestZHeightAdjust"),
+        };
+        let dir = self.cfg.dir.join(&self.cfg.map_dir);
+        let (m, w, p) = crate::zone_npcs::load_geometry(&dir, &name, limits);
+        z.spawns.map = m;
+        z.spawns.water = w;
+        z.spawns.pathing = p;
+    }
+
+    /// `Zone::ReloadStaticData`: zone points, traps, ground spawns, objects, doors, the zone config
+    async fn reload_static_data(&mut self) {
+        self.entity.objects.clear();
+        self.entity.doors.clear();
+        self.reload_type_rest(35).await;
+        self.load_traps().await;
+        self.load_ground_spawns().await;
+        self.load_zone_objects().await;
+        self.load_zone_doors().await;
+        self.respawn_all_doors();
+        self.reload_type_rest(34).await;
+    }
+
+    /// `ReloadType::Tasks`: the clients' states are saved, the tasks are read again, the states are read again
+    async fn reload_all_tasks(&mut self) {
+        let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+        for &id in &ids {
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                continue;
+            };
+            let cid = c.character_id;
+            let mut cts = std::mem::replace(&mut c.tasks, crate::tasks::ClientTaskState::new());
+            let _ = self
+                .tasks
+                .save_client_state(&self.db, cid, &mut cts, true, true)
+                .await;
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.tasks = cts;
+            }
+        }
+        let _ = self.load_tasks().await;
+        for id in ids {
+            let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+                continue;
+            };
+            let mut cts = crate::tasks::ClientTaskState::new();
+            if self
+                .tasks
+                .load_client_state(&self.db, cid, &mut cts, true)
+                .await
+                .is_ok()
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                c.tasks = cts;
+            }
+            self.load_shared_task_state(id).await;
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                self.tasks.send_active_tasks_to_client(c);
+                self.tasks.send_completed_tasks_to_client(c);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gmcmd_rest::tests::{gm, run};
+
+    #[test]
+    fn slugs_follow_slugify_of_the_clean_name() {
+        let s: Vec<String> = RELOAD_TYPES
+            .iter()
+            .map(|(_, n)| slug(name_clean(n)))
+            .collect();
+        assert_eq!(s[0], "aa_data");
+        assert_eq!(s[8], "dz_templates");
+        assert_eq!(s[20], "perl_event_export_settings");
+        assert_eq!(s[22], "quests_with_timer");
+        assert_eq!(s[32], "world_repop_timers");
+        assert_eq!(s[33], "zone_data");
+    }
+
+    #[tokio::test]
+    async fn reload_lists_the_types_and_reloads_one_locally() {
+        let (mut s, a, _) = gm();
+        let l = run(&mut s, a, "#reload").await;
+        assert_eq!(l.len(), 37, "{l:?}");
+        assert_eq!(
+            l[1],
+            "Usage: [Local (#reload aa_data)] [Global (#reload aa_data global)] #reload aa_data - Reloads AA Data"
+        );
+        let l = run(&mut s, a, "#reload variables").await;
+        assert_eq!(
+            l[0],
+            "Attempting to reload [Variables] locally from command [#reload variables]"
+        );
+        assert_eq!(l[1], "Variables reloaded");
+        let l = run(&mut s, a, "#reload loot").await;
+        assert_eq!(l[1], "Nothing to reload for this type in this port");
+    }
+}

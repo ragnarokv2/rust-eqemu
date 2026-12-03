@@ -116,6 +116,17 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 238
             | 262
             | 278
+            | 217
+            | 439
+            | 346
+            | 345
+            | 301
+            | 349
+            | 253
+            | 312
+            | 342
+            | 231
+            | 293
             | 292
             | 320
             | 330
@@ -271,6 +282,18 @@ pub(crate) fn negate_spell_bonus(b: &mut StatBonuses, spa: i32) {
         418 => b.skill_damage_amount2 = [0; SK],
         212 => b.frenzied_devastation = 0,
         238 => b.illusion_persistence = 0,
+        217 => b.more.head_shot = [0; 2],
+        439 => b.more.assassinate = [0; 2],
+        346 => b.more.hs_level = [0; 2],
+        345 => b.more.assassinate_level = [0; 2],
+        301 => b.more.archery_damage_modifier = 0,
+        349 => b.more.shield_equip_dmg_mod = 0,
+        253 => b.more.frontal_backstab_min_dmg = false,
+        312 => b.more.sanctuary = false,
+        342 => b.more.immune_to_flee = false,
+        195 => b.more.stun_resist = 0,
+        231 => b.more.stun_bash_chance = 0,
+        293 => b.more.frontal_stun_resist = 0,
         427 => b.skill_proc = [0; 4],
         429 => b.skill_proc_success = [0; 4],
         _ => {}
@@ -622,6 +645,41 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
                 b.slay_undead = [v, limit];
             }
         }
+        // HeadShot / Assassinate: base = chance, limit = damage; their levels: base = max level, limit = chance bonus
+        217 => {
+            if (b.more.head_shot[1] as i64) < i64::from(limit) {
+                b.more.head_shot = [v as u32, limit as u32];
+            }
+        }
+        439 => {
+            if (b.more.assassinate[1] as i64) < i64::from(limit) {
+                b.more.assassinate = [v as u32, limit as u32];
+            }
+        }
+        346 => {
+            if i32::from(b.more.hs_level[0]) < v {
+                b.more.hs_level = [v as u8, limit as u8];
+            }
+        }
+        345 => {
+            if i32::from(b.more.assassinate_level[0]) < v {
+                b.more.assassinate_level = [v as u8, limit as u8];
+            }
+        }
+        301 => {
+            b.more.archery_damage_modifier = b.more.archery_damage_modifier.wrapping_add(v as u32)
+        }
+        349 => b.more.shield_equip_dmg_mod = b.more.shield_equip_dmg_mod.wrapping_add(v),
+        253 => b.more.frontal_backstab_min_dmg = true,
+        312 => b.more.sanctuary = true,
+        342 => b.more.immune_to_flee = true,
+        195 => {
+            if b.more.stun_resist < v {
+                b.more.stun_resist = v;
+            }
+        }
+        231 => b.more.stun_bash_chance = b.more.stun_bash_chance.wrapping_add(v as i8),
+        293 => b.more.frontal_stun_resist = b.more.frontal_stun_resist.wrapping_add(v as u8),
         278 => {
             // base1 = chance, base2 = damage
             if b.finishing_blow[1] < limit {
@@ -648,7 +706,7 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         408 => resource_cap(&mut b.hp_perc_cap, v, limit),
         409 => resource_cap(&mut b.mana_perc_cap, v, limit),
         410 => resource_cap(&mut b.end_perc_cap, v, limit),
-        // StunResist (195) and the skill-damage family have no field here yet
+        // the skill-damage family has no field here yet
         _ => {}
     }
 }
@@ -668,6 +726,33 @@ mod tests {
     }
     fn mob() -> BonusMob {
         BonusMob::default()
+    }
+
+    #[test]
+    fn the_finishing_and_archery_effects_fold_into_the_bonuses() {
+        let mut b = StatBonuses::default();
+        // HeadShot: the bigger damage wins with its chance; its level keeps the chance bonus
+        apply_spell_bonus(&mut b, &mob(), &fx(217, 5, 1000));
+        apply_spell_bonus(&mut b, &mob(), &fx(217, 9, 500));
+        apply_spell_bonus(&mut b, &mob(), &fx(346, 55, 20));
+        apply_spell_bonus(&mut b, &mob(), &fx(439, 7, 32000));
+        apply_spell_bonus(&mut b, &mob(), &fx(345, 60, 10));
+        apply_spell_bonus(&mut b, &mob(), &fx(301, 10, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(301, 15, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(349, 20, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(253, 1, 0));
+        assert_eq!(b.more.head_shot, [5, 1000]);
+        assert_eq!(b.more.hs_level, [55, 20]);
+        assert_eq!(b.more.assassinate, [7, 32000]);
+        assert_eq!(b.more.assassinate_level, [60, 10]);
+        assert_eq!(b.more.archery_damage_modifier, 25);
+        assert_eq!(b.more.shield_equip_dmg_mod, 20);
+        assert!(b.more.frontal_backstab_min_dmg);
+        negate_spell_bonus(&mut b, 217);
+        negate_spell_bonus(&mut b, 253);
+        assert_eq!(b.more.head_shot, [0, 0]);
+        assert!(!b.more.frontal_backstab_min_dmg);
+        assert!(handles(439) && handles(349));
     }
 
     #[test]

@@ -30,7 +30,7 @@ impl Server {
             "command_roambox" => self.cmd_roambox(id, sep).await,
             "command_merchantshop" => self.cmd_merchantshop(id, sep),
             "command_makepet" => self.cmd_makepet(id, sep).await,
-            "command_ai" => self.cmd_ai(id, sep),
+            "command_ai" => self.cmd_ai(id, sep).await,
             _ => return false,
         }
         true
@@ -269,7 +269,14 @@ impl Server {
                     self.depop_player_corpse_cmd(i, bury).await;
                 }
             }
-            // QueryLoot (a popup of the items) and MovePlayerCorpsesToGraveyard are not ported
+            "inspectloot" => {
+                let Some(t) = self.corpse_target(id) else {
+                    self.gm_msg(id, need_corpse);
+                    return;
+                };
+                self.query_loot_corpse(id, t);
+            }
+            "moveallgraveyard" => self.corpse_move_all_graveyard(id, sep).await,
             _ => self.gm_msg(
                 id,
                 &format!("The sub command #corpse {sub} is not ported yet."),
@@ -451,7 +458,7 @@ impl Server {
 
     /// #ai guard and #ai roambox; consider, faction and spells are not ported (they need the NPC faction
     /// id setter, the spell list loader and the consider level names)
-    fn cmd_ai(&mut self, id: u16, sep: &Sep) {
+    async fn cmd_ai(&mut self, id: u16, sep: &Sep) {
         const USAGE: [&str; 6] = [
             "Usage: #ai consider [Mob Name] - Show how an NPC considers to a mob",
             "Usage: #ai faction [Faction ID] - Set an NPC's Faction ID",
@@ -493,6 +500,9 @@ impl Server {
                     ),
                 );
             }
+            "consider" => self.ai_consider(id, n, sep),
+            "faction" => self.ai_faction(id, n, sep),
+            "spells" => self.ai_spells(id, n, sep).await,
             "roambox" => {
                 let fnum = |i: usize| to_float(&sep.a(i));
                 let ms = |ms: u32| crate::worldserver::milliseconds_to_time(ms);
@@ -571,7 +581,7 @@ impl Server {
                     self.gm_msg(id, USAGE[4]);
                 }
             }
-            _ => self.gm_msg(id, &format!("The sub command #ai {sub} is not ported yet.")),
+            _ => {}
         }
     }
 

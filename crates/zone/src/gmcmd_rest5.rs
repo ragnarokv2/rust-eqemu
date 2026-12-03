@@ -278,10 +278,9 @@ impl Server {
                 }
             }
             "show" => self.task_show(id, t),
-            "uncomplete" | "purgetimers" | "sharedpurge" => self.gm_msg(
-                id,
-                &format!("The sub command #task {sub} is not ported yet."),
-            ),
+            "uncomplete" | "purgetimers" | "sharedpurge" => {
+                self.task_sub_rest(id, t, &sub, sep).await
+            }
             _ => {}
         }
     }
@@ -300,11 +299,11 @@ impl Server {
             self.gm_msg(id, "You must have a target to use this command.");
             return;
         };
-        let Tgt::Npc(n) = target else {
-            self.gm_msg(id, "Nudging a player is not ported yet.");
-            return;
+        let moving = match target {
+            Tgt::Npc(n) => self.entity.npcs.get(&n).is_some_and(|x| x.moving),
+            Tgt::Client(c) => self.entity.clients.get(&c).is_some_and(|x| x.moving),
         };
-        if self.entity.npcs.get(&n).is_some_and(|x| x.moving) {
+        if moving {
             self.gm_msg(id, "This command requires a stationary target.");
             return;
         }
@@ -333,7 +332,10 @@ impl Server {
             cur[2] + off[2],
             cur[3] + off[3],
         ];
-        self.gm_move_npc(n, new);
+        match target {
+            Tgt::Npc(n) => self.gm_move_npc(n, new),
+            Tgt::Client(c) => self.gm_move_client(c, new),
+        }
         let d = self.target_desc(id, target, false);
         self.gm_msg(
             id,

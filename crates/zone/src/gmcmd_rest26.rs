@@ -335,7 +335,7 @@ impl Server {
     }
 }
 
-fn faction_value_name(v: i32) -> &'static str {
+pub(crate) fn faction_value_name(v: i32) -> &'static str {
     match v {
         1 => "Ally",
         2 => "Warmly",

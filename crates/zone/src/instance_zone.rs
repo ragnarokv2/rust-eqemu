@@ -4,7 +4,6 @@
 //! warnings, sending everybody out when it ends.
 
 use eq_rof2::ops::OP_DzExpeditionEndsWarning;
-use mysql_async::prelude::Queryable;
 
 use crate::client::ZoneMode;
 use crate::timer::Timer;
@@ -64,7 +63,7 @@ impl Server {
             if z.instance_timer.as_mut().is_some_and(Timer::check) {
                 // the expedition's members are removed first, then everybody leaves
                 self.dz_instance_expired(instance_id).await;
-                self.move_player_corpses_to_non_instance().await;
+                self.move_player_corpses_to_graveyard(true).await;
                 self.gate_all_clients_to_safe_return();
                 self.db
                     .delete_instance(instance_id as u16, &self.rules)
@@ -139,31 +138,6 @@ impl Server {
             [b.x, b.y, b.z, b.heading],
             ZoneMode::GateToBindPoint,
         );
-    }
-
-    /// EntityList::MovePlayerCorpsesToGraveyard(force_move_from_instance = true) for a zone without a
-    /// graveyard: the corpses go to the non-instanced zone (their rows lose the instance id, the zone
-    /// that boots there loads them; SendWorldSpawnPlayerCorpseInZone is not ported).
-    pub(crate) async fn move_player_corpses_to_non_instance(&mut self) {
-        let ids: Vec<(u16, u32)> = self
-            .entity
-            .corpses
-            .iter()
-            .filter_map(|(&id, c)| c.player.as_ref().map(|p| (id, p.db_id)))
-            .collect();
-        for (id, db_id) in ids {
-            if db_id != 0
-                && let Ok(mut c) = self.db.conn().await
-            {
-                let _ = c
-                    .query_drop(format!(
-                        "UPDATE {} SET instance_id = 0 WHERE id = {db_id}",
-                        self.db.t("character_corpses")
-                    ))
-                    .await;
-            }
-            self.remove_entity(id, None);
-        }
     }
 
     /// The zone-in notice of a timed instance (Handle_Connect_OP_ZoneEntry's tail)

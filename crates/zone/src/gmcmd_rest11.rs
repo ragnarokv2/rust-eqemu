@@ -63,12 +63,11 @@ impl Server {
                 }
             }
             "rename" => self.guild_rename(id, sep).await,
-            "status" | "details" | "test" => {
-                self.gm_msg(
-                    id,
-                    &format!("The sub command #guild {sub} is not ported yet."),
-                );
-            }
+            "status" => self.guild_status(id),
+            "details" => self.guild_details(id, sep).await,
+            // the C++ body of test is commented out
+            "test" if !sep.is_number(2) => self.gm_msg(id, "Usage: #guild test [Guild ID]"),
+            "test" => {}
             _ => {
                 let rest = sep.plus(1);
                 self.handle_gm_guild_command(id, &rest).await;
@@ -213,8 +212,8 @@ mod tests {
             ["Guild ID 5 could not be found."]
         );
         assert_eq!(
-            run(&mut s, a, "#guild status Bob").await,
-            ["The sub command #guild status is not ported yet."]
+            run(&mut s, a, "#guild status").await,
+            ["You are not in a guild."]
         );
     }
 }

@@ -297,6 +297,9 @@ pub mod strings;
 #[rustfmt::skip]
 #[allow(clippy::all)]
 pub mod structs;
+pub mod blocked_spells;
+#[cfg(test)]
+mod blocked_spells_tests;
 pub mod raids;
 pub mod task_manager;
 pub mod tasks;

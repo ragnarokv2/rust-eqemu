@@ -106,6 +106,8 @@ pub struct Zone {
     pub zone_time: EqTime,
     pub zone_has_current_time: bool,
     pub is_zone_time_localized: bool,
+    /// ZoneSpellsBlocked rows of this zone (`LoadZoneBlockedSpells`)
+    pub blocked_spells: Vec<crate::blocked_spells::BlockedSpell>,
     pub zone_weather: u8,
     pub weather_intensity: u8,
     pub weather_timer: Timer,
@@ -174,6 +176,7 @@ impl Zone {
             zone_time: EqTime::new(now),
             zone_has_current_time: false,
             is_zone_time_localized: false,
+            blocked_spells: Vec::new(),
             zone_weather: WEATHER_NONE,
             weather_intensity: 0,
             weather_timer: Timer::new(60000),

@@ -452,6 +452,8 @@ async fn bard_instant_aa_while_casting_and_the_instant_cast_hook() {
         recast_time: 60,
         ..rank(id, 1, 1, -1)
     };
+    // the stock zone of the fixture is a combat zone (the zone restrictions of a cast)
+    s.zone.as_mut().unwrap().can_combat = true;
     s.zone.as_mut().unwrap().aa = Arc::new(AaData::from_rows(
         vec![ab(50, 500), ab(60, 600)],
         vec![rk(500, 4100, 5), rk(600, 4101, 6)],

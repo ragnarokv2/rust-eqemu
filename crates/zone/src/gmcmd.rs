@@ -656,6 +656,8 @@ mod tests {
         s.zone = Some(crate::zone::Zone::new(
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
         ));
+        // a combat zone (the zone restrictions of a cast)
+        s.zone.as_mut().unwrap().can_combat = true;
         let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 10);
         sp.name = "Test Bolt".into();
         sp.formula.classes[0] = 5;

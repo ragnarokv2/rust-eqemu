@@ -373,6 +373,14 @@ impl QuestHost for ThreadHost {
         self.ask(move |s| s.is_invisible_to(me, other))
             .unwrap_or(false)
     }
+    fn zone_spell_blocked(&self, spell_id: u32, at: [f32; 3]) -> bool {
+        self.ask(move |s| {
+            s.zone.as_ref().is_some_and(|z| {
+                crate::blocked_spells::is_spell_blocked(&z.blocked_spells, spell_id, at)
+            })
+        })
+        .unwrap_or(false)
+    }
     fn zone_field(&self, name: &str) -> Option<eq_quest_lua::ItemVal> {
         let name = name.to_string();
         self.ask(move |s| {

@@ -451,6 +451,16 @@ impl Server {
         caster: u16,
         entry: &crate::spell_data::SpellData,
     ) -> bool {
+        // CastSpell runs DoCastingChecksOnCaster, then DoCastingChecksZoneRestrictions (a client only), here
+        // so that the cast flows, which run on small stacks, do not grow
+        self.caster_requirement_stops(caster, entry) || self.zone_restrictions_fail(caster, entry)
+    }
+
+    fn caster_requirement_stops(
+        &mut self,
+        caster: u16,
+        entry: &crate::spell_data::SpellData,
+    ) -> bool {
         if entry.caster_requirement == 0
             || self.pass_cast_restriction(caster, entry.caster_requirement)
         {

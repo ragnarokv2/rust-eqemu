@@ -1,8 +1,7 @@
 //! The `Lua_Zone` getters over the running zone and its `zone` table row (`ZoneStore::GetZone*`).
 //!
 //! Not bound: the zone timers (`GetTimerDuration`...), `HasGraveyard` and the graveyard point (the
-//! graveyard table is not read), `IsSpellBlocked`, `GetZoneTotalBlockedSpells`,
-//! `GetInstanceTimeRemaining` and the experience modifier setters.
+//! graveyard table is not read), `GetInstanceTimeRemaining` and the experience modifier setters.
 
 use eq_db_repos::tables::zone::Zone as ZoneRow;
 use eq_quest_lua::ItemVal;
@@ -19,6 +18,7 @@ pub(crate) fn zone_field(z: &Zone, row: Option<&ZoneRow>, name: &str) -> Option<
         "CanCastOutdoor" => Bool(z.can_castoutdoor),
         "CanDoCombat" => Bool(z.can_combat),
         "CanLevitate" => Bool(z.can_levitate),
+        "GetZoneTotalBlockedSpells" => int(z.blocked_spells.len() as i64),
         "GetFileName" => Str(z.file_name.clone()),
         "GetMaxClients" => int(i64::from(z.max_clients)),
         "GetSecondsBeforeIdle" => int(i64::from(z.seconds_before_idle)),
@@ -133,6 +133,21 @@ mod tests {
         };
         assert_eq!(zone_field(&z, None, "GetSafeY"), Some(ItemVal::Float(2.0)));
         assert_eq!(zone_field(&z, None, "IsCity"), Some(ItemVal::Bool(true)));
+        assert_eq!(
+            zone_field(&z, None, "GetZoneTotalBlockedSpells"),
+            Some(ItemVal::Int(0))
+        );
+        z.blocked_spells.push(crate::blocked_spells::BlockedSpell {
+            spellid: 5,
+            kind: 1,
+            location: [0.0; 3],
+            difference: [0.0; 3],
+            message: String::new(),
+        });
+        assert_eq!(
+            zone_field(&z, None, "GetZoneTotalBlockedSpells"),
+            Some(ItemVal::Int(1))
+        );
         assert_eq!(
             zone_field(&z, Some(&row), "GetMinimumLevel"),
             Some(ItemVal::Int(7))

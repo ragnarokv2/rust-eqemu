@@ -1,6 +1,7 @@
 //! Generated from upstream lua_item.cpp: the names `Lua_Item` binds.
 /// The `Lua_Zone` getters bound (`zone_field` of the host answers them).
 pub(crate) const ZONE_FIELDS: &[&str] = &[
+    "GetZoneTotalBlockedSpells",
     "GetFogRed",
     "GetFogGreen",
     "GetFogBlue",

@@ -684,6 +684,8 @@ mod tests {
         s.zone = Some(crate::zone::Zone::new(
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
         ));
+        // a combat zone (the zone restrictions of a cast)
+        s.zone.as_mut().unwrap().can_combat = true;
         let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         c.client_state = crate::client::ClientState::Connected;
         c.conn_state = crate::client::ConnState::ClientConnectFinished;

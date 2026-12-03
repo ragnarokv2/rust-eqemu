@@ -15,6 +15,8 @@ use eq_db_repos::tables::object_contents::ObjectContents;
 use eq_rof2::ops::{OP_ClearObject, OP_ClientReady};
 use std::collections::HashMap;
 
+type BoxFut<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
+
 /// EQ::invtype::WORLD_SIZE
 const WORLD_SIZE: u8 = 10;
 
@@ -158,9 +160,16 @@ impl Server {
         }
     }
 
+    /// (boxed here so that a caller's frame holds a pointer, not the whole future: the cast and item flows run
+    /// on 1 MB stacks in the tests)
+    #[inline(never)]
+    pub(crate) fn open_world_container(&mut self, sender: u16, oid: u16) -> BoxFut<'_, ()> {
+        Box::pin(self.open_world_container_body(sender, oid))
+    }
+
     /// The tradeskill half of Object::HandleClick after the action packet: the clicker becomes the user
     /// and is shown what is inside. (A second click of the user, or of another client, stops before.)
-    pub(crate) async fn open_world_container(&mut self, sender: u16, oid: u16) {
+    async fn open_world_container_body(&mut self, sender: u16, oid: u16) {
         // opening another one closes the one before
         if self
             .tradeskills
@@ -168,7 +177,7 @@ impl Server {
             .get(&sender)
             .is_some_and(|w| w.entity != oid)
         {
-            Box::pin(self.close_object_of(sender)).await;
+            self.close_object_of(sender).await;
         }
         let Some(o) = self.entity.objects.get_mut(&oid) else {
             return;
@@ -211,9 +220,16 @@ impl Server {
         }
     }
 
+    /// (boxed here so that a caller's frame holds a pointer, not the whole future: the cast and item flows run
+    /// on 1 MB stacks in the tests)
+    #[inline(never)]
+    pub(crate) fn close_object_of(&mut self, id: u16) -> BoxFut<'_, ()> {
+        Box::pin(self.close_object_of_body(id))
+    }
+
     /// Object::Close for the container this client is using: what is left inside goes back into the
     /// client's inventory, OP_ClearObject goes to the client.
-    pub(crate) async fn close_object_of(&mut self, id: u16) {
+    async fn close_object_of_body(&mut self, id: u16) {
         self.tradeskills.objects.remove(&id);
         let Some((&oid, o)) = self
             .entity
@@ -244,9 +260,22 @@ impl Server {
         }
     }
 
+    /// (boxed here so that a caller's frame holds a pointer, not the whole future: the cast and item flows run
+    /// on 1 MB stacks in the tests)
+    #[inline(never)]
+    pub(crate) fn swap_world_container(
+        &mut self,
+        id: u16,
+        src: i16,
+        dst: i16,
+        dstitemid: u32,
+    ) -> BoxFut<'_, Option<bool>> {
+        Box::pin(self.swap_world_container_body(id, src, dst, dstitemid))
+    }
+
     /// Step 3 of Client::SwapItem: an item taken out of, or put into, the open world container (None: the
     /// client has none open, the swap goes on).
-    pub(crate) async fn swap_world_container(
+    async fn swap_world_container_body(
         &mut self,
         id: u16,
         src: i16,

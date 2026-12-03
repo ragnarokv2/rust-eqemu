@@ -425,6 +425,7 @@ impl Server {
         self.load_ground_spawns().await;
         self.load_zone_objects().await;
         self.load_zone_doors().await;
+        self.load_zone_blocked_spells().await;
         self.load_traps().await;
         self.load_npc_scale_data().await;
         self.load_character_corpses().await;

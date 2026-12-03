@@ -1672,6 +1672,10 @@ pub trait QuestHost {
     fn is_invisible_to(&self, _me: u32, _other: u32) -> bool {
         false
     }
+    /// `Zone::IsSpellBlocked(spell_id, location)`
+    fn zone_spell_blocked(&self, _spell_id: u32, _at: [f32; 3]) -> bool {
+        false
+    }
     /// A `Lua_Zone` getter of the running zone (None = not bound).
     fn zone_field(&self, _name: &str) -> Option<ItemVal> {
         None

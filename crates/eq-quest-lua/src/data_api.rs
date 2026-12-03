@@ -111,6 +111,12 @@ impl UserData for Zone {
                 })
             });
         }
+        m.add_method(
+            "IsSpellBlocked",
+            |_, z, (id, x, y, zz): (u32, f32, f32, f32)| {
+                Ok(z.host.zone_spell_blocked(id, [x, y, zz]))
+            },
+        );
         // Zone::IsWaterZone(z): Kedge Keep, and the Plane of Water below z 0
         m.add_method("IsWaterZone", |_, z, height: f32| {
             Ok(match z.host.zone_ids().0 {

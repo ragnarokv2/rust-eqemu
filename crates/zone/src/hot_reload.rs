@@ -7,6 +7,7 @@ use crate::{Server, log};
 /// `ServerReload::Type` (common/server_reload_types.h): the values this zone acts on.
 pub mod kind {
     /// `ServerReload::Type::Logs`
+    pub const BLOCKED_SPELLS: i32 = 4;
     pub const LOGS: i32 = 13;
     pub const QUESTS: i32 = 22;
     pub const QUESTS_TIMER_RESET: i32 = 23;
@@ -99,6 +100,11 @@ impl Server {
                 out
             }
             kind::NPC_TYPES => self.reload_npc_types().await,
+            kind::BLOCKED_SPELLS => {
+                // Zone::LoadZoneBlockedSpells (it loads only while the zone has none)
+                self.load_zone_blocked_spells().await;
+                vec![]
+            }
             kind::LOGS => {
                 // LogSys::LoadLogDatabaseSettings
                 let ok = match self.db.conn().await {

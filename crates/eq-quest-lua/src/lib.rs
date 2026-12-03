@@ -1797,6 +1797,27 @@ impl Inner {
             Event::LevelUp => t.set("levels_gained", data.trim().parse::<i64>().unwrap_or(0))?,
             Event::LevelDown => t.set("levels_lost", data.trim().parse::<i64>().unwrap_or(0))?,
             Event::ExpGain => t.set("exp_gained", data.trim().parse::<i64>().unwrap_or(0))?,
+            // handle_player_memorize_scribe_spell: "slot spell_id"
+            Event::MemorizeSpell
+            | Event::UnmemorizeSpell
+            | Event::ScribeSpell
+            | Event::UnscribeSpell => {
+                let f: Vec<i64> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                t.set("slot_id", n(0))?;
+                t.set("spell_id", n(1))?;
+                let sid = n(1) as u32;
+                t.set(
+                    "spell",
+                    lua.create_userdata(bindings::Spell {
+                        id: sid,
+                        valid: self.host.is_valid_spell(sid),
+                    })?,
+                )?;
+            }
             // handle_player_zone: "from zone, instance, version, to zone, instance, version"
             Event::Zone => {
                 let f: Vec<i32> = data

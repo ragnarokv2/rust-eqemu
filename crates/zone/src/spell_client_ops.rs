@@ -187,13 +187,23 @@ impl Server {
             return;
         };
         let mut reply = d.to_vec();
+        let mut unscribed = None;
         if c.pp.spell_book[slot] != SPELLBOOK_UNKNOWN {
+            unscribed = Some(c.pp.spell_book[slot]);
             c.pp.spell_book[slot] = SPELLBOOK_UNKNOWN;
             reply[4] = 1;
         } else {
             reply[4] = 0;
         }
         c.queue(OP_DeleteSpell, reply.clone());
+        if let Some(spell) = unscribed {
+            // EVENT_UNSCRIBE_SPELL: "slot spell_id" (what the slot held)
+            self.quest_event_player(
+                crate::quest::Event::UnscribeSpell,
+                id,
+                &format!("{slot} {spell}"),
+            );
+        }
         if reply[4] == 1 {
             self.save_spells(id).await;
         }

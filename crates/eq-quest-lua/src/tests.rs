@@ -3957,6 +3957,9 @@ function event_player_pickup(e) e.self:Message(3, "pick " .. e.item:GetID() .. "
 function event_fish_success(e) e.self:Message(4, "fish " .. e.item:GetID()) end
 function event_zone(e) e.self:Message(5, e.from_zone_id .. " " .. e.zone_id .. " " .. e.instance_version) end
 function event_level_up(e) e.self:Message(6, "up " .. e.levels_gained) end
+function event_memorize_spell(e) e.self:Message(11, e.slot_id .. " " .. e.spell_id .. " " .. e.spell:ID()) end
+function event_level_down(e) e.self:Message(12, "down " .. e.levels_lost) end
+function event_exp_gain(e) e.self:Message(13, "exp " .. e.exp_gained) end
 function event_connect(e) e.self:Message(7, e.last_login .. " " .. e.seconds_since_last_login .. " " .. tostring(e.is_first_login)) end
 function event_skill_up(e) e.self:Message(8, e.skill_id .. " " .. e.skill_value .. " " .. e.skill_max .. " " .. e.is_tradeskill) end
 function event_language_skill_up(e) e.self:Message(9, e.skill_id .. " " .. e.skill_value .. " " .. e.skill_max) end
@@ -3984,6 +3987,9 @@ function event_consider(e) e.self:Message(10, e.entity_id .. " " .. tostring(e.o
     q.event_player_ex(Event::Zone, CLIENT, "1 0 0 2 0 0", 0, None, None);
     q.event_player_ex(Event::LevelUp, CLIENT, "2", 0, None, None);
     q.event_player_ex(Event::Connect, CLIENT, "1000 50 1", 0, None, None);
+    q.event_player_ex(Event::MemorizeSpell, CLIENT, "3 2000", 0, None, None);
+    q.event_player_ex(Event::LevelDown, CLIENT, "1", 0, None, None);
+    q.event_player_ex(Event::ExpGain, CLIENT, "500", 0, None, None);
     q.event_player_ex(Event::SkillUp, CLIENT, "7 12 200 0", 0, None, None);
     q.event_player_ex(Event::LanguageSkillUp, CLIENT, "3 5 100", 0, None, None);
     let r = q.event_player_ex(
@@ -4005,6 +4011,9 @@ function event_consider(e) e.self:Message(10, e.entity_id .. " " .. tostring(e.o
             format!("message {CLIENT} 5 1 2 0"),
             format!("message {CLIENT} 6 up 2"),
             format!("message {CLIENT} 7 1000 50 true"),
+            format!("message {CLIENT} 11 3 2000 2000"),
+            format!("message {CLIENT} 12 down 1"),
+            format!("message {CLIENT} 13 exp 500"),
             format!("message {CLIENT} 8 7 12 200 0"),
             format!("message {CLIENT} 9 3 5 100"),
             format!("message {CLIENT} 10 7 true"),

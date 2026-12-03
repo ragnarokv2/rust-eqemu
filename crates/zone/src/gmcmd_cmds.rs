@@ -1338,6 +1338,7 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&t) else {
             return;
         };
+        let (old_exp, old_level) = (c.pp.exp, c.level);
         let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
         let r = &self.rules.formula;
         let exp_for = |l: u16| self.rules.f().exp_for_level(&m, r, l);
@@ -1369,6 +1370,28 @@ impl Server {
         c.pp.exp = set_exp;
         if u16::from(c.level) != check && check < max_level {
             c.set_level(check as u8, false, exp_for, &self.combat_data, &self.rules);
+        }
+        let (new_exp, new_level) = (c.pp.exp, c.level);
+        // EVENT_EXP_GAIN (the change of the experience), EVENT_LEVEL_UP / EVENT_LEVEL_DOWN
+        if new_exp != old_exp {
+            self.quest_event_player(
+                crate::quest::Event::ExpGain,
+                t,
+                &new_exp.wrapping_sub(old_exp).to_string(),
+            );
+        }
+        if new_level > old_level {
+            self.quest_event_player(
+                crate::quest::Event::LevelUp,
+                t,
+                &(new_level - old_level).to_string(),
+            );
+        } else if new_level < old_level {
+            self.quest_event_player(
+                crate::quest::Event::LevelDown,
+                t,
+                &(old_level - new_level).to_string(),
+            );
         }
     }
 

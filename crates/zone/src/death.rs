@@ -557,9 +557,18 @@ impl Server {
             hotzone: zone.is_hotzone,
             ..ExpZone::default()
         };
-        let old_level = c.level;
+        let (old_level, old_exp) = (c.level, c.pp.exp);
         if apply_kill_exp(c, &self.combat_data, &self.rules, &z, &npc, bonus_pct) {
             let new_level = c.level;
+            let gained = self.entity.clients.get(&id).map_or(0, |c| c.pp.exp);
+            if gained != old_exp {
+                // EVENT_EXP_GAIN
+                self.quest_event_player(
+                    crate::quest::Event::ExpGain,
+                    id,
+                    &gained.wrapping_sub(old_exp).to_string(),
+                );
+            }
             if new_level != old_level {
                 self.send_appearance(id, 22, u32::from(new_level), false); // AppearanceType::WhoLevel
             }

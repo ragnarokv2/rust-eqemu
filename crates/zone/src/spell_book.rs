@@ -29,6 +29,16 @@ impl Server {
         p.extend(scribing.to_le_bytes());
         p.extend(0u32.to_le_bytes());
         c.queue(eq_rof2::ops::OP_MemorizeSpell, p);
+        // EVENT_SCRIBE_SPELL / EVENT_MEMORIZE_SPELL / EVENT_UNMEMORIZE_SPELL: "slot spell_id"
+        let event = match scribing {
+            MEM_SCRIBING => Some(crate::quest::Event::ScribeSpell),
+            MEM_MEMORIZE => Some(crate::quest::Event::MemorizeSpell),
+            MEM_FORGET => Some(crate::quest::Event::UnmemorizeSpell),
+            _ => None,
+        };
+        if let Some(event) = event {
+            self.quest_event_player(event, id, &format!("{slot} {spell_id}"));
+        }
     }
 
     pub(crate) fn find_empty_mem_slot(&self, id: u16) -> Option<usize> {

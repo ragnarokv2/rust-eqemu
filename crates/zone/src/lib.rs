@@ -431,6 +431,8 @@ pub struct Server {
     pub zone_in_no_rent: HashMap<u16, bool>,
     /// clients whose task state was built at zone entry (CompleteConnect does not load it again)
     pub zone_in_tasks: std::collections::HashSet<u16>,
+    /// the `complete_connect` reads of the clients that are zoning in (zone_entry.rs)
+    pub zone_in_connect: HashMap<u16, zone_entry::ConnectReads>,
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
     /// main.cpp InterserverTimer (10 s) and UpdateWhoTimer (Zone:UpdateWhoTimer seconds): the
@@ -477,6 +479,7 @@ impl Server {
             zone_entry_mailbox: Default::default(),
             zone_in_no_rent: HashMap::new(),
             zone_in_tasks: Default::default(),
+            zone_in_connect: HashMap::new(),
             db,
             rules: Rules::default(),
             vars: HashMap::new(),

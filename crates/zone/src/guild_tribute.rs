@@ -408,7 +408,21 @@ impl Server {
         if self.guilds.get_guild(gid).is_none() {
             return;
         }
-        let no_donations = self.char_info(cid).await.map_or(0, |g| g.total_tribute);
+        // read at zone entry on a task; the live read waits for the writes of every character (char_info)
+        let no_donations = match self
+            .zone_in_connect
+            .get_mut(&id)
+            .and_then(|c| c.total_tribute.take())
+        {
+            Some(t) => t,
+            None => {
+                // only this character's own row: its own saves first, not those of every character
+                self.writer.flush_at(cid, "guild tribute zone-in").await;
+                crate::guilds::GuildManager::get_char_info(&self.db, cid)
+                    .await
+                    .map_or(0, |g| g.total_tribute)
+            }
+        };
         let time = self.guild_tribute_of(gid).map_or(0, |t| t.time_remaining);
         // GuildTributeMemberToggle: guild_id, char_id, player_name[64], toggle, command, time_remaining,
         // no_donations, member_last_donated

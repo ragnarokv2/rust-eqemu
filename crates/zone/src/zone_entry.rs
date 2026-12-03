@@ -59,6 +59,71 @@ pub struct ZoneEntryReads {
     pub guild: Option<(u32, Option<crate::guilds::Guild>)>,
     /// what LoadClientTaskState reads (None: the task system is off)
     pub tasks: Option<Result<crate::task_manager::TaskRaw, String>>,
+    /// what `complete_connect` reads (None: it reads for itself, as the tests that run the writer inline do)
+    pub connect: Option<ConnectReads>,
+}
+
+/// The group rows of a character: the `group_id` id, its members and the `group_leaders` row.
+pub struct GroupReads {
+    pub gid: u32,
+    pub rows: Vec<eq_db_repos::tables::group_id::GroupId>,
+    pub leader: Option<eq_db_repos::tables::group_leaders::GroupLeaders>,
+}
+
+/// The reads of `complete_connect` (the zone flags, the disciplines, the group, the guild tribute total) that
+/// used to run on the zone thread when the client got ready. A pooled connection under load, or the flush of
+/// the group writes, held the whole tick for up to seconds (the soak's `cc: group` and `cc: guild`).
+pub struct ConnectReads {
+    pub zone_flags: Vec<u32>,
+    pub disciplines:
+        Result<Vec<eq_db_repos::tables::character_disciplines::CharacterDisciplines>, String>,
+    pub group: Option<GroupReads>,
+    /// the character's `total_tribute` of the guild tribute zone-in message (a guild member only)
+    pub total_tribute: Option<u32>,
+}
+
+/// The zone-in reads of `complete_connect`, on the task: after the character's saves and the group writes.
+pub async fn read_connect(
+    db: &Db,
+    writer: &crate::writer::DbWriter,
+    cid: u32,
+    name: &str,
+    in_guild: bool,
+) -> ConnectReads {
+    let zone_flags = db.zone_flags(cid).await;
+    let disciplines = async {
+        let mut conn = db.conn().await.map_err(|e| e.to_string())?;
+        db.repo::<eq_db_repos::tables::character_disciplines::CharacterDisciplines>()
+            .get_where(&mut conn, &format!("`id` = {cid}"))
+            .await
+            .map_err(|e| e.to_string())
+    }
+    .await;
+    // the rows include the group writes still queued (a join just before the zone-in)
+    writer
+        .flush_at(crate::groups::GROUP_KEY, "group_load")
+        .await;
+    let gid = crate::groups::db_get_client_group_id(db, name).await;
+    let group = if gid == 0 {
+        None
+    } else {
+        let rows = crate::groups::db_load_members(db, gid).await;
+        let leader = crate::groups::db_get_leader_row(db, gid).await;
+        Some(GroupReads { gid, rows, leader })
+    };
+    let total_tribute = if in_guild {
+        crate::guilds::GuildManager::get_char_info(db, cid)
+            .await
+            .map(|g| g.total_tribute)
+    } else {
+        None
+    };
+    ConnectReads {
+        zone_flags,
+        disciplines,
+        group,
+        total_tribute,
+    }
 }
 
 /// What the task needs from the server, copied.
@@ -162,6 +227,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         no_rent_expired,
         guild,
         tasks,
+        connect: None,
     }
 }
 
@@ -268,6 +334,7 @@ impl Server {
             self.zone_entry_gate.clone(),
         );
         let cid = job.cid;
+        let (db, name) = (job.db.clone(), job.name.clone());
         // a character that comes from another zone of this process: that zone's last save first
         let arrival = self
             .handoffs
@@ -290,7 +357,9 @@ impl Server {
             if flush_first {
                 writer.flush_at(cid, "zone_entry").await;
             }
-            let reads = read_zone_entry(job).await;
+            let mut reads = read_zone_entry(job).await;
+            reads.connect =
+                Some(read_connect(&db, &writer, cid, &name, reads.guild.is_some()).await);
             mailbox
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -407,5 +476,47 @@ mod tests {
             "the new client was not finished with another character's reads"
         );
         assert!(s.zone_entry_mailbox.lock().unwrap().is_empty());
+    }
+
+    /// The soak's `cc: group` stall: the group reads of `complete_connect` waited for the group shard of the write
+    /// queue on the zone thread (3.5 s under 50 bots). With the reads taken at zone entry they must not.
+    #[tokio::test]
+    async fn the_group_connect_does_not_wait_for_the_group_write_queue() {
+        let (mut s, id, _) = waiting_client().await;
+        s.writer.set_sync(false);
+        // a write on the group shard that has not finished
+        let (go, gate) = tokio::sync::watch::channel(false);
+        s.writer
+            .submit(crate::groups::GROUP_KEY, move |_| {
+                let mut gate = gate.clone();
+                async move {
+                    let _ = gate.wait_for(|open| *open).await;
+                }
+            })
+            .await;
+        // without the prefetched reads the connect flushes that shard: it waits (the old behaviour)
+        let waits = tokio::time::timeout(
+            std::time::Duration::from_millis(300),
+            s.client_connect_group(id),
+        )
+        .await;
+        assert!(waits.is_err(), "the live read waits for the group writes");
+        // with them (the character is in no group) it goes on at once
+        s.zone_in_connect.insert(
+            id,
+            ConnectReads {
+                zone_flags: vec![],
+                disciplines: Ok(vec![]),
+                group: None,
+                total_tribute: None,
+            },
+        );
+        tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            s.client_connect_group(id),
+        )
+        .await
+        .expect("the group connect did not wait for the write queue");
+        let _ = go.send(true);
     }
 }

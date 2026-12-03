@@ -290,6 +290,7 @@ impl Server {
         self.zone_entry_forget(id);
         self.zone_in_no_rent.remove(&id);
         self.zone_in_tasks.remove(&id);
+        self.zone_in_connect.remove(&id);
         let r = Removed {
             npc: self.entity.npcs.remove(&id),
             client: self.entity.detach_client(id),

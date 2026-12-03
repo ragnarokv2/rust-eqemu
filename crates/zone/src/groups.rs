@@ -921,17 +921,28 @@ impl Server {
     pub async fn client_connect_group(&mut self, id: u16) {
         let Some(c) = self.cl(id) else { return };
         let name = String::from_utf8_lossy(&c.name).to_string();
-        // the rows read here include the group writes still queued (a join just before the zone-in)
-        self.writer.flush_at(GROUP_KEY, "group_load").await;
-        let gid = db_get_client_group_id(&self.db, &name).await;
-        if gid == 0 {
+        // the rows were read at zone entry on a task (zone_entry.rs); a client that got here another way reads them now
+        let (gid, rows, row) = match self.zone_in_connect.get_mut(&id).map(|c| c.group.take()) {
+            Some(Some(g)) => (g.gid, g.rows, g.leader),
+            // read at zone entry: the character is in no group
+            Some(None) => return,
+            None => {
+                // the rows read here include the group writes still queued (a join just before the zone-in)
+                self.writer.flush_at(GROUP_KEY, "group_load").await;
+                let gid = db_get_client_group_id(&self.db, &name).await;
+                if gid == 0 {
+                    return;
+                }
+                let rows = db_load_members(&self.db, gid).await;
+                if rows.is_empty() {
+                    return;
+                }
+                (gid, rows, db_get_leader_row(&self.db, gid).await)
+            }
+        };
+        if gid == 0 || rows.is_empty() {
             return;
         }
-        let rows = db_load_members(&self.db, gid).await;
-        if rows.is_empty() {
-            return;
-        }
-        let row = db_get_leader_row(&self.db, gid).await;
         let marker = row.as_ref().map(|r| r.marknpc.clone()).unwrap_or_default();
         let leader_name = row
             .as_ref()
@@ -1342,7 +1353,7 @@ impl Server {
     }
 }
 /// The key group table writes queue under: one queue, so the rows change in the order the C++ made them.
-const GROUP_KEY: u32 = 0x4000_0000;
+pub(crate) const GROUP_KEY: u32 = 0x4000_0000;
 
 impl Server {
     async fn q_add_member(&self, gid: u32, name: &str, char_id: u32) {

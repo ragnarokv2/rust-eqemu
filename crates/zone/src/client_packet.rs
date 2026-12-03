@@ -736,6 +736,7 @@ impl Server {
             no_rent_expired,
             guild,
             tasks: task_raw,
+            connect,
         } = r;
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {
             return;
@@ -823,6 +824,10 @@ impl Server {
             self.guilds.insert_guild(g, guild);
         }
         // LoadClientTaskState (Handle_Connect_OP_ZoneEntry): before the zone-in events can assign tasks
+        // what complete_connect reads (zone flags, disciplines, group, guild tribute), read on the same task
+        if let Some(c) = connect {
+            self.zone_in_connect.insert(id, c);
+        }
         if let Some(Ok(raw)) = task_raw {
             let mut cts = crate::tasks::ClientTaskState::new();
             let remove = self.tasks.build_client_state(raw, &mut cts);
@@ -1339,14 +1344,20 @@ impl Server {
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {
             return;
         };
-        let rows = async {
-            let mut conn = self.db.conn().await?;
-            self.db
-                .repo::<eq_db_repos::tables::character_disciplines::CharacterDisciplines>()
-                .get_where(&mut conn, &format!("`id` = {cid}"))
+        let rows = match self.zone_in_connect.get_mut(&id) {
+            Some(c) => std::mem::replace(&mut c.disciplines, Ok(vec![])),
+            None => {
+                async {
+                    let mut conn = self.db.conn().await.map_err(|e| e.to_string())?;
+                    self.db
+                        .repo::<eq_db_repos::tables::character_disciplines::CharacterDisciplines>()
+                        .get_where(&mut conn, &format!("`id` = {cid}"))
+                        .await
+                        .map_err(|e| e.to_string())
+                }
                 .await
-        }
-        .await;
+            }
+        };
         let Ok(rows) = rows else { return };
         let valid: Vec<(usize, u32)> = rows
             .iter()
@@ -1370,7 +1381,10 @@ impl Server {
         // account kill counters: not ported (only written back when they change)
         self.client_update_who(id, 0);
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
-        let flags = self.db.zone_flags(cid).await;
+        let flags = match self.zone_in_connect.get_mut(&id) {
+            Some(c) => std::mem::take(&mut c.zone_flags),
+            None => self.db.zone_flags(cid).await,
+        };
         self.phase("cc: zone flags", t);
         let tellsoff_msg;
         {
@@ -1506,6 +1520,8 @@ impl Server {
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.load_character_disciplines(id).await;
         self.phase("cc: disciplines", t);
+        // the last reader of the prefetched reads
+        self.zone_in_connect.remove(&id);
         // alternate currency, guilds, dynamic zones, adventures, bazaar: not ported
         // worldserver.RequestTellQueue(GetName())
         let mut rq = [0i8; 64];

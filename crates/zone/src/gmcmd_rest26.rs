@@ -371,8 +371,7 @@ impl Server {
     }
 
     /// #show aggro [Distance] [-v]: EntityList::DescribeAggro (zone/aggro.cpp). Only NPCs are scanned, like the C++.
-    /// Not ported: the verbose per-faction standing line of the scanned NPC (its faction list is not kept; the
-    /// "for which I do not have an entry" line prints), the owner-is-victim line.
+    /// Not ported: the owner-is-victim line.
     pub(crate) fn show_aggro(&mut self, id: u16, sep: &Sep) {
         if sep.argnum < 2 || !sep.is_number(2) {
             self.gm_msg(
@@ -526,9 +525,26 @@ impl Server {
                     .get(&mf)
                     .cloned()
                     .unwrap_or_default();
-                out.push(format!(
-                    "{desc} is on Faction {fname} ({mf}), for which I do not have an entry."
-                ));
+                let entry = self
+                    .combat_data
+                    .npc_faction_entries
+                    .get(&n.npc_type.combat.faction)
+                    .and_then(|l| l.iter().find(|e| e.faction_id as i32 == mf));
+                out.push(match entry {
+                    Some(e) => format!(
+                        "{desc} has {} standing with Faction {fname} ({}) with their Faction Level of {}",
+                        match e.npc_value.cmp(&0) {
+                            std::cmp::Ordering::Equal => "neutral",
+                            std::cmp::Ordering::Greater => "positive",
+                            std::cmp::Ordering::Less => "negative",
+                        },
+                        e.faction_id,
+                        e.npc_value
+                    ),
+                    None => format!(
+                        "{desc} is on Faction {fname} ({mf}), for which I do not have an entry."
+                    ),
+                });
             }
         }
         let fv = self.reverse_faction_con(v, from);
@@ -557,6 +573,8 @@ impl Server {
             "command_augmentitem" => self.cmd_augmentitem(id).await,
             "command_scale" => self.cmd_scale(id, sep).await,
             "command_tune" => self.cmd_tune(id, sep),
+            "command_door" => self.cmd_door(id, sep).await,
+            "command_object" => self.cmd_object(id, sep).await,
             "command_devtools" => self.cmd_devtools(id, sep),
             "command_profanity" => self.cmd_profanity(id, sep).await,
             "command_lootsim" => self.cmd_lootsim(id, sep).await,

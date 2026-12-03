@@ -94,6 +94,7 @@ mod gmcmd_rest25;
 mod gmcmd_rest26;
 mod gmcmd_rest27;
 mod gmcmd_rest28;
+mod gmcmd_rest29;
 mod gmcmd_rest3;
 mod gmcmd_rest4;
 mod gmcmd_rest5;
@@ -517,6 +518,7 @@ pub struct Server {
     pub tradeskills: tradeskills::State,
     pub npc_scale: npc_scale::NpcScale,
     pub movement_stats: movement::MovementStats,
+    pub gm_tools: gmcmd_rest29::GmTools,
     /// main.cpp InterserverTimer (10 s) and UpdateWhoTimer (Zone:UpdateWhoTimer seconds): the
     /// client list keepalive that stops world from timing the zone's players out
     pub interserver_timer: timer::Timer,
@@ -637,6 +639,7 @@ impl Server {
             tradeskills: tradeskills::State::default(),
             npc_scale: Default::default(),
             movement_stats: Default::default(),
+            gm_tools: Default::default(),
             interserver_timer: timer::Timer::new(10_000),
             update_who_timer: timer::Timer::new(120_000),
             tasks: task_manager::TaskManager::new(),

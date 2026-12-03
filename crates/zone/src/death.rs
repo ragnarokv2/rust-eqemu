@@ -747,6 +747,29 @@ impl Server {
             self.clear_combat_target(id);
         }
         self.client_save(id, 0).await;
+        // PlayerEvent::DEATH
+        if self.pe_enabled(crate::player_events::kind::DEATH) {
+            let killer = self
+                .mob_name(source)
+                .map(|n| eq_db_repos::latin1_decode(&n));
+            let spell_name = spell
+                .and_then(|s| self.spells.get(s))
+                .map(|s| s.name.clone());
+            let skill_name = crate::gm_names::SKILL_NAMES
+                .iter()
+                .find(|(k, _)| usize::from(*k) == hit.skill)
+                .map(|(_, n)| (*n).to_string());
+            let data = crate::pe_body!(
+                "killer_id" => if killer.is_some() { u32::from(source) } else { 0 },
+                "killer_name" => killer.unwrap_or_else(|| "No Killer".into()),
+                "damage" => hit.damage_done,
+                "spell_id" => spell.map_or(0, u32::from),
+                "spell_name" => spell_name.unwrap_or_else(|| "No Spell".into()),
+                "skill_id" => hit.skill as i32,
+                "skill_name" => skill_name.unwrap_or_else(|| "No Skill".into()),
+            );
+            self.record_player_event(id, crate::player_events::kind::DEATH, data);
+        }
         id
     }
 }
@@ -874,6 +897,10 @@ pub(crate) fn apply_exp(
         }
         c.pending_events
             .push((crate::quest::Event::AaGain, gained.to_string()));
+        c.player_event(
+            crate::player_events::kind::AA_GAIN,
+            || crate::pe_body!("aa_gained" => gained),
+        );
     }
     finish_set_exp(c, data, rules, &m, xp);
     // AddEXP: the gain message branch ends with ProcessEvolvingItem(exp_gained, npc)

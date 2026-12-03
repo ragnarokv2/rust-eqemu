@@ -16,6 +16,8 @@ pub mod charsel;
 pub mod cle;
 pub mod client;
 pub mod config;
+pub mod console;
+pub mod console_cmds;
 pub mod db;
 pub mod dbchar;
 pub mod dz;
@@ -29,6 +31,7 @@ pub mod lfp;
 pub mod login;
 pub mod metrics;
 pub mod ops;
+pub mod player_events;
 pub mod pod;
 pub mod rule_defaults;
 pub mod rules;
@@ -189,9 +192,16 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
         tx.clone(),
     ));
     if w.cfg.telnet_enabled {
-        eq_log::info!(
-            "[main] telnet console is enabled in the config but not ported; not listening"
-        );
+        let (ip, port) = (w.cfg.telnet_ip.clone(), w.cfg.telnet_port);
+        match tokio::net::TcpListener::bind((ip.as_str(), port)).await {
+            Ok(l) => {
+                eq_log::info!("[main] Console (TCP) listener started on [{ip}:{port}]");
+                tokio::spawn(console::serve(l, tx.clone()));
+            }
+            Err(e) => {
+                eq_log::error!("[main] Console (TCP) listener cannot bind [{ip}:{port}]: {e}")
+            }
+        }
     }
     for (i, (host, port)) in logins.into_iter().enumerate() {
         eq_log::info!("[main] Added loginserver [{host}]:[{port}]");
@@ -256,6 +266,13 @@ pub async fn boot(w: &mut World) -> Result<(), String> {
     drop(c);
     eq_log::instance()
         .set_print_file_function_and_line(w.rules.b("Logging:PrintFileFunctionAndLine"));
+    w.pe_batch_timer = timer::Timer::new(
+        (w.rules
+            .i("Logging:BatchPlayerEventProcessIntervalSeconds")
+            .max(1) as u32)
+            * 1000,
+    );
+    w.player_events_init().await;
     if w.rules.b("World:ClearTempMerchantlist") {
         eq_log::info!("[boot] Clearing temporary merchant lists");
         w.db.clear_merchant_temp().await;

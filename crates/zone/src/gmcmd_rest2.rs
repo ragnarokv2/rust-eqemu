@@ -16,6 +16,7 @@ impl Server {
             "command_faction" => self.cmd_faction(id, sep).await,
             "command_faction_association" => self.cmd_faction_association(id, sep).await,
             "command_zone_instance" => self.cmd_zone_instance(id, sep).await,
+            "command_zone_shard" => self.cmd_zone_shard(id, sep).await,
             "command_picklock" => self.cmd_ldon_chest(id, "picklock").await,
             "command_disarmtrap" => self.cmd_ldon_chest(id, "disarmtrap").await,
             "command_sensetrap" => self.cmd_ldon_chest(id, "sensetrap").await,

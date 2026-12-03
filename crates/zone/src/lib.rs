@@ -153,6 +153,7 @@ pub mod ops_b;
 mod oracle_tests;
 pub mod petitions;
 pub mod player_corpse;
+pub mod player_events;
 pub mod pvp;
 #[cfg(test)]
 mod quest_snap_tests;
@@ -178,6 +179,7 @@ pub mod spell_targets;
 pub mod spell_triggers;
 pub mod spells;
 mod upstream_opcodes;
+pub mod zone_shard;
 #[rustfmt::skip]
 pub mod race_heights;
 pub mod aggro_meter;
@@ -338,6 +340,8 @@ pub struct Server {
     pub launched_name: String,
     pub qs: Link,
     pub qs_started: bool,
+    /// PlayerEventLogs (player_events.rs)
+    pub pe: rust_queryserv::events::PlayerEvents,
     pub zone: Option<Zone>,
     pub numclients: u32,
     /// client opcodes with no handler: name -> times received (logged once, summed at shutdown)
@@ -511,6 +515,7 @@ impl Server {
             launched_name: String::new(),
             qs: Link::default(),
             qs_started: false,
+            pe: rust_queryserv::events::PlayerEvents::new(),
             zone: None,
             numclients: 0,
             unhandled_opcodes: Default::default(),
@@ -632,15 +637,7 @@ impl Server {
     /// QueryServ::HandleMessage
     pub fn qs_handle_message(&mut self, op: u16, d: &[u8]) {
         match op {
-            servertalk::OP_SEND_PLAYER_EVENT_SETTINGS => {
-                // shortcut: the cereal PlayerEventLogSettings list is not decoded (player event
-                // logging is not ported yet); the C++ loads it into PlayerEventLogs.
-                log!(
-                    Info,
-                    "PlayerEventLogSettings from queryserv ({} bytes) not ported; ignored",
-                    d.len()
-                );
-            }
+            servertalk::OP_SEND_PLAYER_EVENT_SETTINGS => self.pe_settings_from_qs(d),
             _ => log!(Info, "Unknown ServerOP Received [{op}]"),
         }
     }
@@ -1094,6 +1091,7 @@ async fn run_with(
     if !s.startup().await {
         return 1;
     }
+    s.load_player_event_settings().await;
     serve(s, rx, zone_name, instance_id).await
 }
 

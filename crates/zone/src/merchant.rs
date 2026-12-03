@@ -1228,6 +1228,14 @@ impl Server {
         if let Some(cl) = self.entity.clients.get_mut(&id) {
             cl.queue(OP_ShopPlayerBuy, pod::to_vec(&mpo));
         }
+        self.pe_merchant(
+            id,
+            crate::player_events::kind::MERCHANT_PURCHASE,
+            mp.npcid as u16,
+            &item,
+            charges,
+            total_price,
+        );
 
         if tmpmer_used {
             let new_charges = prevcharges.saturating_sub(quantity);
@@ -1383,6 +1391,14 @@ impl Server {
             actual_qty = 1;
         }
 
+        self.pe_merchant(
+            id,
+            crate::player_events::kind::MERCHANT_SELL,
+            npc_id,
+            &inst.item,
+            mp.quantity as i16,
+            price,
+        );
         let mco = Merchant_Purchase_Struct {
             npcid: npc_id as u32,
             itemslot: mp.itemslot,

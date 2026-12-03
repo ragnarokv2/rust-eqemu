@@ -547,6 +547,19 @@ impl Client {
         if exp_for_level(u16::from(set_level)) == u32::MAX {
             return out;
         }
+        // PlayerEvent::LEVEL_GAIN / LEVEL_LOSS
+        let from = self.pp.level;
+        if u32::from(set_level) > from {
+            self.player_event(
+                crate::player_events::kind::LEVEL_GAIN,
+                || crate::pe_body!("from_level" => from, "to_level" => set_level, "levels_gained" => u32::from(set_level) - from),
+            );
+        } else if u32::from(set_level) < from {
+            self.player_event(
+                crate::player_events::kind::LEVEL_LOSS,
+                || crate::pe_body!("from_level" => from, "to_level" => set_level, "levels_lost" => from - u32::from(set_level)),
+            );
+        }
         // LevelUpdate_Struct {level, level_old, exp}
         let old = if self.pp.level2 != 0 {
             u32::from(self.pp.level2)

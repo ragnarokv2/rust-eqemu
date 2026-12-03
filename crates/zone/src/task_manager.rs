@@ -1119,6 +1119,25 @@ impl Server {
             self.queue_task_state(client_id).await;
         }
 
+        // PlayerEvent::TASK_ACCEPT
+        if self.pe_enabled(crate::player_events::kind::TASK_ACCEPT) {
+            let npc = self
+                .entity
+                .npcs
+                .get(&mob_id)
+                .map(|n| (n.npc_type.npc_id, self.clean_name(mob_id)));
+            let (npc_id, npc_name) = npc.map_or((0, "No NPC".to_string()), |(i, n)| {
+                (i, eq_db_repos::latin1_decode(&n))
+            });
+            let data = crate::pe_body!(
+                "npc_id" => npc_id,
+                "npc_name" => npc_name,
+                "task_id" => task_id,
+                "task_name" => task.title.clone(),
+            );
+            self.record_player_event(client_id, crate::player_events::kind::TASK_ACCEPT, data);
+        }
+
         // Fire events
         let tid_str = task_id.to_string();
         self.quest_event_player(crate::quest::Event::TaskAccepted, client_id, &tid_str);
@@ -1293,6 +1312,23 @@ impl Server {
         // Fire TaskUpdate event
         let upd_str = format!("{count} {activity_id} {task_id}");
         self.quest_event_player(crate::quest::Event::TaskUpdate, client_id, &upd_str);
+        // PlayerEvent::TASK_UPDATE (the activity is not done yet) / TASK_COMPLETE (the task is)
+        let pe_kind = if is_task_complete {
+            Some(crate::player_events::kind::TASK_COMPLETE)
+        } else if !is_act_complete {
+            Some(crate::player_events::kind::TASK_UPDATE)
+        } else {
+            None
+        };
+        if let Some(k) = pe_kind.filter(|&k| self.pe_enabled(k)) {
+            let data = crate::pe_body!(
+                "task_id" => task_id,
+                "task_name" => task.title.clone(),
+                "activity_id" => activity_id as u32,
+                "done_count" => done as u32,
+            );
+            self.record_player_event(client_id, k, data);
+        }
 
         if is_stage_complete {
             let stage_str = format!("{task_id} {activity_id}");

@@ -387,6 +387,7 @@ impl Server {
                 );
             }
         }
+        self.pe_gm_command(id, &command, message);
         Box::pin(self.run_command(id, func, &sep)).await;
         0
     }

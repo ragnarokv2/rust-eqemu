@@ -358,6 +358,23 @@ impl Server {
         }
     }
 
+    /// PlayerEvent::SPLIT_MONEY for a member who got a share
+    fn pe_split_money(&mut self, id: u16, c: Coin) {
+        if !self.pe_enabled(crate::player_events::kind::SPLIT_MONEY) {
+            return;
+        }
+        let bal = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(0, |c| c.get_carried_money());
+        let data = crate::pe_body!(
+            "copper" => c.copper, "silver" => c.silver, "gold" => c.gold, "platinum" => c.platinum,
+            "player_money_balance" => bal,
+        );
+        self.record_player_event(id, crate::player_events::kind::SPLIT_MONEY, data);
+    }
+
     /// `Group::SplitMoney(.., splitter, share = true)`: each gets an equal part, the splitter the remainder
     async fn group_split_money(&mut self, splitter: u16, members: &[u16], coin: Coin) {
         if (coin.copper | coin.silver | coin.gold | coin.platinum) == 0
@@ -392,6 +409,7 @@ impl Server {
             }
             if (get.copper | get.silver | get.gold | get.platinum) != 0 {
                 self.add_money_to_pp(m, get).await;
+                self.pe_split_money(m, get);
                 if let Some(c) = self.cl(m) {
                     c.message_string_args(
                         MONEY_SPLIT,
@@ -429,6 +447,7 @@ impl Server {
         };
         for &m in members {
             self.add_money_to_pp(m, each).await;
+            self.pe_split_money(m, each);
             if let Some(c) = self.cl(m) {
                 c.message_string_args(
                     MONEY_SPLIT,

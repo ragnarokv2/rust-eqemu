@@ -138,6 +138,10 @@ pub struct Client {
     pub dueling: bool,
     /// the PVP flag was set by a level up (World:PVPMinLevel): the appearance still has to go out
     pub pvp_announce: bool,
+    /// player events a client method recorded; the zone sends them (`Server::pe_drain`)
+    pub pe_pending: Vec<(i32, String)>,
+    /// `#zoneshard <zone> -1`: the next move into the zone is the public copy (zone_shard.rs)
+    pub shard_skip: bool,
     /// `temp_pvp` (standing in a PVP region) and `last_region_type` (a `RegionType` value)
     pub temp_pvp: bool,
     pub last_region: i32,
@@ -370,6 +374,8 @@ impl Client {
             duel_target: 0,
             dueling: false,
             pvp_announce: false,
+            pe_pending: vec![],
+            shard_skip: false,
             temp_pvp: false,
             last_region: 0,
             alt_currency: Default::default(),

@@ -1220,9 +1220,15 @@ impl Server {
             .cl(id)
             .and_then(|cl| cl.items.inv.get(slot))
             .filter(|i| i.item.ItemType == item::ITEM_TYPE_ALCOHOL)
-            .map(|i| i.item.name());
-        if let Some(name) = alcohol {
+            .map(|i| {
+                (
+                    i.item.name(),
+                    crate::player_events::destroy_item_body(i, "Client deleted"),
+                )
+            });
+        if let Some((name, body)) = alcohol {
             self.drink_alcohol(id, &name);
+            self.record_player_event(id, crate::player_events::kind::ITEM_DESTROY, body);
         }
         self.delete_item_in_inventory(id, slot, 1, true, true).await;
         if (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&slot) {

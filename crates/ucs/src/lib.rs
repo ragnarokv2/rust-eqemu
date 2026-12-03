@@ -2,6 +2,7 @@
 //! the program `rust-ucs`, and `rust-server` runs it as one of its threads (`run_hosted`).
 
 mod db;
+pub mod discord;
 #[cfg(test)]
 mod itest;
 use eq_stream as proto;
@@ -224,6 +225,7 @@ async fn on_world(ucs: &mut Ucs, op: u16, d: &[u8]) {
                 .get(..4)
                 .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]));
             if t == Some(RELOAD_LOGS) {
+                ucs.load_event_settings().await;
                 match ucs.db.conn().await {
                     Some(mut c) => {
                         if let Err(e) = eq_log::instance().reload(&mut c).await {
@@ -238,8 +240,16 @@ async fn on_world(ucs: &mut Ucs, op: u16, d: &[u8]) {
                 eq_log::info!("[world] ServerReloadRequest type [{t:?}] (nothing to reload)");
             }
         }
-        OP_PLAYER_EVENT | OP_DISCORD_WEBHOOK_MESSAGE => {
-            eq_log::info!("[world] opcode {op:#06x} is for Discord webhooks, not ported; ignored");
+        OP_PLAYER_EVENT => ucs.player_event(d),
+        OP_DISCORD_WEBHOOK_MESSAGE => {
+            // DiscordWebhookMessage_Struct { uint32 webhook_id; char message[2000] }
+            if d.len() >= 4 {
+                let id = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+                let m = &d[4..];
+                let m = &m[..m.iter().position(|&c| c == 0).unwrap_or(m.len())];
+                ucs.discord
+                    .queue_message(id, String::from_utf8_lossy(m).into_owned());
+            }
         }
         _ => eq_log::info!("[world] Received Opcode: {op:#06x}"),
     }
@@ -318,6 +328,8 @@ pub async fn serve(sock: UdpSocket, mut ucs: Ucs, ops: Opcodes, world: World) {
     let mut channel_timer = Timer::new(60000, 0);
     let mut prune_timer = Timer::new(60000, 0);
     let mut ping_timer = Timer::new(10000, 0);
+    let mut discord_timer = Timer::new(1000, 0);
+    ucs.load_event_settings().await;
     let mut stream_tick = tokio::time::interval(Duration::from_micros(16_667));
     stream_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut process_tick = tokio::time::interval(Duration::from_millis(32));
@@ -331,6 +343,9 @@ pub async fn serve(sock: UdpSocket, mut ucs: Ucs, ops: Opcodes, world: World) {
                     ucs.db.ping().await;
                 }
                 process_clients(&mut ucs, &mut net).await;
+                if discord_timer.check(true, ucs.now) {
+                    ucs.process_discord();
+                }
                 if channel_timer.check(true, ucs.now) {
                     ucs.process_channels();
                 }

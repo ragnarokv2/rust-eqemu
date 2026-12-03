@@ -1553,6 +1553,10 @@ impl Server {
         }
         self.world.send(OP_REQUEST_TELL_QUEUE, pod::bytes(&rq));
         self.auto_grant_aa_points(id);
+        // a sharded zone offers its shards (the menu stays quiet in any other zone)
+        if !self.rules.b("Zone:ZoneShardQuestMenuOnly") {
+            self.show_zone_shard_menu(id).await;
+        }
         // set initial position for mob tracking
         self.init_last_seen(id);
         if !self.can_enter_zone(id, "", -1) {

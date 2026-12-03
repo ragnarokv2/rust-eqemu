@@ -1380,6 +1380,7 @@ dependencies = [
  "eq-stream",
  "mysql_async",
  "rand 0.9.5",
+ "rust-queryserv",
  "serde_json",
  "tokio",
 ]
@@ -1396,6 +1397,7 @@ dependencies = [
  "eq-stream",
  "mysql_async",
  "rand 0.9.5",
+ "rust-queryserv",
  "serde_json",
  "tokio",
 ]
@@ -1415,6 +1417,7 @@ dependencies = [
  "eq-stream",
  "mysql_async",
  "rand 0.9.5",
+ "rust-queryserv",
  "serde_json",
  "socket2",
  "tokio",

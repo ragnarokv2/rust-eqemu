@@ -33,6 +33,8 @@ pub type ConnId = u64;
 
 /// Something an IO task saw.
 pub enum Ev {
+    /// a telnet console socket (console.rs)
+    Console(crate::console::ConsoleEv),
     /// a servertalk peer connected (not identified yet)
     TcpOpen {
         id: ConnId,
@@ -149,6 +151,12 @@ pub struct World {
     pub eqtime_timer: Timer,
     pub parcel_prune_timer: Timer,
     pub interserver_timer: Timer,
+    /// PlayerEventLogs (player_events.rs)
+    pub pe: rust_queryserv::events::PlayerEvents,
+    pub pe_batch_timer: Timer,
+    /// the telnet console connections (console_cmds.rs)
+    pub console: HashMap<u64, crate::console_cmds::ConsoleConn>,
+    pub pe_retention_timer: Timer,
 }
 
 impl World {
@@ -199,6 +207,10 @@ impl World {
             content_flags: vec![],
             clients_pending_enter: vec![],
             clients_pending_unavail: vec![],
+            pe: rust_queryserv::events::PlayerEvents::new(),
+            pe_batch_timer: Timer::new(5000),
+            console: HashMap::new(),
+            pe_retention_timer: Timer::new(3600000),
             purge_instance_timer: Timer::new(450000),
             dz_process_timer: Timer::new(6000),
             dz_proc: HashMap::new(),
@@ -411,6 +423,7 @@ impl World {
     /// One event from an IO task.
     pub async fn on_event(&mut self, ev: Ev) {
         match ev {
+            Ev::Console(e) => self.console_event(e).await,
             Ev::TcpOpen { id, peer, tx, kill } => {
                 self.conns.insert(
                     id,
@@ -465,6 +478,7 @@ impl World {
         {
             eq_log::error!("[eqtime] Failed to save eqtime");
         }
+        self.player_events_process().await;
         self.zones_process();
         self.launchers_process();
         self.lfp_process();

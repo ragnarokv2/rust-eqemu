@@ -770,6 +770,15 @@ impl Server {
     /// EVENT_AA_BUY of FinishAlternateAdvancementPurchase: cost, rank id, previous and next rank
     pub(crate) fn aa_bought_event(&mut self, id: u16, rank: &Rank, ignore_cost: bool) {
         let cost = if ignore_cost { 0 } else { rank.cost };
+        if self.pe_enabled(crate::player_events::kind::AA_PURCHASE) {
+            let data = crate::pe_body!(
+                "aa_id" => rank.id as u32,
+                "aa_cost" => cost,
+                "aa_previous_id" => rank.prev_id,
+                "aa_next_id" => rank.next_id,
+            );
+            self.record_player_event(id, crate::player_events::kind::AA_PURCHASE, data);
+        }
         self.quest_event_player(
             crate::quest::Event::AaBuy,
             id,

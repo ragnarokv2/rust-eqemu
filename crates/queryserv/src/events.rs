@@ -132,21 +132,33 @@ pub struct EventLog {
 /// ServerOP_PlayerEvent: ServerSendPlayerEvent_Struct { uint32 cereal_size; char cereal_data[] } holding a
 /// cereal BinaryArchive of PlayerEventContainer { PlayerEvent player_event; PlayerEventLogs player_event_log }.
 pub fn decode_player_event(p: &[u8]) -> Option<EventLog> {
+    decode_container(p).map(|(_, e)| e)
+}
+
+/// The whole PlayerEventContainer: the PlayerEvent half (names, guild, zone) and the log row.
+pub fn decode_container(p: &[u8]) -> Option<(Ctx, EventLog)> {
     let size = Reader::new(p).u32()? as usize;
     let mut r = Reader::new(p.get(4..4usize.checked_add(size)?)?);
-    // PlayerEvent: only player_event_log is queued, but its fields come first
     r.i64()?; // account_id
-    r.cereal_str()?;
+    let account_name = r.cereal_str()?;
     r.i64()?; // character_id
-    r.cereal_str()?;
-    r.i64()?; // guild_id
-    r.cereal_str()?;
+    let character_name = r.cereal_str()?;
+    let guild_id = r.i64()?;
+    let guild_name = r.cereal_str()?;
     r.i32()?; // zone_id
-    r.cereal_str()?;
-    r.cereal_str()?;
+    let zone_short_name = r.cereal_str()?;
+    let zone_long_name = r.cereal_str()?;
     r.i32()?; // instance_id
     r.take(16)?; // x y z heading
-    Some(EventLog {
+    let x = Ctx {
+        account_name,
+        character_name,
+        guild_id,
+        guild_name,
+        zone_short_name,
+        zone_long_name,
+    };
+    let e = EventLog {
         id: r.i64()?,
         account_id: r.i64()?,
         character_id: r.i64()?,
@@ -161,7 +173,8 @@ pub fn decode_player_event(p: &[u8]) -> Option<EventLog> {
         event_data: r.cereal_str()?,
         etl_table_id: r.i64()?,
         created_at: r.i64()?, // time_t
-    })
+    };
+    Some((x, e))
 }
 
 fn put_str(b: &mut Vec<u8>, s: &[u8]) {
@@ -181,6 +194,29 @@ pub fn settings_packet(settings: &[Setting]) -> Vec<u8> {
         c.push(s.etl_enabled);
     }
     [(c.len() as u32).to_le_bytes().to_vec(), c].concat()
+}
+
+/// QueryServ::HandleMessage ServerOP_SendPlayerEventSettings: uint32 size + cereal vector<PlayerEventLogSettings>
+/// (the size must match the packet, as in zone/queryserv.cpp).
+pub fn decode_settings(p: &[u8]) -> Option<Vec<Setting>> {
+    let mut r = Reader::new(p);
+    let size = r.u32()? as usize;
+    if p.len() != 4usize.checked_add(size)? {
+        return None;
+    }
+    let count = r.i64()? as usize;
+    let mut v = vec![];
+    for _ in 0..count.min(size) {
+        v.push(Setting {
+            id: r.i64()?,
+            event_name: r.cereal_str()?,
+            event_enabled: r.take(1)?[0] as i8,
+            retention_days: r.i32()?,
+            discord_webhook_id: r.i32()?,
+            etl_enabled: r.take(1)?[0],
+        });
+    }
+    Some(v)
 }
 
 /// Rules read by PlayerEventLogs (common/ruletypes.h defaults).
@@ -206,6 +242,12 @@ pub struct PlayerEvents {
     pub queue: Vec<EventLog>,
     /// LoadEtlIds: event type -> next ETL row id. Empty unless Logging:PlayerEventsQSProcess is on.
     pub etl_next: HashMap<i32, i64>,
+}
+
+impl Default for PlayerEvents {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl PlayerEvents {
@@ -394,18 +436,30 @@ impl PlayerEvents {
     }
 }
 
-#[cfg(test)]
-pub fn encode_player_event(e: &EventLog) -> Vec<u8> {
+/// The PlayerEvent fields a zone fills in (Client::GetPlayerEvent) that player_event_logs does not keep.
+#[derive(Clone, Debug, Default)]
+pub struct Ctx {
+    pub account_name: Vec<u8>,
+    pub character_name: Vec<u8>,
+    pub guild_id: i64,
+    pub guild_name: Vec<u8>,
+    pub zone_short_name: Vec<u8>,
+    pub zone_long_name: Vec<u8>,
+}
+
+/// ServerOP_PlayerEvent payload (PlayerEventLogs::BuildPlayerEventPacket): uint32 size + the cereal
+/// BinaryArchive of PlayerEventContainer.
+pub fn encode_container(x: &Ctx, e: &EventLog) -> Vec<u8> {
     let mut c = vec![];
     c.extend(e.account_id.to_le_bytes());
-    put_str(&mut c, b"acct");
+    put_str(&mut c, &x.account_name);
     c.extend(e.character_id.to_le_bytes());
-    put_str(&mut c, b"Tester");
-    c.extend(0i64.to_le_bytes());
-    put_str(&mut c, b"");
+    put_str(&mut c, &x.character_name);
+    c.extend(x.guild_id.to_le_bytes());
+    put_str(&mut c, &x.guild_name);
     c.extend(e.zone_id.to_le_bytes());
-    put_str(&mut c, b"qeynos");
-    put_str(&mut c, b"South Qeynos");
+    put_str(&mut c, &x.zone_short_name);
+    put_str(&mut c, &x.zone_long_name);
     c.extend(e.instance_id.to_le_bytes());
     for v in [e.x, e.y, e.z, e.heading] {
         c.extend(v.to_le_bytes());
@@ -424,6 +478,18 @@ pub fn encode_player_event(e: &EventLog) -> Vec<u8> {
     c.extend(e.etl_table_id.to_le_bytes());
     c.extend(e.created_at.to_le_bytes());
     [(c.len() as u32).to_le_bytes().to_vec(), c].concat()
+}
+
+#[cfg(test)]
+pub fn encode_player_event(e: &EventLog) -> Vec<u8> {
+    let x = Ctx {
+        account_name: b"acct".into(),
+        character_name: b"Tester".into(),
+        zone_short_name: b"qeynos".into(),
+        zone_long_name: b"South Qeynos".into(),
+        ..Default::default()
+    };
+    encode_container(&x, e)
 }
 
 #[cfg(test)]
@@ -496,6 +562,16 @@ mod tests {
         assert_eq!(&e1[8..16], &10u64.to_le_bytes());
         assert_eq!(&e1[16..26], b"GM Command");
         assert_eq!(&e1[26..36], &[1, 7, 0, 0, 0, 0, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn settings_packet_round_trip() {
+        let mut p = PlayerEvents::new();
+        p.settings[14].discord_webhook_id = 3;
+        p.settings[14].etl_enabled = 1;
+        let b = settings_packet(&p.settings);
+        assert_eq!(decode_settings(&b), Some(p.settings.clone()));
+        assert!(decode_settings(&b[..b.len() - 1]).is_none());
     }
 
     #[test]

@@ -742,6 +742,45 @@ impl Server {
         // safe to ACK now
         ack(self);
         self.adventure_item_looted(item.ID);
+        // PlayerEvent::LOOT_ITEM (not for a player corpse): the augments are left out when empty
+        if player_db_id.is_none() && self.pe_enabled(crate::player_events::kind::LOOT_ITEM) {
+            use serde_json::Value;
+            let mut f: Vec<(&str, Value)> = vec![
+                ("item_id", item.ID.into()),
+                (
+                    "item_name",
+                    eq_db_repos::latin1_decode(&crate::pod::cstr(&{ item.Name })).into(),
+                ),
+                ("charges", inst.charges.into()),
+            ];
+            const AUG: [&str; 6] = [
+                "augment_1_id",
+                "augment_2_id",
+                "augment_3_id",
+                "augment_4_id",
+                "augment_5_id",
+                "augment_6_id",
+            ];
+            for (i, k) in AUG.iter().enumerate() {
+                let a = inst.augment(i as u8).map_or(0, |a| a.item.ID);
+                if a != 0 {
+                    f.push((k, a.into()));
+                }
+            }
+            let (npc_id, cname) = self.entity.corpses.get(&lootee).map_or((0, vec![]), |c| {
+                (
+                    c.loot.npc_type_id,
+                    crate::npc::remove_numbers(&crate::pod::cstr(&c.spawn.spawn.name)),
+                )
+            });
+            f.push(("npc_id", npc_id.into()));
+            f.push(("corpse_name", eq_db_repos::latin1_decode(&cname).into()));
+            self.record_player_event(
+                id,
+                crate::player_events::kind::LOOT_ITEM,
+                crate::player_events::body(&f),
+            );
+        }
         // ItemInstance::SetRecastTimestamp from the character's recast table
         if item.RecastDelay != 0 {
             let cid = self.cl(id).map_or(0, |c| c.character_id);

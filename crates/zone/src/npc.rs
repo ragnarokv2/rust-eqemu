@@ -409,6 +409,7 @@ impl Npc {
                 runspeed,
                 walkspeed,
                 current_hp: t.max_hp,
+                combat_record: Default::default(),
                 max_hp: t.max_hp,
                 mana: 0,
                 max_mana: 0,

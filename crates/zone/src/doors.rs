@@ -1369,6 +1369,7 @@ impl Server {
             if let Some(info) = picked {
                 let item_id = info.id;
                 self.pe_ground_pickup(sender, item_id, &info.name);
+                self.check_item_discoverability(sender, item_id).await;
                 // the player's script, then the zone's (EventZone with the item and the client)
                 let zone_info = info.clone();
                 if self.quest_event_player_ex(

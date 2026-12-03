@@ -406,6 +406,38 @@ impl Server {
         self.record_player_event(id, kind::TRADER_PURCHASE, body(&f));
     }
 
+    /// `Client::RecordKilledNPCEvent` for each member of the raid, group or the client that got the experience:
+    /// KILLED_NPC always, KILLED_NAMED_NPC for a `#` name that is not a raid target, KILLED_RAID_NPC for a raid target.
+    #[inline(never)]
+    pub fn pe_killed_npc(&mut self, n: &crate::npc::Npc, winner: u16) {
+        let raid = n.npc_type.raid_target;
+        let named = n.name.contains(&b'#') && !raid;
+        let kinds = [
+            (kind::KILLED_NPC, true),
+            (kind::KILLED_NAMED_NPC, named),
+            (kind::KILLED_RAID_NPC, raid),
+        ];
+        if !kinds.iter().any(|(k, c)| *c && self.pe_enabled(*k)) {
+            return;
+        }
+        let name = eq_db_repos::latin1_decode(&crate::npc::remove_numbers(&n.name));
+        let r = &n.combat_record;
+        let data = crate::pe_body!(
+            "npc_id" => n.npc_type.npc_id,
+            "npc_name" => name,
+            "combat_time_seconds" => r.time_in_combat() as u32,
+            "total_damage_per_second_taken" => r.damage_per_second() as u64,
+            "total_heal_per_second_taken" => r.heal_per_second() as u64,
+        );
+        for m in self.raid_group_or_self_clients(winner) {
+            for (k, check) in kinds {
+                if check && self.pe_enabled(k) {
+                    self.record_player_event(m, k, data.clone());
+                }
+            }
+        }
+    }
+
     /// `NPC::ReturnHandinItems`' NPC_HANDIN event: what the player gave, what came back. Not recorded
     /// when nothing was handed in.
     #[inline(never)]

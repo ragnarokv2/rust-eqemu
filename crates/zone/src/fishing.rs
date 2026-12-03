@@ -323,6 +323,7 @@ impl Server {
             crate::player_events::kind::FORAGE_SUCCESS
         };
         self.pe_found_item(id, pe, &inst);
+        self.check_item_discoverability(id, item_id).await;
         self.quest_event_player_ex(event, id, "", item_id, Some(info), None);
     }
 

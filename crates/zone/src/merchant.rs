@@ -1236,6 +1236,7 @@ impl Server {
             charges,
             total_price,
         );
+        self.check_item_discoverability(id, item_id).await;
 
         if tmpmer_used {
             let new_charges = prevcharges.saturating_sub(quantity);

@@ -1385,6 +1385,7 @@ impl Server {
                             .next()
                             .and_then(|c| c.trim().parse::<i16>().ok())
                             .unwrap_or(-1);
+                        self.check_item_discoverability(client_id, item_id).await;
                         self.summon_item(
                             client_id,
                             item_id,

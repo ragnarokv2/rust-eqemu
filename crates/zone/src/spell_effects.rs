@@ -961,10 +961,16 @@ impl Server {
                 self.entity.npcs[&target].max_hp
             };
             if let Some(m) = self.entity.mob_mut(target) {
-                m.current_hp = m
+                let hp = m
                     .current_hp
                     .saturating_add(amount)
                     .min(max.max(m.current_hp));
+                if m.combat_record.in_combat() {
+                    // an NPC in a fight: the combat record sees the heal (Mob::SetHP)
+                    m.set_hp_recorded(hp);
+                } else {
+                    m.current_hp = hp;
+                }
             }
             if let Some(c) = self.entity.clients.get_mut(&target) {
                 let hp = c.current_hp;

@@ -595,6 +595,7 @@ impl Server {
             && n.current_hp > 0
         {
             n.ai.combat_event = true;
+            n.combat_record.start(crate::unix_now());
             let sent = std::mem::replace(&mut n.ai.quest_sent, true);
             if !sent && let Some(a) = attacker {
                 let other = self
@@ -638,6 +639,7 @@ impl Server {
         let had_sent = std::mem::replace(&mut n.ai.quest_sent, false);
         let _ = had_sent;
         if was && n.current_hp > 0 {
+            n.combat_record.stop(crate::unix_now());
             self.quest_event_npc(crate::quest::Event::Combat, id, None, "0", 0, &[]);
         }
     }

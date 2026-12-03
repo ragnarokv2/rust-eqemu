@@ -891,7 +891,8 @@ impl Server {
                 for &(item_id, qty) in &spec.onsuccess {
                     self.load_items(vec![item_id]).await;
                     if self.get_item(item_id).is_some() {
-                        // CheckItemDiscoverability and the group message are not ported
+                        self.check_item_discoverability(id, item_id).await;
+                        // the group message is not ported
                         self.summon_item(
                             id,
                             item_id,

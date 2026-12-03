@@ -258,7 +258,8 @@ impl Server {
         let mut npc_health: Option<Vec<u8>> = None;
         if let Some(n) = self.entity.npcs.get_mut(&target) {
             let previous = mob_health(target, n.current_hp, n.max_hp);
-            n.current_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
+            let new_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
+            n.set_hp_recorded(new_hp);
             if n.current_hp <= 0 {
                 Box::pin(self.npc_death(target, source, hit, death_spell)).await;
                 return;
@@ -393,6 +394,7 @@ impl Server {
         let Some(mut n) = self.take_npc(target) else {
             return;
         };
+        n.combat_record.stop(crate::unix_now());
         // an opened LDoN chest plays its animation
         if n.class_ == crate::ldon::CLASS_LDON_TREASURE {
             let a = eq_rof2::structs::emu::Animation_Struct {
@@ -486,6 +488,7 @@ impl Server {
                     .await;
                 self.entity
                     .queue_clients(None, false, OP_MobRename, &rename_packet(&n));
+                self.pe_killed_npc(&n, winner);
                 self.quest_npc_killed_merit(&n, winner);
                 self.quest_npc_death_complete(&n, Some(source), hit, Some(target));
                 self.quest_flush().await;
@@ -494,6 +497,7 @@ impl Server {
         }
         self.release_entity_id(target, 1);
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
+            self.pe_killed_npc(&n, winner);
             self.quest_npc_killed_merit(&n, winner);
         }
         self.quest_npc_death_complete(&n, Some(source), hit, None);

@@ -496,6 +496,7 @@ impl Server {
             "Evolved Item due to obtaining progression - New Evolve Item placed in inventory.",
             &new_copy,
         );
+        self.check_item_discoverability(id, new_id).await;
         if let Some(c) = self.cl(id) {
             name.push('\0');
             c.message_string_args(

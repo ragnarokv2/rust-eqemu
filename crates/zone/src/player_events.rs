@@ -546,6 +546,13 @@ impl Server {
         self.record_player_event(id, kind::POSSIBLE_HACK, data);
     }
 
+    /// PlayerEvent::DISCOVER_ITEM
+    #[inline(never)]
+    pub fn pe_discover(&mut self, id: u16, item_id: u32, name: &str) {
+        let data = pe_body!("item_id" => item_id, "item_name" => name);
+        self.record_player_event(id, kind::DISCOVER_ITEM, data);
+    }
+
     /// GetName() of whatever the client targets, "NONE" without a target.
     pub fn pe_target_name(&self, id: u16) -> String {
         let t = self.entity.clients.get(&id).and_then(|c| c.combat.target);

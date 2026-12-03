@@ -28,6 +28,7 @@ pub mod client_packet;
 pub mod client_process;
 pub mod combat;
 pub mod combat_data;
+pub mod combat_record;
 pub mod config;
 pub mod content;
 pub mod corpse;
@@ -37,6 +38,7 @@ pub mod death;
 mod default_gender;
 pub mod dialogue_tables;
 pub mod dialogue_window;
+pub mod discovery;
 pub mod doors;
 pub mod dz;
 pub mod dz_db;
@@ -450,6 +452,8 @@ pub struct Server {
     pub handin_items: HashMap<u16, Vec<(u8, item_instance::ItemInstance)>>,
     /// the coin a hand-in gave back to each client (the NPC_HANDIN player event)
     pub handin_coin_back: HashMap<u16, [u32; 4]>,
+    /// the item ids already in `discovered_items` (discovery.rs)
+    pub discovered_items: std::collections::HashSet<u32>,
     /// NPC proximities of quest scripts
     pub quest_prox: quest_prox::QuestProx,
     /// QuestManager::STimerList: `eq.signal`s waiting for their time (when, npc type, signal)
@@ -593,6 +597,7 @@ impl Server {
             quest_pending: vec![],
             handin_items: HashMap::new(),
             handin_coin_back: HashMap::new(),
+            discovered_items: Default::default(),
             signal_timers: Vec::new(),
             quest_prox: Default::default(),
             tradeskills: tradeskills::State::default(),

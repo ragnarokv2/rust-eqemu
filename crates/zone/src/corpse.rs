@@ -744,6 +744,7 @@ impl Server {
         self.adventure_item_looted(item.ID);
         if player_db_id.is_none() {
             self.pe_loot(id, lootee, &inst);
+            self.check_item_discoverability(id, item.ID).await;
         }
         // ItemInstance::SetRecastTimestamp from the character's recast table
         if item.RecastDelay != 0 {

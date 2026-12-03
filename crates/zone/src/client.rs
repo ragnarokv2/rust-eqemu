@@ -317,6 +317,7 @@ impl Client {
                 runspeed: 0.7,
                 walkspeed: 0.3,
                 current_hp: 0,
+                combat_record: Default::default(),
                 max_hp: 0,
                 mana: 0,
                 max_mana: 0,

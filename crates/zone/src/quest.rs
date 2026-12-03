@@ -2068,8 +2068,17 @@ impl Server {
         }
         let k = killer.unwrap_or(0);
         // "killer damage spell skill entity combat_start combat_end damage_received healing_received"
-        // shortcut: the combat record (times, damage and healing received) is not kept: zeros
-        let data = format!("{k} {} 0 {} {} 0 0 0 0", hit.damage_done, hit.skill, n.id);
+        let r = &n.combat_record;
+        let data = format!(
+            "{k} {} 0 {} {} {} {} {} {}",
+            hit.damage_done,
+            hit.skill,
+            n.id,
+            r.start_time(),
+            r.end_time(),
+            r.damage_received(),
+            r.healing_received()
+        );
         let null = EntRef {
             id: 0,
             kind: EntKind::Null,

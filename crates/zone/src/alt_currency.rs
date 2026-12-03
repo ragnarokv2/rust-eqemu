@@ -380,6 +380,8 @@ impl Server {
         } else {
             1
         };
+        let item_id = item.ID;
+        self.check_item_discoverability(id, item_id).await;
         let mut inst = ItemInstance::create_base(item, charges, &mut self.items.serials);
         if !self
             .auto_put_loot_in_inventory(id, &mut inst, true, true)

@@ -1797,14 +1797,13 @@ impl Server {
 }
 
 /// Strings::ZoneTime(hour, minute)
-fn zone_time_string(hour: u8, minute: u8) -> String {
-    let (h, am) = match hour {
-        0 | 24 => (12, "AM"),
-        1..=11 => (hour, "AM"),
-        12 => (12, "PM"),
-        _ => (hour - 12, "PM"),
-    };
-    format!("{h}:{minute:02} {am}")
+pub(crate) fn zone_time_string(hour: u8, minute: u8) -> String {
+    // Strings::ZoneTime: two digits, 12 for a multiple of 12, PM from hour 13 (noon reads AM)
+    format!(
+        "{:02}:{minute:02} {}",
+        if hour.is_multiple_of(12) { 12 } else { hour % 12 },
+        if hour >= 13 { "PM" } else { "AM" }
+    )
 }
 
 /// Strings::Escape for the LIKE searches

@@ -41,6 +41,7 @@ const FORAGE_FOOD: u32 = 152;
 const FORAGE_DRINK: u32 = 153;
 const FORAGE_NOEAT: u32 = 154;
 const FORAGE_FAILED: u32 = 155;
+const FORAGE_MASTERY: u32 = 6012;
 const DUP_LORE: u32 = 290;
 const NO_SKILL_WHILE_MOUNTED: u32 = 12393;
 const ITEM_TYPE_FOOD: u8 = 14;
@@ -488,7 +489,12 @@ impl Server {
             self.skills_message(id, string_id);
             self.give_found_item(id, item, TaskActivityType::Forage)
                 .await;
-            // ChanceSecondForage (the forage mastery AA and bonuses) is not computed: 0
+            // ChanceSecondForage: SPA 313 (the forage mastery AA, buffs)
+            let second = self.bonus_sum(id, 313) as i32;
+            if !guarantee && self.roll_percent(i64::from(second)) {
+                self.skills_message(id, FORAGE_MASTERY);
+                Box::pin(self.forage_item(id, true)).await;
+            }
         } else {
             self.skills_message(id, FORAGE_FAILED);
             self.pe_empty(id, crate::player_events::kind::FORAGE_FAILURE);

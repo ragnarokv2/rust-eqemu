@@ -810,16 +810,20 @@ impl Server {
         }
     }
 
-    /// Mob::TempName: a new name (or the original one back) made unique, sent to every client
+    /// Mob::TempName: a new name (or the original one back) made unique, sent to every client. A client's
+    /// original name is its `pp.name` (the saved identity is never touched).
     pub(crate) fn quest_temp_name(&mut self, id: u16, new: Option<String>) {
-        let Some(n) = self.entity.npcs.get(&id) else {
-            return;
-        };
-        let old = n.name.clone();
-        let orig = if n.orig_name.is_empty() {
-            old.clone()
+        let (old, orig) = if let Some(n) = self.entity.npcs.get(&id) {
+            let orig = if n.orig_name.is_empty() {
+                n.name.clone()
+            } else {
+                n.orig_name.clone()
+            };
+            (n.name.clone(), orig)
+        } else if let Some(c) = self.entity.clients.get(&id) {
+            (c.name.clone(), crate::pod::cstr(&c.pp.name))
         } else {
-            n.orig_name.clone()
+            return;
         };
         let base = match &new {
             Some(s) => s.as_bytes().to_vec(),
@@ -851,6 +855,8 @@ impl Server {
                 n.orig_name.clear();
             }
             n.name = name;
+        } else if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.name = name;
         }
     }
 

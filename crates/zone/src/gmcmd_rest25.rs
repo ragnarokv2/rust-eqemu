@@ -1,15 +1,15 @@
 //! #set hero_model and #set temporary_name (zone/gm_commands/set, upstream 1d9cb5c).
 //! Fixed vs C++: `#set hero_model [Model] [Slot]` and the model-only form dereference the target without a
 //! check upstream (a crash with no target); without a target they do nothing here.
-//! Not ported: `Mob::SetMobTextureProfile` (the NPC's texture profile keeps the old look for later spawns), and
-//! `#set temporary_name` on a player (only NPCs have `TempName`).
+//! Not ported: `Mob::SetMobTextureProfile` (the NPC's texture profile keeps the old look for later spawns).
+//! `#set temporary_name` renames a player too, as upstream (`Mob::TempName`): the mob name changes and goes to
+//! every client, the saved name (`pp.name`) stays.
 
 use eq_rof2::ops::OP_WearChange;
 use eq_rof2::structs::emu::WearChange_Struct;
 
 use crate::Server;
 use crate::gmcmd::{Sep, to_int};
-use crate::gmcmd_cmds::Tgt;
 use crate::structs::emu::Spawn_Struct;
 
 impl Server {
@@ -84,13 +84,9 @@ impl Server {
             return;
         };
         let name = sep.a(2);
-        let Tgt::Npc(n) = t else {
-            self.gm_msg(id, "A temporary name for a player is not ported yet.");
-            return;
-        };
         let current = self.gm_name(t);
         self.quest_temp_name(
-            n,
+            t.id(),
             if name.is_empty() {
                 None
             } else {
@@ -135,6 +131,14 @@ mod tests {
         let r = run(&mut s, a, "#set temporary_name Fluffy").await;
         assert!(r[0].ends_with("to Fluffy temporarily."), "{r:?}");
         assert!(s.entity.npcs[&n].name.starts_with(b"Fluffy"));
+        // a player: the mob name changes, the saved one does not
+        let b = s.entity.clients.keys().copied().find(|&i| i != a).unwrap();
+        s.entity.clients.get_mut(&b).unwrap().combat.target = None;
+        s.entity.clients.get_mut(&a).unwrap().combat.target = Some(b);
+        let r = run(&mut s, a, "#set temporary_name Zed").await;
+        assert_eq!(r, ["Renamed Other to Zed temporarily."]);
+        assert!(s.entity.clients[&b].name.starts_with(b"Zed"));
+        assert_eq!(s.entity.clients[&a].name, b"Admin");
         assert_eq!(
             run(&mut s, a, "#set hero_model 0").await,
             ["Hero's Forge Model must be greater than 0."]

@@ -926,7 +926,7 @@ impl Server {
         duration_ms: i32,
         target_mitigation: i32,
         shielder_mitigation: i32,
-        _use_aa: bool,
+        use_aa: bool,
         can_shield_npc: bool,
     ) -> bool {
         let is_client = self.entity.clients.contains_key(&id);
@@ -997,13 +997,21 @@ impl Server {
             }
             return false;
         }
+        // SPA 255 ShieldDuration extends the (12 s) ability, at least 1 ms
+        let duration_ms = if use_aa {
+            duration_ms
+                .wrapping_add((self.bonus_sum(id, 255) as i32).wrapping_mul(1000))
+                .max(1)
+        } else {
+            duration_ms.max(1)
+        };
         let (me, them) = (self.shield_mob_name(id), self.shield_mob_name(tid));
         self.shield_message_close(id, START_SHIELDING, &[&me, &them]);
         if let Some(m) = self.entity.mob_mut(id) {
             m.combat.shield.shield_target_id = tid;
             m.combat.shield.shielder_mitigation = shielder_mitigation;
             m.combat.shield.shielder_max_distance = max_distance;
-            m.combat.shield.timer.start(duration_ms.max(1) as u32);
+            m.combat.shield.timer.start(duration_ms as u32);
         }
         if let Some(m) = self.entity.mob_mut(tid) {
             m.combat.shield.shielder_id = id;

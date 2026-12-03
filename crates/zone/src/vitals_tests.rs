@@ -187,6 +187,9 @@ fn weight_counts_possessions_and_bag_reduction() {
         }),
     );
     assert_eq!(current_weight(&c), 40);
+    // Packrat (SPA 221), 10 percent from the AAs: 40 * 0.9
+    c.aa.bonuses.more.packrat = 10;
+    assert_eq!(current_weight(&c), 36);
 }
 
 #[test]
@@ -356,4 +359,32 @@ fn the_first_food_and_drink_in_the_general_slots_count_as_worn_bonuses() {
     c.items.inv.put_item(25, edible(15, 50));
     let b = ItemBonuses::calc(&c, &s.rules);
     assert_eq!((b.hp, b.heroic[1]), (150, 14));
+}
+
+#[test]
+fn item_extra_damage_heroic_resists_and_shielding_reach_the_stat_bonuses() {
+    let (mut c, s) = client(50, 1);
+    c.items.inv.put_item(
+        13,
+        item(|d| {
+            d.ExtraDmgSkill = 30;
+            d.ExtraDmgAmt = 400;
+            d.HeroicMR = 7;
+            d.Shielding = 4;
+            d.DamageShield = 9;
+        }),
+    );
+    c.items.inv.put_item(
+        14,
+        item(|d| {
+            d.ID = 2;
+            d.ExtraDmgSkill = 30;
+            d.ExtraDmgAmt = 100;
+        }),
+    );
+    let b = crate::bonuses::ItemBonuses::calc(&c, &s.rules).to_stat_bonuses();
+    // ItemExtraDmgCap (150) holds the sum of both items
+    assert_eq!(b.skill_damage_amount[30], 150);
+    assert_eq!((b.mr_cap_mod, b.more.heroic_mr), (7, 7));
+    assert_eq!((b.more.melee_mitigation, b.more.damage_shield), (4, 9));
 }

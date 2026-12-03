@@ -32,6 +32,9 @@ pub use host::{
     STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED, STATE_STUNNED,
     SlotItem, SpawnOp, SpawnSlot, SummonItem, TradeData,
 };
+pub use host::{
+    STATE_AUTO_ATTACK, STATE_DEAD, STATE_DUELING, STATE_EXP_ENABLED, STATE_IN_GUILD, STATE_LINKDEAD,
+};
 pub use zone_events::ZoneArgs;
 
 pub use mlua;

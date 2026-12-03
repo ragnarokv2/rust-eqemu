@@ -1060,6 +1060,29 @@ fn setup(script: &str) -> (QuestEngine, Rc<Fake>, Dir) {
 }
 
 #[test]
+fn client_state_reads_and_guild_rank() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  e.self:Say(table.concat({tostring(c:IsDead()), tostring(c:IsLD()), tostring(c:IsInAGuild()),
+    tostring(c:IsDueling()), tostring(c:IsEXPEnabled()), tostring(c:IsAutoAttackEnabled()),
+    tostring(c:IsStanding()), tostring(c:IsCrouching()), c:GuildRank()}, " "))
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.state = crate::STATE_DEAD | crate::STATE_IN_GUILD | crate::STATE_EXP_ENABLED;
+        c.guild_rank = 2;
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert_eq!(
+        host.calls(),
+        vec!["say 7 true false true false true false true false 2 None"]
+    );
+}
+
+#[test]
 fn mob_state_reads_come_from_the_snapshot_bits() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

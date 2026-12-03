@@ -885,6 +885,16 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             }
         }))
     });
+    // Client::GuildRank, IsStanding, IsCrouching
+    m.add_method("GuildRank", |_, e, ()| {
+        Ok(info(e).map_or(0, |i| i64::from(i.guild_rank)))
+    });
+    m.add_method("IsStanding", |_, e, ()| {
+        Ok(info(e).is_some_and(|i| i.appearance == 0))
+    });
+    m.add_method("IsCrouching", |_, e, ()| {
+        Ok(info(e).is_some_and(|i| i.appearance == 2))
+    });
     // Client::GetWeight, Hungry, Thirsty (a GM or a server without the food requirement is never
     // hungry)
     m.add_method("GetWeight", |_, e, ()| {
@@ -910,6 +920,12 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         ("IsSilenced", crate::host::STATE_SILENCED),
         ("IsAmnesiad", crate::host::STATE_AMNESIAC),
         ("DivineAura", crate::host::STATE_DIVINE_AURA),
+        ("IsDead", crate::host::STATE_DEAD),
+        ("IsLD", crate::host::STATE_LINKDEAD),
+        ("IsInAGuild", crate::host::STATE_IN_GUILD),
+        ("IsDueling", crate::host::STATE_DUELING),
+        ("IsEXPEnabled", crate::host::STATE_EXP_ENABLED),
+        ("IsAutoAttackEnabled", crate::host::STATE_AUTO_ATTACK),
         ("IsEnraged", crate::host::STATE_ENRAGED),
     ] {
         m.add_method(name, move |_, e, ()| {
@@ -1118,6 +1134,49 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             });
         }
         Ok(())
+    });
+    m.add_method("SetInvisible", |_, e, state: i32| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetInvisible(state.clamp(0, 255) as u8),
+            });
+        }
+        Ok(())
+    });
+    m.add_method(
+        "BuffFadeByEffect",
+        |_, e, (effect, skip): (i32, Option<i32>)| {
+            if e.r.kind != EntKind::Null {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::BuffFadeByEffect {
+                        effect,
+                        skip: skip.and_then(|s| usize::try_from(s).ok()),
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
+    m.add_method("SetGM", |_, e, on: bool| {
+        if e.r.kind == EntKind::Client {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetGm(on),
+            });
+        }
+        Ok(())
+    });
+    // Mob::IsInvisible([other]): without a mob it is false (the C++ default argument)
+    m.add_method("IsInvisible", |_, e, other: Option<mlua::AnyUserData>| {
+        let other = other
+            .and_then(|o| o.borrow::<Ent>().ok().map(|o| o.r))
+            .filter(|o| o.kind != EntKind::Null);
+        Ok(match other {
+            Some(o) if e.r.kind != EntKind::Null => e.host.is_invisible_to(e.r.id, o.id),
+            _ => false,
+        })
     });
     m.add_method("SetWaypointPause", |_, e, ()| {
         if e.r.kind != EntKind::Null {

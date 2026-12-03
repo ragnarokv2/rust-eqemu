@@ -419,6 +419,41 @@ impl Server {
                     ai.spells.retain(|s| s.spell_id != spell_id);
                 }
             }
+            MobOp::SetInvisible(state) => {
+                if state == 0 {
+                    if let Some(m) = self.entity.mob_mut(id) {
+                        (m.nobuff_invisible, m.invisible) = (0, 0);
+                        (m.invisible_undead, m.invisible_animals) = (0, 0);
+                    }
+                    // AppearanceType::Invisibility
+                    self.send_appearance(id, 3, 0, true);
+                } else {
+                    if let Some(m) = self.entity.mob_mut(id) {
+                        m.nobuff_invisible = state;
+                    }
+                    self.calc_invisible_levels(id);
+                    let now = self.entity.mob_ref(id).map_or(0, |m| m.invisible);
+                    self.send_appearance(id, 3, u32::from(now), true);
+                }
+            }
+            MobOp::BuffFadeByEffect { effect, skip } => self.buff_fade_by_effect(id, effect, skip),
+            MobOp::SetGm(on) => {
+                // Client::SetGM (the save is left to the next autosave)
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.pp.gm = u8::from(on);
+                    c.items.inv.set_gm_inventory(on);
+                    c.message(
+                        crate::inventory::chat_color::WHITE,
+                        &format!(
+                            "You are {} flagged as a GM.",
+                            if on { "now" } else { "no longer" }
+                        ),
+                    );
+                    // AppearanceType::GM
+                    self.send_appearance(id, 14, u32::from(on), true);
+                    self.client_update_who(id, 0);
+                }
+            }
             MobOp::SetWaypointPause => {
                 if let Some(z) = self.zone.as_mut()
                     && let Some(n) = self.entity.npcs.get_mut(&id)
@@ -757,6 +792,26 @@ mod tests {
         assert!(!s.entity.npcs[&id].npc_aggro);
         s.quest_mob_op(id, MobOp::SetNpcAggro(true));
         assert!(s.entity.npcs[&id].npc_aggro);
+    }
+
+    /// Mob:SetInvisible and Client:SetGM (the flag, the GM inventory and the message).
+    #[test]
+    fn a_script_sets_invisibility_and_the_gm_flag() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, nid) = server_with_npc();
+        s.quest_mob_op(nid, MobOp::SetInvisible(3));
+        assert_eq!(s.entity.npcs[&nid].mob.invisible, 3);
+        assert_eq!(s.entity.npcs[&nid].mob.nobuff_invisible, 3);
+        s.quest_mob_op(nid, MobOp::SetInvisible(0));
+        assert_eq!(s.entity.npcs[&nid].mob.invisible, 0);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.quest_mob_op(cid, MobOp::SetGm(true));
+        assert_eq!(s.entity.clients[&cid].pp.gm, 1);
+        s.quest_mob_op(cid, MobOp::SetGm(false));
+        assert_eq!(s.entity.clients[&cid].pp.gm, 0);
     }
 
     #[test]

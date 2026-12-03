@@ -173,6 +173,8 @@ pub struct MobInfo {
     pub weight: i32,
     pub hunger: i32,
     pub thirst: i32,
+    /// a client's guild rank
+    pub guild_rank: u8,
 }
 
 /// `MobInfo::state` bits
@@ -184,6 +186,12 @@ pub const STATE_SILENCED: u32 = 16;
 pub const STATE_AMNESIAC: u32 = 32;
 pub const STATE_DIVINE_AURA: u32 = 64;
 pub const STATE_ENRAGED: u32 = 128;
+pub const STATE_DEAD: u32 = 256;
+pub const STATE_LINKDEAD: u32 = 512;
+pub const STATE_IN_GUILD: u32 = 1024;
+pub const STATE_DUELING: u32 = 2048;
+pub const STATE_EXP_ENABLED: u32 = 4096;
+pub const STATE_AUTO_ATTACK: u32 = 8192;
 
 /// An item a script can look at (`trade.item1`, `e.item`): `ItemInst` in Lua.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -912,6 +920,12 @@ pub enum MobOp {
     },
     /// `NPC:RemoveAISpell(spell)`
     RemoveAiSpell(u16),
+    /// `Mob:SetInvisible(state)` (0 is visible)
+    SetInvisible(u8),
+    /// `Mob:BuffFadeByEffect(effect[, slot_to_skip])`
+    BuffFadeByEffect { effect: i32, skip: Option<usize> },
+    /// `Client:SetGM(on)`
+    SetGm(bool),
     /// `NPC:SetWaypointPause()`: the pause of the current waypoint starts (`NPC::SetWaypointPause`)
     SetWaypointPause,
     /// `NPC:SetNPCAggro(on)`: the NPC scans for other NPCs to fight (`npc_aggro`)
@@ -1249,6 +1263,10 @@ pub trait QuestHost {
     /// `EntityList:FindDoor(door_id)` (None = no such door).
     fn door_info(&self, _door_id: u32) -> Option<DoorInfo> {
         None
+    }
+    /// `Mob::IsInvisible(other)`: `me` is invisible to `other`.
+    fn is_invisible_to(&self, _me: u32, _other: u32) -> bool {
+        false
     }
     /// A `Lua_Zone` getter of the running zone (None = not bound).
     fn zone_field(&self, _name: &str) -> Option<ItemVal> {

@@ -272,7 +272,19 @@ impl Server {
             languages: { c.pp.languages }.to_vec(),
             zone_flags: c.zone_flags.iter().copied().collect(),
             casting: c.casting.is_casting(),
-            state: mob_state_bits(&c.buffs, c.combat.stun.is_active(), false, c.combat.enraged),
+            state: mob_state_bits(&c.buffs, c.combat.stun.is_active(), false, c.combat.enraged)
+                | [
+                    (c.combat.dead, eq_quest_lua::STATE_DEAD),
+                    (c.is_ld(), eq_quest_lua::STATE_LINKDEAD),
+                    (c.is_in_a_guild(), eq_quest_lua::STATE_IN_GUILD),
+                    (c.dueling, eq_quest_lua::STATE_DUELING),
+                    (c.exp_enabled, eq_quest_lua::STATE_EXP_ENABLED),
+                    (c.combat.auto_attack, eq_quest_lua::STATE_AUTO_ATTACK),
+                ]
+                .into_iter()
+                .filter(|(on, _)| *on)
+                .fold(0, |acc, (_, bit)| acc | bit),
+            guild_rank: c.guildrank,
             weight: c.vitals.weight,
             hunger: c.pp.hunger_level,
             thirst: c.pp.thirst_level,

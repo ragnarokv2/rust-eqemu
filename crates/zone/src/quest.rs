@@ -366,6 +366,13 @@ impl QuestHost for ThreadHost {
         })
         .flatten()
     }
+    fn is_invisible_to(&self, me: u32, other: u32) -> bool {
+        let (Ok(me), Ok(other)) = (u16::try_from(me), u16::try_from(other)) else {
+            return false;
+        };
+        self.ask(move |s| s.is_invisible_to(me, other))
+            .unwrap_or(false)
+    }
     fn zone_field(&self, name: &str) -> Option<eq_quest_lua::ItemVal> {
         let name = name.to_string();
         self.ask(move |s| {

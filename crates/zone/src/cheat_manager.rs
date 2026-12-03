@@ -265,10 +265,13 @@ impl Server {
         if now.wrapping_sub(last) > between {
             let estimated = dist_acc * 100.0 / now.wrapping_sub(last) as f32;
             // the factor is never below 1.0 in the C++ (std::min with 1.0f: it always divides by at most 1)
+            // Client::GetRunspeed(): 0 while rooted, stunned or mezzed
+            let speed = self.client_run_speed(id).unwrap_or(0);
             let run_speed =
-                c.runspeed / self.rules.r("Cheat:MQWarpDetectionDistanceFactor").min(1.0);
+                speed as f32 / self.rules.r("Cheat:MQWarpDetectionDistanceFactor").min(1.0);
+            let c = &self.entity.clients[&id];
             let pos = [c.position[0], c.position[1], c.position[2]];
-            let (gm_speed, immobile) = (c.gmspeed, c.runspeed == 0.0);
+            let (gm_speed, immobile) = (c.gmspeed, speed == 0);
             let (shadow, knock, port) = (
                 c.cheat.exempt(Exempt::ShadowStep),
                 c.cheat.exempt(Exempt::KnockBack),
@@ -456,10 +459,10 @@ mod tests {
         let (mut s, id, mut rx) = setup();
         // the MQ warp check is armed by default; POSSIBLE_HACK is on by default
         s.cheat_movement_check(id, [0.0, 0.0, 0.0]);
-        // 500 units in 3 s of the clock: 500 * 100 / 3000 = 16.7 > run speed * 1.5
+        // 2000 units in 3 s of the clock: 2000 * 100 / 3000 = 66.7 > run speed (28, the int GetRunspeed) * 1.5
         s.cl(id).unwrap().cheat.time_since_last_position_check = 7_000;
         s.cl(id).unwrap().cheat.moved = true;
-        s.cl(id).unwrap().cheat.distance_since_last_check = 500.0;
+        s.cl(id).unwrap().cheat.distance_since_last_check = 2000.0;
         s.cheat_movement_check(id, [0.0, 0.0, 0.0]);
         // d == 0 with a distance gathered: the timed check runs
         let h = hacks(&mut rx);
@@ -467,7 +470,7 @@ mod tests {
         assert!(h[0].contains("/MQWarp (large warp detection)"), "{h:?}");
         // a GM speed or an exemption (a port) is not reported
         s.cl(id).unwrap().cheat.time_since_last_position_check = 7_000;
-        s.cl(id).unwrap().cheat.distance_since_last_check = 500.0;
+        s.cl(id).unwrap().cheat.distance_since_last_check = 2000.0;
         s.cl(id).unwrap().cheat.exempt[Exempt::Port as usize] = true;
         s.cheat_movement_check_timed(id, 0);
         assert!(hacks(&mut rx).is_empty());

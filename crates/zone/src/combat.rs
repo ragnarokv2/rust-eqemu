@@ -471,6 +471,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     m.two_hand_blunt = weapon(c, SLOT_PRIMARY).is_some_and(|i| i.item.ItemType == 4);
     if let Some(i) = weapon(c, SLOT_SECONDARY).filter(|i| i.item.ItemType == 8) {
         m.shield = true;
+        m.has_shield_item = true;
         m.shield_item = eq_formulas::mob::ShieldItem {
             ac: i.item.AC,
             rec_level: i32::from(i.item.RecLevel),

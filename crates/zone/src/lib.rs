@@ -198,6 +198,7 @@ mod quest_snap_tests;
 pub mod quest_spawn2;
 pub mod raid_roles;
 pub mod respawn;
+mod run_speed;
 pub mod special_attacks;
 pub mod spell_bonuses;
 pub mod spell_book;

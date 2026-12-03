@@ -122,6 +122,9 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 345
             | 301
             | 349
+            | 271
+            | 244
+            | 290
             | 253
             | 221
             | 312
@@ -289,6 +292,9 @@ pub(crate) fn negate_spell_bonus(b: &mut StatBonuses, spa: i32) {
         345 => b.more.assassinate_level = [0; 2],
         301 => b.more.archery_damage_modifier = 0,
         349 => b.more.shield_equip_dmg_mod = 0,
+        271 => b.more.base_movement_speed = 0,
+        244 => b.more.root_break_chance = 0,
+        290 => b.more.increase_run_speed_cap = 0,
         253 => b.more.frontal_backstab_min_dmg = false,
         221 => b.more.packrat = 0,
         312 => b.more.sanctuary = false,
@@ -672,6 +678,11 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
             b.more.archery_damage_modifier = b.more.archery_damage_modifier.wrapping_add(v as u32)
         }
         349 => b.more.shield_equip_dmg_mod = b.more.shield_equip_dmg_mod.wrapping_add(v),
+        271 => b.more.base_movement_speed = b.more.base_movement_speed.wrapping_add(v as i8),
+        290 => b.more.increase_run_speed_cap = b.more.increase_run_speed_cap.wrapping_add(v as u8),
+        // SE_MovementSpeed as an item or AA bonus (the buff walk keeps its own slow/fast pair)
+        244 => b.more.root_break_chance = b.more.root_break_chance.wrapping_add(v),
+        3 => b.more.movementspeed = b.more.movementspeed.wrapping_add(v),
         253 => b.more.frontal_backstab_min_dmg = true,
         221 => b.more.packrat = b.more.packrat.wrapping_add(v as i8),
         312 => b.more.sanctuary = true,
@@ -743,6 +754,9 @@ mod tests {
         apply_spell_bonus(&mut b, &mob(), &fx(301, 10, 0));
         apply_spell_bonus(&mut b, &mob(), &fx(301, 15, 0));
         apply_spell_bonus(&mut b, &mob(), &fx(349, 20, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(271, 10, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(290, 5, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(290, 7, 0));
         apply_spell_bonus(&mut b, &mob(), &fx(253, 1, 0));
         assert_eq!(b.more.head_shot, [5, 1000]);
         assert_eq!(b.more.hs_level, [55, 20]);
@@ -750,6 +764,10 @@ mod tests {
         assert_eq!(b.more.assassinate_level, [60, 10]);
         assert_eq!(b.more.archery_damage_modifier, 25);
         assert_eq!(b.more.shield_equip_dmg_mod, 20);
+        assert_eq!(
+            (b.more.base_movement_speed, b.more.increase_run_speed_cap),
+            (10, 12)
+        );
         assert!(b.more.frontal_backstab_min_dmg);
         negate_spell_bonus(&mut b, 217);
         negate_spell_bonus(&mut b, 253);

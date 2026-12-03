@@ -617,6 +617,15 @@ impl Server {
         {
             return 0;
         }
+        // SE_CastonFocusEffect (407): once the limits pass, the focus's owner casts the named spell on itself
+        // (not the spell being focused); it waits for the next spell pass like the fade casts
+        if let Some((mob, _)) = who.timer
+            && let Some(cast) = effs.iter().rev().find(|e| e.id == 407 && e.base > 0)
+            && u16::try_from(cast.base)
+                .is_ok_and(|c| c != target.id && self.valid_spell(i32::from(c)))
+        {
+            self.fade_casts.push((mob, cast.base as u16));
+        }
         let mut value = 0i32;
         for e in effs {
             if !kind.effects().contains(&e.id) {

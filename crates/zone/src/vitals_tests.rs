@@ -388,3 +388,28 @@ fn item_extra_damage_heroic_resists_and_shielding_reach_the_stat_bonuses() {
     assert_eq!((b.mr_cap_mod, b.more.heroic_mr), (7, 7));
     assert_eq!((b.more.melee_mitigation, b.more.damage_shield), (4, 9));
 }
+
+#[test]
+fn shield_in_secondary_adds_shield_ac_cpp() {
+    // Mob::ACSum: HasShieldEquipped() adds the shield's AC; regression for a flag that was never set
+    let (mut c, s) = client(60, 1);
+    let bare = crate::combat::client_mob(&c, &s.combat_data, &s.rules);
+    assert!(!bare.shield && !bare.has_shield_item);
+    let shield = item(|d| {
+        d.ItemType = 8;
+        d.AC = 40;
+        d.RecLevel = 0;
+    });
+    c.items.inv.put_item(14, shield);
+    let mut m = crate::combat::client_mob(&c, &s.combat_data, &s.rules);
+    assert!(m.shield && m.has_shield_item);
+    // the shield AC raises the soft cap, so only a mob over its cap sees it
+    m.itembonuses.ac = 3000;
+    assert_eq!(m.shield_item.ac, 40);
+    let f = |m: &eq_formulas::Mob| s.rules.f().ac_sum(m, &s.rules.formula, false);
+    let mut off = m.clone();
+    off.has_shield_item = false;
+    off.shield = false;
+    // the shield AC is part of the sum: strictly more than without it
+    assert!(f(&m) > f(&off));
+}

@@ -219,6 +219,11 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
             b.more.archery_damage_modifier = b.more.archery_damage_modifier.wrapping_add(v as u32)
         }
         349 => b.more.shield_equip_dmg_mod = b.more.shield_equip_dmg_mod.wrapping_add(v),
+        271 => b.more.base_movement_speed = b.more.base_movement_speed.wrapping_add(v as i8),
+        290 => b.more.increase_run_speed_cap = b.more.increase_run_speed_cap.wrapping_add(v as u8),
+        327 => b.more.buff_slot_increase = b.more.buff_slot_increase.wrapping_add(v as u8),
+        244 => b.more.root_break_chance = b.more.root_break_chance.wrapping_add(v),
+        3 => b.more.movementspeed = b.more.movementspeed.wrapping_add(v),
         253 => b.more.frontal_backstab_min_dmg = true,
         221 => b.more.packrat = b.more.packrat.wrapping_add(v as i8),
         195 => b.more.stun_resist = b.more.stun_resist.wrapping_add(v),
@@ -261,6 +266,11 @@ mod tests {
             (345, 60, 10),
             (301, 10, 0),
             (349, 20, 0),
+            (271, 10, 0),
+            (290, 5, 0),
+            (3, 7, 0),
+            (327, 2, 0),
+            (244, 30, 0),
             (253, 1, 0),
         ] {
             apply_aa_bonus(&mut b, e, v, l);
@@ -272,6 +282,18 @@ mod tests {
         assert_eq!(
             (b.more.archery_damage_modifier, b.more.shield_equip_dmg_mod),
             (10, 20)
+        );
+        assert_eq!(
+            (
+                b.more.base_movement_speed,
+                b.more.increase_run_speed_cap,
+                b.more.movementspeed
+            ),
+            (10, 5, 7)
+        );
+        assert_eq!(
+            (b.more.buff_slot_increase, b.more.root_break_chance),
+            (2, 30)
         );
         assert!(b.more.frontal_backstab_min_dmg);
     }

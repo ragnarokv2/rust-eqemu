@@ -315,8 +315,12 @@ impl Server {
         } else if spell.short_buff {
             (LONG_SLOTS, LONG_SLOTS + SHORT_SLOTS)
         } else {
-            let current = 15 + usize::from(mob.level > 70) + usize::from(mob.level > 74);
-            (0, current)
+            // Client::GetCurrentBuffSlots: SE_MysticalAttune (327, AA only) adds slots, up to the client's long buffs
+            let more = i32::from(mob.aabonuses.more.buff_slot_increase)
+                + i32::from(mob.spellbonuses.more.buff_slot_increase)
+                + i32::from(mob.itembonuses.more.buff_slot_increase);
+            let current = 15 + more + i32::from(mob.level > 70) + i32::from(mob.level > 74);
+            (0, (current.max(0) as usize).min(LONG_SLOTS))
         };
         let buffs = self.entity.mob_mut(id).map(|m| &mut m.buffs)?;
         if buffs.slots.len() < end {

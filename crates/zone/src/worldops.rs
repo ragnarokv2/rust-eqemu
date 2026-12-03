@@ -267,7 +267,8 @@ impl Server {
     }
 
     /// ServerOP_VoiceMacro: ServerVoiceMacro_Struct { From[64], To[64]/GroupID/RaidID, Type u32 (128),
-    /// Voice u32, MacroNumber u32 }; sent on as OP_VoiceMacroOut { From[64], Type, Voice, MacroNumber }
+    /// Voice u32, MacroNumber u32 }; sent on as OP_VoiceMacroOut: `VoiceMacroOut_Struct` { From[64], Type,
+    /// 4 unknown bytes, Voice (72), MacroNumber (76), 60 unknown bytes }
     pub(crate) fn world_voice_macro(&mut self, d: &[u8]) {
         if d.len() < 140 || self.zone.is_none() {
             return;
@@ -280,12 +281,12 @@ impl Server {
         ) else {
             return;
         };
-        let mut out = vec![0u8; 76];
+        let mut out = vec![0u8; 140];
         let n = from.len().min(63);
         out[..n].copy_from_slice(&eq_db_repos::latin1_encode(&from)[..n]);
         out[64..68].copy_from_slice(&typ.to_le_bytes());
-        out[68..72].copy_from_slice(&voice.to_le_bytes());
-        out[72..76].copy_from_slice(&num.to_le_bytes());
+        out[72..76].copy_from_slice(&voice.to_le_bytes());
+        out[76..80].copy_from_slice(&num.to_le_bytes());
         let to: Vec<u16> = match typ {
             // VoiceMacroTell
             1 => name_at(d, 64, 64)

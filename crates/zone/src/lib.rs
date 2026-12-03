@@ -174,6 +174,7 @@ pub mod items_small;
 pub mod mend;
 pub mod ops_ad;
 pub mod ops_gap_d;
+pub mod ops_gap_e;
 pub mod ops_items;
 pub mod ops_misc;
 pub mod ops_skills;

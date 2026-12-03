@@ -95,6 +95,12 @@ pub enum FocusKind {
     ManaCost,
     /// `focusSpellHateMod`
     Hate,
+    /// `focusTwincast`: the chance of a second cast
+    Twincast,
+    /// `focusTriggerOnCast`: the spell a cast sets off (the value), after a roll of the chance
+    TriggerOnCast,
+    /// `focusSympatheticProc`: not 0 for a focus that may proc on this cast
+    SympatheticProc,
 }
 
 impl FocusKind {
@@ -107,6 +113,9 @@ impl FocusKind {
             FocusKind::Range => &[INCREASE_RANGE],
             FocusKind::ManaCost => &[REDUCE_MANA_COST],
             FocusKind::Hate => &[SPELL_HATE_MOD],
+            FocusKind::Twincast => &[FC_TWINCAST],
+            FocusKind::TriggerOnCast => &[TRIGGER_ON_CAST],
+            FocusKind::SympatheticProc => &[crate::spell_cast_procs::SE_SYMPATHETIC_PROC],
         }
     }
 
@@ -131,6 +140,8 @@ impl FocusKind {
             FocusKind::Heal => 1233,
             // GLOWS_BLUE ("GLOWS_RED for increasing hate")
             FocusKind::Hate => 9074,
+            // BEGINS_TO_GLOW
+            FocusKind::Twincast | FocusKind::TriggerOnCast | FocusKind::SympatheticProc => 422,
         }
     }
 }
@@ -169,6 +180,10 @@ pub struct FocusWho {
     pub level_cap_applies: bool,
 }
 
+const FC_TWINCAST: i32 = 399;
+const TRIGGER_ON_CAST: i32 = 339;
+/// a spell with this effect is never twincast
+const TWINCAST_BLOCKER: i32 = 39;
 const LIMIT_MANA_MIN: i32 = 348;
 const LIMIT_SPELL_GROUP: i32 = 385;
 const LIMIT_MANA_MAX: i32 = 391;
@@ -333,6 +348,28 @@ fn random_effectiveness_value(
     rng(base, limit)
 }
 
+/// Where a mob's focus effects come from (`Server::focus_sources`).
+pub(crate) struct FocusSources {
+    pub who: FocusWho,
+    /// the focus spells of worn items and their augments: the spell, the worn item's name, and the
+    /// proc rate of the item (or augment) that has it
+    pub items: Vec<(u16, Vec<u8>, i32)>,
+    /// the buffs: slot and spell
+    pub buffs: Vec<(usize, u16)>,
+    /// the effects of each AA rank
+    pub aa: Vec<Vec<FocusEff>>,
+}
+
+fn buff_spells(buffs: &crate::buffs::Buffs) -> Vec<(usize, u16)> {
+    buffs
+        .slots
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, b)| b.as_ref().map(|b| (slot, b.row.spell_id)))
+        .filter(|&(_, id)| id > 1)
+        .collect()
+}
+
 impl Server {
     /// One random int from the zone's generator (0 base without a zone).
     fn focus_rng(&mut self, lo: i32, hi: i32) -> i32 {
@@ -343,7 +380,7 @@ impl Server {
 
     /// `CalcFocusEffect` / `CalcAAFocus` for the effects of one focus: its value for `kind` when the
     /// limits pass.
-    fn calc_focus(
+    pub(crate) fn calc_focus(
         &mut self,
         kind: FocusKind,
         effs: &[FocusEff],
@@ -353,6 +390,9 @@ impl Server {
         aa: bool,
     ) -> i32 {
         if target.not_focusable && !effs.iter().any(|e| e.id == FF_OVERRIDE_NOT_FOCUSABLE) {
+            return 0;
+        }
+        if kind == FocusKind::Twincast && target.formula.effect_id.contains(&TWINCAST_BLOCKER) {
             return 0;
         }
         let Some(level_modifier) = focus_limits(effs, target, who) else {
@@ -387,7 +427,19 @@ impl Server {
                         })
                     };
                 }
-                FocusKind::ManaCost => value = e.base,
+                FocusKind::ManaCost | FocusKind::Twincast => value = e.base,
+                FocusKind::TriggerOnCast => {
+                    if self.roll(e.base) {
+                        value = e.limit;
+                    } else if aa {
+                        // CalcAAFocus: a failed roll is a failed limit
+                        return 0;
+                    } else {
+                        value = 0;
+                    }
+                }
+                // upstream's value is the focus itself (a spell's) or the proc (an AA rank's)
+                FocusKind::SympatheticProc => value = e.limit,
                 _ => {
                     if e.base > value {
                         value = e.base;
@@ -398,15 +450,22 @@ impl Server {
         (i64::from(value) * i64::from(level_modifier) / 100) as i32
     }
 
-    /// Mob::GetFocusEffect for a client: the best value of `kind` over the worn items and their
-    /// augments (the item that gave it is named in a message), the caster's buffs and its AAs, added
-    /// up. A bard song takes only the duration focus.
-    pub(crate) fn focus_effect(&mut self, caster: u16, kind: FocusKind, spell: &SpellData) -> i32 {
-        if crate::bard::is_bard_song(spell) && kind != FocusKind::Duration {
-            return 0;
-        }
+    /// Where a mob's focus effects come from, for a cast of `spell`: a client's worn items, buffs and
+    /// AA ranks; an NPC's buffs.
+    pub(crate) fn focus_sources(&self, caster: u16, spell: &SpellData) -> Option<FocusSources> {
         let Some(c) = self.entity.clients.get(&caster) else {
-            return 0;
+            let n = self.entity.npcs.get(&caster)?;
+            return Some(FocusSources {
+                who: FocusWho {
+                    level: None,
+                    class: n.class_,
+                    race: n.race,
+                    level_cap_applies: true,
+                },
+                items: vec![],
+                buffs: buff_spells(&n.buffs),
+                aa: vec![],
+            });
         };
         let class = c.class_;
         let level = usize::from(class)
@@ -421,34 +480,25 @@ impl Server {
                 || !self.rules.b("Character:ItemCastsUseFocus"),
         };
         // the worn items' focus spells (and those of their augments), with the item's name
-        let mut item_foci: Vec<(u16, Vec<u8>)> = vec![];
+        let mut items: Vec<(u16, Vec<u8>, i32)> = vec![];
         if !self.rules.b("Items:DisableSpellFocusEffects") {
             for inst in c.items.inv.worn.values() {
                 let name = inst.item.name().into_bytes();
                 let id = { inst.item.Focus.Effect };
                 if id > 1 {
-                    item_foci.push((id as u16, name.clone()));
+                    items.push((id as u16, name.clone(), { inst.item.ProcRate }));
                 }
                 for i in 0..6u8 {
                     if let Some(a) = inst.augment(i) {
                         let id = { a.item.Focus.Effect };
                         if id > 1 {
-                            item_foci.push((id as u16, name.clone()));
+                            items.push((id as u16, name.clone(), { a.item.ProcRate }));
                         }
                     }
                 }
             }
         }
-        // the caster's buffs
-        let buff_foci: Vec<u16> = c
-            .buffs
-            .slots
-            .iter()
-            .flatten()
-            .map(|b| b.row.spell_id)
-            .filter(|&id| id > 1)
-            .collect();
-        let aa_ranks: Vec<Vec<FocusEff>> = match self.zone.as_ref().map(|z| z.aa.clone()) {
+        let aa: Vec<Vec<FocusEff>> = match self.zone.as_ref().map(|z| z.aa.clone()) {
             Some(data) => {
                 c.aa.ranks
                     .iter()
@@ -468,6 +518,45 @@ impl Server {
             }
             None => vec![],
         };
+        Some(FocusSources {
+            who,
+            items,
+            buffs: buff_spells(&c.buffs),
+            aa,
+        })
+    }
+
+    /// `CheckNumHitsRemaining(NumHit::MatchingSpells, slot)`: the buff in `slot` gave a focus and
+    /// counts a hit, if it counts hits; it fades at none left.
+    pub(crate) fn focus_buff_hit(&mut self, id: u16, slot: usize) {
+        let mut faded = false;
+        if let Some(buffs) = self.buffs_mut(id)
+            && let Some(Some(b)) = buffs.slots.get_mut(slot)
+            && b.row.numhits > 0
+        {
+            b.row.numhits -= 1;
+            faded = b.row.numhits == 0;
+            buffs.mark_dirty();
+        }
+        if faded {
+            self.fade_depleted_buff(id, slot, true);
+        }
+    }
+
+    /// Mob::GetFocusEffect for a client: the best value of `kind` over the worn items and their
+    /// augments (the item that gave it is named in a message), the caster's buffs and its AAs, added
+    /// up. A bard song takes only the duration focus.
+    pub(crate) fn focus_effect(&mut self, caster: u16, kind: FocusKind, spell: &SpellData) -> i32 {
+        if crate::bard::is_bard_song(spell) && kind != FocusKind::Duration {
+            return 0;
+        }
+        if !self.entity.clients.contains_key(&caster) {
+            return 0;
+        }
+        let Some(src) = self.focus_sources(caster, spell) else {
+            return 0;
+        };
+        let who = src.who;
         // LiveLikeFocusEffects: the best focus is picked without rolling, then rolled once
         let rand_effectiveness =
             self.rules.b("Spells:LiveLikeFocusEffects") && kind.random_effectiveness();
@@ -501,10 +590,22 @@ impl Server {
             }
             (real, used)
         };
-        let items: Vec<Focus> = item_foci.into_iter().map(|(i, n)| (i, Some(n))).collect();
+        let items: Vec<Focus> = src
+            .items
+            .iter()
+            .map(|(i, n, _)| (*i, Some(n.clone())))
+            .collect();
         let (total_items, used_item) = pick(self, &items);
-        let buffs: Vec<Focus> = buff_foci.into_iter().map(|i| (i, None)).collect();
-        let (total_buffs, _) = pick(self, &buffs);
+        let buffs: Vec<Focus> = src.buffs.iter().map(|&(_, i)| (i, None)).collect();
+        let (total_buffs, used_buff) = pick(self, &buffs);
+        // CheckNumHitsRemaining(NumHit::MatchingSpells, buff_tracker): the buff that gave the focus
+        // counts a hit (the twincast only: see the module's notes)
+        if kind == FocusKind::Twincast
+            && let Some((id, _)) = used_buff
+            && let Some(&(slot, _)) = src.buffs.iter().find(|&&(_, i)| i == id)
+        {
+            self.focus_buff_hit(caster, slot);
+        }
         // "Your <item> feels alive with power."
         if let Some((_, Some(name))) = used_item
             && (rand_effectiveness || total_items != 0)
@@ -516,7 +617,7 @@ impl Server {
         }
         // AAs: the best (largest, or most negative) of the ranks
         let mut total_aa = 0i32;
-        for effs in &aa_ranks {
+        for effs in &src.aa {
             let v = self.calc_focus(kind, effs, spell, &who, false, true);
             if (v > 0 && total_aa >= 0 && v > total_aa) || (v < 0 && v < total_aa) {
                 total_aa = v;
@@ -783,6 +884,27 @@ impl Server {
         }
         for slot in fade {
             self.fade_depleted_buff(id, slot, true);
+        }
+    }
+
+    /// `CheckNumHitsRemaining(type, -1, spell)`: the buff of `spell`, when it counts hits of `kind`,
+    /// loses one and fades at none left.
+    pub(crate) fn check_numhits_spell(&mut self, id: u16, kind: i32, spell: u16) {
+        if self
+            .spells
+            .get(spell)
+            .is_none_or(|s| s.numhits_type != kind)
+        {
+            return;
+        }
+        let slot = self.entity.mob_ref(id).and_then(|m| {
+            m.buffs
+                .slots
+                .iter()
+                .position(|b| b.as_ref().is_some_and(|b| b.row.spell_id == spell))
+        });
+        if let Some(slot) = slot {
+            self.focus_buff_hit(id, slot);
         }
     }
 

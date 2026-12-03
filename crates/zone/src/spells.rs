@@ -652,6 +652,14 @@ impl Server {
         if !self.entity.clients.contains_key(&id) {
             return true;
         }
+        // CastedSpellFinished: TrySympatheticProc, TryTwincast, TryTriggerOnCastFocusEffect
+        // (spell_cast_procs.rs)
+        if casted {
+            Box::pin(self.cast_finished_procs(id, entry)).await;
+            if !self.entity.clients.contains_key(&id) {
+                return true;
+            }
+        }
         self.send_spell_mana(id, entry.id, cast.slot as i32, false);
         // Set Recast Timer on item clicks, including augments
         if cast.item_slot >= 0 {

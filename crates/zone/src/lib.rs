@@ -179,6 +179,7 @@ pub mod random;
 pub mod shared_tasks;
 pub mod spell_aggro;
 pub mod spell_bonuses;
+pub mod spell_cast_procs;
 pub mod spell_client_ops;
 pub mod spell_crit;
 pub mod spell_instant;

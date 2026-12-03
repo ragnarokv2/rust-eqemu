@@ -13,8 +13,8 @@
 //! A fade found in the middle of a hit (a rune, a hit counter) is queued in `Server::fade_casts`
 //! and cast when the hit's damage has been worked out, or with the next buff pass.
 //!
-//! Not ported: `TryTriggerOnCastFocusEffect` (TriggerOnCast 339), `TryTriggerOnCastRequirement`
-//! (TriggerOnReqTarget / TriggerOnReqCaster), twincast.
+//! Not ported: `TryTriggerOnCastRequirement` (TriggerOnReqTarget 442, TriggerOnReqCaster 443; it
+//! needs `PassCastRestriction`). What a finished cast triggers is in spell_cast_procs.rs.
 
 use std::sync::Arc;
 
@@ -146,7 +146,7 @@ fn aa_spells_on_kill(effects: &[(i32, i32)], level: u8) -> Vec<(i32, i32, i32)> 
 }
 
 impl Server {
-    fn spell_entry(&self, spell: i32) -> Option<Arc<SpellData>> {
+    pub(crate) fn spell_entry(&self, spell: i32) -> Option<Arc<SpellData>> {
         u16::try_from(spell)
             .ok()
             .filter(|&s| s != 0)
@@ -157,7 +157,7 @@ impl Server {
     /// spell. A spell triggered while another triggered spell is landing waits for that one to be
     /// done (upstream casts it in the middle), so a chain of triggers does not grow the stack; a
     /// chain ends after `MAX_TRIGGER_CHAIN` spells.
-    async fn cast_triggered(&mut self, caster: u16, target: u16, spell: i32) {
+    pub(crate) async fn cast_triggered(&mut self, caster: u16, target: u16, spell: i32) {
         if self.spell_entry(spell).is_none() {
             return;
         }

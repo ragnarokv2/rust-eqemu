@@ -877,7 +877,7 @@ impl Server {
         }
     }
 
-    async fn npc_finish_cast(&mut self, id: u16) {
+    pub(crate) async fn npc_finish_cast(&mut self, id: u16) {
         let Some((spell, target, adjust)) = self
             .entity
             .npcs
@@ -896,6 +896,7 @@ impl Server {
                 .await;
         }
         self.apply_health_transfer_damage(id, &spell).await;
+        Box::pin(self.cast_finished_procs(id, &spell)).await;
         self.npc_cast_finished(id, true);
     }
 }

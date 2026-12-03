@@ -569,7 +569,6 @@ impl Server {
     }
 
     /// `Client::SetLDoNPoints`
-    #[allow(dead_code)] // the quest API's SetLDoNPoints (not ported on this branch)
     pub(crate) fn set_ldon_points(&mut self, id: u16, theme_id: u32, points: u32) {
         let Some(c) = self.cl(id) else { return };
         let points = i32::try_from(points).unwrap_or(i32::MAX);

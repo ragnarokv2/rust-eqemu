@@ -142,7 +142,7 @@ impl Server {
         self.zone_pc(id, zone_id, 0, [0.0; 4], 3, ZoneMode::ZoneToSafeCoords);
     }
 
-    /// #task: assign, complete, update, reload and reloadall. show, uncomplete, purgetimers and sharedpurge
+    /// #task: assign, complete, update, show, reload and reloadall. uncomplete, purgetimers and sharedpurge
     /// are not ported (they need the task window dump and the timer purge). The saylinks of the usage are
     /// plain text. A failed completion cannot be told here, so the "Failed to complete" answer is not sent.
     async fn cmd_task(&mut self, id: u16, sep: &Sep) {
@@ -277,7 +277,8 @@ impl Server {
                     }
                 }
             }
-            "show" | "uncomplete" | "purgetimers" | "sharedpurge" => self.gm_msg(
+            "show" => self.task_show(id, t),
+            "uncomplete" | "purgetimers" | "sharedpurge" => self.gm_msg(
                 id,
                 &format!("The sub command #task {sub} is not ported yet."),
             ),

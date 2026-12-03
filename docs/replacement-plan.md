@@ -18,7 +18,7 @@ which every row is closed. Nothing in this plan is decided by impression.
 ## 2. Scope decisions that are open
 
 "100% of the C++ version" depends on what counts. These are yours to decide. All rows are decided as of 2026-12-03;
-two carry a reading that is still to be confirmed.
+one (S5) carries a reading that is still to be confirmed.
 
 | # | Item | Size upstream | State in Rust today | Decision |
 |---|---|---|---|---|
@@ -31,7 +31,7 @@ two carry a reading that is still to be confirmed.
 | S6b | Telnet console | `world/console.cpp`, 1,414 lines | ported (`crates/world/src/console.rs`); the code stays | **out of scope** (decided 2026-12-03): no gate depends on it. If the Spire inventory shows Spire needs it, that part comes back in under S6 |
 | S7 | Automatic database updates | on start, C++ world compares the database version with its manifest (`database_update_manifest.h`, 300 entries; a custom manifest; a bot manifest, excluded with S1) and applies the missing schema changes | not ported: Rust world expects a database already at the 1d9cb5c schema | **in scope** (decided 2026-12-03): Rust world upgrades an older database itself |
 | S8 | Which C++ version | upstream changes every week | the port follows commit 1d9cb5c of 2026-11-17 | **1d9cb5c (2026-11-17)** (decided 2026-12-03); later upstream commits are not part of "100%" |
-| S9 | Operating systems | - | CI tests Windows x64 and Linux x64; the release build is Linux arm64, which is built and not tested; macOS never built | **cross-OS** (decided 2026-12-03): Windows x64, Linux x64 and Linux arm64, each with the full test run. macOS: to be confirmed |
+| S9 | Operating systems | - | CI tests Windows x64 and Linux x64; the release build is Linux arm64, which is built and not tested; macOS never built | **cross-OS** (decided 2026-12-03): Windows x64, Linux x64 and Linux arm64, each with the full test run. macOS is out of scope |
 
 What "out of scope" means for bots and mercenaries, so that the exclusion is itself testable: the Rust
 server must behave as upstream does with `Bots:Enabled` and `Mercs:AllowMercs` both false, which are
@@ -121,7 +121,7 @@ means that area needs `oracle` or `differential` evidence.
 
 ## 7. Order of work
 
-1. Confirm the two readings marked "to be confirmed" in section 2 (S5, S9). Start the defect log with the specific things you have hit in game.
+1. Confirm the reading marked "to be confirmed" in section 2 (S5, developer tools). Start the defect log with the specific things you have hit in game.
 2. Build the ledger tool: it reads the upstream source tree and the Rust source and writes the ledger.
    It replaces the hand counts in section 3, counts the three inventories marked "not counted" (Lua API
    by loading the Rust Lua state and listing what is registered; spell effects per id; server-to-server

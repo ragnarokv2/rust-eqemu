@@ -189,6 +189,12 @@ impl Server {
                 if self.run_command_more(id, func, sep).await {
                     return;
                 }
+                if Box::pin(self.run_command_gap_a(id, func, sep)).await
+                    || Box::pin(self.run_command_gap_b(id, func, sep)).await
+                    || Box::pin(self.run_command_gap_c(id, func, sep)).await
+                {
+                    return;
+                }
                 let name = sep.a(0);
                 self.gm_msg(id, &format!("The command {name} is not ported yet."));
             }
@@ -264,6 +270,9 @@ impl Server {
             ),
             _ => {
                 if self.run_sub_more(id, func, sep).await {
+                    return;
+                }
+                if Box::pin(self.run_sub_gap(id, func, sep)).await {
                     return;
                 }
                 let name = sep.a(1);

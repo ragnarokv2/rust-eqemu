@@ -611,6 +611,31 @@ function event_crystal_loss(e) e.self:Message(15, 'loss ' .. e.ebon_amount .. ' 
         assert!(t.contains("gain 0 3 true"), "{t}");
     }
 
+    /// A command nobody knows goes to EVENT_COMMAND; a script that answers keeps the "not recognized" line away.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_unknown_command_goes_to_the_player_script() {
+        let (mut s, cid, _nid, dir) = setup_in("function event_trade(e) end");
+        std::fs::write(
+            dir.join("testzone").join("player_v0.lua"),
+            "function event_command(e)
+  e.self:Message(15, 'cmd ' .. e.command .. ' ' .. #e.args .. ' ' .. tostring(e.args[2]))
+  return e.command == 'frob' and 1 or 0
+end",
+        )
+        .unwrap();
+        let _ = s.server_reload(crate::hot_reload::kind::QUESTS, None).await;
+        s.command_not_found(cid, b"#frob one two", false).await;
+        s.command_not_found(cid, b"#other", false).await;
+        let t = texts(&mut s, cid);
+        assert!(t.contains("cmd frob 2 two"), "{t}");
+        assert!(t.contains("cmd other 0 nil"), "{t}");
+        assert!(
+            !t.contains("Command '#frob one two' not recognized."),
+            "{t}"
+        );
+        assert!(t.contains("Command '#other' not recognized."), "{t}");
+    }
+
     async fn hand(s: &mut Server, cid: u16, nid: u16, slots: &[(i16, u32)]) {
         let mut req = u32::from(nid).to_le_bytes().to_vec();
         req.extend(u32::from(cid).to_le_bytes());

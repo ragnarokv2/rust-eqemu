@@ -1856,6 +1856,19 @@ impl Inner {
                     )?;
                 }
             }
+            // handle_player_command: the first word without its '#', and the others by position (an empty one
+            // leaves a hole)
+            Event::Command => {
+                let mut words = data.split_whitespace();
+                let first = words.next().unwrap_or("");
+                t.set("command", first.chars().skip(1).collect::<String>())?;
+                let args = lua.create_table()?;
+                for (i, w) in words.enumerate() {
+                    args.set(i + 1, w)?;
+                }
+                t.set("args", args)?;
+            }
+            Event::GmCommand => t.set("message", data)?,
             // handle_player_crystal_gain_loss: "ebon radiant is_reclaim"
             Event::CrystalGain | Event::CrystalLoss => {
                 let f: Vec<i64> = data

@@ -388,6 +388,15 @@ impl Server {
             }
         }
         self.pe_gm_command(id, &command, message);
+        // EVENT_GM_COMMAND
+        if self
+            .quests
+            .as_ref()
+            .is_some_and(|q| q.event_mentioned("gm_command"))
+        {
+            let text = eq_db_repos::latin1_decode(message);
+            self.quest_event_player(crate::quest::Event::GmCommand, id, &text);
+        }
         Box::pin(self.run_command(id, func, &sep)).await;
         0
     }

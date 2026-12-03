@@ -418,15 +418,26 @@ impl Server {
     }
 
     /// command_dispatch, and the "not recognized" answer when it is no command
-    async fn command_not_found(&mut self, id: u16, message: &[u8], suppress: bool) {
-        if self.command_dispatch(id, message, false).await == -2
+    pub(crate) async fn command_not_found(&mut self, id: u16, message: &[u8], suppress: bool) {
+        if self.command_dispatch(id, message, false).await != -2 {
+            return;
+        }
+        // a script's EVENT_COMMAND (or, without one, its EVENT_SAY) may know the command
+        let text = eq_db_repos::latin1_decode(message);
+        let mentioned =
+            |s: &Self, name: &str| s.quests.as_ref().is_some_and(|q| q.event_mentioned(name));
+        let handled = if mentioned(self, "command") {
+            self.quest_event_player(crate::quest::Event::Command, id, &text)
+        } else if mentioned(self, "say") {
+            self.quest_event_player(crate::quest::Event::Say, id, &text)
+        } else {
+            0
+        };
+        if handled == 0
             && !suppress
             && let Some(c) = self.cl(id)
         {
-            let m = format!(
-                "Command '{}' not recognized.",
-                eq_db_repos::latin1_decode(message)
-            );
+            let m = format!("Command '{text}' not recognized.");
             c.message(chat::RED, &m);
         }
     }

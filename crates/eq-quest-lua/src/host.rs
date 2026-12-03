@@ -842,6 +842,21 @@ pub struct LdonStats {
     pub points: [i32; 5],
 }
 
+/// A question about the live zone that one mob's script call asks (answered as a number, a flag is 0 / 1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MobQuery {
+    /// `Mob::CombatRange(other)`
+    CombatRange(u32),
+    /// `Mob::FindType(type, offensive, threshold)`
+    FindType {
+        kind: u16,
+        offensive: bool,
+        threshold: u16,
+    },
+    /// `Mob::GetHateDamageTop(other)`: the entity id (0 = none)
+    HateDamageTop,
+}
+
 /// What `Mob:CheckLoS` / `Mob:CheckLoSToLoc` look at.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LosTarget {
@@ -1400,6 +1415,10 @@ pub trait QuestHost {
     /// `GetSpellName(spell_id)`; None for a spell that does not exist
     fn spell_name(&self, _spell_id: u32) -> Option<String> {
         None
+    }
+    /// The answer to a `MobQuery` about the mob `id` (0 when it cannot be answered).
+    fn mob_query(&self, _id: u32, _q: MobQuery) -> i64 {
+        0
     }
     /// `IsBeneficialSpell(spell_id)` (false for a spell that does not exist)
     fn spell_is_beneficial(&self, _spell_id: u32) -> bool {

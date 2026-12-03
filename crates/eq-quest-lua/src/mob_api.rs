@@ -1,0 +1,124 @@
+//! The `Lua_Mob` / `Lua_Client` / `Lua_NPC` methods added after the first wave (see api.rs): reads of the
+//! snapshot and of the live zone (`MobQuery`), and the state changes (`MobOp`).
+
+use mlua::{AnyUserData, UserDataMethods};
+
+use crate::api::{info, kind_of, mk, null};
+use crate::bindings::Ent;
+use crate::host::{EntKind, EntRef, ItemVal, MobQuery};
+use crate::item_fields::ITEM_FIELDS;
+
+/// The entity `o` of an `AnyUserData` argument (a null object when it is none).
+fn target(o: Option<AnyUserData>) -> EntRef {
+    o.and_then(|o| o.borrow::<Ent>().ok().map(|t| t.r))
+        .unwrap_or_else(null)
+}
+
+/// `Mob::MobAngle(other, ourx, oury)`: the angle at `other` (x, y, z, heading) toward the point.
+#[allow(clippy::approx_constant)] // the C++ uses 3.1415
+fn mob_angle(pos: [f32; 4], ourx: f32, oury: f32) -> f32 {
+    let (mobx, moby) = (-pos[0], pos[1]);
+    let mut heading = pos[3] * 360.0 / 512.0;
+    heading += if heading < 270.0 { 90.0 } else { -270.0 };
+    let heading = heading * 3.1415 / 180.0;
+    let (vx, vy) = (mobx + 10.0 * heading.cos(), moby + 10.0 * heading.sin());
+    let len = ((-ourx - mobx).powi(2) + (oury - moby).powi(2)).sqrt();
+    let dotp = ((vx - mobx) * (-ourx - mobx) + (vy - moby) * (oury - moby)) / (10.0 * len);
+    if dotp > 1.0 {
+        0.0
+    } else if dotp < -1.0 {
+        180.0
+    } else {
+        dotp.acos() * 180.0 / 3.1415
+    }
+}
+
+/// `GetItemStatValue`'s identifier against an item field name: the lower-cased name with the `_` of
+/// `Click_Effect` and its kind dropped (`CastTime_` keeps its own).
+fn stat_name(field: &str) -> String {
+    let l = field.to_ascii_lowercase();
+    if l.ends_with('_') {
+        l
+    } else {
+        l.replace('_', "")
+    }
+}
+
+pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
+    // Mob::BuffCount([beneficial = true[, detrimental = true]])
+    m.add_method(
+        "BuffCount",
+        |_, e, (ben, det): (Option<bool>, Option<bool>)| {
+            let (ben, det) = (ben.unwrap_or(true), det.unwrap_or(true));
+            Ok(info(e).map_or(0, |i| {
+                i.buffs
+                    .iter()
+                    .filter(|(spell, _)| {
+                        let b = e.host.spell_is_beneficial(u32::from(*spell));
+                        *spell != 0 && ((ben && b) || (det && !b))
+                    })
+                    .count() as u32
+            }))
+        },
+    );
+    // Mob::BehindMob([other[, x[, y]]]): the angle at `other` from (x, y) (0, 0 when left out) is over 90
+    m.add_method(
+        "BehindMob",
+        |_, e, (o, x, y): (Option<AnyUserData>, Option<f32>, Option<f32>)| {
+            let t = target(o);
+            if t.kind == EntKind::Null || t.id == e.r.id {
+                return Ok(true);
+            }
+            Ok(e.host
+                .mob(t.id)
+                .is_some_and(|i| mob_angle(i.pos, x.unwrap_or(0.0), y.unwrap_or(0.0)) > 90.0))
+        },
+    );
+    m.add_method("CombatRange", |_, e, o: Option<AnyUserData>| {
+        let t = target(o);
+        Ok(e.r.kind != EntKind::Null
+            && t.kind != EntKind::Null
+            && e.host.mob_query(e.r.id, MobQuery::CombatRange(t.id)) != 0)
+    });
+    // Mob::FindType(type[, offensive = false[, threshold = 100]])
+    m.add_method(
+        "FindType",
+        |_, e, (kind, offensive, threshold): (i64, Option<bool>, Option<i64>)| {
+            Ok(e.r.kind != EntKind::Null
+                && e.host.mob_query(
+                    e.r.id,
+                    MobQuery::FindType {
+                        kind: kind as u16,
+                        offensive: offensive.unwrap_or(false),
+                        threshold: threshold.unwrap_or(100) as u16,
+                    },
+                ) != 0)
+        },
+    );
+    // Mob::GetHateDamageTop(other): the one on the hate list with the most damage
+    m.add_method("GetHateDamageTop", |lua, e, _o: Option<AnyUserData>| {
+        let id = if e.r.kind == EntKind::Null {
+            0
+        } else {
+            e.host.mob_query(e.r.id, MobQuery::HateDamageTop) as u32
+        };
+        mk(lua, &e.host, kind_of(&e.host, id))
+    });
+    // Mob::GetItemStat(item_id, identifier): the item's field by its lower-case name (0 for none)
+    m.add_method("GetItemStat", |_, e, (item, name): (u32, String)| {
+        let want = name.to_ascii_lowercase();
+        let Some(field) = ITEM_FIELDS.iter().find(|f| stat_name(f) == want) else {
+            return Ok(0);
+        };
+        Ok(match e.host.item_field(item, field) {
+            Some(ItemVal::Int(n)) => n as i32,
+            Some(ItemVal::Float(f)) => f as i32,
+            Some(ItemVal::Bool(b)) => i32::from(b),
+            // IDFile answers its number: the text after the two letters
+            Some(ItemVal::Str(s)) if want == "idfile" => {
+                s.get(2..).and_then(|t| t.parse().ok()).unwrap_or(0)
+            }
+            _ => 0,
+        })
+    });
+}

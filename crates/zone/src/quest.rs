@@ -435,6 +435,10 @@ impl QuestHost for ThreadHost {
         })
         .flatten()
     }
+    fn mob_query(&self, id: u32, q: eq_quest_lua::MobQuery) -> i64 {
+        self.ask(move |s| s.quest_mob_query(id as u16, q))
+            .unwrap_or(0)
+    }
     fn check_los(&self, id: u32, to: eq_quest_lua::LosTarget) -> bool {
         self.ask(move |s| s.quest_check_los(id as u16, to))
             .unwrap_or(false)

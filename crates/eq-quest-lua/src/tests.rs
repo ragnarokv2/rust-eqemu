@@ -413,6 +413,21 @@ impl QuestHost for Fake {
             std::rc::Rc::new(b)
         })
     }
+    fn spell_is_beneficial(&self, spell_id: u32) -> bool {
+        spell_id == 100
+    }
+    fn mob_query(&self, id: u32, q: crate::MobQuery) -> i64 {
+        use crate::MobQuery as Q;
+        match q {
+            Q::CombatRange(o) => i64::from(id == NPC && o == CLIENT),
+            Q::FindType {
+                kind,
+                offensive,
+                threshold,
+            } => i64::from(kind == 7 && (!offensive || threshold == 50)),
+            Q::HateDamageTop => i64::from(CLIENT),
+        }
+    }
     fn item_field(&self, item_id: u32, name: &str) -> Option<crate::ItemVal> {
         use crate::ItemVal::*;
         match name {
@@ -5857,5 +5872,37 @@ end"#,
     assert_eq!(
         host.calls()[0],
         "say 7 10 11 12 7 0 99 0 0 false true 12.5 4 0 true false 0 None"
+    );
+}
+
+#[test]
+fn mob_reads_buff_count_behind_range_find_type_hate_top_item_stat() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local o, me = e.other, e.self
+  me:Say(o:BuffCount() .. o:BuffCount(true, false) .. o:BuffCount(false, true) .. o:BuffCount(false, false)
+    .. " " .. tostring(o:BehindMob()) .. tostring(o:BehindMob(me)) .. tostring(me:BehindMob(o, 0, -10))
+    .. tostring(me:BehindMob(o, 0, 10)) .. tostring(me:BehindMob(me))
+    .. " " .. tostring(me:CombatRange(o)) .. tostring(o:CombatRange(me))
+    .. " " .. tostring(o:FindType(7)) .. tostring(o:FindType(8)) .. tostring(o:FindType(7, true, 50))
+    .. " " .. me:GetHateDamageTop(o):GetName()
+    .. " " .. me:GetItemStat(100, "AC") .. me:GetItemStat(100, "magic") .. me:GetItemStat(100, "nonsense"))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            buffs: vec![(100, 8), (200, 8)],
+            ..Default::default()
+        },
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls()[0],
+        "say 7 2110 truefalsetruefalsetrue truefalse truefalsetrue mob3 4010 None"
     );
 }

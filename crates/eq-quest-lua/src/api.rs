@@ -499,7 +499,7 @@ fn npc_stat(i: &MobInfo, name: &str) -> f32 {
         .map_or(0.0, |(_, v)| *v)
 }
 
-fn info(e: &Ent) -> Option<Rc<MobInfo>> {
+pub(crate) fn info(e: &Ent) -> Option<Rc<MobInfo>> {
     if e.r.kind == EntKind::Null {
         None
     } else {
@@ -522,7 +522,7 @@ pub(crate) fn null() -> EntRef {
 }
 
 /// An entity id as the right kind of script object
-fn kind_of(host: &Rc<dyn QuestHost>, id: u32) -> EntRef {
+pub(crate) fn kind_of(host: &Rc<dyn QuestHost>, id: u32) -> EntRef {
     match host.mob(id).and_then(|i| i.kind) {
         Some(EntKind::Client) => EntRef::client(id),
         Some(EntKind::Corpse) => EntRef::corpse(id),

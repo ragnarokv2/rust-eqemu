@@ -241,6 +241,7 @@ mod quest_api;
 pub mod quest_instances;
 mod quest_item_fields;
 mod quest_mob_ops;
+mod quest_mob_query;
 pub mod quest_prox;
 mod quest_spell_fields;
 mod quest_zone_fields;

@@ -220,7 +220,16 @@ input_struct! {
         /// `MAX_SKILL_PROCS` (4) spell ids of `SkillProcAttempt` (`SkillProc`) and `SkillProcSuccess`
         "SkillProc" skill_proc: [u32; 4] = [0; 4],
         "SkillProcSuccess" skill_proc_success: [u32; 4] = [0; 4],
-        // the rest of the C++ struct, for `Lua_StatBonuses` (no ported formula reads these)
+        /// the rest of the C++ struct for `Lua_StatBonuses`, kept apart (boxed) so the three bonus sets of a
+        /// `Mob` stay small: the fields no ported formula reads, and no ported effect writes, yet
+        "more" more: Box<StatBonusesMore> = Box::default(),
+    }
+}
+
+input_struct! {
+    /// The `StatBonuses` fields only `Lua_StatBonuses` reads (see `StatBonuses::more`). A field a ported
+    /// effect starts to write moves up to `StatBonuses`.
+    pub struct StatBonusesMore {
         "AbsorbMagicAtt" absorb_magic_att: [u32; 2] = [0; 2],
         "adjusted_casting_skill" adjusted_casting_skill: i32 = 0,
         "AlterNPCLevel" alter_npc_level: i32 = 0,
@@ -349,8 +358,6 @@ input_struct! {
         "SpellCritDmgIncrease" spell_crit_dmg_increase: i32 = 0,
         "SpellDamageShield" spell_damage_shield: i32 = 0,
         "SpellDmg" spell_dmg: i32 = 0,
-        "SpellOnDeath" spell_on_death: [u32; 24] = [0; 24],
-        "SpellOnKill" spell_on_kill: [u32; 36] = [0; 36],
         "SpellProcChance" spell_proc_chance: i32 = 0,
         "SpellShield" spell_shield: i32 = 0,
         "SpellThresholdGuard" spell_threshold_guard: [u32; 3] = [0; 3],

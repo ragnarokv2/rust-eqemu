@@ -102,7 +102,7 @@ impl Server {
             .ok()
             .filter(|&s| s != 0 && s != 0xFFFF)
             .map(|s| (s, false));
-        self.apply_damage(from, to, &hit, spell, false).await;
+        Box::pin(self.apply_damage(from, to, &hit, spell, false)).await;
     }
 
     /// `EntityList::DamageArea`: every client / NPC other than the sender, within `distance` (0 = all of the zone;
@@ -152,8 +152,7 @@ impl Server {
             } else {
                 damage
             };
-            self.quest_damage(sender, t, amount, 0xFFFF, SKILL_EAGLE_STRIKE)
-                .await;
+            Box::pin(self.quest_damage(sender, t, amount, 0xFFFF, SKILL_EAGLE_STRIKE)).await;
         }
     }
 

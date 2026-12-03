@@ -878,7 +878,7 @@ impl Server {
                     spell_id,
                     skill,
                 } => {
-                    self.quest_damage(from as u16, id as u16, damage, spell_id, skill)
+                    Box::pin(self.quest_damage(from as u16, id as u16, damage, spell_id, skill))
                         .await;
                 }
                 eq_quest_lua::MobOp::DamageArea {
@@ -887,7 +887,7 @@ impl Server {
                     filter,
                     percent,
                 } => {
-                    self.quest_damage_area(id as u16, damage, distance, filter, percent)
+                    Box::pin(self.quest_damage_area(id as u16, damage, distance, filter, percent))
                         .await;
                 }
                 eq_quest_lua::MobOp::ClientSave => {
@@ -1426,14 +1426,13 @@ impl Server {
                 faction,
                 amount,
             } => {
-                self.reward_faction(client as u16, faction, amount).await;
+                Box::pin(self.reward_faction(client as u16, faction, amount)).await;
             }
             HostAction::NpcFactionHits {
                 client,
                 npc_faction,
             } => {
-                self.set_faction_level(client as u16, npc_faction, false)
-                    .await;
+                Box::pin(self.set_faction_level(client as u16, npc_faction, false)).await;
             }
             HostAction::Faction {
                 client,

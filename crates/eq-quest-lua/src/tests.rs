@@ -403,13 +403,15 @@ impl QuestHost for Fake {
     fn stat_bonuses(&self, id: u32, kind: u8) -> Option<std::rc::Rc<eq_formulas::StatBonuses>> {
         // kind 0 = item bonuses, 1 = spell bonuses, 2 = AA bonuses; only the player has any
         (id == CLIENT).then(|| {
-            let mut b = eq_formulas::StatBonuses::default();
-            b.ac = 10 + i32::from(kind);
+            let mut b = eq_formulas::StatBonuses {
+                ac: 10 + i32::from(kind),
+                ..Default::default()
+            };
             b.critical_hit_chance[3] = 7;
             b.skill_damage_amount[eq_formulas::mob::ALL_SKILLS] = 99;
             b.fearless = kind == 1;
             b.aggro_range = 12.5;
-            b.extra_attack_chance = [4, 5];
+            b.more.extra_attack_chance = [4, 5];
             std::rc::Rc::new(b)
         })
     }

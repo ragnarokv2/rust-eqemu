@@ -77,6 +77,12 @@ impl Field for f64 {
     }
 }
 
+impl<T: Field> Field for Box<T> {
+    fn set(&mut self, rest: &str, v: &str) -> bool {
+        (**self).set(rest, v)
+    }
+}
+
 impl<T: Field, const N: usize> Field for [T; N] {
     fn set(&mut self, rest: &str, v: &str) -> bool {
         let Some(r) = rest.strip_prefix('[') else {

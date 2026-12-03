@@ -697,6 +697,10 @@ impl Bot {
     pub fn combine(&self, container_slot: i16) {
         self.send_raw(ops::OP_TradeSkillCombine, wire::combine(container_slot));
     }
+    /// Combine what is in the world container the bot has open (OP_TradeSkillCombine, slot 1000).
+    pub fn combine_world(&self) {
+        self.send_raw(ops::OP_TradeSkillCombine, wire::combine_slot(1000));
+    }
     /// Invite a player to the raid (OP_RaidInvite, RaidCommandInvite).
     pub fn raid_invite(&self, target_name: &str) {
         let my_name = self.with_model(|m| m.me.name.clone());

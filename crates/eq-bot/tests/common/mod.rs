@@ -109,6 +109,11 @@ const EMPTY: &[&str] = &[
     // read at zone boot and for a world container; empty here
     "npc_emotes",
     "object_contents",
+    // the combine scenario of a world container adds its own recipe
+    "tradeskill_recipe",
+    "tradeskill_recipe_entries",
+    "char_recipe_list",
+    "discovered_items",
     "spawn2_disabled",
     "spawn_conditions",
     "spawn_condition_values",
@@ -511,6 +516,9 @@ pub async fn boot(
     e.self:AssignTask(9001)
   elseif e.message == "enter" then
     e.self:MovePCDynamicZone("{short}")
+  elseif e.message == "ac" then
+    -- what the zone's formulas say of this client's armor class (the shield scenario)
+    e.self:Message(15, "AC " .. e.self:GetDisplayAC() .. " raw " .. e.self:GetAC())
   elseif e.message == "expire" then
     local exp = eq.get_expedition_by_char_id(e.self:CharacterID())
     if exp then

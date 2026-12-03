@@ -2134,5 +2134,202 @@ fn group5_world_char_select_packets() {
             "OP_WorldComplete closes the session"
         );
         drop(other);
+
+/// A forge (object type 17) next to the start point, a recipe for it (an ore and a flux into a bar, a slag
+/// when it fails) and the four items of it.
+fn forge_tables() -> Vec<String> {
+    let mut v: Vec<String> = [
+        (1900201, "WC Ore"),
+        (1900202, "WC Flux"),
+        (1900203, "WC Bar"),
+        (1900204, "WC Slag"),
+    ]
+    .iter()
+    .map(|(id, name)| {
+        format!(
+            "INSERT INTO {{p}}items (id, Name, idfile, nodrop, norent, size) VALUES ({id}, '{name}', 'IT63', 1, 1, 1)"
+        )
+    })
+    .collect();
+    v.push(
+        "INSERT INTO {p}object (id, zoneid, version, xpos, ypos, zpos, heading, itemid, charges, objectname, type, icon, size)          SELECT 1900201, {zid}, 0, safe_x + 3, safe_y, safe_z, 0, 0, 0, 'IT66_ACTORDEF', 17, 0, 100 FROM {p}zone WHERE zoneidnumber = {zid} AND version = 0 LIMIT 1"
+            .to_string(),
+    );
+    v.push(
+        "INSERT INTO {p}tradeskill_recipe (id, name, tradeskill, skillneeded, trivial, enabled) VALUES (1900201, 'WC Bar', 63, 0, 5, 1)"
+            .to_string(),
+    );
+    v.push(
+        "INSERT INTO {p}tradeskill_recipe_entries (recipe_id, item_id, successcount, failcount, componentcount, salvagecount, iscontainer) VALUES          (1900201, 17, 0, 0, 0, 0, 1), (1900201, 1900203, 1, 0, 0, 0, 0), (1900201, 1900204, 0, 1, 0, 0, 0),          (1900201, 1900201, 0, 0, 1, 0, 0), (1900201, 1900202, 0, 0, 1, 0, 0)"
+            .to_string(),
+    );
+    v
+}
+
+/// The packet path of a combine in a world container (a forge of the zone): click the object, put the two
+/// ingredients into its slots through the cursor (OP_MoveItem to 4000+), OP_TradeSkillCombine on it; the
+/// result (the bar, or the slag when the skill roll fails) is on the cursor and the container is empty.
+#[test]
+fn group5_world_container_combine() {
+    run_with(forge_tables(), |st| async move {
+        let name = "Forgebot";
+        let mut bot = st.new_character("forgebot", name).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        c.query_drop(format!(
+            "DELETE FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = '{name}')"
+        ))
+        .await
+        .unwrap();
+        give(&st, name, 23, 1900201, 1).await;
+        give(&st, name, 24, 1900202, 1).await;
+        st.enter(&mut bot, name).await;
+        bot.wait_until(
+            |m| m.objects.values().any(|o| o.kind == 17),
+            Duration::from_secs(10),
+        )
+        .await
+        .expect("the forge is in the zone");
+        // the scenario's forge is at the zone's safe point + 3 (the first of the zone's own forges is far away)
+        let (forge, fx, fy, fz) = bot
+            .with_model(|m| {
+                m.objects
+                    .values()
+                    .find(|o| o.kind == 17 && o.x == 3.0 && o.y == 10.0)
+                    .map(|o| (o.drop_id, o.x, o.y, o.z))
+            })
+            .expect("the scenario's forge");
+        bot.move_to_and_wait(fx, fy, fz, Duration::from_secs(20))
+            .await
+            .expect("walk to the forge");
+        let ready = bot.op_count(ops::OP_ClickObjectAction);
+        bot.click_object(forge);
+        assert!(
+            bot.wait_op(ops::OP_ClickObjectAction, ready, Duration::from_secs(5))
+                .await,
+            "the click opens the container"
+        );
+        // both ingredients through the cursor into the container's first two slots
+        for (from, to) in [(23u32, 4000u32), (24, 4001)] {
+            bot.move_item_slot(from, 33, 0);
+            bot.move_item_slot(33, to, 0);
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        let combine = bot.op_count(ops::OP_TradeSkillCombine);
+        let cleared = bot.op_count(ops::OP_ClearObject);
+        bot.combine_world();
+        assert!(
+            bot.wait_op(ops::OP_TradeSkillCombine, combine, Duration::from_secs(5))
+                .await,
+            "the combine is answered"
+        );
+        bot.wait_until(
+            |m| {
+                m.inv
+                    .get(&33)
+                    .is_some_and(|&i| i == 1900203 || i == 1900204)
+            },
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap_or_else(|e| {
+            panic!(
+                "the result is on the cursor: {e:?}; inventory {:?}; texts {:?}; ops {:?} (item packet {}, clear {}, simple {}, formatted {})",
+                bot.with_model(|m| m.inv.clone()),
+                bot.with_model(|m| m.texts.clone()),
+                bot.with_model(|m| m.op_counts.clone()),
+                ops::OP_ItemPacket.0,
+                ops::OP_ClearObject.0,
+                ops::OP_SimpleMessage.0,
+                ops::OP_FormattedMessage.0
+            )
+        });
+        assert!(
+            bot.wait_op(ops::OP_ClearObject, cleared, Duration::from_secs(5))
+                .await,
+            "the container is cleared"
+        );
+        // the container's rows go with it
+        let mut left = 1u32;
+        for _ in 0..20 {
+            left = c
+                .query_first(format!(
+                    "SELECT COUNT(*) FROM {p}object_contents WHERE parentid = 1900201"
+                ))
+                .await
+                .unwrap()
+                .unwrap_or(0);
+            if left == 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        assert_eq!(left, 0, "object_contents of the forge is empty");
+        let made = bot.with_model(|m| m.inv.get(&33).copied());
+        eprintln!("world combine result item {made:?}");
+    });
+}
+
+/// Say "ac" and read the zone's answer: (display AC, raw AC).
+async fn shield_ac_reading(bot: &eq_bot::Bot) -> (i64, i64) {
+    let before = bot.with_model(|m| m.texts.len());
+    bot.say("ac");
+    bot.wait_until(
+        |m| m.texts[before..].iter().any(|t| t.starts_with("AC ")),
+        Duration::from_secs(10),
+    )
+    .await
+    .expect("the script answers");
+    let t = bot.with_model(|m| {
+        m.texts[before..]
+            .iter()
+            .find(|t| t.starts_with("AC "))
+            .cloned()
+            .unwrap()
+    });
+    let n: Vec<i64> = t
+        .split_whitespace()
+        .filter_map(|w| w.parse().ok())
+        .collect();
+    (n[0], n[1])
+}
+
+/// The armor class the zone reports (the scenario script answers "ac" with `GetDisplayAC` and `GetAC`),
+/// with a shield in the secondary slot and without: the shield's AC joins the item bonuses and the AC soft cap
+/// (`Mob::ACSum`), and taking it off brings the old value back.
+#[test]
+fn group5_shield_armor_class() {
+    run(|st| async move {
+        let name = "Shieldbot";
+        let mut bot = st.new_character("shieldbot", name).await;
+        let mut c = st.conn().await;
+        let p = st.prefix.clone();
+        // a level at which the twink cap (25 + 6 per level) does not hide the shield
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET level = 65 WHERE name = '{name}'"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "DELETE FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = '{name}')"
+        ))
+        .await
+        .unwrap();
+        give(&st, name, 23, 28656, 1).await; // Tactician's Shield, AC 65
+        st.enter(&mut bot, name).await;
+        let without = shield_ac_reading(&bot).await;
+        bot.move_item_slot(23, 33, 0);
+        bot.move_item_slot(33, 14, 0);
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        let with = shield_ac_reading(&bot).await;
+        bot.move_item_slot(14, 33, 0);
+        bot.move_item_slot(33, 23, 0);
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        let off = shield_ac_reading(&bot).await;
+        eprintln!(
+            "display AC / raw AC: without {without:?}, with the shield {with:?}, taken off {off:?}"
+        );
+        assert!(with.0 > without.0, "the shield raises the display AC");
+        assert_eq!(off, without, "taking it off brings the old value back");
     });
 }

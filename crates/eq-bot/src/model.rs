@@ -437,9 +437,14 @@ impl Model {
             }
             ops::OP_ItemPacket => {
                 // an item that arrives in the inventory (ItemPacketTrade: a purchase, a trade, a parcel, a loot
-                // put on the cursor); the other kinds (merchant lists, the partner's window, corpses, parcels
+                // put on the cursor; ItemPacketLimbo: a tradeskill result or a summoned item on the cursor); the other kinds (merchant lists, the partner's window, corpses, parcels
                 // listed) are not what the bot carries
-                if wire::u32_at(d, 0) == Some(103) {
+                eprintln!(
+                    "DEBUG itempacket type {:?} refs {:?}",
+                    wire::u32_at(d, 0),
+                    wire::item_refs(d.get(4..).unwrap_or(&[]))
+                );
+                if matches!(wire::u32_at(d, 0), Some(103 | 106)) {
                     for r in wire::item_refs(&d[4..]) {
                         if r.slot_type == 0 && r.sub == 0xffff && (22..=33).contains(&r.slot) {
                             self.inv.insert(r.slot as i16, r.item_id);

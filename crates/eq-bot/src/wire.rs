@@ -715,6 +715,27 @@ pub fn combine(container_slot: i16) -> Vec<u8> {
     b
 }
 
+/// The OP_TradeSkillCombine of a container at any server slot (1000: the world container the client has
+/// open): NewCombine_Struct, the container's InventorySlot_Struct then the guild tribute one (unused).
+pub fn combine_slot(server_slot: u32) -> Vec<u8> {
+    let s = eq_rof2::slots::server_to_rof2_slot(server_slot);
+    let mut b = Vec::with_capacity(24);
+    for v in [
+        s.Type,
+        s.Unknown02,
+        s.Slot,
+        s.SubIndex,
+        s.AugIndex,
+        s.Unknown01,
+    ] {
+        b.extend(v.to_le_bytes());
+    }
+    for v in [-1i16, 0, -1, -1, -1, 0] {
+        b.extend(v.to_le_bytes());
+    }
+    b
+}
+
 /// The OP_ClickObject the client sends (ClickObject_Struct: drop id, player id).
 pub fn click_object(drop_id: u32, player_id: u32) -> Vec<u8> {
     let mut b = drop_id.to_le_bytes().to_vec();

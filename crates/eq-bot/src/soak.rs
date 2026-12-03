@@ -46,6 +46,7 @@ pub enum StepKind {
     Guild,
     Task,
     Tradeskill,
+    WorldCombine,
     Door,
     Pet,
     Trade,
@@ -69,6 +70,7 @@ impl StepKind {
         StepKind::Guild,
         StepKind::Task,
         StepKind::Tradeskill,
+        StepKind::WorldCombine,
         StepKind::Door,
         StepKind::Pet,
         StepKind::Trade,
@@ -92,6 +94,7 @@ impl StepKind {
             StepKind::Guild => "guild",
             StepKind::Task => "task",
             StepKind::Tradeskill => "tradeskill",
+            StepKind::WorldCombine => "world_combine",
             StepKind::Door => "door",
             StepKind::Pet => "pet",
             StepKind::Trade => "trade",
@@ -929,6 +932,9 @@ impl BotWorker {
             let r = self.step_tradeskill(&bot).await;
             self.rec(StepKind::Tradeskill, t0, "Desync", &r);
             let t0 = Instant::now();
+            let r = self.step_world_combine(&bot).await;
+            self.rec(StepKind::WorldCombine, t0, "Desync", &r);
+            let t0 = Instant::now();
             let r = self.step_door(&bot).await;
             self.rec(StepKind::Door, t0, "Desync", &r);
             let t0 = Instant::now();
@@ -1483,32 +1489,9 @@ impl BotWorker {
         self.open_merchant(bot, mid).await?;
         for (n, (merchant_slot, bag_sub)) in [(2u32, 0i16), (3, 1)].into_iter().enumerate() {
             let ingredient = INGREDIENT_IDS[n];
-            // a stackable ingredient merges into the stack the bot already holds: what shows a purchase is the
-            // item packet that comes with it, not one more slot
-            let items0 = bot.op_count(ops::OP_ItemPacket);
-            let buy0 = bot.op_count(ops::OP_ShopPlayerBuy);
-            bot.buy_item(mid, merchant_slot);
-            if !bot
-                .wait_op(ops::OP_ShopPlayerBuy, buy0, Duration::from_secs(2))
-                .await
-            {
-                bot.close_shop();
-                return Err(format!("ingredient {merchant_slot} not sold"));
-            }
-            // it lands in the first free slot and goes into the oven
-            if !bot
-                .wait_op(ops::OP_ItemPacket, items0, Duration::from_secs(3))
-                .await
-            {
-                bot.close_shop();
-                return Err(format!(
-                    "ingredient {merchant_slot} never showed in the inventory"
-                ));
-            }
-            let Some(slot) = bot.item_slot(ingredient) else {
-                bot.close_shop();
-                return Err(format!("ingredient {merchant_slot} not in the inventory"));
-            };
+            let slot = self
+                .buy_ingredient(bot, mid, merchant_slot, ingredient)
+                .await?;
             bot.move_item_to_bag(slot, oven, bag_sub);
             tokio::time::sleep(Duration::from_millis(150)).await;
         }
@@ -1530,6 +1513,139 @@ impl BotWorker {
             self.out("combines_failed_roll");
         } else {
             return Err(format!("combine did not happen, messages {ids:?}"));
+        }
+        // the product (or the failure item) is on the cursor
+        bot.destroy_cursor();
+        Ok(())
+    }
+
+    /// Buy one ingredient from the merchant (whose window is open) and return the slot it landed in. A
+    /// stackable ingredient merges into the stack the bot already holds: what shows a purchase is the item
+    /// packet that comes with it, not one more slot. The shop is closed on a failure.
+    async fn buy_ingredient(
+        &self,
+        bot: &Bot,
+        mid: u32,
+        merchant_slot: u32,
+        ingredient: u32,
+    ) -> Result<i16, String> {
+        let items0 = bot.op_count(ops::OP_ItemPacket);
+        let buy0 = bot.op_count(ops::OP_ShopPlayerBuy);
+        bot.buy_item(mid, merchant_slot);
+        if !bot
+            .wait_op(ops::OP_ShopPlayerBuy, buy0, Duration::from_secs(2))
+            .await
+        {
+            bot.close_shop();
+            return Err(format!("ingredient {merchant_slot} not sold"));
+        }
+        // it lands in the first free slot
+        if !bot
+            .wait_op(ops::OP_ItemPacket, items0, Duration::from_secs(3))
+            .await
+        {
+            bot.close_shop();
+            return Err(format!(
+                "ingredient {merchant_slot} never showed in the inventory"
+            ));
+        }
+        bot.item_slot(ingredient).ok_or_else(|| {
+            bot.close_shop();
+            format!("ingredient {merchant_slot} not in the inventory")
+        })
+    }
+
+    /// The combine in a world container: buy the two ingredients, walk to the nearest forge, click it
+    /// (OP_ClickObject), put them into its slots through the cursor (OP_MoveItem to 4000 and 4001), combine
+    /// there (OP_TradeSkillCombine, slot 1000) and close it again. One forge serves one customer: a busy one
+    /// is skipped.
+    async fn step_world_combine(&self, bot: &Bot) -> Result<(), String> {
+        let forge = bot.with_model(|m| {
+            let d = |o: &&crate::wire::ObjectInfo| (o.x - m.me.x).powi(2) + (o.y - m.me.y).powi(2);
+            m.objects
+                .values()
+                .filter(|o| o.kind == 17)
+                .min_by(|a, b| d(a).total_cmp(&d(b)))
+                .map(|o| (o.drop_id, o.x, o.y, o.z))
+        });
+        let Some((forge, fx, fy, fz)) = forge else {
+            self.out("world_combine_no_forge");
+            return Ok(());
+        };
+        let merchant = bot.with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.is_npc && s.info.name.contains("Merchant"))
+                .map(|s| s.info.id)
+        });
+        let Some(mid) = merchant else {
+            return Err("no merchant to buy ingredients from".into());
+        };
+        self.walk_next_to(bot, mid as u16).await;
+        bot.target_id(mid as u16);
+        self.open_merchant(bot, mid).await?;
+        let mut slots = [0i16; 2];
+        for (n, merchant_slot) in [2u32, 3].into_iter().enumerate() {
+            slots[n] = self
+                .buy_ingredient(bot, mid, merchant_slot, INGREDIENT_IDS[n])
+                .await?;
+        }
+        bot.close_shop();
+        self.out("world_ingredients_bought");
+        let _ = bot
+            .move_to_and_wait(fx, fy, fz, Duration::from_secs(10))
+            .await;
+        let (act0, t0) = (
+            bot.op_count(ops::OP_ClickObjectAction),
+            bot.with_model(|m| m.texts.len()),
+        );
+        bot.click_object(forge);
+        self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+        if !bot
+            .wait_op(ops::OP_ClickObjectAction, act0, Duration::from_secs(3))
+            .await
+        {
+            return Err("the forge click was not answered".into());
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        if bot.with_model(|m| {
+            m.texts[t0..]
+                .iter()
+                .any(|t| t.contains("Someone else is using that"))
+        }) {
+            // the ingredients stay in the bag; the next loop merges into them
+            self.out("world_combine_busy");
+            return Ok(());
+        }
+        let r = self.world_combine_in_open_forge(bot, slots).await;
+        // the client's close: an empty OP_ClickObjectAction; what is left in the container comes back
+        bot.send_raw(ops::OP_ClickObjectAction, vec![]);
+        r
+    }
+
+    async fn world_combine_in_open_forge(&self, bot: &Bot, slots: [i16; 2]) -> Result<(), String> {
+        const RESULTS: [u32; 5] = [339, 336, 338, 334, 3456];
+        for (n, slot) in slots.into_iter().enumerate() {
+            bot.move_item_slot(slot as u32, 33, 0);
+            bot.move_item_slot(33, 4000 + n as u32, 0);
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
+        let n0 = bot.with_model(|m| m.messages.len());
+        bot.combine_world();
+        self.metrics.packets_sent.fetch_add(5, Ordering::Relaxed);
+        bot.wait_until(
+            |m| m.messages[n0..].iter().any(|i| RESULTS.contains(i)),
+            Duration::from_secs(3),
+        )
+        .await
+        .map_err(|e| format!("no world combine result message: {e}"))?;
+        let ids = bot.with_model(|m| m.messages[n0..].to_vec());
+        if ids.contains(&339) {
+            self.out("world_combines_succeeded");
+        } else if ids.contains(&336) {
+            self.out("world_combines_failed_roll");
+        } else {
+            return Err(format!("world combine did not happen, messages {ids:?}"));
         }
         // the product (or the failure item) is on the cursor
         bot.destroy_cursor();

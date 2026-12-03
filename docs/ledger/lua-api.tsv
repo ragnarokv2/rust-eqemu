@@ -810,7 +810,7 @@ EntityList:IsMobSpawnedByNpcTypeID	present	crates/eq-quest-lua		method
 EntityList:MakeNameUnique	present	crates/eq-quest-lua		method
 EntityList:Marquee	missing			method, 3 overloads
 EntityList:MassGroupBuff	missing			method, 2 overloads
-EntityList:Message	missing		tests/full_flow.rs tests/soak.rs	method
+EntityList:Message	missing		tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method
 EntityList:MessageClose	present	crates/eq-quest-lua		method
 EntityList:MessageGroup	present	crates/eq-quest-lua		method
 EntityList:MessageStatus	present	crates/eq-quest-lua		method
@@ -1631,7 +1631,7 @@ Mob:Gate	present	crates/eq-quest-lua		method
 Mob:GetAA	missing			method
 Mob:GetAABonuses	present	crates/eq-quest-lua		method
 Mob:GetAAByAAID	missing			method
-Mob:GetAC	present	crates/eq-quest-lua		method
+Mob:GetAC	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetAGI	present	crates/eq-quest-lua		method
 Mob:GetATK	present	crates/eq-quest-lua		method
 Mob:GetActDoTDamage	missing			method, 2 overloads
@@ -1679,7 +1679,7 @@ Mob:GetDamageAmount	missing			method
 Mob:GetDefaultRaceSize	present	crates/eq-quest-lua		method, 3 overloads
 Mob:GetDeity	present	crates/eq-quest-lua		method
 Mob:GetDeityName	present	crates/eq-quest-lua		method
-Mob:GetDisplayAC	present	crates/eq-quest-lua		method
+Mob:GetDisplayAC	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetDrakkinDetails	present	crates/eq-quest-lua		method
 Mob:GetDrakkinHeritage	present	crates/eq-quest-lua		method
 Mob:GetDrakkinTattoo	present	crates/eq-quest-lua		method
@@ -1870,7 +1870,7 @@ Mob:IsWisdomCasterClass	present	crates/eq-quest-lua		method
 Mob:Kill	present	crates/eq-quest-lua		method
 Mob:MassGroupBuff	missing			method, 2 overloads
 Mob:Mesmerize	missing			method
-Mob:Message	present	crates/eq-quest-lua	tests/full_flow.rs tests/soak.rs	method
+Mob:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method
 Mob:MessageString	missing			method
 Mob:Message_StringID	missing			method
 Mob:ModSkillDmgTaken	present	crates/eq-quest-lua		method

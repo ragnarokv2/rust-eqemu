@@ -595,8 +595,33 @@ async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
     let _ = c
         .query_drop(format!(
             "INSERT INTO {prefix}tradeskill_recipe_entries (recipe_id, item_id, successcount, failcount, componentcount, salvagecount, iscontainer) VALUES \
-             (1900001, 15, 0, 0, 0, 0, 1), (1900001, 1900104, 1, 0, 0, 0, 0), (1900001, 1900105, 0, 1, 0, 0, 0), \
+             (1900001, 15, 0, 0, 0, 0, 1), (1900001, 1900101, 0, 0, 0, 0, 1), (1900001, 1900104, 1, 0, 0, 0, 0), (1900001, 1900105, 0, 1, 0, 0, 0), \
              (1900001, 1900102, 0, 0, 1, 0, 0), (1900001, 1900103, 0, 0, 1, 0, 0)"
+        ))
+        .await;
+    // forges (world container, object type 17) near the merchant and a recipe for them: the same ingredients
+    // as the oven's, into the same bread (two recipes of one component set: the oven's recipe names the oven's item
+    // too, since upstream tells them apart by the container's item id)
+    for i in 0..6 {
+        let _ = c
+            .query_drop(format!(
+                "INSERT INTO {prefix}object (id, zoneid, version, xpos, ypos, zpos, heading, itemid, charges, objectname, type, icon, size) VALUES \
+                 ({}, 2, 0, {}, 10.0, 3.0, 0, 0, 0, 'IT66_ACTORDEF', 17, 0, 100)",
+                1900301 + i,
+                -12.0 - 4.0 * i as f32
+            ))
+            .await;
+    }
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {prefix}tradeskill_recipe (id, name, tradeskill, skillneeded, trivial, enabled) VALUES (1900002, 'Soak Forge Bread', 63, 0, 30, 1)"
+        ))
+        .await;
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {prefix}tradeskill_recipe_entries (recipe_id, item_id, successcount, failcount, componentcount, salvagecount, iscontainer) VALUES \
+             (1900002, 17, 0, 0, 0, 0, 1), (1900002, 1900104, 1, 0, 0, 0, 0), (1900002, 1900105, 0, 1, 0, 0, 0), \
+             (1900002, 1900102, 0, 0, 1, 0, 0), (1900002, 1900103, 0, 0, 1, 0, 0)"
         ))
         .await;
     // doors that only open and close, so a click never zones a bot away
@@ -1378,6 +1403,18 @@ fn test_soak_1_bot_1_loop() {
                 .copied()
                 .unwrap_or(0);
         assert!(combines >= 1, "no combine happened");
+        // one bot never meets another at a forge: the combine in the world container happened too
+        let world = report
+            .outcomes
+            .get("world_combines_succeeded")
+            .copied()
+            .unwrap_or(0)
+            + report
+                .outcomes
+                .get("world_combines_failed_roll")
+                .copied()
+                .unwrap_or(0);
+        assert!(world >= 1, "no world container combine happened");
     });
 }
 

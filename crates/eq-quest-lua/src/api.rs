@@ -876,6 +876,18 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         e.host.act(HostAction::SetPvp { client: e.r.id, on });
         Ok(())
     });
+    m.add_method("SendPath", |_, e, other: Option<AnyUserData>| {
+        client_only(e, "SendPath")?;
+        let target = other
+            .and_then(|o| o.borrow::<Ent>().ok().map(|t| t.r))
+            .filter(|t| t.kind != EntKind::Null)
+            .map(|t| t.id);
+        e.host.act(HostAction::SendPath {
+            client: e.r.id,
+            target,
+        });
+        Ok(())
+    });
     m.add_method("GrantPetNameChange", |_, e, ()| {
         client_only(e, "GrantPetNameChange")?;
         e.host

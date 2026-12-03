@@ -900,6 +900,9 @@ impl Server {
                         .await;
                 }
             }
+            HostAction::SendPath { client, target } => {
+                self.send_path(client as u16, target.and_then(|t| u16::try_from(t).ok()));
+            }
             HostAction::GrantPetNameChange { client } => {
                 self.grant_pet_name_change(client as u16).await;
             }

@@ -548,6 +548,11 @@ pub enum HostAction {
         activity_id: u32,
         count: i32,
     },
+    /// `Client:SendPath(target)`: the /find path to a mob (None: no mob, an empty reply)
+    SendPath {
+        client: u32,
+        target: Option<u32>,
+    },
     /// `Client:GrantPetNameChange()`: the `PetNameChangesAllowed` bucket and the rename window
     GrantPetNameChange {
         client: u32,

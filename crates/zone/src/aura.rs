@@ -7,7 +7,7 @@
 //! the aura NPCs (`AuraState::owner`, in creation order), so a destroyed aura leaves its owner's list at
 //! once (`EntityList::RemoveAuraFromMobs`). `GetCloseMobList(distance)` is the whole zone here (the
 //! distance it is given is squared, so above `Range:MobCloseScanDistance` upstream also walks `mob_list`).
-//! Not ported: `TryMoveAlong`'s line-of-sight clamp for a trap, the quest calls ("TODO" upstream) and the
+//! Not ported: the quest calls ("TODO" upstream) and the
 //! `Pathing` movement ("TODO" upstream).
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -283,12 +283,25 @@ impl Server {
         if trap {
             // TryMoveAlong(5.0, 0.0, false): five units in front of the caster
             let a = f32::from(pos[3] as i16 & 0x1ff) * std::f32::consts::TAU / 512.0;
+            let from = pos;
             pos = [
                 pos[0] + 5.0 * a.sin(),
                 pos[1] + 5.0 * a.cos(),
                 pos[2],
                 pos[3],
             ];
+            // LineIntersectsZone: a wall in the way stops the trap where it is hit
+            if let Some(map) = self.zone.as_ref().and_then(|z| z.spawns.map.as_ref()) {
+                let mut hit = eq_map::Vec3::ZERO;
+                if map.line_intersects_zone(
+                    eq_map::Vec3::new(from[0], from[1], from[2]),
+                    eq_map::Vec3::new(pos[0], pos[1], pos[2]),
+                    0.0,
+                    Some(&mut hit),
+                ) {
+                    pos = [hit.x, hit.y, hit.z, pos[3]];
+                }
+            }
             if let Some(zone) = self.zone.as_ref() {
                 let sp = &zone.spawns;
                 crate::movement::send_to(

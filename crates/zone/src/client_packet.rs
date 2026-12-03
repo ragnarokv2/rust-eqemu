@@ -1494,6 +1494,10 @@ impl Server {
                 })
                 .await;
             self.phase("cc: login times", t);
+            // InvokeChangePetName(false): a character with a pet rename to spend is reminded
+            if !self.rules.b("Pets:AlwaysAllowPetRename") {
+                self.invoke_change_pet_name(id, false).await;
+            }
         }
         if let Some(c) = self.cl(id) {
             // client_data_loaded: Save() writes from now on

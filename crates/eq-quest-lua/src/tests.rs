@@ -2451,6 +2451,7 @@ fn grant_pet_name_change_is_a_host_action() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
   e.other:GrantPetNameChange()
+  e.other:SendPath(e.self)
 end"#,
     );
     host.mobs.borrow_mut().insert(
@@ -2465,7 +2466,13 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert_eq!(
         host.actions(),
-        vec![HostAction::GrantPetNameChange { client: 3 }]
+        vec![
+            HostAction::GrantPetNameChange { client: 3 },
+            HostAction::SendPath {
+                client: 3,
+                target: Some(NPC)
+            }
+        ]
     );
 }
 

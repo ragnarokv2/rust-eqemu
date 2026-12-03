@@ -20,6 +20,7 @@ mod entity_list_api;
 mod eq_misc;
 mod expedition_api;
 mod get_api;
+mod group_api;
 mod handin;
 mod host;
 mod instance_api;
@@ -34,11 +35,11 @@ mod zone_events;
 
 pub use host::{
     BucketScope, BuffFadeKind, ClientSpells, CorpseInfo, CorpseOp, DataCall, DoorInfo, DoorOp,
-    DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, HostAction,
-    IllusionArgs, InstanceCall, ItemExt, ItemInfo, ItemVal, LdonStats, ListOp, LosTarget, MobInfo,
-    MobOp, MobQuery, ObjectInfo, ObjectOp, QuestHost, STATE_AMNESIAC, STATE_DIVINE_AURA,
-    STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED, STATE_STUNNED,
-    SlotItem, SpawnInfo, SpawnOp, SpawnSlot, SummonItem, TradeData,
+    DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, GroupOp,
+    HostAction, IllusionArgs, InstanceCall, ItemExt, ItemInfo, ItemVal, LdonStats, ListOp,
+    LosTarget, MobInfo, MobOp, MobQuery, ObjectInfo, ObjectOp, QuestHost, STATE_AMNESIAC,
+    STATE_DIVINE_AURA, STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED,
+    STATE_STUNNED, SlotItem, SpawnInfo, SpawnOp, SpawnSlot, SummonItem, TradeData,
 };
 pub use host::{
     STATE_AUTO_ATTACK, STATE_DEAD, STATE_DUELING, STATE_EXP_ENABLED, STATE_IN_GUILD,

@@ -82,6 +82,9 @@ impl Server {
 
     /// `QuestHost::mob_get`
     pub(crate) fn quest_mob_get(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
+        if id == 0 {
+            return self.quest_group_get(key, args);
+        }
         let npc = self.entity.npcs.get(&id);
         let t = npc.map(|n| &*n.npc_type);
         let c = self.entity.clients.get(&id);
@@ -443,6 +446,25 @@ impl Server {
         self.entity.mob_ref(o).map(|_| o)
     }
 
+    /// `Group:` and `Raid:` reads (the mob id 0): the group or raid is `args[0]`
+    fn quest_group_get(&self, key: &str, args: [f64; 2]) -> Option<f64> {
+        let gid = args[0] as i64 as u32;
+        let client = |name: &str| self.entity.by_name(name.as_bytes());
+        Some(match key {
+            "Group:GetLeader" => f64::from(client(&self.groups.get_group(gid)?.leader_name)?),
+            "Group:GetMemberRole" => {
+                let name = self.name_of(args[1] as i64 as u16);
+                let g = self.groups.get_group(gid)?;
+                g.members
+                    .iter()
+                    .find(|m| m.name.eq_ignore_ascii_case(&name))
+                    .map_or(0.0, |m| f64::from(m.roles))
+            }
+            "Raid:GetLeader" => f64::from(client(&self.raids.raids.get(&gid)?.leader)?),
+            _ => return None,
+        })
+    }
+
     /// `QuestHost::mob_get_list`
     pub(crate) fn quest_mob_get_list(&self, id: u16, key: &str) -> Option<Vec<u32>> {
         let c = self.entity.clients.get(&id)?;
@@ -467,6 +489,25 @@ impl Server {
 
     /// `QuestHost::mob_get_str`
     pub(crate) fn quest_mob_get_str(&self, id: u16, key: &str, args: [f64; 2]) -> Option<String> {
+        if id == 0 {
+            let gid = args[0] as i64 as u32;
+            return match key {
+                "Group:GetLeaderName" => Some(self.groups.get_group(gid)?.leader_name.clone()),
+                "Raid:GetLeaderName" => Some(self.raids.raids.get(&gid)?.leader.clone()),
+                "Raid:GetGroupLeaderNames" => Some(
+                    self.raids
+                        .raids
+                        .get(&gid)?
+                        .members
+                        .iter()
+                        .filter(|m| m.is_group_leader)
+                        .map(|m| m.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                ),
+                _ => None,
+            };
+        }
         let m = self.entity.mob_ref(id)?;
         if key == "Buff:GetCasterName" {
             let slot = usize::try_from(args[0] as i64).ok()?;
@@ -989,5 +1030,33 @@ mod tests {
             Some("Bob")
         );
         assert_eq!(g(&s, "GetBuffSlotFromType", 7.0), Some(-1.0));
+    }
+
+    #[test]
+    fn group_and_raid_reads_use_the_group_id() {
+        let (mut s, _) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.name = b"Tester".to_vec();
+        let id = s.entity.add_client(c);
+        let mut g = crate::groups::Group::new(9, "tester".into());
+        g.add_member("Tester".into(), 1, false);
+        g.members[0].roles = 3;
+        s.groups.groups.insert(9, g);
+        let name = s.name_of(id);
+        assert_eq!(name, "Tester");
+        assert_eq!(
+            s.quest_mob_get(0, "Group:GetLeader", [9.0, 0.0]),
+            Some(f64::from(id))
+        );
+        assert_eq!(
+            s.quest_mob_get(0, "Group:GetMemberRole", [9.0, f64::from(id)]),
+            Some(3.0)
+        );
+        assert_eq!(s.quest_mob_get(0, "Group:GetLeader", [10.0, 0.0]), None);
+        assert_eq!(
+            s.quest_mob_get_str(0, "Group:GetLeaderName", [9.0, 0.0])
+                .as_deref(),
+            Some("tester")
+        );
     }
 }

@@ -1371,6 +1371,12 @@ impl Server {
                 .await;
             }
             HostAction::ListOp(op) => self.quest_list_op(op).await,
+            HostAction::GroupOp(op) => match op {
+                eq_quest_lua::GroupOp::Disband(gid) => self.disband_group(gid, true).await,
+                eq_quest_lua::GroupOp::Message { sender, msg } => {
+                    self.send_group_chat(sender as u16, msg.as_bytes());
+                }
+            },
             HostAction::MultiQuestItems { npc, items } => {
                 if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     n.multiquest_items = (!items.is_empty()).then(|| items.into());

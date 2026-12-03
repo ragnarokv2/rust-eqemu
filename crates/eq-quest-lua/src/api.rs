@@ -150,6 +150,7 @@ impl UserData for Raid {
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
             crate::bindings::class_lookup(lua, &["Raid"], key)
         });
+        crate::group_api::add_raid_methods(m);
         m.add_method("GetID", |_, r, ()| Ok(r.id));
         m.add_method(
             "DoesAnyMemberHaveExpeditionLockout",
@@ -299,6 +300,7 @@ impl UserData for Group {
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
             crate::bindings::class_lookup(lua, &["Group"], key)
         });
+        crate::group_api::add_group_methods(m);
         m.add_method("GetID", |_, g, ()| Ok(g.id));
         m.add_method(
             "DoesAnyMemberHaveExpeditionLockout",

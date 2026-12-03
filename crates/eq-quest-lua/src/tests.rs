@@ -468,6 +468,14 @@ impl QuestHost for Fake {
         spell_id == 100
     }
     fn mob_get(&self, id: u32, key: &'static str, args: [f64; 2]) -> Option<f64> {
+        // the group and raid reads: the mob id 0 and the group id first
+        if id == 0 {
+            return match (key, args[0] as u32) {
+                ("Group:GetLeader", 5) => Some(f64::from(CLIENT)),
+                ("Group:GetMemberRole", 5) => Some(args[1] + 100.0),
+                _ => None,
+            };
+        }
         (id == NPC).then_some(())?;
         match key {
             "GetNPCFactionID" => Some(55.0),
@@ -6962,5 +6970,56 @@ end"#,
     assert!(
         said.ends_with("1001false None") || said.contains("1001false"),
         "{said}"
+    );
+}
+
+#[test]
+fn group_leader_roles_disband_and_message() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local g = e.other:GetGroup()
+  local out = {}
+  out[#out + 1] = g:GetLeader():GetName()
+  out[#out + 1] = tostring(g:GetMemberRole(e.self))
+  out[#out + 1] = tostring(g:IsLeader("nobody"))
+  g:GroupMessage(e.other, "hello group")
+  g:GroupMessage(e.self, "an npc cannot")
+  g:DisbandGroup()
+  e.self:Say(table.concat(out, ","))
+  local none = eq.get_entity_list():GetGroupByClient(e.self)
+  none:DisbandGroup()
+  out = tostring(none:GetMemberRole(e.self)) .. tostring(none:GetLeader().null)
+  e.self:Say(out)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.group_id = 5;
+        c.group_members = vec![3, 8];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let a = host.actions();
+    assert!(a.contains(&HostAction::GroupOp(GroupOp::Disband(5))));
+    assert!(a.contains(&HostAction::GroupOp(GroupOp::Message {
+        sender: CLIENT,
+        msg: "hello group".into()
+    })));
+    assert_eq!(
+        a.iter()
+            .filter(|x| matches!(x, HostAction::GroupOp(_)))
+            .count(),
+        2
+    );
+    assert!(
+        host.calls().iter().any(|c| c.contains("mob3,107,false")),
+        "{:?}",
+        host.calls()
+    );
+    assert!(
+        host.calls().iter().any(|c| c.contains("0true")),
+        "{:?}",
+        host.calls()
     );
 }

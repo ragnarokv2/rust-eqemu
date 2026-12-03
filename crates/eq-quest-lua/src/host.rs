@@ -474,6 +474,8 @@ pub enum HostAction {
     },
     /// A call of `EntityList` that changes the zone
     ListOp(ListOp),
+    /// A call of `Group` that changes the zone
+    GroupOp(GroupOp),
     /// A multi-quest NPC keeps these (item id, charges) from its hand-ins: the items its requirements
     /// matched, which it drops with its loot when it dies (the list replaces the earlier one)
     MultiQuestItems {
@@ -1024,6 +1026,15 @@ pub enum ObjectOp {
     Depop,
     /// `Repop`: the clients get it again
     Repop,
+}
+
+/// What a `Group` call changes (`HostAction::GroupOp`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum GroupOp {
+    /// `Group:DisbandGroup()`
+    Disband(u32),
+    /// `Group:GroupMessage(sender, message)`: the group chat of the client `sender`
+    Message { sender: u32, msg: String },
 }
 
 /// What an `EntityList` call changes (`HostAction::ListOp`).

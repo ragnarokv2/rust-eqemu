@@ -1538,14 +1538,14 @@ impl Server {
             71 => 2.5,
             _ => 0.0,
         };
-        let pct = |s: &Self, rule: &str| s.rules.r(rule) as f32;
+        let pct = |s: &Self, rule: &str| s.rules.r(rule);
         if target_client && pct(self, "Combat:MeleePushForceClientPercent") != 0.0 {
             force += force * pct(self, "Combat:MeleePushForceClientPercent");
         }
         let Some(n) = self.entity.npcs.get_mut(&target) else {
             return force;
         };
-        let pet_percent = self.rules.r("Combat:MeleePushForcePetPercent") as f32;
+        let pet_percent = self.rules.r("Combat:MeleePushForcePetPercent");
         if pet_percent != 0.0 && n.pet.is_some() {
             force += force * pet_percent;
         }

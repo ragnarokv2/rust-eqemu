@@ -2394,7 +2394,10 @@ end"#,
         s.land_spell(caster, caster, &mob, &death).await;
         s.try_spell_on_death(caster).await;
         // BuffsFadeOnDeath takes the buffs after the spell fired
-        assert!(!has(&s) || s.rules.b("Spells:BuffsFadeOnDeath") == false);
+        assert!(
+            !has(&s),
+            "BuffsFadeOnDeath took the buffs after the spell fired"
+        );
         let _ = npc;
     }
 

@@ -1829,6 +1829,33 @@ impl Inner {
                 t.set("env_damage_type", next())?;
                 t.set("env_final_damage", next())?;
             }
+            // handle_player_read_item: the data is "text_file", a \u{1}, "can_cast can_scribe slot target type",
+            // a \u{1} and the book text; the item id is the extra data, the item the extra pointer
+            Event::ReadItem => {
+                let mut parts = data.splitn(3, '\u{1}');
+                t.set("text_file", parts.next().unwrap_or(""))?;
+                t.set("item_id", self.player_ed.get())?;
+                if let (Some(nums), Some(text)) = (parts.next(), parts.next()) {
+                    let f: Vec<i64> = nums
+                        .split_whitespace()
+                        .map(|s| s.parse().unwrap_or(0))
+                        .collect();
+                    let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                    t.set("book_text", text)?;
+                    t.set("can_cast", n(0) != 0)?;
+                    t.set("can_scribe", n(1) != 0)?;
+                    t.set("slot_id", n(2))?;
+                    t.set("target_id", n(3))?;
+                    t.set("type", n(4))?;
+                    let item = self.player_extra.borrow().0.clone();
+                    t.set(
+                        "item",
+                        lua.create_userdata(
+                            item.map_or_else(api::ItemInst::default, api::ItemInst::new),
+                        )?,
+                    )?;
+                }
+            }
             // handle_player_crystal_gain_loss: "ebon radiant is_reclaim"
             Event::CrystalGain | Event::CrystalLoss => {
                 let f: Vec<i64> = data

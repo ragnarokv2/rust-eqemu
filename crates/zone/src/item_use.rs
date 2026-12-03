@@ -597,6 +597,35 @@ impl Server {
                 self.garble_message(&mut text, MAX_LANGUAGE - known);
             }
         }
+        // EVENT_READ_ITEM for books and scrolls (not the item info window)
+        if *ty != 2
+            && self
+                .quests
+                .as_ref()
+                .is_some_and(|q| q.event_mentioned("read_item"))
+        {
+            let inst = self
+                .entity
+                .clients
+                .get(&id)
+                .and_then(|c| c.items.inv.get(invslot))
+                .map(crate::item_scripts::item_info);
+            let data = format!(
+                "{}\u{1}0 {can_scribe} {invslot} {target_id} {}\u{1}{}",
+                book.txtfile,
+                *ty,
+                String::from_utf8_lossy(&text)
+            );
+            let item_id = inst.as_ref().map_or(0, |i| i.id);
+            self.quest_event_player_ex(
+                crate::quest::Event::ReadItem,
+                id,
+                &data,
+                item_id,
+                inst,
+                None,
+            );
+        }
         // BookText_Struct {window, type, invslot, target_id, can_cast, can_scribe, booktext[1]}
         let mut p = vec![window, *ty];
         p.extend(invslot.to_le_bytes());

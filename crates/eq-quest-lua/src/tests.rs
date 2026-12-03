@@ -7061,7 +7061,10 @@ function event_crystal_loss(e)
 end
 function event_alt_currency_gain(e) e.self:Message(3, "a " .. e.currency_id .. "," .. e.amount .. "," .. e.total) end
 function event_alt_currency_loss(e) e.self:Message(4, "b " .. e.currency_id .. "," .. e.amount .. "," .. e.total) end
-function event_respawn(e) e.self:Message(5, "r " .. e.option .. "," .. tostring(e.resurrect)) end"#,
+function event_respawn(e) e.self:Message(5, "r " .. e.option .. "," .. tostring(e.resurrect)) end
+function event_read_item(e)
+  e.self:Message(6, "book " .. e.text_file .. "|" .. e.book_text .. "|" .. e.item_id .. "," .. e.slot_id .. "," .. e.target_id .. "," .. e.type .. "," .. tostring(e.can_scribe) .. "," .. e.item:GetID())
+end"#,
     );
     d.put(
         "testzone/Guard-Bob.lua",
@@ -7074,6 +7077,18 @@ function event_charm_end(e) e.self:Say("end " .. e.other:GetName()) end"#,
     q.event_player(Event::AltCurrencyGain, CLIENT, "7 30 130", 0);
     q.event_player(Event::AltCurrencyLoss, CLIENT, "7 10 120", 0);
     q.event_player_ex(Event::Respawn, CLIENT, "2", 1, None, None);
+    let item = ItemInfo {
+        id: 1001,
+        ..Default::default()
+    };
+    q.event_player_ex(
+        Event::ReadItem,
+        CLIENT,
+        "raw text\u{1}0 1 23 -1 1\u{1}shown text",
+        1001,
+        Some(&item),
+        None,
+    );
     q.event_npc(
         Event::CharmStart,
         NPC,
@@ -7098,6 +7113,7 @@ function event_charm_end(e) e.self:Say("end " .. e.other:GetName()) end"#,
         "message 3 3 a 7,30,130",
         "message 3 4 b 7,10,120",
         "message 3 5 r 2,true",
+        "message 3 6 book raw text|shown text|1001,23,-1,1,true,1001",
     ] {
         assert!(calls.contains(&want.to_string()), "{want}: {calls:?}");
     }

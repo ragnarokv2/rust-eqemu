@@ -15,6 +15,9 @@ pub(crate) const SE_MANA_BURN: i32 = 350;
 pub(crate) const SE_HEAL_GROUP_FROM_MANA: i32 = 400;
 pub(crate) const SE_BALANCE_HP: i32 = 153;
 pub(crate) const SE_BALANCE_MANA: i32 = 187;
+pub(crate) const SE_DESTROY: i32 = 41;
+pub(crate) const SE_TOSS_UP: i32 = 84;
+pub(crate) const SE_CALL_PET: i32 = 103;
 
 impl Server {
     /// The members of a client's group that are in this zone (None when ungrouped).
@@ -95,13 +98,14 @@ impl Server {
     }
 
     /// The landing cases above; `i` is the effect slot of `entry`, `target` the mob the spell lands on.
-    pub(crate) fn tail_effect(
+    pub(crate) async fn tail_effect(
         &mut self,
         caster: u16,
         target: u16,
         entry: &SpellData,
         i: usize,
         effect: i32,
+        amount: i64,
     ) {
         let (base, limit) = (
             i64::from(entry.formula.base_value[i]),
@@ -248,6 +252,39 @@ impl Server {
                     }
                 }
             }
+            SE_DESTROY => {
+                // an NPC of level 52 or less is depopped (and its spawn timer starts)
+                if let Some(level) = self.entity.npcs.get(&target).map(|n| n.level) {
+                    if level <= 52 {
+                        self.npc_depop(target, true).await;
+                    } else if let Some(c) = self.entity.clients.get_mut(&caster) {
+                        // upstream tells the target (an NPC: nobody); the caster is the one who reads it
+                        c.message(
+                            crate::worldserver::chat::RED,
+                            "Your target is too high level to be affected by this spell.",
+                        );
+                    }
+                }
+            }
+            SE_TOSS_UP => {
+                if self.entity.npcs.contains_key(&target) {
+                    Box::pin(self.spell_hit_points(caster, target, -amount.abs(), entry.id, false))
+                        .await;
+                }
+            }
+            SE_CALL_PET => {
+                // cast on the pet's owner: the pet comes to it
+                if let Some(pet) = self.pet_of(target)
+                    && let Some(to) = self.entity.mob_ref(target).map(|m| m.position)
+                {
+                    self.gm_move_npc(pet, to);
+                    if let Some(n) = self.entity.npcs.get_mut(&pet)
+                        && n.combat.target.is_none()
+                    {
+                        crate::movement::stop_navigation(n);
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -273,25 +310,50 @@ mod tests {
         s.set_hp_and_send(caster, 10);
         let max_hp = s.mob_hp(caster).unwrap().1;
         let drain = with_limit(350, SE_MANA_DRAIN_WITH_DMG, 100, 2, true);
-        s.tail_effect(caster, caster, &drain, 0, SE_MANA_DRAIN_WITH_DMG);
+        s.tail_effect(caster, caster, &drain, 0, SE_MANA_DRAIN_WITH_DMG, 0)
+            .await;
         assert_eq!(s.mana_of(caster), 400);
         // 100 / -10 * 2 = -20 handed to Damage: the hit points rise by 20
         assert_eq!(s.mob_hp(caster).unwrap().0, (10 + 20).min(max_hp));
         // not enough mana: all of it goes, damage from what was there
         let big = with_limit(351, SE_MANA_DRAIN_WITH_DMG, 1000, 1, true);
-        s.tail_effect(caster, caster, &big, 0, SE_MANA_DRAIN_WITH_DMG);
+        s.tail_effect(caster, caster, &big, 0, SE_MANA_DRAIN_WITH_DMG, 0)
+            .await;
         assert_eq!(s.mana_of(caster), 0);
         // mana burn: a detrimental spell damages the target by ratio * mana / 10
         s.entity.clients.get_mut(&caster).unwrap().mana = 300;
         let before = s.mob_hp(npc).unwrap().0;
         let burn = with_limit(352, SE_MANA_BURN, 100, 20, true);
-        s.tail_effect(caster, npc, &burn, 0, SE_MANA_BURN);
+        s.tail_effect(caster, npc, &burn, 0, SE_MANA_BURN, 0).await;
         assert_eq!(s.mana_of(caster), 200);
         assert_eq!(s.mob_hp(npc).unwrap().0, before - 200);
         // taunt: the NPC gets hate for the caster
         let taunt = with_limit(353, SE_TAUNT, 100, 50, true);
         s.rules.set("Combat:TauntOverLevel", "true");
-        s.tail_effect(caster, npc, &taunt, 0, SE_TAUNT);
+        s.tail_effect(caster, npc, &taunt, 0, SE_TAUNT, 0).await;
         assert!(s.entity.npcs[&npc].combat.hate.contains(caster));
+    }
+}
+
+#[cfg(test)]
+mod tests2 {
+    use super::*;
+    use crate::spell_effects::tests::{spell, zone_fixture};
+
+    /// SE_TossUp damages an NPC, SE_Destroy depops one of level 52 or less (SE_CallPet is not covered: it needs a pet).
+    #[tokio::test]
+    async fn toss_up_destroy_and_call_pet() {
+        let (mut s, caster, npc) = zone_fixture();
+        let toss = spell(360, SE_TOSS_UP, 40, 0, true);
+        let before = s.mob_hp(npc).unwrap().0;
+        s.tail_effect(caster, npc, &toss, 0, SE_TOSS_UP, 40).await;
+        assert_eq!(s.mob_hp(npc).unwrap().0, before - 40);
+        s.entity.npcs.get_mut(&npc).unwrap().level = 60;
+        let destroy = spell(361, SE_DESTROY, 0, 0, true);
+        s.tail_effect(caster, npc, &destroy, 0, SE_DESTROY, 0).await;
+        assert!(!s.entity.npcs[&npc].p_depop, "level 60 is too high");
+        s.entity.npcs.get_mut(&npc).unwrap().level = 52;
+        s.tail_effect(caster, npc, &destroy, 0, SE_DESTROY, 0).await;
+        assert!(s.entity.npcs.get(&npc).is_none_or(|n| n.p_depop));
     }
 }

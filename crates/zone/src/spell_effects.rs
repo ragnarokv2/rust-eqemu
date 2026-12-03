@@ -23,7 +23,7 @@ use crate::spell_data::SpellData;
 
 const ROOT: i32 = 99;
 const STUN: i32 = 21;
-const INTERRUPT_CASTING: i32 = 193;
+const INTERRUPT_CASTING: i32 = 343;
 const HEAL_OVER_TIME: i32 = 100;
 /// `SpecialAbility::SlowImmunity`
 const SLOW_IMMUNITY: usize = 12;
@@ -510,7 +510,7 @@ impl Server {
                 continue;
             }
             // SE_SummonPet, SE_SummonBSTPet and SE_Familiar make the target's pet (pets.rs)
-            if matches!(effect, 33 | 106 | 108) {
+            if matches!(effect, 33 | 71 | 106 | 108) {
                 self.summon_pet_effect(target, entry).await;
                 continue;
             }
@@ -997,6 +997,21 @@ impl Server {
                             self.fade_spell_buff(id, slot);
                             break;
                         }
+                    }
+                    // DoBuffTic SE_InterruptCasting: a cast in progress (not one castable while stunned)
+                    // may break on every tic
+                    if effect == INTERRUPT_CASTING {
+                        let casting = self
+                            .entity
+                            .mob_ref(id)
+                            .and_then(|m| m.casting.active.as_ref())
+                            .map(|c| c.spell.cast_not_standing);
+                        if casting == Some(false)
+                            && self.roll_percent(i64::from(entry.formula.base_value[i]))
+                        {
+                            self.interrupt_active_spell(id);
+                        }
+                        continue;
                     }
                     if !matches!(effect, se::CURRENT_HP | HEAL_OVER_TIME | 192) {
                         continue;
@@ -1800,6 +1815,8 @@ end"#,
     #[tokio::test]
     async fn endurance_levitate_and_model_size() {
         let (mut s, caster, npc) = zone_fixture();
+        // SE 343 is interrupt casting; 193 (skill attack) must not be
+        assert_eq!(INTERRUPT_CASTING, 343);
         s.entity.clients.get_mut(&caster).unwrap().max_end = 100;
         let mob = s.spell_mob(caster).unwrap();
         let end = spell(320, 189, 40, 0, false);

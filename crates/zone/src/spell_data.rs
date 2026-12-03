@@ -21,6 +21,9 @@ pub struct SpellData {
     pub name: String,
     /// spellgroup / rank (scribing keeps only the top rank of a group)
     pub spell_group: i32,
+    /// `spell_class` / `spell_subclass` (columns 221 / 222): the categories SE 403 / 404 limit a focus to
+    pub spell_class: i32,
+    pub spell_subclass: i32,
     pub rank: i32,
     pub formula: Spell,
     pub range: f32,
@@ -139,6 +142,8 @@ impl SpellData {
             id,
             name: r.name.clone(),
             spell_group: r.spellgroup,
+            spell_class: r.field221,
+            spell_subclass: r.field222,
             rank: r.rank_,
             range: r.range_ as f32,
             aoe_range: r.aoerange as f32,

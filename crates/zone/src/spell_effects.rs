@@ -192,9 +192,13 @@ impl Server {
         entry: &SpellData,
         resist_adjust: Option<i32>,
     ) {
-        let Some(defender) = self.spell_mob(target) else {
+        let Some(mut defender) = self.spell_mob(target) else {
             return;
         };
+        // SE_Fc_ResistIncoming: the target's focus against the spell
+        defender.focus[eq_formulas::spells::focus::FC_RESIST_INCOMING] = i64::from(
+            self.focus_effect(target, crate::spell_mods::FocusKind::ResistIncoming, entry),
+        );
         // a blocked buff of the target (or of its owner, for a pet) does not land
         if self.is_blocked_buff(target, entry.id) {
             return;
@@ -206,6 +210,15 @@ impl Server {
         }
         // SE_Charm: the target restrictions and the charm immunities
         if Self::is_charm_spell(entry) && !self.charm_allowed(caster, target, entry) {
+            return;
+        }
+        // SE_BlockNextSpellFocus: a buff of the caster swallows its next matching spell
+        if self.has_buff_effect(caster, 335)
+            && self.focus_effect(caster, crate::spell_mods::FocusKind::BlockNextSpell, entry) != 0
+        {
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message_string(289, 271); // SpellFailure, SPELL_WOULDNT_HOLD
+            }
             return;
         }
         let imod = self.instrument_mod(caster, entry);
@@ -664,7 +677,7 @@ impl Server {
                     // GetActSpellDamage / GetActSpellHealing: focus, item amounts, criticals (a direct cast)
                     if !timed {
                         if hp < 0 {
-                            hp = self.act_spell_damage(caster, entry, hp);
+                            hp = self.act_spell_damage(caster, entry, hp, target);
                         } else if hp > 0 {
                             hp = self.act_spell_healing(caster, entry, hp, target);
                         }
@@ -682,7 +695,19 @@ impl Server {
                 35 | 36 | 116 | 369 => {
                     Box::pin(self.cure_counters(caster, target, effect, amount)).await;
                 }
-                STUN => self.spell_stun(target, amount, s.max_value[i], s.detrimental),
+                STUN => {
+                    // SE_FcStunTimeMod: a client caster's focus lengthens the stun
+                    let mut amount = amount;
+                    if self.entity.clients.contains_key(&caster) {
+                        let focus = i64::from(self.focus_effect(
+                            caster,
+                            crate::spell_mods::FocusKind::StunTime,
+                            entry,
+                        ));
+                        amount += amount * focus / 100;
+                    }
+                    self.spell_stun(target, amount, s.max_value[i], s.detrimental);
+                }
                 _ => {}
             }
         }
@@ -1038,7 +1063,7 @@ impl Server {
                     }
                     // GetActDoTDamage / GetActSpellHealing for the tick
                     let amount = if amount < 0 {
-                        self.act_dot_damage(buff.caster, &entry, amount)
+                        self.act_dot_damage(buff.caster, &entry, amount, id)
                     } else if amount > 0 {
                         self.act_spell_healing(buff.caster, &entry, amount, id)
                     } else {

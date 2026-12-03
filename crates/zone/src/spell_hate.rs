@@ -3,6 +3,7 @@
 
 use crate::Server;
 use crate::spell_data::SpellData;
+use crate::spell_mods::FocusKind;
 
 /// `SpellEffect::` ids named by `CheckAggroAmount`
 mod e {
@@ -190,9 +191,11 @@ impl Server {
         if pet && aggro > 0 {
             aggro = aggro * i64::from(self.rules.i("Aggro:PetSpellAggroMod")) / 100;
         }
-        // the hate focus is ignored on the first action; only the rule is applied here
+        // the hate focus (SE 130) is ignored when the caster is already on the hate list
         if !on_hatelist && aggro > 0 {
-            aggro = aggro * i64::from(self.rules.i("Aggro:SpellAggroMod")) / 100;
+            let hate_mod = i64::from(self.rules.i("Aggro:SpellAggroMod"))
+                + i64::from(self.focus_effect(caster, FocusKind::HateMod, spell));
+            aggro = aggro * hate_mod / 100;
         }
         // the initial aggro bonus is added in AddToHateList
         if dispel && spell.hate_added > 0 && !on_hatelist {

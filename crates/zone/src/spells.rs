@@ -339,12 +339,20 @@ impl Server {
             .and_then(|i| entry.formula.classes.get(usize::from(i)))
             .copied();
         let f = &entry.formula;
-        // silenced: no spells (disciplines are not spells); SILENCED_STRING
-        if self
-            .entity
-            .clients
-            .get(&id)
-            .is_some_and(|c| c.buffs.silenced)
+        // silenced: no spells (disciplines are not spells); SILENCED_STRING. The mute focus (SE 357,
+        // `focusFcMute`) is a chance to be silenced for this one cast.
+        let muted = self.entity.clients.contains_key(&id)
+            && !self.rules.f().is_discipline(entry.id, &entry.formula)
+            && {
+                let chance = self.focus_effect(id, crate::spell_mods::FocusKind::Mute, &entry);
+                chance != 0 && self.roll_percent(i64::from(chance))
+            };
+        if (muted
+            || self
+                .entity
+                .clients
+                .get(&id)
+                .is_some_and(|c| c.buffs.silenced))
             && !self.rules.f().is_discipline(entry.id, &entry.formula)
         {
             if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -593,10 +601,27 @@ impl Server {
                 reagents.push((slot, count as i16));
             }
         }
+        // the reagent focus (SE 131): a chance to keep the reagents
+        let keep = i32::from(!reagents.is_empty())
+            * self.focus_effect(id, crate::spell_mods::FocusKind::ReagentCost, entry);
+        if keep > 0 && self.roll_percent(i64::from(keep)) {
+            reagents.clear();
+        }
         for (slot, count) in reagents {
             self.delete_item_in_inventory(id, slot, count, true, true)
                 .await;
         }
+        // SE_ReduceReuseTimer: a long recast of a spell (not an item click, whose focus needs SE 415) is shorter
+        let recast_ms = if entry.formula.recast_time > 1000
+            && cast.item_slot < 0
+            && !self.rules.f().is_discipline(entry.id, &entry.formula)
+        {
+            let reduction =
+                i64::from(self.focus_effect(id, crate::spell_mods::FocusKind::ReduceRecast, entry));
+            (i64::from(entry.formula.recast_time) - reduction * 1000).max(0) as u32
+        } else {
+            entry.formula.recast_time
+        };
         let c = self.entity.clients.get_mut(&id).unwrap();
         let cost = self
             .rules
@@ -614,13 +639,31 @@ impl Server {
         if entry.formula.recovery_time != 0 {
             c.casting.recovery = Some(Timer::new(entry.formula.recovery_time));
         }
-        if entry.formula.recast_time != 0 {
-            c.casting
-                .recast
-                .insert(entry.id, Timer::new(entry.formula.recast_time));
+        if recast_ms != 0 {
+            c.casting.recast.insert(entry.id, Timer::new(recast_ms));
         }
-        for target in targets {
+        for &target in &targets {
             self.land_spell(id, target, &mob, entry).await;
+        }
+        // TryTwincast: the focus is the chance of casting it once more for free
+        let twin = self.focus_effect(id, crate::spell_mods::FocusKind::Twincast, entry);
+        if twin > 0 && self.roll_percent(i64::from(twin)) {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(264, &format!("You twincast {}!", entry.name));
+            }
+            for &target in &targets {
+                self.land_spell(id, target, &mob, entry).await;
+            }
+        }
+        // TryTriggerOnCastFocusEffect: the focus spells fire at the caster's target
+        if let Some(t) = cast.target {
+            for proc in self.trigger_on_cast_spells(id, entry) {
+                if let Some(ps) = self.spells.get(proc).cloned()
+                    && let Some(pm) = self.spell_mob_for(id, &ps)
+                {
+                    self.land_spell(id, t, &pm, &ps).await;
+                }
+            }
         }
         self.send_spell_mana(id, entry.id, cast.slot as i32, false);
         // Set Recast Timer on item clicks, including augments
@@ -1029,8 +1072,8 @@ mod knight_tests {
         ht.formula.classes[7] = 255;
         let mut other = spell(101, -100, 5, true);
         other.formula.classes[7] = 255;
-        assert_eq!(s.act_spell_damage(client, &ht, -100), -300);
-        assert_eq!(s.act_spell_damage(client, &other, -100), -100);
+        assert_eq!(s.act_spell_damage(client, &ht, -100, client), -300);
+        assert_eq!(s.act_spell_damage(client, &other, -100, client), -100);
     }
 
     /// An NPC Shadow Knight touches its target, an NPC Paladin lays hands on itself below 20 percent, each then

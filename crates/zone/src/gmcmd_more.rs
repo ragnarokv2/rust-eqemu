@@ -345,8 +345,9 @@ impl Server {
             return;
         }
         let (duration, intensity) = (to_int(&sep.a(1)), to_int(&sep.a(2)));
-        let mut p = duration.to_le_bytes().to_vec();
-        p.extend(intensity.to_le_bytes());
+        // ServerCameraShake_Struct { duration u32, intensity f32 }
+        let mut p = (duration as u32).to_le_bytes().to_vec();
+        p.extend((intensity as f32).to_le_bytes());
         self.world.send(crate::worldops::OP_CAMERA_SHAKE, &p);
         self.gm_msg(
             id,

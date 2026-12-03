@@ -191,6 +191,7 @@ pub mod spell_misc;
 pub mod spell_mods;
 pub mod spell_rest;
 pub mod spell_summon_item;
+pub mod spell_tail;
 pub mod spell_targets;
 pub mod spell_triggers;
 pub mod spells;

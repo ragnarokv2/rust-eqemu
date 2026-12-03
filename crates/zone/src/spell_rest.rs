@@ -421,7 +421,7 @@ impl Server {
     }
 
     /// The hit points of a client or an NPC set directly (`Mob::SetHP`), and the update sent.
-    fn set_hp_and_send(&mut self, id: u16, hp: i64) {
+    pub(crate) fn set_hp_and_send(&mut self, id: u16, hp: i64) {
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.set_hp_recorded(hp);
         } else if let Some(c) = self.entity.clients.get_mut(&id) {

@@ -776,6 +776,14 @@ impl Server {
                     | crate::spell_rest::SE_COMPLETE_HEAL
                     | crate::spell_rest::SE_LEAP
                     | crate::spell_rest::SE_SHADOW_STEP
+                    | 199
+                    | 206
+                    | 401
+                    | 402
+                    | 350
+                    | 400
+                    | 153
+                    | 187
             ) && !(effect == 192 && !timed)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
@@ -880,6 +888,9 @@ impl Server {
                             true,
                         );
                     }
+                }
+                199 | 206 | 401 | 402 | 350 | 400 | 153 | 187 => {
+                    self.tail_effect(caster, target, entry, i, effect);
                 }
                 crate::spell_rest::SE_PERCENTAL_HEAL | crate::spell_rest::SE_COMPLETE_HEAL => {
                     Box::pin(self.percental_heal_effect(caster, target, entry, i, amount)).await;

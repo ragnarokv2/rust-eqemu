@@ -2134,6 +2134,8 @@ fn group5_world_char_select_packets() {
             "OP_WorldComplete closes the session"
         );
         drop(other);
+    });
+}
 
 /// A forge (object type 17) next to the start point, a recipe for it (an ore and a flux into a bar, a slag
 /// when it fails) and the four items of it.

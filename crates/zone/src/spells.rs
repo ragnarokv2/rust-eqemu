@@ -189,8 +189,15 @@ fn passes_fizzle(
     rng.real(0.0, 100.0) > f64::from(chance)
 }
 
-fn interrupt_chance(from: [f32; 4], to: [f32; 4], skill: u32, attacks: u8) -> Option<f32> {
+fn interrupt_chance(
+    from: [f32; 4],
+    to: [f32; 4],
+    skill: u32,
+    attacks: u8,
+    channel_bonus: i32,
+) -> Option<f32> {
     let mut chance = 30.0 + skill as f32 / 400.0 * 100.0 - f32::from(attacks) * 2.0;
+    chance += chance * channel_bonus as f32 / 100.0;
     if from[..2] != to[..2] {
         // Preserve CastedSpellFinished's difference-of-absolute-coordinates calculation.
         let dx = (to[0].abs() - from[0].abs()).abs();
@@ -652,6 +659,9 @@ impl Server {
     /// CastedSpellFinished + SpellFinished; `casted` false is SpellFinished alone (an instant AA):
     /// no interruption, mana or reagent checks and no interrupt packet when the target fails.
     async fn finish_client_spell_inner(&mut self, id: u16, cast: &Cast, casted: bool) -> bool {
+        // ChannelChanceItems (SE 344) for an item click, ChannelChanceSpells (SE 235) otherwise
+        let channel_bonus =
+            self.bonus_sum_limit(id, if cast.item_slot >= 0 { 344 } else { 235 }, None);
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return false;
         };
@@ -669,6 +679,7 @@ impl Server {
                         c.position,
                         c.pp.skills[eq_formulas::mob::skill::CHANNELING],
                         cast.attacks,
+                        channel_bonus,
                     )
                     .is_some_and(|chance| {
                         self.zone.as_mut().unwrap().spawns.random.real(0.0, 100.0)
@@ -1065,17 +1076,22 @@ mod tests {
 
     #[test]
     fn moving_and_taking_hits_reduce_concentration() {
-        assert_eq!(interrupt_chance([0.0; 4], [0.0; 4], 200, 0), None);
+        assert_eq!(interrupt_chance([0.0; 4], [0.0; 4], 200, 0, 0), None);
+        // ChannelChance bonuses scale the chance before the distance penalty: (80 - 2) * 150 %
         assert_eq!(
-            interrupt_chance([0.0; 4], [1.0, 0.0, 0.0, 0.0], 200, 2),
+            interrupt_chance([0.0; 4], [0.0; 4], 200, 1, 50),
+            Some(78.0 * 1.5)
+        );
+        assert_eq!(
+            interrupt_chance([0.0; 4], [1.0, 0.0, 0.0, 0.0], 200, 2, 0),
             Some(51.0)
         );
         assert_eq!(
-            interrupt_chance([0.0; 4], [5.0, 0.0, 0.0, 0.0], 200, 0),
+            interrupt_chance([0.0; 4], [5.0, 0.0, 0.0, 0.0], 200, 0, 0),
             Some(0.0)
         );
         assert_eq!(
-            interrupt_chance([-2.0, 0.0, 0.0, 0.0], [2.0, 0.0, 0.0, 0.0], 200, 0),
+            interrupt_chance([-2.0, 0.0, 0.0, 0.0], [2.0, 0.0, 0.0, 0.0], 200, 0, 0),
             Some(80.0)
         );
     }

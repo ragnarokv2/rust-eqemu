@@ -235,7 +235,7 @@ unit	state	rust	eq-bot	note
 232 DivineSave	present	crates/zone/src/aa_bonuses.rs	-	match arm
 233 Metabolism	present	crates/zone/src/aa_bonuses.rs	-	match arm
 234 ReduceApplyPoisonTime	missing		-	zone/bonuses.cpp
-235 ChannelChanceSpells	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
+235 ChannelChanceSpells	present	crates/zone/src/spells.rs	-	argument
 236 FreePet	excluded	no upstream code names it	-	
 237 GivePetGroupTarget	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 238 IllusionPersistence	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -283,7 +283,7 @@ unit	state	rust	eq-bot	note
 280 PetFlurry	present	crates/zone/src/pets.rs	-	argument
 281 FeignedMinion	present	crates/zone/src/pets.rs	-	match arm
 282 ImprovedBindWound	present	crates/zone/src/mend.rs	-	argument
-283 DoubleSpecialAttack	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+283 DoubleSpecialAttack	present	crates/zone/src/special_attacks.rs	-	argument
 284 LoHSetHeal	excluded	no upstream code names it	-	
 285 NimbleEvasion	missing		-	zone/bonuses.cpp
 286 FcDamageAmt	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
@@ -325,7 +325,7 @@ unit	state	rust	eq-bot	note
 322 GateToHomeCity	present	crates/zone/src/spell_effects.rs	-	match arm
 323 DefensiveProc	present	crates/zone/src/procs.rs	-	named constant
 324 HPToMana	present	crates/zone/src/spell_bonuses.rs	-	match arm
-325 NoBreakAESneak	missing		-	zone/bonuses.cpp
+325 NoBreakAESneak	present	crates/zone/src/bonus_consumers.rs	-	argument
 326 SpellSlotIncrease	missing		-	zone/bonuses.cpp
 327 MysticalAttune	present	crates/zone/src/aa_bonuses.rs	-	match arm
 328 DelayDeath	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -344,7 +344,7 @@ unit	state	rust	eq-bot	note
 341 ItemAttackCapIncrease	present	crates/zone/src/aa_bonuses.rs	-	match arm
 342 ImmuneFleeing	present	crates/zone/src/spell_bonuses.rs	-	match arm
 343 InterruptCasting	present	crates/zone/src/spell_effects.rs	-	comparison
-344 ChannelChanceItems	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+344 ChannelChanceItems	present	crates/zone/src/spells.rs	-	argument
 345 AssassinateLevel	present	crates/zone/src/aa_bonuses.rs	-	match arm
 346 HeadShotLevel	present	crates/zone/src/aa_bonuses.rs	-	match arm
 347 DoubleRangedAttack	present	crates/zone/src/special_attacks.rs	-	argument

@@ -155,6 +155,39 @@ impl Server {
         }
     }
 
+    /// `Client::BreakSneakWhenCastOn`: a hostile spell cast on a hidden player makes the client drop the hide,
+    /// unless the spell is aimed at the caster's target or `NoBreakAESneak` (SE 325) rolls (the chance
+    /// grows by `Spells:BreakSneakWhenCastOn` when the spell was resisted).
+    pub(crate) fn break_sneak_when_cast_on(&mut self, id: u16, caster: u16, resisted: bool) {
+        if !self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| c.combat.hidden)
+        {
+            return;
+        }
+        let casters_target = self
+            .entity
+            .clients
+            .get(&caster)
+            .and_then(|c| c.combat.target)
+            .or_else(|| self.entity.npcs.get(&caster).and_then(|n| n.combat.target))
+            == Some(id);
+        if !casters_target {
+            let mut chance = f64::from(self.bonus_max(id, 325));
+            if resisted {
+                chance *= f64::from(self.rules.r("Spells:BreakSneakWhenCastOn"));
+            }
+            if chance != 0.0 && self.roll_percent(chance as i64) {
+                return;
+            }
+        }
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.queue(eq_rof2::ops::OP_CancelSneakHide, vec![]);
+        }
+    }
+
     /// `RaiseSkillCap[skill]`-style arrays: the best entry of that limit value among the AAs plus the best
     /// among the buffs (a limit value above `HIGHEST_SKILL` is ignored, a negative value never wins).
     pub(crate) fn bonus_max_limit(&mut self, id: u16, effect: i32, limit: i32) -> i32 {
@@ -341,5 +374,37 @@ pub(crate) mod tests {
         assert_eq!(s.bonus_sum_limit(c, 228, None), 40);
         put(&mut s, c, 3, 924);
         assert_eq!(s.bonus_sum_limit(c, 245, None), 20);
+    }
+
+    /// BreakSneakWhenCastOn: an AE spell at a hidden player drops the hide; NoBreakAESneak (SE 325) at
+    /// 100 % keeps it, and a spell aimed at the caster's target always drops it.
+    #[test]
+    fn an_ae_spell_breaks_hide_unless_no_break_ae_sneak_rolls() {
+        let (mut s, c, npc) = zone_fixture();
+        let dropped = |s: &mut crate::Server| {
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            let n = cl
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == eq_rof2::ops::OP_CancelSneakHide)
+                .count();
+            cl.outbox.clear();
+            n == 1
+        };
+        s.entity.clients.get_mut(&c).unwrap().combat.hidden = true;
+        s.break_sneak_when_cast_on(c, npc, false);
+        assert!(dropped(&mut s));
+        s.spells.insert_for_test(spell(940, 325, 100, 100, false));
+        put(&mut s, c, 0, 940);
+        s.break_sneak_when_cast_on(c, npc, false);
+        assert!(!dropped(&mut s));
+        // the NPC's target is the hidden player: no chance to avoid it
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(c);
+        s.break_sneak_when_cast_on(c, npc, false);
+        assert!(dropped(&mut s));
+        // a player that is not hidden gets nothing
+        s.entity.clients.get_mut(&c).unwrap().combat.hidden = false;
+        s.break_sneak_when_cast_on(c, npc, false);
+        assert!(!dropped(&mut s));
     }
 }

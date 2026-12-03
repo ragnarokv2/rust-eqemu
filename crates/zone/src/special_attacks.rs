@@ -1158,7 +1158,42 @@ impl Server {
         if class_id == class::MONK {
             reuse =
                 Box::pin(self.monk_special_attack(id, target, m_skill)).await - 1 - skill_reduction;
-            // Technique of Master Wu (DoubleSpecialAttack) is not tracked: no extra attacks
+            // Technique of Master Wu (SE 283): each success, at a quarter of the chance every time, is one more
+            // monk special attack
+            let mut wu_chance = self.bonus_sum_limit(id, 283, None);
+            if wu_chance != 0 {
+                let mut extra = 0;
+                while wu_chance > 0 && self.roll_percent(i64::from(wu_chance)) {
+                    extra += 1;
+                    wu_chance /= 4;
+                }
+                if extra > 0 {
+                    let plural = if extra != 1 { "s" } else { "" };
+                    if let Some(c) = self.entity.clients.get_mut(&id) {
+                        c.message(
+                            400,
+                            &format!(
+                                "The spirit of Master Wu fills you! You gain {extra} additional attack{plural}."
+                            ),
+                        );
+                    }
+                }
+                let classic = self.rules.b("Combat:ClassicMasterWu");
+                for _ in 0..extra {
+                    let skill = if classic {
+                        [
+                            sk::FLYING_KICK,
+                            sk::DRAGON_PUNCH,
+                            sk::EAGLE_STRIKE,
+                            sk::TIGER_CLAW,
+                            sk::ROUND_KICK,
+                        ][self.roll_int(0, 4) as usize]
+                    } else {
+                        m_skill
+                    };
+                    Box::pin(self.monk_special_attack(id, target, skill)).await;
+                }
+            }
             if reuse < 100 {
                 self.check_increase_skill(id, m_skill, Some(target), 10);
             }
@@ -3135,6 +3170,29 @@ mod tests {
         s.op_combat_ability(c, u32::from(n), 100, sk::TIGER_CLAW)
             .await;
         assert!(damage_packets(&mut s, c).iter().any(|h| h.source == c));
+    }
+
+    /// Technique of Master Wu (SE 283): a monk special attack with the bonus at 100 % gains an extra attack.
+    #[tokio::test]
+    async fn master_wu_adds_extra_monk_attacks() {
+        let mut s = server_with_zone(&[0.0]);
+        let c = add_client(&mut s, class::MONK, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        give_skill(&mut s, c, sk::FLYING_KICK, 10, 200);
+        target(&mut s, c, n);
+        s.spells.insert_for_test(crate::spell_effects::tests::spell(
+            950, 283, 100, 100, false,
+        ));
+        crate::bonus_consumers::tests::put(&mut s, c, 0, 950);
+        s.op_combat_ability(c, u32::from(n), 100, sk::FLYING_KICK)
+            .await;
+        let said = s
+            .cl(c)
+            .unwrap()
+            .outbox
+            .iter()
+            .any(|(_, b)| String::from_utf8_lossy(b).contains("spirit of Master Wu fills you"));
+        assert!(said);
     }
 
     #[tokio::test]

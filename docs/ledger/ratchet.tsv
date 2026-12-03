@@ -7,9 +7,9 @@ gm-commands	1	0	152
 gm-sub-commands	0	0	133
 quest-events	23	0	138
 lua-api	877	0	4549
-spell-effects	106	0	0
-rules	192	0	0
-functions	0	5157	0
+spell-effects	102	0	0
+rules	190	0	0
+functions	0	5156	0
 db-tables	1	0	0
 db-updates	0	0	0
 dev-tools	6	0	0

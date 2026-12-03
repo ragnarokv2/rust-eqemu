@@ -397,6 +397,7 @@ impl Server {
         }
         // BreakFeignDeathWhenCastOn: a hostile spell stands a feigned player up, resisted or not
         if s.detrimental && caster != target {
+            self.break_sneak_when_cast_on(target, caster, resist <= 0.0);
             self.break_feign_death_when_cast_on(target, resist <= 0.0);
         }
         if resist <= 0.0 {

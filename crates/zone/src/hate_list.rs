@@ -1,7 +1,14 @@
 //! The solo combat paths through zone/hate_list.cpp.
 
+/// Set while a script listens for EVENT_HATE_LIST: the lists then note who joined and who left
+pub static RECORD_CHANGES: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// At most this many unread changes are kept per list
+const MAX_CHANGES: usize = 64;
+
 #[derive(Debug, Default)]
-pub struct HateList(Vec<Entry>);
+pub struct HateList(Vec<Entry>, Vec<(u16, bool)>);
 
 #[derive(Debug)]
 struct Entry {
@@ -20,6 +27,17 @@ struct Entry {
 static HATE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl HateList {
+    fn note(&mut self, id: u16, joined: bool) {
+        if RECORD_CHANGES.load(std::sync::atomic::Ordering::Relaxed) && self.1.len() < MAX_CHANGES {
+            self.1.push((id, joined));
+        }
+    }
+
+    /// Who joined (true) or left (false) the list since the last call, in order (EVENT_HATE_LIST)
+    pub fn take_changes(&mut self) -> Vec<(u16, bool)> {
+        std::mem::take(&mut self.1)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -58,6 +76,7 @@ impl HateList {
                 oor: 0,
                 seq: HATE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             });
+            self.note(id, true);
         }
     }
 
@@ -117,16 +136,27 @@ impl HateList {
             }
             !remove
         });
+        for &id in &removed {
+            self.note(id, false);
+        }
         removed
     }
 
     /// `WipeHateList`
     pub fn clear(&mut self) {
+        let ids: Vec<u16> = self.0.iter().map(|e| e.id).collect();
         self.0.clear();
+        for id in ids {
+            self.note(id, false);
+        }
     }
 
     pub fn remove(&mut self, id: u16) {
+        let had = self.contains(id);
         self.0.retain(|e| e.id != id);
+        if had {
+            self.note(id, false);
+        }
     }
 
     pub fn target(&self) -> Option<u16> {

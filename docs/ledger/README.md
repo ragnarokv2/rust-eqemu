@@ -12,11 +12,11 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 379 | 6 | 0 | not counted |
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 152 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
-| Quest events | `quest-events.tsv` | 150 | 6 | 144 | 116 | 28 | 0 | 138 |
-| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3688 | 889 | 0 | 4549 |
+| Quest events | `quest-events.tsv` | 150 | 6 | 144 | 121 | 23 | 0 | 138 |
+| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3700 | 877 | 0 | 4549 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 378 | 106 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 157 | 846 | 654 | 192 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1866 | 0 | 5167 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1876 | 0 | 5157 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 11 | 6 | 0 | not counted |
@@ -89,7 +89,7 @@ Unit: an event code of `zone/event_codes.h`. Present: `crates/eq-quest-lua` maps
 
 Excluded: S1 bots: 6.
 
-Missing (28): `EVENT_ATTACK`, `EVENT_AGGRO_SAY`, `EVENT_HATE_LIST`, `EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT`, `EVENT_SPELL_EFFECT_BUFF_TIC_NPC`, `EVENT_GROUP_CHANGE`, `EVENT_ITEM_TICK`, `EVENT_DESTROY_ITEM`, `EVENT_WEAPON_PROC`, `EVENT_AUGMENT_ITEM`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_AUGMENT_REMOVE`, `EVENT_ENTER_AREA`, `EVENT_LEAVE_AREA`, `EVENT_ALT_CURRENCY_MERCHANT_BUY`, `EVENT_ALT_CURRENCY_MERCHANT_SELL`, `EVENT_MERCHANT_BUY`, `EVENT_MERCHANT_SELL`, `EVENT_MERCHANT_PRESELL`, `EVENT_AUGMENT_INSERT_CLIENT`, `EVENT_AUGMENT_REMOVE_CLIENT`, `EVENT_ITEM_CLICK_CLIENT`, `EVENT_ITEM_CLICK_CAST_CLIENT`, `EVENT_DESTROY_ITEM_CLIENT`, `EVENT_LOOT_ADDED`, `EVENT_SPELL_BLOCKED`, `EVENT_PET_COMMAND`.
+Missing (23): `EVENT_ATTACK`, `EVENT_AGGRO_SAY`, `EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT`, `EVENT_SPELL_EFFECT_BUFF_TIC_NPC`, `EVENT_ITEM_TICK`, `EVENT_DESTROY_ITEM`, `EVENT_WEAPON_PROC`, `EVENT_AUGMENT_ITEM`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_AUGMENT_REMOVE`, `EVENT_ALT_CURRENCY_MERCHANT_BUY`, `EVENT_ALT_CURRENCY_MERCHANT_SELL`, `EVENT_MERCHANT_BUY`, `EVENT_MERCHANT_SELL`, `EVENT_MERCHANT_PRESELL`, `EVENT_AUGMENT_INSERT_CLIENT`, `EVENT_AUGMENT_REMOVE_CLIENT`, `EVENT_ITEM_CLICK_CLIENT`, `EVENT_ITEM_CLICK_CAST_CLIENT`, `EVENT_DESTROY_ITEM_CLIENT`, `EVENT_LOOT_ADDED`, `EVENT_PET_COMMAND`.
 
 ### Lua API (`lua-api.tsv`)
 
@@ -97,7 +97,7 @@ Unit: a name a quest script can use, from the luabind registrations of `zone/lua
 
 Excluded: S1 bots: 74; S2 mercenaries: 29.
 
-Missing (889), by the first word of the unit: eq 394, Client 188, Mob 111, Zones 38, EntityList 29, NPC 23, Inventory 12, MySQLPreparedStmt 10, ExpSource 8, Spawn 8, Entity 6, Event 6, ItemInst 6, Object 6, Expedition 5, InventoryWhere 5, Random 5, Door 4, Raid 4, Corpse 3, ExpeditionLockMessage 3, Database 2, Group 2, HateEntry 2, Spell 2, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
+Missing (877), by the first word of the unit: eq 391, Client 188, Mob 111, Zones 38, EntityList 29, NPC 14, Inventory 12, MySQLPreparedStmt 10, ExpSource 8, Spawn 8, Entity 6, Event 6, ItemInst 6, Object 6, Expedition 5, InventoryWhere 5, Random 5, Door 4, Raid 4, Corpse 3, ExpeditionLockMessage 3, Database 2, Group 2, HateEntry 2, Spell 2, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
 
 ### Spell effect ids (`spell-effects.tsv`)
 
@@ -143,6 +143,6 @@ Missing (6): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/combat-sim`, `util
 
 ## Counts that are not part of the check
 
-Lines of `PORTING_STATUS.md` that contain "not ported": 76; "not live-tested": 21. These are
+Lines of `PORTING_STATUS.md` that contain "not ported": 77; "not live-tested": 21. These are
 written here by `write` and are not compared by `check`, so an edit of that file does not make the
 ledger stale.

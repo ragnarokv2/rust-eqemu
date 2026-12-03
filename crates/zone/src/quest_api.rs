@@ -163,6 +163,7 @@ impl Server {
                 .collect(),
             spawn_point_id: n.spawn2_id,
             guard_point: n.guard_point,
+            taunting: n.taunting,
             ..Default::default()
         }
     }

@@ -13,6 +13,21 @@ use crate::Server;
 use crate::quest::{EntRef, Event};
 use crate::timer::Timer;
 
+/// `EntityList::Area` (`eq.add_area`): a box that raises EVENT_ENTER_AREA / EVENT_LEAVE_AREA
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Area {
+    pub id: i32,
+    pub kind: i32,
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+}
+
+impl Area {
+    fn contains(&self, p: [f32; 3]) -> bool {
+        (0..3).all(|i| p[i] >= self.min[i] && p[i] <= self.max[i])
+    }
+}
+
 /// ClientProximity_interval
 const CLIENT_PROXIMITY_INTERVAL: u32 = 150;
 
@@ -33,6 +48,13 @@ pub struct QuestProx {
     /// Client::m_Proximity (the last place the box check ran for); absent = FLT_MAX
     last: HashMap<u16, [f32; 3]>,
     timers: HashMap<u16, Timer>,
+    /// (grouped, raided) of each client when EVENT_GROUP_CHANGE last looked
+    pub group_state: HashMap<u16, (bool, bool)>,
+    /// `EntityList::area_list`
+    pub areas: Vec<Area>,
+    /// where each NPC was when its area boxes were last checked (shortcut: the C++ reads the NPC's own position
+    /// before the step; here the movement updates that are delivered)
+    pub npc_last: HashMap<u16, [f32; 3]>,
     /// NPC::SetEntityVariable
     pub npc_vars: HashMap<(u16, String), String>,
     /// Zone::SetVariable (a std::map upstream: names sorted)
@@ -61,6 +83,98 @@ impl Server {
         self.quest_prox.last.insert(id, loc);
     }
 
+    /// What the script events of this loop pass need that the engines only mark: EVENT_HATE_LIST (who joined or
+    /// left an NPC's hate list; shortcut: raised here, at the start of the quest pass, not at the change) and
+    /// EVENT_GROUP_CHANGE (`Mob::SetGrouped` / `SetRaidGrouped`; shortcut: raised when a client's group or raid
+    /// state differs from the one seen last, not on every call)
+    pub(crate) fn quest_poll_state_events(&mut self) {
+        let Some(q) = self.quests.as_ref() else {
+            return;
+        };
+        let hate = q.event_mentioned("event_hate_list");
+        let group = q.event_mentioned("event_group_change");
+        crate::hate_list::RECORD_CHANGES.store(hate, std::sync::atomic::Ordering::Relaxed);
+        if hate {
+            let mut ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
+            ids.sort_unstable();
+            for npc in ids {
+                let changes = self
+                    .entity
+                    .npcs
+                    .get_mut(&npc)
+                    .map(|n| n.combat.hate.take_changes())
+                    .unwrap_or_default();
+                for (who, joined) in changes {
+                    if let Some(r) = self.mob_entref(who) {
+                        let data = if joined { "1" } else { "0" };
+                        self.quest_event_npc(Event::HateList, npc, Some(r), data, 0, &[]);
+                    }
+                }
+            }
+        }
+        if group {
+            let mut ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+            ids.sort_unstable();
+            for id in ids {
+                let now = (
+                    self.group_id_of_client(id).is_some(),
+                    self.raid_of_client(id).is_some(),
+                );
+                let before = self.quest_prox.group_state.insert(id, now);
+                if before.unwrap_or_default() != now {
+                    self.quest_event_player(Event::GroupChange, id, "");
+                }
+            }
+        }
+    }
+
+    /// `EntityList::AddArea` (replaces an area of the same id), `RemoveArea`, `ClearAreas`
+    pub(crate) fn quest_add_area(&mut self, id: i32, kind: i32, b: [f32; 6]) {
+        self.quest_prox.areas.retain(|a| a.id != id);
+        let ord = |a: f32, b: f32| if a > b { (b, a) } else { (a, b) };
+        let (x0, x1) = ord(b[0], b[1]);
+        let (y0, y1) = ord(b[2], b[3]);
+        let (z0, z1) = ord(b[4], b[5]);
+        self.quest_prox.areas.push(Area {
+            id,
+            kind,
+            min: [x0, y0, z0],
+            max: [x1, y1, z1],
+        });
+    }
+
+    /// The areas a client or NPC crossed between `last` (None: outside everything) and `loc`:
+    /// (area, entered)
+    fn areas_crossed(&self, last: Option<[f32; 3]>, loc: [f32; 3]) -> Vec<(Area, bool)> {
+        self.quest_prox
+            .areas
+            .iter()
+            .filter_map(|a| {
+                let (old_in, new_in) = (last.is_some_and(|l| a.contains(l)), a.contains(loc));
+                (old_in != new_in).then_some((*a, new_in))
+            })
+            .collect()
+    }
+
+    /// EntityList::ProcessMove(NPC, x, y, z): the area events of an NPC that moved
+    pub(crate) fn quest_npc_area_move(&mut self, id: u16, loc: [f32; 3]) {
+        if self.quest_prox.areas.is_empty() {
+            return;
+        }
+        // the first sighting of an NPC is its baseline
+        let Some(last) = self.quest_prox.npc_last.insert(id, loc) else {
+            return;
+        };
+        for (a, entered) in self.areas_crossed(Some(last), loc) {
+            let ev = if entered {
+                Event::EnterArea
+            } else {
+                Event::LeaveArea
+            };
+            self.quest_event_npc(ev, id, None, &format!("{} {}", a.id, a.kind), 0, &[]);
+        }
+    }
+
     /// EntityList::ProcessMove(Client, location): an event for every box the client crossed.
     pub(crate) fn quest_process_move(&mut self, id: u16, loc: [f32; 3]) {
         let last = self.quest_prox.last.get(&id).copied();
@@ -77,6 +191,15 @@ impl Server {
         events.sort_by_key(|e| e.0);
         for (npc, ev) in events {
             self.quest_event_npc(ev, npc, Some(EntRef::client(id as u32)), "", 0, &[]);
+        }
+        // the areas, after the boxes (EVENT_ENTER_AREA / EVENT_LEAVE_AREA of the player's script)
+        for (a, entered) in self.areas_crossed(last, loc) {
+            let ev = if entered {
+                Event::EnterArea
+            } else {
+                Event::LeaveArea
+            };
+            self.quest_event_player(ev, id, &format!("{} {}", a.id, a.kind));
         }
     }
 
@@ -111,6 +234,8 @@ impl Server {
     /// An entity left the zone: its proximity and the client's last place go.
     pub(crate) fn quest_prox_removed(&mut self, id: u16) {
         self.quest_prox.npcs.remove(&id);
+        self.quest_prox.npc_last.remove(&id);
+        self.quest_prox.group_state.remove(&id);
         self.quest_prox.last.remove(&id);
         self.quest_prox.timers.remove(&id);
         self.quest_prox.npc_vars.retain(|(n, _), _| *n != id);
@@ -291,6 +416,91 @@ mod tests {
         // the entity leaves: its variables go
         s.quest_prox_removed(id);
         assert!(s.quest_prox.npc_vars.is_empty());
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// `eq.add_area` / `remove_area` / `clear_areas` and EVENT_ENTER_AREA / EVENT_LEAVE_AREA for a client and
+    /// an NPC
+    #[tokio::test(flavor = "current_thread")]
+    async fn areas_raise_enter_and_leave_events_for_clients_and_npcs() {
+        use crate::client::{Client, ClientState, ConnState};
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let id = s.entity.add_client(c);
+        let nid = s.add_npc(Npc::new(
+            Arc::new(NpcType::default()),
+            0,
+            [0.0, 0.0, 0.0, 0.0],
+            None,
+        ));
+        let dir = std::env::temp_dir().join(format!("zz_w4g_areas_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/player.lua"),
+            "function event_say(e)
+               eq.add_area(7, 3, 100, 0, 0, 100, -10, 10)
+             end
+             function event_enter_area(e) e.self:SetEntityVariable('in', e.area_id .. ':' .. e.area_type) end
+             function event_leave_area(e) e.self:SetEntityVariable('out', e.area_id .. ':' .. e.area_type) end",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "function event_enter_area(e) e.self:SetEntityVariable('in', e.area_id .. ':' .. e.area_type) end
+             function event_leave_area(e) e.self:SetEntityVariable('out', e.area_id .. ':' .. e.area_type) end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.quest_event_player(crate::quest::Event::Say, id, "go");
+        s.quest_flush().await;
+        // the box was given with min and max swapped on x: 0..100
+        assert_eq!(s.quest_prox.areas.len(), 1);
+        assert_eq!(s.quest_prox.areas[0].min, [0.0, 0.0, -10.0]);
+        let var = |s: &crate::Server, who: u16, k: &str| {
+            s.quest_prox.npc_vars.get(&(who, k.to_string())).cloned()
+        };
+        // the client walks in, then out
+        s.quest_prox.last.insert(id, [500.0, 500.0, 0.0]);
+        s.quest_process_move(id, [50.0, 50.0, 0.0]);
+        s.quest_prox.last.insert(id, [50.0, 50.0, 0.0]);
+        s.quest_flush().await;
+        assert_eq!(var(&s, id, "in").as_deref(), Some("7:3"));
+        assert_eq!(var(&s, id, "out"), None);
+        s.quest_process_move(id, [500.0, 500.0, 0.0]);
+        s.quest_flush().await;
+        assert_eq!(var(&s, id, "out").as_deref(), Some("7:3"));
+        // the NPC: the first sighting is the baseline, the next one inside is an enter, the last one a leave
+        s.quest_npc_area_move(nid, [500.0, 500.0, 0.0]);
+        s.quest_npc_area_move(nid, [10.0, 10.0, 0.0]);
+        s.quest_flush().await;
+        assert_eq!(var(&s, nid, "in").as_deref(), Some("7:3"));
+        s.quest_npc_area_move(nid, [-50.0, 10.0, 0.0]);
+        s.quest_flush().await;
+        assert_eq!(var(&s, nid, "out").as_deref(), Some("7:3"));
+        // remove_area / clear_areas
+        s.quest_prox.areas.clear();
+        s.quest_npc_area_move(nid, [10.0, 10.0, 0.0]);
         s.quests = None;
         let _ = std::fs::remove_dir_all(dir);
     }

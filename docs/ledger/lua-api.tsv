@@ -1980,7 +1980,7 @@ NPC:AddCash	present	crates/eq-quest-lua		method
 NPC:AddItem	present	crates/eq-quest-lua		method, 8 overloads
 NPC:AddLootTable	present	crates/eq-quest-lua		method, 2 overloads
 NPC:AssignWaypoints	present	crates/eq-quest-lua		method
-NPC:CalculateNewWaypoint	missing			method
+NPC:CalculateNewWaypoint	present	crates/eq-quest-lua		method
 NPC:ChangeLastName	present	crates/eq-quest-lua		method
 NPC:CheckHandin	present	crates/eq-quest-lua		method
 NPC:CheckNPCFactionAlly	missing			method
@@ -2064,14 +2064,14 @@ NPC:IsOnHatelist	present	crates/eq-quest-lua		method
 NPC:IsRaidTarget	present	crates/eq-quest-lua		method
 NPC:IsRareSpawn	present	crates/eq-quest-lua		method
 NPC:IsResumedFromZoneSuspend	present	crates/eq-quest-lua		method
-NPC:IsTaunting	missing			method
+NPC:IsTaunting	present	crates/eq-quest-lua		method
 NPC:IsUnderwaterOnly	present	crates/eq-quest-lua		method
 NPC:MerchantCloseShop	present	crates/eq-quest-lua		method
 NPC:MerchantOpenShop	present	crates/eq-quest-lua		method
 NPC:ModifyNPCStat	present	crates/eq-quest-lua		method
 NPC:MoveTo	present	crates/eq-quest-lua		method
 NPC:MultiQuestEnable	present	crates/eq-quest-lua		method
-NPC:NextGuardPosition	missing			method
+NPC:NextGuardPosition	present	crates/eq-quest-lua		method
 NPC:PauseWandering	present	crates/eq-quest-lua		method
 NPC:PickPocket	missing			method
 NPC:RecalculateSkills	missing			method
@@ -2083,7 +2083,7 @@ NPC:RemoveItem	present	crates/eq-quest-lua		method, 3 overloads
 NPC:ResumeWandering	present	crates/eq-quest-lua		method
 NPC:ReturnHandinItems	present	crates/eq-quest-lua		method
 NPC:SaveGuardSpot	present	crates/eq-quest-lua		method, 3 overloads
-NPC:ScaleNPC	missing			method, 2 overloads
+NPC:ScaleNPC	present	crates/eq-quest-lua		method, 2 overloads
 NPC:SendPayload	present	crates/eq-quest-lua		method, 2 overloads
 NPC:SetBucket	present	crates/eq-quest-lua		method, 2 overloads
 NPC:SetCopper	present	crates/eq-quest-lua		method
@@ -2108,17 +2108,17 @@ NPC:SetPrimSkill	present	crates/eq-quest-lua		method
 NPC:SetSaveWaypoint	present	crates/eq-quest-lua		method
 NPC:SetSecSkill	present	crates/eq-quest-lua		method
 NPC:SetSilver	present	crates/eq-quest-lua		method
-NPC:SetSimpleRoamBox	missing			method, 3 overloads
+NPC:SetSimpleRoamBox	present	crates/eq-quest-lua		method, 3 overloads
 NPC:SetSp2	present	crates/eq-quest-lua		method
 NPC:SetSpellFocusDMG	missing			method
 NPC:SetSpellFocusHeal	missing			method
-NPC:SetSwarmTarget	missing			method
-NPC:SetTaunting	missing			method
+NPC:SetSwarmTarget	present	crates/eq-quest-lua		method
+NPC:SetTaunting	present	crates/eq-quest-lua		method
 NPC:SetWaypointPause	present	crates/eq-quest-lua		method
 NPC:Signal	present	crates/eq-quest-lua		method
-NPC:StartSwarmTimer	missing			method
+NPC:StartSwarmTimer	present	crates/eq-quest-lua		method
 NPC:StopWandering	present	crates/eq-quest-lua		method
-NPC:UpdateWaypoint	missing			method
+NPC:UpdateWaypoint	present	crates/eq-quest-lua		method
 NPCList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 NPCLootList.entries (property)	missing			property
 Object:ClearEntityVariables	missing			method
@@ -3984,7 +3984,7 @@ Zones:VariableExists	present	crates/eq-quest-lua		method
 eq.active_speak_activity	missing			function
 eq.active_speak_task	missing			function
 eq.active_tasks_in_set	missing			function
-eq.add_area	missing			function
+eq.add_area	present	crates/eq-quest-lua		function
 eq.add_expedition_lockout_all_clients	missing			function, 2 overloads
 eq.add_expedition_lockout_by_char_id	missing			function, 2 overloads
 eq.add_ldon_loss	present	crates/eq-quest-lua		function
@@ -4010,7 +4010,7 @@ eq.cast_spell	missing			function
 eq.check_instance_by_char_id	present	crates/eq-quest-lua		function
 eq.check_name_filter	missing			function
 eq.check_title	present	crates/eq-quest-lua		function
-eq.clear_areas	missing			function
+eq.clear_areas	present	crates/eq-quest-lua		function
 eq.clear_npctype_cache	missing			function
 eq.clear_opcode	missing			function
 eq.clear_proximity	present	crates/eq-quest-lua		function
@@ -4572,7 +4572,7 @@ eq.register_spell_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.reloadzonestaticdata	missing			function
 eq.remove_all_expedition_lockouts_by_char_id	missing			function, 2 overloads
 eq.remove_all_from_instance	present	crates/eq-quest-lua		function
-eq.remove_area	missing			function
+eq.remove_area	present	crates/eq-quest-lua		function
 eq.remove_expedition_lockout_by_char_id	missing			function
 eq.remove_from_instance	present	crates/eq-quest-lua		function
 eq.remove_from_instance_by_char_id	present	crates/eq-quest-lua		function

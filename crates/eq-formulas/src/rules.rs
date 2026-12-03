@@ -46,6 +46,12 @@ rules! {
     faction_apprehensively_faction_minimum: i32 = -100, "Faction:ApprehensivelyFactionMinimum";
     combat_archery_crit_difficulty: i32 = 3400, "Combat:ArcheryCritDifficulty";
     combat_archery_hit_penalty: f32 = 0.0_f64 as f32, "Combat:ArcheryHitPenalty";
+    combat_archery_bonus_requires_stationary: bool = true, "Combat:ArcheryBonusRequiresStationary";
+    combat_archery_bonus_level_requirement: i32 = 51, "Combat:ArcheryBonusLevelRequirement";
+    combat_archery_base_damage_bonus: f32 = 1_f64 as f32, "Combat:ArcheryBaseDamageBonus";
+    combat_assassinate_only_humanoids: bool = true, "Combat:AssassinateOnlyHumanoids";
+    combat_assassinate_level_requirement: i32 = 60, "Combat:AssassinateLevelRequirement";
+    combat_headshot_only_humanoids: bool = true, "Combat:HeadshotOnlyHumanoids";
     character_blue_modifier: i32 = 90, "Character:BlueModifier";
     bots_bots_haste_cap: i32 = 100, "Bots:BotsHasteCap";
     bots_bots_hastev3_cap: i32 = 25, "Bots:BotsHastev3Cap";

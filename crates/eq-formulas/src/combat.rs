@@ -19,6 +19,9 @@ pub const MALE_SLAY_UNDEAD_MSG: i32 = 1007;
 pub const FEMALE_SLAY_UNDEAD_MSG: i32 = 1008;
 pub const DEADLY_STRIKE_MSG: i32 = 1024;
 pub const FINISHING_BLOW_MSG: i32 = 1009;
+pub const OUT_BOW_DOUBLE: u8 = 1;
+pub const OUT_HEADSHOT: u8 = 2;
+pub const OUT_ASSASSINATE: u8 = 4;
 
 /// `EQ::invslot` slots the combat code compares against
 pub const SLOT_RANGE: i32 = 11;
@@ -36,6 +39,8 @@ pub struct DamageHitInfo {
     pub hand: i32,
     pub skill: usize,
     pub critical_type: i32,
+    /// what `CommonOutgoingHitSuccess` announced: [`OUT_BOW_DOUBLE`], [`OUT_HEADSHOT`], [`OUT_ASSASSINATE`] bits
+    pub outgoing: u8,
 }
 
 /// `DamageTable` (zone/common.h)
@@ -1394,4 +1399,162 @@ pub(crate) fn calc_recommended_level_bonus(
         return stat_modifier / 10000;
     }
     0
+}
+
+/// `Mob::TryHeadShot`: the headshot damage, 0 for none.
+pub(crate) fn try_head_shot<F: Formulas + ?Sized>(
+    m: &F::M,
+    r: &F::R,
+    defender: &F::M,
+    s: usize,
+    rng: &mut dyn EqRandom,
+) -> i64 {
+    let (rules, a, d) = (r.as_ref(), m.as_ref(), defender.as_ref());
+    if d.is_of_client_bot()
+        || s != skill::ARCHERY
+        || !a.target_is_defender
+        || !(d.bodytype == 1 || !rules.combat_headshot_only_humanoids)
+        || d.special_ability(special::HEADSHOT_IMMUNITY) != 0
+    {
+        return 0;
+    }
+    let dmg = a.aabonuses.more.head_shot[1]
+        .wrapping_add(a.spellbonuses.more.head_shot[1])
+        .wrapping_add(a.itembonuses.more.head_shot[1]);
+    let level = a.aabonuses.more.hs_level[0]
+        .max(a.spellbonuses.more.hs_level[0])
+        .max(a.itembonuses.more.hs_level[0]);
+    if dmg == 0 || level == 0 || d.level > level {
+        return 0;
+    }
+    let mut chance = a.dex;
+    chance = 100 * chance / (chance + 3500);
+    if a.is_of_client_bot() {
+        chance += a.heroic_dex / 25;
+    }
+    chance *= 10;
+    let norm = i32::from(a.aabonuses.more.hs_level[1]);
+    if norm > 0 {
+        chance = chance * norm / 100;
+    }
+    chance += (a.aabonuses.more.head_shot[0] as i32)
+        .wrapping_add(a.spellbonuses.more.head_shot[0] as i32)
+        .wrapping_add(a.itembonuses.more.head_shot[0] as i32);
+    if rng.int(1, 1000) <= chance {
+        return i64::from(dmg);
+    }
+    0
+}
+
+/// `Mob::TryAssassinate`: the assassinate damage, 0 for none.
+pub(crate) fn try_assassinate<F: Formulas + ?Sized>(
+    m: &F::M,
+    r: &F::R,
+    defender: &F::M,
+    s: usize,
+    rng: &mut dyn EqRandom,
+) -> i64 {
+    let (rules, a, d) = (r.as_ref(), m.as_ref(), defender.as_ref());
+    if d.is_of_client_bot()
+        || (a.level as i32) < rules.combat_assassinate_level_requirement
+        || !(s == skill::BACKSTAB || s == skill::THROWING)
+        || !(d.bodytype == 1 || !rules.combat_assassinate_only_humanoids)
+        || d.special_ability(special::ASSASSINATE_IMMUNITY) != 0
+    {
+        return 0;
+    }
+    let mut chance = a.dex;
+    if s == skill::BACKSTAB {
+        chance = 100 * chance / (chance + 3500);
+        if a.is_of_client_bot() {
+            chance += a.heroic_dex;
+        }
+        chance *= 10;
+        let norm = i32::from(a.aabonuses.more.assassinate_level[1]);
+        if norm > 0 {
+            chance = chance * norm / 100;
+        }
+    } else if chance > 255 {
+        chance = 260;
+    } else {
+        chance += 5;
+    }
+    chance += (a.aabonuses.more.assassinate[0] as i32)
+        .wrapping_add(a.spellbonuses.more.assassinate[0] as i32)
+        .wrapping_add(a.itembonuses.more.assassinate[0] as i32);
+    let dmg = a.aabonuses.more.assassinate[1]
+        .wrapping_add(a.spellbonuses.more.assassinate[1])
+        .wrapping_add(a.itembonuses.more.assassinate[1]);
+    let level = a.aabonuses.more.assassinate_level[0]
+        .max(a.spellbonuses.more.assassinate_level[0])
+        .max(a.itembonuses.more.assassinate_level[0]);
+    if level == 0 {
+        return 0;
+    }
+    if dmg != 0 && d.level <= level && rng.int(1, 1000) <= chance {
+        return i64::from(dmg);
+    }
+    0
+}
+
+/// The archery and backstab parts of `Mob::CommonOutgoingHitSuccess` (before the minimum damage and the
+/// damage mods); returns `extra_mincap`.
+pub(crate) fn outgoing_archery_backstab<F: Formulas + ?Sized>(
+    f: &F,
+    m: &F::M,
+    r: &F::R,
+    defender: &F::M,
+    hit: &mut DamageHitInfo,
+    rng: &mut dyn EqRandom,
+) -> i64 {
+    let (rules, a, d) = (r.as_ref(), m.as_ref(), defender.as_ref());
+    if hit.skill == skill::ARCHERY || (hit.skill == skill::THROWING && a.class != class::BERSERKER)
+    {
+        hit.damage_done /= 2;
+    }
+    if hit.damage_done < 1 {
+        hit.damage_done = 1;
+    }
+    if hit.skill == skill::ARCHERY {
+        let bonus = (a.aabonuses.more.archery_damage_modifier as i32)
+            .wrapping_add(a.itembonuses.more.archery_damage_modifier as i32)
+            .wrapping_add(a.spellbonuses.more.archery_damage_modifier as i32);
+        hit.damage_done += hit.damage_done * i64::from(bonus) / 100;
+        let headshot = f.try_head_shot(m, r, defender, hit.skill, rng);
+        if headshot > 0 {
+            hit.damage_done = headshot;
+            hit.outgoing |= OUT_HEADSHOT;
+        } else if a.class == class::RANGER
+            && a.level as i32 >= rules.combat_archery_bonus_level_requirement
+            && ((d.is_npc && !d.moving && !d.rooted)
+                || !rules.combat_archery_bonus_requires_stationary)
+        {
+            hit.damage_done *= 2;
+            hit.outgoing |= OUT_BOW_DOUBLE;
+        }
+        hit.damage_done =
+            (hit.damage_done as f64 * f64::from(rules.combat_archery_base_damage_bonus)) as i64;
+    }
+    let mut extra_mincap = 0;
+    if hit.skill == skill::BACKSTAB {
+        let level = i64::from(a.level);
+        extra_mincap = if level < 7 { 7 } else { level };
+        if level >= 60 {
+            extra_mincap = level * 2;
+        } else if level > 50 {
+            extra_mincap = level * 3 / 2;
+        }
+        if a.chaotic_stab {
+            hit.damage_done = extra_mincap;
+        } else {
+            let ass = f.try_assassinate(m, r, defender, hit.skill, rng);
+            if ass > 0 {
+                hit.damage_done = ass;
+                hit.outgoing |= OUT_ASSASSINATE;
+            }
+        }
+    } else if hit.skill == skill::FRENZY && a.class == class::BERSERKER && a.level > 50 {
+        extra_mincap = 4 * i64::from(a.level) / 5;
+    }
+    extra_mincap
 }

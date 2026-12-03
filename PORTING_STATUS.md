@@ -979,7 +979,7 @@ The ability reuse timers are not persisted (`p_timers` in C++ survive a camp).
 Not ported (still deferred): the NPC pet taunt, Master Wu (`DoubleSpecialAttack`),
 `SkillReuseTime`, `ConsumeProjectile` (Endless Quiver) and `DoubleRangedAttack` bonuses (the spell/item/AA bonus structs do not carry
 them), `ProjectileDmgOnImpact` and the arrow/item animation, ranged and special attack procs and `TryCastOnSkillUse`, elemental weapon
-damage, frontal backstab and chaotic stab bonuses, `CanFacestab`, armor penetration and crit options of the NPC special ability
+damage, `CanFacestab`, armor penetration and crit options of the NPC special ability
 parameters, `AddToHateList` side effects beyond hate and damage (assist calls, XTargets), the EVENT_USE_SKILL/EVENT_SKILL_UP quest
 events (PvP damage rules are in "PvP"). Feign death, disarm, rogue evade, mend, bind wound, harm touch and lay on hands are in 'Zone combat, third slice'.
 
@@ -1040,7 +1040,8 @@ The bonuses are read straight from the AA ranks of a client and the buffs of a m
 
 `eq.discord_send(webhook, message)` (every webhook of that name through `ServerOP_DiscordWebhookMessage`, a newline appended, none found is logged) and `eq.spawn_from_spawn2(id)` (spawns the NPC of that spawn point now, whatever its timer or enabled flag; not ported: the random waypoint of a `wp_spawns` group) are bound.
 
-Still without a consumer (see `gap_WP2_20261203.md` of the work notes): the HeadShot/Assassinate/ArcheryDamageModifier/ShieldEquipDmgMod/DoubleSpecialAttack family needs the archery and backstab part of `CommonOutgoingHitSuccess` (halving of archery and throwing damage, the backstab minimum damage by level), which the resolver does not have; the stun resists and `StunBashChance` need the bash and kick stun of `Mob::CommonDamage`, which is not ported; Sanctuary needs the hate list top pick rules (divine aura, mezzed, feared); ImmuneFleeing needs fear pathing; the item caps, Packrat, ConsumeProjectile, ForageAdditionalItems, BaseMovementSpeed, run speed cap, ShieldDuration, MysticalAttune and the rare effects (Confuse, TransferItem, MagicWeapon, IllusionOther, MasteryofPast, SetBreathLevel) are not started.
+Still without a consumer (see `gap_WP2_20261203.md` of the work notes): DoubleSpecialAttack (the HeadShot, Assassinate, ArcheryDamageModifier and ShieldEquipDmgMod part is ported, see below); the stun resists and `StunBashChance` need the bash and kick stun of `Mob::CommonDamage`, which is not ported; Sanctuary needs the hate list top pick rules (divine aura, mezzed, feared); ImmuneFleeing needs fear pathing; the item caps, Packrat, ConsumeProjectile, ForageAdditionalItems, BaseMovementSpeed, run speed cap, ShieldDuration, MysticalAttune and the rare effects (Confuse, TransferItem, MagicWeapon, IllusionOther, MasteryofPast, SetBreathLevel) are not started.
+Combat bonus leftovers, slice 1 (WP-3): `eq-formulas` `outgoing_archery_backstab` (the archery and backstab part of `CommonOutgoingHitSuccess`, called from the zone resolver): archery and non-berserker throwing damage halved (minimum 1), `ArcheryDamageModifier` 301, the ranger's 2x shot at `ArcheryBonusLevelRequirement` on a stationary NPC (`ArcheryBonusRequiresStationary`), `ArcheryBaseDamageBonus`, `TryHeadShot` (217/346, only on the shooter's target, humanoids unless `HeadshotOnlyHumanoids`), the backstab minimum damage by level (7, level, 1.5x above 50, 2x from 60; also the berserker frenzy minimum), `TryAssassinate` (439/345, level `AssassinateLevelRequirement`), Chaotic Stab (253: a frontal stab for the minimum, no double or triple; `Double_Backstab_Front` 473 can add a normal stab), `ShieldEquipDmgMod` 349 (primary hand base damage and hate with a shield). The messages (bow double damage, FATAL BOW SHOT, ASSASSINATES) are sent from `finish_special_hit`. The effects fold into the AA, spell and worn-effect bonuses like the C++ (`aa_bonuses.rs`, `spell_bonuses.rs`, negation included). Still not ported: the rogue throwing "Deadly Strike" assassinate inside `TryCriticalHit` (the damage input exists, the zone never fills it), `CanFacestab`, NPC ranged attackers do not fill the headshot/moving context, worn effects of items are used only through the existing worn-effect pass. Note: the zone never sets `Mob::has_shield_item`, so the shield AC of `ac_sum` is not added (pre-existing, not changed here).
 
 ### NPC loot and corpses (`crates/zone`: `loot.rs`, `corpse.rs`) - ported 2026-11-30
 Ported from upstream EQEmu 1d9cb5c:
@@ -2497,7 +2498,7 @@ damage, damage caps, special attacks, procs, the focus math, spell damage, DoT a
 caller, buff ticks and `CheckStackConflict`, `AddEXP`/`SetEXP` with level-ups and AA points, `SetFactionLevel` and the
 merchant reject messages, the regen and `CalcMaxHP` callers and `CalcCurrentWeight`, `CalcItemBonuses` and
 `ApplySpellsBonuses`. These zone versions are tested by the zone's tests and the eq-bot diff harness, not by this
-crate's oracle. Not ported anywhere: `TryAssassinate` and `TryHeadShot`, NPC stat scaling
+crate's oracle. Not ported anywhere: NPC stat scaling
 (`npc_scale_manager`), the Lua hooks (`LuaParser::CheckHitChance` and the like are not called).
 
 ## Zone entity removal: systems that must hook into `clear_combat_target`

@@ -20,6 +20,7 @@ pub mod skill {
     pub const TWO_HAND_BLUNT: usize = 2;
     pub const TWO_HAND_SLASHING: usize = 3;
     pub const ARCHERY: usize = 7;
+    pub const BACKSTAB: usize = 8;
     pub const BLOCK: usize = 11;
     pub const CHANNELING: usize = 13;
     pub const DEFENSE: usize = 15;
@@ -61,6 +62,8 @@ pub mod class {
 /// `SpecialAbility::` ids (common/emu_constants.h).
 pub mod special {
     pub const STUN_IMMUNITY: usize = 15;
+    pub const ASSASSINATE_IMMUNITY: usize = 54;
+    pub const HEADSHOT_IMMUNITY: usize = 55;
     pub const MAGIC_IMMUNITY: usize = 20;
     pub const CASTING_FROM_RANGE_IMMUNITY: usize = 26;
     pub const CASTING_RESIST_DIFFICULTY: usize = 43;
@@ -485,6 +488,13 @@ input_struct! {
         "behind" behind: bool = false,
         /// `TryAssassinate()` result
         "assassinate_damage" assassinate_damage: i32 = 0,
+        /// `GetTarget() == defender` (TryHeadShot)
+        "target_is_defender" target_is_defender: bool = false,
+        /// `IsMoving()` / `IsRooted()` of the defender (the archery bonus)
+        "moving" moving: bool = false,
+        "rooted" rooted: bool = false,
+        /// `IsSpecialAttack(ChaoticStab)`
+        "chaotic_stab" chaotic_stab: bool = false,
         "currently_fleeing" currently_fleeing: bool = false,
         "has_shield_item" has_shield_item: bool = false,
         "shield_item" shield_item: ShieldItem = ShieldItem::default(),

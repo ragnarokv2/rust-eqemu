@@ -100,6 +100,7 @@ impl Case {
             hand: self.arg("hit.hand"),
             skill: self.arg::<u32>("hit.skill") as usize,
             critical_type: 0,
+            outgoing: 0,
         }
     }
 }

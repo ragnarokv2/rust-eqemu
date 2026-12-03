@@ -3553,6 +3553,40 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         }
         Ok(())
     });
+    // add_area(id, type, min_x, max_x, min_y, max_y, min_z, max_z), remove_area(id), clear_areas()
+    def!("add_area", |_l, inn, a: Variadic<Value>| {
+        let n = |k: usize| a.get(k).map_or(0.0, num);
+        inn.host.act(HostAction::Act {
+            id: 0,
+            op: crate::ActOp::AddArea {
+                id: n(0) as i32,
+                kind: n(1) as i32,
+                bounds: [
+                    n(2) as f32,
+                    n(3) as f32,
+                    n(4) as f32,
+                    n(5) as f32,
+                    n(6) as f32,
+                    n(7) as f32,
+                ],
+            },
+        });
+        Ok(())
+    });
+    def!("remove_area", |_l, inn, id: i32| {
+        inn.host.act(HostAction::Act {
+            id: 0,
+            op: crate::ActOp::RemoveArea(id),
+        });
+        Ok(())
+    });
+    def!("clear_areas", |_l, inn, _a: ()| {
+        inn.host.act(HostAction::Act {
+            id: 0,
+            op: crate::ActOp::ClearAreas,
+        });
+        Ok(())
+    });
     def!("clear_proximity", |_l, inn, _a: ()| {
         if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner)
             && o.kind == EntKind::Npc

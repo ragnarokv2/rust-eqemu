@@ -1904,6 +1904,7 @@ impl Server {
 
     /// QuestManager::Process (timers), once per zone loop pass.
     pub async fn quest_process(&mut self) {
+        self.quest_poll_state_events();
         // STimerList: each signal whose time has come goes to every NPC of its type
         // (EntityList::SignalMobsByNPCID), in the order the scripts sent them
         if !self.signal_timers.is_empty() {

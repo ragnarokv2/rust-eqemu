@@ -1415,6 +1415,7 @@ impl Server {
         let short = self.rules.r("Pathing:ShortMovementUpdateRange");
         let long = self.rules.i("Range:MobCloseScanDistance") as f32;
         for u in updates {
+            self.quest_npc_area_move(u.mob_id, [u.position[0], u.position[1], u.position[2]]);
             let b = pod::to_vec(&u.packet);
             for c in self.entity.clients.values_mut() {
                 // c->IsIdle(): the idle/AFK state is not ported (never idle)

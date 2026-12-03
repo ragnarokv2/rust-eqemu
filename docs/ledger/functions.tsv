@@ -2799,7 +2799,7 @@ zone/entity.cpp Entity::CastToTrap	unknown		-	2 definitions
 zone/entity.cpp Entity::CheckCoordLosNoZLeaps	unknown		-	
 zone/entity.cpp Entity::Entity	unknown		-	
 zone/entity.cpp Entity::~Entity	unknown		-	
-zone/entity.cpp EntityList::AddArea	unknown		-	
+zone/entity.cpp EntityList::AddArea	present	crates/zone/src/quest_prox.rs	-	
 zone/entity.cpp EntityList::AddBeacon	unknown		-	
 zone/entity.cpp EntityList::AddClient	unknown		-	
 zone/entity.cpp EntityList::AddCorpse	present	crates/zone/src/player_corpse.rs	-	
@@ -6373,7 +6373,7 @@ zone/lua_parser_events.cpp handle_item_proc	unknown		-
 zone/lua_parser_events.cpp handle_item_timer	unknown		-	
 zone/lua_parser_events.cpp handle_item_timer_pause_resume_start	unknown		-	
 zone/lua_parser_events.cpp handle_item_timer_stop	unknown		-	
-zone/lua_parser_events.cpp handle_npc_area	unknown		-	
+zone/lua_parser_events.cpp handle_npc_area	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_cast	unknown		-	
 zone/lua_parser_events.cpp handle_npc_damage	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_death	present	crates/eq-quest-lua/src/lib.rs	-	
@@ -6393,7 +6393,7 @@ zone/lua_parser_events.cpp handle_npc_signal	unknown		-
 zone/lua_parser_events.cpp handle_npc_single_client	unknown		-	
 zone/lua_parser_events.cpp handle_npc_single_mob	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_spawn_zone	unknown		-	
-zone/lua_parser_events.cpp handle_npc_spell_blocked	unknown		-	
+zone/lua_parser_events.cpp handle_npc_spell_blocked	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_task_accepted	unknown		-	
 zone/lua_parser_events.cpp handle_npc_timer	unknown		-	
 zone/lua_parser_events.cpp handle_npc_timer_pause_resume_start	present	crates/eq-quest-lua/src/lib.rs	-	
@@ -6405,7 +6405,7 @@ zone/lua_parser_events.cpp handle_player_aa_gain	unknown		-
 zone/lua_parser_events.cpp handle_player_aa_loss	unknown		-	
 zone/lua_parser_events.cpp handle_player_alt_currency_gain_loss	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_alt_currency_merchant	unknown		-	
-zone/lua_parser_events.cpp handle_player_area	unknown		-	
+zone/lua_parser_events.cpp handle_player_area	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_augment_insert	unknown		-	
 zone/lua_parser_events.cpp handle_player_augment_remove	unknown		-	
 zone/lua_parser_events.cpp handle_player_bot_command	unknown		-	
@@ -6457,7 +6457,7 @@ zone/lua_parser_events.cpp handle_player_respawn	present	crates/eq-quest-lua/src
 zone/lua_parser_events.cpp handle_player_say	unknown		-	
 zone/lua_parser_events.cpp handle_player_signal	unknown		-	
 zone/lua_parser_events.cpp handle_player_skill_up	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_spell_blocked	unknown		-	
+zone/lua_parser_events.cpp handle_player_spell_blocked	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_target_change	unknown		-	
 zone/lua_parser_events.cpp handle_player_task_accepted	unknown		-	
 zone/lua_parser_events.cpp handle_player_task_fail	unknown		-	
@@ -7393,7 +7393,7 @@ zone/mob.cpp Mob::SetFaceAppearance	present	crates/zone/src/appearance_ops.rs	-
 zone/mob.cpp Mob::SetFeigned	present	crates/zone/src/feign.rs	-	
 zone/mob.cpp Mob::SetFlyMode	unknown		-	
 zone/mob.cpp Mob::SetGlobal	unknown		-	
-zone/mob.cpp Mob::SetGrouped	unknown		-	
+zone/mob.cpp Mob::SetGrouped	present	crates/zone/src/quest_prox.rs	-	
 zone/mob.cpp Mob::SetInvisible	unknown		-	
 zone/mob.cpp Mob::SetMana	present	crates/zone/src/client_packet.rs	-	
 zone/mob.cpp Mob::SetNextHPEvent	unknown		-	
@@ -7606,13 +7606,13 @@ zone/npc.cpp NPC::ReloadSpells	unknown		-
 zone/npc.cpp NPC::ResetHandin	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/npc.cpp NPC::ResetMultiQuest	unknown		-	
 zone/npc.cpp NPC::ReturnHandinItems	present	crates/eq-quest-lua/src/handin.rs	-	
-zone/npc.cpp NPC::ScaleNPC	unknown		-	
+zone/npc.cpp NPC::ScaleNPC	present	crates/zone/src/quest_act_npc.rs	-	
 zone/npc.cpp NPC::SendPayload	unknown		-	
 zone/npc.cpp NPC::SendPositionToClients	present	crates/zone/src/zone_npcs.rs	-	
 zone/npc.cpp NPC::SetLevel	unknown		-	
 zone/npc.cpp NPC::SetNPCTintIndex	unknown		-	
 zone/npc.cpp NPC::SetRecordLootStats	unknown		-	
-zone/npc.cpp NPC::SetSimpleRoamBox	unknown		-	
+zone/npc.cpp NPC::SetSimpleRoamBox	present	crates/zone/src/quest_act_npc.rs	-	
 zone/npc.cpp NPC::SetSwarmTarget	unknown		-	
 zone/npc.cpp NPC::SetTarget	present	crates/zone/src/pets.rs	-	
 zone/npc.cpp NPC::SetTaunting	present	crates/zone/src/pets.rs	-	
@@ -10120,7 +10120,7 @@ zone/position.cpp GetReciprocalHeading	unknown		-	2 definitions
 zone/position.cpp IsHeadingEqual	unknown		-	
 zone/position.cpp IsOrigin	unknown		-	2 definitions
 zone/position.cpp IsPositionEqual	unknown		-	3 definitions
-zone/position.cpp IsPositionEqualWithinCertainZ	unknown		-	2 definitions
+zone/position.cpp IsPositionEqualWithinCertainZ	present	crates/zone/src/quest_act_npc.rs	-	2 definitions
 zone/position.cpp IsPositionWithinSimpleCylinder	unknown		-	2 definitions
 zone/position.cpp IsWithinAxisAlignedBox	present	crates/zone/src/bind_effects.rs	-	2 definitions
 zone/position.cpp IsWithinCircularArc	present	crates/eq-map/src/position.rs	-	
@@ -10840,7 +10840,7 @@ zone/spells.cpp Client::UnscribeSpellBySpellID	unknown		-
 zone/spells.cpp Client::UntrainDisc	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/spells.cpp Client::UntrainDiscAll	unknown		-	
 zone/spells.cpp Client::UntrainDiscBySpellID	unknown		-	
-zone/spells.cpp Mob::AddBuff	unknown		-	
+zone/spells.cpp Mob::AddBuff	present	crates/zone/src/quest_act.rs	-	
 zone/spells.cpp Mob::AddDefensiveProc	unknown		-	
 zone/spells.cpp Mob::AddProcToWeapon	unknown		-	
 zone/spells.cpp Mob::AddRangedProc	unknown		-	

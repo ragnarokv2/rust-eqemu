@@ -143,6 +143,8 @@ pub struct MobInfo {
     pub nimbus: [u32; 3],
     /// NPC:GetGuardPoint*
     pub guard_point: [f32; 4],
+    /// NPC:IsTaunting
+    pub taunting: bool,
     /// a client's task ids in its slots, the (task, activity) pairs that are active, and the
     /// completed task ids (`IsTaskActive`, `IsTaskActivityActive`, `IsTaskCompleted`)
     pub tasks_active: Vec<u32>,

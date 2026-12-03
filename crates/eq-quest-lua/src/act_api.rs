@@ -82,6 +82,37 @@ pub enum ActOp {
     },
     Spin,
     Mesmerize,
+    Npc(NpcOp),
+    /// `eq.add_area`: id, type, then min and max of x, y, z (a swapped pair is put in order by the zone)
+    AddArea {
+        id: i32,
+        kind: i32,
+        bounds: [f32; 6],
+    },
+    /// `eq.remove_area(id)`
+    RemoveArea(i32),
+    /// `eq.clear_areas()`
+    ClearAreas,
+}
+
+/// The `Lua_NPC` calls of the waypoint, roam box, scale, swarm and taunt families
+#[derive(Debug, Clone, PartialEq)]
+pub enum NpcOp {
+    UpdateWaypoint(i32),
+    CalculateNewWaypoint,
+    NextGuardPosition,
+    SetSimpleRoamBox {
+        size: f32,
+        distance: f32,
+        delay: u32,
+    },
+    ScaleNpc {
+        level: u8,
+        override_special_abilities: bool,
+    },
+    SetSwarmTarget(i32),
+    StartSwarmTimer(u32),
+    SetTaunting(bool),
 }
 
 fn client_only(e: &Ent, name: &str) -> mlua::Result<()> {
@@ -297,6 +328,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         act(e, ActOp::Mesmerize);
         Ok(())
     });
+    npc_calls(m);
     m.add_method("Stun", |_, e, duration: i32| {
         act(e, ActOp::Stun(duration));
         Ok(())
@@ -353,4 +385,67 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
+}
+
+/// `Lua_NPC` calls that only mean something on an NPC (a client or a null NPC is ignored by the zone)
+fn npc_calls<M: UserDataMethods<Ent>>(m: &mut M) {
+    let op = |e: &Ent, o: NpcOp| {
+        if e.r.kind == EntKind::Npc {
+            act(e, ActOp::Npc(o));
+        }
+    };
+    m.add_method("UpdateWaypoint", move |_, e, wp: i32| {
+        op(e, NpcOp::UpdateWaypoint(wp));
+        Ok(())
+    });
+    m.add_method("CalculateNewWaypoint", move |_, e, ()| {
+        op(e, NpcOp::CalculateNewWaypoint);
+        Ok(())
+    });
+    m.add_method("NextGuardPosition", move |_, e, ()| {
+        op(e, NpcOp::NextGuardPosition);
+        Ok(())
+    });
+    m.add_method(
+        "SetSimpleRoamBox",
+        move |_, e, (size, distance, delay): (f32, Option<f32>, Option<u32>)| {
+            op(
+                e,
+                NpcOp::SetSimpleRoamBox {
+                    size,
+                    distance: distance.unwrap_or(0.0),
+                    delay: delay.unwrap_or(0),
+                },
+            );
+            Ok(())
+        },
+    );
+    m.add_method(
+        "ScaleNPC",
+        move |_, e, (level, override_sa): (u8, Option<bool>)| {
+            op(
+                e,
+                NpcOp::ScaleNpc {
+                    level,
+                    override_special_abilities: override_sa.unwrap_or(false),
+                },
+            );
+            Ok(())
+        },
+    );
+    m.add_method("SetSwarmTarget", move |_, e, target: i32| {
+        op(e, NpcOp::SetSwarmTarget(target));
+        Ok(())
+    });
+    m.add_method("StartSwarmTimer", move |_, e, ms: u32| {
+        op(e, NpcOp::StartSwarmTimer(ms));
+        Ok(())
+    });
+    m.add_method("SetTaunting", move |_, e, on: bool| {
+        op(e, NpcOp::SetTaunting(on));
+        Ok(())
+    });
+    m.add_method("IsTaunting", |_, e, ()| {
+        Ok(crate::api::info(e).is_some_and(|i| i.taunting))
+    });
 }

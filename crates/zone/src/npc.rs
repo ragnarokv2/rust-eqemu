@@ -201,6 +201,8 @@ pub struct Npc {
     pub spawn_point: [f32; 4],
     /// m_GuardPoint
     pub guard_point: [f32; 4],
+    /// `NPC::taunting` (`SetTaunting`)
+    pub taunting: bool,
     /// the swarm owner link of a temporary pet (pet_kinds.rs)
     pub swarm: Option<crate::pet_kinds::SwarmInfo>,
     /// the aura state of an `Aura` mob (aura.rs)
@@ -435,6 +437,7 @@ impl Npc {
             npc_type: t.clone(),
             spawn_point: position,
             guard_point: [-1.0, -1.0, -1.0, 0.0],
+            taunting: false,
             swarm: None,
             aura: None,
             guard_point_charm: [-1.0, -1.0, -1.0, 0.0],

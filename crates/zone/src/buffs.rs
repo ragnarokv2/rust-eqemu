@@ -336,6 +336,7 @@ impl Server {
         let zone = self.zone.as_mut()?;
         let mut rng = crate::combat::FormulaRandom(zone.spawns.random.as_mut());
         let mut replace = Vec::new();
+        let mut blocked = None;
         for (i, old) in buffs.slots.iter().enumerate() {
             let Some(old) = old else { continue };
             let Some(entry) = self.spells.get(old.row.spell_id) else {
@@ -350,9 +351,16 @@ impl Server {
                 &mut rng,
             ) {
                 Stack::Coexist => {}
-                Stack::Reject => return None,
+                Stack::Reject => {
+                    blocked = Some(old.row.spell_id);
+                    break;
+                }
                 Stack::Replace => replace.push(i),
             }
+        }
+        if let Some(blocking) = blocked {
+            self.quest_spell_blocked(id, buff.caster, blocking, spell.id);
+            return None;
         }
         let slot = replace
             .iter()

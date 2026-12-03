@@ -39,7 +39,7 @@ mod saylink_inject;
 mod stat_bonuses_api;
 mod zone_events;
 
-pub use act_api::ActOp;
+pub use act_api::{ActOp, NpcOp};
 pub use host::{
     BucketScope, BuffFadeKind, ClientOp, ClientSpells, CorpseInfo, CorpseOp, DataCall, DoorInfo,
     DoorOp, DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, GroupOp,
@@ -1564,11 +1564,12 @@ impl Inner {
             Event::Attack | Event::Aggro | Event::Slay | Event::NpcSlay => {
                 t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
             }
-            Event::Combat => {
+            Event::Combat | Event::HateList => {
                 t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
                 t.set("joined", matches!(a.data.trim(), "1" | "true"))?;
             }
             Event::Payload => set_payload_args(t, a.data)?,
+            Event::EnterArea | Event::LeaveArea => set_area_args(t, a.data)?,
             // handle_npc_single_mob: the charmer (or the owner it is freed from)
             Event::KilledMerit
             | Event::Enter
@@ -1596,6 +1597,7 @@ impl Inner {
                 t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
                 t.set("popup_id", a.data.trim().parse::<i64>().unwrap_or(0))?;
             }
+            Event::SpellBlocked => self.set_spell_blocked_args(lua, t, a.data)?,
             Event::CastOn | Event::Cast | Event::CastBegin => {
                 // "spell_id caster_id caster_level target_id"
                 let f: Vec<u32> = a
@@ -1616,6 +1618,24 @@ impl Inner {
             _ => {}
         }
         Ok(())
+    }
+
+    /// handle_npc_spell_blocked / handle_player_spell_blocked: "blocking_spell_id cast_spell_id". Kept C++ bug:
+    /// `cast_spell` is read from the first field too, so it is the blocking spell.
+    fn set_spell_blocked_args(&self, lua: &Lua, t: &Table, data: &str) -> mlua::Result<()> {
+        let f: Vec<u32> = data
+            .split_whitespace()
+            .map(|s| s.parse().unwrap_or(0))
+            .collect();
+        let n = |i: usize| f.get(i).copied().unwrap_or(0);
+        t.set("blocking_spell_id", n(0))?;
+        t.set("cast_spell_id", n(1))?;
+        let spell = |id: u32| bindings::Spell {
+            id,
+            valid: self.host.is_valid_spell(id),
+        };
+        t.set("blocking_spell", lua.create_userdata(spell(n(0)))?)?;
+        t.set("cast_spell", lua.create_userdata(spell(n(0)))?)
     }
 
     /// `handle_npc_death`: `data` is "killer_id damage spell_id skill_id killed_entity_id combat_start
@@ -1935,6 +1955,7 @@ impl Inner {
                 }
             }
             Event::Payload => set_payload_args(t, data)?,
+            Event::EnterArea | Event::LeaveArea => set_area_args(t, data)?,
             Event::UnhandledOpcode => packet_api::set_event_args(lua, t, data)?,
             // handle_player_command: the first word without its '#', and the others by position (an empty one
             // leaves a hole)
@@ -2084,6 +2105,7 @@ impl Inner {
                     t.set(k, n(i))?;
                 }
             }
+            Event::SpellBlocked => self.set_spell_blocked_args(lua, t, data)?,
             // handle_player_cast: "spell_id caster_id caster_level target_id" and the target mob
             Event::Cast | Event::CastBegin | Event::CastOn => {
                 let f: Vec<u32> = data
@@ -2782,6 +2804,15 @@ impl Inner {
             .find(|r| *r != 0)
             .unwrap_or(0)
     }
+}
+
+/// handle_npc_area / handle_player_area: "area_id area_type"
+fn set_area_args(t: &mlua::Table, data: &str) -> mlua::Result<()> {
+    let mut f = data
+        .split_whitespace()
+        .map(|s| s.parse::<i64>().unwrap_or(0));
+    t.set("area_id", f.next().unwrap_or(0))?;
+    t.set("area_type", f.next().unwrap_or(0))
 }
 
 /// The fields of an entity variable event: two parts are name and value, three are name, old and new value

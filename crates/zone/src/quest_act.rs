@@ -151,6 +151,10 @@ impl Server {
                 push_up,
             } => self.quest_knockback(id, caster as u16, push_back, push_up),
             ActOp::Spin => self.quest_spin(id),
+            ActOp::Npc(o) => self.quest_act_npc(id, o).await,
+            ActOp::AddArea { id, kind, bounds } => self.quest_add_area(id, kind, bounds),
+            ActOp::RemoveArea(area) => self.quest_prox.areas.retain(|a| a.id != area),
+            ActOp::ClearAreas => self.quest_prox.areas.clear(),
             ActOp::Mesmerize => {
                 // Mob::Mesmerize: mezzed (until the buffs are summed again), the cast breaks, the path stops
                 if let Some(b) = self.buffs_mut(id) {
@@ -329,6 +333,45 @@ impl Server {
 }
 
 impl Server {
+    /// `parse->EventMob(event, mob, init, ...)`: a client's player script or an NPC's script
+    pub(crate) fn quest_event_mob(
+        &mut self,
+        event: crate::quest::Event,
+        mob: u16,
+        init: u16,
+        data: &str,
+    ) {
+        let init = self.mob_entref(init);
+        if self.entity.clients.contains_key(&mob) {
+            self.quest_event_player_ex(event, mob, data, 0, None, init);
+        } else if self.entity.npcs.contains_key(&mob) {
+            self.quest_event_npc(event, mob, init, data, 0, &[]);
+        }
+    }
+
+    /// EVENT_SPELL_BLOCKED of `Mob::AddBuff`: "blocking spell, spell", for the caster's script (the target is the
+    /// initiator) and, when they differ, the target's script (the caster is the initiator)
+    pub(crate) fn quest_spell_blocked(
+        &mut self,
+        target: u16,
+        caster: u16,
+        blocking: u16,
+        spell: u16,
+    ) {
+        if !self
+            .quests
+            .as_ref()
+            .is_some_and(|q| q.event_mentioned("event_spell_blocked"))
+        {
+            return;
+        }
+        let data = format!("{blocking} {spell}");
+        self.quest_event_mob(crate::quest::Event::SpellBlocked, caster, target, &data);
+        if caster != target {
+            self.quest_event_mob(crate::quest::Event::SpellBlocked, target, caster, &data);
+        }
+    }
+
     /// EVENT_CAST_BEGIN of `Mob::CastSpell` ("spell, caster, caster level, target"; the target mob as the
     /// extra): a script of a client that answers non-zero cancels the cast and the spell bar is enabled again.
     /// Shortcut: raised for a client's gem and item casts, not for an NPC's (no script can cancel those) or a
@@ -612,6 +655,91 @@ mod tests {
                 .map(String::as_str),
             Some("truefalse")
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// EVENT_HATE_LIST, EVENT_GROUP_CHANGE and EVENT_SPELL_BLOCKED reach the scripts
+    #[tokio::test]
+    async fn hate_list_group_change_and_spell_blocked_events() {
+        use std::sync::Arc;
+
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Hero".to_vec();
+        let cid = s.entity.add_client(c);
+        let nid = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let dir = std::env::temp_dir().join(format!("zz_w4g_state_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/player.lua"),
+            "function event_group_change(e) e.self:SetEntityVariable('grp', e.self:GetEntityVariable('grp') .. 'g') end
+             function event_spell_blocked(e) e.self:SetEntityVariable('blk', e.blocking_spell_id .. ':' .. e.cast_spell_id .. ':' .. tostring(e.blocking_spell.valid)) end",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "function event_hate_list(e) e.self:SetEntityVariable('hate', e.self:GetEntityVariable('hate') .. (e.joined and 'J' or 'L') .. e.other:GetID() .. ';') end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let var = |s: &crate::Server, id: u16, k: &str| {
+            s.quest_prox.npc_vars.get(&(id, k.to_string())).cloned()
+        };
+        // the first pass only switches the recording on
+        s.quest_poll_state_events();
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .combat
+            .hate
+            .add(cid, 5, 0);
+        s.quest_poll_state_events();
+        s.quest_flush().await;
+        assert_eq!(var(&s, nid, "hate"), Some(format!("J{cid};")));
+        s.entity.npcs.get_mut(&nid).unwrap().combat.hate.remove(cid);
+        s.quest_poll_state_events();
+        s.quest_flush().await;
+        assert_eq!(var(&s, nid, "hate"), Some(format!("J{cid};L{cid};")));
+        // a group: the event comes once, and again when it goes
+        let mut g = crate::groups::Group::new(5, "Hero".into());
+        g.add_member("Hero".into(), 101, false);
+        s.groups.groups.insert(5, g);
+        s.quest_poll_state_events();
+        s.quest_poll_state_events();
+        s.quest_flush().await;
+        assert_eq!(var(&s, cid, "grp").as_deref(), Some("g"));
+        s.groups.groups.clear();
+        s.quest_poll_state_events();
+        s.quest_flush().await;
+        assert_eq!(var(&s, cid, "grp").as_deref(), Some("gg"));
+        // a blocked buff: the caster's script hears it (the C++ passes the blocking spell as the cast spell too)
+        s.quest_spell_blocked(nid, cid, 5, 9);
+        s.quest_flush().await;
+        assert!(var(&s, cid, "blk").is_some_and(|v| v.starts_with("5:9:")));
+        s.quests = None;
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

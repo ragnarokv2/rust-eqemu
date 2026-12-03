@@ -168,7 +168,7 @@ impl Server {
         );
     }
 
-    fn gm_msg_red(&mut self, id: u16, m: &str) {
+    pub(crate) fn gm_msg_red(&mut self, id: u16, m: &str) {
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.message(crate::worldserver::chat::RED, m);
         }
@@ -247,7 +247,7 @@ impl Server {
     }
 
     /// Client::RemoveItem(item_id, quantity)
-    async fn remove_item_by_id(&mut self, t: u16, item_id: u32, quantity: u32) {
+    pub(crate) async fn remove_item_by_id(&mut self, t: u16, item_id: u32, quantity: u32) {
         let mut removed = 0u32;
         for slot in Self::inventory_slots() {
             if removed == quantity {
@@ -1401,7 +1401,7 @@ impl Server {
     }
 
     /// The caller's client target, else the caller (the `GetTarget()->IsClient()` of the C++).
-    fn client_target(&self, id: u16) -> u16 {
+    pub(crate) fn client_target(&self, id: u16) -> u16 {
         match self.gm_target(id) {
             Some(Tgt::Client(t)) => t,
             _ => id,
@@ -1409,7 +1409,7 @@ impl Server {
     }
 
     /// The caller's target of any kind, else the caller.
-    fn any_target(&self, id: u16) -> Tgt {
+    pub(crate) fn any_target(&self, id: u16) -> Tgt {
         self.gm_target(id).unwrap_or(Tgt::Client(id))
     }
 

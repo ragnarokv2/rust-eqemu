@@ -111,6 +111,11 @@ impl PTimers {
         }
     }
 
+    /// PTimerList::Enabled: false for an unknown timer
+    pub fn enabled(&self, ty: u32) -> bool {
+        self.list.get(&ty).is_some_and(|t| t.enabled)
+    }
+
     /// PTimerList::Clear(type)
     pub fn clear(&mut self, ty: u32) {
         if self.list.remove(&ty).is_some() {

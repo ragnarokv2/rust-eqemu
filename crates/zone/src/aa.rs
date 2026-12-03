@@ -1687,9 +1687,9 @@ impl Server {
 
     /// Handle_OP_ResetAA (Client::ResetAA and RefundAA)
     pub async fn handle_reset_aa(&mut self, id: u16) {
-        let Some((data, rules, required)) = self.aa_parts(id) else {
+        if self.zone.is_none() {
             return;
-        };
+        }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
@@ -1697,6 +1697,18 @@ impl Server {
             return;
         }
         c.message(chat_color::WHITE, "Resetting AA points.");
+        self.client_reset_aa(id).await;
+    }
+
+    /// Client::ResetAA (with RefundAA): every refundable rank is given back as points, the tables are
+    /// sent again and the character's AA rows are deleted (#resetaa and Handle_OP_ResetAA).
+    pub(crate) async fn client_reset_aa(&mut self, id: u16) {
+        let Some((data, rules, required)) = self.aa_parts(id) else {
+            return;
+        };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
         let env = Env {
             data: &data,
             rules,

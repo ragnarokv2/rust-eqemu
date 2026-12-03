@@ -596,12 +596,16 @@ impl<'a> Env<'a> {
     /// effects, then the prerequisite pairs), or None when the client cannot use the rank.
     pub fn rank_packet(&self, aa_id: i32, level: i32) -> Option<Vec<u8>> {
         let (ability, rank) = self.data.ability_and_rank(aa_id, level)?;
-        if (ability.classes as u32)
+        let own = (ability.classes as u32)
             .checked_shr(u32::from(self.who.class))
             .unwrap_or(0)
             & 1
-            == 0
-        {
+            != 0;
+        // a subject with a class mask (`Hooks::class_mask`, != 0) also gets every ability of its other classes,
+        // and the client is told every class may use the rank (the ability's own mask is not
+        // sent), so its window lists them
+        let multi = self.who.class_mask != 0 && ability.classes as u32 & self.who.class_mask != 0;
+        if !own && !multi {
             return None;
         }
         if !self.can_use(Some(rank)) {
@@ -628,7 +632,14 @@ impl<'a> Env<'a> {
         w(&mut b, rank.spell);
         w(&mut b, rank.spell_type);
         w(&mut b, rank.recast_time); // spell_refresh
-        w(&mut b, ability.classes);
+        w(
+            &mut b,
+            if self.who.class_mask != 0 {
+                0xFFF_FFFF
+            } else {
+                ability.classes
+            },
+        );
         w(&mut b, self.max_level(ability));
         w(&mut b, rank.prev_id);
         w(&mut b, next_id);

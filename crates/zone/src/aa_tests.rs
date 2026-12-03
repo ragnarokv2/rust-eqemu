@@ -217,6 +217,17 @@ fn packets_match_the_cpp_layouts() {
     assert_eq!(i32::from_le_bytes(p[97..101].try_into().unwrap()), 2);
     // other classes' abilities are not sent
     assert!(e.rank_packet(40, 1).is_none());
+    // a subject of class 1 with class 2 in its mask gets ability 40, told every class may use it
+    let mut m = env(&d, 1, 60);
+    m.who.class_mask = 1 << 2;
+    let p = m.rank_packet(40, 1).unwrap();
+    assert_eq!(
+        i32::from_le_bytes(p[52..56].try_into().unwrap()),
+        0xFFF_FFFF
+    );
+    // ...and not the abilities of its own class when that is not among the mask
+    m.who.class_mask = 1 << 3;
+    assert!(m.rank_packet(40, 1).is_none());
     // untouched client: rank 1 of each usable ability (10, 20, 30)
     assert_eq!(e.table_packets(&st).len(), 3);
     // rank 1 owned: rank 1 and 2 of ability 10

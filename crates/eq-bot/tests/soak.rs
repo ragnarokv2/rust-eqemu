@@ -245,6 +245,8 @@ const EMPTY_TABLES: &[&str] = &[
     "adventure_members",
     "adventure_template_entry_flavor",
     "traps",
+    "discovered_items",
+    "server_scheduled_events",
     "ldon_trap_templates",
     "ldon_trap_entries",
     "global_loot",
@@ -307,6 +309,15 @@ async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
             .unwrap();
     }
 
+    // a database before upstream's 9326-9328 migrations lacks this column and the parcel reads fail on it
+    for t in ["character_parcels", "character_parcels_containers"] {
+        c.query_drop(format!(
+            "ALTER TABLE {prefix}{t} ADD COLUMN IF NOT EXISTS evolve_amount bigint(20) NOT NULL DEFAULT 0"
+        ))
+        .await
+        .unwrap();
+    }
+
     // 2. Configure zones (qeynos2 = 2, qeynos = 1)
     let z_zone = format!("{prefix}zone");
     let _ = c
@@ -333,6 +344,16 @@ async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
              (1000, 'Soak Test Potion', 'IT63', 10, 1, 0, 1), \
              (1001, 'Soak Test Token', 'IT63', 50, 1, 0, 1), \
              (22292, 'Copper Coin', 'IT63', 1, 0, 0, 1)"
+        ))
+        .await;
+
+    // 4b. Traps of the start zone: an alarm and a small damage trap whose radius covers the bots' walk, so
+    // they trigger over and over (respawn 15 s)
+    let _ = c
+        .query_drop(format!(
+            "INSERT INTO {prefix}traps (id, zone, version, x, y, z, chance, maxzdiff, radius, effect, effectvalue, effectvalue2, message, skill, level, respawn_time, respawn_var, triggered_number, `group`, despawn_when_triggered, undetectable) VALUES \
+             (1900001, 'qeynos', 0, 0, 0, 0, 100, 1000, 2000, 1, 100, 0, '', 0, 0, 15, 0, 0, 0, 0, 0), \
+             (1900002, 'qeynos', 0, 0, 0, 0, 100, 1000, 2000, 4, 1, 1, 'A soak trap stings.', 0, 0, 15, 0, 0, 0, 0, 0)"
         ))
         .await;
 
@@ -636,6 +657,109 @@ fn process_memory_mb() -> (f64, f64) {
     }
 }
 
+/// The open handles of this process by kind, most first: the object type of every handle of the system table that
+/// is ours, and for files what they are (a disk file, a pipe, a socket). The soak says with it whether a
+/// growing handle count is sockets of bots in flight or something the server keeps.
+#[cfg(windows)]
+fn handle_breakdown() -> Vec<(String, u32)> {
+    use std::collections::BTreeMap;
+    #[repr(C)]
+    struct Entry {
+        object: usize,
+        pid: usize,
+        handle: usize,
+        access: u32,
+        backtrace: u16,
+        type_index: u16,
+        attrs: u32,
+        reserved: u32,
+    }
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn NtQuerySystemInformation(class: u32, buf: *mut u8, len: u32, ret: *mut u32) -> i32;
+        fn NtQueryObject(h: isize, class: u32, buf: *mut u8, len: u32, ret: *mut u32) -> i32;
+    }
+    #[link(name = "ws2_32")]
+    unsafe extern "system" {
+        fn getsockopt(s: usize, level: i32, name: i32, val: *mut u8, len: *mut i32) -> i32;
+    }
+    unsafe extern "system" {
+        fn GetCurrentProcessId() -> u32;
+        fn GetFileType(h: isize) -> u32;
+    }
+    // SAFETY: the buffer is the one the call fills (SystemExtendedHandleInformation = 64); entries are
+    // read inside the length it returned; a handle of this process stays valid while it is asked about
+    // (a handle closed in between makes the call fail, which is skipped).
+    unsafe {
+        let mut buf = vec![0u8; 8 << 20];
+        loop {
+            let mut ret = 0u32;
+            let st = NtQuerySystemInformation(64, buf.as_mut_ptr(), buf.len() as u32, &mut ret);
+            if st == 0xC000_0004u32 as i32 {
+                let n = (ret as usize).max(buf.len() * 2);
+                buf.resize(n, 0);
+                continue;
+            }
+            if st < 0 {
+                return vec![(format!("NtQuerySystemInformation {st:#x}"), 1)];
+            }
+            break;
+        }
+        let count = usize::from_le_bytes(buf[0..8].try_into().unwrap());
+        let pid = GetCurrentProcessId() as usize;
+        let mut names: BTreeMap<u16, String> = BTreeMap::new();
+        let mut kinds: BTreeMap<String, u32> = BTreeMap::new();
+        for i in 0..count {
+            let off = 16 + i * std::mem::size_of::<Entry>();
+            if off + std::mem::size_of::<Entry>() > buf.len() {
+                break;
+            }
+            let e = &*(buf.as_ptr().add(off) as *const Entry);
+            if e.pid != pid {
+                continue;
+            }
+            let h = e.handle as isize;
+            let name = names.entry(e.type_index).or_insert_with(|| {
+                let mut t = vec![0u8; 1024];
+                let mut r = 0u32;
+                if NtQueryObject(h, 2, t.as_mut_ptr(), t.len() as u32, &mut r) < 0 {
+                    return format!("type {}", e.type_index);
+                }
+                let len = u16::from_le_bytes([t[0], t[1]]) as usize / 2;
+                let p = usize::from_le_bytes(t[8..16].try_into().unwrap()) as *const u16;
+                String::from_utf16_lossy(std::slice::from_raw_parts(p, len))
+            });
+            let kind = if name.as_str() == "File" {
+                match GetFileType(h) {
+                    1 => "File:disk".to_string(),
+                    t => {
+                        let (mut v, mut l) = ([0u8; 4], 4i32);
+                        // SOL_SOCKET = 0xffff, SO_TYPE = 0x1008: only a socket answers
+                        if getsockopt(e.handle, 0xffff, 0x1008, v.as_mut_ptr(), &mut l) == 0 {
+                            "File:socket".to_string()
+                        } else if t == 3 {
+                            "File:pipe".to_string()
+                        } else {
+                            "File:other".to_string()
+                        }
+                    }
+                }
+            } else {
+                name.clone()
+            };
+            *kinds.entry(kind).or_default() += 1;
+        }
+        let mut v: Vec<(String, u32)> = kinds.into_iter().collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        v
+    }
+}
+
+#[cfg(not(windows))]
+fn handle_breakdown() -> Vec<(String, u32)> {
+    vec![]
+}
+
 #[cfg(windows)]
 fn process_handles() -> u32 {
     unsafe extern "system" {
@@ -898,6 +1022,11 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
         s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
         s.rules.set("Zone:ClientLinkdeadMS", "0");
         s.rules.set("Character:EnableHackedFastCampForGM", "true");
+        // the systems the pair steps and the merchant exercise: parcels (a delay of one millisecond between
+        // sends), item discovery (the first buyer of an item writes its row)
+        s.rules.set("Parcel:EnableParcelMerchants", "true");
+        s.rules.set("Parcel:ParcelDeliveryDelay", "1");
+        s.rules.set("Character:EnableDiscoveredItems", "true");
         let st = Arc::new(std::sync::Mutex::new(
             rust_zone::loop_stats::LoopStats::default(),
         ));
@@ -949,11 +1078,30 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
             let t0 = std::time::Instant::now();
             loop {
                 let (ws, private) = process_memory_mb();
+                let secs = t0.elapsed().as_secs();
+                // by kind: on a thread of its own with a time limit (asking a pipe handle can block)
+                let handle_types = if (secs / 5).is_multiple_of(4) {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let _ = std::thread::Builder::new()
+                        .name("handle-sampler".into())
+                        .spawn(move || {
+                            let _ = tx.send(handle_breakdown());
+                        });
+                    tokio::task::spawn_blocking(move || {
+                        rx.recv_timeout(Duration::from_secs(4))
+                            .unwrap_or_else(|_| vec![("sampling timed out".into(), 1)])
+                    })
+                    .await
+                    .unwrap_or_default()
+                } else {
+                    vec![]
+                };
                 samples.lock().unwrap().push(eq_bot::soak::MemSample {
-                    secs: t0.elapsed().as_secs(),
+                    secs,
                     working_set_mb: ws,
                     private_mb: private,
                     handles: process_handles(),
+                    handle_types,
                 });
                 tokio::time::sleep(Duration::from_secs(5)).await;
             }
@@ -1024,6 +1172,21 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
                 "inventory of a missing character",
                 format!(
                     "SELECT COUNT(*) FROM {prefix}inventory i LEFT JOIN {prefix}character_data c ON c.id = i.character_id WHERE c.id IS NULL"
+                ),
+            ),
+            // the pair steps only move the tradeskill oven between the bots (a trade, a parcel): every bot's
+            // oven is in an inventory or in a mailbox at the end
+            (
+                "ovens lost or made by trades and parcels (the bots' ovens minus the ovens kept)",
+                format!(
+                    "SELECT ABS(CAST({} AS SIGNED) - ((SELECT COUNT(*) FROM {prefix}inventory WHERE item_id = 1900101) + (SELECT COALESCE(SUM(1), 0) FROM {prefix}character_parcels WHERE item_id = 1900101)))",
+                    "(SELECT COUNT(*) FROM {prefix}character_data)".replace("{prefix}", &prefix)
+                ),
+            ),
+            (
+                "an item discovered twice",
+                format!(
+                    "SELECT COUNT(*) FROM (SELECT item_id FROM {prefix}discovered_items GROUP BY item_id HAVING COUNT(*) > 1) d"
                 ),
             ),
             (

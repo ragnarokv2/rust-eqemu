@@ -48,6 +48,9 @@ pub enum StepKind {
     Tradeskill,
     Door,
     Pet,
+    Trade,
+    Duel,
+    Parcel,
     Group,
     ZoneNeighbour,
     CampRelog,
@@ -68,6 +71,9 @@ impl StepKind {
         StepKind::Tradeskill,
         StepKind::Door,
         StepKind::Pet,
+        StepKind::Trade,
+        StepKind::Duel,
+        StepKind::Parcel,
         StepKind::Group,
         StepKind::ZoneNeighbour,
         StepKind::CampRelog,
@@ -88,6 +94,9 @@ impl StepKind {
             StepKind::Tradeskill => "tradeskill",
             StepKind::Door => "door",
             StepKind::Pet => "pet",
+            StepKind::Trade => "trade",
+            StepKind::Duel => "duel",
+            StepKind::Parcel => "parcel",
             StepKind::Group => "group",
             StepKind::ZoneNeighbour => "zone_neighbour",
             StepKind::CampRelog => "camp_relog",
@@ -168,6 +177,10 @@ pub struct MemSample {
     /// open handles of the process
     #[serde(default)]
     pub handles: u32,
+    /// the same by kind (Event, Thread, File:socket, File:disk, File:pipe, ...), most first; every fourth
+    /// sample (empty on other systems)
+    #[serde(default)]
+    pub handle_types: Vec<(String, u32)>,
 }
 
 impl SoakReport {
@@ -275,11 +288,46 @@ impl SoakReport {
             let step = (self.memory.len() / 20).max(1);
             for m in self.memory.iter().step_by(step) {
                 md.push_str(&format!(
-                    "| {} | {:.0} | {:.0} |\n",
-                    m.secs, m.working_set_mb, m.private_mb
+                    "| {} | {:.0} | {:.0} | {} |\n",
+                    m.secs, m.working_set_mb, m.private_mb, m.handles
                 ));
             }
             md.push('\n');
+            // the handles by kind: first, the sample at the most handles, last
+            let typed: Vec<&MemSample> = self
+                .memory
+                .iter()
+                .filter(|m| !m.handle_types.is_empty())
+                .collect();
+            if let (Some(a), Some(z)) = (typed.first(), typed.last()) {
+                let top = typed.iter().max_by_key(|m| m.handles).unwrap_or(z);
+                let kinds: std::collections::BTreeSet<&str> = [a, top, z]
+                    .iter()
+                    .flat_map(|m| m.handle_types.iter().map(|(k, _)| k.as_str()))
+                    .collect();
+                md.push_str(
+                    "### Handles by kind (the test process: world, zones and the bots)\n\n",
+                );
+                md.push_str(&format!(
+                    "| kind | t={}s | t={}s (most) | t={}s (last) |\n|---|---|---|---|\n",
+                    a.secs, top.secs, z.secs
+                ));
+                let n = |m: &MemSample, k: &str| {
+                    m.handle_types
+                        .iter()
+                        .find(|(t, _)| t == k)
+                        .map_or(0, |(_, c)| *c)
+                };
+                for k in kinds {
+                    md.push_str(&format!(
+                        "| {k} | {} | {} | {} |\n",
+                        n(a, k),
+                        n(top, k),
+                        n(z, k)
+                    ));
+                }
+                md.push('\n');
+            }
         }
 
         md.push_str("## Findings (Server Errors, Panics, Stuck Bots, Desyncs)\n\n");
@@ -516,6 +564,10 @@ pub struct MultiBotRunner {
     pub log_collector: ServerLogCollector,
     metrics: Arc<Metrics>,
     group_coord: Arc<GroupCoordination>,
+    /// the pair meetings of the trade, duel and parcel steps (same mechanism as the group step's)
+    trade_coord: Arc<GroupCoordination>,
+    duel_coord: Arc<GroupCoordination>,
+    parcel_coord: Arc<GroupCoordination>,
     stop: Arc<AtomicBool>,
 }
 
@@ -527,6 +579,9 @@ impl MultiBotRunner {
             log_collector,
             metrics: Arc::new(Metrics::new()),
             group_coord: Arc::new(GroupCoordination::new(num_bots)),
+            trade_coord: Arc::new(GroupCoordination::new(num_bots)),
+            duel_coord: Arc::new(GroupCoordination::new(num_bots)),
+            parcel_coord: Arc::new(GroupCoordination::new(num_bots)),
             stop: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -545,6 +600,11 @@ impl MultiBotRunner {
             let cfg = self.cfg.clone();
             let metrics = self.metrics.clone();
             let group_coord = self.group_coord.clone();
+            let (trade_coord, duel_coord, parcel_coord) = (
+                self.trade_coord.clone(),
+                self.duel_coord.clone(),
+                self.parcel_coord.clone(),
+            );
             let stop = self.stop.clone();
             let logs = self.log_collector.clone();
 
@@ -558,6 +618,9 @@ impl MultiBotRunner {
                     cfg,
                     metrics,
                     group_coord,
+                    trade_coord,
+                    duel_coord,
+                    parcel_coord,
                     stop,
                     logs,
                     loop_no: AtomicU64::new(0),
@@ -685,6 +748,9 @@ struct BotWorker {
     cfg: SoakConfig,
     metrics: Arc<Metrics>,
     group_coord: Arc<GroupCoordination>,
+    trade_coord: Arc<GroupCoordination>,
+    duel_coord: Arc<GroupCoordination>,
+    parcel_coord: Arc<GroupCoordination>,
     stop: Arc<AtomicBool>,
     logs: ServerLogCollector,
     /// the loop this bot is in (1 for the first), for meeting its group partner
@@ -860,6 +926,17 @@ impl BotWorker {
             let t0 = Instant::now();
             let r = self.step_pet(&bot).await;
             self.rec(StepKind::Pet, t0, "Desync", &r);
+            // 8c. what the newer systems do between two players: a trade (completed, or cancelled by either
+            // side), a duel and a parcel exchange
+            let t0 = Instant::now();
+            let r = self.step_trade(&bot).await;
+            self.rec(StepKind::Trade, t0, "Desync", &r);
+            let t0 = Instant::now();
+            let r = self.step_duel(&bot).await;
+            self.rec(StepKind::Duel, t0, "Desync", &r);
+            let t0 = Instant::now();
+            let r = self.step_parcel(&bot).await;
+            self.rec(StepKind::Parcel, t0, "Desync", &r);
 
             // 9. Group up in pairs and /gsay
             let t0 = Instant::now();
@@ -1460,6 +1537,14 @@ impl BotWorker {
                 && bot.with_model(has_pet)
             {
                 self.out("pets_summoned");
+                // the pet kinds' commands: report health, follow, guard here, sit, stand up (the zone answers
+                // with a message or nothing; a panic or a stuck pet shows in the server log)
+                for command in [0u32, 4, 5, 6, 8] {
+                    bot.pet_command(command, 0);
+                    self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+                    tokio::time::sleep(Duration::from_millis(60)).await;
+                }
+                self.out("pet_commands_sent");
                 return Ok(());
             }
         }
@@ -1590,6 +1675,262 @@ impl BotWorker {
         coord.left[self.idx].store(loop_no, Ordering::Release);
         let _ = Self::partner_at(&coord.left, partner, loop_no, 5).await;
         result
+    }
+
+    /// The pair of this bot and the loop number, once both are at the step (None: no partner, or it did not
+    /// come in time). `true` for the one that starts it (the even bot).
+    async fn pair_meet(&self, coord: &GroupCoordination) -> Option<(bool, usize, u64)> {
+        let inviter = self.idx.is_multiple_of(2);
+        let partner = if inviter { self.idx + 1 } else { self.idx - 1 };
+        if partner >= self.cfg.num_bots {
+            return None;
+        }
+        let loop_no = self.loop_no.load(Ordering::Acquire);
+        coord.reached[self.idx].store(loop_no, Ordering::Release);
+        if !Self::partner_at(&coord.reached, partner, loop_no, 3).await
+            || coord.left[partner].load(Ordering::Acquire) >= loop_no
+        {
+            coord.left[self.idx].store(loop_no, Ordering::Release);
+            self.out("pair_skipped_partner_not_at_the_step");
+            return None;
+        }
+        Some((inviter, partner, loop_no))
+    }
+
+    /// Leave the meeting and wait for the partner to leave too.
+    async fn pair_leave(&self, coord: &GroupCoordination, partner: usize, loop_no: u64) {
+        coord.left[self.idx].store(loop_no, Ordering::Release);
+        let _ = Self::partner_at(&coord.left, partner, loop_no, 8).await;
+    }
+
+    fn partner_spawn_id(bot: &Bot, partner: usize) -> Option<u32> {
+        let name = bot_char_name(partner);
+        bot.with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.name == name)
+                .map(|s| s.info.id)
+        })
+    }
+
+    /// Pairs trade the tradeskill oven (slot 23) for each other's: every third loop completes, then the
+    /// even bot cancels, then the odd one (the RoF2 client answers a forwarded cancel with its own). Both
+    /// put the same slot in the window, so each is back to an oven in slot 23 whatever the way it ends.
+    async fn step_trade(&self, bot: &Bot) -> Result<(), String> {
+        let coord = self.trade_coord.clone();
+        let Some((inviter, partner, loop_no)) = self.pair_meet(&coord).await else {
+            return Ok(());
+        };
+        let r = self
+            .trade_with(bot, inviter, partner, (loop_no % 3) as u8)
+            .await;
+        self.pair_leave(&coord, partner, loop_no).await;
+        r
+    }
+
+    async fn trade_with(
+        &self,
+        bot: &Bot,
+        inviter: bool,
+        partner: usize,
+        variant: u8,
+    ) -> Result<(), String> {
+        let Some(pid) = Self::partner_spawn_id(bot, partner) else {
+            self.out("trade_skipped_partner_not_in_my_zone");
+            return Ok(());
+        };
+        let wait = Duration::from_secs(5);
+        let req0 = bot.op_count(ops::OP_TradeRequest);
+        let ack0 = bot.op_count(ops::OP_TradeRequestAck);
+        let fin0 = bot.op_count(ops::OP_FinishTrade);
+        let can0 = bot.op_count(ops::OP_CancelTrade);
+        let acc0 = bot.op_count(ops::OP_TradeAcceptClick);
+        // the meeting is over: wait until the other side is ready to see the request
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        if inviter {
+            bot.trade_request(pid);
+            if !bot.wait_op(ops::OP_TradeRequestAck, ack0, wait).await {
+                return Err("trade: the request was not answered".into());
+            }
+        } else {
+            if !bot.wait_op(ops::OP_TradeRequest, req0, wait).await {
+                return Err("trade: no request arrived".into());
+            }
+            bot.trade_request_ack(pid);
+        }
+        self.metrics.packets_sent.fetch_add(4, Ordering::Relaxed);
+        // the oven goes through the cursor into the window
+        bot.move_item_slot(23, 33, 0);
+        bot.move_item_slot(33, 3000, 0);
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        match variant {
+            0 => {
+                // both accept: the odd one first, the even one when it sees it (an add resets an accept)
+                if inviter {
+                    if !bot.wait_op(ops::OP_TradeAcceptClick, acc0, wait).await {
+                        return Err("trade: the partner's accept never showed".into());
+                    }
+                    bot.trade_accept(pid);
+                } else {
+                    bot.trade_accept(pid);
+                }
+                if !bot.wait_op(ops::OP_FinishTrade, fin0, wait).await {
+                    return Err("trade: not finished after both accepted".into());
+                }
+                if inviter {
+                    self.out("trades_completed");
+                }
+            }
+            1 | 2 => {
+                // the even bot cancels in variant 1, the odd one in variant 2
+                let canceller = inviter == (variant == 1);
+                if canceller {
+                    bot.trade_cancel(pid);
+                    // the window is closed with the answer of the forwarded cancel
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                } else {
+                    if !bot.wait_op(ops::OP_CancelTrade, can0, wait).await {
+                        return Err("trade: the partner's cancel never arrived".into());
+                    }
+                    // what the RoF2 client does: its own cancel in answer
+                    bot.trade_cancel(pid);
+                }
+                if inviter {
+                    self.out(if variant == 1 {
+                        "trades_cancelled_by_the_asker"
+                    } else {
+                        "trades_cancelled_by_the_tradee"
+                    });
+                }
+            }
+            _ => {}
+        }
+        self.metrics.packets_sent.fetch_add(4, Ordering::Relaxed);
+        // everything is settled before the next step uses the oven
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        Ok(())
+    }
+
+    /// Pairs: a duel asked for and accepted (OP_RequestDuel, OP_DuelAccept); it ends when the pair hops zones
+    /// (a duelist who leaves loses).
+    async fn step_duel(&self, bot: &Bot) -> Result<(), String> {
+        let coord = self.duel_coord.clone();
+        let Some((inviter, partner, loop_no)) = self.pair_meet(&coord).await else {
+            return Ok(());
+        };
+        let r = async {
+            let Some(pid) = Self::partner_spawn_id(bot, partner) else {
+                self.out("duel_skipped_partner_not_in_my_zone");
+                return Ok(());
+            };
+            let me = bot.with_model(|m| m.me.id as u32);
+            let le = |v: &[u32]| -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect() };
+            let wait = Duration::from_secs(4);
+            let req0 = bot.op_count(ops::OP_RequestDuel);
+            let acc0 = bot.op_count(ops::OP_DuelAccept);
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            if inviter {
+                bot.send_raw(ops::OP_RequestDuel, le(&[pid, me]));
+            } else {
+                if !bot.wait_op(ops::OP_RequestDuel, req0, wait).await {
+                    return Err("duel: no challenge arrived".into());
+                }
+                bot.send_raw(ops::OP_DuelAccept, le(&[pid, me]));
+            }
+            self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+            if !bot.wait_op(ops::OP_DuelAccept, acc0, wait).await {
+                return Err("duel: not told that the duel began".into());
+            }
+            if inviter {
+                self.out("duels_started");
+            }
+            Ok(())
+        }
+        .await;
+        self.pair_leave(&coord, partner, loop_no).await;
+        r
+    }
+
+    /// Pairs exchange ovens by parcel: each sends its oven (slot 23) to the other through the merchant,
+    /// waits for the parcel of the other and retrieves it (it lands in the freed slot 23).
+    async fn step_parcel(&self, bot: &Bot) -> Result<(), String> {
+        let coord = self.parcel_coord.clone();
+        let Some((_, partner, loop_no)) = self.pair_meet(&coord).await else {
+            return Ok(());
+        };
+        let r = self.parcel_with(bot, partner).await;
+        self.pair_leave(&coord, partner, loop_no).await;
+        r
+    }
+
+    async fn parcel_with(&self, bot: &Bot, partner: usize) -> Result<(), String> {
+        let merchant = bot.with_model(|m| {
+            m.spawns
+                .values()
+                .find(|s| s.info.is_npc && s.info.name.contains("Merchant"))
+                .map(|s| s.info.id)
+        });
+        let Some(mid) = merchant else {
+            return Err("parcel: no merchant in the zone".into());
+        };
+        let me = bot.with_model(|m| m.me.id as u32);
+        let wait = Duration::from_secs(6);
+        let sent0 = bot.op_count(ops::OP_ShopSendParcel);
+        let ret0 = bot.op_count(ops::OP_ShopRetrieveParcel);
+        let del0 = bot.op_count(ops::OP_ShopDeleteParcel);
+        let (n0, t0) = bot.with_model(|m| (m.messages.len(), m.texts.len()));
+        let mut p: eq_rof2::structs::rof2::Parcel_Struct = eq_rof2::pod::zeroed();
+        p.npc_id = mid;
+        p.inventory_slot = eq_rof2::slots::server_to_rof2_typeless_slot(
+            23,
+            eq_rof2::consts::eq::invtype::typePossessions,
+        );
+        p.quantity = 1;
+        p.money_flag = 0;
+        let mut to = p.send_to;
+        for (i, c) in bot_char_name(partner).bytes().enumerate() {
+            to[i] = c as i8;
+        }
+        p.send_to = to;
+        // both are through the meeting; the first one's parcel may arrive before the second sends: fine
+        bot.send_raw(ops::OP_ShopSendParcel, eq_rof2::pod::bytes(&p).to_vec());
+        self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+        if !bot.wait_op(ops::OP_ShopSendParcel, sent0, wait).await {
+            return Err("parcel: the send was not answered".into());
+        }
+        // the parcel of the partner: "You have received a new parcel delivery" (string 6465) when the world
+        // delivers it (the icon packets also come with the bot's own send, so they say nothing)
+        if bot
+            .wait_until(|m| m.messages[n0..].contains(&6465), wait)
+            .await
+            .is_err()
+        {
+            return Err("parcel: the partner's parcel never arrived".into());
+        }
+        // the first parcel of an empty mailbox is slot 1
+        let mut retrieve = Vec::new();
+        for v in [mid, me, 1, 1_900_101u32] {
+            retrieve.extend(v.to_le_bytes());
+        }
+        bot.send_raw(ops::OP_ShopRetrieveParcel, retrieve);
+        self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+        if !bot.wait_op(ops::OP_ShopRetrieveParcel, ret0, wait).await {
+            return Err("parcel: the retrieve was not answered".into());
+        }
+        // a retrieve the zone refuses is answered too: the parcel is only gone from the window when it worked
+        if !bot
+            .wait_op(ops::OP_ShopDeleteParcel, del0, Duration::from_secs(2))
+            .await
+        {
+            let (msgs, texts) =
+                bot.with_model(|m| (m.messages[n0..].to_vec(), m.texts[t0..].to_vec()));
+            return Err(format!(
+                "parcel: the retrieve was refused, messages {msgs:?}, texts {texts:?}"
+            ));
+        }
+        self.out("parcels_exchanged");
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        Ok(())
     }
 
     /// Hop to the neighbour zone and back; the bot must be in the start zone again afterwards

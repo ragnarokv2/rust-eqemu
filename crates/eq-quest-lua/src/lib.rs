@@ -52,6 +52,14 @@ use mlua::{Function, Lua, Table, Value};
 
 /// The damage events' fields (`handle_npc_damage` / `handle_player_damage`): "entity_id damage spell_id skill_id
 /// is_damage_shield is_avoidable buff_slot is_buff_tic special_attack".
+/// handle_npc_payload / handle_player_payload / handle_zone_payload: "payload_id payload_value"
+pub(crate) fn set_payload_args(t: &Table, data: &str) -> mlua::Result<()> {
+    let data = data.trim_start();
+    let (id, value) = data.split_once(' ').unwrap_or((data, ""));
+    t.set("payload_id", id.parse::<i64>().unwrap_or(0))?;
+    t.set("payload_value", value)
+}
+
 fn set_damage_args(t: &Table, data: &str) -> mlua::Result<()> {
     let f: Vec<i64> = data
         .split_whitespace()
@@ -1517,6 +1525,7 @@ impl Inner {
                 t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
                 t.set("joined", matches!(a.data.trim(), "1" | "true"))?;
             }
+            Event::Payload => set_payload_args(t, a.data)?,
             // handle_npc_single_mob: the charmer (or the owner it is freed from)
             Event::KilledMerit
             | Event::Enter
@@ -1856,6 +1865,7 @@ impl Inner {
                     )?;
                 }
             }
+            Event::Payload => set_payload_args(t, data)?,
             // handle_player_command: the first word without its '#', and the others by position (an empty one
             // leaves a hole)
             Event::Command => {

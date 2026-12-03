@@ -133,6 +133,24 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    // SendPayload(payload_id, payload_value): EVENT_PAYLOAD of the NPC or the client
+    m.add_method(
+        "SendPayload",
+        |_, e, (payload_id, value): (i32, Option<String>)| {
+            let kind = match e.r.kind {
+                EntKind::Npc => 0,
+                EntKind::Client => 1,
+                _ => return Ok(()),
+            };
+            e.host.act(HostAction::Payload {
+                kind,
+                id: e.r.id,
+                payload_id,
+                value: value.unwrap_or_default(),
+            });
+            Ok(())
+        },
+    );
     // Mob::TryMoveAlong(distance, angle[, send])
     m.add_method(
         "TryMoveAlong",

@@ -7069,7 +7069,8 @@ end"#,
     d.put(
         "testzone/Guard-Bob.lua",
         r#"function event_charm_start(e) e.self:Say("start " .. e.other:GetName()) end
-function event_charm_end(e) e.self:Say("end " .. e.other:GetName()) end"#,
+function event_charm_end(e) e.self:Say("end " .. e.other:GetName()) end
+function event_payload(e) e.self:Say("pay " .. e.payload_id .. ":" .. e.payload_value) end"#,
     );
     let (q, h) = engine(&d);
     q.event_player(Event::CrystalGain, CLIENT, "5 0 1", 0);
@@ -7105,6 +7106,7 @@ function event_charm_end(e) e.self:Say("end " .. e.other:GetName()) end"#,
         0,
         &[],
     );
+    q.event_npc(Event::Payload, NPC, None, "42 hello there", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let calls = h.calls();
     for want in [
@@ -7118,7 +7120,45 @@ function event_charm_end(e) e.self:Say("end " .. e.other:GetName()) end"#,
         assert!(calls.contains(&want.to_string()), "{want}: {calls:?}");
     }
     assert!(
-        calls.iter().filter(|c| c.starts_with("say 7")).count() == 2,
+        calls.contains(&"say 7 pay 42:hello there None".to_string()),
         "{calls:?}"
+    );
+    assert!(
+        calls.iter().filter(|c| c.starts_with("say 7")).count() == 3,
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn send_payload_is_queued_for_an_npc_a_client_and_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:SendPayload(5, "to the npc")
+  e.other:SendPayload(6)
+  eq.get_zone():SendPayload(7, "zone")
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let p: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::Payload {
+                kind,
+                id,
+                payload_id,
+                value,
+            } => Some((kind, id, payload_id, value)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        p,
+        vec![
+            (0, NPC, 5, "to the npc".to_string()),
+            (1, CLIENT, 6, String::new()),
+            (2, 0, 7, "zone".to_string()),
+        ]
     );
 }

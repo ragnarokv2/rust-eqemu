@@ -1377,6 +1377,38 @@ impl Server {
                 .await;
             }
             HostAction::ListOp(op) => self.quest_list_op(op).await,
+            HostAction::Payload {
+                kind,
+                id,
+                payload_id,
+                value,
+            } => {
+                // EVENT_PAYLOAD with "payload_id payload_value"
+                let data = format!("{payload_id} {value}");
+                match kind {
+                    0 => {
+                        self.quest_event_npc(
+                            crate::quest::Event::Payload,
+                            id as u16,
+                            None,
+                            &data,
+                            0,
+                            &[],
+                        );
+                    }
+                    1 => {
+                        self.quest_event_player(crate::quest::Event::Payload, id as u16, &data);
+                    }
+                    _ => {
+                        self.quest_event_zone(
+                            crate::quest::Event::Payload,
+                            &data,
+                            0,
+                            Default::default(),
+                        );
+                    }
+                }
+            }
             HostAction::GroupOp(op) => match op {
                 eq_quest_lua::GroupOp::Disband(gid) => self.disband_group(gid, true).await,
                 eq_quest_lua::GroupOp::Message { sender, msg } => {

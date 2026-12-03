@@ -103,6 +103,18 @@ impl UserData for Zone {
                 _ => false,
             })
         });
+        m.add_method(
+            "SendPayload",
+            |_, z, (payload_id, value): (i32, Option<String>)| {
+                z.host.act(HostAction::Payload {
+                    kind: 2,
+                    id: 0,
+                    payload_id,
+                    value: value.unwrap_or_default(),
+                });
+                Ok(())
+            },
+        );
         m.add_method("GetVariables", |lua, z, ()| {
             lua.create_sequence_from(z.host.zone_var_names())
         });

@@ -476,6 +476,13 @@ pub enum HostAction {
     ListOp(ListOp),
     /// A call of `Group` that changes the zone
     GroupOp(GroupOp),
+    /// `SendPayload(payload_id, payload_value)` of an NPC (`kind` 0), a client (1) or the zone (2; `id` 0)
+    Payload {
+        kind: u8,
+        id: u32,
+        payload_id: i32,
+        value: String,
+    },
     /// A multi-quest NPC keeps these (item id, charges) from its hand-ins: the items its requirements
     /// matched, which it drops with its loot when it dies (the list replaces the earlier one)
     MultiQuestItems {

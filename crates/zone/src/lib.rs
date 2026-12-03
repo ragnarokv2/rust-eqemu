@@ -167,6 +167,7 @@ pub mod names;
 pub mod net;
 pub mod npc;
 pub mod npc_hooks;
+mod npc_scale;
 pub mod npc_spells;
 pub mod npc_stats;
 pub mod npc_types;
@@ -511,6 +512,7 @@ pub struct Server {
     pub trade_cancel_action: u32,
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
+    pub npc_scale: npc_scale::NpcScale,
     /// main.cpp InterserverTimer (10 s) and UpdateWhoTimer (Zone:UpdateWhoTimer seconds): the
     /// client list keepalive that stops world from timing the zone's players out
     pub interserver_timer: timer::Timer,
@@ -629,6 +631,7 @@ impl Server {
             signal_timers: Vec::new(),
             quest_prox: Default::default(),
             tradeskills: tradeskills::State::default(),
+            npc_scale: Default::default(),
             interserver_timer: timer::Timer::new(10_000),
             update_who_timer: timer::Timer::new(120_000),
             tasks: task_manager::TaskManager::new(),

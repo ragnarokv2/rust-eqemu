@@ -1,8 +1,7 @@
 //! #show npc_type and the full NPC form of #show stats / #show npc_stats (`Mob::ShowStats` of a NPC,
 //! zone/mob.cpp, upstream 1d9cb5c; the print order and formats are the C++ ones).
-//! Not ported (the line prints the C++ default): hp/mana regen of a NPC (`Regen: 0`), the charmed stats
-//! block (skipped), heal/spell scale (1), proximity (skipped), quest globals (Disabled), the ammo model
-//! name (IT10), charisma and stamina of a NPC (0), the NPC's own pet.
+//! Not ported (the line prints the C++ default): mana regen of a NPC, the charmed stats
+//! block (skipped), proximity (skipped), quest globals (Disabled), the ammo model name (IT10), the NPC's own pet.
 //! Kept C++ quirk: the `Spawn | Raid` line passes a third argument that fmt ignores.
 
 use std::sync::Arc;
@@ -167,10 +166,11 @@ impl Server {
         }
         let pct = |a: i64, b: i64| a as f32 * 100.0 / b.max(1) as f32;
         o.push(format!(
-            "Health: {}/{} ({:.2}%) Regen: 0",
+            "Health: {}/{} ({:.2}%) Regen: {}",
             n.current_hp,
             n.max_hp,
-            pct(n.current_hp, n.max_hp)
+            pct(n.current_hp, n.max_hp),
+            c.hp_regen
         ));
         if n.max_mana > 0 {
             o.push(format!(
@@ -230,11 +230,11 @@ impl Server {
         o.push(format!("Combat Stats | Haste: {}", f.haste(&m, r, None)));
         o.push(format!(
             "Stats | Agility: {} Charisma: {} Dexterity: {} Intelligence: {}",
-            c.agility, 0, c.dexterity, c.intelligence
+            c.agility, c.charisma, c.dexterity, c.intelligence
         ));
         o.push(format!(
             "Stats | Stamina: {} Strength: {} Wisdom: {}",
-            0, c.strength, c.wisdom
+            c.stamina, c.strength, c.wisdom
         ));
         let rs = c.resists;
         o.push(format!(
@@ -245,7 +245,10 @@ impl Server {
             "Resists | Poison: {} Corruption: {} Physical: {}",
             rs[3], rs[5], rs[6]
         ));
-        o.push("Scaling | Heal: 1 Spell: 1".to_string());
+        o.push(format!(
+            "Scaling | Heal: {} Spell: {}",
+            c.heal_scale, c.spell_scale
+        ));
         o.push(format!(
             "Can See | Invisible: {} Invisible vs. Undead: {}",
             yn(t.see_invis != 0),
@@ -348,7 +351,7 @@ fn faction_value_name(v: i32) -> &'static str {
 }
 
 impl Server {
-    fn npc_desc(&self, nid: u16) -> String {
+    pub(crate) fn npc_desc(&self, nid: u16) -> String {
         let n = self.entity.npcs.get(&nid).map_or_else(String::new, |n| {
             eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&n.name))
         });
@@ -552,6 +555,7 @@ impl Server {
         match func {
             "command_randomfeatures" => self.cmd_randomfeatures(id),
             "command_augmentitem" => self.cmd_augmentitem(id).await,
+            "command_scale" => self.cmd_scale(id, sep).await,
             "command_devtools" => self.cmd_devtools(id, sep),
             "command_profanity" => self.cmd_profanity(id, sep).await,
             "command_lootsim" => self.cmd_lootsim(id, sep).await,

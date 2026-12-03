@@ -933,6 +933,8 @@ impl Server {
             }
         }
         npc.name = name;
+        // NPC::NPC: npc_scale_manager->ScaleNPC(this)
+        self.scale_npc(&mut npc, false, false);
         // OnSpawn emotes: not ported
         npc.spawned = true;
         // an Aura is added without the spawn packet (AddNPC(npc, false)): aura.rs spawns it for its clients

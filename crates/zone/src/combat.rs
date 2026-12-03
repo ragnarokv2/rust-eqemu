@@ -1086,6 +1086,7 @@ impl Server {
                     self.quest_event_npc(ev, target, other, "1", 0, &[]);
                 }
             }
+            self.pvp_guard_assist(source, target);
             if self.combat_body(target).is_some()
                 && self
                     .entity

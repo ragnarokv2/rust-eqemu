@@ -207,6 +207,9 @@ impl Server {
         let Some(center) = self.spell_aim(caster, target, entry) else {
             return;
         };
+        if entry.formula.detrimental && caster != target {
+            self.pvp_guard_assist(caster, target);
+        }
         for t in self.spell_target_list(caster, center, entry) {
             self.land_spell(caster, t, &mob, entry).await;
         }

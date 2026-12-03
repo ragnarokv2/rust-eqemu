@@ -2691,7 +2691,13 @@ Ported from `aggro.cpp` `Mob::IsAttackAllowed` / `IsBeneficialAllowed`, `attack.
 - Kept C++ quirks: a duelist killed by a stranger leaves the opponent in the duel (the lookup runs after
   `SetDuelTarget(0)`); the owner of a corpse that holds a reward item takes the reward instead of their things;
   `GetPlayerKillItem() != -1 || != 1` is always true (no effect for non-bags).
-- Not ported: a duel ending by distance (upstream has none), PVP regions (`temp_pvp`), guard faction assist
-  (`PVPEnableGuardFactionAssist`), the PvP stats window and points (`OP_PVPStats`, `AddPVPPoints`; upstream writes no
-  kill/death counters either), the PVP leaderboard, untargetable-body, horse and special-ability immunity checks of
-  `IsAttackAllowed`, `World:PVPSettings` and `World:PVPMinLevel` (nobody is flagged on level-up or login). A pet's half damage is applied to every melee-path hit, not only `NPC::Attack`.
+- `World:PVPMinLevel`: a level up to that level sets the PVP flag (message and appearance; the save is the next
+  autosave, not at once). The two checks in the C++ Client constructors are not ported (the level is not known there).
+- Guard assist (`Character:PVPEnableGuardFactionAssist`, on by default): a player or a player's pet that hits (melee,
+  special attack) or casts a detrimental spell on a player draws every `NPC::IsGuard` guard (guard races and
+  textures, the Gem Choppers, Heretics and King Ak'Anon factions) within 70 units that can see the victim or the
+  attacker, when the victim's faction standing with the guard is no worse than the attacker's.
+- Not ported: PVP regions (`temp_pvp`), a duel ending by distance (upstream has none), the PvP stats window and points
+  (`OP_PVPStats`, `AddPVPPoints`; upstream writes no kill/death counters either), the PVP leaderboard, untargetable-body,
+  horse and special-ability immunity checks of `IsAttackAllowed`, `World:PVPSettings`. A pet's half damage is applied
+  to every melee-path hit, not only `NPC::Attack`. The guard assist of a spell runs once per cast on the main target.

@@ -18,7 +18,79 @@ const DUEL_FLED: u32 = 1408;
 const ARCHERY: usize = 7;
 const THROWING: usize = 51;
 
+/// `NPC::IsGuard`: the city guard races (some only in a given texture) and the three guard factions.
+fn npc_is_guard(race: u16, texture: u8, faction: i32) -> bool {
+    match race {
+        44 => texture == 1 || texture == 2,
+        139 => texture == 1,
+        106 | 112 | 239 | 71 | 81 | 78 | 90 | 77 | 92 | 93 | 94 => true,
+        _ => matches!(faction, 255 | 265 | 333),
+    }
+}
+
 impl Server {
+    /// The `PVPEnableGuardFactionAssist` blocks of `Mob::Attack`, `NPC::Attack` and `SpellFinished`:
+    /// a player (or a player's pet) hurts another player and the guards within 70 units that see
+    /// either of them join in against the attacker when the victim stands better with them.
+    pub(crate) fn pvp_guard_assist(&mut self, attacker: u16, victim: u16) {
+        if !self.rules.b("Character:PVPEnableGuardFactionAssist")
+            || attacker == victim
+            || !self.entity.clients.contains_key(&victim)
+        {
+            return;
+        }
+        let owner = self.ultimate_owner(attacker);
+        if !self.entity.clients.contains_key(&owner) {
+            return;
+        }
+        let (Some(v), Some(a)) = (self.combat_body(victim), self.combat_body(attacker)) else {
+            return;
+        };
+        let guards: Vec<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(id, n)| {
+                !n.p_depop
+                    && n.current_hp > 0
+                    && npc_is_guard(n.npc_type.race, n.texture, self.primary_faction_of(**id))
+            })
+            .filter_map(|(id, n)| {
+                let (dx, dy, dz) = (
+                    v.pos[0] - n.position[0],
+                    v.pos[1] - n.position[1],
+                    v.pos[2] - n.position[2],
+                );
+                ((dx * dx + dy * dy + dz * dz).sqrt() <= 70.0).then_some(*id)
+            })
+            .collect();
+        for g in guards {
+            let Some(gb) = self.combat_body(g) else {
+                continue;
+            };
+            if (self.melee_los(gb, v) || self.melee_los(gb, a))
+                && self.reverse_faction_con(victim, g) <= self.reverse_faction_con(owner, g)
+                && let Some(n) = self.entity.npcs.get_mut(&g)
+            {
+                n.combat.add_hate(attacker, 1, 0, false);
+            }
+        }
+    }
+
+    /// The appearance and the save of `Client::SetPVP` for a flag a level up set (`set_level` has no
+    /// entity list to send it with).
+    pub(crate) fn send_pvp_announcements(&mut self) {
+        let due: Vec<u16> = self
+            .entity
+            .clients
+            .iter_mut()
+            .filter_map(|(id, c)| std::mem::take(&mut c.pvp_announce).then_some(*id))
+            .collect();
+        for id in due {
+            self.send_appearance(id, 4, 1, true);
+        }
+    }
+
     /// `Client::Damage` PvP cut and `NPC::Attack` pet cut: the damage to use, None = unchanged.
     pub(crate) fn pvp_damage(
         &self,
@@ -368,5 +440,66 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// `World:PVPMinLevel`: reaching the level turns the flag on once and tells the player and the zone.
+    #[test]
+    fn reaching_the_pvp_level_flags_the_player() {
+        let (mut s, [a, b, _]) = world();
+        s.rules.set("World:PVPMinLevel", "12");
+        let (data, rules) = (s.combat_data.clone(), &s.rules);
+        let c = s.entity.clients.get_mut(&a).unwrap();
+        c.set_level(11, false, |l| u32::from(l) * 1000, &data, rules);
+        assert_eq!(c.pp.pvp, 0, "below the level");
+        c.set_level(12, false, |l| u32::from(l) * 1000, &data, rules);
+        assert_eq!((c.pp.pvp, c.pvp_announce), (1, true));
+        s.send_pvp_announcements();
+        assert!(!s.entity.clients[&a].pvp_announce);
+        assert_eq!(count(&mut s, a, OP_SpawnAppearance), 1);
+        assert_eq!(
+            count(&mut s, b, OP_SpawnAppearance),
+            1,
+            "the zone is told too"
+        );
+    }
+
+    /// A player hitting a player in front of a city guard draws the guard; a far guard or the rule off does not.
+    #[tokio::test]
+    async fn a_guard_joins_against_a_player_who_attacks_a_player() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+        let (mut s, [a, b, _]) = world();
+        for id in [a, b] {
+            s.entity.clients.get_mut(&id).unwrap().pp.pvp = 1;
+        }
+        for (id, race, x) in [(900u16, 71u16, 10.0f32), (901, 71, 500.0), (902, 1, 10.0)] {
+            let t = NpcType {
+                race,
+                max_hp: 100,
+                current_hp: 100,
+                level: 10,
+                ..Default::default()
+            };
+            let mut n = Npc::new(Arc::new(t), 0, [x, 0.0, 0.0, 0.0], None);
+            n.id = id;
+            n.current_hp = 100;
+            s.entity.npcs.insert(id, n);
+        }
+        s.rules
+            .set("Character:PVPEnableGuardFactionAssist", "false");
+        s.pvp_guard_assist(a, b);
+        assert!(!s.entity.npcs[&900].combat.hate.contains(a), "rule off");
+        s.rules.set("Character:PVPEnableGuardFactionAssist", "true");
+        s.pvp_guard_assist(a, b);
+        assert!(s.entity.npcs[&900].combat.hate.contains(a));
+        assert!(
+            !s.entity.npcs[&901].combat.hate.contains(a),
+            "out of 70 units"
+        );
+        assert!(!s.entity.npcs[&902].combat.hate.contains(a), "not a guard");
+        // a monster attacking a player draws nobody
+        s.pvp_guard_assist(902, b);
+        assert!(!s.entity.npcs[&900].combat.hate.contains(902));
     }
 }

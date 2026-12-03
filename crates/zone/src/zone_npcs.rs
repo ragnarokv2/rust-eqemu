@@ -1053,6 +1053,7 @@ impl Server {
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();
         self.sync_aggro();
+        self.send_pvp_announcements();
         self.ai_events();
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for &id in &ids {

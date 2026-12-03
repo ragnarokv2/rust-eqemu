@@ -526,7 +526,7 @@ impl Client {
 
     /// Client::SetLevel (exp.cpp): the level update packet, points, CalcBonuses, HP and mana to
     /// the new maximums, who-level appearance. Quest events, player event logs, guild and merc
-    /// updates, PVP and tribute are not ported.
+    /// updates and tribute are not ported.
     pub fn set_level(
         &mut self,
         set_level: u8,
@@ -585,6 +585,13 @@ impl Client {
             }
         } else {
             self.set_hp(self.max_hp);
+        }
+        // World:PVPMinLevel: reaching it turns the PVP flag on (Client::SetPVP(true); the appearance goes out from the zone)
+        let min = rules.i("World:PVPMinLevel");
+        if min > 0 && i32::from(set_level) >= min && self.pp.pvp == 0 {
+            self.pp.pvp = 1;
+            self.pvp_announce = true;
+            self.message_string(262, 552); // Chat::Shout, PVP_ON
         }
         self.send_hp_update(false);
         let max_mana = self.max_mana;

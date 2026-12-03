@@ -130,6 +130,8 @@ pub struct Client {
     /// `duel_target` and `duelaccepted`
     pub duel_target: u16,
     pub dueling: bool,
+    /// the PVP flag was set by a level up (World:PVPMinLevel): the appearance still has to go out
+    pub pvp_announce: bool,
     /// `alternate_currency`: currency id -> amount (alt_currency.rs)
     pub alt_currency: std::collections::HashMap<u32, u32>,
     pub alt_currency_loaded: bool,
@@ -345,6 +347,7 @@ impl Client {
             bonus_items: Vec::new(),
             duel_target: 0,
             dueling: false,
+            pvp_announce: false,
             alt_currency: Default::default(),
             alt_currency_loaded: false,
             bazaar: Default::default(),

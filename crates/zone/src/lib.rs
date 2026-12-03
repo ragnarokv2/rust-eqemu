@@ -69,6 +69,7 @@ mod gmcmd_rest2;
 mod gmcmd_rest3;
 mod gmcmd_rest4;
 mod gmcmd_rest5;
+mod gmcmd_rest6;
 mod gmcmd_set2;
 mod gmcmd_show2;
 mod gmcmd_table;

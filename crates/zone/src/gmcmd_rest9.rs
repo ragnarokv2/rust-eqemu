@@ -256,7 +256,7 @@ impl Server {
                 face = face.wrapping_add(hair_style.wrapping_mul(10));
             }
             // High Elf, Dark Elf, Half Elf
-            5 | 6 | 7 => {
+            5..=7 => {
                 if face > 10 {
                     face = face.wrapping_sub((beard.wrapping_sub(1)).wrapping_mul(10));
                 }

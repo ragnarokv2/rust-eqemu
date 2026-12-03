@@ -467,7 +467,13 @@ impl Server {
                 self.calc_item_scale(id);
             }
             let Some(c) = self.cl(id) else { return false };
+            // this is independent of the tick timer
+            if c.consume_food_timer.check() {
+                self.do_stamina_hunger_update(id);
+            }
+            let Some(c) = self.cl(id) else { return false };
             if c.tic_timer.check() {
+                self.sync_consume_timer(id);
                 // CalcMaxHP/Mana/Endurance, CalcRestState and the three regens (not while dead)
                 let health = {
                     let (data, rules) = (&self.combat_data, &self.rules);

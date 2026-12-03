@@ -168,6 +168,7 @@ input_struct! {
         "Mana" mana: i64 = 0,
         "Endurance" endurance: i64 = 0,
         "hatemod" hatemod: i32 = 0,
+        "hunger" hunger: bool = false,
         "HundredHands" hundred_hands: i32 = 0,
         "MeleeLifetap" melee_lifetap: i32 = 0,
         "Vampirism" vampirism: i32 = 0,

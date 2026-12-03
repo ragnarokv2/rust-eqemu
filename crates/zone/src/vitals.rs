@@ -228,6 +228,14 @@ impl Client {
 
     /// Client::LevelRegen is the C++'s fallback in `CalcHPRegen` callers; the live formula is
     /// CalcHPRegen(bCombat).
+    /// `Client::IsStarved`: with the hunger penalties on, an empty stomach or water skin stops the regens.
+    pub fn is_starved(&self, rules: &Rules) -> bool {
+        !self.get_gm()
+            && rules.b("Character:EnableFoodRequirement")
+            && rules.b("Character:EnableHungerPenalties")
+            && (self.pp.hunger_level == 0 || self.pp.thirst_level == 0)
+    }
+
     pub fn calc_hp_regen(&self, data: &CombatData, rules: &Rules, in_combat: bool) -> i64 {
         let v = &self.vitals;
         let level = self.level;
@@ -271,8 +279,11 @@ impl Client {
             }
             base *= 2;
         }
+        if self.is_starved(rules) {
+            base = 0;
+        }
         base += i64::from(self.lead_bonus.regen);
-        // IsStarved(): hunger/thirst, not ported (never starved); AreaHPRegen is 1.0
+        // AreaHPRegen is 1.0
         base = (base as f32 * 100.0 * 1.0 * 0.01 + 0.5) as i64;
         if !in_combat && self.vitals.ooc_regen && self.is_sitting() {
             let fast = 6 * (self.max_hp / 180);
@@ -315,8 +326,9 @@ impl Client {
         let level = i64::from(self.level);
         let mut regen: i64 = 0;
         let old = rules.b("Character:OldMinMana");
-        // IsStarved(): not ported
-        if self.is_sitting() {
+        if self.is_starved(rules) {
+            // no sitting or meditation regen
+        } else if self.is_sitting() {
             if self.class_ != 8 {
                 let skill = i64::from(self.pp.skills[MEDITATE]);
                 if skill > 0 {
@@ -371,7 +383,7 @@ impl Client {
         let level = self.level;
         let mut base: i64 = 0;
         let bd = rules.f().base_data_for(&data.base, level, self.class_);
-        if bd.level == level {
+        if bd.level == level && !self.is_starved(rules) {
             base = bd.end_regen as i64;
             if !self.combat.auto_attack && base > 0 {
                 base += base / 2;

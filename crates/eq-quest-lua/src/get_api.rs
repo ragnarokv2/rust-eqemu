@@ -128,6 +128,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("HasOwner", Mob, Bool),
     ("HasPet", Mob, Bool),
     ("GetPetType", Mob, Int),
+    ("GetBuffSlotFromType", Mob, Int),
     ("GetPet", Mob, Ent),
     ("GetUltimateOwner", Mob, Ent),
     ("GetMobTypeIdentifier", Mob, Int),

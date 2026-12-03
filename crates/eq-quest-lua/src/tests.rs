@@ -470,6 +470,9 @@ impl QuestHost for Fake {
         (id == NPC).then_some(())?;
         match key {
             "GetNPCFactionID" => Some(55.0),
+            "Buff:Max" => Some(3.0),
+            "Buff:GetSpellID" => Some(100.0 + args[0]),
+            "GetBuffSlotFromType" => Some(-1.0),
             "IsMultiQuestEnabled" => Some(0.0),
             // echoes the first argument back so a test can see what the script passed
             "GetAC" => Some(args[0] + 0.5),
@@ -6873,6 +6876,32 @@ end"#,
     );
     assert!(
         host.calls().iter().any(|c| c.contains("0false")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn buff_objects_read_the_slots_of_a_mob() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local out = {}
+  local buffs = e.self:GetBuffs()
+  out[#out + 1] = tostring(#buffs)
+  out[#out + 1] = tostring(buffs[2]:GetSpellID())
+  out[#out + 1] = tostring(e.self:FindBuffBySlot(1):GetSpellID())
+  out[#out + 1] = tostring(e.self:FindBuffBySlot(9).null) .. tostring(e.self:FindBuffBySlot(9):GetSpellID())
+  out[#out + 1] = buffs[1]:GetCasterName() .. "|" .. tostring(buffs[1]:IsPersistentBuff())
+  out[#out + 1] = tostring(e.self:GetBuffSlotFromType(5))
+  e.self:Say(table.concat(out, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains("3,101,101,true0,|false,-1")),
         "{:?}",
         host.calls()
     );

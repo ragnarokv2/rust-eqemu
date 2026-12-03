@@ -94,6 +94,48 @@ impl Server {
             .map(|m| m.class_)
             .map(|k| if k >= 20 { k - 19 } else { k });
         Some(match key {
+            "Buff:Max" => ms.map_or(0.0, |m| m.buffs.slots.len() as f64),
+            "GetBuffSlotFromType" => {
+                // the first buff with an effect of that type (-1: none)
+                let kind = args[0] as i64 as i32;
+                let found = ms?.buffs.slots.iter().position(|s| {
+                    s.as_ref().is_some_and(|bf| {
+                        self.spells
+                            .get(bf.row.spell_id)
+                            .is_some_and(|sp| sp.formula.effect_id.contains(&kind))
+                    })
+                });
+                found.map_or(-1.0, |i| i as f64)
+            }
+            k if k.starts_with("Buff:") => {
+                let slot = usize::try_from(args[0] as i64).ok()?;
+                let bf = ms?.buffs.slots.get(slot)?.as_ref();
+                // an empty slot is the unknown spell, everything else 0
+                let Some(bf) = bf else {
+                    return Some(if k == "Buff:GetSpellID" { 65535.0 } else { 0.0 });
+                };
+                let row = &bf.row;
+                match k {
+                    "Buff:GetCastOnX" => b(row.caston_x),
+                    "Buff:GetCastOnY" => b(row.caston_y),
+                    "Buff:GetCastOnZ" => b(row.caston_z),
+                    "Buff:GetCasterID" => b(bf.caster),
+                    "Buff:GetCasterLevel" => b(row.caster_level),
+                    "Buff:GetCounters" => b(row.counters),
+                    "Buff:GetDOTRune" => b(row.dot_rune),
+                    "Buff:GetExtraDIChance" => b(row.ExtraDIChance),
+                    "Buff:GetInstrumentModifier" => b(row.instrument_mod),
+                    "Buff:GetMagicRune" => b(row.magic_rune),
+                    "Buff:GetMeleeRune" => b(row.melee_rune),
+                    "Buff:GetNumberOfHits" => b(row.numhits),
+                    "Buff:GetSpellID" => b(row.spell_id),
+                    "Buff:GetTicsRemaining" => b(row.ticsremaining),
+                    "Buff:IsCasterClient" => b(self.entity.clients.contains_key(&bf.caster)),
+                    "Buff:IsPersistentBuff" => b(row.persistent != 0),
+                    // the root break chance, the virus spread time and the client update flag are not kept
+                    _ => 0.0,
+                }
+            }
             "IsMob" => b(ms.is_some()),
             "IsAura" => b(npc?.aura.is_some()),
             // beacons, doors, encounters, objects and traps are not mobs here
@@ -424,8 +466,12 @@ impl Server {
     }
 
     /// `QuestHost::mob_get_str`
-    pub(crate) fn quest_mob_get_str(&self, id: u16, key: &str) -> Option<String> {
+    pub(crate) fn quest_mob_get_str(&self, id: u16, key: &str, args: [f64; 2]) -> Option<String> {
         let m = self.entity.mob_ref(id)?;
+        if key == "Buff:GetCasterName" {
+            let slot = usize::try_from(args[0] as i64).ok()?;
+            return Some(m.buffs.slots.get(slot)?.as_ref()?.row.caster_name.clone());
+        }
         let class = if m.class_ >= 20 {
             m.class_ - 19
         } else {
@@ -790,21 +836,25 @@ mod tests {
         assert_eq!(g(&s, "GetSpecialAbility", 5.0, 0.0), Some(1.0));
         assert_eq!(g(&s, "GetSpecialAbility", 9999.0, 0.0), None);
         assert_eq!(
-            s.quest_mob_get_str(id, "GetArchetypeName").as_deref(),
+            s.quest_mob_get_str(id, "GetArchetypeName", [0.0; 2])
+                .as_deref(),
             Some("Melee")
         );
         assert_eq!(
-            s.quest_mob_get_str(id, "GetClassPlural").as_deref(),
+            s.quest_mob_get_str(id, "GetClassPlural", [0.0; 2])
+                .as_deref(),
             Some("Warriors")
         );
         // GM classes are "Classes" and an unknown race is "Races"
         s.entity.npcs.get_mut(&id).unwrap().mob.class_ = 20;
         assert_eq!(
-            s.quest_mob_get_str(id, "GetClassPlural").as_deref(),
+            s.quest_mob_get_str(id, "GetClassPlural", [0.0; 2])
+                .as_deref(),
             Some("Classes")
         );
         assert_eq!(
-            s.quest_mob_get_str(id, "GetRacePlural").as_deref(),
+            s.quest_mob_get_str(id, "GetRacePlural", [0.0; 2])
+                .as_deref(),
             Some("Races")
         );
         // no pet, no owner
@@ -899,5 +949,45 @@ mod tests {
         s.quest_mob_set_async(id, "SetHunger", [123.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!({ s.entity.clients[&id].pp.hunger_level }, 123);
+    }
+
+    #[test]
+    fn buff_slots_are_read_by_slot() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let (mut s, id) = server_with_npc([0.0; 4]);
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.mob.buffs.slots = vec![
+                None,
+                Some(Buff {
+                    row: CharacterBuffs {
+                        spell_id: 200,
+                        caster_level: 33,
+                        caster_name: "Bob".into(),
+                        ticsremaining: 14,
+                        persistent: 1,
+                        ..Default::default()
+                    },
+                    caster: 55,
+                }),
+            ];
+        }
+        let g = |s: &Server, k: &str, slot: f64| s.quest_mob_get(id, k, [slot, 0.0]);
+        assert_eq!(g(&s, "Buff:Max", 0.0), Some(2.0));
+        assert_eq!(g(&s, "Buff:GetSpellID", 0.0), Some(65535.0));
+        assert_eq!(g(&s, "Buff:GetSpellID", 1.0), Some(200.0));
+        assert_eq!(g(&s, "Buff:GetCasterLevel", 1.0), Some(33.0));
+        assert_eq!(g(&s, "Buff:GetCasterID", 1.0), Some(55.0));
+        assert_eq!(g(&s, "Buff:GetTicsRemaining", 1.0), Some(14.0));
+        assert_eq!(g(&s, "Buff:IsPersistentBuff", 1.0), Some(1.0));
+        assert_eq!(g(&s, "Buff:IsCasterClient", 1.0), Some(0.0));
+        assert_eq!(g(&s, "Buff:GetSpellID", 5.0), None);
+        assert_eq!(
+            s.quest_mob_get_str(id, "Buff:GetCasterName", [1.0, 0.0])
+                .as_deref(),
+            Some("Bob")
+        );
+        assert_eq!(g(&s, "GetBuffSlotFromType", 7.0), Some(-1.0));
     }
 }

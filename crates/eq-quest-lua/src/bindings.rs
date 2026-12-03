@@ -29,7 +29,7 @@ pub(crate) struct Spell {
 /// luabind classes are global tables that scripts and Lua modules extend (`function Client:Foo()`):
 /// every bound class gets one, and a method missing on the userdata falls back to the tables of its
 /// class chain (Client -> Mob -> Entity), like luabind's class inheritance.
-pub(crate) const CLASSES: [&str; 18] = [
+pub(crate) const CLASSES: [&str; 19] = [
     "Entity",
     "Mob",
     "Client",
@@ -48,6 +48,7 @@ pub(crate) const CLASSES: [&str; 18] = [
     "Spawn",
     "Inventory",
     "StatBonuses",
+    "Buff",
 ];
 
 pub(crate) fn class_lookup(lua: &Lua, chain: &[&str], key: Value) -> mlua::Result<Value> {
@@ -221,6 +222,7 @@ impl UserData for Ent {
         crate::data_api::add_ent_methods(m);
         crate::mob_api::add_ent_methods(m);
         crate::get_api::add_ent_methods(m);
+        crate::buff_api::add_ent_methods(m);
         m.add_method("AssignTask", |_, e, args: Variadic<Value>| {
             e.client_only("AssignTask")?;
             let task_id = match args.first() {

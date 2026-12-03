@@ -306,7 +306,7 @@ impl Server {
     }
 
     /// Database::GetCharNameByID
-    async fn char_name_by_id(&self, cid: u32) -> String {
+    pub(crate) async fn char_name_by_id(&self, cid: u32) -> String {
         let sql = format!(
             "SELECT `name` FROM `{}` WHERE id = {cid}",
             self.db.t("character_data")

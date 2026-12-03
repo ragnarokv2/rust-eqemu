@@ -653,7 +653,7 @@ impl Server {
     /// Handle_Connect_OP_ZoneEntry
     pub(crate) async fn connect_zone_entry(&mut self, id: u16, d: &[u8]) {
         let mut tm = crate::zone_entry::StepTimer::new("OP_ZoneEntry (loop part)");
-        self.connect_zone_entry_timed(id, d, &mut tm).await;
+        Box::pin(self.connect_zone_entry_timed(id, d, &mut tm)).await;
         tm.finish();
     }
 
@@ -730,7 +730,7 @@ impl Server {
             name: eq_db_repos::latin1_decode(&char_name),
         };
         tm.step("job clones");
-        self.start_zone_entry_reads(id, job, unflushed).await;
+        Box::pin(self.start_zone_entry_reads(id, job, unflushed)).await;
         tm.step("start reads");
     }
 
@@ -741,7 +741,7 @@ impl Server {
         r: crate::zone_entry::ZoneEntryReads,
     ) {
         let mut tm = crate::zone_entry::StepTimer::new("finish_zone_entry");
-        self.finish_zone_entry_timed(id, r, &mut tm).await;
+        Box::pin(self.finish_zone_entry_timed(id, r, &mut tm)).await;
         tm.finish();
     }
 

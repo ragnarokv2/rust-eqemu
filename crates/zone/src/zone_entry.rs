@@ -402,7 +402,7 @@ impl Server {
                 self.writer.flush_at(job.cid, "zone_entry").await;
             }
             let reads = read_zone_entry(job).await;
-            self.finish_zone_entry(id, reads).await;
+            Box::pin(self.finish_zone_entry(id, reads)).await;
             return;
         }
         self.zone_entry_token += 1;
@@ -497,7 +497,7 @@ impl Server {
             );
             return;
         }
-        self.finish_zone_entry(id, reads).await;
+        Box::pin(self.finish_zone_entry(id, reads)).await;
     }
 
     /// The prefetched reads of a client that is zoning in, when no raid, shared task or dynamic zone change

@@ -403,14 +403,15 @@ impl Server {
     }
 
     /// The formula snapshot of a client or NPC.
-    pub(crate) fn fighter(&self, id: u16) -> Option<Mob> {
+    /// Boxed: a `Mob` is 18 KB and a debug build keeps several of them in one combat call chain.
+    pub(crate) fn fighter(&self, id: u16) -> Option<Box<Mob>> {
         if let Some(c) = self.entity.clients.get(&id) {
-            return Some(client_mob(c, &self.combat_data, &self.rules));
+            return Some(Box::new(client_mob(c, &self.combat_data, &self.rules)));
         }
         self.entity
             .npcs
             .get(&id)
-            .map(|n| npc_mob(n, &self.combat_data, &self.rules))
+            .map(|n| Box::new(npc_mob(n, &self.combat_data, &self.rules)))
     }
 
     /// `HasDied` and `IsCorpse` negated: a connected living client or a living NPC.
@@ -907,8 +908,8 @@ impl Server {
         &mut self,
         source: u16,
         target: u16,
-        mut a: Mob,
-        d: Mob,
+        mut a: Box<Mob>,
+        d: Box<Mob>,
         hit: DamageHitInfo,
         hate: i64,
         from: Body,
@@ -1818,8 +1819,8 @@ impl Server {
         &mut self,
         source: u16,
         target: u16,
-        mut a: Mob,
-        d: Mob,
+        mut a: Box<Mob>,
+        d: Box<Mob>,
         s: usize,
         (w, am): (i64, i64),
     ) {

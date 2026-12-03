@@ -19,6 +19,17 @@ const GATE: u16 = 912;
 
 #[tokio::test]
 pub(crate) async fn bind_affinity_saves_the_bind_row_and_a_gate_goes_there() {
+    scenario(false).await;
+}
+
+/// A gate to a bind in another zone saves the character at the exact bind point (not the zone's
+/// safe point) for the zone that boots there.
+#[tokio::test]
+pub(crate) async fn a_gate_to_another_zone_saves_the_exact_bind_coordinates() {
+    scenario(true).await;
+}
+
+async fn scenario(cross: bool) {
     let Some(pool) = db_pool().await else { return };
     let character: Option<(u32, String, u32)> = pool.get_conn().await.unwrap().query_first(
         "SELECT c.id, c.name, c.account_id FROM character_data c JOIN account a ON a.id = c.account_id WHERE c.deleted_at IS NULL AND c.name <> '' AND a.status < 80 ORDER BY c.id LIMIT 1",
@@ -65,13 +76,13 @@ pub(crate) async fn bind_affinity_saves_the_bind_row_and_a_gate_goes_there() {
         ("inventory_snapshots", ""),
     ]);
     with_scratch_at(Scratch("zz_"), &tables, move |db| async move {
-        seed(&db, id).await;
-        run(db, id, name, account).await;
+        seed(&db, id, cross).await;
+        run(db, id, name, account, cross).await;
     })
     .await;
 }
 
-async fn seed(db: &Db, id: u32) {
+async fn seed(db: &Db, id: u32, cross: bool) {
     let mut conn = db.conn().await.unwrap();
     let zone = db.t("zone");
     let ch = db.t("character_data");
@@ -87,6 +98,14 @@ async fn seed(db: &Db, id: u32) {
             "UPDATE {ch} SET level=5, class=6, race=1, gm=0, cur_hp=15, mana=100, zone_id={ZONE_ID}, x=1, y=2, z=3, heading=0 WHERE id={id}"
         ),
         format!("DELETE FROM {bind} WHERE id={id}"),
+        // slot 0 in qeynos (zone 1); the safe point of that zone is somewhere else
+        if cross {
+            format!(
+                "INSERT INTO {bind} (id,slot,zone_id,instance_id,x,y,z,heading) VALUES ({id},0,1,0,7.5,8.5,9.5,64)"
+            )
+        } else {
+            format!("DELETE FROM {bind} WHERE id={id}")
+        },
         format!(
             "INSERT INTO {gems} (id, slot_id, spell_id) VALUES ({id}, 0, {BIND}),({id}, 1, {GATE})"
         ),
@@ -126,6 +145,17 @@ fn spawn_id(packet: &[u8]) -> u32 {
     u32::from_le_bytes(packet[offset..offset + 4].try_into().unwrap())
 }
 
+/// Does the RoF2 spawn packet carry a position block at (x, y)? (z carries the model offset)
+fn spawn_is_at(packet: &[u8], at: [f32; 2]) -> bool {
+    use crate::client::float_to_eq19 as eq;
+    packet.windows(20).any(|w| {
+        let Ok(p) = eq_rof2::pod::read::<eq_rof2::structs::rof2::Spawn_Struct_Position>(w) else {
+            return false;
+        };
+        p.x() == eq(at[0]) && p.y() == eq(at[1])
+    })
+}
+
 async fn admit(world: &mut FakeWorld, id: u32, name: &str, account: u32) {
     let mut incoming: ServerZoneIncomingClient_Struct = pod::zeroed();
     incoming.zoneid = ZONE_ID;
@@ -151,10 +181,12 @@ async fn zone_in(port: u16, name: &str) -> (FakeClient, u32) {
     client.send(ops::OP_WorldObjectsSent, &[]);
     client.wait_for(ops::OP_SpawnAppearance).await;
     client.send(ops::OP_ClientReady, &[]);
+    // the zone-in puts the client where the character row says
+    assert!(spawn_is_at(&mine, [1.0, 2.0]), "spawned elsewhere");
     (client, spawn_id(&mine))
 }
 
-async fn run(db: Db, id: u32, name: String, account: u32) {
+async fn run(db: Db, id: u32, name: String, account: u32, cross: bool) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (mut zone, rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
     assert!(zone.startup().await);
@@ -181,6 +213,37 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     }
 
     let (mut client, myself) = zone_in(port, &name).await;
+    if cross {
+        cast(&mut client, 1, GATE, myself);
+        client.wait_for(ops::OP_RequestClientZoneChange).await;
+        let mut zc: eq_rof2::structs::rof2::ZoneChange_Struct = eq_rof2::pod::zeroed();
+        pod::strn0cpy(&mut zc.char_name, name.as_bytes());
+        zc.zoneID = 1;
+        client.send(ops::OP_ZoneChange, eq_rof2::pod::bytes(&zc));
+        let mut conn = db.conn().await.unwrap();
+        let query = format!(
+            "SELECT zone_id, x, y, z, heading FROM {} WHERE id={id}",
+            db.t("character_data")
+        );
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let row: Option<(u32, f32, f32, f32, f32)> =
+                    conn.query_first(&query).await.unwrap();
+                if let Some(row) = row
+                    && row.0 == 1
+                {
+                    assert_eq!(row, (1, 7.5, 8.5, 9.5, 64.0));
+                    break;
+                }
+                client.pump(50).await;
+            }
+        })
+        .await
+        .expect("the character was not saved in the bind zone");
+        task.abort();
+        let _ = task.await;
+        return;
+    }
     cast(&mut client, 0, BIND, myself);
     client.wait_for(ops::OP_Action).await;
     client.wait_for(ops::OP_Damage).await;

@@ -786,7 +786,10 @@ impl Server {
                 .to_le_bytes()
                 .to_vec();
             packet.extend(0u16.to_le_bytes());
-            packet.extend([0; 16]);
+            // x, y, z, heading of the bind (ZonePC fills them for ZoneToBindPoint)
+            for v in [bind.x, bind.y, bind.z, bind.heading] {
+                packet.extend(v.to_le_bytes());
+            }
             packet.extend(
                 self.store
                     .zone_long_name(bind.zone_id)
@@ -1112,6 +1115,10 @@ mod tests {
         assert_eq!(s.entity.npcs[&2].combat.hate.target(), None);
         let ops: Vec<_> = c.outbox.iter().map(|&(op, _)| op).collect();
         assert!(ops.ends_with(&[OP_BecomeCorpse, OP_Death, OP_ZonePlayerToBind]));
+        // the packet carries the bind point (x, y, z, heading) like ZonePC's
+        let (_, body) = c.outbox.last().unwrap();
+        assert_eq!(body[4..8], 10.0f32.to_le_bytes());
+        assert_eq!(body[8..12], 0.0f32.to_le_bytes());
     }
 
     #[tokio::test]

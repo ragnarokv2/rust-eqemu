@@ -116,7 +116,8 @@ impl Server {
                     c.pending_rezz_spell_id = 0;
                     let mut p = (zone_id as u16).to_le_bytes().to_vec();
                     p.extend((chosen.instance_id as u16).to_le_bytes());
-                    for v in [pos[1], pos[0], pos[2], pos[3]] {
+                    // ZonePlayerToBind_Struct is x, y, z (the encoder keeps that order)
+                    for v in pos {
                         p.extend(v.to_le_bytes());
                     }
                     p.extend(name.as_bytes());
@@ -167,7 +168,8 @@ impl Server {
         c.position = pos;
         let mut p = (zone_id as u16).to_le_bytes().to_vec();
         p.extend((instance_id as u16).to_le_bytes());
-        for v in [pos[1], pos[0], pos[2], pos[3]] {
+        // ZonePlayerToBind_Struct is x, y, z (the encoder keeps that order)
+        for v in pos {
             p.extend(v.to_le_bytes());
         }
         p.extend(b"Resurrect\0");

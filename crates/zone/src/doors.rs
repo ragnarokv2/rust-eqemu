@@ -1132,6 +1132,13 @@ impl Server {
         }
         b.extend(1u32.to_le_bytes());
         c.queue(OP_RequestClientZoneChange, b);
+        // ZonePC: the bind modes move the server's position to the bind first
+        if matches!(
+            mode,
+            crate::client::ZoneMode::GateToBindPoint | crate::client::ZoneMode::ZoneToBindPoint
+        ) {
+            c.position = to;
+        }
     }
 
     /// Handle_OP_CreateObject (registered upstream for OP_GroundSpawn, which is what the client

@@ -344,6 +344,11 @@ impl Server {
         else {
             return;
         };
+        self.ldon_sense_traps(id, chest, skill);
+    }
+
+    /// `Client::HandleLDoNSenseTraps(target, skill, LDoNTypeMechanical)`
+    pub(crate) fn ldon_sense_traps(&mut self, id: u16, chest: u16, skill: i32) {
         if !self.is_chest(chest) {
             return;
         }
@@ -380,6 +385,11 @@ impl Server {
         else {
             return;
         };
+        self.ldon_disarm(id, chest, skill).await;
+    }
+
+    /// `Client::HandleLDoNDisarm(target, skill, LDoNTypeMechanical)`
+    pub(crate) async fn ldon_disarm(&mut self, id: u16, chest: u16, skill: i32) {
         if !self.is_chest(chest) {
             return;
         }
@@ -420,6 +430,11 @@ impl Server {
         else {
             return;
         };
+        self.ldon_pick_lock(id, chest, skill).await;
+    }
+
+    /// `Client::HandleLDoNPickLock(target, skill, LDoNTypeMechanical)`
+    pub(crate) async fn ldon_pick_lock(&mut self, id: u16, chest: u16, skill: i32) {
         if !self.is_chest(chest) {
             return;
         }

@@ -56,8 +56,12 @@ packets, parcel and evolve integrity. Soak: 50 bots for 30 minutes with no panic
 Ported from upstream EQEmu 1d9cb5c. Its upstream changes since 23.8.1 need nothing here: DES
 through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "local", and
 `show_player_count` is already honoured (the SetShowPlayerCount fix, #4971).
-- Not ported: LSPX / external loginserver (its web route always answers "Credentials invalid!"),
-  the command-handler CLI (account management), legacy servertalk worlds, writing default opcode
+- LSPX (external loginserver, with the environment variable `LSPX` set, address `eqemu_loginserver_address`, default
+  `login.eqemulator.net:5999`): ported (`lspx.rs`). A login of an unknown `eqemu` account is created with the id the external
+  loginserver gives, a wrong password of a known one is checked there (and the new hash stored), and
+  `/v1/account/credentials/validate/external` answers "Credentials valid!" with the account id. The exchange (UDP login as a client,
+  1500 ms deadline) is the one the health check already used. Tested against a fake external loginserver; not against the real one.
+- Not ported: the command-handler CLI (account management), legacy servertalk worlds, writing default opcode
   files when one is missing (refuses to start instead).
 - Token login: fails like the C++ (the C++ never implemented it).
 - Kept C++ bug: after an old password hash is upgraded, the account is saved again with the old hash.
@@ -360,10 +364,11 @@ upstream `ruletypes.h` (`tools/gen_rules.py`).
   `name_char_ok`, W14 `zone_message` (before the stock relay), W15 `extra_character_tables` (hard delete).
   `Client::send_char_info(id)` takes no set: a fork keeps its own per-client state in the hook.
 - Telnet console: ported (see the W5 section). Not ported: EQW/web interface and the HTTP API, world's DynamicZone cache (world keeps none: the database is the source of truth; its `Process` runs against the database, see "World dynamic zone process"; `ServerOP_DzCreated` and `DzGetBulkMemberStatuses` are dropped), the world's player event logs (ported, see the W5 section), the world event
-  scheduler (ported, see "Server event scheduler"), WorldContentService zone routing to static global instances, Titanium/SoF..RoF clients,
-  the CLI commands, `UpdateOrphanedRules` / `UpdateInjectedRules` / `RestoreRuleNotes` (they would
+  scheduler (ported, see "Server event scheduler"), Titanium/SoF..RoF clients,
+  `UpdateOrphanedRules` / `UpdateInjectedRules` / `RestoreRuleNotes` (they would
   delete or rewrite rules this build does not know), auto database updates, the content database,
-  `ZoneStateSpawns` purges, legacy (pre-servertalk) peers, log settings. The AdventureManager (LDoN)
+  `ZoneStateSpawns` purges, legacy (pre-servertalk) peers, log settings. Ported since: the CLI (see "World CLI") and
+  `WorldContentService::FindZone` in `EnterWorld` (see "World content routing"). The AdventureManager (LDoN)
   and SharedTaskManager are ported (see "LDoN and adventures" and "Zone and world shared tasks").
 - Differences from upstream: char select reads every character of the account and cuts to 12 after the
   hook (upstream limits the query: same list); the mail key is written with one UPDATE (upstream:
@@ -472,8 +477,8 @@ emu structs (`src/structs.rs`) are generated from a layoutdump of the upstream h
   minions, buffs, the key ring, HP/mana/endurance updates, `OP_ExpUpdate`, skill caps, alt
   currency, task state, DZ and adventures, the bazaar, parcels, XTargets, GM commands, quest
   events, tells and group, guild and raid speech, `ZoneWho` (/who in the zone). Still not ported
-  (no packet sent): bot settings, `SendBulkStatsUpdate`/ServerAuthStats stats, disciplines (as a
-  system), Emote filters, drunk garbling, the profanity filter, language skill-ups.
+  (no packet sent): bot settings, ServerAuthStats stats (`SendBulkStatsUpdate` does not exist in upstream 1d9cb5c), disciplines (as a
+  system), Emote filters, language skill-ups. Ported since: drunk garbling and the profanity filter (see "Profanity, garbling and raid notes").
 - **zone/client_process.cpp**: `Process` (SendAllPackets, idle position broadcast, linkdead and camp
   timers, autosave in the tic, the ServerAuthStats warnings, kicked/disconnected/error, linkdead on a
   dead stream, packet loop, logout/zoning teardown), `OnDisconnect` (SetIngame(0), OP_LogoutReply).
@@ -2544,7 +2549,7 @@ system that keeps entity ids and is not scrubbed here will point at whatever reu
 - Dialogue window (`dialogue_window.rs`, from dialogue_window.cpp and its color and animation tables): saylinks are plain `[text]` (like `eq.say_link`), a `]` before a `[` ends the bracket search (the C++ loops forever), and `OP_PopupResponse` is handled (see "Client opcodes of the second audit's first packages"): a button says the stored response and raises `event_popup_response`. `Client:DialogueWindow` Lua is not bound.
 - Task enable/disable (`ClientTaskState::enabled_tasks`, loaded from character_enabledtasks): kept and saved; no zone code reads the list yet (`IsTaskEnabled`/`EnabledTaskCount` Lua are not bound; the quest selector treats every task as enabled). Shared tasks are ported (see "Zone and world shared tasks"); `fail_task` handles task and quest slots only.
 - ServerOP_CZMove: the C++ copies `std::string` members into the packet as raw bytes (undefined behavior across processes). Here the packet has a fixed layout (`czww::CZ_MOVE_SIZE`); a numeric client or zone name is ignored, but an empty one is not (the C++ drops every packet with an empty name, which would make the character kinds unusable).
-- `worldops.rs`: ServerOP_ZonePlayer (was a no-op), GMGoto, KillPlayer (sends OP_GMKill), Revoke, FlagUpdate (reloads the account status), CameraShake, VoiceMacro, SpawnStatusChange, UpdateSpawn. Still not ported: QGlobalUpdate/Delete (not needed: quest globals are read from the table, not cached), SpawnPlayerCorpse, RefreshCensorship (no profanity list), RaidNote. Ported since: HotReloadQuests, Petition, LFG/LFP matches, parcels, bazaar/trader messaging, guild tribute, shared tasks and adventures (LDoN).
+- `worldops.rs`: ServerOP_ZonePlayer (was a no-op), GMGoto, KillPlayer (sends OP_GMKill), Revoke, FlagUpdate (reloads the account status), CameraShake, VoiceMacro, SpawnStatusChange, UpdateSpawn. QGlobalUpdate/Delete need nothing (quest globals are read from the table, not cached); SpawnPlayerCorpse, RefreshCensorship and RaidNote are ported (see "Profanity, garbling and raid notes"). Ported since: HotReloadQuests, Petition, LFG/LFP matches, parcels, bazaar/trader messaging, guild tribute, shared tasks and adventures (LDoN).
 - Entity refactor, step 2 done: the NPC map lives in `EntityList` (`entity.npcs`; `NpcList` keeps the spawn limits and queue), clients, NPCs, corpses, doors and objects draw ids from the one `EntityList::get_free_id` (`get_free_id_with` and `add_client_with` are gone), and `Server::remove_entity(id, decay)` is the one removal path for a client, NPC or NPC corpse: out of the maps, `clear_combat_target` (targets, hate, casts, buffs, pets, trades), quest timers, spawn limit, the delete packet, and the id back to the pool once. Two-phase callers use `take_npc`/`detach_entity` then `release_entity_id` (was `delete_combat_spawn`) when a corpse takes the id over. Step 3 as a debug check: `assert_scrubbed` (debug builds) fails if a client or NPC still targets, hates or trades with a removed id; ids stay plain u16. World objects (ground spawns, temporary objects) go through `remove_entity` too; doors are never removed.
 - Entity refactor, step 1 done: `MobState` (`mob.rs`) is the C++ `Mob` base class and is owned by `Client` and `Npc` (`c.mob`, with `Deref` so `c.position` still works): identity, position, HP/mana/endurance (current and max), `buffs`, the `casting` state (an NPC's spell-list cast is a `spells::Cast` too) and one `Combat` struct (target, hate list, attack/ability timers, stun, dead flag; a client uses no hate list, an NPC no faction cache). `EntityList::mob_ref/mob_mut` (and `Server::mob_mut`) reach it for either kind; `pp` is the wire/DB profile only: HP, mana and endurance are copied from the mob at save and the mob is set from `pp` at zone-in (no mirrored HP field). Collapsed: buffs access, heal HP, stun timer, the `clear_combat_target` scrub (`MobState::detach_entity`), the formula `Mob` snapshot's shared part, NPC spell casts.
 - Entity refactor (steps 1 and 2, see "Entity refactor" above) is done: shared `MobState`, NPCs in `EntityList`, one id allocator, one
@@ -3051,3 +3056,32 @@ reload with rows present does nothing); `EQTime::IsDayTime` is `hour >= 5 || hou
 refused, a night only spell is refused outside 19:00-4:59); a row with a type other than 1 or 2 never blocks and has no message; a
 region row is tested with the caster's position; the message text of a matching row may be empty. Not ported: the GM bypass line is plain text
 (`Spell name (#castspell id)`, no saylink), the SpellFinished-time checks (every upstream caller passes `check_on_casting` true); bard song twists and NPC casts are not checked here, the event `EVENT_SPELL_BLOCKED` (never raised upstream either).
+
+## World CLI, content routing, LSPX, profanity, garbling, raid notes (WP-10, upstream 1d9cb5c)
+
+- **World CLI** (`crates/world/src/cli.rs`, `cli_dump.rs`, `world/cli/*.cpp`): `rust-world <command> [arguments]` runs one command and exits, as
+  `world.exe` does, in the current folder (`eqemu_config.json` there). Commands: `world:version`, `database:version`, `database:schema`
+  (the table groups of `DatabaseSchema`, bot tables empty), `database:set-account-status {name} {status}`, `database:dump` (the options
+  `--all --content-tables --login-tables --player-tables --state-tables --system-tables --static-instance-data --table-structure-only
+  --table-lock --dump-path= --dump-output-to-console --drop-table-syntax-only`; runs `mysqldump` with a `login.my.cnf` it removes
+  afterwards, files `backups/<db>-<date><groups>.sql`), `character:copy-character {source} {destination} {account}` (the same
+  `eq_db_repos::copy_character` as `#copycharacter`), `etl:settings`, `db_version`, `--help` (the grouped menu) and the usage text of a command
+  run without its arguments. JSON is written like jsoncpp's `operator<<` (tab indent, sorted keys, short arrays on one line).
+  Not ported: `bots:*` and `mercs:*` (the features are not ported), `database:updates` (no automatic database updates), the `test:*`
+  developer harnesses, `--compress` (logs that it is skipped; the .sql stays), the bot and merc table groups of the dump. Differs: the first
+  argument is a command only when it is one of these names (`rust-world C:\server` still means a server folder; upstream treats every
+  argument with a `:` as a command and boots the world for an unknown one); `compile_date` and `compile_time` are empty.
+- **World content routing** (`crates/world/src/content_route.rs`): `WorldContentService::FindZone` runs in `EnterWorld` over the character's zone: the
+  first static global instance (`is_global = 1`, `never_expires = 1`) of the version of the zone that passes the expansion and content flags is
+  logged as a remap. Kept C++ behavior: the C++ overwrites the instance id with the character's own right after, so the answer changes
+  nothing but the log. The zone (`content.rs`) already routes zoning with the same rule.
+- **Profanity, garbling and raid notes** (zone): `profanity.rs` loads `profanity_list` at zone boot and on `ServerOP_RefreshCensorship` (the
+  world sends it to every zone after `#profanity`; the zone that ran the command reloads at once) and redacts whole words, case blind,
+  with `*` in every chat channel but say (`ChannelMessageReceived`; texts under 3 or from 4096 bytes are left alone). A drunk
+  character's chat (`intoxication > 0`, not a GM, not server wide OOC) is garbled with `intoxication / 3` percent (the book garbler of
+  `Client::GarbleMessage`) and speaks the common tongue. Quest globals: `QGlobalPurge` runs at zone boot; `ServerOP_QGlobalUpdate/Delete` change nothing here by
+  design (the upstream zone refreshes a cache; this zone reads the table on every call). Raid notes (`RaidCommandSetNote`, `ServerOP_RaidNote`,
+  `SendRaidNotes` with the raid join): saved in `raid_members.note` (63 characters), announced to every zone, sent to the whole raid as
+  `raidSetNote`. `ServerOP_SpawnPlayerCorpse` loads the `character_corpses` row and puts the corpse in the zone; `#corpse moveallgraveyard` and the instance
+  shutdown send it for each moved corpse (`SendWorldSpawnPlayerCorpseInZone`).
+

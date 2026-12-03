@@ -1,7 +1,6 @@
 //! The last GM sub commands (W2d, upstream 1d9cb5c): `Corpse::QueryLoot` / `NPC::QueryLoot` (#corpse
 //! inspectloot, #npcloot show) and `EntityList::MovePlayerCorpsesToGraveyard` (#corpse moveallgraveyard,
-//! the instance shutdown). Not ported: `SendWorldSpawnPlayerCorpseInZone` (the zone that boots at the
-//! graveyard loads the row itself).
+//! the instance shutdown). The moved corpse is sent to world with `SendWorldSpawnPlayerCorpseInZone`.
 
 use crate::Server;
 use crate::corpse::money;
@@ -143,6 +142,11 @@ impl Server {
             };
             if db_id != 0 {
                 self.db.raw(&sql).await;
+                // SendWorldSpawnPlayerCorpseInZone: the zone it now lies in puts it up
+                let to = graveyard.map_or(zone_id, |g| g.0);
+                let mut p = db_id.to_le_bytes().to_vec();
+                p.extend_from_slice(&to.to_le_bytes());
+                self.world.send(crate::worldops::OP_SPAWN_PLAYER_CORPSE, &p);
             }
             self.remove_entity(id, None);
             moved += 1;

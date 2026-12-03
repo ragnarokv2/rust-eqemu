@@ -9,14 +9,14 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 236 |
 | World client opcodes | `world-client-opcodes.tsv` | 20 | 0 | 20 | 13 | 7 | 0 | 15 |
-| Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 376 | 9 | 0 | not counted |
+| Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 379 | 6 | 0 | not counted |
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 152 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 107 | 37 | 0 | 138 |
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3664 | 913 | 0 | 4551 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 372 | 112 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 157 | 846 | 648 | 198 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1819 | 0 | 5214 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1830 | 0 | 5203 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 0 | 299 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 5 | 27 | 1 | 26 | 0 | not counted |
@@ -67,7 +67,7 @@ Missing (7): `OP_ApproveWorld`, `OP_CrashDump`, `OP_LoginComplete`, `OP_LoginUnk
 
 Unit: a program and a `ServerOP_x` it has a `case` label or an `OnMessage` registration for. Present: the crate that replaces the program has a `match` on `op` or `opcode` with an arm whose pattern holds the opcode's number, as a literal, inside a range, or as a constant of that crate with that value. What a program sends is not counted.
 
-Missing (9): `world ServerOP_WebInterfaceCall`, `zone ServerOP_ChangeSharedMem`, `zone ServerOP_LFGuildUpdate`, `zone ServerOP_Petition`, `zone ServerOP_QGlobalDelete`, `zone ServerOP_QGlobalUpdate`, `zone ServerOP_RaidNote`, `zone ServerOP_RefreshCensorship`, `zone ServerOP_SpawnPlayerCorpse`.
+Missing (6): `world ServerOP_WebInterfaceCall`, `zone ServerOP_ChangeSharedMem`, `zone ServerOP_LFGuildUpdate`, `zone ServerOP_Petition`, `zone ServerOP_QGlobalDelete`, `zone ServerOP_QGlobalUpdate`.
 
 ### GM commands (`gm-commands.tsv`)
 

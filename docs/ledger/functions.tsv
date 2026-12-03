@@ -1833,7 +1833,7 @@ zone/corpse.cpp Corpse::SendWorldSpawnPlayerCorpseInZone	unknown		-
 zone/corpse.cpp Corpse::SetCash	unknown		-	
 zone/corpse.cpp Corpse::SetDecayTimer	unknown		-	
 zone/corpse.cpp Corpse::SetRezTimer	present	crates/zone/src/player_corpse.rs	-	
-zone/corpse.cpp Corpse::Spawn	unknown		-	
+zone/corpse.cpp Corpse::Spawn	present	crates/zone/src/worldops.rs	-	
 zone/corpse.cpp Corpse::Summon	present	crates/zone/src/gm_opcodes.rs	-	
 zone/corpse.cpp Corpse::SyncEntityVariablesToCorpseDB	unknown		-	
 zone/corpse.cpp Corpse::UpdateEquipmentLight	unknown		-	
@@ -10585,7 +10585,7 @@ zone/raids.cpp Raid::RemoveRaidLooter	unknown		-
 zone/raids.cpp Raid::SaveGroupLeaderAA	present	crates/zone/src/leadership.rs	-	
 zone/raids.cpp Raid::SaveRaidLeaderAA	unknown		-	
 zone/raids.cpp Raid::SaveRaidMOTD	unknown		-	
-zone/raids.cpp Raid::SaveRaidNote	unknown		-	
+zone/raids.cpp Raid::SaveRaidNote	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::SendAllRaidLeadershipAA	unknown		-	
 zone/raids.cpp Raid::SendAssistTarget	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::SendBulkRaid	present	crates/zone/src/raids.rs	-	
@@ -10620,7 +10620,7 @@ zone/raids.cpp Raid::SendRaidMarker	unknown		-
 zone/raids.cpp Raid::SendRaidMarkerTo	unknown		-	
 zone/raids.cpp Raid::SendRaidMove	unknown		-	
 zone/raids.cpp Raid::SendRaidMoveAll	unknown		-	
-zone/raids.cpp Raid::SendRaidNotes	unknown		-	
+zone/raids.cpp Raid::SendRaidNotes	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::SendRaidNotesToWorld	unknown		-	
 zone/raids.cpp Raid::SendRaidRemove	unknown		-	
 zone/raids.cpp Raid::SendRaidRemoveAll	unknown		-	
@@ -11557,7 +11557,7 @@ zone/zonedb.cpp ZoneDatabase::LoadWorldContainer	present	crates/zone/src/world_c
 zone/zonedb.cpp ZoneDatabase::MarkCorpseAsResurrected	unknown		-	
 zone/zonedb.cpp ZoneDatabase::NoRentExpired	present	crates/zone/src/inventory_db.rs	-	
 zone/zonedb.cpp ZoneDatabase::ParseCharacterInvSnapshot	unknown		-	
-zone/zonedb.cpp ZoneDatabase::QGlobalPurge	unknown		-	
+zone/zonedb.cpp ZoneDatabase::QGlobalPurge	present	crates/zone/src/profanity.rs	-	
 zone/zonedb.cpp ZoneDatabase::RefreshGroupFromDB	present	crates/zone/src/gmcmd_gap_a.rs	-	
 zone/zonedb.cpp ZoneDatabase::RemoveBuyLine	unknown		-	
 zone/zonedb.cpp ZoneDatabase::RemoveTempFactions	unknown		-	
@@ -12065,7 +12065,7 @@ world/wguild_mgr.cpp WorldGuildManager::SendGuildTributeFavorAndTimer	unknown		-
 world/world_boot.cpp WorldBoot::CheckForPossibleConfigurationIssues	unknown		-	
 world/world_boot.cpp WorldBoot::DatabaseLoadRoutines	present	crates/world/src/db.rs	-	
 world/world_boot.cpp WorldBoot::GMSayHookCallBackProcessWorld	unknown		-	
-world/world_boot.cpp WorldBoot::HandleCommandInput	unknown		-	
+world/world_boot.cpp WorldBoot::HandleCommandInput	present	crates/world/src/cli.rs	-	
 world/world_boot.cpp WorldBoot::LoadDatabaseConnections	unknown		-	
 world/world_boot.cpp WorldBoot::LoadServerConfig	unknown		-	
 world/world_boot.cpp WorldBoot::RegisterLoginservers	unknown		-	
@@ -12076,7 +12076,7 @@ world/world_config.cpp WorldConfig::GetByName	unknown		-
 world/world_console_connection.cpp WorldConsoleTCPConnection::SendEmoteMessage	unknown		-	
 world/world_console_connection.cpp WorldConsoleTCPConnection::SendEmoteMessageRaw	unknown		-	
 world/world_event_scheduler.cpp WorldEventScheduler::Process	present	crates/world/src/scheduler.rs	-	
-world/world_server_cli.cpp WorldserverCLI::CommandHandler	unknown		-	
+world/world_server_cli.cpp WorldserverCLI::CommandHandler	present	crates/world/src/cli.rs	-	
 world/worlddb.cpp WorldDatabase::GetCharSelInventory	unknown		-	
 world/worlddb.cpp WorldDatabase::GetCharSelectInfo	present	crates/world/src/charsel.rs	-	
 world/worlddb.cpp WorldDatabase::GetCharacterLevel	unknown		-	
@@ -12143,7 +12143,7 @@ world/zoneserver.cpp ZoneServer::SetZone	present	crates/world/src/zones.rs	-
 world/zoneserver.cpp ZoneServer::TriggerBootup	present	crates/world/src/zones.rs	-	
 world/zoneserver.cpp ZoneServer::ZoneServer	unknown		-	
 world/zoneserver.cpp ZoneServer::~ZoneServer	unknown		-	
-loginserver/account_management.cpp AccountManagement::CheckExternalLoginserverUserCredentials	unknown		-	
+loginserver/account_management.cpp AccountManagement::CheckExternalLoginserverUserCredentials	present	crates/loginserver/src/lspx.rs	-	
 loginserver/account_management.cpp AccountManagement::CheckLoginserverUserCredentials	present	crates/loginserver/src/auth.rs	-	
 loginserver/account_management.cpp AccountManagement::CreateLoginServerAccount	present	crates/loginserver/src/auth.rs	-	
 loginserver/account_management.cpp AccountManagement::CreateLoginserverWorldAdminAccount	unknown		-	
@@ -12184,9 +12184,9 @@ loginserver/encryption.cpp eqcrypt_sha1	unknown		-
 loginserver/encryption.cpp eqcrypt_sha512	unknown		-	
 loginserver/encryption.cpp eqcrypt_shutdown	unknown		-	
 loginserver/encryption.cpp eqcrypt_verify_hash	present	crates/loginserver/src/crypto.rs	-	
-loginserver/loginserver_command_handler.cpp CheckExternalLoginserverUserCredentials	present	crates/loginserver/src/web.rs	-	
+loginserver/loginserver_command_handler.cpp CheckExternalLoginserverUserCredentials	present	crates/loginserver/src/lspx.rs	-	
 loginserver/loginserver_command_handler.cpp CheckLoginserverUserCredentials	present	crates/loginserver/src/auth.rs	-	
-loginserver/loginserver_command_handler.cpp CommandHandler	unknown		-	
+loginserver/loginserver_command_handler.cpp CommandHandler	present	crates/world/src/cli.rs	-	
 loginserver/loginserver_command_handler.cpp CreateLocalLoginserverAccount	unknown		-	
 loginserver/loginserver_command_handler.cpp CreateLoginserverApiToken	unknown		-	
 loginserver/loginserver_command_handler.cpp CreateLoginserverWorldAdminAccount	unknown		-	
@@ -12465,8 +12465,8 @@ common/classes.cpp IsPlayerClass	present	crates/eq-formulas/src/formulas.rs	-
 common/classes.cpp IsSpellFighterClass	unknown		-	
 common/classes.cpp IsWISCasterClass	unknown		-	
 common/cli/eqemu_command_handler.cpp DisplayDebug	unknown		-	
-common/cli/eqemu_command_handler.cpp HandleMenu	unknown		-	
-common/cli/eqemu_command_handler.cpp ValidateCmdInput	unknown		-	
+common/cli/eqemu_command_handler.cpp HandleMenu	present	crates/world/src/cli.rs	-	
+common/cli/eqemu_command_handler.cpp ValidateCmdInput	present	crates/world/src/cli.rs	-	
 common/compression.cpp DeflateData	unknown		-	
 common/compression.cpp EstimateDeflateBuffer	unknown		-	
 common/compression.cpp InflateData	present	crates/eq-map/src/lib.rs	-	
@@ -12543,7 +12543,7 @@ common/database.cpp Database::ClearRaidDetails	unknown		-
 common/database.cpp Database::ClearRaidLeader	unknown		-	
 common/database.cpp Database::ClearTraderDetails	unknown		-	
 common/database.cpp Database::Connect	unknown		-	
-common/database.cpp Database::CopyCharacter	present	crates/zone/src/gmcmd_rest26.rs	-	
+common/database.cpp Database::CopyCharacter	present	crates/eq-db-repos/src/copy_character.rs	-	
 common/database.cpp Database::CountInvSnapshots	unknown		-	
 common/database.cpp Database::CreateAccount	present	crates/world/src/db.rs	-	
 common/database.cpp Database::Database	unknown		-	2 definitions
@@ -12659,7 +12659,7 @@ common/database/database_dump_service.cpp DatabaseDumpService::SetDumpSystemTabl
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpTableLock	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpWithCompression	unknown		-	
 common/database/database_dump_service.cpp DatabaseDumpService::SetDumpWithNoData	unknown		-	
-common/database/database_dump_service.cpp GetDumpDate	unknown		-	
+common/database/database_dump_service.cpp GetDumpDate	present	crates/world/src/cli_dump.rs	-	
 common/database/database_update.cpp DatabaseUpdate::CheckDbUpdates	unknown		-	
 common/database/database_update.cpp DatabaseUpdate::CheckVersionsUpToDate	unknown		-	
 common/database/database_update.cpp DatabaseUpdate::GetBinaryDatabaseVersions	unknown		-	

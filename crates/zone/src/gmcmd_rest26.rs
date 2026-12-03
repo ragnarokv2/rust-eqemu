@@ -1354,8 +1354,7 @@ impl Server {
     }
 }
 
-/// ServerOP_RefreshCensorship
-const OP_REFRESH_CENSORSHIP: u16 = 0x200F;
+use crate::servertalk::OP_REFRESH_CENSORSHIP;
 
 impl Server {
     /// #profanity add|clear|delete|list|reload (EQ::ProfanityManager over the `profanity_list` table; the zone
@@ -1467,6 +1466,8 @@ impl Server {
         };
         self.gm_msg(id, &msg);
         if ok {
+            // the zone that ran the command reloads at once (the C++ keeps its list in step)
+            self.load_profanity().await;
             self.world.send(OP_REFRESH_CENSORSHIP, &[]);
         }
     }
@@ -2385,79 +2386,8 @@ impl Server {
     }
 }
 
-/// DatabaseSchema::GetCharacterTables (table, character id column) without `guilds`, which Database::CopyCharacter
-/// skips; `instance_list_player` is keyed by its character column (the world's hard delete uses the same list)
-pub(crate) const CHARACTER_TABLES: &[(&str, &str)] = &[
-    ("adventure_stats", "player_id"),
-    ("char_recipe_list", "char_id"),
-    ("character_aa_disabled", "character_id"),
-    ("character_activities", "charid"),
-    ("character_alt_currency", "char_id"),
-    ("character_alternate_abilities", "id"),
-    ("character_auras", "id"),
-    ("character_bandolier", "id"),
-    ("character_bind", "id"),
-    ("character_buffs", "character_id"),
-    ("character_corpses", "id"),
-    ("character_currency", "id"),
-    ("character_data", "id"),
-    ("character_disciplines", "id"),
-    ("character_dynamic_aa_timers", "character_id"),
-    ("character_enabledtasks", "charid"),
-    ("character_expedition_lockouts", "character_id"),
-    ("character_exp_modifiers", "character_id"),
-    ("character_evolving_items", "character_id"),
-    ("character_inspect_messages", "id"),
-    ("character_instance_safereturns", "character_id"),
-    ("character_item_recast", "id"),
-    ("character_languages", "id"),
-    ("character_leadership_abilities", "id"),
-    ("character_material", "id"),
-    ("character_memmed_spells", "id"),
-    ("character_parcels", "char_id"),
-    ("character_parcels_containers", "id"),
-    ("character_pet_buffs", "char_id"),
-    ("character_pet_command_states", "character_id"),
-    ("character_pet_info", "char_id"),
-    ("character_pet_inventory", "char_id"),
-    ("character_pet_name", "character_id"),
-    ("character_peqzone_flags", "id"),
-    ("character_potionbelt", "id"),
-    ("character_skills", "id"),
-    ("character_spells", "id"),
-    ("character_stats_record", "character_id"),
-    ("character_task_timers", "character_id"),
-    ("character_tasks", "charid"),
-    ("character_tribute", "character_id"),
-    ("completed_tasks", "charid"),
-    ("data_buckets", "character_id"),
-    ("faction_values", "char_id"),
-    ("friends", "charid"),
-    ("guild_members", "char_id"),
-    ("instance_list_player", "charid"),
-    ("inventory", "character_id"),
-    ("inventory_snapshots", "charid"),
-    ("keyring", "char_id"),
-    ("mail", "charid"),
-    ("player_titlesets", "char_id"),
-    ("quest_globals", "charid"),
-    ("timers", "char_id"),
-    ("trader", "char_id"),
-    ("zone_flags", "charID"),
-];
-
-/// tables whose `id` column is an auto increment of its own, zeroed in the copy
-const ZERO_ID_TABLES: &[&str] = &[
-    "keyring",
-    "data_buckets",
-    "character_evolving_items",
-    "character_instance_safereturns",
-    "character_expedition_lockouts",
-    "character_instance_lockouts",
-    "character_parcels",
-    "character_tribute",
-    "player_titlesets",
-];
+#[cfg(test)]
+pub(crate) use eq_db_repos::copy_character::CHARACTER_TABLES;
 
 impl Server {
     /// #copycharacter [source] [destination] [destination account]. Fixed vs C++: a NULL column is copied as NULL
@@ -2481,65 +2411,24 @@ impl Server {
         );
     }
 
-    /// Database::CopyCharacter: every row of the character tables, re-keyed to a new character id, in one transaction
+    /// Database::CopyCharacter (eq_db_repos::copy_character)
     async fn copy_character(&self, src: &str, dst: &str, acct: &str) -> bool {
-        let esc = eq_db_repos::escape;
-        let ch = self.db.t("character_data");
-        let first = |rows: Vec<Vec<Option<Vec<u8>>>>| {
-            rows.first()
-                .and_then(|r| r[0].clone())
-                .map(|v| to_int(&eq_db_repos::latin1_decode(&v)))
-        };
-        let Some(source_id) = first(
-            self.db
-                .raw(&format!(
-                    "SELECT id FROM `{ch}` WHERE `name` = '{}' AND `deleted_at` IS NULL LIMIT 1",
-                    esc(src)
-                ))
-                .await,
-        ) else {
-            crate::log!(Error, "No character found with name [{src}]");
-            return false;
-        };
-        let Some(account_id) = first(
-            self.db
-                .raw(&format!(
-                    "SELECT id FROM `{}` WHERE `name` = '{}' LIMIT 1",
-                    self.db.t("account"),
-                    esc(acct)
-                ))
-                .await,
-        ) else {
-            crate::log!(Error, "No account found with name [{acct}]");
-            return false;
-        };
-        let new_id = first(
-            self.db
-                .raw(&format!("SELECT COALESCE(MAX(id), 0) FROM `{ch}`"))
-                .await,
-        )
-        .unwrap_or(0)
-            + 1;
-        if !self
-            .db
-            .raw(&format!(
-                "SELECT id FROM `{ch}` WHERE `name` = '{}' AND `deleted_at` IS NULL LIMIT 1",
-                esc(dst)
-            ))
-            .await
-            .is_empty()
-        {
-            crate::log!(Error, "Character [{dst}] already exists");
-            return false;
-        }
         let Ok(mut c) = self.db.conn().await else {
             return false;
         };
-        let r = self
-            .copy_character_tables(&mut c, source_id, new_id, account_id, dst)
-            .await;
-        match r {
-            Ok(total) => {
+        match eq_db_repos::copy_character::copy_character(&mut c, &self.db.t(""), src, dst, acct)
+            .await
+        {
+            Ok(done) => {
+                let mut total = 0;
+                for (table, rows) in done {
+                    total += rows;
+                    crate::log!(
+                        Info,
+                        "Copying table [{table}] rows [{}]",
+                        crate::gmcmd::commify(rows as i64)
+                    );
+                }
                 crate::log!(
                     Info,
                     "Character [{src}] copied to [{dst}] total rows [{}]",
@@ -2547,98 +2436,11 @@ impl Server {
                 );
                 true
             }
-            Err(e) => {
-                crate::log!(Error, "Transaction failed [{e}] rolling back");
-                let _ = eq_db_repos::repo::query_raw(&mut c, "ROLLBACK").await;
+            Err(m) => {
+                crate::log!(Error, "{m}");
                 false
             }
         }
-    }
-
-    async fn copy_character_tables(
-        &self,
-        c: &mut mysql_async::Conn,
-        source_id: i64,
-        new_id: i64,
-        account_id: i64,
-        dst: &str,
-    ) -> Result<usize, String> {
-        use eq_db_repos::repo::query_raw;
-        let esc = eq_db_repos::escape;
-        let e = |x: mysql_async::Error| x.to_string();
-        query_raw(c, "START TRANSACTION").await.map_err(e)?;
-        let mut total = 0usize;
-        for (table, id_col) in CHARACTER_TABLES {
-            let t = self.db.t(table);
-            let cols: Vec<String> = query_raw(c, &format!("SHOW COLUMNS FROM `{t}`"))
-                .await
-                .map_err(e)?
-                .into_iter()
-                .map(|r| r.unwrap().remove(0))
-                .map(|v| match v {
-                    mysql_async::Value::Bytes(b) => String::from_utf8_lossy(&b).into_owned(),
-                    _ => String::new(),
-                })
-                .collect();
-            let list = cols
-                .iter()
-                .map(|c| format!("`{c}`"))
-                .collect::<Vec<_>>()
-                .join(",");
-            let rows = query_raw(
-                c,
-                &format!("SELECT {list} FROM `{t}` WHERE `{id_col}` = {source_id}"),
-            )
-            .await
-            .map_err(e)?;
-            let mut values = vec![];
-            for row in rows {
-                let cells = row.unwrap();
-                let mut out = vec![];
-                for (i, v) in cells.into_iter().enumerate() {
-                    let col = cols[i].as_str();
-                    let mut text = match v {
-                        mysql_async::Value::NULL => None,
-                        mysql_async::Value::Bytes(b) => Some(eq_db_repos::latin1_decode(&b)),
-                        other => Some(other.as_sql(true).trim_matches('\'').to_string()),
-                    };
-                    if col == "id" && ZERO_ID_TABLES.contains(table) {
-                        text = Some("0".into());
-                    }
-                    if col == *id_col {
-                        text = Some(new_id.to_string());
-                    }
-                    if col == "name" && *table == "character_data" {
-                        text = Some(dst.to_string());
-                    }
-                    if col == "account_id" && *table == "character_data" {
-                        text = Some(account_id.to_string());
-                    }
-                    out.push(text.map_or("NULL".to_string(), |s| format!("'{}'", esc(&s))));
-                }
-                values.push(format!("({})", out.join(",")));
-            }
-            if values.is_empty() {
-                continue;
-            }
-            query_raw(c, &format!("DELETE FROM `{t}` WHERE `{id_col}` = {new_id}"))
-                .await
-                .map_err(e)?;
-            query_raw(
-                c,
-                &format!("INSERT INTO `{t}` ({list}) VALUES {}", values.join(",")),
-            )
-            .await
-            .map_err(e)?;
-            total += values.len();
-            crate::log!(
-                Info,
-                "Copying table [{table}] rows [{}]",
-                crate::gmcmd::commify(values.len() as i64)
-            );
-        }
-        query_raw(c, "COMMIT").await.map_err(e)?;
-        Ok(total)
     }
 }
 

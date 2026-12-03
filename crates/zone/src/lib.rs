@@ -192,6 +192,7 @@ pub mod petitions;
 pub mod player_corpse;
 pub mod player_events;
 pub mod player_events_more;
+pub mod profanity;
 pub mod pvp;
 #[cfg(test)]
 mod quest_snap_tests;
@@ -436,6 +437,8 @@ pub struct Server {
     pub reload_jobs: Vec<hot_reload::ReloadJob>,
     /// WorldServer::oocmuted
     pub ooc_muted: bool,
+    /// `EQ::ProfanityManager` list (lower case words, profanity.rs)
+    pub profanity: Vec<Vec<u8>>,
     /// `Zone::AlternateCurrencies` (id, item id), read on first use (alt_currency.rs)
     pub(crate) alt_currency_list: Option<Vec<(u32, u32)>>,
     /// `Zone::VeteranRewards`, read on first use (ops_items.rs)
@@ -616,6 +619,7 @@ impl Server {
             scheduler_loaded: false,
             reload_jobs: vec![],
             ooc_muted: false,
+            profanity: vec![],
             alt_currency_list: None,
             vet_rewards: None,
             gm_commands: Default::default(),
@@ -1184,6 +1188,8 @@ async fn run_with(
         return 1;
     }
     s.load_player_event_settings().await;
+    s.load_profanity().await;
+    s.purge_quest_globals().await;
     serve(s, rx, zone_name, instance_id).await
 }
 

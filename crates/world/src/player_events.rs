@@ -18,25 +18,11 @@ fn num(c: &Option<Vec<u8>>) -> i64 {
         .unwrap_or(0)
 }
 
-impl World {
-    async fn pe_run(&self, stmts: Vec<Stmt>) {
-        if stmts.is_empty() {
-            return;
-        }
-        let Some(mut c) = self.db.conn().await else {
-            return;
-        };
-        for s in stmts {
-            if let Err(e) = c.query_drop(s.as_slice()).await {
-                let head: String = String::from_utf8_lossy(&s).chars().take(300).collect();
-                eq_log::error!("[player events] query failed: {e} [{head}]");
-            }
-        }
-    }
-
-    async fn pe_settings(&self) -> Vec<Setting> {
+impl crate::db::Db {
+    /// the `player_event_log_settings` rows
+    pub async fn player_event_settings(&self) -> Vec<Setting> {
         let sql = PlayerEvents::settings_select(T);
-        let Some(mut c) = self.db.conn().await else {
+        let Some(mut c) = self.conn().await else {
             return vec![];
         };
         let rows: Vec<mysql_async::Row> = c.query(sql).await.unwrap_or_default();
@@ -59,6 +45,27 @@ impl World {
                 }
             })
             .collect()
+    }
+}
+
+impl World {
+    async fn pe_run(&self, stmts: Vec<Stmt>) {
+        if stmts.is_empty() {
+            return;
+        }
+        let Some(mut c) = self.db.conn().await else {
+            return;
+        };
+        for s in stmts {
+            if let Err(e) = c.query_drop(s.as_slice()).await {
+                let head: String = String::from_utf8_lossy(&s).chars().take(300).collect();
+                eq_log::error!("[player events] query failed: {e} [{head}]");
+            }
+        }
+    }
+
+    async fn pe_settings(&self) -> Vec<Setting> {
+        self.db.player_event_settings().await
     }
 
     /// PlayerEventLogs::Init at world boot.

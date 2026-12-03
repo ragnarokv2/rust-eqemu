@@ -931,7 +931,10 @@ impl World {
             self.close_client(id);
             return true;
         };
-        // WorldContentService::FindZone remapping (static global instances): not ported
+        // WorldContentService::FindZone: logs the remap; the instance id below stays the character's (as C++)
+        let (want_zone, want_instance) = (e.zone_id, self.client(id).map_or(0, |c| c.instance_id));
+        self.log_static_instance_remap(&sname, want_zone, want_instance)
+            .await;
         if e.account_id as u32 != acct {
             eq_log::info!(
                 "[client] Account [{acct}] does not own the character named [{sname}] from account [{}]",

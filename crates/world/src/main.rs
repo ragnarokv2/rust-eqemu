@@ -9,8 +9,13 @@ fn main() {
 }
 
 async fn world_main() {
-    let dir = std::env::args()
-        .nth(1)
+    // `rust-world world:version`, `--help`...: a world/cli command runs in the current folder and exits
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = rust_world::cli::run(std::path::Path::new("."), &args).await {
+        std::process::exit(code);
+    }
+    let dir = args
+        .first()
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
     if dir.to_string_lossy().starts_with('-') {

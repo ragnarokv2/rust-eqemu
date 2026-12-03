@@ -14,6 +14,7 @@ mod auth;
 mod crypto;
 mod db;
 mod login;
+mod lspx;
 use eq_stream as proto;
 mod web;
 mod world;
@@ -809,6 +810,13 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
         unregistered_allowed: cfg.bool("worldservers", "unregistered_allowed", true),
         dev_test_bottom: cfg.bool("worldservers", "dev_test_servers_list_bottom", false),
         special_bottom: cfg.bool("worldservers", "special_character_start_list_bottom", false),
+        lspx: std::env::var_os("LSPX").map(|_| {
+            cfg.str(
+                "general",
+                "eqemu_loginserver_address",
+                "login.eqemulator.net:5999",
+            )
+        }),
     };
     log!(
         "[config] security mode [{}] auto create [{}] unregistered allowed [{}] token login [{}]",
@@ -966,6 +974,7 @@ mod tests {
             unregistered_allowed: true,
             dev_test_bottom: false,
             special_bottom: false,
+            lspx: None,
         };
         let db = db::Db::connect("127.0.0.1", 1, "x", "x", "x", db::Tables::real()); // never queried here
         Server {

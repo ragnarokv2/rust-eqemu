@@ -318,6 +318,10 @@ impl Server {
             OP_SPAWN_CONDITION | OP_SPAWN_EVENT => {
                 self.defer(Deferred::Spawn(op, d.to_vec()));
             }
+            OP_REFRESH_CENSORSHIP => self.defer(Deferred::Profanity),
+            crate::worldops::OP_SPAWN_PLAYER_CORPSE => {
+                self.defer(Deferred::SpawnCorpse(d.to_vec()))
+            }
             OP_OOC_MUTE => {
                 // ServerOP_OOCMute (ServerOOCMute_Struct { bool is_muted; })
                 if let Some(&m) = d.first() {
@@ -372,7 +376,7 @@ impl Server {
             | OP_SERVER_GROUP_CANCEL_INVITE => {
                 self.defer(Deferred::Group(op, d.to_vec()));
             }
-            0x0100..=0x010E | 0x0113 => {
+            0x0100..=0x010E | 0x0113 | 0x0114 => {
                 self.defer(Deferred::Raid(op, d.to_vec()));
             }
             OP_REFRESH_GUILD
@@ -539,6 +543,10 @@ pub enum Deferred {
     /// ServerOP_ServerReloadRequest (a `ServerReload::Type`)
     Reload(i32),
     SchedulerReload,
+    /// ServerOP_RefreshCensorship
+    Profanity,
+    /// ServerOP_SpawnPlayerCorpse
+    SpawnCorpse(Vec<u8>),
     KickLsid(u32, &'static str),
     ZoneToZoneReply(Box<ZoneToZone_Struct>),
     /// ServerOP_SpawnCondition / ServerOP_SpawnEvent (they touch the database)
@@ -597,6 +605,8 @@ impl Server {
                         eq_log::info!("[zone] {l}");
                     }
                 }
+                Deferred::Profanity => self.load_profanity().await,
+                Deferred::SpawnCorpse(d) => self.world_spawn_player_corpse(&d).await,
                 Deferred::SchedulerReload => {
                     log!(Info, "Received signal from world to update");
                     self.scheduler_load().await;

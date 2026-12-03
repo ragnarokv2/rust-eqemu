@@ -696,6 +696,26 @@ impl Server {
             Some(info),
             Some(corpse_ref),
         ) != 0;
+        // EVENT_LOOT_ZONE: the zone script
+        if self.quest_event_zone(
+            crate::quest::Event::LootZone,
+            &loot_data,
+            0,
+            eq_quest_lua::ZoneArgs {
+                other: Some(eq_quest_lua::EntRef::client(u32::from(id))),
+                corpse: Some(corpse_ref),
+                item: Some(crate::quest::ItemInfo {
+                    id: inst.id(),
+                    charges: i32::from(inst.charges),
+                    name: crate::item_data::ItemDataExt::name(&*inst.item),
+                    stackable: inst.item.Stackable != 0,
+                }),
+                ..Default::default()
+            },
+        ) != 0
+        {
+            prevent_loot = true;
+        }
         if self.quest_item_has_sub(&inst, crate::quest::Event::Loot)
             && self
                 .quest_event_item_with(

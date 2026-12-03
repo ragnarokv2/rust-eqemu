@@ -151,6 +151,17 @@ enum Req {
         snap: Snapshot,
         reply: Sender<Back>,
     },
+    /// QuestParserCollection::ZoneHasQuestSub
+    ZoneHasSub(Event, Sender<bool>),
+    /// QuestParserCollection::EventZone
+    Zone {
+        event: Event,
+        data: String,
+        extra_data: u32,
+        args: eq_quest_lua::ZoneArgs,
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
     /// QuestParserCollection::ItemHasQuestSub (item id, script name)
     ItemHasSub(u32, String, Event, Sender<bool>),
     /// QuestParserCollection::EventItem; the item's scale factor afterwards goes to `exp_out`
@@ -198,6 +209,8 @@ pub struct Quests {
     /// `HasQuestSub(npc_type, EVENT_TICK)` per NPC type, asked once per engine (a reload makes a
     /// new engine)
     tick_subs: Mutex<HashMap<u32, bool>>,
+    /// `ZoneHasQuestSub` by event id (a reload forgets them)
+    zone_subs: Mutex<HashMap<i32, bool>>,
 }
 
 /// The `QuestHost` the engine thread uses: reads come from the snapshot of the event being run,
@@ -947,6 +960,21 @@ fn engine_thread(
             Req::SpellHasSub(spell_id, event, reply) => {
                 let _ = reply.send(engine.spell_has_sub(spell_id, event));
             }
+            Req::ZoneHasSub(event, reply) => {
+                let _ = reply.send(engine.zone_has_sub(event));
+            }
+            Req::Zone {
+                event,
+                data,
+                extra_data,
+                args,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| e.event_zone(event, &data, extra_data, &args),
+                reply,
+            ),
             Req::ItemHasSub(id, script, event, reply) => {
                 let _ = reply.send(engine.item_has_sub(id, &script, event));
             }
@@ -1039,11 +1067,19 @@ impl Quests {
 
     /// Hot reload in the running engine thread; the load errors come back.
     pub fn reload(&self, reset_timers: bool) -> Vec<String> {
+        self.zone_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
         self.ask_errors(|tx| Req::Reload(reset_timers, tx))
     }
 
     /// Hot reload of one script file; the load errors come back.
     pub fn reload_file(&self, file: PathBuf) -> Vec<String> {
+        self.zone_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
         self.ask_errors(|tx| Req::ReloadFile(file, tx))
     }
 
@@ -1167,6 +1203,7 @@ impl Quests {
             clock,
             dead: AtomicBool::new(false),
             tick_subs: Mutex::new(HashMap::new()),
+            zone_subs: Mutex::new(HashMap::new()),
         };
         if let Err(e) = spawned {
             log!(Error, "Quests: could not start the script thread: {e}");
@@ -1248,6 +1285,34 @@ impl Quests {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(npc_type_id, b);
+        b
+    }
+
+    /// `ZoneHasQuestSub` (the zone script is loaded on first use), remembered per event.
+    pub(crate) fn zone_has_sub(&self, event: Event) -> bool {
+        if self.dead.load(Ordering::Relaxed) {
+            return false;
+        }
+        let key = event.id();
+        if let Some(&b) = self
+            .zone_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+        {
+            return b;
+        }
+        let (tx, rx) = channel();
+        let sent = self
+            .tx
+            .lock()
+            .map(|t| t.send(Req::ZoneHasSub(event, tx)).is_ok())
+            .unwrap_or(false);
+        let b = sent && rx.recv().unwrap_or(false);
+        self.zone_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key, b);
         b
     }
 
@@ -1516,6 +1581,55 @@ impl Server {
             extra_data,
             item,
             other,
+            snap,
+            reply,
+        });
+        self.quest_apply(r.actions);
+        r.ret
+    }
+
+    /// `parse->ZoneHasQuestSub(event)` and `parse->EventZone(event, zone, data, extra_data, args)`: the
+    /// zone script's result (0 when there is no script). The entities the args name are put in the
+    /// snapshot.
+    pub(crate) fn quest_event_zone(
+        &mut self,
+        event: Event,
+        data: &str,
+        extra_data: u32,
+        args: eq_quest_lua::ZoneArgs,
+    ) -> i32 {
+        self.quest_event_zone_with(event, data, extra_data, args, None)
+    }
+
+    /// [`quest_event_zone`](Self::quest_event_zone) for an NPC that is not in the NPC list (a dying
+    /// one): `known` is its state.
+    pub(crate) fn quest_event_zone_with(
+        &mut self,
+        event: Event,
+        data: &str,
+        extra_data: u32,
+        args: eq_quest_lua::ZoneArgs,
+        known: Option<&Npc>,
+    ) -> i32 {
+        let Some(q) = self.quests.as_ref() else {
+            return 0;
+        };
+        if !q.zone_has_sub(event) {
+            return 0;
+        }
+        let mut snap = self.snap_begin();
+        for r in [args.other, args.corpse, args.killed].into_iter().flatten() {
+            self.snap_add(&mut snap, r.id);
+        }
+        if let Some(n) = known {
+            snap.insert(u32::from(n.id), self.npc_info(n));
+        }
+        let data = data.to_string();
+        let r = q.call_on(Some(&*self), |reply| Req::Zone {
+            event,
+            data,
+            extra_data,
+            args,
             snap,
             reply,
         });
@@ -1937,6 +2051,19 @@ impl Server {
         ];
         let init = self.killer_ref(killer);
         self.quest_event_npc_with(Event::DeathComplete, n.id, Some(n), init, &data, 0, &extra);
+        // EVENT_DEATH_ZONE: the same data for the zone script
+        self.quest_event_zone_with(
+            Event::DeathZone,
+            &data,
+            0,
+            eq_quest_lua::ZoneArgs {
+                other: init,
+                corpse: corpse.map(|c| EntRef::corpse(u32::from(c))),
+                killed: Some(EntRef::npc(u32::from(n.id))),
+                ..Default::default()
+            },
+            Some(n),
+        );
         // timers a script set on the dying NPC end with it (its id goes back to the pool)
         self.quest_mob_removed(n.id);
     }

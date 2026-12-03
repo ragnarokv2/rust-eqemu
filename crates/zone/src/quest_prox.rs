@@ -295,6 +295,98 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// The zone script (`<zone>/zone.lua`, `global/global_zone.lua`): `e.self` is the zone and the events
+    /// of a popup answer, an NPC despawn and a death reach it with their fields.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_zone_script_hears_popups_despawns_and_deaths() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::quest::Event;
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        let nid = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                npc_id: 9,
+                name: "a_rat".into(),
+                ..Default::default()
+            }),
+            0,
+            [1.0; 4],
+            None,
+        ));
+        let dir = std::env::temp_dir().join(format!("zz_zone_script_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("qeynos2")).unwrap();
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("qeynos2/zone.lua"),
+            "function event_popup_response(e) e.self:SetVariable('popup', e.popup_id .. ' ' .. e.other:GetID() .. ' ' .. e.self:GetShortName()) end\n\
+             function event_despawn_zone(e) e.self:SetVariable('despawn', tostring(e.other:GetID())) end\n\
+             function event_death_zone(e) e.self:SetVariable('death', e.killer_id .. ' ' .. e.damage .. ' ' .. e.killed:GetID()) return 0 end",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("global/global_zone.lua"),
+            "function event_popup_response(e) e.self:SetVariable('global', 'yes') end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let who = Some(eq_quest_lua::EntRef::client(u32::from(cid)));
+        s.quest_event_zone(
+            Event::PopupResponse,
+            "77",
+            0,
+            eq_quest_lua::ZoneArgs {
+                other: who,
+                ..Default::default()
+            },
+        );
+        s.quest_event_zone(
+            Event::DespawnZone,
+            "",
+            0,
+            eq_quest_lua::ZoneArgs {
+                other: Some(eq_quest_lua::EntRef::npc(u32::from(nid))),
+                ..Default::default()
+            },
+        );
+        let z = |s: &crate::Server, k: &str| s.quest_prox.zone_vars.get(k).cloned();
+        s.quest_flush().await;
+        assert_eq!(z(&s, "popup"), Some(format!("77 {cid} qeynos2")));
+        assert_eq!(
+            z(&s, "global"),
+            Some("yes".to_string()),
+            "the global zone script too"
+        );
+        assert_eq!(z(&s, "despawn"), Some(nid.to_string()));
+        // an event the scripts do not define costs nothing and runs nothing
+        assert_eq!(
+            s.quest_event_zone(Event::SpawnZone, "", 0, Default::default()),
+            0
+        );
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn script_actions_set_and_clear_the_box_and_the_npc_flags() {
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);

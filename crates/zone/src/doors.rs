@@ -820,6 +820,21 @@ impl Server {
         {
             return;
         }
+        // EVENT_CLICK_DOOR of the zone script
+        if within
+            && self.quest_event_zone(
+                crate::quest::Event::ClickDoor,
+                &door_no.to_string(),
+                0,
+                eq_quest_lua::ZoneArgs {
+                    other: Some(eq_quest_lua::EntRef::client(u32::from(sender))),
+                    door: Some(u32::from(door_no)),
+                    ..Default::default()
+                },
+            ) != 0
+        {
+            return;
+        }
         let Some(door) = self.entity.doors.get(&did) else {
             return;
         };
@@ -1350,6 +1365,8 @@ impl Server {
             // with no drop id and leaves the object alone
             if let Some(info) = picked {
                 let item_id = info.id;
+                // the player's script, then the zone's (EventZone with the item and the client)
+                let zone_info = info.clone();
                 if self.quest_event_player_ex(
                     crate::quest::Event::PlayerPickup,
                     sender,
@@ -1358,6 +1375,16 @@ impl Server {
                     Some(info),
                     None,
                 ) != 0
+                    || self.quest_event_zone(
+                        crate::quest::Event::PlayerPickup,
+                        &item_id.to_string(),
+                        u32::from(oid),
+                        eq_quest_lua::ZoneArgs {
+                            other: Some(eq_quest_lua::EntRef::client(u32::from(sender))),
+                            item: Some(zone_info),
+                            ..Default::default()
+                        },
+                    ) != 0
                 {
                     let mut c = click.to_vec();
                     c[..4].copy_from_slice(&0u32.to_le_bytes());

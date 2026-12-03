@@ -845,8 +845,23 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&nid) else {
             return;
         };
-        // emotes, EVENT_DESPAWN / EVENT_DESPAWN_ZONE: not ported
+        // emotes: not ported
         n.p_depop = true;
+        // EVENT_DESPAWN (the NPC's script) and EVENT_DESPAWN_ZONE
+        let npc_ref = eq_quest_lua::EntRef::npc(u32::from(nid));
+        self.quest_event_npc(crate::quest::Event::Despawn, nid, None, "", 0, &[]);
+        self.quest_event_zone(
+            crate::quest::Event::DespawnZone,
+            "",
+            0,
+            eq_quest_lua::ZoneArgs {
+                other: Some(npc_ref),
+                ..Default::default()
+            },
+        );
+        let Some(n) = self.entity.npcs.get_mut(&nid) else {
+            return;
+        };
         let s2 = n.spawn2_id;
         if s2 == 0 {
             return;
@@ -949,6 +964,16 @@ impl Server {
         // EVENT_SPAWN (after the NPC is in the list, so the script can Say and set timers)
         self.roll_ldon_trap(id);
         self.quest_event_npc(crate::quest::Event::Spawn, id, None, "", 0, &[]);
+        // EVENT_SPAWN_ZONE (the zone script hears of every spawn)
+        self.quest_event_zone(
+            crate::quest::Event::SpawnZone,
+            "",
+            0,
+            eq_quest_lua::ZoneArgs {
+                other: Some(eq_quest_lua::EntRef::npc(u32::from(id))),
+                ..Default::default()
+            },
+        );
         // NPC::SendPositionToClients: every client, straight away
         let b = pod::to_vec(&upd);
         for c in self.entity.clients.values_mut() {

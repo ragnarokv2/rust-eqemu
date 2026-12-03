@@ -335,6 +335,15 @@ impl Server {
         }
         let data = popup.to_string();
         self.quest_event_player(crate::quest::Event::PopupResponse, id, &data);
+        self.quest_event_zone(
+            crate::quest::Event::PopupResponse,
+            &data,
+            0,
+            eq_quest_lua::ZoneArgs {
+                other: Some(eq_quest_lua::EntRef::client(u32::from(id))),
+                ..Default::default()
+            },
+        );
         let target = self.entity.clients.get(&id).and_then(|c| c.combat.target);
         if let Some(t) = target.filter(|t| self.entity.npcs.contains_key(t)) {
             self.quest_event_npc(

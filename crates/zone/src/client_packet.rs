@@ -1405,6 +1405,16 @@ impl Server {
         self.phase("cc: entering messages", t);
         // EVENT_ENTER_ZONE (the zone-wide script variant is not ported)
         self.quest_event_player(crate::quest::Event::EnterZone, id, "");
+        // EVENT_ENTER_ZONE of the zone script
+        self.quest_event_zone(
+            crate::quest::Event::EnterZone,
+            "",
+            0,
+            eq_quest_lua::ZoneArgs {
+                other: Some(eq_quest_lua::EntRef::client(u32::from(id))),
+                ..Default::default()
+            },
+        );
         self.quest_flush().await;
         if tellsoff_msg && let Some(c) = self.cl(id) {
             let mut state = vec![];

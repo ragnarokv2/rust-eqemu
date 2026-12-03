@@ -23,6 +23,7 @@ mod instance_api;
 mod item_api;
 mod item_fields;
 mod saylink_inject;
+mod zone_events;
 
 pub use host::{
     BucketScope, ClientSpells, DataCall, DoorInfo, DoorOp, DzInfo, DzLocArg, DzOpKind, EntKind,
@@ -31,6 +32,7 @@ pub use host::{
     STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED, STATE_STUNNED,
     SlotItem, SpawnOp, SpawnSlot, SummonItem, TradeData,
 };
+pub use zone_events::ZoneArgs;
 
 pub use mlua;
 use mlua::{Function, Lua, Table, Value};
@@ -578,6 +580,9 @@ pub(crate) struct State {
     player: Option<bool>,
     global_player: Option<bool>,
     global_npc: Option<bool>,
+    /// `_zone_quest_status` / `_global_zone_quest_status`
+    zone_script: Option<bool>,
+    global_zone: Option<bool>,
     encounter: HashMap<String, bool>,
     /// `_spell_quest_status`
     spell: HashMap<u32, bool>,
@@ -865,6 +870,18 @@ impl QuestEngine {
             .event_item(event, client, item, script, data, extra_data, exp, mob)
     }
 
+    /// `QuestParserCollection::ZoneHasQuestSub`: the zone script or the global zone script has the
+    /// event's function.
+    pub fn zone_has_sub(&self, event: Event) -> bool {
+        self.0.zone_has_sub(event)
+    }
+
+    /// `QuestParserCollection::EventZone` (see [`ZoneArgs`]): the first non-zero result of the zone
+    /// script, the global zone script and the registered handlers.
+    pub fn event_zone(&self, event: Event, data: &str, extra_data: u32, args: &ZoneArgs) -> i32 {
+        self.0.event_zone(event, data, extra_data, args)
+    }
+
     /// `QuestManager::Process` for the timer list: fires every due timer (reads `QuestHost::now_ms`).
     pub fn process_timers(&self) {
         self.0.process_timers();
@@ -951,6 +968,8 @@ impl Inner {
             st.player = None;
             st.global_player = None;
             st.global_npc = None;
+            st.zone_script = None;
+            st.global_zone = None;
             st.encounter.clear();
             st.spell.clear();
             st.item.clear();

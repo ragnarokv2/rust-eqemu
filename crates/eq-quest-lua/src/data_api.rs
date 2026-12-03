@@ -18,6 +18,10 @@ pub(crate) struct Zone {
 }
 
 impl Zone {
+    pub(crate) fn new(host: Rc<dyn QuestHost>) -> Self {
+        Self { host }
+    }
+
     fn scope(&self) -> BucketScope {
         let (zone_id, instance_id, _) = self.host.zone_ids();
         BucketScope {

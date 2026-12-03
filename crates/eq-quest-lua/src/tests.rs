@@ -1098,6 +1098,24 @@ end"#,
 }
 
 #[test]
+fn buff_fade_by_effect_takes_the_effect_and_an_optional_slot_to_skip() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:BuffFadeByEffect(22)
+  e.other:BuffFadeByEffect(22, 3)
+  e.other:BuffFadeByEffect(22, -1)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let op = |skip| HostAction::MobOp {
+        id: 3,
+        op: MobOp::BuffFadeByEffect { effect: 22, skip },
+    };
+    assert_eq!(host.actions(), vec![op(None), op(Some(3)), op(None)]);
+}
+
+#[test]
 fn client_state_reads_and_guild_rank() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

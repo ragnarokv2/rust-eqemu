@@ -1784,14 +1784,14 @@ fn zone_time_string(hour: u8, minute: u8) -> String {
 }
 
 /// Strings::Escape for the LIKE searches
-fn escape(s: &str) -> String {
+pub(crate) fn escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
 // ---- #scribespells / #unscribespells (zone/gm_commands/scribespells.cpp, unscribespells.cpp) ----
 
 /// EQ::skills::SkillTigerClaw
-const SKILL_TIGER_CLAW: i32 = 52;
+pub(crate) const SKILL_TIGER_CLAW: i32 = 52;
 
 impl Server {
     /// The client the command works on: the GM's player target, else the caller.

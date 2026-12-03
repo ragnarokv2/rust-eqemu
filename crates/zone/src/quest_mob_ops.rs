@@ -523,7 +523,7 @@ impl Server {
     }
 
     /// Mob::TempName: a new name (or the original one back) made unique, sent to every client
-    fn quest_temp_name(&mut self, id: u16, new: Option<String>) {
+    pub(crate) fn quest_temp_name(&mut self, id: u16, new: Option<String>) {
         let Some(n) = self.entity.npcs.get(&id) else {
             return;
         };

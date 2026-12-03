@@ -11,6 +11,9 @@ use eq_rof2::ops::{OP_CameraEffect, OP_GMKill, OP_VoiceMacroOut};
 use crate::Server;
 use crate::worldserver::chat;
 
+pub const OP_ZONE_SHUTDOWN: u16 = 0x0005;
+pub const OP_ZONE_BOOTUP: u16 = 0x0006;
+pub const OP_KICK_PLAYER: u16 = 0x000D;
 pub const OP_VOICE_MACRO: u16 = 0x000F;
 pub const OP_FLAG_UPDATE: u16 = 0x0018;
 pub const OP_GM_GOTO: u16 = 0x0019;

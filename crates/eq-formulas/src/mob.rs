@@ -161,6 +161,8 @@ input_struct! {
         "HP" hp: i64 = 0,
         "Mana" mana: i64 = 0,
         "Endurance" endurance: i64 = 0,
+        "hatemod" hatemod: i32 = 0,
+        "HundredHands" hundred_hands: i32 = 0,
         "HPRegen" hp_regen: i64 = 0,
         "EnduranceRegen" endurance_regen: i64 = 0,
         "PercentMaxHPChange" percent_max_hp_change: i64 = 0,

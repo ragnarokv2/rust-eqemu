@@ -652,6 +652,11 @@ impl Server {
         self.finish_summoned_item(target, summoned).await;
     }
 
+    /// `100 + other->spellbonuses.hatemod` (the item and AA parts are not carried), at least 1
+    pub(crate) fn hate_mod(&self, id: u16) -> i64 {
+        (100 + i64::from(self.entity.mob_ref(id).map_or(0, |m| m.buffs.stats.hatemod))).max(1)
+    }
+
     pub(crate) fn spell_hate(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
         // a client in the zone, or a client's pet (its kills are credited to the owner)
         let credited = self
@@ -667,6 +672,7 @@ impl Server {
         if caster == 0 || caster == target || !credited {
             return;
         }
+        let hate_mod = self.hate_mod(caster);
         let Some(n) = self.entity.npcs.get_mut(&target) else {
             return;
         };
@@ -674,13 +680,16 @@ impl Server {
         if has(24) || has(49) {
             return;
         }
-        let initial = if n.combat.hate.contains(caster) {
-            0
+        // AddToHateList: on the list the caster's hate modifier (SE 114) scales the hate, off it the
+        // initial aggro bonus is added
+        let on_list = n.combat.hate.contains(caster);
+        let hate = if on_list {
+            hate * hate_mod / 100
         } else {
-            i64::from(self.rules.i("Aggro:InitialAggroBonus"))
+            hate + i64::from(self.rules.i("Aggro:InitialAggroBonus"))
         };
         let dmg = damage.min(n.current_hp);
-        n.combat.hate.add(caster, hate + initial, dmg);
+        n.combat.hate.add(caster, hate, dmg);
     }
 
     pub(crate) async fn spell_hit_points(
@@ -1742,7 +1751,7 @@ end"#,
     #[tokio::test]
     async fn skill_attack_puts_hate_on_the_target() {
         let (mut s, caster, npc) = zone_fixture();
-        let mut kick = spell(310, 193, 60, 0, true);
+        let mut kick = spell(310, 193, 10, 0, true);
         kick.formula.skill = 30;
         s.spells.insert_for_test(kick.clone());
         let mob = s.spell_mob(caster).unwrap();
@@ -1786,5 +1795,50 @@ end"#,
         s.spells.insert_for_test(shrink.clone());
         s.land_spell(caster, npc, &mob, &shrink).await;
         assert_eq!(s.entity.npcs[&npc].size, 3.0);
+    }
+
+    /// SE_ChangeAggro (hate modifier buff): once on the list the caster's hate is scaled.
+    #[tokio::test]
+    async fn the_hate_modifier_scales_hate_once_on_the_list() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let tame = spell(330, 114, -50, 100, false);
+        s.spells.insert_for_test(tame.clone());
+        s.land_spell(caster, caster, &mob, &tame).await;
+        assert_eq!(s.entity.clients[&caster].buffs.stats.hatemod, -50);
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .combat
+            .hate
+            .add(caster, 10, 0);
+        s.spell_hate(caster, npc, 100, 0);
+        assert_eq!(s.entity.npcs[&npc].combat.hate.hate_of(caster), 60);
+    }
+
+    /// SE_HundredHands: the strongest change of the weapon delay wins, in either direction.
+    #[test]
+    fn hundred_hands_keeps_the_strongest() {
+        use crate::spell_bonuses::{BonusMob, Fx, apply_spell_bonus};
+        let mut b = eq_formulas::StatBonuses::default();
+        let m = BonusMob {
+            slow_mitigation: 0,
+            slow_immune: false,
+        };
+        for v in [30, 80, -20, -60, 50] {
+            apply_spell_bonus(
+                &mut b,
+                &m,
+                &Fx {
+                    id: 182,
+                    value: v,
+                    limit: 0,
+                    base: v,
+                },
+            );
+        }
+        // kept: a positive value beats any lower current one, a negative any higher one
+        assert_eq!(b.hundred_hands, 50);
     }
 }

@@ -553,6 +553,19 @@ fn fist(c: &Client, rules: &Rules) -> (i64, i32) {
     }
 }
 
+/// The Hundred Hands part of `SetAttackTimer`: the hasted delay `ms` of a weapon of `units` grows by
+/// the effect's tenth of a percent of itself (`Spells:Jun182014HundredHandsRevamp`) or of the raw delay.
+pub(crate) fn hundred_hands_delay(units: i32, ms: u32, hh: i32, revamp: bool) -> u32 {
+    if hh == 0 {
+        return ms;
+    }
+    if revamp {
+        (ms as f32 + (hh as f32 / 1000.0) * ms as f32) as i32 as u32
+    } else {
+        (ms as f32 + (hh as f32 / 100.0) * units as f32) as i32 as u32
+    }
+}
+
 pub(crate) fn delay_ms(units: i32, haste: i32, min: i32) -> u32 {
     ((units as f32 / (haste.max(1) as f32 * 0.01)) as i32)
         .max(min)
@@ -738,14 +751,14 @@ impl Server {
         let haste = self.rules.f().client_calc_haste(&m, &self.rules.formula);
         let min = self.rules.i("Combat:MinHastedDelay").max(1) as u32;
         let fist_delay = fist(c, &self.rules).1;
+        let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
+        let revamp = self.rules.b("Spells:Jun182014HundredHandsRevamp");
         let speed = |hand| {
-            delay_ms(
-                100 * weapon(c, hand)
+            let units = 100
+                * weapon(c, hand)
                     .filter(|w| w.is_weapon())
-                    .map_or(fist_delay, |w| i32::from(w.item.Delay)),
-                haste,
-                1,
-            )
+                    .map_or(fist_delay, |w| i32::from(w.item.Delay));
+            hundred_hands_delay(units, delay_ms(units, haste, 1), hh, revamp)
         };
         let primary = speed(SLOT_PRIMARY);
         let secondary = speed(SLOT_SECONDARY);
@@ -975,11 +988,15 @@ impl Server {
             return;
         }
         let haste = self.rules.f().haste(&m, &self.rules.formula, None);
-        let delay = delay_ms(
-            n.npc_type.combat.attack_delay as i32,
-            haste,
-            self.rules.i("Combat:MinHastedDelay"),
-        );
+        let units = n.npc_type.combat.attack_delay as i32;
+        let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
+        let delay = hundred_hands_delay(
+            units,
+            delay_ms(units, haste, 1),
+            hh,
+            self.rules.b("Spells:Jun182014HundredHandsRevamp"),
+        )
+        .max(self.rules.i("Combat:MinHastedDelay").max(1) as u32);
         if !n.combat.timers.primary.enabled() {
             n.combat.timers.primary.start(delay);
             n.combat.timers.primary.trigger();
@@ -1068,6 +1085,7 @@ impl Server {
     ) {
         {
             let mut first_hate = false;
+            let hate_mod = self.hate_mod(source);
             if (self
                 .entity
                 .clients
@@ -1079,10 +1097,11 @@ impl Server {
             {
                 first_hate = n.combat.hate.is_empty();
                 n.ai.quest_sent |= first_hate;
-                let initial = if n.combat.hate.contains(source) {
-                    0
+                // on the list the attacker's hate modifier (SE 114) scales the hate (AddToHateList)
+                let (hate, initial) = if n.combat.hate.contains(source) {
+                    (hate * hate_mod / 100, 0)
                 } else {
-                    i64::from(self.rules.i("Aggro:InitialAggroBonus"))
+                    (hate, i64::from(self.rules.i("Aggro:InitialAggroBonus")))
                 };
                 let rampage = n.rampage_ability();
                 let dmg = hit.damage_done.min(n.current_hp);
@@ -1800,6 +1819,15 @@ mod tests {
 
     /// SE 185 / 186 / 220 in the melee resolver: a damage modifier scales the hit, a minimum raises it, a
     /// flat skill damage adds to it.
+    #[test]
+    fn hundred_hands_stretches_the_delay_by_its_tenth_percent_or_percent() {
+        assert_eq!(hundred_hands_delay(3000, 3000, 0, false), 3000);
+        // -50: half the raw delay is taken off the hasted one
+        assert_eq!(hundred_hands_delay(3000, 3000, -50, false), 1500);
+        assert_eq!(hundred_hands_delay(3000, 3000, -500, true), 1500);
+        assert_eq!(hundred_hands_delay(3000, 2000, 100, false), 5000);
+    }
+
     #[test]
     fn spell_damage_effects_change_the_melee_hit() {
         let r = eq_formulas::Rules::default();

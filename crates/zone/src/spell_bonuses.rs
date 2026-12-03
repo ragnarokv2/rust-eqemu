@@ -45,7 +45,9 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 171..=177
             | 180
             | 181
+            | 114
             | 168
+            | 182
             | 184
             | 185
             | 186
@@ -264,6 +266,13 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
                 hit_slot(&mut b.accuracy[ALL_SKILLS], v);
             }
         }
+        182 => {
+            // Hundred Hands: the strongest increase or decrease of the weapon delay
+            if (v > 0 && v > b.hundred_hands) || (v < 0 && v < b.hundred_hands) {
+                b.hundred_hands = v;
+            }
+        }
+        114 => b.hatemod = b.hatemod.saturating_add(v),
         168 => b.melee_mitigation_effect = b.melee_mitigation_effect.saturating_add(v),
         185 | 459 | 482 | 186 => {
             // the strongest per direction: a negative value only replaces a lower one, a positive a higher

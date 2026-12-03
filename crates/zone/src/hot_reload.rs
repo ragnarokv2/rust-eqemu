@@ -51,7 +51,7 @@ impl Server {
     /// A new generation of content is live: the script thread and the formulas follow.
     fn content_changed(&mut self) {
         self.content_gen += 1;
-        self.combat_data.formulas = self.rules.formulas.clone();
+        std::sync::Arc::make_mut(&mut self.combat_data).formulas = self.rules.formulas.clone();
         if let Some(q) = &self.quests {
             q.set_content(self.quest_rules(), self.spells.valid());
         }

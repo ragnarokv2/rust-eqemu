@@ -710,15 +710,17 @@ mod tests {
             c.class_ = 1;
             c.character_id = 4242;
             let id = s.entity.add_client(c);
-            s.combat_data.factions.insert(
-                291,
-                Faction {
-                    base: 0,
-                    min: -2000,
-                    max: 2000,
-                    mods: Default::default(),
-                },
-            );
+            std::sync::Arc::make_mut(&mut s.combat_data)
+                .factions
+                .insert(
+                    291,
+                    Faction {
+                        base: 0,
+                        min: -2000,
+                        max: 2000,
+                        mods: Default::default(),
+                    },
+                );
             // Client:Faction(291, 10, 0) from a quest script
             s.quest_do(eq_quest_lua::HostAction::Faction {
                 client: u32::from(id),

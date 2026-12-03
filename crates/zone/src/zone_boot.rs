@@ -16,9 +16,83 @@ use crate::zone::{Zone, ZonePoint, parse_loglevel};
 use crate::zone_store::ZoneStore;
 use crate::{Server, log, unix_now};
 
+/// What a zone reads at its start that every zone of a process reads the same and none changes later:
+/// what the zones of `rust-server` share (`host::ContentCache`). The spells and the combat tables are
+/// behind an `Arc`; the rules, the variables and the zone table are small and each zone has its own copy
+/// (a zone sets rules of its own: its zone's rule set, `#rules`).
+pub(crate) struct StartupContent {
+    rules: crate::rules::Rules,
+    vars: std::collections::HashMap<String, String>,
+    store: ZoneStore,
+    spells: crate::zonedb::Spells,
+    combat_data: std::sync::Arc<crate::combat_data::CombatData>,
+}
+
+/// The tables `startup_read` reads into a `StartupContent`.
+fn startup_tables() -> Vec<&'static str> {
+    use eq_db_repos::Entity;
+    use eq_db_repos::tables as t;
+    let mut tables = vec![
+        RuleSets::TABLE,
+        RuleValues::TABLE,
+        Variables::TABLE,
+        t::zone::Zone::TABLE,
+        t::spells_new::SpellsNew::TABLE,
+        t::items_evolving_details::ItemsEvolvingDetails::TABLE,
+    ];
+    tables.extend(crate::combat_data::CombatData::TABLES);
+    tables
+}
+
 impl Server {
-    /// main.cpp from the rules load to the content flags (the parts this port has).
+    /// main.cpp from the rules load to the content flags (the parts this port has). A zone that shares
+    /// its content with the other zones of its process takes what one of them read, when the tables are
+    /// still the same, and reads only what is its own (the content flags, the guilds).
     pub async fn startup(&mut self) -> bool {
+        let Some(cache) = self.hosted.as_ref().and_then(|h| h.content.clone()) else {
+            return self.startup_read().await;
+        };
+        let tables = startup_tables();
+        match cache
+            .get::<StartupContent>("startup", &self.db, &tables)
+            .await
+        {
+            Ok(c) => {
+                self.rules = c.rules.clone();
+                self.vars = c.vars.clone();
+                self.store = c.store.clone();
+                self.spells = c.spells.clone();
+                self.combat_data = c.combat_data.clone();
+                log!(
+                    Info,
+                    "Sharing the content another zone read: [{}] zones, [{}] spell records",
+                    self.store.zones.len(),
+                    self.spells.records
+                );
+                // the static instances among the content flags change while the server runs
+                self.content.set_expansion_context(&self.rules);
+                self.content.reload_content_flags(&self.db).await;
+                self.guilds.load_guilds(&self.db).await;
+                true
+            }
+            Err(slot) => {
+                if !self.startup_read().await {
+                    return false;
+                }
+                slot.put(StartupContent {
+                    rules: self.rules.clone(),
+                    vars: self.vars.clone(),
+                    store: self.store.clone(),
+                    spells: self.spells.clone(),
+                    combat_data: self.combat_data.clone(),
+                });
+                true
+            }
+        }
+    }
+
+    /// `startup`, reading everything from the database.
+    async fn startup_read(&mut self) -> bool {
         // GetVariable("RuleSet") runs before LoadVariables fills the cache, so the zone always
         // loads "default" here (kept C++ behavior).
         match self.variable("RuleSet").map(str::to_string) {
@@ -57,8 +131,9 @@ impl Server {
         self.content.reload_content_flags(&self.db).await;
         self.store = ZoneStore::load(&self.db).await;
         self.spells = crate::zonedb::Spells::load(&self.db).await;
-        self.combat_data = crate::combat_data::CombatData::load(&self.db).await;
-        self.combat_data.formulas = self.rules.formulas.clone();
+        let mut combat_data = crate::combat_data::CombatData::load(&self.db).await;
+        combat_data.formulas = self.rules.formulas.clone();
+        self.combat_data = std::sync::Arc::new(combat_data);
         self.guilds.load_guilds(&self.db).await;
         self.load_evolving_items().await;
         true
@@ -306,10 +381,19 @@ impl Server {
             z.zone_time.timezone = tz;
         }
         let points = self.load_static_zone_points(&short, version as u32).await;
-        // Zone::LoadAlternateAdvancement
-        let aa = crate::aa::AaData::load(&self.db).await;
+        // Zone::LoadAlternateAdvancement (one copy for the zones of a process that share their content)
+        let aa = match self.hosted.as_ref().and_then(|h| h.content.clone()) {
+            None => std::sync::Arc::new(crate::aa::AaData::load(&self.db).await),
+            Some(cache) => match cache
+                .get::<crate::aa::AaData>("aa", &self.db, &crate::aa::AaData::TABLES)
+                .await
+            {
+                Ok(aa) => aa,
+                Err(slot) => slot.put(crate::aa::AaData::load(&self.db).await),
+            },
+        };
         if let Some(z) = self.zone.as_mut() {
-            z.aa = std::sync::Arc::new(aa);
+            z.aa = aa;
         }
         if !self.zone_init_npcs().await {
             return false;

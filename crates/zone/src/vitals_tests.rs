@@ -47,7 +47,9 @@ fn item(f: impl FnOnce(&mut eq_rof2::structs::emu::ItemData)) -> ItemInstance {
 #[test]
 fn hp_regen_follows_client_mods_cpp() {
     let (mut c, mut s) = client(20, 1);
-    s.combat_data.base.push(row(20, 1, 2.0, 4.0));
+    std::sync::Arc::make_mut(&mut s.combat_data)
+        .base
+        .push(row(20, 1, 2.0, 4.0));
     let (d, r) = (&s.combat_data, &s.rules);
     // standing: the base_data hp_regen; items and heroic stamina add on
     assert_eq!(c.calc_hp_regen(d, r, true), 2);
@@ -70,7 +72,9 @@ fn hp_regen_follows_client_mods_cpp() {
 #[test]
 fn mana_and_endurance_regen() {
     let (mut c, mut s) = client(10, 12);
-    s.combat_data.base.push(row(10, 12, 0.0, 4.0));
+    std::sync::Arc::make_mut(&mut s.combat_data)
+        .base
+        .push(row(10, 12, 0.0, 4.0));
     let (d, r) = (&s.combat_data, &s.rules);
     c.combat.sitting = true;
     c.pp.skills[31] = 30; // meditate: 1 + 1 + 30 / 15
@@ -287,9 +291,11 @@ impl eq_formulas::Formulas for Fork {
 #[test]
 fn a_forks_formulas_decide_the_vitals_the_regen_the_bonuses_and_the_skill_caps() {
     let (mut c, mut s) = client(20, 1);
-    s.combat_data.base.push(row(20, 1, 2.0, 4.0));
+    std::sync::Arc::make_mut(&mut s.combat_data)
+        .base
+        .push(row(20, 1, 2.0, 4.0));
     s.rules.formulas = crate::rules::FormulaHandle(Arc::new(Fork));
-    s.combat_data.formulas = s.rules.formulas.clone();
+    std::sync::Arc::make_mut(&mut s.combat_data).formulas = s.rules.formulas.clone();
     c.calc_max_values(&s.combat_data, &s.rules);
     assert_eq!((c.max_hp, c.max_end), (13_030, 11_117));
     // upstream's regen plus the fork's 100

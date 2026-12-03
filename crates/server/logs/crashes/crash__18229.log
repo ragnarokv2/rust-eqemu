@@ -1,1 +1,0 @@
-[12-03-2026 00:20:11] [] [Crash] [host] Zone thread [1] ([dynamic_01], zone id [0] instance [0], [0] clients) panicked after 187.157687ms: the test asked this zone to panic

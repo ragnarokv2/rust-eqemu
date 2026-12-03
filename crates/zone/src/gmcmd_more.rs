@@ -1971,9 +1971,15 @@ mod tests {
     #[tokio::test]
     async fn skills_mana_endurance_and_language() {
         let (mut s, a, _) = gm();
-        s.combat_data.caps.insert((1, 65, 33), 200);
-        s.combat_data.caps.insert((1, 30, 33), 120);
-        s.combat_data.caps.insert((1, 65, 8), 0);
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((1, 65, 33), 200);
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((1, 30, 33), 120);
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((1, 65, 8), 0);
         run(&mut s, a, "#set skill_all 150").await;
         assert_eq!(
             { s.entity.clients[&a].pp.skills[33] },
@@ -2482,8 +2488,12 @@ mod tests {
     #[tokio::test]
     async fn show_buffs_and_skills_open_popups_and_find_lists_names() {
         let (mut s, a, _) = gm();
-        s.combat_data.caps.insert((1, 65, 33), 200);
-        s.combat_data.caps.insert((1, 30, 33), 120);
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((1, 65, 33), 200);
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((1, 30, 33), 120);
         s.entity.clients.get_mut(&a).unwrap().pp.skills[33] = 77;
         s.command_dispatch(a, b"#show skills", false).await;
         let popups: Vec<Vec<u8>> = s.entity.clients[&a]

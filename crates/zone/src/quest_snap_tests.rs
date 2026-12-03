@@ -406,7 +406,9 @@ async fn tick_bench_fighting_zone() {
         for level in 1..=100u8 {
             for skill in 0..=eq_formulas::mob::HIGHEST_SKILL as u8 {
                 let cap = u16::from(level) * 5;
-                s.combat_data.caps.insert((class, level, skill), cap);
+                std::sync::Arc::make_mut(&mut s.combat_data)
+                    .caps
+                    .insert((class, level, skill), cap);
             }
         }
     }

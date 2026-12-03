@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use rust_zone::host::{Hosted, State, Status, WorldLink};
+use rust_zone::host::{ContentCache, Hosted, State, Status, WorldLink};
 use tokio::sync::{Notify, watch};
 
 /// The stack of a zone thread: the zone loop's futures are large (`rust-zone`'s `main` uses the same).
@@ -188,6 +188,8 @@ pub struct Supervisor {
     cfg: HostConfig,
     zone_main: ZoneMain,
     world_link: Option<WorldLink>,
+    /// what the zones read once between them (`rust_zone::host::ContentCache`)
+    content: Arc<ContentCache>,
     stop: watch::Sender<bool>,
     wake: Arc<Notify>,
     slots: Vec<Slot>,
@@ -204,6 +206,7 @@ impl Supervisor {
             cfg,
             zone_main,
             world_link,
+            content: ContentCache::new(),
             stop: watch::channel(false).0,
             wake: Arc::new(Notify::new()),
             slots: Vec::new(),
@@ -247,6 +250,7 @@ impl Supervisor {
                 shutdown: self.stop.subscribe(),
                 world_link: self.world_link.clone(),
                 status: status.clone(),
+                content: Some(self.content.clone()),
             },
         };
         let (main, ended) = (self.zone_main.clone(), WakeOnDrop(self.wake.clone()));

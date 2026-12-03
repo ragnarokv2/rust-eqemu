@@ -38,7 +38,7 @@ impl std::hash::Hasher for CapHasher {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct CombatData {
     pub base: Vec<BaseData>,
     pub caps: CapTable,
@@ -62,6 +62,21 @@ pub const MIN_PERSONAL_FACTION: i16 = -2000;
 pub const MAX_PERSONAL_FACTION: i16 = 2000;
 
 impl CombatData {
+    /// The tables `load` reads.
+    pub const TABLES: [&'static str; 8] = {
+        use eq_db_repos::Entity;
+        [
+            BaseRow::TABLE,
+            SkillCaps::TABLE,
+            NpcFaction::TABLE,
+            FactionList::TABLE,
+            FactionListMod::TABLE,
+            FactionBaseData::TABLE,
+            NpcFactionEntries::TABLE,
+            FactionAssociation::TABLE,
+        ]
+    };
+
     pub async fn load(db: &Db) -> Self {
         let Ok(mut conn) = db.conn().await else {
             return Self::default();

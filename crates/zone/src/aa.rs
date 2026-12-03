@@ -118,6 +118,17 @@ pub struct AaData {
 }
 
 impl AaData {
+    /// The tables `load` reads.
+    pub const TABLES: [&'static str; 4] = {
+        use eq_db_repos::Entity;
+        [
+            AaAbility::TABLE,
+            AaRanks::TABLE,
+            AaRankEffects::TABLE,
+            AaRankPrereqs::TABLE,
+        ]
+    };
+
     /// ZoneDatabase::LoadAlternateAdvancementAbilities + Zone::LoadAlternateAdvancement. Like the
     /// C++, an empty table anywhere leaves no AA data at all.
     pub async fn load(db: &Db) -> AaData {

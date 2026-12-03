@@ -847,7 +847,9 @@ end"#,
         let class = 1;
         let max = s.rules.i("Character:MaxLevel").clamp(1, 255) as u8;
         // skill 0 capped at a lower level (the level is clamped to the last entry), skill 1 not
-        s.combat_data.caps.insert((class, 1.min(max), 0), 5);
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((class, 1.min(max), 0), 5);
         {
             let c = s.cl(cid).unwrap();
             c.pp.skills[0] = 3;

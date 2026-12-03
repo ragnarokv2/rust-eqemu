@@ -362,7 +362,9 @@ pub struct Server {
     /// the dynamic zones this zone knows (dz.rs)
     pub dzs: std::collections::HashMap<u32, dz_db::Dz>,
     pub guilds: guilds::GuildManager,
-    pub combat_data: combat_data::CombatData,
+    /// shared by the zones of a process that share their content; a zone that changes it gets its own
+    /// copy (`Arc::make_mut`)
+    pub combat_data: std::sync::Arc<combat_data::CombatData>,
     /// the extra attack options of the special attack running now (special_attacks.rs)
     pub(crate) attack_ctx: special_attacks::AttackCtx,
     /// skill-ups waiting for their character_skills row: (character id, skill, value)
@@ -485,7 +487,7 @@ impl Server {
             raids: raids::RaidManager::default(),
             dzs: Default::default(),
             guilds: guilds::GuildManager::default(),
-            combat_data: combat_data::CombatData::default(),
+            combat_data: Default::default(),
             attack_ctx: special_attacks::AttackCtx::default(),
             skill_saves: Vec::new(),
             tributes: None,
@@ -936,7 +938,15 @@ async fn run_with(
     hosted: Option<host::Hosted>,
 ) -> i32 {
     if hosted.is_some() {
-        eq_log::instance().enter_thread_scope(eq_log::Platform::Zone);
+        let ls = eq_log::instance();
+        ls.enter_thread_scope(eq_log::Platform::Zone);
+        // until a zone is booted here (which names it), the console lines say which thread speaks
+        if let Some(name) = std::thread::current().name() {
+            ls.set_origination_info(eq_log::OriginationInfo {
+                zone_short_name: name.to_string(),
+                ..Default::default()
+            });
+        }
     } else {
         eq_log::init(eq_log::Platform::Zone);
     }
@@ -978,6 +988,9 @@ async fn run_with(
     }
     let (tx, rx) = unbounded_channel();
     let mut s = Server::new(cfg, db, tx);
+    if let Some(content) = hosted.as_ref().and_then(|h| h.content.as_ref()) {
+        s.items.source = Box::new(item_data::PooledItems::new(content.items.clone()));
+    }
     s.hosted = hosted;
     s.enable_metrics_if_configured();
     s.rules = Rules::with_defaults(hooks.rules);

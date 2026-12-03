@@ -160,6 +160,30 @@ impl Db {
             .collect()
     }
 
+    /// `CHECKSUM TABLE` of each of `tables`, in their order: what tells whether any of them changed since
+    /// they were last read (the content the zones of one process share, see `host::ContentCache`). `None`
+    /// when there is no database, the query fails or a table does not exist: nothing can be said then.
+    /// The server scans the tables for it, which costs far less than reading and parsing their rows.
+    pub async fn table_checksums(&self, tables: &[&str]) -> Option<Vec<u64>> {
+        if self.pool.is_none() || tables.is_empty() {
+            return None;
+        }
+        let names: Vec<String> = tables.iter().map(|t| format!("`{}`", self.t(t))).collect();
+        let rows = self
+            .raw_ok(&format!("CHECKSUM TABLE {}", names.join(", ")))
+            .await?;
+        if rows.len() != tables.len() {
+            return None;
+        }
+        // (Table, Checksum); the checksum is NULL for a table that does not exist
+        rows.iter()
+            .map(|r| {
+                let c = r.get(1)?.as_ref()?;
+                std::str::from_utf8(c).ok()?.parse::<u64>().ok()
+            })
+            .collect()
+    }
+
     /// One raw text-protocol query (rows as byte cells, NULL = None), logged on failure.
     pub async fn raw(&self, sql: &str) -> Vec<Vec<Option<Vec<u8>>>> {
         self.raw_ok(sql).await.unwrap_or_default()

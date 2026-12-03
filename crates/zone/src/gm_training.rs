@@ -449,8 +449,12 @@ mod tests {
             (57, 10, 20),
             (44, 50, 90),
         ] {
-            s.combat_data.caps.insert((2, 20, skill), cap20);
-            s.combat_data.caps.insert((2, 65, skill), cap65);
+            std::sync::Arc::make_mut(&mut s.combat_data)
+                .caps
+                .insert((2, 20, skill), cap20);
+            std::sync::Arc::make_mut(&mut s.combat_data)
+                .caps
+                .insert((2, 65, skill), cap65);
         }
         (s, id, npc)
     }

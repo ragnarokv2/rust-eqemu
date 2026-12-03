@@ -2692,7 +2692,9 @@ mod tests {
         let c = s.entity.clients.get_mut(&id).unwrap();
         c.pp.skills[skill] = value;
         let (class_, level) = (c.class_, c.level);
-        s.combat_data.caps.insert((class_, level, skill as u8), cap);
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((class_, level, skill as u8), cap);
     }
 
     fn give_item(

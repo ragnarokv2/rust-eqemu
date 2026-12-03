@@ -268,6 +268,130 @@ impl ItemSource for DbItems {
     }
 }
 
+/// The pooled items by the `LoadRules::key` their rows were converted under.
+type Pooled = HashMap<[bool; 9], HashMap<u32, Arc<ItemData>>>;
+
+/// The items the zone threads of one process hold between them (`rust-server`): the C++ zones all map
+/// the one `items` file shared_memory.exe wrote, and so here one `ItemData` serves every zone that needs
+/// the item, read from the database by whichever zone asked first.
+///
+/// As with that file, a pooled item is what the table said when it was read: a zone that starts later
+/// takes it as it is, and `#reload items` is what brings an edit in (the pool is emptied then, so every
+/// item is read again where it is next needed).
+#[derive(Default)]
+pub struct ItemPool {
+    /// by the Items:Disable* rules the rows were converted under: zones of one process have the same
+    /// rules, except between a `#reload rules` in one of them and in the next
+    items: std::sync::Mutex<Pooled>,
+}
+
+impl ItemPool {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Pooled> {
+        self.items.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// How many items the pool holds.
+    pub fn len(&self) -> usize {
+        self.lock().values().map(|m| m.len()).sum()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// One zone's items when the process has an [`ItemPool`]: the zone's own table of the items it has
+/// needed (looked up without a lock, as `DbItems`), filled from the pool before the database.
+pub struct PooledItems {
+    own: DbItems,
+    pool: Arc<ItemPool>,
+}
+
+impl PooledItems {
+    pub fn new(pool: Arc<ItemPool>) -> PooledItems {
+        PooledItems {
+            own: DbItems::default(),
+            pool,
+        }
+    }
+
+    /// Keeps the rows this zone lacks, as the pool's item where another zone already read it.
+    fn keep(&mut self, rows: &[Items], rules: &Rules) {
+        let lr = LoadRules::from(rules);
+        let mut pool = self.pool.lock();
+        let pooled = pool.entry(lr.key()).or_default();
+        for row in rows {
+            let id = row.id as u32;
+            if self.own.cache.contains_key(&id) {
+                continue;
+            }
+            let it = pooled
+                .entry(id)
+                .or_insert_with(|| Arc::new(fill_item(row, &lr)));
+            self.own.cache.insert(id, it.clone());
+        }
+    }
+}
+
+impl ItemSource for PooledItems {
+    fn get_item(&self, id: u32) -> Option<Arc<ItemData>> {
+        self.own.get_item(id)
+    }
+
+    fn absorb(&mut self, rows: &[Items], rules: &Rules) {
+        self.keep(rows, rules);
+    }
+
+    fn cached_ids(&self) -> Vec<u32> {
+        self.own.cached_ids()
+    }
+
+    fn refresh(&mut self, rows: &[Items], rules: &Rules) -> Vec<u32> {
+        let changed = self.own.refresh(rows, rules);
+        // what the other zones pooled may be as old as what was just replaced here: only what was
+        // read now is known to be current
+        let mut pool = self.pool.lock();
+        pool.clear();
+        let pooled = pool.entry(LoadRules::from(rules).key()).or_default();
+        for row in rows {
+            let id = row.id as u32;
+            if let Some(it) = self.own.cache.get(&id) {
+                pooled.insert(id, it.clone());
+            }
+        }
+        changed
+    }
+
+    fn load<'a>(&'a mut self, db: &'a Db, rules: &'a Rules, ids: Vec<u32>) -> Fut<'a> {
+        Box::pin(async move {
+            let mut want: Vec<u32> = ids
+                .into_iter()
+                .filter(|&i| i != 0 && !self.own.cache.contains_key(&i))
+                .collect();
+            want.sort_unstable();
+            want.dedup();
+            if want.is_empty() {
+                return Ok(());
+            }
+            {
+                let pool = self.pool.lock();
+                if let Some(pooled) = pool.get(&LoadRules::from(rules).key()) {
+                    want.retain(|id| match pooled.get(id) {
+                        Some(it) => {
+                            self.own.cache.insert(*id, it.clone());
+                            false
+                        }
+                        None => true,
+                    });
+                }
+            }
+            let rows = item_rows(db, want).await?;
+            self.keep(&rows, rules);
+            Ok(())
+        })
+    }
+}
+
 /// The Items:Disable* rules LoadItems reads. (The `disablelore`/`disablenodrop`/... variables are
 /// read from content_db, whose variable cache shared_memory.exe never loads, so they never apply.)
 pub struct LoadRules {
@@ -280,6 +404,23 @@ pub struct LoadRules {
     pub no_transfer: bool,
     pub potion_belt: bool,
     pub spell_focus: bool,
+}
+
+impl LoadRules {
+    /// What tells two sets apart: rows converted under equal keys are equal items.
+    fn key(&self) -> [bool; 9] {
+        [
+            self.attuneable,
+            self.bard_focus,
+            self.lore,
+            self.no_drop,
+            self.no_pet,
+            self.no_rent,
+            self.no_transfer,
+            self.potion_belt,
+            self.spell_focus,
+        ]
+    }
 }
 
 impl From<&Rules> for LoadRules {
@@ -646,6 +787,113 @@ mod tests {
                     assert!(src.get_item(id).is_none());
                 }
                 assert_eq!(src.cache.len(), 0);
+            },
+        )
+        .await;
+    }
+
+    fn row(id: i32, name: &str) -> Items {
+        Items {
+            id,
+            Name: name.into(),
+            ..Items::default()
+        }
+    }
+
+    /// Two zones of one process hold one `ItemData` for an item, a zone with other Items:Disable* rules
+    /// its own, and `#reload items` in one zone empties the pool of what it did not read again.
+    #[test]
+    fn zones_of_one_process_share_their_items() {
+        let pool = Arc::new(ItemPool::default());
+        let rules = Rules::default();
+        let mut a = PooledItems::new(pool.clone());
+        let mut b = PooledItems::new(pool.clone());
+        a.absorb(&[row(5, "Rusty Sword"), row(6, "Rusty Axe")], &rules);
+        assert_eq!(pool.len(), 2);
+        // the row b read is dropped for the item a already made of it
+        b.absorb(&[row(5, "Rusty Sword")], &rules);
+        assert!(Arc::ptr_eq(
+            &a.get_item(5).unwrap(),
+            &b.get_item(5).unwrap()
+        ));
+        assert!(b.get_item(6).is_none());
+        assert_eq!(pool.len(), 2);
+
+        // a zone whose rules convert the rows differently does not take these
+        let mut other = Rules::default();
+        other.set("Items:DisableLore", "true");
+        assert_ne!(
+            LoadRules::from(&other).key(),
+            LoadRules::from(&rules).key(),
+            "the rule changes the conversion"
+        );
+        let mut c = PooledItems::new(pool.clone());
+        c.absorb(&[row(5, "Rusty Sword")], &other);
+        assert!(!Arc::ptr_eq(
+            &a.get_item(5).unwrap(),
+            &c.get_item(5).unwrap()
+        ));
+
+        // #reload items in b: its item changes, a keeps what it has until its own reload, and the pool
+        // holds only what b read now (item 6 may be as old)
+        assert_eq!(b.refresh(&[row(5, "Keen Sword")], &rules), vec![5]);
+        assert_eq!(b.get_item(5).unwrap().name(), "Keen Sword");
+        assert_eq!(a.get_item(5).unwrap().name(), "Rusty Sword");
+        assert_eq!(pool.len(), 1);
+        let mut d = PooledItems::new(pool.clone());
+        d.absorb(&[row(5, "never read: the pool has it")], &rules);
+        assert!(Arc::ptr_eq(
+            &b.get_item(5).unwrap(),
+            &d.get_item(5).unwrap()
+        ));
+    }
+
+    /// A zone takes from the pool what another zone read and asks the database for the rest only.
+    #[tokio::test]
+    async fn a_pooled_item_is_not_read_again() {
+        crate::itest::with_scratch_at(
+            crate::itest::Scratch("zz_rustitems_"),
+            &[("items", "")],
+            |db| async move {
+                let mut c = db.conn().await.unwrap();
+                for (id, name) in [(5, "Rusty Sword"), (6, "Rusty Axe")] {
+                    db.repo::<Items>()
+                        .insert_one(&mut c, row(id, name))
+                        .await
+                        .unwrap();
+                }
+                let pool = Arc::new(ItemPool::default());
+                let rules = Rules::default();
+                let mut a = PooledItems::new(pool.clone());
+                a.load(&db, &rules, vec![5, 0, 5, 77]).await.unwrap();
+                assert_eq!(a.get_item(5).unwrap().name(), "Rusty Sword");
+                assert!(a.get_item(77).is_none());
+                assert_eq!(pool.len(), 1);
+                // the row changes; without a reload the pool's item is what a second zone gets, the way
+                // the C++ zones all see the one shared memory file
+                mysql_async::prelude::Queryable::query_drop(
+                    &mut c,
+                    format!(
+                        "UPDATE {} SET Name = 'Keen Sword' WHERE id = 5",
+                        db.t("items")
+                    ),
+                )
+                .await
+                .unwrap();
+                let mut b = PooledItems::new(pool.clone());
+                b.load(&db, &rules, vec![5, 6]).await.unwrap();
+                assert!(Arc::ptr_eq(
+                    &a.get_item(5).unwrap(),
+                    &b.get_item(5).unwrap()
+                ));
+                assert_eq!(b.get_item(6).unwrap().name(), "Rusty Axe");
+                assert_eq!(pool.len(), 2);
+                // #reload items in a
+                let rows = item_rows(&db, a.cached_ids()).await.unwrap();
+                assert_eq!(a.refresh(&rows, &rules), vec![5]);
+                let mut d = PooledItems::new(pool.clone());
+                d.load(&db, &rules, vec![5]).await.unwrap();
+                assert_eq!(d.get_item(5).unwrap().name(), "Keen Sword");
             },
         )
         .await;

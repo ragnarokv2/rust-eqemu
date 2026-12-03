@@ -1860,7 +1860,9 @@ mod tests {
         c.pp.gm = 1;
         c.current_hp = 50;
         let id = s.entity.add_client(c);
-        s.combat_data.caps.insert((1, 1, skill::RIPOSTE as u8), 10);
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((1, 1, skill::RIPOSTE as u8), 10);
         let mut t = NpcType {
             class_: 1,
             level: 1,

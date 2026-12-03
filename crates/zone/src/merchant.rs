@@ -1822,15 +1822,17 @@ mod tests {
             ..Default::default()
         };
         let npc = s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None));
-        s.combat_data.factions.insert(
-            5,
-            Faction {
-                base: 0,
-                min: -2000,
-                max: 2000,
-                mods: mods.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
-            },
-        );
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .factions
+            .insert(
+                5,
+                Faction {
+                    base: 0,
+                    min: -2000,
+                    max: 2000,
+                    mods: mods.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+                },
+            );
         (s, id, npc)
     }
 
@@ -1867,7 +1869,7 @@ mod tests {
         assert!((1155..=1159).contains(&sid), "{sid}");
         // the deity modifier is the lowest
         let (mut s, id, npc) = reject_fixture(&[("r1", 10), ("c1", 10)]);
-        s.combat_data
+        std::sync::Arc::make_mut(&mut s.combat_data)
             .factions
             .get_mut(&5)
             .unwrap()

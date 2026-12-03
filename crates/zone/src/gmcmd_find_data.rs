@@ -548,13 +548,15 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn faction_task_and_aa_finds() {
         let (mut s, id) = gm();
-        s.combat_data
+        std::sync::Arc::make_mut(&mut s.combat_data)
             .faction_names
             .insert(1, "Guards of Qeynos".into());
-        s.combat_data
+        std::sync::Arc::make_mut(&mut s.combat_data)
             .faction_names
             .insert(2, "Guards of Freeport".into());
-        s.combat_data.faction_names.insert(3, "Last One".into());
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .faction_names
+            .insert(3, "Last One".into());
         assert_eq!(
             run(&mut s, id, "#find faction 2").await,
             ["Faction 2 | Guards of Freeport"]

@@ -1396,7 +1396,9 @@ mod tests {
     /// a healer cleric (a 40 mana heal) and a hurt ally of its faction, both without a target
     async fn healer_fixture() -> (Server, u16, u16) {
         let (mut s, _client, _) = fixture();
-        s.combat_data.npc_factions.insert(5, 77);
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .npc_factions
+            .insert(5, 77);
         let mut healer = Npc::new(Arc::new(caster_type(2, 100)), 0, [0.0; 4], None);
         s.npc_init_mana(&mut healer);
         let hid = s.add_npc(healer);

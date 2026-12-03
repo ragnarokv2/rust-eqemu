@@ -1655,6 +1655,12 @@ mod tests {
         s.spells.insert_for_test(sp);
         s.quest_cast_spell(npc_id, client, 971, -1).await;
         assert!(!casting(&s));
+        // an item click is stopped by it too
+        let mut it = spell(973, 0, -20, 0, true);
+        it.caster_requirement = 101;
+        s.cast_spell_from_item_slot(client, npc_id, &std::sync::Arc::new(it), -1, 3000)
+            .await;
+        assert!(!s.entity.clients[&client].casting.is_casting());
         // a client caster is told why
         let mut sp = spell(972, 0, -20, 0, true);
         sp.caster_requirement = 101;

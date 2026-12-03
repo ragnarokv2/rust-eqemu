@@ -299,6 +299,13 @@ impl Server {
         if c.casting.is_casting() {
             return;
         }
+        // DoCastingChecksOnCaster for the item slot
+        if self.caster_requirement_fails(caster, entry) {
+            return;
+        }
+        let Some(c) = self.entity.clients.get_mut(&caster) else {
+            return;
+        };
         let cast = Cast {
             spell: entry.clone(),
             target: Some(target),

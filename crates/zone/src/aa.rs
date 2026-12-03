@@ -959,6 +959,8 @@ impl Server {
         }
         if toggle {
             self.toggle_passive_aa(id, &data, rank, ability.id).await;
+        } else if self.caster_requirement_fails(id, &entry) {
+            // CastSpell / DoCastingChecksOnCaster: the caster requirement of the AA's spell
         } else {
             // a bard casts a 0 cast time AA while casting (SpellFinished at once); the hook may make
             // any AA take that path

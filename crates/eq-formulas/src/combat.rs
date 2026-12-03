@@ -1137,7 +1137,12 @@ pub(crate) fn try_critical_hit<F: Formulas + ?Sized>(
         let chance = mob.level as i32 * 12;
         if rng.int(1, 1000) < chance {
             // 3a: assassinate (C++ comment: "I don't think this is right")
-            let assassinate_damage = f.try_assassinate(m, r, defender, hit.skill, rng);
+            // (`assassinate_damage` is a forced result: the oracle vectors stub TryAssassinate with it)
+            let assassinate_damage = if mob.assassinate_damage != 0 {
+                i64::from(mob.assassinate_damage)
+            } else {
+                f.try_assassinate(m, r, defender, hit.skill, rng)
+            };
             if assassinate_damage != 0 {
                 hit.damage_done = assassinate_damage;
                 return None;

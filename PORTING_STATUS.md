@@ -2711,6 +2711,9 @@ Ported from `aggro.cpp` `Mob::IsAttackAllowed` / `IsBeneficialAllowed`, `attack.
 - Duel: dying ends it (the opponent's kill gives the loser a duel corpse with the short rez window and `DuelMessage`:
   `EVENT_DUEL_WIN` / `EVENT_DUEL_LOSE` when the con is above green, `DUEL_FINISHED` to everybody else); leaving the
   zone or camping makes the opponent the winner (`DUEL_FLED`).
+- Melee: a player's auto-attack and swings work against another player when `attack_allowed` says so (the client melee
+  tick and `single_swing` took only NPC defenders before). Tested over the wire by the eq-bot full flow duel block: a
+  swing lands nothing outside a duel and does inside one.
 - Damage: a player's hit on a player is cut to 67% (80% archery/throwing, minimum 1; spells too); a player's pet does
   half to a player; the 80% armor class cut and the PvP spell resist base and duration are in `eq-formulas`.
 - PvP loot: on a server with `ServerType` 1 the `PvPreward` variable (1 one item, 2 anything, 3 the `PvPitem` item)

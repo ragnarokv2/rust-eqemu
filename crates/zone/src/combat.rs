@@ -811,17 +811,25 @@ impl Server {
         if !main && !off {
             return;
         }
-        let Some(n) = self
+        // an NPC, or another player (PvP: the flag or a duel, `attack_allowed`)
+        let npc_ok = self
             .entity
             .npcs
             .get(&target)
-            .filter(|n| !n.p_depop && n.targetable && self.attack_allowed(id, target))
-        else {
+            .is_some_and(|n| !n.p_depop && n.targetable);
+        let client_ok = self
+            .entity
+            .clients
+            .get(&target)
+            .is_some_and(|t| t.in_zone() && !t.combat.dead && !t.zoning);
+        if !(npc_ok || client_ok) || !self.attack_allowed(id, target) {
+            return;
+        }
+        let Some(b) = self.combat_body(target) else {
             return;
         };
         let c = &self.entity.clients[&id];
         let a = c.into();
-        let b = n.into();
         let los = self.melee_los(a, b);
         if !self.melee_range(a, b, los) {
             if main && let Some(c) = self.entity.clients.get_mut(&id) {
@@ -839,7 +847,7 @@ impl Server {
             }
             Box::pin(self.client_hand_procs(id, target, hand)).await;
         }
-        if !self.entity.npcs.contains_key(&target) {
+        if self.combat_body(target).is_none() {
             return;
         }
         let c = &self.entity.clients[&id];
@@ -1127,116 +1135,125 @@ impl Server {
                 .get(&id)
                 .filter(|n| !n.p_depop && n.current_hp > 0)
         };
-        let (mut a, d, from, to, mut base, min, hate, s, magical) = if let (Some(c), Some(n)) =
-            (client(source), npc(target))
-        {
-            if c.combat_hp() < 0 {
-                return None;
-            }
-            let w = weapon(c, hand);
-            if w.is_some_and(|w| !w.is_weapon() || matches!(w.item.ItemType, 5 | 7 | 19)) {
-                return None;
-            }
-            let raw = w.map_or_else(
-                || fist(c, &self.rules).0,
-                |w| {
-                    let damage = i64::from(w.item.Damage)
-                        + (0..6)
-                            .filter_map(|i| w.augment(i))
-                            .map(|a| i64::from(a.item.Damage))
-                            .sum::<i64>();
-                    if w.item.ReqLevel > c.level
-                        || !w.is_equipable_by(c.pp.race as u16, u16::from(c.class_))
-                    {
-                        return -1;
-                    }
-                    if c.level < w.item.RecLevel {
-                        return i64::from(self.rules.f().calc_recommended_level_bonus(
-                            c.level,
-                            w.item.RecLevel,
-                            damage as i32,
-                        ))
-                        .max(1);
-                    }
-                    damage
-                },
-            );
-            let s = w.map_or(skill::HAND_TO_HAND, |w| weapon_skill(w.item.ItemType));
-            let magical = w.is_some_and(|w| w.item.Magic != 0)
-                || (w.is_none()
-                    && (c.items.inv.get(12).is_some_and(|i| i.item.Magic != 0)
-                        || (c.level >= 30 && matches!(c.class_, class::MONK | class::BEASTLORD))));
-            let m = client_mob(c, &self.combat_data, &self.rules);
-            let bonus = if hand == SLOT_PRIMARY
-                && c.level >= 28
-                && self.rules.f().is_warrior_class(&m, &self.rules.formula)
-            {
-                weapon_damage_bonus(c.level, w)
-            } else {
-                0
-            };
-            (
-                m,
-                npc_mob(n, &self.combat_data, &self.rules),
-                c.into(),
-                n.into(),
-                damage_cap(c.level, c.class_, raw, &self.rules),
-                bonus,
-                w.map_or(raw.max(0), |w| {
-                    i64::from(w.item.Damage) + i64::from(w.item.ElemDmgAmt)
-                }) + bonus,
-                s,
-                magical,
-            )
-        } else if let Some(n) = npc(source)
-            && let Some((d, to, gminvul)) = client(target)
-                .map(|c| {
-                    (
-                        client_mob(c, &self.combat_data, &self.rules),
-                        Body::from(c),
-                        c.gminvul,
-                    )
-                })
-                // an NPC against another NPC: a pet and what fights it
+        // the defender of a player's swing: an NPC, or another player (PvP)
+        let defender = |id| {
+            npc(id)
+                .map(|n| (npc_mob(n, &self.combat_data, &self.rules), Body::from(n)))
                 .or_else(|| {
-                    npc(target).filter(|t| t.id != n.id).map(|t| {
+                    client(id)
+                        .map(|c| (client_mob(c, &self.combat_data, &self.rules), Body::from(c)))
+                })
+        };
+        let (mut a, d, from, to, mut base, min, hate, s, magical) =
+            if let (Some(c), Some((d, to))) = (client(source), defender(target)) {
+                if c.combat_hp() < 0 {
+                    return None;
+                }
+                let w = weapon(c, hand);
+                if w.is_some_and(|w| !w.is_weapon() || matches!(w.item.ItemType, 5 | 7 | 19)) {
+                    return None;
+                }
+                let raw = w.map_or_else(
+                    || fist(c, &self.rules).0,
+                    |w| {
+                        let damage = i64::from(w.item.Damage)
+                            + (0..6)
+                                .filter_map(|i| w.augment(i))
+                                .map(|a| i64::from(a.item.Damage))
+                                .sum::<i64>();
+                        if w.item.ReqLevel > c.level
+                            || !w.is_equipable_by(c.pp.race as u16, u16::from(c.class_))
+                        {
+                            return -1;
+                        }
+                        if c.level < w.item.RecLevel {
+                            return i64::from(self.rules.f().calc_recommended_level_bonus(
+                                c.level,
+                                w.item.RecLevel,
+                                damage as i32,
+                            ))
+                            .max(1);
+                        }
+                        damage
+                    },
+                );
+                let s = w.map_or(skill::HAND_TO_HAND, |w| weapon_skill(w.item.ItemType));
+                let magical = w.is_some_and(|w| w.item.Magic != 0)
+                    || (w.is_none()
+                        && (c.items.inv.get(12).is_some_and(|i| i.item.Magic != 0)
+                            || (c.level >= 30
+                                && matches!(c.class_, class::MONK | class::BEASTLORD))));
+                let m = client_mob(c, &self.combat_data, &self.rules);
+                let bonus = if hand == SLOT_PRIMARY
+                    && c.level >= 28
+                    && self.rules.f().is_warrior_class(&m, &self.rules.formula)
+                {
+                    weapon_damage_bonus(c.level, w)
+                } else {
+                    0
+                };
+                (
+                    m,
+                    d,
+                    c.into(),
+                    to,
+                    damage_cap(c.level, c.class_, raw, &self.rules),
+                    bonus,
+                    w.map_or(raw.max(0), |w| {
+                        i64::from(w.item.Damage) + i64::from(w.item.ElemDmgAmt)
+                    }) + bonus,
+                    s,
+                    magical,
+                )
+            } else if let Some(n) = npc(source)
+                && let Some((d, to, gminvul)) = client(target)
+                    .map(|c| {
                         (
-                            npc_mob(t, &self.combat_data, &self.rules),
-                            Body::from(t),
-                            false,
+                            client_mob(c, &self.combat_data, &self.rules),
+                            Body::from(c),
+                            c.gminvul,
                         )
                     })
-                })
-        {
-            let t = &n.npc_type.combat;
-            let low = t.min_damage.min(t.max_damage);
-            let high = t.min_damage.max(t.max_damage);
-            let base = (f64::from(high - low) / 1.9).round() as i64;
-            let min = i64::from(low) - (base as f64 / 10.0).round() as i64;
-            let (texture, skill) = if hand == SLOT_SECONDARY {
-                (n.d_melee_texture2, t.secondary_skill)
+                    // an NPC against another NPC: a pet and what fights it
+                    .or_else(|| {
+                        npc(target).filter(|t| t.id != n.id).map(|t| {
+                            (
+                                npc_mob(t, &self.combat_data, &self.rules),
+                                Body::from(t),
+                                false,
+                            )
+                        })
+                    })
+            {
+                let t = &n.npc_type.combat;
+                let low = t.min_damage.min(t.max_damage);
+                let high = t.min_damage.max(t.max_damage);
+                let base = (f64::from(high - low) / 1.9).round() as i64;
+                let min = i64::from(low) - (base as f64 / 10.0).round() as i64;
+                let (texture, skill) = if hand == SLOT_SECONDARY {
+                    (n.d_melee_texture2, t.secondary_skill)
+                } else {
+                    (n.d_melee_texture1, t.skill)
+                };
+                let s = if texture == 0 || skill > HIGHEST_SKILL {
+                    skill::HAND_TO_HAND
+                } else {
+                    skill
+                };
+                (
+                    npc_mob(n, &self.combat_data, &self.rules),
+                    d,
+                    n.into(),
+                    to,
+                    if gminvul { -1 } else { base },
+                    min,
+                    base + min,
+                    s,
+                    true,
+                )
             } else {
-                (n.d_melee_texture1, t.skill)
+                return None;
             };
-            let s = if texture == 0 || skill > HIGHEST_SKILL {
-                skill::HAND_TO_HAND
-            } else {
-                skill
-            };
-            (
-                npc_mob(n, &self.combat_data, &self.rules),
-                d,
-                n.into(),
-                to,
-                if gminvul { -1 } else { base },
-                min,
-                base + min,
-                s,
-                true,
-            )
-        } else {
-            return None;
-        };
         if a.special[DISABLE_MELEE] != 0
             || d.special[35] != 0
             || (a.is_client && d.special[47] != 0)

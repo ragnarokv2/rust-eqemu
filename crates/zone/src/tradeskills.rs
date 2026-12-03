@@ -956,7 +956,7 @@ impl Server {
     }
 
     /// Delete the item at bag index `i` of the container at `slot` from the inventory.
-    async fn delete_container_items(&mut self, id: u16, slot: i16, idx: &[u8]) {
+    pub(crate) async fn delete_container_items(&mut self, id: u16, slot: i16, idx: &[u8]) {
         for &i in idx {
             self.delete_item_in_inventory(
                 id,
@@ -969,7 +969,7 @@ impl Server {
         }
     }
 
-    async fn clear_world_container(&mut self, id: u16, obj_id: u32) {
+    pub(crate) async fn clear_world_container(&mut self, id: u16, obj_id: u32) {
         if let Some(w) = self.tradeskills.objects.get_mut(&id)
             && let Some(i) = w.inst.as_mut()
         {

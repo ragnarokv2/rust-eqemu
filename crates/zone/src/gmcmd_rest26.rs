@@ -11,6 +11,7 @@ use crate::Server;
 use crate::gm_names::{BODY_TYPE_NAMES, SKILL_NAMES};
 use crate::gmcmd::{Sep, to_int};
 use crate::gmcmd_cmds::Tgt;
+use crate::item_instance::ItemInstance;
 use crate::npc::Npc;
 use crate::npc_types::NpcType;
 
@@ -550,9 +551,7 @@ impl Server {
     pub(crate) async fn run_command_rest26(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
         match func {
             "command_randomfeatures" => self.cmd_randomfeatures(id),
-            // Object::HandleAugmentation of the open tradeskill object (the world object sealer) is not ported:
-            // with no object open the C++ does nothing either
-            "command_augmentitem" => {}
+            "command_augmentitem" => self.cmd_augmentitem(id).await,
             "command_devtools" => self.cmd_devtools(id, sep),
             "command_profanity" => self.cmd_profanity(id, sep).await,
             "command_lootsim" => self.cmd_lootsim(id, sep).await,
@@ -3757,6 +3756,172 @@ impl Server {
                 id,
                 &format!("Failed to apply snapshot {ts} to {tname}'s (id: {cid}) inventory."),
             );
+        }
+    }
+}
+
+const ITEM_TYPE_AUG_SOLVENT: u8 = 55;
+const BAG_TYPE_AUG_SEALER: i32 = 53;
+const AUGMENT_RESTRICTED_STRING: u32 = 5480;
+
+impl Server {
+    /// `Object::HandleAugmentation(user, AugmentItem_Struct, worldo)`: the augmentation sealer (a world container, or a
+    /// sealer bag of the inventory) with the item to augment and the augment or solvent in it. Not ported: the item
+    /// quest events (`EVENT_AUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_REMOVE`),
+    /// which the RoF2 augment path does not fire either.
+    pub(crate) async fn handle_augmentation(
+        &mut self,
+        id: u16,
+        container_slot: i32,
+        augment_slot: i32,
+        world: bool,
+    ) {
+        use crate::inventory::chat_color::RED;
+        let red = |s: &mut Self, m: &str| {
+            if let Some(c) = s.cl(id) {
+                c.message(RED, m);
+            }
+        };
+        let container = if world {
+            self.tradeskills
+                .objects
+                .get(&id)
+                .and_then(|w| w.inst.clone())
+        } else {
+            let alt = self.rules.i("Inventory:AlternateAugmentationSealer");
+            let inst = self
+                .entity
+                .clients
+                .get(&id)
+                .and_then(|c| c.items.inv.get(container_slot as i16).cloned());
+            match inst {
+                Some(i)
+                    if i.is_class_bag()
+                        && (i32::from(i.item.BagType) == BAG_TYPE_AUG_SEALER
+                            || i32::from(i.item.BagType) == alt) =>
+                {
+                    let found = (0..10u8).filter(|s| i.contents.contains_key(s)).count();
+                    if found < 2 {
+                        red(self, "Error: Too few items in augmentation container.");
+                        return;
+                    }
+                    if found > 2 {
+                        red(self, "Error: Too many items in augmentation container.");
+                        return;
+                    }
+                    Some(i)
+                }
+                _ => None,
+            }
+        };
+        let Some(container) = container else {
+            crate::log!(
+                Error,
+                "Player tried to augment an item without a container set"
+            );
+            red(self, "Error: This item is not a container!");
+            return;
+        };
+        let (Some(c0), Some(c1)) = (container.contents.get(&0), container.contents.get(&1)) else {
+            if !container.contents.contains_key(&0) {
+                red(self, "Error: No item in the first slot of sealer.");
+            }
+            if !container.contents.contains_key(&1) {
+                red(self, "Error: No item in the second slot of sealer.");
+            }
+            return;
+        };
+        let (mut tobe, with) = match (c0.is_augmentable(), c1.is_augmentable()) {
+            (true, false) => (c0.clone(), c1.clone()),
+            (false, true) => (c1.clone(), c0.clone()),
+            _ => {
+                red(
+                    self,
+                    "Error: There must be 1 augmentable item in the sealer.",
+                );
+                return;
+            }
+        };
+        if self.rules.b("Inventory:EnforceAugmentRestriction")
+            && crate::inventory::is_augment_restricted(tobe.item.ItemType, with.item.AugRestrict)
+        {
+            if let Some(c) = self.cl(id) {
+                c.message_string(RED, AUGMENT_RESTRICTED_STRING);
+            }
+            return;
+        }
+        if !self.rules.b("Inventory:AllowMultipleOfSameAugment")
+            && tobe.contains_augment_by_id(with.item.ID)
+        {
+            red(
+                self,
+                "Error: Cannot put multiple of the same augment in an item.",
+            );
+            return;
+        }
+        let mut push: Vec<ItemInstance> = vec![];
+        if augment_slot == -1 {
+            let allow_invisible = self.rules.b("Items:AugmentItemAllowInvisibleAugments");
+            let slot = tobe.available_augment_slot(with.item.AugType as i32, allow_invisible);
+            if slot != -1 && tobe.available_wear_slot(with.item.Slots) {
+                tobe.put_augment(slot as u8, with.clone());
+                push.push(tobe.clone());
+            } else {
+                red(self, "Error: No available slot for augment.");
+                return;
+            }
+        } else {
+            let is_solvent = with.item.ItemType == ITEM_TYPE_AUG_SOLVENT;
+            if !is_solvent && with.item.ItemType != 56 {
+                crate::log!(
+                    Error,
+                    "Player tried to remove an augment without a solvent or distiller"
+                );
+                red(
+                    self,
+                    "Error: Missing an augmentation solvent or distiller for removing this augment.",
+                );
+                return;
+            }
+            let idx = augment_slot as u8;
+            if let Some(aug) = tobe.augment(idx)
+                && !is_solvent
+                && with.item.ID != aug.item.AugDistiller
+            {
+                crate::log!(
+                    Error,
+                    "Player tried to safely remove an augment with the wrong distiller"
+                );
+                red(
+                    self,
+                    "Error: Wrong augmentation distiller for safely removing this augment.",
+                );
+                return;
+            }
+            let old = tobe.remove_augment(idx);
+            push.push(tobe.clone());
+            if !is_solvent && let Some(o) = old {
+                push.push(o);
+            }
+        }
+        // the sealer is emptied: the world container clears, an inventory sealer loses its two items
+        if world {
+            let obj = self.tradeskills.objects.get(&id).map_or(0, |w| w.id);
+            self.clear_world_container(id, obj).await;
+        } else {
+            self.delete_container_items(id, container_slot as i16, &(0..10u8).collect::<Vec<_>>())
+                .await;
+        }
+        // pushed after the deletes, because of lore items
+        for i in push {
+            self.push_item_on_cursor(id, i, true).await;
+        }
+    }
+
+    /// #augmentitem: the C++ passes `container_slot` 1000 and `augment_slot` -1, and only acts on an open tradeskill object
+    pub(crate) async fn cmd_augmentitem(&mut self, id: u16) {
+        if self.tradeskills.objects.contains_key(&id) {
+            self.handle_augmentation(id, 1000, -1, true).await;
         }
     }
 }

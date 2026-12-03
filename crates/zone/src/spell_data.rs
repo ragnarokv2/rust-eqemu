@@ -15,8 +15,51 @@ pub struct Spells {
     entries: Arc<HashMap<u16, Arc<SpellData>>>,
 }
 
+/// The spell columns only a script reads (`Lua_Spell`), kept boxed so `SpellData` stays small.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpellExtra {
+    pub player_1: String,
+    pub you_cast: String,
+    pub other_casts: String,
+    pub cast_on_you: String,
+    pub cast_on_other: String,
+    pub spell_fades: String,
+    pub ints: SpellInts,
+    pub deities: [i32; 17],
+}
+
+/// The plain number columns of `SpellExtra`
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpellInts {
+    pub ae_duration: i32,
+    pub activated: i32,
+    pub zone_type: i32,
+    pub environment_type: i32,
+    pub time_of_day: i32,
+    pub casting_anim: i32,
+    pub recourse_link: i32,
+    pub desc_num: i32,
+    pub effect_desc_num: i32,
+    pub endur_timer_index: i32,
+    pub nimbus_effect: i32,
+    pub in_combat: i32,
+    pub out_of_combat: i32,
+    pub max_targets: i32,
+    pub pvp_resist_calc: i32,
+    pub pvp_resist_cap: i32,
+    pub viral_targets: i32,
+    pub viral_timer: i32,
+    pub allow_rest: i32,
+    pub bonus_hate: i32,
+    pub min_dist: f32,
+    pub min_dist_mod: f32,
+    pub max_dist: f32,
+    pub max_dist_mod: f32,
+}
+
 #[derive(Clone)]
 pub struct SpellData {
+    pub extra: Box<SpellExtra>,
     pub id: u16,
     pub name: String,
     /// spellgroup / rank (scribing keeps only the top rank of a group)
@@ -151,7 +194,61 @@ impl SpellData {
     }
 
     pub(crate) fn from_row(r: SpellsNew, id: u16) -> Self {
+        let extra = Box::new(SpellExtra {
+            player_1: r.player_1.clone(),
+            you_cast: r.you_cast.clone(),
+            other_casts: r.other_casts.clone(),
+            cast_on_you: r.cast_on_you.clone(),
+            cast_on_other: r.cast_on_other.clone(),
+            spell_fades: r.spell_fades.clone(),
+            ints: SpellInts {
+                ae_duration: r.AEDuration,
+                activated: r.Activated,
+                zone_type: r.zonetype,
+                environment_type: r.EnvironmentType,
+                time_of_day: r.TimeOfDay,
+                casting_anim: r.CastingAnim,
+                recourse_link: r.RecourseLink,
+                desc_num: r.descnum,
+                effect_desc_num: r.effectdescnum,
+                endur_timer_index: r.EndurTimerIndex,
+                nimbus_effect: r.nimbuseffect,
+                in_combat: r.InCombat,
+                out_of_combat: r.OutofCombat,
+                max_targets: r.maxtargets,
+                pvp_resist_calc: r.pvpresistcalc,
+                pvp_resist_cap: r.pvpresistcap,
+                viral_targets: r.viral_targets,
+                viral_timer: r.viral_timer,
+                allow_rest: r.allowrest,
+                bonus_hate: r.bonushate,
+                min_dist: r.min_dist,
+                min_dist_mod: r.min_dist_mod,
+                max_dist: r.max_dist,
+                max_dist_mod: r.max_dist_mod,
+            },
+            deities: [
+                r.deities0,
+                r.deities1,
+                r.deities2,
+                r.deities3,
+                r.deities4,
+                r.deities5,
+                r.deities6,
+                r.deities7,
+                r.deities8,
+                r.deities9,
+                r.deities10,
+                r.deities11,
+                r.deities12,
+                r.deities13,
+                r.deities14,
+                r.deities15,
+                r.deities16,
+            ],
+        });
         Self {
+            extra,
             id,
             name: r.name.clone(),
             spell_group: r.spellgroup,

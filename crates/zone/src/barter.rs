@@ -1959,6 +1959,8 @@ impl Server {
             &done,
         );
         self.send_barter_result(buyer, act::BUYER_COMPLETE, SUB_SUCCESS, SUB_SUCCESS, &done);
+        self.pe_barter(buyer, "Successful Barter Transaction", &done);
+        self.pe_barter(seller, "Successful Barter Transaction", &done);
         self.client_save(seller, 0).await;
         self.client_save(buyer, 0).await;
     }

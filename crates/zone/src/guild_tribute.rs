@@ -706,6 +706,7 @@ impl Server {
             quantity = 1;
         }
         let favor = inst.item.GuildFavor.saturating_mul(quantity);
+        let donated = inst.clone();
         if self.guilds.get_guild(gid).is_none() {
             return;
         }
@@ -731,6 +732,7 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.queue(OP_GuildTributeDonateItem, p);
         }
+        self.pe_guild_tribute_item(id, &donated, favor);
         self.donate_world_update(id, gid, member_favor).await;
     }
 
@@ -781,6 +783,7 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.queue(OP_GuildTributeDonatePlat, p);
         }
+        self.pe_guild_tribute_plat(id, quantity, favor);
         self.donate_world_update(id, gid, member_favor).await;
     }
 

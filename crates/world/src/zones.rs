@@ -672,12 +672,6 @@ impl World {
 
     /// ZSList::SendZoneStatus (#zonestatus)
     fn send_zone_status(&self, to: &[u8], admin: i16, zs: u32) {
-        let mut out = format!(
-            "World Locked: {}^",
-            if self.cfg.locked { "Yes" } else { "No" }
-        );
-        out.push_str("Zoneservers online:^");
-        let (mut v, mut w, mut x, mut y, mut zc) = (0, 0, 0, 0, 0);
         let send = |out: &str| {
             self.zone_send(
                 zs,
@@ -691,6 +685,17 @@ impl World {
                 ),
             )
         };
+        self.zone_status_to(admin, &send);
+    }
+
+    /// SendZoneStatus into `send` (zone emotes, or the telnet console: lines are split at `^`)
+    pub fn zone_status_to(&self, admin: i16, send: &dyn Fn(&str)) {
+        let mut out = format!(
+            "World Locked: {}^",
+            if self.cfg.locked { "Yes" } else { "No" }
+        );
+        out.push_str("Zoneservers online:^");
+        let (mut v, mut w, mut x, mut y, mut zc) = (0, 0, 0, 0, 0);
         for z in &self.zs {
             if z.is_static {
                 zc += 1;

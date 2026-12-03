@@ -317,6 +317,12 @@ impl Server {
         } else {
             Event::ForageSuccess
         };
+        let pe = if task == TaskActivityType::Fish {
+            crate::player_events::kind::FISH_SUCCESS
+        } else {
+            crate::player_events::kind::FORAGE_SUCCESS
+        };
+        self.pe_found_item(id, pe, &inst);
         self.quest_event_player_ex(event, id, "", item_id, Some(info), None);
     }
 
@@ -416,6 +422,7 @@ impl Server {
             } else {
                 self.skills_message(id, FISHING_FAILED);
             }
+            self.pe_empty(id, crate::player_events::kind::FISH_FAILURE);
             self.quest_event_player(Event::FishFailure, id, "");
         }
         // the pole may break (a SubType 0 pole, one time in 50)
@@ -488,6 +495,7 @@ impl Server {
             // ChanceSecondForage (the forage mastery AA and bonuses) is not computed: 0
         } else {
             self.skills_message(id, FORAGE_FAILED);
+            self.pe_empty(id, crate::player_events::kind::FORAGE_FAILURE);
             self.quest_event_player(Event::ForageFailure, id, "");
         }
         self.check_increase_skill(id, SKILL_FORAGE, None, 5);

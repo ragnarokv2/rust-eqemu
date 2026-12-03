@@ -216,7 +216,8 @@ impl Server {
         {
             return;
         }
-        // player event SPEECH logging, drunk garbling, profanity filter: not ported
+        self.pe_speech(id, chan, &message, targetname);
+        // drunk garbling, profanity filter: not ported
         if matches!(chan, CHAN_OOC | CHAN_GMSAY | CHAN_BROADCAST | CHAN_PETITION) {
             language = LANG_COMMON;
             lang_skill = LANG_MAX;
@@ -372,6 +373,7 @@ impl Server {
                 self.command_not_found(id, &message, suppress).await;
             }
             CHAN_SAY => {
+                self.pe_say(id, &message);
                 if !is_silent {
                     self.entity_channel_message(id, chan, language, lang_skill, &message);
                 }

@@ -34,7 +34,21 @@ pub mod kind {
     pub const TASK_UPDATE: i32 = 25;
     pub const TASK_COMPLETE: i32 = 26;
     pub const TRADE: i32 = 27;
+    pub const TRADER_PURCHASE: i32 = 38;
+    pub const TRADER_SELL: i32 = 39;
+    pub const PARCEL_SEND: i32 = 50;
+    pub const PARCEL_RETRIEVE: i32 = 51;
+    pub const GUILD_TRIBUTE_DONATE_ITEM: i32 = 48;
+    pub const GUILD_TRIBUTE_DONATE_PLAT: i32 = 49;
+    pub const BARTER_TRANSACTION: i32 = 53;
+    pub const EVOLVE_ITEM: i32 = 55;
+    pub const GUILD_BANK_DEPOSIT: i32 = 56;
+    pub const GUILD_BANK_WITHDRAWAL: i32 = 57;
+    pub const GUILD_BANK_MOVE_TO_BANK_AREA: i32 = 58;
     pub const SAY: i32 = 29;
+    pub const DISCOVER_ITEM: i32 = 42;
+    pub const ITEM_CREATION: i32 = 47;
+    pub const SPEECH: i32 = 54;
     pub const REZ_ACCEPTED: i32 = 30;
     pub const DEATH: i32 = 31;
     pub const COMBINE_FAILURE: i32 = 32;
@@ -107,6 +121,28 @@ pub fn destroy_item_body(inst: &crate::item_instance::ItemInstance, reason: &str
     f.push(("attuned", inst.attuned.into()));
     f.push(("reason", reason.into()));
     body(&f)
+}
+
+const AUG: [&str; 6] = [
+    "augment_1_id",
+    "augment_2_id",
+    "augment_3_id",
+    "augment_4_id",
+    "augment_5_id",
+    "augment_6_id",
+];
+
+/// the augment ids of an item, left out when 0 (CEREAL_NVP_IF_NONZERO)
+pub(crate) fn push_augments(
+    f: &mut Vec<(&'static str, Value)>,
+    inst: &crate::item_instance::ItemInstance,
+) {
+    for (i, k) in AUG.iter().enumerate() {
+        let a = inst.augment(i as u8).map_or(0, |a| a.item.ID);
+        if a != 0 {
+            f.push((k, a.into()));
+        }
+    }
 }
 
 impl Server {
@@ -337,6 +373,179 @@ impl Server {
         self.record_player_event(id, kind::REZ_ACCEPTED, data);
     }
 
+    /// PlayerEvent::SAY (not for a command or a bot line)
+    #[inline(never)]
+    pub fn pe_say(&mut self, id: u16, msg: &[u8]) {
+        if !self.pe_enabled(kind::SAY) || msg.is_empty() || msg[0] == b'#' || msg[0] == b'^' {
+            return;
+        }
+        let target = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.combat.target)
+            .map(|t| self.clean_name(t))
+            .unwrap_or_default();
+        let data = pe_body!("message" => eq_db_repos::latin1_decode(msg), "target" => eq_db_repos::latin1_decode(&target));
+        self.record_player_event(id, kind::SAY, data);
+    }
+
+    /// PlayerEvent::SPEECH (every chat channel, not commands)
+    #[inline(never)]
+    pub fn pe_speech(&mut self, id: u16, chan: u8, msg: &[u8], target: &[u8]) {
+        if !self.pe_enabled(kind::SPEECH) || msg.is_empty() || msg[0] == b'#' || msg[0] == b'^' {
+            return;
+        }
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let guild = if chan == 0 { c.guild_id } else { 0 };
+        let data = pe_body!(
+            "to" => eq_db_repos::latin1_decode(target),
+            "from" => eq_db_repos::latin1_decode(&crate::npc::remove_numbers(&c.name)),
+            "guild_id" => guild,
+            "min_status" => c.admin,
+            "type" => u32::from(chan),
+            "message" => eq_db_repos::latin1_decode(msg),
+        );
+        self.record_player_event(id, kind::SPEECH, data);
+    }
+
+    /// PlayerEvent::SKILL_UP
+    #[inline(never)]
+    pub fn pe_skill_up(
+        &mut self,
+        id: u16,
+        skill: usize,
+        value: i32,
+        max: i32,
+        against: Option<u16>,
+    ) {
+        if !self.pe_enabled(kind::SKILL_UP) {
+            return;
+        }
+        let who = against.unwrap_or(id);
+        let who = eq_db_repos::latin1_decode(&self.clean_name(who));
+        let data = pe_body!("skill_id" => skill as u32, "value" => value, "max_skill" => max as i16, "against_who" => who);
+        self.record_player_event(id, kind::SKILL_UP, data);
+    }
+
+    /// An event with no body (EmptyEvent)
+    #[inline(never)]
+    pub fn pe_empty(&mut self, id: u16, event: i32) {
+        self.record_player_event(id, event, "{}".into());
+    }
+
+    /// FORAGE_SUCCESS / FISH_SUCCESS: the item id, its augments when set, its name
+    #[inline(never)]
+    pub fn pe_found_item(
+        &mut self,
+        id: u16,
+        event: i32,
+        inst: &crate::item_instance::ItemInstance,
+    ) {
+        if !self.pe_enabled(event) {
+            return;
+        }
+        let it = &inst.item;
+        let mut f: Vec<(&str, Value)> = vec![("item_id", { it.ID }.into())];
+        push_augments(&mut f, inst);
+        f.push((
+            "item_name",
+            eq_db_repos::latin1_decode(&crate::pod::cstr(&{ it.Name })).into(),
+        ));
+        self.record_player_event(id, event, body(&f));
+    }
+
+    /// GROUNDSPAWN_PICKUP
+    #[inline(never)]
+    pub fn pe_ground_pickup(&mut self, id: u16, item_id: u32, name: &str) {
+        let data = pe_body!("item_id" => item_id, "item_name" => name);
+        self.record_player_event(id, kind::GROUNDSPAWN_PICKUP, data);
+    }
+
+    /// COMBINE_SUCCESS / COMBINE_FAILURE
+    #[inline(never)]
+    pub fn pe_combine(
+        &mut self,
+        id: u16,
+        success: bool,
+        recipe_id: u32,
+        name: &str,
+        made: u32,
+        skill: u32,
+    ) {
+        let k = if success {
+            kind::COMBINE_SUCCESS
+        } else {
+            kind::COMBINE_FAILURE
+        };
+        if !self.pe_enabled(k) {
+            return;
+        }
+        let data = pe_body!("recipe_id" => recipe_id, "recipe_name" => name, "made_count" => made, "tradeskill_id" => skill);
+        self.record_player_event(id, k, data);
+    }
+
+    /// DROPPED_ITEM (a drop to the ground)
+    #[inline(never)]
+    pub fn pe_dropped(&mut self, id: u16, slot: i16, inst: &crate::item_instance::ItemInstance) {
+        if !self.pe_enabled(kind::DROPPED_ITEM) {
+            return;
+        }
+        let it = &inst.item;
+        let mut f: Vec<(&str, Value)> = vec![("item_id", { it.ID }.into())];
+        push_augments(&mut f, inst);
+        f.push((
+            "item_name",
+            eq_db_repos::latin1_decode(&crate::pod::cstr(&{ it.Name })).into(),
+        ));
+        f.push(("slot_id", slot.into()));
+        f.push(("charges", (inst.charges as i32 as u32).into()));
+        self.record_player_event(id, kind::DROPPED_ITEM, body(&f));
+    }
+
+    /// ITEM_CREATION (`#summonitem`, quests): the augments and `attuned` only when set
+    #[inline(never)]
+    pub fn pe_item_creation(
+        &mut self,
+        id: u16,
+        item: &crate::item_data::ItemData,
+        to_slot: u16,
+        charges: i16,
+        augs: [u32; 6],
+        attuned: bool,
+    ) {
+        if !self.pe_enabled(kind::ITEM_CREATION) {
+            return;
+        }
+        let mut f: Vec<(&str, Value)> = vec![
+            ("item_id", i64::from({ item.ID }).into()),
+            (
+                "item_name",
+                eq_db_repos::latin1_decode(&crate::pod::cstr(&{ item.Name })).into(),
+            ),
+            ("to_slot", to_slot.into()),
+            ("charges", charges.into()),
+        ];
+        for (i, k) in AUG.iter().enumerate() {
+            if augs[i] != 0 {
+                f.push((k, augs[i].into()));
+            }
+        }
+        if attuned {
+            f.push(("attuned", true.into()));
+        }
+        self.record_player_event(id, kind::ITEM_CREATION, body(&f));
+    }
+
+    /// PlayerEvent::POSSIBLE_HACK
+    #[inline(never)]
+    pub fn pe_possible_hack(&mut self, id: u16, message: &str) {
+        let data = pe_body!("message" => message);
+        self.record_player_event(id, kind::POSSIBLE_HACK, data);
+    }
+
     /// GetName() of whatever the client targets, "NONE" without a target.
     pub fn pe_target_name(&self, id: u16) -> String {
         let t = self.entity.clients.get(&id).and_then(|c| c.combat.target);
@@ -543,5 +752,103 @@ mod tests {
         );
         assert!(frame(&mut wrx).is_none());
         assert_eq!(frame(&mut qrx).unwrap().0, OP_PLAYER_EVENT);
+    }
+
+    fn enable(s: &mut Server, evs: &[i32]) {
+        let mut p = PlayerEvents::new();
+        for ev in evs {
+            p.settings[*ev as usize].event_enabled = 1;
+        }
+        s.pe_settings_from_qs(&events::settings_packet(&p.settings));
+    }
+
+    fn data(rx: &mut tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>) -> String {
+        let (_, d) = frame(rx).expect("an event was sent");
+        String::from_utf8(events::decode_player_event(&d).unwrap().event_data).unwrap()
+    }
+
+    #[tokio::test]
+    async fn say_speech_skill_up_and_the_empty_events() {
+        let (mut s, mut rx, id) = setup();
+        enable(
+            &mut s,
+            &[kind::SAY, kind::SPEECH, kind::SKILL_UP, kind::WENT_ONLINE],
+        );
+        s.pe_say(id, b"hello");
+        assert_eq!(data(&mut rx), r#"{"message":"hello","target":""}"#);
+        // commands and bot lines are not said
+        s.pe_say(id, b"#zone");
+        s.pe_say(id, b"^bot");
+        s.pe_speech(id, 8, b"#zone", b"");
+        assert!(frame(&mut rx).is_none());
+        s.pe_speech(id, 0, b"hi guild", b"Bob");
+        assert_eq!(
+            data(&mut rx),
+            r#"{"to":"Bob","from":"Tester","guild_id":4294967295,"min_status":0,"type":0,"message":"hi guild"}"#
+        );
+        s.pe_skill_up(id, 7, 51, 200, None);
+        assert_eq!(
+            data(&mut rx),
+            r#"{"skill_id":7,"value":51,"max_skill":200,"against_who":"Tester"}"#
+        );
+        s.pe_empty(id, kind::WENT_ONLINE);
+        assert_eq!(data(&mut rx), "{}");
+    }
+
+    #[tokio::test]
+    async fn item_events_leave_out_empty_augments() {
+        let (mut s, mut rx, id) = setup();
+        enable(&mut s, &[kind::ITEM_CREATION]);
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 77;
+        crate::pod::strcpy(&mut d.Name, b"Rusty Sword");
+        s.pe_item_creation(id, &d, 22, 1, [0, 5, 0, 0, 0, 0], true);
+        assert_eq!(
+            data(&mut rx),
+            r#"{"item_id":77,"item_name":"Rusty Sword","to_slot":22,"charges":1,"augment_2_id":5,"attuned":true}"#
+        );
+        s.pe_item_creation(id, &d, 33, 1, [0; 6], false);
+        assert_eq!(
+            data(&mut rx),
+            r#"{"item_id":77,"item_name":"Rusty Sword","to_slot":33,"charges":1}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn parcel_hack_and_tribute_events_carry_the_cpp_fields() {
+        let (mut s, mut rx, id) = setup();
+        enable(
+            &mut s,
+            &[
+                kind::PARCEL_SEND,
+                kind::PARCEL_RETRIEVE,
+                kind::POSSIBLE_HACK,
+                kind::GUILD_TRIBUTE_DONATE_PLAT,
+            ],
+        );
+        s.pe_parcel(
+            id,
+            Some("Bob"),
+            "Tester",
+            1700000000,
+            &[(7, [0, 3, 0, 0, 0, 0], 2), (8, [0; 6], 1)],
+        );
+        assert_eq!(
+            data(&mut rx),
+            r#"{"item_id":7,"augment_2_id":3,"quantity":2,"from_player_name":"Tester","to_player_name":"Bob","sent_date":1700000000}"#
+        );
+        assert_eq!(
+            data(&mut rx),
+            r#"{"item_id":8,"quantity":1,"from_player_name":"Tester","to_player_name":"Bob","sent_date":1700000000}"#
+        );
+        s.pe_parcel(id, None, "Ann", 5, &[(9, [0; 6], 1)]);
+        assert_eq!(
+            data(&mut rx),
+            r#"{"item_id":9,"quantity":1,"from_player_name":"Ann","sent_date":5}"#
+        );
+        s.pe_possible_hack(id, "Used /kill");
+        assert_eq!(data(&mut rx), r#"{"message":"Used /kill"}"#);
+        s.pe_guild_tribute_plat(id, 10, 500);
+        assert_eq!(data(&mut rx), r#"{"plat":10,"guild_favor":500}"#);
     }
 }

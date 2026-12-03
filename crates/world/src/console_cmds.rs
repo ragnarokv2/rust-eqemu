@@ -17,6 +17,8 @@ pub struct ConsoleConn {
     pub tx: UnboundedSender<Vec<u8>>,
 }
 
+const WORLD_REPOP: i32 = 32;
+const CZ_UPDATE_TYPE_CLIENT_NAME: u8 = 5;
 const CHAN_GUILD: u16 = 0;
 const CHAN_AUCTION: u16 = 4;
 const CHAN_OOC: u16 = 5;
@@ -43,6 +45,7 @@ const COMMANDS: &[(&str, i16, &str)] = &[
         50,
         "guildsay [Character Name] [Guild ID] [Message]",
     ),
+    ("iplookup", 50, "iplookup [name]"),
     ("kick", 150, "kick [charname]"),
     ("lock", 150, "lock"),
     ("lsreconnect", 50, "LSReconnect"),
@@ -50,12 +53,17 @@ const COMMANDS: &[(&str, i16, &str)] = &[
     ("ooc", 50, "ooc [message]"),
     ("ping", 50, "ping"),
     ("quit", 50, "quit"),
+    ("reloadworld", 200, "reloadworld"),
     ("setpass", 200, "setpass [account_name] [new_password]"),
+    ("signalcharbyname", 50, "signalcharbyname charname ID"),
     ("tell", 50, "tell [name] [message]"),
     ("unlock", 150, "unlock"),
+    ("uptime", 50, "uptime [zone_server_id]"),
     ("version", 50, "version"),
+    ("who", 50, "who"),
     ("whoami", 50, "whoami"),
     ("worldshutdown", 200, "worldshutdown"),
+    ("zonestatus", 50, "zonestatus"),
     (
         "zoneshutdown",
         150,
@@ -170,9 +178,202 @@ impl World {
         self.zones_send_all(crate::ops::ChannelMessage, &b);
     }
 
+    /// A block of text to the console: lines split at `^` (zone emote style) and at CR LF
+    fn console_text(&mut self, id: u64, text: &str) {
+        for l in text.split('^').flat_map(|p| p.split("\r\n")) {
+            self.cline(id, l);
+        }
+    }
+
+    /// ConsoleWho -> ClientList::ConsoleSendWhoAll
+    fn console_who(&mut self, id: u64, args: &[String], admin: i16) {
+        let (mut gm, mut lo, mut hi, mut whom) = (false, 0xFFFFu32, 0xFFFFu32, String::new());
+        for a in args {
+            if a.eq_ignore_ascii_case("gm") {
+                gm = true;
+            } else if let Ok(n) = a.parse::<u32>() {
+                if lo == 0xFFFF {
+                    lo = n;
+                    hi = n;
+                } else if n > lo {
+                    hi = n;
+                } else {
+                    lo = n;
+                }
+            } else {
+                whom = a.chars().take(63).collect();
+            }
+        }
+        let pre = |s: &[u8]| {
+            s.len() >= whom.len() && s[..whom.len()].eq_ignore_ascii_case(whom.as_bytes())
+        };
+        let mut out = String::from("Players on server:\r\n");
+        let mut x = 0u32;
+        for c in &self.cles {
+            let zone = self.zone_name(c.zone);
+            let hit = c.online >= crate::cle::Status::Zoning
+                && ((c.admin >= 80 && c.gm != 0) || !gm)
+                && (lo == 0xFFFF || (u32::from(c.level) >= lo && u32::from(c.level) <= hi))
+                && (whom.is_empty()
+                    || zone.is_some_and(pre)
+                    || pre(&c.name)
+                    || pre(&self.guild_name(c.guild_id))
+                    || (admin >= 100 && pre(&c.account_name)));
+            if !hit {
+                continue;
+            }
+            let label = [
+                (250, "* GM-Impossible * "),
+                (200, "* GM-Mgmt * "),
+                (180, "* GM-Coder * "),
+                (170, "* GM-Areas * "),
+                (160, "* QuestMaster * "),
+                (150, "* GM-Lead Admin * "),
+                (100, "* GM-Admin * "),
+                (95, "* GM-Staff * "),
+                (90, "* EQ Support * "),
+                (85, "* GM-Tester * "),
+                (81, "* Senior Guide * "),
+                (80, "* QuestTroupe * "),
+                (50, "* Guide * "),
+                (20, "* Apprentice Guide * "),
+                (10, "* Steward * "),
+            ]
+            .iter()
+            .find(|(s, _)| c.admin >= *s)
+            .map_or("", |(_, l)| *l);
+            let guild = self
+                .guilds
+                .name(c.guild_id)
+                .map_or(String::new(), |g| format!(" <{}>", crate::text::lossy(&g)));
+            let lfg = if c.lfg { " LFG" } else { "" };
+            let acc = if admin >= 150 && admin >= c.admin {
+                format!(
+                    " AccID: {} AccName: {} LSID: {} Status: {}",
+                    c.account_id,
+                    crate::text::lossy(&c.account_name),
+                    c.ls_id,
+                    c.admin
+                )
+            } else {
+                String::new()
+            };
+            let name = crate::text::lossy(&c.name);
+            let zname = zone.map_or("(null)".to_string(), crate::text::lossy);
+            let (cl, rc) = (
+                crate::names::class_name_level(c.class_, c.level),
+                crate::names::race_name(c.race),
+            );
+            let line = if c.anon == 2 {
+                if admin >= 100 && admin >= c.admin {
+                    format!(
+                        "  {label}[RolePlay {} {cl}] {name} ({rc}){guild} zone: {zname}{lfg}{acc}",
+                        c.level
+                    )
+                } else if c.admin >= 80 && admin < 80 && c.gm != 0 {
+                    continue;
+                } else {
+                    format!("  {label}[ANONYMOUS] {name}{guild}{lfg}{acc}")
+                }
+            } else if c.anon == 1 {
+                if admin >= 100 && admin >= c.admin {
+                    format!(
+                        "  {label}[ANON {} {cl}] {name} ({rc}){guild} zone: {zname}{lfg}{acc}",
+                        c.level
+                    )
+                } else if c.admin >= 80 && c.gm != 0 {
+                    continue;
+                } else {
+                    format!("  {label}[ANONYMOUS] {name}{lfg}{acc}")
+                }
+            } else {
+                format!(
+                    "  {label}[{} {cl}] {name} ({rc}){guild} zone: {zname}{lfg}{acc}",
+                    c.level
+                )
+            };
+            out += &line;
+            out += "\r\n";
+            x += 1;
+            if x >= 20 && admin < 80 {
+                break;
+            }
+        }
+        if x >= 20 && admin < 80 {
+            out += "too many results...20 players shown";
+        } else {
+            out += &format!("{x} players online");
+        }
+        if admin >= 100 && gm {
+            out += "\r\n";
+        }
+        self.console_text(id, &out);
+    }
+
     async fn console_run(&mut self, id: u64, cmd: &str, a: &[String], user: &str, admin: i16) {
         let join = |from: usize| a[from.min(a.len())..].join(" ");
         match cmd {
+            "who" => self.console_who(id, a, admin),
+            "zonestatus" => {
+                let lines = std::cell::RefCell::new(vec![]);
+                self.zone_status_to(admin, &|m| lines.borrow_mut().push(m.to_string()));
+                for l in lines.into_inner() {
+                    self.console_text(id, &l);
+                }
+            }
+            "iplookup" if !a.is_empty() => {
+                let lines = std::cell::RefCell::new(vec![]);
+                self.cle_list_to(admin, Some(a[0].as_bytes()), &|m| {
+                    lines.borrow_mut().push(m.to_string())
+                });
+                for l in lines.into_inner() {
+                    self.console_text(id, &l);
+                }
+            }
+            "uptime" => match a
+                .first()
+                .and_then(|s| s.parse::<u32>().ok())
+                .filter(|&n| n > 0)
+            {
+                Some(n) => {
+                    if let Some(z) = self.zone(n).map(|z| z.id) {
+                        let mut u: crate::structs::emu::ServerUptime_Struct = pod::zeroed();
+                        pod::set_cstr(&mut u.adminname, format!("*{user}").as_bytes());
+                        u.zoneserverid = n;
+                        self.zone_send(z, crate::ops::Uptime, &to_vec(&u));
+                    } else {
+                        self.cline(id, "Zoneserver not found.");
+                    }
+                }
+                None if a.is_empty() => {}
+                None => {
+                    let t = crate::zones::ms_to_time(crate::timer::now_ms());
+                    self.cline(id, &format!("Worldserver Uptime | {t}"));
+                }
+            },
+            "reloadworld" => {
+                self.cline(id, "Reloading World...");
+                // ServerReload::Type::WorldRepop
+                self.send_server_reload(WORLD_REPOP, None).await;
+            }
+            "signalcharbyname" if a.len() >= 2 => {
+                self.cline(
+                    id,
+                    &format!(
+                        "Signal Sent to {} with ID {}",
+                        a[0],
+                        a[1].parse::<i32>().unwrap_or(0)
+                    ),
+                );
+                // CZSignal_Struct { uint8 update_type; int update_identifier; int signal_id; char client_name[64] ... } + name
+                let mut b = vec![0u8; 76];
+                b[0] = CZ_UPDATE_TYPE_CLIENT_NAME;
+                b[8..12].copy_from_slice(&a[1].parse::<i32>().unwrap_or(0).to_le_bytes());
+                let name = a[0].as_bytes();
+                let n = name.len().min(63);
+                b[12..12 + n].copy_from_slice(&name[..n]);
+                self.zones_send_all(crate::ops::CZSignal, &b);
+            }
             "whoami" => {
                 self.cline(id, &format!("You are logged in as '{user}'"));
                 self.cline(id, &format!("You are known as '*{user}'"));

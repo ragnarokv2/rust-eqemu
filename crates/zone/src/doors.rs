@@ -1195,6 +1195,9 @@ impl Server {
             .clients
             .get_mut(&id)
             .and_then(|cl| cl.items.inv.pop_item(slot));
+        if let Some(i) = &popped {
+            self.pe_dropped(id, slot, i);
+        }
         let Some(inst) = popped else {
             log!(Inventory, "DropItem() - No item found in slot [{slot}]");
             if let Some(cl) = self.entity.clients.get_mut(&id) {
@@ -1365,6 +1368,7 @@ impl Server {
             // with no drop id and leaves the object alone
             if let Some(info) = picked {
                 let item_id = info.id;
+                self.pe_ground_pickup(sender, item_id, &info.name);
                 // the player's script, then the zone's (EventZone with the item and the client)
                 let zone_info = info.clone();
                 if self.quest_event_player_ex(

@@ -616,6 +616,14 @@ impl Server {
         b.deposit[slot] = GuildBank::default();
         b.main[to] = new;
         self.bank_item_update(gid, AREA_MAIN, to, true, id);
+        if let Some(r) = self.guilds.banks.get(&gid).map(|b| b.main[to].clone()) {
+            self.pe_guild_bank(
+                id,
+                crate::player_events::kind::GUILD_BANK_MOVE_TO_BANK_AREA,
+                &r,
+                r.quantity as u32,
+            );
+        }
         Some(name.unwrap_or_default())
     }
 
@@ -724,6 +732,14 @@ impl Server {
             b.deposit[slot] = row;
         }
         self.bank_deposit_ack(id, false, ACT_DEPOSIT);
+        if let Some(r) = self.guilds.banks.get(&gid).map(|b| b.deposit[slot].clone()) {
+            self.pe_guild_bank(
+                id,
+                crate::player_events::kind::GUILD_BANK_DEPOSIT,
+                &r,
+                r.quantity as u32,
+            );
+        }
         // memory only: the transaction has saved the cursor
         self.delete_item_in_inventory(id, invslot::slotCursor, 0, false, false)
             .await;
@@ -894,6 +910,12 @@ impl Server {
             c.items.inv.push_cursor(inst.clone());
         }
         self.send_item_packet(id, invslot::slotCursor, &inst, packet_type::LIMBO);
+        self.pe_guild_bank(
+            id,
+            crate::player_events::kind::GUILD_BANK_WITHDRAWAL,
+            &row,
+            take,
+        );
     }
 
     /// GuildBankManager::SplitStack: a stack of the main area into a free slot; both halves stay positive.

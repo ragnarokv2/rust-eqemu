@@ -483,8 +483,19 @@ impl Server {
             self.evolve_augments_to_parcels(id, &old).await;
         }
         let mut name = old.item.name().to_string();
+        self.pe_evolve(
+            id,
+            "Evolved Item due to obtaining progression - Old Evolve Item removed from inventory.",
+            &old,
+        );
         self.remove_item_by_serial_number(id, serial, 1).await;
+        let new_copy = new_inst.clone();
         self.push_item_on_cursor(id, new_inst, true).await;
+        self.pe_evolve(
+            id,
+            "Evolved Item due to obtaining progression - New Evolve Item placed in inventory.",
+            &new_copy,
+        );
         if let Some(c) = self.cl(id) {
             name.push('\0');
             c.message_string_args(
@@ -666,10 +677,31 @@ impl Server {
         // both new items are made before anything is removed, so a failure loses nothing
         self.remove_item_by_serial_number(id, from.serial_number, 1)
             .await;
+        self.pe_evolve(
+            id,
+            "Transfer XP - Original FROM Evolve Item removed from inventory.",
+            &from,
+        );
+        let (from_copy, to_copy) = (from_new.clone(), to_new.clone());
         self.push_item_on_cursor(id, from_new, true).await;
+        self.pe_evolve(
+            id,
+            "Transfer XP - Updated FROM item placed in inventory.",
+            &from_copy,
+        );
         self.remove_item_by_serial_number(id, to.serial_number, 1)
             .await;
+        self.pe_evolve(
+            id,
+            "Transfer XP - Original TO Evolve Item removed from inventory.",
+            &to,
+        );
         self.push_item_on_cursor(id, to_new, true).await;
+        self.pe_evolve(
+            id,
+            "Transfer XP - Updated TO Evolve item placed in inventory.",
+            &to_copy,
+        );
     }
 }
 

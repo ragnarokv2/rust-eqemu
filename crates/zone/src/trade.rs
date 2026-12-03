@@ -196,6 +196,10 @@ impl Server {
             platinum: coin[3],
         };
         // CheckAggro: an NPC in combat does not take the hand-in either (it never got here)
+        let given: Vec<crate::player_events_more::HandinItem> = insts
+            .iter()
+            .map(|(n, i)| crate::player_events_more::HandinItem::new(*n, i))
+            .collect();
         self.handin_items.insert(id, insts);
         if self.quests.is_some() {
             // EVENT_TRADE, then the catch-all ReturnHandinItems (both in the quest engine)
@@ -205,8 +209,19 @@ impl Server {
             self.trade_return_all(npc, id, &trade);
         }
         self.quest_flush().await;
-        // what the hand-in kept is gone
-        self.handin_items.remove(&id);
+        // what the hand-in kept is gone; what is not left was given back
+        let kept: Vec<u8> = self
+            .handin_items
+            .remove(&id)
+            .map(|v| v.iter().map(|(s, _)| *s).collect())
+            .unwrap_or_default();
+        let returned: Vec<u8> = given
+            .iter()
+            .map(|h| h.slot)
+            .filter(|s| !kept.contains(s))
+            .collect();
+        let back = self.handin_coin_back.remove(&id).unwrap_or([0; 4]);
+        self.pe_handin(id, npc, &given, &returned, coin, back);
     }
 
     /// ReturnHandinItems for a hand-in no script saw: every item and the coin, and the NPC says so.
@@ -264,6 +279,11 @@ impl Server {
             self.push_item_on_cursor(client, inst, true).await;
         }
         if coin.copper > 0 || coin.silver > 0 || coin.gold > 0 || coin.platinum > 0 {
+            let b = self.handin_coin_back.entry(client).or_default();
+            b[0] += coin.copper;
+            b[1] += coin.silver;
+            b[2] += coin.gold;
+            b[3] += coin.platinum;
             self.add_money_to_pp(client, coin).await;
         }
     }

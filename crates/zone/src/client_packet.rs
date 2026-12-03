@@ -1474,6 +1474,7 @@ impl Server {
                     crate::unix_now().saturating_sub(i64::from(last)),
                     u8::from(first)
                 );
+                self.pe_empty(id, crate::player_events::kind::WENT_ONLINE);
                 self.quest_event_player(crate::quest::Event::Connect, id, &data);
             }
             let t = self.loop_stats.is_some().then(std::time::Instant::now);

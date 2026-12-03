@@ -1235,6 +1235,14 @@ impl Server {
         } else {
             Event::CombineFailure
         };
+        self.pe_combine(
+            id,
+            success,
+            spec.recipe_id,
+            &spec.name,
+            spec.madecount,
+            spec.tradeskill,
+        );
         self.quest_event_player_ex(event, id, &spec.name, spec.recipe_id, None, None);
     }
 

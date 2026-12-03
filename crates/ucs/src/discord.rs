@@ -46,7 +46,9 @@ impl Sender for Curl {
                 .stderr(Stdio::null())
                 .spawn();
             let Ok(mut child) = child else {
-                eq_log::error!("[discord] cannot run curl");
+                eq_log::error!(
+                    "[discord] cannot run curl (is it installed and on PATH?): the Discord message is not sent"
+                );
                 return;
             };
             if let Some(mut i) = child.stdin.take() {
@@ -262,6 +264,49 @@ fn coins(m: &Value) -> String {
         if n(m, k) != 0 {
             out += &format!(":moneybag: {} {label}{nl}", commify(n(m, k)));
         }
+    }
+    out
+}
+
+/// FormatTradeEvent's item list of one side. Kept C++ quirks: the augment lines 1 to 3 and 6 have no newline,
+/// 4 and 5 do; the second side's items end with an extra newline.
+fn trade_items_info(list: &Value, second: bool) -> String {
+    let mut out = String::new();
+    for i in list.as_array().into_iter().flatten() {
+        let mut aug = String::new();
+        for k in 1..=6 {
+            if n(i, &format!("augment_{k}_id")) > 0 {
+                aug += &format!(
+                    "Augment {k}: {} ({})",
+                    s(i, &format!("augment_{k}_name")),
+                    n(i, &format!("augment_{k}_id"))
+                );
+                if k == 4 || k == 5 {
+                    aug.push('\n');
+                }
+            }
+        }
+        let charges = if n(i, "charges") > 1 {
+            format!(" Charges: {}", n(i, "charges"))
+        } else {
+            String::new()
+        };
+        let bag = if i["in_bag"].as_bool().unwrap_or(false) {
+            " (Bagged Item)"
+        } else {
+            ""
+        };
+        out += &format!(
+            "{} ({}){}\nSlot: {} ({}){}\n{}{}",
+            s(i, "item_name"),
+            n(i, "item_id"),
+            charges,
+            slot_name(n(i, "slot")),
+            n(i, "slot"),
+            bag,
+            aug,
+            if second { "\n" } else { "" }
+        );
     }
     out
 }
@@ -615,6 +660,20 @@ pub fn payload(packet: &[u8]) -> String {
                 ),
             );
         }
+        27 => {
+            let (i1, m1) = (
+                trade_items_info(&v["character_1_give_items"], false),
+                coins(&v["character_1_give_money"]),
+            );
+            let (i2, m2) = (
+                trade_items_info(&v["character_2_give_items"], true),
+                coins(&v["character_2_give_money"]),
+            );
+            field(&mut f, "Character 1 Items", i1);
+            field(&mut f, "Character 1 Money", m1);
+            field(&mut f, "Character 2 Items", i2);
+            field(&mut f, "Character 2 Money", m2);
+        }
         _ => return String::new(),
     }
     webhook(&x, &e, &f)
@@ -807,5 +866,22 @@ mod tests {
         );
         assert_eq!(r.0.len(), 2);
         assert!(r.0.iter().all(|(u, _)| u == "https://x/1"));
+    }
+
+    #[test]
+    fn a_trade_embed_lists_both_sides_with_the_cpp_newlines() {
+        let body = r#"{"character_1_id":1,"character_1_name":"A","character_2_id":2,"character_2_name":"B","character_1_give_money":{"platinum":2,"gold":0,"silver":0,"copper":5},"character_2_give_money":{"platinum":0,"gold":0,"silver":0,"copper":0},"character_1_give_items":[{"slot":23,"item_id":9,"augment_1_id":4,"augment_1_name":"Gem","item_name":"Orb","charges":3}],"character_2_give_items":[{"slot":3,"item_id":8,"item_name":"Hat","charges":1,"in_bag":true}]}"#;
+        let p = payload(&packet(27, body));
+        let v: Value = serde_json::from_str(&p).unwrap();
+        let f = &v["embeds"][0]["fields"];
+        assert_eq!(f[0]["name"], "Character 1 Items");
+        assert_eq!(
+            f[0]["value"],
+            "Orb (9) Charges: 3\nSlot: Unknown (23)\nAugment 1: Gem (4)"
+        );
+        assert_eq!(f[1]["value"], ":moneybag: 2 Platinum\n:moneybag: 5 Copper");
+        assert_eq!(f[2]["name"], "Character 2 Items");
+        assert_eq!(f[2]["value"], "Hat (8)\nSlot: Face (3) (Bagged Item)\n\n");
+        assert_eq!(f.as_array().unwrap().len(), 3);
     }
 }

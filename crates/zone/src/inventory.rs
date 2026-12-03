@@ -962,7 +962,8 @@ impl Server {
             }
             to_slot = invslot::slotCursor as u16;
         }
-        // player event logging (ITEM_CREATION) and item discovery are not ported
+        // item discovery is not ported
+        self.pe_item_creation(id, &item, to_slot, charges, augs, attuned);
         if to_slot == invslot::slotCursor as u16 {
             self.push_item_on_cursor(id, inst.clone(), false).await;
             self.send_item_packet(id, invslot::slotCursor, &inst, packet_type::LIMBO);

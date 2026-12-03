@@ -406,6 +406,7 @@ impl Server {
                 );
             }
         } else {
+            self.pe_trade(other, id);
             let log = self.player_trade_log(other, id);
             self.hooks.player_trade(self, &log);
             let (mine, theirs) = (self.trade_coin(id), self.trade_coin(other));

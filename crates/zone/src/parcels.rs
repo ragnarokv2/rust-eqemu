@@ -698,6 +698,32 @@ impl Server {
                         ],
                     );
                 }
+                let mut rows = vec![(
+                    out.item_id,
+                    [
+                        out.aug_slot_1,
+                        out.aug_slot_2,
+                        out.aug_slot_3,
+                        out.aug_slot_4,
+                        out.aug_slot_5,
+                        out.aug_slot_6,
+                    ],
+                    out.quantity,
+                )];
+                for i in inst.contents.values() {
+                    rows.push((
+                        i.id(),
+                        i.augment_ids(),
+                        if i.charges >= 0 { i.charges as u32 } else { 1 },
+                    ));
+                }
+                self.pe_parcel(
+                    id,
+                    Some(&to.character_name),
+                    &out.from_name,
+                    out.sent_date,
+                    &rows,
+                );
                 self.send_parcel_delivery_to_world(out.slot_id, &to.character_name);
             }
             PARCEL_SEND_MONEY => {
@@ -764,6 +790,13 @@ impl Server {
                     c.parcel.coin = [0; 4];
                     c.queue(OP_FinishTrade, vec![]);
                 }
+                self.pe_parcel(
+                    id,
+                    Some(&to.character_name),
+                    &out.from_name,
+                    out.sent_date,
+                    &[(out.item_id, [0; 6], out.quantity)],
+                );
                 self.send_parcel_delivery_to_world(out.slot_id, &to.character_name);
             }
             _ => {}
@@ -824,6 +857,7 @@ impl Server {
             if inst.is_stackable() {
                 inst.charges = if quantity > 0 { quantity as i16 } else { 1 };
             }
+            let mut bag_rows: Vec<(u32, [u32; 6], u32)> = vec![];
             if item_id == PARCEL_MONEY_ITEM_ID {
                 if let Some(c) = self.cl(id) {
                     c.add_money_to_pp(u64::from(p.quantity), true);
@@ -850,6 +884,18 @@ impl Server {
                     }
                     .await;
                     for i in ok(r, "CharacterParcelsContainersRepository::GetWhere") {
+                        bag_rows.push((
+                            i.item_id,
+                            [
+                                i.aug_slot_1,
+                                i.aug_slot_2,
+                                i.aug_slot_3,
+                                i.aug_slot_4,
+                                i.aug_slot_5,
+                                i.aug_slot_6,
+                            ],
+                            i.quantity,
+                        ));
                         let mut ids = vec![i.item_id];
                         ids.extend([
                             i.aug_slot_1,
@@ -959,6 +1005,20 @@ impl Server {
                 }
             }
 
+            let mut rows = vec![(
+                p.item_id,
+                [
+                    p.aug_slot_1,
+                    p.aug_slot_2,
+                    p.aug_slot_3,
+                    p.aug_slot_4,
+                    p.aug_slot_5,
+                    p.aug_slot_6,
+                ],
+                p.quantity,
+            )];
+            rows.extend(bag_rows);
+            self.pe_parcel(id, None, &p.from_name, p.sent_date, &rows);
             // DeleteParcel
             let db = self.db.clone();
             let pid = p.id;

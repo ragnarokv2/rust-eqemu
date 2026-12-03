@@ -564,6 +564,7 @@ impl Server {
         b.extend(value.to_le_bytes());
         c.queue(OP_SkillUpdate, b);
         self.skill_saves.push((c.character_id, s, value as u16));
+        self.pe_skill_up(id, s, value as i32, maxskill, against);
         // EVENT_SKILL_UP: "skill, new value, maximum, is a tradeskill (0)"
         self.quest_event_player(
             crate::quest::Event::SkillUp,

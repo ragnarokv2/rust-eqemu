@@ -43,6 +43,7 @@ pub mod structs;
 pub mod structs_zone;
 #[cfg(test)]
 mod fuzz;
+pub mod names;
 pub mod text;
 pub mod timer;
 pub mod who;

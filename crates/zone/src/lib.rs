@@ -159,6 +159,7 @@ mod oracle_tests;
 pub mod petitions;
 pub mod player_corpse;
 pub mod player_events;
+pub mod player_events_more;
 pub mod pvp;
 #[cfg(test)]
 mod quest_snap_tests;
@@ -445,6 +446,8 @@ pub struct Server {
     /// FinishTrade's popped trade slot items, by client, kept until the hand-in's
     /// `HostAction::ReturnHandin` gives back what the NPC did not use (the rest is gone)
     pub handin_items: HashMap<u16, Vec<(u8, item_instance::ItemInstance)>>,
+    /// the coin a hand-in gave back to each client (the NPC_HANDIN player event)
+    pub handin_coin_back: HashMap<u16, [u32; 4]>,
     /// NPC proximities of quest scripts
     pub quest_prox: quest_prox::QuestProx,
     /// QuestManager::STimerList: `eq.signal`s waiting for their time (when, npc type, signal)
@@ -587,6 +590,7 @@ impl Server {
             quests: None,
             quest_pending: vec![],
             handin_items: HashMap::new(),
+            handin_coin_back: HashMap::new(),
             signal_timers: Vec::new(),
             quest_prox: Default::default(),
             tradeskills: tradeskills::State::default(),

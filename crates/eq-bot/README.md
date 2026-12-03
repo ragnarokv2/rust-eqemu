@@ -101,8 +101,8 @@ slot only). Login server: handshake, `OP_LoginAccepted` (DES), `OP_ServerListRes
 - The position update animation and deltas are minimal (idle animation 0, velocity as deltas).
 - Inventory: only the item count and first slot are decoded; item bodies are not. Moves are sent as raw slots.
 - Zone changes: the packet flow (`OP_RequestClientZoneChange` -> `OP_ZoneChange` -> world with the
-  zoning flag -> `OP_ZoneServerInfo` -> new zone-in) is written but not covered by a test.
-- No player to player trades, no bazaar, no mail.
+  zoning flag -> `OP_ZoneServerInfo` -> new zone-in) is exercised by the soak harness (neighbour zone and back).
+- No mail. A two-bot player trade runs in `tests/full_flow.rs`.
 - Only RoF2, only against a server that talks the login opcodes of `sod_opcodes.conf`.
 
 ## Tests

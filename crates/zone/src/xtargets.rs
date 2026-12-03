@@ -532,14 +532,23 @@ impl Server {
 
     /// Mob health to everyone who targets `mob` or holds it in an extended target slot (OP_MobHealth).
     pub(crate) fn queue_mob_health(&mut self, mob: u16, packet: &[u8]) {
-        for c in self
+        // QueueClientsByTarget with HoTT: whoever targets the mob, or targets what targets it
+        let hott: Vec<u16> = self
             .entity
             .clients
-            .values_mut()
-            .filter(|c| c.combat.target == Some(mob) || c.xt.has(mob))
-        {
-            c.queue_connected(OP_MobHealth, packet.to_vec());
+            .iter()
+            .filter(|(_, c)| {
+                c.combat.target.and_then(|t| self.mob_target(t)) == Some(mob)
+                    && c.combat.target != Some(mob)
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for (id, c) in self.entity.clients.iter_mut() {
+            if c.combat.target == Some(mob) || c.xt.has(mob) || hott.contains(id) {
+                c.queue_connected(OP_MobHealth, packet.to_vec());
+            }
         }
+        self.queue_npc_health_aa(mob, packet);
     }
 }
 

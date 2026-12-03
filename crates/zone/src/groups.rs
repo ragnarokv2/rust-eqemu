@@ -171,6 +171,11 @@ pub struct Group {
     pub members: Vec<GroupMember>,
     /// main tank, main assist, puller, NPC marker and the marked NPCs (group_roles.rs)
     pub roles: crate::group_roles::GroupRoles,
+    /// the leader's group leadership AA ranks (`LeaderAbilities`)
+    pub leader_aas: [u32; 16],
+    /// `mentoree_name` and `mentor_percent` (OP_GroupMentor)
+    pub mentor_name: String,
+    pub mentor_percent: i32,
 }
 
 impl Group {
@@ -180,6 +185,9 @@ impl Group {
             leader_name,
             members: Vec::new(),
             roles: Default::default(),
+            leader_aas: [0; 16],
+            mentor_name: String::new(),
+            mentor_percent: 0,
         }
     }
 
@@ -290,6 +298,9 @@ pub fn send_group_update_packet(client: &mut crate::client::Client, group: &Grou
             idx += 1;
         }
     }
+    gu.leader_aas = GroupLeadershipAA_Struct {
+        ranks: group.leader_aas,
+    };
     client.queue(OP_GroupUpdate, to_vec(&gu));
 }
 
@@ -675,6 +686,7 @@ impl Server {
             self.send_hp_mana_end_packets_to(id, gid);
             // Group::AddMember: the marks, the roles
             self.group_member_joined(gid, id);
+            self.group_aas_changed(gid).await;
             // Inform world about the join
             let (zid, inst) = self
                 .zone
@@ -781,6 +793,7 @@ impl Server {
                         }
                     }
                 }
+                self.group_aas_changed(gid).await;
             }
         }
     }
@@ -811,6 +824,7 @@ impl Server {
             self.world.send(OP_DISBAND_GROUP, pod::bytes(&sd));
             self.q_clear_group(gid).await;
         }
+        self.refresh_lead_bonuses();
     }
 
     pub async fn remove_group_member(&mut self, gid: u32, member_name: &str) {
@@ -880,7 +894,10 @@ impl Server {
 
         if should_disband {
             self.disband_group(gid, true).await;
+        } else {
+            self.group_aas_changed(gid).await;
         }
+        self.refresh_lead_bonuses();
     }
 
     pub async fn client_leave_group(&mut self, id: u16) {
@@ -933,11 +950,20 @@ impl Server {
                 group.add_member(r.name, r.character_id, r.merc_id != 0);
             }
         }
+        let (mut mentor_name, mut mentor_percent, mut leader_aas) = (String::new(), 0, [0u32; 16]);
         // Group::SetMainTank etc. from the group_leaders row (kept there so they follow the group)
         if let Some(row) = row {
+            mentor_name = row.mentoree.clone();
+            mentor_percent = row.mentor_percent;
+            leader_aas = crate::leadership::decode_group_aas(&row.leadershipaa);
             group.roles.main_tank = row.maintank;
             group.roles.main_assist = row.assist;
             group.roles.puller = row.puller;
+        }
+        if let Some(g) = self.groups.get_group_mut(gid) {
+            g.mentor_name = mentor_name;
+            g.mentor_percent = mentor_percent;
+            g.leader_aas = leader_aas;
         }
         self.group_set_marker(gid, &marker);
         if let Some(group) = self.groups.get_group(gid).cloned() {
@@ -945,6 +971,12 @@ impl Server {
                 send_group_update_packet(c, &group);
             }
             self.send_hp_mana_end_packets_to(id, gid);
+            // a leader zoning in tells the group in this zone (it may have bought one out of zone)
+            if group.is_leader(&name) {
+                self.group_aas_changed(gid).await;
+            } else {
+                self.refresh_lead_bonuses();
+            }
         }
     }
 
@@ -1085,6 +1117,10 @@ impl Server {
         };
 
         let mut saved_ids = vec![];
+        let lead_ctx: HashMap<u16, crate::leadership::LeadExpCtx> = in_zone_ids
+            .iter()
+            .filter_map(|&i| self.leadership_exp_ctx(i).map(|l| (i, l)))
+            .collect();
         let bonus: Vec<(u16, u32)> = in_zone_ids
             .iter()
             .map(|&i| (i, self.hooks.exp_bonus_percent(self, i)))
@@ -1098,6 +1134,7 @@ impl Server {
             else {
                 continue;
             };
+            c.lead_exp = lead_ctx.get(&cid).copied();
             let diff = c.level as i32 - highest_level as i32;
             let mut max_diff = -(c.level as i32 * 15 / 10 - c.level as i32);
             if max_diff > -5 {
@@ -1123,6 +1160,7 @@ impl Server {
 
         for cid in saved_ids {
             self.process_evolve_exp(cid, Some(npc)).await;
+            self.pay_leadership_mentor(cid);
             self.flush_client_events(cid);
             self.client_save_character_data(cid).await;
         }
@@ -1160,6 +1198,7 @@ impl Server {
                         }
                     }
                 }
+                self.refresh_lead_bonuses();
             }
             OP_GROUP_JOIN => {
                 let Some(gj) = pod::read::<ServerGroupJoin_Struct>(d) else {
@@ -1180,6 +1219,7 @@ impl Server {
                         }
                     }
                 }
+                self.refresh_lead_bonuses();
             }
             OP_FORCE_GROUP_UPDATE => {
                 let Some(fgu) = pod::read::<ServerForceGroupUpdate_Struct>(d) else {
@@ -1327,6 +1367,22 @@ impl Server {
         self.writer
             .submit(GROUP_KEY, move |db| async move {
                 db_clear_group(&db, gid).await
+            })
+            .await;
+    }
+
+    /// `Group::SaveGroupLeaderAA` (`UpdateLeadershipAA`: the row must be there, the bytes get `'0'` added)
+    pub(crate) async fn q_save_group_aa(&self, gid: u32, ranks: [u32; 16]) {
+        self.writer
+            .submit(GROUP_KEY, move |db| async move {
+                let Ok(mut conn) = db.conn().await else {
+                    return;
+                };
+                let mut blob: Vec<u8> = ranks.iter().flat_map(|r| r.to_le_bytes()).collect();
+                let _ = db
+                    .repo::<GroupLeaders>()
+                    .update_leadership_aa(&mut conn, &mut blob, gid)
+                    .await;
             })
             .await;
     }

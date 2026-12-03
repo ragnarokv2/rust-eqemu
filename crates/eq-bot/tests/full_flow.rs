@@ -75,6 +75,7 @@ const EMPTY: &[&str] = &[
     "group_id",
     "group_leaders",
     "raid_members",
+    "raid_leaders",
     "tasks",
     "task_activities",
     "character_tasks",
@@ -978,7 +979,7 @@ end
                 .expect("create a raider");
             drop(maker);
             c.query_drop(format!(
-                "UPDATE {prefix}character_data SET class = 12, level = 20, mana = 200, exp = 0 WHERE name = '{n}'"
+                "UPDATE {prefix}character_data SET class = 12, level = 20, mana = 200, exp = 0, group_leadership_points = 8 WHERE name = '{n}'"
             ))
             .await
             .unwrap();
@@ -1030,6 +1031,20 @@ end
                 .await
                 .expect("group joined");
         }
+        // the group leader buys the offense enhancement (leadership ability 9, 4 points): the leader is told,
+        // the member sees the leader's ranks
+        bots[0].purchase_leadership_aa(9);
+        bots[0]
+            .wait_until(
+                |m| m.leadership_bought == vec![(9, 1, 4)],
+                Duration::from_secs(5),
+            )
+            .await
+            .expect("the leader bought the ability and has 4 points left");
+        bots[1]
+            .wait_until(|m| m.leader_aas[9] == 1, Duration::from_secs(5))
+            .await
+            .expect("the group member sees the leader's ability");
         // the first leader invites the other group's leader to the raid
         bots[0].raid_invite(names[2]);
         evs[2]
@@ -1108,6 +1123,24 @@ end
             )
             .await
             .expect("the main assist's target is in a's assist target slot");
+        // a raid group leader buys the same ability: its group in the raid sees it, the other group does not
+        bots[2].purchase_leadership_aa(9);
+        bots[2]
+            .wait_until(
+                |m| m.leadership_bought == vec![(9, 1, 4)],
+                Duration::from_secs(5),
+            )
+            .await
+            .expect("the raid group leader bought the ability");
+        bots[3]
+            .wait_until(|m| m.leader_aas[9] == 1, Duration::from_secs(5))
+            .await
+            .expect("the raid group member sees its leader's ability");
+        assert_eq!(
+            bots[1].with_model(|m| m.leader_aas[9]),
+            1,
+            "the other raid group keeps its own leader's ranks"
+        );
         // the raid leader marks that NPC 2: every bot sees the mark, and a mark slot would too
         bots[0].target_id(npc);
         bots[0]

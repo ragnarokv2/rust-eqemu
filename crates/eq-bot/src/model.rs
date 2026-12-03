@@ -23,6 +23,7 @@ pub struct Me {
     pub y: f32,
     pub z: f32,
     pub heading: f32,
+    /// our hit points in percent (from OP_HPUpdate for our own spawn; 100 until the server tells)
     pub hp_pct: u8,
 }
 
@@ -58,6 +59,10 @@ pub struct Model {
     pub marks: Vec<(u32, u32)>,
     /// the last OP_SetGroupTarget: (target id, number)
     pub group_target: Option<(u32, u32)>,
+    /// the group leader's leadership AA ranks of the last OP_GroupLeadershipAAUpdate
+    pub leader_aas: [u32; 16],
+    /// OP_UpdateLeadershipAA the server sent: (ability, new rank, points left)
+    pub leadership_bought: Vec<(u32, u32, u32)>,
     /// OP_GroupRoles the server sent: (name, role number, toggle)
     pub roles: Vec<(String, u32, u8)>,
     pub zone_short: String,
@@ -244,6 +249,11 @@ impl Model {
                     if let Some(s) = self.spawns.get_mut(&id) {
                         (s.hp_cur, s.hp_max) = (Some(cur), Some(max));
                     }
+                    // our own hit points: the percent of the current over the maximum (the spawn struct
+                    // of the zone-in is only a first guess)
+                    if id == self.me.id && max > 0 {
+                        self.me.hp_pct = (u64::from(cur) * 100 / max as u64).min(100) as u8;
+                    }
                     ev.push(Event::Hp { id });
                 }
             }
@@ -296,6 +306,22 @@ impl Model {
                 }
             }
             ops::OP_RaidClearNPCMarks => self.marks.clear(),
+            ops::OP_GroupLeadershipAAUpdate => {
+                if d.len() >= 68 {
+                    for (i, r) in self.leader_aas.iter_mut().enumerate() {
+                        *r = u32::from_le_bytes(d[4 + i * 4..8 + i * 4].try_into().unwrap());
+                    }
+                }
+            }
+            ops::OP_UpdateLeadershipAA => {
+                let w = |i: usize| {
+                    d.get(i * 4..i * 4 + 4)
+                        .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+                };
+                if let (Some(a), Some(b), Some(c)) = (w(0), w(1), w(2)) {
+                    self.leadership_bought.push((a, b, c));
+                }
+            }
             ops::OP_SetGroupTarget => {
                 self.group_target = wire::mark_npc_in(d).map(|(t, n, _)| (t, n));
             }
@@ -502,6 +528,26 @@ mod tests {
         d.extend(77u32.to_le_bytes());
         m.apply(ops::OP_SpawnAppearance, &d);
         assert_eq!(m.me.id, 77);
+    }
+
+    #[test]
+    fn our_hit_points_follow_op_hpupdate() {
+        let mut m = Model::default();
+        m.me.id = 5;
+        let hp = |id: u16, cur: u32, max: i32| {
+            let mut d = id.to_le_bytes().to_vec();
+            d.extend(cur.to_le_bytes());
+            d.extend(max.to_le_bytes());
+            d
+        };
+        m.apply(ops::OP_HPUpdate, &hp(5, 30, 120));
+        assert_eq!(m.me.hp_pct, 25);
+        // another spawn's update does not touch ours
+        m.apply(ops::OP_HPUpdate, &hp(9, 1, 100));
+        assert_eq!(m.me.hp_pct, 25);
+        // a zero maximum is ignored
+        m.apply(ops::OP_HPUpdate, &hp(5, 0, 0));
+        assert_eq!(m.me.hp_pct, 25);
     }
 
     #[test]

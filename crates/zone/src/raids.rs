@@ -4,8 +4,8 @@
 //!
 //! The raid lives in `Server::raids` and is written through to `raid_members`/`raid_details`; the
 //! other zones learn about a change from a ServerOP_Raid* message and reload the raid from the
-//! database, the way `Raid::LearnMembers` does. Not ported: raid leadership AAs, main assist/mark
-//! delegation and the raid XTarget types, raid notes, bots, the raid-wide money split.
+//! database, the way `Raid::LearnMembers` does. Not ported: raid notes, bots, the raid-wide money split
+//! (the raid leadership AAs are in leadership.rs).
 
 use std::collections::HashMap;
 
@@ -143,6 +143,11 @@ pub struct Raid {
     pub motd: String,
     /// `raid_details.marked_npc_N_*` (raid_roles.rs)
     pub marked: [crate::raid_roles::MarkedNpc; 3],
+    /// the group leaders' group leadership ranks per raid group and the raid leader's raid ranks
+    pub group_aa: [[u32; 16]; 12],
+    pub raid_aa: [u32; 16],
+    /// `group_mentor`: the mentoree's name and percent per raid group
+    pub group_mentor: [(String, i32); 12],
 }
 
 impl Raid {
@@ -155,6 +160,9 @@ impl Raid {
             locked: false,
             motd: String::new(),
             marked: Default::default(),
+            group_aa: Default::default(),
+            raid_aa: [0; 16],
+            group_mentor: Default::default(),
         }
     }
     pub fn count(&self) -> usize {
@@ -236,9 +244,10 @@ fn add_packet(m: &RaidMember) -> Vec<u8> {
     to_vec(&a)
 }
 
-fn make_leader_packet(who: &str) -> Vec<u8> {
+fn make_leader_packet(who: &str, raid_aa: [u32; 16]) -> Vec<u8> {
     let mut l: RaidLeadershipUpdate_Struct = pod::zeroed();
     l.action = RAID_MAKE_LEADER;
+    l.raid = RaidLeadershipAA_Struct { ranks: raid_aa };
     strcpy(&mut l.player_name, who.as_bytes());
     strcpy(&mut l.leader_name, who.as_bytes());
     to_vec(&l)
@@ -265,6 +274,9 @@ fn group_update_packet(raid: &Raid, to: &str) -> Option<Vec<u8>> {
         strcpy(&mut gu.leadersname, to.as_bytes());
     }
     strcpy(&mut gu.yourname, to.as_bytes());
+    gu.leader_aas = GroupLeadershipAA_Struct {
+        ranks: raid.group_aa[grp as usize],
+    };
     Some(to_vec(&gu))
 }
 
@@ -408,10 +420,15 @@ impl Server {
     /// the packets a client gets when it becomes part of (or moves in) the raid
     fn send_raid_state_to(&mut self, rid: u32, to: u16) {
         self.send_raid_create(rid, to);
-        let Some(leader) = self.raids.raids.get(&rid).map(|r| r.leader.clone()) else {
+        let Some((leader, aa)) = self
+            .raids
+            .raids
+            .get(&rid)
+            .map(|r| (r.leader.clone(), r.raid_aa))
+        else {
             return;
         };
-        self.raid_queue_to(to, OP_RaidUpdate, make_leader_packet(&leader));
+        self.raid_queue_to(to, OP_RaidUpdate, make_leader_packet(&leader, aa));
         self.send_bulk_raid(rid, to);
         if self.raids.raids.get(&rid).is_some_and(|r| r.locked) {
             self.send_raid_lock_to(rid, to);
@@ -581,6 +598,7 @@ impl Server {
             ];
         }
         self.raids.raids.insert(rid, raid);
+        self.raid_load_leadership(rid).await;
         true
     }
 
@@ -712,7 +730,8 @@ impl Server {
     }
 
     fn raid_send_make_leader_all(&mut self, rid: u32, who: &str) {
-        self.raid_queue(rid, OP_RaidUpdate, &make_leader_packet(who));
+        let aa = self.raids.raids.get(&rid).map_or([0; 16], |r| r.raid_aa);
+        self.raid_queue(rid, OP_RaidUpdate, &make_leader_packet(who, aa));
     }
 
     /// Raid::DisbandRaid
@@ -863,6 +882,11 @@ impl Server {
 
     /// Client::Handle_OP_RaidCommand
     pub async fn handle_raid_command(&mut self, id: u16, d: &[u8]) {
+        Box::pin(self.handle_raid_command_inner(id, d)).await;
+        self.raid_sync_leadership().await;
+    }
+
+    async fn handle_raid_command_inner(&mut self, id: u16, d: &[u8]) {
         let Some(g) = pod::read::<RaidGeneral_Struct>(d) else {
             return;
         };
@@ -1120,6 +1144,11 @@ impl Server {
     /// the raid part of Client::CompleteConnect: pick the raid up from the database and tell the
     /// client (and the rest of the raid) it is here
     pub async fn client_connect_raid(&mut self, id: u16) {
+        Box::pin(self.client_connect_raid_inner(id)).await;
+        self.raid_sync_leadership().await;
+    }
+
+    async fn client_connect_raid_inner(&mut self, id: u16) {
         let name = self.name_of(id);
         if self.raid_id_of(&name).is_none() {
             let rid = if let Ok(mut conn) = self.db.conn().await {
@@ -1382,6 +1411,10 @@ impl Server {
             .map(|&i| (i, self.hooks.exp_bonus_percent(self, i)))
             .collect();
         let mut saved = vec![];
+        let lead_ctx: std::collections::HashMap<u16, crate::leadership::LeadExpCtx> = ids
+            .iter()
+            .filter_map(|&i| self.leadership_exp_ctx(i).map(|l| (i, l)))
+            .collect();
         for cid in ids {
             let Some(c) = self
                 .entity
@@ -1391,6 +1424,7 @@ impl Server {
             else {
                 continue;
             };
+            c.lead_exp = lead_ctx.get(&cid).copied();
             let lvl = c.level as i32;
             let diff = lvl - highest as i32;
             let max_diff = (-(lvl * 15 / 10 - lvl)).min(-5);
@@ -1412,6 +1446,7 @@ impl Server {
         }
         for cid in saved {
             self.process_evolve_exp(cid, Some(npc)).await;
+            self.pay_leadership_mentor(cid);
             self.flush_client_events(cid);
             self.client_save_character_data(cid).await;
         }
@@ -1420,6 +1455,11 @@ impl Server {
     // ---- the world's raid messages ----
 
     pub async fn world_handle_raid_message(&mut self, op: u16, d: &[u8]) {
+        Box::pin(self.world_handle_raid_message_inner(op, d)).await;
+        self.raid_sync_leadership().await;
+    }
+
+    async fn world_handle_raid_message_inner(&mut self, op: u16, d: &[u8]) {
         match op {
             OP_RAID_SAY | OP_RAID_GROUP_SAY => return self.raid_deliver_say(op, d),
             OP_RAID_GROUP_ADD | OP_RAID_GROUP_REMOVE => {

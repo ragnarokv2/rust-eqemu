@@ -317,8 +317,8 @@ pub trait Formulas {
     }
 
     /// `Client::CalculateExp`: returns `(add_exp, add_aaxp)`. `add_exp` is the client's new total exp
-    /// (`GetEXP() + gain`). Leadership exp (`CalculateLeadershipExp`, which also takes 20% when
-    /// leadership exp is on) is not ported.
+    /// (`GetEXP() + gain`). Leadership exp (`CalculateLeadershipExp`) takes 20% when it is on
+    /// (`ExpZone::leadership_on`); the zone adds the leadership exp itself.
     fn calculate_exp(
         &self,
         m: &Self::M,

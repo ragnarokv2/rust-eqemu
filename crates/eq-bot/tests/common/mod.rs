@@ -75,6 +75,7 @@ const EMPTY: &[&str] = &[
     "group_id",
     "group_leaders",
     "raid_members",
+    "raid_leaders",
     "tasks",
     "task_activities",
     "character_tasks",

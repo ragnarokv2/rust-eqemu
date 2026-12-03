@@ -234,7 +234,7 @@ impl Server {
         self.entity.mob_ref(id).and_then(|m| m.combat.target)
     }
 
-    async fn group_leaders_set(&self, gid: u32, column: &str, value: &str) {
+    pub(crate) async fn group_leaders_set(&self, gid: u32, column: &str, value: &str) {
         let sql = format!(
             "UPDATE {} SET {column} = '{}' WHERE gid = {gid} LIMIT 1",
             self.db.t("group_leaders"),
@@ -715,6 +715,8 @@ impl Server {
             if let Some(gid) = self.group_id_of_client(id) {
                 self.group_mark_npc(gid, target, dg.parameter);
             }
+        } else if dg.ability as usize == crate::leadership::GROUP_AA_INSPECT_BUFFS {
+            self.inspect_buffs(id);
         } else if dg.ability == crate::raid_roles::RAID_LEADERSHIP_MARK_NPC {
             if let Some(target) = self.entity.clients.get(&id).and_then(|c| c.combat.target) {
                 self.raid_mark_npc(id, target, dg.parameter).await;

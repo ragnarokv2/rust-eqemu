@@ -73,6 +73,8 @@ impl Server {
             "command_summonburiedplayercorpse" => self.cmd_summonburiedplayercorpse(id).await,
             "command_zone_instance" => self.cmd_zone_instance(id, sep).await,
             "command_gmzone" => self.cmd_gmzone(id, sep).await,
+            "command_interrupt" => self.cmd_interrupt(id, sep),
+            "command_refreshgroup" => self.cmd_refreshgroup(id).await,
             _ => return false,
         }
         true
@@ -1882,7 +1884,159 @@ impl Server {
             ZoneMode::ZoneSolicited,
         );
     }
+
+    // ---- casting ------------------------------------------------------------------------
+
+    /// Mob::InterruptSpell(message, color) of a client with no spell named: the cast under way ends
+    /// with `message` for the caster and its "other" form for those near (the colour is not used
+    /// upstream either). A bard whose song is pulsing only loses the song, without a packet.
+    fn client_interrupt_spell(&mut self, id: u16, message: u16) {
+        let Some(c) = self.cl(id) else { return };
+        // ZeroCastingVars, and ZeroBardPulseVars for the pulsing song
+        let cast = c.casting.active.take();
+        let song = c.casting.song.take();
+        if let Some(rank) = cast.as_ref().map(|a| a.aa_rank).filter(|r| *r != 0) {
+            self.aa_cast_failed(id, rank);
+        }
+        if song.is_some() {
+            return;
+        }
+        let Some(cast) = cast else { return };
+        let message = match message {
+            0 if crate::bard::is_bard_song(&cast.spell) => SONG_ENDS_ABRUPTLY,
+            0 => INTERRUPT_SPELL,
+            m => u32::from(m),
+        };
+        let Some(c) = self.cl(id) else { return };
+        let mut packet = u32::from(id).to_le_bytes().to_vec();
+        if message != SONG_ENDS {
+            // InterruptCast_Struct {spawnid, messageid}, then Client::SendSpellBarEnable
+            let mut own = packet.clone();
+            own.extend(message.to_le_bytes());
+            c.queue(OP_InterruptCast, own);
+            self.send_spell_mana(id, cast.spell.id, -1, false);
+        }
+        let other: u32 = match message {
+            SONG_ENDS => 12688,
+            SONG_ENDS_ABRUPTLY => 12689,
+            MISS_NOTE => 1219,
+            SPELL_FIZZLE => 1218,
+            _ => 12478,
+        };
+        let name = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or_else(Vec::new, |c| c.name.clone());
+        packet.extend(other.to_le_bytes());
+        packet.extend_from_slice(&name);
+        packet.push(0);
+        self.entity.queue_close_clients(
+            id,
+            true,
+            self.rules.i("Range:SongMessages") as f32,
+            OP_InterruptCast,
+            &packet,
+        );
+    }
+
+    /// command_interrupt (gm_commands/interrupt.cpp): the caller's cast is interrupted, with the
+    /// message id (and a colour upstream reads and never uses) the arguments give.
+    fn cmd_interrupt(&mut self, id: u16, sep: &Sep) {
+        let mut message: u16 = 0x01b7;
+        if sep.argnum >= 1 && sep.is_number(1) {
+            message = crate::strings::to_unsigned_int(&sep.a(1)) as u16;
+        }
+        self.client_interrupt_spell(id, message);
+    }
+
+    // ---- groups -------------------------------------------------------------------------
+
+    /// ZoneDatabase::RefreshGroupFromDB: the client is sent its group again as the database has it
+    /// (the leader and the leader's abilities, the other members), then the roles, the marks and
+    /// the role targets. Upstream copies a sixth name past the five the packet holds; here the list
+    /// stops at five.
+    async fn refresh_group_from_db(&mut self, id: u16, gid: u32) {
+        use eq_rof2::structs::emu::{GroupLeadershipAA_Struct, GroupUpdate2_Struct};
+
+        use crate::group_roles::Role;
+        let Some(name) = self.entity.clients.get(&id).map(|c| c.name.clone()) else {
+            return;
+        };
+        let mut gu: GroupUpdate2_Struct = crate::pod::zeroed();
+        gu.action = crate::groups::GROUP_ACT_UPDATE;
+        crate::pod::strcpy(&mut gu.yourname, &name);
+        // GetGroupLeadershipInfo
+        match crate::groups::db_get_leader_row(&self.db, gid).await {
+            Some(row) => {
+                crate::pod::strcpy(&mut gu.leadersname, row.leadername.as_bytes());
+                gu.leader_aas = GroupLeadershipAA_Struct {
+                    ranks: crate::leadership::decode_group_aas(&row.leadershipaa),
+                };
+            }
+            None => crate::pod::strcpy(&mut gu.leadersname, b"UNKNOWN"),
+        }
+        gu.NPCMarkerID = self.group_roles(gid).map_or(0, |r| u32::from(r.marker_id));
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT name FROM {} WHERE group_id = {gid}",
+                self.db.t("group_id")
+            ))
+            .await;
+        let me = eq_db_repos::latin1_decode(&name);
+        let others = rows
+            .iter()
+            .filter_map(|r| crate::db::cell(r, 0))
+            .filter(|n| *n != me);
+        for (slot, member) in gu.membername.iter_mut().zip(others) {
+            crate::pod::strcpy(slot, member.as_bytes());
+        }
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_GroupUpdate, crate::pod::to_vec(&gu));
+        }
+        self.notify_role(gid, id, Role::Tank, 1);
+        self.notify_role(gid, id, Role::Puller, 1);
+        self.notify_role(gid, id, Role::Assist, 1);
+        self.notify_mark_npc(gid, id);
+        self.notify_assist_target(gid, id);
+        self.notify_role_target(gid, id, Role::Tank);
+        self.notify_role_target(gid, id, Role::Puller);
+        self.group_send_marked_to_member(gid, id, false);
+    }
+
+    /// command_refreshgroup (gm_commands/refreshgroup.cpp): sends the caller or its player target
+    /// its group again, from the database.
+    async fn cmd_refreshgroup(&mut self, id: u16) {
+        let t = self.client_target(id);
+        let Some(gid) = self.group_id_of_client(t) else {
+            let d = self.target_desc(id, Tgt::Client(t), true);
+            self.gm_msg(
+                id,
+                &format!("{d} {} not in a group.", if t == id { "are" } else { "is" }),
+            );
+            return;
+        };
+        self.refresh_group_from_db(t, gid).await;
+        let d = self.target_desc(id, Tgt::Client(t), false);
+        self.gm_msg(id, &format!("Group has been refreshed for {d}."));
+        if t != id {
+            let me = self
+                .entity
+                .clients
+                .get(&id)
+                .map_or_else(String::new, |c| eq_db_repos::latin1_decode(&c.name));
+            self.gm_msg(t, &format!("Your group has been refreshed by {me}."));
+        }
+    }
 }
+
+/// INTERRUPT_SPELL, SONG_ENDS_ABRUPTLY, SONG_ENDS, MISS_NOTE and SPELL_FIZZLE (string_ids.h)
+const INTERRUPT_SPELL: u32 = 439;
+const SONG_ENDS_ABRUPTLY: u32 = 12686;
+const SONG_ENDS: u32 = 12687;
+const MISS_NOTE: u32 = 180;
+const SPELL_FIZZLE: u32 = 173;
 
 /// `BotCommandHelpParams`, the parts a GM command fills in
 struct HelpParams {
@@ -2993,6 +3147,101 @@ mod tests {
             .await;
         assert_eq!(count(&s, a, OP_RequestClientZoneChange), 0);
         assert_eq!(said(&mut s, a), ["Failed to find an unused Instance ID."]);
+    }
+
+    #[tokio::test]
+    async fn interrupt_ends_the_cast_with_the_message_asked_for() {
+        use crate::spells::Cast;
+        let (mut s, a, b) = gm();
+        discipline(&mut s, 300, "Minor Healing", 1);
+        let spell = s.spells.get(300).cloned().unwrap();
+        let packets = |s: &mut Server, id: u16| -> Vec<Vec<u8>> {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.outbox
+                .drain(..)
+                .filter(|(o, _)| *o == OP_InterruptCast)
+                .map(|(_, d)| d)
+                .collect()
+        };
+        // nothing is being cast: nothing happens
+        s.command_dispatch(a, b"#interrupt", false).await;
+        assert!(packets(&mut s, a).is_empty());
+        assert!(packets(&mut s, b).is_empty());
+        // "Your spell is interrupted." for the caster, "Admin's casting is interrupted!" nearby
+        let cast = |s: &mut Server| {
+            s.entity.clients.get_mut(&a).unwrap().casting.active =
+                Some(Cast::npc(spell.clone(), a, 3000, 0, 0));
+        };
+        cast(&mut s);
+        s.command_dispatch(a, b"#interrupt", false).await;
+        assert!(s.entity.clients[&a].casting.active.is_none());
+        assert_eq!(count(&s, a, OP_ManaChange), 1);
+        let own = [u32::from(a).to_le_bytes(), 439u32.to_le_bytes()].concat();
+        assert_eq!(packets(&mut s, a), [own]);
+        let mut near = [u32::from(a).to_le_bytes(), 12478u32.to_le_bytes()].concat();
+        near.extend(b"Admin\0");
+        assert_eq!(packets(&mut s, b), [near]);
+        // a message id: a fizzle and its "other" form
+        cast(&mut s);
+        s.command_dispatch(a, b"#interrupt 173 15", false).await;
+        assert_eq!(packets(&mut s, a)[0][4..], 173u32.to_le_bytes());
+        assert_eq!(packets(&mut s, b)[0][4..8], 1218u32.to_le_bytes());
+        // "Your song ends." is not sent to the caster
+        cast(&mut s);
+        s.command_dispatch(a, b"#interrupt 12687", false).await;
+        assert!(packets(&mut s, a).is_empty());
+        assert_eq!(packets(&mut s, b)[0][4..8], 12688u32.to_le_bytes());
+        // a pulsing song: the casting state goes without a packet
+        cast(&mut s);
+        s.entity.clients.get_mut(&a).unwrap().casting.song = Some(crate::bard::Song {
+            spell: spell.clone(),
+            slot: 0,
+            target: a,
+            timer: crate::timer::Timer::new(6000),
+        });
+        s.command_dispatch(a, b"#interrupt", false).await;
+        let c = &s.entity.clients[&a];
+        assert!(c.casting.active.is_none() && c.casting.song.is_none());
+        assert!(packets(&mut s, a).is_empty());
+        assert!(packets(&mut s, b).is_empty());
+    }
+
+    #[tokio::test]
+    async fn refreshgroup_sends_the_group_again() {
+        let (mut s, a, b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#refreshgroup").await,
+            ["You are not in a group."]
+        );
+        target(&mut s, a, b);
+        assert_eq!(
+            run(&mut s, a, "#refreshgroup").await,
+            [format!("Other ({b}) is not in a group.")]
+        );
+        let mut g = crate::groups::Group::new(1, "Other".into());
+        g.add_member("Other".into(), 2, false);
+        g.roles.main_tank = "Other".into();
+        s.groups.groups.insert(1, g);
+        said(&mut s, b);
+        assert_eq!(
+            run(&mut s, a, "#refreshgroup").await,
+            [format!("Group has been refreshed for Other ({b}).")]
+        );
+        // GroupUpdate2_Struct: action 7 (update), the member's own name, and with no group_leaders
+        // row to read the leader is UNKNOWN; then the main tank role
+        let c = &s.entity.clients[&b];
+        let update = c
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_GroupUpdate)
+            .map(|(_, d)| d.clone())
+            .expect("a group update");
+        assert_eq!(update.len(), 772);
+        assert_eq!(update[..4], 7u32.to_le_bytes());
+        assert_eq!(&update[4..10], b"Other\0");
+        assert_eq!(&update[388..396], b"UNKNOWN\0");
+        assert_eq!(count(&s, b, OP_GroupRoles), 1);
+        assert_eq!(said(&mut s, b), ["Your group has been refreshed by Admin."]);
     }
 
     #[tokio::test]

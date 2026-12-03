@@ -363,6 +363,8 @@ impl QuestHost for Fake {
                 Some(if item_id == 300 { "1" } else { "0" }.into())
             }
             crate::DataCall::BucketGet { key, .. } => Some(format!("got {key}")),
+            crate::DataCall::BucketExpires { key, .. } => Some(format!("exp {key}")),
+            crate::DataCall::BucketRemaining { key, .. } => Some(format!("rem {key}")),
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
             crate::DataCall::ItemName { item_id } => Some(format!("item{item_id}")),
             // character 9 has 3 corpses, 2 of them buried; character 4 has one (id 55) to bury
@@ -7264,4 +7266,35 @@ function event_timer_stop(e) e.self:Say("stopped " .. e.timer) end"#,
     assert_eq!(calls[1], "say 7 stopped a None");
     assert_eq!(calls[2], "say 7 stopped b None");
     assert_eq!(calls[3], "say 7 false0 None");
+}
+
+#[test]
+fn bucket_expiry_reads_use_the_scope_of_the_mob_account_and_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(e.self:GetBucketExpires("k") .. "," .. e.self:GetBucketRemaining("k") .. "," .. e.other:GetAccountBucketExpires("a") .. "," .. e.other:GetAccountBucketRemaining("a") .. "," .. eq.get_zone():GetBucketExpires("z") .. "," .. eq.get_zone():GetBucketRemaining("z"))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains("exp k,rem k,exp a,rem a,exp z,rem z")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn npc_spawn_and_spawn_kill_count_read_the_spawn_point() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local s = e.self:GetSpawn()
+  e.self:Say(tostring(s:GetID()) .. " " .. tostring(e.self:GetSpawnKillCount()))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(host.calls().len(), 1, "{:?}", host.calls());
 }

@@ -1544,6 +1544,10 @@ pub struct BucketScope {
 pub enum DataCall {
     /// `GetBucket` / `get_data`: the value ("" = none)
     BucketGet { scope: BucketScope, key: String },
+    /// `GetBucketExpires`: the unix time the bucket runs out as text ("" = no such bucket)
+    BucketExpires { scope: BucketScope, key: String },
+    /// `GetBucketRemaining`: the seconds left as text ("0" = no such bucket)
+    BucketRemaining { scope: BucketScope, key: String },
     /// `SetBucket` / `set_data`: `expires` is seconds or "30m", "1h" ... ("" = never)
     BucketSet {
         scope: BucketScope,

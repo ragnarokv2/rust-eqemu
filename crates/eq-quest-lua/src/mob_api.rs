@@ -133,6 +133,30 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    // NPC::GetSpawn(): the spawn point the NPC came from (id 0 for none); GetSpawnKillCount(): its kills
+    m.add_method("GetSpawn", |lua, e, ()| {
+        let id = if e.r.kind == EntKind::Npc {
+            info(e).map_or(0, |i| i.spawn_point_id)
+        } else {
+            0
+        };
+        lua.create_userdata(crate::api::Spawn {
+            host: e.host.clone(),
+            id,
+        })
+    });
+    m.add_method("GetSpawnKillCount", |_, e, ()| {
+        let id = if e.r.kind == EntKind::Npc {
+            info(e).map_or(0, |i| i.spawn_point_id)
+        } else {
+            0
+        };
+        Ok(if id == 0 {
+            0
+        } else {
+            e.host.spawn_info(id).map_or(0, |s| s.kill_count)
+        })
+    });
     // SendPayload(payload_id, payload_value): EVENT_PAYLOAD of the NPC or the client
     m.add_method(
         "SendPayload",

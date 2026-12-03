@@ -37,6 +37,22 @@ fn get(host: &Rc<dyn QuestHost>, scope: BucketScope, key: String) -> String {
         .unwrap_or_default()
 }
 
+/// `GetBucketExpires` (`remaining` false) and `GetBucketRemaining`
+fn expiry(host: &Rc<dyn QuestHost>, scope: BucketScope, key: String, remaining: bool) -> String {
+    let call = if remaining {
+        DataCall::BucketRemaining { scope, key }
+    } else {
+        DataCall::BucketExpires { scope, key }
+    };
+    host.data_call(call).unwrap_or_else(|| {
+        if remaining {
+            "0".to_string()
+        } else {
+            String::new()
+        }
+    })
+}
+
 fn set(host: &Rc<dyn QuestHost>, scope: BucketScope, key: String, value: String, expires: String) {
     host.data_call(DataCall::BucketSet {
         scope,
@@ -141,6 +157,12 @@ impl UserData for Zone {
                 Ok(())
             },
         );
+        m.add_method("GetBucketExpires", |_, z, key: String| {
+            Ok(expiry(&z.host, z.scope(), key, false))
+        });
+        m.add_method("GetBucketRemaining", |_, z, key: String| {
+            Ok(expiry(&z.host, z.scope(), key, true))
+        });
         m.add_method("DeleteBucket", |_, z, key: String| {
             Ok(delete(&z.host, z.scope(), key))
         });
@@ -442,6 +464,37 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    for (name, remaining) in [
+        ("GetAccountBucketExpires", false),
+        ("GetAccountBucketRemaining", true),
+    ] {
+        m.add_method(name, move |_, e, key: String| {
+            Ok(account(e).map_or_else(
+                || {
+                    if remaining {
+                        "0".to_string()
+                    } else {
+                        String::new()
+                    }
+                },
+                |s| expiry(&e.host, s, key, remaining),
+            ))
+        });
+    }
+    for (name, remaining) in [("GetBucketExpires", false), ("GetBucketRemaining", true)] {
+        m.add_method(name, move |_, e, key: String| {
+            Ok(mob_scope(e).map_or_else(
+                || {
+                    if remaining {
+                        "0".to_string()
+                    } else {
+                        String::new()
+                    }
+                },
+                |s| expiry(&e.host, s, key, remaining),
+            ))
+        });
+    }
     m.add_method("DeleteAccountBucket", move |_, e, key: String| {
         Ok(account(e).is_some_and(|s| delete(&e.host, s, key)))
     });

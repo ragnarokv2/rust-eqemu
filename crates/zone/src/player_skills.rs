@@ -236,21 +236,53 @@ impl Server {
             .queue_close_clients(id, false, 400.0, OP_RandomReply, &p);
     }
 
+    /// Client::CanThisClassTrack: one of the client's classes tracks (stock: its one class, see
+    /// `Client::has_class`), or the fork gives every class some tracking
+    /// (`ZoneHooks::tracking_base_skill`).
+    pub fn can_track(&self, id: u16) -> bool {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        self.hooks.tracking_base_skill(self, id) > 0
+            || (1..=16u8).any(|class| c.has_class(class) && tracking_multiplier(self, class) > 0)
+    }
+
+    /// The tracking range: `Tracking skill x GetClassTrackingDistanceMultiplier` as
+    /// EntityList::MakeTrackPacket, taken over every class the client has (a fork's class mask;
+    /// stock has the one class), with the fork's extra skill added (`tracking_base_skill`; a
+    /// class that does not track gets that skill alone).
+    pub fn tracking_distance(&self, id: u16) -> f32 {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return 0.0;
+        };
+        let base = self.hooks.tracking_base_skill(self, id);
+        let skill = c.pp.skills[SKILL_TRACKING] as i32;
+        let mut distance = 0.0f32;
+        for class in (1..=16u8).filter(|class| c.has_class(*class)) {
+            let mult = tracking_multiplier(self, class);
+            if mult > 0 {
+                distance = distance.max(((base + skill) * mult) as f32);
+            } else if base > 0 {
+                distance = distance.max(base as f32);
+            }
+        }
+        distance
+    }
+
     /// Client::Handle_OP_Track: the tracking list (the skill starts at 1 for a class that can track)
     pub(crate) async fn handle_track(&mut self, id: u16) {
+        if !self.can_track(id) {
+            return;
+        }
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
-        let mult = tracking_multiplier(self, c.class_);
-        if mult <= 0 {
-            return;
-        }
         if c.pp.skills[SKILL_TRACKING] == 0 {
             Box::pin(self.set_skill(id, SKILL_TRACKING, 1)).await;
         } else {
             self.check_increase_skill(id, SKILL_TRACKING, None, 15);
         }
-        if !self.make_track_packet(id, mult) {
+        if !self.make_track_packet(id) {
             crate::log!(
                 Error,
                 "Unable to generate OP_Track packet requested by client"
@@ -259,11 +291,11 @@ impl Server {
     }
 
     /// EntityList::MakeTrackPacket
-    fn make_track_packet(&mut self, id: u16, mult: i32) -> bool {
+    fn make_track_packet(&mut self, id: u16) -> bool {
+        let mut distance = self.tracking_distance(id);
         let Some(c) = self.entity.clients.get(&id) else {
             return false;
         };
-        let mut distance = (c.pp.skills[SKILL_TRACKING] as i32 * mult) as f32;
         if distance <= 0.0 {
             return false;
         }
@@ -318,10 +350,7 @@ impl Server {
 
     /// Client::Handle_OP_TrackTarget
     pub(crate) fn handle_track_target(&mut self, id: u16, d: &[u8]) {
-        let Some(c) = self.entity.clients.get(&id) else {
-            return;
-        };
-        if tracking_multiplier(self, c.class_) <= 0 || d.len() != 4 {
+        if !self.can_track(id) || d.len() != 4 {
             return;
         }
         let eid = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
@@ -1595,6 +1624,27 @@ mod tests {
         s.cl(a).unwrap().class_ = 1;
         s.handle_track(a).await;
         assert!(sent(&mut s, a, OP_Track).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_class_mask_tracks_with_its_best_tracking_class() {
+        let (mut s, a) = setup();
+        s.rules
+            .set("Character:RangerTrackingDistanceMultiplier", "12");
+        s.rules
+            .set("Character:DruidTrackingDistanceMultiplier", "10");
+        let c = s.cl(a).unwrap();
+        // a warrior: no tracking
+        c.class_ = 1;
+        c.pp.skills[SKILL_TRACKING] = 200;
+        assert!(!s.can_track(a));
+        assert_eq!(s.tracking_distance(a), 0.0);
+        // a warrior who is also a druid and a ranger (a fork's class mask): the ranger's range
+        s.cl(a).unwrap().class_mask = (1 << 1) | (1 << 6) | (1 << 4);
+        assert!(s.can_track(a));
+        assert_eq!(s.tracking_distance(a), 2400.0);
+        s.handle_track(a).await;
+        assert_eq!(sent(&mut s, a, OP_Track).len(), 1);
     }
 
     #[tokio::test]

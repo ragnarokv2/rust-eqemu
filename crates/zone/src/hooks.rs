@@ -85,6 +85,12 @@ pub trait ZoneHooks: Send + Sync {
         Box::pin(async {})
     }
 
+    /// Tracking skill every class of the client has on top of its Tracking skill (NMS: 5 per rank
+    /// of Situational Awareness); a class that does not track tracks with it alone. Stock: 0.
+    fn tracking_base_skill(&self, z: &Server, client: u16) -> i32 {
+        0
+    }
+
     /// Z5: Handle_OP_Camp. `Some(ms)` starts the camp timer with that delay before the GM
     /// fast-camp rule is looked at; `None` = stock (GM rule, else 29000 ms)
     fn camp_delay_ms(&self, z: &Server, client: u16) -> Option<u32> {

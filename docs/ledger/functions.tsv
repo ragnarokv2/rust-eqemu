@@ -934,7 +934,7 @@ zone/client.cpp Client::CalcNewPriceMod	present	crates/zone/src/merchant.rs	-
 zone/client.cpp Client::CalcPriceMod	present	crates/zone/src/merchant.rs	-	
 zone/client.cpp Client::CanHaveSkill	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::CanMedOnHorse	unknown		-	
-zone/client.cpp Client::CanThisClassTrack	unknown		-	
+zone/client.cpp Client::CanThisClassTrack	present	crates/zone/src/player_skills.rs	-	
 zone/client.cpp Client::CashReward	present	crates/zone/src/quest_api.rs	-	
 zone/client.cpp Client::ChangeFirstName	present	crates/zone/src/gmcmd_rest26.rs	-	2 definitions
 zone/client.cpp Client::ChangeLastName	present	crates/zone/src/gmcmd_more.rs	-	

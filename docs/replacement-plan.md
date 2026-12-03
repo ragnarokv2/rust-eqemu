@@ -102,6 +102,9 @@ What the generated counts changed against the hand counts this section had befor
 - Database update entries: 299 (298 in the main manifest, where 2 of the 300 `ManifestEntry` blocks
   are commented out, and 1 in the custom manifest). None was in Rust then; since 2026-12-03 all 299
   are (`crates/eq-db-update`).
+- Developer tools: 1 of the 27 in scope was in Rust then (the repository generator, `crates/eqdb-gen`).
+  Since 2026-12-03 6 are: `crates/eq-devtools` has `conf_to_oplist.pl`, `oplist_to_conf.pl`,
+  `struct_fields.sh`, `export_spells.pl` and `import_spells.pl` as sub commands. 21 are missing.
 - Database tables: 40 of the 250 are bot or mercenary tables. `launcher` is the 1 missing.
 
 Not in the ledger yet:

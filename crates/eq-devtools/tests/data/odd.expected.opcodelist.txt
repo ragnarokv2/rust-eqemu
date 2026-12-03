@@ -1,0 +1,15 @@
+0x00ab   OP_Last
+0x1  o   
+  op_n   
+0  op_   
+0x00cd   
+0x00ef   
+0x7777   NotAnOp
+
+   OP_NoValue
+=
+   
+short
+   
+0xbeef   
+0x1234   

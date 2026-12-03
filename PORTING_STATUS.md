@@ -391,6 +391,19 @@ upstream `ruletypes.h` (`tools/gen_rules.py`).
   of updates in a database of its own with its backup, a failing entry, a skipped one and one that asks
   first; entries 9325, 9327 and 9328 replayed against copies of the PEQ tables (9 tables, 335 columns and
   their indexes equal to PEQ's afterwards).
+- Developer tools (`utils/`, `crates/eq-devtools`, program `eq-devtools <tool>`): 5 of the 27 in scope.
+  `conf-to-oplist` and `oplist-to-conf` (`utils/scripts/opcode_scripts/conf_to_oplist.pl`,
+  `oplist_to_conf.pl`: they read and write `opcodelist.txt`, `patch_OLD.conf` and `patch_NEW.conf` of
+  the current folder), `struct-fields` (`utils/scripts/struct_fields.sh`, stdin to stdout),
+  `export-spells` and `import-spells` (`utils/scripts/export_spells.pl`, `import_spells.pl`, the same
+  options). Differences from the Perl: the default config is `eqemu_config.json` (a config that is the
+  old XML is still read) and the port of the config is used. Tests: `tests/oracle.rs`, the output of
+  the original Perl 5 scripts and of GNU sed on 3 sets of files (upstream's own `opcodelist.txt` and
+  `patch_OLD.conf`, a named list against `patch_RoF2.conf`, a set of malformed lines), the same bytes;
+  `tests/peq.rs` on a real database (the Acceptance workflow, three platforms): `spells_new` written
+  out, read back into a copy of the table in a database of its own, the copy written out again (the
+  same file) and compared row by row by the server. Not ported: the other 21 tools of
+  `docs/ledger/dev-tools.tsv`.
 - Differences from upstream: char select reads every character of the account and cuts to 12 after the
   hook (upstream limits the query: same list); the mail key is written with one UPDATE (upstream:
   FindOne + UpdateOne, which also logs a missing row); items for char select and starting items are read from `items` instead of shared

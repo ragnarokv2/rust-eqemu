@@ -1,0 +1,157 @@
+struct Spawn_Struct_Bitfields
+{
+	// byte 1
+	OUT(gender:2);
+	OUT(ispet:1);
+	OUT(afk:1);
+	OUT(anon:2);
+	OUT(gm:1);
+	OUT(sneak:1);
+	// byte 2
+	OUT(lfg:1);
+	OUT(betabuffed:1);
+	OUT(invis:12);
+	OUT(linkdead:1);
+	OUT(showhelm:1);
+	// byte 4
+	OUT(unknown24:1);
+	OUT(trader:1);
+	OUT(animationonpop:1);
+	OUT(targetable:1);
+	OUT(targetable_with_hotkey:1);
+	OUT(showname:1);
+	OUT(idleanimationsoff:1);
+	OUT(untargetable:1);
+	// byte 5
+	OUT(buyer:1);
+	OUT(offline:1);
+	OUT(interactiveobject:1);
+	OUT(flung:1);
+	OUT(title:1);
+	OUT(suffix:1);
+	OUT(padding1:1);
+	OUT(padding2:1);
+	OUT(padding3:1);
+*/
+	/*
+	// Unknown in RoF2
+	OUT(betabuffed:1);
+	OUT(buyer:1);
+	OUT(buyer:1);
+	*/
+};
+struct Spawn_Struct_Position
+{
+	OUT(padding0000:12);
+	OUT(y:19);
+	OUT(padding0001:1);
+
+	OUT(deltaX:13);
+	OUT(deltaHeading:10);
+	OUT(padding0008:9);
+
+	OUT(deltaY:13);
+	OUT(z:19);
+
+	OUT(x:19);
+	OUT(animation:10);
+	OUT(padding0016:3);
+
+	OUT(heading:12);
+	OUT(deltaZ:13);
+	OUT(padding0020:7);
+};
+struct Spawn_Struct_Position
+{
+	OUT(angle:12);
+	OUT(y:19);
+	OUT(padding0001:1);
+
+	OUT(deltaZ:13);
+	OUT(deltaX:13);
+	OUT(padding0008:6);
+
+	OUT(x:19);
+	OUT(heading:12);
+	OUT(padding0016:1);
+
+	OUT(deltaHeading:10);
+	OUT(z:19);
+	OUT(padding0020:3);
+
+	OUT(animation:10);
+	OUT(deltaY:13);
+	OUT(padding0023:9);
+};
+struct Spawn_Struct
+{
+// Note this struct is not used as such, it is here for reference. As the struct is variable sized, the packets
+// are constructed in Live.cpp
+//
+	OUT(//name[64]);
+	OUT(nullterm1);
+	OUT(spawnId);
+	OUT(level);
+	OUT(bounding_radius);
+	OUT(NPC);
+	OUT(Bitfields);
+	OUT(otherData);
+	OUT(unknown3);
+	OUT(unknown4);
+	OUT(size);
+	OUT(face);
+	OUT(walkspeed);
+	OUT(runspeed);
+	OUT(race);
+	OUT(showname);
+	OUT(bodytype);
+	OUT(bodytype2);
+                                  // are there more than two possible properties?
+	OUT(curHp);
+	OUT(haircolor);
+	OUT(beardcolor);
+	OUT(eyecolor1);
+	OUT(eyecolor2);
+	OUT(hairstyle);
+	OUT(beard);
+	OUT(drakkin_heritage);
+	OUT(drakkin_tattoo);
+	OUT(drakkin_details);
+	OUT(statue);
+	OUT(deity);
+	OUT(guildID);
+	OUT(guildrank);
+	OUT(class_);
+	OUT(pvp);
+	OUT(StandState);
+	OUT(light);
+	OUT(flymode);
+	OUT(equip_chest2);
+	OUT(unknown9);
+	OUT(unknown10);
+	OUT(helm);
+	OUT(lastName[1]);
+	OUT(lastNameNull);
+	OUT(aatitle);
+	OUT(unknown12);
+	OUT(petOwnerId);
+	OUT(unknown13);
+	OUT(PlayerState);
+	OUT(unknown15);
+	OUT(unknown16);
+	OUT(unknown17);
+	OUT(unknownRoF23);
+	OUT(unknown18);
+	OUT(unknown19);
+	OUT(Position);
+	OUT(equipment_tint);
+
+// skip these bytes if not a valid player race
+/*0000*/ union
+	OUT(a;b);
+	OUT(c);
+no member here
+x;
+	OUT();
+	OUT(a);
+	OUT(z);

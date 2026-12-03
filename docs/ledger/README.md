@@ -19,7 +19,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1838 | 0 | 5195 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
-| Developer tools | `dev-tools.tsv` | 32 | 5 | 27 | 1 | 26 | 0 | not counted |
+| Developer tools | `dev-tools.tsv` | 32 | 5 | 27 | 6 | 21 | 0 | not counted |
 
 ## States
 
@@ -139,7 +139,7 @@ Unit: a program folder of `utils/` or a program file of `utils/scripts`. Present
 
 Excluded: S5 acts on the C++ source tree: 5.
 
-Missing (26): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/doc_scripts`, `utils/raceconstantrename`, `utils/combat-sim`, `utils/xmltojson`, `utils/scripts/Examples/ListIteration.pl`, `utils/scripts/Examples/SpawnManipulation.pl`, `utils/scripts/build/should-release/main.go`, `utils/scripts/build/windows-build.ps1`, `utils/scripts/convert_maps_to_mmfs.pl`, `utils/scripts/export_spells.pl`, `utils/scripts/factionmod.pl`, `utils/scripts/generate_salvage.py`, `utils/scripts/generators/log-alias-generator.pl`, `utils/scripts/import_13th_floor.pl`, `utils/scripts/import_showeq`, `utils/scripts/import_spells.pl`, `utils/scripts/linux_installer/install.sh`, `utils/scripts/opcode_scripts/conf_to_oplist.pl`, `utils/scripts/opcode_scripts/oplist_to_conf.pl`, `utils/scripts/parse_crashes.pl`, `utils/scripts/ppreader.pl`, `utils/scripts/serialize_items.pl`, `utils/scripts/struct_fields.sh`, `utils/scripts/throwpackets.pl`.
+Missing (21): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/doc_scripts`, `utils/raceconstantrename`, `utils/combat-sim`, `utils/xmltojson`, `utils/scripts/Examples/ListIteration.pl`, `utils/scripts/Examples/SpawnManipulation.pl`, `utils/scripts/build/should-release/main.go`, `utils/scripts/build/windows-build.ps1`, `utils/scripts/convert_maps_to_mmfs.pl`, `utils/scripts/factionmod.pl`, `utils/scripts/generate_salvage.py`, `utils/scripts/generators/log-alias-generator.pl`, `utils/scripts/import_13th_floor.pl`, `utils/scripts/import_showeq`, `utils/scripts/linux_installer/install.sh`, `utils/scripts/parse_crashes.pl`, `utils/scripts/ppreader.pl`, `utils/scripts/serialize_items.pl`, `utils/scripts/throwpackets.pl`.
 
 ## Counts that are not part of the check
 

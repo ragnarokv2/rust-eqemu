@@ -1,0 +1,12 @@
+0X00AB  op_lower
+0x1  OP_Short
+  OP_NoNumber
+0  OP_Zero
+0x00cd   OP_ThreeBlanks
+0x00ef  OP_Two  OP_Second
+0x7777  NotAnOp
+
+=
+short
+0xBEEF  OP_Café
+0x1234  OP_Last

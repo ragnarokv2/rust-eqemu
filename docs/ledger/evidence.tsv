@@ -14,3 +14,8 @@ lua-api	SpawnList.entries (property)	present	crates/eq-quest-lua/src/api.rs	m.ad
 lua-api	CorpseLootList.entries (property)	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("GetLootList"
 dev-tools	utils/scripts/generators/repository-generator.pl	present	crates/eqdb-gen/src/main.rs	base_
 lua-api	MobList.entries (property)	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetMobList"
+dev-tools	utils/scripts/opcode_scripts/conf_to_oplist.pl	present	crates/eq-devtools/src/main.rs	"conf-to-oplist" =>
+dev-tools	utils/scripts/opcode_scripts/oplist_to_conf.pl	present	crates/eq-devtools/src/main.rs	"oplist-to-conf" =>
+dev-tools	utils/scripts/struct_fields.sh	present	crates/eq-devtools/src/main.rs	"struct-fields" =>
+dev-tools	utils/scripts/export_spells.pl	present	crates/eq-devtools/src/main.rs	"export-spells" =>
+dev-tools	utils/scripts/import_spells.pl	present	crates/eq-devtools/src/main.rs	"import-spells" =>

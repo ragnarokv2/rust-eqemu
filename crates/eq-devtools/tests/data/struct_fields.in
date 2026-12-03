@@ -1,0 +1,157 @@
+struct Spawn_Struct_Bitfields
+{
+	// byte 1
+/*00*/	unsigned   gender:2;		// Gender (0=male, 1=female, 2=monster)
+/*02*/	unsigned   ispet:1;			// Guessed based on observing live spawns
+/*03*/	unsigned   afk:1;			// 0=no, 1=afk
+/*04*/	unsigned   anon:2;			// 0=normal, 1=anon, 2=roleplay
+/*06*/	unsigned   gm:1;
+/*07*/	unsigned   sneak:1;
+	// byte 2
+/*08*/	unsigned   lfg:1;
+/*09*/	unsigned   betabuffed:1;
+/*10*/	unsigned   invis:12;		// there are 3000 different (non-GM) invis levels
+/*22*/	unsigned   linkdead:1;		// 1 Toggles LD on or off after name. Correct for RoF2
+/*23*/	unsigned   showhelm:1;
+	// byte 4
+/*24*/	unsigned   unknown24:1;		// Prefixes name with !
+/*25*/	unsigned   trader:1;
+/*26*/	unsigned   animationonpop:1;
+/*27*/	unsigned   targetable:1;
+/*28*/	unsigned   targetable_with_hotkey:1;
+/*29*/	unsigned   showname:1;
+/*30*/	unsigned   idleanimationsoff:1; // what we called statue?
+/*31*/	unsigned   untargetable:1;	// bClickThrough
+	// byte 5
+/*32	unsigned   buyer:1;
+/*33	unsigned   offline:1;
+/*34	unsigned   interactiveobject:1;
+/*35	unsigned   flung:1; // hmm this vfunc appears to do stuff with leve and flung variables
+/*36	unsigned   title:1;
+/*37	unsigned   suffix:1;
+/*38	unsigned   padding1:1;
+/*39	unsigned   padding2:1;
+40	unsinged   padding3:1;
+*/
+	/*
+	// Unknown in RoF2
+	unsigned   betabuffed:1;
+	unsigned   buyer:1;
+	unsigned   buyer:1;
+	*/
+};
+struct Spawn_Struct_Position
+{
+	signed	padding0000:12;
+	signed	y:19;
+	signed	padding0001:1;
+
+	signed  deltaX:13;      // change in x
+	signed  deltaHeading:10;// change in heading
+	signed  padding0008:9;
+
+	signed	deltaY:13;
+	signed	z:19;
+
+	signed	x:19;
+	signed  animation:10;   // animation
+	signed  padding0016:3;
+
+	signed	heading:12;
+	signed	deltaZ:13;      // change in z
+	signed	padding0020:7;
+};
+struct Spawn_Struct_Position
+{
+	signed	angle:12;       // pitch of camera?
+	signed	y:19;
+	signed	padding0001:1;
+
+	signed	deltaZ:13;      // change in z
+	signed  deltaX:13;      // change in x
+	signed  padding0008:6;
+
+	signed	x:19;
+	signed	heading:12;
+	signed  padding0016:1;
+
+	signed  deltaHeading:10;// change in heading
+	signed	z:19;
+	signed	padding0020:3;
+
+	signed  animation:10;   // SpeedRun
+	signed	deltaY:13;
+	signed	padding0023:9;
+};
+struct Spawn_Struct
+{
+// Note this struct is not used as such, it is here for reference. As the struct is variable sized, the packets
+// are constructed in Live.cpp
+//
+/*0000*/ char     name[1];	//name[64];
+/*0000*/ //uint8     nullterm1; // hack to null terminate name
+/*0064*/ uint32 spawnId;
+/*0068*/ uint8  level;
+/*0069*/ float  bounding_radius; // used in melee, overrides calc
+/*0073*/ uint8  NPC;           // 0=player,1=npc,2=pc corpse,3=npc corpse
+	 Spawn_Struct_Bitfields	Bitfields;
+/*0000*/ uint8  otherData; // & 4 - has title, & 8 - has suffix, & 1 - it's a chest or untargetable
+/*0000*/ float unknown3;	// seen -1
+/*0000*/ float unknown4;
+/*0000*/ float size;
+/*0000*/ uint8  face;
+/*0000*/ float    walkspeed;
+/*0000*/ float    runspeed;
+/*0000*/ uint32 race;
+/*0000*/ uint8  showname; // for body types - was charProperties
+/*0000*/ uint32 bodytype;
+/*0000*/ //uint32 bodytype2;      // this is only present if charProperties==2
+                                  // are there more than two possible properties?
+/*0000*/ uint8  curHp;
+/*0000*/ uint8  haircolor;
+/*0000*/ uint8  beardcolor;
+/*0000*/ uint8  eyecolor1;
+/*0000*/ uint8  eyecolor2;
+/*0000*/ uint8  hairstyle;
+/*0000*/ uint8  beard;
+/*0000*/ uint32 drakkin_heritage;
+/*0000*/ uint32 drakkin_tattoo;
+/*0000*/ uint32 drakkin_details;
+/*0000*/ uint8  statue;				// was holding
+/*0000*/ uint32 deity;
+/*0000*/ uint32 guildID;
+/*0000*/ uint32 guildrank;			// 0=member, 1=officer, 2=leader, -1=not guilded
+/*0000*/ uint8  class_;
+/*0000*/ uint8  pvp;					// 0 = normal name color, 2 = PVP name color
+/*0000*/ uint8  StandState;			// stand state - 0x64 for normal animation
+/*0000*/ uint8  light;
+/*0000*/ uint8  flymode;
+/*0000*/ uint8  equip_chest2;
+/*0000*/ uint8  unknown9;
+/*0000*/ uint8  unknown10;
+/*0000*/ uint8  helm;
+/*0000*/ char     lastName[1];
+/*0000*/ //uint8     lastNameNull; //hack!
+/*0000*/ uint32 aatitle;		// 0=none, 1=general, 2=archtype, 3=class was AARank
+/*0000*/ uint8  unknown12;
+/*0000*/ uint32 petOwnerId;
+/*0000*/ uint8  unknown13;
+/*0000*/ uint32 PlayerState;		// Stance 64 = normal 4 = aggressive 40 = stun/mezzed
+/*0000*/ uint32 unknown15;
+/*0000*/ uint32 unknown16;
+/*0000*/ uint32 unknown17;
+/*0000*/ //uint8  unknownRoF23;
+/*0000*/ uint32 unknown18;
+/*0000*/ uint32 unknown19;
+	 Spawn_Struct_Position Position;
+/*0000*/ TintProfile equipment_tint;
+
+// skip these bytes if not a valid player race
+/*0000*/ union
+int a;b;
+	uint8 x[4]; // c;d
+no member here
+x;
+ float f ;
+  char name[64];  /* a; */
+last uint32 z;

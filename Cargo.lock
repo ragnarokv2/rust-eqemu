@@ -400,6 +400,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "eq-devtools"
+version = "0.1.0"
+dependencies = [
+ "eq-db-repos",
+ "mysql_async",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "eq-formulas"
 version = "0.1.0"
 

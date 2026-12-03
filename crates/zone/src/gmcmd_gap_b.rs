@@ -2,9 +2,11 @@
 //! gmcmd.rs and the helpers of gmcmd_cmds.rs; each command keeps the upstream usage text and answers.
 //!
 //! Ported here: aggrozone, fleeinfo, zsave, delpetition, shutdown, disarmtrap, sensetrap, picklock,
-//! disablerecipe, enablerecipe.
+//! disablerecipe, enablerecipe, ipban, ban, delacct, suspend, suspendmulti, revoke.
 
+use eq_db_repos::escape;
 use eq_db_repos::repo::query_affected;
+use eq_db_repos::tables::account::Account;
 
 use crate::Server;
 use crate::gmcmd::{Sep, to_int};
@@ -40,6 +42,12 @@ impl Server {
             "command_picklock" => self.cmd_ldon_skill(id, SKILL_PICK_LOCK).await,
             "command_disablerecipe" => self.cmd_recipe_enabled(id, sep, false).await,
             "command_enablerecipe" => self.cmd_recipe_enabled(id, sep, true).await,
+            "command_ipban" => self.cmd_ipban(id, sep).await,
+            "command_ban" => self.cmd_ban(id, sep).await,
+            "command_delacct" => self.cmd_delacct(id, sep).await,
+            "command_suspend" => self.cmd_suspend(id, sep).await,
+            "command_suspendmulti" => self.cmd_suspendmulti(id, sep).await,
+            "command_revoke" => self.cmd_revoke(id, sep).await,
             _ => return false,
         }
         true
@@ -349,6 +357,430 @@ impl Server {
     }
 }
 
+// ---- accounts ---------------------------------------------------------------------------
+
+impl Server {
+    /// Database::GetAccountIDByChar(name): the account of the first character of that name, 0 = none
+    async fn gap_b_account_id_by_char(&self, name: &str) -> u32 {
+        let t = self.db.t("character_data");
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT `account_id` FROM `{t}` WHERE `name` = '{}'",
+                escape(name)
+            ))
+            .await;
+        rows.first()
+            .and_then(|r| crate::db::cell(r, 0))
+            .map_or(0, |v| to_u32(&v))
+    }
+
+    /// AccountRepository::FindOne (a row with id 0 when there is none or the query fails)
+    async fn gap_b_account(&self, account_id: u32) -> Account {
+        let r: crate::db::R<Account> = async {
+            let mut c = self.db.conn().await?;
+            self.db
+                .repo::<Account>()
+                .find_one(&mut c, account_id as i32)
+                .await
+        }
+        .await;
+        crate::db::ok(r, "AccountRepository::FindOne")
+    }
+
+    /// AccountRepository::UpdateOne: the rows changed (0 when the query fails)
+    async fn gap_b_update_account(&self, a: &Account) -> u64 {
+        let r: crate::db::R<u64> = async {
+            let mut c = self.db.conn().await?;
+            self.db.repo::<Account>().update_one(&mut c, a).await
+        }
+        .await;
+        crate::db::ok(r, "AccountRepository::UpdateOne")
+    }
+
+    /// ServerOP_KickPlayer to the world, from the caller
+    fn gap_b_send_kick(&mut self, id: u16, name: &str, account_id: u32) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let p = kick_player_packet(&c.name, c.admin, name, account_id);
+        self.world.send(crate::servertalk::OP_KICK_PLAYER, &p);
+    }
+
+    /// command_ipban (gm_commands/ipban.cpp) and Database::AddBannedIP: a row in `banned_ips` with the
+    /// caller's name as the note.
+    async fn cmd_ipban(&mut self, id: u16, sep: &Sep) {
+        let ip = sep.a(1);
+        if sep.argnum == 0 || ip.is_empty() {
+            self.gm_msg(id, "Usage: #ipban [IP]");
+            return;
+        }
+        let notes = self.gm_name(Tgt::Client(id));
+        let t = self.db.t("banned_ips");
+        let ok = self
+            .gap_b_exec(&format!(
+                "INSERT INTO `{t}` SET `ip_address` = '{}', `notes` = '{}'",
+                escape(&ip),
+                escape(&notes)
+            ))
+            .await
+            .is_some();
+        self.gm_msg(
+            id,
+            &if ok {
+                format!("IP '{ip}' has been successfully banned.")
+            } else {
+                format!(
+                    "IP '{ip}' has failed to be banned, the IP address may already be in the table."
+                )
+            },
+        );
+    }
+
+    /// command_ban (gm_commands/ban.cpp): the account of the character gets status -2 and the reason,
+    /// the world is told the new status (ServerOP_FlagUpdate) and the character is kicked: here when it
+    /// is in this zone, else through the world (ServerOP_KickPlayer).
+    async fn cmd_ban(&mut self, id: u16, sep: &Sep) {
+        let (name, reason) = (sep.a(1), sep.plus(2));
+        if sep.argnum < 2 || name.is_empty() || reason.is_empty() {
+            self.gm_msg(id, "Usage: #ban [Character Name] [Reason]");
+            return;
+        }
+        let account_id = self.gap_b_account_id_by_char(&name).await;
+        if account_id == 0 {
+            self.gm_msg(id, &format!("Character {name} does not exist."));
+            return;
+        }
+        let t = self.db.t("account");
+        let _ = self
+            .gap_b_exec(&format!(
+                "UPDATE `{t}` SET status = -2, ban_reason = '{}' WHERE id = {account_id}",
+                escape(&reason)
+            ))
+            .await;
+        self.gm_msg(
+            id,
+            &format!(
+                "Account ID {account_id} with the character {name} has been banned for the following reason: \"{reason}\""
+            ),
+        );
+        self.world.send(
+            crate::worldops::OP_FLAG_UPDATE,
+            &flag_update_packet(account_id, -2),
+        );
+        if let Some(t) = self.entity.by_name(&eq_db_repos::latin1_encode(&name)) {
+            if let Some(c) = self.cl(t) {
+                c.world_kick();
+            }
+            return;
+        }
+        self.gap_b_send_kick(id, &name, 0);
+    }
+
+    /// command_delacct (gm_commands/delacct.cpp): the `account` row is deleted, by id or by name. The
+    /// name is escaped here (upstream puts it into the query as typed).
+    async fn cmd_delacct(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 {
+            self.gm_msg(id, "Format: #delacct [Account ID|Account Name]");
+            return;
+        }
+        let (account_id, account_name);
+        if sep.is_number(1) {
+            account_id = to_u32(&sep.a(1));
+            let a = self.gap_b_account(account_id).await;
+            if a.id == 0 {
+                self.gm_msg(
+                    id,
+                    &format!("Account ID {account_id} does not exist or is invalid."),
+                );
+                return;
+            }
+            account_name = a.name;
+        } else {
+            account_name = sep.a(1);
+            let r: crate::db::R<Vec<Account>> = async {
+                let mut c = self.db.conn().await?;
+                self.db
+                    .repo::<Account>()
+                    .get_where(&mut c, &format!("`name` = '{}'", escape(&account_name)))
+                    .await
+            }
+            .await;
+            let l = crate::db::ok(r, "AccountRepository::GetWhere");
+            match l.first() {
+                Some(a) if a.id != 0 => account_id = a.id as u32,
+                _ => {
+                    self.gm_msg(
+                        id,
+                        &format!("Account {account_name} does not exist or is invalid."),
+                    );
+                    return;
+                }
+            }
+        }
+        let r: crate::db::R<u64> = async {
+            let mut c = self.db.conn().await?;
+            self.db
+                .repo::<Account>()
+                .delete_one(&mut c, account_id as i32)
+                .await
+        }
+        .await;
+        let deleted = crate::db::ok(r, "AccountRepository::DeleteOne") > 0;
+        self.gm_msg(
+            id,
+            &if deleted {
+                format!("Successfully deleted account {account_name} ({account_id}).")
+            } else {
+                format!("Failed to delete account {account_name} ({account_id}).")
+            },
+        );
+    }
+
+    /// command_suspend (gm_commands/suspend.cpp): the account of the character is suspended for a
+    /// number of days (status -1, the end time, the reason) and the character is kicked, or with 0 days
+    /// the suspension is lifted. As upstream, an account row that did not change counts as a failure.
+    async fn cmd_suspend(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 || !sep.is_number(2) {
+            self.gm_msg(id, "Usage: #suspend [Character Name] [Days] [Reason]");
+            self.gm_msg(
+                id,
+                "Note: Specify 0 days to lift a suspension, reason is not required when removing a suspension",
+            );
+            return;
+        }
+        let name = sep.a(1);
+        // CharacterDataRepository::FindByName
+        let t = self.db.t("character_data");
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT `id`, `account_id` FROM `{t}` WHERE `name` = '{}' LIMIT 1",
+                escape(&name)
+            ))
+            .await;
+        let found = rows.first().map(|r| {
+            let n = |i| crate::db::cell(r, i).map_or(0, |v| to_u32(&v));
+            (n(0), n(1))
+        });
+        let Some((_, char_account)) = found.filter(|f| f.0 != 0) else {
+            self.gm_msg(id, &format!("Character '{name}' does not exist."));
+            return;
+        };
+        let mut a = self.gap_b_account(char_account).await;
+        if a.id == 0 {
+            self.gm_msg(
+                id,
+                &format!("Character '{name}' is not attached to an account."),
+            );
+            return;
+        }
+        let days = to_u32(&sep.a(2));
+        let is_suspend = days != 0;
+        a.status = if is_suspend { -1 } else { 0 };
+        a.suspendeduntil = if is_suspend {
+            eq_db_repos::now() + i64::from(days.wrapping_mul(86400))
+        } else {
+            0
+        };
+        a.suspend_reason = if is_suspend {
+            sep.plus(3)
+        } else {
+            String::new()
+        };
+        if self.gap_b_update_account(&a).await == 0 {
+            self.gm_msg(
+                id,
+                &format!(
+                    "Failed to {}suspend {name}.",
+                    if is_suspend { "" } else { "un" }
+                ),
+            );
+            return;
+        }
+        let what = if is_suspend {
+            format!(
+                "has been suspended for {days} day{}",
+                if days != 1 { "s" } else { "" }
+            )
+        } else {
+            "is no longer suspended".to_string()
+        };
+        self.gm_msg(
+            id,
+            &format!(
+                "Account {} ({}) with the character {name} {what}.",
+                a.name, a.id
+            ),
+        );
+        // only a new suspension kicks
+        if is_suspend {
+            if let Some(t) = self.entity.by_name(&eq_db_repos::latin1_encode(&name)) {
+                if let Some(c) = self.cl(t) {
+                    c.world_kick();
+                }
+                return;
+            }
+            self.gap_b_send_kick(id, &name, 0);
+        }
+    }
+
+    /// command_suspendmulti (gm_commands/suspendmulti.cpp): the accounts whose `charname` is one of the
+    /// names (split on '|') are suspended and kicked. Kept from upstream: 0 days still writes status -1
+    /// with an end time of now while the answer says the suspension is lifted, the answer for a
+    /// suspension ends in two full stops, and the loop ends at the first account that is kicked in this
+    /// zone or that could not be written. The names are escaped here (upstream does not).
+    async fn cmd_suspendmulti(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 || !sep.is_number(2) {
+            self.gm_msg(
+                id,
+                "Usage: #suspendmulti [Character Name|Character Name Two|etc] [Days] [Reason]",
+            );
+            self.gm_msg(id, "Note: Specify 0 days to lift a suspension");
+            return;
+        }
+        let names: Vec<String> = sep
+            .a(1)
+            .split('|')
+            .map(|n| format!("'{}'", escape(&n.to_lowercase())))
+            .collect();
+        let days = to_u32(&sep.a(2));
+        let reason = sep.plus(3);
+        let r: crate::db::R<Vec<Account>> = async {
+            let mut c = self.db.conn().await?;
+            self.db
+                .repo::<Account>()
+                .get_where(
+                    &mut c,
+                    &format!("LOWER(charname) IN ({})", names.join(", ")),
+                )
+                .await
+        }
+        .await;
+        let l = crate::db::ok(r, "AccountRepository::GetWhere");
+        if l.is_empty() {
+            self.gm_msg(id, "No characters found.");
+            return;
+        }
+        for mut a in l {
+            a.status = -1;
+            a.suspendeduntil = eq_db_repos::now() + i64::from(days.wrapping_mul(86400));
+            a.suspend_reason = reason.clone();
+            if self.gap_b_update_account(&a).await == 0 {
+                self.gm_msg(
+                    id,
+                    &format!("Failed to suspend Account {} ({}).", a.name, a.id),
+                );
+                return;
+            }
+            let what = if days != 0 {
+                format!(
+                    "has been temporarily suspended for {days} day{}.",
+                    if days != 1 { "s" } else { "" }
+                )
+            } else {
+                "is no longer suspended".to_string()
+            };
+            self.gm_msg(id, &format!("Account {} ({}) {what}.", a.name, a.id));
+            if let Some(t) = self.entity.by_account_id(a.id as u32) {
+                if let Some(c) = self.cl(t) {
+                    c.world_kick();
+                }
+                return;
+            }
+            self.gap_b_send_kick(id, "", a.id as u32);
+        }
+    }
+
+    /// command_revoke (gm_commands/revoke.cpp): the `revoked` flag of the character's account (no
+    /// public chat channels), set on the client when the account is in this zone, else sent to the
+    /// world (ServerOP_Revoke).
+    async fn cmd_revoke(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(2) {
+            self.gm_msg(id, "Usage: #revoke [Character Name] [0|1]");
+            return;
+        }
+        let name = sep.a(1);
+        let account_id = self.gap_b_account_id_by_char(&name).await;
+        if account_id == 0 {
+            self.gm_msg(id, &format!("Character {name} does not exist."));
+            return;
+        }
+        let revoked = to_int(&sep.a(2)) as i32 != 0;
+        let t = self.db.t("account");
+        let _ = self
+            .gap_b_exec(&format!(
+                "UPDATE `{t}` SET revoked = {} WHERE id = {account_id}",
+                u8::from(revoked)
+            ))
+            .await;
+        self.gm_msg(
+            id,
+            &format!(
+                "{} character {name} on account ID {account_id}.",
+                if revoked { "Revoking" } else { "Unrevoking" }
+            ),
+        );
+        if let Some(t) = self.entity.by_account_id(account_id) {
+            let d = self.target_desc(id, Tgt::Client(t), false);
+            self.gm_msg(id, &format!("Found {d} in this zone."));
+            if let Some(c) = self.cl(t) {
+                c.revoked = revoked;
+            }
+            return;
+        }
+        self.gm_msg(
+            id,
+            &format!(
+                "Attempting to {} {name}.",
+                if revoked { "revoked" } else { "unrevoke" }
+            ),
+        );
+        let admin = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| c.name.clone())
+            .unwrap_or_default();
+        self.world.send(
+            crate::worldops::OP_REVOKE,
+            &revoke_packet(&admin, &name, revoked),
+        );
+    }
+}
+
+/// strn0cpy into a fixed char field of a world packet (the last byte stays 0)
+fn put_name(p: &mut [u8], at: usize, len: usize, s: &[u8]) {
+    let n = s.len().min(len - 1);
+    p[at..at + n].copy_from_slice(&s[..n]);
+}
+
+/// ServerKickPlayer_Struct { adminname[64], adminrank i16, name[64], account_id u32 }
+fn kick_player_packet(admin: &[u8], rank: i16, name: &str, account_id: u32) -> Vec<u8> {
+    let mut p = vec![0u8; 134];
+    put_name(&mut p, 0, 64, admin);
+    p[64..66].copy_from_slice(&rank.to_le_bytes());
+    put_name(&mut p, 66, 64, &eq_db_repos::latin1_encode(name));
+    p[130..134].copy_from_slice(&account_id.to_le_bytes());
+    p
+}
+
+/// ServerFlagUpdate_Struct { account_id u32, admin i16 }
+fn flag_update_packet(account_id: u32, admin: i16) -> Vec<u8> {
+    let mut p = account_id.to_le_bytes().to_vec();
+    p.extend(admin.to_le_bytes());
+    p
+}
+
+/// RevokeStruct { adminname[64], name[64], toggle bool }
+fn revoke_packet(admin: &[u8], name: &str, toggle: bool) -> Vec<u8> {
+    let mut p = vec![0u8; 129];
+    put_name(&mut p, 0, 64, admin);
+    put_name(&mut p, 64, 64, &eq_db_repos::latin1_encode(name));
+    p[128] = u8::from(toggle);
+    p
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -606,5 +1038,83 @@ mod tests {
             [format!("a chest ({n}) is too far away.")]
         );
         assert!(s.entity.npcs[&n].ldon.detected);
+    }
+
+    #[tokio::test]
+    async fn the_account_commands_check_their_arguments_and_the_character() {
+        let (mut s, a, _) = gm();
+        assert_eq!(run(&mut s, a, "#ipban").await, ["Usage: #ipban [IP]"]);
+        // no database: the insert fails
+        assert_eq!(
+            run(&mut s, a, "#ipban 10.0.0.1").await,
+            ["IP '10.0.0.1' has failed to be banned, the IP address may already be in the table."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#ban Other").await,
+            ["Usage: #ban [Character Name] [Reason]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#ban Nobody for a reason").await,
+            ["Character Nobody does not exist."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#delacct").await,
+            ["Format: #delacct [Account ID|Account Name]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#delacct 12").await,
+            ["Account ID 12 does not exist or is invalid."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#delacct some'one").await,
+            ["Account some'one does not exist or is invalid."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#suspend Other x").await,
+            [
+                "Usage: #suspend [Character Name] [Days] [Reason]",
+                "Note: Specify 0 days to lift a suspension, reason is not required when removing a suspension"
+            ]
+        );
+        assert_eq!(
+            run(&mut s, a, "#suspend Nobody 3 bad").await,
+            ["Character 'Nobody' does not exist."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#suspendmulti A|B").await,
+            [
+                "Usage: #suspendmulti [Character Name|Character Name Two|etc] [Days] [Reason]",
+                "Note: Specify 0 days to lift a suspension"
+            ]
+        );
+        assert_eq!(
+            run(&mut s, a, "#suspendmulti A|B 2 bad").await,
+            ["No characters found."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#revoke Other").await,
+            ["Usage: #revoke [Character Name] [0|1]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#revoke Nobody 1").await,
+            ["Character Nobody does not exist."]
+        );
+    }
+
+    #[test]
+    fn the_world_packets_of_the_account_commands_have_the_cpp_layout() {
+        let k = kick_player_packet(b"Admin", 255, "Other", 9);
+        assert_eq!(k.len(), 134);
+        assert_eq!((&k[..5], k[5]), (&b"Admin"[..], 0));
+        assert_eq!(i16::from_le_bytes([k[64], k[65]]), 255);
+        assert_eq!((&k[66..71], k[71]), (&b"Other"[..], 0));
+        assert_eq!(u32::from_le_bytes([k[130], k[131], k[132], k[133]]), 9);
+        // a name longer than the field is cut, the last byte stays 0
+        let long = "x".repeat(80);
+        let k = kick_player_packet(b"Admin", 0, &long, 0);
+        assert_eq!((k[66 + 62], k[66 + 63]), (b'x', 0));
+        assert_eq!(flag_update_packet(7, -2), [7, 0, 0, 0, 0xFE, 0xFF]);
+        let r = revoke_packet(b"Admin", "Other", true);
+        assert_eq!((r.len(), &r[64..69], r[128]), (129, &b"Other"[..], 1));
     }
 }
